@@ -90,6 +90,9 @@ final class SpotifyConnectPlayer: Player {
     /// device, so the pre-warm handles it again.
     private var latest: SpotifyPlayerState?
     private var latestAt = ContinuousClock.now
+    /// CLA-204: `handle` passed the newest state through the load window, so a recheck after
+    /// a play does not send it again.
+    private var latestTaken = false
     /// What Clasify controlled before the newest load from the store. If that load fails
     /// before it plays, Spotify still plays the old track, so control goes back to it.
     private var beforeLoad: Snapshot?
@@ -624,6 +627,7 @@ final class SpotifyConnectPlayer: Player {
             // Reuse the known device, or the one that the pre-warm finds. Look it up again once
             // if the play fails, for example after Spotify restarted.
             var known = device
+            var playSent = ContinuousClock.now
             if known == nil, let warming {
                 known = await warming.value
                 guard id == loadID else { return }
@@ -638,6 +642,7 @@ final class SpotifyConnectPlayer: Player {
                 Self.logTime("load: options set", since: start)
                 guard id == loadID else { return }
                 do {
+                    playSent = ContinuousClock.now
                     // A song of an album plays the whole album from that song, like any other
                     // context (CLA-45). A song from Artists plays its artist's context (CLA-195).
                     // Spotify takes a plain track list but plays nothing.
@@ -657,6 +662,7 @@ final class SpotifyConnectPlayer: Player {
                 if resumePoint == nil { resumePoint = (trackID, playlist, self.position) }
                 return fail("Spotify closed. Press play to go on", id, started: true)
             }
+            let commandsAfterPlay = !wantsRunning || !pendingSkips.isEmpty || pendingSeek != nil || (position ?? 0) >= 1
             if pendingSeek == nil, let position, position >= 1 { client.fireSeek(device: found, seconds: position) }
             if !wantsRunning { client.fire(LSB_COMMAND_PAUSE, to: found) }
             for command in pendingSkips { client.fire(command, to: found) }
@@ -672,6 +678,14 @@ final class SpotifyConnectPlayer: Player {
             ours = true
             resumePoint = nil
             beforeLoad = nil
+            // CLA-204: states of this load came while it was not ours yet, and for 3 s the window
+            // drops a state with another track URI (a relinked song). States come only on
+            // changes, so a song that plays on sends no more: handle the newest one again.
+            recheck(.ack, id: id, since: playSent, commandsAfterPlay: commandsAfterPlay)
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                recheck(.windowEnd, id: id, since: playSent, commandsAfterPlay: commandsAfterPlay)
+            }
         } catch let error as PlayerError {
             fail(error.message, id)
         } catch {
@@ -679,6 +693,15 @@ final class SpotifyConnectPlayer: Player {
             noteError(error)
             fail("That didn’t play. Try again", id)
         }
+    }
+
+    /// CLA-204: handles the newest state again after a play, by the rule in `LoadRecheck`.
+    private func recheck(_ moment: LoadRecheck.Moment, id: Int, since playSent: ContinuousClock.Instant, commandsAfterPlay: Bool) {
+        guard id == loadID, ours, let latest, let device else { return }
+        guard LoadRecheck.handles(
+            at: moment, onOurDevice: latest.activeDeviceID == device, cameAfterPlay: latestAt >= playSent,
+            taken: latestTaken, commandsAfterPlay: commandsAfterPlay) else { return }
+        handle(latest, receivedAt: latestAt)
     }
 
     /// `started` is true when Spotify took the play command, so the old track is gone.
@@ -869,6 +892,7 @@ final class SpotifyConnectPlayer: Player {
     private func handle(_ state: SpotifyPlayerState, receivedAt: ContinuousClock.Instant = .now) {
         latest = state
         latestAt = receivedAt
+        latestTaken = false
         // A lower count is a new login: it only sets the new baseline.
         if state.dealerReconnects > dealerReconnects {
             log.notice("dealer reconnected: \(state.dealerReconnects, privacy: .public) in this login")
@@ -902,6 +926,7 @@ final class SpotifyConnectPlayer: Player {
             return  // still from before the transfer
         }
         takenBackAt = nil
+        latestTaken = true
         guard state.activeDeviceID == device else {
             // The user moved playback to another device, or Spotify quit. Do not fight it.
             // With no active device, nothing plays elsewhere, so Play may continue here. After a
