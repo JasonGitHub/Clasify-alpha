@@ -24,7 +24,8 @@ export function siteKey(hostname) {
   return hostname === liveHost ? "0x4AAAAAAGIRWYxmCoZOyxc0" : "1x00000000000000000000AA";
 }
 
-/** Under this many taken spots the page says "Limited to N testers." with no bar. */
+/** Under this many taken spots the page says "Limited beta" with no bar. From it: "Limited beta · N% full"
+ * and the bar. The page never shows the cap (Jason 15:16 JST 11-29). */
 export const barFrom = 18;
 /** The cap the page names while it has no answer. */
 export const defaultCap = 25;
@@ -78,9 +79,9 @@ export const pageStates = /** @type {const} */ (["loading", "open", "full", "soo
  * @param {Spots} s
  */
 export function spotsHTML(s) {
-  if (s.kind === "limited") return `<p><b>Limited to ${s.cap} testers.</b></p>`;
+  if (s.kind === "limited") return `<p><b>Limited beta</b></p>`;
   const width = `${Number(s.width.toFixed(2))}%`;
-  return `<p><b>${s.taken} of ${s.cap}</b> beta spots taken</p><div class="bar"><svg width="100%" height="8" aria-hidden="true">`
+  return `<p><b>Limited beta</b> · ${Math.min(100, Math.round((s.taken / s.cap) * 100))}% full</p><div class="bar"><svg width="100%" height="8" aria-hidden="true">`
     + `<defs><linearGradient id="bf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#86c3fb"/><stop offset=".49" stop-color="#4a98ec"/>`
     + `<stop offset=".51" stop-color="#3083e3"/><stop offset="1" stop-color="#2a76d8"/></linearGradient></defs>`
     + `<rect width="${width}" height="8" rx="4" fill="url(#bf)"/></svg></div>`;

@@ -139,24 +139,26 @@ describe("beta page live parts (CLA-172)", () => {
 
   it("shows the count, the bar, the button and the version for each answer", () => {
     const bar = (w: string) => `<rect width="${w}" height="8" rx="4" fill="url(#bf)"/>`;
-    // Open: the button with its link, "Beta N", the count and the bar (or "Limited to" under 18).
+    // Open: the button with its link, "Beta N", the count and the bar (or "Limited beta" under 18; never the cap).
     const open = fill(parseBeta(live));
     expect(open).toMatchObject({ state: "open", kind: "link", download: live.url, version: "Beta 400", spotsClass: "spots" });
-    expect(open.spots).toContain("<p><b>19 of 25</b> beta spots taken</p>");
+    expect(open.spots).toContain("<p><b>Limited beta</b> · 76% full</p>");
+    expect(open.spots).not.toContain("25");
     expect(open.spots).toContain(bar("76%"));
-    expect(fill(parseBeta({ ...live, taken: 3 }))).toMatchObject({ state: "open", download: live.url, spots: "<p><b>Limited to 25 testers.</b></p>" });
-    expect(fill(parseBeta({ ...live, taken: 17 })).spots).toBe("<p><b>Limited to 25 testers.</b></p>");
+    expect(fill(parseBeta({ ...live, taken: 3 }))).toMatchObject({ state: "open", download: live.url, spots: "<p><b>Limited beta</b></p>" });
+    expect(fill(parseBeta({ ...live, taken: 17 })).spots).toBe("<p><b>Limited beta</b></p>");
     expect(fill(parseBeta({ ...live, taken: 18 })).spots).toContain(bar("72%"));
-    expect(fill(parseBeta({ ...live, taken: 1, cap: 3 })).spots).toBe("<p><b>Limited to 3 testers.</b></p>");
+    expect(fill(parseBeta({ ...live, taken: 1, cap: 3 })).spots).toBe("<p><b>Limited beta</b></p>");
     // Full: the waitlist on every screen, no link, no version.
     const full = fill(parseBeta({ ...live, taken: 25, full: true }));
     expect(full).toMatchObject({ state: "full", kind: "waitlist", download: null, version: "", spotsClass: "spots full" });
     expect(full.spots).toContain(bar("100%"));
+    expect(full.spots).toContain("<p><b>Limited beta</b> · 100% full</p>");
     expect(fill(parseBeta({ ...live, taken: 25, build: null, url: null }))).toMatchObject({ state: "full", kind: "waitlist" });
     // No build or url: the count stays, then "on its way": no link, no version.
     expect(fill(parseBeta({ ...live, build: null, url: null }))).toMatchObject({ state: "soon", download: null, version: "" });
-    // No answer: "Limited to 25 testers.", then the same line.
-    expect(fill(null)).toMatchObject({ state: "soon", download: null, version: "", spots: "<p><b>Limited to 25 testers.</b></p>" });
+    // No answer: "Limited beta", then the same line.
+    expect(fill(null)).toMatchObject({ state: "soon", download: null, version: "", spots: "<p><b>Limited beta</b></p>" });
   });
 
   it("makes the same changes for the server and the page", () => {
