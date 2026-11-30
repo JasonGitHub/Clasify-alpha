@@ -66,20 +66,25 @@ extension DayActiveTests {
         #expect(day?.seconds == 120 && day?.songs == 1)  // 119 s before the sleep, 1 s after the wake
     }
 
-    /// Known error (study 11-30, "too high" 2): with no Spotify state, the ticker sends the
-    /// song's length every second after its end, and each report counts 1 s.
-    @Test func aTickerWithNoStatesCountsOnAfterTheSongsEnd() {
+    /// CLA-209: with no Spotify state after a song's end, the ticker reports the end once and
+    /// stops, so no time counts past the song. 200 s of music, then 1000 s with no state.
+    @Test func theTickerStopsAtTheSongsEnd() {
         var s = playing()
         var sent: [BetaEvent] = []
         let start = at(10)
         for t in stride(from: 1.0, through: 1200, by: 1) {
-            sent += events(&s, .position(min(t, 200), generation: s.playGen), now: start + t)  // capped at the length
+            let (place, last) = TickerPlace.next(position: 0, elapsed: t, duration: 200)
+            sent += events(&s, .position(place, generation: s.playGen), now: start + t)
+            if last { break }
         }
         sent += events(&s, .willQuit(openSeconds: 1201), now: start + 1200.2)
-        let minutes = (dayActive(sent).first?.seconds ?? 0) / 60
-        withKnownIssue("the ticker counts past the song's end with no state (CLA-205 study)") {
-            #expect(abs(minutes - 199.0 / 60) < 0.1)  // the song played 200 s
-        }
-        #expect(abs(minutes - 1199.0 / 60) < 0.01)  // what counts today: 20 minutes
+        #expect(dayActive(sent).first?.seconds == 199)  // the reports from 1 s to 200 s
+    }
+
+    @Test func theTickerPlaceStopsAtTheLengthAndGoesOnWithNoLength() {
+        #expect(TickerPlace.next(position: 10, elapsed: 5, duration: 200) == (15, false))
+        #expect(TickerPlace.next(position: 190, elapsed: 10, duration: 200) == (200, true))
+        #expect(TickerPlace.next(position: 190, elapsed: 30, duration: 200) == (200, true))
+        #expect(TickerPlace.next(position: 190, elapsed: 30, duration: 0) == (220, false))
     }
 }
