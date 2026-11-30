@@ -210,11 +210,19 @@ public final class Store {
     @ObservationIgnored public var onOpenActivatePage: (@MainActor (String) -> Void)?
     /// CLA-203: the last 2 minutes of facts, in memory only, for the problem events.
     @ObservationIgnored public let timeline = Timeline()
-    /// CLA-203: the events with a timeline in this launch (`problem_after` too), and the
-    /// `song_cut` events. Caps for launch scale.
-    @ObservationIgnored private var timelinesSent = 0
+    /// CLA-206: when each event with a timeline (`problem_after` too) went out in the last hour,
+    /// and CLA-203: the `song_cut` events of this launch. Caps for launch scale: at most
+    /// `timelineCap` in any rolling hour, at most `cutCap` cuts per launch.
+    @ObservationIgnored private var timelineTimes: [Double] = []
     @ObservationIgnored private var cutsSent = 0
-    static let timelineCap = 10, cutCap = 3
+    static let timelineCap = 10, timelineWindow = 3600.0, cutCap = 3
+
+    /// CLA-206: an event with a timeline can go out at `now`: fewer than `timelineCap` went out
+    /// in the hour before it.
+    private func timelineRoom(at now: Double) -> Bool {
+        timelineTimes.removeAll { now - $0 >= Self.timelineWindow }
+        return timelineTimes.count < Self.timelineCap
+    }
     /// CLA-203: the problem that waits for its `problem_after`: its name, when it came, whether
     /// control came back since. One at a time.
     @ObservationIgnored private var after: (problem: String, at: Double, back: Bool, service: MusicService)?
@@ -258,8 +266,8 @@ public final class Store {
             guard cutsSent < Self.cutCap else { return }
             cutsSent += 1
         }
-        guard timelinesSent < Self.timelineCap else { onBetaEvent?(event); return }
-        timelinesSent += 1
+        guard timelineRoom(at: now) else { onBetaEvent?(event); return }
+        timelineTimes.append(now)
         var pos: Int?, len: Int?
         if let current = before.current {
             pos = Int(before.t.rounded(.down))
@@ -269,8 +277,8 @@ public final class Store {
                                      playing: before.isPlaying, screen: before.top.screen.eventName,
                                      stateSeconds: stateSeconds)
         onBetaEvent?(.problem(event, context))
-        if after == nil, timelinesSent < Self.timelineCap {  // its `problem_after` needs a place under the cap
-            timelinesSent += 1
+        if after == nil, timelineRoom(at: now) {  // its `problem_after` needs a place under the cap
+            timelineTimes.append(now)
             after = (event.problemName, now, false, before.service)  // the problem's service (Codex on #529)
             timeline.holdFrom = now
             // A problem made while myPod quits gets its `problem_after` at once (Codex on #529).
