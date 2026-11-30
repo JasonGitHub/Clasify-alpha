@@ -194,6 +194,9 @@ public struct WindowSpot: Equatable, Sendable {
 /// so a longer gap is a Mac sleep.
 let windowGapLimit = 90.0
 
+/// CLA-205 (CTO 21:36 JST 11-30): how often a part of the day goes out while the app is open.
+let daySendEvery = 900.0
+
 /// CLA-186: a song that ends by itself before this many seconds of play counts in `songs_cut`.
 let cutLimit = 5.0
 

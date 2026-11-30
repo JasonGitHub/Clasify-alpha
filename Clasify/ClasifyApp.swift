@@ -641,6 +641,7 @@ final class AppModel {
                     store?.send(.spotifyAppFound(Self.spotifyAppInstalled))
                 }
                 if state.tickDue(at: now) { store?.send(.tick) }  // CLA-202: the timer rules are in the core
+                if state.daySendDue(at: now) { store?.send(.daySend) }  // CLA-205: a part of the day goes out
                 // When the browser login works (change 170) or the Spotify app is found (174),
                 // Clasify comes to the front.
                 // Not for "You’re all set": the library read may take long, and the person may work elsewhere.

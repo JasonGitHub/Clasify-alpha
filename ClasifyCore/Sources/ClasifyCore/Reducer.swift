@@ -141,6 +141,10 @@ public enum Action: Equatable, Sendable {
     /// CLA-97: the app quits normally. The exact day count is saved (`AppState.savedToday`).
     /// CLA-186: `openSeconds` since the process started, for `app_closed`; nil when the app could not read it.
     case willQuit(openSeconds: Double?)
+    /// CLA-205: a part of the day goes out. The app sends it when `AppState.daySendDue(at:)` says
+    /// so: at the start, then every `daySendEvery`. Today's numbers go out in a `day_active`, as
+    /// at a quit, and the counts start again from zero.
+    case daySend
     /// CLA-97: a 3D view opened or closed, for the view times of `day_active`. The skin sends it.
     case view3D(View3D, open: Bool)
     /// CLA-162: where the device window is now, or nil when the person cannot see it. The app
@@ -823,7 +827,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev: applyButtons()
         case .tick, .position, .volumeReported, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
-        case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .activation, .loginCarriesActivate, .checkActivation, .latestBeta, .libraryWords, .accessDenied, .expire, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .mailFailed, .outsideMusic, .note: applySession()
+        case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .activation, .loginCarriesActivate, .checkActivation, .latestBeta, .libraryWords, .accessDenied, .expire, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .mailFailed, .outsideMusic, .note, .daySend: applySession()
         }
     }
     @inline(never) func applyWheel() {
@@ -1603,7 +1607,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // CLA-189 (Jason 16:04 JST 11-25): a quit stops our Spotify music, as a real iPod
             // turns off. Spotify only (Jason 16:08 JST): Apple Music and On This Mac get nothing.
             if s.service == .spotify { fx.append(.quitPlayer) }
-        case .used, .view3D, .window, .outsideMusic: break  // only for `day_active` (dayEvents)
+        case .used, .view3D, .window, .outsideMusic, .daySend: break  // only for `day_active` (dayEvents)
         case .note: break  // only for the timeline (`Store.timeline`)
         case .analyticsOn(let on): s.analyticsOn = on
         case .hintsTrial(let on): s.hintsTrial = on
