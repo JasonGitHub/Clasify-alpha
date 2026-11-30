@@ -70,4 +70,36 @@ extension DayActiveTests {
         #expect(s.today?.outsideSeconds == 30 && s.today?.outsideSongs == 0 && s.today?.menuBarClicks == 0)
         #expect(s.launchUse.outsideSeconds == 90)
     }
+
+    /// CLA-205, requirement 6: the parts of a run add up to what one quit-only run of the same
+    /// actions sends. 30 minutes of music with a song change, window reports, a 3D view and a
+    /// menu bar click; sends at the start and every 15 minutes.
+    @Test func partsAddUpToAQuitOnlyRun() {
+        let spot = WindowSpot(area: 2, mainScreen: true, screens: 1, width: 1512, height: 982)
+        func run(sending: Bool) -> [DayUse] {
+            var s = playing()
+            var sent: [BetaEvent] = []
+            let start = at(10)
+            for i in 0...1800 {
+                let t = Double(i), now = start + t
+                if sending && i % 900 == 0 { sent += events(&s, .daySend, now: now) }
+                if i == 600 { s.current?.track = "l1" }  // the next song
+                sent += events(&s, .position(i < 600 ? t + 1 : t - 599, generation: s.playGen), now: now)
+                if i % 60 == 0 { sent += events(&s, .window(spot), now: now) }
+                if i == 100 { sent += events(&s, .view3D(.apart, open: true), .menuBarClick(shown: true), now: now) }
+                if i == 1000 { sent += events(&s, .view3D(.apart, open: false), now: now) }
+            }
+            sent += events(&s, .willQuit(openSeconds: 1801), now: start + 1800.5)
+            return parts(sent)
+        }
+        let split = run(sending: true), whole = run(sending: false)
+        #expect(split.count == 3 && whole.count == 1)
+        guard let one = whole.first else { return }
+        func sum(_ value: (DayUse) -> Double) -> Double { split.map(value).reduce(0, +) }
+        #expect(sum { Double($0.songs) } == Double(one.songs) && one.songs == 2)
+        #expect(abs(sum(\.seconds) - one.seconds) < 0.001 && one.seconds == 1800)
+        #expect(abs(sum(\.visible) - one.visible) < 0.001 && one.visible == 1800.5)
+        #expect(abs(sum { $0.views[View3D.apart.index] } - one.views[View3D.apart.index]) < 0.001)
+        #expect(sum { Double($0.menuBarClicks) } == Double(one.menuBarClicks) && one.menuBarClicks == 1)
+    }
 }
