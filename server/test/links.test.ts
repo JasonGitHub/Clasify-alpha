@@ -196,6 +196,22 @@ describe("the Worker", () => {
     expect((await visit("https://getmypod.app/hn", {}, { DB: broken })).headers.get("Location")).toBe("/beta?from=hn");
   });
 
+  it("CLA-208: counts a direct /beta?from= open once, and not again after a /r/ redirect", async () => {
+    expect((await visit("https://getmypod.app/beta?from=r/macapps")).status).toBe(200);
+    await visit("https://getmypod.app/beta?from=r%2FMacApps");  // the same network the same day
+    await visit("https://getmypod.app/r/macos");
+    await visit("https://getmypod.app/beta?from=r%2Fmacos");  // the page after the redirect
+    await visit("https://getmypod.app/beta?from=r/macos", { headers: { "CF-Connecting-IP": "198.51.100.9" } });  // another network
+    for (const bad of ["r/a-b", "x".repeat(30), "beta"]) await visit(`https://getmypod.app/beta?from=${bad}`);
+    await visit("https://getmypod.app/beta?from=hn", { method: "HEAD" });
+    expect(await opens()).toEqual({ "r/macapps": 1, "r/macos": 2 });
+  });
+
+  it("CLA-208: a direct open keeps the caps of new keys", async () => {
+    for (const name of ["aa", "bb", "cc", "dd"]) await visit(`https://getmypod.app/beta?from=r/${name}`);
+    expect(Object.keys(await opens()).length).toBe(newLinksPerDay);
+  });
+
   it("counts a Download press from the page, with no preflight, and answers the page", async () => {
     await visit("https://getmypod.app/hn");
     const answer = await visit(`https://api.getmypod.app${linkDownloadPath}`, { method: "POST", body: JSON.stringify({ link: "hn" }), headers: { Origin: "https://getmypod.app", "Content-Type": "text/plain;charset=UTF-8" } });

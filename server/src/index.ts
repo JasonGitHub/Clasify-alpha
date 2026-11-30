@@ -1,7 +1,7 @@
 import { handle, sha256, token } from "./activation";
 import { countOpen, dropOldInviteMails, inviteOf } from "./invitelinks";
 import { launchRoute, workerFirst } from "./launch";
-import { countLinkOpen, linkOf, linkRedirect } from "./links";
+import { countDirectOpen, countLinkOpen, dropOldLinkMails, linkOf, linkRedirect } from "./links";
 import { linkMailer, noMail, noReports, reportMailer, resend } from "./mailer";
 import { noPageMail, pageMailer, type PageMailer } from "./pagemail";
 import { refreshFeed } from "./beta";
@@ -30,6 +30,7 @@ export default {
   // from "Email me the link" older than 30 days go.
   async scheduled(_controller: ScheduledController, env: Env) {
     await dropOldInviteMails(env.DB, Date.now());  // first: it never throws, and a failure below cannot skip it
+    await dropOldLinkMails(env.DB, Date.now());  // CLA-208: never throws either
     await dropOldEvents(env.DB, Date.now());  // never throws either
     await openSpots(env.DB, Number(env.CAP), pageMailFor(env, Date.now), Date.now());
     await refreshFeed(env.DB, fetch, Date.now()).catch(() => null);
@@ -63,6 +64,7 @@ async function site(request: Request, env: Env, later: ((work: Promise<unknown>)
   if (path === betaPath) {
     if (!isBetaPage(request)) return env.ASSETS.fetch(request);
     countInvite(request, env, later);
+    countDirect(request, env, later);
     return betaPage(request, env, env.ASSETS, fetch, later);
   }
   return file ?? serve(request, env, later);
@@ -75,6 +77,16 @@ async function site(request: Request, env: Env, later: ((work: Promise<unknown>)
 function countInvite(request: Request, env: Env, later?: (work: Promise<unknown>) => void) {
   const id = inviteOf(request.url);
   if (id && later) later(countOpen(env.DB, id, request.headers.get("CF-Connecting-IP") ?? "", Date.now(), sha256, token));
+}
+
+/**
+ * CLA-208: /beta?from=<key> opened directly (a campaign address) counts one open for that key, the
+ * short-link way: same table and caps, and a visit after a /r/ redirect is not counted twice.
+ */
+function countDirect(request: Request, env: Env, later?: (work: Promise<unknown>) => void) {
+  if (!later) return;
+  const work = countDirectOpen(env.DB, request.url, request.headers.get("CF-Connecting-IP") ?? "", Date.now(), sha256, token);
+  if (work) later(work);
 }
 
 function serve(request: Request, env: Env, later?: (work: Promise<unknown>) => void): Promise<Response> {

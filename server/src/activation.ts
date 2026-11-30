@@ -3,7 +3,7 @@ import { feedback } from "./feedback";
 import { noReports, type Mailer, type ReportMailer } from "./mailer";
 import { noPageMail, type PageMailer } from "./pagemail";
 import { shares, vote } from "./vote";
-import { countLinkDownload } from "./links";
+import { claimLink, countLinkDownload, keepLinkMail, keepMacLink } from "./links";
 import { link, waitlist } from "./waitlist";
 import { claimInvite, keepInviteMail } from "./invitelinks";
 import { checkout, findSession, hourRoom, markPaid, salesOn } from "./stripe";
@@ -135,7 +135,10 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     case "POST /v1/link": {  // the beta page's "Email me the link" (CLA-172)
       const result = await link(db, body, now, Number(env.LINK_DAY), deps.human, sha256, deps.pageMail ?? noPageMail);
       // After the mail: the invite id waits for this email to activate (src/invitelinks.ts).
-      if (result === "ok") await keepInviteMail(db, body, env.TURNSTILE_SECRET, now);
+      if (result === "ok") {
+        await keepInviteMail(db, body, env.TURNSTILE_SECRET, now);
+        await keepLinkMail(db, body, env.TURNSTILE_SECRET, now);  // CLA-208: the short-link key, the same way
+      }
       return reply({ result }, 200, cors);
     }
     case "GET /v1/votes": {  // the beta page's ranking: shares in percent and the sole leader, never counts; cached 30 s
@@ -200,6 +203,8 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
         "UPDATE macs SET code_hash = ?, code_expires_at = ? WHERE code_hash = ? AND code_expires_at > ? RETURNING device_hash",
       ).bind(await sha256(next), now + codeLife, code, now).first<{ device_hash: string }>();
       if (!owner) return reply({ error: "code" }, 400, cors);
+      // CLA-208: the short-link key waits on this Mac until confirm (src/links.ts). Never throws.
+      await keepMacLink(db, body, owner.device_hash);
       return reply({ ...await start(owner.device_hash, email), code: next }, 200, cors);
     }
     case "POST /v1/peek": {  // the page, when it opens from the mail: whose link is it? It changes nothing.
@@ -270,6 +275,8 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       }
       // The invite id from "Email me the link", if this email has one (src/invitelinks.ts).
       await claimInvite(db, a.email, a.id, env.TURNSTILE_SECRET, now);
+      // CLA-208: the short-link key from this Mac or from "Email me the link" (src/links.ts).
+      await claimLink(db, a.email, a.id, m.device_hash, env.TURNSTILE_SECRET, now);
       return reply({ result: "ok" }, 200, cors);
     }
   }
