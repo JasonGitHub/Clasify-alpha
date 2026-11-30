@@ -1,17 +1,26 @@
 // CLA-172: the beta page's live parts, from GET /v1/beta: the spots count and bar, the
 // Download button and "Beta N". The frozen page's look; this file only fills it in.
-import { apiBase, edits, linkDownloadPath, linkKey, withoutFrom, fill, formBody, formLine, formPath, formState, inviteCard, inviteID, parseBeta, siteKey, withState, votedFrom, voteItems, parseShares, ranked, topWords, colorFrom, colorStore, voteKept, voteState, votesStore, voteWords, withLimit, withVote, humanWait } from "./logic.js";
+import { apiBase, edits, linkDownloadPath, linkKey, withoutFrom, fromStore, keepFrom, readFrom, dayOf, fill, formBody, formLine, formPath, formState, inviteCard, inviteID, parseBeta, siteKey, withState, votedFrom, voteItems, parseShares, ranked, topWords, colorFrom, colorStore, voteKept, voteState, votesStore, voteWords, withLimit, withVote, humanWait } from "./logic.js";
 
 const api = apiBase(location.hostname);
 const turnstileSiteKey = siteKey(location.hostname);
 /** The invite id in the address (?invite=), or null. Both forms send it. */
 const invite = inviteID(new URLSearchParams(location.search).get("invite"));
-/** CLA-193: the short link's key (?from=), kept in memory only. The address loses ?from= at once,
- * so it shows /beta. No cookie, no storage. */
+/** CLA-193: the short link's key (?from=). The address loses ?from= at once, so it shows /beta. */
 const from = linkKey(new URLSearchParams(location.search).get("from"));
 if (new URLSearchParams(location.search).has("from")) {
   try { history.replaceState(history.state, "", withoutFrom(location.pathname, location.search, location.hash)); } catch { /* the address keeps it; the page is the same */ }
 }
+/** CLA-208: the first valid key stays 30 days in this browser (logic.js keepFrom). No cookie. */
+const keptFrom = (() => {
+  try {
+    const today = dayOf(Date.now());
+    const next = keepFrom(localStorage.getItem(fromStore), from, today);
+    if (next === "") localStorage.removeItem(fromStore);
+    else if (next !== null) localStorage.setItem(fromStore, next);
+    return readFrom(localStorage.getItem(fromStore), today);
+  } catch { return from; }  // private mode: this visit's key only, in memory
+})();
 
 const form = /** @type {HTMLFormElement} */ (document.getElementById("wl"));
 const formButton = /** @type {HTMLButtonElement} */ (form.querySelector("button"));
@@ -99,7 +108,7 @@ form.addEventListener("submit", async (e) => {
   formButton.disabled = true;
   try {
     const token = await human();
-    result(token ? formState(await post(formPath[kind()], formBody(formInput.value.trim(), token, invite))) : "bot");
+    result(token ? formState(await post(formPath[kind()], formBody(formInput.value.trim(), token, invite, kind() === "link" ? keptFrom : null))) : "bot");
   } finally {
     sending = false;
     formButton.disabled = false;

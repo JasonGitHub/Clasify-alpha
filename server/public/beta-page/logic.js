@@ -255,12 +255,62 @@ export function inviteCard(invite, classes) {
 /**
  * What a form sends: the email, the bot check's token, and the invite id when there is one. Both
  * forms bring it (the waitlist and "Email me the link"; Jason picked B, 20:50 JST 11-23).
+ * CLA-208: "Email me the link" also brings the kept short-link key (`from`), only when it is valid.
  * @param {string} email
  * @param {string} human
  * @param {string | null} invite
+ * @param {string | null} [from]
  */
-export function formBody(email, human, invite) {
-  return invite ? { email, human, invite } : { email, human };
+export function formBody(email, human, invite, from = null) {
+  const key = linkKey(from);
+  return { email, human, ...(invite ? { invite } : {}), ...(key ? { from: key } : {}) };
+}
+
+// CLA-208: the short-link key in this browser (Jason's brief and OK, 11-30 21:41 JST). /beta keeps
+// the first valid key for 30 days on getmypod.app; /activate/ (same origin) sends it with /v1/start.
+// Only the key and the day number. Anything else in the item is dropped.
+
+/** The localStorage key of the kept short-link key. */
+export const fromStore = "mypod.from";
+/** How many days a kept key lasts. */
+export const fromDays = 30;
+
+/**
+ * The day number (days since 1970, UTC) of a time.
+ * @param {number} ms
+ */
+export function dayOf(ms) {
+  return Math.floor(ms / 86_400_000);
+}
+
+/**
+ * The kept key, or null: a valid key, kept on a day from `fromDays - 1` days ago to today.
+ * @param {string | null} stored
+ * @param {number} today
+ * @returns {string | null}
+ */
+export function readFrom(stored, today) {
+  if (typeof stored !== "string" || stored.length > 100) return null;
+  let v;
+  try { v = JSON.parse(stored); } catch { return null; }
+  if (!v || typeof v !== "object" || !Number.isInteger(v.d)) return null;
+  const key = linkKey(v.k);
+  return key === v.k && today - v.d >= 0 && today - v.d < fromDays ? key : null;
+}
+
+/**
+ * What to store after a visit with `key`: the new item text, "" to remove a bad or old item, or
+ * null to change nothing. The first key wins while it lasts.
+ * @param {string | null} stored
+ * @param {string | null} key
+ * @param {number} today
+ * @returns {string | null}
+ */
+export function keepFrom(stored, key, today) {
+  if (readFrom(stored, today)) return null;
+  const valid = linkKey(key);
+  if (valid) return JSON.stringify({ k: valid, d: today });
+  return stored === null ? null : "";
 }
 
 /** Vote items by their card title on the page (the website thread's list). "Something else?" is a mail link, not a vote. */

@@ -2,6 +2,7 @@
 // and keeps the code, the token and the email in memory only. It never confirms on open,
 // because some mail programs open links by themselves.
 import { fromConfirm, fromPeek, fromStart, opened, screen } from "./logic.js";
+import { dayOf, fromStore, readFrom } from "../beta-page/logic.js";
 
 const api = "https://api.getmypod.app";
 // The Turnstile widget for getmypod.app (managed). The site key is public.
@@ -93,6 +94,14 @@ function human() {
   });
 }
 
+/** CLA-208: the short-link key that /beta kept in this browser, if any (beta-page/logic.js). */
+function keptFrom() {
+  try {
+    const key = readFrom(localStorage.getItem(fromStore), dayOf(Date.now()));
+    return key ? { from: key } : {};
+  } catch { return {}; }
+}
+
 // One send at a time: each one uses up the page code, so a second click would get "code".
 let sending = false;
 async function send(address) {
@@ -106,7 +115,7 @@ async function sendOnce(address) {
   if (!code) return show(screen("pageExpired"));
   const token = await human();
   if (!token) return show(screen("error"));
-  const answer = await post("/v1/start", { code, email: address, turnstile: token });
+  const answer = await post("/v1/start", { code, email: address, turnstile: token, ...keptFrom() });
   if (typeof answer?.code === "string") code = answer.code;  // the old code is used up
   else if (answer?.error === "code") code = "";
   const next = fromStart(answer, address);
