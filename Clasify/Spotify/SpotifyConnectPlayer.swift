@@ -157,10 +157,25 @@ final class SpotifyConnectPlayer: Player {
             // The queue is .main, so this runs on the main actor.
             MainActor.assumeIsolated { self?.send(.note(.appRunning)) }
         }
-        // For the log only: a session can drop while the Mac sleeps.
+        // CLA-209: the ticker makes the place from the clock, so it stops while the Mac sleeps.
+        // After the wake, a new registration makes the cluster send the current state, which
+        // starts the ticker again from Spotify's real place. A session can drop in the sleep too.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            // The queue is .main, so this runs on the main actor.
+            MainActor.assumeIsolated { self?.ticker?.cancel() }
+        }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { _ in log.notice("Mac woke from sleep") }
+        ) { [weak self] _ in
+            log.notice("Mac woke from sleep")
+            // The queue is .main, so this runs on the main actor.
+            MainActor.assumeIsolated {
+                guard let self, self.ours else { return }
+                Task { _ = try? await self.client.devices() }
+            }
+        }
     }
 
     /// Made outside the main actor, because the bridge calls it on its own thread. It only

@@ -50,21 +50,20 @@ extension DayActiveTests {
         #expect(abs(r.minutes - 10) / 10 < 0.05 && r.songs == 3)
     }
 
-    /// Known error (study 11-30, "too high" 1): Spotify's place comes from the wall clock, so a
-    /// Mac sleep of 5 minutes in a song counts as music when the next report comes.
-    @Test func aMacSleepCountsAsSpotifyMusic() {
+    /// CLA-209: Spotify's place comes from the wall clock, so the first report after a 5-minute
+    /// Mac sleep has a place moved by 300 s. The sleep does not count.
+    @Test func aMacSleepDoesNotCountAsMusic() {
         var s = playing()
         var sent: [BetaEvent] = []
         let start = at(10)
         for t in stride(from: 1.0, through: 120, by: 1) { sent += events(&s, .position(t, generation: s.playGen), now: start + t) }
         // The lid closes for 300 s; the ticker's next report has the place moved by the wall clock.
-        sent += events(&s, .position(420, generation: s.playGen), now: start + 420)
-        sent += events(&s, .willQuit(openSeconds: 421), now: start + 420.2)
-        let minutes = (dayActive(sent).first?.seconds ?? 0) / 60
-        withKnownIssue("Spotify's computed place counts a sleep (CLA-205 study)") {
-            #expect(abs(minutes - 119.0 / 60) < 0.1)  // what played
-        }
-        #expect(abs(minutes - 419.0 / 60) < 0.01)  // what counts today
+        sent += events(&s, .note(.sleep), now: start + 120.5)
+        sent += events(&s, .note(.wake), .position(420, generation: s.playGen), now: start + 420)
+        sent += events(&s, .position(421, generation: s.playGen), now: start + 421)
+        sent += events(&s, .willQuit(openSeconds: 422), now: start + 421.2)
+        let day = dayActive(sent).first
+        #expect(day?.seconds == 120 && day?.songs == 1)  // 119 s before the sleep, 1 s after the wake
     }
 
     /// Known error (study 11-30, "too high" 2): with no Spotify state, the ticker sends the

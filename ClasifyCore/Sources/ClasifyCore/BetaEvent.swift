@@ -682,6 +682,9 @@ func dayEvents(_ s: inout AppState, _ action: Action, _ b: BeforeEvents, now: Do
         }
     }
     if ended || s.playGen != b.gen || s.service != b.service || (b.playing && !s.isPlaying) { s.dayPosition = nil }
+    // CLA-209: a Mac sleep ends the open interval of music. The first report after the wake
+    // starts a new one, so the sleep never counts, also when a player's place moved by the clock.
+    if case .note(.sleep) = action { (s.dayPlayAt, s.dayPosition) = (nil, nil) }
     if b.played, s.isPlaying, let current = s.current {
         if let last = s.dayPlayAt, now > last {
             // A long gap on the same track counts the music that played in it, as the position
