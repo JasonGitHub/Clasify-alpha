@@ -36,11 +36,11 @@ beforeEach(async () => {
 });
 
 describe("GET /v1/beta", () => {
-  it("gives the count, the cap of 25 and the newest beta", async () => {
+  it("gives the count, the cap of 50 and the newest beta", async () => {
     await accounts(3, 2);  // waitlist accounts do not count
     const answer = await get(page);
     expect(answer.status).toBe(200);
-    expect(answer.json).toEqual({ taken: 3, cap: 25, full: false, build: 400, url: good.url });
+    expect(answer.json).toEqual({ taken: 3, cap: 50, full: false, build: 400, url: good.url });
     expect(asked).toEqual([latestURL]);
     expect(answer.headers.get("Cache-Control")).toBe("max-age=30");
     expect(answer.headers.get("Vary")).toBe("Origin");
@@ -101,8 +101,8 @@ describe("GET /v1/beta", () => {
   });
 
   it("is full at the cap", async () => {
-    await accounts(25);
-    expect((await get(page)).json).toMatchObject({ taken: 25, cap: 25, full: true });
+    await accounts(50);
+    expect((await get(page)).json).toMatchObject({ taken: 50, cap: 50, full: true });
   });
 
   it("allows CORS only for the page", async () => {
@@ -131,7 +131,7 @@ describe("GET /v1/beta", () => {
       feed = answer;
       clock += keepFor;
       await env.DB.prepare("DELETE FROM beta_feed").run();  // read the feed again
-      expect((await get(page)).json).toMatchObject({ taken: 0, cap: 25, full: false, ...empty });
+      expect((await get(page)).json).toMatchObject({ taken: 0, cap: 50, full: false, ...empty });
     }
   });
 });

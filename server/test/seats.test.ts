@@ -5,6 +5,7 @@ import { handle } from "../src/activation";
 import type { Mailer } from "../src/mailer";
 import { openSpots } from "../src/spots";
 import migration from "../migrations/0011_seats_and_paid.sql?raw";
+import config from "../wrangler.jsonc?raw";
 
 // CLA-175 stage 1: a beta seat and "paid" are two facts. Only seats count toward CAP.
 
@@ -40,7 +41,8 @@ async function activate(device: string, email: string) {
 }
 const row = (email: string) => env.DB.prepare("SELECT state, seat, paid_at FROM accounts WHERE email = ?").bind(email).first();
 const seats = async () => env.DB.prepare("SELECT COUNT(*) AS n FROM accounts WHERE seat = 1").first("n");
-/** n beta testers that hold a seat; the cap is 25. */
+/** n beta testers that hold a seat. */
+const cap = Number(env.CAP);
 const seated = (n: number) => env.DB.batch(Array.from({ length: n }, (_, i) =>
   env.DB.prepare("INSERT INTO accounts (id, email, state, seat, created_at) VALUES (?, ?, 'active', 1, 0)").bind(`s${i}`, `s${i}@example.com`)));
 const paid = (email: string, state = "pending", seat = 0) =>
@@ -63,26 +65,43 @@ describe("the migration", () => {
       { id: "active", seat: 1, paid_at: null }, { id: "pending", seat: 0, paid_at: null }, { id: "waitlist", seat: 0, paid_at: null }]);
   });
 
-  it("keeps an existing beta account as before: 2 Macs, swaps, and the cap of 25", async () => {
+  it("keeps an existing beta account as before: 2 Macs, swaps, and the cap", async () => {
     expect(await activate(mac(1), "sam@example.com")).toBe("ok");
     expect(await row("sam@example.com")).toEqual({ state: "active", seat: 1, paid_at: null });
     expect(await activate(mac(2), "sam@example.com")).toBe("ok");
     expect(await status(mac(2))).toMatchObject({ state: "active", macs: 2, limit: 2 });
     expect(await activate(mac(3), "sam@example.com")).toBe("ok");  // a 3rd Mac replaces one
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM macs WHERE state = 'active'").first("n")).toBe(2);
-    await seated(24);
+    await seated(cap - 1);
     expect(await join(mac(4), "kim@example.com")).toEqual({ state: "full" });
-    expect(await seats()).toBe(25);
+    expect(await seats()).toBe(cap);
+  });
+});
+
+describe("the beta cap of 50 (Jason's brief, 11-30)", () => {
+  it("is 50 on the live and the test server", () => {
+    expect(cap).toBe(50);
+    expect(config.match(/"CAP": "(\d+)"/g)).toEqual(['"CAP": "50"', '"CAP": "50"']);
+  });
+
+  it("keeps the 25 seats of today as they are, and lets new people in", async () => {
+    await seated(25);
+    const before = (await env.DB.prepare("SELECT id, state, seat, paid_at FROM accounts ORDER BY id").all()).results;
+    expect(await activate(mac(1), "s0@example.com")).toBe("ok");  // a seat holder adds a Mac
+    expect(await activate(mac(2), "new@example.com")).toBe("ok");  // number 26 gets in
+    expect(await row("new@example.com")).toEqual({ state: "active", seat: 1, paid_at: null });
+    expect((await env.DB.prepare("SELECT id, state, seat, paid_at FROM accounts WHERE id != (SELECT id FROM accounts WHERE email = 'new@example.com') ORDER BY id").all()).results).toEqual(before);
+    expect(await status(mac(1))).toMatchObject({ state: "active", limit: 2 });  // still 2 Macs for a beta seat
   });
 });
 
 describe("a paid account", () => {
   it("signs in with no seat while the beta is full, and gets 3 Macs", async () => {
-    await seated(25);
+    await seated(cap);
     await paid("pat@example.com");
     expect(await activate(mac(1), "pat@example.com")).toBe("ok");
     expect(await row("pat@example.com")).toEqual({ state: "active", seat: 0, paid_at: 5 });
-    expect(await seats()).toBe(25);
+    expect(await seats()).toBe(cap);
     expect(await activate(mac(2), "pat@example.com")).toBe("ok");
     expect(await activate(mac(3), "pat@example.com")).toBe("ok");
     expect(await status(mac(3))).toMatchObject({ state: "active", macs: 3, limit: 3 });
@@ -92,7 +111,7 @@ describe("a paid account", () => {
   });
 
   it("is never full when it paid after joining the waitlist", async () => {
-    await seated(25);
+    await seated(cap);
     expect(await join(mac(1), "pat@example.com")).toEqual({ state: "full" });  // the waitlist, before paying
     await env.DB.prepare("UPDATE accounts SET paid_at = 5 WHERE email = 'pat@example.com'").run();
     expect(await status(mac(1))).not.toEqual({ state: "full" });
@@ -100,7 +119,7 @@ describe("a paid account", () => {
     expect(await join(mac(1), "pat@example.com")).toEqual({ state: "waiting", email: "pat@example.com", mail: 1 });
     expect(await confirm(mail.token)).toBe("ok");
     expect(await row("pat@example.com")).toEqual({ state: "active", seat: 0, paid_at: 5 });
-    expect(await seats()).toBe(25);
+    expect(await seats()).toBe(cap);
     expect(await activate(mac(2), "pat@example.com")).toBe("ok");
     expect(await activate(mac(3), "pat@example.com")).toBe("ok");
     expect(await status(mac(3))).toMatchObject({ state: "active", macs: 3, limit: 3 });
