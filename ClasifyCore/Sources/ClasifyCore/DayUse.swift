@@ -168,6 +168,24 @@ public struct WindowSpot: Equatable, Sendable {
         (self.width, self.height, self.display) = (width, height, display)
     }
 
+    /// The spot of a device whose center is at (`x`, `y`) on a screen at `screenMinX`…`screenMaxY`
+    /// of `width` x `height` points, in AppKit coordinates (y goes up). Nil when a value is not
+    /// finite, or the screen has no size or an impossible one: AppKit can give a zero-size screen
+    /// during a display change, and `Int()` of NaN or infinity stops the app. That report counts nothing.
+    public static func at(x: Double, y: Double, screenMinX: Double, screenMaxY: Double, width: Double, height: Double,
+                          mainScreen: Bool, screens: Int, display: Int) -> WindowSpot? {
+        guard [x, y, screenMinX, screenMaxY, width, height].allSatisfy(\.isFinite),
+              width >= 1, height >= 1, width <= maxScreenSide, height <= maxScreenSide else { return nil }
+        // Clamped as Double first, so a center far off the screen cannot overflow `Int()`.
+        let column = Int(min(2, max(0, ((x - screenMinX) / width * 3).rounded(.down))))
+        let row = Int(min(2, max(0, ((screenMaxY - y) / height * 3).rounded(.down))))
+        return WindowSpot(area: row * 3 + column, mainScreen: mainScreen, screens: screens,
+                          width: Int(width), height: Int(height), display: display)
+    }
+
+    /// No real screen is this many points wide or high; a larger value is a bad reading.
+    static let maxScreenSide = 100_000.0
+
     var screenKey: String { "\(mainScreen ? 1 : 0)x\(width)x\(height)x\(display)" }
     static let areaNames = ["top_left", "top", "top_right", "left", "center", "right", "bottom_left", "bottom", "bottom_right"]
 }
