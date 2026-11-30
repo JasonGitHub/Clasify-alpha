@@ -598,9 +598,13 @@ func dayEvents(_ s: inout AppState, _ action: Action, _ b: BeforeEvents, now: Do
         part = s.today.map { $0.day == DayUse.at(now, in: timeZone).day } ?? false
     }
     func send(_ day: DayUse) {
+        s.dayPartSent = day.day
         fx.append(.track(.dayActive(day, service: day.service ?? s.service, color: s.deviceColor,
                                     settings: DaySettings(albumArt: s.albumArt, clicker: s.clicker, menuBar: s.menuBar))))
     }
+    /// The part goes out: it has use, or (Codex on #535) it is only window time of a day that
+    /// already sent a part, so the window seconds of the parts still add up to the day.
+    func worth(_ day: DayUse) -> Bool { day.hadUse || (day.visible > 0 && day.day == s.dayPartSent) }
     /// Ends the day before `t`'s day: `day_active` for it, if it had any use. While music plays
     /// with an open interval, the day ends at the next position report or the pause, which
     /// split the interval at midnight first (Codex on #348): so each day goes out once, whole.
@@ -608,7 +612,7 @@ func dayEvents(_ s: inout AppState, _ action: Action, _ b: BeforeEvents, now: Do
         let at = DayUse.at(t, in: timeZone)
         let open = s.isPlaying && s.dayPlayAt != nil
         if let old = s.today, old.day < at.day, force || !open {
-            if old.hadUse { send(old) }
+            if worth(old) { send(old) }
             s.today = nil; s.dayTrack = nil  // the first song of a new day counts again
         }
         return at
@@ -784,7 +788,7 @@ func dayEvents(_ s: inout AppState, _ action: Action, _ b: BeforeEvents, now: Do
     // does not come back still counts. Today then starts again from zero: a second run on the
     // same day sends only the rest, and the two events add up to the day. Known limit (CTO): a
     // song that plays on over a quit and a restart on the same day counts once in each run.
-    if quit, let today = s.today, today.hadUse {
+    if quit, let today = s.today, worth(today) {
         send(today)
         s.today = DayUse(day: today.day, weekday: today.weekday)
     }
@@ -794,7 +798,7 @@ func dayEvents(_ s: inout AppState, _ action: Action, _ b: BeforeEvents, now: Do
     // last position report counts at the next report, in the next part.
     if part {
         for view in View3D.allCases where s.viewOpen[view] != nil { settle(view, upTo: now) }
-        if let today = s.today, today.hadUse {
+        if let today = s.today, worth(today) {
             send(today)
             s.today = DayUse(day: today.day, weekday: today.weekday)
         }

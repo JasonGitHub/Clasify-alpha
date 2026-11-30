@@ -102,4 +102,23 @@ extension DayActiveTests {
         #expect(abs(sum { $0.views[View3D.apart.index] } - one.views[View3D.apart.index]) < 0.001)
         #expect(sum { Double($0.menuBarClicks) } == Double(one.menuBarClicks) && one.menuBarClicks == 1)
     }
+
+    /// Codex on #535: after a part went out, a rest with only window time (music paused, the
+    /// window left open) still goes out at the quit, so the window seconds add up. A launch with
+    /// only window time and no use sends nothing, as before.
+    @Test func aWindowOnlyRestOfAnActiveDayStillGoesOut() {
+        let spot = WindowSpot(area: 4, mainScreen: true, screens: 1, width: 1512, height: 982)
+        var s = playing()
+        _ = events(&s, .window(spot), .position(1, generation: s.playGen), now: at(10))
+        _ = events(&s, .position(2, generation: s.playGen), now: at(10) + 1)
+        #expect(parts(events(&s, .daySend, now: at(10) + 60)).first?.visible == 60)
+        s.isPlaying = false
+        _ = events(&s, .tick, now: at(10) + 61)  // a pause; the window stays open
+        let rest = parts(events(&s, .window(spot), .willQuit(openSeconds: 200), now: at(10) + 120))
+        #expect(rest.count == 1 && rest.first?.visible == 60 && rest.first?.songs == 0)
+        var idle = mainMenu()
+        _ = events(&idle, .window(spot), now: at(10))
+        #expect(parts(events(&idle, .daySend, now: at(10) + 60)).isEmpty)
+        #expect(parts(events(&idle, .willQuit(openSeconds: 70), now: at(10) + 70)).isEmpty)
+    }
 }
