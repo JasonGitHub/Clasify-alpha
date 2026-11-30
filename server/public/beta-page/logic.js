@@ -28,7 +28,7 @@ export function siteKey(hostname) {
  * and the bar. The page never shows the cap (Jason 15:16 JST 11-29). */
 export const barFrom = 18;
 /** The cap the page names while it has no answer. */
-export const defaultCap = 50;
+export const defaultCap = 25;
 
 /**
  * The DMG link, only when it is https on exactly dl.getmypod.app with a file path (the same

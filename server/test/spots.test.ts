@@ -124,7 +124,7 @@ describe("the whole path (CLA-172)", () => {
       const response = await handle(request, env, { now: () => clock, mailer: mail, human: async (t: string) => t === "person", fetcher: async () => new Response("", { status: 404 }) });
       return (await response.json()) as Record<string, unknown>;
     };
-    await actives(Number(env.CAP) - 1);  // one spot left
+    await actives(24);  // one spot left
 
     // 1. The page: the person joins the waitlist.
     expect(await call("/v1/waitlist", { email: "Sam@Example.com", human: "person" })).toEqual({ result: "ok" });
@@ -145,7 +145,7 @@ describe("the whole path (CLA-172)", () => {
     const rows = (await env.DB.prepare("SELECT state, invited_at FROM accounts WHERE email = 'sam@example.com'").all()).results;
     expect(rows).toEqual([{ state: "active", invited_at: now + 60 * 60_000 }]);
     forgetBeta();
-    expect(await call("/v1/beta")).toMatchObject({ taken: Number(env.CAP), cap: Number(env.CAP), full: true });
+    expect(await call("/v1/beta")).toMatchObject({ taken: 25, cap: 25, full: true });
     // The next run has no free spot.
     expect(await openSpots(env.DB, Number(env.CAP), mailer, clock + 60 * 60_000)).toBe(0);
   });
