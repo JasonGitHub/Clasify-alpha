@@ -173,7 +173,14 @@ final class SpotifyConnectPlayer: Player {
             // The queue is .main, so this runs on the main actor.
             MainActor.assumeIsolated {
                 guard let self, self.ours else { return }
-                Task { _ = try? await self.client.devices() }
+                // Codex on #540: through `again`, so a timed-out or dropped session logs in
+                // again and registers once more, and the ticker does not stay stopped.
+                Task {
+                    do { _ = try await self.again { try await self.client.devices() } } catch {
+                        Self.logFailure("register after wake", error)
+                        self.noteError(error)
+                    }
+                }
             }
         }
     }
