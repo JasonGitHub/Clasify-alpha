@@ -213,12 +213,12 @@ enum DeviceWindow {
         let screens = NSScreen.screens
         guard let screen = screens.first(where: { $0.frame.contains(center) }) ?? window.screen else { return nil }
         let s = screen.frame
-        let column = Int((center.x - s.minX) / s.width * 3), row = Int((s.maxY - center.y) / s.height * 3)
         // The main screen (with the menu bar) is the one at origin zero. Not by NSScreen object
-        // identity: AppKit can give new objects after a screen change.
-        return WindowSpot(area: min(2, max(0, row)) * 3 + min(2, max(0, column)), mainScreen: s.origin == .zero,
-                          screens: screens.count, width: Int(s.width), height: Int(s.height),
-                          display: (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.intValue ?? 0)
+        // identity: AppKit can give new objects after a screen change. A zero-size or non-finite
+        // screen (during a display change) gives nil: that report counts nothing.
+        return WindowSpot.at(x: center.x, y: center.y, screenMinX: s.minX, screenMaxY: s.maxY, width: s.width, height: s.height,
+                             mainScreen: s.origin == .zero, screens: screens.count,
+                             display: (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.intValue ?? 0)
     }
 
     /// The one rule for a partly covered myPod (Jason, 13:10 JST 11-19): it counts as shown
