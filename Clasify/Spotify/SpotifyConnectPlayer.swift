@@ -992,9 +992,12 @@ final class SpotifyConnectPlayer: Player {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self, !Task.isCancelled, gen == self.generation else { return }
-                let t = min(state.position + Double((ContinuousClock.now - start).components.seconds), state.duration)
+                let (t, last) = TickerPlace.next(
+                    position: state.position, elapsed: Double((ContinuousClock.now - start).components.seconds),
+                    duration: state.duration)
                 self.position = t
                 self.send(.position(t, generation: gen))
+                if last { return }  // CLA-209: the song's end; Spotify's next state goes on
             }
         }
     }
