@@ -163,18 +163,27 @@ import Testing
         #expect(after.properties["quit"] == .flag(true) && after.properties["problem"] == .text("first_step:play_no_music"))
     }
 
-    /// At most 10 events with a timeline in a launch, `problem_after` included. Over it, the
-    /// problem still goes out, with no timeline.
-    @Test func atMostTenTimelinesALaunch() {
+    /// CLA-206: at most 10 events with a timeline in any rolling hour, `problem_after` included.
+    /// Over it, the problem still goes out, with no timeline. An hour after the first ones,
+    /// there is room again.
+    @Test func atMostTenTimelinesAnHour() {
         let store = store()
         for i in 0..<12 {
             clock.set(1_000 + Double(i) * 200)
             store.send(.controlLost(.stoppedInSpotify))
             store.send(.controlBack)
         }
-        let withTimeline = events.filter { if case .problem = $0 { true } else { $0.name == "problem_after" } }
-        #expect(withTimeline.count == Store.timelineCap)
+        func withTimeline() -> [BetaEvent] { events.filter { if case .problem = $0 { true } else { $0.name == "problem_after" } } }
+        #expect(withTimeline().count == Store.timelineCap)
         #expect(events.filter { $0.name == "control_lost" }.count == 12)
+        clock.set(1_000 + 3_599)  // still within the hour of the first two
+        store.send(.controlLost(.stoppedInSpotify))
+        store.send(.controlBack)
+        #expect(withTimeline().count == Store.timelineCap && events.filter { $0.name == "control_lost" }.count == 13)
+        clock.set(1_000 + 3_600)  // the first loss and its `problem_after` are an hour old
+        store.send(.controlLost(.stoppedInSpotify))
+        guard case .problem? = events.last(where: { $0.name == "control_lost" }) else { Issue.record("no timeline"); return }
+        #expect(withTimeline().count == Store.timelineCap + 1)
     }
 
     @Test func eachEventKindThatIsAProblem() {
