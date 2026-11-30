@@ -590,6 +590,13 @@ func dayEvents(_ s: inout AppState, _ action: Action, _ b: BeforeEvents, now: Do
     var fx: [Effect] = []
     var quit = false, openSeconds: Double?
     if case .willQuit(let seconds) = action { (quit, openSeconds) = (true, seconds) }
+    // CLA-205: a part of the day goes out now, if today is still the day of `now` (else the day
+    // before waits for the next report, as at midnight, and goes out whole).
+    var part = false
+    if case .daySend = action {
+        s.daySendAt = now + daySendEvery
+        part = s.today.map { $0.day == DayUse.at(now, in: timeZone).day } ?? false
+    }
     func send(_ day: DayUse) {
         fx.append(.track(.dayActive(day, service: day.service ?? s.service, color: s.deviceColor,
                                     settings: DaySettings(albumArt: s.albumArt, clicker: s.clicker, menuBar: s.menuBar))))
@@ -712,6 +719,7 @@ func dayEvents(_ s: inout AppState, _ action: Action, _ b: BeforeEvents, now: Do
     var outsideNow: Bool?, outsideSong = false
     if case .outsideMusic(let playing, let song) = action { (outsideNow, outsideSong) = (playing, song) }
     if quit { outsideNow = false }
+    if part, s.outsideAt != nil { outsideNow = true }  // CLA-205: its time up to now goes in this part
     if let playing = outsideNow {
         if let at = s.outsideAt, now > at {
             let add = min(now - at, outsideGapLimit)
@@ -729,7 +737,7 @@ func dayEvents(_ s: inout AppState, _ action: Action, _ b: BeforeEvents, now: Do
     }
     // CLA-162: the time since the last window report goes to that report's area and screen, at
     // most `windowGapLimit`. Near midnight up to that much can go to the new day.
-    var windowReport = quit
+    var windowReport = quit || part  // CLA-205: the window's time up to now goes in this part
     if case .window = action { windowReport = true }
     if windowReport, let spot = s.windowSpot, let last = s.windowAt, now > last {
         let add = min(now - last, windowGapLimit)
@@ -740,6 +748,7 @@ func dayEvents(_ s: inout AppState, _ action: Action, _ b: BeforeEvents, now: Do
         }
     }
     if case .window(let spot) = action { (s.windowSpot, s.windowAt) = (spot, now) }
+    if part, s.windowSpot != nil { s.windowAt = now }  // the next report counts from here
     // CLA-201: each menu bar icon click, shown or hidden, also in setup. While the day before
     // waits for the next music report (just after midnight), a click goes to that day.
     if case .menuBarClick = action { count(at: now) { d, _ in d.menuBarClicks += 1 } }
@@ -778,6 +787,17 @@ func dayEvents(_ s: inout AppState, _ action: Action, _ b: BeforeEvents, now: Do
     if quit, let today = s.today, today.hadUse {
         send(today)
         s.today = DayUse(day: today.day, weekday: today.weekday)
+    }
+    // CLA-205: every `daySendEvery`, the same as at a quit: the part goes out, and the counts
+    // start again from zero, so the parts of a day add up to the day. Open 3D views count up to
+    // now first. `dayTrack` stays, so a song that plays on is not counted again. Music since the
+    // last position report counts at the next report, in the next part.
+    if part {
+        for view in View3D.allCases where s.viewOpen[view] != nil { settle(view, upTo: now) }
+        if let today = s.today, today.hadUse {
+            send(today)
+            s.today = DayUse(day: today.day, weekday: today.weekday)
+        }
     }
     countLaunch(&s, action, b, now: now, quit: quit)
     // CLA-186: `app_closed`, in the same batch as that `day_active`. Only the kind of screen.

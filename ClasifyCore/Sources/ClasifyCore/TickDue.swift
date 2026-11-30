@@ -1,4 +1,8 @@
 extension AppState {
+    /// CLA-205: the app sends `.daySend` when this is true: at its start, then every
+    /// `daySendEvery`. In the core, so the timer's rule has tests; the app only asks it.
+    public func daySendDue(at now: Double) -> Bool { daySendAt == 0 || now >= daySendAt }
+
     /// The reducer's toast, overlay, scroll bar, cover and Cover Flow letter timers run on
     /// `.tick`. Each `.tick` redraws the skin, so the app's timer loop sends it only when this is
     /// true: a timer has run out. CLA-202: in the core, so the Mac and the iPhone shells share it.
