@@ -374,7 +374,7 @@ struct K3DSpikeSkin: View {
     private func dragged(_ translation: CGSize) {
         let now = Date.now
         if holdOpened || store.state.deviceTurned || (self.drag == nil && flip.apartRuns(at: now)) { return }
-        if self.drag == nil, K3DShowroom.canHold(flip: flip, at: now) { startHold() }
+        if self.drag == nil, K3DFlip.canOpen, K3DShowroom.canHold(flip: flip, at: now) { startHold() }  // CLA-196
         var drag = self.drag ?? K3DShowroom(flip: flip, at: now)
         if self.drag == nil, !flip.isResting(at: now) {
             flip = flip.held(angle: flip.angle(at: now), tilt: flip.tilt(at: now))
@@ -459,6 +459,7 @@ struct K3DSpikeSkin: View {
 
     /// Change 354: the pinch takes the device apart or puts it together.
     private func pinched(_ amount: Double, began: Bool) {
+        guard K3DFlip.canOpen else { return }  // CLA-196: the nano does not come apart
         if began, !flip.isApart(at: .now) { K3DFlip.prepareApart() }
         guard startTurn() else { return }
         flip = cmdTurn.pinched(amount, flip: flip, at: .now)
@@ -471,7 +472,7 @@ struct K3DSpikeSkin: View {
 
     /// Change 355: a Cmd hold of 1.2 s with no move takes the device apart (the 308 motion).
     private func cmdHeld() {
-        guard !flip.isApart(at: .now), startTurn() else { return }
+        guard K3DFlip.canOpen, !flip.isApart(at: .now), startTurn() else { return }  // CLA-196
         flip = flip.apart(at: .now)
     }
 
