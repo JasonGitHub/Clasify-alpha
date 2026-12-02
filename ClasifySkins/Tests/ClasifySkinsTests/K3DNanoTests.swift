@@ -47,7 +47,7 @@ import Testing
     /// canvas, 560 x 640 pt at 1 px per pt, with the mock's camera (1 pt per pt at the body's center).
     /// The PNGs are Silver at the 6 poses, and every other color at [0, 0] and [30, 15].
     @Test(.enabled(if: Self.hasMetal, "no Metal device")) func theNanoPicturesForMatch() throws {
-        let canvas = CGSize(width: 560, height: 640), scale = 2600 / (2600 - K3DMesh.depth / 2)  // see `K3DRenderer.projection`
+        let canvas = CGSize(width: 560, height: 640), scale = 2600 / (2600 - K3DBody.nano.depth / 2)  // see `K3DRenderer.projection`
         let saved: [K3DBody.NanoColor: [(Double, Double)]] = [
             .silver: [(0, 0), (30, 15), (180, 0), (90, 0), (330, -15), (150, 20)],
         ]

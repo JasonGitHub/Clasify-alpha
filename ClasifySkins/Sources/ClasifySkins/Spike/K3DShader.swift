@@ -81,6 +81,9 @@ enum K3DShader {
             "step(\(f(b.topPart)), uv.y)", "step(\(f(b.topPart)), in.vuv.y)",
             "float3(-350.0, 800.0, \(d) + 1000.0 - 2600.0)", "(2600.0 - \(d))", "in.vo.z < \(f(b.depth / 2 - 2.2)))",
             "float3 uTint = float3(\(f(b.tint.x)), \(f(b.tint.y)), \(f(b.tint.z)))",
+            // CLA-196: the 2D layer's round corner, in px (2 per pt): the classic's 34 pt corner.
+            "float2(\(f(Double(b.textureSize.x) / 2 - 2 * b.radius)), \(f(Double(b.textureSize.y) / 2 - 2 * b.radius)))",
+            "ss(\(f(2 * b.radius + 0.5)), \(f(2 * b.radius - 1)), length(max(cq, 0.0)))",
         ]
     }
 

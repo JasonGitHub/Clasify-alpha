@@ -99,14 +99,18 @@ public struct K3DShowroom: Equatable {
     /// Change 296: the case, the device's metal round the screen and the wheel, in the 2D
     /// device's points. Fill it with the even-odd rule.
     public static var casePath: Path {
-        // The body is 366 x 613 (K3DMesh), the 2D device's size: `PocketSkin.size` is main-actor isolated.
-        let w = K3DMesh.width, h = K3DMesh.height
-        var path = Path(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerRadius: K3DMesh.radius)
-        // The window (K3DMesh: 313 x 238.5 at y 161.25 from the center, radius 7).
-        path.addRoundedRect(in: CGRect(x: 26.5, y: 26, width: 313, height: 238.5), cornerSize: CGSize(width: 7, height: 7))
-        // The wheel (K3DMesh: radius 112.8 at y −127 from the center).
-        let wheel = CGPoint(x: w / 2, y: h / 2 - K3DMesh.wheelCenter.y)
-        path.addEllipse(in: CGRect(x: wheel.x - 112.8, y: wheel.y - 112.8, width: 225.6, height: 225.6))
+        // The body is the 2D device's size: `PocketSkin.size` is main-actor isolated. CLA-196: the
+        // drawn body's (`K3DTry.body`). The classic: 366 x 613, corner 34.
+        let b = K3DTry.body, w = b.width, h = b.height
+        var path = Path(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerRadius: b.radius)
+        // The window (the classic: 313 x 238.5 at y 161.25 from the center, radius 7).
+        let window = b.window
+        path.addRoundedRect(
+            in: CGRect(x: w / 2 + window.x - window.hx, y: h / 2 - window.y - window.hy, width: 2 * window.hx, height: 2 * window.hy),
+            cornerSize: CGSize(width: window.r, height: window.r))
+        // The wheel (the classic: radius 112.8 at y −127 from the center).
+        let wheel = CGPoint(x: w / 2 + b.wheelCenter.x, y: h / 2 - b.wheelCenter.y)
+        path.addEllipse(in: CGRect(x: wheel.x - b.wheel, y: wheel.y - b.wheel, width: 2 * b.wheel, height: 2 * b.wheel))
         return path
     }
 }

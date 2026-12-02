@@ -5,7 +5,14 @@ import SwiftUI
 /// It renders `state` and sends input actions. It holds no logic.
 public struct PocketSkin: View {
     /// The device's size in points, as in the mockup: the photo's shape.
-    public static let size = CGSize(width: 366, height: 613)
+    public static let classicSize = CGSize(width: 366, height: 613)
+    /// The device that shows: the classic, or CLA-196 the nano with the `nano.try` test switch
+    /// on (388 x 518). The window, the 3D body and its shadow follow it.
+    #if os(macOS)
+    public static let size = K3DTry.size
+    #else
+    public static let size = classicSize
+    #endif
 
     let state: AppState
     let send: @MainActor (Action) -> Void
@@ -41,6 +48,43 @@ public struct PocketSkin: View {
     }
 
     public var body: some View {
+        face
+            // Keys come through a window-level monitor, not SwiftUI focus (CLA-79).
+            .catchesKeys(interactive && !preview) { key($0, repeated: $1) }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(
+                "myPod pocket player. Arrow keys scroll, Return selects, Escape goes back, Space plays or pauses, S and R change shuffle and repeat.")
+    }
+
+    /// CLA-196: the nano with `nano.try` on. A setup screen's small device stays the classic.
+    @ViewBuilder private var face: some View {
+        #if os(macOS)
+        if K3DTry.nano != nil, !preview { nano } else { classic }
+        #else
+        classic
+        #endif
+    }
+
+    #if os(macOS)
+    /// CLA-196: the nano (`nano.try`): the 3D nano's own picture at rest (`K3DTry.picture`), with
+    /// the screen on its LCD and the wheel's input on its wheel. The 3D nano's front shows this
+    /// picture as its 2D layer, so the device does not change at the start or the end of a turn.
+    private var nano: some View {
+        let lcd = K3DTry.lcd(K3DTry.body), wheel = K3DTry.wheel(K3DTry.body)
+        return ZStack(alignment: .topLeading) {
+            PocketScreen(state: state, input: input, bezel: false)
+                .offset(x: lcd.minX, y: lcd.minY)
+            ClickWheel(
+                input: input, catchesScroll: interactive, wheelSize: wheel.box.width, buttonRadius: wheel.button, drawn: false)
+                .offset(x: wheel.box.minX, y: wheel.box.minY)
+        }
+        .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+        .background { NanoBody(shadow: dropShadow) }
+    }
+    #endif
+
+    /// The classic device.
+    private var classic: some View {
         // The bezel and the wheel, centered, with the mockup's 55.8 point gap between them.
         VStack(spacing: 55.8) {
             PocketScreen(state: state, input: input)
@@ -51,17 +95,12 @@ public struct PocketSkin: View {
         }
         // The mockup's 24.8 point padding starts inside the 1 point border.
         .padding(.top, 25.8)
-        .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
+        .frame(width: Self.classicSize.width, height: Self.classicSize.height, alignment: .top)
         .background {
             // A new color crossfades in 0.45 s (card AW, changes 150 and 203).
             Bodies(black: fade ?? (color == .black ? 1 : 0), shadow: !preview && dropShadow)
                 .animation(colorFade, value: color)
         }
-        // Keys come through a window-level monitor, not SwiftUI focus (CLA-79).
-        .catchesKeys(interactive && !preview) { key($0, repeated: $1) }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(
-            "myPod pocket player. Arrow keys scroll, Return selects, Escape goes back, Space plays or pauses, S and R change shuffle and repeat.")
     }
 
     /// The device's color: the state's, or a color spin's (changes 289 and 290).

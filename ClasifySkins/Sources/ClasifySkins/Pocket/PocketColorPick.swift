@@ -99,7 +99,7 @@ struct SetupPreview: View {
 
     /// The top left corner of the device's screen in `PocketSkin`: the bezel is centered, and
     /// the glass is 6.6 points inside it, under the 25.8 point top padding.
-    static let glass = CGPoint(x: (PocketSkin.size.width - Pocket.screenWidth) / 2, y: 25.8 + 6.6)
+    static let glass = CGPoint(x: (PocketSkin.classicSize.width - Pocket.screenWidth) / 2, y: 25.8 + 6.6)
 
     static let scale: CGFloat = 0.3
 
@@ -124,7 +124,7 @@ struct SetupPreview: View {
                 }
                 .environment(\.pocketPreview, true)
                 .scaleEffect(Self.scale, anchor: .topLeading)
-                .frame(width: PocketSkin.size.width * Self.scale, height: PocketSkin.size.height * Self.scale, alignment: .topLeading)
+                .frame(width: PocketSkin.classicSize.width * Self.scale, height: PocketSkin.classicSize.height * Self.scale, alignment: .topLeading)
                 if let cable { SyncCable(plug: cable) }
             }
             .frame(width: 110, height: 190, alignment: .topLeading)

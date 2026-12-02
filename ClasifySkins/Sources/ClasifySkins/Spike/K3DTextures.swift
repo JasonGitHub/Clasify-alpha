@@ -57,7 +57,10 @@ enum K3DTextures {
     }
 
     /// The front with `live`, the device's picture as `picture` draws it, in the LCD.
-    static func front(live: [UInt8]?, base: [UInt8]? = nil) -> [UInt8]? {
+    /// CLA-196: `lcd` and `width` are the body's (the nano's with `nano.try`); the classic's by default.
+    static func front(
+        live: [UInt8]?, base: [UInt8]? = nil, lcd: (x: Range<Int>, y: Range<Int>) = Self.lcd, width: Int = Self.width
+    ) -> [UInt8]? {
         guard var front = base ?? rgba(.front) else { return nil }
         guard let live else { return front }
         // Every id 251 pixel is in this rect: only its 270,000 pixels are looked at, not the
@@ -124,18 +127,26 @@ enum K3DTextures {
 
     /// CLA-119: the device's picture (`K3DSpike.snapshot`) as 732 x 1226 premultiplied RGBA
     /// bytes, rows from the top: the 2D layer of the 3D front, and the source of its LCD.
-    static func picture(_ image: CGImage) -> [UInt8]? { draw(image) }
+    static func picture(_ image: CGImage) -> [UInt8]? { draw(image, width: width, height: height) }
+
+    /// CLA-196: the picture at a body's texture size (`K3DBody.textureSize`).
+    static func picture(_ image: CGImage, size: SIMD2<Int>) -> [UInt8]? { draw(image, width: size.x, height: size.y) }
+
+    /// CLA-196: a body's LCD (`K3DBody.lcd`) as the pixel ranges `front(live:)` reads.
+    static func lcd(_ body: K3DBody) -> (x: Range<Int>, y: Range<Int>) {
+        (Int(body.lcd.x)..<Int(body.lcd.y), Int(body.lcd.z)..<Int(body.lcd.w))
+    }
 
     /// The picture is of the Black device: its body left of the wheel (10 pt in, 350 pt down)
     /// is dark. Silver's body there is near white.
-    static func isBlack(_ picture: [UInt8]) -> Bool {
+    static func isBlack(_ picture: [UInt8], width: Int = Self.width) -> Bool {
         let i = (700 * width + 20) * 4
         return Int(picture[i]) + Int(picture[i + 1]) + Int(picture[i + 2]) < 3 * 128
     }
 
-    /// The image drawn into 732 x 1226 RGBA bytes. The screen is opaque, so premultiplied
-    /// bytes are its colors.
-    private static func draw(_ image: CGImage) -> [UInt8]? {
+    /// The image drawn into `width` x `height` RGBA bytes (the classic's 732 x 1226). The screen
+    /// is opaque, so premultiplied bytes are its colors.
+    private static func draw(_ image: CGImage, width: Int, height: Int) -> [UInt8]? {
         var out = [UInt8](repeating: 0, count: width * height * 4)
         let done = out.withUnsafeMutableBytes { buffer -> Bool in
             guard let context = CGContext(

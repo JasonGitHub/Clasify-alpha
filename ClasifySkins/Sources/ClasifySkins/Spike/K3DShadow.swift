@@ -224,7 +224,7 @@ struct K3DShadow: View {
         let z1 = -sin(a) * x + cos(a) * z
         let ye = cos(b) * y - sin(b) * z1
         let ze = sin(b) * y + cos(b) * z1 - Double(K3DRenderer.distance) - lift
-        let s = (Double(K3DRenderer.distance) - K3DMesh.depth / 2) / -ze
+        let s = (Double(K3DRenderer.distance) - K3DTry.body.depth / 2) / -ze  // CLA-196: as `K3DRenderer.projection`
         return CGPoint(x: size.width / 2 + xe * s, y: size.height / 2 - ye * s)
     }
 

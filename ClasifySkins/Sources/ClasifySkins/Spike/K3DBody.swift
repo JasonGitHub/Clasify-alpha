@@ -111,5 +111,21 @@ enum K3DTry {
 
     /// The 3D body's black: with the nano on, its color decides; else the device's color.
     static func black(_ device: Bool) -> Bool { nano.map { $0 == .black } ?? device }
+
+    /// The device's size in points (`PocketSkin.size`): the drawn body's.
+    static var size: CGSize { CGSize(width: body.width, height: body.height) }
+
+    /// The body's LCD in points from the device's top left (the texture is 2 px per pt).
+    static func lcd(_ b: K3DBody) -> CGRect {
+        CGRect(x: b.lcd.x / 2, y: b.lcd.z / 2, width: (b.lcd.y - b.lcd.x) / 2, height: (b.lcd.w - b.lcd.z) / 2)
+    }
+
+    /// The body's wheel, as `ClickWheel` takes it: its box in points from the device's top left,
+    /// and the center button's radius. The classic's are the 2D wheel's: 225 at (70.5, 321), 40.8.
+    static func wheel(_ b: K3DBody) -> (box: CGRect, button: CGFloat) {
+        let size = 2 * b.wheel - 0.6
+        let x = b.width / 2 + b.wheelCenter.x, y = b.height / 2 - b.wheelCenter.y
+        return (CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size), b.button - 1)
+    }
 }
 #endif

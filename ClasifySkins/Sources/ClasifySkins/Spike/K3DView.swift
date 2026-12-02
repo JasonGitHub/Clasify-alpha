@@ -727,9 +727,11 @@ final class K3DLayerView: MTKView {
     /// at `pixelScale` from the top left: the box's 8 corners through the same matrices as the
     /// draw, 2 pixels out, on whole pixels, inside the frame. Nil when the body is off the frame.
     static func bodyRect(
-        _ box: (min: SIMD3<Float>, max: SIMD3<Float>), pose: K3DPose, size: CGSize, center: CGPoint, pixelScale: Double
+        _ box: (min: SIMD3<Float>, max: SIMD3<Float>), pose: K3DPose, size: CGSize, center: CGPoint, pixelScale: Double,
+        depth: Double = K3DMesh.depth
     ) -> (x: Int, y: Int, w: Int, h: Int)? {
-        let m = projection(size: size, center: center, scale: pose.scale) * modelView(angle: pose.angle, lift: pose.lift, tilt: pose.tilt)
+        let m = projection(size: size, center: center, scale: pose.scale, depth: depth)
+            * modelView(angle: pose.angle, lift: pose.lift, tilt: pose.tilt)
         var x0 = Double.infinity, y0 = Double.infinity, x1 = -Double.infinity, y1 = -Double.infinity
         for i in 0..<8 {
             let c = SIMD4<Float>(i & 1 == 0 ? box.min.x : box.max.x, i & 2 == 0 ? box.min.y : box.max.y, i & 4 == 0 ? box.min.z : box.max.z, 1)
@@ -818,23 +820,32 @@ final class K3DLayerView: MTKView {
     func prepare(screen: CGImage) { show(screen: screen) }
 
     /// Puts a new screen picture in the front's LCD, and the whole picture in the 2D layer.
+    /// CLA-196: for every body, at its own texture size and LCD. So the nano (`nano.try`) shows the
+    /// 2D nano's picture at rest, as the classic does, and the hand-over shows no step.
     private func show(screen: CGImage?) {
-        guard screen !== frontScreen, body == .classic else { return }  // CLA-196: the screen is the classic's
-        let picture = screen.flatMap(K3DTextures.picture)
-        guard let bytes = K3DTextures.front(live: picture, base: frontBytes) else { return }
+        guard screen !== frontScreen else { return }
+        let picture = screen.flatMap { K3DTextures.picture($0, size: body.textureSize) }
+        guard let bytes = K3DTextures.front(live: picture, base: frontBytes, lcd: K3DTextures.lcd(body), width: body.textureSize.x)
+        else { return }
         Self.fill(front, bytes, queue)
         if let picture { Self.fill(flat, picture, queue) }
-        flatBlack = picture.map(K3DTextures.isBlack)
+        flatBlack = picture.map { self.isBlack($0) }
         frontScreen = screen
     }
 
     /// Puts the old color's picture of a color spin in the 2D layer's second slot.
     func show(old screen: CGImage?) {
-        guard screen !== oldScreen, body == .classic else { return }
-        let picture = screen.flatMap(K3DTextures.picture)
+        guard screen !== oldScreen else { return }
+        let picture = screen.flatMap { K3DTextures.picture($0, size: body.textureSize) }
         if let picture { Self.fill(oldFlat, picture, queue) }
-        oldBlack = picture.map(K3DTextures.isBlack)
+        oldBlack = picture.map { self.isBlack($0) }
         oldScreen = screen
+    }
+
+    /// The picture is of the Black device. CLA-196: another body keeps one color, the one
+    /// `K3DTry.black` gives the 3D body (a red nano's plate is dark, but it is not Black).
+    private func isBlack(_ picture: [UInt8]) -> Bool {
+        body == .classic ? K3DTextures.isBlack(picture) : K3DTry.black(false)
     }
 
     /// CLA-119: the 2D layer for the body's color, and how much it shows: 1 closed, 0 from
@@ -895,7 +906,9 @@ final class K3DLayerView: MTKView {
         down.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
         down.colorAttachments[0].storeAction = .store
         guard let center,
-              let rect = Self.bodyRect(Self.apartRect(ex: pose.ex) ? apartBox : closedBox, pose: pose, size: size, center: center, pixelScale: pixelScale)
+              let rect = Self.bodyRect(
+                Self.apartRect(ex: pose.ex) ? apartBox : closedBox, pose: pose, size: size, center: center, pixelScale: pixelScale,
+                depth: body.depth)
         else {
             buffer.makeRenderCommandEncoder(descriptor: down)?.endEncoding()
             return true
@@ -1087,7 +1100,7 @@ final class K3DLayerView: MTKView {
     private func encode(_ encoder: any MTLRenderCommandEncoder, pose: K3DPose, size: CGSize, center: CGPoint, map: (any MTLTexture)?) {
         var uniforms = Uniforms(
             mv: Self.modelView(angle: pose.angle, lift: pose.lift, tilt: pose.tilt),
-            pr: Self.projection(size: size, center: center, scale: pose.scale), blk: pose.black ? 1 : 0,
+            pr: Self.projection(size: size, center: center, scale: pose.scale, depth: body.depth), blk: pose.black ? 1 : 0,
             ex: Float(pose.ex))
         // The 2D layer shows in the body's own color: in the first half of a color spin the 3D
         // body is the old color, and shows the old color's picture. It fades as the parts move apart.
@@ -1175,9 +1188,11 @@ final class K3DLayerView: MTKView {
     /// A perspective with the mock's camera, scaled so the flat front (34 pt nearer than the
     /// center) shows at 1 pt per pt, the size of the 2D device. The lens shifts so the device's
     /// center falls on `center`, which is not the view's center. Metal's depth runs 0 to 1.
-    static func projection(size: CGSize, center: CGPoint, scale: Double = 1) -> simd_float4x4 {
+    /// CLA-196: `depth` is the body's: its front is 1 pt per pt, as the 2D device (the nano's front
+    /// is 10 pt nearer its center than the classic's).
+    static func projection(size: CGSize, center: CGPoint, scale: Double = 1, depth: Double = K3DMesh.depth) -> simd_float4x4 {
         let w = Float(max(size.width, 1)), h = Float(max(size.height, 1))
-        let d0 = distance - Float(K3DMesh.depth / 2)
+        let d0 = distance - Float(depth / 2)
         let fx = 2 * d0 / w * Float(scale), fy = 2 * d0 / h * Float(scale)  // scales about the lens shift: the device's center
         let sx = (Float(center.x) - w / 2) / (w / 2), sy = -(Float(center.y) - h / 2) / (h / 2)
         let n = near, f = far
