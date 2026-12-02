@@ -21,8 +21,10 @@ struct ClickWheel: View {
     /// CLA-196: the wheel's size and its center button's radius, in points. The classic's are
     /// the mockup's. The nano (`nano.try`) has its own: `K3DTry.wheel`.
     var wheelSize = ClickWheel.size, buttonRadius = ClickWheel.centerRadius
-    /// CLA-196: false on the nano, whose picture has the wheel: then this is its input only.
+    /// CLA-196: false on the nano, whose picture has the wheel: then this draws only the wheel's
+    /// states over the picture (`states`), at the picture's label spots (`labelSpots`).
     var drawn = true
+    var labelSpots: [Zone: CGPoint] = [:]
 
     struct LabelGlow {
         var zones: [Zone]
@@ -58,12 +60,13 @@ struct ClickWheel: View {
         input: @escaping @MainActor (Action) -> Void, color: DeviceColor = .silver, catchesScroll: Bool = true,
         glowFrom: Double? = nil, fingerFrom: Double? = nil, label: LabelGlow? = nil,
         pressed: Zone? = nil, hovered: Zone? = nil, wheelSize: CGFloat = ClickWheel.size,
-        buttonRadius: CGFloat = ClickWheel.centerRadius, drawn: Bool = true
+        buttonRadius: CGFloat = ClickWheel.centerRadius, drawn: Bool = true, labelSpots: [Zone: CGPoint] = [:]
     ) {
         self.input = input
         self.wheelSize = wheelSize
         self.buttonRadius = buttonRadius
         self.drawn = drawn
+        self.labelSpots = labelSpots
         self.color = color
         self.catchesScroll = catchesScroll
         self.glowFrom = glowFrom
@@ -171,7 +174,54 @@ struct ClickWheel: View {
 
     /// The face, or on the nano a clear wheel the size of its picture's wheel (CLA-196).
     @ViewBuilder private var surface: some View {
-        if drawn { face } else { Color.clear.frame(width: wheelSize, height: wheelSize) }
+        if drawn { face } else { states }
+    }
+
+    /// CLA-196: the nano's wheel states over its picture, as the classic's face shows them: a
+    /// key's darker label under the pointer or pressed, a hint's glowing label, the pressed
+    /// button, the Hello glow round the button and the color pick's fingertip dot. At rest it
+    /// draws nothing, so the picture shows as it is. The labels are the classic's, the same size
+    /// as the picture's, at the picture's spots.
+    private var states: some View {
+        let button = CGSize(width: buttonRadius * 2, height: buttonRadius * 2)
+        return ZStack {
+            Color.clear
+            if let glowFrom {
+                // The glow is behind the classic's opaque button; over the picture, its middle is cut out.
+                CenterGlow(from: glowFrom, radius: buttonRadius)
+                    .padding(24)
+                    .mask {
+                        Rectangle().overlay { Circle().frame(width: button.width, height: button.height).blendMode(.destinationOut) }
+                            .compositingGroup()
+                    }
+            }
+            if pressed == .center { Circle().fill(Color.black.opacity(0.1)).frame(width: button.width, height: button.height) }
+            ForEach([Zone.menu, .prev, .next, .play], id: \.self) { zone in stateKey(zone) }
+            finger.scaleEffect(wheelSize / Self.size)  // the dot's track scales with the wheel
+        }
+        .frame(width: wheelSize, height: wheelSize)
+    }
+
+    /// A key's label in a state, at its spot in the picture; nothing at rest.
+    @ViewBuilder private func stateKey(_ zone: Zone) -> some View {
+        if let spot = labelSpots[zone] {
+            if let glow = label, glow.zones.contains(zone) {
+                GlowingLabel(from: glow.from, label: mark(zone)).position(spot)
+            } else if hovered == zone || pressed == zone {
+                mark(zone).foregroundStyle(Color(hex: black ? 0xbdbdbd : 0x6c7076)).position(spot)
+            }
+        }
+    }
+
+    /// The classic's key labels (`face`).
+    @ViewBuilder private func mark(_ zone: Zone) -> some View {
+        switch zone {
+        case .menu: Text("MENU").font(.helvetica(14, weight: .medium)).tracking(0.7)
+        case .prev: IconView(.prev, width: 19.8, height: 10.2)
+        case .next: IconView(.next, width: 19.8, height: 10.2)
+        case .play: IconView(.playPause, width: 24.6, height: 9.6)
+        case .center: EmptyView()
+        }
     }
 
     /// The wheel, its labels, the lights and the center.
