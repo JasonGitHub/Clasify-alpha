@@ -71,6 +71,8 @@ struct PocketScreen: View {
     /// Draws only the screen's parts, with no glass, bezel or toast: the main menu's doors
     /// over Cover Flow (`doorsMenu`).
     var doorsOnly = false
+    /// CLA-196: false on the nano (`nano.try`), whose picture has its own bezel round the LCD.
+    var bezel = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.spinBlack) private var spinBlack  // a color spin sets the color (289, 290)
@@ -277,12 +279,14 @@ struct PocketScreen: View {
         .clipShape(RoundedRectangle(cornerRadius: 2))
         // The bezel: 6.6 points at the sides and the top, 7.8 at the bottom, with a thin white
         // highlight under it.
-        .padding(EdgeInsets(top: 6.6, leading: 6.6, bottom: 7.8, trailing: 6.6))
+        .padding(bezel ? EdgeInsets(top: 6.6, leading: 6.6, bottom: 7.8, trailing: 6.6) : EdgeInsets())
         .background {
             // Card BL's bezel, the same for both colors, with a fainter highlight on Black.
-            RoundedRectangle(cornerRadius: 7.8)
-                .fill(Color(hex: BL.bezel))
-                .shadow(color: .white.opacity((spinBlack ?? (state.shownColor == .black)) ? 0.18 : 0.7), radius: 0, y: 1)
+            if bezel {
+                RoundedRectangle(cornerRadius: 7.8)
+                    .fill(Color(hex: BL.bezel))
+                    .shadow(color: .white.opacity((spinBlack ?? (state.shownColor == .black)) ? 0.18 : 0.7), radius: 0, y: 1)
+            }
         }
         .foregroundStyle(Pocket.ink)
         // .contain, not .combine: the shuffle and repeat buttons on Now Playing must stay

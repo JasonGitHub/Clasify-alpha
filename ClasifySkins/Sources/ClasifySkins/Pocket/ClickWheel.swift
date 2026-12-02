@@ -18,6 +18,11 @@ struct ClickWheel: View {
     /// The labels that glow for a first-time hint (card BA, change 151), and when they started.
     /// The tour's step 2 lights Previous and Next together (card BA.1, change 199).
     var label: LabelGlow?
+    /// CLA-196: the wheel's size and its center button's radius, in points. The classic's are
+    /// the mockup's. The nano (`nano.try`) has its own: `K3DTry.wheel`.
+    var wheelSize = ClickWheel.size, buttonRadius = ClickWheel.centerRadius
+    /// CLA-196: false on the nano, whose picture has the wheel: then this is its input only.
+    var drawn = true
 
     struct LabelGlow {
         var zones: [Zone]
@@ -52,9 +57,13 @@ struct ClickWheel: View {
     init(
         input: @escaping @MainActor (Action) -> Void, color: DeviceColor = .silver, catchesScroll: Bool = true,
         glowFrom: Double? = nil, fingerFrom: Double? = nil, label: LabelGlow? = nil,
-        pressed: Zone? = nil, hovered: Zone? = nil
+        pressed: Zone? = nil, hovered: Zone? = nil, wheelSize: CGFloat = ClickWheel.size,
+        buttonRadius: CGFloat = ClickWheel.centerRadius, drawn: Bool = true
     ) {
         self.input = input
+        self.wheelSize = wheelSize
+        self.buttonRadius = buttonRadius
+        self.drawn = drawn
         self.color = color
         self.catchesScroll = catchesScroll
         self.glowFrom = glowFrom
@@ -91,19 +100,24 @@ struct ClickWheel: View {
         (.next, CGRect(x: 181, y: 92.5, width: 40, height: 40)),
         (.play, CGRect(x: 87.5, y: 190.4, width: 50, height: 32)),
     ]
-    private static let centerRadius: CGFloat = 40.8
+    static let centerRadius: CGFloat = 40.8
 
-    static func zone(at point: CGPoint) -> Zone? {
+    /// CLA-196: `size` and `centerRadius` are the wheel's; the button rectangles scale with `size`.
+    static func zone(at point: CGPoint, size: CGFloat = ClickWheel.size, centerRadius: CGFloat = ClickWheel.centerRadius) -> Zone? {
         let r = hypot(point.x - size / 2, point.y - size / 2)
         if r <= centerRadius { return .center }
         if r > size / 2 { return nil }
-        return zones.first { $0.1.contains(point) }?.0
+        let s = size / ClickWheel.size
+        return zones.first { $0.1.applying(CGAffineTransform(scaleX: s, y: s)).contains(point) }?.0
     }
 
     /// Clockwise is positive, as on the screen, where y grows downward.
-    static func angle(of point: CGPoint) -> Double {
+    static func angle(of point: CGPoint, size: CGFloat = ClickWheel.size) -> Double {
         atan2(point.y - size / 2, point.x - size / 2) * 180 / .pi
     }
+
+    private func zone(at point: CGPoint) -> Zone? { Self.zone(at: point, size: wheelSize, centerRadius: buttonRadius) }
+    private func angle(of point: CGPoint) -> Double { Self.angle(of: point, size: wheelSize) }
 
     private struct Turn {
         var last: Double
@@ -139,12 +153,12 @@ struct ClickWheel: View {
 
     /// The face with its input: scroll, drag, clicks and the pointer.
     private var handled: some View {
-        face
+        surface
             .catchesScroll(catchesScroll) { input(.wheel($0)) }
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { changed($0) }.onEnded { ended($0) })
             .onContinuousHover { phase in
-                if case .active(let point) = phase { hovered = Self.zone(at: point) } else { hovered = nil }
+                if case .active(let point) = phase { hovered = zone(at: point) } else { hovered = nil }
             }
     }
 
@@ -153,6 +167,11 @@ struct ClickWheel: View {
         handled
             .onChange(of: hovered) { (_: Zone?, zone: Zone?) in if live { WheelLook.live.hovered = zone } }
             .onChange(of: pressed) { (_: Zone?, zone: Zone?) in if live { WheelLook.live.pressed = zone } }
+    }
+
+    /// The face, or on the nano a clear wheel the size of its picture's wheel (CLA-196).
+    @ViewBuilder private var surface: some View {
+        if drawn { face } else { Color.clear.frame(width: wheelSize, height: wheelSize) }
     }
 
     /// The wheel, its labels, the lights and the center.
@@ -217,18 +236,18 @@ struct ClickWheel: View {
     }
 
     private func changed(_ value: DragGesture.Value) {
-        let start = Self.zone(at: value.startLocation)
+        let start = zone(at: value.startLocation)
         guard start != .center else {  // the center button is a button only, as in the mockup
             pressed = .center
             return
         }
         if turn == nil { pressed = start }
-        var t = turn ?? Turn(last: Self.angle(of: value.startLocation))
-        let angle = Self.angle(of: value.location)
-        var delta = angle - t.last
+        var t = turn ?? Turn(last: angle(of: value.startLocation))
+        let now = angle(of: value.location)
+        var delta = now - t.last
         if delta > 180 { delta -= 360 }
         if delta < -180 { delta += 360 }
-        t.last = angle
+        t.last = now
         t.turned += delta
         t.moved += abs(delta)
         while t.turned >= Self.detent { t.turned -= Self.detent; input(.wheel(1)) }
@@ -238,9 +257,9 @@ struct ClickWheel: View {
     }
 
     private func ended(_ value: DragGesture.Value) {
-        let start = Self.zone(at: value.startLocation)
+        let start = zone(at: value.startLocation)
         let turned = (turn?.moved ?? 0) > Self.clickSlop
-        if let start, !turned, Self.zone(at: value.location) == start { input(start.action) }
+        if let start, !turned, zone(at: value.location) == start { input(start.action) }
         turn = nil
         pressed = nil
     }
