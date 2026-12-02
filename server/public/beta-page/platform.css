@@ -1,0 +1,11 @@
+/* Card CZ (Jason "lgtm", 22:19 JST 12-02): on a phone and on Windows or Linux, a line above the form
+   says myPod is a Mac app. Windows and Linux (body.nomac, set by page.js) get "Email me the link" in
+   place of "Download for Mac"; the Mac page does not change. Full and waitlist states do not change.
+   A file, not an inline style: the page's CSP allows 'self'. */
+main .macnote{display:none;margin:0 0 14px;font-size:15px;line-height:1.45;color:#c3cfdb;text-wrap:pretty}
+main .macnote b{color:#fff;font-weight:600}
+.open.nomac main .macnote{display:block}
+.open.nomac main .wl{display:flex}
+.open.nomac main .row>a.cta{display:none}
+@media (max-width:700px),(hover:none) and (pointer:coarse){.open main .macnote{display:block}}
+@media (max-width:700px){main .macnote{text-wrap:balance}main .macnote b{display:block}}

@@ -1,6 +1,9 @@
 // CLA-172: the beta page's live parts, from GET /v1/beta: the spots count and bar, the
 // Download button and "Beta N". The frozen page's look; this file only fills it in.
-import { apiBase, edits, linkDownloadPath, linkKey, withoutFrom, fromStore, keepFrom, readFrom, dayOf, fill, formBody, formLine, formPath, formState, inviteCard, inviteID, parseBeta, siteKey, withState, votedFrom, voteItems, parseShares, ranked, topWords, colorFrom, colorStore, voteKept, voteState, votesStore, voteWords, withLimit, withVote, humanWait } from "./logic.js";
+import { notMac, apiBase, edits, linkDownloadPath, linkKey, withoutFrom, fromStore, keepFrom, readFrom, dayOf, fill, formBody, formLine, formPath, formState, inviteCard, inviteID, parseBeta, siteKey, withState, votedFrom, voteItems, parseShares, ranked, topWords, colorFrom, colorStore, voteKept, voteState, votesStore, voteWords, withLimit, withVote, humanWait } from "./logic.js";
+
+// Card CZ: Windows and Linux get "Email me the link" in place of Download (beta-page/platform.css).
+if (notMac(navigator.userAgent, /** @type {{ userAgentData?: { platform?: string } }} */ (navigator).userAgentData?.platform)) document.body.classList.add("nomac");
 
 const api = apiBase(location.hostname);
 const turnstileSiteKey = siteKey(location.hostname);

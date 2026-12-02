@@ -439,3 +439,18 @@ export function withLimit(promise, ms, fallback) {
     promise.then((v) => { clearTimeout(timer); resolve(v); }, () => { clearTimeout(timer); resolve(fallback); });
   });
 }
+
+/**
+ * Card CZ (Jason "lgtm", 22:19 JST 12-02): a Windows, Linux or ChromeOS computer, which cannot run
+ * myPod. Its page shows "Email me the link" in place of Download. A phone, a tablet and anything
+ * unknown give false: a phone gets the form from the CSS already, and an unknown platform gets the
+ * Mac page.
+ * @param {unknown} ua navigator.userAgent
+ * @param {unknown} platform navigator.userAgentData?.platform, when the browser has it
+ * @returns {boolean}
+ */
+export function notMac(ua, platform) {
+  const text = `${typeof platform === "string" ? platform : ""} ${typeof ua === "string" ? ua : ""}`;
+  if (/Mac|iPhone|iPad|iPod|Android/i.test(text)) return false;
+  return /Windows|Linux|X11|CrOS|Chrome OS/i.test(text);
+}
