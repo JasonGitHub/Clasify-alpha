@@ -27,8 +27,8 @@ struct PocketAbout: View {
     /// when it opens (card BF.2). 2: Licenses whole, selected. 3: the end, the legal text whole.
     static let stops: [CGFloat] = [0, 22.9, 45.8, 121.5]
 
-    /// The thumb's part of the scroll track: the 206 pt view over the page.
-    static let thumb: CGFloat = 206 / page
+    /// The thumb's part of the scroll track: the 206 pt view over the page (CLA-196: 205 on the nano).
+    static let thumb: CGFloat = Pocket.listHeight / page
 
     /// The page's offset at step `off`.
     static func stop(_ off: Int) -> CGFloat { stops[min(max(off, 0), stops.count - 1)] }
