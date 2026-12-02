@@ -1,3 +1,5 @@
+import CoreGraphics
+import SwiftUI
 import Testing
 
 @testable import ClasifySkins
@@ -27,5 +29,17 @@ import Testing
     @Test func theNanoCannotComeApart() {
         #expect(K3DBody.classic.hasParts)
         for color in K3DBody.NanoColor.allCases { #expect(!K3DBody.nano(color).hasParts) }
+    }
+
+    /// The 3D body's shadow comes from the drawn body: the nano's front is 22 pt wider and 95 pt
+    /// shorter than the classic's, about the same center. The classic is as before.
+    @Test @MainActor func theShadowOutlineFollowsTheBody() {
+        func box(_ body: K3DBody) -> CGRect {
+            K3DShadow.polygon(K3DShadow.outlineHull(angle: 0, lift: 0, drop: 0, body: body)).boundingRect
+        }
+        let classic = box(.classic), nano = box(.nano(.pink))
+        #expect(classic == box(K3DTry.body))
+        #expect(abs((nano.width - classic.width) - 22) < 3 && abs((classic.height - nano.height) - 95) < 6)
+        #expect(abs(nano.midX - classic.midX) < 0.5 && abs(nano.midY - classic.midY) < 0.5)
     }
 }
