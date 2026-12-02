@@ -9,15 +9,21 @@ import SwiftUI
 /// The Pocket colors, from the mockup's inline styles.
 enum Pocket {
     /// The LCD in points: the iPod's 4:3 shape, a 19 point title bar over 9 rows of 22.9.
-    static let screenWidth: CGFloat = 300, screenHeight: CGFloat = 225
+    /// CLA-196: the nano's LCD (`nano.try`) is 1 point shorter, 224, so its rows are 22.8.
+    static let screenWidth: CGFloat = 300
+    #if os(macOS)
+    static let screenHeight: CGFloat = K3DTry.lcd(K3DTry.body).height
+    #else
+    static let screenHeight: CGFloat = 225
+    #endif
     /// A half screen's list pane: half the screen, as on the iPod. The covers take the rest.
     static let paneWidth: CGFloat = 150
     /// The title bar: 19 points with its line, as in the photo.
     static let headerHeight: CGFloat = 18
     /// The bar for the playing track: 22.9 points with its line, like a row.
     static let barHeight: CGFloat = 21.9
-    /// The list under the title bar.
-    static let listHeight: CGFloat = 206
+    /// The list under the title bar: 206 on the classic.
+    static let listHeight: CGFloat = screenHeight - 19
     /// Where the text's baseline falls in the bar note's 11 point frame. The note's ink spans y 1
     /// to 15.8 of its 16 unit view box, so its middle is 5.77 points down; the baseline is half
     /// an x-height of the 10.5 point bold font below that.
