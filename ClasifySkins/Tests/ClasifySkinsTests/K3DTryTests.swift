@@ -130,4 +130,31 @@ import Testing
         context?.fill(CGRect(x: 0, y: 0, width: width, height: height))
         return context?.makeImage()
     }
+
+    /// The nano's wheel draws nothing at rest, so its picture shows as it is; a pressed key draws
+    /// its darker label at the picture's spot, and a pressed button darkens the button.
+    @Test @MainActor func theNanoWheelDrawsOnlyItsStates() throws {
+        func alpha(_ pressed: ClickWheel.Zone?) throws -> (at: (CGPoint) -> UInt8, any: Bool) {
+            let wheel = ClickWheel(
+                input: { _ in }, catchesScroll: false, pressed: pressed, wheelSize: 197, buttonRadius: 47.8, drawn: false,
+                labelSpots: K3DTry.nanoLabels)
+            let renderer = ImageRenderer(content: wheel)
+            renderer.scale = 1
+            let image = try #require(renderer.cgImage)
+            let w = image.width, h = image.height
+            var bytes = [UInt8](repeating: 0, count: w * h * 4)
+            let context = try #require(CGContext(
+                data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let copy = bytes
+            return ({ p in copy[(Int(p.y) * w + Int(p.x)) * 4 + 3] }, copy.enumerated().contains { $0.offset % 4 == 3 && $0.element > 0 })
+        }
+        #expect(try !alpha(nil).any)
+        let menu = try alpha(.menu), spot = try #require(K3DTry.nanoLabels[.menu])
+        #expect(menu.any)
+        #expect((-12...12).contains { dx in menu.at(CGPoint(x: spot.x + CGFloat(dx), y: spot.y)) > 0 })
+        let button = try alpha(.center)
+        #expect(button.at(CGPoint(x: 98.5, y: 98.5)) > 0 && button.at(CGPoint(x: 98.5, y: 98.5 - 60)) == 0)
+    }
 }

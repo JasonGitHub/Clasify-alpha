@@ -120,6 +120,13 @@ enum K3DTry {
         CGRect(x: b.lcd.x / 2, y: b.lcd.z / 2, width: (b.lcd.y - b.lcd.x) / 2, height: (b.lcd.w - b.lcd.z) / 2)
     }
 
+    /// The nano picture's wheel labels: their centers in the wheel's box (`wheel(_:)`), measured
+    /// on k3d-nano-front.png. The labels are the classic's, at the same size.
+    static let nanoLabels: [ClickWheel.Zone: CGPoint] = [
+        .menu: CGPoint(x: 99, y: 15.75), .play: CGPoint(x: 98.25, y: 180.75),
+        .prev: CGPoint(x: 21.75, y: 98.75), .next: CGPoint(x: 176.25, y: 98.75),
+    ]
+
     /// The body's wheel, as `ClickWheel` takes it: its box in points from the device's top left,
     /// and the center button's radius. The classic's are the 2D wheel's: 225 at (70.5, 321), 40.8.
     static func wheel(_ b: K3DBody) -> (box: CGRect, button: CGFloat) {

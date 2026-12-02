@@ -75,7 +75,9 @@ public struct PocketSkin: View {
             PocketScreen(state: state, input: input, bezel: false)
                 .offset(x: lcd.minX, y: lcd.minY)
             ClickWheel(
-                input: input, catchesScroll: interactive, wheelSize: wheel.box.width, buttonRadius: wheel.button, drawn: false)
+                input: input, color: K3DTry.black(false) ? .black : .silver, catchesScroll: interactive,
+                glowFrom: glowFrom, fingerFrom: fingerFrom, label: labelGlow, pressed: pressed, hovered: hovered,
+                wheelSize: wheel.box.width, buttonRadius: wheel.button, drawn: false, labelSpots: K3DTry.nanoLabels)
                 .offset(x: wheel.box.minX, y: wheel.box.minY)
         }
         .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
