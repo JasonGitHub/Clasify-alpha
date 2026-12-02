@@ -118,15 +118,21 @@ struct K3DShadow: View {
     }
 
     /// `outline`'s points, counterclockwise on screen.
-    static func outlineHull(angle: Double, lift: Double, tilt: Double = 0, drop: CGFloat) -> [CGPoint] {
+    /// CLA-196: `body` is the body the renderer draws (`nano.try`), centered on the 2D device.
+    /// The classic gives the numbers as before: 366 x 613, depth 68, corner 34, back in 14.
+    static func outlineHull(
+        angle: Double, lift: Double, tilt: Double = 0, drop: CGFloat, body: K3DBody = K3DTry.body
+    ) -> [CGPoint] {
         let size = PocketSkin.size
-        let t = K3DMesh.depth
-        let sections: [(z: Double, inset: CGFloat)] = [(t / 2, 0), (t / 2 - 0.7 * t, 0), (-t / 2, 14)]
+        let t = body.depth, w = CGFloat(body.width), h = CGFloat(body.height)
+        let left = (size.width - w) / 2, top = (size.height - h) / 2
+        let back = CGFloat(14 * body.backIn / K3DBody.classic.backIn)
+        let sections: [(z: Double, inset: CGFloat)] = [(t / 2, 0), (t / 2 - 0.7 * t, 0), (-t / 2, back)]
         var points: [CGPoint] = []
         for section in sections {
             let i = section.inset
-            let rect = CGRect(x: i, y: i + drop, width: size.width - 2 * i, height: size.height - drop - 2 * i)
-            for p in Self.points(RoundedRectangle(cornerRadius: max(34 - i, 0)).path(in: rect)) {
+            let rect = CGRect(x: left + i, y: top + i + drop, width: w - 2 * i, height: h - drop - 2 * i)
+            for p in Self.points(RoundedRectangle(cornerRadius: max(CGFloat(body.radius) - i, 0)).path(in: rect)) {
                 points.append(project(p, z: section.z, angle: angle, lift: lift, tilt: tilt))
             }
         }

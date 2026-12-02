@@ -559,7 +559,7 @@ public struct K3DFlip {
     /// CLA-105 D: the press-and-hold on the back started: the prints are drawn now and the
     /// parts' first frame is drawn off screen, so the device opens with no wait.
     @MainActor public static func prepareApart() {
-        guard let renderer = K3DRenderer.shared else { return }
+        guard let renderer = K3DRenderer.shared, renderer.body.hasParts else { return }
         renderer.preparePrints()
         renderer.warmApart()
     }
@@ -641,6 +641,9 @@ public struct K3DFlip {
 
     /// The 3D view can draw on this Mac. Without it there is no arrival (change 288).
     @MainActor public static var canDraw: Bool { K3DRenderer.shared != nil }
+
+    /// CLA-196: the body can come apart. The nano (`nano.try`) is a closed device only.
+    @MainActor public static var canOpen: Bool { K3DRenderer.shared?.body.hasParts ?? false }
 
     /// How long the script runs, from its start to the 2D device at full opacity.
     public var length: Double {

@@ -90,4 +90,26 @@ extension K3DBody {
         return body
     }
 }
+
+/// CLA-196 (Jason 21:39 JST 12-02, "flags for me to try them"): the test switch for the nano,
+/// UserDefaults `nano.try`: silver, black, pink, blue, green or red. Off when it is not set or
+/// has any other value. myPod never writes it. With it on, every 3D draw of the device (turns,
+/// About, the arrival, spins) is the nano in that color, closed only; the flat 2D device stays
+/// the classic. Read once, at the first 3D draw, so a change needs a new launch.
+enum K3DTry {
+    static let key = "nano.try"
+
+    /// The nano's color for a value of the switch, or nil (off).
+    static func color(_ value: String?) -> K3DBody.NanoColor? {
+        value.flatMap { K3DBody.NanoColor(rawValue: $0) }
+    }
+
+    static let nano = color(UserDefaults.standard.string(forKey: key))
+
+    /// The body the renderer draws.
+    static var body: K3DBody { nano.map { K3DBody.nano($0) } ?? .classic }
+
+    /// The 3D body's black: with the nano on, its color decides; else the device's color.
+    static func black(_ device: Bool) -> Bool { nano.map { $0 == .black } ?? device }
+}
 #endif

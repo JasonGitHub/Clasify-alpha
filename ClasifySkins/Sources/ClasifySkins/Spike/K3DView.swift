@@ -156,7 +156,7 @@ public struct K3DFlipView<Content: View>: View {
             let date = resting ? Date.distantFuture : context.date
             let flat = flip.flatOpacity(at: date)
             let pose = flip.pose(at: date), look = flip.look(at: date), tilt = flip.tilt(at: date), ex = flip.ex(at: date)
-            let black = flip.black(at: date, live: self.black)  // a spin shows the old color to 90°
+            let black = K3DTry.black(flip.black(at: date, live: self.black))  // a spin shows the old color to 90°
             let flatDevice = content.environment(\.spinBlack, flip.blackOverride(at: date, live: self.black))
             K3DHandover(
                 flat: flat, ready: ready, hidesUntilReady: flip.arriving, keepsInput: flip.takesInput(at: date), content: flatDevice
@@ -463,7 +463,7 @@ final class K3DLayerView: MTKView {
 
 /// The mesh, textures and pipeline, made once.
 @MainActor final class K3DRenderer {
-    static let shared = K3DRenderer()
+    static let shared = K3DRenderer(body: K3DTry.body)  // CLA-196: the classic unless `nano.try` is on
     /// CLA-196: the body this renderer draws. Only the classic shows in the app; another body is
     /// drawn closed, with no screen picture (`image(_:screen:size:scale:)` with no screen).
     let body: K3DBody
