@@ -33,6 +33,12 @@ public final class AppleMusicPlayer: Player {
     private var pendingSkips: [Bool] = []
     /// The newest seek pressed during a load, run after the skips.
     private var pendingSeek: Double?
+    /// Library sync fix B: the newest load's song and context, and whether that load failed.
+    /// Play after a failed load loads that song again: the old queue is not what the user picked.
+    private var pick: (trackID: String, context: String?)?
+    private var pickFailed = false
+    /// The wait before the one more try of a song read that failed.
+    private static let retryWait = 1.0
     private var poller: Timer?
     /// CLA-97: a playback error happened, and no song has played since.
     private var lostControl = false
@@ -66,14 +72,21 @@ public final class AppleMusicPlayer: Player {
         wantsPlay = autoplay
         pendingSkips = []
         pendingSeek = nil
+        pick = (trackID, context)
+        pickFailed = false
         let id = loadID
         Task {
-            let song: Song
+            let found: Song?
             do {
-                guard let found = try await AppleMusicReads.song(trackID) else {
-                    return fail("That song can’t play here", id: id, load: true)
+                do {
+                    found = try await AppleMusicReads.song(trackID)
+                } catch {
+                    // Library sync fix B: one more try after a read that failed, not after "not
+                    // found". Only the last error goes to the timeline.
+                    try? await Task.sleep(for: .seconds(Self.retryWait))
+                    guard id == loadID else { return }
+                    found = try await AppleMusicReads.song(trackID)
                 }
-                song = found
             } catch {
                 // Library sync fix A: a read that failed is not "not found". Its code and domain
                 // go to the timeline, never its message.
@@ -81,6 +94,7 @@ public final class AppleMusicPlayer: Player {
                 return fail("That song can’t play here", id: id, load: true,
                             note: .musicKitRead(code: error.code, domain: error.domain))
             }
+            guard let song = found else { return fail("That song can’t play here", id: id, load: true) }
             var tracks: [Song]?
             if let context { tracks = await AppleMusicReads.songs(for: context) }
             guard id == loadID else { return }
@@ -132,13 +146,18 @@ public final class AppleMusicPlayer: Player {
     public func pause() {
         wantsPlay = false
         guard hasQueue, !loading else { return }  // a load in flight applies it
+        pickFailed = false  // the old queue played on after the failed load, and the user paused it
         player.pause()
         lastPlaying = false
     }
 
     public func resume() {
         wantsPlay = true
-        guard hasQueue, !stopped, !loading else { return }  // a load in flight applies it
+        guard !stopped, !loading else { return }  // a load in flight applies it
+        if pickFailed, let pick {  // library sync fix B: the picked song, not the old queue
+            return load(trackID: pick.trackID, context: pick.context, autoplay: true, generation: generation)
+        }
+        guard hasQueue else { return }
         let id = loadID
         Task {
             guard id == loadID, wantsPlay else { return }  // a pause or stop came first
@@ -155,6 +174,7 @@ public final class AppleMusicPlayer: Player {
         stopped = true
         loading = false
         wantsPlay = false
+        pickFailed = false
         guard hasQueue else { return }
         player.stop()
         poller?.invalidate()
@@ -165,6 +185,7 @@ public final class AppleMusicPlayer: Player {
 
     public func next(generation: Int) {
         self.generation = generation
+        pickFailed = false  // the user moves on in the old queue
         if loading { pendingSkips.append(true); pendingSeek = nil; return }  // the load runs it
         guard hasQueue else { return }
         Task { _ = try? await player.skipToNextEntry() }  // the next poll reports the new track
@@ -172,6 +193,7 @@ public final class AppleMusicPlayer: Player {
 
     public func prev(generation: Int) {
         self.generation = generation
+        pickFailed = false
         if loading { pendingSkips.append(false); pendingSeek = nil; return }  // the load runs it
         guard hasQueue else { return }
         Task { _ = try? await player.skipToPreviousEntry() }
@@ -245,6 +267,7 @@ public final class AppleMusicPlayer: Player {
         if let note { send(.note(note)) }
         if load {  // the old queue, if any, plays on and reports again
             loading = false
+            pickFailed = true
             if hasQueue && !wantsPlay { player.pause() }  // the user paused during the load
         }
         send(load ? .loadFailed(message, generation: generation) : .playbackFailed(message, generation: generation))
