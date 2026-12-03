@@ -556,6 +556,11 @@ final class K3DLayerView: MTKView {
     /// shows to 90°, so the spin starts from the 2D device with no step.
     private let oldFlat: any MTLTexture
     private var oldScreen: CGImage?, oldBlack: Bool?
+    /// CLA-196 (Jason 12-04: the small device on Pick Your Color took a wrong color before 90°):
+    /// the front texture with the old color's picture in its LCD. With `oldFlat` the 3D front
+    /// reads the old picture everywhere to 90°: the 2D layer adds only the 3D light's change on
+    /// the LCD, and that change was read from the new picture (Silver to Pink made it mint).
+    private let oldFront: any MTLTexture
     /// CLA-119: the 2D layer fades out over the first part of the take-apart (`ex` 0 to this).
     nonisolated static let exFade = 0.05
     /// The 2D picture's sampler: nearest when magnified, so at 0° each pixel is the picture's own.
@@ -651,6 +656,7 @@ final class K3DLayerView: MTKView {
               let filterSampler = Self.filterSampler(device),
               let flat = Self.texture(device, queue, [UInt8](repeating: 0, count: size.x * size.y * 4), width: size.x, height: size.y),
               let oldFlat = Self.texture(device, queue, [UInt8](repeating: 0, count: size.x * size.y * 4), width: size.x, height: size.y),
+              let oldFront = Self.texture(device, queue, frontBytes, width: size.x, height: size.y),
               let flatSampler = Self.flatSampler(device)
         else { return nil }
         self.body = body
@@ -677,6 +683,7 @@ final class K3DLayerView: MTKView {
         self.filterSampler = filterSampler
         self.flat = flat
         self.oldFlat = oldFlat
+        self.oldFront = oldFront
         self.flatSampler = flatSampler
         // Warm-up: one frame of the back, off screen, when the view is mounted. In build 194 the
         // first turn repeated a frame near edge-on, where the back first shows. The likely cause
@@ -878,12 +885,18 @@ final class K3DLayerView: MTKView {
         frontScreen = screen
     }
 
-    /// Puts the old color's picture of a color spin in the 2D layer's second slot.
+    /// Puts the old color's picture of a color spin in the 2D layer's second slot, and in the
+    /// LCD of the second front texture (`oldFront`).
     func show(old screen: CGImage?, tint: SIMD3<Double>? = nil) {
         let tint = tint ?? body.tint
         guard screen !== oldScreen || tint != oldTint else { return }
         let picture = screen.flatMap { K3DTextures.picture($0, size: body.textureSize) }
-        if let picture { Self.fill(oldFlat, picture, queue) }
+        if let picture {
+            Self.fill(oldFlat, picture, queue)
+            if let bytes = K3DTextures.front(live: picture, base: frontBytes, lcd: K3DTextures.lcd(body), width: body.textureSize.x) {
+                Self.fill(oldFront, bytes, queue)
+            }
+        }
         oldBlack = picture.map { self.isBlack($0) }
         oldTint = tint
         oldScreen = screen
@@ -898,12 +911,13 @@ final class K3DLayerView: MTKView {
 
     /// CLA-119: the 2D layer for the body's color, and how much it shows: 1 closed, 0 from
     /// `ex` 0.05 apart. Nil: no picture in that color, the front is 3D only.
-    private func layer(_ pose: K3DPose) -> (texture: any MTLTexture, weight: Float)? {
+    /// CLA-196: `front` is the front texture with the same picture in its LCD.
+    private func layer(_ pose: K3DPose) -> (texture: any MTLTexture, front: any MTLTexture, weight: Float)? {
         guard pose.ex < Self.exFade else { return nil }
         let weight = Float(1 - Self.smooth(pose.ex / Self.exFade))
         let tint = pose.tint ?? body.tint  // CLA-196: the nano's color by its tint too
-        if flatBlack == pose.black && flatTint == tint { return (flat, weight) }
-        if oldBlack == pose.black && oldTint == tint { return (oldFlat, weight) }
+        if flatBlack == pose.black && flatTint == tint { return (flat, front, weight) }
+        if oldBlack == pose.black && oldTint == tint { return (oldFlat, oldFront, weight) }
         return nil
     }
 
@@ -1018,7 +1032,7 @@ final class K3DLayerView: MTKView {
         encoder.setRenderPipelineState(shadowPipeline)
         encoder.setDepthStencilState(depth)
         encoder.setCullMode(.none)
-        bind(encoder, &uniforms, flat: flat, prints: nil, map: nil)
+        bind(encoder, &uniforms, flat: flat, face: front, prints: nil, map: nil)
         encoder.drawIndexedPrimitives(type: .triangle, indexCount: indexCount, indexType: .uint32, indexBuffer: indices, indexBufferOffset: 0)
         encoder.endEncoding()
         return map.color
@@ -1172,7 +1186,7 @@ final class K3DLayerView: MTKView {
         // the mock's counterclockwise front faces are counterclockwise here too.
         encoder.setFrontFacing(.counterClockwise)
         encoder.setCullMode(passes.cull ? .back : .none)
-        bind(encoder, &uniforms, flat: layer?.texture ?? flat, prints: prints, map: map)
+        bind(encoder, &uniforms, flat: layer?.texture ?? flat, face: layer?.front ?? front, prints: prints, map: map)
         let count = passes.all ? indexCount : closedIndexCount
         encoder.drawIndexedPrimitives(type: .triangle, indexCount: count, indexType: .uint32, indexBuffer: indices, indexBufferOffset: 0)
         if passes.glass {
@@ -1187,11 +1201,15 @@ final class K3DLayerView: MTKView {
     }
 
     /// The buffers, textures and samplers both the scene and the lamp's map pass read.
-    private func bind(_ encoder: any MTLRenderCommandEncoder, _ uniforms: inout Uniforms, flat: any MTLTexture, prints: [any MTLTexture]?, map: (any MTLTexture)?) {
+    /// `face`: the front texture whose LCD has the 2D layer's (`flat`) picture.
+    private func bind(
+        _ encoder: any MTLRenderCommandEncoder, _ uniforms: inout Uniforms, flat: any MTLTexture, face: any MTLTexture,
+        prints: [any MTLTexture]?, map: (any MTLTexture)?
+    ) {
         encoder.setVertexBuffer(vertices, offset: 0, index: 0)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 1)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-        encoder.setFragmentTexture(front, index: 0)
+        encoder.setFragmentTexture(face, index: 0)
         encoder.setFragmentTexture(back, index: 1)
         encoder.setFragmentSamplerState(linear, index: 0)
         encoder.setFragmentSamplerState(nearest, index: 1)
