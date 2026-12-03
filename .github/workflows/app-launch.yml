@@ -241,7 +241,7 @@ jobs:
         run: |
           ditto -x -k myPod.zip launch-app
           codesign --verify --verbose "$APP"
-          swiftc -O -o capture scripts/frame-test/capture.swift
+          swiftc -Onone -g -o capture scripts/frame-test/capture.swift
           swiftc -O -o analyze scripts/frame-test/analyze.swift
       - name: Run the switches and capture the window
         run: |
@@ -256,6 +256,11 @@ jobs:
           sleep 4
           code=0
           ./capture "$OUT/frames" 36 > "$OUT/capture-stdout.txt" 2>&1 || code=$?
+          if [ "$code" != 0 ] && [ "$code" != 2 ]; then
+            # A crash: run it once more under lldb, for the stack.
+            echo "capture crashed (exit $code); the stack under lldb:"
+            lldb --batch -o run -k "thread backtrace all" -k "quit 1" -- ./capture "$OUT/lldb-frames" 3 2>&1 | tail -n 120 || true
+          fi
           kill "$pid" 2> /dev/null || true; sleep 2; kill -9 "$pid" 2> /dev/null || true
           cat "$OUT/capture-stdout.txt"
           grep -c "FRAMETEST" "$OUT/app-stdout.txt" || true
