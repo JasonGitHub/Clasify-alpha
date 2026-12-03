@@ -373,8 +373,9 @@ struct K3DSpikeSkin: View {
         let ends = flip.ends
         respin = Task { @MainActor in
             try? await Task.sleep(for: .seconds(max(0, ends.timeIntervalSinceNow - 1.0 / 60)))
+            guard !Task.isCancelled else { return }  // CLA-196: a Body spin's wait may own `respin` now
             respin = nil
-            guard !Task.isCancelled, flip.ends == ends, cue.color != spinColor else { return }
+            guard flip.ends == ends, cue.color != spinColor else { return }
             startSpin(from: spinColor, at: ends)
         }
     }
@@ -396,6 +397,12 @@ struct K3DSpikeSkin: View {
             } else {
                 bodySpinAgain()
             }
+            keepRoom(from: old.size, to: new.size, spins: true)
+            return
+        }
+        if motion, flip.heldBody != nil, flip.isSpinning(at: now) {
+            // Codex on #561: a Body spin waits already; the held body and the target stay.
+            bodySpinAgain()
             keepRoom(from: old.size, to: new.size, spins: true)
             return
         }
@@ -450,7 +457,10 @@ struct K3DSpikeSkin: View {
     /// ends in, one more Body spin starts, timed so its turn starts as the running turn ends:
     /// no still moment at 0° between them (each spin rests at 0° for its fades).
     private func bodySpinAgain() {
-        guard respin == nil, let turn = Self.bodyTurn(store.state.top.screen) else { return }
+        guard let turn = Self.bodyTurn(store.state.top.screen) else { return }
+        // Codex on #561: this replaces a waiting color spin (`spinAgain`) or Body spin. The Body
+        // spin ends in the latest color too, so nothing is lost.
+        respin?.cancel()
         // A spin is its fade, its turn, its fade. The next spin is made as this turn ends, with
         // its start one fade back, so it is at the start of its own turn then.
         let ends = flip.ends, fade = max(0, flip.length - turn) / 2
@@ -458,13 +468,16 @@ struct K3DSpikeSkin: View {
         flip.nextSpinComes = true  // the 2D device is the new body: it waits for the next spin
         respin = Task { @MainActor in
             try? await Task.sleep(for: .seconds(max(0, turnEnds.timeIntervalSinceNow)))
+            guard !Task.isCancelled else { return }  // a newer wait owns `respin` now
             respin = nil
-            guard !Task.isCancelled, flip.ends == ends else { return }
-            guard let from = spinTarget, cue.body != from.body else {
+            guard flip.ends == ends, let from = spinTarget else { return }
+            if cue.body != from.body {
+                startBodySpin(from: from, at: next)
+            } else if cue.color != from.color {
+                startSpin(from: from.color, at: next)  // the body came back in another color
+            } else {
                 flip.nextSpinComes = false  // the body came back: this spin ends as it is
-                return
             }
-            startBodySpin(from: from, at: next)
         }
     }
 
