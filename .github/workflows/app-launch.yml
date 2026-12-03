@@ -260,7 +260,7 @@ jobs:
           pid=$!
           sleep 4
           code=0
-          ./capture "$OUT/frames" 36 > "$OUT/capture-stdout.txt" 2>&1 || code=$?
+          ./capture "$OUT/frames" 45 > "$OUT/capture-stdout.txt" 2>&1 || code=$?
           kill "$pid" 2> /dev/null || true; sleep 2; kill -9 "$pid" 2> /dev/null || true
           cat "$OUT/capture-stdout.txt"
           grep -c "FRAMETEST" "$OUT/app-stdout.txt" || true

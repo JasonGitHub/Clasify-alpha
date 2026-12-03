@@ -59,8 +59,14 @@ final class Saver: NSObject, SCStreamOutput, @unchecked Sendable {
 func run() async throws {
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     print("CAPTURE step content")
-    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-    let windows = content.windows.filter { $0.owningApplication?.bundleIdentifier == bundleID }
+    // The app can take some seconds to show its window on a slow runner: look for 20 s.
+    var content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+    var windows = content.windows.filter { $0.owningApplication?.bundleIdentifier == bundleID }
+    for _ in 0..<40 where windows.isEmpty {
+        try await Task.sleep(for: .milliseconds(500))
+        content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        windows = content.windows.filter { $0.owningApplication?.bundleIdentifier == bundleID }
+    }
     guard let window = windows.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }),
           let app = window.owningApplication,
           let display = content.displays.first(where: { $0.frame.contains(CGPoint(x: window.frame.midX, y: window.frame.midY)) })
