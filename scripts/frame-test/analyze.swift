@@ -59,8 +59,11 @@ for raw in appLines where raw.contains(" windowRoom ") {
 }
 windows.sort { $0.t < $1.t }
 print("switches: \(switches.count), window frames in the log: \(windows.count)")
-guard switches.count >= 2 else {
-    print("FAIL fewer than 2 switches in the app's log")
+// The app runs 5 Body switches and 3 color turns, then logs "done". Less means it stopped, and
+// the missing switches were never checked.
+let expected = 8
+guard switches.count == expected, appLines.contains(where: { $0.hasSuffix(" done") }) else {
+    print("FAIL \(switches.count) of \(expected) switches in the app's log, done: \(appLines.contains { $0.hasSuffix(" done") })")
     exit(1)
 }
 
@@ -91,7 +94,9 @@ func measure(_ url: URL) -> (Int, CGRect)? {
         for x in 0..<w {
             let i = (y * w + x) * 4
             let r = Int(bytes[i]), g = Int(bytes[i + 1]), b = Int(bytes[i + 2])
-            if r > g + 50 && b > g + 50 { continue }  // magenta, or the shadow on it
+            // Magenta, or the shadow on it: no green, red and blue equal. The pink Nano (about
+            // 171,66,129) has green and is not equal, so it stays the device.
+            if g < 24 && abs(r - b) < 30 && r > g + 50 { continue }
             rows[y] += 1; cols[x] += 1; total += 1
         }
     }
