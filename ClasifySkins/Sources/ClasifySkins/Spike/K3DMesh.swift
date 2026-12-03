@@ -764,6 +764,34 @@ public struct K3DFlip {
         guard state.bodyOn, state.top.screen == .settings || state.top.screen == .pickBody else { return }
         K3DRenderer.prepare(.classic)
         K3DRenderer.prepare(.nano)
+        warmPictures(state)
+    }
+
+    /// CLA-196: the bodies whose 2D picture `warmPictures` drew this session.
+    @MainActor private static var warmed: Set<DeviceBody> = []
+
+    /// CLA-196 (frame test on #576: the first Body spin started 1.0 to 1.5 s late on CI): the
+    /// first time a body's 2D picture is drawn into bytes (`K3DTextures.picture`) costs about
+    /// 1 s on CI (`show body=… picture 953 ms`), and each later picture about 6 ms. So while the
+    /// Body choice shows, the other body's picture is drawn once, off the main thread. On the
+    /// main thread only its snapshot runs (about 40 ms on CI), once a session for each body.
+    @MainActor static func warmPictures(_ state: AppState) {
+        warmed.insert(state.shownBody)  // the body on screen has drawn its picture already
+        for body in DeviceBody.allCases where !warmed.contains(body) {
+            warmed.insert(body)
+            var other = state
+            other.setBody(body)
+            if other.top.screen == .pickBody, let i = DeviceBody.allCases.firstIndex(of: body) { other.top.sel = i }
+            guard let image = K3DSpike.snapshot(other) else { continue }
+            let size = K3DBody.shown(other).textureSize, picture = WarmPicture(image: image)
+            Task {
+                let start = Date.now
+                await Task.detached(priority: .utility) { _ = K3DTextures.picture(picture.image, size: size) }.value
+                if let sink = K3DFrameLog.sink {
+                    sink("picture body=\(body.rawValue) warmed off the main thread in \(Int(Date.now.timeIntervalSince(start) * 1000)) ms")
+                }
+            }
+        }
     }
 
     /// CLA-196: the body drawn can come apart: the classic. The nano is a closed device only.
@@ -965,4 +993,8 @@ public struct K3DFlip {
     /// gen.py `eo`: 1 − (1 − p)³.
     static func easeOut(_ p: Double) -> Double { 1 - pow(1 - p, 3) }
 }
+
+/// CLA-196: a snapshot handed to the warm-up's background task. CGImage is immutable, so it is
+/// safe to read on another thread; the wrapper only says so to the compiler.
+private struct WarmPicture: @unchecked Sendable { let image: CGImage }
 #endif
