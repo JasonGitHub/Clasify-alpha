@@ -820,10 +820,20 @@ final class K3DLayerView: MTKView {
     }
 
     /// Puts the bytes in level 0 and makes the smaller levels from them.
+    /// CLA-196 (#566): one blit on the queue copies the bytes and makes the levels, in order with
+    /// the frames before and after it. `replace(region:)` wrote from the CPU at once, outside
+    /// that order: in CI a reference frame now and then drew the picture before (the LCD of the
+    /// case before, in 2 of about 1,000 frames), and a second draw was right.
     private static func fill(_ texture: any MTLTexture, _ bytes: [UInt8], _ queue: any MTLCommandQueue) {
         let w = texture.width, h = texture.height
-        texture.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: bytes, bytesPerRow: w * 4)
-        guard let buffer = queue.makeCommandBuffer(), let blit = buffer.makeBlitCommandEncoder() else { return }
+        guard bytes.count >= w * h * 4,
+              let staging = queue.device.makeBuffer(bytes: bytes, length: w * h * 4, options: .storageModeShared),
+              let buffer = queue.makeCommandBuffer(), let blit = buffer.makeBlitCommandEncoder()
+        else { return }
+        blit.copy(
+            from: staging, sourceOffset: 0, sourceBytesPerRow: w * 4, sourceBytesPerImage: w * h * 4,
+            sourceSize: MTLSize(width: w, height: h, depth: 1),
+            to: texture, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0))
         blit.generateMipmaps(for: texture)
         blit.endEncoding()
         buffer.commit()
