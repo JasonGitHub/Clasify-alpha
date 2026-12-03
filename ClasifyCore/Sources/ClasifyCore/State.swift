@@ -239,6 +239,8 @@ public enum Row: Equatable, Sendable {
     /// Card BN (Apple Music): the main menu's Artists and Songs, and one artist by its ID.
     case artists, songs, artist(String)
     case shuffle, repeatMode, skin, albumArt, deviceColor, clicker, menuBar, about, logOut
+    /// CLA-196 (Jason 12-03): the Body row, above Color, only with `bodyOn`.
+    case body
     /// Card BM, change 256: the active music service, first in Settings.
     case service
     case cancel, confirmLogOut
@@ -422,7 +424,19 @@ public enum AlbumArt: String, CaseIterable, Sendable {
 /// The Pocket skin's body color (round 8, card Z). The Settings row goes Silver, Black, then Silver again.
 /// Black first: the top row on the Color step, and first in the Settings Color loop (Jason 16:54 JST
 /// 11-22). Saved by raw value, so the order changes nothing saved.
-public enum DeviceColor: String, CaseIterable, Sendable { case black = "Black", silver = "Silver" }
+/// CLA-196 (Jason 12-03): Pink, Blue, Green and Red are the nano's only (`DeviceBody.colors`).
+public enum DeviceColor: String, CaseIterable, Sendable {
+    case black = "Black", silver = "Silver", pink = "Pink", blue = "Blue", green = "Green", red = "Red"
+}
+
+/// CLA-196 (Jason 12-03): the device's body, the Settings "Body" row. Only with the test flag
+/// `body.on` (`AppState.bodyOn`); with it off the device is the classic.
+public enum DeviceBody: String, CaseIterable, Sendable {
+    case classic = "Classic", nano = "Nano"
+
+    /// The body's colors, in the Color row's and the color step's order.
+    public var colors: [DeviceColor] { self == .classic ? [.black, .silver] : DeviceColor.allCases }
+}
 
 /// The Mac's battery, shown in the title bar (round 7, card Y).
 public struct Battery: Equatable, Sendable {
@@ -841,13 +855,33 @@ public struct AppState: Equatable, Sendable {
     public var albumArt = AlbumArt.all
     /// Now Playing shows the playing track's cover.
     public var showsNowPlayingArt: Bool { albumArt != .off }
-    /// Black by default (Jason 15:33 JST 11-22). `Settings` keeps Silver for a Mac set up before.
+    /// The classic's color: Black by default (Jason 15:33 JST 11-22). `Settings` keeps Silver
+    /// for a Mac set up before. Only Black or Silver (`DeviceBody.classic.colors`).
     public var deviceColor = DeviceColor.black
+    /// CLA-196: the test flag `body.on` (UserDefaults, read only). Off: the classic only.
+    public var bodyOn = false
+    /// CLA-196: the Body setting, and the nano's own color. They count only with `bodyOn`.
+    public var body = DeviceBody.classic
+    public var nanoColor = DeviceColor.silver
+    /// The body that shows: the setting with `bodyOn`, else the classic.
+    public var shownBody: DeviceBody { bodyOn ? body : .classic }
+    /// The shown body's color setting. Each body keeps its own; a color that is not the
+    /// body's gives its first.
+    public var color: DeviceColor {
+        get {
+            let c = shownBody == .nano ? nanoColor : deviceColor
+            return shownBody.colors.contains(c) ? c : shownBody.colors[0]
+        }
+        set {
+            guard shownBody.colors.contains(newValue) else { return }
+            if shownBody == .nano { nanoColor = newValue } else { deviceColor = newValue }
+        }
+    }
     /// The color the device shows: on the color pick (card AW), the selected row's color, so a
     /// turn tries it on at once; else the setting.
     public var shownColor: DeviceColor {
-        let colors = DeviceColor.allCases
-        guard top.screen == .color, colors.indices.contains(top.sel) else { return deviceColor }
+        let colors = shownBody.colors
+        guard top.screen == .color, colors.indices.contains(top.sel) else { return color }
         return colors[top.sel]
     }
     public var clicker = true
@@ -1300,6 +1334,18 @@ public struct AppState: Equatable, Sendable {
         return heldWords ?? NowWords(title: "", artist: "")
     }
 
+    /// The Settings rows. CLA-196: Body above Color, only with `bodyOn`.
+    var settingsRows: [Row] {
+        var rows: [Row] = features.serviceChoice ? [.service] : []
+        rows += [.shuffle, .repeatMode, .albumArt]
+        if bodyOn { rows.append(.body) }
+        rows += [.deviceColor, .clicker]
+        if features.menuBar { rows.append(.menuBar) }
+        rows.append(.about)
+        if service != .local { rows.append(.logOut) }
+        return rows
+    }
+
     public func rows(for frame: Frame) -> [Row] {
         switch frame.screen {
         case .login: restoring ? [] : [.logIn]
@@ -1320,10 +1366,9 @@ public struct AppState: Equatable, Sendable {
         // CLA-174: no Now Playing Bar row; the saved setting still shows the bar.
         // Card CR: On This Mac has no account, so no Log out.
         // CLA-202: the phone has one service and no menu bar icon.
-        case .settings: (features.serviceChoice ? [.service] : []) + [.shuffle, .repeatMode, .albumArt, .deviceColor, .clicker]
-            + (features.menuBar ? [.menuBar] : []) + [.about] + (service == .local ? [] : [.logOut])
+        case .settings: settingsRows
         case .confirm: [.cancel, .confirmLogOut]
-        case .color: DeviceColor.allCases.map { .color($0) }
+        case .color: shownBody.colors.map { .color($0) }
         case .auth: [.openBrowser, .cancel]
         case .loginFailed: [.tryAgain, .cancel]
         case .spotifyApp: [.getSpotifyApp]

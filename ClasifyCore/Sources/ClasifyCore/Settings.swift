@@ -28,6 +28,11 @@ public struct Settings: Equatable, Sendable {
     /// Black by default (Jason 15:33 JST 11-22). A Mac that set up with no saved color keeps
     /// Silver, the default it set up on.
     public var deviceColor = DeviceColor.black
+    /// CLA-196: the test flag `body.on` (read only), the Body setting and the nano's color.
+    /// Saved only with the flag on, so with it off nothing new is written.
+    public var bodyOn = false
+    public var body = DeviceBody.classic
+    public var nanoColor = DeviceColor.silver
     public var clicker = true
     public var nowPlayingBar = false
     /// Card AN.1 (CLA-43, change 346): the menu bar icon that shows and hides myPod. On by default.
@@ -69,6 +74,9 @@ public struct Settings: Equatable, Sendable {
         static let repeatMode = "settings.repeat"
         static let albumArt = "settings.albumArt"
         static let deviceColor = "settings.deviceColor"
+        static let bodyOn = "body.on"
+        static let body = "settings.body"
+        static let nanoColor = "settings.nanoColor"
         static let clicker = "settings.clicker"
         static let nowPlayingBar = "settings.nowPlayingBar"
         static let menuBar = "settings.menuBar"
@@ -97,14 +105,17 @@ public struct Settings: Equatable, Sendable {
         if let v = store.string(forKey: Key.shuffle).flatMap({ Bool($0) }) { shuffle = v }
         if let v = store.string(forKey: Key.repeatMode).flatMap(RepeatMode.init(rawValue:)) { repeatMode = v }
         if let v = store.string(forKey: Key.albumArt).flatMap(AlbumArt.init(rawValue:)) { albumArt = v }
-        if let v = store.string(forKey: Key.deviceColor).flatMap(DeviceColor.init(rawValue:)) { deviceColor = v }
+        if let v = classicColor(store) { deviceColor = v }
+        bodyOn = ["true", "1"].contains(store.string(forKey: Key.bodyOn))
+        if let v = store.string(forKey: Key.body).flatMap(DeviceBody.init(rawValue:)) { body = v }
+        if let v = store.string(forKey: Key.nanoColor).flatMap(DeviceColor.init(rawValue:)) { nanoColor = v }
         if let v = store.string(forKey: Key.clicker).flatMap({ Bool($0) }) { clicker = v }
         if let v = store.string(forKey: Key.nowPlayingBar).flatMap({ Bool($0) }) { nowPlayingBar = v }
         if let v = store.string(forKey: Key.menuBar).flatMap({ Bool($0) }) { menuBar = v }
         if let v = store.string(forKey: Key.service).flatMap(MusicService.init(rawValue:)) { service = v }
         searchOn = ["true", "1"].contains(store.string(forKey: Key.searchOn))
         if let v = store.string(forKey: Key.setupDone).flatMap({ Bool($0) }) { setupDone = v }
-        if setupDone && store.string(forKey: Key.deviceColor).flatMap(DeviceColor.init(rawValue:)) == nil { deviceColor = .silver }
+        if setupDone && classicColor(store) == nil { deviceColor = .silver }
         if let v = store.string(forKey: Key.hintsDone) {  // the raw values, with commas; unknown ones are dropped
             hintsDone = Set(v.split(separator: ",").compactMap { Hint(rawValue: String($0)) })
         }
@@ -130,11 +141,22 @@ public struct Settings: Equatable, Sendable {
         today = store.string(forKey: Key.today).flatMap { DayUse(saved: $0) }
     }
 
+    /// The saved classic color: Black or Silver only (CLA-196: never a nano color).
+    private func classicColor(_ store: some SettingsStore) -> DeviceColor? {
+        store.string(forKey: Key.deviceColor).flatMap(DeviceColor.init(rawValue:)).flatMap {
+            DeviceBody.classic.colors.contains($0) ? $0 : nil
+        }
+    }
+
     public func save(to store: some SettingsStore) {
         store.set(String(shuffle), forKey: Key.shuffle)
         store.set(repeatMode.rawValue, forKey: Key.repeatMode)
         store.set(albumArt.rawValue, forKey: Key.albumArt)
         store.set(deviceColor.rawValue, forKey: Key.deviceColor)
+        if bodyOn {  // CLA-196: with the flag off, nothing new is written
+            store.set(body.rawValue, forKey: Key.body)
+            store.set(nanoColor.rawValue, forKey: Key.nanoColor)
+        }
         store.set(String(clicker), forKey: Key.clicker)
         store.set(String(nowPlayingBar), forKey: Key.nowPlayingBar)
         store.set(String(menuBar), forKey: Key.menuBar)
@@ -175,6 +197,7 @@ extension AppState {
             (v.nowPlayingBar, v.menuBar) = (nowPlayingBar, menuBar)
             v.service = service
             v.searchOn = searchOn
+            (v.bodyOn, v.body, v.nanoColor) = (bodyOn, body, nanoColor)
             v.setupDone = setupDone
             v.hintsDone = hintsDone
             (v.tourOn, v.tourHides) = (tourOn, tourHides)
@@ -193,6 +216,7 @@ extension AppState {
             (nowPlayingBar, menuBar) = (newValue.nowPlayingBar, newValue.menuBar)
             service = newValue.service
             searchOn = newValue.searchOn
+            (bodyOn, body, nanoColor) = (newValue.bodyOn, newValue.body, newValue.nanoColor)
             setupDone = newValue.setupDone
             hintsDone = newValue.hintsDone
             (tourOn, tourHides) = (newValue.tourOn, newValue.tourHides)
