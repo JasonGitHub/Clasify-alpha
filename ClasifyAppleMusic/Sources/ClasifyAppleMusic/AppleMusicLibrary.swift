@@ -106,7 +106,7 @@ public final class AppleMusicLibrary: Library {
         }
         // Library sync fix C: Albums, Songs and each artist come from the library read, so an
         // old copy of any of them reads the library again, not only sorts the old read again.
-        let read = await rereadLibrary()
+        let read = await rereadLibrary(keepFresh: playlist != library)
         if playlist == library {
             if let read { onProgress?(library, read.count, read.count, Set(read.compactMap(\.album)).count) }
             return read
@@ -127,17 +127,20 @@ public final class AppleMusicLibrary: Library {
     /// When the newest library read (the first or a reread) ended well. A failed read keeps no
     /// time, so the next ask reads again.
     private var libraryReadAt: ContinuousClock.Instant?
-    /// A library read younger than this is kept: Songs and each artist only sort it again. The
-    /// same 120 s as the reducer's `staleAfter`, so 5 artists opened one after the other, or
-    /// Albums right after Songs, start one library read, not one each.
+    /// For Songs and each artist, a library read younger than this is kept: they only sort it
+    /// again. The same 120 s as the reducer's `staleAfter`, so 5 artists opened one after the
+    /// other start one library read, not one each. Albums (`Playlist.libraryID`) always reads
+    /// again: the reducer limits how often it asks, and the 30 s return-to-app check must show
+    /// an album added in the Music app.
     private static let libraryFresh = Duration.seconds(120)
 
     /// Forgets the library read (with the albums, Songs and artists sorted from it, and the
-    /// covers) and reads it again, or waits for the one that runs.
-    private func rereadLibrary() async -> [ClasifyCore.Track]? {
+    /// covers) and reads it again, or waits for the one that runs. With `keepFresh`, a read
+    /// younger than `libraryFresh` is kept.
+    private func rereadLibrary(keepFresh: Bool) async -> [ClasifyCore.Track]? {
         if let running = libraryReread { return await running.value }
         let library = ClasifyCore.Playlist.libraryID
-        if let at = libraryReadAt, ContinuousClock.now - at < Self.libraryFresh { return await read(library) }
+        if keepFresh, let at = libraryReadAt, ContinuousClock.now - at < Self.libraryFresh { return await read(library) }
         libraryRereadID += 1
         let mine = libraryRereadID
         let reread = Task { () -> [ClasifyCore.Track]? in
