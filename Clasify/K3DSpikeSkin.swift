@@ -140,6 +140,9 @@ struct K3DSpikeSkin: View {
             colorChanged(from: old, to: new)
         }
         .task { await arrive() }
+        // CLA-196 (frame test on #575): also when the app opens on Settings or Pick Your myPod
+        // (the screen-change hook above runs only on a change).
+        .onAppear { K3DFlip.prepareBodies(store.state) }
         .onAppear { if FrameTest.on { FrameTest.input = { input($0) } } }  // CLA-196: the frame test's switches
         // CLA-97: the 3D views' seconds. Each start changes one of these values. A script's end
         // changes nothing (the flip is a clock), so the watch waits once until `flip.ends`.

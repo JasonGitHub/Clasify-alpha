@@ -584,6 +584,29 @@ final class K3DLayerView: MTKView {
     /// CLA-196: one renderer for each body's shape, the classic and the nano, made at the first
     /// use and kept. The nano's color is the pose's tint, so a color change compiles nothing.
     private static var made: [String: K3DRenderer?] = [:]
+    /// CLA-196: the renderers being made off the main thread (`prepare`), by body.
+    private static var preparing: Set<String> = []
+    /// CLA-196 (frame test on #575: the first Body spin 0.95 s late on CI): makes `body`'s
+    /// renderer with its parts (shaders, mesh, textures) made off the main thread. On the main
+    /// thread only the small rest and one warm-up frame are left. A spin that needs the
+    /// renderer before it is ready makes it at once, as before.
+    static func prepare(_ body: K3DBody) {
+        let key = body.front
+        guard made[key] == nil, !preparing.contains(key) else { return }
+        preparing.insert(key)
+        Task {
+            let start = Date.now
+            let parts = await Task.detached(priority: .userInitiated) { K3DRendererParts(body: body, literalTint: nil) }.value
+            preparing.remove(key)
+            guard made[key] == nil else { return }  // a spin made it meanwhile
+            let ready = Date.now
+            made[key] = parts.map { K3DRenderer(body: body, parts: $0) }
+            if let sink = K3DFrameLog.sink {
+                sink("renderer body=\(key) prepared: off the main thread \(Int(ready.timeIntervalSince(start) * 1000)) ms, on it \(Int(Date.now.timeIntervalSince(ready) * 1000)) ms")
+            }
+        }
+    }
+
     static func renderer(for body: K3DBody) -> K3DRenderer? {
         if let renderer = made[body.front] { return renderer }
         let start = Date.now
@@ -596,7 +619,7 @@ final class K3DLayerView: MTKView {
     /// CLA-196: the body this renderer draws. Only the classic shows in the app; another body is
     /// drawn closed, with no screen picture (`image(_:screen:size:scale:)` with no screen).
     let body: K3DBody
-    static let samples = 4
+    nonisolated static let samples = 4
     /// CLA-119: the scene is drawn at twice the screen's pixels and filtered down 2:1, as the
     /// mock's canvas (k3d_src3.js lines 7-9: the canvas at 2x, the browser scales it down).
     /// MSAA smooths only the outline; the shader's own edges, text and the steel need the
@@ -727,55 +750,39 @@ final class K3DLayerView: MTKView {
     }
 
     /// `literalTint`: the tint as a constant in the source, as before CLA-196's uniform (tests only).
-    init?(body: K3DBody = .classic, literalTint: Bool = false) {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
-              let library = try? Self.makeLibrary(device, body: body, literalTint: literalTint ? body.tint : nil),
-              let pipeline = try? Self.makePipeline(library), let depth = Self.makeDepth(device, write: true),
-              let glassPipeline = try? Self.makePipeline(library, blend: true), let glassDepth = Self.makeDepth(device, write: false),
-              let downPipeline = try? Self.makeDownPipeline(library),
-              let shadowPipeline = try? Self.makeShadowPipeline(library)
-        else { return nil }
-        let mesh = K3DMesh(body: body), size = body.textureSize
-        guard let vertices = device.makeBuffer(bytes: mesh.vertices, length: mesh.vertices.count * 4, options: []),
-              let indices = device.makeBuffer(bytes: mesh.indices, length: mesh.indices.count * 4, options: []),
-              let frontBytes = K3DTextures.rgba(named: body.front),
-              let front = Self.texture(device, queue, frontBytes, width: size.x, height: size.y),
-              let back = Self.texture(
-                device, queue, body == .classic ? K3DTextures.back(version: K3DTextures.version) : K3DTextures.rgba(named: body.back),
-                width: size.x, height: size.y),
-              let linear = Self.sampler(device, .linear), let nearest = Self.sampler(device, .nearest),
-              let filterSampler = Self.filterSampler(device),
-              let flat = Self.texture(device, queue, [UInt8](repeating: 0, count: size.x * size.y * 4), width: size.x, height: size.y),
-              let oldFlat = Self.texture(device, queue, [UInt8](repeating: 0, count: size.x * size.y * 4), width: size.x, height: size.y),
-              let oldFront = Self.texture(device, queue, frontBytes, width: size.x, height: size.y),
-              let flatSampler = Self.flatSampler(device)
-        else { return nil }
+    convenience init?(body: K3DBody = .classic, literalTint: Bool = false) {
+        guard let parts = K3DRendererParts(body: body, literalTint: literalTint ? body.tint : nil) else { return nil }
+        self.init(body: body, parts: parts)
+    }
+
+    /// CLA-196: a renderer from its parts, made here or off the main thread (`prepare`).
+    init(body: K3DBody, parts p: K3DRendererParts) {
         self.body = body
-        self.device = device
-        self.queue = queue
-        self.pipeline = pipeline
-        self.depth = depth
-        self.glassPipeline = glassPipeline
-        self.glassDepth = glassDepth
-        self.downPipeline = downPipeline
-        self.shadowPipeline = shadowPipeline
-        closedBox = Self.box(mesh, apart: false)
-        apartBox = Self.box(mesh, apart: true)
-        self.vertices = vertices
-        outerPoints = K3DShadow.outerPoints(mesh)
-        self.indices = indices
-        closedIndexCount = mesh.closedIndexCount
-        indexCount = mesh.indices.count
-        self.front = front
-        self.frontBytes = frontBytes
-        self.back = back
-        self.linear = linear
-        self.nearest = nearest
-        self.filterSampler = filterSampler
-        self.flat = flat
-        self.oldFlat = oldFlat
-        self.oldFront = oldFront
-        self.flatSampler = flatSampler
+        device = p.device
+        queue = p.queue
+        pipeline = p.pipeline
+        depth = p.depth
+        glassPipeline = p.glassPipeline
+        glassDepth = p.glassDepth
+        downPipeline = p.downPipeline
+        shadowPipeline = p.shadowPipeline
+        closedBox = p.closedBox
+        apartBox = p.apartBox
+        vertices = p.vertices
+        outerPoints = p.outerPoints
+        indices = p.indices
+        closedIndexCount = p.closedIndexCount
+        indexCount = p.indexCount
+        front = p.front
+        frontBytes = p.frontBytes
+        back = p.back
+        linear = p.linear
+        nearest = p.nearest
+        filterSampler = p.filterSampler
+        flat = p.flat
+        oldFlat = p.oldFlat
+        oldFront = p.oldFront
+        flatSampler = p.flatSampler
         // Warm-up: one frame of the back, off screen, when the view is mounted. In build 194 the
         // first turn repeated a frame near edge-on, where the back first shows. The likely cause
         // is first-use work for the back texture and its shader path, so it is done here.
@@ -785,11 +792,11 @@ final class K3DLayerView: MTKView {
     /// The shaders and the pipeline. Internal so a test can check that the shaders compile.
     /// `blend`: the window glass pass, as the mock's blendFuncSeparate(SRC_ALPHA,
     /// ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA).
-    static func makeLibrary(_ device: any MTLDevice, body: K3DBody = .classic, literalTint: SIMD3<Double>? = nil) throws -> any MTLLibrary {
+    nonisolated static func makeLibrary(_ device: any MTLDevice, body: K3DBody = .classic, literalTint: SIMD3<Double>? = nil) throws -> any MTLLibrary {
         try device.makeLibrary(source: K3DShader.shader(for: body, literalTint: literalTint), options: nil)
     }
 
-    static func makePipeline(_ library: any MTLLibrary, blend: Bool = false) throws -> any MTLRenderPipelineState {
+    nonisolated static func makePipeline(_ library: any MTLLibrary, blend: Bool = false) throws -> any MTLRenderPipelineState {
         let device = library.device
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = library.makeFunction(name: "k3dVertex")
@@ -810,7 +817,7 @@ final class K3DLayerView: MTKView {
 
     /// CLA-150 PR 4: the lamp's map pass: the same shaders (`shPass` 1), into one 32-bit float
     /// channel, one sample.
-    static func makeShadowPipeline(_ library: any MTLLibrary) throws -> any MTLRenderPipelineState {
+    nonisolated static func makeShadowPipeline(_ library: any MTLLibrary) throws -> any MTLRenderPipelineState {
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = library.makeFunction(name: "k3dVertex")
         descriptor.fragmentFunction = library.makeFunction(name: "k3dFragment")
@@ -820,7 +827,7 @@ final class K3DLayerView: MTKView {
     }
 
     /// CLA-119: the 2:1 filter's pipeline: one sample, no depth.
-    static func makeDownPipeline(_ library: any MTLLibrary) throws -> any MTLRenderPipelineState {
+    nonisolated static func makeDownPipeline(_ library: any MTLLibrary) throws -> any MTLRenderPipelineState {
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = library.makeFunction(name: "k3dDownVertex")
         descriptor.fragmentFunction = library.makeFunction(name: "k3dDownFragment")
@@ -887,7 +894,7 @@ final class K3DLayerView: MTKView {
         return (l, t, r - l, b - t)
     }
 
-    private static func makeDepth(_ device: any MTLDevice, write: Bool) -> (any MTLDepthStencilState)? {
+    nonisolated static func makeDepth(_ device: any MTLDevice, write: Bool) -> (any MTLDepthStencilState)? {
         let descriptor = MTLDepthStencilDescriptor()
         descriptor.depthCompareFunction = .less
         descriptor.isDepthWriteEnabled = write
@@ -896,7 +903,7 @@ final class K3DLayerView: MTKView {
 
     /// An RGBA texture with the bytes as they are (unorm, not sRGB), with mipmaps for the color,
     /// as the mock's power-of-two copies have.
-    private static func texture(
+    nonisolated static func texture(
         _ device: any MTLDevice, _ queue: any MTLCommandQueue, _ bytes: [UInt8]?,
         width: Int = K3DTextures.width, height: Int = K3DTextures.height
     ) -> (any MTLTexture)? {
@@ -915,7 +922,7 @@ final class K3DLayerView: MTKView {
     /// the frames before and after it. `replace(region:)` wrote from the CPU at once, outside
     /// that order: in CI a reference frame now and then drew the picture before (the LCD of the
     /// case before, in 2 of about 1,000 frames), and a second draw was right.
-    private static func fill(_ texture: any MTLTexture, _ bytes: [UInt8], _ queue: any MTLCommandQueue) {
+    nonisolated static func fill(_ texture: any MTLTexture, _ bytes: [UInt8], _ queue: any MTLCommandQueue) {
         let w = texture.width, h = texture.height
         guard bytes.count >= w * h * 4,
               let staging = queue.device.makeBuffer(bytes: bytes, length: w * h * 4, options: .storageModeShared),
@@ -930,7 +937,7 @@ final class K3DLayerView: MTKView {
         buffer.commit()
     }
 
-    private static func sampler(_ device: any MTLDevice, _ filter: MTLSamplerMinMagFilter) -> (any MTLSamplerState)? {
+    nonisolated static func sampler(_ device: any MTLDevice, _ filter: MTLSamplerMinMagFilter) -> (any MTLSamplerState)? {
         let descriptor = MTLSamplerDescriptor()
         descriptor.minFilter = filter
         descriptor.magFilter = filter
@@ -944,7 +951,7 @@ final class K3DLayerView: MTKView {
         return device.makeSamplerState(descriptor: descriptor)
     }
 
-    private static func filterSampler(_ device: any MTLDevice) -> (any MTLSamplerState)? {
+    nonisolated static func filterSampler(_ device: any MTLDevice) -> (any MTLSamplerState)? {
         let descriptor = MTLSamplerDescriptor()
         descriptor.minFilter = .linear
         descriptor.magFilter = .linear
@@ -956,7 +963,7 @@ final class K3DLayerView: MTKView {
     /// CLA-119: the 2D picture's sampler: nearest when magnified, linear with mipmaps when made
     /// smaller. Drawn at 2x and filtered 2:1, at 0° each pixel of the 2D picture covers 2 x 2
     /// samples, so the frame's pixel is the picture's pixel.
-    private static func flatSampler(_ device: any MTLDevice) -> (any MTLSamplerState)? {
+    nonisolated static func flatSampler(_ device: any MTLDevice) -> (any MTLSamplerState)? {
         let descriptor = MTLSamplerDescriptor()
         descriptor.minFilter = .linear
         descriptor.magFilter = .nearest
@@ -976,12 +983,20 @@ final class K3DLayerView: MTKView {
     private func show(screen: CGImage?, tint: SIMD3<Double>? = nil) {
         let tint = tint ?? body.tint
         guard screen !== frontScreen || tint != flatTint else { return }
+        let t0 = Date.now
         let picture = screen.flatMap { K3DTextures.picture($0, size: body.textureSize) }
+        let t1 = Date.now
         guard let bytes = K3DTextures.front(live: picture, base: frontBytes, lcd: K3DTextures.lcd(body), width: body.textureSize.x)
         else { return }
+        let t2 = Date.now
         Self.fill(front, bytes, queue)
         if let picture { Self.fill(flat, picture, queue) }
         flatBlack = picture.map { self.isBlack($0) }
+        // CLA-196 (frame test on #576: the first Body spin's prepare took 1.5 s): which step is slow.
+        if let sink = K3DFrameLog.sink, Date.now.timeIntervalSince(t0) > 0.05 {
+            func ms(_ a: Date, _ b: Date) -> Int { Int(b.timeIntervalSince(a) * 1000) }
+            sink("show body=\(body.front) picture \(ms(t0, t1)) ms, front \(ms(t1, t2)) ms, fill \(ms(t2, .now)) ms")
+        }
         flatTint = tint
         frontScreen = screen
     }
@@ -1382,4 +1397,61 @@ final class K3DLayerView: MTKView {
             SIMD4(fx, 0, 0, 0), SIMD4(0, fy, 0, 0), SIMD4(-sx, -sy, f / (n - f), -1), SIMD4(0, 0, f * n / (n - f), 0)))
     }
 }
+
+/// CLA-196 (frame test on #575: the first Body spin 0.95 s late on CI): what a renderer needs
+/// that takes time to make: the shaders and pipelines, the mesh and its buffers, the textures
+/// and the samplers. `K3DRenderer.prepare` makes it off the main thread.
+/// `@unchecked Sendable`: it holds only Metal device objects (device, queue, library-made
+/// pipelines, depth states, buffers, textures, samplers), which Apple documents as safe to use
+/// from any thread (only command encoders and command buffers are not), and plain values. It
+/// is made once on one thread, then given to the main actor, which only reads it.
+struct K3DRendererParts: @unchecked Sendable {
+    let device: any MTLDevice, queue: any MTLCommandQueue
+    let pipeline: any MTLRenderPipelineState, depth: any MTLDepthStencilState
+    let glassPipeline: any MTLRenderPipelineState, glassDepth: any MTLDepthStencilState
+    let downPipeline: any MTLRenderPipelineState, shadowPipeline: any MTLRenderPipelineState
+    let vertices: any MTLBuffer, indices: any MTLBuffer
+    let closedBox: (min: SIMD3<Float>, max: SIMD3<Float>), apartBox: (min: SIMD3<Float>, max: SIMD3<Float>)
+    let outerPoints: [SIMD3<Double>]
+    let closedIndexCount: Int, indexCount: Int
+    let frontBytes: [UInt8]
+    let front: any MTLTexture, back: any MTLTexture, flat: any MTLTexture, oldFlat: any MTLTexture, oldFront: any MTLTexture
+    let linear: any MTLSamplerState, nearest: any MTLSamplerState, filterSampler: any MTLSamplerState, flatSampler: any MTLSamplerState
+
+    nonisolated init?(body: K3DBody, literalTint: SIMD3<Double>?) {
+        typealias R = K3DRenderer
+        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
+              let library = try? R.makeLibrary(device, body: body, literalTint: literalTint),
+              let pipeline = try? R.makePipeline(library), let depth = R.makeDepth(device, write: true),
+              let glassPipeline = try? R.makePipeline(library, blend: true), let glassDepth = R.makeDepth(device, write: false),
+              let downPipeline = try? R.makeDownPipeline(library),
+              let shadowPipeline = try? R.makeShadowPipeline(library)
+        else { return nil }
+        let mesh = K3DMesh(body: body), size = body.textureSize
+        guard let vertices = device.makeBuffer(bytes: mesh.vertices, length: mesh.vertices.count * 4, options: []),
+              let indices = device.makeBuffer(bytes: mesh.indices, length: mesh.indices.count * 4, options: []),
+              let frontBytes = K3DTextures.rgba(named: body.front),
+              let front = R.texture(device, queue, frontBytes, width: size.x, height: size.y),
+              let back = R.texture(
+                device, queue, body == .classic ? K3DTextures.back(version: K3DTextures.version) : K3DTextures.rgba(named: body.back),
+                width: size.x, height: size.y),
+              let linear = R.sampler(device, .linear), let nearest = R.sampler(device, .nearest),
+              let filterSampler = R.filterSampler(device),
+              let flat = R.texture(device, queue, [UInt8](repeating: 0, count: size.x * size.y * 4), width: size.x, height: size.y),
+              let oldFlat = R.texture(device, queue, [UInt8](repeating: 0, count: size.x * size.y * 4), width: size.x, height: size.y),
+              let oldFront = R.texture(device, queue, frontBytes, width: size.x, height: size.y),
+              let flatSampler = R.flatSampler(device)
+        else { return nil }
+        (self.device, self.queue, self.pipeline, self.depth) = (device, queue, pipeline, depth)
+        (self.glassPipeline, self.glassDepth, self.downPipeline, self.shadowPipeline) = (glassPipeline, glassDepth, downPipeline, shadowPipeline)
+        (self.vertices, self.indices) = (vertices, indices)
+        closedBox = R.box(mesh, apart: false)
+        apartBox = R.box(mesh, apart: true)
+        outerPoints = K3DShadow.outerPoints(mesh)
+        (closedIndexCount, indexCount) = (mesh.closedIndexCount, mesh.indices.count)
+        (self.frontBytes, self.front, self.back, self.flat, self.oldFlat, self.oldFront) = (frontBytes, front, back, flat, oldFlat, oldFront)
+        (self.linear, self.nearest, self.filterSampler, self.flatSampler) = (linear, nearest, filterSampler, flatSampler)
+    }
+}
+
 #endif
