@@ -151,6 +151,16 @@ import Testing
                 let name = "\(nano ? "nano" : "classic") \(screen) \(from) to \(to) at \(Int(frame.angle))°"
                 let worst = Self.worst(frame.bytes, own[k])
                 #expect(worst <= 2, "\(name): worst \(worst)")
+                if worst > 2 {  // the frames, to look at (`SNAPSHOT_DIR`), and the reference drawn again
+                    let (w, h) = (Int(canvas.width) * Self.scale, Int(canvas.height) * Self.scale)
+                    let tag = "color-turn-fail-\(from.rawValue)-\(to.rawValue)-\(Int(frame.angle))"
+                    K3DNanoMatchTests().save(frame.bytes, w, h, tag + "-frame")
+                    K3DNanoMatchTests().save(own[k], w, h, tag + "-own")
+                    K3DNanoMatchTests().save(probed[k], w, h, tag + "-probed")
+                    let again = try #require(reference.image(frame.pose, screen: shot, size: canvas, scale: Self.scale))
+                    let fresh = try #require(K3DRenderer(body: reference.body)).image(frame.pose, screen: shot, size: canvas, scale: Self.scale)
+                    print("CLA-196 color turn: \(name): reference again \(Self.worst(again, own[k])) from its first, \(Self.worst(again, frame.bytes)) from the frame; a new renderer \(fresh.map { Self.worst($0, frame.bytes) } ?? -1) from the frame")
+                }
                 guard small else { continue }
                 // The small device: where the picture with the other color's LCD draws otherwise.
                 let pixels = Self.mask(own[k], probed[k])
