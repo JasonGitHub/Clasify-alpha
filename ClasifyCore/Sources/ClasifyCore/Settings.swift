@@ -32,7 +32,7 @@ public struct Settings: Equatable, Sendable {
     /// Saved only with the flag on, so with it off nothing new is written.
     public var bodyOn = false
     public var body = DeviceBody.classic
-    public var nanoColor = DeviceColor.silver
+    public var nanoColor = DeviceColor.black  // CLA-196 (Jason 01:29 JST 12-04): the Nano starts Black
     public var clicker = true
     public var nowPlayingBar = false
     /// Card AN.1 (CLA-43, change 346): the menu bar icon that shows and hides myPod. On by default.
@@ -106,7 +106,9 @@ public struct Settings: Equatable, Sendable {
         if let v = store.string(forKey: Key.repeatMode).flatMap(RepeatMode.init(rawValue:)) { repeatMode = v }
         if let v = store.string(forKey: Key.albumArt).flatMap(AlbumArt.init(rawValue:)) { albumArt = v }
         if let v = classicColor(store) { deviceColor = v }
-        bodyOn = ["true", "1"].contains(store.string(forKey: Key.bodyOn))
+        // CLA-196 (Jason 01:25 JST 12-04): on when the key is absent. A saved "false" (or any value
+        // but "true" or "1") is the kill switch. myPod never writes the key.
+        bodyOn = store.string(forKey: Key.bodyOn).map { ["true", "1"].contains($0) } ?? true
         if let v = store.string(forKey: Key.body).flatMap(DeviceBody.init(rawValue:)) { body = v }
         if let v = store.string(forKey: Key.nanoColor).flatMap(DeviceColor.init(rawValue:)) { nanoColor = v }
         if let v = store.string(forKey: Key.clicker).flatMap({ Bool($0) }) { clicker = v }

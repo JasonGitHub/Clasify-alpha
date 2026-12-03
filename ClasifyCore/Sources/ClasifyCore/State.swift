@@ -871,7 +871,7 @@ public struct AppState: Equatable, Sendable {
     public var bodyOn = false
     /// CLA-196: the Body setting, and the nano's own color. They count only with `bodyOn`.
     public var body = DeviceBody.classic
-    public var nanoColor = DeviceColor.silver
+    public var nanoColor = DeviceColor.black  // CLA-196 (Jason 01:29 JST 12-04): the Nano starts Black
     /// The body that shows: the setting with `bodyOn`, else the classic.
     public var shownBody: DeviceBody {
         guard bodyOn else { return .classic }

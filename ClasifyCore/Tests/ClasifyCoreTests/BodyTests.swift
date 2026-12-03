@@ -33,14 +33,14 @@ import Testing
         var s = settings(flag: true)
         #expect(s.rows(for: s.top) == [.service, .shuffle, .repeatMode, .albumArt, .body, .deviceColor, .clicker, .menuBar, .about, .logOut])
         select(&s, .body)
-        #expect(s.body == .nano && s.shownBody == .nano && s.color == .silver && s.top.screen == .settings)
+        #expect(s.body == .nano && s.shownBody == .nano && s.color == .black && s.top.screen == .settings)  // the Nano starts Black (Jason 01:29 JST 12-04)
         var seen: [DeviceColor] = []
         for _ in 0..<6 {
             select(&s, .deviceColor)
             seen.append(s.color)
         }
-        #expect(seen == [.pink, .blue, .green, .red, .black, .silver])  // the nano's six, in a loop
-        select(&s, .deviceColor)
+        #expect(seen == [.silver, .pink, .blue, .green, .red, .black])  // the nano's six, in a loop
+        select(&s, .deviceColor); select(&s, .deviceColor)
         #expect(s.nanoColor == .pink && s.deviceColor == .silver)
         select(&s, .body)
         #expect(s.body == .classic && s.color == .silver && s.shownColor == .silver)  // the classic's own
@@ -82,6 +82,32 @@ import Testing
         #expect(s.color == .black)
     }
 
+    /// Jason 01:25 JST 12-04: Body is on when `body.on` is not set. "false" (or any value but
+    /// "true" or "1") turns it off. myPod never writes the key.
+    @Test func theFlagIsOnWhenNotSetAndAFalseTurnsItOff() {
+        let store = FakeSettings()
+        #expect(Settings(from: store).bodyOn)
+        for (value, on) in [("true", true), ("1", true), ("false", false), ("0", false), ("no", false)] {
+            store.values["body.on"] = value
+            #expect(Settings(from: store).bodyOn == on, "\(value)")
+        }
+        let fresh = FakeSettings()
+        Settings(from: fresh).save(to: fresh)
+        #expect(fresh.values["body.on"] == nil && fresh.values["settings.body"] == "Classic" && fresh.values["settings.nanoColor"] == "Black")
+    }
+
+    /// Jason 01:29 JST 12-04: the Nano starts Black, so the setup color step starts on Black.
+    @Test func theNanoStartsBlack() {
+        #expect(AppState().nanoColor == .black && Settings().nanoColor == .black)
+        var s = AppState()
+        s.bodyOn = true; s.body = .nano
+        #expect(s.color == .black && s.shownColor == .black)
+        var setup = activatedMac()
+        setup.bodyOn = true; setup.body = .nano
+        send(&setup, .spotifyAppFound(true), .launch, .restored(token: 1, ok: false), .select, .select)  // Hello, then Nano
+        #expect(setup.top.screen == .color && setup.top.sel == 0 && setup.shownColor == .black)
+    }
+
     @Test func theBodyIsSavedOnlyWithTheFlag() {
         let off = FakeSettings()
         var saved = Settings()
@@ -96,7 +122,7 @@ import Testing
         #expect(Settings(from: on) == saved)
         on.values["settings.body"] = "Mini"; on.values["settings.nanoColor"] = "Gold"
         let unknown = Settings(from: on)
-        #expect(unknown.body == .classic && unknown.nanoColor == .silver)
+        #expect(unknown.body == .classic && unknown.nanoColor == .black)
         var s = AppState()
         s.settings = saved
         #expect(s.settings == saved && s.shownBody == .nano && s.color == .red)
