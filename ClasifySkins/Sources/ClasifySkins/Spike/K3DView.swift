@@ -223,6 +223,13 @@ public struct K3DFlipView<Content: View>: View {
                 center: CGPoint(x: margin.leading + size.width / 2, y: margin.top + size.height / 2),
                 viewSize: CGSize(width: size.width + margin.leading + margin.trailing, height: size.height + margin.top + margin.bottom),
                 onFirstFrame: { ready.wrappedValue = true })
+                // CLA-196 (frame test run 8): the live body's size, whatever the ZStack's size.
+                // In a Body spin the shadow is the drawn (old) body's, so to 90° the ZStack was
+                // the old body's size, and the Metal view got that size plus the margins: 22 pt
+                // too wide at x -11 (the old nano 11 pt left), or 95 pt too tall at y -47.5 (the
+                // old classic 47.5 pt up, cut at the window's top). Its size then never fit
+                // `viewSize`, so it drew nothing for the whole `sizeWait` (the empty flash).
+                .frame(width: size.width, height: size.height)
                 .padding(EdgeInsets(top: -margin.top, leading: -margin.leading, bottom: -margin.bottom, trailing: -margin.trailing))
                 // At rest behind the opaque 2D device, the 3D body must not show round its edge
                 // or through its shadow. 0.001, not 0: it rounds to nothing on screen, but the
