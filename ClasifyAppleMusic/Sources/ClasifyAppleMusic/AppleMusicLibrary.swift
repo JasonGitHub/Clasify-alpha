@@ -79,7 +79,11 @@ public final class AppleMusicLibrary: Library {
     /// Card BN: all library songs (`Playlist.songsID`) or one artist's songs are the library
     /// read's tracks in another order (`AppleMusicReads.order`), so their covers are read once.
     private func readList(_ id: String) async throws -> [ClasifyCore.Track] {
-        guard id == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(id) else { return try await Self.readTracks(id) }
+        guard id == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(id) else {
+            let tracks = try await Self.readTracks(id)
+            if id == ClasifyCore.Playlist.libraryID { libraryReadAt = .now }  // a library read that ended well
+            return tracks
+        }
         let all = try await readShared(ClasifyCore.Playlist.libraryID)
         let albums = try await AppleMusicReads.libraryAlbums()
         guard all.count == albums.reduce(0, { $0 + $1.songs.count }) else { throw AppleMusicReadError.changed }  // the same library read
@@ -116,14 +120,26 @@ public final class AppleMusicLibrary: Library {
     }
 
     /// The running library read again. All callers share it, so Albums, Songs and the artists
-    /// opened together start one read, not one each.
+    /// opened together start one read, not one each. `libraryRereadID` tells a finished reread
+    /// whether it is still the newest one (a sign-out and a new reread can come first).
     private var libraryReread: Task<[ClasifyCore.Track]?, Never>?
+    private var libraryRereadID = 0
+    /// When the newest library read (the first or a reread) ended well. A failed read keeps no
+    /// time, so the next ask reads again.
+    private var libraryReadAt: ContinuousClock.Instant?
+    /// A library read younger than this is kept: Songs and each artist only sort it again. The
+    /// same 120 s as the reducer's `staleAfter`, so 5 artists opened one after the other, or
+    /// Albums right after Songs, start one library read, not one each.
+    private static let libraryFresh = Duration.seconds(120)
 
     /// Forgets the library read (with the albums, Songs and artists sorted from it, and the
     /// covers) and reads it again, or waits for the one that runs.
     private func rereadLibrary() async -> [ClasifyCore.Track]? {
         if let running = libraryReread { return await running.value }
         let library = ClasifyCore.Playlist.libraryID
+        if let at = libraryReadAt, ContinuousClock.now - at < Self.libraryFresh { return await read(library) }
+        libraryRereadID += 1
+        let mine = libraryRereadID
         let reread = Task { () -> [ClasifyCore.Track]? in
             self.trackReads[library] = nil
             AppleMusicReads.forgetLibrary()
@@ -132,7 +148,7 @@ public final class AppleMusicLibrary: Library {
             }
             await self.covers.forget()
             let tracks = await self.read(library)
-            self.libraryReread = nil
+            if self.libraryRereadID == mine { self.libraryReread = nil }
             return tracks
         }
         libraryReread = reread
@@ -193,6 +209,7 @@ public final class AppleMusicLibrary: Library {
     public func logOut() {
         listRead = nil
         libraryReread = nil
+        libraryReadAt = nil
         trackReads = [:]
         failures = [:]
         AppleMusicReads.forgetLibrary()
