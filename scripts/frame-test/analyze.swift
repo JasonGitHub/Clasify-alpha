@@ -125,7 +125,10 @@ for (n, at) in switches.enumerated() {
         failures.append("switch \(n + 1): no frame at rest before it")
         continue
     }
-    for shot in shots where shot.time >= at && shot.time <= at + 1.2 {
+    // A switch must show: no captured frame after it means the input or the capture did nothing.
+    let during = shots.filter { $0.time >= at && $0.time <= at + 1.2 }
+    if during.isEmpty { failures.append("switch \(n + 1): no frame captured in the 1.2 s after it") }
+    for shot in during {
         var fail: [String] = []
         let box = shot.box
         if shot.pixels < 2000 || box.isNull { fail.append("EMPTY") }
