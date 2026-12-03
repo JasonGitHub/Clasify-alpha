@@ -14,19 +14,36 @@ public final class AppleMusicLibrary: Library {
     public var onProgress: (@MainActor (_ playlist: String, _ done: Int, _ total: Int, _ albums: Int) -> Void)?
 
     /// The reads of this session, done or running. A failed read leaves.
-    private var listRead: Task<[ClasifyCore.Playlist]?, Never>?
-    private var trackReads: [String: Task<[ClasifyCore.Track]?, Never>] = [:]
+    private var listRead: Task<[ClasifyCore.Playlist], any Error>?
+    private var trackReads: [String: Task<[ClasifyCore.Track], any Error>] = [:]
+    /// Library sync fix A: the MusicKit error code of the newest failed read of each list (""
+    /// is the playlist list, `AppState.artistsKey` the artists), for `use_error`, as Spotify
+    /// does. A number only, never the message. Memory only.
+    private var failures: [String: Int] = [:]
+
+    public func failureStatus(of key: String) -> Int? { failures[key] }
+
+    /// Keeps `error`'s code for `key`. Our own `AppleMusicReadError` has no MusicKit number.
+    private func failed(_ key: String, _ error: any Error) {
+        failures[key] = error is AppleMusicReadError ? nil : (error as NSError).code
+    }
     /// Library covers, which a new read reads again (the Mac: `AppleMusicArt`).
     private let covers: any LibraryCovers
 
     public init(covers: any LibraryCovers) { self.covers = covers }
 
     public func playlists() async -> [ClasifyCore.Playlist]? {
-        let read = listRead ?? Task { await Self.readPlaylists() }
+        let read = listRead ?? Task { try await Self.readPlaylists() }
         listRead = read
-        let list = await read.value
-        if list == nil { listRead = nil }
-        return list
+        do {
+            let list = try await read.value
+            failures[""] = nil
+            return list
+        } catch {
+            if listRead == read { listRead = nil }
+            failed("", error)
+            return nil
+        }
     }
 
     public func tracks(of playlist: String) async -> [ClasifyCore.Track]? {
@@ -35,22 +52,38 @@ public final class AppleMusicLibrary: Library {
         return tracks
     }
 
-    /// One list's read, shared while it runs and kept after it ends. A failed read leaves.
+    /// One list's read, shared while it runs and kept after it ends. A failed read leaves and
+    /// keeps its error code for `failureStatus(of:)`.
     private func read(_ id: String) async -> [ClasifyCore.Track]? {
-        let read = trackReads[id] ?? Task { await self.readList(id) }
+        do {
+            let tracks = try await readShared(id)
+            failures[id] = nil
+            return tracks
+        } catch {
+            failed(id, error)
+            return nil
+        }
+    }
+
+    private func readShared(_ id: String) async throws -> [ClasifyCore.Track] {
+        let read = trackReads[id] ?? Task { try await self.readList(id) }
         trackReads[id] = read
-        let tracks = await read.value
-        if tracks == nil { trackReads[id] = nil }
-        return tracks
+        do {
+            return try await read.value
+        } catch {
+            if trackReads[id] == read { trackReads[id] = nil }
+            throw error
+        }
     }
 
     /// Card BN: all library songs (`Playlist.songsID`) or one artist's songs are the library
     /// read's tracks in another order (`AppleMusicReads.order`), so their covers are read once.
-    private func readList(_ id: String) async -> [ClasifyCore.Track]? {
-        guard id == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(id) else { return await Self.readTracks(id) }
-        guard let all = await read(ClasifyCore.Playlist.libraryID), let albums = await AppleMusicReads.libraryAlbums(),
-              all.count == albums.reduce(0, { $0 + $1.songs.count }),  // the same library read
-              let order = await AppleMusicReads.order(of: id, in: albums) else { return nil }
+    private func readList(_ id: String) async throws -> [ClasifyCore.Track] {
+        guard id == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(id) else { return try await Self.readTracks(id) }
+        let all = try await readShared(ClasifyCore.Playlist.libraryID)
+        let albums = try await AppleMusicReads.libraryAlbums()
+        guard all.count == albums.reduce(0, { $0 + $1.songs.count }) else { throw AppleMusicReadError.changed }  // the same library read
+        guard let order = await AppleMusicReads.order(of: id, in: albums) else { throw AppleMusicReadError.missing }
         return order.map { all[$0] }
     }
 
@@ -73,10 +106,19 @@ public final class AppleMusicLibrary: Library {
     }
 
     /// Card BN: a new read each time, as the reducer asks once a session.
-    public func artists() async -> [ClasifyCore.Playlist]? { await AppleMusicReads.artists() }
+    public func artists() async -> [ClasifyCore.Playlist]? {
+        do {
+            let list = try await AppleMusicReads.artists()
+            failures[AppState.artistsKey] = nil
+            return list
+        } catch {
+            failed(AppState.artistsKey, error)
+            return nil
+        }
+    }
 
     public func track(_ id: String) async -> ClasifyCore.Track? {
-        guard let song = await AppleMusicReads.song(id) else { return nil }
+        guard let song = try? await AppleMusicReads.song(id) else { return nil }
         return await AppleMusicReads.tracks([song]).first
     }
 
@@ -117,6 +159,7 @@ public final class AppleMusicLibrary: Library {
     public func logOut() {
         listRead = nil
         trackReads = [:]
+        failures = [:]
         AppleMusicReads.forgetLibrary()
         Task { await covers.forget() }
     }
@@ -124,8 +167,8 @@ public final class AppleMusicLibrary: Library {
     // MARK: - Reads
 
     /// The library playlists, without their songs. "Favorite Songs" shows as its own row.
-    private static func readPlaylists() async -> [ClasifyCore.Playlist]? {
-        guard let items = try? await MusicLibraryRequest<MusicKit.Playlist>().response().items else { return nil }
+    private static func readPlaylists() async throws -> [ClasifyCore.Playlist] {
+        let items = try await MusicLibraryRequest<MusicKit.Playlist>().response().items
         return items.filter { $0.name != AppleMusicReads.favoritesName }.map {
             ClasifyCore.Playlist(id: AppleMusicID.playlist($0.id), name: $0.name, tracks: [])
         }
@@ -134,19 +177,16 @@ public final class AppleMusicLibrary: Library {
     /// The songs of one playlist, of "Favorite Songs" for `Playlist.likedSongsID`, of the
     /// library's albums for `Playlist.libraryID`, or of one library album (`applemusic:album:`).
     /// Music videos are left out, as the player leaves them out.
-    private static func readTracks(_ id: String) async -> [ClasifyCore.Track]? {
+    private static func readTracks(_ id: String) async throws -> [ClasifyCore.Track] {
         if id == ClasifyCore.Playlist.libraryID || ClasifyCore.Album.isID(id) {
-            guard let albums = await AppleMusicReads.libraryAlbums() else { return nil }
+            let albums = try await AppleMusicReads.libraryAlbums()
             return await AppleMusicReads.tracks(of: id == ClasifyCore.Playlist.libraryID ? albums : albums.filter { $0.album.id == id })
         }
-        do {
-            guard let playlist = try await AppleMusicReads.playlist(id) else {
-                return id == ClasifyCore.Playlist.likedSongsID ? [] : nil  // no "Favorite Songs" yet: empty
-            }
-            guard let songs = await AppleMusicReads.songs(of: playlist) else { return nil }
-            return await AppleMusicReads.tracks(songs)
-        } catch {
-            return nil
+        guard let playlist = try await AppleMusicReads.playlist(id) else {
+            if id == ClasifyCore.Playlist.likedSongsID { return [] }  // no "Favorite Songs" yet: empty
+            throw AppleMusicReadError.missing
         }
+        let songs = try await AppleMusicReads.songs(of: playlist)
+        return await AppleMusicReads.tracks(songs)
     }
 }

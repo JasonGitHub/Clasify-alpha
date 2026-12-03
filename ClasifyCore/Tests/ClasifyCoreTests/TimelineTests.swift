@@ -52,6 +52,21 @@ import Testing
         ])
     }
 
+    @Test func aFailedSongReadKeepsItsCodeAndASafeShortDomain() {
+        #expect(EngineNote.musicKitRead(code: -7007, domain: "MusicKit.MusicDataRequest.Error").text
+            == "mk_read:MusicKit.MusicDataRequest.Error:-7007")
+        #expect(EngineNote.musicKitRead(code: 6, domain: "NSURLErrorDomain").text == "mk_read:NSURLErrorDomain:6")
+        // Spaces, colons and other marks go, so one entry stays one entry.
+        #expect(EngineNote.musicKitRead(code: 1, domain: "a b:c/d@é").text == "mk_read:abcd:1")
+        #expect(EngineNote.musicKitRead(code: 2, domain: "").text == "mk_read:?:2")
+        #expect(EngineNote.musicKitRead(code: 3, domain: " :: ").text == "mk_read:?:3")
+        let long = String(repeating: "x", count: 100)
+        #expect(EngineNote.musicKitRead(code: 4, domain: long).text == "mk_read:" + String(repeating: "x", count: EngineNote.domainLimit) + ":4")
+        let t = Timeline()
+        t.record(Timeline.text(of: .note(.musicKitRead(code: 5, domain: "D"))) ?? "", at: 10)
+        #expect(t.text(at: 10) == "mk_read:D:5@-0.0")
+    }
+
     /// Each state copy in a debug test frame is large (reducer stack limit): the states are
     /// made one at a time in these helpers, and the test keeps only the text.
     @inline(never) static func changed(_ s: AppState, playing: Bool) -> AppState {
