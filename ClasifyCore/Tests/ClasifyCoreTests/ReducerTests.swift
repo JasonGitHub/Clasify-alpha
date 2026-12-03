@@ -1084,6 +1084,15 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(send(&s, .libraryStale, now: 103) == [.refreshPlaylists])  // the loading list is not read twice
     }
 
+    @Test func afterAWakeAppleMusicListsCountAsOld() {  // library sync fix E: the app sends .libraryStale
+        var s = mainMenu()
+        s.service = .appleMusic
+        send(&s, openFocus(1))
+        s.readAt[AppState.artistsKey] = 100
+        #expect(send(&s, .libraryStale, now: 101) == [.refreshTracks(playlist: "focus"), .refreshPlaylists])
+        #expect(s.readAt.isEmpty)  // every list, the artists too, reads again when it opens
+    }
+
     @Test func tracksRefreshedKeepsTheSelectedSong() {
         var s = mainMenu()
         send(&s, openFocus(1))
