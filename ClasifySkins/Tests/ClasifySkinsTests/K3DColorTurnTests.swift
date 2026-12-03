@@ -30,6 +30,11 @@ import Testing
         return s
     }
 
+    /// The image drawn into a bitmap of its own, so its pixels cannot change later.
+    static func copy(_ image: CGImage) throws -> CGImage {
+        try probe(image, lcd: image, rect: .zero)
+    }
+
     /// `base` with the LCD (`lcd`, points from the top left) taken from `other`, at 2x: only the
     /// screen's picture differs, so a frame drawn from it shows where the small device is.
     static func probe(_ base: CGImage, lcd other: CGImage, rect: CGRect) throws -> CGImage {
@@ -96,8 +101,18 @@ import Testing
         let state = Self.state(screen, to, nano: nano)
         let shape = nano ? K3DBody.nano(K3DBody.NanoColor(to)) : .classic
         // As the app takes them: one state, the spin's color on the 2D device (`colorChanged`).
-        let newShot = try #require(K3DSpike.snapshot(state, time: 0, wheel: WheelLook(), color: to))
-        let oldShot = try #require(K3DSpike.snapshot(state, time: 0, wheel: WheelLook(), color: from))
+        // Copied into plain bitmaps at once: the references read them again later, and one CI run
+        // (475b6b0, Silver to Red after 90°) drew a reference with the other color's small device.
+        let raw = (new: try #require(K3DSpike.snapshot(state, time: 0, wheel: WheelLook(), color: to)),
+                   old: try #require(K3DSpike.snapshot(state, time: 0, wheel: WheelLook(), color: from)))
+        let newShot = try Self.copy(raw.new), oldShot = try Self.copy(raw.old)
+        defer {
+            // A clue for that run, not a check: whether the renderer's own images changed since.
+            for (name, image, copy) in [("new", raw.new, newShot), ("old", raw.old, oldShot)]
+            where K3DNanoMatchTests.bgra(image) != K3DNanoMatchTests.bgra(copy) {
+                print("CLA-196 color turn: the \(name) snapshot of \(from) to \(to) changed after it was taken")
+            }
+        }
         let lcd = K3DTry.lcd(shape)
         let shots = (old: oldShot, new: newShot)
         let probes = (old: try Self.probe(oldShot, lcd: newShot, rect: lcd), new: try Self.probe(newShot, lcd: oldShot, rect: lcd))
