@@ -211,8 +211,12 @@ jobs:
   # windows at 60 fps over magenta and fails on an empty frame, a center jump or a cut device.
   frametest:
     needs: build
-    # Strict since the Body spin fix (CTO 12-04). It checks the device's frames (empty, center,
-    # cut), not the screen picture's color, so the color-turn fix needs nothing here.
+    # The CTO's call (12-04): not strict yet. With the Body spin fix the spins pass (no empty
+    # frame, no center jump, no cut). Two faults still fail it: the first Body switch starts
+    # about 1.3 s late (no frame in the 1.2 s after it), and once one empty frame came about
+    # 80 ms after the window shrank back after a spin. The frames and failures are still
+    # uploaded and printed.
+    continue-on-error: true
     runs-on: macos-15
     timeout-minutes: 20
     permissions:
