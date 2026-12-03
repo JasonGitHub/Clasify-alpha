@@ -384,6 +384,9 @@ public struct K3DFlip {
     /// CLA-196 (card DB.1 A): a Body spin's old body and new body, each in its color. Nil in
     /// every other script, a color spin too.
     private(set) var fromBody: K3DBody?, toBody: K3DBody?
+    /// CLA-196 (card DB.1 A): one more Body spin starts as this spin's turn ends. The 2D device
+    /// is the next body already, so it stays hidden to the end of this spin.
+    public var nextSpinComes = false
     /// A live picture of the device for the 3D front's screen, taken when the turn started.
     public private(set) var screen: CGImage?
     /// CLA-119: in a color spin, the picture in the old color, which the 3D front shows to 90° (card BR.1).
@@ -852,6 +855,7 @@ public struct K3DFlip {
             // CLA-196 (card DB.1 A): the 2D device is the new body already, so to 90° only the 3D
             // old body shows (its 2D layer shows the old picture near rest).
             if fromBody != nil && beforeMiddle(at: now) { return 0 }
+            if nextSpinComes && !isResting(at: now) { return 0 }
         case .held, .nudge, .apart: break
         }
         return Self.nearRest(angle: pose(at: now).angle, tilt: tilt(at: now))

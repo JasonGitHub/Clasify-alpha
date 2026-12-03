@@ -450,10 +450,15 @@ struct K3DSpikeSkin: View {
         // its start one fade back, so it is at the start of its own turn then.
         let ends = flip.ends, fade = max(0, flip.length - turn) / 2
         let turnEnds = ends.addingTimeInterval(-fade), next = turnEnds.addingTimeInterval(-fade)
+        flip.nextSpinComes = true  // the 2D device is the new body: it waits for the next spin
         respin = Task { @MainActor in
             try? await Task.sleep(for: .seconds(max(0, turnEnds.timeIntervalSinceNow)))
             respin = nil
-            guard !Task.isCancelled, flip.ends == ends, let from = spinTarget, cue.body != from.body else { return }
+            guard !Task.isCancelled, flip.ends == ends else { return }
+            guard let from = spinTarget, cue.body != from.body else {
+                flip.nextSpinComes = false  // the body came back: this spin ends as it is
+                return
+            }
             startBodySpin(from: from, at: next)
         }
     }

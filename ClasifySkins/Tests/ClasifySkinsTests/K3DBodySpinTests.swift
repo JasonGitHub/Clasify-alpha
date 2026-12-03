@@ -92,6 +92,17 @@ import Testing
         #expect(flip.shape(at: late, live: .classic) == .nano(.red) && flip.spinColor(at: late) == .red)
     }
 
+    /// A pick after 90° waits for one more spin: the 2D device (the next body already) stays
+    /// hidden to the end of this spin, then shows again at rest.
+    @Test func theNextSpinKeepsThe2DDeviceHidden() {
+        var flip = Self.spin(.classic, .nano(.silver))
+        let end = Self.start.addingTimeInterval(K3DFlip.spinFade + K3DFlip.spinPick)
+        #expect(flip.flatOpacity(at: end) == 1)
+        flip.nextSpinComes = true
+        #expect(flip.flatOpacity(at: end) == 0)
+        #expect(flip.flatOpacity(at: Self.start.addingTimeInterval(flip.length + 0.01)) == 1)
+    }
+
     /// The shadow's trail leaves out the poses of the other body across the swap at 90°.
     @Test func theTrailKeepsToOneBody() {
         let flip = Self.spin(.classic, .nano(.silver))
