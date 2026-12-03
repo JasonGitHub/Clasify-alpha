@@ -59,6 +59,16 @@ import Testing
         #expect(s.top.screen == .hello && s.helloAt == 112 && s.shownBody == .nano)
     }
 
+    /// Codex on #553: a body picked again after MENU back is sent again with the new body.
+    @Test func aBodyPickedAgainAfterMenuIsSentAgain() {
+        var s = onHello(flag: true)
+        #expect(events(&s, .select, .select, now: 110) == [.setupStep(.color, seconds: 10, service: .spotify, body: .classic)])
+        _ = events(&s, .menu, now: 111)
+        #expect(s.top.screen == .pickBody)
+        _ = events(&s, .wheel(1), now: 112)
+        #expect(events(&s, .select, now: 113) == [.setupStep(.color, seconds: 13, service: .spotify, body: .nano)])
+    }
+
     @Test func dayActiveSaysTheBodyOnlyWithTheFlag() {
         let day = DayUse(day: 20261203, weekday: 5)
         #expect(BetaEvent.dayActive(day, service: .spotify, color: .silver).properties["body"] == nil)

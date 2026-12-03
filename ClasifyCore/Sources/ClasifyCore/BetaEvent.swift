@@ -499,7 +499,9 @@ func betaEvents(_ s: inout AppState, _ b: BeforeEvents, _ fx: [Effect], now: Dou
         }
         var step: SetupStep? = screen != b.screen ? SetupStep(screen) : nil
         if !b.setupDone && s.setupDone { step = .allSet }
-        if let step, step != s.lastSetupStep {
+        // CLA-196 (Codex on #553): a body press always says its body, also after MENU back to
+        // Pick Your myPod, which is no step of its own and leaves the color step as the last.
+        if let step, step != s.lastSetupStep || b.bodyPress {
             s.lastSetupStep = step
             if step == .allSet {
                 // CLA-197: with the prefetch count (CLA-194). It waits for the count when the
