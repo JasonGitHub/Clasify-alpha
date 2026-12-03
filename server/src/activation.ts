@@ -3,11 +3,12 @@ import { feedback } from "./feedback";
 import { noReports, type Mailer, type ReportMailer } from "./mailer";
 import { noPageMail, type PageMailer } from "./pagemail";
 import { shares, vote } from "./vote";
-import { claimLink, countLinkDownload, keepLinkMail, keepMacLink } from "./links";
+import { claimLink, countLinkDownload, keepLinkMail, keepMacLink, linkFrom } from "./links";
 import { link, waitlist } from "./waitlist";
 import { claimInvite, keepInviteMail } from "./invitelinks";
 import { checkout, findSession, hourRoom, markPaid, salesOn } from "./stripe";
 import { network } from "./vote";
+import { downloadPressed, siteVisit, type SiteDeps } from "./siteevents";
 
 // Activation (CLA-128): the app opens the page with a one-time code, the person types an
 // email, clicks the link in the mail, and presses Confirm. This file writes nothing to the
@@ -124,6 +125,11 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     return status(hash);
   }
 
+  // The website's PostHog events (src/siteevents.ts) run after the answer when the Worker gives
+  // waitUntil, so a slow PostHog never slows a page. Without it (some tests) they run first.
+  const siteDeps: SiteDeps = { now, hash: sha256, newSalt: token, fetcher: deps.fetcher ?? fetch };
+  const after = async (work: Promise<unknown>) => { if (deps.later) deps.later(work); else await work; };
+
   switch (route) {
     case "GET /v1/beta": {  // the beta page (CLA-172): the count and the newest beta, cached 30 s
       const answer = reply(await beta(db, Number(env.CAP), deps.fetcher ?? fetch, now, testBuild(env), deps.later), 200, cors, "max-age=30");
@@ -148,8 +154,17 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     }
     case "POST /v1/vote":  // the beta page's "What next?" (CLA-172); the bot check (CLA-198), one a day per item per network
       return reply({ result: await vote(db, body, request.headers.get("CF-Connecting-IP") ?? "", now, sha256, token, deps.human) }, 200, cors);
-    case "POST /v1/link-download":  // CLA-193: a Download press after a short link; no bot check, one a day per word per network
-      return reply({ result: await countLinkDownload(db, body, request.headers.get("CF-Connecting-IP") ?? "", now, sha256, token) }, 200, cors);
+    case "POST /v1/link-download":  // CLA-193: a Download press after a short link (pages from before /v1/download)
+    case "POST /v1/download": {  // any Download press; no bot check, one D1 count a day per word per network
+      const counted = linkFrom(body.link) ? await countLinkDownload(db, body, request.headers.get("CF-Connecting-IP") ?? "", now, sha256, token) : "bad";
+      // PostHog `download_pressed`, after the answer: the link only when the D1 count took it.
+      const link = counted === "ok" || counted === "seen" ? linkFrom(body.link)! : "direct";
+      await after(downloadPressed(env, request, link, siteDeps));
+      return reply({ result: url.pathname === "/v1/download" && counted === "bad" ? "direct" : counted }, 200, cors);
+    }
+    case "POST /v1/visit":  // PostHog `site_visit`, from the page script only (never the HTML GET), after the answer
+      await after(siteVisit(env, request, body, siteDeps));
+      return reply({ result: "ok" }, 200, cors);
     case "POST /v1/buy": {  // CLA-175: the launch page's Buy. Answers Stripe's payment page; Stripe gets no device ID.
       if (!salesOn(env)) return reply({ error: "sales" }, 503, cors);  // the stop-sales switch: Stripe is not asked
       const buyNet = await sha256(`buy:${network(request.headers.get("CF-Connecting-IP") ?? "")}:${env.TURNSTILE_SECRET ?? ""}`);

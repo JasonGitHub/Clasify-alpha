@@ -222,8 +222,27 @@ export function linkKey(value) {
   return /** @type {readonly string[]} */ (linkWords).includes(key) ? key : null;
 }
 
-/** Where a Download press from a short link is counted (CLA-193). */
+/** Where a Download press from a short link is counted (CLA-193). Pages from before /v1/download. */
 export const linkDownloadPath = "/v1/link-download";
+
+/** Where any Download press goes (PostHog `download_pressed`; the D1 count with a short link). */
+export const downloadPath = "/v1/download";
+
+/** Where a page that ran its script says so (PostHog `site_visit`). */
+export const visitPath = "/v1/visit";
+
+/**
+ * Sends one website event: never waits, never reads the answer, drops an error. text/plain needs
+ * no preflight; keepalive lets it finish if the page goes away.
+ * @param {string} url
+ * @param {object} body
+ */
+export function sendSiteEvent(url, body) {
+  try {
+    const init = { method: "POST", body: JSON.stringify(body), keepalive: true, referrerPolicy: /** @type {const} */ ("no-referrer") };
+    fetch(url, init).catch(() => {});
+  } catch { /* no fetch: nothing is sent */ }
+}
 
 /**
  * The page address without its ?from= (CLA-193). The rest of the query and the hash stay.

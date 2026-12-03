@@ -2,7 +2,7 @@
 // and keeps the code, the token and the email in memory only. It never confirms on open,
 // because some mail programs open links by themselves.
 import { fromConfirm, fromPeek, fromStart, opened, screen } from "./logic.js";
-import { dayOf, fromStore, readFrom } from "../beta-page/logic.js";
+import { dayOf, fromStore, readFrom, sendSiteEvent, visitPath } from "../beta-page/logic.js";
 
 const api = "https://api.getmypod.app";
 // The Turnstile widget for getmypod.app (managed). The site key is public.
@@ -101,6 +101,9 @@ function keptFrom() {
     return key ? { from: key } : {};
   } catch { return {}; }
 }
+
+// PostHog `site_visit`: this page ran its script. The link is the key kept by /beta, if any.
+sendSiteEvent(api + visitPath, { page: "activate", link: keptFrom().from ?? null });
 
 // One send at a time: each one uses up the page code, so a second click would get "code".
 let sending = false;

@@ -5,6 +5,7 @@ import { countDirectOpen, countLinkOpen, dropOldLinkMails, linkOf, linkRedirect 
 import { linkMailer, noMail, noReports, reportMailer, resend } from "./mailer";
 import { noPageMail, pageMailer, type PageMailer } from "./pagemail";
 import { refreshFeed } from "./beta";
+import { linkOpen } from "./siteevents";
 import { betaPage, betaPath, betaRedirect, isBetaPage } from "./page";
 import { openSpots } from "./spots";
 import { paidMailer } from "./paidmail";
@@ -51,7 +52,11 @@ async function site(request: Request, env: Env, later: ((work: Promise<unknown>)
   // CLA-193: a short link (/hn, /r/<name>) counts once, after the answer, and goes to /beta.
   const link = request.method === "GET" || request.method === "HEAD" ? linkOf(request) : null;
   if (link) {
-    if (request.method === "GET" && later) later(countLinkOpen(env.DB, link, request.headers.get("CF-Connecting-IP") ?? "", Date.now(), sha256, token));
+    if (request.method === "GET" && later) {
+      later(countLinkOpen(env.DB, link, request.headers.get("CF-Connecting-IP") ?? "", Date.now(), sha256, token)
+        // An open that counted today's way (not past the key caps) also goes to PostHog as `link_open`.
+        .then((counted) => counted === "full" ? null : linkOpen(env, request, link, { now: Date.now(), hash: sha256, newSalt: token, fetcher: fetch })));
+    }
     return linkRedirect(link);
   }
   const launch = await launchRoute(request, env, env.ASSETS, fetch, later);
