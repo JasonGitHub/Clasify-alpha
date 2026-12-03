@@ -64,6 +64,8 @@ struct K3DSpikeSkin: View {
     @State private var handledCue: ColorCue?
     /// Card BR.1 (CLA-188): waits for the end of a spin during which the color changed.
     @State private var respin: Task<Void, Never>?
+    /// CLA-196 (card DB.1 A): the body, color and screen the running Body spin ends in.
+    @State private var spinTarget: ColorCue?
     /// CLA-130: the Cmd turn's pinch, and the landing that sends `.deviceTurned(false)`.
     @State private var cmdTurn = K3DTurn()
     @State private var landing: Task<Void, Never>?
@@ -91,6 +93,9 @@ struct K3DSpikeSkin: View {
             flip: flip, black: store.state.shownColor == .black, shape: shape, color: store.state.shownColor,
             margin: DeviceWindow.margin + room, onTap: showroom ? click : turn,
             onRoom: { needs in
+                // CLA-196 (card DB.1 A): a Body spin set its room as it started (`keepRoom`). The
+                // window's top then holds that room already, so `fit` must not run again.
+                if needs && room != EdgeInsets() { return }
                 // CLA-124 (Jason 15:19 JST 11-17: the device moved right at each open): no room
                 // before the window is on screen. Else SwiftUI makes the window with the room at
                 // the restored top-left, and the device lands 190 pt right of its place. The
@@ -145,7 +150,7 @@ struct K3DSpikeSkin: View {
         // CLA-119: the room goes round the device, and the window grows by the same amount on
         // each side in the same pass, so the device stays where it is on the screen.
         .padding(room)
-        .background(WindowRoom(room: room, window: window))
+        .background(WindowRoom(room: room, device: PocketSkin.size(store.state), window: window))
         .onModifierKeysChanged(mask: .option) { _, keys in optionDown = keys.contains(.option) }
         .task(id: store.state.top.screen) { await nudge() }
         .onChange(of: store.state.top.screen) { _, screen in
@@ -298,19 +303,33 @@ struct K3DSpikeSkin: View {
     /// back; the spin ends in its own new color, and then, if the device's color differs, one
     /// more spin starts at once (`spinAgain`).
     private func colorChanged(from old: ColorCue, to new: ColorCue) {
-        // CLA-196 (CTO 12-03): a Body change applies at once, with no spin, even during a spin.
-        // A color spin and any spin to come stop (Codex on #552), and the new body shows at
-        // rest in its own color.
+        // CLA-196 (card DB.1 A): a Body change spins the device, or switches at once (`bodyChanged`).
         if old.body != new.body {
-            respin?.cancel()
-            respin = nil
-            if flip.spinColor(at: .now) != nil { flip = K3DFlip() }
+            bodyChanged(from: old, to: new)
             return
         }
         // During a spin or the short arrival (CLA-117), any new row, color or screen shows on the 3D front.
         if flip.takesInput(at: .now) {
             // CLA-119: with no key pressed: the press that made the change lets go a moment later.
             let wheel = WheelLook.released
+            // CLA-196 (card DB.1 A): one more Body spin waits, and the device is the next body
+            // already: the last part of this turn keeps its picture.
+            if flip.nextSpinComes { return }
+            // CLA-196 (card DB.1 A): in a Body spin the old body keeps its picture. A new color
+            // before 90° is the color the new body comes in, with no second spin.
+            if flip.isBodySpinning(at: .now) {
+                if flip.beforeMiddle(at: .now) {
+                    flip.bodyComes(shape, color: new.color, screen: K3DSpike.snapshot(store.state, artwork: artwork, wheel: wheel))
+                    spinTarget = new
+                    return
+                }
+                let spinColor = flip.spinColor(at: .now)
+                flip.show(
+                    screen: K3DSpike.snapshot(store.state, artwork: artwork, wheel: wheel, color: spinColor),
+                    shape: shape.colored(spinColor ?? new.color))
+                if let spinColor, spinColor != new.color { spinAgain(from: spinColor) }
+                return
+            }
             // Card BR.1: in the spin's new color, not a later pick's.
             let spinColor = flip.spinColor(at: .now)
             flip.show(
@@ -354,14 +373,143 @@ struct K3DSpikeSkin: View {
         let ends = flip.ends
         respin = Task { @MainActor in
             try? await Task.sleep(for: .seconds(max(0, ends.timeIntervalSinceNow - 1.0 / 60)))
+            guard !Task.isCancelled else { return }  // CLA-196: a Body spin's wait may own `respin` now
             respin = nil
-            guard !Task.isCancelled, flip.ends == ends, cue.color != spinColor else { return }
+            guard flip.ends == ends, cue.color != spinColor else { return }
             startSpin(from: spinColor, at: ends)
         }
     }
 
+    /// CLA-196 (card DB.1 A, Jason 23:28 JST 12-03): a Body change on Pick Your myPod or in
+    /// Settings spins the device: the old body turns to 90°, then the new one. Reduce Motion, no
+    /// Metal, or another screen: the plain switch, at once. The window keeps the device's center.
+    /// - In a Body spin before 90°, a new pick changes the body that comes in. After 90°, the
+    ///   spin ends, then one more spin starts if the body changed (`bodySpinAgain`).
+    /// - In a color spin (Settings, 0.5 s) before 90°, the Body spin takes over at the same point
+    ///   of the turn. After 90° (at most 0.25 s left), the Body spin starts when it ends.
+    private func bodyChanged(from old: ColorCue, to new: ColorCue) {
+        let now = Date.now
+        let motion = Self.bodyTurn(new.top.screen) != nil && !reduceMotion && K3DFlip.canDraw && !flip.arriving
+        if motion && flip.isBodySpinning(at: now) {
+            if flip.beforeMiddle(at: now) {
+                flip.bodyComes(shape, color: new.color, screen: K3DSpike.snapshot(store.state, artwork: artwork, wheel: WheelLook.released))
+                spinTarget = new
+            } else {
+                bodySpinAgain()
+            }
+            keepRoom(from: old.size, to: new.size, spins: true)
+            return
+        }
+        if motion, flip.heldBody != nil, flip.isSpinning(at: now) {
+            // Codex on #561: a Body spin waits already; the held body and the target stay.
+            bodySpinAgain()
+            keepRoom(from: old.size, to: new.size, spins: true)
+            return
+        }
+        respin?.cancel()
+        respin = nil
+        if motion, let spinColor = flip.spinColor(at: now) {
+            let spun = ColorCue(top: old.top, color: spinColor, body: old.body, size: old.size)
+            if let from = flip.oldColor(at: now) {
+                let at = flip.ends.addingTimeInterval(-flip.length)
+                startBodySpin(from: ColorCue(top: old.top, color: from, body: old.body, size: old.size), at: at)
+            } else {
+                // Codex on #561: the old body turns to the end, as the 3D body draws the live one.
+                flip.holdBody(K3DBody.shown(Self.state(store.state, showing: old)), color: spinColor)
+                spinTarget = spun
+                bodySpinAgain()
+            }
+            keepRoom(from: old.size, to: new.size, spins: true)
+            return
+        }
+        if motion && flip.restsOnFront(at: now) {
+            startBodySpin(from: old)
+            keepRoom(from: old.size, to: new.size, spins: true)
+            return
+        }
+        // The plain switch: any spin stops, and the new body shows at rest in its own color.
+        spinTarget = nil
+        if flip.isSpinning(at: now) { flip = K3DFlip() }
+        keepRoom(from: old.size, to: new.size, spins: false)
+    }
+
+    /// CLA-196 (card DB.1 A): the Body spin's turn on this screen, or nil for none.
+    private static func bodyTurn(_ screen: Screen) -> Double? {
+        switch screen {
+        case .pickBody: K3DFlip.spinPick
+        case .settings: K3DFlip.spinSettings
+        default: nil
+        }
+    }
+
+    /// CLA-196 (card DB.1 A): a Body spin from `old` to the device now, from `start` or now.
+    private func startBodySpin(from old: ColorCue, at start: Date? = nil) {
+        guard let turn = Self.bodyTurn(store.state.top.screen) else { return }
+        let state = store.state, wheel = WheelLook.released, before = Self.state(state, showing: old)
+        flip = K3DFlip.bodySpin(
+            turn: turn, from: K3DBody.shown(before), to: shape, fromColor: old.color, toColor: state.shownColor, at: start,
+            screen: { K3DSpike.snapshot(state, artwork: artwork, wheel: wheel) },
+            old: { K3DSpike.snapshot(before, artwork: artwork, wheel: wheel, color: old.color) })  // Codex on #561
+        spinTarget = cue
+    }
+
+    /// CLA-196 (card DB.1 A): a pick after 90° of a spin. If the body is not the one the spin
+    /// ends in, one more Body spin starts, timed so its turn starts as the running turn ends:
+    /// no still moment at 0° between them (each spin rests at 0° for its fades).
+    private func bodySpinAgain() {
+        guard let turn = Self.bodyTurn(store.state.top.screen) else { return }
+        // Codex on #561: this replaces a waiting color spin (`spinAgain`) or Body spin. The Body
+        // spin ends in the latest color too, so nothing is lost.
+        respin?.cancel()
+        // A spin is its fade, its turn, its fade. The next spin is made as this turn ends, with
+        // its start one fade back, so it is at the start of its own turn then.
+        let ends = flip.ends, fade = max(0, flip.length - turn) / 2
+        let turnEnds = ends.addingTimeInterval(-fade), next = turnEnds.addingTimeInterval(-fade)
+        flip.nextSpinComes = true  // the 2D device is the new body: it waits for the next spin
+        respin = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(max(0, turnEnds.timeIntervalSinceNow)))
+            guard !Task.isCancelled else { return }  // a newer wait owns `respin` now
+            respin = nil
+            guard flip.ends == ends, let from = spinTarget else { return }
+            if cue.body != from.body {
+                startBodySpin(from: from, at: next)
+            } else if cue.color != from.color {
+                startSpin(from: from.color, at: next)  // the body came back in another color
+            } else {
+                flip.nextSpinComes = false  // the body came back: this spin ends as it is
+            }
+        }
+    }
+
+    /// The state as it was when it showed `cue`: its screen and row, and in Settings its Body.
+    private static func state(_ state: AppState, showing cue: ColorCue) -> AppState {
+        var s = state
+        s.top = cue.top
+        if cue.top.screen != .pickBody { s.body = cue.body }
+        return s
+    }
+
+    /// CLA-196 (card DB.1 A, CTO 12-03): at a Body change the device's size changes in one
+    /// step. `WindowRoom` moves the window's edges by half the change on each side, so the
+    /// device's center stays. While the 3D body may show (`spins`), the room also grows by half
+    /// the size the device lost on each side: the window keeps its size on that side, so the
+    /// old body is never cut before 90°, and the room still holds `K3DRoom.extra` round the
+    /// new body after it. At rest the room goes, and the window is the new body's only.
+    private func keepRoom(from old: CGSize, to new: CGSize, spins: Bool) {
+        var r = room
+        if spins && r == EdgeInsets() && window.window?.isVisible == true { r = WindowRoom.fit(K3DRoom.extra, in: window.window) }
+        guard r != EdgeInsets(), old != new else { return }
+        let dx = (old.width - new.width) / 2, dy = (old.height - new.height) / 2
+        r = EdgeInsets(top: max(0, r.top + dy), leading: max(0, r.leading + dx), bottom: max(0, r.bottom + dy), trailing: max(0, r.trailing + dx))
+        split?.set(r)  // before `room`, as in `onRoom`
+        room = r
+        DeviceWindow.room = r
+    }
+
     /// The screen, its row and the device's color, for `colorChanged`.
-    private var cue: ColorCue { ColorCue(top: store.state.top, color: store.state.shownColor, body: store.state.shownBody) }
+    private var cue: ColorCue {
+        ColorCue(top: store.state.top, color: store.state.shownColor, body: store.state.shownBody, size: PocketSkin.size(store.state))
+    }
 
     /// CLA-196: the body drawn: the Body setting's, else the classic.
     private var shape: K3DBody { K3DBody.shown(store.state) }
@@ -561,4 +709,6 @@ private struct ColorCue: Equatable {
     /// CLA-196: the color, not only Black or not, and the body.
     let color: DeviceColor
     let body: DeviceBody
+    /// CLA-196 (card DB.1 A): the device's size, for the window's room at a Body change.
+    let size: CGSize
 }

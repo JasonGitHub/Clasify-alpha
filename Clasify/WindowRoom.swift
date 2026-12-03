@@ -13,6 +13,9 @@ import SwiftUI
 /// behind it, as the margins do.
 struct WindowRoom: NSViewRepresentable {
     let room: EdgeInsets
+    /// CLA-196 (card DB.1 A): the device's size. A Body change resizes it in one step, and the
+    /// window's edges move by half the change on each side, so the device's center stays.
+    var device = CGSize.zero
     /// This skin's own device window, for `fit` (more than one device window can be open).
     let window: WindowRef
 
@@ -20,6 +23,7 @@ struct WindowRoom: NSViewRepresentable {
         let hook = Hook()
         hook.ref = window
         hook.room = room  // the window is made with this room
+        hook.device = device
         return hook
     }
 
@@ -34,12 +38,20 @@ struct WindowRoom: NSViewRepresentable {
     }
 
     func updateNSView(_ view: NSView, context: Context) {
-        guard let hook = view as? Hook, hook.room != room else { return }
-        let old = hook.room
-        hook.room = room
+        guard let hook = view as? Hook, hook.room != room || hook.device != device else { return }
+        let (old, oldDevice) = (hook.room, hook.device)
+        (hook.room, hook.device) = (room, device)
         // No window yet: SwiftUI makes it at the content's size, room included.
         guard let window = view.window else { return }
-        window.setFrame(Self.frame(window.frame, from: old, to: room), display: false)
+        window.setFrame(Self.frame(window.frame, from: old + Self.half(device, oldDevice), to: room), display: false)
+    }
+
+    /// CLA-196 (card DB.1 A): the size change from `old` to `new`, as half on each side. As
+    /// room taken away, it moves each edge out by half the growth, so the center stays.
+    static func half(_ new: CGSize, _ old: CGSize) -> EdgeInsets {
+        guard old != .zero, new != .zero else { return EdgeInsets() }
+        let dx = (old.width - new.width) / 2, dy = (old.height - new.height) / 2
+        return EdgeInsets(top: dy, leading: dx, bottom: dy, trailing: dx)
     }
 
     /// The window's frame (AppKit: the origin at the bottom left) with its edges moved by the
@@ -61,6 +73,8 @@ struct WindowRoom: NSViewRepresentable {
         var ref: WindowRef?
         /// The room the window has now. Only `updateNSView` and `leave` change it.
         var room = EdgeInsets()
+        /// CLA-196: the device's size now. Only `makeNSView` and `updateNSView` change it.
+        var device = CGSize.zero
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
