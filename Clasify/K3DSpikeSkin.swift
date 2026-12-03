@@ -104,44 +104,12 @@ struct K3DSpikeSkin: View {
                 let shown = window.window?.isVisible == true
                 let new = needs && shown ? WindowRoom.fit(K3DRoom.extra, in: window.window) : EdgeInsets()
                 split?.set(new)  // before `room`, so no layout pass sees the new room with the old split
+                FrameTest.log("onRoom needs=\(needs) room=\(FrameTest.text(new))")
                 room = new
                 DeviceWindow.room = new  // CLA-162: `DeviceWindow.spot` finds the device inside the room
             }
         ) {
-            PocketSkin(state: store.state) { action in
-                if store.state.deviceTurned { return }  // CLA-130: the screen faces away
-                // CLA-117: the full arrival takes no input until it lands. The short one lands in
-                // 0.25 s at most, and the input still does its job.
-                if flip.holdsInput(at: .now) { return }
-                flip.hurry(at: .now)
-                // Change 301: while the device is not at rest on the front, MENU turns it to the
-                // front and Play/Pause turns it over. Other input does nothing.
-                if showroom, drag != nil || !flip.restsOnFront(at: .now) {
-                    if flip.isApart(at: .now) { return }  // CLA-105 D: apart, the keys do nothing
-                    if case .play = action, drag == nil {
-                        turn()
-                    } else if case .menu = action, drag == nil,
-                              let front = K3DShowroom.front(flip: flip, reduceMotion: reduceMotion, at: .now) {
-                        flip = front
-                    }
-                    return
-                }
-                if case .play = action, store.state.top.screen == .about, !flip.arriving {
-                    turn()
-                } else {
-                    // CLA-119 (build 269: the centre black, or white, as a color spin started): a
-                    // color step starts its spin in this same update. Started later, in
-                    // `.onChange`, the step showed one frame first, and PocketSkin's 0.45 s
-                    // color fade began; SwiftUI kept adding that fade over the spin's old color,
-                    // so the 2D colors overshot past it for the spin's first frames.
-                    let before = cue
-                    store.send(action)
-                    if cue != before {
-                        colorChanged(from: before, to: cue)
-                        handledCue = cue
-                    }
-                }
-            }
+            PocketSkin(state: store.state) { action in input(action) }
             .environment(\.artwork, artwork)
             .background(K3DTurnInput(
                 onSwipe: swiped, onPinch: pinched, onEnd: turnEnded, onPress: cmdPressed, onHold: cmdHeld, onClick: cmdClicked))
@@ -172,6 +140,7 @@ struct K3DSpikeSkin: View {
             colorChanged(from: old, to: new)
         }
         .task { await arrive() }
+        .onAppear { if FrameTest.on { FrameTest.input = { input($0) } } }  // CLA-196: the frame test's switches
         // CLA-97: the 3D views' seconds. Each start changes one of these values. A script's end
         // changes nothing (the flip is a clock), so the watch waits once until `flip.ends`.
         .task(id: ViewWatch(ends: flip.ends, turned: store.state.deviceTurned, screen: store.state.top.screen, visible: visible)) {
@@ -186,6 +155,43 @@ struct K3DSpikeSkin: View {
             turnHint?.remove()
         }
         .onChange(of: turnHintShows, initial: true) { _, shows in showTurnHint(shows) }
+    }
+
+    /// The device's input: the keys, the wheel and the buttons. CLA-196: the window frame test
+    /// sends its Body switches here too, as the Return key does.
+    private func input(_ action: Action) {
+        if store.state.deviceTurned { return }  // CLA-130: the screen faces away
+        // CLA-117: the full arrival takes no input until it lands. The short one lands in
+        // 0.25 s at most, and the input still does its job.
+        if flip.holdsInput(at: .now) { return }
+        flip.hurry(at: .now)
+        // Change 301: while the device is not at rest on the front, MENU turns it to the
+        // front and Play/Pause turns it over. Other input does nothing.
+        if showroom, drag != nil || !flip.restsOnFront(at: .now) {
+            if flip.isApart(at: .now) { return }  // CLA-105 D: apart, the keys do nothing
+            if case .play = action, drag == nil {
+                turn()
+            } else if case .menu = action, drag == nil,
+                      let front = K3DShowroom.front(flip: flip, reduceMotion: reduceMotion, at: .now) {
+                flip = front
+            }
+            return
+        }
+        if case .play = action, store.state.top.screen == .about, !flip.arriving {
+            turn()
+        } else {
+            // CLA-119 (build 269: the centre black, or white, as a color spin started): a
+            // color step starts its spin in this same update. Started later, in
+            // `.onChange`, the step showed one frame first, and PocketSkin's 0.45 s
+            // color fade began; SwiftUI kept adding that fade over the spin's old color,
+            // so the 2D colors overshot past it for the spin's first frames.
+            let before = cue
+            store.send(action)
+            if cue != before {
+                colorChanged(from: before, to: cue)
+                handledCue = cue
+            }
+        }
     }
 
     /// CLA-163, card CE.1: the tour shows the turn hint (`Hint.tourTurn`, only with
@@ -502,6 +508,7 @@ struct K3DSpikeSkin: View {
         let dx = (old.width - new.width) / 2, dy = (old.height - new.height) / 2
         r = EdgeInsets(top: max(0, r.top + dy), leading: max(0, r.leading + dx), bottom: max(0, r.bottom + dy), trailing: max(0, r.trailing + dx))
         split?.set(r)  // before `room`, as in `onRoom`
+        FrameTest.log("keepRoom spins=\(spins) device=\(FrameTest.text(old))->\(FrameTest.text(new)) room=\(FrameTest.text(room))->\(FrameTest.text(r))")
         room = r
         DeviceWindow.room = r
     }

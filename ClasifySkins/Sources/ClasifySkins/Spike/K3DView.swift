@@ -26,6 +26,12 @@ public enum K3DSpike {
     }
 }
 
+/// CLA-196 (the window frame test, Jason OK 01:17 JST 12-04): one line for each frame the 3D
+/// view draws, while the app's test flag `frametest.on` is on. Nil, and nothing is logged, else.
+public enum K3DFrameLog {
+    @MainActor public static var sink: ((String) -> Void)?
+}
+
 /// CLA-119 (build 258: the top of the turned device cut off): the room the window gets round
 /// today's margins while the 3D body shows, so the body's frame is never cut at any pose. One
 /// size for every turn and the take-apart, so the window does not change size while the 3D
@@ -430,11 +436,30 @@ final class K3DLayerView: MTKView {
         let waited = Date.now.timeIntervalSince(sizeChanged)
         let center = Self.bodyCenter(deviceCenter, bounds: bounds.size, expected: expectedSize, waited: waited)
         if center == nil { redrawAfterSizeWait(waited) }
-        if renderer.draw(in: self, center: center) {
+        let drew = renderer.draw(in: self, center: center)
+        if drew {
             drewLast = true
             if center != nil { drewOnce = true }
         }
         preparePrintsIfNeeded(renderer)
+        if let sink = K3DFrameLog.sink { sink(frameLine(center: center, drew: drew)) }
+    }
+
+    /// CLA-196: the frame test's line: the body, the pose, the view's real and expected size, the
+    /// center asked for and the one drawn, and where they are in the window and on the screen.
+    private func frameLine(center: CGPoint?, drew: Bool) -> String {
+        func f(_ v: Double) -> String { String(format: "%.1f", v) }
+        let inWindow = convert(bounds, to: nil), frame = window?.frame ?? .zero
+        // The drawn center on the screen, y down from the top of the window's screen, in points.
+        let screenTop = window?.screen?.frame.maxY ?? 0
+        let onScreen = center.map { c in
+            "\(f(frame.minX + inWindow.minX + c.x)),\(f(screenTop - (frame.minY + inWindow.maxY - c.y)))"
+        } ?? "none"
+        return "draw body=\(shape.front) angle=\(f(pose.angle)) scale=\(String(format: "%.3f", pose.scale)) drew=\(drew)"
+            + " bounds=\(f(bounds.width))x\(f(bounds.height)) expected=\(f(expectedSize.width))x\(f(expectedSize.height))"
+            + " asked=\(f(deviceCenter.x)),\(f(deviceCenter.y)) center=\(center.map { "\(f($0.x)),\(f($0.y))" } ?? "clear")"
+            + " inWindow=\(f(inWindow.minX)),\(f(inWindow.minY)) window=\(f(frame.minX)),\(f(frame.minY)),\(f(frame.width))x\(f(frame.height))"
+            + " screen=\(onScreen) screenTop=\(f(screenTop))"
     }
 
     /// CLA-138: the safety net. A clear frame waits for `setFrameSize`; if that never comes, this

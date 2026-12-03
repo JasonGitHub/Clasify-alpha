@@ -517,7 +517,10 @@ final class AppModel {
         let libraries = ServiceLibrary(spotify: library, appleMusic: AppleMusicLibrary(covers: AppleMusicArt.shared), local: localLibrary, service: service)
         let activator = ServerActivator()
         let betaLink = BetaDownloadLink()  // CLA-171: the newest DMG, from the beta feed
-        let store = Store(player: services, library: libraries, settings: UserDefaults.standard, betaFeed: BetaFeedLive(link: betaLink), activator: activator)
+        // CLA-196: the window frame test opens on Settings (`FrameTest`).
+        let store = Store(
+            player: services, library: libraries, state: FrameTest.on ? FrameTest.state() : AppState(), settings: UserDefaults.standard,
+            betaFeed: BetaFeedLive(link: betaLink), activator: activator)
         // CLA-97: the beta events go to the sender, before the first action. The person is the
         // account ID from the activation answer, in memory only.
         let sender = BetaSender(person: { [weak store] in store?.state.activation.account })
@@ -542,7 +545,7 @@ final class AppModel {
         }
         // CLA-140: every launch asks the server, also with no device ID yet, so a Mac that was
         // turned off locks again. CLA-156: always, in every build (no switch).
-        store.checkActivationAtLaunch()
+        if !FrameTest.on { store.checkActivationAtLaunch() }  // CLA-196: the frame test stays on Settings
         // Card BW: the page with its one-time code opens in the browser.
         store.onOpenActivatePage = { page in
             if let url = URL(string: page) { NSWorkspace.shared.open(url) }
@@ -615,7 +618,8 @@ final class AppModel {
         store.send(.spotifyAppFound(Self.spotifyAppInstalled))
         store.send(.betaBuild(BetaSignature.read()))  // card BI v2: before the login, so an ended beta shows only its end
         if let ms = BetaSender.msSinceProcessStart() { store.send(.appStarted(ms: ms)) }  // CLA-97: the window shows now
-        store.send(.launch)  // restores the stored login
+        if !FrameTest.on { store.send(.launch) }  // restores the stored login. CLA-196: not in the frame test
+        if FrameTest.on { FrameTest.start() }
         // CLA-97: a normal quit saves the exact day count and ends open 3D views. CLA-182: it
         // runs in `AppDelegate.applicationShouldTerminate` (`AppDelegate.quit`), before the quit.
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
