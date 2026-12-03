@@ -140,6 +140,11 @@ struct K3DSpikeSkin: View {
             colorChanged(from: old, to: new)
         }
         .task { await arrive() }
+        // CLA-196 (frame test on #575): the bodies' renderers are made off the main thread when a
+        // screen with a Body spin opens, so its first spin does not wait for them.
+        .onChange(of: store.state.top.screen, initial: true) { _, screen in
+            if Self.bodyTurn(screen) != nil, store.state.bodyOn, !reduceMotion, K3DFlip.canDraw { K3DFlip.prepareBodies() }
+        }
         .onAppear { if FrameTest.on { FrameTest.input = { input($0) } } }  // CLA-196: the frame test's switches
         // CLA-97: the 3D views' seconds. Each start changes one of these values. A script's end
         // changes nothing (the flip is a clock), so the watch waits once until `flip.ends`.

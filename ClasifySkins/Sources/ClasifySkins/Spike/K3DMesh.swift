@@ -669,6 +669,13 @@ public struct K3DFlip {
         renderer.warmApart()
     }
 
+    /// CLA-196 (frame test on #575: the first Body spin 0.95 s late on CI): makes the bodies'
+    /// renderers, their heavy parts off the main thread. Call it when a Body spin may come soon
+    /// (Settings or Pick Your myPod opens). A renderer made or on the way costs nothing.
+    @MainActor public static func prepareBodies() {
+        for body in [K3DBody.classic, .nano] { K3DRenderer.prepare(body) }
+    }
+
     /// CLA-105 D: the hold was let go before it opened the device, or About was left.
     @MainActor public static func releaseApart(_ shape: K3DBody? = nil) { K3DRenderer.renderer(for: shape ?? .classic)?.releasePrints() }
 

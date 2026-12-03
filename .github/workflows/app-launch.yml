@@ -211,12 +211,8 @@ jobs:
   # windows at 60 fps over magenta and fails on an empty frame, a center jump or a cut device.
   frametest:
     needs: build
-    # The CTO's call (12-04): not strict yet. With the Body spin fix the spins pass (no empty
-    # frame, no center jump, no cut). Two faults still fail it: the first Body switch starts
-    # about 1.3 s late (no frame in the 1.2 s after it), and once one empty frame came about
-    # 80 ms after the window shrank back after a spin. The frames and failures are still
-    # uploaded and printed.
-    continue-on-error: true
+    # Strict (CTO 12-04): with the Body switch fixes (#575) and the renderers made off the main
+    # thread, every switch passes: no empty frame, no center jump, no cut, a frame within 1.2 s.
     runs-on: macos-15
     timeout-minutes: 20
     permissions:
