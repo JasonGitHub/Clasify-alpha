@@ -407,6 +407,7 @@ struct K3DSpikeSkin: View {
     ///   of the turn. After 90° (at most 0.25 s left), the Body spin starts when it ends.
     private func bodyChanged(from old: ColorCue, to new: ColorCue) {
         let now = Date.now
+        FrameTest.log("bodyChanged")  // CLA-196 (frame test run 10): when the change comes here
         let motion = Self.bodyTurn(new.top.screen) != nil && !reduceMotion && K3DFlip.canDraw && !flip.arriving
         if motion && flip.isBodySpinning(at: now) {
             if flip.beforeMiddle(at: now) {
