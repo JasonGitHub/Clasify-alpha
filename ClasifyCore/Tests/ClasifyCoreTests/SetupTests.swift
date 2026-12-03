@@ -402,6 +402,8 @@ import Testing
     #expect(store.state.top.screen == .hello)
     await waitFor(store) { !$0.restoring }  // the fake restores a stored login
     store.send(.select)
+    #expect(store.state.top.screen == .pickBody)  // CLA-196: Body is on with no `body.on` key
+    store.send(.select)
     store.send(.select)
     // CLA-97: the launch saved the first launch time, so the settings are written with "false".
     #expect(store.state.top.screen == .yourMusic && saved.values["setup.done"] != "true" && saved.values["analytics.firstLaunch"] != nil)

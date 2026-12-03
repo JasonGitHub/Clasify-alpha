@@ -13,6 +13,7 @@ final class FakeSettings: SettingsStore {
     #expect(Settings().menuBar)  // card AN.1, 346: the menu bar icon is On by default
     var fresh = Settings()
     fresh.arrived = false  // a new Mac has not seen the arrival (change 288)
+    fresh.bodyOn = true  // CLA-196 (Jason 01:25 JST 12-04): Body is on when `body.on` is not set
     #expect(Settings(from: FakeSettings()) == fresh)
     #expect(Settings() == AppState().settings)
 }
@@ -41,13 +42,14 @@ final class FakeSettings: SettingsStore {
     saved.setupDone = true
     saved.hintsDone = [.menu]
     saved.tourOn = true; saved.tourHides = [.tourPlay: 2, .tourNext: 1]
+    saved.bodyOn = true  // the default with no `body.on` key
     saved.save(to: store)
     #expect(store.values == [
         "settings.shuffle": "true", "settings.repeat": "One",
         "settings.albumArt": "Now Playing", "settings.deviceColor": "Black", "settings.clicker": "false",
         "settings.nowPlayingBar": "true", "settings.menuBar": "false", "settings.service": "Apple Music", "setup.done": "true", "hints.done": "menu",
         "hints.tour": "true", "hints.hides": "tour.next:1,tour.play:2", "arrive.done": "true",
-        "activate.done": "false",
+        "activate.done": "false", "settings.body": "Classic", "settings.nanoColor": "Black",
     ])
     #expect(Settings(from: store) == saved)
     store.values = [
@@ -57,6 +59,7 @@ final class FakeSettings: SettingsStore {
     ]
     var defaults = Settings()
     defaults.arrived = false
+    defaults.bodyOn = true
     #expect(Settings(from: store) == defaults)  // unknown values give the defaults
 }
 
