@@ -15,7 +15,10 @@ import Testing
         for piece in K3DShader.numbers(.classic) { #expect(K3DShader.source.contains(piece), "\(piece)") }
         let nano = K3DShader.shader(for: .nano(.pink))
         #expect(!nano.contains("161.25") && !nano.contains("float2(0.0, -127.0)") && !nano.contains("732.0"))
-        #expect(nano.contains("float2(0.0, 107.0)") && nano.contains("float3 uTint = float3(0.93, 0.36, 0.7)"))
+        // The tint is a uniform (one nano renderer draws every color); as a constant it is the color's.
+        let literal = K3DShader.shader(for: .nano(.pink), literalTint: K3DBody.nano(.pink).tint)
+        #expect(nano.contains("float2(0.0, 107.0)") && nano.contains(K3DShader.tintLine))
+        #expect(literal.contains("float3 uTint = float3(0.93, 0.36, 0.7)"))
     }
 
     /// Closed only: no Take apart parts. The body is 388 x 518 x 48.

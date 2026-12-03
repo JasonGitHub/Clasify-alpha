@@ -139,8 +139,9 @@ enum K3DTextures {
 
     /// The picture is of the Black device: its body left of the wheel (10 pt in, 350 pt down)
     /// is dark. Silver's body there is near white.
-    static func isBlack(_ picture: [UInt8], width: Int = Self.width) -> Bool {
+    static func isBlack(_ picture: [UInt8], width: Int = Self.width, everyChannel: Bool = false) -> Bool {
         let i = (700 * width + 20) * 4
+        if everyChannel { return max(picture[i], picture[i + 1], picture[i + 2]) < 128 }  // CLA-196: the nano
         return Int(picture[i]) + Int(picture[i + 1]) + Int(picture[i + 2]) < 3 * 128
     }
 

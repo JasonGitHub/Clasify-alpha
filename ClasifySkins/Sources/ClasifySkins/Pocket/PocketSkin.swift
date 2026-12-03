@@ -13,6 +13,15 @@ public struct PocketSkin: View {
     #else
     public static let size = classicSize
     #endif
+    /// CLA-196: the device that shows for a state: the Body setting's (`body.on`), else as `size`.
+    /// The window follows it, so a Body change resizes the window at once.
+    @MainActor public static func size(_ state: AppState) -> CGSize {
+        #if os(macOS)
+        K3DBody.shown(state).size
+        #else
+        classicSize
+        #endif
+    }
 
     let state: AppState
     let send: @MainActor (Action) -> Void

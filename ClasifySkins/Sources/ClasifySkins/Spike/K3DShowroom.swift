@@ -98,10 +98,11 @@ public struct K3DShowroom: Equatable {
 
     /// Change 296: the case, the device's metal round the screen and the wheel, in the 2D
     /// device's points. Fill it with the even-odd rule.
-    public static var casePath: Path {
-        // The body is the 2D device's size: `PocketSkin.size` is main-actor isolated. CLA-196: the
-        // drawn body's (`K3DTry.body`). The classic: 366 x 613, corner 34.
-        let b = K3DTry.body, w = b.width, h = b.height
+    public static var casePath: Path { casePath(K3DTry.body) }
+
+    /// CLA-196: the case of the body drawn (`K3DBody.shown`). The classic: 366 x 613, corner 34.
+    public static func casePath(_ b: K3DBody) -> Path {
+        let w = b.width, h = b.height
         var path = Path(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerRadius: b.radius)
         // The window (the classic: 313 x 238.5 at y 161.25 from the center, radius 7).
         let window = b.window
