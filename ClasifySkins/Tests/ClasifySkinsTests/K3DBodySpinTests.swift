@@ -103,6 +103,16 @@ import Testing
         #expect(flip.flatOpacity(at: Self.start.addingTimeInterval(flip.length + 0.01)) == 1)
     }
 
+    /// A color spin holds its body to the end when the Body changed after its 90° (Codex on #561).
+    @Test func aColorSpinHoldsItsBody() {
+        var flip = K3DFlip.spin(turn: K3DFlip.spinSettings, fromBlack: false, at: Self.start) { nil }
+        let late = Self.start.addingTimeInterval(K3DFlip.spinFade + 0.4)
+        #expect(flip.shape(at: late, live: .nano(.silver)) == .nano(.silver))
+        flip.holdBody(.classic, color: .black)
+        #expect(flip.shape(at: late, live: .nano(.silver)) == .classic)
+        #expect(flip.shape(at: Self.start.addingTimeInterval(flip.length + 0.01), live: .nano(.silver)) == .nano(.silver))
+    }
+
     /// The shadow's trail leaves out the poses of the other body across the swap at 90°.
     @Test func theTrailKeepsToOneBody() {
         let flip = Self.spin(.classic, .nano(.silver))

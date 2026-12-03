@@ -312,6 +312,9 @@ struct K3DSpikeSkin: View {
         if flip.takesInput(at: .now) {
             // CLA-119: with no key pressed: the press that made the change lets go a moment later.
             let wheel = WheelLook.released
+            // CLA-196 (card DB.1 A): one more Body spin waits, and the device is the next body
+            // already: the last part of this turn keeps its picture.
+            if flip.nextSpinComes { return }
             // CLA-196 (card DB.1 A): in a Body spin the old body keeps its picture. A new color
             // before 90° is the color the new body comes in, with no second spin.
             if flip.isBodySpinning(at: .now) {
@@ -404,6 +407,8 @@ struct K3DSpikeSkin: View {
                 let at = flip.ends.addingTimeInterval(-flip.length)
                 startBodySpin(from: ColorCue(top: old.top, color: from, body: old.body, size: old.size), at: at)
             } else {
+                // Codex on #561: the old body turns to the end, as the 3D body draws the live one.
+                flip.holdBody(K3DBody.shown(Self.state(store.state, showing: old)), color: spinColor)
                 spinTarget = spun
                 bodySpinAgain()
             }
@@ -437,7 +442,7 @@ struct K3DSpikeSkin: View {
         flip = K3DFlip.bodySpin(
             turn: turn, from: K3DBody.shown(before), to: shape, fromColor: old.color, toColor: state.shownColor, at: start,
             screen: { K3DSpike.snapshot(state, artwork: artwork, wheel: wheel) },
-            old: { K3DSpike.snapshot(before, artwork: artwork, wheel: wheel) })
+            old: { K3DSpike.snapshot(before, artwork: artwork, wheel: wheel, color: old.color) })  // Codex on #561
         spinTarget = cue
     }
 

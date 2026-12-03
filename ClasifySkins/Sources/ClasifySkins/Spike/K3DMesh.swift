@@ -387,6 +387,11 @@ public struct K3DFlip {
     /// CLA-196 (card DB.1 A): one more Body spin starts as this spin's turn ends. The 2D device
     /// is the next body already, so it stays hidden to the end of this spin.
     public var nextSpinComes = false
+    /// CLA-196 (card DB.1 A, Codex on #561): the body a color spin keeps drawing to its end when
+    /// the Body changed after its 90° (the live body is the new one already). Nil: the live body.
+    public private(set) var heldBody: K3DBody?
+    /// CLA-196: holds `body` in `color` for the rest of this color spin (`heldBody`).
+    public mutating func holdBody(_ body: K3DBody, color: DeviceColor) { heldBody = body.colored(color) }
     /// A live picture of the device for the 3D front's screen, taken when the turn started.
     public private(set) var screen: CGImage?
     /// CLA-119: in a color spin, the picture in the old color, which the 3D front shows to 90° (card BR.1).
@@ -529,6 +534,7 @@ public struct K3DFlip {
     /// CLA-196 (card DB.1 A): the body to draw at `now`: in a Body spin the old body to 90°,
     /// then the new one; else `live`.
     public func shape(at now: Date, live: K3DBody) -> K3DBody {
+        if fromBody == nil, let heldBody, isSpinning(at: now) { return heldBody }
         guard let fromBody, let toBody, isSpinning(at: now) else { return live }
         return beforeMiddle(at: now) ? fromBody : toBody
     }

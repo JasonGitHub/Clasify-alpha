@@ -164,7 +164,7 @@ public struct K3DFlipView<Content: View>: View {
             let pose = flip.pose(at: date), look = flip.look(at: date), tilt = flip.tilt(at: date), ex = flip.ex(at: date)
             // A spin shows the old color to 90°. CLA-196 (CTO 12-03): by color, so a nano spin
             // shows the old color's tint and picture to 90° too.
-            let live = color ?? (self.black ? .black : .silver), colors = flip.colors(at: date, live: live, shape: shape)
+            let live = color ?? (self.black ? .black : .silver), colors = flip.colors(at: date, live: live, shape: flip.shape(at: date, live: shape))
             let black = colors.black, tints = (now: colors.tint, screen: colors.screenTint, old: colors.oldTint)
             let flatDevice = content.environment(\.spinColor, flip.colorOverride(at: date, live: live))
             K3DHandover(
