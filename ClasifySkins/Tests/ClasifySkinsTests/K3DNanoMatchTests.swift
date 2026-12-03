@@ -140,7 +140,7 @@ import Testing
             return Int(p.bytes[i]) - Int(p.bytes[i + 2]) < 6  // BGRA: blue minus red
         }
         let classic = try preview(nil), nano = try preview(.silver)
-        #expect(isBody(classic, 55, 12) && !isBody(nano, 55, 12))  // the nano is shorter: glow above it
+        #expect(isBody(classic, 3, 12) && !isBody(nano, 3, 12))  // the nano is shorter: glow above it (left of the screen)
         #expect(isBody(classic, 55, 178) && isBody(nano, 55, 178))  // both stand on the same floor
         #expect(isBody(nano, 2, 150) && !isBody(nano, -2, 150))  // and are as wide
         var state = AppState.silver
