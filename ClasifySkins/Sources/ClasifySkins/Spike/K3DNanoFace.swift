@@ -24,19 +24,6 @@ extension K3DBody.NanoColor {
     init(_ color: DeviceColor) { self = Self(rawValue: color.rawValue.lowercased()) ?? .silver }
 }
 
-private struct NanoTryKey: EnvironmentKey {
-    static var defaultValue: K3DBody.NanoColor? { K3DTry.nano }
-}
-
-extension EnvironmentValues {
-    /// CLA-196: the nano's color for the 2D device, or nil for the classic. The test switch
-    /// (`K3DTry.nano`) by default; tests set it to draw the nano.
-    var nanoTry: K3DBody.NanoColor? {
-        get { self[NanoTryKey.self] }
-        set { self[NanoTryKey.self] = newValue }
-    }
-}
-
 /// CLA-196: the 2D nano's body, drawn as the classic's (card BL: tone, side shade, top line,
 /// 1 pt edge, grain) at the nano's size and corner, with card BL's bezel on the nano's window.
 /// Its colors tint the plate as the 3D nano's tint does. The 3D nano's front shows this picture

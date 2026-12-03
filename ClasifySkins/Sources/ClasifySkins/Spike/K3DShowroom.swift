@@ -98,7 +98,7 @@ public struct K3DShowroom: Equatable {
 
     /// Change 296: the case, the device's metal round the screen and the wheel, in the 2D
     /// device's points. Fill it with the even-odd rule.
-    public static var casePath: Path { casePath(K3DTry.body) }
+    public static var casePath: Path { casePath(.classic) }
 
     /// CLA-196: the case of the body drawn (`K3DBody.shown`). The classic: 366 x 613, corner 34.
     public static func casePath(_ b: K3DBody) -> Path {

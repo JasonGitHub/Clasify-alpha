@@ -21,7 +21,7 @@ extension EnvironmentValues {
 enum BL {
     /// The body: three layers, from the bottom. The main top-to-bottom tone, a left-to-right
     /// shade, and a thin dark line at the top.
-    /// CLA-196: `size` and `radius` are the nano's with `nano.try`; the classic's by default.
+    /// CLA-196: `size` and `radius` are the nano's with the Body setting; the classic's by default.
     static func body(black: Bool, size: CGSize = classic, radius: CGFloat = 34) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius)
         let down = { (list: [Gradient.Stop]) in fit(list, from: classic.height, to: size.height) }

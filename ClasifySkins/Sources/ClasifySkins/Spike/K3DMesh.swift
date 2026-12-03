@@ -473,7 +473,7 @@ public struct K3DFlip {
         screen make: () -> CGImage?, old: () -> CGImage? = { nil }
     ) -> K3DFlip {
         var flip = K3DFlip()
-        let shape = shape ?? K3DTry.body
+        let shape = shape ?? .classic
         flip.show(screen: make(), shape: shape.colored(to))
         flip.show(old: old(), shape: shape.colored(from))
         flip.script = .spin(turn)
@@ -488,12 +488,10 @@ public struct K3DFlip {
     /// CLA-196 (CTO 12-03): how the 3D body is colored at `now` for the device color `live`:
     /// Black, and the tint, the old color's to 90° in a spin, then the new one's; and the tints
     /// of the 3D front's pictures (`screen`: the new color, `oldScreen`: the old), so the 2D
-    /// layer picks its picture by color. `nano.try`'s body keeps its own color.
-    /// `fixed`: no body was given (Codex on #551: the silver and the black nano are equal bodies).
-    @MainActor func colors(at now: Date, live: DeviceColor, shape: K3DBody, fixed: Bool = false)
+    /// layer picks its picture by color.
+    @MainActor func colors(at now: Date, live: DeviceColor, shape: K3DBody)
         -> (black: Bool, tint: SIMD3<Double>, screenTint: SIMD3<Double>, oldTint: SIMD3<Double>) {
         let shown = color(at: now, live: live)
-        if fixed { return (K3DTry.black(shown == .black), shape.tint, shape.tint, shape.tint) }
         return (shown == .black, shape.colored(shown).tint, shape.colored(spinColor(at: now) ?? live).tint, shape.colored(fromColor).tint)
     }
 
@@ -582,13 +580,13 @@ public struct K3DFlip {
     /// CLA-105 D: the press-and-hold on the back started: the prints are drawn now and the
     /// parts' first frame is drawn off screen, so the device opens with no wait.
     @MainActor public static func prepareApart(_ shape: K3DBody? = nil) {
-        guard let renderer = K3DRenderer.renderer(for: shape ?? K3DTry.body), renderer.body.hasParts else { return }
+        guard let renderer = K3DRenderer.renderer(for: shape ?? .classic), renderer.body.hasParts else { return }
         renderer.preparePrints()
         renderer.warmApart()
     }
 
     /// CLA-105 D: the hold was let go before it opened the device, or About was left.
-    @MainActor public static func releaseApart(_ shape: K3DBody? = nil) { K3DRenderer.renderer(for: shape ?? K3DTry.body)?.releasePrints() }
+    @MainActor public static func releaseApart(_ shape: K3DBody? = nil) { K3DRenderer.renderer(for: shape ?? .classic)?.releasePrints() }
 
     /// The apart script opens the device (else it closes it).
     var opens: Bool { exTo > ex0 }
@@ -627,14 +625,14 @@ public struct K3DFlip {
     /// Puts a new picture in the 3D front's screen: during a spin the screen stays live.
     /// CLA-196: `shape` is the body drawn (`K3DBody.shown`).
     @MainActor public mutating func show(screen: CGImage?, shape: K3DBody? = nil) {
-        let shape = shape ?? K3DTry.body
+        let shape = shape ?? .classic
         if let screen { K3DRenderer.renderer(for: shape)?.prepare(screen: screen, tint: shape.tint) }
         self.screen = screen
     }
 
     /// CLA-119: puts a new old-color picture in the 3D front during a spin, as `show(screen:)`.
     @MainActor public mutating func show(old: CGImage?, shape: K3DBody? = nil) {
-        let shape = shape ?? K3DTry.body
+        let shape = shape ?? .classic
         K3DRenderer.renderer(for: shape)?.show(old: old, tint: shape.tint)
         oldScreen = old
     }
@@ -670,8 +668,8 @@ public struct K3DFlip {
     /// The 3D view can draw on this Mac. Without it there is no arrival (change 288).
     @MainActor public static var canDraw: Bool { K3DRenderer.shared != nil }
 
-    /// CLA-196: the body can come apart. The nano (`nano.try`) is a closed device only.
-    @MainActor public static var canOpen: Bool { canOpen(K3DTry.body) }
+    /// CLA-196: the classic can come apart. The nano is a closed device only.
+    @MainActor public static var canOpen: Bool { canOpen(.classic) }
     /// CLA-196 (CTO 12-03): while the Body choice shows (Settings or Pick Your myPod with
     /// `body.on`), both bodies' renderers are made, so the first switch to the other body
     /// compiles nothing.
@@ -724,7 +722,7 @@ public struct K3DFlip {
     /// build 194 the snapshot and the texture took time from the turn, and its first frames jumped.
     @MainActor public mutating func turn(screen make: () -> CGImage?, shape: K3DBody? = nil) {
         let screen = toBack ? nil : make()
-        if let screen { K3DRenderer.renderer(for: shape ?? K3DTry.body)?.prepare(screen: screen) }
+        if let screen { K3DRenderer.renderer(for: shape ?? .classic)?.prepare(screen: screen) }
         toggle(at: .now, screen: screen)
     }
 

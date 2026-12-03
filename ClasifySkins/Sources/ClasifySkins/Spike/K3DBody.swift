@@ -88,9 +88,9 @@ extension K3DBody {
     public var size: CGSize { CGSize(width: width, height: height) }
 
     /// CLA-196: the body to draw for a state: the Body setting's nano in its color (`body.on`),
-    /// else the `nano.try` test switch's, else the classic.
+    /// else the classic.
     @MainActor public static func shown(_ state: AppState) -> K3DBody {
-        state.shownBody == .nano ? .nano(NanoColor(state.shownColor)) : K3DTry.body
+        state.shownBody == .nano ? .nano(NanoColor(state.shownColor)) : .classic
     }
 
     /// CLA-196: this body in a color: the nano's tint for it; the classic does not change.
@@ -104,30 +104,9 @@ extension K3DBody {
     }
 }
 
-/// CLA-196 (Jason 21:39 JST 12-02, "flags for me to try them"): the test switch for the nano,
-/// UserDefaults `nano.try`: silver, black, pink, blue, green or red. Off when it is not set or
-/// has any other value. myPod never writes it. With it on, the 2D device (`NanoBody`) and every
-/// 3D draw of the device (turns, About, the arrival, spins) are the nano in that color, closed
-/// only. Read once, at the first 3D draw, so a change needs a new launch.
+/// CLA-196: the nano's numbers that the 2D device and the 3D body share. (The `nano.try` test
+/// switch that was here is gone: the Body setting draws the nano.)
 enum K3DTry {
-    static let key = "nano.try"
-
-    /// The nano's color for a value of the switch, or nil (off).
-    static func color(_ value: String?) -> K3DBody.NanoColor? {
-        value.flatMap { K3DBody.NanoColor(rawValue: $0) }
-    }
-
-    static let nano = color(UserDefaults.standard.string(forKey: key))
-
-    /// The body the renderer draws.
-    static var body: K3DBody { nano.map { K3DBody.nano($0) } ?? .classic }
-
-    /// The 3D body's black: with the nano on, its color decides; else the device's color.
-    static func black(_ device: Bool) -> Bool { nano.map { $0 == .black } ?? device }
-
-    /// The device's size in points (`PocketSkin.size`): the drawn body's.
-    static var size: CGSize { CGSize(width: body.width, height: body.height) }
-
     /// The body's LCD in points from the device's top left (the texture is 2 px per pt).
     static func lcd(_ b: K3DBody) -> CGRect {
         CGRect(x: b.lcd.x / 2, y: b.lcd.z / 2, width: (b.lcd.y - b.lcd.x) / 2, height: (b.lcd.w - b.lcd.z) / 2)

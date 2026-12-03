@@ -5,13 +5,12 @@ import Testing
 @testable import ClasifySkins
 
 /// CLA-196 (Jason 12-03): with `body.on`, the device draws the Body setting's body in its color.
-/// The nano is the same picture as with the `nano.try` test switch (build 552), and with the
-/// flag off the classic draws as before. PNGs: the main menu and Hello on each nano color.
+/// The nano is the picture of build 552's test switch (gone now), and with the flag off the
+/// classic draws as before. PNGs: the main menu on nano colors, and About on the green nano.
 @Suite @MainActor struct BodySkinTests {
-    /// The device at 2x, with the state as given and the test switch as given.
-    func shot(_ state: AppState, nanoTry: K3DBody.NanoColor? = nil) throws -> CGImage {
-        let skin = PocketSkin(state: state, interactive: false)
-            .environment(\.animationTime, 0).environment(\.nanoTry, nanoTry)
+    /// The device at 2x, with the state as given.
+    func shot(_ state: AppState) throws -> CGImage {
+        let skin = PocketSkin(state: state, interactive: false).environment(\.animationTime, 0)
         let renderer = ImageRenderer(content: skin)
         renderer.scale = 2
         return try #require(renderer.cgImage)
@@ -27,13 +26,12 @@ import Testing
         return s
     }
 
-    @Test func theNanoSettingDrawsTheNanoAsTheTestSwitchDoes() throws {
+    @Test func theNanoSettingDrawsTheNanoInItsColor() throws {
         for color in [DeviceColor.silver, .pink, .black] {
             let nano = K3DBody.NanoColor(color), b = K3DBody.nano(nano)
             let setting = try shot(menu(flag: true, body: .nano, color: color))
             #expect(setting.width == Int(b.width) * 2 && setting.height == Int(b.height) * 2, "\(color)")
-            let test = try shot(menu(flag: false, body: .classic, color: color), nanoTry: nano)
-            #expect(bytes(setting) == bytes(test), "\(color): the same picture as nano.try")
+            #expect(bytes(setting) != bytes(try shot(menu(flag: false, body: .nano, color: color))), "\(color): not the classic")
             K3DNanoMatchTests().save(bytes(setting), setting.width, setting.height, "body-nano-\(nano)-menu")
         }
     }
@@ -57,9 +55,8 @@ import Testing
         about.stack = [Frame(screen: .main), Frame(screen: .about)]
         about.bodyOn = true; about.body = .nano; about.nanoColor = .green
         let setting = try shot(about)
-        about.bodyOn = false
-        let test = try shot(about, nanoTry: .green)
-        #expect(bytes(setting) == bytes(test))
+        let b = K3DBody.nano(.green)
+        #expect(setting.width == Int(b.width) * 2 && setting.height == Int(b.height) * 2)
         K3DNanoMatchTests().save(bytes(setting), setting.width, setting.height, "body-nano-green-about")
     }
 
@@ -83,14 +80,12 @@ import Testing
     }
 
     @Test func theSmallDeviceIsTheBodys() throws {
-        func preview(_ device: DeviceBody, nanoTry: K3DBody.NanoColor? = nil) throws -> [UInt8] {
+        func preview(_ device: DeviceBody) throws -> [UInt8] {
             let view = SetupPreview(color: .pink, device: device, screen: .hello, cable: .on).frame(width: 150, height: 225)
-                .environment(\.nanoTry, nanoTry)
             let renderer = ImageRenderer(content: view)
             renderer.scale = 2
             return bytes(try #require(renderer.cgImage))
         }
-        #expect(try preview(.nano) == preview(.classic, nanoTry: .pink))
         #expect(try preview(.nano) != preview(.classic))
         #expect(SetupPreview.state(.pink, .nano).shownColor == .pink && SetupPreview.state(.silver).deviceColor == .silver)
     }

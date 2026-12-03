@@ -125,10 +125,6 @@ public struct K3DFlipView<Content: View>: View {
     let black: Bool
     /// CLA-196: the body to draw (`K3DBody.shown`): the classic, or the nano in its color.
     let shape: K3DBody
-    /// CLA-196 (Codex on #551): no body was given, so the body is `nano.try`'s (or the classic)
-    /// and keeps its own color. Not from `shape == K3DTry.body`: the silver and the black nano
-    /// are equal bodies (Black is the pose's flag).
-    let fixed: Bool
     /// CLA-196: the device's color (`AppState.shownColor`); nil: Black or Silver from `black`.
     let color: DeviceColor?
     let margin: EdgeInsets
@@ -148,8 +144,7 @@ public struct K3DFlipView<Content: View>: View {
     ) {
         self.flip = flip
         self.black = black
-        self.shape = shape ?? K3DTry.body
-        fixed = shape == nil
+        self.shape = shape ?? .classic
         self.color = color
         self.margin = margin
         self.onTap = onTap
@@ -168,8 +163,8 @@ public struct K3DFlipView<Content: View>: View {
             let flat = flip.flatOpacity(at: date)
             let pose = flip.pose(at: date), look = flip.look(at: date), tilt = flip.tilt(at: date), ex = flip.ex(at: date)
             // A spin shows the old color to 90°. CLA-196 (CTO 12-03): by color, so a nano spin
-            // shows the old color's tint and picture to 90° too. `nano.try` keeps its own color.
-            let live = color ?? (self.black ? .black : .silver), colors = flip.colors(at: date, live: live, shape: shape, fixed: fixed)
+            // shows the old color's tint and picture to 90° too.
+            let live = color ?? (self.black ? .black : .silver), colors = flip.colors(at: date, live: live, shape: shape)
             let black = colors.black, tints = (now: colors.tint, screen: colors.screenTint, old: colors.oldTint)
             let flatDevice = content.environment(\.spinColor, flip.colorOverride(at: date, live: live))
             K3DHandover(
@@ -283,7 +278,7 @@ struct K3DMetalView: NSViewRepresentable {
     var scale = 1.0
     let black: Bool
     /// CLA-196: the body: its shape picks the renderer, its tint colors it.
-    var shape = K3DTry.body
+    var shape = K3DBody.classic
     /// CLA-196: the tint now (a spin's old color's to 90°), and the tints of the pictures' colors.
     var tint: SIMD3<Double>?
     let screen: CGImage?
@@ -344,7 +339,7 @@ struct K3DPose: Equatable {
 final class K3DLayerView: MTKView {
     var pose = K3DPose()
     /// CLA-196: the body drawn; its shape picks the renderer.
-    var shape = K3DTry.body
+    var shape = K3DBody.classic
     /// CLA-196: the tints of `screen`'s and `oldScreen`'s colors (nil: the body's).
     var screenTint: SIMD3<Double>?, oldTint: SIMD3<Double>?
     var screen: CGImage?
@@ -492,8 +487,8 @@ final class K3DLayerView: MTKView {
 
 /// The mesh, textures and pipeline, made once.
 @MainActor final class K3DRenderer {
-    /// CLA-196: the renderer of the `nano.try` body, or the classic's.
-    static var shared: K3DRenderer? { renderer(for: K3DTry.body) }
+    /// The classic's renderer.
+    static var shared: K3DRenderer? { renderer(for: .classic) }
     /// CLA-196: one renderer for each body's shape, the classic and the nano, made at the first
     /// use and kept. The nano's color is the pose's tint, so a color change compiles nothing.
     private static var made: [String: K3DRenderer?] = [:]
@@ -864,7 +859,7 @@ final class K3DLayerView: MTKView {
     func prepare(screen: CGImage, tint: SIMD3<Double>? = nil) { show(screen: screen, tint: tint) }
 
     /// Puts a new screen picture in the front's LCD, and the whole picture in the 2D layer.
-    /// CLA-196: for every body, at its own texture size and LCD. So the nano (`nano.try`) shows the
+    /// CLA-196: for every body, at its own texture size and LCD. So the nano shows the
     /// 2D nano's picture at rest, as the classic does, and the hand-over shows no step.
     private func show(screen: CGImage?, tint: SIMD3<Double>? = nil) {
         let tint = tint ?? body.tint

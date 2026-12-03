@@ -88,7 +88,7 @@ struct K3DSpikeSkin: View {
 
     var body: some View {
         K3DFlipView(
-            flip: flip, black: store.state.shownColor == .black, shape: chosen, color: store.state.shownColor,
+            flip: flip, black: store.state.shownColor == .black, shape: shape, color: store.state.shownColor,
             margin: DeviceWindow.margin + room, onTap: showroom ? click : turn,
             onRoom: { needs in
                 // CLA-124 (Jason 15:19 JST 11-17: the device moved right at each open): no room
@@ -340,7 +340,7 @@ struct K3DSpikeSkin: View {
         let state = store.state, wheel = WheelLook.released  // CLA-119: the centre button let go
         let new = state.shownColor
         flip = K3DFlip.spin(
-            turn: turn, from: old, to: new, shape: chosen, at: start,
+            turn: turn, from: old, to: new, shape: shape, at: start,
             screen: { K3DSpike.snapshot(state, artwork: artwork, wheel: wheel, color: new) },
             old: { K3DSpike.snapshot(state, artwork: artwork, wheel: wheel, color: old) })
     }
@@ -363,11 +363,8 @@ struct K3DSpikeSkin: View {
     /// The screen, its row and the device's color, for `colorChanged`.
     private var cue: ColorCue { ColorCue(top: store.state.top, color: store.state.shownColor, body: store.state.shownBody) }
 
-    /// CLA-196: the body drawn: the Body setting's, else `nano.try`'s, else the classic.
+    /// CLA-196: the body drawn: the Body setting's, else the classic.
     private var shape: K3DBody { K3DBody.shown(store.state) }
-    /// CLA-196: the Body setting's nano, or nil when the body is not chosen by the setting
-    /// (`nano.try`'s body keeps its own color: Codex on #551).
-    private var chosen: K3DBody? { store.state.shownBody == .nano ? shape : nil }
 
     /// CLA-118: the About showroom is on.
     private var showroom: Bool {
