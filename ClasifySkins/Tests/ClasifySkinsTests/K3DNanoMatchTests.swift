@@ -160,7 +160,7 @@ import Testing
         for nano: K3DBody.NanoColor? in [nil, .silver, .pink] {
             for (name, s, time) in [("login", state, 1.0), ("hello", hello, 18.2), ("color", color, 10)] {
                 var shown = Self.on(s, nano)
-                if name == "color", let nano { shown.top.sel = DeviceColor.allCases.firstIndex(of: shown.nanoColor) ?? 1 }  // the color selected
+                if name == "color", nano != nil { shown.top.sel = DeviceColor.allCases.firstIndex(of: shown.nanoColor) ?? 1 }  // the color selected
                 let skin = PocketSkin(state: shown, interactive: false).environment(\.animationTime, time)
                 let renderer = ImageRenderer(content: skin)
                 renderer.scale = 2
