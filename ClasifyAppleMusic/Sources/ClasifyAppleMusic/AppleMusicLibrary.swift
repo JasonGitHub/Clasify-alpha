@@ -94,15 +94,49 @@ public final class AppleMusicLibrary: Library {
     }
 
     public func reread(_ playlist: String) async -> [ClasifyCore.Track]? {
-        trackReads[playlist] = nil
-        await covers.forget()
-        if playlist == ClasifyCore.Playlist.libraryID {  // the albums, Songs and artists come from this read
-            AppleMusicReads.forgetLibrary()
-            for id in trackReads.keys where ClasifyCore.Album.isID(id) || (ClasifyCore.Playlist.isHidden(id) && id != ClasifyCore.Playlist.likedSongsID) {
-                trackReads[id] = nil
-            }
+        let library = ClasifyCore.Playlist.libraryID
+        guard playlist == library || playlist == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(playlist) else {
+            trackReads[playlist] = nil
+            await covers.forget()
+            return await tracks(of: playlist)
         }
+        // Library sync fix C: Albums, Songs and each artist come from the library read, so an
+        // old copy of any of them reads the library again, not only sorts the old read again.
+        let read = await rereadLibrary()
+        if playlist == library {
+            if let read { onProgress?(library, read.count, read.count, Set(read.compactMap(\.album)).count) }
+            return read
+        }
+        guard read != nil else {  // the library read failed: its number counts for this list too
+            failures[playlist] = failures[library]
+            return nil
+        }
+        trackReads[playlist] = nil  // sorted again from the new read
         return await tracks(of: playlist)
+    }
+
+    /// The running library read again. All callers share it, so Albums, Songs and the artists
+    /// opened together start one read, not one each.
+    private var libraryReread: Task<[ClasifyCore.Track]?, Never>?
+
+    /// Forgets the library read (with the albums, Songs and artists sorted from it, and the
+    /// covers) and reads it again, or waits for the one that runs.
+    private func rereadLibrary() async -> [ClasifyCore.Track]? {
+        if let running = libraryReread { return await running.value }
+        let library = ClasifyCore.Playlist.libraryID
+        let reread = Task { () -> [ClasifyCore.Track]? in
+            self.trackReads[library] = nil
+            AppleMusicReads.forgetLibrary()
+            for id in self.trackReads.keys where ClasifyCore.Album.isID(id) || (ClasifyCore.Playlist.isHidden(id) && id != ClasifyCore.Playlist.likedSongsID) {
+                self.trackReads[id] = nil
+            }
+            await self.covers.forget()
+            let tracks = await self.read(library)
+            self.libraryReread = nil
+            return tracks
+        }
+        libraryReread = reread
+        return await reread.value
     }
 
     /// Card BN: a new read each time, as the reducer asks once a session.
@@ -158,6 +192,7 @@ public final class AppleMusicLibrary: Library {
     /// Only the user can take MusicKit access away, in System Settings. This forgets the reads.
     public func logOut() {
         listRead = nil
+        libraryReread = nil
         trackReads = [:]
         failures = [:]
         AppleMusicReads.forgetLibrary()
