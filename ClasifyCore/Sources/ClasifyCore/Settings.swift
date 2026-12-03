@@ -28,8 +28,9 @@ public struct Settings: Equatable, Sendable {
     /// Black by default (Jason 15:33 JST 11-22). A Mac that set up with no saved color keeps
     /// Silver, the default it set up on.
     public var deviceColor = DeviceColor.black
-    /// CLA-196: the test flag `body.on` (read only), the Body setting and the nano's color.
-    /// Saved only with the flag on, so with it off nothing new is written.
+    /// CLA-196: the test flag `body.on` (read only), the Body setting and the color while the
+    /// body is the Nano (`settings.nanoColor`, which can hold a Nano-only color; `deviceColor`
+    /// stays Black or Silver). Saved only with the flag on, so with it off nothing new is written.
     public var bodyOn = false
     public var body = DeviceBody.classic
     public var nanoColor = DeviceColor.black  // CLA-196 (Jason 01:29 JST 12-04): the Nano starts Black
@@ -118,6 +119,9 @@ public struct Settings: Equatable, Sendable {
         searchOn = ["true", "1"].contains(store.string(forKey: Key.searchOn))
         if let v = store.string(forKey: Key.setupDone).flatMap({ Bool($0) }) { setupDone = v }
         if setupDone && classicColor(store) == nil { deviceColor = .silver }
+        // CLA-196 color rule (Jason 01:22 JST 12-04): one color for the device. Values saved under
+        // the old rule (each body kept its own) become the shown body's color.
+        if bodyOn { if body == .nano { deviceColor = nanoColor.onClassic } else { nanoColor = deviceColor } }
         if let v = store.string(forKey: Key.hintsDone) {  // the raw values, with commas; unknown ones are dropped
             hintsDone = Set(v.split(separator: ",").compactMap { Hint(rawValue: String($0)) })
         }

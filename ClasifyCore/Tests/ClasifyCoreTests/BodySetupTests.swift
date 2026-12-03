@@ -32,18 +32,19 @@ import Testing
 
     @Test func onThePickShowsTheTurnedBodyAndThenItsColors() {
         var s = onHello(flag: true)
-        s.nanoColor = .pink
+        s.deviceColor = .silver; s.nanoColor = .pink  // a Pink left from the old rule counts for nothing
         #expect(events(&s, .select, now: 110).isEmpty)  // Pick Your myPod is no step of its own
         #expect(s.top.screen == .pickBody && s.rows(for: s.top) == [.pickBody(.classic), .pickBody(.nano)])
-        #expect(s.top.sel == 0 && s.shownBody == .classic && s.shownColor == .black && s.colorAt == 110)
+        #expect(s.top.sel == 0 && s.shownBody == .classic && s.shownColor == .silver && s.colorAt == 110)
         _ = events(&s, .wheel(1), now: 111)
-        #expect(s.shownBody == .nano && s.shownColor == .pink && s.body == .classic && s.colorTurnAt == 111)  // a turn tries it on
+        #expect(s.shownBody == .nano && s.shownColor == .silver && s.body == .classic && s.colorTurnAt == 111)  // a turn tries it on
         let sent = events(&s, .select, now: 112)
         #expect(sent == [.setupStep(.color, seconds: 12, service: .spotify, body: .nano)])
         #expect(sent.first?.properties["body"] == .text("nano"))
         #expect(s.body == .nano && s.top.screen == .color && s.rows(for: s.top) == DeviceColor.allCases.map { .color($0) })
-        #expect(s.top.sel == 2 && s.shownColor == .pink && s.colorAt == 112 && s.colorTurnAt == 0)
+        #expect(s.top.sel == 1 && s.shownColor == .silver && s.colorAt == 112 && s.colorTurnAt == 0)
         _ = events(&s, .wheel(1), now: 113)
+        _ = events(&s, .wheel(1), now: 113.5)
         let picked = events(&s, .select, now: 114)
         #expect(picked == [.setupStep(.pickMusic, seconds: 14, service: .spotify, color: .blue)])
         #expect(picked.first?.properties["color"] == .text("blue") && s.nanoColor == .blue && s.deviceColor == .black)

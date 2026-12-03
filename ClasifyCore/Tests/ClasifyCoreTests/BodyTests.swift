@@ -2,7 +2,7 @@ import Testing
 @testable import ClasifyCore
 
 /// CLA-196 (Jason 12-03): the Body setting, Classic or Nano, only with the test flag `body.on`.
-/// Each body keeps its own color; the classic only ever has Black or Silver.
+/// The device has one color; the classic only ever has Black or Silver.
 @Suite struct BodyTests {
     /// Settings, with the flag as given, Silver on the classic.
     func settings(flag: Bool) -> AppState {
@@ -29,23 +29,23 @@ import Testing
         #expect(s.deviceColor == .silver && s.body == .nano && s.shownBody == .classic)  // Black and Silver only
     }
 
-    @Test func onTheBodyRowIsAboveColorAndEachBodyKeepsItsColor() {
+    @Test func onTheBodyRowIsAboveColorAndTheDeviceKeepsItsOneColor() {
         var s = settings(flag: true)
         #expect(s.rows(for: s.top) == [.service, .shuffle, .repeatMode, .albumArt, .body, .deviceColor, .clicker, .menuBar, .about, .logOut])
         select(&s, .body)
-        #expect(s.body == .nano && s.shownBody == .nano && s.color == .black && s.top.screen == .settings)  // the Nano starts Black (Jason 01:29 JST 12-04)
+        #expect(s.body == .nano && s.shownBody == .nano && s.color == .silver && s.top.screen == .settings)  // the Classic's Silver stays
         var seen: [DeviceColor] = []
         for _ in 0..<6 {
             select(&s, .deviceColor)
             seen.append(s.color)
         }
-        #expect(seen == [.silver, .pink, .blue, .green, .red, .black])  // the nano's six, in a loop
-        select(&s, .deviceColor); select(&s, .deviceColor)
-        #expect(s.nanoColor == .pink && s.deviceColor == .silver)
+        #expect(seen == [.pink, .blue, .green, .red, .black, .silver])  // the nano's six, in a loop
+        select(&s, .deviceColor)
+        #expect(s.nanoColor == .pink && s.deviceColor == .black)
         select(&s, .body)
-        #expect(s.body == .classic && s.color == .silver && s.shownColor == .silver)  // the classic's own
+        #expect(s.body == .classic && s.color == .black && s.shownColor == .black)  // a Nano-only color: Black
         select(&s, .body)
-        #expect(s.color == .pink)  // and the nano's
+        #expect(s.color == .black)  // and the Pink is not remembered
     }
 
     @Test func theColorStepListsTheShownBodysColors() {
@@ -77,7 +77,7 @@ import Testing
         #expect(s.color == .black && s.shownColor == .black)
         s.bodyOn = true; s.body = .nano
         s.color = .red
-        #expect(s.nanoColor == .red && s.deviceColor == .pink)
+        #expect(s.nanoColor == .red && s.deviceColor == .black)
         s.body = .classic
         #expect(s.color == .black)
     }

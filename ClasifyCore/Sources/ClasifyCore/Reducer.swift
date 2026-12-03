@@ -1040,11 +1040,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .deviceColor:  // CLA-196: the shown body's colors, in a loop
                 let colors = s.shownBody.colors
                 s.color = colors[((colors.firstIndex(of: s.color) ?? -1) + 1) % colors.count]
-            case .body: if s.bodyOn { s.body = s.body.next }  // CLA-196: each body keeps its color
+            case .body: if s.bodyOn { s.setBody(s.body.next) }  // CLA-196: the device keeps its one color
             case .clicker: s.clicker.toggle()
             case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
             case .pickBody(let body):  // CLA-196: a press saves the body, then its colors
-                s.body = body
+                s.setBody(body)
                 openSetupPick(.color)
             case .color(let color):  // card AW: a press saves the color, then the music pick (card BM, 257)
                 s.color = color
