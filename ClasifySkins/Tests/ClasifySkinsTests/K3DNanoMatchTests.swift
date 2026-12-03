@@ -17,11 +17,18 @@ import Testing
     /// Room round the body on the 3D canvas, so a turned body is not cut.
     static let margin = 60.0
 
+    /// A state with the Body setting on the nano in a color, or as it is for nil (the classic).
+    static func on(_ state: AppState, _ nano: K3DBody.NanoColor?) -> AppState {
+        guard let nano else { return state }
+        var s = state
+        s.bodyOn = true; s.body = .nano; s.nanoColor = DeviceColor(rawValue: nano.rawValue.capitalized) ?? .silver
+        return s
+    }
+
     /// The 2D device at 2x, as `K3DSpike.snapshot` draws it: the classic, or the nano in a color.
     static func snapshot(_ nano: K3DBody.NanoColor?) -> CGImage? {
-        let skin = PocketSkin(state: .silver, interactive: false)
+        let skin = PocketSkin(state: on(.silver, nano), interactive: false)
             .environment(\.pocketDropShadow, false).environment(\.animationTime, 0).environment(\.pocketSnapshot, true)
-            .environment(\.nanoTry, nano)
         let renderer = ImageRenderer(content: skin)
         renderer.scale = 2
         return renderer.cgImage
@@ -120,14 +127,14 @@ import Testing
         }
     }
 
-    /// CLA-196 (Jason 16:32 JST 12-03: "consistent with classic"): with the switch on, the setup
+    /// CLA-196 (Jason 16:32 JST 12-03: "consistent with classic"): with the nano chosen, the setup
     /// screens' small device is the nano in its color, as wide as the classic's small device and
     /// standing on the same floor, with the same glow and cable. PNGs: Hello, the color pick and
     /// log in, for the classic, the silver nano and the pink nano.
     @Test func theSetupScreensShowTheSmallNano() throws {
         func preview(_ nano: K3DBody.NanoColor?) throws -> (bytes: [UInt8], w: Int) {
-            let view = SetupPreview(color: .silver, screen: .hello, cable: .on).frame(width: 150, height: 225)
-                .environment(\.nanoTry, nano)  // the side of a setup screen
+            let view = SetupPreview(color: .silver, device: nano == nil ? .classic : .nano, screen: .hello, cable: .on)
+                .frame(width: 150, height: 225)  // the side of a setup screen
             let renderer = ImageRenderer(content: view)
             renderer.scale = 2
             let image = try #require(renderer.cgImage)
@@ -152,7 +159,9 @@ import Testing
         color.top.sel = 1
         for nano: K3DBody.NanoColor? in [nil, .silver, .pink] {
             for (name, s, time) in [("login", state, 1.0), ("hello", hello, 18.2), ("color", color, 10)] {
-                let skin = PocketSkin(state: s, interactive: false).environment(\.animationTime, time).environment(\.nanoTry, nano)
+                var shown = Self.on(s, nano)
+                if name == "color", nano != nil { shown.top.sel = DeviceColor.allCases.firstIndex(of: shown.nanoColor) ?? 1 }  // the color selected
+                let skin = PocketSkin(state: shown, interactive: false).environment(\.animationTime, time)
                 let renderer = ImageRenderer(content: skin)
                 renderer.scale = 2
                 let image = try #require(renderer.cgImage)

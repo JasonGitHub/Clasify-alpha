@@ -106,10 +106,8 @@ struct SetupPreview: View {
     static let scale: CGFloat = 0.3
 
     #if os(macOS)
-    /// CLA-196: the nano's color with the `nano.try` test switch on, or nil.
-    @Environment(\.nanoTry) private var nanoTry
-    /// The nano's color: the body's, else the test switch's. Nil for the classic.
-    private var nano: K3DBody.NanoColor? { device == .nano ? K3DBody.NanoColor(color) : nanoTry }
+    /// The nano's color. Nil for the classic.
+    private var nano: K3DBody.NanoColor? { device == .nano ? K3DBody.NanoColor(color) : nil }
     #endif
 
     /// The device's size in points, its screen's top left, its scale, and how far down it starts.

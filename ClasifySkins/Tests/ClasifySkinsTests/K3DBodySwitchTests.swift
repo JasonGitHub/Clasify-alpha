@@ -54,11 +54,11 @@ import Testing
     @Test func theBodyAndTheSizeFollowTheState() {
         var s = AppState.silver
         s.body = .nano; s.nanoColor = .pink
-        #expect(K3DBody.shown(s) == K3DTry.body && PocketSkin.size(s) == PocketSkin.size)
+        #expect(K3DBody.shown(s) == .classic && PocketSkin.size(s) == PocketSkin.classicSize)
         s.bodyOn = true
         #expect(K3DBody.shown(s) == .nano(.pink) && PocketSkin.size(s) == CGSize(width: 388, height: 518))
         s.body = .classic
-        #expect(K3DBody.shown(s) == K3DTry.body)
+        #expect(K3DBody.shown(s) == .classic)
         #expect(K3DShadow.outlineHull(angle: 0, lift: 0, drop: 0, body: .nano(.pink)).allSatisfy { $0.x >= -0.01 && $0.x <= 388.01 })
     }
 

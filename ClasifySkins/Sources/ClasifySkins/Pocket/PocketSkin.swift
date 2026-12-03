@@ -6,13 +6,8 @@ import SwiftUI
 public struct PocketSkin: View {
     /// The device's size in points, as in the mockup: the photo's shape.
     public static let classicSize = CGSize(width: 366, height: 613)
-    /// The device that shows: the classic, or CLA-196 the nano with the `nano.try` test switch
-    /// on (388 x 518). The window, the 3D body and its shadow follow it.
-    #if os(macOS)
-    public static let size = K3DTry.size
-    #else
+    /// The classic's size, as the device shows with the Body setting off.
     public static let size = classicSize
-    #endif
     /// CLA-196: the device that shows for a state: the Body setting's (`body.on`), else as `size`.
     /// The window follows it, so a Body change resizes the window at once.
     @MainActor public static func size(_ state: AppState) -> CGSize {
@@ -41,10 +36,6 @@ public struct PocketSkin: View {
     @Environment(\.pocketDropShadow) private var dropShadow
     /// Changes 289 and 290: a color spin sets the color, with no fade.
     @Environment(\.spinColor) private var spinColor
-    #if os(macOS)
-    /// CLA-196: the nano's color with the `nano.try` test switch on, or nil.
-    @Environment(\.nanoTry) private var nanoTry
-    #endif
 
     public init(state: AppState, send: @escaping @MainActor (Action) -> Void) {
         self.state = state
@@ -69,7 +60,7 @@ public struct PocketSkin: View {
                 "myPod pocket player. Arrow keys scroll, Return selects, Escape goes back, Space plays or pauses, S and R change shuffle and repeat.")
     }
 
-    /// CLA-196: the nano with the Body setting (`body.on`) or `nano.try` on, also as a setup
+    /// CLA-196: the nano with the Body setting (`body.on`), also as a setup
     /// screen's small device. Its screen is its LCD's height.
     @ViewBuilder private var face: some View {
         #if os(macOS)
@@ -84,9 +75,8 @@ public struct PocketSkin: View {
     }
 
     #if os(macOS)
-    /// CLA-196: the nano's color to draw: the Body setting's, else the `nano.try` test switch's.
-    /// Nil for the classic.
-    private var nanoColor: K3DBody.NanoColor? { state.shownBody == .nano ? K3DBody.NanoColor(color) : nanoTry }
+    /// CLA-196: the nano's color to draw, from the Body setting. Nil for the classic.
+    private var nanoColor: K3DBody.NanoColor? { state.shownBody == .nano ? K3DBody.NanoColor(color) : nil }
 
     /// CLA-196: the nano: the classic's 2D drawing (`NanoBody`, card BL) on the 3D
     /// nano's shape, with the screen on its LCD and the classic's wheel on its wheel, the labels
@@ -168,7 +158,7 @@ public struct PocketSkin: View {
 
     /// The device body, card BL v3 (CLA-101): BL's tone, side shade and top line, its 1 point
     /// edge and the matte grain.
-    /// CLA-196: `size` and `radius` are the nano's with `nano.try`; the classic's by default.
+    /// CLA-196: `size` and `radius` are the nano's with the Body setting; the classic's by default.
     static func device(_ color: DeviceColor, size: CGSize = BL.classic, radius: CGFloat = 34) -> some View {
         let black = color == .black
         let shape = RoundedRectangle(cornerRadius: radius)

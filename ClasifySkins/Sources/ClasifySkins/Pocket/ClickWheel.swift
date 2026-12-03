@@ -19,7 +19,7 @@ struct ClickWheel: View {
     /// The tour's step 2 lights Previous and Next together (card BA.1, change 199).
     var label: LabelGlow?
     /// CLA-196: the wheel's size and its center button's radius, in points. The classic's are
-    /// the mockup's. The nano (`nano.try`) has its own: `K3DTry.wheel`.
+    /// the mockup's. The nano has its own: `K3DTry.wheel`.
     var wheelSize = ClickWheel.size, buttonRadius = ClickWheel.centerRadius
     /// CLA-196: the nano's label centers in the wheel (`K3DTry.nanoLabels`), where its 3D model has
     /// them. Empty: the classic's places.

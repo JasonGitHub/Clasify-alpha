@@ -23,8 +23,8 @@ struct K3DShadow: View {
     /// CLA-119: the poses of the frames just before this one (`trail(_:at:)`). The cut is
     /// never wider than any of them.
     var trail: [Trail] = []
-    /// CLA-196: the body the renderer draws, the Body setting's or `nano.try`'s.
-    var shape = K3DTry.body
+    /// CLA-196: the body the renderer draws, the Body setting's.
+    var shape = K3DBody.classic
 
     /// How far inside the body's outline the cut runs, in points. The body hides the shadow there.
     static let cutInset: CGFloat = 1.5
@@ -63,7 +63,7 @@ struct K3DShadow: View {
 
     /// The cut at a pose, inside the cuts of `trail` too. A trail pose that is this pose (at
     /// rest, or a drag that holds still) changes nothing: the cut is exactly the pose's own.
-    static func cut(angle: Double, lift: Double, tilt: Double = 0, trail: [Trail], shape: K3DBody = K3DTry.body) -> Path {
+    static func cut(angle: Double, lift: Double, tilt: Double = 0, trail: [Trail], shape: K3DBody = .classic) -> Path {
         let size = shape.size
         let now = Trail(angle: angle, lift: lift, tilt: tilt)
         let points = trail.reduce(cutHull(angle: angle, lift: lift, tilt: tilt, shape: shape)) { points, then in
@@ -115,15 +115,15 @@ struct K3DShadow: View {
     /// the body: the flat front, the end of the straight aluminium wall (70% of the depth back),
     /// and the flat back, which the steel curves in to by 14 pt. Each section is the 2D body's
     /// own rounded rectangle, projected with the renderer's camera.
-    static func outline(angle: Double, lift: Double, tilt: Double = 0, drop: CGFloat, shape: K3DBody = K3DTry.body) -> Path {
+    static func outline(angle: Double, lift: Double, tilt: Double = 0, drop: CGFloat, shape: K3DBody = .classic) -> Path {
         polygon(outlineHull(angle: angle, lift: lift, tilt: tilt, drop: drop, body: shape))
     }
 
     /// `outline`'s points, counterclockwise on screen.
-    /// CLA-196: `body` is the body the renderer draws (`nano.try`), centered on the 2D device.
+    /// CLA-196: `body` is the body the renderer draws (the Body setting's), centered on the 2D device.
     /// The classic gives the numbers as before: 366 x 613, depth 68, corner 34, back in 14.
     static func outlineHull(
-        angle: Double, lift: Double, tilt: Double = 0, drop: CGFloat, body: K3DBody = K3DTry.body
+        angle: Double, lift: Double, tilt: Double = 0, drop: CGFloat, body: K3DBody = .classic
     ) -> [CGPoint] {
         let size = body.size
         let t = body.depth, w = CGFloat(body.width), h = CGFloat(body.height)
@@ -146,12 +146,12 @@ struct K3DShadow: View {
     /// convex, so this is its silhouette.
     /// The renderer's mesh is read, so the mesh is not built twice; with no renderer there is no
     /// 3D body, and the cut is the section hull.
-    static func cut(angle: Double, lift: Double, tilt: Double = 0, shape: K3DBody = K3DTry.body) -> Path {
+    static func cut(angle: Double, lift: Double, tilt: Double = 0, shape: K3DBody = .classic) -> Path {
         polygon(cutHull(angle: angle, lift: lift, tilt: tilt, shape: shape))
     }
 
     /// `cut`'s points, counterclockwise on screen.
-    static func cutHull(angle: Double, lift: Double, tilt: Double = 0, shape: K3DBody = K3DTry.body) -> [CGPoint] {
+    static func cutHull(angle: Double, lift: Double, tilt: Double = 0, shape: K3DBody = .classic) -> [CGPoint] {
         guard let points = K3DRenderer.renderer(for: shape)?.outerPoints else {
             return outlineHull(angle: angle, lift: lift, tilt: tilt, drop: 0, body: shape)
         }
@@ -213,7 +213,7 @@ struct K3DShadow: View {
     /// renderer's camera (`K3DRenderer.modelView`): the body turns about its vertical axis,
     /// tilts about its horizontal axis, is pushed back by `lift`, and the eye is 2600 pt from
     /// its center. The flat front at rest shows at 1 pt per pt.
-    static func project(_ p: CGPoint, z: Double, angle: Double, lift: Double, tilt: Double = 0, shape: K3DBody = K3DTry.body) -> CGPoint {
+    static func project(_ p: CGPoint, z: Double, angle: Double, lift: Double, tilt: Double = 0, shape: K3DBody = .classic) -> CGPoint {
         let size = shape.size
         return projectBody(
             SIMD3(Double(p.x) - size.width / 2, size.height / 2 - Double(p.y), z), angle: angle, lift: lift, tilt: tilt, shape: shape)
@@ -221,7 +221,7 @@ struct K3DShadow: View {
 
     /// A point in the body's own points (x right, y up, z out of the front, from its center) on
     /// screen, in the 2D device's frame.
-    static func projectBody(_ v: SIMD3<Double>, angle: Double, lift: Double, tilt: Double = 0, shape: K3DBody = K3DTry.body) -> CGPoint {
+    static func projectBody(_ v: SIMD3<Double>, angle: Double, lift: Double, tilt: Double = 0, shape: K3DBody = .classic) -> CGPoint {
         let size = shape.size
         let x = v.x, y = v.y, z = v.z
         let a = angle * .pi / 180, b = tilt * .pi / 180

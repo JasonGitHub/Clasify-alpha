@@ -57,7 +57,7 @@ enum K3DTextures {
     }
 
     /// The front with `live`, the device's picture as `picture` draws it, in the LCD.
-    /// CLA-196: `lcd` and `width` are the body's (the nano's with `nano.try`); the classic's by default.
+    /// CLA-196: `lcd` and `width` are the body's (the nano's with the Body setting); the classic's by default.
     static func front(
         live: [UInt8]?, base: [UInt8]? = nil, lcd: (x: Range<Int>, y: Range<Int>) = Self.lcd, width: Int = Self.width
     ) -> [UInt8]? {
