@@ -94,7 +94,7 @@ extension K3DBody {
     }
 
     /// CLA-196: this body in a color: the nano's tint for it; the classic does not change.
-    func colored(_ color: DeviceColor) -> K3DBody { front == K3DBody.nano.front ? .nano(NanoColor(color)) : self }
+    public func colored(_ color: DeviceColor) -> K3DBody { front == K3DBody.nano.front ? .nano(NanoColor(color)) : self }
 
     /// The nano in a color: its tint. Draw `.black` with `K3DPose.black`.
     static func nano(_ color: NanoColor) -> K3DBody {
