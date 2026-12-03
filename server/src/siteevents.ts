@@ -73,11 +73,14 @@ export type SiteResult = "sent" | "off" | "bot" | "limit" | "full" | "failed";
 
 /**
  * Sends one event, after the checks: on (a POSTHOG_KEY, not the test server), not a bad user agent,
- * under this network's limit and the day's cap. Never throws; a PostHog error is dropped, with no retry.
+ * under this network's limit and the day's cap. Never throws; a PostHog error is dropped, with no retry,
+ * and counted in site_event_days (`failed`, `last_status`: 0 for no answer).
  */
 export async function sendSiteEvent(env: Env, request: Request, name: SiteEventName, props: Record<string, string>, deps: SiteDeps): Promise<SiteResult> {
   try {
-    if (!env.POSTHOG_KEY || env.TEST_SERVER === "1") return "off";
+    // Trimmed as the app trims its key: a pasted newline would make every send a 401.
+    const key = env.POSTHOG_KEY?.trim();
+    if (!key || env.TEST_SERVER === "1") return "off";
     const ua = request.headers.get("User-Agent");
     if (badAgent(ua)) return "bot";
     const db = env.DB;
@@ -102,17 +105,20 @@ export async function sendSiteEvent(env: Env, request: Request, name: SiteEventN
     if (!all.meta.changes) return "full";
     const visitor = await deps.hash(`${salt}:${net}:${ua}`);
     const body = {
-      api_key: env.POSTHOG_KEY,
+      api_key: key,
       batch: [{
         event: name,
         timestamp: new Date(deps.now).toISOString(),
         properties: { distinct_id: visitor, $process_person_profile: false, $geoip_disable: true, ...props },
       }],
     };
-    const answer = await deps.fetcher(posthogHost, {
+    const status = await deps.fetcher(posthogHost, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(sendTimeout),
-    });
-    return answer.ok ? "sent" : "failed";
+    }).then((answer) => answer.status, () => 0);
+    if (status >= 200 && status < 300) return "sent";
+    // The day's failed count and the last status, to read from D1. Never the key or the body.
+    await db.prepare("UPDATE site_event_days SET failed = failed + 1, last_status = ? WHERE day = ?").bind(status, day).run().catch(() => null);
+    return "failed";
   } catch {
     return "failed";
   }
