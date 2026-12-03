@@ -48,9 +48,14 @@ for raw in appLines {
 for raw in appLines where raw.contains(" windowRoom ") {
     // "frame=a,b,cxd->e,f,gxh" in Cocoa points; the screen's top comes from the last draw line.
     let line = " " + raw.dropFirst("FRAMETEST".count)
-    guard let t = time(line), let all = numbers(line, "frame"), all.count >= 8 else { continue }
+    // Split on "->" first: "cxd->e" is not one number. The new frame is the part after it.
+    guard let t = time(line), let range = line.range(of: " frame=") else { continue }
+    let token = line[range.upperBound...].prefix { $0 != " " }
+    let after = token.components(separatedBy: "->").last ?? ""
+    let new = after.split(whereSeparator: { $0 == "," || $0 == "x" }).compactMap { Double($0) }
+    guard new.count == 4 else { continue }
     let top = appLines.reversed().lazy.compactMap { numbers(" " + $0.dropFirst("FRAMETEST".count), "screenTop")?.first }.first ?? 0
-    windows.append((t, all[4], top - all[5] - all[7], all[6], all[7]))
+    windows.append((t, new[0], top - new[1] - new[3], new[2], new[3]))
 }
 windows.sort { $0.t < $1.t }
 print("switches: \(switches.count), window frames in the log: \(windows.count)")
@@ -102,18 +107,21 @@ var shots: [Shot] = names.compactMap { name in
     guard parts.count == 2, let t = Double(parts[1]) else { return nil }
     return Shot(time: t, name: name)
 }
-// Only the frames near a switch are measured: the rest is the device at rest.
+// Only the frames near a switch, and the frame at rest before each, are measured.
 let near = { (t: Double) in switches.contains { t >= $0 - 0.6 && t <= $0 + 1.4 } }
-for i in shots.indices where near(shots[i].time) {
+// The capture saves only changed frames, so the device at rest is the last frame before each
+// switch, however old it is: measure it too.
+let restFrames = Set(switches.compactMap { at in shots.lastIndex { $0.time < at } })
+for i in shots.indices where near(shots[i].time) || restFrames.contains(i) {
     if let (n, box) = measure(framesDir.appendingPathComponent(shots[i].name)) { (shots[i].pixels, shots[i].box) = (n, box) }
 }
-print("frames: \(shots.count), measured: \(shots.filter { near($0.time) }.count)")
+print("frames: \(shots.count), measured: \(shots.indices.filter { near(shots[$0].time) || restFrames.contains($0) }.count)")
 
 var failures: [String] = []
 var csv = "switch,ms,frame,pixels,left,top,width,height,cx,cy,window_left,window_top,window_width,window_height,fail\n"
 for (n, at) in switches.enumerated() {
-    let rest = shots.filter { $0.time >= at - 0.5 && $0.time < at && !$0.box.isNull }
-    guard let center = rest.last.map({ CGPoint(x: $0.box.midX, y: $0.box.midY) }) else {
+    let rest = shots.last { $0.time < at && !$0.box.isNull }
+    guard let center = rest.map({ CGPoint(x: $0.box.midX, y: $0.box.midY) }) else {
         failures.append("switch \(n + 1): no frame at rest before it")
         continue
     }
