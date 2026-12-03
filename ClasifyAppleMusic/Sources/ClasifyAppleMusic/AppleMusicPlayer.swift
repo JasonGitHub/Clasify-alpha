@@ -33,14 +33,7 @@ public final class AppleMusicPlayer: Player {
     private var pendingSkips: [Bool] = []
     /// The newest seek pressed during a load, run after the skips.
     private var pendingSeek: Double?
-    /// Library sync fix B: the newest load's song and context, and whether that load failed.
-    /// Play after a failed load loads that song again: the old queue is not what the user picked.
-    private var pick: (trackID: String, context: String?)?
-    private var pickFailed = false
-    /// The newest load is Play's reload of a failed pick. If it fails too, the store hears a
-    /// failed play, not a failed load: the old song stays on screen, paused, as the old queue is.
-    private var pickRetry = false
-    /// The wait before the one more try of a song read that failed.
+    /// The wait before the one more try of a song read that failed (library sync fix B).
     private static let retryWait = 1.0
     private var poller: Timer?
     /// CLA-97: a playback error happened, and no song has played since.
@@ -68,20 +61,13 @@ public final class AppleMusicPlayer: Player {
     public init(volume: (any OutputVolume)?) { self.volume = volume }
 
     public func load(trackID: String, context: String?, autoplay: Bool, generation: Int) {
-        start(trackID: trackID, context: context, autoplay: autoplay, generation: generation, retry: false)
-    }
-
-    private func start(trackID: String, context: String?, autoplay: Bool, generation: Int, retry: Bool) {
         self.generation = generation
-        pickRetry = retry
         loadID += 1
         stopped = false
         loading = true
         wantsPlay = autoplay
         pendingSkips = []
         pendingSeek = nil
-        pick = (trackID, context)
-        pickFailed = false
         let id = loadID
         Task {
             let found: Song?
@@ -154,18 +140,13 @@ public final class AppleMusicPlayer: Player {
     public func pause() {
         wantsPlay = false
         guard hasQueue, !loading else { return }  // a load in flight applies it
-        pickFailed = false  // the old queue played on after the failed load, and the user paused it
         player.pause()
         lastPlaying = false
     }
 
     public func resume() {
         wantsPlay = true
-        guard !stopped, !loading else { return }  // a load in flight applies it
-        if pickFailed, let pick {  // library sync fix B: the picked song, not the old queue
-            return start(trackID: pick.trackID, context: pick.context, autoplay: true, generation: generation, retry: true)
-        }
-        guard hasQueue else { return }
+        guard hasQueue, !stopped, !loading else { return }  // a load in flight applies it
         let id = loadID
         Task {
             guard id == loadID, wantsPlay else { return }  // a pause or stop came first
@@ -182,7 +163,6 @@ public final class AppleMusicPlayer: Player {
         stopped = true
         loading = false
         wantsPlay = false
-        pickFailed = false
         guard hasQueue else { return }
         player.stop()
         poller?.invalidate()
@@ -193,7 +173,6 @@ public final class AppleMusicPlayer: Player {
 
     public func next(generation: Int) {
         self.generation = generation
-        pickFailed = false  // the user moves on in the old queue
         if loading { pendingSkips.append(true); pendingSeek = nil; return }  // the load runs it
         guard hasQueue else { return }
         Task { _ = try? await player.skipToNextEntry() }  // the next poll reports the new track
@@ -201,7 +180,6 @@ public final class AppleMusicPlayer: Player {
 
     public func prev(generation: Int) {
         self.generation = generation
-        pickFailed = false
         if loading { pendingSkips.append(false); pendingSeek = nil; return }  // the load runs it
         guard hasQueue else { return }
         Task { _ = try? await player.skipToPreviousEntry() }
@@ -275,12 +253,9 @@ public final class AppleMusicPlayer: Player {
         if let note { send(.note(note)) }
         if load {  // the old queue, if any, plays on and reports again
             loading = false
-            pickFailed = true
             if hasQueue && !wantsPlay { player.pause() }  // the user paused during the load
         }
-        // The reducer's state from before the first failed pick is gone, so a failed reload
-        // reports a failed play: it keeps the old song (Codex on #557).
-        send(load && !pickRetry ? .loadFailed(message, generation: generation) : .playbackFailed(message, generation: generation))
+        send(load ? .loadFailed(message, generation: generation) : .playbackFailed(message, generation: generation))
         if !load {  // CLA-97: back at the next play
             lostControl = true
             send(.controlLost(.appleMusicError))

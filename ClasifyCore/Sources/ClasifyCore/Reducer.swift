@@ -405,8 +405,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         (s.seekTarget, s.seekAt, s.seekGen, s.seekTrack) = (t, now, s.playGen, s.current?.track)
         fx.append(.seek(t, generation: s.playGen))
     }
-    func skip(_ forward: Bool) { s.playGen += 1; fx.append(forward ? .next(generation: s.playGen) : .prev(generation: s.playGen)) }  // and from before the skip
+    func skip(_ forward: Bool) { s.failedPick = nil; s.playGen += 1; fx.append(forward ? .next(generation: s.playGen) : .prev(generation: s.playGen)) }  // and from before the skip
     func play(_ pl: String, _ id: String) {
+        s.failedPick = nil
         if !s.loadPending { s.beforeLoad = s.current.map { BeforeLoad(current: $0, t: s.t, isPlaying: s.isPlaying) } }
         s.loadPending = true
         if s.current == nil { shiftMainSelection(by: 1) }
@@ -415,6 +416,16 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.stack.append(Frame(screen: .now))
         fx.append(.setShuffle(s.shuffle)); fx.append(.setRepeat(s.repeatMode))
         loadTrack(id, autoplay: true)
+    }
+    /// Library sync fix B: Play after a failed Apple Music pick loads that pick again, with its
+    /// list, on the screen that is open. If it fails again, `beforeLoad` shows the old song again.
+    func playFailedPick(_ pick: TrackRef) {
+        s.failedPick = nil
+        s.beforeLoad = s.current.map { BeforeLoad(current: $0, t: s.t, isPlaying: s.isPlaying) }
+        s.loadPending = true
+        s.current = pick
+        s.t = 0; s.isPlaying = true
+        loadTrack(pick.track, autoplay: true)
     }
     /// Reads a list again in the background when its read is older than `staleAfter`.
     /// Only a screen opening, `.activated` and `.libraryStale` call this, so a wheel turn never starts a read.
@@ -484,7 +495,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     func stop() {
         if s.current != nil { fx.append(.stop) }
-        s.isPlaying = false; s.current = nil; s.t = 0; s.beforeLoad = nil; s.loadPending = false
+        s.isPlaying = false; s.current = nil; s.t = 0; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil
     }
     /// The first library read ended setup. Card AY, change 140: "You’re all set" for a beat,
     /// then the main menu.
@@ -1155,6 +1166,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 return shuffleSongs()
             }
             if !s.isPlaying && s.offline { return toast("You’re offline right now") }
+            if !s.isPlaying, let pick = s.failedPick { return playFailedPick(pick) }
+            s.failedPick = nil  // Pause: the user stays with the song on screen
             s.isPlaying.toggle()
             fx.append(s.isPlaying ? .resume : .pause)
 
@@ -1222,7 +1235,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .trackChanged(let id, let playing, let gen):
             // Same playlist. A track that is not in our copy of it still shows as current, by ID.
             guard s.current != nil, gen == s.playGen else { return }
-            s.isPlaying = playing; s.beforeLoad = nil; s.loadPending = false  // the load plays
+            s.isPlaying = playing; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil  // the load plays
             if s.current?.track != id {
                 // CLA-170: an unknown song keeps the last known words (fast Next: still the first one's).
                 if let known = s.current.flatMap({ s.track($0) }) { s.heldWords = NowWords(title: known.title, artist: known.artist) }
@@ -1254,6 +1267,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .loadFailed(let msg, let gen):
             guard s.current != nil, gen == s.playGen else { return }
+            s.failedPick = s.service == .appleMusic && s.beforeLoad != nil ? s.current : nil
             // Show what really plays: the track from before the load, or nothing. If Spotify
             // does not play it as shown, the engine's next report corrects it.
             if let before = s.beforeLoad {
