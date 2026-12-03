@@ -266,7 +266,14 @@ jobs:
           if [ "$code" != 0 ]; then echo "::error::capture failed (exit $code)"; exit 1; fi
           echo "frames: $(ls "$OUT/frames" | wc -l)"
       - name: Check the frames
-        run: ./analyze "$OUT/frames" "$OUT/app-stdout.txt" "$OUT/capture-stdout.txt" "$OUT/report.csv"
+        run: |
+          code=0
+          ./analyze "$OUT/frames" "$OUT/app-stdout.txt" "$OUT/capture-stdout.txt" "$OUT/report.csv" || code=$?
+          # The whole data in the log too, for readers who cannot download the artifact.
+          echo "---- report.csv"; cat "$OUT/report.csv" || true
+          echo "---- app log"; grep "FRAMETEST" "$OUT/app-stdout.txt" || true
+          echo "---- frames"; ls "$OUT/frames" | tr '\n' ' '; echo
+          exit $code
       - name: Upload the frames and the logs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
