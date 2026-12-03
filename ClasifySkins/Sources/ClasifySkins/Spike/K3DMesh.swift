@@ -344,6 +344,9 @@ public struct K3DFlip {
     /// Settings. Card BR.1 (CLA-188): a half turn, 0.8 s and 0.5 s (were 1.4 s and 0.8 s).
     static let spinFade = 0.15
     public static let spinPick = 0.8, spinSettings = 0.5
+    /// CLA-196 (card DB.1 A, Jason 23:28 JST 12-03): the Body spin's middle height. Both bodies
+    /// are this tall at 90°: sqrt(613 × 518), between the classic's height and the nano's.
+    public static let bodyMiddle = (613.0 * 518.0).squareRoot()
 
     /// Change 303 (cold.py `arr`): the short arrival's turn, start angle, start size, fade-in,
     /// its crossfade to the 2D device at the end of the turn, and how much faster input runs the rest.
@@ -378,6 +381,9 @@ public struct K3DFlip {
     /// during the spin does not change it; the spin ends in this color (`spinColor`).
     /// CLA-196 (CTO 12-03): colors, not a black flag, so the nano's colors spin too.
     private(set) var fromColor = DeviceColor.silver, toColor = DeviceColor.black
+    /// CLA-196 (card DB.1 A): a Body spin's old body and new body, each in its color. Nil in
+    /// every other script, a color spin too.
+    private(set) var fromBody: K3DBody?, toBody: K3DBody?
     /// A live picture of the device for the 3D front's screen, taken when the turn started.
     public private(set) var screen: CGImage?
     /// CLA-119: in a color spin, the picture in the old color, which the 3D front shows to 90° (card BR.1).
@@ -481,6 +487,63 @@ public struct K3DFlip {
         return flip
     }
 
+    /// CLA-196 (card DB.1 A): a Body spin, a half turn of `turn` seconds as the color spin. To
+    /// 90° the old body (`from`, in `fromColor`) turns 0 to 90° and grows or shrinks to
+    /// `bodyMiddle` tall; from 90° the new body turns −90° to 0 from `bodyMiddle` tall to its own
+    /// size. Each body shows its own picture: `old` the old body's, `make` the new body's.
+    @MainActor public static func bodySpin(
+        turn: Double, from: K3DBody, to: K3DBody, fromColor: DeviceColor, toColor: DeviceColor, at now: Date? = nil,
+        screen make: () -> CGImage?, old: () -> CGImage?
+    ) -> K3DFlip {
+        var flip = K3DFlip()
+        let (from, to) = (from.colored(fromColor), to.colored(toColor))
+        // Each body's renderer has its picture before the clock starts: no texture work in a frame.
+        let (new, before) = (make(), old())
+        if let new { K3DRenderer.renderer(for: to)?.prepare(screen: new, tint: to.tint) }
+        if let before { K3DRenderer.renderer(for: from)?.prepare(screen: before, tint: from.tint) }
+        (flip.screen, flip.oldScreen) = (new, before)
+        flip.script = .spin(turn)
+        (flip.fromColor, flip.toColor, flip.fromBody, flip.toBody, flip.start) = (fromColor, toColor, from, to, now ?? .now)
+        return flip
+    }
+
+    /// CLA-196 (card DB.1 A): a pick before 90° changes the body that comes in, with its picture.
+    @MainActor public mutating func bodyComes(_ body: K3DBody, color: DeviceColor, screen: CGImage?) {
+        let body = body.colored(color)
+        if let screen { K3DRenderer.renderer(for: body)?.prepare(screen: screen, tint: body.tint) }
+        (toBody, toColor, self.screen) = (body, color, screen)
+    }
+
+    /// CLA-196 (card DB.1 A): a Body spin runs now.
+    public func isBodySpinning(at now: Date) -> Bool { fromBody != nil && isSpinning(at: now) }
+
+    /// CLA-196 (card DB.1 A): a Body spin is before 90°, so the old body shows.
+    public func beforeMiddle(at now: Date) -> Bool {
+        guard case .spin(let turn) = script else { return false }
+        return now.timeIntervalSince(start) - Self.spinFade < turn / 2
+    }
+
+    /// CLA-196 (card DB.1 A): the body to draw at `now`: in a Body spin the old body to 90°,
+    /// then the new one; else `live`.
+    public func shape(at now: Date, live: K3DBody) -> K3DBody {
+        guard let fromBody, let toBody, isSpinning(at: now) else { return live }
+        return beforeMiddle(at: now) ? fromBody : toBody
+    }
+
+    /// CLA-196 (card DB.1 A): the picture the 3D front shows in a Body spin: the old body's to
+    /// 90°, then the new body's. In other scripts, `screen`.
+    public func shownScreen(at now: Date) -> CGImage? {
+        fromBody != nil && isSpinning(at: now) && beforeMiddle(at: now) ? oldScreen : screen
+    }
+
+    /// CLA-196 (card DB.1 A): the drawn body's scale at a spin angle `a` (0 to 180°): the old
+    /// body from 1 to `bodyMiddle` / its height, linear in the angle to 90°; the new body from
+    /// `bodyMiddle` / its height to 1 from 90°.
+    static func bodyScale(angle a: Double, from: K3DBody, to: K3DBody) -> Double {
+        if a < 90 { return 1 + (bodyMiddle / from.height - 1) * a / 90 }
+        return bodyMiddle / to.height + (1 - bodyMiddle / to.height) * min(1, (a - 90) / 90)
+    }
+
     /// Card BR.1 (CLA-188): the color a spin ends in (Black when true), while it runs; nil when
     /// no spin runs. A pick during the spin does not change it: when the spin ends in another
     /// color than the device has, the skin starts one more spin.
@@ -492,6 +555,11 @@ public struct K3DFlip {
     @MainActor func colors(at now: Date, live: DeviceColor, shape: K3DBody)
         -> (black: Bool, tint: SIMD3<Double>, screenTint: SIMD3<Double>, oldTint: SIMD3<Double>) {
         let shown = color(at: now, live: live)
+        if fromBody != nil, isSpinning(at: now) {
+            // CLA-196 (card DB.1 A): one body and one picture at a time, so every tint is the drawn body's.
+            let tint = self.shape(at: now, live: shape).tint
+            return (shown == .black, tint, tint, tint)
+        }
         return (shown == .black, shape.colored(shown).tint, shape.colored(spinColor(at: now) ?? live).tint, shape.colored(fromColor).tint)
     }
 
@@ -780,7 +848,11 @@ public struct K3DFlip {
             if !toBack && t < Self.turn { return 0 }  // swings past the front first
         case .go(let time, let soft):
             if soft && !toBack && t < 0.75 * time { return 0 }  // swings 3° past the front first
-        case .held, .nudge, .spin, .apart: break
+        case .spin:
+            // CLA-196 (card DB.1 A): the 2D device is the new body already, so to 90° only the 3D
+            // old body shows (its 2D layer shows the old picture near rest).
+            if fromBody != nil && beforeMiddle(at: now) { return 0 }
+        case .held, .nudge, .apart: break
         }
         return Self.nearRest(angle: pose(at: now).angle, tilt: tilt(at: now))
     }
@@ -809,6 +881,10 @@ public struct K3DFlip {
         if script == .arriveShort {
             let t = elapsed(at: now), e = Self.easeOut(min(1, max(0, t / Self.shortTurn)))
             return (Self.shortScale + (1 - Self.shortScale) * e, min(1, max(0, t / Self.shortFadeIn)))
+        }
+        if let fromBody, let toBody, case .spin(let turn) = script {
+            let u = min(1, max(0, (elapsed(at: now) - Self.spinFade) / turn))
+            return (Self.bodyScale(angle: 180 * K3DRenderer.smooth(u), from: fromBody, to: toBody), 1)
         }
         guard script == .arrive else { return (1, 1) }
         let u = min(1, max(0, now.timeIntervalSince(start) / Self.arriveTurn))
@@ -843,7 +919,8 @@ public struct K3DFlip {
             // Card BR.1: a half turn with no back. To 90° the old color's front at the turn's
             // angle; from 90° the new color's front at that angle − 180°, so −90° to 0°. At rest
             // the pose is 0, so a later flip starts from 0.
-            let u = min(1, max(0, (t - Self.spinFade) / turn)), a = 180 * Self.quad(u)
+            // CLA-196 (card DB.1 A): the Body spin eases with smoothstep, the color spin with the quad.
+            let u = min(1, max(0, (t - Self.spinFade) / turn)), a = 180 * (fromBody != nil ? K3DRenderer.smooth(u) : Self.quad(u))
             return (a < 90 ? a : a - 180, 0)
         }
         if t >= Self.duration { return (to, 0) }

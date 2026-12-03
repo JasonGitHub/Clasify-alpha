@@ -54,8 +54,12 @@ struct K3DShadow: View {
     static func trail(_ flip: K3DFlip, at date: Date) -> [Trail] {
         let look = flip.look(at: date)
         guard look.opacity >= 1 else { return [] }
-        return [1.0, 2.0].map { frames in
+        // CLA-196 (card DB.1 A): a Body spin draws another body from 90°, so a pose from before
+        // that swap is not this body's and is left out.
+        let side = flip.beforeMiddle(at: date)
+        return [1.0, 2.0].compactMap { frames in
             let then = date.addingTimeInterval(-frames / 60)
+            if flip.fromBody != nil && flip.beforeMiddle(at: then) != side { return nil }
             let pose = flip.pose(at: then)
             return Trail(angle: pose.angle, lift: pose.lift, tilt: flip.tilt(at: then), scale: flip.look(at: then).scale / look.scale)
         }
