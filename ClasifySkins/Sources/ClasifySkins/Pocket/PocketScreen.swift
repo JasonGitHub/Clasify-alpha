@@ -77,7 +77,7 @@ struct PocketScreen: View {
     /// Draws only the screen's parts, with no glass, bezel or toast: the main menu's doors
     /// over Cover Flow (`doorsMenu`).
     var doorsOnly = false
-    /// CLA-196: false on the nano (`nano.try`), whose picture has its own bezel round the LCD.
+    /// CLA-196: false on the nano (`nano.try`), whose body draws the bezel on its own window (`NanoBody`).
     var bezel = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

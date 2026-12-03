@@ -21,10 +21,11 @@ struct ClickWheel: View {
     /// CLA-196: the wheel's size and its center button's radius, in points. The classic's are
     /// the mockup's. The nano (`nano.try`) has its own: `K3DTry.wheel`.
     var wheelSize = ClickWheel.size, buttonRadius = ClickWheel.centerRadius
-    /// CLA-196: false on the nano, whose picture has the wheel: then this draws only the wheel's
-    /// states over the picture (`states`), at the picture's label spots (`labelSpots`).
-    var drawn = true
+    /// CLA-196: the nano's label centers in the wheel (`K3DTry.nanoLabels`), where its 3D model has
+    /// them. Empty: the classic's places.
     var labelSpots: [Zone: CGPoint] = [:]
+    /// CLA-196: the nano's colors tint the center button, as its 3D body's tint does. Nil: none.
+    var buttonTint: Color?
 
     struct LabelGlow {
         var zones: [Zone]
@@ -60,13 +61,13 @@ struct ClickWheel: View {
         input: @escaping @MainActor (Action) -> Void, color: DeviceColor = .silver, catchesScroll: Bool = true,
         glowFrom: Double? = nil, fingerFrom: Double? = nil, label: LabelGlow? = nil,
         pressed: Zone? = nil, hovered: Zone? = nil, wheelSize: CGFloat = ClickWheel.size,
-        buttonRadius: CGFloat = ClickWheel.centerRadius, drawn: Bool = true, labelSpots: [Zone: CGPoint] = [:]
+        buttonRadius: CGFloat = ClickWheel.centerRadius, labelSpots: [Zone: CGPoint] = [:], buttonTint: Color? = nil
     ) {
         self.input = input
         self.wheelSize = wheelSize
         self.buttonRadius = buttonRadius
-        self.drawn = drawn
         self.labelSpots = labelSpots
+        self.buttonTint = buttonTint
         self.color = color
         self.catchesScroll = catchesScroll
         self.glowFrom = glowFrom
@@ -156,7 +157,7 @@ struct ClickWheel: View {
 
     /// The face with its input: scroll, drag, clicks and the pointer.
     private var handled: some View {
-        surface
+        face
             .catchesScroll(catchesScroll) { input(.wheel($0)) }
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { changed($0) }.onEnded { ended($0) })
@@ -172,58 +173,6 @@ struct ClickWheel: View {
             .onChange(of: pressed) { (_: Zone?, zone: Zone?) in if live { WheelLook.live.pressed = zone } }
     }
 
-    /// The face, or on the nano a clear wheel the size of its picture's wheel (CLA-196).
-    @ViewBuilder private var surface: some View {
-        if drawn { face } else { states }
-    }
-
-    /// CLA-196: the nano's wheel states over its picture, as the classic's face shows them: a
-    /// key's darker label under the pointer or pressed, a hint's glowing label, the pressed
-    /// button, the Hello glow round the button and the color pick's fingertip dot. At rest it
-    /// draws nothing, so the picture shows as it is. The labels are the classic's, the same size
-    /// as the picture's, at the picture's spots.
-    private var states: some View {
-        let button = CGSize(width: buttonRadius * 2, height: buttonRadius * 2)
-        return ZStack {
-            Color.clear
-            if let glowFrom {
-                // The glow is behind the classic's opaque button; over the picture, its middle is cut out.
-                CenterGlow(from: glowFrom, radius: buttonRadius)
-                    .padding(24)
-                    .mask {
-                        Rectangle().overlay { Circle().frame(width: button.width, height: button.height).blendMode(.destinationOut) }
-                            .compositingGroup()
-                    }
-            }
-            if pressed == .center { Circle().fill(Color.black.opacity(0.1)).frame(width: button.width, height: button.height) }
-            ForEach([Zone.menu, .prev, .next, .play], id: \.self) { zone in stateKey(zone) }
-            finger.scaleEffect(wheelSize / Self.size)  // the dot's track scales with the wheel
-        }
-        .frame(width: wheelSize, height: wheelSize)
-    }
-
-    /// A key's label in a state, at its spot in the picture; nothing at rest.
-    @ViewBuilder private func stateKey(_ zone: Zone) -> some View {
-        if let spot = labelSpots[zone] {
-            if let glow = label, glow.zones.contains(zone) {
-                GlowingLabel(from: glow.from, label: mark(zone)).position(spot)
-            } else if hovered == zone || pressed == zone {
-                mark(zone).foregroundStyle(Color(hex: black ? 0xbdbdbd : 0x6c7076)).position(spot)
-            }
-        }
-    }
-
-    /// The classic's key labels (`face`).
-    @ViewBuilder private func mark(_ zone: Zone) -> some View {
-        switch zone {
-        case .menu: Text("MENU").font(.helvetica(14, weight: .medium)).tracking(0.7)
-        case .prev: IconView(.prev, width: 19.8, height: 10.2)
-        case .next: IconView(.next, width: 19.8, height: 10.2)
-        case .play: IconView(.playPause, width: 24.6, height: 9.6)
-        case .center: EmptyView()
-        }
-    }
-
     /// The wheel, its labels, the lights and the center.
     private var face: some View {
         ZStack(alignment: .topLeading) {
@@ -231,18 +180,18 @@ struct ClickWheel: View {
             // have a soft shade at the hole and the rim.
             Circle()
                 .fill(BL.wheel(black: black))
-                .overlay { Circle().fill(BL.wheelShade(black: black, radius: Self.size / 2)) }
+                .overlay { Circle().fill(BL.wheelShade(black: black, radius: wheelSize / 2)) }
                 .overlay { Circle().strokeBorder(Color.black.opacity(BL.wheelInnerRing(black: black)), lineWidth: 1) }
                 .background { Circle().fill(Color.black.opacity(BL.wheelRing(black: black))).padding(-0.5) }
-                .frame(width: Self.size, height: Self.size)
+                .frame(width: wheelSize, height: wheelSize)
             key(.menu) { Text("MENU").font(.helvetica(14, weight: .medium)).tracking(0.7) }
             key(.prev) { IconView(.prev, width: 19.8, height: 10.2) }
             key(.next) { IconView(.next, width: 19.8, height: 10.2) }
             key(.play) { IconView(.playPause, width: 24.6, height: 9.6) }
-            finger
+            finger.scaleEffect(wheelSize / Self.size).frame(width: wheelSize, height: wheelSize)  // the dot's track scales with the wheel
             center
         }
-        .frame(width: Self.size, height: Self.size)
+        .frame(width: wheelSize, height: wheelSize)
     }
 
     /// The color pick's fingertip dot until the first color step (card BQ, change 287). No light
@@ -256,33 +205,42 @@ struct ClickWheel: View {
 
     private var black: Bool { color == .black }
 
-    private func key<Label: View>(_ zone: Zone, @ViewBuilder label: () -> Label) -> some View {
-        let rect = Self.zones.first { $0.0 == zone }?.1 ?? .zero
-        return Group {
+    /// A key's label: in the classic's rectangle, or CLA-196 centered on the nano's spot.
+    @ViewBuilder private func key<Label: View>(_ zone: Zone, @ViewBuilder label: () -> Label) -> some View {
+        if let spot = labelSpots[zone] {
+            keyLabel(zone, label()).position(spot)
+        } else {
+            let rect = Self.zones.first { $0.0 == zone }?.1 ?? .zero
+            keyLabel(zone, label()).frame(width: rect.width, height: rect.height).offset(x: rect.minX, y: rect.minY)
+        }
+    }
+
+    /// A key's label at rest, under the pointer or pressed, or glowing for a hint.
+    private func keyLabel<Label: View>(_ zone: Zone, _ label: Label) -> some View {
+        Group {
             if let glow = self.label, glow.zones.contains(zone) {
-                GlowingLabel(from: glow.from, label: label())
+                GlowingLabel(from: glow.from, label: label)
             } else {
-                label()
+                label
                     .foregroundStyle(Color(hex: hovered == zone || pressed == zone ? (black ? 0xbdbdbd : 0x6c7076) : BL.label(black: black)))
             }
         }
-        .frame(width: rect.width, height: rect.height)
-        .offset(x: rect.minX, y: rect.minY)
     }
 
     /// Card BL's flat center, its thin ring and its top line.
     private var center: some View {
         Circle()
             .fill(LinearGradient(stops: BL.center(black: black, down: pressed == .center), startPoint: .top, endPoint: .bottom))
-            .overlay { Circle().fill(BL.centerShade(black: black, radius: Self.centerRadius)) }
+            .overlay { Circle().fill(BL.centerShade(black: black, radius: buttonRadius)) }
             .overlay {
                 TopCrescent().fill(Color.black.opacity(BL.centerTopLine(black: black)), style: FillStyle(eoFill: true))
                     .clipShape(Circle())
             }
+            .tinted(buttonTint)
             .background { Circle().fill(Color.black.opacity(BL.centerRing(black: black))).padding(-0.5) }
-            .frame(width: Self.centerRadius * 2, height: Self.centerRadius * 2)
-            .background { if let glowFrom { CenterGlow(from: glowFrom, radius: Self.centerRadius) } }
-            .offset(x: Self.size / 2 - Self.centerRadius, y: Self.size / 2 - Self.centerRadius)
+            .frame(width: buttonRadius * 2, height: buttonRadius * 2)
+            .background { if let glowFrom { CenterGlow(from: glowFrom, radius: buttonRadius) } }
+            .offset(x: wheelSize / 2 - buttonRadius, y: wheelSize / 2 - buttonRadius)
     }
 
     private func changed(_ value: DragGesture.Value) {
@@ -337,5 +295,12 @@ private struct GlowingLabel<Label: View>: View {
                 .shadow(color: Color(hex: 0x5aa3f0, opacity: 0.4 * p), radius: 9 * p)
         }
         .allowsHitTesting(false)
+    }
+}
+
+extension View {
+    /// CLA-196: the view times `tint`, or the view as it is with no tint.
+    @ViewBuilder func tinted(_ tint: Color?) -> some View {
+        if let tint { colorMultiply(tint) } else { self }
     }
 }

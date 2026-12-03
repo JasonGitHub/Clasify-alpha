@@ -21,12 +21,32 @@ extension EnvironmentValues {
 enum BL {
     /// The body: three layers, from the bottom. The main top-to-bottom tone, a left-to-right
     /// shade, and a thin dark line at the top.
-    static func body(black: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 34)
+    /// CLA-196: `size` and `radius` are the nano's with `nano.try`; the classic's by default.
+    static func body(black: Bool, size: CGSize = classic, radius: CGFloat = 34) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius)
+        let down = { (list: [Gradient.Stop]) in fit(list, from: classic.height, to: size.height) }
         return shape
-            .fill(LinearGradient(stops: black ? blackTone : silverTone, startPoint: .top, endPoint: .bottom))
-            .overlay { shape.fill(LinearGradient(stops: sideShade, startPoint: .leading, endPoint: .trailing)) }
-            .overlay { shape.fill(LinearGradient(stops: topLine, startPoint: .top, endPoint: .bottom)) }
+            .fill(LinearGradient(stops: down(black ? blackTone : silverTone), startPoint: .top, endPoint: .bottom))
+            .overlay { shape.fill(LinearGradient(stops: fit(sideShade, from: classic.width, to: size.width), startPoint: .leading, endPoint: .trailing)) }
+            .overlay { shape.fill(LinearGradient(stops: down(topLine), startPoint: .top, endPoint: .bottom)) }
+    }
+
+    /// The size the BL numbers are for: the classic's.
+    static let classic = CGSize(width: 366, height: 613)
+
+    /// CLA-196: the stops for a body `to` points long instead of `from`: the stops near each end
+    /// (before 16% and after 82%) keep their distance in points from that end, so the top line,
+    /// the side shade and the dark roll at the bottom stay as wide as the classic's. The stops
+    /// between spread evenly. The same length gives the same stops.
+    static func fit(_ list: [Gradient.Stop], from: CGFloat, to: CGFloat) -> [Gradient.Stop] {
+        guard from != to else { return list }
+        let k: CGFloat = from / to, a: CGFloat = 0.16, b: CGFloat = 0.82
+        let ma: CGFloat = a * k, mb: CGFloat = 1 - (1 - b) * k
+        return list.map { stop in
+            let at: CGFloat = stop.location
+            let new: CGFloat = at <= a ? at * k : at >= b ? 1 - (1 - at) * k : ma + (at - a) / (b - a) * (mb - ma)
+            return .init(color: stop.color, location: new)
+        }
     }
 
     /// `edge`: the 1 point line around the body.
