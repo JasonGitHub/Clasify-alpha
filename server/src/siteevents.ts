@@ -77,6 +77,8 @@ export type SiteResult = "sent" | "off" | "bot" | "limit" | "full" | "failed";
  * and counted in site_event_days (`failed`, `last_status`: 0 for no answer).
  */
 export async function sendSiteEvent(env: Env, request: Request, name: SiteEventName, props: Record<string, string>, deps: SiteDeps): Promise<SiteResult> {
+  const day = new Date(deps.now).toISOString().slice(0, 10);
+  let counted = false;  // the event is in the day's n: a throw after this point counts as failed
   try {
     // Trimmed as the app trims its key: a pasted newline would make every send a 401.
     const key = env.POSTHOG_KEY?.trim();
@@ -84,7 +86,6 @@ export async function sendSiteEvent(env: Env, request: Request, name: SiteEventN
     const ua = request.headers.get("User-Agent");
     if (badAgent(ua)) return "bot";
     const db = env.DB;
-    const day = new Date(deps.now).toISOString().slice(0, 10);
     const old = new Date(deps.now - 2 * 24 * 60 * 60_000).toISOString().slice(0, 10);
     await db.batch([
       db.prepare("DELETE FROM site_event_tries WHERE day < ?").bind(old),
@@ -103,6 +104,7 @@ export async function sendSiteEvent(env: Env, request: Request, name: SiteEventN
     ]);
     if (!mine.meta.changes) return "limit";
     if (!all.meta.changes) return "full";
+    counted = true;
     const visitor = await deps.hash(`${salt}:${net}:${ua}`);
     const body = {
       api_key: key,
@@ -112,16 +114,26 @@ export async function sendSiteEvent(env: Env, request: Request, name: SiteEventN
         properties: { distinct_id: visitor, $process_person_profile: false, $geoip_disable: true, ...props },
       }],
     };
-    const status = await deps.fetcher(posthogHost, {
+    // Called unbound: the Workers runtime's global fetch called as `deps.fetcher(...)` throws
+    // "Illegal invocation", because `this` is then the deps object.
+    const send = deps.fetcher;
+    const status = await send(posthogHost, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(sendTimeout),
     }).then((answer) => answer.status, () => 0);
     if (status >= 200 && status < 300) return "sent";
-    // The day's failed count and the last status, to read from D1. Never the key or the body.
-    await db.prepare("UPDATE site_event_days SET failed = failed + 1, last_status = ? WHERE day = ?").bind(status, day).run().catch(() => null);
+    await countFailed(env, day, status);
     return "failed";
   } catch {
+    if (counted) await countFailed(env, day, 0);
     return "failed";
   }
+}
+
+/** The day's failed count and the last status (0: no answer or a throw), to read from D1. Never the key or the body. */
+async function countFailed(env: Env, day: string, status: number): Promise<void> {
+  try {
+    await env.DB.prepare("UPDATE site_event_days SET failed = failed + 1, last_status = ? WHERE day = ?").bind(status, day).run();
+  } catch { /* the count is best effort */ }
 }
 
 /** POST /v1/visit { page, link }: `site_visit`. A page not in `sitePages`: "bad", nothing sent. */

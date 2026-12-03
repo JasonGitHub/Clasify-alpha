@@ -146,6 +146,9 @@ describe("sendSiteEvent", () => {
     answer = () => Promise.reject(new DOMException("timed out", "TimeoutError"));
     expect(await sendSiteEvent(on, ask(), "site_visit", { page: "beta" }, deps())).toBe("failed");
     expect(await failures()).toMatchObject({ n: 3, failed: 2, last_status: 0 });
+    const throws = (() => { throw new TypeError("Illegal invocation"); }) as unknown as typeof fetch;  // a throw before any answer
+    expect(await sendSiteEvent(on, ask(), "site_visit", { page: "beta" }, { ...deps(), fetcher: throws })).toBe("failed");
+    expect(await failures()).toMatchObject({ n: 4, failed: 3, last_status: 0 });
     const all = JSON.stringify((await env.DB.prepare("SELECT * FROM site_event_days").all()).results);
     expect(all).not.toContain("phc_test");
   });
@@ -191,7 +194,10 @@ describe("the Worker", () => {
 
   beforeEach(() => {
     posted = [];
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    // Like the Workers runtime: the global fetch called as a method of another object
+    // (`deps.fetcher(...)`) throws "Illegal invocation". The live site_visit sends were lost this way.
+    vi.spyOn(globalThis, "fetch").mockImplementation(async function (this: unknown, url, init) {
+      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation: function called with incorrect `this` reference.");
       if (String(url) === posthogHost) posted.push({ url: String(url), body: JSON.parse(String(init?.body)) });
       return new Response("{}", { status: 200 });
     });
@@ -242,6 +248,13 @@ describe("the Worker", () => {
     expect(downloads[0]).toMatchObject({ device: "mac" });
     const counted = (await env.DB.prepare("SELECT SUM(count) AS n FROM link_downloads").first<{ n: number }>())!.n;
     expect(counted).toBe(1);
+  });
+
+  it("a visit through the real route reaches PostHog, and the day counts it as sent, not failed", async () => {
+    expect(await (await post(visitPath, { page: "beta" })).json()).toEqual({ result: "ok" });
+    expect(events()).toMatchObject([{ event: "site_visit", page: "beta" }]);
+    const day = await env.DB.prepare("SELECT n, failed, last_status FROM site_event_days").first();
+    expect(day).toEqual({ n: 1, failed: 0, last_status: null });
   });
 
   it("sends nothing without POSTHOG_KEY, and the pages answer the same", async () => {
