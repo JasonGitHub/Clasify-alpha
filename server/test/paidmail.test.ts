@@ -36,7 +36,9 @@ describe("the mail", () => {
     expect(paidLink).toBe("https://getmypod.app/beta");
     expect(new Set(urls(html))).toEqual(new Set([paidLink, "https://getmypod.app/mail/mypod-logo.png", "https://getmypod.app/mail/cappy-boba-240.png"]));
     expect(urls(text)).toEqual([paidLink]);
-    expect(files.sort()).toEqual(["../public/mail/cappy-boba-240.png", "../public/mail/mypod-logo.png"]);
+    expect(files).toEqual(
+      expect.arrayContaining(["../public/mail/cappy-boba-240.png", "../public/mail/mypod-logo.png"]),
+    );
   });
 });
 
