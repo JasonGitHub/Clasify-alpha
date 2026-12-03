@@ -40,10 +40,11 @@ enum BL {
     /// between spread evenly. The same length gives the same stops.
     static func fit(_ list: [Gradient.Stop], from: CGFloat, to: CGFloat) -> [Gradient.Stop] {
         guard from != to else { return list }
-        let k = from / to, a = 0.16, b = 0.82, ma = a * k, mb = 1 - (1 - b) * k
+        let k: CGFloat = from / to, a: CGFloat = 0.16, b: CGFloat = 0.82
+        let ma: CGFloat = a * k, mb: CGFloat = 1 - (1 - b) * k
         return list.map { stop in
-            let at = stop.location
-            let new = at <= a ? at * k : at >= b ? 1 - (1 - at) * k : ma + (at - a) / (b - a) * (mb - ma)
+            let at: CGFloat = stop.location
+            let new: CGFloat = at <= a ? at * k : at >= b ? 1 - (1 - at) * k : ma + (at - a) / (b - a) * (mb - ma)
             return .init(color: stop.color, location: new)
         }
     }
