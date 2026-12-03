@@ -136,6 +136,26 @@ describe("sendSiteEvent", () => {
     expect(new Set(days.map((d) => d.day))).toEqual(new Set([new Date(clock).toISOString().slice(0, 10)]));
   });
 
+  it("counts each failed send per day with its last status (0: no answer), and never stores the key or body", async () => {
+    const failures = async () => env.DB.prepare("SELECT day, n, failed, last_status FROM site_event_days").first<Record<string, unknown>>();
+    expect(await sendSiteEvent(on, ask(), "site_visit", { page: "beta" }, deps())).toBe("sent");
+    expect(await failures()).toMatchObject({ n: 1, failed: 0, last_status: null });
+    answer = () => Promise.resolve(new Response("bad key", { status: 401 }));
+    expect(await sendSiteEvent(on, ask(), "site_visit", { page: "beta" }, deps())).toBe("failed");
+    expect(await failures()).toMatchObject({ n: 2, failed: 1, last_status: 401 });
+    answer = () => Promise.reject(new DOMException("timed out", "TimeoutError"));
+    expect(await sendSiteEvent(on, ask(), "site_visit", { page: "beta" }, deps())).toBe("failed");
+    expect(await failures()).toMatchObject({ n: 3, failed: 2, last_status: 0 });
+    const all = JSON.stringify((await env.DB.prepare("SELECT * FROM site_event_days").all()).results);
+    expect(all).not.toContain("phc_test");
+  });
+
+  it("trims the key, as the app does", async () => {
+    expect(await sendSiteEvent({ ...env, POSTHOG_KEY: " phc_test\n" } as Env, ask(), "site_visit", { page: "beta" }, deps())).toBe("sent");
+    expect(sent[0].body.api_key).toBe("phc_test");
+    expect(await sendSiteEvent({ ...env, POSTHOG_KEY: " \n" } as Env, ask(), "site_visit", { page: "beta" }, deps())).toBe("off");
+  });
+
   it("drops a PostHog failure or a throw, with no retry", async () => {
     answer = () => Promise.resolve(new Response("no", { status: 500 }));
     expect(await sendSiteEvent(on, ask(), "site_visit", { page: "beta" }, deps())).toBe("failed");
