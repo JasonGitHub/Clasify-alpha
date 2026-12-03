@@ -60,10 +60,10 @@ public struct PocketSkin: View {
                 "myPod pocket player. Arrow keys scroll, Return selects, Escape goes back, Space plays or pauses, S and R change shuffle and repeat.")
     }
 
-    /// CLA-196: the nano with `nano.try` on. A setup screen's small device stays the classic.
+    /// CLA-196: the nano with `nano.try` on, also as a setup screen's small device.
     @ViewBuilder private var face: some View {
         #if os(macOS)
-        if let nanoTry, !preview { nano(nanoTry) } else { classic }
+        if let nanoTry { nano(nanoTry) } else { classic }
         #else
         classic
         #endif
@@ -87,7 +87,7 @@ public struct PocketSkin: View {
                 .offset(x: wheel.box.minX, y: wheel.box.minY)
         }
         .frame(width: b.width, height: b.height, alignment: .topLeading)
-        .background { NanoBody(color: color, shadow: dropShadow) }
+        .background { NanoBody(color: color, shadow: !preview && dropShadow) }
     }
     #endif
 

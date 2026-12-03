@@ -103,7 +103,27 @@ struct SetupPreview: View {
 
     static let scale: CGFloat = 0.3
 
+    #if os(macOS)
+    /// CLA-196: the nano's color with the `nano.try` test switch on, or nil.
+    @Environment(\.nanoTry) private var nanoTry
+    #endif
+
+    /// The device's size in points, its screen's top left, its scale, and how far down it starts.
+    /// The classic is at 30%. CLA-196: the nano is as wide as the classic's small device and
+    /// stands on the same floor, so the glow, the floor shadow and the cable stay as they are.
+    private var place: (size: CGSize, glass: CGPoint, scale: CGFloat, top: CGFloat) {
+        let classic = PocketSkin.classicSize
+        #if os(macOS)
+        if let nanoTry {
+            let b = K3DBody.nano(nanoTry), lcd = K3DTry.lcd(b), scale = classic.width * Self.scale / b.width
+            return (CGSize(width: b.width, height: b.height), lcd.origin, scale, classic.height * Self.scale - b.height * scale)
+        }
+        #endif
+        return (classic, Self.glass, Self.scale, 0)
+    }
+
     var body: some View {
+        let fit = place
         ZStack {
             // radial-gradient(circle at 50% 42%, #ffffff, #d6e2ec 78%) on the 150 x 225 side.
             RadialGradient(
@@ -119,12 +139,13 @@ struct SetupPreview: View {
                     if screen != .hello {
                         PreviewScreenContent(screen: screen)
                             .clipShape(RoundedRectangle(cornerRadius: 2))
-                            .offset(x: Self.glass.x, y: Self.glass.y)
+                            .offset(x: fit.glass.x, y: fit.glass.y)
                     }
                 }
                 .environment(\.pocketPreview, true)
-                .scaleEffect(Self.scale, anchor: .topLeading)
-                .frame(width: PocketSkin.classicSize.width * Self.scale, height: PocketSkin.classicSize.height * Self.scale, alignment: .topLeading)
+                .scaleEffect(fit.scale, anchor: .topLeading)
+                .frame(width: fit.size.width * fit.scale, height: fit.size.height * fit.scale, alignment: .topLeading)
+                .offset(y: fit.top)
                 if let cable { SyncCable(plug: cable) }
             }
             .frame(width: 110, height: 190, alignment: .topLeading)

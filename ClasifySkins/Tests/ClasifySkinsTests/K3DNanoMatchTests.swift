@@ -120,6 +120,46 @@ import Testing
         }
     }
 
+    /// CLA-196 (Jason 16:32 JST 12-03: "consistent with classic"): with the switch on, the setup
+    /// screens' small device is the nano in its color, as wide as the classic's small device and
+    /// standing on the same floor, with the same glow and cable. PNGs: Hello, the color pick and
+    /// log in, for the classic, the silver nano and the pink nano.
+    @Test func theSetupScreensShowTheSmallNano() throws {
+        func preview(_ nano: K3DBody.NanoColor?) throws -> (bytes: [UInt8], w: Int) {
+            let view = SetupPreview(color: .silver, screen: .hello, cable: .on).environment(\.nanoTry, nano)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 2
+            let image = try #require(renderer.cgImage)
+            return (Self.bgra(image), image.width)
+        }
+        // The device's box starts at (20, 17.5) in the 150 x 225 side; the classic fills it. The
+        // body is neutral gray; the glow behind it is blue (#d6e2ec at its edge).
+        func isBody(_ p: (bytes: [UInt8], w: Int), _ x: Double, _ y: Double) -> Bool {
+            let i = (Int((17.5 + y) * 2) * p.w + Int((20 + x) * 2)) * 4
+            return Int(p.bytes[i]) - Int(p.bytes[i + 2]) < 6  // BGRA: blue minus red
+        }
+        let classic = try preview(nil), nano = try preview(.silver)
+        #expect(isBody(classic, 55, 12) && !isBody(nano, 55, 12))  // the nano is shorter: glow above it
+        #expect(isBody(classic, 55, 178) && isBody(nano, 55, 178))  // both stand on the same floor
+        #expect(isBody(nano, 2, 150) && !isBody(nano, -2, 150))  // and are as wide
+        var state = AppState.silver
+        state.restoring = false
+        var hello = AppState.silver
+        hello.stack = [Frame(screen: .hello)]
+        var color = AppState.silver
+        color.stack = [Frame(screen: .color)]
+        color.top.sel = 1
+        for nano: K3DBody.NanoColor? in [nil, .silver, .pink] {
+            for (name, s, time) in [("login", state, 1.0), ("hello", hello, 18.2), ("color", color, 10)] {
+                let skin = PocketSkin(state: s, interactive: false).environment(\.animationTime, time).environment(\.nanoTry, nano)
+                let renderer = ImageRenderer(content: skin)
+                renderer.scale = 2
+                let image = try #require(renderer.cgImage)
+                save(Self.bgra(image), image.width, image.height, "nano-setup-\(name)-\(nano?.rawValue ?? "classic")")
+            }
+        }
+    }
+
     func save(_ bytes: [UInt8], _ w: Int, _ h: Int, _ name: String) {
         guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
         var copy = bytes
