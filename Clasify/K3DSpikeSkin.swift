@@ -303,9 +303,7 @@ struct K3DSpikeSkin: View {
     /// back; the spin ends in its own new color, and then, if the device's color differs, one
     /// more spin starts at once (`spinAgain`).
     private func colorChanged(from old: ColorCue, to new: ColorCue) {
-        // CLA-196 (CTO 12-03): a Body change applies at once, with no spin, even during a spin.
-        // A color spin and any spin to come stop (Codex on #552), and the new body shows at
-        // rest in its own color.
+        // CLA-196 (card DB.1 A): a Body change spins the device, or switches at once (`bodyChanged`).
         if old.body != new.body {
             bodyChanged(from: old, to: new)
             return
@@ -443,16 +441,20 @@ struct K3DSpikeSkin: View {
         spinTarget = cue
     }
 
-    /// CLA-196 (card DB.1 A): a pick after 90° of a spin. One frame before the spin ends, if the
-    /// body is not the one the spin ends in, one more Body spin starts at the end.
+    /// CLA-196 (card DB.1 A): a pick after 90° of a spin. If the body is not the one the spin
+    /// ends in, one more Body spin starts, timed so its turn starts as the running turn ends:
+    /// no still moment at 0° between them (each spin rests at 0° for its fades).
     private func bodySpinAgain() {
-        guard respin == nil else { return }
-        let ends = flip.ends
+        guard respin == nil, let turn = Self.bodyTurn(store.state.top.screen) else { return }
+        // A spin is its fade, its turn, its fade. The next spin is made as this turn ends, with
+        // its start one fade back, so it is at the start of its own turn then.
+        let ends = flip.ends, fade = max(0, flip.length - turn) / 2
+        let turnEnds = ends.addingTimeInterval(-fade), next = turnEnds.addingTimeInterval(-fade)
         respin = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(max(0, ends.timeIntervalSinceNow - 1.0 / 60)))
+            try? await Task.sleep(for: .seconds(max(0, turnEnds.timeIntervalSinceNow)))
             respin = nil
             guard !Task.isCancelled, flip.ends == ends, let from = spinTarget, cue.body != from.body else { return }
-            startBodySpin(from: from, at: ends)
+            startBodySpin(from: from, at: next)
         }
     }
 
