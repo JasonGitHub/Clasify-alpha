@@ -298,6 +298,15 @@ struct K3DSpikeSkin: View {
     /// back; the spin ends in its own new color, and then, if the device's color differs, one
     /// more spin starts at once (`spinAgain`).
     private func colorChanged(from old: ColorCue, to new: ColorCue) {
+        // CLA-196 (CTO 12-03): a Body change applies at once, with no spin, even during a spin.
+        // A color spin and any spin to come stop (Codex on #552), and the new body shows at
+        // rest in its own color.
+        if old.body != new.body {
+            respin?.cancel()
+            respin = nil
+            if flip.spinColor(at: .now) != nil { flip = K3DFlip() }
+            return
+        }
         // During a spin or the short arrival (CLA-117), any new row, color or screen shows on the 3D front.
         if flip.takesInput(at: .now) {
             // CLA-119: with no key pressed: the press that made the change lets go a moment later.
@@ -315,7 +324,7 @@ struct K3DSpikeSkin: View {
             return
         }
         // CLA-196 (CTO 12-03): every color change spins, the nano's colors too. A Body change does not.
-        guard old.color != new.color, old.top.screen == new.top.screen, old.body == new.body else { return }
+        guard old.color != new.color, old.top.screen == new.top.screen else { return }
         startSpin(from: old.color)
     }
 
