@@ -1021,6 +1021,12 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(s.failedPick?.track == "f5")  // Play tries once more
         send(&s, .next)
         #expect(s.failedPick == nil)  // the user moves on in the old queue
+        send(&s, .menu, .wheel(3), .select)
+        send(&s, .loadFailed("x", generation: s.playGen))
+        #expect(s.failedPick != nil)
+        s.t = 40
+        #expect(send(&s, .prev) == [.seek(0, generation: s.playGen)])  // past 3 s: Prev restarts the song on screen
+        #expect(s.failedPick == nil)
         // The old song played on: Pause forgets the pick, and the next Play resumes the old song.
         s = playing(2)
         s.service = .appleMusic

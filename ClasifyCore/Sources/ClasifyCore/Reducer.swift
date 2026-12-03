@@ -401,6 +401,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         fx.append(.load(trackID: id, context: s.current?.playlist, autoplay: autoplay, generation: s.playGen))
     }
     func seek(_ t: Double) {  // callbacks from before the seek go stale
+        s.failedPick = nil  // a seek (or Prev's restart) acts on the song on screen
         s.playGen += 1
         (s.seekTarget, s.seekAt, s.seekGen, s.seekTrack) = (t, now, s.playGen, s.current?.track)
         fx.append(.seek(t, generation: s.playGen))

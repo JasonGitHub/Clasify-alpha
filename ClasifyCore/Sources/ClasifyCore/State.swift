@@ -830,7 +830,7 @@ public struct AppState: Equatable, Sendable {
     public var loadPending = false
     /// Library sync fix B: an Apple Music pick whose load failed. Play loads it again, with its
     /// list, in place of playing the old queue that `current` shows again. Any other play step
-    /// (a new pick, Next, Prev, Pause, a song change, a stop) forgets it.
+    /// (a new pick, Next, Prev, a seek, Pause, a song change, a stop) forgets it.
     public var failedPick: TrackRef?
     /// Tracks that Spotify played from outside our copy of the list, read one at a time.
     /// Memory only, at most `extraTrackLimit`, the oldest goes first. Emptied at sign-out.
