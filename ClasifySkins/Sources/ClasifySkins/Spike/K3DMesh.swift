@@ -511,10 +511,11 @@ public struct K3DFlip {
         let (new, before) = (make(), old())
         let t1 = Date.now
         if let new { K3DRenderer.renderer(for: to)?.prepare(screen: new, tint: to.tint) }
+        let t2 = Date.now
         if let before { K3DRenderer.renderer(for: from)?.prepare(screen: before, tint: from.tint) }
         if let sink = K3DFrameLog.sink {
             func ms(_ a: Date, _ b: Date) -> Int { Int(b.timeIntervalSince(a) * 1000) }
-            sink("bodySpin pictures \(ms(t0, t1)) ms, prepare \(ms(t1, .now)) ms")
+            sink("bodySpin pictures \(ms(t0, t1)) ms, prepare new \(ms(t1, t2)) ms, old \(ms(t2, .now)) ms")
         }
         (flip.screen, flip.oldScreen) = (new, before)
         flip.script = .spin(turn)

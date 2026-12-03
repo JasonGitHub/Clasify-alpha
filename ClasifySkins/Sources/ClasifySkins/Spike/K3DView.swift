@@ -983,12 +983,20 @@ final class K3DLayerView: MTKView {
     private func show(screen: CGImage?, tint: SIMD3<Double>? = nil) {
         let tint = tint ?? body.tint
         guard screen !== frontScreen || tint != flatTint else { return }
+        let t0 = Date.now
         let picture = screen.flatMap { K3DTextures.picture($0, size: body.textureSize) }
+        let t1 = Date.now
         guard let bytes = K3DTextures.front(live: picture, base: frontBytes, lcd: K3DTextures.lcd(body), width: body.textureSize.x)
         else { return }
+        let t2 = Date.now
         Self.fill(front, bytes, queue)
         if let picture { Self.fill(flat, picture, queue) }
         flatBlack = picture.map { self.isBlack($0) }
+        // CLA-196 (frame test on #576: the first Body spin's prepare took 1.5 s): which step is slow.
+        if let sink = K3DFrameLog.sink, Date.now.timeIntervalSince(t0) > 0.05 {
+            func ms(_ a: Date, _ b: Date) -> Int { Int(b.timeIntervalSince(a) * 1000) }
+            sink("show body=\(body.front) picture \(ms(t0, t1)) ms, front \(ms(t1, t2)) ms, fill \(ms(t2, .now)) ms")
+        }
         flatTint = tint
         frontScreen = screen
     }
