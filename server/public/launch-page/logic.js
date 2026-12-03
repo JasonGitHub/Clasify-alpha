@@ -4,6 +4,9 @@
 /** The links that download the current build ("Try it first", in the hero, the nav and the price section). */
 export const downloadSelector = 'a[href="#download"]';
 
+/** The same links after their href changed: the server and `fillDownloads` mark them. */
+export const downloadMark = "a[data-download]";
+
 /** Where "Try it first" goes when the build is unknown or the beta is full: the beta page. */
 export const betaPage = "/beta";
 
