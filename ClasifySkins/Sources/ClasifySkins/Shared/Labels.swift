@@ -110,7 +110,8 @@ enum Labels {
         case .repeatMode: return RowText(label: "Repeat", value: state.repeatMode.rawValue)
         case .skin: return RowText(label: "Skin", value: state.skin.rawValue)
         case .albumArt: return RowText(label: "Album Art", value: state.albumArt.rawValue)
-        case .deviceColor: return RowText(label: "Color", value: state.deviceColor.rawValue)  // change 169
+        case .deviceColor: return RowText(label: "Color", value: state.color.rawValue)  // change 169; CLA-196: the body's
+        case .body: return RowText(label: "Body", value: state.body.rawValue)  // CLA-196
         case .clicker: return RowText(label: "Clicker", value: onOff(state.clicker))
         case .menuBar: return RowText(label: "Menu Bar", value: onOff(state.menuBar))
         case .about: return RowText(label: "About", opens: true)

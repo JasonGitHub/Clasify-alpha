@@ -945,7 +945,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             }
             if s.top.screen == .hello {  // card AT: a press begins setup
                 s.stack = [Frame(screen: .color)]
-                s.top.sel = DeviceColor.allCases.firstIndex(of: s.deviceColor) ?? 0
+                s.top.sel = s.shownBody.colors.firstIndex(of: s.color) ?? 0
                 s.colorAt = now; s.colorTurnAt = 0
                 return
             }
@@ -1013,11 +1013,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .repeatMode: setRepeat(s.repeatMode.next)
             case .skin: s.skin = s.skin.next  // not in the Settings rows until Dark and Aqua exist
             case .albumArt: s.albumArt = s.albumArt.next
-            case .deviceColor: s.deviceColor = s.deviceColor.next
+            case .deviceColor:  // CLA-196: the shown body's colors, in a loop
+                let colors = s.shownBody.colors
+                s.color = colors[((colors.firstIndex(of: s.color) ?? -1) + 1) % colors.count]
+            case .body: if s.bodyOn { s.body = s.body.next }  // CLA-196: each body keeps its color
             case .clicker: s.clicker.toggle()
             case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
             case .color(let color):  // card AW: a press saves the color, then the music pick (card BM, 257)
-                s.deviceColor = color
+                s.color = color
                 if s.signedIn { setupNext() } else if s.features.serviceChoice { s.stack.append(pickMusic()) } else {
                     // CLA-202: the phone has Apple Music only, so no pick: its prompt shows over Color.
                     s.authAttempt += 1
