@@ -90,7 +90,7 @@ public enum AppleMusicReads {
     /// (`applemusic:album:`, its library songs: `album(_:)`). nil when the context can't be read.
     static func songs(for context: String) async -> [Song]? {
         if context == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(context) {
-            guard let albums = try? await libraryAlbums(), let order = await order(of: context, in: albums) else { return nil }
+            guard let albums = try? await libraryAlbums(), let order = try? await order(of: context, in: albums) else { return nil }
             let songs = albums.flatMap { $0.songs }
             return order.map { songs[$0] }
         }
@@ -164,8 +164,8 @@ public enum AppleMusicReads {
     /// list order. `Playlist.songsID`: all of them, in `Track.titleOrder`. An artist: the songs
     /// whose artist or album artist has the artist's name, in `Track.artistOrder`. The list
     /// screen and the player's queue both use this, so they always match. nil for an artist
-    /// that the artists read can't find.
-    static func order(of list: String, in albums: [LibraryAlbum]) async -> [Int]? {
+    /// that the artists read can't find. Throws when the artists read fails.
+    static func order(of list: String, in albums: [LibraryAlbum]) async throws -> [Int]? {
         var keys: [ClasifyCore.Track] = []
         for entry in albums {
             for song in entry.songs {
@@ -176,7 +176,7 @@ public enum AppleMusicReads {
             }
         }
         if list == ClasifyCore.Playlist.songsID { return ClasifyCore.Track.titleOrder(keys).compactMap { Int($0.id) } }
-        if artistNames[list] == nil { _ = try? await artists() }  // after a relaunch or a library read again
+        if artistNames[list] == nil { _ = try await artists() }  // after a relaunch or a library read again
         guard let name = artistNames[list] else { return nil }
         let mine = keys.filter { $0.artist == name || $0.album?.artist == name }
         return ClasifyCore.Track.artistOrder(mine).compactMap { Int($0.id) }

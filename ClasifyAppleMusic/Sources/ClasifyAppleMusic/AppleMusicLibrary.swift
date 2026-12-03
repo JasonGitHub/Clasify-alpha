@@ -83,7 +83,7 @@ public final class AppleMusicLibrary: Library {
         let all = try await readShared(ClasifyCore.Playlist.libraryID)
         let albums = try await AppleMusicReads.libraryAlbums()
         guard all.count == albums.reduce(0, { $0 + $1.songs.count }) else { throw AppleMusicReadError.changed }  // the same library read
-        guard let order = await AppleMusicReads.order(of: id, in: albums) else { throw AppleMusicReadError.missing }
+        guard let order = try await AppleMusicReads.order(of: id, in: albums) else { throw AppleMusicReadError.missing }
         return order.map { all[$0] }
     }
 
