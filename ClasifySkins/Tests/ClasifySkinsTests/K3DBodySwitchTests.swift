@@ -83,7 +83,7 @@ import Testing
         var s = AppState.silver
         s.stack = [Frame(screen: .main)]  // the same screen in both colors: only the body differs
         if nano { (s.bodyOn, s.body, s.nanoColor) = (true, .nano, color) } else { s.deviceColor = color }
-        return try #require(K3DSpike.snapshot(s, wheel: WheelLook(), time: 0))
+        return try #require(K3DSpike.snapshot(s, time: 0, wheel: WheelLook()))
     }
 
     @Test(.enabled(if: Self.hasMetal, "no Metal device"), arguments: [
