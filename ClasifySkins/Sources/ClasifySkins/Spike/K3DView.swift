@@ -619,7 +619,7 @@ final class K3DLayerView: MTKView {
     /// CLA-196: the body this renderer draws. Only the classic shows in the app; another body is
     /// drawn closed, with no screen picture (`image(_:screen:size:scale:)` with no screen).
     let body: K3DBody
-    static let samples = 4
+    nonisolated static let samples = 4
     /// CLA-119: the scene is drawn at twice the screen's pixels and filtered down 2:1, as the
     /// mock's canvas (k3d_src3.js lines 7-9: the canvas at 2x, the browser scales it down).
     /// MSAA smooths only the outline; the shader's own edges, text and the steel need the
