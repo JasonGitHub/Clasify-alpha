@@ -348,7 +348,7 @@ import Testing
         // The old color to 90°, then the spin's new color, even if the device's color changed again.
         #expect(!flip.black(at: at(0.15 + turn * 0.49), live: true))
         #expect(flip.black(at: at(0.15 + turn * 0.51), live: false))
-        #expect(flip.spinColor(at: at(0.1)) == true && flip.spinColor(at: at(turn + 0.31)) == nil)
+        #expect(flip.spinColor(at: at(0.1)) == .black && flip.spinColor(at: at(turn + 0.31)) == nil)
         #expect(flip.blackOverride(at: at(0.05), live: true) == false)
         #expect(flip.blackOverride(at: at(turn + 0.25), live: false) == true)
         #expect(flip.blackOverride(at: at(turn + 0.31), live: false) == nil)  // at rest the 2D device shows its own

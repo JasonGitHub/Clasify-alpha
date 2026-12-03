@@ -1,3 +1,4 @@
+import ClasifyCore
 import SwiftUI
 
 // CLA-202: moved as they are from Spike/K3DView.swift, which is Mac-only. The 2D device uses
@@ -22,15 +23,15 @@ import SwiftUI
     }
 }
 
-private struct SpinBlackKey: EnvironmentKey {
-    static let defaultValue: Bool? = nil
+private struct SpinColorKey: EnvironmentKey {
+    static let defaultValue: DeviceColor? = nil
 }
 
 extension EnvironmentValues {
-    /// Changes 289 and 290: while a color spin runs, the color the 2D device shows (black or
-    /// not), with no fade. Nil shows the state's color with its usual fade.
-    var spinBlack: Bool? {
-        get { self[SpinBlackKey.self] }
-        set { self[SpinBlackKey.self] = newValue }
+    /// Changes 289 and 290: while a color spin runs, the color the 2D device shows, with no
+    /// fade. Nil shows the state's color with its usual fade. CLA-196: a color, for the nano.
+    var spinColor: DeviceColor? {
+        get { self[SpinColorKey.self] }
+        set { self[SpinColorKey.self] = newValue }
     }
 }

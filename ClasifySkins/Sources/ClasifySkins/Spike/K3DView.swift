@@ -1,4 +1,4 @@
-#if os(macOS)  // CLA-202: Mac only (the 3D device). `WheelLook` and `spinBlack` moved to Shared/DeviceLook.swift.
+#if os(macOS)  // CLA-202: Mac only (the 3D device). `WheelLook` and `spinColor` are in to Shared/DeviceLook.swift.
 import ClasifyCore
 import MetalKit
 import SwiftUI
@@ -10,16 +10,16 @@ public enum K3DSpike {
     /// The device as it shows now, at 2x, with its covers, for the 3D front: its screen, and
     /// (CLA-119) the whole picture as the 2D layer. `time` pins the skin's loops to one frame;
     /// nil draws them as they are now. `wheel`: the wheel key the pointer is over or presses,
-    /// so the picture is the face as it is at the swap. `black`: the color a spin shows, as the
-    /// 2D device shows it (`spinBlack`), or nil for the state's own.
+    /// so the picture is the face as it is at the swap. `color`: the color a spin shows, as the
+    /// 2D device shows it (`spinColor`), or nil for the state's own.
     @MainActor public static func snapshot(
-        _ state: AppState, artwork: Artwork = .none, time: Double? = nil, wheel: WheelLook? = nil, black: Bool? = nil
+        _ state: AppState, artwork: Artwork = .none, time: Double? = nil, wheel: WheelLook? = nil, color: DeviceColor? = nil
     ) -> CGImage? {
         let wheel = wheel ?? .live
         // No drop shadow: the picture is the 2D layer of the 3D front, so its round corners stay clear.
         let skin = PocketSkin(state: state, interactive: false, pressed: wheel.pressed, hovered: wheel.hovered)
             .environment(\.artwork, artwork).environment(\.animationTime, time).environment(\.pocketDropShadow, false)
-            .environment(\.spinBlack, black).environment(\.pocketSnapshot, true)
+            .environment(\.spinColor, color).environment(\.pocketSnapshot, true)
         let renderer = ImageRenderer(content: skin)
         renderer.scale = 2
         return renderer.cgImage
@@ -129,6 +129,8 @@ public struct K3DFlipView<Content: View>: View {
     /// and keeps its own color. Not from `shape == K3DTry.body`: the silver and the black nano
     /// are equal bodies (Black is the pose's flag).
     let fixed: Bool
+    /// CLA-196: the device's color (`AppState.shownColor`); nil: Black or Silver from `black`.
+    let color: DeviceColor?
     let margin: EdgeInsets
     let onTap: () -> Void
     /// CLA-119: true while the 3D body may show (the device is not at rest on the front), so the
@@ -141,13 +143,14 @@ public struct K3DFlipView<Content: View>: View {
     @State private var ready = false
 
     public init(
-        flip: K3DFlip, black: Bool, shape: K3DBody? = nil, margin: EdgeInsets, onTap: @escaping () -> Void,
-        onRoom: @escaping (Bool) -> Void = { _ in }, @ViewBuilder content: () -> Content
+        flip: K3DFlip, black: Bool, shape: K3DBody? = nil, color: DeviceColor? = nil, margin: EdgeInsets,
+        onTap: @escaping () -> Void, onRoom: @escaping (Bool) -> Void = { _ in }, @ViewBuilder content: () -> Content
     ) {
         self.flip = flip
         self.black = black
         self.shape = shape ?? K3DTry.body
         fixed = shape == nil
+        self.color = color
         self.margin = margin
         self.onTap = onTap
         self.onRoom = onRoom
@@ -164,16 +167,17 @@ public struct K3DFlipView<Content: View>: View {
             let date = resting ? Date.distantFuture : context.date
             let flat = flip.flatOpacity(at: date)
             let pose = flip.pose(at: date), look = flip.look(at: date), tilt = flip.tilt(at: date), ex = flip.ex(at: date)
-            // A spin shows the old color to 90°. CLA-196: `nano.try` keeps its own color; the
-            // Body setting's nano is the state's color.
-            let live = flip.black(at: date, live: self.black), black = fixed ? K3DTry.black(live) : live
-            let flatDevice = content.environment(\.spinBlack, flip.blackOverride(at: date, live: self.black))
+            // A spin shows the old color to 90°. CLA-196 (CTO 12-03): by color, so a nano spin
+            // shows the old color's tint and picture to 90° too. `nano.try` keeps its own color.
+            let live = color ?? (self.black ? .black : .silver), colors = flip.colors(at: date, live: live, shape: shape, fixed: fixed)
+            let black = colors.black, tints = (now: colors.tint, screen: colors.screenTint, old: colors.oldTint)
+            let flatDevice = content.environment(\.spinColor, flip.colorOverride(at: date, live: live))
             K3DHandover(
                 flat: flat, ready: ready, hidesUntilReady: flip.arriving, keepsInput: flip.takesInput(at: date), content: flatDevice
             ) { shown in
                 // Never 0, as for `body3D`'s own opacity: a hidden Metal view does not draw.
                 body3D(
-                    angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale, black: black, shown: shown,
+                    angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale, black: black, tints: tints, shown: shown,
                     visible: flip.bodyShows(shown: shown), trail: K3DShadow.trail(flip, at: date))
                     .opacity(max(look.opacity, 0.001))
             }
@@ -193,8 +197,8 @@ public struct K3DFlipView<Content: View>: View {
 
     /// The 3D body and its shadow, under the 2D device that shows with opacity `shown`.
     private func body3D(
-        angle: Double, lift: Double, tilt: Double, ex: Double, scale: Double, black: Bool, shown: Double, visible: Bool,
-        trail: [K3DShadow.Trail]
+        angle: Double, lift: Double, tilt: Double, ex: Double, scale: Double, black: Bool,
+        tints: (now: SIMD3<Double>, screen: SIMD3<Double>, old: SIMD3<Double>), shown: Double, visible: Bool, trail: [K3DShadow.Trail]
     ) -> some View {
         let shows = shown < 1
         let size = shape.size
@@ -209,7 +213,8 @@ public struct K3DFlipView<Content: View>: View {
             let fade = K3DShadow.fade(ex: ex)
             if shows && fade > 0 { K3DShadow(angle: angle, lift: lift, tilt: tilt, black: black, trail: trail, shape: shape).scaleEffect(scale).opacity(fade) }
             K3DMetalView(
-                angle: angle, lift: lift, tilt: tilt, ex: ex, scale: scale, black: black, shape: shape, screen: flip.screen, oldScreen: flip.oldScreen,
+                angle: angle, lift: lift, tilt: tilt, ex: ex, scale: scale, black: black, shape: shape, tint: tints.now,
+                screen: flip.screen, oldScreen: flip.oldScreen, screenTint: tints.screen, oldTint: tints.old,
                 center: CGPoint(x: margin.leading + size.width / 2, y: margin.top + size.height / 2),
                 viewSize: CGSize(width: size.width + margin.leading + margin.trailing, height: size.height + margin.top + margin.bottom),
                 onFirstFrame: { ready.wrappedValue = true })
@@ -279,8 +284,11 @@ struct K3DMetalView: NSViewRepresentable {
     let black: Bool
     /// CLA-196: the body: its shape picks the renderer, its tint colors it.
     var shape = K3DTry.body
+    /// CLA-196: the tint now (a spin's old color's to 90°), and the tints of the pictures' colors.
+    var tint: SIMD3<Double>?
     let screen: CGImage?
     var oldScreen: CGImage?
+    var screenTint: SIMD3<Double>?, oldTint: SIMD3<Double>?
     /// The device's center in the view, in points from the top left.
     let center: CGPoint
     /// CLA-138: the view's size once SwiftUI lays it out for `center` (the device and its margins).
@@ -295,12 +303,14 @@ struct K3DMetalView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: K3DLayerView, context: Context) {
-        let pose = K3DPose(angle: angle, lift: lift, tilt: tilt, ex: ex, black: black, tint: shape.tint, scale: scale)
+        let pose = K3DPose(angle: angle, lift: lift, tilt: tilt, ex: ex, black: black, tint: tint ?? shape.tint, scale: scale)
         // Draw only when the picture changes: the view stays mounted while the device rests.
         guard pose != view.pose || screen !== view.screen || oldScreen !== view.oldScreen || center != view.deviceCenter
+              || screenTint != view.screenTint || oldTint != view.oldTint
               || viewSize != view.expectedSize || shape.front != view.shape.front || !view.drewOnce else { return }
         view.expectedSize = viewSize
         view.shape = shape
+        (view.screenTint, view.oldTint) = (screenTint ?? shape.tint, oldTint ?? shape.tint)
         view.pose = pose
         view.screen = screen
         view.oldScreen = oldScreen
@@ -335,6 +345,8 @@ final class K3DLayerView: MTKView {
     var pose = K3DPose()
     /// CLA-196: the body drawn; its shape picks the renderer.
     var shape = K3DTry.body
+    /// CLA-196: the tints of `screen`'s and `oldScreen`'s colors (nil: the body's).
+    var screenTint: SIMD3<Double>?, oldTint: SIMD3<Double>?
     var screen: CGImage?
     /// CLA-119: the old color's picture during a color spin.
     var oldScreen: CGImage?
@@ -539,6 +551,8 @@ final class K3DLayerView: MTKView {
     /// whether that picture is Black. Nil: no picture, the front is 3D only.
     private let flat: any MTLTexture
     private var flatBlack: Bool?
+    /// CLA-196: the tint of each 2D layer's color, so a nano spin picks its picture by color.
+    private var flatTint: SIMD3<Double>?, oldTint: SIMD3<Double>?
     /// CLA-119: the old color's picture in a color spin (`K3DFlip.oldScreen`), the 2D device as it
     /// shows to 90°, so the spin starts from the 2D device with no step.
     private let oldFlat: any MTLTexture
@@ -847,28 +861,32 @@ final class K3DLayerView: MTKView {
 
     /// Puts a new screen picture in the front's LCD now, before a turn starts, so the turn's
     /// first frame has no texture work to do.
-    func prepare(screen: CGImage) { show(screen: screen) }
+    func prepare(screen: CGImage, tint: SIMD3<Double>? = nil) { show(screen: screen, tint: tint) }
 
     /// Puts a new screen picture in the front's LCD, and the whole picture in the 2D layer.
     /// CLA-196: for every body, at its own texture size and LCD. So the nano (`nano.try`) shows the
     /// 2D nano's picture at rest, as the classic does, and the hand-over shows no step.
-    private func show(screen: CGImage?) {
-        guard screen !== frontScreen else { return }
+    private func show(screen: CGImage?, tint: SIMD3<Double>? = nil) {
+        let tint = tint ?? body.tint
+        guard screen !== frontScreen || tint != flatTint else { return }
         let picture = screen.flatMap { K3DTextures.picture($0, size: body.textureSize) }
         guard let bytes = K3DTextures.front(live: picture, base: frontBytes, lcd: K3DTextures.lcd(body), width: body.textureSize.x)
         else { return }
         Self.fill(front, bytes, queue)
         if let picture { Self.fill(flat, picture, queue) }
         flatBlack = picture.map { self.isBlack($0) }
+        flatTint = tint
         frontScreen = screen
     }
 
     /// Puts the old color's picture of a color spin in the 2D layer's second slot.
-    func show(old screen: CGImage?) {
-        guard screen !== oldScreen else { return }
+    func show(old screen: CGImage?, tint: SIMD3<Double>? = nil) {
+        let tint = tint ?? body.tint
+        guard screen !== oldScreen || tint != oldTint else { return }
         let picture = screen.flatMap { K3DTextures.picture($0, size: body.textureSize) }
         if let picture { Self.fill(oldFlat, picture, queue) }
         oldBlack = picture.map { self.isBlack($0) }
+        oldTint = tint
         oldScreen = screen
     }
 
@@ -884,8 +902,9 @@ final class K3DLayerView: MTKView {
     private func layer(_ pose: K3DPose) -> (texture: any MTLTexture, weight: Float)? {
         guard pose.ex < Self.exFade else { return nil }
         let weight = Float(1 - Self.smooth(pose.ex / Self.exFade))
-        if flatBlack == pose.black { return (flat, weight) }
-        if oldBlack == pose.black { return (oldFlat, weight) }
+        let tint = pose.tint ?? body.tint  // CLA-196: the nano's color by its tint too
+        if flatBlack == pose.black && flatTint == tint { return (flat, weight) }
+        if oldBlack == pose.black && oldTint == tint { return (oldFlat, weight) }
         return nil
     }
 
@@ -897,8 +916,8 @@ final class K3DLayerView: MTKView {
     /// Draws one frame in the view. Returns false when it drew nothing.
     /// `center`: the body's center in the view, or nil for a clear frame (CLA-138).
     @discardableResult func draw(in view: K3DLayerView, center: CGPoint?) -> Bool {
-        show(screen: view.screen)
-        show(old: view.oldScreen)
+        show(screen: view.screen, tint: view.screenTint)
+        show(old: view.oldScreen, tint: view.oldTint)
         guard let drawable = view.currentDrawable, let buffer = queue.makeCommandBuffer(), view.bounds.width > 0,
               render(buffer, pose: view.pose, size: view.bounds.size, center: center,
                      pixelScale: Double(view.drawableSize.width / view.bounds.width), into: drawable.texture)
@@ -1187,9 +1206,13 @@ final class K3DLayerView: MTKView {
 
     /// One frame drawn off screen, `size` points at `scale` pixels per point, the device
     /// centered: for tests. Its pixels are premultiplied BGRA rows from the top.
-    func image(_ pose: K3DPose, screen: CGImage?, old: CGImage? = nil, size: CGSize, scale: Int) -> [UInt8]? {
-        show(screen: screen)
-        show(old: old)
+    /// CLA-196: `screenTint` and `oldTint` are the pictures' colors' tints (nil: the pose's).
+    func image(
+        _ pose: K3DPose, screen: CGImage?, old: CGImage? = nil, screenTint: SIMD3<Double>? = nil, oldTint: SIMD3<Double>? = nil,
+        size: CGSize, scale: Int
+    ) -> [UInt8]? {
+        show(screen: screen, tint: screenTint ?? pose.tint)
+        show(old: old, tint: oldTint ?? pose.tint)
         let w = Int(size.width) * scale, h = Int(size.height) * scale
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
         descriptor.usage = .renderTarget

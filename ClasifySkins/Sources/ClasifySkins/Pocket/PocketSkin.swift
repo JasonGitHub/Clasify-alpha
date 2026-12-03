@@ -40,7 +40,7 @@ public struct PocketSkin: View {
     /// SPIKE (CLA-101): off while the 3D flip draws this shadow itself.
     @Environment(\.pocketDropShadow) private var dropShadow
     /// Changes 289 and 290: a color spin sets the color, with no fade.
-    @Environment(\.spinBlack) private var spinBlack
+    @Environment(\.spinColor) private var spinColor
     #if os(macOS)
     /// CLA-196: the nano's color with the `nano.try` test switch on, or nil.
     @Environment(\.nanoTry) private var nanoTry
@@ -130,9 +130,9 @@ public struct PocketSkin: View {
     }
 
     /// The device's color: the state's, or a color spin's (changes 289 and 290).
-    private var color: DeviceColor { spinBlack.map { $0 ? .black : .silver } ?? state.shownColor }
+    private var color: DeviceColor { spinColor ?? state.shownColor }
     /// A new color fades in, except during a spin: the spin changes it.
-    private var colorFade: Animation? { spinBlack == nil ? .easeInOut(duration: ColorPick.colorFade) : nil }
+    private var colorFade: Animation? { spinColor == nil ? .easeInOut(duration: ColorPick.colorFade) : nil }
 
     /// The center glows on Hello from 13 s (from the start with Reduce Motion), and on the color
     /// pick from the first turn.

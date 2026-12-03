@@ -12,7 +12,7 @@ import Testing
     func picture(_ color: DeviceColor, spinOld: Bool?) throws -> [UInt8] {
         var state = AppState.silver
         state.deviceColor = color
-        let image = try #require(K3DSpike.snapshot(state, wheel: WheelLook(), black: spinOld))
+        let image = try #require(K3DSpike.snapshot(state, wheel: WheelLook(), color: spinOld.map { $0 ? .black : .silver }))
         return try #require(K3DTextures.picture(image))
     }
 

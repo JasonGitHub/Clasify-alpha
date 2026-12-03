@@ -57,7 +57,9 @@ import SwiftUI
     private static func frame(under window: NSWindow, room: EdgeInsets) -> NSRect {
         let size = TurnHint.size
         let deviceBottom = window.frame.minY + DeviceWindow.margin.bottom + room.bottom
-        let centre = window.frame.minX + DeviceWindow.margin.leading + room.leading + PocketSkin.size.width / 2
+        // CLA-196: the device's own width (the classic's or the nano's), from the window.
+        let left = DeviceWindow.margin.leading + room.leading, right = DeviceWindow.margin.trailing + room.trailing
+        let centre = window.frame.minX + left + (window.frame.width - left - right) / 2
         return NSRect(x: centre - size.width / 2, y: deviceBottom - size.height, width: size.width, height: size.height)
     }
 
