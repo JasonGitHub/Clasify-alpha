@@ -32,6 +32,10 @@ public struct PocketSkin: View {
     @Environment(\.pocketDropShadow) private var dropShadow
     /// Changes 289 and 290: a color spin sets the color, with no fade.
     @Environment(\.spinBlack) private var spinBlack
+    #if os(macOS)
+    /// CLA-196: the nano's color with the `nano.try` test switch on, or nil.
+    @Environment(\.nanoTry) private var nanoTry
+    #endif
 
     public init(state: AppState, send: @escaping @MainActor (Action) -> Void) {
         self.state = state
@@ -59,29 +63,31 @@ public struct PocketSkin: View {
     /// CLA-196: the nano with `nano.try` on. A setup screen's small device stays the classic.
     @ViewBuilder private var face: some View {
         #if os(macOS)
-        if K3DTry.nano != nil, !preview { nano } else { classic }
+        if let nanoTry, !preview { nano(nanoTry) } else { classic }
         #else
         classic
         #endif
     }
 
     #if os(macOS)
-    /// CLA-196: the nano (`nano.try`): the 3D nano's own picture at rest (`K3DTry.picture`), with
-    /// the screen on its LCD and the wheel's input on its wheel. The 3D nano's front shows this
-    /// picture as its 2D layer, so the device does not change at the start or the end of a turn.
-    private var nano: some View {
-        let lcd = K3DTry.lcd(K3DTry.body), wheel = K3DTry.wheel(K3DTry.body)
+    /// CLA-196: the nano (`nano.try`): the classic's 2D drawing (`NanoBody`, card BL) on the 3D
+    /// nano's shape, with the screen on its LCD and the classic's wheel on its wheel, the labels
+    /// on the 3D model's spots. The 3D nano's front shows this picture as its 2D layer, so the
+    /// device does not change at the start or the end of a turn.
+    private func nano(_ color: K3DBody.NanoColor) -> some View {
+        let b = K3DBody.nano(color), lcd = K3DTry.lcd(b), wheel = K3DTry.wheel(b), black = color == .black
         return ZStack(alignment: .topLeading) {
             PocketScreen(state: state, input: input, bezel: false)
                 .offset(x: lcd.minX, y: lcd.minY)
             ClickWheel(
-                input: input, color: K3DTry.black(false) ? .black : .silver, catchesScroll: interactive,
+                input: input, color: black ? .black : .silver, catchesScroll: interactive,
                 glowFrom: glowFrom, fingerFrom: fingerFrom, label: labelGlow, pressed: pressed, hovered: hovered,
-                wheelSize: wheel.box.width, buttonRadius: wheel.button, drawn: false, labelSpots: K3DTry.nanoLabels)
+                wheelSize: wheel.box.width, buttonRadius: wheel.button, labelSpots: K3DTry.nanoLabels,
+                buttonTint: K3DTry.tint(color))
                 .offset(x: wheel.box.minX, y: wheel.box.minY)
         }
-        .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
-        .background { NanoBody(shadow: dropShadow) }
+        .frame(width: b.width, height: b.height, alignment: .topLeading)
+        .background { NanoBody(color: color, shadow: dropShadow) }
     }
     #endif
 
@@ -143,14 +149,15 @@ public struct PocketSkin: View {
 
     /// The device body, card BL v3 (CLA-101): BL's tone, side shade and top line, its 1 point
     /// edge and the matte grain.
-    static func device(_ color: DeviceColor) -> some View {
+    /// CLA-196: `size` and `radius` are the nano's with `nano.try`; the classic's by default.
+    static func device(_ color: DeviceColor, size: CGSize = BL.classic, radius: CGFloat = 34) -> some View {
         let black = color == .black
-        let shape = RoundedRectangle(cornerRadius: 34)
-        return BL.body(black: black)
+        let shape = RoundedRectangle(cornerRadius: radius)
+        return BL.body(black: black, size: size, radius: radius)
             .overlay { shape.strokeBorder(Color.black.opacity(BL.edge(black: black)), lineWidth: 1) }
             .overlay {
                 Grain.image.resizable(resizingMode: .tile)
-                    .clipShape(RoundedRectangle(cornerRadius: 33))
+                    .clipShape(RoundedRectangle(cornerRadius: radius - 1))
                     .padding(1)
                     .opacity(BL.grain(black: black))
                     .blendMode(.overlay)

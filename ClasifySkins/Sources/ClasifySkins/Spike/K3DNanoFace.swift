@@ -1,51 +1,62 @@
 #if os(macOS)  // CLA-202: Mac only (the 3D device)
-import CoreGraphics
 import SwiftUI
 
 extension K3DTry {
-    /// CLA-196: the 3D nano at rest (front, no tilt, the switch's color), drawn once at 2x by the
-    /// one renderer, for the 2D nano's body. It is drawn before any screen picture is in the
-    /// renderer (the 2D nano's first draw makes it), so it has the nano's own LCD only, which
-    /// the live screen covers. Nil with the switch off or with no Metal.
-    @MainActor static let picture: CGImage? = {
-        guard nano != nil, let renderer = K3DRenderer.shared,
-              let bytes = renderer.image(K3DPose(black: black(false)), screen: nil, size: size, scale: 2)
-        else { return nil }
-        return image(bytes, width: Int(size.width) * 2, height: Int(size.height) * 2)
-    }()
+    /// The body's window (the plate's hole with the glass and its dark bezel) in points from the
+    /// device's top left, and its corner radius.
+    static func window(_ b: K3DBody) -> (box: CGRect, radius: CGFloat) {
+        let w = b.window
+        return (CGRect(x: b.width / 2 + w.x - w.hx, y: b.height / 2 - w.y - w.hy, width: 2 * w.hx, height: 2 * w.hy), w.r)
+    }
 
-    /// The renderer's BGRA bytes, premultiplied, as an image.
-    static func image(_ bytes: [UInt8], width: Int, height: Int) -> CGImage? {
-        var copy = bytes
-        return copy.withUnsafeMutableBytes { buffer in
-            CGContext(
-                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)?.makeImage()
+    /// The nano's tint on the 2D body: none for Silver and Black, which draw card BL's own colors.
+    static func tint(_ color: K3DBody.NanoColor) -> Color? {
+        switch color {
+        case .silver, .black: nil
+        default: Color(.sRGB, red: color.tint.x, green: color.tint.y, blue: color.tint.z)
         }
     }
 }
 
-/// CLA-196: the 2D nano's body: the 3D nano's picture at rest, and the same drop shadow as the
-/// classic's (`PocketSkin`'s `Bodies`) round the nano's corner.
+private struct NanoTryKey: EnvironmentKey {
+    static var defaultValue: K3DBody.NanoColor? { K3DTry.nano }
+}
+
+extension EnvironmentValues {
+    /// CLA-196: the nano's color for the 2D device, or nil for the classic. The test switch
+    /// (`K3DTry.nano`) by default; tests set it to draw the nano.
+    var nanoTry: K3DBody.NanoColor? {
+        get { self[NanoTryKey.self] }
+        set { self[NanoTryKey.self] = newValue }
+    }
+}
+
+/// CLA-196: the 2D nano's body, drawn as the classic's (card BL: tone, side shade, top line,
+/// 1 pt edge, grain) at the nano's size and corner, with card BL's bezel on the nano's window.
+/// Its colors tint the plate as the 3D nano's tint does. The 3D nano's front shows this picture
+/// as its 2D layer, as the classic's does, so the two match at rest and in a turn. The drop
+/// shadow is the classic's (`PocketSkin`'s `Bodies`) round the nano's corner.
 struct NanoBody: View {
+    let color: K3DBody.NanoColor
     /// The drop shadow shows: not while the 3D flip draws it.
     let shadow: Bool
 
     var body: some View {
-        let size = K3DTry.size, radius = K3DTry.body.radius
-        ZStack {
+        let b = K3DBody.nano(color), size = CGSize(width: b.width, height: b.height)
+        let black = color == .black, window = K3DTry.window(b)
+        ZStack(alignment: .topLeading) {
             if shadow {
-                RoundedRectangle(cornerRadius: radius).fill(Color.black).padding(.top, PocketSkin.shadowDrop)
-                    .shadow(color: PocketSkin.shadowColor(K3DTry.black(false) ? 1 : 0), radius: 20, y: 20)
+                RoundedRectangle(cornerRadius: b.radius).fill(Color.black).padding(.top, PocketSkin.shadowDrop)
+                    .shadow(color: PocketSkin.shadowColor(black ? 1 : 0), radius: 20, y: 20)
             }
-            if let picture = K3DTry.picture {
-                Image(decorative: picture, scale: 2)
-            } else {
-                RoundedRectangle(cornerRadius: radius).fill(Color(hex: 0xe6e8ea))  // no Metal: a plain body
-            }
+            PocketSkin.device(black ? .black : .silver, size: size, radius: b.radius).tinted(K3DTry.tint(color))
+            RoundedRectangle(cornerRadius: window.radius)
+                .fill(Color(hex: BL.bezel))
+                .shadow(color: .white.opacity(black ? 0.18 : 0.7), radius: 0, y: 1)
+                .frame(width: window.box.width, height: window.box.height)
+                .offset(x: window.box.minX, y: window.box.minY)
         }
-        .frame(width: size.width, height: size.height)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 }
 #endif

@@ -131,30 +131,38 @@ import Testing
         return context?.makeImage()
     }
 
-    /// The nano's wheel draws nothing at rest, so its picture shows as it is; a pressed key draws
-    /// its darker label at the picture's spot, and a pressed button darkens the button.
-    @Test @MainActor func theNanoWheelDrawsOnlyItsStates() throws {
-        func alpha(_ pressed: ClickWheel.Zone?) throws -> (at: (CGPoint) -> UInt8, any: Bool) {
+    /// The nano's wheel is the classic's, drawn at its size: a key under the pointer changes only
+    /// its own label, in place, at the 3D model's spot (no offset light edge). A pressed button
+    /// darkens the button.
+    @Test @MainActor func theNanoWheelLabelsChangeInPlace() throws {
+        func pixels(_ hovered: ClickWheel.Zone?, pressed: ClickWheel.Zone? = nil) throws -> [UInt8] {
             let wheel = ClickWheel(
-                input: { _ in }, catchesScroll: false, pressed: pressed, wheelSize: 197, buttonRadius: 47.8, drawn: false,
+                input: { _ in }, catchesScroll: false, pressed: pressed, hovered: hovered, wheelSize: 197, buttonRadius: 47.8,
                 labelSpots: K3DTry.nanoLabels)
             let renderer = ImageRenderer(content: wheel)
-            renderer.scale = 1
+            renderer.scale = 2
             let image = try #require(renderer.cgImage)
-            let w = image.width, h = image.height
-            var bytes = [UInt8](repeating: 0, count: w * h * 4)
+            #expect(image.width == 394 && image.height == 394)
+            var bytes = [UInt8](repeating: 0, count: 394 * 394 * 4)
             let context = try #require(CGContext(
-                data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                data: &bytes, width: 394, height: 394, bitsPerComponent: 8, bytesPerRow: 394 * 4,
                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-            let copy = bytes
-            return ({ p in copy[(Int(p.y) * w + Int(p.x)) * 4 + 3] }, copy.enumerated().contains { $0.offset % 4 == 3 && $0.element > 0 })
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 394, height: 394))
+            return bytes
         }
-        #expect(try !alpha(nil).any)
-        let menu = try alpha(.menu), spot = try #require(K3DTry.nanoLabels[.menu])
-        #expect(menu.any)
-        #expect((-12...12).contains { dx in menu.at(CGPoint(x: spot.x + CGFloat(dx), y: spot.y)) > 0 })
-        let button = try alpha(.center)
-        #expect(button.at(CGPoint(x: 98.5, y: 98.5)) > 0 && button.at(CGPoint(x: 98.5, y: 98.5 - 60)) == 0)
+        let rest = try pixels(nil)
+        for (zone, spot) in K3DTry.nanoLabels {
+            let hover = try pixels(zone)
+            var x0 = 394, y0 = 394, x1 = -1, y1 = -1
+            for p in 0..<(394 * 394) where (0..<3).contains(where: { abs(Int(rest[p * 4 + $0]) - Int(hover[p * 4 + $0])) > 2 }) {
+                x0 = min(x0, p % 394); x1 = max(x1, p % 394); y0 = min(y0, p / 394); y1 = max(y1, p / 394)
+            }
+            #expect(x1 >= 0, "\(zone)")
+            let center = CGPoint(x: Double(x0 + x1 + 1) / 4, y: Double(y0 + y1 + 1) / 4)
+            print("nano label ink \(zone): \(center) spot \(spot)")
+            #expect(abs(center.x - spot.x) < 0.75 && abs(center.y - spot.y) < 0.75, "\(zone): \(center) vs \(spot)")
+        }
+        let button = try pixels(nil, pressed: .center), mid = (197 * 394 + 197) * 4
+        #expect(button[mid] < rest[mid])
     }
 }
