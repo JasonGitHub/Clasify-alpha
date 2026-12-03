@@ -205,3 +205,85 @@ jobs:
           path: launch-out
           if-no-files-found: warn
           retention-days: 7
+  # CLA-196 (the window frame test, Jason OK 01:17 JST 12-04): start the built app with the test
+  # flag `frametest.on`. It opens on Settings, switches Body 5 times and turns the Nano's color 3
+  # times, and logs each 3D frame and window change to stdout. The script captures the app's
+  # windows at 60 fps over magenta and fails on an empty frame, a center jump or a cut device.
+  frametest:
+    needs: build
+    # The CTO's call (12-04): it catches known Body switch defects, so it does not block main or
+    # other PRs yet. The frames and failures are still uploaded and printed. The body spin fix
+    # removes this for the Body switches; the color turns go strict with the color-turn fix.
+    continue-on-error: true
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      APP: launch-app/myPod.app
+      DOMAIN: com.cappyai.mypod
+      OUT: ${{ github.workspace }}/frametest-out
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          sparse-checkout: scripts/frame-test
+      - name: Keep the app off the live server, PostHog and the beta feed
+        run: |
+          for host in api.getmypod.app getmypod.app dl.getmypod.app us.i.posthog.com us-assets.i.posthog.com; do
+            echo "127.0.0.1 $host" | sudo tee -a /etc/hosts > /dev/null
+          done
+          sudo dscacheutil -flushcache
+          sudo killall -HUP mDNSResponder || true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: launch-app
+      - name: Unpack the app and build the scripts
+        run: |
+          ditto -x -k myPod.zip launch-app
+          codesign --verify --verbose "$APP"
+          swiftc -O -g -o capture scripts/frame-test/capture.swift
+          swiftc -O -o analyze scripts/frame-test/analyze.swift
+      - name: Run the switches and capture the window
+        run: |
+          mkdir -p "$OUT/frames"
+          defaults delete "$DOMAIN" 2> /dev/null || true
+          # Set up, arrived, no hints: the device opens on Settings. `body.on` is not set: on by default.
+          for key in setup.done arrive.done activate.done; do defaults write "$DOMAIN" "$key" -string true; done
+          defaults write "$DOMAIN" hints.tour -string false
+          defaults write "$DOMAIN" frametest.on -bool true
+          # No cold-start turn, so the first switch finds the device at rest. Reduce Motion off,
+          # so a Body switch spins (the app logs what it sees).
+          defaults write "$DOMAIN" arrive.cold -string off
+          defaults write com.apple.universalaccess reduceMotion -bool false 2>&1 || true
+          defaults read com.apple.universalaccess reduceMotion 2>&1 || true
+          "$APP/Contents/MacOS/myPod" > "$OUT/app-stdout.txt" 2> "$OUT/app-stderr.txt" &
+          pid=$!
+          sleep 4
+          code=0
+          ./capture "$OUT/frames" 45 > "$OUT/capture-stdout.txt" 2>&1 || code=$?
+          kill "$pid" 2> /dev/null || true; sleep 2; kill -9 "$pid" 2> /dev/null || true
+          cat "$OUT/capture-stdout.txt"
+          grep -c "FRAMETEST" "$OUT/app-stdout.txt" || true
+          grep "FRAMETEST" "$OUT/app-stdout.txt" | grep -v " draw " || true
+          [ "$code" != 0 ] && sleep 10  # crash reports take some seconds
+          for f in ~/Library/Logs/DiagnosticReports/capture*; do [ -f "$f" ] && { echo "==== $f"; head -c 6000 "$f"; cp "$f" "$OUT"/; }; done
+          if [ "$code" = 2 ]; then echo "::error::the runner refused the screen capture, or no window"; exit 1; fi
+          if [ "$code" != 0 ]; then echo "::error::capture failed (exit $code)"; exit 1; fi
+          echo "frames: $(ls "$OUT/frames" | wc -l)"
+      - name: Check the frames
+        run: |
+          code=0
+          ./analyze "$OUT/frames" "$OUT/app-stdout.txt" "$OUT/capture-stdout.txt" "$OUT/report.csv" || code=$?
+          # The whole data in the log too, for readers who cannot download the artifact.
+          echo "---- report.csv"; cat "$OUT/report.csv" || true
+          echo "---- app log"; grep "FRAMETEST" "$OUT/app-stdout.txt" || true
+          echo "---- frames"; ls "$OUT/frames" | tr '\n' ' '; echo
+          exit $code
+      - name: Upload the frames and the logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: frametest
+          path: frametest-out
+          if-no-files-found: warn
+          retention-days: 3

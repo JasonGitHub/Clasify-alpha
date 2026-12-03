@@ -43,7 +43,11 @@ struct WindowRoom: NSViewRepresentable {
         (hook.room, hook.device) = (room, device)
         // No window yet: SwiftUI makes it at the content's size, room included.
         guard let window = view.window else { return }
+        let before = window.frame
         window.setFrame(Self.frame(window.frame, from: old + Self.half(device, oldDevice), to: room), display: false)
+        FrameTest.log(
+            "windowRoom room=\(FrameTest.text(old))->\(FrameTest.text(room)) device=\(FrameTest.text(oldDevice))->\(FrameTest.text(device))"
+                + " frame=\(FrameTest.text(before))->\(FrameTest.text(window.frame))")
     }
 
     /// CLA-196 (card DB.1 A): the size change from `old` to `new`, as half on each side. As
