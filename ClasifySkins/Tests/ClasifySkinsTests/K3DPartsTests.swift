@@ -280,7 +280,7 @@ struct K3DPartsTests {
         for line in ["if (real > 0.5) sh = 1.0;", "E = Ea + (E - Ea) * vis;", "sh = pow(sh, 1.35);"] {
             #expect(K3DShader.source.contains(line), "\(line)")
         }
-        #expect(MemoryLayout<K3DRenderer.Uniforms>.stride == 240)
+        #expect(MemoryLayout<K3DRenderer.Uniforms>.stride == 256)  // CLA-196: + the body's tint (float4)
         let renderer = try #require(K3DRenderer())
         renderer.makePrintsNow()
         let closed = try #require(renderer.image(K3DPose(angle: 200, tilt: 25), screen: nil, size: size, scale: 2))

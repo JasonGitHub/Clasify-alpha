@@ -33,7 +33,8 @@ import Testing
     }
 
     /// The 3D body's shadow comes from the drawn body: the nano's front is 22 pt wider and 95 pt
-    /// shorter than the classic's, about the same center. The classic is as before.
+    /// shorter than the classic's. Each is centered in its own frame, the drawn body's size (the
+    /// window follows the body). The classic is as before.
     @Test @MainActor func theShadowOutlineFollowsTheBody() {
         func box(_ body: K3DBody) -> CGRect {
             K3DShadow.polygon(K3DShadow.outlineHull(angle: 0, lift: 0, drop: 0, body: body)).boundingRect
@@ -41,7 +42,9 @@ import Testing
         let classic = box(.classic), nano = box(.nano(.pink))
         #expect(classic == box(K3DTry.body))
         #expect(abs((nano.width - classic.width) - 22) < 3 && abs((classic.height - nano.height) - 95) < 6)
-        #expect(abs(nano.midX - classic.midX) < 0.5 && abs(nano.midY - classic.midY) < 0.5)
+        let n = K3DBody.nano(.pink).size, c = K3DBody.classic.size
+        #expect(abs((nano.midX - n.width / 2) - (classic.midX - c.width / 2)) < 0.5)
+        #expect(abs((nano.midY - n.height / 2) - (classic.midY - c.height / 2)) < 0.5)
     }
 
     // CLA-196, the nano at rest. With the switch off nothing moves: the classic's numbers.
