@@ -33,6 +33,8 @@ public final class AppleMusicPlayer: Player {
     private var pendingSkips: [Bool] = []
     /// The newest seek pressed during a load, run after the skips.
     private var pendingSeek: Double?
+    /// The wait before the one more try of a song read that failed (library sync fix B).
+    private static let retryWait = 1.0
     private var poller: Timer?
     /// CLA-97: a playback error happened, and no song has played since.
     private var lostControl = false
@@ -68,12 +70,17 @@ public final class AppleMusicPlayer: Player {
         pendingSeek = nil
         let id = loadID
         Task {
-            let song: Song
+            let found: Song?
             do {
-                guard let found = try await AppleMusicReads.song(trackID) else {
-                    return fail("That song can’t play here", id: id, load: true)
+                do {
+                    found = try await AppleMusicReads.song(trackID)
+                } catch {
+                    // Library sync fix B: one more try after a read that failed, not after "not
+                    // found". Only the last error goes to the timeline.
+                    try? await Task.sleep(for: .seconds(Self.retryWait))
+                    guard id == loadID else { return }
+                    found = try await AppleMusicReads.song(trackID)
                 }
-                song = found
             } catch {
                 // Library sync fix A: a read that failed is not "not found". Its code and domain
                 // go to the timeline, never its message.
@@ -81,6 +88,7 @@ public final class AppleMusicPlayer: Player {
                 return fail("That song can’t play here", id: id, load: true,
                             note: .musicKitRead(code: error.code, domain: error.domain))
             }
+            guard let song = found else { return fail("That song can’t play here", id: id, load: true) }
             var tracks: [Song]?
             if let context { tracks = await AppleMusicReads.songs(for: context) }
             guard id == loadID else { return }

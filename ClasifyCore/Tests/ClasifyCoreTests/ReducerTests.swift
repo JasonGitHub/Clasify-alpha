@@ -1004,6 +1004,49 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(s.current?.track == "f2" && s.t == 40)  // what still plays, not the first pick
     }
 
+    @Test func playAfterAFailedAppleMusicPickLoadsThatPickAgain() {  // library sync fix B
+        var s = playing(2)
+        s.service = .appleMusic
+        send(&s, .position(40, generation: 1), .play)  // paused on Focus track 2
+        send(&s, .menu, .wheel(3), .select)  // Focus track 5
+        let gen = s.playGen
+        send(&s, .loadFailed("That song can’t play here", generation: gen))
+        #expect(s.current == TrackRef(playlist: "focus", track: "f2") && !s.isPlaying && s.top.screen == .now)
+        #expect(s.failedPick == TrackRef(playlist: "focus", track: "f5"))
+        let depth = s.stack.count
+        #expect(send(&s, .play) == [.load(trackID: "f5", context: "focus", autoplay: true, generation: gen + 1)])
+        #expect(s.current?.track == "f5" && s.isPlaying && s.failedPick == nil && s.stack.count == depth)
+        send(&s, .loadFailed("That song can’t play here", generation: gen + 1))  // fails again
+        #expect(s.current == TrackRef(playlist: "focus", track: "f2") && s.t == 40 && !s.isPlaying)
+        #expect(s.failedPick?.track == "f5")  // Play tries once more
+        send(&s, .next)
+        #expect(s.failedPick == nil)  // the user moves on in the old queue
+        send(&s, .menu, .wheel(3), .select)
+        send(&s, .loadFailed("x", generation: s.playGen))
+        #expect(s.failedPick != nil)
+        s.t = 40
+        #expect(send(&s, .prev) == [.seek(0, generation: s.playGen)])  // past 3 s: Prev restarts the song on screen
+        #expect(s.failedPick == nil)
+        // The old song played on: Pause forgets the pick, and the next Play resumes the old song.
+        s = playing(2)
+        s.service = .appleMusic
+        send(&s, .position(1, generation: 1), .menu, .wheel(3), .select)
+        send(&s, .loadFailed("x", generation: s.playGen))
+        #expect(s.isPlaying && s.failedPick != nil)
+        #expect(send(&s, .play) == [.pause] && s.failedPick == nil)
+        #expect(send(&s, .play) == [.resume])
+        // A song change from the old queue forgets it too.
+        send(&s, .play, .menu, .wheel(3), .select)
+        send(&s, .loadFailed("x", generation: s.playGen))
+        send(&s, .trackChanged("f3", playing: false, generation: s.playGen))
+        #expect(s.failedPick == nil)
+        // Spotify keeps its old behavior: Play resumes what shows.
+        s = playing(2)
+        send(&s, .position(1, generation: 1), .play, .menu, .wheel(3), .select)
+        send(&s, .loadFailed("x", generation: s.playGen))
+        #expect(s.failedPick == nil && send(&s, .play) == [.resume])
+    }
+
     @Test func openingAStaleListReadsItAgainInTheBackground() {
         var s = mainMenu()
         send(&s, openFocus(1))  // read at 100
