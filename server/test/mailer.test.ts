@@ -122,7 +122,7 @@ describe("reportMailer (CLA-166)", () => {
     expect(await mailer(reportsReserve + 2).send("a@example.com", link)).toBe("sent");
     const reports = reportMailer(env.DB, send, reportsReserve + 2, () => noon);
     expect(await reports.send(report)).toBe("sent");
-    expect(sent.at(-1)).toEqual({ to: "feedback@getmypod.app", ...report });
+    expect(sent.at(-1)).toEqual({ to: "feedback@getmypod.app", ...report, tag: "report" });
     expect(await reports.send(report)).toBe("limit");
     expect(await env.DB.prepare("SELECT sent, refused FROM mail_days").first()).toEqual({ sent: 2, refused: 0 });
   });

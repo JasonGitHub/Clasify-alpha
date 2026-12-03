@@ -7,14 +7,18 @@ export interface Mailer {
 export const noMail: Mailer = { send: async () => "busy" };
 
 /** One mail through Resend's HTTP API. Answers true only for a 2xx answer; it logs nothing. */
-export type SendMail = (mail: { to: string; subject: string; text: string; html?: string; replyTo?: string }) => Promise<boolean>;
+export type SendMail = (mail: { to: string; subject: string; text: string; html?: string; replyTo?: string; tag?: MailKind }) => Promise<boolean>;
+
+/** The Resend tag `mail` of each mail we send: the kind that the mail events report (src/mailevents.ts). */
+export type MailKind = "activation" | "link" | "waitlist" | "paid" | "report" | "alert";
 
 export function resend(key: string, fetcher: typeof fetch = fetch): SendMail {
-  return async ({ to, subject, text, html, replyTo }) => {
+  return async ({ to, subject, text, html, replyTo, tag }) => {
     const response = await fetcher("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: "myPod <hello@getmypod.app>", reply_to: replyTo ?? "feedback@getmypod.app", to: [to], subject, text, html }),
+      body: JSON.stringify({ from: "myPod <hello@getmypod.app>", reply_to: replyTo ?? "feedback@getmypod.app", to: [to], subject, text, html,
+        ...(tag ? { tags: [{ name: "mail", value: tag }] } : {}) }),
       signal: AbortSignal.timeout(10_000),
     }).catch(() => null);  // a timeout or no connection is "busy"
     return response?.ok ?? false;
@@ -86,6 +90,7 @@ export function linkMailer(db: D1Database, send: SendMail, perDay: number, alert
         const ok = await send({
           to,
           ...linkMail(link),
+          tag: "activation",
         });
         if (ok) return "sent";
       }
@@ -98,6 +103,7 @@ export function linkMailer(db: D1Database, send: SendMail, perDay: number, alert
         const jst = new Date(now() + 9 * 3_600_000).toISOString().slice(11, 16);
         await send({
           to: alertTo,
+          tag: "alert",
           subject: slot ? "myPod: a link mail failed" : "myPod: mail limit hit",
           text: `${slot ? "Resend did not take a link mail" : `Mail limit hit (${perDay} a day)`} at ${jst} JST. New people see "Mail is busy". ` +
             `The limit resets at 09:00 JST. The counts for today are in D1, table mail_days, day ${date}.`,
@@ -135,7 +141,7 @@ export function reportMailer(db: D1Database, send: SendMail, perDay: number, now
       // Codex on #366: reports never touch `refused` or `failed`. Those counts send the link
       // mails' one alert a day, and a report must not use it up.
       if (!slot) return "limit";
-      return (await send({ to: feedbackTo, ...mail })) ? "sent" : "busy";
+      return (await send({ to: feedbackTo, ...mail, tag: "report" })) ? "sent" : "busy";
     },
   };
 }

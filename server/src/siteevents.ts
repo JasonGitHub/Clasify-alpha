@@ -106,31 +106,33 @@ export async function sendSiteEvent(env: Env, request: Request, name: SiteEventN
     if (!all.meta.changes) return "full";
     counted = true;
     const visitor = await deps.hash(`${salt}:${net}:${ua}`);
-    const body = {
-      api_key: key,
-      batch: [{
-        event: name,
-        timestamp: new Date(deps.now).toISOString(),
-        properties: { distinct_id: visitor, $process_person_profile: false, $geoip_disable: true, ...props },
-      }],
-    };
-    // Called unbound: the Workers runtime's global fetch called as `deps.fetcher(...)` throws
-    // "Illegal invocation", because `this` is then the deps object.
-    const send = deps.fetcher;
-    const status = await send(posthogHost, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(sendTimeout),
-    }).then((answer) => answer.status, () => 0);
-    if (status >= 200 && status < 300) return "sent";
-    await countFailed(env, day, status);
-    return "failed";
+    return await post(env, key, day, name, { distinct_id: visitor, $process_person_profile: false, ...props }, deps);
   } catch {
     if (counted) await countFailed(env, day, 0);
     return "failed";
   }
 }
 
+/**
+ * Posts one event that already passed its caps, and counts a failure in site_event_days.
+ * `properties` holds the distinct_id. Called by the website's events and the mail events (src/mailevents.ts).
+ */
+export async function post(env: Env, key: string, day: string, name: string, properties: Record<string, unknown>,
+  deps: Pick<SiteDeps, "now" | "fetcher">): Promise<"sent" | "failed"> {
+  const body = { api_key: key, batch: [{ event: name, timestamp: new Date(deps.now).toISOString(), properties: { $geoip_disable: true, ...properties } }] };
+  // Called unbound: the Workers runtime's global fetch called as `deps.fetcher(...)` throws
+  // "Illegal invocation", because `this` is then the deps object.
+  const send = deps.fetcher;
+  const status = await send(posthogHost, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(sendTimeout),
+  }).then((answer) => answer.status, () => 0);
+  if (status >= 200 && status < 300) return "sent";
+  await countFailed(env, day, status);
+  return "failed";
+}
+
 /** The day's failed count and the last status (0: no answer or a throw), to read from D1. Never the key or the body. */
-async function countFailed(env: Env, day: string, status: number): Promise<void> {
+export async function countFailed(env: Env, day: string, status: number): Promise<void> {
   try {
     await env.DB.prepare("UPDATE site_event_days SET failed = failed + 1, last_status = ? WHERE day = ?").bind(status, day).run();
   } catch { /* the count is best effort */ }

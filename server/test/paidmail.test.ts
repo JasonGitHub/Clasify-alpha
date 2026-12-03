@@ -52,7 +52,7 @@ describe("the mailer", () => {
 
   it("sends to the buyer only, and the mail holds nothing about them but the To address", async () => {
     expect(await paidMailer(env.DB, send, 95, 3, () => 0).send("pat@example.com")).toBe("sent");
-    expect(sent).toEqual([{ to: "pat@example.com", ...paidMail(3) }]);
+    expect(sent).toEqual([{ to: "pat@example.com", ...paidMail(3), tag: "paid" }]);
     expect(JSON.stringify(paidMail(3))).not.toContain("pat");
   });
 

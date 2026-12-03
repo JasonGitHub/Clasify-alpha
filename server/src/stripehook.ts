@@ -108,7 +108,7 @@ async function mailOnce(db: D1Database, session: string, deps: HookDeps): Promis
   }
   await db.prepare("UPDATE payments SET mailed_at = ? WHERE session_id = ?").bind(now, session).run();
   if (a.n > 1 && deps.alert && deps.alertTo) {
-    await deps.alert({ to: deps.alertTo, subject: "myPod: a second payment for one email",
+    await deps.alert({ to: deps.alertTo, tag: "alert", subject: "myPod: a second payment for one email",
       text: `One account has ${a.n} payments now. Check it in Stripe and in D1, table payments, account ${claim.account_id}.` }).catch(() => false);
   }
   return true;

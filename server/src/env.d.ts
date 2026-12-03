@@ -38,6 +38,9 @@ declare namespace Cloudflare {
     /** PostHog's project key for the website's events (project "myPod", the app's key). A Worker
      * secret that Jason adds. None, or the test server: nothing is sent (src/siteevents.ts). */
     POSTHOG_KEY?: string;
+    /** The signing secret (whsec_...) of Resend's webhook to /v1/resend-hook. A Worker secret that
+     * Jason adds. None: the route answers 503 and sends nothing (src/mailevents.ts). */
+    RESEND_WEBHOOK_SECRET?: string;
     /** The website's PostHog events a day, all together. Unset: 30000. */
     SITE_EVENTS_DAY?: string;
     /** CLA-172: "1" only on the test server (wrangler env "test"): noindex on every answer. */

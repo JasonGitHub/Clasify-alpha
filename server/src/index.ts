@@ -9,6 +9,7 @@ import { linkOpen } from "./siteevents";
 import { betaPage, betaPath, betaRedirect, isBetaPage } from "./page";
 import { openSpots } from "./spots";
 import { paidMailer } from "./paidmail";
+import { resendHook } from "./mailevents";
 import { dropOldEvents, noPaidMail, stripeHook, type PaidMailer } from "./stripehook";
 import { turnstile } from "./turnstile";
 
@@ -100,6 +101,10 @@ function serve(request: Request, env: Env, later?: (work: Promise<unknown>) => v
   if (request.method === "POST" && new URL(request.url).pathname === "/v1/stripe") {
     const send = env.RESEND_KEY ? resend(env.RESEND_KEY) : null;
     return stripeHook(request, env, { now, newID: token, paidMail: paidMailFor(env, now), alert: send, alertTo: env.ALERT_TO });
+  }
+  // Resend's webhook: its signature needs the exact bytes too (src/mailevents.ts).
+  if (request.method === "POST" && new URL(request.url).pathname === "/v1/resend-hook") {
+    return resendHook(request, env, { now: now(), fetcher: fetch });
   }
   // Until Jason adds the RESEND_KEY secret, nothing is sent and people see "Mail is busy".
   const mailer = env.RESEND_KEY ? linkMailer(env.DB, resend(env.RESEND_KEY), Number(env.MAIL_DAY), env.ALERT_TO, now) : noMail;
