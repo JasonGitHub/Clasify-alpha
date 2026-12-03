@@ -47,7 +47,7 @@ export function pageMailer(db: D1Database, send: SendMail, perDay: number, now: 
         "INSERT INTO mail_days (day, sent) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET sent = sent + 1 WHERE sent < ? RETURNING sent",
       ).bind(date, perDay - pageReserve).first<{ sent: number }>();
       if (!slot) return "limit";
-      return (await send({ to, ...pageMails[kind] })) ? "sent" : "busy";
+      return (await send({ to, ...pageMails[kind], tag: kind === "spot" ? "waitlist" : "link" })) ? "sent" : "busy";
     },
   };
 }

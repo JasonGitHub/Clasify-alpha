@@ -32,7 +32,7 @@ beforeEach(async () => {
 describe("POST /v1/link", () => {
   it("sends one mail with the page link, and keeps no email", async () => {
     expect(await ask({ email: " Sam@Example.com", human: "person" })).toBe("ok");
-    expect(sent).toEqual([{ to: "sam@example.com", ...pageMails.link }]);
+    expect(sent).toEqual([{ to: "sam@example.com", ...pageMails.link, tag: "link" }]);
     expect(pageMails.link.text).toContain(pageLink);
     expect(pageMails.link.text).not.toContain("dl.getmypod.app");  // never the DMG
     expect(await dayCount()).toBe(1);
