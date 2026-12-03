@@ -289,10 +289,16 @@ struct K3DSpikeSkin: View {
             if !state.arrived { store.send(.arrived) }
         }
         // CLA-196 (frame test run 9, CTO 12-04): with the Body setting, the other body's renderer
-        // is made 1 s after the arrival, at rest, not at the first Body spin (1.3 s late there).
+        // is made after the arrival, at rest, not at the first Body spin (1.3 s late there). It
+        // blocks the main actor while made, so it waits for 1 s with the device at rest on its
+        // front: no turn, no drag, no spin (Codex on #575).
         guard store.state.bodyOn, !reduceMotion, K3DFlip.canDraw else { return }
-        try? await Task.sleep(for: .seconds(1))
-        guard !Task.isCancelled else { return }
+        var still = 0.0
+        while still < 1 {
+            do { try await Task.sleep(for: .seconds(0.25)) } catch { return }
+            let rests = flip.restsOnFront(at: .now) && !store.state.deviceTurned
+            still = rests ? still + 0.25 : 0
+        }
         K3DFlip.prepareBodies()
     }
 
