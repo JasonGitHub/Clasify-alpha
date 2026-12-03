@@ -88,7 +88,8 @@ struct K3DSpikeSkin: View {
 
     var body: some View {
         K3DFlipView(
-            flip: flip, black: store.state.shownColor == .black, margin: DeviceWindow.margin + room, onTap: showroom ? click : turn,
+            flip: flip, black: store.state.shownColor == .black, shape: chosen, color: store.state.shownColor,
+            margin: DeviceWindow.margin + room, onTap: showroom ? click : turn,
             onRoom: { needs in
                 // CLA-124 (Jason 15:19 JST 11-17: the device moved right at each open): no room
                 // before the window is on screen. Else SwiftUI makes the window with the room at
@@ -148,11 +149,12 @@ struct K3DSpikeSkin: View {
         .onModifierKeysChanged(mask: .option) { _, keys in optionDown = keys.contains(.option) }
         .task(id: store.state.top.screen) { await nudge() }
         .onChange(of: store.state.top.screen) { _, screen in
+            K3DFlip.prepareBodies(store.state)  // CLA-196: both bodies ready before a Body change
             if screen != .about && !flip.arriving && !flip.isSpinning(at: .now) {
                 flip = K3DFlip()
                 drag = nil
                 endHold()
-                K3DFlip.releaseApart()
+                K3DFlip.releaseApart(shape)
                 if store.state.deviceTurned { backOnFront() }
             }
         }
@@ -205,7 +207,7 @@ struct K3DSpikeSkin: View {
     /// with Reduce Motion, and only while it rests on the front with nobody moving it.
     private func nudgeForHint() {
         guard !reduceMotion, !showroom, drag == nil, !store.state.deviceTurned, flip.restsOnFront(at: .now) else { return }
-        flip.show(screen: K3DSpike.snapshot(store.state, artwork: artwork))
+        flip.show(screen: K3DSpike.snapshot(store.state, artwork: artwork), shape: shape)
         flip = flip.nudge(at: .now, time: K3DFlip.hintNudgeTime)
     }
 
@@ -296,26 +298,38 @@ struct K3DSpikeSkin: View {
     /// back; the spin ends in its own new color, and then, if the device's color differs, one
     /// more spin starts at once (`spinAgain`).
     private func colorChanged(from old: ColorCue, to new: ColorCue) {
+        // CLA-196 (CTO 12-03): a Body change applies at once, with no spin, even during a spin.
+        // A color spin and any spin to come stop (Codex on #552), and the new body shows at
+        // rest in its own color.
+        if old.body != new.body {
+            respin?.cancel()
+            respin = nil
+            if flip.spinColor(at: .now) != nil { flip = K3DFlip() }
+            return
+        }
         // During a spin or the short arrival (CLA-117), any new row, color or screen shows on the 3D front.
         if flip.takesInput(at: .now) {
             // CLA-119: with no key pressed: the press that made the change lets go a moment later.
             let wheel = WheelLook.released
             // Card BR.1: in the spin's new color, not a later pick's.
             let spinColor = flip.spinColor(at: .now)
-            flip.show(screen: K3DSpike.snapshot(store.state, artwork: artwork, wheel: wheel, black: spinColor))
+            flip.show(
+                screen: K3DSpike.snapshot(store.state, artwork: artwork, wheel: wheel, color: spinColor),
+                shape: shape.colored(spinColor ?? new.color))
             // CLA-119: to 90° the 3D front shows the old color's picture.
             if let old = flip.oldColor(at: .now) {
-                flip.show(old: K3DSpike.snapshot(store.state, artwork: artwork, wheel: wheel, black: old))
+                flip.show(old: K3DSpike.snapshot(store.state, artwork: artwork, wheel: wheel, color: old), shape: shape.colored(old))
             }
-            if let spinColor, spinColor != new.black { spinAgain(from: spinColor) }
+            if let spinColor, spinColor != new.color { spinAgain(from: spinColor) }
             return
         }
-        guard old.black != new.black, old.top.screen == new.top.screen else { return }
-        startSpin(from: old.black)
+        // CLA-196 (CTO 12-03): every color change spins, the nano's colors too. A Body change does not.
+        guard old.color != new.color, old.top.screen == new.top.screen else { return }
+        startSpin(from: old.color)
     }
 
     /// The color spin's turn on this screen: Pick Your Color or the Settings Color row.
-    private func startSpin(from black: Bool, at start: Date? = nil) {
+    private func startSpin(from old: DeviceColor, at start: Date? = nil) {
         let turn: Double
         switch store.state.top.screen {
         case .color: turn = K3DFlip.spinPick
@@ -324,28 +338,36 @@ struct K3DSpikeSkin: View {
         }
         guard !reduceMotion, K3DFlip.canDraw, start != nil || flip.restsOnFront(at: .now) else { return }
         let state = store.state, wheel = WheelLook.released  // CLA-119: the centre button let go
+        let new = state.shownColor
         flip = K3DFlip.spin(
-            turn: turn, fromBlack: black, at: start, screen: { K3DSpike.snapshot(state, artwork: artwork, wheel: wheel, black: !black) },
-            old: { K3DSpike.snapshot(state, artwork: artwork, wheel: wheel, black: black) })
+            turn: turn, from: old, to: new, shape: chosen, at: start,
+            screen: { K3DSpike.snapshot(state, artwork: artwork, wheel: wheel, color: new) },
+            old: { K3DSpike.snapshot(state, artwork: artwork, wheel: wheel, color: old) })
     }
 
     /// Card BR.1 (CLA-188): a pick during a spin. One frame before the spin ends in `spinColor`,
     /// if the device's color is another one then, one more spin from `spinColor` starts at the
     /// end, so the 2D device never shows the later color first. Only the last pick counts: one
     /// wait per spin, at most one more spin.
-    private func spinAgain(from spinColor: Bool) {
+    private func spinAgain(from spinColor: DeviceColor) {
         guard respin == nil else { return }
         let ends = flip.ends
         respin = Task { @MainActor in
             try? await Task.sleep(for: .seconds(max(0, ends.timeIntervalSinceNow - 1.0 / 60)))
             respin = nil
-            guard !Task.isCancelled, flip.ends == ends, cue.black != spinColor else { return }
+            guard !Task.isCancelled, flip.ends == ends, cue.color != spinColor else { return }
             startSpin(from: spinColor, at: ends)
         }
     }
 
     /// The screen, its row and the device's color, for `colorChanged`.
-    private var cue: ColorCue { ColorCue(top: store.state.top, black: store.state.shownColor == .black) }
+    private var cue: ColorCue { ColorCue(top: store.state.top, color: store.state.shownColor, body: store.state.shownBody) }
+
+    /// CLA-196: the body drawn: the Body setting's, else `nano.try`'s, else the classic.
+    private var shape: K3DBody { K3DBody.shown(store.state) }
+    /// CLA-196: the Body setting's nano, or nil when the body is not chosen by the setting
+    /// (`nano.try`'s body keeps its own color: Codex on #551).
+    private var chosen: K3DBody? { store.state.shownBody == .nano ? shape : nil }
 
     /// CLA-118: the About showroom is on.
     private var showroom: Bool {
@@ -355,9 +377,9 @@ struct K3DSpikeSkin: View {
     /// Change 296: the handle over the device. On the front it is the case only, so the screen
     /// and the wheel keep their jobs. During a drag and on the back it is the whole device.
     private var handle: some View {
-        let size = PocketSkin.size
+        let size = PocketSkin.size(store.state)
         let whole = drag != nil || flip.toBack || flip.isApart(at: .now)
-        let shape = whole ? Path(CGRect(origin: .zero, size: size)) : K3DShowroom.casePath
+        let shape = whole ? Path(CGRect(origin: .zero, size: size)) : K3DShowroom.casePath(shape)
         return Color.clear
             .frame(width: size.width, height: size.height)
             .contentShape(shape, eoFill: true)
@@ -374,14 +396,14 @@ struct K3DSpikeSkin: View {
     private func dragged(_ translation: CGSize) {
         let now = Date.now
         if holdOpened || store.state.deviceTurned || (self.drag == nil && flip.apartRuns(at: now)) { return }
-        if self.drag == nil, K3DFlip.canOpen, K3DShowroom.canHold(flip: flip, at: now) { startHold() }  // CLA-196
+        if self.drag == nil, K3DFlip.canOpen(shape), K3DShowroom.canHold(flip: flip, at: now) { startHold() }  // CLA-196
         var drag = self.drag ?? K3DShowroom(flip: flip, at: now)
         if self.drag == nil, !flip.isResting(at: now) {
             flip = flip.held(angle: flip.angle(at: now), tilt: flip.tilt(at: now))
         }
         if drag.moved || abs(translation.width) + abs(translation.height) > K3DShowroom.slop {
             // The 3D front shows the screen as it is now: the picture is made before the turn.
-            if flip.restsOnFront(at: now) { flip.show(screen: K3DSpike.snapshot(store.state, artwork: artwork)) }
+            if flip.restsOnFront(at: now) { flip.show(screen: K3DSpike.snapshot(store.state, artwork: artwork), shape: shape) }
             flip = drag.changed(translation, flip: flip)
             if hold != nil, !drag.apart { endHold(release: true) }  // a move is not a hold
         }
@@ -391,7 +413,7 @@ struct K3DSpikeSkin: View {
     /// CLA-105 D: the hold starts. The prints and the parts' first frame are made now, so the
     /// device opens with no wait. After 1.2 s with no move, the device opens.
     private func startHold() {
-        K3DFlip.prepareApart()
+        K3DFlip.prepareApart(shape)
         hold = Task { @MainActor in
             do { try await Task.sleep(for: .seconds(K3DShowroom.holdTime)) } catch { return }
             hold = nil
@@ -407,7 +429,7 @@ struct K3DSpikeSkin: View {
         guard let task = hold else { return }
         task.cancel()
         hold = nil
-        if release, !flip.isApart(at: .now) { K3DFlip.releaseApart() }
+        if release, !flip.isApart(at: .now) { K3DFlip.releaseApart(shape) }
     }
 
     /// Changes 304 and 305: a click turns the device over; a drag goes on or comes back.
@@ -419,7 +441,7 @@ struct K3DSpikeSkin: View {
         endHold(release: true)
         guard let drag else { return }
         self.drag = nil
-        if !drag.moved, flip.restsOnFront(at: .now) { flip.show(screen: K3DSpike.snapshot(store.state, artwork: artwork)) }
+        if !drag.moved, flip.restsOnFront(at: .now) { flip.show(screen: K3DSpike.snapshot(store.state, artwork: artwork), shape: shape) }
         flip = drag.ended(flip: flip, reduceMotion: reduceMotion, at: .now)
     }
 
@@ -438,7 +460,7 @@ struct K3DSpikeSkin: View {
         do { try await Task.sleep(for: .seconds(K3DShowroom.nudgeDelay)) } catch { return }
         guard showroom, drag == nil, flip.restsOnFront(at: .now) else { return }
         defaults.set(true, forKey: Self.nudgedKey)
-        flip.show(screen: K3DSpike.snapshot(store.state, artwork: artwork))
+        flip.show(screen: K3DSpike.snapshot(store.state, artwork: artwork), shape: shape)
         flip = flip.nudge(at: .now)
     }
 
@@ -459,20 +481,20 @@ struct K3DSpikeSkin: View {
 
     /// Change 354: the pinch takes the device apart or puts it together.
     private func pinched(_ amount: Double, began: Bool) {
-        guard K3DFlip.canOpen else { return }  // CLA-196: the nano does not come apart
-        if began, !flip.isApart(at: .now) { K3DFlip.prepareApart() }
+        guard K3DFlip.canOpen(shape) else { return }  // CLA-196: the nano does not come apart
+        if began, !flip.isApart(at: .now) { K3DFlip.prepareApart(shape) }
         guard startTurn() else { return }
         flip = cmdTurn.pinched(amount, flip: flip, at: .now)
     }
 
     /// Change 355: a Cmd press with the mouse. The prints get ready, so a hold opens with no wait.
     private func cmdPressed() {
-        if !flip.isApart(at: .now) { K3DFlip.prepareApart() }
+        if !flip.isApart(at: .now) { K3DFlip.prepareApart(shape) }
     }
 
     /// Change 355: a Cmd hold of 1.2 s with no move takes the device apart (the 308 motion).
     private func cmdHeld() {
-        guard K3DFlip.canOpen, !flip.isApart(at: .now), startTurn() else { return }  // CLA-196
+        guard K3DFlip.canOpen(shape), !flip.isApart(at: .now), startTurn() else { return }  // CLA-196
         flip = flip.apart(at: .now)
     }
 
@@ -480,7 +502,7 @@ struct K3DSpikeSkin: View {
     /// to the front (353). A click on the closed device does nothing.
     private func cmdClicked() {
         guard flip.isApart(at: .now), !flip.apartRuns(at: .now) else {
-            if !store.state.deviceTurned, !flip.isApart(at: .now) { K3DFlip.releaseApart() }
+            if !store.state.deviceTurned, !flip.isApart(at: .now) { K3DFlip.releaseApart(shape) }
             return
         }
         guard startTurn() else { return }
@@ -495,7 +517,7 @@ struct K3DSpikeSkin: View {
         landing = nil
         // Once per turn: a slow pinch sends many events before the device moves.
         guard !store.state.deviceTurned else { return true }
-        if flip.restsOnFront(at: now) { flip.show(screen: K3DSpike.snapshot(store.state, artwork: artwork)) }
+        if flip.restsOnFront(at: now) { flip.show(screen: K3DSpike.snapshot(store.state, artwork: artwork), shape: shape) }
         store.send(.deviceTurned(true))
         return true
     }
@@ -524,7 +546,7 @@ struct K3DSpikeSkin: View {
         landing?.cancel()
         landing = nil
         cmdTurn = K3DTurn()
-        if store.state.top.screen != .about { K3DFlip.releaseApart() }
+        if store.state.top.screen != .about { K3DFlip.releaseApart(shape) }
         store.send(.deviceTurned(false))
     }
 
@@ -539,5 +561,7 @@ struct K3DSpikeSkin: View {
 /// and 290). During a spin, any change of it takes a new picture for the 3D front.
 private struct ColorCue: Equatable {
     let top: Frame
-    let black: Bool
+    /// CLA-196: the color, not only Black or not, and the body.
+    let color: DeviceColor
+    let body: DeviceBody
 }

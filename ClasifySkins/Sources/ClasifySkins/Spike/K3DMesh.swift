@@ -376,7 +376,8 @@ public struct K3DFlip {
     private(set) var script = Script.flip
     /// The spin's old color (changes 289 and 290), and its new color: card BR.1 (CLA-188), a pick
     /// during the spin does not change it; the spin ends in this color (`spinColor`).
-    private(set) var fromBlack = false, toBlack = false
+    /// CLA-196 (CTO 12-03): colors, not a black flag, so the nano's colors spin too.
+    private(set) var fromColor = DeviceColor.silver, toColor = DeviceColor.black
     /// A live picture of the device for the 3D front's screen, taken when the turn started.
     public private(set) var screen: CGImage?
     /// CLA-119: in a color spin, the picture in the old color, which the 3D front shows to 90° (card BR.1).
@@ -462,18 +463,39 @@ public struct K3DFlip {
     @MainActor public static func spin(
         turn: Double, fromBlack: Bool, at now: Date? = nil, screen make: () -> CGImage?, old: () -> CGImage? = { nil }
     ) -> K3DFlip {
+        spin(turn: turn, from: fromBlack ? .black : .silver, to: fromBlack ? .silver : .black, at: now, screen: make, old: old)
+    }
+
+    /// CLA-196 (CTO 12-03): a color spin from `from` to `to`, on the body `shape` (the nano's
+    /// tint comes from the color). The 3D front's pictures carry their colors' tints.
+    @MainActor public static func spin(
+        turn: Double, from: DeviceColor, to: DeviceColor, shape: K3DBody? = nil, at now: Date? = nil,
+        screen make: () -> CGImage?, old: () -> CGImage? = { nil }
+    ) -> K3DFlip {
         var flip = K3DFlip()
-        flip.show(screen: make())
-        flip.show(old: old())
+        let shape = shape ?? K3DTry.body
+        flip.show(screen: make(), shape: shape.colored(to))
+        flip.show(old: old(), shape: shape.colored(from))
         flip.script = .spin(turn)
-        (flip.fromBlack, flip.toBlack, flip.start) = (fromBlack, !fromBlack, now ?? .now)
+        (flip.fromColor, flip.toColor, flip.start) = (from, to, now ?? .now)
         return flip
     }
 
     /// Card BR.1 (CLA-188): the color a spin ends in (Black when true), while it runs; nil when
     /// no spin runs. A pick during the spin does not change it: when the spin ends in another
     /// color than the device has, the skin starts one more spin.
-    public func spinColor(at now: Date) -> Bool? { isSpinning(at: now) ? toBlack : nil }
+    public func spinColor(at now: Date) -> DeviceColor? { isSpinning(at: now) ? toColor : nil }
+    /// CLA-196 (CTO 12-03): how the 3D body is colored at `now` for the device color `live`:
+    /// Black, and the tint, the old color's to 90° in a spin, then the new one's; and the tints
+    /// of the 3D front's pictures (`screen`: the new color, `oldScreen`: the old), so the 2D
+    /// layer picks its picture by color. `nano.try`'s body keeps its own color.
+    /// `fixed`: no body was given (Codex on #551: the silver and the black nano are equal bodies).
+    @MainActor func colors(at now: Date, live: DeviceColor, shape: K3DBody, fixed: Bool = false)
+        -> (black: Bool, tint: SIMD3<Double>, screenTint: SIMD3<Double>, oldTint: SIMD3<Double>) {
+        let shown = color(at: now, live: live)
+        if fixed { return (K3DTry.black(shown == .black), shape.tint, shape.tint, shape.tint) }
+        return (shown == .black, shape.colored(shown).tint, shape.colored(spinColor(at: now) ?? live).tint, shape.colored(fromColor).tint)
+    }
 
     /// Card BT row 2: a drag in progress holds the device at `angle` and `tilt` (change 307),
     /// with no clock. The screen picture stays.
@@ -605,21 +627,23 @@ public struct K3DFlip {
     /// Puts a new picture in the 3D front's screen: during a spin the screen stays live.
     /// CLA-196: `shape` is the body drawn (`K3DBody.shown`).
     @MainActor public mutating func show(screen: CGImage?, shape: K3DBody? = nil) {
-        if let screen { K3DRenderer.renderer(for: shape ?? K3DTry.body)?.prepare(screen: screen) }
+        let shape = shape ?? K3DTry.body
+        if let screen { K3DRenderer.renderer(for: shape)?.prepare(screen: screen, tint: shape.tint) }
         self.screen = screen
     }
 
     /// CLA-119: puts a new old-color picture in the 3D front during a spin, as `show(screen:)`.
     @MainActor public mutating func show(old: CGImage?, shape: K3DBody? = nil) {
-        K3DRenderer.renderer(for: shape ?? K3DTry.body)?.show(old: old)
+        let shape = shape ?? K3DTry.body
+        K3DRenderer.renderer(for: shape)?.show(old: old, tint: shape.tint)
         oldScreen = old
     }
 
     /// CLA-119: the old color while a spin still shows it (to 90°), or nil. A change on the
     /// screen then needs a new picture in that color too (`show(old:)`).
-    public func oldColor(at now: Date) -> Bool? {
+    public func oldColor(at now: Date) -> DeviceColor? {
         guard case .spin(let turn) = script, now.timeIntervalSince(start) - Self.spinFade < turn / 2 else { return nil }
-        return fromBlack
+        return fromColor
     }
 
     /// A color spin runs now. Card BR.1: a color change during it waits for its end, then one more spin.
@@ -630,16 +654,18 @@ public struct K3DFlip {
 
     /// The 3D body is black: during a spin, the old color until 90° (half its time, as the
     /// quad in-out is even), then the new color (card BR.1: not a later pick).
-    func black(at now: Date, live: Bool) -> Bool {
+    func color(at now: Date, live: DeviceColor) -> DeviceColor {
         guard case .spin(let turn) = script, !isResting(at: now) else { return live }
-        return now.timeIntervalSince(start) - Self.spinFade < turn / 2 ? fromBlack : toBlack
+        return now.timeIntervalSince(start) - Self.spinFade < turn / 2 ? fromColor : toColor
     }
+    func black(at now: Date, live: Bool) -> Bool { color(at: now, live: live ? .black : .silver) == .black }
 
     /// The color the 2D device must show while a spin runs, or nil to show its own (with its
     /// fade). The 2D device shows only in the crossfades, so it changes with the 3D body.
-    func blackOverride(at now: Date, live: Bool) -> Bool? {
-        isSpinning(at: now) ? black(at: now, live: live) : nil
+    func colorOverride(at now: Date, live: DeviceColor) -> DeviceColor? {
+        isSpinning(at: now) ? color(at: now, live: live) : nil
     }
+    func blackOverride(at now: Date, live: Bool) -> Bool? { colorOverride(at: now, live: live ? .black : .silver).map { $0 == .black } }
 
     /// The 3D view can draw on this Mac. Without it there is no arrival (change 288).
     @MainActor public static var canDraw: Bool { K3DRenderer.shared != nil }

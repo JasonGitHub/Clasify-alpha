@@ -130,7 +130,7 @@ import Testing
         var state = AppState.silver
         state.deviceColor = .black
         let newShot = try #require(K3DSpike.snapshot(state))  // the spin to Black
-        let oldShot = try #require(K3DSpike.snapshot(state, black: false))  // Silver, as the 2D device to 180°
+        let oldShot = try #require(K3DSpike.snapshot(state, color: .silver))  // Silver, as the 2D device to 180°
         let size = PocketSkin.size, w = Int(size.width) * 2
         let spin = try #require(renderer.image(K3DPose(black: false), screen: newShot, old: oldShot, size: size, scale: 2))
         let flat = try #require(renderer.image(K3DPose(black: false), screen: oldShot, size: size, scale: 2))
