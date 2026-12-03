@@ -672,10 +672,11 @@ public struct K3DFlip {
 
     /// CLA-196: the body can come apart. The nano (`nano.try`) is a closed device only.
     @MainActor public static var canOpen: Bool { canOpen(K3DTry.body) }
-    /// CLA-196 (CTO 12-03): while the Body choice shows (Settings with `body.on`), both bodies'
-    /// renderers are made, so the first switch to the other body compiles nothing.
+    /// CLA-196 (CTO 12-03): while the Body choice shows (Settings or Pick Your myPod with
+    /// `body.on`), both bodies' renderers are made, so the first switch to the other body
+    /// compiles nothing.
     @MainActor public static func prepareBodies(_ state: AppState) {
-        guard state.bodyOn, state.top.screen == .settings else { return }
+        guard state.bodyOn, state.top.screen == .settings || state.top.screen == .pickBody else { return }
         _ = K3DRenderer.renderer(for: .classic)
         _ = K3DRenderer.renderer(for: .nano)
     }
