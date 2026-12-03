@@ -78,7 +78,10 @@ func run() async throws {
     config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
     config.showsCursor = false
     config.pixelFormat = kCVPixelFormatType_32BGRA
-    config.backgroundColor = CGColor(red: 1, green: 0, blue: 1, alpha: 1)
+    // `SCStreamConfiguration.backgroundColor` does not keep its color (run 4 crashed in
+    // `backgroundColor` on a freed color), so `magenta` is kept alive to the end of the run.
+    let magenta = CGColor(red: 1, green: 0, blue: 1, alpha: 1)
+    config.backgroundColor = magenta
     config.queueDepth = 8
     print(String(
         format: "CAPTURE area=%.1f,%.1f,%.1fx%.1f display=%.1f,%.1f,%.1fx%.1f window=%.1f,%.1f,%.1fx%.1f",
@@ -94,6 +97,7 @@ func run() async throws {
     print("CAPTURE step started")
     try await Task.sleep(for: .seconds(seconds))
     try await stream.stopCapture()
+    withExtendedLifetime(magenta) {}
     saver.writes.sync {}
     print("CAPTURE frames=\(saver.count)")
 }
