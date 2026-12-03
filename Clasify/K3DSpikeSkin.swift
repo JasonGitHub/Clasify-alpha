@@ -288,6 +288,12 @@ struct K3DSpikeSkin: View {
             flip = K3DFlip()
             if !state.arrived { store.send(.arrived) }
         }
+        // CLA-196 (frame test run 9, CTO 12-04): with the Body setting, the other body's renderer
+        // is made 1 s after the arrival, at rest, not at the first Body spin (1.3 s late there).
+        guard store.state.bodyOn, !reduceMotion, K3DFlip.canDraw else { return }
+        try? await Task.sleep(for: .seconds(1))
+        guard !Task.isCancelled else { return }
+        K3DFlip.prepareBodies()
     }
 
     /// Change 288: the arrival, once ever. The 3D front shows the screen as it is at the start,

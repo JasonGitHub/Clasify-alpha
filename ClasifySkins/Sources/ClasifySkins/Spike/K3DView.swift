@@ -283,6 +283,11 @@ struct K3DHandover<Flat: View, Body3D: View>: View {
             .opacity(keepsInput ? max(shown, 0.001) : shown)
             .allowsHitTesting(shown >= 1 || keepsInput)
             .background { body3D(shown) }
+            // CLA-196 (frame test run 9: the device gone at rest after a Body spin): the frame
+            // test logs each change of the 2D device's opacity.
+            .onChange(of: shown) { _, shown in
+                if let sink = K3DFrameLog.sink { sink("handover shown=\(String(format: "%.3f", shown)) flat=\(String(format: "%.3f", flat)) ready=\(ready)") }
+            }
     }
 }
 
@@ -369,11 +374,11 @@ final class K3DLayerView: MTKView {
     /// as the first Cmd turn started): the window's room changes the margins, and SwiftUI calls
     /// `updateNSView` with the new `deviceCenter` before it gives this view its new size. A frame
     /// drawn then put the body at the new center in the old-size view. So until the view has the
-    /// size `deviceCenter` is for, it draws a clear frame: no body, and not the old frame either
-    /// (`contentsGravity` `.center` would show it moved by (bottom − top) / 2). The 2D device is
-    /// opaque over the body then: in a Cmd turn's settle, at rest, and as the room goes at the
-    /// end. The frame is cleared in the view's own drawable, so nothing fights SwiftUI's opacity.
-    /// If the size never fits within `sizeWait`, the body is drawn at the real size anyway.
+    /// size `deviceCenter` is for, it draws no frame. CLA-196 (frame test run 9): it keeps its
+    /// last frame, never a clear one (`contentsGravity` `.center` may show it moved by
+    /// (bottom − top) / 2 for that moment). A clear frame left the device empty when the 2D
+    /// device was not opaque over it. If the size never fits within `sizeWait`, the body is
+    /// drawn at the real size anyway.
     var expectedSize = CGSize.zero {
         didSet { if expectedSize != oldValue { sizeChanged = .now } }
     }
@@ -381,7 +386,7 @@ final class K3DLayerView: MTKView {
     private(set) var sizeChanged = Date.distantPast
     /// CLA-138: the longest wait for the expected size; then the body is drawn in the real one.
     nonisolated static let sizeWait = 0.1
-    /// The body's center for a frame of the view's real size `bounds`, or nil for a clear frame.
+    /// The body's center for a frame of the view's real size `bounds`, or nil for no frame yet.
     /// A size within 1.5 pt of `expected` fits (SwiftUI rounds frames to whole pixels; the room
     /// changes the size by 100 pt or more). A size that still does not fit after `sizeWait`
     /// seconds gets the body anyway, its center kept inside `bounds`.
@@ -444,11 +449,18 @@ final class K3DLayerView: MTKView {
         guard let renderer = K3DRenderer.renderer(for: shape) else { return }
         let waited = Date.now.timeIntervalSince(sizeChanged)
         let center = Self.bodyCenter(deviceCenter, bounds: bounds.size, expected: expectedSize, waited: waited)
-        if center == nil { redrawAfterSizeWait(waited) }
+        // CLA-196 (frame test, CTO 12-04): never a clear frame. Until the size fits, the view
+        // keeps its last frame on screen; a frame of the new size comes with `setFrameSize`, or at
+        // the end of `sizeWait`.
+        guard let center else {
+            redrawAfterSizeWait(waited)
+            if let sink = K3DFrameLog.sink { sink(frameLine(center: nil, drew: false)) }
+            return
+        }
         let drew = renderer.draw(in: self, center: center)
         if drew {
             drewLast = true
-            if center != nil { drewOnce = true }
+            drewOnce = true
         }
         preparePrintsIfNeeded(renderer)
         if let sink = K3DFrameLog.sink { sink(frameLine(center: center, drew: drew)) }
@@ -471,8 +483,8 @@ final class K3DLayerView: MTKView {
             + " screen=\(onScreen) screenTop=\(f(screenTop))"
     }
 
-    /// CLA-138: the safety net. A clear frame waits for `setFrameSize`; if that never comes, this
-    /// draws the body at the end of `sizeWait`, so the device is never empty for a whole turn.
+    /// CLA-138: the safety net. A frame that waits for its size waits for `setFrameSize`; if that
+    /// never comes, this draws the body at the end of `sizeWait`, so the frame is never old for long.
     private func redrawAfterSizeWait(_ waited: Double) {
         guard !waitsForSize else { return }
         waitsForSize = true
@@ -532,8 +544,11 @@ final class K3DLayerView: MTKView {
     private static var made: [String: K3DRenderer?] = [:]
     static func renderer(for body: K3DBody) -> K3DRenderer? {
         if let renderer = made[body.front] { return renderer }
+        let start = Date.now
         let renderer = K3DRenderer(body: body)
         made[body.front] = renderer
+        // CLA-196 (frame test run 9: the first Body spin started 1.3 s late): the cost of a body's renderer.
+        if let sink = K3DFrameLog.sink { sink("renderer body=\(body.front) made in \(Int(Date.now.timeIntervalSince(start) * 1000)) ms") }
         return renderer
     }
     /// CLA-196: the body this renderer draws. Only the classic shows in the app; another body is
