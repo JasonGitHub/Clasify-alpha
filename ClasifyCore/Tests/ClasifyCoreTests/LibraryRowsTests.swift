@@ -40,7 +40,31 @@ import Testing
         #expect(!s.top.loading && s.artistsLoaded)
         #expect(s.rows(for: s.top) == [.artist(Self.ids.c), .artist(Self.ids.b), .artist(Self.ids.a)])  // "The" left out
         send(&s, .menu)
-        #expect(send(&s, .select, now: 1000) == [])  // read once a session: no read, no re-read
+        #expect(send(&s, .select, now: 219) == [])  // not old yet: no read
+    }
+
+    @Test func anOldArtistsCopyReadsAgainWhenOpened() {  // library sync fix D
+        for service in [MusicService.appleMusic, .spotify] {
+            var s = withRows()
+            s.service = service
+            send(&s, .wheel(2), .select, .artistsLoaded(token: 1, artists: Self.artists), now: 100)
+            send(&s, .menu)
+            #expect(send(&s, .select, now: 220) == [.refreshArtists], "\(service)")
+            #expect(!s.top.loading && s.rows(for: s.top).count == 3)  // the old rows show at once
+            send(&s, .menu)
+            #expect(send(&s, .select, now: 300) == [])  // one reread at a time
+            send(&s, .artistsRefreshed(Array(Self.artists.prefix(2))), now: 301)
+            #expect(s.artists.count == 2 && s.readAt[AppState.artistsKey] == 301)
+            send(&s, .menu)
+            #expect(send(&s, .select, now: 400) == [])  // read again at 301: not old yet
+            send(&s, .menu, .offline(true))
+            #expect(send(&s, .select, now: 600) == [])  // offline: no read
+        }
+        var s = withRows()  // On This Mac: the artists follow the main menu's reread, not the open
+        send(&s, .wheel(2), .select, .artistsLoaded(token: 1, artists: Self.artists), now: 100)
+        s.service = .local
+        send(&s, .menu)
+        #expect(!send(&s, .select, now: 1000).contains(.refreshArtists) && s.top.screen == .artists)
     }
 
     @Test func aFailedArtistsReadShowsTheErrorAndRetries() {

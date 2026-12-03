@@ -158,7 +158,8 @@ public final class AppleMusicLibrary: Library {
         return await reread.value
     }
 
-    /// Card BN: a new read each time, as the reducer asks once a session.
+    /// Card BN: a new artists read each time, on the kept library read. The reducer asks once,
+    /// then `rereadArtists` when an old copy opens.
     public func artists() async -> [ClasifyCore.Playlist]? {
         do {
             let list = try await AppleMusicReads.artists()
@@ -168,6 +169,17 @@ public final class AppleMusicLibrary: Library {
             failed(AppState.artistsKey, error)
             return nil
         }
+    }
+
+    /// Library sync fix D: the artists again, for an Artists screen with an old copy. They are
+    /// the artists with a song in the library albums, so the library is read again first, by the
+    /// same 120 s rule as Songs and each artist: a younger library read is kept.
+    public func rereadArtists() async -> [ClasifyCore.Playlist]? {
+        guard await rereadLibrary(keepFresh: true) != nil else {  // its number counts for the artists too
+            failures[AppState.artistsKey] = failures[ClasifyCore.Playlist.libraryID]
+            return nil
+        }
+        return await artists()
     }
 
     public func track(_ id: String) async -> ClasifyCore.Track? {
