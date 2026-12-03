@@ -669,13 +669,6 @@ public struct K3DFlip {
         renderer.warmApart()
     }
 
-    /// CLA-196 (frame test on #575: the first Body spin 0.95 s late on CI): makes the bodies'
-    /// renderers, their heavy parts off the main thread. Call it when a Body spin may come soon
-    /// (Settings or Pick Your myPod opens). A renderer made or on the way costs nothing.
-    @MainActor public static func prepareBodies() {
-        for body in [K3DBody.classic, .nano] { K3DRenderer.prepare(body) }
-    }
-
     /// CLA-105 D: the hold was let go before it opened the device, or About was left.
     @MainActor public static func releaseApart(_ shape: K3DBody? = nil) { K3DRenderer.renderer(for: shape ?? .classic)?.releasePrints() }
 
@@ -763,11 +756,13 @@ public struct K3DFlip {
     @MainActor public static var canOpen: Bool { canOpen(.classic) }
     /// CLA-196 (CTO 12-03): while the Body choice shows (Settings or Pick Your myPod with
     /// `body.on`), both bodies' renderers are made, so the first switch to the other body
-    /// compiles nothing.
+    /// compiles nothing. Frame test on #575 (the first Body spin 0.95 s late on CI): their heavy
+    /// parts are made off the main thread (`K3DRenderer.prepare`); a renderer made or on the
+    /// way costs nothing.
     @MainActor public static func prepareBodies(_ state: AppState) {
         guard state.bodyOn, state.top.screen == .settings || state.top.screen == .pickBody else { return }
-        _ = K3DRenderer.renderer(for: .classic)
-        _ = K3DRenderer.renderer(for: .nano)
+        K3DRenderer.prepare(.classic)
+        K3DRenderer.prepare(.nano)
     }
 
     /// CLA-196: the body drawn can come apart: the classic. The nano is a closed device only.
