@@ -148,6 +148,7 @@ private struct TestPanel: View {
         case .now: "Now Playing"
         case .hello: "Hello"
         case .color: "Pick Your Color"
+        case .pickBody: "Pick Your myPod"  // CLA-196
         case .spotifyApp: "Spotify App"
         case .yourMusic: "Your Music"
         case .betaSoon, .betaEnded, .betaNew: "Beta"
@@ -214,6 +215,7 @@ private struct TestPanel: View {
         case .premiumLogOut: "Log out"
         case .confirmLogOut: "Log Out"
         case .color(let color): color.rawValue
+        case .pickBody(let body): body.rawValue  // CLA-196
         case .license(let i): License.all.indices.contains(i) ? License.all[i].name : "License"
         }
     }

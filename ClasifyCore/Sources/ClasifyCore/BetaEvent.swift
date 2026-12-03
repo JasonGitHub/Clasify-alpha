@@ -9,7 +9,7 @@ public enum BetaEvent: Equatable, Sendable {
     /// `seconds` is nil on a Mac with no first launch time (set up before CLA-97).
     /// `color` is on the step that the press on Color sends: the color picked (CLA-97, Jason 14:23 JST 11-22).
     /// CLA-197: `all_set` also says the active service's library size, as `app_speed` does.
-    case setupStep(SetupStep, seconds: Int?, service: MusicService, color: DeviceColor? = nil, playlists: Int? = nil, songs: Int? = nil)
+    case setupStep(SetupStep, seconds: Int?, service: MusicService, color: DeviceColor? = nil, body: DeviceBody? = nil, playlists: Int? = nil, songs: Int? = nil)
     /// Setup stops on an error. `reason`: why our server got no answer, on `no_connection` only (CLA-180).
     case setupError(SetupError, service: MusicService, reason: ConnectionFailure? = nil)
     /// The pick on Pick Your Music: the service, the top row, and whether the Spotify app was found.
@@ -39,7 +39,7 @@ public enum BetaEvent: Equatable, Sendable {
     /// One day with music, a feature or a 3D view, sent on the first action of a later day.
     /// `color` is the Color setting when the day is reported (Jason 14:23 JST 11-22).
     /// `settings`: Album Art, Clicker and Menu Bar when the day is reported (Jason 13:38 JST 11-23).
-    case dayActive(DayUse, service: MusicService, color: DeviceColor, settings: DaySettings = DaySettings())
+    case dayActive(DayUse, service: MusicService, color: DeviceColor, body: DeviceBody? = nil, settings: DaySettings = DaySettings())
     /// A crash or a hang of an earlier run (A4, MetricKit).
     case appProblem(AppProblem, service: MusicService)
     /// CLA-181: the first-run hints. `start` once, when the tour first turns on; then one event
@@ -116,10 +116,11 @@ public enum BetaEvent: Equatable, Sendable {
     /// The event's own data. The sender adds the rest.
     public var properties: [String: BetaValue] {
         switch self {
-        case .setupStep(let step, let seconds, let service, let color, let playlists, let songs):
+        case .setupStep(let step, let seconds, let service, let color, let body, let playlists, let songs):
             var p: [String: BetaValue] = ["step": .text(step.rawValue), "service": .text(service.eventName)]
             if let seconds { p["seconds"] = .number(seconds) }
             if let color { p["color"] = .text(color.eventName) }
+            if let body { p["body"] = .text(body.eventName) }  // CLA-196: only with `body.on`
             if let playlists { p["playlists"] = .number(playlists) }
             if let songs { p["songs"] = .number(songs) }
             return p
@@ -183,7 +184,7 @@ public enum BetaEvent: Equatable, Sendable {
         case .problemAfter(let problem, let timeline, let quit, let back, let playing, let service):
             return ["problem": .text(problem), "timeline": .text(timeline), "quit": .flag(quit), "back": .flag(back),
                     "playing": .flag(playing), "service": .text(service.eventName)]
-        case .dayActive(let d, let service, let color, let settings):
+        case .dayActive(let d, let service, let color, let body, let settings):
             var p: [String: BetaValue] = [
                 "color": .text(color.eventName), "album_art": .text(settings.albumArt.eventName),
                 "clicker": .flag(settings.clicker), "menu_bar": .flag(settings.menuBar),
@@ -194,6 +195,7 @@ public enum BetaEvent: Equatable, Sendable {
                 "minutes_night": .decimal(d.bands[0] / 60), "minutes_morning": .decimal(d.bands[1] / 60),
                 "minutes_work": .decimal(d.bands[2] / 60), "minutes_evening": .decimal(d.bands[3] / 60), "service": .text(service.eventName),
             ]
+            if let body { p["body"] = .text(body.eventName) }  // CLA-196: only with `body.on`
             for f in Feature.allCases { p["used_" + f.rawValue] = .flag(d.features.contains(f)) }
             for v in View3D.allCases { p[v.property] = .decimal(d.views[v.index]) }
             // CLA-162: where the window was. Only with visible time; no other app, no screen content.
@@ -278,6 +280,7 @@ extension Screen {
         case .albumPanel: "album_panel"
         case .hello: "hello"
         case .color: "color"
+        case .pickBody: "pick_body"  // CLA-196: only with `body.on`
         case .spotifyApp: "spotify_app"
         case .yourMusic: "your_music"
         case .loginFailed: "login_failed"
@@ -376,6 +379,7 @@ extension Settings {
     var choices: [String] {
         [String(shuffle), repeatMode.rawValue, albumArt.rawValue, deviceColor.rawValue, String(clicker),
          String(nowPlayingBar), String(menuBar), service.rawValue]
+            + (bodyOn ? [body.rawValue, nanoColor.rawValue] : [])  // CLA-196: a Body or nano color change counts too
     }
 }
 
@@ -392,8 +396,13 @@ extension AlbumArt {
     public var eventName: String { rawValue.lowercased().replacingOccurrences(of: " ", with: "_") }
 }
 
+extension DeviceBody {
+    /// `classic` or `nano`, as the events name it (CLA-196).
+    public var eventName: String { rawValue.lowercased() }
+}
+
 extension DeviceColor {
-    /// `silver` or `black`, as the events name it.
+    /// `silver`, `black`, and on the nano `pink`, `blue`, `green` or `red`, as the events name it.
     public var eventName: String { rawValue.lowercased() }
 }
 
@@ -430,8 +439,9 @@ struct BeforeEvents {
     var loading: Bool, refreshes: Int, coverReads: Int
     /// The settings before, for the Settings flag of `day_active`, and a skin feature (`.used`).
     var choices: [String], used: Feature?
-    /// The action is the press on a color on the Color screen in setup.
-    var colorPress = false
+    /// The action is the press on a color on the Color screen in setup, or (CLA-196) on a body
+    /// on Pick Your myPod.
+    var colorPress = false, bodyPress = false
     /// CLA-181: the tour and its ended steps before.
     var tourOn: Bool, hintsDone: Set<Hint>
     /// CLA-186: the load generation before, for `songs_cut`.
@@ -466,6 +476,10 @@ struct BeforeEvents {
             let rows = s.rows(for: s.top)
             if rows.indices.contains(s.top.sel), case .color = rows[s.top.sel] { colorPress = true }
         }
+        if action == .select && !s.setupDone && screen == .pickBody {
+            let rows = s.rows(for: s.top)
+            if rows.indices.contains(s.top.sel), case .pickBody = rows[s.top.sel] { bodyPress = true }
+        }
         guard action == .select && !s.setupDone && screen == .pickMusic else { return }
         let rows = s.rows(for: s.top)
         if rows.indices.contains(s.top.sel), case .pickService(let service) = rows[s.top.sel] { pick = service }
@@ -485,7 +499,9 @@ func betaEvents(_ s: inout AppState, _ b: BeforeEvents, _ fx: [Effect], now: Dou
         }
         var step: SetupStep? = screen != b.screen ? SetupStep(screen) : nil
         if !b.setupDone && s.setupDone { step = .allSet }
-        if let step, step != s.lastSetupStep {
+        // CLA-196 (Codex on #553): a body press always says its body, also after MENU back to
+        // Pick Your myPod, which is no step of its own and leaves the color step as the last.
+        if let step, step != s.lastSetupStep || b.bodyPress {
             s.lastSetupStep = step
             if step == .allSet {
                 // CLA-197: with the prefetch count (CLA-194). It waits for the count when the
@@ -494,7 +510,10 @@ func betaEvents(_ s: inout AppState, _ b: BeforeEvents, _ fx: [Effect], now: Dou
                 let held = HeldAllSet(seconds: seconds, service: s.service, playlists: memory.playlists, songs: memory.songs)
                 if let count = s.libraryCount { events.append(held.event(count)) } else { s.heldAllSet = held }
             } else {
-                events.append(.setupStep(step, seconds: seconds, service: s.service, color: b.colorPress ? s.deviceColor : nil))
+                // CLA-196: the color step after the body press says the body, as the step after
+                // the color press says the color. The flag off shows no body step.
+                events.append(.setupStep(step, seconds: seconds, service: s.service, color: b.colorPress ? s.color : nil,
+                                         body: b.bodyPress ? s.shownBody : nil))
             }
         }
         if let error = setupError(s, changed: screen != b.screen || s.activateStep != b.activateStep) {
@@ -599,7 +618,7 @@ func dayEvents(_ s: inout AppState, _ action: Action, _ b: BeforeEvents, now: Do
     }
     func send(_ day: DayUse) {
         s.dayPartSent = day.day
-        fx.append(.track(.dayActive(day, service: day.service ?? s.service, color: s.deviceColor,
+        fx.append(.track(.dayActive(day, service: day.service ?? s.service, color: s.color, body: s.bodyOn ? s.shownBody : nil,
                                     settings: DaySettings(albumArt: s.albumArt, clicker: s.clicker, menuBar: s.menuBar))))
     }
     /// The part goes out: it has use, or (Codex on #535) it is only window time of a day that

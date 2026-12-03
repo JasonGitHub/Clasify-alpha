@@ -40,6 +40,7 @@ enum Labels {
         // Setup (Round 13). Hello shows no title bar text.
         case .hello: ""
         case .color: "Pick Your Color"
+        case .pickBody: "Pick Your myPod"  // CLA-196
         case .pickMusic: "Pick Your Music"  // card BM, change 257
         case .spotifyApp: "Spotify App"
         case .yourMusic: "Your Music"
@@ -119,6 +120,7 @@ enum Labels {
         case .cancel: return RowText(label: "Cancel")
         case .confirmLogOut: return RowText(label: "Log out")
         case .color(let color): return RowText(label: color.rawValue)
+        case .pickBody(let body): return RowText(label: body.rawValue)  // CLA-196
         case .license(let i): return RowText(label: License.all.indices.contains(i) ? License.all[i].name : "", opens: true)
         case .openBrowser: return RowText(label: "Open browser again")
         case .tryAgain: return RowText(label: "Try again")

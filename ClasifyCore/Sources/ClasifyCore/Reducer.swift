@@ -655,6 +655,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         signOut(); fx.append(.logOut)
         if s.service != .spotify { s.stack = [s.features.serviceChoice ? pickMusic() : Frame(screen: .color)] }  // CLA-202
     }
+    /// A setup pick, Pick Your myPod or the color step (card AW), on the saved choice. The skin
+    /// times its hint from `colorAt` and `colorTurnAt`.
+    func openSetupPick(_ screen: Screen) {
+        s.stack = [Frame(screen: screen)]
+        s.top.sel = screen == .pickBody ? DeviceBody.allCases.firstIndex(of: s.body) ?? 0 : s.shownBody.colors.firstIndex(of: s.color) ?? 0
+        s.colorAt = now; s.colorTurnAt = 0
+    }
     /// Pick Your Music, on the active service's row (card BM, change 257). When the Spotify app
     /// was not found (or not checked yet), Apple Music is the top row and is selected (CLA-103).
     func pickMusic() -> Frame {
@@ -858,7 +865,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 return
             }
             if s.top.screen == .coverFlow { return moveCoverFlow(d, wheel: true) }
-            if s.top.screen == .color {
+            if s.top.screen == .color || s.top.screen == .pickBody {
                 if s.colorTurnAt == 0 { s.colorTurnAt = now }  // card AW: the first turn
             }
             if s.top.screen == .about {
@@ -944,10 +951,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 return
             }
             if s.top.screen == .hello {  // card AT: a press begins setup
-                s.stack = [Frame(screen: .color)]
-                s.top.sel = s.shownBody.colors.firstIndex(of: s.color) ?? 0
-                s.colorAt = now; s.colorTurnAt = 0
-                return
+                if s.bodyOn { return openSetupPick(.pickBody) }  // CLA-196: Pick Your myPod first
+                return openSetupPick(.color)
             }
             if s.top.screen == .coverFlow {
                 // The cover turns over into the song panel with the album's songs (card AF).
@@ -1019,6 +1024,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .body: if s.bodyOn { s.body = s.body.next }  // CLA-196: each body keeps its color
             case .clicker: s.clicker.toggle()
             case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
+            case .pickBody(let body):  // CLA-196: a press saves the body, then its colors
+                s.body = body
+                openSetupPick(.color)
             case .color(let color):  // card AW: a press saves the color, then the music pick (card BM, 257)
                 s.color = color
                 if s.signedIn { setupNext() } else if s.features.serviceChoice { s.stack.append(pickMusic()) } else {
@@ -1087,7 +1095,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 return
             }
             if s.top.screen == .premium { return leavePremium() }  // card AX: back to the login
-            if s.top.screen == .color && !s.setupDone {
+            if s.top.screen == .color && !s.setupDone && s.bodyOn { return openSetupPick(.pickBody) }  // CLA-196
+            if (s.top.screen == .color || s.top.screen == .pickBody) && !s.setupDone {
                 // CLA-62 (Jason, 12:47 JST 11-10): back to Hello, which starts again. A color
                 // that was turned to but not pressed is dropped; the saved one stays.
                 s.stack = [Frame(screen: .hello)]; s.helloAt = now
@@ -1485,7 +1494,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if s.top.screen == .premium { return }  // "Check again": still no Premium, no change
             // A restore at launch during setup: Hello and the color pick stay. The browser
             // login after them shows the Premium screen.
-            if !login && !s.signedIn && (s.top.screen == .hello || s.top.screen == .color) { return }  // CLA-202: not the phone's login on Color
+            if !login && !s.signedIn && [.hello, .pickBody, .color].contains(s.top.screen) { return }  // CLA-202: not the phone's login on Color
             signOut()  // the session ended, and the library belongs to that account
             s.stack = [Frame(screen: .premium)]
             s.premiumFound = false; s.premiumAt = 0
@@ -1580,7 +1589,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             guard prompt || (s.restoring && s.authAttempt == token) else { return }
             s.restoring = false
             s.authAttempt += 1  // a late result of this login is stale
-            if !prompt && !s.signedIn && (s.top.screen == .hello || s.top.screen == .color) { return }  // setup goes on to the pick
+            if !prompt && !s.signedIn && [.hello, .pickBody, .color].contains(s.top.screen) { return }  // setup goes on to the pick
             signOut()
             s.stack = [Frame(screen: .accessOff)]
 

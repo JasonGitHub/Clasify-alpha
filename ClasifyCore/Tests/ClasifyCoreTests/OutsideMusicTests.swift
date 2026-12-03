@@ -42,7 +42,7 @@ import Testing
         var s = mainMenu()
         _ = day.events(&s, .outsideMusic(playing: true, song: true), now: day.at(10))
         let sent = day.events(&s, .willQuit(openSeconds: nil), now: day.at(10, 2))
-        guard case .dayActive(let d, _, _, _)? = sent.first else { Issue.record("no day_active at quit"); return }
+        guard case .dayActive(let d, _, _, _, _)? = sent.first else { Issue.record("no day_active at quit"); return }
         #expect(d.outsideSongs == 1 && d.outsideSeconds == 120 && s.outsideAt == nil)
         #expect(sent[0].properties["outside_songs"] == .number(1) && sent[0].properties["outside_minutes"] == .decimal(2))
         #expect(sent[0].properties["songs"] == .number(0) && sent[0].properties["minutes"] == .decimal(0))

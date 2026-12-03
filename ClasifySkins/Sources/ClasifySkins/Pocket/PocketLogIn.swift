@@ -29,7 +29,7 @@ enum PreviewScreen: Equatable {
         case .spotifyApp where state.spotifyApp == true:
             return (screen: PreviewScreen.mark(ok: true, word: "Linked"), cable: SyncCable.Plug.light)
         case .spotifyApp: return (screen: PreviewScreen.mark(ok: false, word: "Not found"), cable: SyncCable.Plug.off)
-        case .color: return (screen: PreviewScreen.hello, cable: nil)
+        case .color, .pickBody: return (screen: PreviewScreen.hello, cable: nil)  // CLA-196: Pick Your myPod as the color step
         case .login, .loginFailed: return (screen: PreviewScreen.rows(breathe: false), cable: SyncCable.Plug.off)
         case .auth: return (screen: PreviewScreen.rows(breathe: true), cable: SyncCable.Plug.light)
         case .loggedIn: return (screen: PreviewScreen.mark(ok: true, word: "Logged in"), cable: SyncCable.Plug.light)

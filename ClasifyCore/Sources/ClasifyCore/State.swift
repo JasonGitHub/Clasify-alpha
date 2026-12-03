@@ -156,6 +156,9 @@ public enum Screen: Equatable, Sendable {
     /// `yourMusic` (AY, the first library read). BB also shows at a later launch when the
     /// Spotify app is missing.
     case hello, color, spotifyApp, yourMusic
+    /// CLA-196 (Jason 12-03): "Pick Your myPod", Classic or Nano, between Hello and the color
+    /// step. Only with `AppState.bodyOn`.
+    case pickBody
     /// The login (card AX, changes 171 and 175): it failed, or it worked. `loggedIn` shows for
     /// `AppState.beatTime`, then the next step opens. Every login uses them, not only setup.
     case loginFailed, loggedIn
@@ -190,7 +193,7 @@ public enum Screen: Equatable, Sendable {
     /// Screens that show a scrollable list the wheel moves through.
     public var isList: Bool {
         switch self {
-        case .login, .auth, .loginFailed, .main, .playlists, .albums, .tracks, .settings, .confirm, .albumPanel, .color,
+        case .login, .auth, .loginFailed, .main, .playlists, .albums, .tracks, .settings, .confirm, .albumPanel, .color, .pickBody,
             .spotifyApp, .premium, .licenses, .pickMusic, .accessOff, .artists, .betaSoon, .betaEnded, .betaNew, .activate, .activation, .noSongs, .search:
             true
         case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .noMail: false
@@ -241,6 +244,8 @@ public enum Row: Equatable, Sendable {
     case shuffle, repeatMode, skin, albumArt, deviceColor, clicker, menuBar, about, logOut
     /// CLA-196 (Jason 12-03): the Body row, above Color, only with `bodyOn`.
     case body
+    /// CLA-196: a body on Pick Your myPod.
+    case pickBody(DeviceBody)
     /// Card BM, change 256: the active music service, first in Settings.
     case service
     case cancel, confirmLogOut
@@ -864,7 +869,12 @@ public struct AppState: Equatable, Sendable {
     public var body = DeviceBody.classic
     public var nanoColor = DeviceColor.silver
     /// The body that shows: the setting with `bodyOn`, else the classic.
-    public var shownBody: DeviceBody { bodyOn ? body : .classic }
+    public var shownBody: DeviceBody {
+        guard bodyOn else { return .classic }
+        // On Pick Your myPod the selected row's body shows, so a turn tries it on at once.
+        guard top.screen == .pickBody, DeviceBody.allCases.indices.contains(top.sel) else { return body }
+        return DeviceBody.allCases[top.sel]
+    }
     /// The shown body's color setting. Each body keeps its own; a color that is not the
     /// body's gives its first.
     public var color: DeviceColor {
@@ -1369,6 +1379,7 @@ public struct AppState: Equatable, Sendable {
         case .settings: settingsRows
         case .confirm: [.cancel, .confirmLogOut]
         case .color: shownBody.colors.map { .color($0) }
+        case .pickBody: DeviceBody.allCases.map { .pickBody($0) }
         case .auth: [.openBrowser, .cancel]
         case .loginFailed: [.tryAgain, .cancel]
         case .spotifyApp: [.getSpotifyApp]

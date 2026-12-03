@@ -9,7 +9,7 @@ import Testing
 /// reports (App Nap): here every 10 s.
 extension DayActiveTests {
     func dayActive(_ sent: [BetaEvent]) -> [DayUse] {
-        sent.compactMap { if case .dayActive(let d, _, _, _) = $0 { d } else { nil } }
+        sent.compactMap { if case .dayActive(let d, _, _, _, _) = $0 { d } else { nil } }
     }
 
     /// Plays `minutes` of songs `songLength` long, with a report every `step` seconds, then
