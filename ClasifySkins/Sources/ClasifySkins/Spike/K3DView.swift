@@ -229,8 +229,10 @@ public struct K3DFlipView<Content: View>: View {
                 // too wide at x -11 (the old nano 11 pt left), or 95 pt too tall at y -47.5 (the
                 // old classic 47.5 pt up, cut at the window's top). Its size then never fit
                 // `viewSize`, so it drew nothing for the whole `sizeWait` (the empty flash).
-                .frame(width: size.width, height: size.height)
+                // The frame is outside the negative padding: the padding gives the Metal view the
+                // live body's size plus the margins, which is `viewSize`.
                 .padding(EdgeInsets(top: -margin.top, leading: -margin.leading, bottom: -margin.bottom, trailing: -margin.trailing))
+                .frame(width: size.width, height: size.height)
                 // At rest behind the opaque 2D device, the 3D body must not show round its edge
                 // or through its shadow. 0.001, not 0: it rounds to nothing on screen, but the
                 // view still draws and presents, so its first frame (and `ready`) comes. At 0,
