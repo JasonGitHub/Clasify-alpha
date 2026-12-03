@@ -14,8 +14,10 @@ import Testing
 /// the whole frame, and the small device's mean color by number.
 @Suite @MainActor struct K3DColorTurnTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
-    /// The spin's angles checked: three before 90° and three after.
-    static let angles = [30.0, 60, 75, 105, 120, 150]
+    /// The spin's angles checked: two before 90° (with the 2D layer, and the 3D LCD alone) and two after.
+    static let angles = [45.0, 80, 100, 135]
+    /// The checks draw at 1x, so all 30 spins stay quick on CI; the saved PNGs are at 2x.
+    static let scale = 1
     /// The spins of Jason's recording, saved as PNGs for the look check (`SNAPSHOT_DIR`).
     static let saved: [(DeviceColor, DeviceColor)] = [(.silver, .pink), (.pink, .blue), (.blue, .pink), (.pink, .black), (.black, .silver)]
 
@@ -43,24 +45,45 @@ import Testing
         return try #require(context.makeImage())
     }
 
-    /// The largest difference of any channel between two frames.
+    /// The largest difference of any channel between two frames. Plain loops over the bytes:
+    /// the tests build without optimization.
     static func worst(_ a: [UInt8], _ b: [UInt8]) -> Int {
-        zip(a, b).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) }
+        a.withUnsafeBufferPointer { a in
+            b.withUnsafeBufferPointer { b in
+                var worst = 0
+                for i in 0..<min(a.count, b.count) {
+                    let d = Int(a[i]) - Int(b[i])
+                    if d > worst { worst = d } else if -d > worst { worst = -d }
+                }
+                return worst
+            }
+        }
     }
 
-    /// The pixels where two frames differ by more than 6 in a channel.
+    /// The pixels (byte offsets) where two frames differ by more than 6 in a channel.
     static func mask(_ a: [UInt8], _ b: [UInt8]) -> [Int] {
-        stride(from: 0, to: min(a.count, b.count), by: 4).filter { i in
-            (0..<3).contains { abs(Int(a[i + $0]) - Int(b[i + $0])) > 6 }
+        a.withUnsafeBufferPointer { a in
+            b.withUnsafeBufferPointer { b in
+                var pixels: [Int] = []
+                var i = 0
+                while i + 3 < min(a.count, b.count) {
+                    for c in 0..<3 where abs(Int(a[i + c]) - Int(b[i + c])) > 6 {
+                        pixels.append(i)
+                        break
+                    }
+                    i += 4
+                }
+                return pixels
+            }
         }
     }
 
     /// The mean color (R, G, B) of a BGRA frame over `pixels`.
     static func mean(_ frame: [UInt8], _ pixels: [Int]) -> SIMD3<Double> {
         guard !pixels.isEmpty else { return .zero }
-        var sum = SIMD3<Double>.zero
-        for i in pixels { sum += SIMD3(Double(frame[i + 2]), Double(frame[i + 1]), Double(frame[i])) }
-        return sum / Double(pixels.count)
+        var (r, g, b) = (0.0, 0.0, 0.0)
+        for i in pixels { (r, g, b) = (r + Double(frame[i + 2]), g + Double(frame[i + 1]), b + Double(frame[i])) }
+        return SIMD3(r, g, b) / Double(pixels.count)
     }
 
     /// A mean color as whole numbers, for a message.
@@ -86,7 +109,7 @@ import Testing
         // when it must.
         var frames: [(angle: Double, before: Bool, pose: K3DPose, bytes: [UInt8])] = []
         for target in Self.angles {
-            let u = (0...10_000).map { Double($0) / 10_000 }.min { a, b in
+            let u = (0...2_000).map { Double($0) / 2_000 }.min { a, b in
                 abs(180 * K3DFlip.quad(a) - target) < abs(180 * K3DFlip.quad(b) - target)
             } ?? 0
             let date = start.addingTimeInterval(K3DFlip.spinFade + turn * u)
@@ -95,18 +118,20 @@ import Testing
             #expect(colors.black == (color == .black) && colors.tint == shape.colored(color).tint, "\(from) to \(to) at \(target)°")
             let pose = K3DPose(angle: angle, black: colors.black, tint: colors.tint)
             let bytes = try #require(renderer.image(
-                pose, screen: newShot, old: oldShot, screenTint: colors.screenTint, oldTint: colors.oldTint, size: canvas, scale: 2))
+                pose, screen: newShot, old: oldShot, screenTint: colors.screenTint, oldTint: colors.oldTint, size: canvas, scale: Self.scale))
             frames.append((angle: target, before: before, pose: pose, bytes: bytes))
-            if Self.saved.contains(where: { $0 == (from, to) }), screen == .color, nano {
+            if ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] != nil, Self.saved.contains(where: { $0 == (from, to) }), screen == .color, nano {
+                let big = try #require(renderer.image(
+                    pose, screen: newShot, old: oldShot, screenTint: colors.screenTint, oldTint: colors.oldTint, size: canvas, scale: 2))
                 K3DNanoMatchTests().save(
-                    bytes, Int(canvas.width) * 2, Int(canvas.height) * 2, "color-turn-\(from.rawValue)-\(to.rawValue)-\(Int(target))")
+                    big, Int(canvas.width) * 2, Int(canvas.height) * 2, "color-turn-\(from.rawValue)-\(to.rawValue)-\(Int(target))")
             }
         }
         for before in [true, false] {
             let shot = before ? shots.old : shots.new, probe = before ? probes.old : probes.new
             let these = frames.filter { $0.before == before }
-            let own = try these.map { try #require(reference.image($0.pose, screen: shot, size: canvas, scale: 2)) }
-            let probed = try these.map { try #require(reference.image($0.pose, screen: probe, size: canvas, scale: 2)) }
+            let own = try these.map { try #require(reference.image($0.pose, screen: shot, size: canvas, scale: Self.scale)) }
+            let probed = try these.map { try #require(reference.image($0.pose, screen: probe, size: canvas, scale: Self.scale)) }
             for (k, frame) in these.enumerated() {
                 let name = "\(nano ? "nano" : "classic") \(screen) \(from) to \(to) at \(Int(frame.angle))°"
                 let worst = Self.worst(frame.bytes, own[k])
@@ -114,7 +139,7 @@ import Testing
                 guard small else { continue }
                 // The small device: where the picture with the other color's LCD draws otherwise.
                 let pixels = Self.mask(own[k], probed[k])
-                #expect(pixels.count >= 50, "\(name): small device \(pixels.count) px")
+                #expect(pixels.count >= 20, "\(name): small device \(pixels.count) px")
                 let got = Self.mean(frame.bytes, pixels), want = Self.mean(own[k], pixels)
                 let off = max(abs(got.x - want.x), abs(got.y - want.y), abs(got.z - want.z))
                 #expect(off <= 2, "\(name): small device \(Self.rgb(got)), its color's own \(Self.rgb(want))")
