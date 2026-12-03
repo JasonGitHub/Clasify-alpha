@@ -126,7 +126,8 @@ import Testing
     /// log in, for the classic, the silver nano and the pink nano.
     @Test func theSetupScreensShowTheSmallNano() throws {
         func preview(_ nano: K3DBody.NanoColor?) throws -> (bytes: [UInt8], w: Int) {
-            let view = SetupPreview(color: .silver, screen: .hello, cable: .on).environment(\.nanoTry, nano)
+            let view = SetupPreview(color: .silver, screen: .hello, cable: .on).frame(width: 150, height: 225)
+                .environment(\.nanoTry, nano)  // the side of a setup screen
             let renderer = ImageRenderer(content: view)
             renderer.scale = 2
             let image = try #require(renderer.cgImage)
