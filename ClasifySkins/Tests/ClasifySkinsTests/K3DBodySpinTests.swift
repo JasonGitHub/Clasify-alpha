@@ -175,4 +175,35 @@ import Testing
             }
         }
     }
+
+    /// For MATCH (Designer 2, CTO 12-04): the swap at 90°. Each body as the spin draws it at 80,
+    /// 85 and 89° (the old body) and 91, 95 and 100° (the new one), alone, with no 2D device.
+    /// The drawn heights at 89 and 91° are within 1 % of each other, so the body does not jump
+    /// in height at the swap. PNGs: `pocket-k3d-swap-<from>-<to>-<degrees>.png`, on clear.
+    @Test(.enabled(if: Self.hasMetal, "no Metal device"), arguments: [DeviceBody.classic, .nano])
+    func theSwapKeepsTheHeight(_ from: DeviceBody) throws {
+        let to: DeviceBody = from == .classic ? .nano : .classic
+        let shape: (DeviceBody) -> K3DBody = { $0 == .classic ? .classic : .nano(.silver) }
+        let flip = Self.spin(shape(from), shape(to))
+        let canvas = CGSize(width: 520, height: 740), w = Int(canvas.width) * 2, h = Int(canvas.height) * 2
+        var heights: [Double: Int] = [:]
+        for degrees in [80.0, 85, 89, 91, 95, 100] {
+            let date = Self.time(degrees, turn: K3DFlip.spinPick)
+            let pose = flip.pose(at: date), look = flip.look(at: date), drawn = flip.shape(at: date, live: shape(to))
+            let renderer = try #require(K3DRenderer.renderer(for: drawn))
+            let bytes = try #require(renderer.image(K3DPose(angle: pose.angle, scale: look.scale), screen: nil, size: canvas, scale: 2))
+            // The drawn body's height: the rows with any pixel that is not clear (BGRA, alpha last).
+            let rows = (0..<h).filter { y in (0..<w).contains { x in bytes[(y * w + x) * 4 + 3] > 8 } }
+            let height = (rows.last ?? 0) - (rows.first ?? 0) + 1
+            heights[degrees] = height
+            print("CLA-196 swap \(from.eventName) to \(to.eventName) at \(Int(degrees))°: \(drawn.front), height \(height) px at 2x")
+            if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+               let image = K3DFadeFramesTests.image(bytes, w, h),
+               let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("pocket-k3d-swap-\(from.eventName)-\(to.eventName)-\(Int(degrees)).png"))
+            }
+        }
+        let a = Double(try #require(heights[89])), b = Double(try #require(heights[91]))
+        #expect(abs(a - b) / max(a, b) < 0.01, "89°: \(a) px, 91°: \(b) px")
+    }
 }
