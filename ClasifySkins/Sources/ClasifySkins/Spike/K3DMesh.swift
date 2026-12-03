@@ -506,9 +506,16 @@ public struct K3DFlip {
         var flip = K3DFlip()
         let (from, to) = (from.colored(fromColor), to.colored(toColor))
         // Each body's renderer has its picture before the clock starts: no texture work in a frame.
+        // CLA-196 (frame test run 10): the frame test logs the time of each step.
+        let t0 = Date.now
         let (new, before) = (make(), old())
+        let t1 = Date.now
         if let new { K3DRenderer.renderer(for: to)?.prepare(screen: new, tint: to.tint) }
         if let before { K3DRenderer.renderer(for: from)?.prepare(screen: before, tint: from.tint) }
+        if let sink = K3DFrameLog.sink {
+            func ms(_ a: Date, _ b: Date) -> Int { Int(b.timeIntervalSince(a) * 1000) }
+            sink("bodySpin pictures \(ms(t0, t1)) ms, prepare \(ms(t1, .now)) ms")
+        }
         (flip.screen, flip.oldScreen) = (new, before)
         flip.script = .spin(turn)
         (flip.fromColor, flip.toColor, flip.fromBody, flip.toBody, flip.start) = (fromColor, toColor, from, to, now ?? .now)

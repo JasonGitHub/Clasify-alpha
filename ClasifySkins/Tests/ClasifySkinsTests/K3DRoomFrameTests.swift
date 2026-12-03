@@ -16,8 +16,9 @@ import Testing
     static let largeCenter = CGPoint(x: 250 + device.width / 2, y: 129 + device.height / 2)
 
     /// The room grows, and then goes at the turn's end: until the view has the size the new
-    /// center is for, its frame is clear. It never draws the body at the new center in the old size.
-    @Test func theOldSizeGetsAClearFrame() {
+    /// center is for, it draws no frame (CLA-196: it keeps its last one). It never draws the
+    /// body at the new center in the old size.
+    @Test func theOldSizeGetsNoFrame() {
         for (bounds, expected, center) in [(Self.small, Self.large, Self.largeCenter), (Self.large, Self.small, Self.smallCenter)] {
             for waited in [0, 0.05, K3DLayerView.sizeWait - 0.001] {
                 #expect(K3DLayerView.bodyCenter(center, bounds: bounds, expected: expected, waited: waited) == nil, "\(bounds) \(waited)")
