@@ -91,15 +91,13 @@ import Testing
                 if angle == 0 {  // at rest the 3D front is the 2D picture
                     #expect(abs(Self.gray(frame, cw, Self.margin + 12, Self.margin + body.height * 0.55) - (flat[name]?[1] ?? 0)) <= 1)
                 }
-                if let last, angle <= 2 {  // the fade frames: no step
-                    var worst = 0
-                    for y in stride(from: 0, to: frame.count / (cw * 4), by: 2) {
-                        for x in stride(from: 0, to: cw, by: 2) {
-                            let i = (y * cw + x) * 4
-                            worst = max(worst, (0..<3).map { abs(Int(frame[i + $0]) - Int(last[i + $0])) }.max() ?? 0)
-                        }
+                if let last, angle <= 2 {  // the fade frames: no step (the outline moves a little each frame)
+                    var sum = 0, n = 0
+                    for i in stride(from: 0, to: frame.count, by: 8) where frame[i + 3] == 255 && last[i + 3] == 255 {
+                        sum += (0..<3).map { abs(Int(frame[i + $0]) - Int(last[i + $0])) }.max() ?? 0
+                        n += 1
                     }
-                    print("nano match \(name) step to \(angle): worst \(worst)")
+                    print("nano match \(name) step to \(angle): mean \(Double(sum) / Double(max(n, 1)))")
                 }
                 last = frame
             }

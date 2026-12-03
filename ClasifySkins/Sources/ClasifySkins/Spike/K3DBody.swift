@@ -120,12 +120,13 @@ enum K3DTry {
         CGRect(x: b.lcd.x / 2, y: b.lcd.z / 2, width: (b.lcd.y - b.lcd.x) / 2, height: (b.lcd.w - b.lcd.z) / 2)
     }
 
-    /// The nano's wheel labels: their centers in the wheel's box (`wheel(_:)`), measured on
-    /// k3d-nano-front.png, so the 2D labels sit on the 3D model's. The labels are the classic's,
-    /// at the same size.
+    /// The nano's wheel labels: where `ClickWheel` centers each label in the wheel's box
+    /// (`wheel(_:)`), so its ink sits on the 3D model's label (measured on k3d-nano-front.png:
+    /// MENU (99, 15.75), play (98.25, 180.75), prev (21.75, 98.75), next (176.25, 98.75)). The
+    /// labels are the classic's, at the same size. A label's ink is up to 0.75 pt off its center.
     static let nanoLabels: [ClickWheel.Zone: CGPoint] = [
-        .menu: CGPoint(x: 99, y: 15.75), .play: CGPoint(x: 98.25, y: 180.75),
-        .prev: CGPoint(x: 21.75, y: 98.75), .next: CGPoint(x: 176.25, y: 98.75),
+        .menu: CGPoint(x: 99.5, y: 15), .play: CGPoint(x: 98.5, y: 180.5),
+        .prev: CGPoint(x: 21.5, y: 98.75), .next: CGPoint(x: 176, y: 98.75),
     ]
 
     /// The body's wheel, as `ClickWheel` takes it: its box in points from the device's top left,

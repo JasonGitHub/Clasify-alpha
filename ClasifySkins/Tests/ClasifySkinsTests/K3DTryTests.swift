@@ -151,7 +151,11 @@ import Testing
             return bytes
         }
         let rest = try pixels(nil)
-        for (zone, spot) in K3DTry.nanoLabels {
+        let ink: [ClickWheel.Zone: CGPoint] = [  // the 3D model's labels, on k3d-nano-front.png
+            .menu: CGPoint(x: 99, y: 15.75), .play: CGPoint(x: 98.25, y: 180.75),
+            .prev: CGPoint(x: 21.75, y: 98.75), .next: CGPoint(x: 176.25, y: 98.75),
+        ]
+        for (zone, spot) in ink {
             let hover = try pixels(zone)
             var x0 = 394, y0 = 394, x1 = -1, y1 = -1
             for p in 0..<(394 * 394) where (0..<3).contains(where: { abs(Int(rest[p * 4 + $0]) - Int(hover[p * 4 + $0])) > 2 }) {
@@ -159,8 +163,7 @@ import Testing
             }
             #expect(x1 >= 0, "\(zone)")
             let center = CGPoint(x: Double(x0 + x1 + 1) / 4, y: Double(y0 + y1 + 1) / 4)
-            print("nano label ink \(zone): \(center) spot \(spot)")
-            #expect(abs(center.x - spot.x) < 0.75 && abs(center.y - spot.y) < 0.75, "\(zone): \(center) vs \(spot)")
+            #expect(abs(center.x - spot.x) <= 0.5 && abs(center.y - spot.y) <= 0.5, "\(zone): \(center) vs \(spot)")
         }
         let button = try pixels(nil, pressed: .center), mid = (197 * 394 + 197) * 4
         #expect(button[mid] < rest[mid])
