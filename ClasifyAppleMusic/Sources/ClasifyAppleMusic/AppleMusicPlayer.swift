@@ -68,8 +68,18 @@ public final class AppleMusicPlayer: Player {
         pendingSeek = nil
         let id = loadID
         Task {
-            guard let song = await AppleMusicReads.song(trackID) else {
-                return fail("That song can’t play here", id: id, load: true)
+            let song: Song
+            do {
+                guard let found = try await AppleMusicReads.song(trackID) else {
+                    return fail("That song can’t play here", id: id, load: true)
+                }
+                song = found
+            } catch {
+                // Library sync fix A: a read that failed is not "not found". Its code and domain
+                // go to the timeline, never its message.
+                let error = error as NSError
+                return fail("That song can’t play here", id: id, load: true,
+                            note: .musicKitRead(code: error.code, domain: error.domain))
             }
             var tracks: [Song]?
             if let context { tracks = await AppleMusicReads.songs(for: context) }
@@ -90,7 +100,7 @@ public final class AppleMusicPlayer: Player {
                 guard id == loadID else { return }
                 if wantsPlay { try await player.play() }
             } catch {
-                return fail("That song can’t play here", id: id, load: true, code: (error as NSError).code)
+                return fail("That song can’t play here", id: id, load: true, note: .musicKitError((error as NSError).code))
             }
             guard id == loadID else {
                 // stop() ran during play(), for example on a service switch: play must not go on.
@@ -133,7 +143,7 @@ public final class AppleMusicPlayer: Player {
         Task {
             guard id == loadID, wantsPlay else { return }  // a pause or stop came first
             do { try await player.play() } catch {
-                fail("Apple Music can’t play now", id: id, load: false, code: (error as NSError).code)
+                fail("Apple Music can’t play now", id: id, load: false, note: .musicKitError((error as NSError).code))
             }
             if id != loadID && stopped { player.stop() }  // stop() ran during play()
             else if !wantsPlay { player.pause() }  // a pause came during play()
@@ -228,11 +238,11 @@ public final class AppleMusicPlayer: Player {
     }
 
     /// Reports with the newest generation: a Next or Prev during the load moved it on.
-    /// CLA-203: `code` is MusicKit's error code, for the problem timeline. Only the number;
-    /// nil when the song was not found (no error).
-    private func fail(_ message: String, id: Int, load: Bool, code: Int? = nil) {
+    /// CLA-203: `note` is MusicKit's error, for the problem timeline: only its number (and,
+    /// for a failed song read, its domain); nil when the song was not found (no error).
+    private func fail(_ message: String, id: Int, load: Bool, note: EngineNote? = nil) {
         guard id == loadID else { return }
-        if let code { send(.note(.musicKitError(code))) }
+        if let note { send(.note(note)) }
         if load {  // the old queue, if any, plays on and reports again
             loading = false
             if hasQueue && !wantsPlay { player.pause() }  // the user paused during the load

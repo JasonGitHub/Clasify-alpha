@@ -12,14 +12,27 @@ public enum AppleMusicReads {
     /// app sets it once at launch, before the store exists, so before any read.
     public static var covers: any LibraryCovers = NoLibraryCovers()
 
-    /// A song from the user's library, or else from the catalog. nil for an unknown ID.
-    static func song(_ id: String) async -> Song? {
+    /// A song from the user's library, or else from the catalog. nil for an unknown ID, or a
+    /// song that neither read found. Throws the first read's error when no read found it and a
+    /// read failed, so "not found" and "could not read" stay apart (library sync fix A).
+    static func song(_ id: String) async throws -> Song? {
         guard let itemID = AppleMusicID.itemID(id, prefix: AppleMusicID.songPrefix) else { return nil }
         var library = MusicLibraryRequest<Song>()
         library.filter(matching: \.id, equalTo: itemID)
-        if let song = try? await library.response().items.first { return song }
+        var failure: (any Error)?
+        do {
+            if let song = try await library.response().items.first { return song }
+        } catch {
+            failure = error
+        }
         let catalog = MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: itemID)
-        return try? await catalog.response().items.first
+        do {
+            if let song = try await catalog.response().items.first { return song }
+        } catch {
+            failure = failure ?? error
+        }
+        if let failure { throw failure }
+        return nil
     }
 
     /// The catalog ID of a library song, or nil. MusicKit keeps it only in the play
@@ -52,17 +65,19 @@ public enum AppleMusicReads {
     }
 
     /// All songs of a playlist, in order, with every batch read. Music videos are left out.
-    /// nil when a read fails, so a long list is never cut short.
-    static func songs(of playlist: MusicKit.Playlist) async -> [Song]? {
-        await songs(in: try? await playlist.with([.tracks]).tracks)
+    /// Throws when a read fails, so a long list is never cut short.
+    static func songs(of playlist: MusicKit.Playlist) async throws -> [Song] {
+        let full = try await playlist.with([.tracks])
+        return try await songs(in: full.tracks)
     }
 
-    /// The songs of a track list, with every batch read. Music videos are left out.
-    fileprivate static func songs(in first: MusicItemCollection<MusicKit.Track>?) async -> [Song]? {
-        guard var batch = first else { return nil }
+    /// The songs of a track list, with every batch read. Music videos are left out. Throws
+    /// `AppleMusicReadError.noList` when MusicKit gave no list, and a batch read's error.
+    fileprivate static func songs(in first: MusicItemCollection<MusicKit.Track>?) async throws -> [Song] {
+        guard var batch = first else { throw AppleMusicReadError.noList }
         var tracks = Array(batch)
         while batch.hasNextBatch {
-            guard let next = try? await batch.nextBatch() else { return nil }
+            guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
             tracks += next
             batch = next
         }
@@ -75,24 +90,23 @@ public enum AppleMusicReads {
     /// (`applemusic:album:`, its library songs: `album(_:)`). nil when the context can't be read.
     static func songs(for context: String) async -> [Song]? {
         if context == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(context) {
-            guard let albums = await libraryAlbums(), let order = await order(of: context, in: albums) else { return nil }
+            guard let albums = try? await libraryAlbums(), let order = try? await order(of: context, in: albums) else { return nil }
             let songs = albums.flatMap { $0.songs }
             return order.map { songs[$0] }
         }
         guard context.hasPrefix(AppleMusicID.albumPrefix) else {
             guard let playlist = try? await Self.playlist(context) else { return nil }
-            return await Self.songs(of: playlist)
+            return try? await Self.songs(of: playlist)
         }
-        return await album(context)
+        return try? await album(context)
     }
 
     /// The library songs of album `albumID` (`applemusic:album:<MusicKit album ID>`), in disc
     /// and track order: the songs that the user has, as on an iPod (Jason, 11-14). Empty for an
-    /// album that is not in the library now; nil when the library can't be read. The library
+    /// album that is not in the library now; throws when the library can't be read. The library
     /// list, the album screen and the player's queue are the same songs with the same IDs.
-    static func album(_ albumID: String) async -> [Song]? {
-        guard let albums = await libraryAlbums() else { return nil }
-        return albums.first { $0.album.id == albumID }?.songs ?? []
+    static func album(_ albumID: String) async throws -> [Song] {
+        try await libraryAlbums().first { $0.album.id == albumID }?.songs ?? []
     }
 
     /// One album of the library: the Albums screen's album (its MusicKit ID, title and album
@@ -101,16 +115,19 @@ public enum AppleMusicReads {
 
     /// The albums of the library (`MusicLibraryRequest<Album>`, as the Music app's Library >
     /// Albums shows them), read once in this session and shared while the read runs. A failed
-    /// read leaves. `forgetLibrary` clears it.
-    static func libraryAlbums() async -> [LibraryAlbum]? {
-        let read = libraryRead ?? Task { await readLibrary() }
+    /// read leaves and throws its error. `forgetLibrary` clears it.
+    static func libraryAlbums() async throws -> [LibraryAlbum] {
+        let read = libraryRead ?? Task { try await readLibrary() }
         libraryRead = read
-        let albums = await read.value
-        if albums == nil { libraryRead = nil }
-        return albums
+        do {
+            return try await read.value
+        } catch {
+            if libraryRead == read { libraryRead = nil }
+            throw error
+        }
     }
 
-    private static var libraryRead: Task<[LibraryAlbum]?, Never>?
+    private static var libraryRead: Task<[LibraryAlbum], any Error>?
 
     /// Forgets the library read, so that the next read asks MusicKit again.
     static func forgetLibrary() { libraryRead = nil; artistNames = [:] }
@@ -119,18 +136,18 @@ public enum AppleMusicReads {
 
     /// The library's artists (`MusicLibraryRequest<Artist>`, as the Music app's Library >
     /// Artists shows them), with every batch read, that have a song in the library albums.
-    /// nil when a read fails.
-    static func artists() async -> [ClasifyCore.Playlist]? {
-        guard var batch = try? await MusicLibraryRequest<MusicKit.Artist>().response().items else { return nil }
+    /// Throws when a read fails.
+    static func artists() async throws -> [ClasifyCore.Playlist] {
+        var batch = try await MusicLibraryRequest<MusicKit.Artist>().response().items
         var all = Array(batch)
         while batch.hasNextBatch {
-            guard let next = try? await batch.nextBatch() else { return nil }
+            guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
             all += next
             batch = next
         }
         // Only artists with a song in the library albums, so that no artist opens on "No songs":
         // the request can give many more artists than those albums hold (CTO, 11-14).
-        guard let albums = await libraryAlbums() else { return nil }
+        let albums = try await libraryAlbums()
         var names = Set(albums.filter { !$0.songs.isEmpty }.compactMap { $0.album.artist })  // an empty album gives no artist
         for entry in albums { for song in entry.songs { names.insert(song.artistName) } }
         let list = all.filter { names.contains($0.name) }.map {
@@ -147,8 +164,8 @@ public enum AppleMusicReads {
     /// list order. `Playlist.songsID`: all of them, in `Track.titleOrder`. An artist: the songs
     /// whose artist or album artist has the artist's name, in `Track.artistOrder`. The list
     /// screen and the player's queue both use this, so they always match. nil for an artist
-    /// that the artists read can't find.
-    static func order(of list: String, in albums: [LibraryAlbum]) async -> [Int]? {
+    /// that the artists read can't find. Throws when the artists read fails.
+    static func order(of list: String, in albums: [LibraryAlbum]) async throws -> [Int]? {
         var keys: [ClasifyCore.Track] = []
         for entry in albums {
             for song in entry.songs {
@@ -159,7 +176,7 @@ public enum AppleMusicReads {
             }
         }
         if list == ClasifyCore.Playlist.songsID { return ClasifyCore.Track.titleOrder(keys).compactMap { Int($0.id) } }
-        if artistNames[list] == nil { _ = await artists() }  // after a relaunch or a library read again
+        if artistNames[list] == nil { _ = try await artists() }  // after a relaunch or a library read again
         guard let name = artistNames[list] else { return nil }
         let mine = keys.filter { $0.artist == name || $0.album?.artist == name }
         return ClasifyCore.Track.artistOrder(mine).compactMap { Int($0.id) }
@@ -175,16 +192,16 @@ public enum AppleMusicReads {
         return tracks
     }
 
-    /// The album list with every batch read (nil when that read fails), then each album's
+    /// The album list with every batch read (throws when that read fails), then each album's
     /// songs, at most 4 reads at a time. An album whose read fails is left out, so one bad
     /// album never loses the list. Not checked on a Mac: the speed with many albums (one read
     /// per album).
-    private static func readLibrary() async -> [LibraryAlbum]? {
-        guard var batch = try? await MusicLibraryRequest<MusicKit.Album>().response().items else { return nil }
+    private static func readLibrary() async throws -> [LibraryAlbum] {
+        var batch = try await MusicLibraryRequest<MusicKit.Album>().response().items
         let reads = AlbumReads()
         reads.albums = Array(batch)
         while batch.hasNextBatch {
-            guard let next = try? await batch.nextBatch() else { return nil }
+            guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
             reads.albums += next
             batch = next
         }
@@ -211,7 +228,10 @@ public enum AppleMusicReads {
         var songs: [Int: [Song]] = [:]
 
         func read(_ i: Int) async {
-            if let read = await AppleMusicReads.songs(in: try? await albums[i].with([.tracks], preferredSource: .library).tracks) { songs[i] = read }
+            // One album that can't be read is left out, so it never loses the list.
+            guard let album = try? await albums[i].with([.tracks], preferredSource: .library),
+                  let read = try? await AppleMusicReads.songs(in: album.tracks) else { return }
+            songs[i] = read
         }
     }
 
@@ -330,4 +350,15 @@ public enum AppleMusicReads {
             album: album, disc: song.discNumber, number: song.trackNumber, largeCoverID: art?.large
         )
     }
+}
+
+/// Library sync fix A: a list read that failed with no MusicKit error. It has no error number
+/// for `failureStatus(of:)`: only MusicKit's own errors give one.
+enum AppleMusicReadError: Error {
+    /// MusicKit gave no list (no tracks, or no next batch where one was promised).
+    case noList
+    /// The library changed between two reads that must match.
+    case changed
+    /// The playlist is not in the library.
+    case missing
 }

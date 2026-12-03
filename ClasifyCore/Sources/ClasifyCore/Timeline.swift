@@ -11,8 +11,24 @@ public enum EngineNote: Equatable, Sendable {
     case dealerReconnect, newLogin, commandTimeout
     /// A librespot error number, and a MusicKit error code.
     case error(Int), musicKitError(Int)
+    /// A failed Apple Music song read when a song loads: the error's code and its domain (a
+    /// type name such as `MusicKit.MusicDataRequest.Error`, never a message). Make it with
+    /// `musicKitRead(code:domain:)`, which keeps the domain short and safe for the timeline.
+    case musicKitReadError(Int, domain: String)
     /// The Mac sleeps, wakes, or its network path changed.
     case sleep, wake, pathChange
+
+    /// A failed song read's note. The domain keeps only letters, digits, "." and "_" (no
+    /// spaces, which split timeline entries), at most `domainLimit` characters; "?" when empty.
+    public static func musicKitRead(code: Int, domain: String) -> EngineNote {
+        let kept = String(domain.unicodeScalars.filter {
+            ("a"..."z").contains($0) || ("A"..."Z").contains($0) || ("0"..."9").contains($0) || $0 == "." || $0 == "_"
+        }.prefix(domainLimit).map(Character.init))
+        return .musicKitReadError(code, domain: kept.isEmpty ? "?" : kept)
+    }
+
+    /// The longest domain that a note keeps.
+    public static let domainLimit = 48
 
     /// The timeline text: `kind` or `kind:number`.
     var text: String {
@@ -27,6 +43,7 @@ public enum EngineNote: Equatable, Sendable {
         case .commandTimeout: "timeout"
         case .error(let n): "err:\(n)"
         case .musicKitError(let n): "mk_err:\(n)"
+        case .musicKitReadError(let n, let domain): "mk_read:\(domain):\(n)"
         case .sleep: "sleep"
         case .wake: "wake"
         case .pathChange: "path"
