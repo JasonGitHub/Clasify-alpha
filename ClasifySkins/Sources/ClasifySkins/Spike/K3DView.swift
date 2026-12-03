@@ -173,7 +173,8 @@ public struct K3DFlipView<Content: View>: View {
                 // Never 0, as for `body3D`'s own opacity: a hidden Metal view does not draw.
                 body3D(
                     angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale, black: black, tints: tints, shown: shown,
-                    visible: flip.bodyShows(shown: shown), trail: K3DShadow.trail(flip, at: date))
+                    visible: flip.bodyShows(shown: shown), trail: K3DShadow.trail(flip, at: date),
+                    drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
                     .opacity(max(look.opacity, 0.001))
             }
         }
@@ -193,9 +194,12 @@ public struct K3DFlipView<Content: View>: View {
     /// The 3D body and its shadow, under the 2D device that shows with opacity `shown`.
     private func body3D(
         angle: Double, lift: Double, tilt: Double, ex: Double, scale: Double, black: Bool,
-        tints: (now: SIMD3<Double>, screen: SIMD3<Double>, old: SIMD3<Double>), shown: Double, visible: Bool, trail: [K3DShadow.Trail]
+        tints: (now: SIMD3<Double>, screen: SIMD3<Double>, old: SIMD3<Double>), shown: Double, visible: Bool, trail: [K3DShadow.Trail],
+        drawn: K3DBody, screen: CGImage?, oldScreen: CGImage?
     ) -> some View {
         let shows = shown < 1
+        // CLA-196 (card DB.1 A): the frame and the center are the live body's. In a Body spin the
+        // drawn body (`drawn`) is the old body to 90°, then the new one, about the same center.
         let size = shape.size
         let ready = $ready
         return ZStack {
@@ -206,10 +210,10 @@ public struct K3DFlipView<Content: View>: View {
             // CLA-105 (Jason OK 17:54 JST 11-16): the shadow is the closed body's, so it fades out
             // as the device opens and back in as it closes. Open, there is none, as in the mock.
             let fade = K3DShadow.fade(ex: ex)
-            if shows && fade > 0 { K3DShadow(angle: angle, lift: lift, tilt: tilt, black: black, trail: trail, shape: shape).scaleEffect(scale).opacity(fade) }
+            if shows && fade > 0 { K3DShadow(angle: angle, lift: lift, tilt: tilt, black: black, trail: trail, shape: drawn).scaleEffect(scale).opacity(fade) }
             K3DMetalView(
-                angle: angle, lift: lift, tilt: tilt, ex: ex, scale: scale, black: black, shape: shape, tint: tints.now,
-                screen: flip.screen, oldScreen: flip.oldScreen, screenTint: tints.screen, oldTint: tints.old,
+                angle: angle, lift: lift, tilt: tilt, ex: ex, scale: scale, black: black, shape: drawn, tint: tints.now,
+                screen: screen, oldScreen: oldScreen, screenTint: tints.screen, oldTint: tints.old,
                 center: CGPoint(x: margin.leading + size.width / 2, y: margin.top + size.height / 2),
                 viewSize: CGSize(width: size.width + margin.leading + margin.trailing, height: size.height + margin.top + margin.bottom),
                 onFirstFrame: { ready.wrappedValue = true })
