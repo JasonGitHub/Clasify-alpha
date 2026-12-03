@@ -431,9 +431,16 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// Reads a list again in the background when its read is older than `staleAfter`.
     /// Only a screen opening, `.activated` and `.libraryStale` call this, so a wheel turn never starts a read.
     func refreshIfStale(_ screen: Screen, after limit: Double = staleAfter) {
+        if screen == .artists {
+            // Library sync fix D: an old copy of the artists reads again (it was once a session,
+            // card BN). On This Mac's artists follow its main-menu reread.
+            let key = AppState.artistsKey
+            guard s.service != .local, s.artistsLoaded, !s.offline, now - (s.readAt[key] ?? 0) >= limit, !s.refreshing.contains(key) else { return }
+            s.refreshing.insert(key)
+            return fx.append(.refreshArtists)
+        }
         let key = s.readKey(screen)
-        // The artists are read once a session (card BN).
-        guard screen != .artists, !s.offline, now - (s.readAt[key] ?? 0) >= limit, !s.refreshing.contains(key) else { return }
+        guard !s.offline, now - (s.readAt[key] ?? 0) >= limit, !s.refreshing.contains(key) else { return }
         s.refreshing.insert(key)
         fx.append(key.isEmpty ? .refreshPlaylists : .refreshTracks(playlist: key))
     }

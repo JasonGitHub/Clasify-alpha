@@ -233,6 +233,24 @@ final class LibrespotLibrary: Library {
         await tracks(of: Playlist.likedSongsID).map(SpotifyArtists.list)
     }
 
+    /// Library sync fix D: the artists again, for an Artists screen with an old copy. A Liked
+    /// Songs read younger than `likedFresh` is kept, and a running one is joined; else Liked
+    /// Songs reads again, so an artist liked a moment ago in Spotify shows.
+    func rereadArtists() async -> [Playlist]? {
+        let fresh = likedReadAt.map { ContinuousClock.now - $0 < Self.likedFresh } ?? false
+        if !fresh && likedReading == nil { trackReads[Playlist.likedSongsID] = nil }
+        return await artists()
+    }
+
+    /// When the newest Liked Songs read ended well. A failed read keeps no time, and each
+    /// login (`startSession`, also a restore after a drop) forgets it, so the next ask reads.
+    private var likedReadAt: ContinuousClock.Instant?
+    /// The running Liked Songs read, by a number that each new read takes.
+    private var likedReading: Int?
+    private var likedReads = 0
+    /// The same 120 s as the reducer's `staleAfter`.
+    private static let likedFresh = Duration.seconds(120)
+
     func rereadPlaylists() async -> [Playlist]? {
         playlistsRead = nil  // past the cached read; one that runs still delivers to its callers
         return await playlists()
@@ -320,6 +338,7 @@ final class LibrespotLibrary: Library {
         let report: @Sendable (Int, Int, Int) -> Void = { [weak self] done, total, albums in
             Task { @MainActor in self?.onProgress?(id, done, total, albums) }
         }
+        let isNew = trackReads[id] == nil
         let task = trackReads[id] ?? Task<[Track], any Error> {
             do {
                 // The time covers the context read and the metadata batches.
@@ -332,11 +351,17 @@ final class LibrespotLibrary: Library {
             }
         }
         trackReads[id] = task
+        // Library sync fix D: the time of each Liked Songs read that ends well.
+        var liked: Int?
+        if isNew && id == Playlist.likedSongsID { likedReads += 1; liked = likedReads; likedReading = liked }
         do {
             let tracks = try await task.value
+            if let liked, likedReading == liked { likedReading = nil }
             guard session == mine else { throw BridgeError.cancelled }
+            if liked != nil { likedReadAt = .now }
             return tracks
         } catch {
+            if let liked, likedReading == liked { likedReading = nil }
             if trackReads[id] == task { trackReads[id] = nil }
             throw error
         }
@@ -345,6 +370,8 @@ final class LibrespotLibrary: Library {
     private func clearCache() {
         playlistsRead = nil
         trackReads = [:]
+        likedReadAt = nil
+        likedReading = nil
     }
 
     /// A login of the same account keeps the library and the username, so a reconnect
@@ -365,6 +392,7 @@ final class LibrespotLibrary: Library {
         let name = try await attempt.value
         guard session == mine else { throw BridgeError.cancelled }  // a logout or newer login came first
         if name != previousName { clearCache() }
+        likedReadAt = nil  // library sync fix D: after a login or a restore, the artists read Liked Songs again
         username = name
     }
 }
