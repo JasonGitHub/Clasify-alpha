@@ -443,6 +443,11 @@ public enum DeviceBody: String, CaseIterable, Sendable {
     public var colors: [DeviceColor] { self == .classic ? [.black, .silver] : DeviceColor.allCases }
 }
 
+extension DeviceColor {
+    /// The color on the classic: itself, or Black for a Nano-only color (Jason 01:22 JST 12-04).
+    public var onClassic: DeviceColor { DeviceBody.classic.colors.contains(self) ? self : .black }
+}
+
 /// The Mac's battery, shown in the title bar (round 7, card Y).
 public struct Battery: Equatable, Sendable {
     /// From 0 (empty) to 1 (full).
@@ -869,9 +874,21 @@ public struct AppState: Equatable, Sendable {
     public var deviceColor = DeviceColor.black
     /// CLA-196: the test flag `body.on` (UserDefaults, read only). Off: the classic only.
     public var bodyOn = false
-    /// CLA-196: the Body setting, and the nano's own color. They count only with `bodyOn`.
+    /// CLA-196: the Body setting, and the color while the body is the Nano. They count only
+    /// with `bodyOn`. The device has one color (Jason 01:22 JST 12-04): with the flag on,
+    /// on the Nano `deviceColor` is `nanoColor.onClassic`, and on the Classic both are the same.
+    /// Change the body with `setBody(_:)`, so the color rule holds.
     public var body = DeviceBody.classic
     public var nanoColor = DeviceColor.black  // CLA-196 (Jason 01:29 JST 12-04): the Nano starts Black
+    /// CLA-196 color rule (Jason 01:22-01:23 JST 12-04): a Body change keeps the device's one
+    /// color. A Nano-only color (Pink, Blue, Green, Red) turns the Classic Black, and the old color
+    /// is not remembered: back on the Nano it is Black.
+    public mutating func setBody(_ new: DeviceBody) {
+        guard new != body else { return }
+        if body == .nano { deviceColor = nanoColor.onClassic }
+        nanoColor = deviceColor
+        body = new
+    }
     /// The body that shows: the setting with `bodyOn`, else the classic.
     public var shownBody: DeviceBody {
         guard bodyOn else { return .classic }
@@ -879,16 +896,23 @@ public struct AppState: Equatable, Sendable {
         guard top.screen == .pickBody, DeviceBody.allCases.indices.contains(top.sel) else { return body }
         return DeviceBody.allCases[top.sel]
     }
-    /// The shown body's color setting. Each body keeps its own; a color that is not the
-    /// body's gives its first.
+    /// The shown body's color setting; a color that is not the body's gives its first. With the
+    /// flag on, a set color is the device's one color, so both bodies' values follow it.
     public var color: DeviceColor {
         get {
-            let c = shownBody == .nano ? nanoColor : deviceColor
+            // The one color comes from the saved body; on Pick Your myPod the other body tries it on.
+            let one = bodyOn && body == .nano ? nanoColor : deviceColor
+            let c = shownBody == .nano ? one : one.onClassic
             return shownBody.colors.contains(c) ? c : shownBody.colors[0]
         }
         set {
             guard shownBody.colors.contains(newValue) else { return }
-            if shownBody == .nano { nanoColor = newValue } else { deviceColor = newValue }
+            if shownBody == .nano {
+                (nanoColor, deviceColor) = (newValue, newValue.onClassic)
+            } else {
+                deviceColor = newValue
+                if bodyOn { nanoColor = newValue }  // flag off: as before, the nano's value stays
+            }
         }
     }
     /// The color the device shows: on the color pick (card AW), the selected row's color, so a
