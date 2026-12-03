@@ -109,14 +109,15 @@ describe("/thanks", () => {
 });
 
 describe("the launch page's Try it first", () => {
+  // Codex on #570: `data-download` marks the links whatever their href, for PostHog `download_pressed` (wire.js).
   it("gets the newest build while the beta has room, /beta when it is full, and stays for wire.js when the answer is unknown", async () => {
-    expect(await (await ask("https://getmypod.app/", on)).text()).toMatch(/<a href="https:\/\/dl\.getmypod\.app\/[^"]+\.dmg">Try it first/);
+    expect(await (await ask("https://getmypod.app/", on)).text()).toMatch(/<a href="https:\/\/dl\.getmypod\.app\/[^"]+\.dmg" data-download="">Try it first/);
     forgetBeta();
     await env.DB.prepare("INSERT INTO accounts (id, email, state, seat, created_at) VALUES ('a', 'sam@example.com', 'active', 1, 0)").run();
-    expect(await (await ask("https://getmypod.app/", on)).text()).toContain('<a href="/beta">Try it first');
+    expect(await (await ask("https://getmypod.app/", on)).text()).toContain('<a href="/beta" data-download="">Try it first');
     forgetBeta();
     const unknown = await ask("https://getmypod.app/", { ...on, CAP: "0" });  // no usable beta answer
-    expect(await unknown.text()).toContain('<a href="#download">Try it first');
+    expect(await unknown.text()).toContain('<a href="#download" data-download="">Try it first');  // marked for the Download press
     expect(unknown.headers.get("Cache-Control")).toBe("no-cache");
   });
 });

@@ -1,6 +1,6 @@
 // CLA-172: the beta page's live parts, from GET /v1/beta: the spots count and bar, the
 // Download button and "Beta N". The frozen page's look; this file only fills it in.
-import { notMac, apiBase, edits, linkDownloadPath, linkKey, withoutFrom, fromStore, keepFrom, readFrom, dayOf, fill, formBody, formLine, formPath, formState, inviteCard, inviteID, parseBeta, siteKey, withState, votedFrom, voteItems, parseShares, ranked, topWords, colorFrom, colorStore, voteKept, voteState, votesStore, voteWords, withLimit, withVote, humanWait } from "./logic.js";
+import { notMac, apiBase, edits, downloadPath, visitPath, sendSiteEvent, linkKey, withoutFrom, fromStore, keepFrom, readFrom, dayOf, fill, formBody, formLine, formPath, formState, inviteCard, inviteID, parseBeta, siteKey, withState, votedFrom, voteItems, parseShares, ranked, topWords, colorFrom, colorStore, voteKept, voteState, votesStore, voteWords, withLimit, withVote, humanWait } from "./logic.js";
 
 // Card CZ: Windows and Linux get "Email me the link" in place of Download (beta-page/platform.css).
 if (notMac(navigator.userAgent, /** @type {{ userAgentData?: { platform?: string } }} */ (navigator).userAgentData?.platform)) document.body.classList.add("nomac");
@@ -271,13 +271,15 @@ for (const b of document.querySelectorAll(".next button.vb")) {
   });
 }
 
-// CLA-193: a Download press after a short link counts once for its link. The download never waits
-// for it: no preventDefault, the answer is never read, and an error is dropped. text/plain needs no
-// preflight; keepalive lets it finish if the page goes away.
+// PostHog `site_visit`: this page ran its script (a bot that only fetches the HTML sends nothing).
+sendSiteEvent(api + visitPath, { page: "beta", link: from });
+
+// CLA-193 and PostHog `download_pressed`: every Download press; after a short link it also counts
+// once for its link. The download never waits for it: no preventDefault, the answer is never read.
 const download = document.querySelector(".row > a.cta");
-if (from && download) {
+if (download) {
   download.addEventListener("click", () => {
     if (!download.getAttribute("href")) return;  // no build link yet: nothing downloads
-    fetch(api + linkDownloadPath, { method: "POST", body: JSON.stringify({ link: from }), keepalive: true, referrerPolicy: "no-referrer" }).catch(() => {});
+    sendSiteEvent(api + downloadPath, { link: from });
   });
 }

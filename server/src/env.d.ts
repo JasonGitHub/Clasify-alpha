@@ -35,6 +35,11 @@ declare namespace Cloudflare {
     /** CLA-175: the stop-sales switch. Only "1" makes new payment pages; anything else: Buy answers "sales". */
     SALES?: string;
     ALERT_TO?: string;
+    /** PostHog's project key for the website's events (project "myPod", the app's key). A Worker
+     * secret that Jason adds. None, or the test server: nothing is sent (src/siteevents.ts). */
+    POSTHOG_KEY?: string;
+    /** The website's PostHog events a day, all together. Unset: 30000. */
+    SITE_EVENTS_DAY?: string;
     /** CLA-172: "1" only on the test server (wrangler env "test"): noindex on every answer. */
     TEST_SERVER?: string;
     /** CLA-172: the host the test Turnstile key answers with. Read only when TEST_SERVER is "1". */
