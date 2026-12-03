@@ -58,7 +58,7 @@ import Testing
             #expect(abs(look.scale - K3DFlip.bodyScale(angle: degrees, from: from, to: to)) < 1e-6 && look.opacity == 1, "\(degrees)°")
             if before { #expect(flip.flatOpacity(at: date) == 0, "\(degrees)°: no 2D device to 90°") }
         }
-        let after = Self.start.addingTimeInterval(K3DFlip.spinFade + K3DFlip.spinPick + 0.01)
+        let after = Self.start.addingTimeInterval(flip.length + 0.01)  // the turn, and the spin's fade at each end
         #expect(!flip.isBodySpinning(at: after) && flip.shape(at: after, live: to) == to && flip.look(at: after).scale == 1)
         #expect(flip.flatOpacity(at: after) == 1)
     }
