@@ -125,6 +125,10 @@ public struct K3DFlipView<Content: View>: View {
     let black: Bool
     /// CLA-196: the body to draw (`K3DBody.shown`): the classic, or the nano in its color.
     let shape: K3DBody
+    /// CLA-196 (Codex on #551): no body was given, so the body is `nano.try`'s (or the classic)
+    /// and keeps its own color. Not from `shape == K3DTry.body`: the silver and the black nano
+    /// are equal bodies (Black is the pose's flag).
+    let fixed: Bool
     let margin: EdgeInsets
     let onTap: () -> Void
     /// CLA-119: true while the 3D body may show (the device is not at rest on the front), so the
@@ -143,6 +147,7 @@ public struct K3DFlipView<Content: View>: View {
         self.flip = flip
         self.black = black
         self.shape = shape ?? K3DTry.body
+        fixed = shape == nil
         self.margin = margin
         self.onTap = onTap
         self.onRoom = onRoom
@@ -161,7 +166,7 @@ public struct K3DFlipView<Content: View>: View {
             let pose = flip.pose(at: date), look = flip.look(at: date), tilt = flip.tilt(at: date), ex = flip.ex(at: date)
             // A spin shows the old color to 90°. CLA-196: `nano.try` keeps its own color; the
             // Body setting's nano is the state's color.
-            let live = flip.black(at: date, live: self.black), black = shape == K3DTry.body ? K3DTry.black(live) : live
+            let live = flip.black(at: date, live: self.black), black = fixed ? K3DTry.black(live) : live
             let flatDevice = content.environment(\.spinBlack, flip.blackOverride(at: date, live: self.black))
             K3DHandover(
                 flat: flat, ready: ready, hidesUntilReady: flip.arriving, keepsInput: flip.takesInput(at: date), content: flatDevice
