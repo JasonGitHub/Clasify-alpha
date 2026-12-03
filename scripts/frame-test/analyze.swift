@@ -19,13 +19,13 @@ guard arguments.count == 5 else {
 let framesDir = URL(fileURLWithPath: arguments[1], isDirectory: true)
 
 /// Numbers after `key=` in a line: "a,b,cxd" gives [a, b, c, d].
-func numbers(_ line: Substring, _ key: String) -> [Double]? {
+func numbers<S: StringProtocol>(_ line: S, _ key: String) -> [Double]? {
     guard let range = line.range(of: " \(key)=") else { return nil }
     let rest = line[range.upperBound...].prefix { $0 != " " }
     let parts = rest.split(whereSeparator: { $0 == "," || $0 == "x" }).compactMap { Double($0) }
     return parts.isEmpty ? nil : parts
 }
-func time(_ line: Substring) -> Double? { numbers(line, "t")?.first }
+func time<S: StringProtocol>(_ line: S) -> Double? { numbers(line, "t")?.first }
 
 let appLines = (try? String(contentsOfFile: arguments[2], encoding: .utf8))?.split(separator: "\n").filter { $0.hasPrefix("FRAMETEST") } ?? []
 let captureLines = (try? String(contentsOfFile: arguments[3], encoding: .utf8))?.split(separator: "\n") ?? []
