@@ -251,6 +251,11 @@ jobs:
           for key in setup.done arrive.done activate.done; do defaults write "$DOMAIN" "$key" -string true; done
           defaults write "$DOMAIN" hints.tour -string false
           defaults write "$DOMAIN" frametest.on -bool true
+          # No cold-start turn, so the first switch finds the device at rest. Reduce Motion off,
+          # so a Body switch spins (the app logs what it sees).
+          defaults write "$DOMAIN" arrive.cold -string off
+          defaults write com.apple.universalaccess reduceMotion -bool false 2>&1 || true
+          defaults read com.apple.universalaccess reduceMotion 2>&1 || true
           "$APP/Contents/MacOS/myPod" > "$OUT/app-stdout.txt" 2> "$OUT/app-stderr.txt" &
           pid=$!
           sleep 4

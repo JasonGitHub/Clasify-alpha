@@ -31,7 +31,9 @@ import SwiftUI
     /// Starts the log and the switches.
     static func start() {
         K3DFrameLog.sink = { log($0) }
-        log("start body.on=\(UserDefaults.standard.string(forKey: "body.on") ?? "-")")
+        // Reduce Motion or no Metal makes a Body switch plain (no spin): the log says which.
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        log("start body.on=\(UserDefaults.standard.string(forKey: "body.on") ?? "-") reduceMotion=\(reduce) canDraw=\(K3DFlip.canDraw)")
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(firstSwitch))
             guard let input else { return log("error no input") }
