@@ -1,4 +1,5 @@
 #if os(macOS)  // CLA-202: Mac only (the 3D device)
+import ClasifyCore
 import SwiftUI
 
 extension K3DTry {
@@ -16,6 +17,11 @@ extension K3DTry {
         default: Color(.sRGB, red: color.tint.x, green: color.tint.y, blue: color.tint.z)
         }
     }
+}
+
+extension K3DBody.NanoColor {
+    /// CLA-196: the nano's color for the Color setting.
+    init(_ color: DeviceColor) { self = Self(rawValue: color.rawValue.lowercased()) ?? .silver }
 }
 
 private struct NanoTryKey: EnvironmentKey {

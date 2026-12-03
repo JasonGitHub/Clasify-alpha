@@ -60,17 +60,26 @@ public struct PocketSkin: View {
                 "myPod pocket player. Arrow keys scroll, Return selects, Escape goes back, Space plays or pauses, S and R change shuffle and repeat.")
     }
 
-    /// CLA-196: the nano with `nano.try` on, also as a setup screen's small device.
+    /// CLA-196: the nano with the Body setting (`body.on`) or `nano.try` on, also as a setup
+    /// screen's small device. Its screen is its LCD's height.
     @ViewBuilder private var face: some View {
         #if os(macOS)
-        if let nanoTry { nano(nanoTry) } else { classic }
+        if let nanoColor {
+            nano(nanoColor).environment(\.pocketScreenHeight, K3DTry.lcd(K3DBody.nano(nanoColor)).height)
+        } else {
+            classic.environment(\.pocketScreenHeight, Pocket.screenHeight)  // also inside a nano's setup screen
+        }
         #else
         classic
         #endif
     }
 
     #if os(macOS)
-    /// CLA-196: the nano (`nano.try`): the classic's 2D drawing (`NanoBody`, card BL) on the 3D
+    /// CLA-196: the nano's color to draw: the Body setting's, else the `nano.try` test switch's.
+    /// Nil for the classic.
+    private var nanoColor: K3DBody.NanoColor? { state.shownBody == .nano ? K3DBody.NanoColor(color) : nanoTry }
+
+    /// CLA-196: the nano: the classic's 2D drawing (`NanoBody`, card BL) on the 3D
     /// nano's shape, with the screen on its LCD and the classic's wheel on its wheel, the labels
     /// on the 3D model's spots. The 3D nano's front shows this picture as its 2D layer, so the
     /// device does not change at the start or the end of a turn.

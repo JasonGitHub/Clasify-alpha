@@ -94,6 +94,8 @@ struct ColorPickWords: View {
 /// or on the login screens (card AX) faint rows or the green check, with the sync cable.
 struct SetupPreview: View {
     let color: DeviceColor
+    /// CLA-196: the body, Classic or Nano.
+    var device = DeviceBody.classic
     var screen: PreviewScreen = .hello
     var cable: SyncCable.Plug?
 
@@ -106,6 +108,8 @@ struct SetupPreview: View {
     #if os(macOS)
     /// CLA-196: the nano's color with the `nano.try` test switch on, or nil.
     @Environment(\.nanoTry) private var nanoTry
+    /// The nano's color: the body's, else the test switch's. Nil for the classic.
+    private var nano: K3DBody.NanoColor? { device == .nano ? K3DBody.NanoColor(color) : nanoTry }
     #endif
 
     /// The device's size in points, its screen's top left, its scale, and how far down it starts.
@@ -114,8 +118,8 @@ struct SetupPreview: View {
     private var place: (size: CGSize, glass: CGPoint, scale: CGFloat, top: CGFloat) {
         let classic = PocketSkin.classicSize
         #if os(macOS)
-        if let nanoTry {
-            let b = K3DBody.nano(nanoTry), lcd = K3DTry.lcd(b), scale = classic.width * Self.scale / b.width
+        if let nano {
+            let b = K3DBody.nano(nano), lcd = K3DTry.lcd(b), scale = classic.width * Self.scale / b.width
             return (CGSize(width: b.width, height: b.height), lcd.origin, scale, classic.height * Self.scale - b.height * scale)
         }
         #endif
@@ -135,7 +139,7 @@ struct SetupPreview: View {
                     .frame(width: 90, height: 12)
                     .offset(x: 10, y: 183)
                 ZStack(alignment: .topLeading) {
-                    PocketSkin(state: Self.state(color), interactive: false)
+                    PocketSkin(state: Self.state(color, device), interactive: false)
                     if screen != .hello {
                         PreviewScreenContent(screen: screen)
                             .clipShape(RoundedRectangle(cornerRadius: 2))
@@ -155,11 +159,11 @@ struct SetupPreview: View {
         .accessibilityLabel("\(color.rawValue) device")
     }
 
-    /// The small device's state: Hello, in the color.
-    static func state(_ color: DeviceColor) -> AppState {
+    /// The small device's state: Hello, in the color, on the body (CLA-196).
+    static func state(_ color: DeviceColor, _ device: DeviceBody = .classic) -> AppState {
         var s = AppState()
         s.stack = [Frame(screen: .hello)]
-        s.deviceColor = color
+        if device == .nano { (s.bodyOn, s.body, s.nanoColor) = (true, .nano, color) } else { s.deviceColor = color }
         return s
     }
 }

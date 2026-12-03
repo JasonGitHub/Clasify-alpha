@@ -56,7 +56,7 @@ import Testing
         #expect(K3DTextures.lcd(.classic) == K3DTextures.lcd)
         // The screen: 300 x 225, the list 206 under the 19 pt title bar (CLA-196: 224 and 205 on the nano).
         #expect(Pocket.screenWidth == 300 && Pocket.screenHeight == 225 && Pocket.listHeight == 206)
-        #expect(Pocket.screenHeight == K3DTry.lcd(.classic).height && PocketAbout.thumb == 206 / 327.5)
+        #expect(Pocket.screenHeight == K3DTry.lcd(.classic).height && PocketAbout.thumb(Pocket.screenHeight) == 206 / 327.5)
         // The About drag area, as it was built by hand.
         var old = Path(roundedRect: CGRect(x: 0, y: 0, width: 366, height: 613), cornerRadius: 34)
         old.addRoundedRect(in: CGRect(x: 26.5, y: 26, width: 313, height: 238.5), cornerSize: CGSize(width: 7, height: 7))

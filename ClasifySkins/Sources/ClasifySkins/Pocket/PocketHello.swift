@@ -140,6 +140,8 @@ struct HelloWord: Shape {
 /// (change 178 cut T1 Pixel). "Press center button to begin" comes late and stays. With
 /// Reduce Motion, T5 shows at once (change 168).
 struct PocketHello: View {
+    /// CLA-196: the drawn body's LCD height (`pocketScreenHeight`).
+    @Environment(\.pocketScreenHeight) private var screenHeight
     /// When Hello opened, in `Date.timeIntervalSinceReferenceDate` time.
     let helloAt: Double
     /// The device has not arrived yet (change 288): Hello waits at its start, with nothing
@@ -158,7 +160,7 @@ struct PocketHello: View {
             let t = Hello.elapsed(at: fixedTime ?? context.date.timeIntervalSinceReferenceDate, since: helloAt, waiting: waiting)
             if preview { still } else { screen(at: t) }
         }
-        .frame(width: Pocket.screenWidth, height: Pocket.screenHeight)
+        .frame(width: Pocket.screenWidth, height: screenHeight)
         .accessibilityElement()
         .accessibilityLabel("Hello. Press center button to begin.")
     }
@@ -168,12 +170,12 @@ struct PocketHello: View {
         ZStack {
             EllipticalGradient(colors: [.white.opacity(0.95), .white.opacity(0)])
                 .frame(width: 240, height: 150)
-                .position(x: Pocket.screenWidth / 2, y: Pocket.screenHeight * 0.44)
+                .position(x: Pocket.screenWidth / 2, y: screenHeight * 0.44)
             HelloWord()
                 .stroke(HelloGlass.across(Self.nano), style: StrokeStyle(lineWidth: 6 * 260 / 300, lineCap: .round, lineJoin: .round))
                 .frame(width: 260, height: 104)
         }
-        .frame(width: Pocket.screenWidth, height: Pocket.screenHeight)
+        .frame(width: Pocket.screenWidth, height: screenHeight)
     }
 
     private func screen(at t: Double) -> some View {
@@ -182,7 +184,7 @@ struct PocketHello: View {
             // The soft white glow on our glass, the whole time (change 159).
             EllipticalGradient(colors: [.white.opacity(0.95), .white.opacity(0)])
                 .frame(width: 240, height: 150)
-                .position(x: Pocket.screenWidth / 2, y: Pocket.screenHeight * 0.44)
+                .position(x: Pocket.screenWidth / 2, y: screenHeight * 0.44)
             if reduceMotion {
                 HelloGlass(written: 1, wobble: CGSize(width: 1, height: 1), glint: nil)
             } else {
@@ -199,7 +201,7 @@ struct PocketHello: View {
                 .padding(.bottom, 14)
                 .opacity(Hello.text(at: t, reduceMotion: reduceMotion))
         }
-        .frame(width: Pocket.screenWidth, height: Pocket.screenHeight)
+        .frame(width: Pocket.screenWidth, height: screenHeight)
     }
 
     /// T2 to T4: a smooth line, 6 path units wide, with the colors from left to right (x 20 to 282).

@@ -15,6 +15,8 @@ import SwiftUI
 /// the signature's glint runs with each wave (changes 209, 210). Card BF.1 (J1.3, changes 214-216)
 /// set the front page: two text styles. The tagline is gone (Jason 22:05 JST 11-19).
 struct PocketAbout: View {
+    /// CLA-196: the drawn body's LCD height (`pocketScreenHeight`).
+    @Environment(\.pocketScreenHeight) private var screenHeight
     let state: AppState
     /// The scroll bar waits 0.3 s after About opens.
     @State private var barReady = false
@@ -28,7 +30,7 @@ struct PocketAbout: View {
     static let stops: [CGFloat] = [0, 22.9, 45.8, 121.5]
 
     /// The thumb's part of the scroll track: the 206 pt view over the page (CLA-196: 205 on the nano).
-    static let thumb: CGFloat = Pocket.listHeight / page
+    static func thumb(_ screenHeight: CGFloat) -> CGFloat { (screenHeight - 19) / page }
 
     /// The page's offset at step `off`.
     static func stop(_ off: Int) -> CGFloat { stops[min(max(off, 0), stops.count - 1)] }
@@ -61,7 +63,7 @@ struct PocketAbout: View {
                 .animation(.easeOut(duration: 0.15)) { $0.offset(y: -Self.stop(off)) }
             scrollBar(off)
         }
-        .frame(width: Pocket.screenWidth, height: Pocket.listHeight, alignment: .topLeading)
+        .frame(width: Pocket.screenWidth, height: screenHeight - 19, alignment: .topLeading)
         .clipped()
         .task(id: state.aboutAt) {
             barReady = false
@@ -247,8 +249,8 @@ struct PocketAbout: View {
         GeometryReader { geo in
             let track = geo.size.height
             Capsule().fill(Color(hex: 0x5d6772))
-                .frame(height: track * Self.thumb)
-                .offset(y: track * (1 - Self.thumb) * Self.stop(off) / Self.stops[Self.stops.count - 1])  // card BS: with the page
+                .frame(height: track * Self.thumb(screenHeight))
+                .offset(y: track * (1 - Self.thumb(screenHeight)) * Self.stop(off) / Self.stops[Self.stops.count - 1])  // card BS: with the page
                 .animation(.easeOut(duration: 0.15), value: off)
         }
         .frame(width: 3)
