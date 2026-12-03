@@ -178,13 +178,19 @@ public struct K3DFlipView<Content: View>: View {
             let live = color ?? (self.black ? .black : .silver), colors = flip.colors(at: date, live: live, shape: flip.shape(at: date, live: shape))
             let black = colors.black, tints = (now: colors.tint, screen: colors.screenTint, old: colors.oldTint)
             let flatDevice = content.environment(\.spinColor, flip.colorOverride(at: date, live: live))
+            // CLA-196: until the Metal view's frame of the new size is on screen, the 2D device stays.
+            // In a Body spin before 90° the 2D device is the new body already (Codex on #575), so
+            // the old body's picture (the 3D front's own 2D layer) stands in for it.
+            let fits = shownSize == viewSize, waitsOld = !fits && flip.isBodySpinning(at: date) && flip.beforeMiddle(at: date)
+            let standIn = waitsOld ? flip.oldScreen.flatMap { image in flip.fromBody.map { (image: image, size: $0.size) } } : nil
             K3DHandover(
-                flat: flat, ready: ready && shownSize == viewSize, hidesUntilReady: flip.arriving, keepsInput: flip.takesInput(at: date), content: flatDevice
+                flat: flat, ready: ready && (fits || waitsOld), hidesUntilReady: flip.arriving, keepsInput: flip.takesInput(at: date),
+                standIn: standIn, content: flatDevice
             ) { shown in
                 // Never 0, as for `body3D`'s own opacity: a hidden Metal view does not draw.
                 body3D(
                     angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale, black: black, tints: tints, shown: shown,
-                    visible: flip.bodyShows(shown: shown), trail: K3DShadow.trail(flip, at: date),
+                    visible: flip.bodyShows(shown: shown) && standIn == nil, trail: K3DShadow.trail(flip, at: date),
                     drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
                     .opacity(max(look.opacity, 0.001))
             }
@@ -276,6 +282,9 @@ struct K3DHandover<Flat: View, Body3D: View>: View {
     /// A color spin (changes 289 and 290) or the short arrival (change 303): the hidden 2D
     /// device still takes the wheel's clicks and drags. 0.001, not 0: a view at opacity 0 takes no clicks.
     var keepsInput = false
+    /// CLA-196: a picture shown opaque over the 3D body, at its size about the device's center,
+    /// while the 3D body has no frame of its new size on screen. Nil: none.
+    var standIn: (image: CGImage, size: CGSize)?
     let content: Flat
     @ViewBuilder let body3D: (Double) -> Body3D
 
@@ -293,10 +302,19 @@ struct K3DHandover<Flat: View, Body3D: View>: View {
             .opacity(keepsInput ? max(shown, 0.001) : shown)
             .allowsHitTesting(shown >= 1 || keepsInput)
             .background { body3D(shown) }
+            .overlay {
+                if let standIn {
+                    Image(decorative: standIn.image, scale: 2).resizable().frame(width: standIn.size.width, height: standIn.size.height)
+                        .allowsHitTesting(false)
+                }
+            }
             // CLA-196 (frame test run 9: the device gone at rest after a Body spin): the frame
             // test logs each change of the 2D device's opacity.
             .onChange(of: shown) { _, shown in
                 if let sink = K3DFrameLog.sink { sink("handover shown=\(String(format: "%.3f", shown)) flat=\(String(format: "%.3f", flat)) ready=\(ready)") }
+            }
+            .onChange(of: standIn != nil) { _, stands in
+                if let sink = K3DFrameLog.sink { sink("handover standIn=\(stands)") }
             }
     }
 }
