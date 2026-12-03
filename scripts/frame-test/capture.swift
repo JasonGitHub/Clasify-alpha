@@ -4,6 +4,7 @@
 // `CACurrentMediaTime`). The area outside the app's windows is magenta.
 // Usage: capture <out dir> <seconds>. Prints one CAPTURE line with the area, in points from the
 // top left of the screen. Exits 2 when the screen capture is refused or there is no window.
+import CoreGraphics
 import CoreImage
 import CoreMedia
 import Foundation
@@ -11,6 +12,11 @@ import ImageIO
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
+// Unbuffered, so the lines reach the log even if the process dies.
+setvbuf(stdout, nil, _IONBF, 0)
+// A command-line tool must connect to the window server before ScreenCaptureKit
+// (CGS_REQUIRE_INIT). Asking for the main display does that.
+print("CAPTURE start display=\(CGMainDisplayID())")
 let arguments = CommandLine.arguments
 guard arguments.count == 3, let seconds = Double(arguments[2]) else {
     print("usage: capture <out dir> <seconds>")
@@ -52,6 +58,7 @@ final class Saver: NSObject, SCStreamOutput, @unchecked Sendable {
 
 func run() async throws {
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    print("CAPTURE step content")
     let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
     let windows = content.windows.filter { $0.owningApplication?.bundleIdentifier == bundleID }
     guard let window = windows.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }),
@@ -78,11 +85,13 @@ func run() async throws {
         area.minX + display.frame.minX, area.minY + display.frame.minY, area.width, area.height,
         display.frame.minX, display.frame.minY, display.frame.width, display.frame.height,
         window.frame.minX, window.frame.minY, window.frame.width, window.frame.height))
+    print("CAPTURE step stream")
     let filter = SCContentFilter(display: display, including: [app], exceptingWindows: [])
     let saver = Saver(out: out)
     let stream = SCStream(filter: filter, configuration: config, delegate: nil)
     try stream.addStreamOutput(saver, type: .screen, sampleHandlerQueue: DispatchQueue(label: "frame-test.frames"))
     try await stream.startCapture()
+    print("CAPTURE step started")
     try await Task.sleep(for: .seconds(seconds))
     try await stream.stopCapture()
     saver.writes.sync {}

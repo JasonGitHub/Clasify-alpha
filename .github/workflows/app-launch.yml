@@ -260,6 +260,8 @@ jobs:
           cat "$OUT/capture-stdout.txt"
           grep -c "FRAMETEST" "$OUT/app-stdout.txt" || true
           grep "FRAMETEST" "$OUT/app-stdout.txt" | grep -v " draw " || true
+          [ "$code" != 0 ] && sleep 10  # crash reports take some seconds
+          for f in ~/Library/Logs/DiagnosticReports/capture*; do [ -f "$f" ] && { echo "==== $f"; head -c 6000 "$f"; cp "$f" "$OUT"/; }; done
           if [ "$code" = 2 ]; then echo "::error::the runner refused the screen capture, or no window"; exit 1; fi
           if [ "$code" != 0 ]; then echo "::error::capture failed (exit $code)"; exit 1; fi
           echo "frames: $(ls "$OUT/frames" | wc -l)"
