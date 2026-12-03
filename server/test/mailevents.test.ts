@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resend } from "../src/mailer";
-import { clickedLink, mailKind, svixSigned } from "../src/mailevents";
+import { clickedLink, eventTime, mailKind, svixSigned } from "../src/mailevents";
 import { posthogHost } from "../src/siteevents";
 
 // Step 2 of "all our data in PostHog" (Jason OK 03:38 JST 12-04): Resend's mail events.
@@ -74,6 +74,16 @@ describe("the events", () => {
     expect(posted[0].body.batch[0]).toMatchObject({ event: "mail_delivered", properties: { distinct_id: "acct-1", mail: "activation" } });
     expect(Object.keys(posted[0].body.batch[0].properties).sort()).toEqual(["$geoip_disable", "distinct_id", "mail"]);
     expect(posted[0].raw).not.toMatch(/example\.com|Your myPod link|e1/);
+  });
+
+  it("keeps the mail's own time for a late or retried message", async () => {
+    await hook({ ...delivered(), created_at: "2026-12-03T20:00:00.000Z" });
+    expect((posted[0].body.batch[0] as unknown as { timestamp: string }).timestamp).toBe("2026-12-03T20:00:00.000Z");
+    expect(eventTime("2026-12-04T02:59:00Z", now)).toBe(Date.UTC(2026, 11, 4, 2, 59));
+    expect(eventTime("2026-11-01T00:00:00Z", now)).toBe(now);
+    expect(eventTime("2026-12-05T00:00:00Z", now)).toBe(now);
+    expect(eventTime("not a time", now)).toBe(now);
+    expect(eventTime(undefined, now)).toBe(now);
   });
 
   it("sends mail_opened and mail_clicked; a click names our path only, without its query", async () => {

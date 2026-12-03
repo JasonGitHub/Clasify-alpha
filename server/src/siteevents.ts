@@ -118,8 +118,8 @@ export async function sendSiteEvent(env: Env, request: Request, name: SiteEventN
  * `properties` holds the distinct_id. Called by the website's events and the mail events (src/mailevents.ts).
  */
 export async function post(env: Env, key: string, day: string, name: string, properties: Record<string, unknown>,
-  deps: Pick<SiteDeps, "now" | "fetcher">): Promise<"sent" | "failed"> {
-  const body = { api_key: key, batch: [{ event: name, timestamp: new Date(deps.now).toISOString(), properties: { $geoip_disable: true, ...properties } }] };
+  deps: Pick<SiteDeps, "now" | "fetcher">, at = deps.now): Promise<"sent" | "failed"> {
+  const body = { api_key: key, batch: [{ event: name, timestamp: new Date(at).toISOString(), properties: { $geoip_disable: true, ...properties } }] };
   // Called unbound: the Workers runtime's global fetch called as `deps.fetcher(...)` throws
   // "Illegal invocation", because `this` is then the deps object.
   const send = deps.fetcher;

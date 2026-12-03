@@ -10,6 +10,15 @@ import { countFailed, defaultDayCap, post, type SiteDeps } from "./siteevents";
 /** A message older or newer than this is refused (Svix's own default). */
 export const hookTolerance = 5 * 60_000;
 
+/** Svix retries a message for about a day; an event time older than this, or in the future, is not used. */
+export const eventAgeLimit = 3 * 24 * 60 * 60_000;
+
+/** The event's own time (the message's created_at), so a late or retried message keeps it; else now. */
+export function eventTime(createdAt: unknown, now: number): number {
+  const t = typeof createdAt === "string" ? Date.parse(createdAt) : NaN;
+  return Number.isFinite(t) && t <= now + hookTolerance && t >= now - eventAgeLimit ? t : now;
+}
+
 const names: Record<string, string> = { "email.delivered": "mail_delivered", "email.opened": "mail_opened", "email.clicked": "mail_clicked" };
 
 /** Our hosts: a click on one of them sends its path; any other link is "other". */
@@ -67,7 +76,7 @@ export async function resendHook(request: Request, env: Env, deps: Pick<SiteDeps
     const raw = new Uint8Array(await request.arrayBuffer());
     const h = request.headers;
     if (!(await svixSigned(raw, h.get("svix-id"), h.get("svix-timestamp"), h.get("svix-signature"), secret, deps.now))) return answer(400, "bad");
-    const message = JSON.parse(new TextDecoder().decode(raw)) as { type?: unknown; data?: Record<string, unknown> };
+    const message = JSON.parse(new TextDecoder().decode(raw)) as { type?: unknown; created_at?: unknown; data?: Record<string, unknown> };
     const name = typeof message.type === "string" ? names[message.type] : undefined;
     const key = env.POSTHOG_KEY?.trim();
     if (!name || !key || env.TEST_SERVER === "1") return answer(200, "ignored");
@@ -92,7 +101,7 @@ export async function resendHook(request: Request, env: Env, deps: Pick<SiteDeps
     const props: Record<string, string> = { mail: mailKind(data.tags) };
     if (name === "mail_clicked") props.link = clickedLink((data.click as Record<string, unknown> | undefined)?.link);
     try {
-      return answer(200, await post(env, key, day, name, { distinct_id: account.id, ...props }, deps));
+      return answer(200, await post(env, key, day, name, { distinct_id: account.id, ...props }, deps, eventTime(message.created_at, deps.now)));
     } catch {
       await countFailed(env, day, 0);
       return answer(200, "failed");
