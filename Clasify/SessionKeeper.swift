@@ -10,7 +10,8 @@ private let log = Logger(subsystem: AppID.bundle, category: "session")
 /// connection (sleep, a network change), so this checks every 5 s and after each wake.
 /// After a drop, it logs in again with the stored refresh token, without a sign-out.
 /// It signs out only when Spotify refuses the refresh token. While Apple Music is active, it
-/// does nothing: the Spotify session is not used then (CLA-103).
+/// does not log in: the Spotify session is not used then (CLA-103). It only marks the Apple
+/// Music lists old after a wake (library sync fix E).
 /// After a network change, or when a Connect call times out, the session can still look
 /// alive while its connections are dead. Then it logs in again by force (CLA-88).
 @MainActor
@@ -83,6 +84,11 @@ final class SessionKeeper {
             // The queue is .main, so this runs on the main actor.
             MainActor.assumeIsolated {
                 self?.store?.send(.note(.wake))  // CLA-203
+                // Library sync fix E: the Apple Music library can change during sleep, and no
+                // session drop tells us, so its lists count as old now, as after a Spotify drop.
+                if let store = self?.store, store.state.signedIn, store.state.service == .appleMusic {
+                    store.send(.libraryStale)
+                }
                 self?.notBefore = .now  // a wake is a good time to try at once
                 self?.check()
             }
