@@ -51,7 +51,7 @@ import Testing
     @Test func theColorStepListsTheShownBodysColors() {
         var s = activatedMac()
         s.bodyOn = true; s.body = .nano; s.nanoColor = .green
-        send(&s, .spotifyAppFound(true), .launch, .restored(token: 1, ok: false), .select)
+        send(&s, .spotifyAppFound(true), .launch, .restored(token: 1, ok: false), .select, .select)  // Hello, then Nano on Pick Your myPod
         #expect(s.top.screen == .color && s.rows(for: s.top) == DeviceColor.allCases.map { .color($0) })
         #expect(s.top.sel == 4 && s.shownColor == .green)
         send(&s, .wheel(-1))

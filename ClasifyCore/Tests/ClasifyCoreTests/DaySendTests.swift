@@ -5,7 +5,7 @@ import Testing
 /// CLA-205: a part of the day goes out every `daySendEvery` while the app is open, as at a quit.
 extension DayActiveTests {
     func parts(_ sent: [BetaEvent]) -> [DayUse] {
-        sent.compactMap { if case .dayActive(let d, _, _, _) = $0 { d } else { nil } }
+        sent.compactMap { if case .dayActive(let d, _, _, _, _) = $0 { d } else { nil } }
     }
 
     @Test func theSendIsDueAtTheStartThenEvery15Minutes() {

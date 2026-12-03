@@ -20,7 +20,7 @@ import Testing
         _ = day.events(&s, .menuBarClick(shown: true), .menuBarClick(shown: false), now: day.at(10))
         #expect(s.today?.hadUse == true && s.today?.songs == 0 && s.today?.seconds == 0)
         let sent = day.events(&s, .tick, now: day.at(9, day: 20))  // the next day
-        guard sent.count == 1, case .dayActive(let d, _, _, _) = sent[0] else { Issue.record("no day_active"); return }
+        guard sent.count == 1, case .dayActive(let d, _, _, _, _) = sent[0] else { Issue.record("no day_active"); return }
         #expect(d.day == 20261119 && d.menuBarClicks == 2)
         #expect(sent[0].properties["menu_bar_clicks"] == .number(2) && sent[0].properties["songs"] == .number(0))
     }
@@ -37,13 +37,13 @@ import Testing
         var s = mainMenu()
         _ = day.events(&s, .menuBarClick(shown: true), now: day.at(10))
         let sent = day.events(&s, .willQuit(openSeconds: nil), now: day.at(10) + 5)
-        guard case .dayActive(let d, _, _, _)? = sent.first else { Issue.record("no day_active at quit"); return }
+        guard case .dayActive(let d, _, _, _, _)? = sent.first else { Issue.record("no day_active at quit"); return }
         #expect(d.menuBarClicks == 1 && s.today?.menuBarClicks == 0 && s.settings.today == s.today)
         var next = mainMenu()
         next.settings = s.settings
         _ = day.events(&next, .menuBarClick(shown: false), .menuBarClick(shown: true), now: day.at(11))
         let rest = day.events(&next, .willQuit(openSeconds: nil), now: day.at(11) + 5)
-        guard case .dayActive(let r, _, _, _)? = rest.first else { Issue.record("no day_active at quit"); return }
+        guard case .dayActive(let r, _, _, _, _)? = rest.first else { Issue.record("no day_active at quit"); return }
         #expect(r.day == 20261119 && r.menuBarClicks == 2)  // 1 + 2 = 3 for the day
     }
 
