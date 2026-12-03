@@ -63,6 +63,25 @@ import Testing
         K3DNanoMatchTests().save(bytes(setting), setting.width, setting.height, "body-nano-green-about")
     }
 
+    /// CLA-196 (CTO 12-03): Pick Your myPod has the color step's layout and words. The device
+    /// is the selected row's body. PNGs: the step with the classic and with the nano selected.
+    @Test func pickYourMyPodShowsTheSelectedBody() throws {
+        for (sel, body) in DeviceBody.allCases.enumerated() {
+            var s = AppState.silver
+            s.bodyOn = true; s.nanoColor = .silver
+            s.stack = [Frame(screen: .pickBody)]
+            s.top.sel = sel
+            s.colorAt = 1  // "Turn the wheel to try one" shows from 2 s after the step opens
+            let skin = PocketSkin(state: s, interactive: false).environment(\.animationTime, 4)
+            let renderer = ImageRenderer(content: skin)
+            renderer.scale = 2
+            let image = try #require(renderer.cgImage)
+            let size = PocketSkin.size(s)
+            #expect(s.shownBody == body && image.width == Int(size.width) * 2 && image.height == Int(size.height) * 2, "\(body)")
+            K3DNanoMatchTests().save(bytes(image), image.width, image.height, "body-pick-\(body.eventName)")
+        }
+    }
+
     @Test func theSmallDeviceIsTheBodys() throws {
         func preview(_ device: DeviceBody, nanoTry: K3DBody.NanoColor? = nil) throws -> [UInt8] {
             let view = SetupPreview(color: .pink, device: device, screen: .hello, cable: .on).frame(width: 150, height: 225)

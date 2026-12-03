@@ -140,7 +140,7 @@ public struct PocketSkin: View {
         if preview { return nil }
         switch state.top.screen {
         case .hello: return state.helloAt + (reduceMotion ? 0 : Hello.glowAt)
-        case .color where state.colorTurnAt > 0: return state.colorTurnAt
+        case .color where state.colorTurnAt > 0, .pickBody where state.colorTurnAt > 0: return state.colorTurnAt  // CLA-196
         default: return nil
         }
     }
@@ -161,7 +161,8 @@ public struct PocketSkin: View {
     /// The fingertip dot shows the turn on the color pick until the first turn (card BQ, change
     /// 287). Not with Reduce Motion, as the AW comet before it.
     private var fingerFrom: Double? {
-        guard !preview, !reduceMotion, state.top.screen == .color, state.colorTurnAt == 0 else { return nil }
+        // CLA-196: Pick Your myPod shows the turn as the color step does.
+        guard !preview, !reduceMotion, [.color, .pickBody].contains(state.top.screen), state.colorTurnAt == 0 else { return nil }
         return state.colorAt
     }
 

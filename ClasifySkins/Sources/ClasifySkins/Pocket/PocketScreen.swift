@@ -530,7 +530,8 @@ struct PocketList: View {
                 PocketRow(text: Labels.row(rows[index], on: top.screen, in: state),
                           selected: index == top.sel, scrolls: scrolls, height: height)
             }
-            if top.screen == .color { ColorPickWords(state: state).layoutPriority(1) }  // its line sits at the bottom
+            // Its line sits at the bottom. CLA-196: Pick Your myPod has the color step's words.
+            if top.screen == .color || top.screen == .pickBody { ColorPickWords(state: state).layoutPriority(1) }
             Spacer(minLength: 0)
             let footnote = top.screen == .pickMusic ? Labels.pickMusicFootnote : words?.footnote
             if let footnote, !footnote.isEmpty {  // at the bottom, as on the color pick
