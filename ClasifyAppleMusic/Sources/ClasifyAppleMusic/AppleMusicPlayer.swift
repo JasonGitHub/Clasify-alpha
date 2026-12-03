@@ -37,6 +37,9 @@ public final class AppleMusicPlayer: Player {
     /// Play after a failed load loads that song again: the old queue is not what the user picked.
     private var pick: (trackID: String, context: String?)?
     private var pickFailed = false
+    /// The newest load is Play's reload of a failed pick. If it fails too, the store hears a
+    /// failed play, not a failed load: the old song stays on screen, paused, as the old queue is.
+    private var pickRetry = false
     /// The wait before the one more try of a song read that failed.
     private static let retryWait = 1.0
     private var poller: Timer?
@@ -65,7 +68,12 @@ public final class AppleMusicPlayer: Player {
     public init(volume: (any OutputVolume)?) { self.volume = volume }
 
     public func load(trackID: String, context: String?, autoplay: Bool, generation: Int) {
+        start(trackID: trackID, context: context, autoplay: autoplay, generation: generation, retry: false)
+    }
+
+    private func start(trackID: String, context: String?, autoplay: Bool, generation: Int, retry: Bool) {
         self.generation = generation
+        pickRetry = retry
         loadID += 1
         stopped = false
         loading = true
@@ -155,7 +163,7 @@ public final class AppleMusicPlayer: Player {
         wantsPlay = true
         guard !stopped, !loading else { return }  // a load in flight applies it
         if pickFailed, let pick {  // library sync fix B: the picked song, not the old queue
-            return load(trackID: pick.trackID, context: pick.context, autoplay: true, generation: generation)
+            return start(trackID: pick.trackID, context: pick.context, autoplay: true, generation: generation, retry: true)
         }
         guard hasQueue else { return }
         let id = loadID
@@ -270,7 +278,9 @@ public final class AppleMusicPlayer: Player {
             pickFailed = true
             if hasQueue && !wantsPlay { player.pause() }  // the user paused during the load
         }
-        send(load ? .loadFailed(message, generation: generation) : .playbackFailed(message, generation: generation))
+        // The reducer's state from before the first failed pick is gone, so a failed reload
+        // reports a failed play: it keeps the old song (Codex on #557).
+        send(load && !pickRetry ? .loadFailed(message, generation: generation) : .playbackFailed(message, generation: generation))
         if !load {  // CLA-97: back at the next play
             lostControl = true
             send(.controlLost(.appleMusicError))
