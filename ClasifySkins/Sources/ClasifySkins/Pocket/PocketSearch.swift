@@ -5,6 +5,8 @@ import SwiftUI
 /// (4 rows of 34 points, `searchRows`) or a message, then the letter strip. Sizes and colors are
 /// from the card's try page (design-review/search/try): `.field`, `.rr`, `.empty` and `.strip`.
 struct PocketSearch: View {
+    /// CLA-196: the drawn body's LCD height (`pocketScreenHeight`).
+    @Environment(\.pocketScreenHeight) private var screenHeight
     let state: AppState
 
     /// The card's result row height.
@@ -14,7 +16,7 @@ struct PocketSearch: View {
     /// The strip with its 1 point top line.
     static let stripHeight: CGFloat = 35
     /// What is left between the field and the strip: 139 points, so 4 rows and 3 points of a 5th.
-    static let resultsHeight = Pocket.listHeight - fieldHeight - stripHeight
+    static func resultsHeight(_ screenHeight: CGFloat) -> CGFloat { screenHeight - 19 - fieldHeight - stripHeight }
     static let mutedInk = Color(hex: 0x5d6772)
     static let faint = Color(hex: 0x9ba3ad)
 
@@ -33,11 +35,11 @@ struct PocketSearch: View {
             }
             // A fixed height: with 5 rows (170 points) a flexible frame took their height and
             // pushed the field and the strip out of the screen (Jason, build 458).
-            .frame(width: Pocket.screenWidth, height: Self.resultsHeight, alignment: .top)
+            .frame(width: Pocket.screenWidth, height: Self.resultsHeight(screenHeight), alignment: .top)
             .clipped()
             LetterStrip(index: Search.stripIndex(state.searchQuery))
         }
-        .frame(width: Pocket.screenWidth, height: Pocket.listHeight)
+        .frame(width: Pocket.screenWidth, height: screenHeight - 19)
     }
 
     /// The rows that show: `searchRows` from the scroll place, and a part of the next one, as

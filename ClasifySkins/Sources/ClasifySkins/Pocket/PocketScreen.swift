@@ -6,13 +6,27 @@ import UIKit  // CLA-202
 import ClasifyCore
 import SwiftUI
 
+private struct PocketScreenHeightKey: EnvironmentKey {
+    static let defaultValue = Pocket.screenHeight
+}
+
+extension EnvironmentValues {
+    /// CLA-196: the LCD height of the body that `PocketSkin` draws: the classic's 225 by
+    /// default, the nano's 224. The list under the title bar is 19 points less.
+    var pocketScreenHeight: CGFloat {
+        get { self[PocketScreenHeightKey.self] }
+        set { self[PocketScreenHeightKey.self] = newValue }
+    }
+}
+
 /// The Pocket colors, from the mockup's inline styles.
 enum Pocket {
     /// The LCD in points: the iPod's 4:3 shape, a 19 point title bar over 9 rows of 22.9.
-    /// CLA-196: the nano's LCD (`nano.try`) is 1 point shorter, 224, so its rows are 22.8.
+    /// CLA-196: the nano's LCD is 1 point shorter, 224, so its rows are 22.8. These are the
+    /// classic's; views read the drawn body's from the environment (`pocketScreenHeight`).
     static let screenWidth: CGFloat = 300
     #if os(macOS)
-    static let screenHeight: CGFloat = K3DTry.lcd(K3DTry.body).height
+    static let screenHeight: CGFloat = K3DTry.lcd(.classic).height
     #else
     static let screenHeight: CGFloat = 225
     #endif
@@ -72,6 +86,8 @@ enum Pocket {
 
 /// The LCD: the header, then a list, a message or Now Playing, then the bar and the toast.
 struct PocketScreen: View {
+    /// CLA-196: the drawn body's LCD height (`pocketScreenHeight`).
+    @Environment(\.pocketScreenHeight) private var screenHeight
     let state: AppState
     var input: @MainActor (Action) -> Void = { _ in }
     /// Draws only the screen's parts, with no glass, bezel or toast: the main menu's doors
@@ -167,7 +183,7 @@ struct PocketScreen: View {
                 // On the way out, the covers stay until the pane has widened over them.
                 Group {
                     if let preview {
-                        SetupPreview(color: state.shownColor, screen: preview.screen, cable: preview.cable)
+                        SetupPreview(color: state.shownColor, device: state.shownBody, screen: preview.screen, cable: preview.cable)
                             .frame(width: Pocket.screenWidth - Pocket.paneWidth)
                     } else if let logo {
                         ServiceLogo(service: logo).frame(width: Pocket.screenWidth - Pocket.paneWidth)
@@ -232,7 +248,7 @@ struct PocketScreen: View {
 
     @ViewBuilder var body: some View {
         if doorsOnly {
-            parts.frame(width: Pocket.screenWidth, height: Pocket.screenHeight, alignment: .leading)
+            parts.frame(width: Pocket.screenWidth, height: screenHeight, alignment: .leading)
         } else {
             device
         }
@@ -245,7 +261,7 @@ struct PocketScreen: View {
             // The newer screen is on top. In the doors move, the main menu's doors open over Cover
             // Flow (`doorsMenu`) and close over it. Cover Flow has its own glass, so the old main
             // menu under it does not show.
-            parts.frame(width: Pocket.screenWidth, height: Pocket.screenHeight, alignment: .leading)
+            parts.frame(width: Pocket.screenWidth, height: screenHeight, alignment: .leading)
                 .background { if top.screen == .coverFlow { Pocket.glass } }
                 .id(state.wholeSeq)
                 .transition(whole)
@@ -280,7 +296,7 @@ struct PocketScreen: View {
                 HintTip(hint: hint, from: state.hintTipAt, onNow: top.screen == .now)
             }
         }
-        .frame(width: Pocket.screenWidth, height: Pocket.screenHeight)
+        .frame(width: Pocket.screenWidth, height: screenHeight)
         .background(Pocket.glass)  // the photo's glass has no inner shadow
         .clipShape(RoundedRectangle(cornerRadius: 2))
         // The bezel: 6.6 points at the sides and the top, 7.8 at the bottom, with a thin white
@@ -484,6 +500,8 @@ struct HintTip: View {
 
 /// The rows of a list screen, with the selection and a scroll bar for long lists.
 struct PocketList: View {
+    /// CLA-196: the drawn body's LCD height (`pocketScreenHeight`).
+    @Environment(\.pocketScreenHeight) private var screenHeight
     let state: AppState
 
     var body: some View {
@@ -495,7 +513,7 @@ struct PocketList: View {
         // The rows fill the list exactly: 206 points under the title bar, 183.1 over the bar
         // (card AK). Menus show 9 rows of 22.9, or 8 over the bar. Song rows have two lines, so
         // 5 of them fit: 36.6 points over the bar, 41.2 with no bar.
-        let height = (state.showsBar ? Pocket.listHeight - Pocket.barHeight - 1 : Pocket.listHeight)
+        let list = screenHeight - 19, height = (state.showsBar ? list - Pocket.barHeight - 1 : list)
             / CGFloat(state.shownRows)
         let words = Labels.setupWords(for: top, in: state)
         VStack(spacing: 0) {

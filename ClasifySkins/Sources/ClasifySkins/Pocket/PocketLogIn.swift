@@ -102,6 +102,8 @@ struct SetupMessage: View {
 
 /// The small device's screen on the login screens, in the screen's own 300 x 225 points.
 struct PreviewScreenContent: View {
+    /// CLA-196: the drawn body's LCD height (`pocketScreenHeight`).
+    @Environment(\.pocketScreenHeight) private var screenHeight
     let screen: PreviewScreen
     @Environment(\.animationTime) private var fixedTime
 
@@ -133,7 +135,7 @@ struct PreviewScreenContent: View {
             if case .badge(let badge, let word) = screen { self.badge(badge, word: word) }
         }
         .animation(.easeInOut(duration: 0.3), value: shown)
-        .frame(width: Pocket.screenWidth, height: Pocket.screenHeight)
+        .frame(width: Pocket.screenWidth, height: screenHeight)
         .background(Pocket.glass)
     }
 

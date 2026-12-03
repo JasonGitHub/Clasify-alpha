@@ -5,6 +5,8 @@ import SwiftUI
 /// of the parts under it. The lines come wrapped from scripts/licenses.py. The wheel moves the
 /// page one 14 pt line a step, as a list moves (`Frame.off`).
 struct PocketLicense: View {
+    /// CLA-196: the drawn body's LCD height (`pocketScreenHeight`).
+    @Environment(\.pocketScreenHeight) private var screenHeight
     let state: AppState
     let index: Int
 
@@ -32,7 +34,7 @@ struct PocketLicense: View {
             .animation(.easeOut(duration: 0.15), value: off)
             if steps > 0 { scrollBar(off, steps: steps, lines: license?.lines.count ?? 0) }
         }
-        .frame(width: Pocket.screenWidth, height: Pocket.listHeight, alignment: .topLeading)
+        .frame(width: Pocket.screenWidth, height: screenHeight - 19, alignment: .topLeading)
         .clipped()
         .accessibilityElement(children: .combine)
     }
