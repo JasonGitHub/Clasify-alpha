@@ -54,11 +54,19 @@ enum K3DShader {
     /// CLA-196: the shader for a body: the classic's source with the body's numbers in place of
     /// the classic's, as the mock's nano was made from a copy of the classic engine (`mknano.py`).
     /// The classic's own numbers give the classic's source, byte for byte.
-    static func shader(for b: K3DBody) -> String {
-        numbers(.classic).indices.reduce(source) { text, i in
+    /// CLA-196 (CTO 12-03): the tint is a uniform (`K3DUniforms.tint`), so one nano renderer
+    /// draws all 6 colors. `literalTint` puts the tint in the source as a constant, as before,
+    /// for the test that the uniform draws the same picture.
+    static func shader(for b: K3DBody, literalTint: SIMD3<Double>? = nil) -> String {
+        let text = numbers(.classic).indices.reduce(source) { text, i in
             text.replacingOccurrences(of: numbers(.classic)[i], with: numbers(b)[i])
         }
+        guard let t = literalTint else { return text }
+        return text.replacingOccurrences(of: tintLine, with: "float3 uTint = float3(\(t.x), \(t.y), \(t.z));")
     }
+
+    /// Where the fragment shader reads the tint.
+    static let tintLine = "float3 uTint = u.tint.xyz;"
 
     /// The pieces of the source that hold a body's numbers, in the same order for every body.
     static func numbers(_ b: K3DBody) -> [String] {
@@ -80,7 +88,6 @@ enum K3DShader {
             "(pin.x < \(f(l.x)) || pin.x > \(f(l.y)) || pin.y < \(f(l.z)) || pin.y > \(f(l.w)))",
             "step(\(f(b.topPart)), uv.y)", "step(\(f(b.topPart)), in.vuv.y)",
             "float3(-350.0, 800.0, \(d) + 1000.0 - 2600.0)", "(2600.0 - \(d))", "in.vo.z < \(f(b.depth / 2 - 2.2)))",
-            "float3 uTint = float3(\(f(b.tint.x)), \(f(b.tint.y)), \(f(b.tint.z)))",
             // CLA-196: the 2D layer's round corner, in px (2 per pt): the classic's 34 pt corner.
             "float2(\(f(Double(b.textureSize.x) / 2 - 2 * b.radius)), \(f(Double(b.textureSize.y) / 2 - 2 * b.radius)))",
             "ss(\(f(2 * b.radius + 0.5)), \(f(2 * b.radius - 1)), length(max(cq, 0.0)))",
@@ -97,7 +104,7 @@ enum K3DShader {
     // and uShF.
     struct K3DUniforms {
         float4x4 mv; float4x4 pr; float blk; float ex; float pass; float flat; float prints; float shadow; float shPass;
-        float4x4 lvp; float4 lp;
+        float4x4 lvp; float4 lp; float4 tint;
     };
 
     constant float apart[10] = { \(K3DShader.apart.map { "\($0)" }.joined(separator: ", ")) };
@@ -164,7 +171,6 @@ enum K3DShader {
     // the front face (z = 34), and the room as a bright ceiling and a darker floor.
     constant float3 lamp = float3(-350.0, 800.0, 34.0 + 1000.0 - 2600.0);
     constant float uKey = 1.08, uCeil = 0.5, uFloor = 0.2, uGs = 0.75, uGa = 0.035, uVa = 0.7;
-    constant float3 uTint = float3(0.995, 0.997, 1.0);
     constant float2 wheelUV = float2(366.0 / 732.0, 867.0 / 1226.0);
 
     float box(float3 r, float3 d, float w) { return ss(1.0 - w, 1.0 - w * 0.35, dot(r, normalize(d))); }
@@ -236,7 +242,7 @@ enum K3DShader {
     }
 
     // Matte metal in the physical light: the tint, 58% reflective, back to sRGB.
-    float3 matte(float E) { return pow(pow(uTint, float3(2.2)) * 0.58 * E, float3(0.4545)); }
+    float3 matte(float E, float3 uTint) { return pow(pow(uTint, float3(2.2)) * 0.58 * E, float3(0.4545)); }
 
     // The LCD sits 4 pt under the clear window: at an angle its picture shifts against the bezel.
     float2 lcdUV(float3 n, float3 vp, float3x3 M, float2 uv) {
@@ -249,7 +255,7 @@ enum K3DShader {
 
     // The front parts (material 3): plate, window, wheel and button. The mock's frontVR. `pu` is
     // where the LCD picture is read, and `pic` its color there.
-    float3 front(float3 n, float3 vp, float3 vo, float3x3 M, float2 uv, float pt, float3 t, float id, float2 pu, float3 pic, float2 gu) {
+    float3 front(float3 n, float3 vp, float3 vo, float3x3 M, float2 uv, float pt, float3 t, float id, float2 pu, float3 pic, float2 gu, float3 uTint) {
         float3 v = normalize(-vp);
         float3 r = reflect(-v, n);
         float3 Ld = normalize(float3(-0.45, 0.55, 0.7));
@@ -274,7 +280,7 @@ enum K3DShader {
         float2 gc = floor(gu * float2(366.0, 613.0) / uGs);
         float gn = fract(sin(dot(gc, float2(12.9898, 78.233))) * 43758.5453);
         float pE = physE(n, vp, vo, M);
-        float3 alu = matte(pE) * (1.0 + uGa * (gn - 0.5) * (1.0 - btn));
+        float3 alu = matte(pE, uTint) * (1.0 + uGa * (gn - 0.5) * (1.0 - btn));
         alu = mix(alu, min(alu, float3(0.95)), btn);  // the dish never blows out to white
         // The wheel: near white (247, 250, 251) in the same light, with its marks.
         float g = ss(0.85, 0.65, dot(t, float3(0.333)));
@@ -407,7 +413,7 @@ enum K3DShader {
     // `real`: 1 on an inside part (shell, frame, drive, foam, board) when the lamp's map is on;
     // `vis` is then how much of the lamp reaches the point (`shv`), else 1.
     float3 inner(float id, float3 n, float3 v, float3 r, float3 vp, float3 vo, float3 von, float2 uv2, float3x3 M, float pt, float blk, float ex, float glass,
-                 texture2d<float> tl, texture2d<float> tp, texture2d<float> tq, sampler sm, float pk, float real, float vis) {
+                 texture2d<float> tl, texture2d<float> tp, texture2d<float> tq, sampler sm, float pk, float real, float vis, float3 uTint) {
         // K.3D.12: the real shadow scales only the lamp's part of the light, not the room's.
         float Ea = mix(uFloor, uCeil, 0.5 + 0.5 * n.y), E = physE(n, vp, vo, M);
         E = Ea + (E - Ea) * vis;
@@ -774,13 +780,13 @@ enum K3DShader {
     // lines and the Silver and Black finish. CLA-119: one function, so the 2D layer can light
     // the same point at the rest pose too.
     float3 frontPart(float3 n, float3 vp, float3 vo, float3x3 M, float2 uv, float pt, float3 t, float id, float2 pu, float3 pic,
-                     float blk, float ex, float2 gu, float2 go) {
+                     float blk, float ex, float2 gu, float2 go, float3 uTint) {
         float3 v = normalize(-vp);
         float3 r = reflect(-v, n);
         float dif = max(dot(n, normalize(float3(-0.45, 0.55, 0.7))), 0.0);
         float fr = pow(1.0 - max(dot(n, v), 0.0), 3.0);
         float2 o = vo.xy;
-        float3 col = saturate(front(n, vp, vo, M, uv, pt, t, id, pu, pic, gu));
+        float3 col = saturate(front(n, vp, vo, M, uv, pt, t, id, pu, pic, gu, uTint));
         float isL = isId(id, 251.0) * (1.0 - step(0.5, uv.y));
         if (ex > 0.0 && pt > 1.5 && pt < 2.5)  // apart: the window is clear glass once the screen has moved out
             col = mix(col, float3(0.78, 0.82, 0.86) * (0.5 + 0.4 * fr) + 0.12 * env(r), isL * ss(0.0, 0.25, ex));
@@ -832,6 +838,7 @@ enum K3DShader {
                                 sampler sn [[sampler(1)]], texture2d<float> t2 [[texture(3)]], sampler sf [[sampler(2)]],
                                 texture2d<float> tl [[texture(4)]], texture2d<float> tp [[texture(5)]], texture2d<float> tq [[texture(6)]],
                                 texture2d<float> tsh [[texture(7)]], bool ff [[front_facing]]) {
+        \(K3DShader.tintLine)  // CLA-196: the body's tint, from the uniforms
         float3x3 M = float3x3(u.mv[0].xyz, u.mv[1].xyz, u.mv[2].xyz);
         float vm = in.vm, pt = in.vpt;
         // CLA-119: the plate's grain is read once per screen pixel, at its middle, as the mock
@@ -886,13 +893,13 @@ enum K3DShader {
         if (vm > 10.5) {  // Take apart: the parts' inner faces
             float real = (u.shadow > 0.5 && (pt < 0.5 || pt > 5.5)) ? 1.0 : 0.0;
             float vis = real > 0.5 ? shv(in.vp, n, u, tsh, sn) : 1.0;
-            col = inner(floor(vm + 0.5), n, v, r, in.vp, in.vo, in.von, in.vuv2, M, pt, u.blk, u.ex, glass, tl, tp, tq, sm, u.prints, real, vis);
+            col = inner(floor(vm + 0.5), n, v, r, in.vp, in.vo, in.von, in.vuv2, M, pt, u.blk, u.ex, glass, tl, tp, tq, sm, u.prints, real, vis, uTint);
         } else if (vm > 9.5) {  // dark: the window's cut edge and the board inside
             col = float3(0.09, 0.095, 0.10) * (0.7 + 0.4 * dif);
             if (u.ex > 0.0 && pt > 1.5 && pt < 2.5)  // apart: the window's cut edge is clear plastic
                 col = mix(col, float3(0.78, 0.86, 0.84) * pow(clamp(physE(n, in.vp, in.vo, M), 0.0, 2.0), 0.4545), ss(0.0, 0.25, u.ex));
         } else if (vm < 0.5) {  // the plate's hole walls: aluminium
-            col = matte(physE(n, in.vp, in.vo, M));
+            col = matte(physE(n, in.vp, in.vo, M), uTint);
         } else if (vm < 1.5) {  // mirror steel: K.3D.10, the same mirror as the back, so the room runs round the corner
             col = mix(float3(0.8), float3(studioF(r, in.vp)) * float3(0.985, 0.99, 1.0), 0.92);
         } else if (vm < 2.5) {  // the seam: the shadow in the gap
@@ -904,7 +911,7 @@ enum K3DShader {
             // The screen module's LCD (part 4, only apart) is the picture itself: no parallax.
             float2 pu = pt > 3.5 && pt < 4.5 ? in.vuv : lcdUV(n, in.vp, M, in.vuv);
             float3 pic = tf.sample(sm, pu).rgb;
-            col = frontPart(n, in.vp, in.vo, M, in.vuv, pt, t, id, pu, pic, u.blk, u.ex, gu, go);
+            col = frontPart(n, in.vp, in.vo, M, in.vuv, pt, t, id, pu, pic, u.blk, u.ex, gu, go, uTint);
             if (u.flat > 0.0) {
                 // CLA-119, the mock's 2D layer (k3d_src3.js `t2`, `u2d` 1): the 2D device's picture
                 // plus only the change of the 3D light from the rest pose, so at 0° the front is
@@ -912,7 +919,7 @@ enum K3DShader {
                 float3 on = ff ? normalize(in.von) : -normalize(in.von);
                 float3 vr = in.vo + float3(0.0, 0.0, -2600.0);  // K3DRenderer.distance
                 float3x3 I = float3x3(1.0);
-                float3 rest = frontPart(on, vr, in.vo, I, in.vuv, pt, t, id, pu, pic, u.blk, u.ex, gu, go);
+                float3 rest = frontPart(on, vr, in.vo, I, in.vuv, pt, t, id, pu, pic, u.blk, u.ex, gu, go, uTint);
                 // In the LCD the picture moves with the parallax, from where it is at rest.
                 float isL = isId(id, 251.0) * (1.0 - step(0.5, in.vuv.y));
                 float2 ru = restUV(in.vo);

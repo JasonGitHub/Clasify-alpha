@@ -1,11 +1,12 @@
 #if os(macOS)  // CLA-202: Mac only
+import ClasifyCore
 import Foundation
 
 /// CLA-196: the body that the one 3D engine draws. The classic is the K.3D.13 device of the
 /// app. Every other body is the same engine with other numbers: the mesh (`K3DMesh(body:)`), the
 /// shader (`K3DShader.shader(for:)`) and the textures read them. Units are points, the origin is
 /// the body's center, y is up. The textures are 2 px per pt.
-struct K3DBody: Equatable, Sendable {
+public struct K3DBody: Equatable, Sendable {
     /// A rounded rectangle: center and half size, in points.
     struct Box: Equatable, Sendable {
         var x: Double, y: Double, hx: Double, hy: Double, r: Double
@@ -81,6 +82,15 @@ extension K3DBody {
             case .red: SIMD3(0.80, 0.18, 0.32)
             }
         }
+    }
+
+    /// The body's size in points, as the 2D device's.
+    public var size: CGSize { CGSize(width: width, height: height) }
+
+    /// CLA-196: the body to draw for a state: the Body setting's nano in its color (`body.on`),
+    /// else the `nano.try` test switch's, else the classic.
+    @MainActor public static func shown(_ state: AppState) -> K3DBody {
+        state.shownBody == .nano ? .nano(NanoColor(state.shownColor)) : K3DTry.body
     }
 
     /// The nano in a color: its tint. Draw `.black` with `K3DPose.black`.

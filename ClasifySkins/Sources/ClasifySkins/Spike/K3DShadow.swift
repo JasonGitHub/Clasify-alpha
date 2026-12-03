@@ -23,6 +23,8 @@ struct K3DShadow: View {
     /// CLA-119: the poses of the frames just before this one (`trail(_:at:)`). The cut is
     /// never wider than any of them.
     var trail: [Trail] = []
+    /// CLA-196: the body the renderer draws, the Body setting's or `nano.try`'s.
+    var shape = K3DTry.body
 
     /// How far inside the body's outline the cut runs, in points. The body hides the shadow there.
     static let cutInset: CGFloat = 1.5
@@ -61,13 +63,13 @@ struct K3DShadow: View {
 
     /// The cut at a pose, inside the cuts of `trail` too. A trail pose that is this pose (at
     /// rest, or a drag that holds still) changes nothing: the cut is exactly the pose's own.
-    static func cut(angle: Double, lift: Double, tilt: Double = 0, trail: [Trail]) -> Path {
-        let size = PocketSkin.size
+    static func cut(angle: Double, lift: Double, tilt: Double = 0, trail: [Trail], shape: K3DBody = K3DTry.body) -> Path {
+        let size = shape.size
         let now = Trail(angle: angle, lift: lift, tilt: tilt)
-        let points = trail.reduce(cutHull(angle: angle, lift: lift, tilt: tilt)) { points, then in
+        let points = trail.reduce(cutHull(angle: angle, lift: lift, tilt: tilt, shape: shape)) { points, then in
             if then == now { return points }
             // The shadow is scaled about the device's center with this frame's size.
-            let other = cutHull(angle: then.angle, lift: then.lift, tilt: then.tilt).map {
+            let other = cutHull(angle: then.angle, lift: then.lift, tilt: then.tilt, shape: shape).map {
                 CGPoint(x: size.width / 2 + ($0.x - size.width / 2) * then.scale, y: size.height / 2 + ($0.y - size.height / 2) * then.scale)
             }
             return clip(points, by: other)
@@ -79,9 +81,9 @@ struct K3DShadow: View {
     static let room: CGFloat = 120
 
     var body: some View {
-        let size = PocketSkin.size, r = Self.room
-        let copy = Self.outline(angle: angle, lift: lift, tilt: tilt, drop: PocketSkin.shadowDrop)
-        let cut = Self.cut(angle: angle, lift: lift, tilt: tilt, trail: trail).offsetBy(dx: r, dy: r)
+        let size = shape.size, r = Self.room
+        let copy = Self.outline(angle: angle, lift: lift, tilt: tilt, drop: PocketSkin.shadowDrop, shape: shape)
+        let cut = Self.cut(angle: angle, lift: lift, tilt: tilt, trail: trail, shape: shape).offsetBy(dx: r, dy: r)
         // CLA-119 (#263 frames: a black line on the right and bottom edge): the copy is the
         // section hull, up to about 1 pt wider than the mesh's real outline, and the band below
         // shows 1.5 pt outside the outline. So the copy itself is drawn out of the frame, and
@@ -113,8 +115,8 @@ struct K3DShadow: View {
     /// the body: the flat front, the end of the straight aluminium wall (70% of the depth back),
     /// and the flat back, which the steel curves in to by 14 pt. Each section is the 2D body's
     /// own rounded rectangle, projected with the renderer's camera.
-    static func outline(angle: Double, lift: Double, tilt: Double = 0, drop: CGFloat) -> Path {
-        polygon(outlineHull(angle: angle, lift: lift, tilt: tilt, drop: drop))
+    static func outline(angle: Double, lift: Double, tilt: Double = 0, drop: CGFloat, shape: K3DBody = K3DTry.body) -> Path {
+        polygon(outlineHull(angle: angle, lift: lift, tilt: tilt, drop: drop, body: shape))
     }
 
     /// `outline`'s points, counterclockwise on screen.
@@ -123,7 +125,7 @@ struct K3DShadow: View {
     static func outlineHull(
         angle: Double, lift: Double, tilt: Double = 0, drop: CGFloat, body: K3DBody = K3DTry.body
     ) -> [CGPoint] {
-        let size = PocketSkin.size
+        let size = body.size
         let t = body.depth, w = CGFloat(body.width), h = CGFloat(body.height)
         let left = (size.width - w) / 2, top = (size.height - h) / 2
         let back = CGFloat(14 * body.backIn / K3DBody.classic.backIn)
@@ -133,7 +135,7 @@ struct K3DShadow: View {
             let i = section.inset
             let rect = CGRect(x: left + i, y: top + i + drop, width: w - 2 * i, height: h - drop - 2 * i)
             for p in Self.points(RoundedRectangle(cornerRadius: max(CGFloat(body.radius) - i, 0)).path(in: rect)) {
-                points.append(project(p, z: section.z, angle: angle, lift: lift, tilt: tilt))
+                points.append(project(p, z: section.z, angle: angle, lift: lift, tilt: tilt, shape: body))
             }
         }
         return Self.hull(points)
@@ -144,14 +146,16 @@ struct K3DShadow: View {
     /// convex, so this is its silhouette.
     /// The renderer's mesh is read, so the mesh is not built twice; with no renderer there is no
     /// 3D body, and the cut is the section hull.
-    static func cut(angle: Double, lift: Double, tilt: Double = 0) -> Path {
-        polygon(cutHull(angle: angle, lift: lift, tilt: tilt))
+    static func cut(angle: Double, lift: Double, tilt: Double = 0, shape: K3DBody = K3DTry.body) -> Path {
+        polygon(cutHull(angle: angle, lift: lift, tilt: tilt, shape: shape))
     }
 
     /// `cut`'s points, counterclockwise on screen.
-    static func cutHull(angle: Double, lift: Double, tilt: Double = 0) -> [CGPoint] {
-        guard let points = K3DRenderer.shared?.outerPoints else { return outlineHull(angle: angle, lift: lift, tilt: tilt, drop: 0) }
-        return hull(points.map { projectBody($0, angle: angle, lift: lift, tilt: tilt) })
+    static func cutHull(angle: Double, lift: Double, tilt: Double = 0, shape: K3DBody = K3DTry.body) -> [CGPoint] {
+        guard let points = K3DRenderer.renderer(for: shape)?.outerPoints else {
+            return outlineHull(angle: angle, lift: lift, tilt: tilt, drop: 0, body: shape)
+        }
+        return hull(points.map { projectBody($0, angle: angle, lift: lift, tilt: tilt, shape: shape) })
     }
 
     /// The part of the convex polygon `subject` inside the convex polygon `clip` (Sutherland-Hodgman).
@@ -209,22 +213,23 @@ struct K3DShadow: View {
     /// renderer's camera (`K3DRenderer.modelView`): the body turns about its vertical axis,
     /// tilts about its horizontal axis, is pushed back by `lift`, and the eye is 2600 pt from
     /// its center. The flat front at rest shows at 1 pt per pt.
-    static func project(_ p: CGPoint, z: Double, angle: Double, lift: Double, tilt: Double = 0) -> CGPoint {
-        let size = PocketSkin.size
-        return projectBody(SIMD3(Double(p.x) - size.width / 2, size.height / 2 - Double(p.y), z), angle: angle, lift: lift, tilt: tilt)
+    static func project(_ p: CGPoint, z: Double, angle: Double, lift: Double, tilt: Double = 0, shape: K3DBody = K3DTry.body) -> CGPoint {
+        let size = shape.size
+        return projectBody(
+            SIMD3(Double(p.x) - size.width / 2, size.height / 2 - Double(p.y), z), angle: angle, lift: lift, tilt: tilt, shape: shape)
     }
 
     /// A point in the body's own points (x right, y up, z out of the front, from its center) on
     /// screen, in the 2D device's frame.
-    static func projectBody(_ v: SIMD3<Double>, angle: Double, lift: Double, tilt: Double = 0) -> CGPoint {
-        let size = PocketSkin.size
+    static func projectBody(_ v: SIMD3<Double>, angle: Double, lift: Double, tilt: Double = 0, shape: K3DBody = K3DTry.body) -> CGPoint {
+        let size = shape.size
         let x = v.x, y = v.y, z = v.z
         let a = angle * .pi / 180, b = tilt * .pi / 180
         let xe = cos(a) * x + sin(a) * z
         let z1 = -sin(a) * x + cos(a) * z
         let ye = cos(b) * y - sin(b) * z1
         let ze = sin(b) * y + cos(b) * z1 - Double(K3DRenderer.distance) - lift
-        let s = (Double(K3DRenderer.distance) - K3DTry.body.depth / 2) / -ze  // CLA-196: as `K3DRenderer.projection`
+        let s = (Double(K3DRenderer.distance) - shape.depth / 2) / -ze  // CLA-196: as `K3DRenderer.projection`
         return CGPoint(x: size.width / 2 + xe * s, y: size.height / 2 - ye * s)
     }
 
