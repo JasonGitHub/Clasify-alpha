@@ -497,7 +497,9 @@ try csv.write(toFile: arguments[4], atomically: true, encoding: .utf8)
 for (i, raw) in appLines.enumerated() where raw.contains(" windowRoom ") {
     guard let draw = appLines[(i + 1)...].first(where: { $0.contains(" draw ") }) else { continue }
     let line = " " + draw.dropFirst("FRAMETEST".count)
-    if let bounds = numbers(line, "bounds"), let expected = numbers(line, "expected"), bounds != expected {
+    // Within 1.5 pt in each direction fits, as `K3DLayerView.fits` (SwiftUI rounds to pixels).
+    if let bounds = numbers(line, "bounds"), let expected = numbers(line, "expected"),
+       bounds.count != expected.count || zip(bounds, expected).contains(where: { abs($0 - $1) >= 1.5 }) {
         failures.append("LAYOUT_LATE at \(String(format: "%.3f", time(line) ?? 0)): the draw after the window's change has bounds "
                         + "\(bounds.map { String(format: "%.0f", $0) }.joined(separator: "x")), expected "
                         + "\(expected.map { String(format: "%.0f", $0) }.joined(separator: "x"))")
