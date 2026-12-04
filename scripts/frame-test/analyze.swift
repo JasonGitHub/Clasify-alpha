@@ -432,6 +432,62 @@ for (n, at) in switches.enumerated() where ["color", "chain", "double"].contains
     }
 }
 print("log lines: \(logLines.filter { $0.key == "color" }.count) colors, \(logLines.filter { $0.key == "shown" }.count) opacities, \(logLines.filter { $0.key == "visible" }.count) Metal changes")
+// BODY_NEW_EARLY (Designer 2 on #577 af3d0c0: the new Nano showed flat over the turning Classic
+// for up to 125 ms, two bodies and two shadows, and the checks above passed): in a Body switch,
+// from the switch to the middle (the first draw of the other body in the log), a frame must not
+// show the new body at rest. A frame fails when more than 60 % of the device pixels of the frame
+// at rest after the switch are the same there (within 4 per channel). Good frames on af3d0c0:
+// at most 0.30 (the bodies' shared silver); the faulty ones 0.92 to 0.99.
+func rgb(_ url: URL) -> (w: Int, h: Int, bytes: [UInt8])? {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+        return nil
+    }
+    let w = image.width, h = image.height
+    var bytes = [UInt8](repeating: 0, count: w * h * 4)
+    let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+        guard let context = CGContext(
+            data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return false }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return true
+    }
+    return drawn ? (w, h, bytes) : nil
+}
+var bodyChecked = 0
+for (n, at) in switches.enumerated() where kinds[n] == "body" {
+    let next = n + 1 < switches.count ? switches[n + 1] : .infinity
+    let drawsAfter: [(t: Double, body: String)] = appLines.compactMap { raw in
+        guard raw.contains(" draw "), raw.contains(" drew=true ") else { return nil }
+        let line = " " + raw.dropFirst("FRAMETEST".count)
+        guard let t = time(line), t > at, t < next, let body = word(line, "body") else { return nil }
+        return (t, body)
+    }
+    guard let first = drawsAfter.first, let middle = drawsAfter.first(where: { $0.body != first.body })?.t,
+          let after = shots.last(where: { $0.time > middle && $0.time < next - 0.05 }),
+          let new = rgb(framesDir.appendingPathComponent(after.name))
+    else {
+        failures.append("switch \(n + 1) (body): no middle in the log or no frame at rest after it")
+        continue
+    }
+    var device: [Int] = []
+    for i in stride(from: 0, to: new.bytes.count, by: 4) {
+        let r = Int(new.bytes[i]), g = Int(new.bytes[i + 1]), b = Int(new.bytes[i + 2])
+        if !(g < 24 && abs(r - b) < 30 && r > g + 50) { device.append(i) }
+    }
+    guard !device.isEmpty else { continue }
+    for shot in shots where shot.time >= at && shot.time < middle {
+        guard let frame = rgb(framesDir.appendingPathComponent(shot.name)), frame.w == new.w, frame.h == new.h else { continue }
+        bodyChecked += 1
+        let same = device.filter { i in (0..<3).allSatisfy { abs(Int(frame.bytes[i + $0]) - Int(new.bytes[i + $0])) <= 4 } }.count
+        let share = Double(same) / Double(device.count)
+        if share > 0.6 {
+            failures.append(String(format: "switch %d at +%.0f ms (%@): BODY_NEW_EARLY, %.0f %% of the new body at rest (%@) before the middle (+%.0f ms)",
+                                   n + 1, (shot.time - at) * 1000, shot.name, share * 100, after.name, (middle - at) * 1000))
+        }
+    }
+}
+print("body switches: frames before the middle checked for the new body: \(bodyChecked)")
 try csv.write(toFile: arguments[4], atomically: true, encoding: .utf8)
 for failure in failures { print("FAIL \(failure)") }
 // On a failure: the frames it names (two per switch) and the frame at rest before the switch, at

@@ -891,6 +891,10 @@ public struct K3DFlip {
     ///   the stand-in's while it shows, else the Metal view's.
     /// - While the Metal view waits for a frame of the window's new size, its layer is hidden
     ///   (`K3DLayerView`): its last frame, of the old size, shows centered off its place.
+    /// - In a Body spin before 90° the 2D device is the new body already, so it never shows:
+    ///   the old body's stand-in covers until the Metal view's body is reported drawn (Designer 2
+    ///   on af3d0c0: the new Nano showed flat over the turning Classic). The Metal view draws
+    ///   under the stand-in, so the report can come; the stand-in has the one shadow.
     /// Every cancel, respin and second pick goes through the same values, so it needs no rule.
     public func bodyShows(shown: Double, at now: Date, fits: Bool) -> Bool { bodyShows(shown: shown) || (fits && isSpinning(at: now)) }
 

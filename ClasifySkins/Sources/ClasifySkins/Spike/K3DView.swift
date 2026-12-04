@@ -217,7 +217,12 @@ public struct K3DFlipView<Content: View>: View {
             // CLA-196: until the Metal view's frame of the new size is on screen, the 2D device stays.
             // In a Body spin before 90° the 2D device is the new body already (Codex on #575), so
             // the old body's picture (the 3D front's own 2D layer) stands in for it.
-            let fits = shownSize == viewSize, waitsOld = !fits && flip.isBodySpinning(at: date) && flip.beforeMiddle(at: date)
+            // Designer 2 on #577 (af3d0c0): it also stands in until the Metal view has drawn the
+            // old body (`bodyDrawn`). Without it, the new body's 2D picture showed for up to 125 ms
+            // over the turning old body: two bodies, two shadows. The Metal view draws under it
+            // (`visible`), so the report comes; the stand-in keeps the one shadow.
+            let fits = shownSize == viewSize
+            let waitsOld = (!fits || !bodyDrawn) && flip.isBodySpinning(at: date) && flip.beforeMiddle(at: date)
             let standIn = waitsOld ? flip.oldScreen.flatMap { image in flip.fromBody.map { (image: image, body: $0, black: black) } } : nil
             K3DHandover(
                 flat: flat, ready: ready && (fits || waitsOld) && (bodyDrawn || waitsOld), hidesUntilReady: flip.arriving, keepsInput: flip.takesInput(at: date),
@@ -227,7 +232,7 @@ public struct K3DFlipView<Content: View>: View {
                 body3D(
                     angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale * fit, black: black,
                     shadowBlack: flip.shadowBlack(at: date, live: live), tints: tints, shown: shown,
-                    visible: fits && flip.bodyShows(shown: flat, at: date, fits: fits) && standIn == nil, standsIn: standIn != nil,
+                    visible: fits && flip.bodyShows(shown: flat, at: date, fits: fits), standsIn: standIn != nil,
                     drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
                     .opacity(max(look.opacity, 0.001))
             }
