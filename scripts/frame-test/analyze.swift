@@ -14,7 +14,9 @@
 //   - SHADOW_NARROW: the shadow less than 1.05 times as wide as the device (good: 1.11 to 1.69),
 //     so a shadow as wide as the body, with nothing outside it, fails by itself;
 //   - SHADOW_JUMP: the shadow's mean strength changes by more than 0.03 from the frame before
-//     (good: at most 0.017), from the frame at rest before the switch on.
+//     (good: at most 0.017), from the frame at rest before the switch on;
+//   - SHADOW_DOUBLE: the shadow's mean strength more than 1.6 times the one at rest before the
+//     switch: two shadows on top of each other (the 2D device's and the 3D body's).
 // It writes one CSV row per frame and prints each failure. Exit 1 on any failure.
 import CoreGraphics
 import Foundation
@@ -196,6 +198,7 @@ for (n, at) in switches.enumerated() {
             if perColumn < 60 { fail.append("SHADOW_MISSING") }
             if ratio < 1.05 { fail.append("SHADOW_NARROW") }
             if let before = strengthBefore, abs(shadow.strength - before) > 0.03 { fail.append("SHADOW_JUMP") }
+            if let atRest = rest?.shadow.strength, shadow.strength > 1.6 * atRest { fail.append("SHADOW_DOUBLE") }
             strengthBefore = shadow.strength
         }
         let ms = (shot.time - at) * 1000
