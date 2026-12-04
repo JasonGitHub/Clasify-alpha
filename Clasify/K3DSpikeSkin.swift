@@ -446,6 +446,8 @@ struct K3DSpikeSkin: View {
             if let from = flip.oldColor(at: now) {
                 let at = flip.ends.addingTimeInterval(-flip.length)
                 startBodySpin(from: ColorCue(top: old.top, color: from, body: old.body, size: old.size), at: at)
+                flip.pushed = keepRoom(from: old.size, to: new.size, spins: true)
+                return
             } else {
                 // Codex on #561: the old body turns to the end, as the 3D body draws the live one.
                 flip.holdBody(K3DBody.shown(Self.state(store.state, showing: old)), color: spinColor)
@@ -457,7 +459,8 @@ struct K3DSpikeSkin: View {
         }
         if motion && flip.restsOnFront(at: now) {
             startBodySpin(from: old)
-            keepRoom(from: old.size, to: new.size, spins: true)
+            // Jason's recording 23:15 JST 12-04: the device starts at its place and eases down.
+            flip.pushed = keepRoom(from: old.size, to: new.size, spins: true)
             return
         }
         // The plain switch: any spin stops, and the new body shows at rest in its own color.
@@ -526,6 +529,9 @@ struct K3DSpikeSkin: View {
         var s = state
         s.top = cue.top
         if cue.top.screen != .pickBody { s.body = cue.body }
+        // Jason's recording 23:15 JST 12-04: a Pink Nano to the Classic turns the setting Black
+        // (`setBody`), and the old picture read "Color Black". It shows the old color again.
+        if cue.top.screen != .color { s.color = cue.color }
         return s
     }
 
@@ -535,16 +541,20 @@ struct K3DSpikeSkin: View {
     /// the size the device lost on each side: the window keeps its size on that side, so the
     /// old body is never cut before 90°, and the room still holds `K3DRoom.extra` round the
     /// new body after it. At rest the room goes, and the window is the new body's only.
-    private func keepRoom(from old: CGSize, to new: CGSize, spins: Bool) {
+    /// It returns how far macOS pushes the window down (a taller body under the menu bar: the
+    /// room above is less than half the growth), for the Body spin (`K3DFlip.pushed`).
+    @discardableResult private func keepRoom(from old: CGSize, to new: CGSize, spins: Bool) -> Double {
         var r = room
         if spins && r == EdgeInsets() && window.window?.isVisible == true { r = WindowRoom.fit(K3DRoom.extra, in: window.window) }
-        guard r != EdgeInsets(), old != new else { return }
+        guard r != EdgeInsets(), old != new else { return 0 }
         let dx = (old.width - new.width) / 2, dy = (old.height - new.height) / 2
+        let pushed = spins ? Double(max(0, -(r.top + dy))) : 0
         r = EdgeInsets(top: max(0, r.top + dy), leading: max(0, r.leading + dx), bottom: max(0, r.bottom + dy), trailing: max(0, r.trailing + dx))
         split?.set(r)  // before `room`, as in `onRoom`
-        FrameTest.log("keepRoom spins=\(spins) device=\(FrameTest.text(old))->\(FrameTest.text(new)) room=\(FrameTest.text(room))->\(FrameTest.text(r))")
+        FrameTest.log("keepRoom spins=\(spins) device=\(FrameTest.text(old))->\(FrameTest.text(new)) room=\(FrameTest.text(room))->\(FrameTest.text(r)) pushed=\(pushed)")
         room = r
         DeviceWindow.room = r
+        return pushed
     }
 
     /// The screen, its row and the device's color, for `colorChanged`.

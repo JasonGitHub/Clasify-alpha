@@ -239,6 +239,7 @@ public struct K3DFlipView<Content: View>: View {
                     drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
                     .opacity(max(look.opacity, 0.001))
             }
+            .offset(y: -flip.drop(at: date))
         }
         // CLA-119: the window grows as a turn starts (the 2D device still covers the first 2°)
         // and shrinks once the 2D device rests on the front again.

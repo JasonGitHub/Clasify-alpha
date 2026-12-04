@@ -387,6 +387,16 @@ public struct K3DFlip {
     /// CLA-196 (card DB.1 A): one more Body spin starts as this spin's turn ends. The 2D device
     /// is the next body already, so it stays hidden to the end of this spin.
     public var nextSpinComes = false
+    /// CLA-196 (Jason's recording 23:15 JST 12-04, CTO 12-04): how far macOS pushed the window
+    /// down as this Body spin started (a taller body under the menu bar), in points. The device
+    /// starts that far up, at its place before, and eases down over the turn (`drop(at:)`).
+    public var pushed = 0.0
+    /// How far up from its place in the window the device shows at `now`: `pushed` at the spin's
+    /// start, then down with the turn's own ease (smoothstep), 0 from the turn's end.
+    public func drop(at now: Date) -> Double {
+        guard pushed > 0, fromBody != nil, case .spin(let turn) = script, turn > 0 else { return 0 }
+        return pushed * (1 - K3DRenderer.smooth(min(1, max(0, (elapsed(at: now) - Self.spinFade) / turn))))
+    }
     /// CLA-196 (card DB.1 A, Codex on #561): the body a color spin keeps drawing to its end when
     /// the Body changed after its 90° (the live body is the new one already). Nil: the live body.
     public private(set) var heldBody: K3DBody?
