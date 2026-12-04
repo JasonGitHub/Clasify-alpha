@@ -27,11 +27,22 @@ private struct SpinColorKey: EnvironmentKey {
     static let defaultValue: DeviceColor? = nil
 }
 
+private struct ReportsColorKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     /// Changes 289 and 290: while a color spin runs, the color the 2D device shows, with no
     /// fade. Nil shows the state's color with its usual fade. CLA-196: a color, for the nano.
     var spinColor: DeviceColor? {
         get { self[SpinColorKey.self] }
         set { self[SpinColorKey.self] = newValue }
+    }
+
+    /// The window frame test (`frametest.on`): the 3D window's 2D device writes the color it
+    /// draws to the frame log at each change. Not its pictures and not a setup screen's small device.
+    var reportsColor: Bool {
+        get { self[ReportsColorKey.self] }
+        set { self[ReportsColorKey.self] = newValue }
     }
 }

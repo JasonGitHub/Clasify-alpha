@@ -36,6 +36,8 @@ public struct PocketSkin: View {
     @Environment(\.pocketDropShadow) private var dropShadow
     /// Changes 289 and 290: a color spin sets the color, with no fade.
     @Environment(\.spinColor) private var spinColor
+    /// The frame test: this device reports the color it draws (`K3DFrameLog`).
+    @Environment(\.reportsColor) private var reportsColor
 
     public init(state: AppState, send: @escaping @MainActor (Action) -> Void) {
         self.state = state
@@ -58,6 +60,13 @@ public struct PocketSkin: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(
                 "myPod pocket player. Arrow keys scroll, Return selects, Escape goes back, Space plays or pauses, S and R change shuffle and repeat.")
+            #if os(macOS)
+            // The window frame test (Jason's recording 13:10 JST 12-04): the color this device
+            // draws, at each change, so a frame in the wrong color shows in the log at any frame rate.
+            .onChange(of: color, initial: true) { _, color in
+                if reportsColor && !preview, let sink = K3DFrameLog.sink { sink("pocket color=\(color.rawValue)") }
+            }
+            #endif
     }
 
     /// CLA-196: the nano with the Body setting (`body.on`), also as a setup
