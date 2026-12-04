@@ -381,7 +381,7 @@ struct K3DShadow: View {
         else { return nil }
         let cutLo = cut.reduce(SIMD2(Double.infinity, .infinity)) { simd_min($0, $1) } - 1
         let cutHi = cut.reduce(SIMD2(-Double.infinity, -.infinity)) { simd_max($0, $1) } + 1
-        let color = Self.color(black: pose.black)
+        let color = Self.color(black: pose.shadowBlack ?? (pose.black ? 1 : 0))
         let extent = SIMD2(Double(used.x), Double(used.y)) / k
         let uniforms = Uniforms(
             rect: SIMD4(Float(origin.x), Float(origin.y), Float(extent.x), Float(extent.y)),
@@ -452,11 +452,11 @@ struct K3DShadow: View {
         return SIMD4(Float(a.x), Float(a.y), Float(b.x), Float(b.y))
     }
 
-    /// `PocketSkin.shadowColor`: #1e1e1e at 30% for Silver, black at 45% for Black (sRGB, not
-    /// premultiplied).
-    nonisolated static func color(black: Bool) -> SIMD4<Float> {
-        let gray: Float = black ? 0 : 30 / 255
-        return SIMD4(gray, gray, gray, black ? 0.45 : 0.3)
+    /// `PocketSkin.shadowColor` at `black`, 0 Silver to 1 Black: #1e1e1e at 30% for Silver, black
+    /// at 45% for Black (sRGB, not premultiplied).
+    nonisolated static func color(black: Double) -> SIMD4<Float> {
+        let b = Float(min(1, max(0, black))), gray = 30 / 255 * (1 - b)
+        return SIMD4(gray, gray, gray, 0.3 + 0.15 * b)
     }
 
     /// The mask's two textures, made again only when they are too small.

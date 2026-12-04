@@ -194,7 +194,8 @@ public struct K3DFlipView<Content: View>: View {
             ) { shown in
                 // Never 0, as for `body3D`'s own opacity: a hidden Metal view does not draw.
                 body3D(
-                    angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale, black: black, tints: tints, shown: shown,
+                    angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale, black: black,
+                    shadowBlack: flip.shadowBlack(at: date, live: live), tints: tints, shown: shown,
                     visible: flip.bodyShows(shown: shown, at: date, fits: fits) && standIn == nil, standsIn: standIn != nil,
                     drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
                     .opacity(max(look.opacity, 0.001))
@@ -220,7 +221,7 @@ public struct K3DFlipView<Content: View>: View {
 
     /// The 3D body and its shadow, under the 2D device that shows with opacity `shown`.
     private func body3D(
-        angle: Double, lift: Double, tilt: Double, ex: Double, scale: Double, black: Bool,
+        angle: Double, lift: Double, tilt: Double, ex: Double, scale: Double, black: Bool, shadowBlack: Double,
         tints: (now: SIMD3<Double>, screen: SIMD3<Double>, old: SIMD3<Double>), shown: Double, visible: Bool, standsIn: Bool,
         drawn: K3DBody, screen: CGImage?, oldScreen: CGImage?
     ) -> some View {
@@ -244,7 +245,7 @@ public struct K3DFlipView<Content: View>: View {
                 screen: screen, oldScreen: oldScreen, screenTint: tints.screen, oldTint: tints.old,
                 center: CGPoint(x: margin.leading + size.width / 2, y: margin.top + size.height / 2),
                 viewSize: viewSize,
-                shadow: shows, visible: visible,
+                shadow: shows, shadowBlack: shadowBlack, visible: visible,
                 onFirstFrame: { ready.wrappedValue = true }, onShown: { shownSize.wrappedValue = $0 })
                 // CLA-196 (frame test run 8): the live body's size, whatever the ZStack's size.
                 // In a Body spin the shadow is the drawn (old) body's, so to 90° the ZStack was
@@ -352,6 +353,8 @@ struct K3DMetalView: NSViewRepresentable {
     let viewSize: CGSize
     /// CLA-196: the drop shadow shows (the 2D device's own is off).
     var shadow = false
+    /// CLA-196 (#577): the drop shadow's color, 0 Silver to 1 Black (`K3DFlip.shadowBlack`).
+    var shadowBlack = 0.0
     /// At rest behind the opaque 2D device, the 3D body must not show round its edge or through
     /// its shadow. The renderer draws it clear then (`K3DPose.hidden`), and the view still draws
     /// and presents, so its first frame (and `ready`) comes, and the shadow can show alone.
@@ -372,7 +375,8 @@ struct K3DMetalView: NSViewRepresentable {
 
     func updateNSView(_ view: K3DLayerView, context: Context) {
         let pose = K3DPose(
-            angle: angle, lift: lift, tilt: tilt, ex: ex, black: black, tint: tint ?? shape.tint, scale: scale, shadow: shadow, hidden: !visible)
+            angle: angle, lift: lift, tilt: tilt, ex: ex, black: black, tint: tint ?? shape.tint, scale: scale, shadow: shadow,
+            shadowBlack: shadowBlack, hidden: !visible)
         // Draw only when the picture changes: the view stays mounted while the device rests.
         guard pose != view.pose || screen !== view.screen || oldScreen !== view.oldScreen || center != view.deviceCenter
               || screenTint != view.screenTint || oldTint != view.oldTint
@@ -409,6 +413,8 @@ struct K3DPose: Equatable {
     var scale = 1.0
     /// CLA-196: the drop shadow shows (`K3DDropShadow`), and the body itself does not.
     var shadow = false, hidden = false
+    /// CLA-196 (#577): the drop shadow's color, 0 Silver to 1 Black; nil: `black`'s.
+    var shadowBlack: Double?
 }
 
 final class K3DLayerView: MTKView {
@@ -505,6 +511,11 @@ final class K3DLayerView: MTKView {
         // the end of `sizeWait`.
         guard let center else {
             redrawAfterSizeWait(waited)
+            // CLA-196 (frame test on #577: two shadows at rest after a turn): the last frame
+            // may hold the shadow, or the body, that the 2D device now draws itself. When nothing
+            // of the 3D body should show, the last frame goes too (0.001, not 0, as the view
+            // still presents its frames); the next frame drawn brings it back.
+            if pose.hidden && !pose.shadow { setOpacity(0.001) }
             if let sink = K3DFrameLog.sink { sink(frameLine(center: nil, drew: false)) }
             return
         }
@@ -512,9 +523,19 @@ final class K3DLayerView: MTKView {
         if drew {
             drewLast = true
             drewOnce = true
+            setOpacity(1)
         }
         preparePrintsIfNeeded(renderer)
         if let sink = K3DFrameLog.sink { sink(frameLine(center: center, drew: drew)) }
+    }
+
+    /// The layer's opacity, in the current transaction with no animation.
+    private func setOpacity(_ opacity: Float) {
+        guard let layer, layer.opacity != opacity else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.opacity = opacity
+        CATransaction.commit()
     }
 
     /// CLA-196: the frame test's line: the body, the pose, the view's real and expected size, the
