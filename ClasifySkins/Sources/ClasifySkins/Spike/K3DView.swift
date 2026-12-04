@@ -586,9 +586,9 @@ final class K3DLayerView: MTKView {
     var onShown: (@MainActor (CGSize) -> Void)?
     /// The last size reported to `onShown`.
     private(set) var shownSize = CGSize.zero
-    /// The renderer calls this when a frame drawn for `size` is on screen.
+    /// The renderer calls this once a frame drawn for `size` is presented (just after its draw).
     func frameShown(_ size: CGSize) {
-        if let sink = K3DFrameLog.sink { sink("presented size=\(Int(size.width))x\(Int(size.height)) shown=\(Int(shownSize.width))x\(Int(shownSize.height))") }
+        if let sink = K3DFrameLog.sink { sink("shown size=\(Int(size.width))x\(Int(size.height)) shown=\(Int(shownSize.width))x\(Int(shownSize.height))") }
         guard size != shownSize else { return }
         shownSize = size
         onShown?(size)
@@ -1093,7 +1093,11 @@ final class K3DLayerView: MTKView {
             drawable.addPresentedHandler(Self.presentedHandler(for: view))
         }
         if handlers, center != nil, view.expectedSize != view.shownSize {  // CLA-196: the 2D device waits for it
-            drawable.addPresentedHandler(Self.shownHandler(for: view, size: view.expectedSize))
+            // In the transaction this frame is presented in, or the next one: never before it.
+            // Not the drawable's presented handler: on #577's frame test (body hidden, shadow
+            // drawn) those came only at the window's next resize, so the stand-in stayed to 90°.
+            let size = view.expectedSize
+            DispatchQueue.main.async { [weak view] in view?.frameShown(size) }
         }
         // With `presentsWithTransaction`: commit, wait until the GPU has the work, then present in
         // the current transaction (Apple's order). The handler above still fires on presentation.
@@ -1120,11 +1124,6 @@ final class K3DLayerView: MTKView {
             let gpu = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
             Task { @MainActor in K3DFrameLog.sink?(String(format: "gpu angle=%.1f shadow=%@ %.1f ms", angle, shadow ? "true" : "false", gpu)) }
         }
-    }
-
-    /// CLA-196: as `presentedHandler`, for a frame of `size` on screen.
-    nonisolated static func shownHandler<Drawable>(for view: K3DLayerView, size: CGSize) -> @Sendable (Drawable) -> Void {
-        { [weak view] _ in Task { @MainActor in view?.frameShown(size) } }
     }
 
     /// CLA-119: one frame of `size` points into `out` (one sample, `pixelScale` pixels per
