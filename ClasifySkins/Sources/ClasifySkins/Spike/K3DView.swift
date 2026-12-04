@@ -222,7 +222,10 @@ public struct K3DFlipView<Content: View>: View {
             // over the turning old body: two bodies, two shadows. The Metal view draws under it
             // (`visible`), so the report comes; the stand-in keeps the one shadow.
             let fits = shownSize == viewSize
-            let waitsOld = (!fits || !bodyDrawn) && flip.isBodySpinning(at: date) && flip.beforeMiddle(at: date)
+            // Jason's recording 23:15 JST 12-04 (a Body pick in a spin's end fade): and while the
+            // 2D device, the new body, would show at all (`flat` above 0), so it never shows
+            // before 90°, not even faded.
+            let waitsOld = (!fits || !bodyDrawn || flat > 0) && flip.isBodySpinning(at: date) && flip.beforeMiddle(at: date)
             let standIn = waitsOld ? flip.oldScreen.flatMap { image in flip.fromBody.map { (image: image, body: $0, black: black) } } : nil
             K3DHandover(
                 flat: flat, ready: ready && (fits || waitsOld) && (bodyDrawn || waitsOld), hidesUntilReady: flip.arriving, keepsInput: flip.takesInput(at: date),
@@ -346,12 +349,15 @@ struct K3DHandover<Flat: View, Body3D: View>: View {
 
     var body: some View {
         let shown = Self.shown(flat: flat, ready: ready, hidesUntilReady: hidesUntilReady)
+        // The stand-in is the old body; the 2D device is the new one already, which may be larger
+        // (the Classic round the Nano's stand-in), so it does not show under it at all.
+        let flatShown = standIn == nil ? shown : 0
         content
             // While the 3D body shows, it draws the one shadow: the 2D device's own is off.
-            .environment(\.pocketDropShadow, shown >= 1)
+            .environment(\.pocketDropShadow, flatShown >= 1)
             .compositingGroup()
-            .opacity(keepsInput ? max(shown, 0.001) : shown)
-            .allowsHitTesting(shown >= 1 || keepsInput)
+            .opacity(keepsInput ? max(flatShown, 0.001) : flatShown)
+            .allowsHitTesting(flatShown >= 1 || keepsInput)
             .background { body3D(shown) }
             .overlay {
                 if let standIn {
