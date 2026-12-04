@@ -42,18 +42,18 @@ struct WindowRoom: NSViewRepresentable {
         let (old, oldDevice) = (hook.room, hook.device)
         (hook.room, hook.device) = (room, device)
         // No window yet: SwiftUI makes it at the content's size, room included.
-        guard let window = view.window else { return }
-        let before = window.frame
+        guard view.window != nil else { return }
         // CLA-196 (frame test on #580: the device 30 pt low for one frame as a Body spin
-        // started): the window server showed the new frame at once, with the content still laid
-        // out for the old one (centered in the larger window), and the new layout a frame later.
-        // So the content is laid out for the new frame now, in this update. (Not
-        // `disableScreenUpdatesUntilFlush`: it does nothing since macOS 15.)
-        window.setFrame(Self.frame(window.frame, from: old + Self.half(device, oldDevice), to: room), display: false)
-        window.contentView?.layoutSubtreeIfNeeded()
-        FrameTest.log(
-            "windowRoom room=\(FrameTest.text(old))->\(FrameTest.text(room)) device=\(FrameTest.text(oldDevice))->\(FrameTest.text(device))"
-                + " frame=\(FrameTest.text(before))->\(FrameTest.text(window.frame))")
+        // started): set here, the window's new frame showed at once, with the content still
+        // laid out for the old one (centered in the larger window), and the new layout a frame
+        // later. So the hook moves the window's edges in the layout pass that lays the content
+        // out with the new room (`Hook.layout`), and both show in one frame. The change adds up
+        // if a second one comes before that pass.
+        hook.pending = (hook.pending ?? EdgeInsets()) + room - (old + Self.half(device, oldDevice))
+        hook.log.append("room=\(FrameTest.text(old))->\(FrameTest.text(room)) device=\(FrameTest.text(oldDevice))->\(FrameTest.text(device))")
+        hook.needsLayout = true
+        // A safety net: if no layout pass comes in this turn of the run loop, the next applies it.
+        DispatchQueue.main.async { [weak hook] in hook?.applyPending() }
     }
 
     /// CLA-196 (card DB.1 A): the size change from `old` to `new`, as half on each side. As
@@ -101,9 +101,30 @@ struct WindowRoom: NSViewRepresentable {
         /// in the middle of a turn, the window goes back to its size with no room first, so the
         /// next open puts the device where it was before the turn.
         @objc private func leave(_ note: Notification) {
+            applyPending()
             guard room != EdgeInsets(), let window else { return }
             window.setFrame(WindowRoom.frame(window.frame, from: room, to: EdgeInsets()), display: false)
             room = EdgeInsets()
+        }
+
+        /// CLA-196: the change of the window's edges that waits for the next layout pass, and its
+        /// frame test text.
+        var pending: EdgeInsets?
+        var log: [String] = []
+
+        override func layout() {
+            super.layout()
+            applyPending()
+        }
+
+        /// Moves the window's edges by `pending`, once.
+        func applyPending() {
+            guard let change = pending, let window else { return }
+            pending = nil
+            let before = window.frame
+            window.setFrame(WindowRoom.frame(window.frame, from: EdgeInsets(), to: change), display: false)
+            FrameTest.log("windowRoom \(log.joined(separator: " ")) frame=\(FrameTest.text(before))->\(FrameTest.text(window.frame))")
+            log = []
         }
 
         /// Clicks go through to the device and the window drag.
@@ -114,5 +135,8 @@ struct WindowRoom: NSViewRepresentable {
 extension EdgeInsets {
     static func + (a: EdgeInsets, b: EdgeInsets) -> EdgeInsets {
         EdgeInsets(top: a.top + b.top, leading: a.leading + b.leading, bottom: a.bottom + b.bottom, trailing: a.trailing + b.trailing)
+    }
+    static func - (a: EdgeInsets, b: EdgeInsets) -> EdgeInsets {
+        EdgeInsets(top: a.top - b.top, leading: a.leading - b.leading, bottom: a.bottom - b.bottom, trailing: a.trailing - b.trailing)
     }
 }
