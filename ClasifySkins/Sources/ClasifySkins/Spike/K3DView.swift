@@ -424,9 +424,7 @@ final class K3DStackView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-/// CLA-196: holds `K3DShadowLayer`. A new size keeps the shadow where it was about the view's
-/// center, as the Metal view keeps its last frame centered (`contentsGravity`) until it draws a
-/// frame of the new size, which sets the shadow too.
+/// CLA-196: holds `K3DShadowLayer`. `K3DLayerView` places the shadow: this view has its frame.
 final class K3DShadowHost: NSView {
     let shadowLayer = K3DShadowLayer()
 
@@ -439,16 +437,6 @@ final class K3DShadowHost: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
-
-    override func setFrameSize(_ newSize: NSSize) {
-        let old = bounds.size
-        super.setFrameSize(newSize)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        shadowLayer.position.x += (newSize.width - old.width) / 2
-        shadowLayer.position.y += (newSize.height - old.height) / 2
-        CATransaction.commit()
-    }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
@@ -545,6 +533,7 @@ final class K3DLayerView: MTKView {
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         needsDisplay = true
+        showShadow()  // CLA-196: at the device's center for the new size, until the new frame comes
     }
 
     @available(*, unavailable)
@@ -561,6 +550,15 @@ final class K3DLayerView: MTKView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let renderer = K3DRenderer.renderer(for: shape) else { return }
+        // CLA-196 (frame test on #577: the body of 73.7° under the shadow of 85.0°): two frames
+        // presented in one Core Animation transaction show the first, while the shadow layer has
+        // the last. So one frame at a time: a later one waits until the last is on screen
+        // (`framePresented`), then draws the pose of that time with its shadow. After 0.1 s with
+        // no presentation it draws anyway.
+        if let presented = presentedAt, CACurrentMediaTime() - presented < 0.1 {
+            redrawAfterCommit = true
+            return
+        }
         let waited = Date.now.timeIntervalSince(sizeChanged)
         let center = Self.bodyCenter(deviceCenter, bounds: bounds.size, expected: expectedSize, waited: waited)
         // CLA-196 (frame test, CTO 12-04): never a clear frame. Until the size fits, the view
@@ -577,6 +575,7 @@ final class K3DLayerView: MTKView {
             drewOnce = true
             drawnCenter = center
             setShadow()
+            presentedAt = CACurrentMediaTime()
         }
         preparePrintsIfNeeded(renderer)
         if let sink = K3DFrameLog.sink { sink(frameLine(center: center, drew: drew)) }
@@ -614,6 +613,19 @@ final class K3DLayerView: MTKView {
 
     /// The last `draw(_:)` drew a frame.
     private var drewLast = false
+    /// CLA-196: when the last frame was presented in a transaction (nil: it is on screen), and a
+    /// draw waits for it.
+    private var presentedAt: CFTimeInterval?
+    private var redrawAfterCommit = false
+
+    /// CLA-196: the last frame is on screen: a frame that waited for it draws now.
+    func framePresented() {
+        presentedAt = nil
+        if redrawAfterCommit {
+            redrawAfterCommit = false
+            needsDisplay = true
+        }
+    }
 
     /// CLA-196: the shadow of the frame just drawn: its pose, about its center. The shadow host
     /// fills this view and is y up.
@@ -626,11 +638,15 @@ final class K3DLayerView: MTKView {
 
     /// CLA-196: with no new frame, only whether the shadow shows may change: its pose stays the
     /// last frame's.
+    /// With a new size that fits (`bodyCenter`), the shadow moves to the device's center in it,
+    /// where the 2D device or the stand-in shows the body.
     func showShadow() {
         guard let shadow = shadowLayer, let last = shadow.spec else { return }
         var spec = last
         (spec.shows, spec.fade, spec.black) = (shadowSpec.shows, shadowSpec.fade, shadowSpec.black)
-        shadow.set(spec, center: shadow.position, pixels: window?.backingScaleFactor ?? 2)
+        let fits = Self.bodyCenter(deviceCenter, bounds: bounds.size, expected: expectedSize, waited: 0)
+        let center = fits.map { CGPoint(x: $0.x, y: bounds.height - $0.y) } ?? shadow.position
+        shadow.set(spec, center: center, pixels: window?.backingScaleFactor ?? 2)
     }
 
     /// Draws and presents one frame now, in the current transaction, through MTKView's own
@@ -1161,6 +1177,9 @@ final class K3DLayerView: MTKView {
         if center != nil, view.expectedSize != view.shownSize {  // CLA-196: the 2D device waits for it
             drawable.addPresentedHandler(Self.shownHandler(for: view, size: view.expectedSize))
         }
+        if center != nil {  // CLA-196: the next frame waits until this one is on screen
+            drawable.addPresentedHandler(Self.framePresentedHandler(for: view))
+        }
         if K3DFrameLog.sink != nil, center != nil {  // CLA-196 shadow check: when the GPU finished this pose
             buffer.addCompletedHandler(Self.gpuLog(angle: view.pose.angle, committed: CACurrentMediaTime()))
         }
@@ -1189,6 +1208,11 @@ final class K3DLayerView: MTKView {
             let done = Int((CACurrentMediaTime() - committed) * 1000), gpu = Int((buffer.gpuEndTime - buffer.gpuStartTime) * 1000)
             Task { @MainActor in K3DFrameLog.sink?(String(format: "gpu angle=%.1f done %d ms after commit, gpu %d ms", angle, done, gpu)) }
         }
+    }
+
+    /// CLA-196: as `presentedHandler`, for each frame: the view may present the next one.
+    nonisolated static func framePresentedHandler<Drawable>(for view: K3DLayerView) -> @Sendable (Drawable) -> Void {
+        { [weak view] _ in Task { @MainActor in view?.framePresented() } }
     }
 
     /// CLA-196: as `presentedHandler`, for a frame of `size` on screen.
