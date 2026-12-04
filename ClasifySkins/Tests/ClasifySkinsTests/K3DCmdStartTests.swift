@@ -53,4 +53,18 @@ import Testing
             }
         }
     }
+
+    /// Jason's recording 13:10 JST 12-04 (one frame with only the shadow after a second pick):
+    /// a color spin keeps the Metal view at full opacity from its first frame to its end, under
+    /// the opaque 2D device too, so a frame that jumps past 2° finds the body on screen.
+    @Test func aColorSpinShowsTheBodyFromItsFirstFrame() {
+        let spin = K3DFlip.spin(turn: K3DFlip.spinSettings, from: .black, to: .silver, shape: .classic, at: t0, screen: { nil })
+        for i in 0..<Int(spin.length * 60) {
+            let time = t0.addingTimeInterval(Double(i) / 60)
+            #expect(spin.bodyShows(shown: 1, at: time, fits: true), "frame \(i)")
+            #expect(!spin.bodyShows(shown: 1, at: time, fits: false), "frame \(i)")  // no frame of the new size yet
+        }
+        #expect(!spin.bodyShows(shown: 1, at: t0.addingTimeInterval(spin.length + 0.01), fits: true))  // at rest again
+        #expect(!K3DFlip().bodyShows(shown: 1, at: t0, fits: true))
+    }
 }

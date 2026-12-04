@@ -59,9 +59,9 @@ for raw in appLines where raw.contains(" windowRoom ") {
 }
 windows.sort { $0.t < $1.t }
 print("switches: \(switches.count), window frames in the log: \(windows.count)")
-// The app runs 5 Body switches and 3 color turns, then logs "done". Less means it stopped, and
-// the missing switches were never checked.
-let expected = 8
+// The app runs 6 Body switches and 6 color turns (3 on each body), then logs "done". Less means
+// it stopped, and the missing switches were never checked.
+let expected = 12
 guard switches.count == expected, appLines.contains(where: { $0.hasSuffix(" done") }) else {
     print("FAIL \(switches.count) of \(expected) switches in the app's log, done: \(appLines.contains { $0.hasSuffix(" done") })")
     exit(1)
@@ -159,6 +159,185 @@ for (n, at) in switches.enumerated() {
                       winBox.isNull ? 0 : winBox.width, winBox.isNull ? 0 : winBox.height, fail.joined(separator: "+"))
     }
 }
+// Color turns (Jason's recording 13:10 JST 12-04: one frame in the new color as a spin starts,
+// and one frame with no device after a second pick). For each "color", "chain" and "double"
+// switch, the app logs each color spin it sets ("colorSpin from= to= middle= ends="). Each frame
+// from the switch to 0.4 s after the last spin's end must show only the color due then: before
+// the first spin's middle (90°) its old color, then each spin's new color after its middle. The
+// color is read in two strips of the body beside the wheel (5 to 15 % in from each side, 55 to
+// 85 % down the device's box). It fails on:
+//   - COLOR: more than 25 % of the strips in a color of this switch that is not due. Frames more
+//     than 15 % narrower than the device at rest and frames within 40 ms of a middle are not
+//     judged: turned further, the strips reach the body's side, whose chrome and shade read as
+//     Black or Silver (runs on #578: up to 0.36 at 0.59 to 0.77 of the width, none from 0.85).
+//     A frame of the flat device in a wrong color is at full width;
+//   - EMPTY: a frame with no device, also after the 1.2 s that the check above looks at;
+//   - NO_SPIN: no color spin in the log for the switch.
+// It writes one row per frame to <report>-colors.csv.
+func word<S: StringProtocol>(_ line: S, _ key: String) -> String? {
+    guard let range = line.range(of: " \(key)=") else { return nil }
+    let value = line[range.upperBound...].prefix { $0 != " " }
+    return value.isEmpty ? nil : String(value)
+}
+struct ColorSpin { let t: Double, from: String, to: String, middle: Double, ends: Double }
+let colorSpins: [ColorSpin] = appLines.compactMap { raw in
+    let line = " " + raw.dropFirst("FRAMETEST".count)
+    guard line.contains(" colorSpin "), let t = time(line), let from = word(line, "from"), let to = word(line, "to"),
+          let middle = numbers(line, "middle")?.first, let ends = numbers(line, "ends")?.first else { return nil }
+    return ColorSpin(t: t, from: from, to: to, middle: middle, ends: ends)
+}
+let kinds = appLines.filter { $0.contains(" switch ") }.map { $0.split(separator: " ").last.map(String.init) ?? "" }
+let colorNames = ["Black", "Silver", "Pink", "Blue", "Green", "Red"]
+
+/// The device color a pixel is: dark is Black, light grey is Silver, the rest by hue. Nil: none.
+func colorName(_ r: Int, _ g: Int, _ b: Int) -> String? {
+    let high = max(r, g, b), low = min(r, g, b)
+    if high < 70 { return "Black" }
+    let saturation = Double(high - low) / Double(high)
+    if saturation < 0.15 { return high >= 140 ? "Silver" : nil }
+    if saturation < 0.2 { return nil }
+    let d = Double(high - low)
+    var hue: Double
+    if high == r { hue = 60 * (Double(g - b) / d) } else if high == g { hue = 60 * (Double(b - r) / d + 2) } else { hue = 60 * (Double(r - g) / d + 4) }
+    if hue < 0 { hue += 360 }
+    switch hue {
+    case 100..<175: return "Green"
+    case 175..<250: return "Blue"
+    case 290..<335: return "Pink"
+    case 335..., ..<20: return "Red"
+    default: return nil
+    }
+}
+
+/// A frame's device pixels, the device's box, and each color's part of the body strips.
+func colorShot(_ url: URL) -> (pixels: Int, box: CGRect, parts: [String: Double])? {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+        return nil
+    }
+    let w = image.width, h = image.height
+    var bytes = [UInt8](repeating: 0, count: w * h * 4)
+    let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+        guard let context = CGContext(
+            data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return false }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return true
+    }
+    guard drawn else { return nil }
+    func magenta(_ i: Int) -> Bool {
+        let r = Int(bytes[i]), g = Int(bytes[i + 1]), b = Int(bytes[i + 2])
+        return g < 24 && abs(r - b) < 30 && r > g + 50  // as `measure`: the background or the shadow on it
+    }
+    var rows = [Int](repeating: 0, count: h), cols = [Int](repeating: 0, count: w), total = 0
+    for y in 0..<h {
+        for x in 0..<w where !magenta((y * w + x) * 4) { rows[y] += 1; cols[x] += 1; total += 1 }
+    }
+    guard let top = rows.firstIndex(where: { $0 > 3 }), let bottom = rows.lastIndex(where: { $0 > 3 }),
+          let left = cols.firstIndex(where: { $0 > 3 }), let right = cols.lastIndex(where: { $0 > 3 })
+    else { return (total, .null, [:]) }
+    let box = CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1)
+    var counts: [String: Int] = [:], strip = 0
+    let y0 = top + Int(0.55 * box.height), y1 = top + Int(0.85 * box.height)
+    let x0 = Int(0.05 * box.width), x1 = Int(0.15 * box.width)
+    for y in y0..<max(y0, y1) {
+        for x in Array(left + x0..<left + x1) + Array(right - x1..<right - x0) where x >= 0 && x < w {
+            let i = (y * w + x) * 4
+            if magenta(i) { continue }
+            strip += 1
+            if let name = colorName(Int(bytes[i]), Int(bytes[i + 1]), Int(bytes[i + 2])) { counts[name, default: 0] += 1 }
+        }
+    }
+    return (total, box, strip == 0 ? [:] : counts.mapValues { Double($0) / Double(strip) })
+}
+
+var colorCSV = "switch,kind,ms,frame,due,width_ratio," + colorNames.joined(separator: ",") + ",fail\n"
+for (n, at) in switches.enumerated() where ["color", "chain", "double"].contains(kinds[n]) {
+    let end = n + 1 < switches.count ? switches[n + 1] : Double.infinity
+    let spins = colorSpins.filter { $0.t >= at - 0.05 && $0.t < end }.sorted { $0.t < $1.t }
+    guard let first = spins.first, let last = spins.last else {
+        failures.append("switch \(n + 1) (\(kinds[n])): NO_SPIN, no color spin in the app's log")
+        continue
+    }
+    let involved = Set(spins.flatMap { [$0.from, $0.to] })
+    guard let restShot = shots.last(where: { $0.time < at }), let rest = colorShot(framesDir.appendingPathComponent(restShot.name)),
+          !rest.box.isNull else {
+        failures.append("switch \(n + 1) (\(kinds[n])): no frame at rest before it")
+        continue
+    }
+    for shot in shots where shot.time >= at && shot.time <= min(end, last.ends + 0.4) {
+        guard let frame = colorShot(framesDir.appendingPathComponent(shot.name)) else { continue }
+        let due = spins.last { $0.middle <= shot.time }?.to ?? first.from
+        let ratio = frame.box.isNull ? 0 : frame.box.width / rest.box.width
+        var fail: [String] = []
+        if frame.pixels < 2000 || frame.box.isNull { fail.append("EMPTY") }
+        let judged = ratio >= 0.85 && !spins.contains { abs($0.middle - shot.time) < 0.04 }
+        let wrong = involved.subtracting([due]).filter { (frame.parts[$0] ?? 0) > 0.25 }.sorted()
+        if judged && !wrong.isEmpty { fail.append("COLOR") }
+        let ms = (shot.time - at) * 1000
+        if !fail.isEmpty {
+            failures.append(String(format: "switch %d (%@) at +%.0f ms (%@): %@, %@ due, %@", n + 1, kinds[n], ms, shot.name,
+                                   fail.joined(separator: "+"), due,
+                                   colorNames.map { String(format: "%@ %.2f", $0, frame.parts[$0] ?? 0) }.joined(separator: " ")))
+        }
+        colorCSV += String(format: "%d,%@,%.1f,%@,%@,%.2f,", n + 1, kinds[n], ms, shot.name, due, ratio)
+            + colorNames.map { String(format: "%.3f", frame.parts[$0] ?? 0) }.joined(separator: ",") + ",\(fail.joined(separator: "+"))\n"
+    }
+}
+try colorCSV.write(toFile: arguments[4].replacingOccurrences(of: ".csv", with: "") + "-colors.csv", atomically: true, encoding: .utf8)
+print("color switches: \(kinds.filter { ["color", "chain", "double"].contains($0) }.count), color spins in the log: \(colorSpins.count)")
+// The same color switches, from the app's own log, at any frame rate (CTO 12-04: the capture,
+// 15 to 30 fps, did not see the faults with the fix turned off). The app logs:
+//   - "pocket color=X": the color the window's 2D device draws (`PocketSkin`), at each change;
+//   - "handover shown=S": the 2D device's opacity, at each change (`K3DHandover`);
+//   - "metal visible=B": the Metal view at full opacity (true) or at 0.001 (false), at each change.
+// A logged change is a SwiftUI update, not always a frame on screen, so these checks can only
+// be too strict. For each color switch, from the switch to 0.4 s after the last spin's end:
+//   - LOG_COLOR: the 2D device changes to a color that is not due then (as COLOR: the old color
+//     to the first spin's middle, then each spin's new color), with 40 ms for the frame's lead;
+//   - LOG_EMPTY: the 2D device drops below opacity 1 while the Metal view was not at full
+//     opacity at least 5 ms before (an earlier update): its layer comes one frame late, so that
+//     frame shows only the shadow.
+struct LogLine { let t: Double, key: String, value: String }
+let logLines: [LogLine] = appLines.compactMap { raw in
+    let line = " " + raw.dropFirst("FRAMETEST".count)
+    guard let t = time(line) else { return nil }
+    for (marker, key) in [(" pocket ", "color"), (" handover ", "shown"), (" metal ", "visible")] where line.contains(marker) {
+        if let value = word(line, key) { return LogLine(t: t, key: key, value: value) }
+    }
+    return nil
+}
+for (n, at) in switches.enumerated() where ["color", "chain", "double"].contains(kinds[n]) {
+    let end = n + 1 < switches.count ? switches[n + 1] : Double.infinity
+    let spins = colorSpins.filter { $0.t >= at - 0.05 && $0.t < end }.sorted { $0.t < $1.t }
+    guard let first = spins.first, let last = spins.last else { continue }  // NO_SPIN above
+    func due(_ t: Double) -> String { spins.last { $0.middle <= t }?.to ?? first.from }
+    let stop = min(end, last.ends + 0.4)
+    var shownBefore = 1.0
+    for (i, line) in logLines.enumerated() where line.t >= at && line.t <= stop {
+        let ms = (line.t - at) * 1000
+        switch line.key {
+        case "color":
+            if line.value != due(line.t) && line.value != due(line.t + 0.04) {
+                failures.append(String(format: "switch %d (%@) at +%.0f ms: LOG_COLOR, the 2D device draws %@, %@ due",
+                                       n + 1, kinds[n], ms, line.value, due(line.t)))
+            }
+        case "shown":
+            let shown = Double(line.value) ?? 1
+            if shown < 1 && shownBefore >= 1 {
+                let metal = logLines[..<i].last { $0.key == "visible" }
+                if metal?.value != "true" || line.t - (metal?.t ?? 0) < 0.005 {
+                    failures.append(String(format: "switch %d (%@) at +%.0f ms: LOG_EMPTY, the 2D device at %.3f, the Metal view %@",
+                                           n + 1, kinds[n], ms, shown,
+                                           metal.map { $0.value == "true" ? String(format: "at full opacity only %.0f ms before", (line.t - $0.t) * 1000) : "at 0.001" } ?? "never shown"))
+                }
+            }
+            shownBefore = shown
+        default: break
+        }
+    }
+}
+print("log lines: \(logLines.filter { $0.key == "color" }.count) colors, \(logLines.filter { $0.key == "shown" }.count) opacities, \(logLines.filter { $0.key == "visible" }.count) Metal changes")
 try csv.write(toFile: arguments[4], atomically: true, encoding: .utf8)
 for failure in failures { print("FAIL \(failure)") }
 print(failures.isEmpty ? "PASS: \(switches.count) switches, no empty frame, no center jump, no cut" : "\(failures.count) failures")
