@@ -20,7 +20,7 @@ import SwiftUI
     /// The skin's input (`K3DSpikeSkin.input`), set when the skin shows.
     static var input: ((Action) -> Void)?
     /// When the first switch comes, after the launch; then the time between switches.
-    static let firstSwitch = 5.0, between = 3.0, bodySwitches = 5
+    static let firstSwitch = 5.0, between = 2.5, bodySwitches = 5
     /// Color turns: the time between them, and when the second pick comes: after 90° of the
     /// Settings spin (0.15 s fade, then 90° at 0.25 s of its 0.5 s turn), or before its turn starts.
     static let colorBetween = 1.4, pairBetween = 1.8, afterMiddle = 0.5, beforeTurn = 0.12
