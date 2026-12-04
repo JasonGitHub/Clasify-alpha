@@ -485,10 +485,13 @@ final class K3DLayerView: MTKView {
     /// changes the size by 100 pt or more). A size that still does not fit after `sizeWait`
     /// seconds gets the body anyway, its center kept inside `bounds`.
     nonisolated static func bodyCenter(_ center: CGPoint, bounds: CGSize, expected: CGSize, waited: Double) -> CGPoint? {
-        let fits = abs(bounds.width - expected.width) < 1.5 && abs(bounds.height - expected.height) < 1.5
-        if fits { return center }
+        if fits(bounds, expected) { return center }
         guard waited >= sizeWait else { return nil }
         return CGPoint(x: min(max(center.x, 0), bounds.width), y: min(max(center.y, 0), bounds.height))
+    }
+    /// Within 1.5 pt of `expected` in both directions (see `bodyCenter`).
+    nonisolated static func fits(_ size: CGSize, _ expected: CGSize) -> Bool {
+        abs(size.width - expected.width) < 1.5 && abs(size.height - expected.height) < 1.5
     }
     /// A redraw at the end of `sizeWait` is set, for a view that does not get its size.
     private var waitsForSize = false
@@ -1197,7 +1200,8 @@ final class K3DLayerView: MTKView {
         // has finished it, for at most `handoverWait` (CTO 12-04: a GPU stall on CI held the main
         // thread 168 ms; a late picture is the smaller fault). Past that, it presents anyway.
         let shows = (body: center != nil && !pose.hidden, shadow: center != nil && pose.shadow)
-        if center != nil, view.bounds.size == view.expectedSize, shows.body != view.reportedBody {
+        if center != nil, K3DLayerView.fits(view.bounds.size, view.expectedSize), shows.body != view.reportedBody {
+            // Codex on #577: a pixel-rounded size fits too, as in `bodyCenter`; else the gate waits 0.3 s.
             // After this frame's transaction, as `frameShown`: the 2D device goes in the next update.
             let body = shows.body
             DispatchQueue.main.async { [weak view] in view?.bodyFrameDrawn(body) }
