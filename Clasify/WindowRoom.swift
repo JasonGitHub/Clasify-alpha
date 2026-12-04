@@ -42,14 +42,16 @@ struct WindowRoom: NSViewRepresentable {
         let (old, oldDevice) = (hook.room, hook.device)
         (hook.room, hook.device) = (room, device)
         // No window yet: SwiftUI makes it at the content's size, room included.
-        guard view.window != nil else { return }
+        guard let window = view.window else { return }
         // CLA-196 (frame test on #580: the device 30 pt low for one frame as a Body spin
         // started): set here, the window's new frame showed at once, with the content still
         // laid out for the old one (centered in the larger window), and the new layout a frame
-        // later. So the hook moves the window's edges in the layout pass that lays the content
-        // out with the new room (`Hook.layout`), and both show in one frame. The change adds up
-        // if a second one comes before that pass.
-        hook.pending = (hook.pending ?? EdgeInsets()) + room - (old + Self.half(device, oldDevice))
+        // later. So the hook sets the window's frame in the layout pass that lays the content out
+        // with the new room (`Hook.layout`), and both show in one frame. In that pass SwiftUI may
+        // have resized the window to the new content already, keeping its top left (frame test
+        // on 3074d1b: the device 190 pt right): so the hook sets the frame worked out here, from
+        // the frame before the change, not a change to the frame it finds.
+        hook.pending = Self.frame(hook.pending ?? window.frame, from: old + Self.half(device, oldDevice), to: room)
         hook.log.append("room=\(FrameTest.text(old))->\(FrameTest.text(room)) device=\(FrameTest.text(oldDevice))->\(FrameTest.text(device))")
         hook.needsLayout = true
         // A safety net: if no layout pass comes in this turn of the run loop, the next applies it.
@@ -107,9 +109,8 @@ struct WindowRoom: NSViewRepresentable {
             room = EdgeInsets()
         }
 
-        /// CLA-196: the change of the window's edges that waits for the next layout pass, and its
-        /// frame test text.
-        var pending: EdgeInsets?
+        /// CLA-196: the window's frame that waits for the next layout pass, and its frame test text.
+        var pending: NSRect?
         var log: [String] = []
 
         override func layout() {
@@ -117,12 +118,12 @@ struct WindowRoom: NSViewRepresentable {
             applyPending()
         }
 
-        /// Moves the window's edges by `pending`, once.
+        /// Sets the window's frame to `pending`, once.
         func applyPending() {
-            guard let change = pending, let window else { return }
+            guard let frame = pending, let window else { return }
             pending = nil
             let before = window.frame
-            window.setFrame(WindowRoom.frame(window.frame, from: EdgeInsets(), to: change), display: false)
+            if frame != before { window.setFrame(frame, display: false) }
             FrameTest.log("windowRoom \(log.joined(separator: " ")) frame=\(FrameTest.text(before))->\(FrameTest.text(window.frame))")
             log = []
         }
@@ -135,8 +136,5 @@ struct WindowRoom: NSViewRepresentable {
 extension EdgeInsets {
     static func + (a: EdgeInsets, b: EdgeInsets) -> EdgeInsets {
         EdgeInsets(top: a.top + b.top, leading: a.leading + b.leading, bottom: a.bottom + b.bottom, trailing: a.trailing + b.trailing)
-    }
-    static func - (a: EdgeInsets, b: EdgeInsets) -> EdgeInsets {
-        EdgeInsets(top: a.top - b.top, leading: a.leading - b.leading, bottom: a.bottom - b.bottom, trailing: a.trailing - b.trailing)
     }
 }
