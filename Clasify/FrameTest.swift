@@ -44,7 +44,7 @@ import SwiftUI
             try? await Task.sleep(for: .seconds(firstSwitch))
             guard let input else { return log("error no input") }
             var n = 0
-            func next(_ kind: String) {
+            @MainActor func next(_ kind: String) {
                 n += 1
                 log("switch \(n) \(kind)")
             }
