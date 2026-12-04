@@ -196,6 +196,10 @@ struct K3DSpikeSkin: View {
             // changed and before the spin is set. A frame drawn then showed the new color flat
             // for one frame, so the 2D device keeps the color it shows until the spin is set. A
             // follow-up spin that waits (`respin`) holds its own color.
+            // What puts a frame on screen in this one main-thread turn is not proven. Likely
+            // cause: `ImageRenderer` (the pictures) runs a SwiftUI update and a Core Animation
+            // commit, which also commits the window with the new state. The hold covers any frame
+            // drawn between `store.send` and the end of this function, whatever commits it.
             let before = cue, holds = respin == nil
             if holds { heldColor = before.color }
             store.send(action)
