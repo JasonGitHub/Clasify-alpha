@@ -44,7 +44,8 @@ extension View {
 
     /// Trackpad and mouse-wheel scrolling as wheel detents (`ScrollCatcher`). CLA-202: Mac only;
     /// on iOS it does nothing.
-    func catchesScroll(_ on: Bool, _ onDetent: @escaping @MainActor (Int) -> Void) -> some View {
+    /// Each detent comes with whether a trackpad made it.
+    func catchesScroll(_ on: Bool, _ onDetent: @escaping @MainActor (Int, Bool) -> Void) -> some View {
         #if os(macOS)
         return background { if on { ScrollCatcher(onDetent: onDetent) } }
         #else

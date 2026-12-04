@@ -45,6 +45,9 @@ public struct DayUse: Equatable, Sendable {
     public var areas = [Double](repeating: 0, count: 9)
     /// CLA-162: visible seconds on each screen (`WindowSpot.screenKey`), and the most screens seen.
     public var screens: [String: Double] = [:], screenCount = 0
+    /// CLA-97 (Jason 15:55 JST 12-04): how the person gave input, a count for each `InputWay`, in
+    /// its order. An array, so `DayUse` grows by one pointer only (reducer stack limit).
+    public var inputs = [Int](repeating: 0, count: InputWay.allCases.count)
 
     public init(day: Int, weekday: Int) { (self.day, self.weekday) = (day, weekday) }
 
@@ -89,15 +92,16 @@ public struct DayUse: Equatable, Sendable {
     /// "20261119|5|3|0.0,0.0,1200.5,0.0|coverFlow,settings|Spotify|12.5,0.0,3.0": the saved
     /// form, then CLA-162's window part "areas;screen count;screens", then "shuffle,repeat" song
     /// counts, CLA-186's cut songs as a third count, and CLA-201's menu bar clicks as a fourth, then
-    /// CLA-203's "outside songs,outside seconds". A day saved before the 3D views, the window, the
-    /// song counts or the outside music has no such part: its counts are 0.
+    /// CLA-203's "outside songs,outside seconds", then the `InputWay` counts. A day saved before the
+    /// 3D views, the window, the song counts, the outside music or the input counts has no such
+    /// part: its counts are 0.
     var saved: String {
         let b: [String] = bands.map { String($0) }
         let f: [String] = features.map(\.rawValue).sorted()
         let v: [String] = views.map { String($0) }
         return [String(day), String(weekday), String(songs), b.joined(separator: ","), f.joined(separator: ","), service?.rawValue ?? "",
                 v.joined(separator: ","), windowSaved, "\(songsShuffle),\(songsRepeat),\(songsCut),\(menuBarClicks)",
-                "\(outsideSongs),\(outsideSeconds)"].joined(separator: "|")
+                "\(outsideSongs),\(outsideSeconds)", inputs.map { String($0) }.joined(separator: ",")].joined(separator: "|")
     }
 
     /// "0.0,…,60.0,…;2;1x1512x982x1=60.0": the areas, the screen count and the seconds per screen.
@@ -108,7 +112,7 @@ public struct DayUse: Equatable, Sendable {
 
     init?(saved: String) {
         let parts = saved.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-        guard (6...10).contains(parts.count), let day = Int(parts[0]), let weekday = Int(parts[1]), let songs = Int(parts[2]) else { return nil }
+        guard (6...11).contains(parts.count), let day = Int(parts[0]), let weekday = Int(parts[1]), let songs = Int(parts[2]) else { return nil }
         let bands = parts[3].split(separator: ",").compactMap { Double($0) }
         guard bands.count == 4 else { return nil }
         self.init(day: day, weekday: weekday)
@@ -139,10 +143,15 @@ public struct DayUse: Equatable, Sendable {
             if counts.count >= 3 { songsCut = counts[2] }
             if counts.count == 4 { menuBarClicks = counts[3] }
         }
-        if parts.count == 10 {
+        if parts.count >= 10 {
             let outside = parts[9].split(separator: ",")
             guard outside.count == 2, let songs = Int(outside[0]), let seconds = Double(outside[1]) else { return nil }
             (outsideSongs, outsideSeconds) = (songs, seconds)
+        }
+        if parts.count == 11 {
+            let inputs = parts[10].split(separator: ",").compactMap { Int($0) }
+            guard inputs.count == InputWay.allCases.count else { return nil }
+            self.inputs = inputs
         }
     }
 
@@ -206,6 +215,31 @@ public enum Feature: String, CaseIterable, Sendable {
     /// The Cmd 3D turn of the device (two fingers or a mouse drag), not the About flip.
     case turn3D
 }
+
+/// CLA-97 (Jason 15:55 JST 12-04): how the person gives input, for `day_active`. The skin sends
+/// `Action.inputUsed` with each counted step or turn. Numbers only, per day, each at most `inputCap`.
+/// - `wheel_trackpad`: click wheel steps from a two-finger scroll over the wheel (a scroll event
+///   with a phase or a momentum phase).
+/// - `wheel_mouse`: click wheel steps from a mouse wheel (a scroll event with no phase).
+/// - `wheel_drag`: click wheel steps from a pressed drag round the click wheel, with a mouse or a
+///   trackpad click-drag.
+/// - `wheel_keys`: click wheel steps from the Up and Down arrow keys, also on Search. Each repeat
+///   of a held key is a step.
+/// - `turn3d_trackpad`: 3D turns started with Cmd + a two-finger swipe or Cmd + a pinch.
+/// - `turn3d_drag`: 3D turns started with Cmd + a pressed drag, a hold or a click (a mouse or a
+///   trackpad click). The name says the gesture, not the device.
+/// A wheel step counts as the detent the input made, before the wheel-speed rule (`WheelSpeed`),
+/// which can move more rows. Not counted: VoiceOver's increment and decrement, the test window's
+/// buttons, and a 3D turn started with Cmd + a mouse wheel.
+public enum InputWay: String, CaseIterable, Sendable {
+    case wheelTrackpad, wheelMouse, wheelDrag, wheelKeys, turn3DTrackpad, turn3DDrag
+
+    var index: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+    var property: String { ["wheel_trackpad", "wheel_mouse", "wheel_drag", "wheel_keys", "turn3d_trackpad", "turn3d_drag"][index] }
+}
+
+/// The most that one `InputWay` counts in a day.
+let inputCap = 100_000
 
 /// CLA-97 (Jason 23:58 JST): the 3D views that `day_active` times. The skin sends
 /// `Action.view3D` when one opens and when it closes, also when the window closes or is no

@@ -218,7 +218,10 @@ public struct PocketSkin: View {
     /// to the menus.
     private func key(_ key: KeyEquivalent, repeated: Bool) -> Bool {
         guard let action = Self.action(for: key, searching: state.top.screen == .search) else { return false }
-        if !repeated || Self.repeats(action) { input(action) }
+        if !repeated || Self.repeats(action) {
+            input(action)
+            if case .wheel = action { send(.inputUsed(.wheelKeys)) }  // CLA-97: each repeat is a step
+        }
         return true
     }
 
@@ -231,10 +234,17 @@ public struct PocketSkin: View {
         }
     }
 
+    /// CLA-97: the action only counts how the person gave input (`InputWay`).
+    static func counts(_ action: Action) -> Bool {
+        if case .inputUsed = action { return true }
+        return false
+    }
+
     /// A button press clicks when the Clicker setting is on. A wheel step clicks in the app,
     /// and only when it moved something. Then it sends the action.
     private func input(_ action: Action) {
-        if state.clicker, !Self.repeats(action) { Clicker.shared.click() }
+        // CLA-97: `.inputUsed` only counts the step next to it, so it does not click.
+        if state.clicker, !Self.repeats(action), !Self.counts(action) { Clicker.shared.click() }
         send(action)
     }
 }

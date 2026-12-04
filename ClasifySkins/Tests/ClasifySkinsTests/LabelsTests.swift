@@ -427,6 +427,12 @@ func sampleState() -> AppState {
         #expect(!PocketSkin.repeats(.play) && !PocketSkin.repeats(.select) && !PocketSkin.repeats(.next))
     }
 
+    /// CLA-97: the input count goes with its step and never clicks; the step itself still does.
+    @Test func theInputCountDoesNotClick() {
+        #expect(PocketSkin.counts(.inputUsed(.wheelKeys)) && PocketSkin.counts(.inputUsed(.turn3DDrag)))
+        #expect(!PocketSkin.counts(.wheel(1)) && !PocketSkin.counts(.play) && !PocketSkin.repeats(.inputUsed(.wheelKeys)))
+    }
+
     /// CLA-183, card CS: on Search, the keys type; ←/→, S, R and Space are no shortcuts there.
     @Test func keysTypeOnSearch() {
         func on(_ key: KeyEquivalent) -> Action? { PocketSkin.action(for: key, searching: true) }

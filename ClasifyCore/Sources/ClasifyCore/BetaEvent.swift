@@ -198,6 +198,7 @@ public enum BetaEvent: Equatable, Sendable {
             if let body { p["body"] = .text(body.eventName) }  // CLA-196: only with `body.on`
             for f in Feature.allCases { p["used_" + f.rawValue] = .flag(d.features.contains(f)) }
             for v in View3D.allCases { p[v.property] = .decimal(d.views[v.index]) }
+            for w in InputWay.allCases { p[w.property] = .number(d.inputs[w.index]) }
             // CLA-162: where the window was. Only with visible time; no other app, no screen content.
             p["minutes_visible"] = .decimal(d.visible / 60)
             if let area = d.topArea { p["spot"] = .text(WindowSpot.areaNames[area]) }
@@ -778,6 +779,11 @@ func dayEvents(_ s: inout AppState, _ action: Action, _ b: BeforeEvents, now: Do
     // CLA-201: each menu bar icon click, shown or hidden, also in setup. While the day before
     // waits for the next music report (just after midnight), a click goes to that day.
     if case .menuBarClick = action { count(at: now) { d, _ in d.menuBarClicks += 1 } }
+    // CLA-97 (Jason 15:55 JST 12-04): how the person gave input. Not in `hadUse`: these counts
+    // alone send no `day_active`, and they go out with the next part or day that does. Not in
+    // the saved copy's change test either, so a wheel step writes nothing: they save with the
+    // next other change, a pause or a quit.
+    if case .inputUsed(let way) = action { count(at: now) { d, _ in d.inputs[way.index] = min(d.inputs[way.index] + 1, inputCap) } }
     if quit {
         (s.windowSpot, s.windowAt) = (nil, nil)
         for view in View3D.allCases { settle(view, upTo: now) }
