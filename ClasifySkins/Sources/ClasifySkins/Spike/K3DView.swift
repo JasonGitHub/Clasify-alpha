@@ -182,7 +182,7 @@ public struct K3DFlipView<Content: View>: View {
             // shows the old color's tint and picture to 90° too.
             let live = color ?? (self.black ? .black : .silver), colors = flip.colors(at: date, live: live, shape: flip.shape(at: date, live: shape))
             let black = colors.black, tints = (now: colors.tint, screen: colors.screenTint, old: colors.oldTint)
-            let flatDevice = content.environment(\.spinColor, flip.colorOverride(at: date, live: live) ?? held).environment(\.reportsColor, true)
+            let flatDevice = content.environment(\.spinColor, flip.colorOverride(at: date, live: live)).environment(\.reportsColor, true)
             // CLA-196: until the Metal view's frame of the new size is on screen, the 2D device stays.
             // In a Body spin before 90° the 2D device is the new body already (Codex on #575), so
             // the old body's picture (the 3D front's own 2D layer) stands in for it.
@@ -195,7 +195,7 @@ public struct K3DFlipView<Content: View>: View {
                 // Never 0, as for `body3D`'s own opacity: a hidden Metal view does not draw.
                 body3D(
                     angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale, black: black, tints: tints, shown: shown,
-                    visible: flip.bodyShows(shown: shown, at: date, fits: fits) && standIn == nil, trail: K3DShadow.trail(flip, at: date),
+                    visible: flip.bodyShows(shown: shown) && standIn == nil, trail: K3DShadow.trail(flip, at: date),
                     drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
                     .opacity(max(look.opacity, 0.001))
             }
