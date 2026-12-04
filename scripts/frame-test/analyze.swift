@@ -167,8 +167,10 @@ for (n, at) in switches.enumerated() {
 // color is read in two strips of the body beside the wheel (5 to 15 % in from each side, 55 to
 // 85 % down the device's box). It fails on:
 //   - COLOR: more than 25 % of the strips in a color of this switch that is not due. Frames more
-//     than 40 % narrower than the device at rest (near 90°) and frames within 40 ms of a middle
-//     are not judged;
+//     than 15 % narrower than the device at rest and frames within 40 ms of a middle are not
+//     judged: turned further, the strips reach the body's side, whose chrome and shade read as
+//     Black or Silver (runs on #578: up to 0.36 at 0.59 to 0.77 of the width, none from 0.85).
+//     A frame of the flat device in a wrong color is at full width;
 //   - EMPTY: a frame with no device, also after the 1.2 s that the check above looks at;
 //   - NO_SPIN: no color spin in the log for the switch.
 // It writes one row per frame to <report>-colors.csv.
@@ -269,7 +271,7 @@ for (n, at) in switches.enumerated() where ["color", "chain", "double"].contains
         let ratio = frame.box.isNull ? 0 : frame.box.width / rest.box.width
         var fail: [String] = []
         if frame.pixels < 2000 || frame.box.isNull { fail.append("EMPTY") }
-        let judged = ratio >= 0.6 && !spins.contains { abs($0.middle - shot.time) < 0.04 }
+        let judged = ratio >= 0.85 && !spins.contains { abs($0.middle - shot.time) < 0.04 }
         let wrong = involved.subtracting([due]).filter { (frame.parts[$0] ?? 0) > 0.25 }.sorted()
         if judged && !wrong.isEmpty { fail.append("COLOR") }
         let ms = (shot.time - at) * 1000
