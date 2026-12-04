@@ -175,7 +175,11 @@ var shots: [Shot] = names.compactMap { name in
 let near = { (t: Double) in switches.contains { t >= $0 - 0.6 && t <= $0 + 1.4 } }
 // The capture saves only changed frames, so the device at rest is the last frame before each
 // switch, however old it is: measure it too.
-let restFrames = Set(switches.compactMap { at in shots.lastIndex { $0.time < at } } + moves.compactMap { m in shots.lastIndex { $0.time < m.t } })
+// A window move shows in the capture up to about 115 ms before the app's log line for it (runs on
+// #587: the moved device in a frame 115 ms before "moveWindow"). So the frame at rest before a move
+// is the last one at least `moveSlack` before it.
+let moveSlack = 0.2
+let restFrames = Set(switches.compactMap { at in shots.lastIndex { $0.time < at } } + moves.compactMap { m in shots.lastIndex { $0.time < m.t - moveSlack } })
 for i in shots.indices where near(shots[i].time) || restFrames.contains(i) {
     if let (n, box, shadow) = measure(framesDir.appendingPathComponent(shots[i].name)) {
         (shots[i].pixels, shots[i].box, shots[i].shadow) = (n, box, shadow)
@@ -209,7 +213,7 @@ var csv = "switch,ms,frame,pixels,left,top,width,height,cx,cy,window_left,window
     + "shadow_pixels,shadow_per_column,shadow_width_ratio,shadow_strength,shadow_far,fail\n"
 for (n, at) in switches.enumerated() {
     let move = moves.last { $0.t < at && $0.t > (n > 0 ? switches[n - 1] : 0) }
-    let rest = shots.last { $0.time < (move?.t ?? at) && !$0.box.isNull }
+    let rest = shots.last { $0.time < (move.map { $0.t - moveSlack } ?? at) && !$0.box.isNull }
     guard let center = rest.map({ CGPoint(x: $0.box.midX + (move?.dx ?? 0), y: $0.box.midY + (move?.dy ?? 0)) }) else {
         failures.append("switch \(n + 1): no frame at rest before it")
         continue
