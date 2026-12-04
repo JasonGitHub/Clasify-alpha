@@ -389,7 +389,13 @@ struct K3DMetalView: NSViewRepresentable {
         // trail hid that in timed turns; a Cmd drag's held poses have no trail. Once per changed
         // input: the guard above returns when nothing drawn changed. When nothing could be drawn
         // yet (no size, or not the size `center` is for: CLA-138), the next display pass draws it.
-        if !view.drawNow() { view.needsDisplay = true }
+        if !view.drawNow() {
+            view.needsDisplay = true
+            // CLA-196 (frame test on #577: switch 1 had one frame with no shadow): while the view
+            // waits for its new size, it keeps its last frame, so the shadow keeps that frame's
+            // pose too; only whether it shows follows now (the 2D device's own shadow is off).
+            view.showShadow()
+        }
     }
 }
 
