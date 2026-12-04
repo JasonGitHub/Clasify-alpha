@@ -52,6 +52,7 @@ else {
 // Switch times, and the window's frame over time: (time, left, top, width, height) in screen
 // points from the top left. The app's lines give Cocoa frames (y up) and the screen's top.
 let switches = appLines.filter { $0.contains(" switch ") }.compactMap { time(" " + $0.dropFirst("FRAMETEST".count)) }
+let kinds = appLines.filter { $0.contains(" switch ") }.map { $0.split(separator: " ").last.map(String.init) ?? "" }
 var windows: [(t: Double, x: Double, y: Double, w: Double, h: Double)] = []
 for raw in appLines {
     let line = " " + raw.dropFirst("FRAMETEST".count)
@@ -72,12 +73,12 @@ for raw in appLines where raw.contains(" windowRoom ") {
     windows.append((t, new[0], top - new[1] - new[3], new[2], new[3]))
 }
 windows.sort { $0.t < $1.t }
-// The test moves the window down (`FrameTest.lowerWindow`, "lowerWindow window=" with the new Cocoa
+// The test moves the window (`FrameTest.lowerWindow` and `raiseWindow`, "moveWindow window=" with the new Cocoa
 // frame). The capture can save a torn frame just after that move as its last frame before the next
 // switch (1f128e5's first run: the device at two places, 16 pt off). So for a switch after a move,
 // the center at rest is the last frame before the move, shifted by the window's move.
 var moves: [(t: Double, dx: Double, dy: Double)] = []
-for raw in appLines where raw.contains(" lowerWindow ") {
+for raw in appLines where raw.contains(" moveWindow ") {
     let line = " " + raw.dropFirst("FRAMETEST".count)
     guard let t = time(line), let f = numbers(line, "window"), f.count == 4, let before = windows.last(where: { $0.t < t }) else { continue }
     // The screen's top as the windowRoom lines take it: the last one logged (early draw lines say 0).
@@ -87,9 +88,10 @@ for raw in appLines where raw.contains(" lowerWindow ") {
 print("switches: \(switches.count), window frames in the log: \(windows.count)")
 // The app runs 10 Body switches (4 of them in 2 quick pairs: the second pick just after or just
 // before the first spin's end) and 7 color turns (3 on the Nano, 2 on the Classic at the screen's
-// top, 2 with its window lowered), then logs "done". Less means it stopped, and the missing
-// switches were never checked.
-let expected = 17
+// top, 2 with its window lowered), then a Body switch to the Nano and one to the Classic near the
+// menu bar ("top"), then logs "done". Less means it stopped, and the missing switches were never
+// checked.
+let expected = 19
 guard switches.count == expected, appLines.contains(where: { $0.hasSuffix(" done") }) else {
     print("FAIL \(switches.count) of \(expected) switches in the app's log, done: \(appLines.contains { $0.hasSuffix(" done") })")
     exit(1)
@@ -173,7 +175,11 @@ var shots: [Shot] = names.compactMap { name in
 let near = { (t: Double) in switches.contains { t >= $0 - 0.6 && t <= $0 + 1.4 } }
 // The capture saves only changed frames, so the device at rest is the last frame before each
 // switch, however old it is: measure it too.
-let restFrames = Set(switches.compactMap { at in shots.lastIndex { $0.time < at } } + moves.compactMap { m in shots.lastIndex { $0.time < m.t } })
+// A window move shows in the capture up to about 115 ms before the app's log line for it (runs on
+// #587: the moved device in a frame 115 ms before "moveWindow"). So the frame at rest before a move
+// is the last one at least `moveSlack` before it.
+let moveSlack = 0.2
+let restFrames = Set(switches.compactMap { at in shots.lastIndex { $0.time < at } } + moves.compactMap { m in shots.lastIndex { $0.time < m.t - moveSlack } })
 for i in shots.indices where near(shots[i].time) || restFrames.contains(i) {
     if let (n, box, shadow) = measure(framesDir.appendingPathComponent(shots[i].name)) {
         (shots[i].pixels, shots[i].box, shots[i].shadow) = (n, box, shadow)
@@ -207,7 +213,7 @@ var csv = "switch,ms,frame,pixels,left,top,width,height,cx,cy,window_left,window
     + "shadow_pixels,shadow_per_column,shadow_width_ratio,shadow_strength,shadow_far,fail\n"
 for (n, at) in switches.enumerated() {
     let move = moves.last { $0.t < at && $0.t > (n > 0 ? switches[n - 1] : 0) }
-    let rest = shots.last { $0.time < (move?.t ?? at) && !$0.box.isNull }
+    let rest = shots.last { $0.time < (move.map { $0.t - moveSlack } ?? at) && !$0.box.isNull }
     guard let center = rest.map({ CGPoint(x: $0.box.midX + (move?.dx ?? 0), y: $0.box.midY + (move?.dy ?? 0)) }) else {
         failures.append("switch \(n + 1): no frame at rest before it")
         continue
@@ -216,11 +222,35 @@ for (n, at) in switches.enumerated() {
     let during = shots.filter { $0.time >= at && $0.time <= at + 1.2 }
     if during.isEmpty { failures.append("switch \(n + 1): no frame captured in the 1.2 s after it") }
     var strengthBefore = rest?.shadow.strength, timeBefore = rest?.time ?? at
+    // The "top" switch (Jason's recording 23:15 JST 12-04): macOS pushes the Classic's window down
+    // (the menu bar), so the device ends lower than the Nano's center at rest: `final`, the last
+    // frame of the switch. CTO 12-04: the first frame is at the center at rest, the center then
+    // goes down to `final` with no step over 3 pt from one frame to the next (frames at most 70 ms
+    // apart), and the push really came (PUSH: 5 to 20 pt; 10 planned).
+    let top = kinds[n] == "top"
+    let final = during.last { !$0.box.isNull && $0.box.height > 300 }.map { CGPoint(x: $0.box.midX, y: $0.box.midY) } ?? center
+    if top {
+        let push = final.y - center.y
+        print(String(format: "switch %d (top): pushed %.1f pt down", n + 1, push))
+        if push < 5 || push > 20 { failures.append(String(format: "switch %d (top): PUSH, the device ends %.1f pt below its center at rest", n + 1, push)) }
+    }
+    var centerBefore: (t: Double, y: Double)? = nil
     for shot in during {
         var fail: [String] = []
         let box = shot.box
         if shot.pixels < 2000 || box.isNull { fail.append("EMPTY") }
-        if !box.isNull && box.height > 300 && (abs(box.midX - center.x) > 8 || abs(box.midY - center.y) > 8) { fail.append("CENTER") }
+        if !box.isNull && box.height > 300 {
+            if !top && (abs(box.midX - center.x) > 8 || abs(box.midY - center.y) > 8) { fail.append("CENTER") }
+            if top {
+                let first = centerBefore == nil
+                if abs(box.midX - center.x) > 8 || box.midY < min(center.y, final.y) - 8 || box.midY > max(center.y, final.y) + 8
+                    || (first && abs(box.midY - center.y) > 3) {
+                    fail.append("CENTER")
+                }
+                if let before = centerBefore, shot.time - before.t <= 0.07, abs(box.midY - before.y) > 3 { fail.append("STEP") }
+                centerBefore = (shot.time, Double(box.midY))
+            }
+        }
         // The window at this time, in the capture's points.
         let win = windows.last { $0.t <= shot.time }
         var winBox = CGRect.null
@@ -274,7 +304,7 @@ print("frame pairs too far apart for SHADOW_JUMP (over 100 ms, with frames drawn
 // color is read in two strips of the body beside the wheel (5 to 15 % in from each side, 55 to
 // 85 % down the device's box). It fails on:
 //   - COLOR: more than 25 % of the strips in a color of this switch that is not due. Frames more
-//     than 15 % narrower than the device at rest and frames within 40 ms of a middle are not
+//     than 15 % narrower than the device at rest and frames within 45 ms of a middle (40 ms plus one capture tick of slack, CTO 12-04) are not
 //     judged: turned further, the strips reach the body's side, whose chrome and shade read as
 //     Black or Silver (runs on #578: up to 0.36 at 0.59 to 0.77 of the width, none from 0.85).
 //     A frame of the flat device in a wrong color is at full width;
@@ -293,7 +323,6 @@ let colorSpins: [ColorSpin] = appLines.compactMap { raw in
           let middle = numbers(line, "middle")?.first, let ends = numbers(line, "ends")?.first else { return nil }
     return ColorSpin(t: t, from: from, to: to, middle: middle, ends: ends)
 }
-let kinds = appLines.filter { $0.contains(" switch ") }.map { $0.split(separator: " ").last.map(String.init) ?? "" }
 let colorNames = ["Black", "Silver", "Pink", "Blue", "Green", "Red"]
 
 /// The device color a pixel is: dark is Black, light grey is Silver, the rest by hue. Nil: none.
@@ -378,7 +407,7 @@ for (n, at) in switches.enumerated() where ["color", "chain", "double"].contains
         let ratio = frame.box.isNull ? 0 : frame.box.width / rest.box.width
         var fail: [String] = []
         if frame.pixels < 2000 || frame.box.isNull { fail.append("EMPTY") }
-        let judged = ratio >= 0.85 && !spins.contains { abs($0.middle - shot.time) < 0.04 }
+        let judged = ratio >= 0.85 && !spins.contains { abs($0.middle - shot.time) < 0.045 }
         let wrong = involved.subtracting([due]).filter { (frame.parts[$0] ?? 0) > 0.25 }.sorted()
         if judged && !wrong.isEmpty { fail.append("COLOR") }
         let ms = (shot.time - at) * 1000
@@ -468,7 +497,7 @@ func rgb(_ url: URL) -> (w: Int, h: Int, bytes: [UInt8])? {
     return drawn ? (w, h, bytes) : nil
 }
 var bodyChecked = 0
-for (n, at) in switches.enumerated() where kinds[n] == "body" {
+for (n, at) in switches.enumerated() where ["body", "top"].contains(kinds[n]) {
     let next = n + 1 < switches.count ? switches[n + 1] : .infinity
     let drawsAfter: [(t: Double, body: String)] = appLines.compactMap { raw in
         guard raw.contains(" draw "), raw.contains(" drew=true ") else { return nil }
@@ -499,13 +528,22 @@ for (n, at) in switches.enumerated() where kinds[n] == "body" {
                                    n + 1, (shot.time - at) * 1000, shot.name, share * 100, after.name, (middle - at) * 1000))
         }
     }
+    // STANDIN (Jason's recording 23:15 JST 12-04: the Pink Nano's old picture read "Color
+    // Black"): the old body's picture is made from a state whose Color setting is the color the
+    // device showed. From the app's log ("bodySpin oldPicture color=X shown=Y"): pixels cannot
+    // tell, the stand-in differs from the 2D device by 3400 to 6000 pixels anyway (resampling).
+    if let line = appLines.first(where: { $0.contains(" bodySpin oldPicture ") && (time(" " + $0.dropFirst("FRAMETEST".count)) ?? 0) > at }),
+       let color = word(" " + line.dropFirst("FRAMETEST".count), "color"), let shown = word(" " + line.dropFirst("FRAMETEST".count), "shown"),
+       color != shown {
+        failures.append("switch \(n + 1) (\(kinds[n])): STANDIN, the old body's picture says Color \(color), the device showed \(shown)")
+    }
 }
 print("body switches: frames before the middle checked for the new body: \(bodyChecked)")
 // TURN_LATE (Jason's recording 23:15 JST 12-04: Body pressed again just after a spin ended, and
 // the first 3D frame was near edge-on, so the first half of the turn never showed): in a Body
 // switch, the first 3D frame drawn turned must be within 20 degrees of the start (Codex: the
 // second half's angles are negative, -90 to 0, so a start past 90 degrees fails too).
-for (n, at) in switches.enumerated() where kinds[n] == "body" {
+for (n, at) in switches.enumerated() where ["body", "top"].contains(kinds[n]) {
     let next = n + 1 < switches.count ? switches[n + 1] : .infinity
     let first = appLines.lazy.compactMap { raw -> (t: Double, angle: Double)? in
         guard raw.contains(" draw "), raw.contains(" drew=true "), raw.contains(" hidden=false") else { return nil }

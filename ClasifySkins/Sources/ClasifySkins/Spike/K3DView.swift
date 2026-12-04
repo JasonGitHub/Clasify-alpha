@@ -197,7 +197,10 @@ public struct K3DFlipView<Content: View>: View {
         // Reading `settled` makes the body run again when a turn ends.
         let resting = settled >= 0 && flip.pausesTimeline(at: .now)  // CLA-138: runs while held
         let viewSize = self.viewSize
-        let needsRoom = !(settled >= 0 && flip.restsOnFront(at: .now))
+        // CTO 12-05 (frame test on #587: a re-pick in a Body spin's end fade, its next spin set a
+        // frame late): while the next spin waits (`nextSpinComes`), the window keeps its room, so
+        // it does not shrink to the rest size for the frames between the two spins.
+        let needsRoom = !(settled >= 0 && flip.restsOnFront(at: .now)) || flip.nextSpinComes
         TimelineView(.animation(paused: resting)) { context in
             let date = resting ? Date.distantFuture : context.date
             let flat = flip.flatOpacity(at: date)
@@ -239,6 +242,7 @@ public struct K3DFlipView<Content: View>: View {
                     drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
                     .opacity(max(look.opacity, 0.001))
             }
+            .offset(y: -flip.drop(at: date))
         }
         // CLA-119: the window grows as a turn starts (the 2D device still covers the first 2°)
         // and shrinks once the 2D device rests on the front again.

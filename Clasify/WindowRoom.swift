@@ -44,7 +44,17 @@ struct WindowRoom: NSViewRepresentable {
         // No window yet: SwiftUI makes it at the content's size, room included.
         guard let window = view.window else { return }
         let before = window.frame
-        window.setFrame(Self.frame(window.frame, from: old + Self.half(device, oldDevice), to: room), display: false)
+        var frame = Self.frame(window.frame, from: old + Self.half(device, oldDevice), to: room)
+        // CLA-196 (Jason's recording 23:15 JST 12-04): a taller body whose window would cross the
+        // top of its screen's visible area (the menu bar). macOS would move it down, at once on one
+        // Mac and only when the room goes on another (the CI runner): the device stepped. So it
+        // moves down here, by what crosses, as the spin starts; the skin eases the device down
+        // from its old place over the turn (`K3DFlip.pushed`, the same amount).
+        if oldDevice != .zero, device.height > oldDevice.height, let top = window.screen?.visibleFrame.maxY,
+           frame.maxY > max(top, before.maxY) {
+            frame.origin.y -= frame.maxY - max(top, before.maxY)
+        }
+        window.setFrame(frame, display: false)
         FrameTest.log(
             "windowRoom room=\(FrameTest.text(old))->\(FrameTest.text(room)) device=\(FrameTest.text(oldDevice))->\(FrameTest.text(device))"
                 + " frame=\(FrameTest.text(before))->\(FrameTest.text(window.frame))")
