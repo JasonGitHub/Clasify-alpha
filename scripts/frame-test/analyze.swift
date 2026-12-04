@@ -15,7 +15,8 @@
 //   - SHADOW_NARROW: the shadow less than 1.05 times as wide as the device (good: 1.11 to 1.69),
 //     so a shadow as wide as the body, with nothing outside it, fails by itself;
 //   - SHADOW_JUMP: the shadow's mean strength changes by more than 0.03 from the frame before
-//     (good: at most 0.017), from the frame at rest before the switch on;
+//     (good: at most 0.017), from the frame at rest before the switch on; not across a stall,
+//     nor across a capture gap over 100 ms while the app drew (it prints how many it skipped);
 //   - SHADOW_DOUBLE: the shadow's mean strength more than 1.6 times the one at rest before the
 //     switch: two shadows on top of each other (the 2D device's and the 3D body's).
 // It writes one CSV row per frame and prints each failure. Exit 1 on any failure.
@@ -199,6 +200,7 @@ print("stalls: \(stalls.count), hand-over waits capped at 50 ms: \(appLines.filt
       + " body-drawn timeouts: \(appLines.filter { $0.hasSuffix("body drawn timeout") }.count)")
 
 var failures: [String] = []
+var slowPairs = 0  // frame pairs SHADOW_JUMP could not judge (see below)
 var csv = "switch,ms,frame,pixels,left,top,width,height,cx,cy,window_left,window_top,window_width,window_height,"
     + "shadow_pixels,shadow_per_column,shadow_width_ratio,shadow_strength,shadow_far,fail\n"
 for (n, at) in switches.enumerated() {
@@ -233,7 +235,15 @@ for (n, at) in switches.enumerated() {
             if perColumn < 60 { fail.append("SHADOW_MISSING") }
             if ratio < 1.05 { fail.append("SHADOW_NARROW") }
             let acrossStall = stalls.contains { timeBefore < $0.t1 && shot.time > $0.t0 }
-            if let before = strengthBefore, !acrossStall, abs(shadow.strength - before) > 0.03 { fail.append("SHADOW_JUMP") }
+            // CTO 12-04 (978d3a1, switch 12: 183 ms between two saved frames, across the real
+            // Black-to-Silver fade): the capture was too slow to judge the pair when the frames
+            // are more than 100 ms apart and the app drew frames over more than 100 ms between
+            // them. Not when it drew nothing: the capture saves only changed frames, so a long
+            // gap at rest (the frame at rest before a switch) is no missed frame.
+            let drawnBetween = draws.filter { $0.t > timeBefore && $0.t < shot.time }
+            let tooSlow = shot.time - timeBefore > 0.1 && (drawnBetween.last.map { $0.t } ?? 0) - (drawnBetween.first.map { $0.t } ?? 0) > 0.1
+            if tooSlow && strengthBefore != nil { slowPairs += 1 }
+            if let before = strengthBefore, !acrossStall, !tooSlow, abs(shadow.strength - before) > 0.03 { fail.append("SHADOW_JUMP") }
             if let atRest = rest?.shadow.strength, shadow.strength > 1.6 * atRest { fail.append("SHADOW_DOUBLE") }
             strengthBefore = shadow.strength
             timeBefore = shot.time
@@ -253,6 +263,7 @@ for (n, at) in switches.enumerated() {
                       shadow.pixels, perColumn, ratio, shadow.strength, shadow.far, fail.joined(separator: "+"))
     }
 }
+print("frame pairs too far apart for SHADOW_JUMP (over 100 ms, with frames drawn between): \(slowPairs)")
 // Color turns (Jason's recording 13:10 JST 12-04: one frame in the new color as a spin starts,
 // and one frame with no device after a second pick). For each "color", "chain" and "double"
 // switch, the app logs each color spin it sets ("colorSpin from= to= middle= ends="). Each frame
