@@ -1,5 +1,6 @@
 #if os(macOS)  // CLA-202: Mac only
 import CoreGraphics
+import QuartzCore
 import SwiftUI
 
 /// SPIKE (CLA-101): the 2D device's drop shadow, drawn under the 3D body while it turns or
@@ -264,6 +265,99 @@ struct K3DShadow: View {
             upper.append(p)
         }
         return Array(lower.dropLast() + upper.dropLast())
+    }
+}
+
+/// CLA-196 (frame test on main 545879a, Jason OK 12:44 JST 12-04: in 4 of 8 spins one frame
+/// showed the body of one pose over the shadow of a later one, so the shadow was gone): the
+/// shadow of `K3DShadow`, as a Core Animation layer under the Metal layer. `K3DLayerView` sets it
+/// for each frame it draws, in the same transaction as that frame's `present()`, so the body and
+/// its shadow come on screen in one commit. The SwiftUI view stays for the tests that compare it.
+/// The shape, the cut and the band are `K3DShadow`'s; the layer's own shadow draws the blur.
+final class K3DShadowLayer: CALayer {
+    /// What the shadow shows: the pose, the body and how it shows.
+    struct Spec: Equatable {
+        var angle = 0.0, lift = 0.0, tilt = 0.0
+        var black = false
+        var trail: [K3DShadow.Trail] = []
+        var shape = K3DBody.classic
+        var scale = 1.0
+        /// `K3DShadow.fade(ex:)`, and whether the 3D body shows (the 2D device is not opaque).
+        var fade = 1.0, shows = false
+        /// Hidden: the 2D device draws its own shadow.
+        var hidden: Bool { !shows || fade <= 0 }
+    }
+
+    /// The SwiftUI shadow's blur radius and drop, in points (`PocketSkin`: `.shadow(radius: 20, y: 20)`).
+    /// CLA-196: `blur` is the layer's `shadowRadius` that gives the same shadow (measured in
+    /// `K3DShadowLayerTests`).
+    nonisolated static let blur: CGFloat = 20, offset: CGFloat = 20
+
+    private let fill = CAShapeLayer(), band = CAShapeLayer()
+    private(set) var spec: Spec?
+
+    override init() {
+        super.init()
+        let mask = CALayer()
+        fill.fillRule = .evenOdd
+        fill.fillColor = CGColor(gray: 0, alpha: 1)
+        band.fillColor = nil
+        band.strokeColor = CGColor(gray: 0, alpha: 1)
+        mask.addSublayer(fill)
+        mask.addSublayer(band)
+        self.mask = mask
+        shadowOpacity = 1
+        shadowRadius = Self.blur
+        isHidden = true
+    }
+
+    /// Core Animation's copy for the presentation layer.
+    override init(layer: Any) { super.init(layer: layer) }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Sets the shadow for `spec`, centered on `center` (in this layer's superlayer, y up), at
+    /// `pixels` per point. With no animation: the caller's transaction shows it with its frame.
+    @MainActor func set(_ spec: Spec, center: CGPoint, pixels: CGFloat) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        position = center
+        isHidden = spec.hidden
+        guard spec != self.spec else { return }
+        self.spec = spec
+        let size = spec.shape.size, r = K3DShadow.room
+        let box = CGRect(x: 0, y: 0, width: size.width + 2 * r, height: size.height + 2 * r)
+        // `K3DShadow`'s paths are y down from the top left of the room; this layer is y up.
+        var flip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: r, ty: box.height - r)
+        let copy = K3DShadow.outline(angle: spec.angle, lift: spec.lift, tilt: spec.tilt, drop: PocketSkin.shadowDrop, shape: spec.shape)
+        let cut = K3DShadow.cut(angle: spec.angle, lift: spec.lift, tilt: spec.tilt, trail: spec.trail, shape: spec.shape)
+        bounds = box
+        transform = CATransform3DMakeScale(CGFloat(spec.scale), CGFloat(spec.scale), 1)
+        opacity = Float(spec.fade)
+        contentsScale = pixels
+        shadowPath = copy.cgPath.copy(using: &flip)
+        shadowOffset = CGSize(width: 0, height: -Self.offset)  // down
+        shadowColor = Self.color(black: spec.black)
+        let cutPath = cut.cgPath.copy(using: &flip) ?? CGMutablePath()
+        let room = CGMutablePath()
+        room.addRect(box)
+        room.addPath(cutPath)
+        mask?.frame = box
+        for layer in [fill, band] {
+            layer.frame = box
+            layer.contentsScale = pixels
+        }
+        fill.path = room
+        band.path = cutPath
+        band.lineWidth = 2 * K3DShadow.cutInset
+    }
+
+    /// `PocketSkin.shadowColor`: #1e1e1e at 30% for Silver, black at 45% for Black.
+    static func color(black: Bool) -> CGColor {
+        let gray = black ? 0 : CGFloat(0x1e) / 255
+        return CGColor(srgbRed: gray, green: gray, blue: gray, alpha: black ? 0.45 : 0.3)
     }
 }
 #endif

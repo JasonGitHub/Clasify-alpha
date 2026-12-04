@@ -231,13 +231,17 @@ public struct K3DFlipView<Content: View>: View {
             // JST 11-14). At rest on the front, the 2D device draws its own.
             // CLA-105 (Jason OK 17:54 JST 11-16): the shadow is the closed body's, so it fades out
             // as the device opens and back in as it closes. Open, there is none, as in the mock.
-            let fade = K3DShadow.fade(ex: ex)
-            if shows && fade > 0 { K3DShadow(angle: angle, lift: lift, tilt: tilt, black: black, trail: trail, shape: drawn).scaleEffect(scale).opacity(fade) }
+            // CLA-196 (frame test, Jason OK 12:44 JST 12-04): the Metal view draws it, as a layer
+            // set with each frame (`K3DShadowLayer`), so the body and its shadow show the same pose.
+            let shadow = K3DShadowLayer.Spec(
+                angle: angle, lift: lift, tilt: tilt, black: black, trail: trail, shape: drawn, scale: scale,
+                fade: K3DShadow.fade(ex: ex), shows: shows)
             K3DMetalView(
                 angle: angle, lift: lift, tilt: tilt, ex: ex, scale: scale, black: black, shape: drawn, tint: tints.now,
                 screen: screen, oldScreen: oldScreen, screenTint: tints.screen, oldTint: tints.old,
                 center: CGPoint(x: margin.leading + size.width / 2, y: margin.top + size.height / 2),
                 viewSize: viewSize,
+                shadow: shadow, visible: visible,
                 onFirstFrame: { ready.wrappedValue = true }, onShown: { shownSize.wrappedValue = $0 })
                 // CLA-196 (frame test run 8): the live body's size, whatever the ZStack's size.
                 // In a Body spin the shadow is the drawn (old) body's, so to 90° the ZStack was
@@ -249,14 +253,6 @@ public struct K3DFlipView<Content: View>: View {
                 // live body's size plus the margins, which is `viewSize`.
                 .padding(EdgeInsets(top: -margin.top, leading: -margin.leading, bottom: -margin.bottom, trailing: -margin.trailing))
                 .frame(width: size.width, height: size.height)
-                // At rest behind the opaque 2D device, the 3D body must not show round its edge
-                // or through its shadow. 0.001, not 0: it rounds to nothing on screen, but the
-                // view still draws and presents, so its first frame (and `ready`) comes. At 0,
-                // SwiftUI may hide the view, and a hidden view does not draw.
-                // CLA-138: during a Cmd turn's settle it is at 1 already, under the opaque 2D
-                // device (`K3DFlip.bodyShows`), so its layer and a frame at the new size are on
-                // screen before the 2D device goes. The shadow still follows `shows`.
-                .opacity(visible ? 1 : 0.001)
         }
         // No fade or other animation when the shadow comes and goes: the timeline drives it.
         .transaction { $0.animation = nil }
@@ -342,22 +338,43 @@ struct K3DMetalView: NSViewRepresentable {
     let viewSize: CGSize
     /// Called once, on the main actor, when the view's first frame is on screen.
     let onFirstFrame: @MainActor () -> Void
+    /// CLA-196: the shadow, drawn with each frame (`K3DShadowLayer`).
+    var shadow = K3DShadowLayer.Spec()
+    /// The body shows. At rest behind the opaque 2D device, the 3D body must not show round its
+    /// edge or through its shadow: its layer is at 0.001, not 0: it rounds to nothing on screen,
+    /// but the view still draws and presents, so its first frame (and `ready`) comes. At 0 a
+    /// layer may not draw. CLA-138: during a Cmd turn's settle it is at 1 already, under the
+    /// opaque 2D device (`K3DFlip.bodyShows`), so its layer and a frame at the new size are on
+    /// screen before the 2D device goes. The shadow follows `shadow.shows`, not this.
+    var visible = true
     /// CLA-196: called on the main actor with `viewSize` when a frame of that size is first on screen.
     var onShown: @MainActor (CGSize) -> Void = { _ in }
 
-    func makeNSView(context: Context) -> K3DLayerView {
-        let view = K3DLayerView()
-        view.firstFrame = onFirstFrame
-        view.onShown = onShown
-        return view
+    func makeNSView(context: Context) -> K3DStackView {
+        let stack = K3DStackView()
+        stack.metal.firstFrame = onFirstFrame
+        stack.metal.onShown = onShown
+        return stack
     }
 
-    func updateNSView(_ view: K3DLayerView, context: Context) {
+    func updateNSView(_ stack: K3DStackView, context: Context) {
+        let view = stack.metal
         let pose = K3DPose(angle: angle, lift: lift, tilt: tilt, ex: ex, black: black, tint: tint ?? shape.tint, scale: scale)
+        // CLA-196: one transaction for the body's opacity, its frame and its shadow, with no animation.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        view.alphaValue = visible ? 1 : 0.001
+        view.shadowSpec = shadow
         // Draw only when the picture changes: the view stays mounted while the device rests.
         guard pose != view.pose || screen !== view.screen || oldScreen !== view.oldScreen || center != view.deviceCenter
               || screenTint != view.screenTint || oldTint != view.oldTint
-              || viewSize != view.expectedSize || shape.front != view.shape.front || !view.drewOnce else { return }
+              || viewSize != view.expectedSize || shape.front != view.shape.front || !view.drewOnce
+        else {
+            // The body is the same: only the shadow's coming or going (`shows`, `fade`) may change.
+            view.showShadow()
+            return
+        }
         view.expectedSize = viewSize
         view.shape = shape
         (view.screenTint, view.oldTint) = (screenTint ?? shape.tint, oldTint ?? shape.tint)
@@ -374,6 +391,60 @@ struct K3DMetalView: NSViewRepresentable {
         // yet (no size, or not the size `center` is for: CLA-138), the next display pass draws it.
         if !view.drawNow() { view.needsDisplay = true }
     }
+}
+
+/// CLA-196: the shadow's layer under the Metal view. Both fill the view; the shadow is the
+/// first subview, so it is below the body.
+final class K3DStackView: NSView {
+    let metal = K3DLayerView()
+    private let shadowHost = K3DShadowHost()
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        clipsToBounds = false  // the shadow reaches past the view's edge, as the SwiftUI one did
+        for view in [shadowHost, metal] as [NSView] {
+            view.frame = bounds
+            view.autoresizingMask = [.width, .height]
+            addSubview(view)
+        }
+        metal.shadow = shadowHost.shadow
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Clicks go through to SwiftUI, which turns the device back.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// CLA-196: holds `K3DShadowLayer`. A new size keeps the shadow where it was about the view's
+/// center, as the Metal view keeps its last frame centered (`contentsGravity`) until it draws a
+/// frame of the new size, which sets the shadow too.
+final class K3DShadowHost: NSView {
+    let shadow = K3DShadowLayer()
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        clipsToBounds = false
+        layer?.addSublayer(shadow)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let old = bounds.size
+        super.setFrameSize(newSize)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shadow.position.x += (newSize.width - old.width) / 2
+        shadow.position.y += (newSize.height - old.height) / 2
+        CATransaction.commit()
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// What the renderer draws: the turn, the push back, and the color.
@@ -431,6 +502,12 @@ final class K3DLayerView: MTKView {
     private var waitsForSize = false
     /// Called once when the first frame is on screen, then cleared.
     var firstFrame: (@MainActor () -> Void)?
+    /// CLA-196: the shadow's layer (in `K3DStackView`), and what it shows. Each frame drawn sets
+    /// it, in the same transaction as the frame's `present()`, about the frame's own center.
+    weak var shadow: K3DShadowLayer?
+    var shadowSpec = K3DShadowLayer.Spec()
+    /// The center of the last frame drawn, in points from the top left (nil: none yet).
+    private var drawnCenter: CGPoint?
     /// A frame was drawn.
     private(set) var drewOnce = false
 
@@ -492,6 +569,8 @@ final class K3DLayerView: MTKView {
         if drew {
             drewLast = true
             drewOnce = true
+            drawnCenter = center
+            setShadow()
         }
         preparePrintsIfNeeded(renderer)
         if let sink = K3DFrameLog.sink { sink(frameLine(center: center, drew: drew)) }
@@ -529,6 +608,24 @@ final class K3DLayerView: MTKView {
 
     /// The last `draw(_:)` drew a frame.
     private var drewLast = false
+
+    /// CLA-196: the shadow of the frame just drawn: its pose, about its center. The shadow host
+    /// fills this view and is y up.
+    private func setShadow() {
+        guard let shadow, let center = drawnCenter else { return }
+        var spec = shadowSpec
+        (spec.angle, spec.lift, spec.tilt, spec.scale, spec.shape) = (pose.angle, pose.lift, pose.tilt, pose.scale, shape)
+        shadow.set(spec, center: CGPoint(x: center.x, y: bounds.height - center.y), pixels: window?.backingScaleFactor ?? 2)
+    }
+
+    /// CLA-196: with no new frame, only whether the shadow shows may change: its pose stays the
+    /// last frame's.
+    func showShadow() {
+        guard let shadow, let last = shadow.spec else { return }
+        var spec = last
+        (spec.shows, spec.fade, spec.black) = (shadowSpec.shows, shadowSpec.fade, shadowSpec.black)
+        shadow.set(spec, center: shadow.position, pixels: window?.backingScaleFactor ?? 2)
+    }
 
     /// Draws and presents one frame now, in the current transaction, through MTKView's own
     /// `draw()`: it gives the frame a new drawable and lets go of it after the draw, as in a
@@ -1061,16 +1158,10 @@ final class K3DLayerView: MTKView {
         if K3DFrameLog.sink != nil, center != nil {  // CLA-196 shadow check: when the GPU finished this pose
             buffer.addCompletedHandler(Self.gpuLog(angle: view.pose.angle, committed: CACurrentMediaTime()))
         }
-        // With `presentsWithTransaction`: commit, wait until the GPU has DONE the work, then present
-        // in the current transaction, where `K3DShadow` shows this pose's shadow. The handlers above
-        // still fire on presentation.
-        // CLA-196 (frame test on main 545879a, Jason OK 12:44 JST 12-04): with only
-        // `waitUntilScheduled` (Apple's order), the frame came on screen when the GPU finished it,
-        // up to 68 ms after the commit on CI: in 4 of 8 spins one frame showed the old pose's wide
-        // body over the new pose's narrow shadow, so the shadow was gone. Waiting for the GPU here
-        // costs the main thread the frame's GPU time (on CI 8 ms median), only while the body turns.
+        // With `presentsWithTransaction`: commit, wait until the GPU has the work, then present in
+        // the current transaction (Apple's order). The handler above still fires on presentation.
         buffer.commit()
-        buffer.waitUntilCompleted()
+        buffer.waitUntilScheduled()
         drawable.present()
         return true
     }
