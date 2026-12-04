@@ -9,8 +9,9 @@ import SwiftUI
 /// Settings with the Body row selected and switches Body 5 times (ending on the Nano), then turns
 /// the color on the Color row, with the input the Return key and the wheel send: on the Nano,
 /// then back on the Classic (Jason OK 13:14 JST 12-04: color turns on both bodies). Each body gets
-/// a single pick, a second pick after 90° (a follow-up spin runs) and a second pick in the spin's
-/// first frames (before 2°).
+/// a second pick after 90° (a follow-up spin runs) and a second pick in the spin's first frames
+/// (before 2°); the Nano also a single pick. The Classic's run twice: with its window at the
+/// screen's top, then lowered (`lowerWindow`).
 /// It writes one line for each 3D frame and each room or window change to stdout, with the time
 /// on the same clock as a screen capture's frames (`CACurrentMediaTime`). It writes no file: the
 /// CI script reads stdout and captures the window itself (`scripts/frame-test`).
@@ -20,7 +21,7 @@ import SwiftUI
     /// The skin's input (`K3DSpikeSkin.input`), set when the skin shows.
     static var input: ((Action) -> Void)?
     /// When the first switch comes, after the launch; then the time between switches.
-    static let firstSwitch = 5.0, between = 2.5, bodySwitches = 5
+    static let firstSwitch = 5.0, between = 2.2, bodySwitches = 5
     /// Color turns: the time between them, and when the second pick comes: after 90° of the
     /// Settings spin (0.15 s fade, then 90° at 0.25 s of its 0.5 s turn), or before its turn starts.
     static let colorBetween = 1.4, pairBetween = 1.8, afterMiddle = 0.5, beforeTurn = 0.12
@@ -53,16 +54,8 @@ import SwiftUI
                 input(.select)
                 try? await Task.sleep(for: .seconds(between))
             }
-            // The Nano now; then one more Body switch, to the Classic.
-            for last in [false, true] {
-                if last { lowerWindow() }
-                input(.wheel(1))  // the Color row, under Body
-                try? await Task.sleep(for: .seconds(0.5))
-                do {  // one single pick: the run ends 8 s or more before the 45 s capture does
-                    next("color")
-                    input(.select)
-                    try? await Task.sleep(for: .seconds(colorBetween))
-                }
+            /// A second pick after 90° (a follow-up spin runs), then one before 2°.
+            @MainActor func pairs() async {
                 for (kind, second) in [("chain", afterMiddle), ("double", beforeTurn)] {
                     next(kind)
                     input(.select)
@@ -70,21 +63,35 @@ import SwiftUI
                     input(.select)
                     try? await Task.sleep(for: .seconds(pairBetween))
                 }
-                if last { break }
-                input(.wheel(-1))  // the Body row
-                try? await Task.sleep(for: .seconds(0.5))
-                next("body")
-                input(.select)
-                try? await Task.sleep(for: .seconds(between))
             }
+            // The Nano: one single pick, then the pairs.
+            input(.wheel(1))  // the Color row, under Body
+            try? await Task.sleep(for: .seconds(0.5))
+            next("color")
+            input(.select)
+            try? await Task.sleep(for: .seconds(colorBetween))
+            await pairs()
+            // One more Body switch, to the Classic. Its pairs run with the window at the screen's
+            // top (3 pt of room above it: the spin shrinks to fit), then with the window lowered.
+            input(.wheel(-1))  // the Body row
+            try? await Task.sleep(for: .seconds(0.5))
+            next("body")
+            input(.select)
+            try? await Task.sleep(for: .seconds(between))
+            input(.wheel(1))
+            try? await Task.sleep(for: .seconds(0.5))
+            await pairs()
+            lowerWindow()
+            try? await Task.sleep(for: .seconds(0.5))
+            await pairs()
             log("done")
         }
     }
 
     /// The Classic's window on the runner's 768 pt screen sits at the screen's top, with 3 pt of
-    /// room above it for a spin (`K3DRoom.fit`). That case is not what the Classic color turns
-    /// check (CTO 12-04: a separate fault). The window goes down 40 pt, so it has about 43 pt of
-    /// room above, more than the Classic grows near 90° (about 16 pt); its device stays on screen.
+    /// room above it for a spin (`K3DRoom.fit`, the spin shrinks: `K3DRoom.spinFit`). For the
+    /// full-room case the window goes down 40 pt, so it has about 43 pt of room above, more than
+    /// the Classic grows near 90° (15 pt): no shrink. Its device stays on screen.
     private static func lowerWindow() {
         guard let window = NSApp.windows.first(where: { !($0 is NSPanel) && $0.level == .normal && $0.isVisible }) else {
             return log("error no window to lower")

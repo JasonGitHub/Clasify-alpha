@@ -202,4 +202,26 @@ import Testing
         #expect(abs(jump.y - before.y - 45) < 0.5)  // up, in AppKit's y
         #expect(abs(jump.x - before.x) < 0.5)
     }
+
+    /// The Classic cut at the window's top (#578's frame test, 7 pt near 90°): with 8 pt of room
+    /// above the device (`DeviceWindow.margin` 5 + 3 pt under the menu bar), a spin shrinks just
+    /// enough, eased with the angle; with the full room it keeps its size.
+    @Test func aSpinShrinksOnlyAsMuchAsTheRoomAboveNeeds() throws {
+        for body in [K3DBody.classic, K3DBody.nano] {
+            _ = try #require(K3DRenderer.renderer(for: body))
+            var last = 1.0, least = 1.0
+            for angle in stride(from: 0.0, through: 180, by: 1) {
+                // The full room: no shrink at any angle.
+                let full = K3DRoom.spinFit(body, angle: angle, lift: 0, tilt: 0, scale: 1, topRoom: Self.margin.top + K3DRoom.extra.top)
+                #expect(full == 1, "\(body.front) angle \(angle)")
+                let short = K3DRoom.spinFit(body, angle: angle, lift: 0, tilt: 0, scale: 1, topRoom: 8)
+                #expect(short <= 1 && short > 0.9, "\(body.front) angle \(angle): \(short)")
+                #expect(abs(short - last) < 0.005, "\(body.front) angle \(angle): a step from \(last) to \(short)")
+                last = short
+                least = min(least, short)
+            }
+            #expect(K3DRoom.spinFit(body, angle: 0, lift: 0, tilt: 0, scale: 1, topRoom: 8) == 1)  // at rest: its own size
+            if body == .classic { #expect(least < 0.99) }  // the Classic needs it near 90°
+        }
+    }
 }
