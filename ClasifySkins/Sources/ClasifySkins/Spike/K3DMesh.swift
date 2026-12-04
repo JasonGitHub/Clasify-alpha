@@ -889,6 +889,8 @@ public struct K3DFlip {
     /// - A frame that starts or stops showing the body or its shadow waits up to 50 ms for the
     ///   GPU (`K3DRenderer.handoverWait`). The one shadow is the 2D device's while it shows at 1,
     ///   the stand-in's while it shows, else the Metal view's.
+    /// - While the Metal view waits for a frame of the window's new size, its layer is hidden
+    ///   (`K3DLayerView`): its last frame, of the old size, shows centered off its place.
     /// Every cancel, respin and second pick goes through the same values, so it needs no rule.
     public func bodyShows(shown: Double, at now: Date, fits: Bool) -> Bool { bodyShows(shown: shown) || (fits && isSpinning(at: now)) }
 
