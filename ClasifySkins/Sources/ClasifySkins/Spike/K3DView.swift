@@ -182,7 +182,7 @@ public struct K3DFlipView<Content: View>: View {
             // In a Body spin before 90° the 2D device is the new body already (Codex on #575), so
             // the old body's picture (the 3D front's own 2D layer) stands in for it.
             let fits = shownSize == viewSize, waitsOld = !fits && flip.isBodySpinning(at: date) && flip.beforeMiddle(at: date)
-            let standIn = waitsOld ? flip.oldScreen.flatMap { image in flip.fromBody.map { (image: image, size: $0.size) } } : nil
+            let standIn = waitsOld ? flip.oldScreen.flatMap { image in flip.fromBody.map { (image: image, body: $0, black: black) } } : nil
             K3DHandover(
                 flat: flat, ready: ready && (fits || waitsOld), hidesUntilReady: flip.arriving, keepsInput: flip.takesInput(at: date),
                 standIn: standIn, content: flatDevice
@@ -190,7 +190,7 @@ public struct K3DFlipView<Content: View>: View {
                 // Never 0, as for `body3D`'s own opacity: a hidden Metal view does not draw.
                 body3D(
                     angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale, black: black, tints: tints, shown: shown,
-                    visible: flip.bodyShows(shown: shown) && standIn == nil,
+                    visible: flip.bodyShows(shown: shown) && standIn == nil, standsIn: standIn != nil,
                     drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
                     .opacity(max(look.opacity, 0.001))
             }
@@ -216,10 +216,11 @@ public struct K3DFlipView<Content: View>: View {
     /// The 3D body and its shadow, under the 2D device that shows with opacity `shown`.
     private func body3D(
         angle: Double, lift: Double, tilt: Double, ex: Double, scale: Double, black: Bool,
-        tints: (now: SIMD3<Double>, screen: SIMD3<Double>, old: SIMD3<Double>), shown: Double, visible: Bool,
+        tints: (now: SIMD3<Double>, screen: SIMD3<Double>, old: SIMD3<Double>), shown: Double, visible: Bool, standsIn: Bool,
         drawn: K3DBody, screen: CGImage?, oldScreen: CGImage?
     ) -> some View {
-        let shows = shown < 1
+        // CLA-196: while the stand-in shows, it has its own shadow (`K3DHandover`).
+        let shows = shown < 1 && !standsIn
         // CLA-196 (card DB.1 A): the frame and the center are the live body's. In a Body spin the
         // drawn body (`drawn`) is the old body to 90°, then the new one, about the same center.
         let size = shape.size
@@ -276,8 +277,10 @@ struct K3DHandover<Flat: View, Body3D: View>: View {
     /// device still takes the wheel's clicks and drags. 0.001, not 0: a view at opacity 0 takes no clicks.
     var keepsInput = false
     /// CLA-196: a picture shown opaque over the 3D body, at its size about the device's center,
-    /// while the 3D body has no frame of its new size on screen. Nil: none.
-    var standIn: (image: CGImage, size: CGSize)?
+    /// while the 3D body has no frame of its new size on screen. Nil: none. It is the old body
+    /// at rest, so it has that body's 2D shadow (`K3DShadow` at 0°), and the 3D body's is off:
+    /// the Metal view's last frame may show moved while the view waits for its new size.
+    var standIn: (image: CGImage, body: K3DBody, black: Bool)?
     let content: Flat
     @ViewBuilder let body3D: (Double) -> Body3D
 
@@ -297,8 +300,12 @@ struct K3DHandover<Flat: View, Body3D: View>: View {
             .background { body3D(shown) }
             .overlay {
                 if let standIn {
-                    Image(decorative: standIn.image, scale: 2).resizable().frame(width: standIn.size.width, height: standIn.size.height)
-                        .allowsHitTesting(false)
+                    ZStack {
+                        K3DShadow(angle: 0, lift: 0, black: standIn.black, shape: standIn.body)
+                        Image(decorative: standIn.image, scale: 2).resizable()
+                    }
+                    .frame(width: standIn.body.size.width, height: standIn.body.size.height)
+                    .allowsHitTesting(false)
                 }
             }
             // CLA-196 (frame test run 9: the device gone at rest after a Body spin): the frame
@@ -488,37 +495,16 @@ final class K3DLayerView: MTKView {
         // the end of `sizeWait`.
         guard let center else {
             redrawAfterSizeWait(waited)
-            let again = redrawLast(renderer)
-            if let sink = K3DFrameLog.sink { sink(frameLine(center: nil, drew: false) + (again ? " redrew=last" : "")) }
+            if let sink = K3DFrameLog.sink { sink(frameLine(center: nil, drew: false)) }
             return
         }
         let drew = renderer.draw(in: self, pose: pose, center: center)
         if drew {
             drewLast = true
             drewOnce = true
-            last = (pose, center, bounds.size, shape)
         }
         preparePrintsIfNeeded(renderer)
         if let sink = K3DFrameLog.sink { sink(frameLine(center: center, drew: drew)) }
-    }
-
-    /// CLA-196: the last frame drawn: its pose, center, the view's size then, and the body.
-    private var last: (pose: K3DPose, center: CGPoint, size: CGSize, shape: K3DBody)?
-
-    /// CLA-196 (frame test on #577: switch 1 had one frame with no shadow): while the view waits
-    /// for its size, it keeps its last frame, but whether the shadow and the body show changes now
-    /// (the 2D device's own shadow goes off at once). So the last frame is drawn again with only
-    /// that changed, where it shows now: moved by half the size change (`contentsGravity` `.center`).
-    /// It is not a frame of the new size: it calls no presented handler.
-    private func redrawLast(_ renderer: K3DRenderer) -> Bool {
-        guard let last, last.shape == shape, (last.pose.shadow, last.pose.hidden) != (pose.shadow, pose.hidden) else { return false }
-        var again = last.pose
-        (again.shadow, again.hidden) = (pose.shadow, pose.hidden)
-        let center = CGPoint(
-            x: last.center.x + (bounds.width - last.size.width) / 2, y: last.center.y + (bounds.height - last.size.height) / 2)
-        guard renderer.draw(in: self, pose: again, center: center, handlers: false) else { return false }
-        self.last = (again, center, bounds.size, shape)
-        return true
     }
 
     /// CLA-196: the frame test's line: the body, the pose, the view's real and expected size, the
@@ -1077,8 +1063,7 @@ final class K3DLayerView: MTKView {
 
     /// Draws one frame of `pose` in the view. Returns false when it drew nothing.
     /// `center`: the body's center in the view, or nil for a clear frame (CLA-138).
-    /// `handlers`: the frame is the view's new one, so the presented handlers are called.
-    @discardableResult func draw(in view: K3DLayerView, pose: K3DPose, center: CGPoint?, handlers: Bool = true) -> Bool {
+    @discardableResult func draw(in view: K3DLayerView, pose: K3DPose, center: CGPoint?) -> Bool {
         show(screen: view.screen, tint: view.screenTint)
         show(old: view.oldScreen, tint: view.oldTint)
         guard let drawable = view.currentDrawable, let buffer = queue.makeCommandBuffer(), view.bounds.width > 0,
@@ -1088,11 +1073,11 @@ final class K3DLayerView: MTKView {
         if K3DFrameLog.sink != nil, center != nil {  // CLA-196: the GPU's time for each frame, with its shadow
             buffer.addCompletedHandler(Self.gpuLog(angle: pose.angle, shadow: pose.shadow))
         }
-        if handlers, view.firstFrame != nil, center != nil {  // CLA-138: a clear frame is not the body's first
+        if view.firstFrame != nil, center != nil {  // CLA-138: a clear frame is not the body's first
             // Before the commit, so the handler cannot miss the presentation.
             drawable.addPresentedHandler(Self.presentedHandler(for: view))
         }
-        if handlers, center != nil, view.expectedSize != view.shownSize {  // CLA-196: the 2D device waits for it
+        if center != nil, view.expectedSize != view.shownSize {  // CLA-196: the 2D device waits for it
             // In the transaction this frame is presented in, or the next one: never before it.
             // Not the drawable's presented handler: on #577's frame test (body hidden, shadow
             // drawn) those came only at the window's next resize, so the stand-in stayed to 90°.
