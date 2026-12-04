@@ -1058,15 +1058,19 @@ final class K3DLayerView: MTKView {
         if center != nil, view.expectedSize != view.shownSize {  // CLA-196: the 2D device waits for it
             drawable.addPresentedHandler(Self.shownHandler(for: view, size: view.expectedSize))
         }
-        if K3DFrameLog.sink != nil, center != nil {  // CLA-196 shadow check: when this pose's body is on screen
-            let committed = CACurrentMediaTime(), angle = view.pose.angle
-            buffer.addCompletedHandler(Self.gpuLog(angle: angle, committed: committed))
-            drawable.addPresentedHandler(Self.screenLog(angle: angle, committed: committed))
+        if K3DFrameLog.sink != nil, center != nil {  // CLA-196 shadow check: when the GPU finished this pose
+            buffer.addCompletedHandler(Self.gpuLog(angle: view.pose.angle, committed: CACurrentMediaTime()))
         }
-        // With `presentsWithTransaction`: commit, wait until the GPU has the work, then present in
-        // the current transaction (Apple's order). The handler above still fires on presentation.
+        // With `presentsWithTransaction`: commit, wait until the GPU has DONE the work, then present
+        // in the current transaction, where `K3DShadow` shows this pose's shadow. The handlers above
+        // still fire on presentation.
+        // CLA-196 (frame test on main 545879a, Jason OK 12:44 JST 12-04): with only
+        // `waitUntilScheduled` (Apple's order), the frame came on screen when the GPU finished it,
+        // up to 68 ms after the commit on CI: in 4 of 8 spins one frame showed the old pose's wide
+        // body over the new pose's narrow shadow, so the shadow was gone. Waiting for the GPU here
+        // costs the main thread the frame's GPU time (on CI 8 ms median), only while the body turns.
         buffer.commit()
-        buffer.waitUntilScheduled()
+        buffer.waitUntilCompleted()
         drawable.present()
         return true
     }
@@ -1082,19 +1086,11 @@ final class K3DLayerView: MTKView {
     }
 
     /// CLA-196 (frame test on main: in 4 of 8 spins one frame showed the shadow of a later pose
-    /// than the body): when the GPU finished this frame, after its commit.
+    /// than the body): when the GPU finished this frame, after its commit. Only with `frametest.on`.
     nonisolated static func gpuLog(angle: Double, committed: CFTimeInterval) -> @Sendable (any MTLCommandBuffer) -> Void {
         { buffer in
             let done = Int((CACurrentMediaTime() - committed) * 1000), gpu = Int((buffer.gpuEndTime - buffer.gpuStartTime) * 1000)
             Task { @MainActor in K3DFrameLog.sink?(String(format: "gpu angle=%.1f done %d ms after commit, gpu %d ms", angle, done, gpu)) }
-        }
-    }
-
-    /// CLA-196: when this frame came on screen, after its commit (the shadow shows at the commit).
-    nonisolated static func screenLog(angle: Double, committed: CFTimeInterval) -> @Sendable (any MTLDrawable) -> Void {
-        { drawable in
-            let shown = drawable.presentedTime, after = shown > 0 ? Int((shown - committed) * 1000) : -1
-            Task { @MainActor in K3DFrameLog.sink?(String(format: "screen angle=%.1f on screen %d ms after commit", angle, after)) }
         }
     }
 
