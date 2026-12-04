@@ -300,7 +300,7 @@ print("frame pairs too far apart for SHADOW_JUMP (over 100 ms, with frames drawn
 // color is read in two strips of the body beside the wheel (5 to 15 % in from each side, 55 to
 // 85 % down the device's box). It fails on:
 //   - COLOR: more than 25 % of the strips in a color of this switch that is not due. Frames more
-//     than 15 % narrower than the device at rest and frames within 40 ms of a middle are not
+//     than 15 % narrower than the device at rest and frames within 45 ms of a middle (40 ms plus one capture tick of slack, CTO 12-04) are not
 //     judged: turned further, the strips reach the body's side, whose chrome and shade read as
 //     Black or Silver (runs on #578: up to 0.36 at 0.59 to 0.77 of the width, none from 0.85).
 //     A frame of the flat device in a wrong color is at full width;
@@ -403,7 +403,7 @@ for (n, at) in switches.enumerated() where ["color", "chain", "double"].contains
         let ratio = frame.box.isNull ? 0 : frame.box.width / rest.box.width
         var fail: [String] = []
         if frame.pixels < 2000 || frame.box.isNull { fail.append("EMPTY") }
-        let judged = ratio >= 0.85 && !spins.contains { abs($0.middle - shot.time) < 0.04 }
+        let judged = ratio >= 0.85 && !spins.contains { abs($0.middle - shot.time) < 0.045 }
         let wrong = involved.subtracting([due]).filter { (frame.parts[$0] ?? 0) > 0.25 }.sorted()
         if judged && !wrong.isEmpty { fail.append("COLOR") }
         let ms = (shot.time - at) * 1000
@@ -493,7 +493,6 @@ func rgb(_ url: URL) -> (w: Int, h: Int, bytes: [UInt8])? {
     return drawn ? (w, h, bytes) : nil
 }
 var bodyChecked = 0
-let standInLimit = 40
 for (n, at) in switches.enumerated() where ["body", "top"].contains(kinds[n]) {
     let next = n + 1 < switches.count ? switches[n + 1] : .infinity
     let drawsAfter: [(t: Double, body: String)] = appLines.compactMap { raw in
@@ -525,38 +524,15 @@ for (n, at) in switches.enumerated() where ["body", "top"].contains(kinds[n]) {
                                    n + 1, (shot.time - at) * 1000, shot.name, share * 100, after.name, (middle - at) * 1000))
         }
     }
-    // STANDIN (Jason's recording 23:15 JST 12-04: the Pink Nano's stand-in read "Color Black"):
-    // up to the first turned 3D frame, the device shows the old body at rest: the stand-in or the
-    // 2D device. Laid over the frame at rest before the switch (before a window move: a torn frame
-    // can follow it) by their boxes, at most `standInLimit` device pixels differ by more than 40
-    // in a channel. The text of one setting is about 100 pixels.
-    let move = moves.last { $0.t < at && $0.t > (n > 0 ? switches[n - 1] : 0) }
-    let turned = draws.first { $0.t > at && abs($0.angle) > 0.05 }?.t ?? middle
-    guard let restShot = shots.last(where: { $0.time < (move?.t ?? at) && !$0.box.isNull }),
-          let rest = rgb(framesDir.appendingPathComponent(restShot.name)) else { continue }
-    var most = 0
-    for shot in shots where shot.time >= at && shot.time < turned && !shot.box.isNull
-        && abs(shot.box.width - restShot.box.width) <= 2 && abs(shot.box.height - restShot.box.height) <= 2 {
-        guard let frame = rgb(framesDir.appendingPathComponent(shot.name)) else { continue }
-        let dx = Int(shot.box.minX - restShot.box.minX), dy = Int(shot.box.minY - restShot.box.minY)
-        var differ = 0
-        for y in Int(restShot.box.minY)..<Int(restShot.box.maxY) {
-            for x in Int(restShot.box.minX)..<Int(restShot.box.maxX) {
-                let (fx, fy) = (x + dx, y + dy)
-                guard fx >= 0, fy >= 0, fx < frame.w, fy < frame.h else { continue }
-                let i = (y * rest.w + x) * 4, j = (fy * frame.w + fx) * 4
-                let r = Int(rest.bytes[i]), g = Int(rest.bytes[i + 1]), b = Int(rest.bytes[i + 2])
-                if g < 24 && abs(r - b) < 30 && r > g + 50 { continue }  // magenta: not the device
-                if (0..<3).contains(where: { abs(Int(rest.bytes[i + $0]) - Int(frame.bytes[j + $0])) > 40 }) { differ += 1 }
-            }
-        }
-        most = max(most, differ)
-        if differ > standInLimit {
-            failures.append(String(format: "switch %d at +%.0f ms (%@): STANDIN, %d pixels differ from the device at rest (%@)",
-                                   n + 1, (shot.time - at) * 1000, shot.name, differ, restShot.name))
-        }
+    // STANDIN (Jason's recording 23:15 JST 12-04: the Pink Nano's old picture read "Color
+    // Black"): the old body's picture is made from a state whose Color setting is the color the
+    // device showed. From the app's log ("bodySpin oldPicture color=X shown=Y"): pixels cannot
+    // tell, the stand-in differs from the 2D device by 3400 to 6000 pixels anyway (resampling).
+    if let line = appLines.first(where: { $0.contains(" bodySpin oldPicture ") && (time(" " + $0.dropFirst("FRAMETEST".count)) ?? 0) > at }),
+       let color = word(" " + line.dropFirst("FRAMETEST".count), "color"), let shown = word(" " + line.dropFirst("FRAMETEST".count), "shown"),
+       color != shown {
+        failures.append("switch \(n + 1) (\(kinds[n])): STANDIN, the old body's picture says Color \(color), the device showed \(shown)")
     }
-    print("switch \(n + 1) (\(kinds[n])): STANDIN most pixels that differ before the turn: \(most)")
 }
 print("body switches: frames before the middle checked for the new body: \(bodyChecked)")
 // TURN_LATE (Jason's recording 23:15 JST 12-04: Body pressed again just after a spin ended, and

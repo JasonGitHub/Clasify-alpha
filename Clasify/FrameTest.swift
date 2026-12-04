@@ -133,8 +133,9 @@ import SwiftUI
         }
         var frame = window.frame
         frame.origin.y -= 40
+        // Logged before the move: the capture's first frame after it must come after this time.
+        log("moveWindow window=\(text(frame))")
         window.setFrame(frame, display: true)
-        log("moveWindow window=\(text(window.frame))")
     }
 
     /// The Nano's window up to 37.5 pt under the top of the screen's visible area, as in Jason's
@@ -145,8 +146,8 @@ import SwiftUI
               let top = window.screen?.visibleFrame.maxY else { return log("error no window to raise") }
         var frame = window.frame
         frame.origin.y = top - 37.5 - frame.height
+        log("moveWindow window=\(text(frame))")
         window.setFrame(frame, display: true)
-        log("moveWindow window=\(text(window.frame))")
     }
 
     /// One line on stdout, only with the flag on.

@@ -483,6 +483,7 @@ struct K3DSpikeSkin: View {
             turn: turn, from: K3DBody.shown(before), to: shape, fromColor: old.color, toColor: state.shownColor, at: start,
             screen: { K3DSpike.snapshot(state, artwork: artwork, wheel: wheel) },
             old: { K3DSpike.snapshot(before, artwork: artwork, wheel: wheel, color: old.color) })  // Codex on #561
+        FrameTest.log("bodySpin oldPicture color=\(before.color.rawValue) shown=\(old.color.rawValue)")
         spinTarget = cue
     }
 
