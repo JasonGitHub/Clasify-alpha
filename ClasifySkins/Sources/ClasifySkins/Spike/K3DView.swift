@@ -507,6 +507,7 @@ final class K3DLayerView: MTKView {
 
     init() {
         super.init(frame: .zero, device: K3DRenderer.shared?.device)
+        observeCommits()
         isPaused = true
         enableSetNeedsDisplay = true
         colorPixelFormat = .bgra8Unorm  // the mock writes its colors as they are, like a canvas
@@ -552,9 +553,9 @@ final class K3DLayerView: MTKView {
         guard let renderer = K3DRenderer.renderer(for: shape) else { return }
         // CLA-196 (frame test on #577: the body of 73.7° under the shadow of 85.0°): two frames
         // presented in one Core Animation transaction show the first, while the shadow layer has
-        // the last. So one frame at a time: a later one waits until the last is on screen
-        // (`framePresented`), then draws the pose of that time with its shadow. After 0.1 s with
-        // no presentation it draws anyway.
+        // the last. So one frame for each transaction: a later one waits for the commit
+        // (`committed`, a run loop observer after Core Animation's), then draws the pose of that
+        // time with its shadow. After 0.1 s with no commit it draws anyway.
         if let presented = presentedAt, CACurrentMediaTime() - presented < 0.1 {
             redrawAfterCommit = true
             return
@@ -613,19 +614,37 @@ final class K3DLayerView: MTKView {
 
     /// The last `draw(_:)` drew a frame.
     private var drewLast = false
-    /// CLA-196: when the last frame was presented in a transaction (nil: it is on screen), and a
-    /// draw waits for it.
+    /// CLA-196: when a frame was presented in the transaction not yet committed (nil: none), and
+    /// a draw waits for the commit.
     private var presentedAt: CFTimeInterval?
     private var redrawAfterCommit = false
 
-    /// CLA-196: the last frame is on screen: a frame that waited for it draws now.
-    func framePresented() {
+    /// CLA-196: the transaction with the last frame is committed: a frame that waited draws now,
+    /// in the next transaction.
+    func committed() {
+        guard presentedAt != nil else { return }
         presentedAt = nil
         if redrawAfterCommit {
             redrawAfterCommit = false
-            needsDisplay = true
+            DispatchQueue.main.async { [weak self] in self?.needsDisplay = true }  // wakes the run loop
         }
     }
+
+    /// Core Animation commits its transaction in a main run loop observer before the loop waits,
+    /// with order 2,000,000; this one comes after it.
+    private func observeCommits() {
+        let observer = CFRunLoopObserverCreateWithHandler(
+            nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, true, 2_100_000
+        ) { [weak self] observer, _ in
+            MainActor.assumeIsolated {
+                // The view is gone: the observer goes too.
+                guard let self else { return CFRunLoopObserverInvalidate(observer) }
+                self.committed()
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+    }
+
 
     /// CLA-196: the shadow of the frame just drawn: its pose, about its center. The shadow host
     /// fills this view and is y up.
@@ -1177,9 +1196,6 @@ final class K3DLayerView: MTKView {
         if center != nil, view.expectedSize != view.shownSize {  // CLA-196: the 2D device waits for it
             drawable.addPresentedHandler(Self.shownHandler(for: view, size: view.expectedSize))
         }
-        if center != nil {  // CLA-196: the next frame waits until this one is on screen
-            drawable.addPresentedHandler(Self.framePresentedHandler(for: view))
-        }
         if K3DFrameLog.sink != nil, center != nil {  // CLA-196 shadow check: when the GPU finished this pose
             buffer.addCompletedHandler(Self.gpuLog(angle: view.pose.angle, committed: CACurrentMediaTime()))
         }
@@ -1208,11 +1224,6 @@ final class K3DLayerView: MTKView {
             let done = Int((CACurrentMediaTime() - committed) * 1000), gpu = Int((buffer.gpuEndTime - buffer.gpuStartTime) * 1000)
             Task { @MainActor in K3DFrameLog.sink?(String(format: "gpu angle=%.1f done %d ms after commit, gpu %d ms", angle, done, gpu)) }
         }
-    }
-
-    /// CLA-196: as `presentedHandler`, for each frame: the view may present the next one.
-    nonisolated static func framePresentedHandler<Drawable>(for view: K3DLayerView) -> @Sendable (Drawable) -> Void {
-        { [weak view] _ in Task { @MainActor in view?.framePresented() } }
     }
 
     /// CLA-196: as `presentedHandler`, for a frame of `size` on screen.
