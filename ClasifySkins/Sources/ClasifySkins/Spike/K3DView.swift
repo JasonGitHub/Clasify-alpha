@@ -507,7 +507,6 @@ final class K3DLayerView: MTKView {
 
     init() {
         super.init(frame: .zero, device: K3DRenderer.shared?.device)
-        observeCommits()
         isPaused = true
         enableSetNeedsDisplay = true
         colorPixelFormat = .bgra8Unorm  // the mock writes its colors as they are, like a canvas
@@ -554,10 +553,14 @@ final class K3DLayerView: MTKView {
         // CLA-196 (frame test on #577: the body of 73.7° under the shadow of 85.0°): two frames
         // presented in one Core Animation transaction show the first, while the shadow layer has
         // the last. So one frame for each transaction: a later one waits for the commit
-        // (`committed`, a run loop observer after Core Animation's), then draws the pose of that
-        // time with its shadow. After 0.1 s with no commit it draws anyway.
-        if let presented = presentedAt, CACurrentMediaTime() - presented < 0.1 {
-            redrawAfterCommit = true
+        // (`committed`, from the transaction's post-commit handler), then draws the pose of that
+        // time with its shadow. After 0.1 s with no commit it draws anyway (`gateLimit`).
+        if let presented = presentedAt, CACurrentMediaTime() - presented < Self.gateLimit {
+            if !redrawAfterCommit {
+                redrawAfterCommit = true
+                // The fallback: the gate never stays closed, even with no commit handler call.
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.gateLimit) { [weak self] in self?.committed() }
+            }
             return
         }
         let waited = Date.now.timeIntervalSince(sizeChanged)
@@ -577,6 +580,7 @@ final class K3DLayerView: MTKView {
             drawnCenter = center
             setShadow()
             presentedAt = CACurrentMediaTime()
+            CATransaction.addCommitHandler({ [weak self] in MainActor.assumeIsolated { self?.committed() } }, forPhase: .postCommit)
         }
         preparePrintsIfNeeded(renderer)
         if let sink = K3DFrameLog.sink { sink(frameLine(center: center, drew: drew)) }
@@ -618,6 +622,8 @@ final class K3DLayerView: MTKView {
     /// a draw waits for the commit.
     private var presentedAt: CFTimeInterval?
     private var redrawAfterCommit = false
+    /// CLA-196: the longest a frame waits for the last one's commit.
+    nonisolated static let gateLimit = 0.1
 
     /// CLA-196: the transaction with the last frame is committed: a frame that waited draws now,
     /// in the next transaction.
@@ -629,22 +635,6 @@ final class K3DLayerView: MTKView {
             DispatchQueue.main.async { [weak self] in self?.needsDisplay = true }  // wakes the run loop
         }
     }
-
-    /// Core Animation commits its transaction in a main run loop observer before the loop waits,
-    /// with order 2,000,000; this one comes after it.
-    private func observeCommits() {
-        let observer = CFRunLoopObserverCreateWithHandler(
-            nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, true, 2_100_000
-        ) { [weak self] observer, _ in
-            MainActor.assumeIsolated {
-                // The view is gone: the observer goes too.
-                guard let self else { return CFRunLoopObserverInvalidate(observer) }
-                self.committed()
-            }
-        }
-        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
-    }
-
 
     /// CLA-196: the shadow of the frame just drawn: its pose, about its center. The shadow host
     /// fills this view and is y up.
