@@ -241,8 +241,8 @@ public struct K3DFlipView<Content: View>: View {
                 screen: screen, oldScreen: oldScreen, screenTint: tints.screen, oldTint: tints.old,
                 center: CGPoint(x: margin.leading + size.width / 2, y: margin.top + size.height / 2),
                 viewSize: viewSize,
-                shadow: shadow, visible: visible,
-                onFirstFrame: { ready.wrappedValue = true }, onShown: { shownSize.wrappedValue = $0 })
+                onFirstFrame: { ready.wrappedValue = true }, shadow: shadow, visible: visible,
+                onShown: { shownSize.wrappedValue = $0 })
                 // CLA-196 (frame test run 8): the live body's size, whatever the ZStack's size.
                 // In a Body spin the shadow is the drawn (old) body's, so to 90° the ZStack was
                 // the old body's size, and the Metal view got that size plus the margins: 22 pt
@@ -408,7 +408,7 @@ final class K3DStackView: NSView {
             view.autoresizingMask = [.width, .height]
             addSubview(view)
         }
-        metal.shadow = shadowHost.shadow
+        metal.shadowLayer = shadowHost.shadowLayer
     }
 
     @available(*, unavailable)
@@ -422,13 +422,13 @@ final class K3DStackView: NSView {
 /// center, as the Metal view keeps its last frame centered (`contentsGravity`) until it draws a
 /// frame of the new size, which sets the shadow too.
 final class K3DShadowHost: NSView {
-    let shadow = K3DShadowLayer()
+    let shadowLayer = K3DShadowLayer()
 
     init() {
         super.init(frame: .zero)
         wantsLayer = true
         clipsToBounds = false
-        layer?.addSublayer(shadow)
+        layer?.addSublayer(shadowLayer)
     }
 
     @available(*, unavailable)
@@ -439,8 +439,8 @@ final class K3DShadowHost: NSView {
         super.setFrameSize(newSize)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        shadow.position.x += (newSize.width - old.width) / 2
-        shadow.position.y += (newSize.height - old.height) / 2
+        shadowLayer.position.x += (newSize.width - old.width) / 2
+        shadowLayer.position.y += (newSize.height - old.height) / 2
         CATransaction.commit()
     }
 
@@ -504,7 +504,7 @@ final class K3DLayerView: MTKView {
     var firstFrame: (@MainActor () -> Void)?
     /// CLA-196: the shadow's layer (in `K3DStackView`), and what it shows. Each frame drawn sets
     /// it, in the same transaction as the frame's `present()`, about the frame's own center.
-    weak var shadow: K3DShadowLayer?
+    weak var shadowLayer: K3DShadowLayer?
     var shadowSpec = K3DShadowLayer.Spec()
     /// The center of the last frame drawn, in points from the top left (nil: none yet).
     private var drawnCenter: CGPoint?
@@ -612,7 +612,7 @@ final class K3DLayerView: MTKView {
     /// CLA-196: the shadow of the frame just drawn: its pose, about its center. The shadow host
     /// fills this view and is y up.
     private func setShadow() {
-        guard let shadow, let center = drawnCenter else { return }
+        guard let shadow = shadowLayer, let center = drawnCenter else { return }
         var spec = shadowSpec
         (spec.angle, spec.lift, spec.tilt, spec.scale, spec.shape) = (pose.angle, pose.lift, pose.tilt, pose.scale, shape)
         shadow.set(spec, center: CGPoint(x: center.x, y: bounds.height - center.y), pixels: window?.backingScaleFactor ?? 2)
@@ -621,7 +621,7 @@ final class K3DLayerView: MTKView {
     /// CLA-196: with no new frame, only whether the shadow shows may change: its pose stays the
     /// last frame's.
     func showShadow() {
-        guard let shadow, let last = shadow.spec else { return }
+        guard let shadow = shadowLayer, let last = shadow.spec else { return }
         var spec = last
         (spec.shows, spec.fade, spec.black) = (shadowSpec.shows, shadowSpec.fade, shadowSpec.black)
         shadow.set(spec, center: shadow.position, pixels: window?.backingScaleFactor ?? 2)
