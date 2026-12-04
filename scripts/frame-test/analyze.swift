@@ -67,7 +67,8 @@ var moves: [(t: Double, dx: Double, dy: Double)] = []
 for raw in appLines where raw.contains(" lowerWindow ") {
     let line = " " + raw.dropFirst("FRAMETEST".count)
     guard let t = time(line), let f = numbers(line, "window"), f.count == 4, let before = windows.last(where: { $0.t < t }) else { continue }
-    let top = appLines.lazy.compactMap { numbers(" " + $0.dropFirst("FRAMETEST".count), "screenTop")?.first }.first ?? 0
+    // The screen's top as the windowRoom lines take it: the last one logged (early draw lines say 0).
+    let top = appLines.reversed().lazy.compactMap { numbers(" " + $0.dropFirst("FRAMETEST".count), "screenTop")?.first }.first ?? 0
     moves.append((t, f[0] - before.x, (top - f[1] - f[3]) - before.y))
 }
 print("switches: \(switches.count), window frames in the log: \(windows.count)")
