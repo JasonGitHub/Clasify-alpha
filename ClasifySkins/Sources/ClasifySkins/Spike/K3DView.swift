@@ -375,8 +375,8 @@ struct K3DMetalView: NSViewRepresentable {
 
     func updateNSView(_ view: K3DLayerView, context: Context) {
         let pose = K3DPose(
-            angle: angle, lift: lift, tilt: tilt, ex: ex, black: black, tint: tint ?? shape.tint, scale: scale, shadow: shadow,
-            shadowBlack: shadowBlack, hidden: !visible)
+            angle: angle, lift: lift, tilt: tilt, ex: ex, black: black, tint: tint ?? shape.tint, scale: scale, shadow: shadow, hidden: !visible,
+            shadowBlack: shadowBlack)
         // Draw only when the picture changes: the view stays mounted while the device rests.
         guard pose != view.pose || screen !== view.screen || oldScreen !== view.oldScreen || center != view.deviceCenter
               || screenTint != view.screenTint || oldTint != view.oldTint
