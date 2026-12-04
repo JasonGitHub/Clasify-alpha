@@ -163,8 +163,66 @@ enum K3DShader {
         return o;
     }
 
-    fragment float4 k3dDownFragment(K3DDown in [[stage_in]], texture2d<float> t [[texture(0)]], sampler s [[sampler(0)]]) {
-        return t.sample(s, in.uv);
+    // CLA-196: `alpha` 0 hides the body (behind the opaque 2D device) while its shadow may show.
+    fragment float4 k3dDownFragment(K3DDown in [[stage_in]], texture2d<float> t [[texture(0)]], sampler s [[sampler(0)]],
+                                    constant float& alpha [[buffer(0)]]) {
+        return t.sample(s, in.uv) * alpha;
+    }
+
+    // CLA-196: the drop shadow, in the same frame as the body (`K3DDropShadow`). The mask: the
+    // body's copy (a convex polygon, in the mask's pixels) filled with 1.
+    vertex K3DDown k3dMaskVertex(uint id [[vertex_id]], const device float2* p [[buffer(0)]], constant float2& size [[buffer(1)]]) {
+        K3DDown o;
+        o.position = float4(p[id].x / size.x * 2.0 - 1.0, 1.0 - p[id].y / size.y * 2.0, 0.0, 1.0);
+        o.uv = float2(0.0);
+        return o;
+    }
+
+    fragment float4 k3dMaskFragment(K3DDown in [[stage_in]]) { return float4(1.0); }
+
+    // One direction of the Gaussian blur (`step`), over the mask's used pixels (`size`); outside
+    // them the mask is 0.
+    struct K3DBlur { int2 step; int2 size; float sigma; };
+
+    fragment float4 k3dBlurFragment(K3DDown in [[stage_in]], constant K3DBlur& u [[buffer(0)]], texture2d<float> t [[texture(0)]]) {
+        int2 p = int2(in.position.xy);
+        int r = int(ceil(3.0 * u.sigma));
+        float sum = 0.0, weight = 0.0;
+        for (int i = -r; i <= r; i++) {
+            float w = exp(-float(i * i) / (2.0 * u.sigma * u.sigma));
+            int2 q = p + u.step * i;
+            weight += w;
+            if (all(q >= 0) && all(q < u.size)) sum += w * t.read(uint2(q)).r;
+        }
+        return float4(sum / weight);
+    }
+
+    // The blurred mask in the frame: `rect` is its area in the frame's pixels. The shadow's color
+    // and fade are in `color`. Inside the body's cut (the convex polygon of `edges`: a point on
+    // each edge and its inward normal) the shadow goes, except `inset` pixels under its edge;
+    // inside `inner` it is gone with no test.
+    struct K3DDrop { float4 rect; float4 color; float4 cutBox; float4 inner; float2 toUV; float inset; uint count; };
+
+    vertex K3DDown k3dDropVertex(uint id [[vertex_id]], constant float4& rect [[buffer(0)]], constant float2& target [[buffer(1)]]) {
+        float2 c = float2(id & 1, (id >> 1) & 1);
+        float2 p = rect.xy + c * rect.zw;
+        K3DDown o;
+        o.position = float4(p.x / target.x * 2.0 - 1.0, 1.0 - p.y / target.y * 2.0, 0.0, 1.0);
+        o.uv = c;
+        return o;
+    }
+
+    fragment float4 k3dDropFragment(K3DDown in [[stage_in]], constant K3DDrop& u [[buffer(0)]], const device float4* edges [[buffer(1)]],
+                                    texture2d<float> mask [[texture(0)]], sampler s [[sampler(0)]]) {
+        float2 p = in.position.xy;
+        float a = mask.sample(s, (p - u.rect.xy) * u.toUV).r * u.color.a;
+        if (a < 0.0005 || (all(p > u.inner.xy) && all(p < u.inner.zw))) return float4(0.0);
+        if (all(p > u.cutBox.xy) && all(p < u.cutBox.zw)) {
+            float d = 1e9;
+            for (uint i = 0; i < u.count; i++) d = min(d, dot(p - edges[i].xy, edges[i].zw));
+            a *= clamp(u.inset - d + 0.5, 0.0, 1.0);
+        }
+        return float4(u.color.rgb * a, a);
     }
 
     // The frozen light (UC): a lamp fixed in the room, 350 pt left, 800 pt up and 1000 pt out from

@@ -1,6 +1,8 @@
 #if os(macOS)  // CLA-202: Mac only
 import CoreGraphics
+import Metal
 import SwiftUI
+import simd
 
 /// SPIKE (CLA-101): the 2D device's drop shadow, drawn under the 3D body while it turns or
 /// rests on the back (card BL v3, shadow option 1, Jason 17:30 JST 11-14). It has the same
@@ -16,6 +18,9 @@ import SwiftUI
 /// outline (`cut`, the hull of the mesh's outer points at the pose, tilt included), and the
 /// shadow still shows `cutInset` inside it, under the body's edge. A cut exactly on the edge
 /// left a thin ring where neither the body's soft edge nor the shadow covered the desktop.
+///
+/// CLA-196: the app draws this shadow in the body's own frame (`K3DDropShadow`), from the same
+/// outline and cut. This view is the reference the tests compare it and the 2D device with.
 struct K3DShadow: View {
     let angle: Double, lift: Double
     var tilt = 0.0
@@ -264,6 +269,232 @@ struct K3DShadow: View {
             upper.append(p)
         }
         return Array(lower.dropLast() + upper.dropLast())
+    }
+}
+
+/// CLA-196 (frame test on main 545879a, Jason OK 12:44 JST 12-04: in 4 of 8 spins one frame
+/// showed the body of one pose over the shadow of another): `K3DShadow`, drawn by the renderer
+/// into the body's own frame, under the body. The body and its shadow are one picture, so they
+/// always show the same pose. The shape is `K3DShadow`'s: the body's outline 20 pt lower
+/// (`PocketSkin.shadowDrop`), blurred, 20 pt down, cut away inside the body's outline but for
+/// `K3DShadow.cutInset` under its edge. The blur runs on the GPU at low resolution: the mask
+/// holds `maskSigma` pixels per `sigma`.
+@MainActor final class K3DDropShadow {
+    /// The Gaussian blur of SwiftUI's `.shadow(radius: 20)`, in points: measured on the 2D
+    /// device's shadow in the frame test (side and bottom edge: 19 and 19.5 pt).
+    nonisolated static let sigma = 19.5
+    /// SwiftUI's shadow drop (`.shadow(y: 20)`), in points.
+    nonisolated static let offset = 20.0
+    /// The blur in the mask's pixels: the mask's resolution follows the blur.
+    nonisolated static let maskSigma: Float = 8
+
+    /// `k3dDropFragment`'s uniforms.
+    struct Uniforms {
+        var rect: SIMD4<Float>, color: SIMD4<Float>, cutBox: SIMD4<Float>
+        /// A box well inside the cut, where the shadow is hidden with no test of the edges.
+        var inner: SIMD4<Float>
+        var toUV: SIMD2<Float>, inset: Float, count: UInt32
+    }
+
+    /// `k3dBlurFragment`'s uniforms.
+    private struct Blur { var step: SIMD2<Int32>, size: SIMD2<Int32>, sigma: Float }
+
+    /// The shadow of one frame, ready to draw: its mask is blurred in the frame's command buffer.
+    struct Prepared {
+        var uniforms: Uniforms
+        let edges: any MTLBuffer, mask: any MTLTexture
+        /// The shadow reaches past the frame's edge (the frame test logs it).
+        let cut: Bool
+    }
+
+    private let device: any MTLDevice
+    private let maskPipeline: any MTLRenderPipelineState, blurPipeline: any MTLRenderPipelineState
+    private let dropPipeline: any MTLRenderPipelineState, sampler: any MTLSamplerState
+    /// The mask and the blur's middle step, kept while big enough.
+    private var textures: (a: any MTLTexture, b: any MTLTexture)?
+
+    init(_ parts: K3DRendererParts) {
+        device = parts.device
+        (maskPipeline, blurPipeline, dropPipeline, sampler) = (parts.maskPipeline, parts.blurPipeline, parts.dropPipeline, parts.maskSampler)
+    }
+
+    /// Draws the mask of `pose`'s shadow and blurs it, into `buffer`. `center`: the body's center
+    /// in the frame, in points from the top left; `pixelScale`: the frame's pixels per point.
+    /// Nil when no shadow shows (`pose.shadow` off, or the device apart).
+    func prepare(
+        _ buffer: any MTLCommandBuffer, pose: K3DPose, body: K3DBody, center: CGPoint, pixelScale: Double, target: SIMD2<Float>
+    ) -> Prepared? {
+        let fade = K3DShadow.fade(ex: pose.ex)
+        guard pose.shadow, fade > 0 else { return nil }
+        let size = SIMD2(Double(body.size.width), Double(body.size.height)), s = pose.scale, px = pixelScale
+        // A point of the 2D device's frame in the frame's pixels: scaled about the device's center.
+        func frame(_ p: CGPoint, down: Double) -> SIMD2<Double> {
+            SIMD2((Double(center.x) + (Double(p.x) - size.x / 2) * s) * px, (Double(center.y) + (Double(p.y) + down - size.y / 2) * s) * px)
+        }
+        let copy = K3DShadow.outlineHull(angle: pose.angle, lift: pose.lift, tilt: pose.tilt, drop: PocketSkin.shadowDrop, body: body)
+            .map { frame($0, down: Self.offset) }
+        let cut = K3DShadow.cutHull(angle: pose.angle, lift: pose.lift, tilt: pose.tilt, shape: body).map { frame($0, down: 0) }
+        guard copy.count > 2 else { return nil }
+        let sigma = Self.sigma * s * px, k = Double(Self.maskSigma) / sigma  // k: mask pixels per frame pixel
+        let lo = copy.reduce(SIMD2(Double.infinity, .infinity)) { simd_min($0, $1) }
+        let hi = copy.reduce(SIMD2(-Double.infinity, -.infinity)) { simd_max($0, $1) }
+        let room = (3.5 * sigma).rounded(.up), origin = (lo - room).rounded(.down)
+        let used = SIMD2<Int>(Int(((hi.x + room - origin.x) * k).rounded(.up)), Int(((hi.y + room - origin.y) * k).rounded(.up)))
+        guard let pair = maskTextures(used), let points = maskPoints(copy.map { ($0 - origin) * k }) else { return nil }
+        let (a, b) = pair
+        let full = SIMD2<Float>(Float(a.width), Float(a.height))
+        // The copy, filled.
+        let fill = MTLRenderPassDescriptor()
+        fill.colorAttachments[0].texture = a
+        fill.colorAttachments[0].loadAction = .clear
+        fill.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+        fill.colorAttachments[0].storeAction = .store
+        guard let encoder = buffer.makeRenderCommandEncoder(descriptor: fill) else { return nil }
+        encoder.setRenderPipelineState(maskPipeline)
+        encoder.setVertexBuffer(points, offset: 0, index: 0)
+        var fullSize = full
+        encoder.setVertexBytes(&fullSize, length: MemoryLayout<SIMD2<Float>>.stride, index: 1)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: (copy.count - 2) * 3)
+        encoder.endEncoding()
+        // The blur: across into `b`, then down into `a`.
+        for (step, from, to) in [(SIMD2<Int32>(1, 0), a, b), (SIMD2<Int32>(0, 1), b, a)] {
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = to
+            // Kept: outside the used pixels `a` stays the fill pass's 0, which the frame's
+            // linear sampler reads at the mask's edge.
+            pass.colorAttachments[0].loadAction = .load
+            pass.colorAttachments[0].storeAction = .store
+            guard let blur = buffer.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+            blur.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(used.x), height: Double(used.y), znear: 0, zfar: 1))
+            blur.setRenderPipelineState(blurPipeline)
+            var one = SIMD2<Float>(1, 1)
+            blur.setVertexBytes(&one, length: MemoryLayout<SIMD2<Float>>.stride, index: 0)
+            var u = Blur(step: step, size: SIMD2(Int32(used.x), Int32(used.y)), sigma: Self.maskSigma)
+            blur.setFragmentBytes(&u, length: MemoryLayout<Blur>.stride, index: 0)
+            blur.setFragmentTexture(from, index: 0)
+            blur.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            blur.endEncoding()
+        }
+        let edges = Self.edges(cut)
+        guard let edgeBuffer = device.makeBuffer(
+            bytes: edges.isEmpty ? [SIMD4<Float>.zero] : edges, length: max(1, edges.count) * MemoryLayout<SIMD4<Float>>.stride)
+        else { return nil }
+        let cutLo = cut.reduce(SIMD2(Double.infinity, .infinity)) { simd_min($0, $1) } - 1
+        let cutHi = cut.reduce(SIMD2(-Double.infinity, -.infinity)) { simd_max($0, $1) } + 1
+        let color = Self.color(black: pose.shadowBlack ?? (pose.black ? 1 : 0))
+        let extent = SIMD2(Double(used.x), Double(used.y)) / k
+        let uniforms = Uniforms(
+            rect: SIMD4(Float(origin.x), Float(origin.y), Float(extent.x), Float(extent.y)),
+            color: SIMD4(color.x, color.y, color.z, color.w * Float(fade)),
+            cutBox: SIMD4(Float(cutLo.x), Float(cutLo.y), Float(cutHi.x), Float(cutHi.y)),
+            inner: Self.inner(edges, lo: cutLo, hi: cutHi, inset: Double(K3DShadow.cutInset) * s * px + 1),
+            toUV: SIMD2(Float(k) / full.x, Float(k) / full.y), inset: Float(Double(K3DShadow.cutInset) * s * px), count: UInt32(edges.count))
+        // Where the shadow is still seen (2 sigma past the copy: under 1% of its strength).
+        let seen = (lo - 2 * sigma, hi + 2 * sigma)
+        let cutOff = seen.0.x < 0 || seen.0.y < 0 || seen.1.x > Double(target.x) || seen.1.y > Double(target.y)
+        return Prepared(uniforms: uniforms, edges: edgeBuffer, mask: a, cut: cutOff)
+    }
+
+    /// Draws the prepared shadow into the frame's pass, over its whole viewport (`target` pixels).
+    func draw(_ shadow: Prepared, in encoder: any MTLRenderCommandEncoder, target: SIMD2<Float>) {
+        encoder.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(target.x), height: Double(target.y), znear: 0, zfar: 1))
+        encoder.setRenderPipelineState(dropPipeline)
+        var rect = shadow.uniforms.rect, size = target, uniforms = shadow.uniforms
+        encoder.setVertexBytes(&rect, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+        encoder.setVertexBytes(&size, length: MemoryLayout<SIMD2<Float>>.stride, index: 1)
+        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+        encoder.setFragmentBuffer(shadow.edges, offset: 0, index: 1)
+        encoder.setFragmentTexture(shadow.mask, index: 0)
+        encoder.setFragmentSamplerState(sampler, index: 0)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+    }
+
+    /// The convex polygon as a fan of triangles, in a buffer.
+    private func maskPoints(_ polygon: [SIMD2<Double>]) -> (any MTLBuffer)? {
+        var out: [SIMD2<Float>] = []
+        for i in 1..<(polygon.count - 1) {
+            for p in [polygon[0], polygon[i], polygon[i + 1]] { out.append(SIMD2(Float(p.x), Float(p.y))) }
+        }
+        return device.makeBuffer(bytes: out, length: out.count * MemoryLayout<SIMD2<Float>>.stride)
+    }
+
+    /// The convex polygon's edges: a point on each and its inward normal, either winding.
+    nonisolated static func edges(_ polygon: [SIMD2<Double>]) -> [SIMD4<Float>] {
+        guard polygon.count > 2 else { return [] }
+        let middle = polygon.reduce(SIMD2<Double>.zero, +) / Double(polygon.count)
+        return polygon.indices.compactMap { i in
+            let a = polygon[i], b = polygon[(i + 1) % polygon.count], t = b - a
+            let length = simd_length(t)
+            guard length > 1e-6 else { return nil }
+            var n = SIMD2(-t.y, t.x) / length
+            if simd_dot(middle - a, n) < 0 { n = -n }
+            return SIMD4(Float(a.x), Float(a.y), Float(n.x), Float(n.y))
+        }
+    }
+
+    /// The largest box about the middle of `lo`...`hi` with its corners more than `inset` inside
+    /// every edge (an empty box when there is none).
+    nonisolated static func inner(_ edges: [SIMD4<Float>], lo: SIMD2<Double>, hi: SIMD2<Double>, inset: Double) -> SIMD4<Float> {
+        let middle = (lo + hi) / 2, half = (hi - lo) / 2
+        func fits(_ f: Double) -> Bool {
+            [SIMD2(-1.0, -1.0), SIMD2(1, -1), SIMD2(-1, 1), SIMD2(1, 1)].allSatisfy { corner in
+                let p = SIMD2<Float>(middle + corner * half * f)
+                return edges.allSatisfy { simd_dot(p - SIMD2($0.x, $0.y), SIMD2($0.z, $0.w)) > Float(inset) }
+            }
+        }
+        guard !edges.isEmpty, fits(0) else { return SIMD4(1, 1, 0, 0) }
+        var (good, bad) = (0.0, 1.0)
+        for _ in 0..<12 {
+            let f = (good + bad) / 2
+            if fits(f) { good = f } else { bad = f }
+        }
+        let a = middle - half * good, b = middle + half * good
+        return SIMD4(Float(a.x), Float(a.y), Float(b.x), Float(b.y))
+    }
+
+    /// `PocketSkin.shadowColor` at `black`, 0 Silver to 1 Black: #1e1e1e at 30% for Silver, black
+    /// at 45% for Black (sRGB, not premultiplied).
+    nonisolated static func color(black: Double) -> SIMD4<Float> {
+        let b = Float(min(1, max(0, black))), gray = 30 / 255 * (1 - b)
+        return SIMD4(gray, gray, gray, 0.3 + 0.15 * b)
+    }
+
+    /// The mask's two textures, made again only when they are too small.
+    private func maskTextures(_ used: SIMD2<Int>) -> (any MTLTexture, any MTLTexture)? {
+        guard used.x > 0, used.y > 0, used.x < 4096, used.y < 4096 else { return nil }
+        if let t = textures, t.a.width >= used.x, t.a.height >= used.y { return t }
+        let w = max(used.x, textures?.a.width ?? 0), h = max(used.y, textures?.a.height ?? 0)
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r16Float, width: w, height: h, mipmapped: false)
+        descriptor.usage = [.renderTarget, .shaderRead]
+        descriptor.storageMode = .private
+        guard let a = device.makeTexture(descriptor: descriptor), let b = device.makeTexture(descriptor: descriptor) else { return nil }
+        textures = (a, b)
+        return (a, b)
+    }
+
+    /// The pipelines: the mask, the blur (both into the mask's one channel) and the shadow in the
+    /// frame, blended under nothing (it is drawn first) and premultiplied, as the body over it.
+    nonisolated static func makePipelines(_ library: any MTLLibrary) throws
+        -> (mask: any MTLRenderPipelineState, blur: any MTLRenderPipelineState, drop: any MTLRenderPipelineState) {
+        func make(_ vertex: String, _ fragment: String, _ format: MTLPixelFormat) throws -> any MTLRenderPipelineState {
+            let descriptor = MTLRenderPipelineDescriptor()
+            descriptor.vertexFunction = library.makeFunction(name: vertex)
+            descriptor.fragmentFunction = library.makeFunction(name: fragment)
+            descriptor.colorAttachments[0].pixelFormat = format
+            return try library.device.makeRenderPipelineState(descriptor: descriptor)
+        }
+        return (try make("k3dMaskVertex", "k3dMaskFragment", .r16Float), try make("k3dDownVertex", "k3dBlurFragment", .r16Float),
+                try make("k3dDropVertex", "k3dDropFragment", .bgra8Unorm))
+    }
+
+    /// The mask's sampler: linear, 0 outside the mask.
+    nonisolated static func maskSampler(_ device: any MTLDevice) -> (any MTLSamplerState)? {
+        let descriptor = MTLSamplerDescriptor()
+        descriptor.minFilter = .linear
+        descriptor.magFilter = .linear
+        descriptor.sAddressMode = .clampToZero
+        descriptor.tAddressMode = .clampToZero
+        return device.makeSamplerState(descriptor: descriptor)
     }
 }
 #endif

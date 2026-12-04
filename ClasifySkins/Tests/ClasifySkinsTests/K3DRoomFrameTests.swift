@@ -34,6 +34,13 @@ import Testing
         #expect(K3DLayerView.bodyCenter(Self.smallCenter, bounds: Self.small, expected: Self.small, waited: 0) == Self.smallCenter)
     }
 
+    /// #577 (Codex): the body report that opens the hand-over gate uses the same fit, so a
+    /// pixel-rounded size reports at once and the 2D device does not wait for the 0.3 s timeout.
+    @Test func aPixelRoundedSizeFitsTheBodyReport() {
+        #expect(K3DLayerView.fits(CGSize(width: Self.large.width + 0.5, height: Self.large.height - 1), Self.large))
+        #expect(!K3DLayerView.fits(Self.small, Self.large))
+    }
+
     /// The safety net: a view that never gets its expected size still shows the body after
     /// `sizeWait`, with its center inside the view, so the device is never empty for a turn.
     @Test func aSizeThatNeverFitsStillShowsTheBody() {

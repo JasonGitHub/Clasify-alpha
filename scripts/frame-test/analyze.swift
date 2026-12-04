@@ -11,6 +11,17 @@
 //     not got the size the new room asks for (bounds not "expected"): the content was still laid
 //     out for the old window, and the window server could show it (#580's run on 1f128e5: one
 //     frame with the device 30 pt low). This needs no luck: it fails on every such change.
+// And on the shadow (Jason 12:38 JST 12-04: "check shadow when we do a new spin"): the magenta
+// pixels darkened by more than 3 %. Limits from the good run on main 545879a (CTO 12-04):
+//   - SHADOW_FAR: a shadow pixel more than 64 pt from the device's box (good: 35 to 48), so no
+//     window-shaped strip and no leftover of the old body;
+//   - SHADOW_MISSING: fewer than 60 shadow pixels per column of the device (good: 94 to 409);
+//   - SHADOW_NARROW: the shadow less than 1.05 times as wide as the device (good: 1.11 to 1.69),
+//     so a shadow as wide as the body, with nothing outside it, fails by itself;
+//   - SHADOW_JUMP: the shadow's mean strength changes by more than 0.03 from the frame before
+//     (good: at most 0.017), from the frame at rest before the switch on;
+//   - SHADOW_DOUBLE: the shadow's mean strength more than 1.6 times the one at rest before the
+//     switch: two shadows on top of each other (the 2D device's and the 3D body's).
 // It writes one CSV row per frame and prints each failure. Exit 1 on any failure.
 import CoreGraphics
 import Foundation
@@ -89,10 +100,21 @@ struct Shot {
     let time: Double, name: String
     var pixels = 0
     var box = CGRect.null
+    var shadow = Shadow()
+}
+
+/// The shadow on the magenta: its pixels, their box, their mean strength (how much darker than
+/// the background, 0 to 1), and the farthest pixel's distance from the device's box.
+struct Shadow {
+    var pixels = 0
+    var box = CGRect.null
+    var strength = 0.0
+    var far = 0.0
 }
 
 /// The device's pixels: everything that is not magenta (the background, and the shadow on it).
-func measure(_ url: URL) -> (Int, CGRect)? {
+/// And the shadow: the magenta pixels darker than the background by more than 3 %.
+func measure(_ url: URL) -> (Int, CGRect, Shadow)? {
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
         return nil
     }
@@ -108,20 +130,38 @@ func measure(_ url: URL) -> (Int, CGRect)? {
     }
     guard drawn else { return nil }
     var rows = [Int](repeating: 0, count: h), cols = [Int](repeating: 0, count: w), total = 0
+    var shade = [Double](repeating: 0, count: w * h)  // each magenta pixel's shadow strength
     for y in 0..<h {
         for x in 0..<w {
             let i = (y * w + x) * 4
             let r = Int(bytes[i]), g = Int(bytes[i + 1]), b = Int(bytes[i + 2])
             // Magenta, or the shadow on it: no green, red and blue equal. The pink Nano (about
             // 171,66,129) has green and is not equal, so it stays the device.
-            if g < 24 && abs(r - b) < 30 && r > g + 50 { continue }
+            if g < 24 && abs(r - b) < 30 && r > g + 50 {
+                shade[y * w + x] = max(0, (255 - Double(r + b) / 2) / 255)  // the background is 255,0,255
+                continue
+            }
             rows[y] += 1; cols[x] += 1; total += 1
         }
     }
     guard let top = rows.firstIndex(where: { $0 > 3 }), let bottom = rows.lastIndex(where: { $0 > 3 }),
           let left = cols.firstIndex(where: { $0 > 3 }), let right = cols.lastIndex(where: { $0 > 3 })
-    else { return (total, .null) }
-    return (total, CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1))
+    else { return (total, .null, Shadow()) }
+    var shadow = Shadow(), sum = 0.0
+    var (minX, minY, maxX, maxY) = (w, h, -1, -1)
+    for y in 0..<h {
+        for x in 0..<w where shade[y * w + x] > 0.03 {
+            shadow.pixels += 1; sum += shade[y * w + x]
+            (minX, minY, maxX, maxY) = (min(minX, x), min(minY, y), max(maxX, x), max(maxY, y))
+            let dx = max(left - x, x - right, 0), dy = max(top - y, y - bottom, 0)
+            shadow.far = max(shadow.far, Double(max(dx, dy)))
+        }
+    }
+    if shadow.pixels > 0 {
+        shadow.strength = sum / Double(shadow.pixels)
+        shadow.box = CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+    }
+    return (total, CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1), shadow)
 }
 
 let names = ((try? FileManager.default.contentsOfDirectory(atPath: framesDir.path)) ?? []).filter { $0.hasSuffix(".png") }.sorted()
@@ -136,12 +176,35 @@ let near = { (t: Double) in switches.contains { t >= $0 - 0.6 && t <= $0 + 1.4 }
 // switch, however old it is: measure it too.
 let restFrames = Set(switches.compactMap { at in shots.lastIndex { $0.time < at } } + moves.compactMap { m in shots.lastIndex { $0.time < m.t } })
 for i in shots.indices where near(shots[i].time) || restFrames.contains(i) {
-    if let (n, box) = measure(framesDir.appendingPathComponent(shots[i].name)) { (shots[i].pixels, shots[i].box) = (n, box) }
+    if let (n, box, shadow) = measure(framesDir.appendingPathComponent(shots[i].name)) {
+        (shots[i].pixels, shots[i].box, shots[i].shadow) = (n, box, shadow)
+    }
 }
 print("frames: \(shots.count), measured: \(shots.indices.filter { near(shots[$0].time) || restFrames.contains($0) }.count)")
 
+// STALL (CTO 12-04): the app drew nothing for more than 250 ms while a turn ran (a draw on either
+// side of the gap is turned). It does not fail the run, but each one is printed and counted,
+// and SHADOW_JUMP does not compare two frames that lie on either side of it: they are that far
+// apart in the turn. The pause between the two spins of a chain or double, at rest, is no stall.
+let draws: [(t: Double, angle: Double)] = appLines.compactMap { raw in
+    guard raw.contains(" draw "), raw.contains(" drew=true ") else { return nil }
+    let line = " " + raw.dropFirst("FRAMETEST".count)
+    guard let t = time(line), let angle = numbers(line, "angle")?.first else { return nil }
+    return (t, angle)
+}
+var stalls: [(t0: Double, t1: Double)] = []
+for (a, b) in zip(draws, draws.dropFirst()) where b.t - a.t > 0.25 && (abs(a.angle) > 0.05 || abs(b.angle) > 0.05) {
+    guard let at = switches.last(where: { $0 <= b.t }), a.t <= at + 1.2 else { continue }
+    stalls.append((a.t, b.t))
+    print(String(format: "STALL switch %d: no frame drawn from +%.0f to +%.0f ms (%.0f ms)",
+                 (switches.firstIndex(of: at) ?? 0) + 1, (a.t - at) * 1000, (b.t - at) * 1000, (b.t - a.t) * 1000))
+}
+print("stalls: \(stalls.count), hand-over waits capped at 50 ms: \(appLines.filter { $0.hasSuffix(" capped") }.count),"
+      + " body-drawn timeouts: \(appLines.filter { $0.hasSuffix("body drawn timeout") }.count)")
+
 var failures: [String] = []
-var csv = "switch,ms,frame,pixels,left,top,width,height,cx,cy,window_left,window_top,window_width,window_height,fail\n"
+var csv = "switch,ms,frame,pixels,left,top,width,height,cx,cy,window_left,window_top,window_width,window_height,"
+    + "shadow_pixels,shadow_per_column,shadow_width_ratio,shadow_strength,shadow_far,fail\n"
 for (n, at) in switches.enumerated() {
     let move = moves.last { $0.t < at && $0.t > (n > 0 ? switches[n - 1] : 0) }
     let rest = shots.last { $0.time < (move?.t ?? at) && !$0.box.isNull }
@@ -152,6 +215,7 @@ for (n, at) in switches.enumerated() {
     // A switch must show: no captured frame after it means the input or the capture did nothing.
     let during = shots.filter { $0.time >= at && $0.time <= at + 1.2 }
     if during.isEmpty { failures.append("switch \(n + 1): no frame captured in the 1.2 s after it") }
+    var strengthBefore = rest?.shadow.strength, timeBefore = rest?.time ?? at
     for shot in during {
         var fail: [String] = []
         let box = shot.box
@@ -165,17 +229,32 @@ for (n, at) in switches.enumerated() {
             && (box.minX <= winBox.minX + 1 || box.minY <= winBox.minY + 1 || box.maxX >= winBox.maxX - 1 || box.maxY >= winBox.maxY - 1) {
             fail.append("EDGE")
         }
+        let shadow = shot.shadow
+        let perColumn = box.isNull ? 0 : Double(shadow.pixels) / box.width
+        let ratio = box.isNull || shadow.box.isNull ? 0 : shadow.box.width / box.width
+        if !box.isNull {
+            if shadow.far > 64 { fail.append("SHADOW_FAR") }
+            if perColumn < 60 { fail.append("SHADOW_MISSING") }
+            if ratio < 1.05 { fail.append("SHADOW_NARROW") }
+            let acrossStall = stalls.contains { timeBefore < $0.t1 && shot.time > $0.t0 }
+            if let before = strengthBefore, !acrossStall, abs(shadow.strength - before) > 0.03 { fail.append("SHADOW_JUMP") }
+            if let atRest = rest?.shadow.strength, shadow.strength > 1.6 * atRest { fail.append("SHADOW_DOUBLE") }
+            strengthBefore = shadow.strength
+            timeBefore = shot.time
+        }
         let ms = (shot.time - at) * 1000
         if !fail.isEmpty {
-            failures.append(String(format: "switch %d at +%.0f ms (%@): %@ box %.0f,%.0f %.0fx%.0f, center at rest %.0f,%.0f",
+            failures.append(String(format: "switch %d at +%.0f ms (%@): %@ box %.0f,%.0f %.0fx%.0f, center at rest %.0f,%.0f,"
+                                   + " shadow %.0f per column, %.2f wide, strength %.3f, %.0f pt out",
                                    n + 1, ms, shot.name, fail.joined(separator: "+"), box.minX, box.minY, box.width, box.height,
-                                   center.x, center.y))
+                                   center.x, center.y, perColumn, ratio, shadow.strength, shadow.far))
         }
-        csv += String(format: "%d,%.1f,%@,%d,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%.0f,%.0f,%.0f,%.0f,%@\n",
+        csv += String(format: "%d,%.1f,%@,%d,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%.0f,%.0f,%.0f,%.0f,%d,%.1f,%.2f,%.3f,%.0f,%@\n",
                       n + 1, ms, shot.name, shot.pixels, box.isNull ? -1 : box.minX, box.isNull ? -1 : box.minY,
                       box.isNull ? 0 : box.width, box.isNull ? 0 : box.height, box.isNull ? -1 : box.midX, box.isNull ? -1 : box.midY,
                       winBox.isNull ? -1 : winBox.minX, winBox.isNull ? -1 : winBox.minY,
-                      winBox.isNull ? 0 : winBox.width, winBox.isNull ? 0 : winBox.height, fail.joined(separator: "+"))
+                      winBox.isNull ? 0 : winBox.width, winBox.isNull ? 0 : winBox.height,
+                      shadow.pixels, perColumn, ratio, shadow.strength, shadow.far, fail.joined(separator: "+"))
     }
 }
 // Color turns (Jason's recording 13:10 JST 12-04: one frame in the new color as a spin starts,
@@ -357,6 +436,62 @@ for (n, at) in switches.enumerated() where ["color", "chain", "double"].contains
     }
 }
 print("log lines: \(logLines.filter { $0.key == "color" }.count) colors, \(logLines.filter { $0.key == "shown" }.count) opacities, \(logLines.filter { $0.key == "visible" }.count) Metal changes")
+// BODY_NEW_EARLY (Designer 2 on #577 af3d0c0: the new Nano showed flat over the turning Classic
+// for up to 125 ms, two bodies and two shadows, and the checks above passed): in a Body switch,
+// from the switch to the middle (the first draw of the other body in the log), a frame must not
+// show the new body at rest. A frame fails when more than 60 % of the device pixels of the frame
+// at rest after the switch are the same there (within 4 per channel). Good frames on af3d0c0:
+// at most 0.30 (the bodies' shared silver); the faulty ones 0.92 to 0.99.
+func rgb(_ url: URL) -> (w: Int, h: Int, bytes: [UInt8])? {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+        return nil
+    }
+    let w = image.width, h = image.height
+    var bytes = [UInt8](repeating: 0, count: w * h * 4)
+    let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+        guard let context = CGContext(
+            data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return false }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return true
+    }
+    return drawn ? (w, h, bytes) : nil
+}
+var bodyChecked = 0
+for (n, at) in switches.enumerated() where kinds[n] == "body" {
+    let next = n + 1 < switches.count ? switches[n + 1] : .infinity
+    let drawsAfter: [(t: Double, body: String)] = appLines.compactMap { raw in
+        guard raw.contains(" draw "), raw.contains(" drew=true ") else { return nil }
+        let line = " " + raw.dropFirst("FRAMETEST".count)
+        guard let t = time(line), t > at, t < next, let body = word(line, "body") else { return nil }
+        return (t, body)
+    }
+    guard let first = drawsAfter.first, let middle = drawsAfter.first(where: { $0.body != first.body })?.t,
+          let after = shots.last(where: { $0.time > middle && $0.time < next - 0.05 }),
+          let new = rgb(framesDir.appendingPathComponent(after.name))
+    else {
+        failures.append("switch \(n + 1) (body): no middle in the log or no frame at rest after it")
+        continue
+    }
+    var device: [Int] = []
+    for i in stride(from: 0, to: new.bytes.count, by: 4) {
+        let r = Int(new.bytes[i]), g = Int(new.bytes[i + 1]), b = Int(new.bytes[i + 2])
+        if !(g < 24 && abs(r - b) < 30 && r > g + 50) { device.append(i) }
+    }
+    guard !device.isEmpty else { continue }
+    for shot in shots where shot.time >= at && shot.time < middle {
+        guard let frame = rgb(framesDir.appendingPathComponent(shot.name)), frame.w == new.w, frame.h == new.h else { continue }
+        bodyChecked += 1
+        let same = device.filter { i in (0..<3).allSatisfy { abs(Int(frame.bytes[i + $0]) - Int(new.bytes[i + $0])) <= 4 } }.count
+        let share = Double(same) / Double(device.count)
+        if share > 0.6 {
+            failures.append(String(format: "switch %d at +%.0f ms (%@): BODY_NEW_EARLY, %.0f %% of the new body at rest (%@) before the middle (+%.0f ms)",
+                                   n + 1, (shot.time - at) * 1000, shot.name, share * 100, after.name, (middle - at) * 1000))
+        }
+    }
+}
+print("body switches: frames before the middle checked for the new body: \(bodyChecked)")
 try csv.write(toFile: arguments[4], atomically: true, encoding: .utf8)
 // LAYOUT_LATE: the first draw line after each window size change, in the app's log order.
 for (i, raw) in appLines.enumerated() where raw.contains(" windowRoom ") {
@@ -369,5 +504,31 @@ for (i, raw) in appLines.enumerated() where raw.contains(" windowRoom ") {
     }
 }
 for failure in failures { print("FAIL \(failure)") }
-print(failures.isEmpty ? "PASS: \(switches.count) switches, no empty frame, no center jump, no cut" : "\(failures.count) failures")
+// On a failure: the frames it names (two per switch) and the frame at rest before the switch, at
+// a quarter of their size as JPEG in base64 ("IMAGE <name> <w>x<h> <data>"), for readers who
+// cannot download the artifact.
+if !failures.isEmpty {
+    var dump: [String] = []
+    for (n, at) in switches.enumerated() where failures.contains(where: { $0.hasPrefix("switch \(n + 1) ") }) {
+        if let rest = shots.last(where: { $0.time < at }) { dump.append(rest.name) }
+        let named = shots.filter { s in failures.contains { $0.hasPrefix("switch \(n + 1) ") && $0.contains(s.name) } }
+        dump += named.prefix(2).map(\.name)
+    }
+    for name in Array(NSOrderedSet(array: dump)).compactMap({ $0 as? String }).prefix(12) {
+        guard let source = CGImageSourceCreateWithURL(framesDir.appendingPathComponent(name) as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
+        let w = image.width / 4, h = image.height / 4
+        guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { continue }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let data = NSMutableData()
+        guard let small = context.makeImage(), let out = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { continue }
+        CGImageDestinationAddImage(out, small, [kCGImageDestinationLossyCompressionQuality: 0.7] as CFDictionary)
+        guard CGImageDestinationFinalize(out) else { continue }
+        print("IMAGE \(name) \(w)x\(h) \((data as Data).base64EncodedString())")
+    }
+}
+print(failures.isEmpty ? "PASS: \(switches.count) switches, no empty frame, no center jump, no cut, the shadow round the body in every frame" : "\(failures.count) failures")
 exit(failures.isEmpty ? 0 : 1)
