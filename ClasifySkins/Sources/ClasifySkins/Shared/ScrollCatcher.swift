@@ -10,7 +10,9 @@ struct ScrollCatcher: NSViewRepresentable {
     /// Scroll distance for one detent, as in the mockup. One mouse-wheel line is one detent.
     static let step: CGFloat = 40
 
-    let onDetent: @MainActor (Int) -> Void
+    /// Each detent, and whether a trackpad made it (CLA-97, `InputWay`): a scroll event with a
+    /// phase or a momentum phase. A mouse wheel has neither.
+    let onDetent: @MainActor (_ detent: Int, _ trackpad: Bool) -> Void
 
     /// How far a trackpad scroll moved the fingers down, in points. It follows the fingers, not
     /// the natural scrolling setting (CLA-48): with it on, fingers down give a positive delta.
@@ -29,7 +31,7 @@ struct ScrollCatcher: NSViewRepresentable {
     }
 
     final class CatcherView: NSView {
-        var onDetent: @MainActor (Int) -> Void = { _ in }
+        var onDetent: @MainActor (Int, Bool) -> Void = { _, _ in }
         private var distance: CGFloat = 0
         /// This swipe began with Cmd: none of it, its glide too, is the wheel's.
         private var cmdScroll = false
@@ -68,8 +70,8 @@ struct ScrollCatcher: NSViewRepresentable {
                 // A mouse wheel, in lines: down the list is positive, as in a browser.
                 distance -= event.scrollingDeltaY * ScrollCatcher.step
             }
-            while distance >= ScrollCatcher.step { distance -= ScrollCatcher.step; onDetent(1) }
-            while distance <= -ScrollCatcher.step { distance += ScrollCatcher.step; onDetent(-1) }
+            while distance >= ScrollCatcher.step { distance -= ScrollCatcher.step; onDetent(1, trackpad) }
+            while distance <= -ScrollCatcher.step { distance += ScrollCatcher.step; onDetent(-1, trackpad) }
             return true
         }
     }

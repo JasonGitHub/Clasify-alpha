@@ -644,8 +644,8 @@ struct K3DSpikeSkin: View {
     }
 
     /// Change 351: the swipe turns and tilts the device. A turn that runs stops where it is.
-    private func swiped(_ dx: Double, _ dy: Double) {
-        guard startTurn() else { return }
+    private func swiped(_ dx: Double, _ dy: Double, way: InputWay?) {
+        guard startTurn(way) else { return }
         flip = cmdTurn.swipe(dx: dx, dy: dy, flip: flip, at: .now)
         // Build 308: a single wheel line or a short drag sends no more events, so the travel
         // that waits for `K3DTurn.settle` is applied once it ends.
@@ -662,7 +662,7 @@ struct K3DSpikeSkin: View {
     private func pinched(_ amount: Double, began: Bool) {
         guard K3DFlip.canOpen(shape) else { return }  // CLA-196: the nano does not come apart
         if began, !flip.isApart(at: .now) { K3DFlip.prepareApart(shape) }
-        guard startTurn() else { return }
+        guard startTurn(.turn3DTrackpad) else { return }
         flip = cmdTurn.pinched(amount, flip: flip, at: .now)
     }
 
@@ -673,7 +673,7 @@ struct K3DSpikeSkin: View {
 
     /// Change 355: a Cmd hold of 1.2 s with no move takes the device apart (the 308 motion).
     private func cmdHeld() {
-        guard K3DFlip.canOpen(shape), !flip.isApart(at: .now), startTurn() else { return }  // CLA-196
+        guard K3DFlip.canOpen(shape), !flip.isApart(at: .now), startTurn(.turn3DDrag) else { return }  // CLA-196
         flip = flip.apart(at: .now)
     }
 
@@ -684,12 +684,13 @@ struct K3DSpikeSkin: View {
             if !store.state.deviceTurned, !flip.isApart(at: .now) { K3DFlip.releaseApart(shape) }
             return
         }
-        guard startTurn() else { return }
+        guard startTurn(.turn3DDrag) else { return }
         flip = flip.apart(at: .now, staysTurned: true)
     }
 
     /// The turn takes the device: the 3D front shows the screen as it is now, and input stops.
-    private func startTurn() -> Bool {
+    /// CLA-97: a turn that starts counts once in `day_active`, by `way` (nil: not counted).
+    private func startTurn(_ way: InputWay?) -> Bool {
         let now = Date.now
         guard K3DFlip.canDraw, drag == nil, K3DTurn.canTurn(flip, at: now) else { return false }
         landing?.cancel()
@@ -697,6 +698,7 @@ struct K3DSpikeSkin: View {
         // Once per turn: a slow pinch sends many events before the device moves.
         guard !store.state.deviceTurned else { return true }
         if flip.restsOnFront(at: now) { flip.show(screen: K3DSpike.snapshot(store.state, artwork: artwork), shape: shape) }
+        if let way { store.send(.inputUsed(way)) }
         store.send(.deviceTurned(true))
         return true
     }

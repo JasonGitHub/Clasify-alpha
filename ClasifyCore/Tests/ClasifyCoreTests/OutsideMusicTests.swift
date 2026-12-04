@@ -61,7 +61,7 @@ import Testing
     @Test func theOutsideMusicSavesAndAnOldSavedDayReadsAsZero() {
         var d = DayUse(day: 20261119, weekday: 5)
         d.menuBarClicks = 7; d.outsideSongs = 3; d.outsideSeconds = 412.5
-        #expect(d.saved.hasSuffix("|0,0,0,7|3,412.5") && DayUse(saved: d.saved) == d)
+        #expect(d.saved.hasSuffix("|0,0,0,7|3,412.5|0,0,0,0,0,0") && DayUse(saved: d.saved) == d)
         let old = "20261119|5|3|0,0,0,0||Spotify|1,2,3|0,0,0,0,0,0,0,0,0;0;|2,1,1,7"
         #expect(DayUse(saved: old)?.outsideSongs == 0 && DayUse(saved: old)?.outsideSeconds == 0)
         #expect(DayUse(saved: old + "|3") == nil)

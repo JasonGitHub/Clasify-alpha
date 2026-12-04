@@ -158,7 +158,10 @@ struct ClickWheel: View {
     /// The face with its input: scroll, drag, clicks and the pointer.
     private var handled: some View {
         face
-            .catchesScroll(catchesScroll) { input(.wheel($0)) }
+            .catchesScroll(catchesScroll) { detent, trackpad in
+                input(.wheel(detent))
+                input(.inputUsed(trackpad ? .wheelTrackpad : .wheelMouse))  // CLA-97
+            }
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { changed($0) }.onEnded { ended($0) })
             .onContinuousHover { phase in
@@ -258,8 +261,8 @@ struct ClickWheel: View {
         t.last = now
         t.turned += delta
         t.moved += abs(delta)
-        while t.turned >= Self.detent { t.turned -= Self.detent; input(.wheel(1)) }
-        while t.turned <= -Self.detent { t.turned += Self.detent; input(.wheel(-1)) }
+        while t.turned >= Self.detent { t.turned -= Self.detent; input(.wheel(1)); input(.inputUsed(.wheelDrag)) }
+        while t.turned <= -Self.detent { t.turned += Self.detent; input(.wheel(-1)); input(.inputUsed(.wheelDrag)) }
         if t.moved > Self.clickSlop { pressed = nil }
         turn = t
     }
