@@ -1,4 +1,5 @@
 import AppKit
+import ClasifyCore
 import ClasifySkins
 import SwiftUI
 
@@ -14,7 +15,9 @@ struct K3DTurnInput: NSViewRepresentable {
     /// Build 317: seconds between two looks at Cmd while a turn runs.
     static let pollEvery = 0.05
 
-    let onSwipe: @MainActor (_ dx: Double, _ dy: Double) -> Void
+    /// CLA-97: `way` is how the swipe was made, for `day_active`: `.turn3DTrackpad` for two
+    /// fingers, `.turn3DDrag` for a pressed drag, nil for a mouse wheel (not counted).
+    let onSwipe: @MainActor (_ dx: Double, _ dy: Double, _ way: InputWay?) -> Void
     let onPinch: @MainActor (_ amount: Double, _ began: Bool) -> Void
     let onEnd: @MainActor () -> Void
     /// Change 355: a Cmd press on the device (the prints get ready), its hold, and its click.
@@ -34,7 +37,7 @@ struct K3DTurnInput: NSViewRepresentable {
     }
 
     final class CatcherView: NSView {
-        var onSwipe: @MainActor (Double, Double) -> Void = { _, _ in }
+        var onSwipe: @MainActor (Double, Double, InputWay?) -> Void = { _, _, _ in }
         var onPinch: @MainActor (Double, Bool) -> Void = { _, _ in }
         var onEnd: @MainActor () -> Void = {}
         var onPress: @MainActor () -> Void = {}
@@ -138,7 +141,7 @@ struct K3DTurnInput: NSViewRepresentable {
                     (moved, hold, last) = (true, nil, start)
                 }
                 // The view is not flipped: up is +y, so a drag down is a positive dy.
-                onSwipe(point.x - last.x, last.y - point.y)
+                onSwipe(point.x - last.x, last.y - point.y, .turn3DDrag)
                 last = point
             default:
                 guard press != nil else { return false }
@@ -178,9 +181,9 @@ struct K3DTurnInput: NSViewRepresentable {
                     // Follow the fingers, not the natural scrolling setting (CLA-48): with it on,
                     // fingers right and down give positive deltas.
                     let sign = event.isDirectionInvertedFromDevice ? 1.0 : -1.0
-                    onSwipe(sign * event.scrollingDeltaX, sign * event.scrollingDeltaY)
+                    onSwipe(sign * event.scrollingDeltaX, sign * event.scrollingDeltaY, .turn3DTrackpad)
                 } else {
-                    onSwipe(event.scrollingDeltaY * K3DTurnInput.line, 0)  // a mouse wheel turns only
+                    onSwipe(event.scrollingDeltaY * K3DTurnInput.line, 0, nil)  // a mouse wheel turns only
                 }
             }
             return true
