@@ -55,6 +55,7 @@ import SwiftUI
             }
             // The Nano now; then one more Body switch, to the Classic.
             for last in [false, true] {
+                if last { lowerWindow() }
                 input(.wheel(1))  // the Color row, under Body
                 try? await Task.sleep(for: .seconds(1))
                 for _ in 1...2 {
@@ -78,6 +79,20 @@ import SwiftUI
             }
             log("done")
         }
+    }
+
+    /// The Classic's window on the runner's 768 pt screen sits at the screen's top, with 3 pt of
+    /// room above it for a spin (`K3DRoom.fit`). That case is not what the Classic color turns
+    /// check (CTO 12-04: a separate fault). The window goes down 40 pt, so it has about 43 pt of
+    /// room above, more than the Classic grows near 90° (about 16 pt); its device stays on screen.
+    private static func lowerWindow() {
+        guard let window = NSApp.windows.first(where: { !($0 is NSPanel) && $0.level == .normal && $0.isVisible }) else {
+            return log("error no window to lower")
+        }
+        var frame = window.frame
+        frame.origin.y -= 40
+        window.setFrame(frame, display: true)
+        log("lowerWindow window=\(text(window.frame))")
     }
 
     /// One line on stdout, only with the flag on.
