@@ -23,7 +23,7 @@ import SwiftUI
     static let firstSwitch = 6.0, between = 3.0, bodySwitches = 5
     /// Color turns: the time between them, and when the second pick comes: after 90° of the
     /// Settings spin (0.15 s fade, then 90° at 0.25 s of its 0.5 s turn), or before its turn starts.
-    static let colorBetween = 1.6, pairBetween = 2.2, afterMiddle = 0.5, beforeTurn = 0.12
+    static let colorBetween = 1.4, pairBetween = 1.8, afterMiddle = 0.5, beforeTurn = 0.12
 
     /// Settings, with the Body row selected, over the main menu.
     static func state() -> AppState {
@@ -57,7 +57,7 @@ import SwiftUI
             for last in [false, true] {
                 if last { lowerWindow() }
                 input(.wheel(1))  // the Color row, under Body
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(0.5))
                 for _ in 1...2 {
                     next("color")
                     input(.select)
@@ -72,7 +72,7 @@ import SwiftUI
                 }
                 if last { break }
                 input(.wheel(-1))  // the Body row
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(0.5))
                 next("body")
                 input(.select)
                 try? await Task.sleep(for: .seconds(between))
