@@ -9,7 +9,7 @@ import SwiftUI
 /// Settings with the Body row selected and switches Body 5 times (ending on the Nano), then turns
 /// the color on the Color row, with the input the Return key and the wheel send: on the Nano,
 /// then back on the Classic (Jason OK 13:14 JST 12-04: color turns on both bodies). Each body gets
-/// single picks, a second pick after 90° (a follow-up spin runs) and a second pick in the spin's
+/// a single pick, a second pick after 90° (a follow-up spin runs) and a second pick in the spin's
 /// first frames (before 2°).
 /// It writes one line for each 3D frame and each room or window change to stdout, with the time
 /// on the same clock as a screen capture's frames (`CACurrentMediaTime`). It writes no file: the
@@ -58,7 +58,7 @@ import SwiftUI
                 if last { lowerWindow() }
                 input(.wheel(1))  // the Color row, under Body
                 try? await Task.sleep(for: .seconds(0.5))
-                for _ in 1...2 {
+                do {  // one single pick: the run ends 8 s or more before the 45 s capture does
                     next("color")
                     input(.select)
                     try? await Task.sleep(for: .seconds(colorBetween))

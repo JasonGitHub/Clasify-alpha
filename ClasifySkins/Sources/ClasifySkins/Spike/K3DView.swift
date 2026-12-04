@@ -182,7 +182,7 @@ public struct K3DFlipView<Content: View>: View {
             // shows the old color's tint and picture to 90° too.
             let live = color ?? (self.black ? .black : .silver), colors = flip.colors(at: date, live: live, shape: flip.shape(at: date, live: shape))
             let black = colors.black, tints = (now: colors.tint, screen: colors.screenTint, old: colors.oldTint)
-            let flatDevice = content.environment(\.spinColor, flip.colorOverride(at: date, live: live) ?? held)
+            let flatDevice = content.environment(\.spinColor, flip.colorOverride(at: date, live: live) ?? held).environment(\.reportsColor, true)
             // CLA-196: until the Metal view's frame of the new size is on screen, the 2D device stays.
             // In a Body spin before 90° the 2D device is the new body already (Codex on #575), so
             // the old body's picture (the 3D front's own 2D layer) stands in for it.
@@ -262,6 +262,11 @@ public struct K3DFlipView<Content: View>: View {
                 // device (`K3DFlip.bodyShows`), so its layer and a frame at the new size are on
                 // screen before the 2D device goes. The shadow still follows `shows`.
                 .opacity(visible ? 1 : 0.001)
+                // The window frame test: when the Metal view goes to full opacity, against the 2D
+                // device's opacity (`K3DHandover`'s log), so a commit where both change shows.
+                .onChange(of: visible, initial: true) { _, visible in
+                    if let sink = K3DFrameLog.sink { sink("metal visible=\(visible)") }
+                }
         }
         // No fade or other animation when the shadow comes and goes: the timeline drives it.
         .transaction { $0.animation = nil }

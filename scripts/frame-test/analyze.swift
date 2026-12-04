@@ -59,9 +59,9 @@ for raw in appLines where raw.contains(" windowRoom ") {
 }
 windows.sort { $0.t < $1.t }
 print("switches: \(switches.count), window frames in the log: \(windows.count)")
-// The app runs 6 Body switches and 8 color turns (4 on each body), then logs "done". Less means
+// The app runs 6 Body switches and 6 color turns (3 on each body), then logs "done". Less means
 // it stopped, and the missing switches were never checked.
-let expected = 14
+let expected = 12
 guard switches.count == expected, appLines.contains(where: { $0.hasSuffix(" done") }) else {
     print("FAIL \(switches.count) of \(expected) switches in the app's log, done: \(appLines.contains { $0.hasSuffix(" done") })")
     exit(1)
@@ -286,6 +286,58 @@ for (n, at) in switches.enumerated() where ["color", "chain", "double"].contains
 }
 try colorCSV.write(toFile: arguments[4].replacingOccurrences(of: ".csv", with: "") + "-colors.csv", atomically: true, encoding: .utf8)
 print("color switches: \(kinds.filter { ["color", "chain", "double"].contains($0) }.count), color spins in the log: \(colorSpins.count)")
+// The same color switches, from the app's own log, at any frame rate (CTO 12-04: the capture,
+// 15 to 30 fps, did not see the faults with the fix turned off). The app logs:
+//   - "pocket color=X": the color the window's 2D device draws (`PocketSkin`), at each change;
+//   - "handover shown=S": the 2D device's opacity, at each change (`K3DHandover`);
+//   - "metal visible=B": the Metal view at full opacity (true) or at 0.001 (false), at each change.
+// A logged change is a SwiftUI update, not always a frame on screen, so these checks can only
+// be too strict. For each color switch, from the switch to 0.4 s after the last spin's end:
+//   - LOG_COLOR: the 2D device changes to a color that is not due then (as COLOR: the old color
+//     to the first spin's middle, then each spin's new color), with 40 ms for the frame's lead;
+//   - LOG_EMPTY: the 2D device drops below opacity 1 while the Metal view was not at full
+//     opacity at least 5 ms before (an earlier update): its layer comes one frame late, so that
+//     frame shows only the shadow.
+struct LogLine { let t: Double, key: String, value: String }
+let logLines: [LogLine] = appLines.compactMap { raw in
+    let line = " " + raw.dropFirst("FRAMETEST".count)
+    guard let t = time(line) else { return nil }
+    for (marker, key) in [(" pocket ", "color"), (" handover ", "shown"), (" metal ", "visible")] where line.contains(marker) {
+        if let value = word(line, key) { return LogLine(t: t, key: key, value: value) }
+    }
+    return nil
+}
+for (n, at) in switches.enumerated() where ["color", "chain", "double"].contains(kinds[n]) {
+    let end = n + 1 < switches.count ? switches[n + 1] : Double.infinity
+    let spins = colorSpins.filter { $0.t >= at - 0.05 && $0.t < end }.sorted { $0.t < $1.t }
+    guard let first = spins.first, let last = spins.last else { continue }  // NO_SPIN above
+    func due(_ t: Double) -> String { spins.last { $0.middle <= t }?.to ?? first.from }
+    let stop = min(end, last.ends + 0.4)
+    var shownBefore = 1.0
+    for (i, line) in logLines.enumerated() where line.t >= at && line.t <= stop {
+        let ms = (line.t - at) * 1000
+        switch line.key {
+        case "color":
+            if line.value != due(line.t) && line.value != due(line.t + 0.04) {
+                failures.append(String(format: "switch %d (%@) at +%.0f ms: LOG_COLOR, the 2D device draws %@, %@ due",
+                                       n + 1, kinds[n], ms, line.value, due(line.t)))
+            }
+        case "shown":
+            let shown = Double(line.value) ?? 1
+            if shown < 1 && shownBefore >= 1 {
+                let metal = logLines[..<i].last { $0.key == "visible" }
+                if metal?.value != "true" || line.t - (metal?.t ?? 0) < 0.005 {
+                    failures.append(String(format: "switch %d (%@) at +%.0f ms: LOG_EMPTY, the 2D device at %.3f, the Metal view %@",
+                                           n + 1, kinds[n], ms, shown,
+                                           metal.map { $0.value == "true" ? String(format: "at full opacity only %.0f ms before", (line.t - $0.t) * 1000) : "at 0.001" } ?? "never shown"))
+                }
+            }
+            shownBefore = shown
+        default: break
+        }
+    }
+}
+print("log lines: \(logLines.filter { $0.key == "color" }.count) colors, \(logLines.filter { $0.key == "shown" }.count) opacities, \(logLines.filter { $0.key == "visible" }.count) Metal changes")
 try csv.write(toFile: arguments[4], atomically: true, encoding: .utf8)
 for failure in failures { print("FAIL \(failure)") }
 print(failures.isEmpty ? "PASS: \(switches.count) switches, no empty frame, no center jump, no cut" : "\(failures.count) failures")
