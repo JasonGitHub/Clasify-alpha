@@ -64,6 +64,10 @@ struct K3DSpikeSkin: View {
     @State private var handledCue: ColorCue?
     /// Card BR.1 (CLA-188): waits for the end of a spin during which the color changed.
     @State private var respin: Task<Void, Never>?
+    /// Jason's recording 13:10 JST 12-04 (one frame in the new color as a color spin starts): the
+    /// color the 2D device keeps while no spin sets it. Set before a pick reaches the screen and
+    /// while a follow-up spin waits (`spinAgain`), cleared once the spin is set.
+    @State private var heldColor: DeviceColor?
     /// CLA-196 (card DB.1 A): the body, color and screen the running Body spin ends in.
     @State private var spinTarget: ColorCue?
     /// CLA-130: the Cmd turn's pinch, and the landing that sends `.deviceTurned(false)`.
@@ -90,7 +94,7 @@ struct K3DSpikeSkin: View {
 
     var body: some View {
         K3DFlipView(
-            flip: flip, black: store.state.shownColor == .black, shape: shape, color: store.state.shownColor,
+            flip: flip, black: store.state.shownColor == .black, shape: shape, color: store.state.shownColor, held: heldColor,
             margin: DeviceWindow.margin + room, onTap: showroom ? click : turn,
             onRoom: { needs in
                 // CLA-196 (card DB.1 A): a Body spin set its room as it started (`keepRoom`). The
@@ -188,12 +192,18 @@ struct K3DSpikeSkin: View {
             // `.onChange`, the step showed one frame first, and PocketSkin's 0.45 s
             // color fade began; SwiftUI kept adding that fade over the spin's old color,
             // so the 2D colors overshot past it for the spin's first frames.
-            let before = cue
+            // Jason's recording 13:10 JST 12-04: the spin's pictures are made after the state
+            // changed and before the spin is set. A frame drawn then showed the new color flat
+            // for one frame, so the 2D device keeps the color it shows until the spin is set. A
+            // follow-up spin that waits (`respin`) holds its own color.
+            let before = cue, holds = respin == nil
+            if holds { heldColor = before.color }
             store.send(action)
             if cue != before {
                 colorChanged(from: before, to: cue)
                 handledCue = cue
             }
+            if holds && respin == nil { heldColor = nil }
         }
     }
 
@@ -371,6 +381,9 @@ struct K3DSpikeSkin: View {
             turn: turn, from: old, to: new, shape: shape, at: start,
             screen: { K3DSpike.snapshot(state, artwork: artwork, wheel: wheel, color: new) },
             old: { K3DSpike.snapshot(state, artwork: artwork, wheel: wheel, color: old) })
+        // The frame test checks the colors on each side of 90° (the spin's middle).
+        FrameTest.log("colorSpin from=\(old.rawValue) to=\(new.rawValue)"
+            + " middle=\(FrameTest.media(flip.ends.addingTimeInterval(-flip.length / 2))) ends=\(FrameTest.media(flip.ends))")
     }
 
     /// Card BR.1 (CLA-188): a pick during a spin. One frame before the spin ends in `spinColor`,
@@ -380,10 +393,14 @@ struct K3DSpikeSkin: View {
     private func spinAgain(from spinColor: DeviceColor) {
         guard respin == nil else { return }
         let ends = flip.ends
+        // Jason's recording 13:10 JST 12-04: from this spin's end until the next spin is set (its
+        // pictures take some frames), the 2D device keeps this spin's color, not the later pick.
+        heldColor = spinColor
         respin = Task { @MainActor in
             try? await Task.sleep(for: .seconds(max(0, ends.timeIntervalSinceNow - 1.0 / 60)))
             guard !Task.isCancelled else { return }  // CLA-196: a Body spin's wait may own `respin` now
             respin = nil
+            defer { heldColor = nil }
             guard flip.ends == ends, cue.color != spinColor else { return }
             startSpin(from: spinColor, at: ends)
         }
@@ -418,6 +435,7 @@ struct K3DSpikeSkin: View {
         }
         respin?.cancel()
         respin = nil
+        heldColor = nil  // a Body spin sets the colors now
         if motion, let spinColor = flip.spinColor(at: now) {
             let spun = ColorCue(top: old.top, color: spinColor, body: old.body, size: old.size)
             if let from = flip.oldColor(at: now) {
@@ -471,6 +489,7 @@ struct K3DSpikeSkin: View {
         // Codex on #561: this replaces a waiting color spin (`spinAgain`) or Body spin. The Body
         // spin ends in the latest color too, so nothing is lost.
         respin?.cancel()
+        heldColor = nil  // the Body spin sets the colors
         // A spin is its fade, its turn, its fade. The next spin is made as this turn ends, with
         // its start one fade back, so it is at the start of its own turn then.
         let ends = flip.ends, fade = max(0, flip.length - turn) / 2

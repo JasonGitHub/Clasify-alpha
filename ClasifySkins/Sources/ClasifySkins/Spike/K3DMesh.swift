@@ -862,6 +862,12 @@ public struct K3DFlip {
     /// its layer came one frame late.
     public func bodyShows(shown: Double) -> Bool { shown < 1 || script == .held }
 
+    /// Jason's recording 13:10 JST 12-04 (one frame with only the shadow): as `bodyShows(shown:)`,
+    /// and also for a whole spin, from its first frame, under the opaque 2D device. A second pick
+    /// in the spin's first 2° makes its pictures on the main thread, and the next frame can jump
+    /// past 2°: the Metal view must be on screen already when the 2D device goes.
+    public func bodyShows(shown: Double, at now: Date) -> Bool { bodyShows(shown: shown) || isSpinning(at: now) }
+
     /// The front shows flat, with no turn running: the 2D skin can show.
     /// CLA-105: closed again after a take-apart, it rests on the front only at 0° with no tilt.
     public func restsOnFront(at now: Date) -> Bool {
