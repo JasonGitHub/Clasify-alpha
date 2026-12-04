@@ -878,6 +878,18 @@ public struct K3DFlip {
     /// past 2°: the Metal view must be on screen already when the 2D device goes. Only once its
     /// frame of the window's new size is on screen (`fits`): until then it shows its last frame,
     /// centered in the larger view, so off the device's place (frame test on #578: 53 pt low).
+    ///
+    /// CLA-196 (#577, CTO 12-04), the hand-over rule, which replaces #578's (the 2D device went in
+    /// the same update as the Metal view came, whenever the window's new size came after 2°):
+    /// - The Metal view draws the body (`visible`) when its frame is of the window's size (`fits`)
+    ///   and this is true for the 2D device's target opacity `flatOpacity`, not the opacity it
+    ///   shows: so the body is drawn first, under the opaque 2D device.
+    /// - The 2D device leaves (`K3DHandover`'s `ready`) only once a frame of that size with the
+    ///   body is reported drawn (`K3DLayerView.onBody`), or after `K3DLayerView.bodyTimeout`.
+    /// - A frame that starts or stops showing the body or its shadow waits up to 50 ms for the
+    ///   GPU (`K3DRenderer.handoverWait`). The one shadow is the 2D device's while it shows at 1,
+    ///   the stand-in's while it shows, else the Metal view's.
+    /// Every cancel, respin and second pick goes through the same values, so it needs no rule.
     public func bodyShows(shown: Double, at now: Date, fits: Bool) -> Bool { bodyShows(shown: shown) || (fits && isSpinning(at: now)) }
 
     /// The front shows flat, with no turn running: the 2D skin can show.

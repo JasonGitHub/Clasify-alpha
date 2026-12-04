@@ -195,7 +195,8 @@ for (a, b) in zip(draws, draws.dropFirst()) where b.t - a.t > 0.25 && (abs(a.ang
     print(String(format: "STALL switch %d: no frame drawn from +%.0f to +%.0f ms (%.0f ms)",
                  (switches.firstIndex(of: at) ?? 0) + 1, (a.t - at) * 1000, (b.t - at) * 1000, (b.t - a.t) * 1000))
 }
-print("stalls: \(stalls.count)")
+print("stalls: \(stalls.count), hand-over waits capped at 50 ms: \(appLines.filter { $0.hasSuffix(" capped") }.count),"
+      + " body-drawn timeouts: \(appLines.filter { $0.hasSuffix("body drawn timeout") }.count)")
 
 var failures: [String] = []
 var csv = "switch,ms,frame,pixels,left,top,width,height,cx,cy,window_left,window_top,window_width,window_height,"

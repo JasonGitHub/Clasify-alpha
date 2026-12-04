@@ -173,6 +173,8 @@ public struct K3DFlipView<Content: View>: View {
     /// is not the size the margins ask for (the window's room just changed), the 2D device stays
     /// opaque: the 3D view has no frame of the right size to show yet.
     @State private var shownSize = CGSize.zero
+    /// CLA-196 (#577): the Metal view's last frame of `viewSize` showed the body (`K3DLayerView.onBody`).
+    @State private var bodyDrawn = false
 
     public init(
         flip: K3DFlip, black: Bool, shape: K3DBody? = nil, color: DeviceColor? = nil, held: DeviceColor? = nil, margin: EdgeInsets,
@@ -218,14 +220,14 @@ public struct K3DFlipView<Content: View>: View {
             let fits = shownSize == viewSize, waitsOld = !fits && flip.isBodySpinning(at: date) && flip.beforeMiddle(at: date)
             let standIn = waitsOld ? flip.oldScreen.flatMap { image in flip.fromBody.map { (image: image, body: $0, black: black) } } : nil
             K3DHandover(
-                flat: flat, ready: ready && (fits || waitsOld), hidesUntilReady: flip.arriving, keepsInput: flip.takesInput(at: date),
+                flat: flat, ready: ready && (fits || waitsOld) && (bodyDrawn || waitsOld), hidesUntilReady: flip.arriving, keepsInput: flip.takesInput(at: date),
                 standIn: standIn, content: flatDevice
             ) { shown in
                 // Never 0, as for `body3D`'s own opacity: a hidden Metal view does not draw.
                 body3D(
                     angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale * fit, black: black,
                     shadowBlack: flip.shadowBlack(at: date, live: live), tints: tints, shown: shown,
-                    visible: flip.bodyShows(shown: shown, at: date, fits: fits) && standIn == nil, standsIn: standIn != nil,
+                    visible: fits && flip.bodyShows(shown: flat, at: date, fits: fits) && standIn == nil, standsIn: standIn != nil,
                     drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
                     .opacity(max(look.opacity, 0.001))
             }
@@ -259,7 +261,7 @@ public struct K3DFlipView<Content: View>: View {
         // CLA-196 (card DB.1 A): the frame and the center are the live body's. In a Body spin the
         // drawn body (`drawn`) is the old body to 90°, then the new one, about the same center.
         let size = shape.size
-        let ready = $ready, shownSize = $shownSize
+        let ready = $ready, shownSize = $shownSize, bodyDrawn = $bodyDrawn
         return ZStack {
             // The 2D device's drop shadow, from the 3D body's outline, only while the 3D body shows
             // (`shows`). Then the 2D device's own shadow is off (`K3DHandover`), so one shadow
@@ -275,7 +277,8 @@ public struct K3DFlipView<Content: View>: View {
                 center: CGPoint(x: margin.leading + size.width / 2, y: margin.top + size.height / 2),
                 viewSize: viewSize,
                 shadow: shows, shadowBlack: shadowBlack, visible: visible,
-                onFirstFrame: { ready.wrappedValue = true }, onShown: { shownSize.wrappedValue = $0 })
+                onFirstFrame: { ready.wrappedValue = true }, onShown: { shownSize.wrappedValue = $0 },
+                onBody: { bodyDrawn.wrappedValue = $0 })
                 // CLA-196 (frame test run 8): the live body's size, whatever the ZStack's size.
                 // In a Body spin the shadow is the drawn (old) body's, so to 90° the ZStack was
                 // the old body's size, and the Metal view got that size plus the margins: 22 pt
@@ -394,11 +397,15 @@ struct K3DMetalView: NSViewRepresentable {
     let onFirstFrame: @MainActor () -> Void
     /// CLA-196: called on the main actor with `viewSize` when a frame of that size is first on screen.
     var onShown: @MainActor (CGSize) -> Void = { _ in }
+    /// CLA-196 (#577): called on the main actor when a frame of `viewSize` that shows the body,
+    /// or one that does not, follows one that did not (or did).
+    var onBody: @MainActor (Bool) -> Void = { _ in }
 
     func makeNSView(context: Context) -> K3DLayerView {
         let view = K3DLayerView()
         view.firstFrame = onFirstFrame
         view.onShown = onShown
+        view.onBody = onBody
         return view
     }
 
@@ -423,6 +430,7 @@ struct K3DMetalView: NSViewRepresentable {
         // Once per changed input: the guard above returns when nothing drawn changed. When
         // nothing could be drawn yet (no size, or not the size `center` is for: CLA-138), the
         // next display pass draws it.
+        if !pose.hidden && !view.reportedBody { view.expectBody() }
         if !view.drawNow() { view.needsDisplay = true }
     }
 }
@@ -634,6 +642,35 @@ final class K3DLayerView: MTKView {
     var onShown: (@MainActor (CGSize) -> Void)?
     /// The last size reported to `onShown`.
     private(set) var shownSize = CGSize.zero
+    /// CLA-196 (#577): called when a frame of `expectedSize` shows the body and the last one
+    /// reported did not, or the other way round. The 2D device waits for it before it goes.
+    var onBody: (@MainActor (Bool) -> Void)?
+    /// The last value reported to `onBody`.
+    private(set) var reportedBody = false
+    /// The renderer calls this after it drew a frame of `expectedSize`, which `shows` the body or not.
+    func bodyFrameDrawn(_ shows: Bool) {
+        guard shows != reportedBody else { return }
+        reportedBody = shows
+        if let sink = K3DFrameLog.sink { sink("body drawn=\(shows)") }
+        onBody?(shows)
+    }
+    /// The safety net (CTO 12-04): a frame with the body that is asked for and not reported in
+    /// `bodyTimeout` (the Metal view failed or is off screen) lets the 2D device go anyway, so it
+    /// never stays stuck. One timer at a time, from the first request.
+    private var waitsForBody = false
+    static let bodyTimeout = 0.3
+    func expectBody() {
+        guard !waitsForBody else { return }
+        waitsForBody = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.bodyTimeout) { [weak self] in
+            guard let self else { return }
+            self.waitsForBody = false
+            guard !self.pose.hidden, !self.reportedBody else { return }
+            if let sink = K3DFrameLog.sink { sink("body drawn timeout") }
+            self.reportedBody = true
+            self.onBody?(true)
+        }
+    }
     /// The renderer calls this once a frame drawn for `size` is presented (just after its draw).
     func frameShown(_ size: CGSize) {
         if let sink = K3DFrameLog.sink { sink("shown size=\(Int(size.width))x\(Int(size.height)) shown=\(Int(shownSize.width))x\(Int(shownSize.height))") }
@@ -1158,6 +1195,11 @@ final class K3DLayerView: MTKView {
         // has finished it, for at most `handoverWait` (CTO 12-04: a GPU stall on CI held the main
         // thread 168 ms; a late picture is the smaller fault). Past that, it presents anyway.
         let shows = (body: center != nil && !pose.hidden, shadow: center != nil && pose.shadow)
+        if center != nil, view.bounds.size == view.expectedSize, shows.body != view.reportedBody {
+            // After this frame's transaction, as `frameShown`: the 2D device goes in the next update.
+            let body = shows.body
+            DispatchQueue.main.async { [weak view] in view?.bodyFrameDrawn(body) }
+        }
         let done = shows != view.drawnShows ? DispatchSemaphore(value: 0) : nil
         view.drawnShows = shows
         if let done { buffer.addCompletedHandler(Self.handoverDone(done, logs: K3DFrameLog.sink != nil)) }
