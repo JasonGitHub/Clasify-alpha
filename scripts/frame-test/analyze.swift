@@ -397,31 +397,5 @@ for (n, at) in switches.enumerated() where ["color", "chain", "double"].contains
 print("log lines: \(logLines.filter { $0.key == "color" }.count) colors, \(logLines.filter { $0.key == "shown" }.count) opacities, \(logLines.filter { $0.key == "visible" }.count) Metal changes")
 try csv.write(toFile: arguments[4], atomically: true, encoding: .utf8)
 for failure in failures { print("FAIL \(failure)") }
-// TEMP (debug of #577, remove before merge): the frames named in the failures, and the frame at
-// rest before each switch that failed, at a quarter size as JPEG in base64, for readers who
-// cannot download the artifact.
-if !failures.isEmpty {
-    var dump: [String] = []
-    for (n, at) in switches.enumerated() where failures.contains(where: { $0.hasPrefix("switch \(n + 1) ") }) {
-        if let rest = shots.last(where: { $0.time < at }) { dump.append(rest.name) }
-        let named = shots.filter { s in failures.contains { $0.hasPrefix("switch \(n + 1) ") && $0.contains(s.name) } }
-        dump += named.prefix(2).map(\.name)
-    }
-    for name in Array(NSOrderedSet(array: dump)).compactMap({ $0 as? String }).prefix(12) {
-        guard let source = CGImageSourceCreateWithURL(framesDir.appendingPathComponent(name) as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
-        let w = image.width / 4, h = image.height / 4
-        guard let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-        else { continue }
-        context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-        let data = NSMutableData()
-        guard let small = context.makeImage(), let out = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { continue }
-        CGImageDestinationAddImage(out, small, [kCGImageDestinationLossyCompressionQuality: 0.7] as CFDictionary)
-        guard CGImageDestinationFinalize(out) else { continue }
-        print("IMAGE \(name) \(w)x\(h) \((data as Data).base64EncodedString())")
-    }
-}
 print(failures.isEmpty ? "PASS: \(switches.count) switches, no empty frame, no center jump, no cut, the shadow round the body in every frame" : "\(failures.count) failures")
 exit(failures.isEmpty ? 0 : 1)
