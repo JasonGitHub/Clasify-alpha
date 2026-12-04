@@ -1155,15 +1155,20 @@ final class K3DLayerView: MTKView {
         // change, in the same transaction. The window server showed that transaction with the
         // last frame when the GPU was still on the new one (42 ms on CI): no device, or (at a
         // turn's end) two shadows. So for such a frame only, the commit waits until the GPU
-        // has finished it.
+        // has finished it, for at most `handoverWait` (CTO 12-04: a GPU stall on CI held the main
+        // thread 168 ms; a late picture is the smaller fault). Past that, it presents anyway.
         let shows = (body: center != nil && !pose.hidden, shadow: center != nil && pose.shadow)
-        let handsOver = shows != view.drawnShows
+        let done = shows != view.drawnShows ? DispatchSemaphore(value: 0) : nil
         view.drawnShows = shows
+        if let done { buffer.addCompletedHandler(Self.handoverDone(done, logs: K3DFrameLog.sink != nil)) }
         buffer.commit()
-        if handsOver {
+        if let done {
             let start = Date.now
-            buffer.waitUntilCompleted()
-            if let sink = K3DFrameLog.sink { sink(String(format: "handover frame waited %.1f ms", Date.now.timeIntervalSince(start) * 1000)) }
+            let finished = done.wait(timeout: .now() + Self.handoverWait) == .success
+            if !finished { buffer.waitUntilScheduled() }
+            if let sink = K3DFrameLog.sink {
+                sink(String(format: "handover frame waited %.1f ms%@", Date.now.timeIntervalSince(start) * 1000, finished ? "" : " capped"))
+            }
         } else {
             buffer.waitUntilScheduled()
         }
@@ -1183,6 +1188,20 @@ final class K3DLayerView: MTKView {
 
     /// CLA-196 (frame test): the GPU's time for one frame. Only with `frametest.on`. Made outside
     /// the main actor, as `presentedHandler`: Metal calls it on its own queue.
+    /// CLA-196: the longest a hand-over frame holds the main thread for the GPU.
+    nonisolated static let handoverWait: DispatchTimeInterval = .milliseconds(50)
+
+    /// The completed handler of a hand-over frame: it lets `draw(in:)` go on, and for the frame
+    /// test logs the GPU's time (with the wait's line, it shows each wait that hit the cap).
+    nonisolated static func handoverDone(_ done: DispatchSemaphore, logs: Bool) -> @Sendable (any MTLCommandBuffer) -> Void {
+        { buffer in
+            done.signal()
+            guard logs else { return }
+            let gpu = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
+            Task { @MainActor in K3DFrameLog.sink?(String(format: "handover frame gpu %.1f ms", gpu)) }
+        }
+    }
+
     nonisolated static func gpuLog(angle: Double, shadow: Bool) -> @Sendable (any MTLCommandBuffer) -> Void {
         { buffer in
             let gpu = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000

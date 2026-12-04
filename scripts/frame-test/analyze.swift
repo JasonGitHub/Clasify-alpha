@@ -165,6 +165,25 @@ for i in shots.indices where near(shots[i].time) || restFrames.contains(i) {
 }
 print("frames: \(shots.count), measured: \(shots.indices.filter { near(shots[$0].time) || restFrames.contains($0) }.count)")
 
+// STALL (CTO 12-04): the app drew nothing for more than 250 ms while a turn ran (a draw on either
+// side of the gap is turned). It does not fail the run, but each one is printed and counted,
+// and SHADOW_JUMP does not compare two frames that lie on either side of it: they are that far
+// apart in the turn. The pause between the two spins of a chain or double, at rest, is no stall.
+let draws: [(t: Double, angle: Double)] = appLines.compactMap { raw in
+    guard raw.contains(" draw "), raw.contains(" drew=true ") else { return nil }
+    let line = " " + raw.dropFirst("FRAMETEST".count)
+    guard let t = time(line), let angle = numbers(line, "angle")?.first else { return nil }
+    return (t, angle)
+}
+var stalls: [(t0: Double, t1: Double)] = []
+for (a, b) in zip(draws, draws.dropFirst()) where b.t - a.t > 0.25 && (abs(a.angle) > 0.05 || abs(b.angle) > 0.05) {
+    guard let at = switches.last(where: { $0 <= b.t }), a.t <= at + 1.2 else { continue }
+    stalls.append((a.t, b.t))
+    print(String(format: "STALL switch %d: no frame drawn from +%.0f to +%.0f ms (%.0f ms)",
+                 (switches.firstIndex(of: at) ?? 0) + 1, (a.t - at) * 1000, (b.t - at) * 1000, (b.t - a.t) * 1000))
+}
+print("stalls: \(stalls.count)")
+
 var failures: [String] = []
 var csv = "switch,ms,frame,pixels,left,top,width,height,cx,cy,window_left,window_top,window_width,window_height,"
     + "shadow_pixels,shadow_per_column,shadow_width_ratio,shadow_strength,shadow_far,fail\n"
@@ -177,7 +196,7 @@ for (n, at) in switches.enumerated() {
     // A switch must show: no captured frame after it means the input or the capture did nothing.
     let during = shots.filter { $0.time >= at && $0.time <= at + 1.2 }
     if during.isEmpty { failures.append("switch \(n + 1): no frame captured in the 1.2 s after it") }
-    var strengthBefore = rest?.shadow.strength
+    var strengthBefore = rest?.shadow.strength, timeBefore = rest?.time ?? at
     for shot in during {
         var fail: [String] = []
         let box = shot.box
@@ -198,9 +217,11 @@ for (n, at) in switches.enumerated() {
             if shadow.far > 64 { fail.append("SHADOW_FAR") }
             if perColumn < 60 { fail.append("SHADOW_MISSING") }
             if ratio < 1.05 { fail.append("SHADOW_NARROW") }
-            if let before = strengthBefore, abs(shadow.strength - before) > 0.03 { fail.append("SHADOW_JUMP") }
+            let acrossStall = stalls.contains { timeBefore < $0.t1 && shot.time > $0.t0 }
+            if let before = strengthBefore, !acrossStall, abs(shadow.strength - before) > 0.03 { fail.append("SHADOW_JUMP") }
             if let atRest = rest?.shadow.strength, shadow.strength > 1.6 * atRest { fail.append("SHADOW_DOUBLE") }
             strengthBefore = shadow.strength
+            timeBefore = shot.time
         }
         let ms = (shot.time - at) * 1000
         if !fail.isEmpty {
