@@ -47,10 +47,11 @@ struct WindowRoom: NSViewRepresentable {
         // CLA-196 (frame test on #580: the device 30 pt low for one frame as a Body spin
         // started): the window server showed the new frame at once, with the content still laid
         // out for the old one (centered in the larger window), and the new layout a frame later.
-        // Held until the window's next flush, the new frame shows with the content of the new
-        // room, which this same update lays out.
+        // So the content is laid out for the new frame now, in this update, and the window's
+        // screen updates wait for its next flush, which carries both.
         window.disableScreenUpdatesUntilFlush()
         window.setFrame(Self.frame(window.frame, from: old + Self.half(device, oldDevice), to: room), display: false)
+        window.contentView?.layoutSubtreeIfNeeded()
         FrameTest.log(
             "windowRoom room=\(FrameTest.text(old))->\(FrameTest.text(room)) device=\(FrameTest.text(oldDevice))->\(FrameTest.text(device))"
                 + " frame=\(FrameTest.text(before))->\(FrameTest.text(window.frame))")

@@ -6,6 +6,10 @@
 //   - CENTER: on a frame where the device is more than 300 pt tall, its center more than 8 pt
 //     from the center at rest just before the switch (the window keeps the device's center);
 //   - EDGE: the device's box within 1 pt of the device window's edge (the window cuts it).
+//   - LAYOUT_LATE: after a window size change ("windowRoom"), the Metal view's next draw has
+//     not got the size the new room asks for (bounds not "expected"): the content was still laid
+//     out for the old window, and the window server could show it (#580's run on 1f128e5: one
+//     frame with the device 30 pt low). This needs no luck: it fails on every such change.
 // It writes one CSV row per frame and prints each failure. Exit 1 on any failure.
 import CoreGraphics
 import Foundation
@@ -340,6 +344,16 @@ for (n, at) in switches.enumerated() where ["color", "chain", "double"].contains
 }
 print("log lines: \(logLines.filter { $0.key == "color" }.count) colors, \(logLines.filter { $0.key == "shown" }.count) opacities, \(logLines.filter { $0.key == "visible" }.count) Metal changes")
 try csv.write(toFile: arguments[4], atomically: true, encoding: .utf8)
+// LAYOUT_LATE: the first draw line after each window size change, in the app's log order.
+for (i, raw) in appLines.enumerated() where raw.contains(" windowRoom ") {
+    guard let draw = appLines[(i + 1)...].first(where: { $0.contains(" draw ") }) else { continue }
+    let line = " " + draw.dropFirst("FRAMETEST".count)
+    if let bounds = numbers(line, "bounds"), let expected = numbers(line, "expected"), bounds != expected {
+        failures.append("LAYOUT_LATE at \(String(format: "%.3f", time(line) ?? 0)): the draw after the window's change has bounds "
+                        + "\(bounds.map { String(format: "%.0f", $0) }.joined(separator: "x")), expected "
+                        + "\(expected.map { String(format: "%.0f", $0) }.joined(separator: "x"))")
+    }
+}
 for failure in failures { print("FAIL \(failure)") }
 print(failures.isEmpty ? "PASS: \(switches.count) switches, no empty frame, no center jump, no cut" : "\(failures.count) failures")
 exit(failures.isEmpty ? 0 : 1)
