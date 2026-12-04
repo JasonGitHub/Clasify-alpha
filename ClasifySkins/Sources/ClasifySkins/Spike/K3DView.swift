@@ -507,6 +507,7 @@ final class K3DLayerView: MTKView {
 
     init() {
         super.init(frame: .zero, device: K3DRenderer.shared?.device)
+        observeCommits()
         isPaused = true
         enableSetNeedsDisplay = true
         colorPixelFormat = .bgra8Unorm  // the mock writes its colors as they are, like a canvas
@@ -553,7 +554,7 @@ final class K3DLayerView: MTKView {
         // CLA-196 (frame test on #577: the body of 73.7° under the shadow of 85.0°): two frames
         // presented in one Core Animation transaction show the first, while the shadow layer has
         // the last. So one frame for each transaction: a later one waits for the commit
-        // (`committed`, from the transaction's post-commit handler), then draws the pose of that
+        // (`committed`, from a run loop observer after Core Animation's commit), then draws the pose of that
         // time with its shadow. After 0.1 s with no commit it draws anyway (`gateLimit`).
         if let presented = presentedAt, CACurrentMediaTime() - presented < Self.gateLimit {
             if !redrawAfterCommit {
@@ -580,7 +581,6 @@ final class K3DLayerView: MTKView {
             drawnCenter = center
             setShadow()
             presentedAt = CACurrentMediaTime()
-            CATransaction.addCommitHandler({ [weak self] in MainActor.assumeIsolated { self?.committed() } }, forPhase: .postCommit)
         }
         preparePrintsIfNeeded(renderer)
         if let sink = K3DFrameLog.sink { sink(frameLine(center: center, drew: drew)) }
@@ -634,6 +634,24 @@ final class K3DLayerView: MTKView {
             redrawAfterCommit = false
             DispatchQueue.main.async { [weak self] in self?.needsDisplay = true }  // wakes the run loop
         }
+    }
+
+    /// CLA-196: calls `committed` after each Core Animation commit on the main run loop. macOS has
+    /// no public commit handler (`CATransaction.addCommitHandler` is iOS only), so this depends on
+    /// Core Animation's own observer order, 2,000,000 (`kCATransactionPhase`, not public API):
+    /// this one runs after it, at 2,100,000. If that order changed, `gateLimit` still opens the
+    /// gate: a frame then waits at most 0.1 s.
+    private func observeCommits() {
+        let observer = CFRunLoopObserverCreateWithHandler(
+            nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, true, 2_100_000
+        ) { [weak self] observer, _ in
+            MainActor.assumeIsolated {
+                // The view is gone: the observer goes too.
+                guard let self else { return CFRunLoopObserverInvalidate(observer) }
+                self.committed()
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
     /// CLA-196: the shadow of the frame just drawn: its pose, about its center. The shadow host
