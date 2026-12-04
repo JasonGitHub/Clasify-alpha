@@ -78,7 +78,8 @@ import Testing
             let inside = drawn.mean(w / 2 + r, h / 2 + r)
             #expect(abs(inside.y - ground * 255) < 1, "inside the body: \(inside)")
         }
-        print("K3DDropShadowTests \(black ? "black" : "silver") worst \(worst):\n" + report.joined(separator: "\n"))
-        #expect(worst <= 3, "\(black ? "black" : "silver"): worst \(worst)\n" + report.joined(separator: "\n"))
+        let name = black ? "black" : "silver", text = report.joined(separator: "\n")
+        print("K3DDropShadowTests \(name) worst \(worst):\n\(text)")
+        #expect(worst <= 3, "\(name): worst \(worst)\n\(text)")
     }
 }
