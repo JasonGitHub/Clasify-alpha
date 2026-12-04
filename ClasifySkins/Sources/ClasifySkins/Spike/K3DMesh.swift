@@ -741,16 +741,6 @@ public struct K3DFlip {
         guard case .spin(let turn) = script, !isResting(at: now) else { return live }
         return now.timeIntervalSince(start) - Self.spinFade < turn / 2 ? fromColor : toColor
     }
-    /// CLA-196 (#577, frame test: the shadow stepped at 90° of a color spin): how black the drop
-    /// shadow is, 0 Silver to 1 Black. In a spin it fades from the old color's to the new one's
-    /// over the spin's time, as `PocketSkin`'s own color fade does; else it is `live`'s. At the
-    /// spin's ends it is the 2D device's, so the shadow does not step where they hand over.
-    func shadowBlack(at now: Date, live: DeviceColor) -> Double {
-        guard case .spin(let turn) = script, !isResting(at: now), turn > 0 else { return live == .black ? 1 : 0 }
-        let from: Double = fromColor == .black ? 1 : 0, to: Double = toColor == .black ? 1 : 0
-        let f = min(1, max(0, (now.timeIntervalSince(start) - Self.spinFade) / turn))
-        return from + (to - from) * f
-    }
     func black(at now: Date, live: Bool) -> Bool { color(at: now, live: live ? .black : .silver) == .black }
 
     /// The color the 2D device must show while a spin runs, or nil to show its own (with its

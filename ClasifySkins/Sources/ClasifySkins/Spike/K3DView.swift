@@ -187,16 +187,15 @@ public struct K3DFlipView<Content: View>: View {
             // In a Body spin before 90° the 2D device is the new body already (Codex on #575), so
             // the old body's picture (the 3D front's own 2D layer) stands in for it.
             let fits = shownSize == viewSize, waitsOld = !fits && flip.isBodySpinning(at: date) && flip.beforeMiddle(at: date)
-            let standIn = waitsOld ? flip.oldScreen.flatMap { image in flip.fromBody.map { (image: image, body: $0, black: black) } } : nil
+            let standIn = waitsOld ? flip.oldScreen.flatMap { image in flip.fromBody.map { (image: image, size: $0.size) } } : nil
             K3DHandover(
                 flat: flat, ready: ready && (fits || waitsOld), hidesUntilReady: flip.arriving, keepsInput: flip.takesInput(at: date),
                 standIn: standIn, content: flatDevice
             ) { shown in
                 // Never 0, as for `body3D`'s own opacity: a hidden Metal view does not draw.
                 body3D(
-                    angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale, black: black,
-                    shadowBlack: flip.shadowBlack(at: date, live: live), tints: tints, shown: shown,
-                    visible: flip.bodyShows(shown: shown, at: date, fits: fits) && standIn == nil, standsIn: standIn != nil,
+                    angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale, black: black, tints: tints, shown: shown,
+                    visible: flip.bodyShows(shown: shown, at: date, fits: fits) && standIn == nil, trail: K3DShadow.trail(flip, at: date),
                     drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
                     .opacity(max(look.opacity, 0.001))
             }
@@ -221,12 +220,11 @@ public struct K3DFlipView<Content: View>: View {
 
     /// The 3D body and its shadow, under the 2D device that shows with opacity `shown`.
     private func body3D(
-        angle: Double, lift: Double, tilt: Double, ex: Double, scale: Double, black: Bool, shadowBlack: Double,
-        tints: (now: SIMD3<Double>, screen: SIMD3<Double>, old: SIMD3<Double>), shown: Double, visible: Bool, standsIn: Bool,
+        angle: Double, lift: Double, tilt: Double, ex: Double, scale: Double, black: Bool,
+        tints: (now: SIMD3<Double>, screen: SIMD3<Double>, old: SIMD3<Double>), shown: Double, visible: Bool, trail: [K3DShadow.Trail],
         drawn: K3DBody, screen: CGImage?, oldScreen: CGImage?
     ) -> some View {
-        // CLA-196: while the stand-in shows, it has its own shadow (`K3DHandover`).
-        let shows = shown < 1 && !standsIn
+        let shows = shown < 1
         // CLA-196 (card DB.1 A): the frame and the center are the live body's. In a Body spin the
         // drawn body (`drawn`) is the old body to 90°, then the new one, about the same center.
         let size = shape.size
@@ -238,14 +236,13 @@ public struct K3DFlipView<Content: View>: View {
             // JST 11-14). At rest on the front, the 2D device draws its own.
             // CLA-105 (Jason OK 17:54 JST 11-16): the shadow is the closed body's, so it fades out
             // as the device opens and back in as it closes. Open, there is none, as in the mock.
-            // CLA-196 (frame test, Jason OK 12:44 JST 12-04): the renderer draws it in the body's
-            // own frame (`K3DDropShadow`), so the body and its shadow always show the same pose.
+            let fade = K3DShadow.fade(ex: ex)
+            if shows && fade > 0 { K3DShadow(angle: angle, lift: lift, tilt: tilt, black: black, trail: trail, shape: drawn).scaleEffect(scale).opacity(fade) }
             K3DMetalView(
                 angle: angle, lift: lift, tilt: tilt, ex: ex, scale: scale, black: black, shape: drawn, tint: tints.now,
                 screen: screen, oldScreen: oldScreen, screenTint: tints.screen, oldTint: tints.old,
                 center: CGPoint(x: margin.leading + size.width / 2, y: margin.top + size.height / 2),
                 viewSize: viewSize,
-                shadow: shows, shadowBlack: shadowBlack, visible: visible,
                 onFirstFrame: { ready.wrappedValue = true }, onShown: { shownSize.wrappedValue = $0 })
                 // CLA-196 (frame test run 8): the live body's size, whatever the ZStack's size.
                 // In a Body spin the shadow is the drawn (old) body's, so to 90° the ZStack was
@@ -257,7 +254,15 @@ public struct K3DFlipView<Content: View>: View {
                 // live body's size plus the margins, which is `viewSize`.
                 .padding(EdgeInsets(top: -margin.top, leading: -margin.leading, bottom: -margin.bottom, trailing: -margin.trailing))
                 .frame(width: size.width, height: size.height)
-                // The window frame test: when the body goes to full opacity, against the 2D
+                // At rest behind the opaque 2D device, the 3D body must not show round its edge
+                // or through its shadow. 0.001, not 0: it rounds to nothing on screen, but the
+                // view still draws and presents, so its first frame (and `ready`) comes. At 0,
+                // SwiftUI may hide the view, and a hidden view does not draw.
+                // CLA-138: during a Cmd turn's settle it is at 1 already, under the opaque 2D
+                // device (`K3DFlip.bodyShows`), so its layer and a frame at the new size are on
+                // screen before the 2D device goes. The shadow still follows `shows`.
+                .opacity(visible ? 1 : 0.001)
+                // The window frame test: when the Metal view goes to full opacity, against the 2D
                 // device's opacity (`K3DHandover`'s log), so a commit where both change shows.
                 .onChange(of: visible, initial: true) { _, visible in
                     if let sink = K3DFrameLog.sink { sink("metal visible=\(visible)") }
@@ -288,10 +293,8 @@ struct K3DHandover<Flat: View, Body3D: View>: View {
     /// device still takes the wheel's clicks and drags. 0.001, not 0: a view at opacity 0 takes no clicks.
     var keepsInput = false
     /// CLA-196: a picture shown opaque over the 3D body, at its size about the device's center,
-    /// while the 3D body has no frame of its new size on screen. Nil: none. It is the old body
-    /// at rest, so it has that body's 2D shadow (`K3DShadow` at 0°), and the 3D body's is off:
-    /// the Metal view's last frame may show moved while the view waits for its new size.
-    var standIn: (image: CGImage, body: K3DBody, black: Bool)?
+    /// while the 3D body has no frame of its new size on screen. Nil: none.
+    var standIn: (image: CGImage, size: CGSize)?
     let content: Flat
     @ViewBuilder let body3D: (Double) -> Body3D
 
@@ -311,12 +314,8 @@ struct K3DHandover<Flat: View, Body3D: View>: View {
             .background { body3D(shown) }
             .overlay {
                 if let standIn {
-                    ZStack {
-                        K3DShadow(angle: 0, lift: 0, black: standIn.black, shape: standIn.body)
-                        Image(decorative: standIn.image, scale: 2).resizable()
-                    }
-                    .frame(width: standIn.body.size.width, height: standIn.body.size.height)
-                    .allowsHitTesting(false)
+                    Image(decorative: standIn.image, scale: 2).resizable().frame(width: standIn.size.width, height: standIn.size.height)
+                        .allowsHitTesting(false)
                 }
             }
             // CLA-196 (frame test run 9: the device gone at rest after a Body spin): the frame
@@ -351,16 +350,6 @@ struct K3DMetalView: NSViewRepresentable {
     let center: CGPoint
     /// CLA-138: the view's size once SwiftUI lays it out for `center` (the device and its margins).
     let viewSize: CGSize
-    /// CLA-196: the drop shadow shows (the 2D device's own is off).
-    var shadow = false
-    /// CLA-196 (#577): the drop shadow's color, 0 Silver to 1 Black (`K3DFlip.shadowBlack`).
-    var shadowBlack = 0.0
-    /// At rest behind the opaque 2D device, the 3D body must not show round its edge or through
-    /// its shadow. The renderer draws it clear then (`K3DPose.hidden`), and the view still draws
-    /// and presents, so its first frame (and `ready`) comes, and the shadow can show alone.
-    /// CLA-138: during a Cmd turn's settle it shows already, under the opaque 2D device
-    /// (`K3DFlip.bodyShows`), so a frame at the new size is on screen before the 2D device goes.
-    var visible = true
     /// Called once, on the main actor, when the view's first frame is on screen.
     let onFirstFrame: @MainActor () -> Void
     /// CLA-196: called on the main actor with `viewSize` when a frame of that size is first on screen.
@@ -374,9 +363,7 @@ struct K3DMetalView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: K3DLayerView, context: Context) {
-        let pose = K3DPose(
-            angle: angle, lift: lift, tilt: tilt, ex: ex, black: black, tint: tint ?? shape.tint, scale: scale, shadow: shadow, hidden: !visible,
-            shadowBlack: shadowBlack)
+        let pose = K3DPose(angle: angle, lift: lift, tilt: tilt, ex: ex, black: black, tint: tint ?? shape.tint, scale: scale)
         // Draw only when the picture changes: the view stays mounted while the device rests.
         guard pose != view.pose || screen !== view.screen || oldScreen !== view.oldScreen || center != view.deviceCenter
               || screenTint != view.screenTint || oldTint != view.oldTint
@@ -389,11 +376,12 @@ struct K3DMetalView: NSViewRepresentable {
         view.oldScreen = oldScreen
         view.deviceCenter = center
         // CLA-132 (build 323: a pale box round the body in a fast Cmd drag): the frame is drawn
-        // now, in this SwiftUI update, so it shows in the same transaction as the 2D device's
-        // change. Marked for display only, it was drawn in the next display pass, one frame late.
-        // Once per changed input: the guard above returns when nothing drawn changed. When
-        // nothing could be drawn yet (no size, or not the size `center` is for: CLA-138), the
-        // next display pass draws it.
+        // now, in this SwiftUI update, so it shows in the same transaction as `K3DShadow`'s cut
+        // for this pose. Marked for display only, it was drawn in the next display pass: one
+        // frame after the cut (frames: the cut of frame n was the body of frame n + 1). The
+        // trail hid that in timed turns; a Cmd drag's held poses have no trail. Once per changed
+        // input: the guard above returns when nothing drawn changed. When nothing could be drawn
+        // yet (no size, or not the size `center` is for: CLA-138), the next display pass draws it.
         if !view.drawNow() { view.needsDisplay = true }
     }
 }
@@ -411,10 +399,6 @@ struct K3DPose: Equatable {
     /// The size on screen about the device's center (change 288). It scales the projection only,
     /// so the light on the body does not change.
     var scale = 1.0
-    /// CLA-196: the drop shadow shows (`K3DDropShadow`), and the body itself does not.
-    var shadow = false, hidden = false
-    /// CLA-196 (#577): the drop shadow's color, 0 Silver to 1 Black; nil: `black`'s.
-    var shadowBlack: Double?
 }
 
 final class K3DLayerView: MTKView {
@@ -511,31 +495,16 @@ final class K3DLayerView: MTKView {
         // the end of `sizeWait`.
         guard let center else {
             redrawAfterSizeWait(waited)
-            // CLA-196 (frame test on #577: two shadows at rest after a turn): the last frame
-            // may hold the shadow, or the body, that the 2D device now draws itself. When nothing
-            // of the 3D body should show, the last frame goes too (0.001, not 0, as the view
-            // still presents its frames); the next frame drawn brings it back.
-            if pose.hidden && !pose.shadow { setOpacity(0.001) }
             if let sink = K3DFrameLog.sink { sink(frameLine(center: nil, drew: false)) }
             return
         }
-        let drew = renderer.draw(in: self, pose: pose, center: center)
+        let drew = renderer.draw(in: self, center: center)
         if drew {
             drewLast = true
             drewOnce = true
-            setOpacity(1)
         }
         preparePrintsIfNeeded(renderer)
         if let sink = K3DFrameLog.sink { sink(frameLine(center: center, drew: drew)) }
-    }
-
-    /// The layer's opacity, in the current transaction with no animation.
-    private func setOpacity(_ opacity: Float) {
-        guard let layer, layer.opacity != opacity else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.opacity = opacity
-        CATransaction.commit()
     }
 
     /// CLA-196: the frame test's line: the body, the pose, the view's real and expected size, the
@@ -552,7 +521,7 @@ final class K3DLayerView: MTKView {
             + " bounds=\(f(bounds.width))x\(f(bounds.height)) expected=\(f(expectedSize.width))x\(f(expectedSize.height))"
             + " asked=\(f(deviceCenter.x)),\(f(deviceCenter.y)) center=\(center.map { "\(f($0.x)),\(f($0.y))" } ?? "clear")"
             + " inWindow=\(f(inWindow.minX)),\(f(inWindow.minY)) window=\(f(frame.minX)),\(f(frame.minY)),\(f(frame.width))x\(f(frame.height))"
-            + " screen=\(onScreen) screenTop=\(f(screenTop)) shadow=\(pose.shadow) hidden=\(pose.hidden)"
+            + " screen=\(onScreen) screenTop=\(f(screenTop))"
     }
 
     /// CLA-138: the safety net. A frame that waits for its size waits for `setFrameSize`; if that
@@ -570,8 +539,6 @@ final class K3DLayerView: MTKView {
 
     /// The last `draw(_:)` drew a frame.
     private var drewLast = false
-    /// CLA-196: what the last frame drawn showed: the body, and the drop shadow.
-    var drawnShows = (body: false, shadow: false)
 
     /// Draws and presents one frame now, in the current transaction, through MTKView's own
     /// `draw()`: it gives the frame a new drawable and lets go of it after the draw, as in a
@@ -605,9 +572,8 @@ final class K3DLayerView: MTKView {
     var onShown: (@MainActor (CGSize) -> Void)?
     /// The last size reported to `onShown`.
     private(set) var shownSize = CGSize.zero
-    /// The renderer calls this once a frame drawn for `size` is presented (just after its draw).
+    /// The renderer calls this when a frame drawn for `size` is on screen.
     func frameShown(_ size: CGSize) {
-        if let sink = K3DFrameLog.sink { sink("shown size=\(Int(size.width))x\(Int(size.height)) shown=\(Int(shownSize.width))x\(Int(shownSize.height))") }
         guard size != shownSize else { return }
         shownSize = size
         onShown?(size)
@@ -690,8 +656,6 @@ final class K3DLayerView: MTKView {
     var realShadows = true
     /// CLA-119: the 2:1 filter into the screen's pixels.
     private let downPipeline: any MTLRenderPipelineState
-    /// CLA-196: the drop shadow, drawn in each frame under the body.
-    private let dropShadow: K3DDropShadow
     private let vertices: any MTLBuffer, indices: any MTLBuffer
     /// CLA-119: the closed body's outer points, for the shadow's cut (`K3DShadow.cut`).
     let outerPoints: [SIMD3<Double>]
@@ -811,7 +775,6 @@ final class K3DLayerView: MTKView {
         glassPipeline = p.glassPipeline
         glassDepth = p.glassDepth
         downPipeline = p.downPipeline
-        dropShadow = K3DDropShadow(p)
         shadowPipeline = p.shadowPipeline
         closedBox = p.closedBox
         apartBox = p.apartBox
@@ -874,16 +837,11 @@ final class K3DLayerView: MTKView {
     }
 
     /// CLA-119: the 2:1 filter's pipeline: one sample, no depth.
-    /// CLA-196: blended over the drop shadow, premultiplied; over a clear frame it is the body as before.
     nonisolated static func makeDownPipeline(_ library: any MTLLibrary) throws -> any MTLRenderPipelineState {
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = library.makeFunction(name: "k3dDownVertex")
         descriptor.fragmentFunction = library.makeFunction(name: "k3dDownFragment")
         descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
-        let color = descriptor.colorAttachments[0]!
-        color.isBlendingEnabled = true
-        (color.sourceRGBBlendFactor, color.destinationRGBBlendFactor) = (.one, .oneMinusSourceAlpha)
-        (color.sourceAlphaBlendFactor, color.destinationAlphaBlendFactor) = (.one, .oneMinusSourceAlpha)
         return try library.device.makeRenderPipelineState(descriptor: descriptor)
     }
 
@@ -1094,47 +1052,26 @@ final class K3DLayerView: MTKView {
         return t * t * (3 - 2 * t)
     }
 
-    /// Draws one frame of `pose` in the view. Returns false when it drew nothing.
+    /// Draws one frame in the view. Returns false when it drew nothing.
     /// `center`: the body's center in the view, or nil for a clear frame (CLA-138).
-    @discardableResult func draw(in view: K3DLayerView, pose: K3DPose, center: CGPoint?) -> Bool {
+    @discardableResult func draw(in view: K3DLayerView, center: CGPoint?) -> Bool {
         show(screen: view.screen, tint: view.screenTint)
         show(old: view.oldScreen, tint: view.oldTint)
         guard let drawable = view.currentDrawable, let buffer = queue.makeCommandBuffer(), view.bounds.width > 0,
-              render(buffer, pose: pose, size: view.bounds.size, center: center,
+              render(buffer, pose: view.pose, size: view.bounds.size, center: center,
                      pixelScale: Double(view.drawableSize.width / view.bounds.width), into: drawable.texture)
         else { return false }
-        if K3DFrameLog.sink != nil, center != nil {  // CLA-196: the GPU's time for each frame, with its shadow
-            buffer.addCompletedHandler(Self.gpuLog(angle: pose.angle, shadow: pose.shadow))
-        }
         if view.firstFrame != nil, center != nil {  // CLA-138: a clear frame is not the body's first
             // Before the commit, so the handler cannot miss the presentation.
             drawable.addPresentedHandler(Self.presentedHandler(for: view))
         }
         if center != nil, view.expectedSize != view.shownSize {  // CLA-196: the 2D device waits for it
-            // In the transaction this frame is presented in, or the next one: never before it.
-            // Not the drawable's presented handler: on #577's frame test (body hidden, shadow
-            // drawn) those came only at the window's next resize, so the stand-in stayed to 90°.
-            let size = view.expectedSize
-            DispatchQueue.main.async { [weak view] in view?.frameShown(size) }
+            drawable.addPresentedHandler(Self.shownHandler(for: view, size: view.expectedSize))
         }
         // With `presentsWithTransaction`: commit, wait until the GPU has the work, then present in
         // the current transaction (Apple's order). The handler above still fires on presentation.
-        // CLA-196 (#577's frame test: an empty frame as a Body spin starts): a frame that shows
-        // the body or its shadow where the last did not comes with the 2D device's (or the
-        // stand-in's) going, in the same transaction. The window server showed that transaction
-        // with the last frame when the GPU was still on the new one (42 ms on CI), so for this
-        // frame only, the commit waits until the GPU has finished it.
-        let shows = (body: center != nil && !pose.hidden, shadow: center != nil && pose.shadow)
-        let handsOver = (shows.body && !view.drawnShows.body) || (shows.shadow && !view.drawnShows.shadow)
-        view.drawnShows = shows
         buffer.commit()
-        if handsOver {
-            let start = Date.now
-            buffer.waitUntilCompleted()
-            if let sink = K3DFrameLog.sink { sink(String(format: "handover frame waited %.1f ms", Date.now.timeIntervalSince(start) * 1000)) }
-        } else {
-            buffer.waitUntilScheduled()
-        }
+        buffer.waitUntilScheduled()
         drawable.present()
         return true
     }
@@ -1149,13 +1086,9 @@ final class K3DLayerView: MTKView {
         { [weak view] _ in Task { @MainActor in view?.firstFrameShown() } }
     }
 
-    /// CLA-196 (frame test): the GPU's time for one frame. Only with `frametest.on`. Made outside
-    /// the main actor, as `presentedHandler`: Metal calls it on its own queue.
-    nonisolated static func gpuLog(angle: Double, shadow: Bool) -> @Sendable (any MTLCommandBuffer) -> Void {
-        { buffer in
-            let gpu = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
-            Task { @MainActor in K3DFrameLog.sink?(String(format: "gpu angle=%.1f shadow=%@ %.1f ms", angle, shadow ? "true" : "false", gpu)) }
-        }
+    /// CLA-196: as `presentedHandler`, for a frame of `size` on screen.
+    nonisolated static func shownHandler<Drawable>(for view: K3DLayerView, size: CGSize) -> @Sendable (Drawable) -> Void {
+        { [weak view] _ in Task { @MainActor in view?.frameShown(size) } }
     }
 
     /// CLA-119: one frame of `size` points into `out` (one sample, `pixelScale` pixels per
@@ -1196,12 +1129,7 @@ final class K3DLayerView: MTKView {
         let points = CGSize(width: Double(rect.w) / pixelScale, height: Double(rect.h) / pixelScale)
         let shifted = CGPoint(x: center.x - Double(rect.x) / pixelScale, y: center.y - Double(rect.y) / pixelScale)
         encode(encoder, pose: pose, size: points, center: shifted, map: map)
-        // CLA-196: the drop shadow, in this frame under the body.
-        let target = SIMD2<Float>(Float(out.width), Float(out.height))
-        let shadow = dropShadow.prepare(buffer, pose: pose, body: body, center: center, pixelScale: pixelScale, target: target)
-        if let shadow, shadow.cut, let sink = K3DFrameLog.sink { sink(String(format: "shadow cut at the frame's edge angle=%.1f", pose.angle)) }
         guard let filter = buffer.makeRenderCommandEncoder(descriptor: down) else { return false }
-        if let shadow { dropShadow.draw(shadow, in: filter, target: target) }
         filter.setViewport(MTLViewport(
             originX: Double(rect.x), originY: Double(rect.y), width: Double(rect.w), height: Double(rect.h), znear: 0, zfar: 1))
         filter.setRenderPipelineState(downPipeline)
@@ -1209,8 +1137,6 @@ final class K3DLayerView: MTKView {
         filter.setVertexBytes(&scale, length: MemoryLayout<SIMD2<Float>>.stride, index: 0)
         filter.setFragmentTexture(targets.resolved, index: 0)
         filter.setFragmentSamplerState(filterSampler, index: 0)
-        var alpha: Float = pose.hidden ? 0 : 1
-        filter.setFragmentBytes(&alpha, length: MemoryLayout<Float>.stride, index: 0)
         filter.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         filter.endEncoding()
         return true
@@ -1494,9 +1420,6 @@ struct K3DRendererParts: @unchecked Sendable {
     let pipeline: any MTLRenderPipelineState, depth: any MTLDepthStencilState
     let glassPipeline: any MTLRenderPipelineState, glassDepth: any MTLDepthStencilState
     let downPipeline: any MTLRenderPipelineState, shadowPipeline: any MTLRenderPipelineState
-    /// CLA-196: `K3DDropShadow`'s pipelines and sampler.
-    let maskPipeline: any MTLRenderPipelineState, blurPipeline: any MTLRenderPipelineState, dropPipeline: any MTLRenderPipelineState
-    let maskSampler: any MTLSamplerState
     let vertices: any MTLBuffer, indices: any MTLBuffer
     let closedBox: (min: SIMD3<Float>, max: SIMD3<Float>), apartBox: (min: SIMD3<Float>, max: SIMD3<Float>)
     let outerPoints: [SIMD3<Double>]
@@ -1512,10 +1435,8 @@ struct K3DRendererParts: @unchecked Sendable {
               let pipeline = try? R.makePipeline(library), let depth = R.makeDepth(device, write: true),
               let glassPipeline = try? R.makePipeline(library, blend: true), let glassDepth = R.makeDepth(device, write: false),
               let downPipeline = try? R.makeDownPipeline(library),
-              let shadowPipeline = try? R.makeShadowPipeline(library),
-              let drop = try? K3DDropShadow.makePipelines(library), let maskSampler = K3DDropShadow.maskSampler(device)
+              let shadowPipeline = try? R.makeShadowPipeline(library)
         else { return nil }
-        (maskPipeline, blurPipeline, dropPipeline, self.maskSampler) = (drop.mask, drop.blur, drop.drop, maskSampler)
         let mesh = K3DMesh(body: body), size = body.textureSize
         guard let vertices = device.makeBuffer(bytes: mesh.vertices, length: mesh.vertices.count * 4, options: []),
               let indices = device.makeBuffer(bytes: mesh.indices, length: mesh.indices.count * 4, options: []),
