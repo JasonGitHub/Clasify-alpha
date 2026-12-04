@@ -548,11 +548,13 @@ final class K3DLayerView: MTKView {
         // the end of `sizeWait`.
         guard let center else {
             redrawAfterSizeWait(waited)
-            // CLA-196 (frame test on #577: two shadows at rest after a turn): the last frame
-            // may hold the shadow, or the body, that the 2D device now draws itself. When nothing
-            // of the 3D body should show, the last frame goes too (0.001, not 0, as the view
-            // still presents its frames); the next frame drawn brings it back.
-            if pose.hidden && !pose.shadow { setOpacity(0.001) }
+            // CLA-196 (frame test on #577: two shadows at rest after a turn; on #582: the body 33
+            // pt below the 2D device as a spin grew the window): the last frame is of the old
+            // size, shown centered in the new one, so its body and shadow are off their place.
+            // Until a frame of the new size, the 2D device (or the stand-in) shows with its own
+            // shadow (`K3DHandover`: not ready until `fits`), so the last frame goes (0.001, not
+            // 0, as the view still presents its frames); the next frame drawn brings it back.
+            setOpacity(0.001)
             if let sink = K3DFrameLog.sink { sink(frameLine(center: nil, drew: false)) }
             return
         }
