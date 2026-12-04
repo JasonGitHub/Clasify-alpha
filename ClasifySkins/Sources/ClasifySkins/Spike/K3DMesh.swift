@@ -741,6 +741,16 @@ public struct K3DFlip {
         guard case .spin(let turn) = script, !isResting(at: now) else { return live }
         return now.timeIntervalSince(start) - Self.spinFade < turn / 2 ? fromColor : toColor
     }
+    /// CLA-196 (#577, frame test: the shadow stepped at 90° of a color spin): how black the drop
+    /// shadow is, 0 Silver to 1 Black. In a spin it fades from the old color's to the new one's
+    /// over the spin's time, as `PocketSkin`'s own color fade does; else it is `live`'s. At the
+    /// spin's ends it is the 2D device's, so the shadow does not step where they hand over.
+    func shadowBlack(at now: Date, live: DeviceColor) -> Double {
+        guard case .spin(let turn) = script, !isResting(at: now), turn > 0 else { return live == .black ? 1 : 0 }
+        let from: Double = fromColor == .black ? 1 : 0, to: Double = toColor == .black ? 1 : 0
+        let f = min(1, max(0, (now.timeIntervalSince(start) - Self.spinFade) / turn))
+        return from + (to - from) * f
+    }
     func black(at now: Date, live: Bool) -> Bool { color(at: now, live: live ? .black : .silver) == .black }
 
     /// The color the 2D device must show while a spin runs, or nil to show its own (with its
@@ -868,6 +878,24 @@ public struct K3DFlip {
     /// past 2°: the Metal view must be on screen already when the 2D device goes. Only once its
     /// frame of the window's new size is on screen (`fits`): until then it shows its last frame,
     /// centered in the larger view, so off the device's place (frame test on #578: 53 pt low).
+    ///
+    /// CLA-196 (#577, CTO 12-04), the hand-over rule, which replaces #578's (the 2D device went in
+    /// the same update as the Metal view came, whenever the window's new size came after 2°):
+    /// - The Metal view draws the body (`visible`) when its frame is of the window's size (`fits`)
+    ///   and this is true for the 2D device's target opacity `flatOpacity`, not the opacity it
+    ///   shows: so the body is drawn first, under the opaque 2D device.
+    /// - The 2D device leaves (`K3DHandover`'s `ready`) only once a frame of that size with the
+    ///   body is reported drawn (`K3DLayerView.onBody`), or after `K3DLayerView.bodyTimeout`.
+    /// - A frame that starts or stops showing the body or its shadow waits up to 50 ms for the
+    ///   GPU (`K3DRenderer.handoverWait`). The one shadow is the 2D device's while it shows at 1,
+    ///   the stand-in's while it shows, else the Metal view's.
+    /// - While the Metal view waits for a frame of the window's new size, its layer is hidden
+    ///   (`K3DLayerView`): its last frame, of the old size, shows centered off its place.
+    /// - In a Body spin before 90° the 2D device is the new body already, so it never shows:
+    ///   the old body's stand-in covers until the Metal view's body is reported drawn (Designer 2
+    ///   on af3d0c0: the new Nano showed flat over the turning Classic). The Metal view draws
+    ///   under the stand-in, so the report can come; the stand-in has the one shadow.
+    /// Every cancel, respin and second pick goes through the same values, so it needs no rule.
     public func bodyShows(shown: Double, at now: Date, fits: Bool) -> Bool { bodyShows(shown: shown) || (fits && isSpinning(at: now)) }
 
     /// The front shows flat, with no turn running: the 2D skin can show.
