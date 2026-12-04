@@ -195,7 +195,7 @@ public struct K3DFlipView<Content: View>: View {
                 // Never 0, as for `body3D`'s own opacity: a hidden Metal view does not draw.
                 body3D(
                     angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale, black: black, tints: tints, shown: shown,
-                    visible: flip.bodyShows(shown: shown, at: date) && standIn == nil, trail: K3DShadow.trail(flip, at: date),
+                    visible: flip.bodyShows(shown: shown, at: date, fits: fits) && standIn == nil, trail: K3DShadow.trail(flip, at: date),
                     drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
                     .opacity(max(look.opacity, 0.001))
             }
