@@ -503,14 +503,15 @@ for (n, at) in switches.enumerated() where kinds[n] == "body" {
 print("body switches: frames before the middle checked for the new body: \(bodyChecked)")
 // TURN_LATE (Jason's recording 23:15 JST 12-04: Body pressed again just after a spin ended, and
 // the first 3D frame was near edge-on, so the first half of the turn never showed): in a Body
-// switch, the first 3D frame drawn turned (angle above 0) must be below 20 degrees.
+// switch, the first 3D frame drawn turned must be within 20 degrees of the start (Codex: the
+// second half's angles are negative, -90 to 0, so a start past 90 degrees fails too).
 for (n, at) in switches.enumerated() where kinds[n] == "body" {
     let next = n + 1 < switches.count ? switches[n + 1] : .infinity
     let first = appLines.lazy.compactMap { raw -> (t: Double, angle: Double)? in
         guard raw.contains(" draw "), raw.contains(" drew=true "), raw.contains(" hidden=false") else { return nil }
         let line = " " + raw.dropFirst("FRAMETEST".count)
-        guard let t = time(line), t > at, t < next, let angle = numbers(line, "angle")?.first, angle > 0.05 else { return nil }
-        return (t, angle)
+        guard let t = time(line), t > at, t < next, let angle = numbers(line, "angle")?.first, abs(angle) > 0.05 else { return nil }
+        return (t, abs(angle))
     }.first
     if let first, first.angle >= 20 {
         failures.append(String(format: "switch %d (body) at +%.0f ms: TURN_LATE, the first turned 3D frame is at %.1f degrees",

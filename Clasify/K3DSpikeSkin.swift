@@ -406,7 +406,8 @@ struct K3DSpikeSkin: View {
             respin = nil
             defer { heldColor = nil }
             guard flip.ends == ends, cue.color != spinColor else { return }
-            startSpin(from: spinColor, at: ends)
+            // Woken late (a busy main thread), the spin starts now, not part-way into its turn.
+            startSpin(from: spinColor, at: max(ends, .now))
         }
     }
 
@@ -497,13 +498,18 @@ struct K3DSpikeSkin: View {
         // A spin is its fade, its turn, its fade. The next spin is made as this turn ends, with
         // its start one fade back, so it is at the start of its own turn then.
         let ends = flip.ends, fade = max(0, flip.length - turn) / 2
-        let turnEnds = ends.addingTimeInterval(-fade), next = turnEnds.addingTimeInterval(-fade)
+        // Jason's recording 23:15 JST 12-04: a pick in the running spin's end fade (its turn
+        // ended already) dated the next spin from that past end, so it started part-way into its
+        // turn, near edge-on. Then it starts now, at the start of its turn.
+        let turnEnds = max(ends.addingTimeInterval(-fade), .now), next = turnEnds.addingTimeInterval(-fade)
         flip.nextSpinComes = true  // the 2D device is the new body: it waits for the next spin
         respin = Task { @MainActor in
             try? await Task.sleep(for: .seconds(max(0, turnEnds.timeIntervalSinceNow)))
             guard !Task.isCancelled else { return }  // a newer wait owns `respin` now
             respin = nil
             guard flip.ends == ends, let from = spinTarget else { return }
+            // Woken late (a busy main thread), the next spin still starts at its turn's start.
+            let next = max(next, Date.now.addingTimeInterval(-fade))
             if cue.body != from.body {
                 startBodySpin(from: from, at: next)
             } else if cue.color != from.color {
