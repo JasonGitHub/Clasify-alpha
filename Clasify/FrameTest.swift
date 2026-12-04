@@ -11,7 +11,8 @@ import SwiftUI
 /// then back on the Classic (Jason OK 13:14 JST 12-04: color turns on both bodies). Each body gets
 /// a second pick after 90° (a follow-up spin runs) and a second pick in the spin's first frames
 /// (before 2°); the Nano also a single pick. The Classic's run twice: with its window at the
-/// screen's top, then lowered (`lowerWindow`).
+/// screen's top, then lowered (`lowerWindow`). Last, a Pink Nano near the menu bar switches to
+/// the Classic (`raiseWindow`).
 /// It writes one line for each 3D frame and each room or window change to stdout, with the time
 /// on the same clock as a screen capture's frames (`CACurrentMediaTime`). It writes no file: the
 /// CI script reads stdout and captures the window itself (`scripts/frame-test`).
@@ -84,6 +85,27 @@ import SwiftUI
             lowerWindow()
             try? await Task.sleep(for: .seconds(0.5))
             await pairs()
+            // Jason's recording 23:15 JST 12-04: the first Body switch after launch, a Pink Nano
+            // near the menu bar to the Classic. Body to the Nano, its color to Pink (not logged:
+            // Black, Silver, Pink), the window to the screen's top, then Body to the Classic.
+            input(.wheel(-1))
+            try? await Task.sleep(for: .seconds(0.5))
+            next("body")
+            input(.select)
+            try? await Task.sleep(for: .seconds(between))
+            input(.wheel(1))
+            try? await Task.sleep(for: .seconds(0.5))
+            for _ in 1...2 {
+                input(.select)
+                try? await Task.sleep(for: .seconds(colorBetween))
+            }
+            input(.wheel(-1))
+            try? await Task.sleep(for: .seconds(0.5))
+            raiseWindow()
+            try? await Task.sleep(for: .seconds(0.5))
+            next("top")
+            input(.select)
+            try? await Task.sleep(for: .seconds(between))
             log("done")
         }
     }
@@ -99,7 +121,19 @@ import SwiftUI
         var frame = window.frame
         frame.origin.y -= 40
         window.setFrame(frame, display: true)
-        log("lowerWindow window=\(text(window.frame))")
+        log("moveWindow window=\(text(window.frame))")
+    }
+
+    /// The Nano's window up to 37.5 pt under the top of the screen's visible area, as in Jason's
+    /// recording. The Classic is 95 pt taller: keeping the center, its window's top goes 47.5 pt
+    /// up, and macOS keeps a window under the menu bar, so it pushes the window 10 pt down.
+    private static func raiseWindow() {
+        guard let window = NSApp.windows.first(where: { !($0 is NSPanel) && $0.level == .normal && $0.isVisible }),
+              let top = window.screen?.visibleFrame.maxY else { return log("error no window to raise") }
+        var frame = window.frame
+        frame.origin.y = top - 37.5 - frame.height
+        window.setFrame(frame, display: true)
+        log("moveWindow window=\(text(window.frame))")
     }
 
     /// One line on stdout, only with the flag on.
