@@ -44,6 +44,12 @@ struct WindowRoom: NSViewRepresentable {
         // No window yet: SwiftUI makes it at the content's size, room included.
         guard let window = view.window else { return }
         let before = window.frame
+        // CLA-196 (frame test on #580: the device 30 pt low for one frame as a Body spin
+        // started): the window server showed the new frame at once, with the content still laid
+        // out for the old one (centered in the larger window), and the new layout a frame later.
+        // Held until the window's next flush, the new frame shows with the content of the new
+        // room, which this same update lays out.
+        window.disableScreenUpdatesUntilFlush()
         window.setFrame(Self.frame(window.frame, from: old + Self.half(device, oldDevice), to: room), display: false)
         FrameTest.log(
             "windowRoom room=\(FrameTest.text(old))->\(FrameTest.text(room)) device=\(FrameTest.text(oldDevice))->\(FrameTest.text(device))"
