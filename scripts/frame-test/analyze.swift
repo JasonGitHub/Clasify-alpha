@@ -4,7 +4,8 @@
 // 1.2 s after it, and fails on:
 //   - EMPTY: a frame with no device (fewer than 2000 non-magenta pixels);
 //   - CENTER: on a frame where the device is more than 300 pt tall, its center more than 8 pt
-//     from the center at rest just before the switch (the window keeps the device's center);
+//     from the center at rest just before the switch (the window keeps the device's center), or
+//     before the test's window move, shifted by that move;
 //   - EDGE: the device's box within 1 pt of the device window's edge (the window cuts it).
 // It writes one CSV row per frame and prints each failure. Exit 1 on any failure.
 import CoreGraphics
@@ -58,6 +59,18 @@ for raw in appLines where raw.contains(" windowRoom ") {
     windows.append((t, new[0], top - new[1] - new[3], new[2], new[3]))
 }
 windows.sort { $0.t < $1.t }
+// The test moves the window down (`FrameTest.lowerWindow`, "lowerWindow window=" with the new Cocoa
+// frame). The capture can save a torn frame just after that move as its last frame before the next
+// switch (1f128e5's first run: the device at two places, 16 pt off). So for a switch after a move,
+// the center at rest is the last frame before the move, shifted by the window's move.
+var moves: [(t: Double, dx: Double, dy: Double)] = []
+for raw in appLines where raw.contains(" lowerWindow ") {
+    let line = " " + raw.dropFirst("FRAMETEST".count)
+    guard let t = time(line), let f = numbers(line, "window"), f.count == 4, let before = windows.last(where: { $0.t < t }) else { continue }
+    // The screen's top as the windowRoom lines take it: the last one logged (early draw lines say 0).
+    let top = appLines.reversed().lazy.compactMap { numbers(" " + $0.dropFirst("FRAMETEST".count), "screenTop")?.first }.first ?? 0
+    moves.append((t, f[0] - before.x, (top - f[1] - f[3]) - before.y))
+}
 print("switches: \(switches.count), window frames in the log: \(windows.count)")
 // The app runs 6 Body switches and 7 color turns (3 on the Nano, 2 on the Classic at the screen's
 // top, 2 with its window lowered), then logs "done". Less means it stopped, and the missing
@@ -117,7 +130,7 @@ var shots: [Shot] = names.compactMap { name in
 let near = { (t: Double) in switches.contains { t >= $0 - 0.6 && t <= $0 + 1.4 } }
 // The capture saves only changed frames, so the device at rest is the last frame before each
 // switch, however old it is: measure it too.
-let restFrames = Set(switches.compactMap { at in shots.lastIndex { $0.time < at } })
+let restFrames = Set(switches.compactMap { at in shots.lastIndex { $0.time < at } } + moves.compactMap { m in shots.lastIndex { $0.time < m.t } })
 for i in shots.indices where near(shots[i].time) || restFrames.contains(i) {
     if let (n, box) = measure(framesDir.appendingPathComponent(shots[i].name)) { (shots[i].pixels, shots[i].box) = (n, box) }
 }
@@ -126,8 +139,9 @@ print("frames: \(shots.count), measured: \(shots.indices.filter { near(shots[$0]
 var failures: [String] = []
 var csv = "switch,ms,frame,pixels,left,top,width,height,cx,cy,window_left,window_top,window_width,window_height,fail\n"
 for (n, at) in switches.enumerated() {
-    let rest = shots.last { $0.time < at && !$0.box.isNull }
-    guard let center = rest.map({ CGPoint(x: $0.box.midX, y: $0.box.midY) }) else {
+    let move = moves.last { $0.t < at && $0.t > (n > 0 ? switches[n - 1] : 0) }
+    let rest = shots.last { $0.time < (move?.t ?? at) && !$0.box.isNull }
+    guard let center = rest.map({ CGPoint(x: $0.box.midX + (move?.dx ?? 0), y: $0.box.midY + (move?.dy ?? 0)) }) else {
         failures.append("switch \(n + 1): no frame at rest before it")
         continue
     }
