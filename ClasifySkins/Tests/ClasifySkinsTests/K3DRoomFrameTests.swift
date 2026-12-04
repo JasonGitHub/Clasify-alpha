@@ -63,4 +63,22 @@ import Testing
         view.expectedSize = Self.large
         #expect(view.sizeChanged >= first)
     }
+
+    /// The frame test on #582 (a double's second spin): a size change forgets the size shown,
+    /// and a late report for a size no longer asked for is dropped, so only a frame of the
+    /// window's size can let the 2D device go.
+    @Test func onlyAFrameOfTheAskedSizeCountsAsShown() {
+        let view = K3DLayerView()
+        var reported: [CGSize] = []
+        view.onShown = { reported.append($0) }
+        view.expectedSize = Self.large
+        view.frameShown(Self.large)
+        view.expectedSize = Self.small
+        #expect(view.shownSize == .zero)
+        view.frameShown(Self.large)  // late, from before the change
+        #expect(view.shownSize == .zero)
+        view.expectedSize = Self.large
+        view.frameShown(Self.large)
+        #expect(reported == [Self.large, Self.large])
+    }
 }
