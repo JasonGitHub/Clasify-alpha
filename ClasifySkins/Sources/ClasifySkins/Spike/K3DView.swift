@@ -570,6 +570,8 @@ final class K3DLayerView: MTKView {
 
     /// The last `draw(_:)` drew a frame.
     private var drewLast = false
+    /// CLA-196: what the last frame drawn showed: the body, and the drop shadow.
+    var drawnShows = (body: false, shadow: false)
 
     /// Draws and presents one frame now, in the current transaction, through MTKView's own
     /// `draw()`: it gives the frame a new drawable and lets go of it after the draw, as in a
@@ -1117,8 +1119,22 @@ final class K3DLayerView: MTKView {
         }
         // With `presentsWithTransaction`: commit, wait until the GPU has the work, then present in
         // the current transaction (Apple's order). The handler above still fires on presentation.
+        // CLA-196 (#577's frame test: an empty frame as a Body spin starts): a frame that shows
+        // the body or its shadow where the last did not comes with the 2D device's (or the
+        // stand-in's) going, in the same transaction. The window server showed that transaction
+        // with the last frame when the GPU was still on the new one (42 ms on CI), so for this
+        // frame only, the commit waits until the GPU has finished it.
+        let shows = (body: center != nil && !pose.hidden, shadow: center != nil && pose.shadow)
+        let handsOver = (shows.body && !view.drawnShows.body) || (shows.shadow && !view.drawnShows.shadow)
+        view.drawnShows = shows
         buffer.commit()
-        buffer.waitUntilScheduled()
+        if handsOver {
+            let start = Date.now
+            buffer.waitUntilCompleted()
+            if let sink = K3DFrameLog.sink { sink(String(format: "handover frame waited %.1f ms", Date.now.timeIntervalSince(start) * 1000)) }
+        } else {
+            buffer.waitUntilScheduled()
+        }
         drawable.present()
         return true
     }
