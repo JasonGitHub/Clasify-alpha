@@ -6,7 +6,8 @@ import SwiftUI
 
 /// CLA-196 (the window frame test, Jason OK 01:17 JST 12-04): with the test flag `frametest.on`
 /// (UserDefaults, read only, off by default; on the pre-1.0 removal list) the app opens on
-/// Settings with the Body row selected and switches Body 5 times (ending on the Nano), then turns
+/// Settings with the Body row selected and switches Body 5 times (ending on the Nano), then twice
+/// more in quick pairs (the second pick at a spin's end), then turns
 /// the color on the Color row, with the input the Return key and the wheel send: on the Nano,
 /// then back on the Classic (Jason OK 13:14 JST 12-04: color turns on both bodies). Each body gets
 /// a second pick after 90° (a follow-up spin runs) and a second pick in the spin's first frames
@@ -51,6 +52,18 @@ import SwiftUI
                 log("switch \(n) \(kind)")
             }
             for _ in 1...bodySwitches {
+                next("body")
+                input(.select)
+                try? await Task.sleep(for: .seconds(between))
+            }
+            // Jason's recording 23:15 JST 12-04 (beta 585): Body pressed again just after a Body
+            // spin ended. Two quick pairs: the second pick 50 ms after the first spin's end, then
+            // 80 ms before it (in its end fade). Each pair goes there and back: still on the Nano.
+            let spin = K3DFlip.spinSettings + 2 * K3DFlip.spinFade
+            for second in [spin + 0.05, spin - 0.08] {
+                next("body")
+                input(.select)
+                try? await Task.sleep(for: .seconds(second))
                 next("body")
                 input(.select)
                 try? await Task.sleep(for: .seconds(between))

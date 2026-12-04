@@ -7,6 +7,7 @@
 //     from the center at rest just before the switch (the window keeps the device's center), or
 //     before the test's window move, shifted by that move;
 //   - EDGE: the device's box within 1 pt of the device window's edge (the window cuts it).
+//   - BODY_NEW_EARLY and TURN_LATE: see below.
 // And on the shadow (Jason 12:38 JST 12-04: "check shadow when we do a new spin"): the magenta
 // pixels darkened by more than 3 %. Limits from the good run on main 545879a (CTO 12-04):
 //   - SHADOW_FAR: a shadow pixel more than 64 pt from the device's box (good: 35 to 48), so no
@@ -85,11 +86,12 @@ for raw in appLines where raw.contains(" moveWindow ") {
     moves.append((t, f[0] - before.x, (top - f[1] - f[3]) - before.y))
 }
 print("switches: \(switches.count), window frames in the log: \(windows.count)")
-// The app runs 6 Body switches and 7 color turns (3 on the Nano, 2 on the Classic at the screen's
+// The app runs 10 Body switches (4 of them in 2 quick pairs: the second pick just after or just
+// before the first spin's end) and 7 color turns (3 on the Nano, 2 on the Classic at the screen's
 // top, 2 with its window lowered), then a Body switch to the Nano and one to the Classic near the
 // menu bar ("top"), then logs "done". Less means it stopped, and the missing switches were never
 // checked.
-let expected = 15
+let expected = 19
 guard switches.count == expected, appLines.contains(where: { $0.hasSuffix(" done") }) else {
     print("FAIL \(switches.count) of \(expected) switches in the app's log, done: \(appLines.contains { $0.hasSuffix(" done") })")
     exit(1)
@@ -242,7 +244,7 @@ for (n, at) in switches.enumerated() {
                     fail.append("CENTER")
                 }
                 if let before = centerBefore, shot.time - before.t <= 0.07, abs(box.midY - before.y) > 3 { fail.append("STEP") }
-                centerBefore = (shot.time, box.midY)
+                centerBefore = (shot.time, Double(box.midY))
             }
         }
         // The window at this time, in the capture's points.
@@ -557,6 +559,23 @@ for (n, at) in switches.enumerated() where ["body", "top"].contains(kinds[n]) {
     print("switch \(n + 1) (\(kinds[n])): STANDIN most pixels that differ before the turn: \(most)")
 }
 print("body switches: frames before the middle checked for the new body: \(bodyChecked)")
+// TURN_LATE (Jason's recording 23:15 JST 12-04: Body pressed again just after a spin ended, and
+// the first 3D frame was near edge-on, so the first half of the turn never showed): in a Body
+// switch, the first 3D frame drawn turned must be within 20 degrees of the start (Codex: the
+// second half's angles are negative, -90 to 0, so a start past 90 degrees fails too).
+for (n, at) in switches.enumerated() where ["body", "top"].contains(kinds[n]) {
+    let next = n + 1 < switches.count ? switches[n + 1] : .infinity
+    let first = appLines.lazy.compactMap { raw -> (t: Double, angle: Double)? in
+        guard raw.contains(" draw "), raw.contains(" drew=true "), raw.contains(" hidden=false") else { return nil }
+        let line = " " + raw.dropFirst("FRAMETEST".count)
+        guard let t = time(line), t > at, t < next, let angle = numbers(line, "angle")?.first, abs(angle) > 0.05 else { return nil }
+        return (t, abs(angle))
+    }.first
+    if let first, first.angle >= 20 {
+        failures.append(String(format: "switch %d (body) at +%.0f ms: TURN_LATE, the first turned 3D frame is at %.1f degrees",
+                               n + 1, (first.t - at) * 1000, first.angle))
+    }
+}
 try csv.write(toFile: arguments[4], atomically: true, encoding: .utf8)
 for failure in failures { print("FAIL \(failure)") }
 // On a failure: the frames it names (two per switch) and the frame at rest before the switch, at
