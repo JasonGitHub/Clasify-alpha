@@ -240,6 +240,13 @@ public struct K3DFlipView<Content: View>: View {
         // CLA-119: the window grows as a turn starts (the 2D device still covers the first 2°)
         // and shrinks once the 2D device rests on the front again.
         .onChange(of: needsRoom, initial: true) { _, needs in onRoom(needs) }
+        // CLA-196 (frame test on #582, c15bc93: the 2D device went at a double's second spin with
+        // no frame of the window's size on screen): at rest between the two spins the Metal view
+        // drew no frame of the smaller size, so `shownSize` still held the spin's size, and when
+        // the second spin asked for it again, `fits` was true at once. So each change forgets the old
+        // size (in the update after it, so the next change back cannot find it), and only a frame
+        // of the new size reported on screen sets it again.
+        .onChange(of: viewSize) { shownSize = .zero }
         .task(id: flip.ends) {
             // When the turn ends, run the body again so the timeline pauses. A hurried short
             // arrival (change 303) ends sooner, so its end starts a new wait.
@@ -479,7 +486,9 @@ final class K3DLayerView: MTKView {
     /// device was not opaque over it. If the size never fits within `sizeWait`, the body is
     /// drawn at the real size anyway.
     var expectedSize = CGSize.zero {
-        didSet { if expectedSize != oldValue { sizeChanged = .now } }
+        // A new size has no frame on screen yet (as `K3DFlipView`'s `shownSize`), so its first
+        // frame is reported even when it is the size last reported.
+        didSet { if expectedSize != oldValue { sizeChanged = .now; shownSize = .zero } }
     }
     /// When `expectedSize` last changed.
     private(set) var sizeChanged = Date.distantPast
@@ -684,7 +693,9 @@ final class K3DLayerView: MTKView {
     /// The renderer calls this once a frame drawn for `size` is presented (just after its draw).
     func frameShown(_ size: CGSize) {
         if let sink = K3DFrameLog.sink { sink("shown size=\(Int(size.width))x\(Int(size.height)) shown=\(Int(shownSize.width))x\(Int(shownSize.height))") }
-        guard size != shownSize else { return }
+        // A report for a size no longer asked for comes late (the size changed since its draw):
+        // it would set a size the window no longer has, so it is dropped.
+        guard size != shownSize, size == expectedSize else { return }
         shownSize = size
         onShown?(size)
     }
