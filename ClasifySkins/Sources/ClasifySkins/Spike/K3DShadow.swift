@@ -360,7 +360,9 @@ struct K3DShadow: View {
         for (step, from, to) in [(SIMD2<Int32>(1, 0), a, b), (SIMD2<Int32>(0, 1), b, a)] {
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = to
-            pass.colorAttachments[0].loadAction = .dontCare
+            // Kept: outside the used pixels `a` stays the fill pass's 0, which the frame's
+            // linear sampler reads at the mask's edge.
+            pass.colorAttachments[0].loadAction = .load
             pass.colorAttachments[0].storeAction = .store
             guard let blur = buffer.makeRenderCommandEncoder(descriptor: pass) else { return nil }
             blur.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(used.x), height: Double(used.y), znear: 0, zfar: 1))

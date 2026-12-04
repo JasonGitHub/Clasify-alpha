@@ -14,48 +14,44 @@ import Testing
     /// Room round the device, in points.
     static let room: CGFloat = 120
 
-    /// sRGB values at 2x, rows from the top.
+    /// A picture at 2x, read as sRGB where asked (reading every pixel takes minutes).
     struct Picture {
-        let width: Int
-        let rgb: [SIMD3<Double>]
+        let bitmap: NSBitmapImageRep
 
         /// The mean of 5 x 5 points about a point, 0 to 255.
         func mean(_ x: Int, _ y: Int) -> SIMD3<Double> {
             var sum = SIMD3<Double>.zero
-            for dy in -2...2 { for dx in -2...2 { sum += rgb[((y + dy) * 2) * width + (x + dx) * 2] } }
+            for dy in -2...2 {
+                for dx in -2...2 {
+                    let c = bitmap.colorAt(x: (x + dx) * 2, y: (y + dy) * 2)?.usingColorSpace(.sRGB) ?? .clear
+                    sum += SIMD3(c.redComponent, c.greenComponent, c.blueComponent) * 255
+                }
+            }
             return sum / 25
         }
     }
 
-    /// `K3DShadow` over `ground`, drawn by `ImageRenderer` at 2x.
-    func swiftUI(black: Bool, ground: Double) throws -> Picture {
-        let view = K3DShadow(angle: 0, lift: 0, black: black)
-            .padding(Self.room)
-            .background(Color(.sRGB, red: ground, green: ground, blue: ground))
-        let renderer = ImageRenderer(content: view)
+    /// The view over `ground`, drawn by `ImageRenderer` at 2x and read as sRGB. Both shadows are
+    /// read this way, so the ground reads the same in both.
+    func picture<V: View>(_ view: V, ground: Double) throws -> Picture {
+        let renderer = ImageRenderer(content: view.background(Color(.sRGB, red: ground, green: ground, blue: ground)))
         renderer.scale = 2
-        let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
-        var rgb: [SIMD3<Double>] = []
-        for y in 0..<bitmap.pixelsHigh {
-            for x in 0..<bitmap.pixelsWide {
-                let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) ?? .clear
-                rgb.append(SIMD3(c.redComponent, c.greenComponent, c.blueComponent) * 255)
-            }
-        }
-        return Picture(width: bitmap.pixelsWide, rgb: rgb)
+        return Picture(bitmap: NSBitmapImageRep(cgImage: try #require(renderer.cgImage)))
     }
 
-    /// The renderer's frame with the shadow only (the body hidden), over `ground`.
-    func metal(_ renderer: K3DRenderer, black: Bool, ground: Double) throws -> Picture {
+    /// The renderer's frame with the shadow only (the body hidden), as a SwiftUI image: premultiplied
+    /// BGRA, rows from the top, in sRGB (the Metal view's color space).
+    func metal(_ renderer: K3DRenderer, black: Bool) throws -> some View {
         let size = CGSize(width: PocketSkin.size.width + 2 * Self.room, height: PocketSkin.size.height + 2 * Self.room)
-        let bytes = try #require(renderer.image(K3DPose(black: black, shadow: true, hidden: true), screen: nil, size: size, scale: 2))
-        let w = Int(size.width) * 2
-        // Premultiplied BGRA over the ground.
-        let rgb = stride(from: 0, to: bytes.count, by: 4).map { i in
-            let a = Double(bytes[i + 3]) / 255
-            return SIMD3(Double(bytes[i + 2]), Double(bytes[i + 1]), Double(bytes[i])) + ground * 255 * (1 - a)
-        }
-        return Picture(width: w, rgb: rgb)
+        var bytes = try #require(renderer.image(K3DPose(black: black, shadow: true, hidden: true), screen: nil, size: size, scale: 2))
+        let w = Int(size.width) * 2, h = Int(size.height) * 2
+        let image = try #require(bytes.withUnsafeMutableBytes { buffer in
+            CGContext(
+                data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)?.makeImage()
+        })
+        return Image(decorative: image, scale: 2).frame(width: size.width, height: size.height)
     }
 
     @Test(.enabled(if: Self.hasMetal, "no Metal device"), arguments: [false, true])
@@ -67,16 +63,17 @@ import Testing
                       (w + 25, h / 2), (-10, h + 10), (w + 10, h + 10), (w / 2, h + 110)]
         var report: [String] = [], worst = 0.0
         for ground in [0.9, 0.1] {
-            let swift = try swiftUI(black: black, ground: ground), drawn = try metal(renderer, black: black, ground: ground)
+            let swift = try picture(K3DShadow(angle: 0, lift: 0, black: black).padding(Self.room), ground: ground)
+            let drawn = try picture(try metal(renderer, black: black), ground: ground)
             for (x, y) in points {
                 let a = swift.mean(x + r, y + r), b = drawn.mean(x + r, y + r)
                 let d = max(abs(a.x - b.x), abs(a.y - b.y), abs(a.z - b.z))
                 worst = max(worst, d)
                 report.append("ground \(ground) at \(x),\(y): SwiftUI \(Int(a.y.rounded())) Metal \(Int(b.y.rounded()))")
             }
-            // Inside the body's outline the shadow is cut away.
-            let inside = drawn.mean(w / 2 + r, h / 2 + r)
-            #expect(abs(inside.y - ground * 255) < 1, "inside the body: \(inside)")
+            // Inside the body's outline the shadow is cut away: the ground, as far out.
+            let inside = drawn.mean(w / 2 + r, h / 2 + r), out = drawn.mean(w / 2 + r, h + 115 + r)
+            #expect(abs(inside.y - out.y) < 1, "inside the body: \(inside), the ground: \(out)")
         }
         let name = black ? "black" : "silver", text = report.joined(separator: "\n")
         print("K3DDropShadowTests \(name) worst \(worst):\n\(text)")

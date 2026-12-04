@@ -588,6 +588,7 @@ final class K3DLayerView: MTKView {
     private(set) var shownSize = CGSize.zero
     /// The renderer calls this when a frame drawn for `size` is on screen.
     func frameShown(_ size: CGSize) {
+        if let sink = K3DFrameLog.sink { sink("presented size=\(Int(size.width))x\(Int(size.height)) shown=\(Int(shownSize.width))x\(Int(shownSize.height))") }
         guard size != shownSize else { return }
         shownSize = size
         onShown?(size)
