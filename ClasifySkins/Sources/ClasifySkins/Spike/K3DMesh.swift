@@ -342,7 +342,7 @@ public struct K3DFlip {
 
     /// Changes 289 and 290: the color spin's crossfades, and its turn on Pick Your Color and in
     /// Settings. Card BR.1 (CLA-188): a half turn, 0.8 s and 0.5 s (were 1.4 s and 0.8 s).
-    static let spinFade = 0.15
+    public static let spinFade = 0.15
     public static let spinPick = 0.8, spinSettings = 0.5
     /// CLA-196 (card DB.1 A, Jason 23:28 JST 12-03): the Body spin's middle height. Both bodies
     /// are this tall at 90°: sqrt(613 × 518), between the classic's height and the nano's.
