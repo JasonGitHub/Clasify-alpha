@@ -6,6 +6,15 @@
 //   - CENTER: on a frame where the device is more than 300 pt tall, its center more than 8 pt
 //     from the center at rest just before the switch (the window keeps the device's center);
 //   - EDGE: the device's box within 1 pt of the device window's edge (the window cuts it).
+// And on the shadow (Jason 12:38 JST 12-04: "check shadow when we do a new spin"): the magenta
+// pixels darkened by more than 3 %. Limits from the good run on main 545879a (CTO 12-04):
+//   - SHADOW_FAR: a shadow pixel more than 64 pt from the device's box (good: 35 to 48), so no
+//     window-shaped strip and no leftover of the old body;
+//   - SHADOW_MISSING: fewer than 60 shadow pixels per column of the device (good: 94 to 409);
+//   - SHADOW_NARROW: the shadow less than 1.05 times as wide as the device (good: 1.11 to 1.69),
+//     so a shadow as wide as the body, with nothing outside it, fails by itself;
+//   - SHADOW_JUMP: the shadow's mean strength changes by more than 0.03 from the frame before
+//     (good: at most 0.017), from the frame at rest before the switch on.
 // It writes one CSV row per frame and prints each failure. Exit 1 on any failure.
 import CoreGraphics
 import Foundation
@@ -71,10 +80,21 @@ struct Shot {
     let time: Double, name: String
     var pixels = 0
     var box = CGRect.null
+    var shadow = Shadow()
+}
+
+/// The shadow on the magenta: its pixels, their box, their mean strength (how much darker than
+/// the background, 0 to 1), and the farthest pixel's distance from the device's box.
+struct Shadow {
+    var pixels = 0
+    var box = CGRect.null
+    var strength = 0.0
+    var far = 0.0
 }
 
 /// The device's pixels: everything that is not magenta (the background, and the shadow on it).
-func measure(_ url: URL) -> (Int, CGRect)? {
+/// And the shadow: the magenta pixels darker than the background by more than 3 %.
+func measure(_ url: URL) -> (Int, CGRect, Shadow)? {
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
         return nil
     }
@@ -90,20 +110,38 @@ func measure(_ url: URL) -> (Int, CGRect)? {
     }
     guard drawn else { return nil }
     var rows = [Int](repeating: 0, count: h), cols = [Int](repeating: 0, count: w), total = 0
+    var shade = [Double](repeating: 0, count: w * h)  // each magenta pixel's shadow strength
     for y in 0..<h {
         for x in 0..<w {
             let i = (y * w + x) * 4
             let r = Int(bytes[i]), g = Int(bytes[i + 1]), b = Int(bytes[i + 2])
             // Magenta, or the shadow on it: no green, red and blue equal. The pink Nano (about
             // 171,66,129) has green and is not equal, so it stays the device.
-            if g < 24 && abs(r - b) < 30 && r > g + 50 { continue }
+            if g < 24 && abs(r - b) < 30 && r > g + 50 {
+                shade[y * w + x] = max(0, (255 - Double(r + b) / 2) / 255)  // the background is 255,0,255
+                continue
+            }
             rows[y] += 1; cols[x] += 1; total += 1
         }
     }
     guard let top = rows.firstIndex(where: { $0 > 3 }), let bottom = rows.lastIndex(where: { $0 > 3 }),
           let left = cols.firstIndex(where: { $0 > 3 }), let right = cols.lastIndex(where: { $0 > 3 })
-    else { return (total, .null) }
-    return (total, CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1))
+    else { return (total, .null, Shadow()) }
+    var shadow = Shadow(), sum = 0.0
+    var (minX, minY, maxX, maxY) = (w, h, -1, -1)
+    for y in 0..<h {
+        for x in 0..<w where shade[y * w + x] > 0.03 {
+            shadow.pixels += 1; sum += shade[y * w + x]
+            (minX, minY, maxX, maxY) = (min(minX, x), min(minY, y), max(maxX, x), max(maxY, y))
+            let dx = max(left - x, x - right, 0), dy = max(top - y, y - bottom, 0)
+            shadow.far = max(shadow.far, Double(max(dx, dy)))
+        }
+    }
+    if shadow.pixels > 0 {
+        shadow.strength = sum / Double(shadow.pixels)
+        shadow.box = CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1)
+    }
+    return (total, CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1), shadow)
 }
 
 let names = ((try? FileManager.default.contentsOfDirectory(atPath: framesDir.path)) ?? []).filter { $0.hasSuffix(".png") }.sorted()
@@ -118,12 +156,15 @@ let near = { (t: Double) in switches.contains { t >= $0 - 0.6 && t <= $0 + 1.4 }
 // switch, however old it is: measure it too.
 let restFrames = Set(switches.compactMap { at in shots.lastIndex { $0.time < at } })
 for i in shots.indices where near(shots[i].time) || restFrames.contains(i) {
-    if let (n, box) = measure(framesDir.appendingPathComponent(shots[i].name)) { (shots[i].pixels, shots[i].box) = (n, box) }
+    if let (n, box, shadow) = measure(framesDir.appendingPathComponent(shots[i].name)) {
+        (shots[i].pixels, shots[i].box, shots[i].shadow) = (n, box, shadow)
+    }
 }
 print("frames: \(shots.count), measured: \(shots.indices.filter { near(shots[$0].time) || restFrames.contains($0) }.count)")
 
 var failures: [String] = []
-var csv = "switch,ms,frame,pixels,left,top,width,height,cx,cy,window_left,window_top,window_width,window_height,fail\n"
+var csv = "switch,ms,frame,pixels,left,top,width,height,cx,cy,window_left,window_top,window_width,window_height,"
+    + "shadow_pixels,shadow_per_column,shadow_width_ratio,shadow_strength,shadow_far,fail\n"
 for (n, at) in switches.enumerated() {
     let rest = shots.last { $0.time < at && !$0.box.isNull }
     guard let center = rest.map({ CGPoint(x: $0.box.midX, y: $0.box.midY) }) else {
@@ -133,6 +174,7 @@ for (n, at) in switches.enumerated() {
     // A switch must show: no captured frame after it means the input or the capture did nothing.
     let during = shots.filter { $0.time >= at && $0.time <= at + 1.2 }
     if during.isEmpty { failures.append("switch \(n + 1): no frame captured in the 1.2 s after it") }
+    var strengthBefore = rest?.shadow.strength
     for shot in during {
         var fail: [String] = []
         let box = shot.box
@@ -146,20 +188,32 @@ for (n, at) in switches.enumerated() {
             && (box.minX <= winBox.minX + 1 || box.minY <= winBox.minY + 1 || box.maxX >= winBox.maxX - 1 || box.maxY >= winBox.maxY - 1) {
             fail.append("EDGE")
         }
+        let shadow = shot.shadow
+        let perColumn = box.isNull ? 0 : Double(shadow.pixels) / box.width
+        let ratio = box.isNull || shadow.box.isNull ? 0 : shadow.box.width / box.width
+        if !box.isNull {
+            if shadow.far > 64 { fail.append("SHADOW_FAR") }
+            if perColumn < 60 { fail.append("SHADOW_MISSING") }
+            if ratio < 1.05 { fail.append("SHADOW_NARROW") }
+            if let before = strengthBefore, abs(shadow.strength - before) > 0.03 { fail.append("SHADOW_JUMP") }
+            strengthBefore = shadow.strength
+        }
         let ms = (shot.time - at) * 1000
         if !fail.isEmpty {
-            failures.append(String(format: "switch %d at +%.0f ms (%@): %@ box %.0f,%.0f %.0fx%.0f, center at rest %.0f,%.0f",
+            failures.append(String(format: "switch %d at +%.0f ms (%@): %@ box %.0f,%.0f %.0fx%.0f, center at rest %.0f,%.0f,"
+                                   + " shadow %.0f per column, %.2f wide, strength %.3f, %.0f pt out",
                                    n + 1, ms, shot.name, fail.joined(separator: "+"), box.minX, box.minY, box.width, box.height,
-                                   center.x, center.y))
+                                   center.x, center.y, perColumn, ratio, shadow.strength, shadow.far))
         }
-        csv += String(format: "%d,%.1f,%@,%d,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%.0f,%.0f,%.0f,%.0f,%@\n",
+        csv += String(format: "%d,%.1f,%@,%d,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%.0f,%.0f,%.0f,%.0f,%d,%.1f,%.2f,%.3f,%.0f,%@\n",
                       n + 1, ms, shot.name, shot.pixels, box.isNull ? -1 : box.minX, box.isNull ? -1 : box.minY,
                       box.isNull ? 0 : box.width, box.isNull ? 0 : box.height, box.isNull ? -1 : box.midX, box.isNull ? -1 : box.midY,
                       winBox.isNull ? -1 : winBox.minX, winBox.isNull ? -1 : winBox.minY,
-                      winBox.isNull ? 0 : winBox.width, winBox.isNull ? 0 : winBox.height, fail.joined(separator: "+"))
+                      winBox.isNull ? 0 : winBox.width, winBox.isNull ? 0 : winBox.height,
+                      shadow.pixels, perColumn, ratio, shadow.strength, shadow.far, fail.joined(separator: "+"))
     }
 }
 try csv.write(toFile: arguments[4], atomically: true, encoding: .utf8)
 for failure in failures { print("FAIL \(failure)") }
-print(failures.isEmpty ? "PASS: \(switches.count) switches, no empty frame, no center jump, no cut" : "\(failures.count) failures")
+print(failures.isEmpty ? "PASS: \(switches.count) switches, no empty frame, no center jump, no cut, the shadow round the body in every frame" : "\(failures.count) failures")
 exit(failures.isEmpty ? 0 : 1)
