@@ -200,9 +200,11 @@ public struct K3DFlipView<Content: View>: View {
             let date = resting ? Date.distantFuture : context.date
             let flat = flip.flatOpacity(at: date)
             let pose = flip.pose(at: date), look = flip.look(at: date), tilt = flip.tilt(at: date), ex = flip.ex(at: date)
-            // The Classic cut at the window's top (#578's frame test): a spin shrinks as much as the
-            // room above needs (`K3DRoom.spinFit`), its shadow with it (`body3D`'s `scale`).
-            let fit = flip.isSpinning(at: date)
+            // The Classic cut at the window's top (#578's frame test): a color spin shrinks as much
+            // as the room above needs (`K3DRoom.spinFit`), its shadow with it (`body3D`'s `scale`).
+            // Not a Body spin: its drawn body changes at 90°, so the limit would step there, and
+            // `K3DFlip.bodyScale` already sizes it.
+            let fit = flip.isSpinning(at: date) && !flip.isBodySpinning(at: date)
                 ? K3DRoom.spinFit(flip.shape(at: date, live: shape), angle: pose.angle, lift: pose.lift, tilt: tilt, scale: look.scale, topRoom: margin.top)
                 : 1
             // A spin shows the old color to 90°. CLA-196 (CTO 12-03): by color, so a nano spin
