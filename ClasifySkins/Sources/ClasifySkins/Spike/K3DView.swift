@@ -49,6 +49,28 @@ public enum K3DRoom {
         fit.top = min(room.top, max(0, visibleTop - windowTop))
         return fit
     }
+
+    /// The frame test on #578 (Jason OK 14:20 JST 12-04: the Classic cut at the window's top): a
+    /// spin keeps its size, and near 90° the perspective makes the body taller (the Classic 15 pt
+    /// up and 15 down). With the window at the screen's top, `fit` leaves too little room above
+    /// (the Classic: 8 pt, so 7 pt cut). The scale (at most 1) that keeps the body, drawn at
+    /// `scale`, within `topRoom` above the device's top: as much as the missing room needs, as
+    /// the Body spin shrinks (`K3DFlip.bodyScale`). It follows the angle, so it is 1 at rest and
+    /// has no step. With the full room it is 1. From the body's box, so it is on the safe side.
+    @MainActor static func spinFit(_ body: K3DBody, angle: Double, lift: Double, tilt: Double, scale: Double, topRoom: Double) -> Double {
+        guard let box = K3DRenderer.renderer(for: body)?.bodyBox, scale > 0 else { return 1 }
+        let side = 4000.0, center = side / 2
+        let m = K3DRenderer.projection(size: CGSize(width: side, height: side), center: CGPoint(x: center, y: center), depth: body.depth)
+            * K3DRenderer.modelView(angle: angle, lift: lift, tilt: tilt)
+        var up = 0.0  // how far the body reaches above its center, in points, at scale 1
+        for i in 0..<8 {
+            let c = SIMD4<Float>(i & 1 == 0 ? box.min.x : box.max.x, i & 2 == 0 ? box.min.y : box.max.y, i & 4 == 0 ? box.min.z : box.max.z, 1)
+            let q = m * c
+            up = max(up, center - (1 - Double(q.y / q.w)) / 2 * side)
+        }
+        let allowed = body.size.height / 2 + max(0, topRoom)
+        return up * scale > allowed ? allowed / (up * scale) : 1
+    }
 }
 
 /// CLA-122 (build 279: the device 45 pt too high for one frame as an About drag started): the
@@ -178,6 +200,13 @@ public struct K3DFlipView<Content: View>: View {
             let date = resting ? Date.distantFuture : context.date
             let flat = flip.flatOpacity(at: date)
             let pose = flip.pose(at: date), look = flip.look(at: date), tilt = flip.tilt(at: date), ex = flip.ex(at: date)
+            // The Classic cut at the window's top (#578's frame test): a color spin shrinks as much
+            // as the room above needs (`K3DRoom.spinFit`), its shadow with it (`body3D`'s `scale`).
+            // Not a Body spin: its drawn body changes at 90°, so the limit would step there, and
+            // `K3DFlip.bodyScale` already sizes it.
+            let fit = flip.isSpinning(at: date) && !flip.isBodySpinning(at: date)
+                ? K3DRoom.spinFit(flip.shape(at: date, live: shape), angle: pose.angle, lift: pose.lift, tilt: tilt, scale: look.scale, topRoom: margin.top)
+                : 1
             // A spin shows the old color to 90°. CLA-196 (CTO 12-03): by color, so a nano spin
             // shows the old color's tint and picture to 90° too.
             let live = color ?? (self.black ? .black : .silver), colors = flip.colors(at: date, live: live, shape: flip.shape(at: date, live: shape))
@@ -194,7 +223,7 @@ public struct K3DFlipView<Content: View>: View {
             ) { shown in
                 // Never 0, as for `body3D`'s own opacity: a hidden Metal view does not draw.
                 body3D(
-                    angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale, black: black,
+                    angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale * fit, black: black,
                     shadowBlack: flip.shadowBlack(at: date, live: live), tints: tints, shown: shown,
                     visible: flip.bodyShows(shown: shown, at: date, fits: fits) && standIn == nil, standsIn: standIn != nil,
                     drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
@@ -697,6 +726,8 @@ final class K3DLayerView: MTKView {
     let outerPoints: [SIMD3<Double>]
     /// The body's box in its own points, closed and with the take-apart parts at every `ex`.
     private let closedBox: (min: SIMD3<Float>, max: SIMD3<Float>), apartBox: (min: SIMD3<Float>, max: SIMD3<Float>)
+    /// The closed body's box, for `K3DRoom.spinFit`.
+    var bodyBox: (min: SIMD3<Float>, max: SIMD3<Float>) { closedBox }
     /// The 2x scene targets, kept while big enough.
     private var targets: (color: any MTLTexture, resolved: any MTLTexture, depth: any MTLTexture)?
     private let closedIndexCount: Int, indexCount: Int
@@ -1120,12 +1151,13 @@ final class K3DLayerView: MTKView {
         // With `presentsWithTransaction`: commit, wait until the GPU has the work, then present in
         // the current transaction (Apple's order). The handler above still fires on presentation.
         // CLA-196 (#577's frame test: an empty frame as a Body spin starts): a frame that shows
-        // the body or its shadow where the last did not comes with the 2D device's (or the
-        // stand-in's) going, in the same transaction. The window server showed that transaction
-        // with the last frame when the GPU was still on the new one (42 ms on CI), so for this
-        // frame only, the commit waits until the GPU has finished it.
+        // or stops showing the body or its shadow comes with the 2D device's (or the stand-in's)
+        // change, in the same transaction. The window server showed that transaction with the
+        // last frame when the GPU was still on the new one (42 ms on CI): no device, or (at a
+        // turn's end) two shadows. So for such a frame only, the commit waits until the GPU
+        // has finished it.
         let shows = (body: center != nil && !pose.hidden, shadow: center != nil && pose.shadow)
-        let handsOver = (shows.body && !view.drawnShows.body) || (shows.shadow && !view.drawnShows.shadow)
+        let handsOver = shows != view.drawnShows
         view.drawnShows = shows
         buffer.commit()
         if handsOver {

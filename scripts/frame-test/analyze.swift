@@ -70,9 +70,10 @@ for raw in appLines where raw.contains(" windowRoom ") {
 }
 windows.sort { $0.t < $1.t }
 print("switches: \(switches.count), window frames in the log: \(windows.count)")
-// The app runs 6 Body switches and 6 color turns (3 on each body), then logs "done". Less means
-// it stopped, and the missing switches were never checked.
-let expected = 12
+// The app runs 6 Body switches and 7 color turns (3 on the Nano, 2 on the Classic at the screen's
+// top, 2 with its window lowered), then logs "done". Less means it stopped, and the missing
+// switches were never checked.
+let expected = 13
 guard switches.count == expected, appLines.contains(where: { $0.hasSuffix(" done") }) else {
     print("FAIL \(switches.count) of \(expected) switches in the app's log, done: \(appLines.contains { $0.hasSuffix(" done") })")
     exit(1)
