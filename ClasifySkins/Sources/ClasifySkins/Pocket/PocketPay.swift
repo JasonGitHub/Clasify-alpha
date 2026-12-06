@@ -131,7 +131,8 @@ struct PocketPay: View {
         .frame(width: Pocket.screenWidth, height: 25)
     }
 
-    /// The foot: "Cancel" (a click cancels) or the error line, 10.5 points, 6 from the bottom.
+    /// The foot: "Cancel" (a click cancels) or the error line, 10.5 points. Its line box ends
+    /// 9 from the bottom: the mock's container at 6 plus its 3 padding (Designer 2's check).
     private func foot(_ text: String, tappable: Bool) -> some View {
         Text(text)
             .font(.helvetica(10.5))
@@ -140,7 +141,7 @@ struct PocketPay: View {
             .contentShape(Rectangle())
             .onTapGesture { if tappable { input(.select) } }
             .frame(maxHeight: .infinity, alignment: .bottom)
-            .padding(.bottom, 3)
+            .padding(.bottom, 6)
     }
 
     /// "Press center button to join", as Hello's: 11 points, 8 from the bottom. It fades in once.
