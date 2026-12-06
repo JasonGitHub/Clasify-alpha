@@ -2,6 +2,7 @@
 // Paid and paid later set the account paid; a full refund or a dispute clears it; a won dispute
 // sets it again. Every step is safe to run twice. Nothing here goes to the logs.
 import { type SendMail } from "./mailer";
+import { sendPaidChange, type PaidChange } from "./paidevents";
 import { markPaid, readSession, wantLive } from "./stripe";
 
 /** A message older or newer than this is refused (Stripe's own default). */
@@ -22,6 +23,10 @@ export interface HookDeps {
   /** Jason's alert mail: a second payment for one email. Best effort. */
   alert: SendMail | null;
   alertTo?: string;
+  /** PostHog `paid` and `refunded` (src/paidevents.ts). No fetcher: nothing is sent. */
+  fetcher?: typeof fetch;
+  /** Work after the answer (the Worker's waitUntil). None (tests): it runs before the answer. */
+  later?: (work: Promise<unknown>) => void;
 }
 
 const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -47,9 +52,11 @@ export async function signed(raw: Uint8Array, header: string | null, secret: str
  * Sets one payment's state and the account's paid fact from it. An account with no seat that is no
  * longer paid loses its Macs. A seat account that is no longer paid keeps its `macs` (MACS) most
  * used active Macs; the others are signed out, as a swap would (least used first).
+ * Answers the change of the account's paid fact for PostHog, found in the statements that make it.
  */
-async function setState(db: D1Database, paymentIntent: unknown, state: "paid" | "refunded" | "disputed", now: number, created: number, macs: number) {
-  if (typeof paymentIntent !== "string" || !paymentIntent) return;
+async function setState(db: D1Database, paymentIntent: unknown, state: "paid" | "refunded" | "disputed", now: number, created: number,
+  macs: number): Promise<PaidChange | null> {
+  if (typeof paymentIntent !== "string" || !paymentIntent) return null;
   // Not stored yet: maybe ours, before its paid message, maybe another project's. Keep the state
   // for markPaid. Only myPod's stored payments change an account.
   // An older message (Stripe's "created") never overwrites a newer state, here and in payments.
@@ -63,12 +70,15 @@ async function setState(db: D1Database, paymentIntent: unknown, state: "paid" | 
     ORDER BY COALESCE(last_seen_at, created_at) DESC, device_hash DESC LIMIT ?3)`;
   const over = `(SELECT device_hash FROM macs WHERE account_id = ${account} AND state = 'active'
     AND (SELECT seat = 1 AND paid_at IS NULL FROM accounts WHERE id = ${account}) AND device_hash NOT IN ${keep})`;
-  await db.batch([
+  const anyPaid = "EXISTS (SELECT 1 FROM payments WHERE account_id = accounts.id AND state = 'paid')";
+  const [, became, cleared] = await db.batch([
     db.prepare("UPDATE payments SET state = ?2, state_at = ?3 WHERE payment_intent = ?1 AND state_at <= ?3").bind(paymentIntent, state, created),
-    db.prepare(
-      `UPDATE accounts SET paid_at = CASE WHEN EXISTS (SELECT 1 FROM payments WHERE account_id = accounts.id AND state = 'paid')
-       THEN COALESCE(paid_at, ?2) ELSE NULL END WHERE id = ${account}`,
-    ).bind(paymentIntent, now),
+    // The paid fact follows the account's payments: set while one is paid, else cleared. Two
+    // statements, so each answers only a real change (one PostHog event per change).
+    db.prepare(`UPDATE accounts SET paid_at = ?2 WHERE id = ${account} AND paid_at IS NULL AND ${anyPaid} RETURNING id`)
+      .bind(paymentIntent, now),
+    db.prepare(`UPDATE accounts SET paid_at = NULL WHERE id = ${account} AND paid_at IS NOT NULL AND NOT ${anyPaid} RETURNING id`)
+      .bind(paymentIntent),
     // Its unused links die, and its Macs are signed out: /v1/status answers "locked".
     db.prepare(`UPDATE mails SET used_at = ?2 WHERE used_at IS NULL AND account_id = ${account} AND ${gone}`).bind(paymentIntent, now),
     db.prepare(`UPDATE macs SET state = 'waiting', account_id = NULL, mail_state = 'none', activated_at = NULL WHERE account_id = ${account} AND ${gone}`)
@@ -80,6 +90,12 @@ async function setState(db: D1Database, paymentIntent: unknown, state: "paid" | 
     db.prepare(`UPDATE macs SET state = 'waiting', account_id = NULL, mail_state = 'none', activated_at = NULL WHERE device_hash IN ${over}`)
       .bind(paymentIntent, now, macs),
   ]);
+  const paidNow = (became.results as { id: string }[])[0]?.id, lost = (cleared.results as { id: string }[])[0]?.id;
+  if (lost) return { account: lost, event: "refunded", reason: state === "disputed" ? "dispute" : "refund" };
+  if (!paidNow) return null;
+  const p = await db.prepare("SELECT amount, currency FROM payments WHERE account_id = ? AND state = 'paid' ORDER BY state_at DESC, at DESC LIMIT 1")
+    .bind(paidNow).first<{ amount: number; currency: string }>();
+  return p ? { account: paidNow, event: "paid", amount: p.amount, currency: p.currency } : null;
 }
 
 /** A send that takes longer than this is taken as lost, and another message may send the mail. */
@@ -126,25 +142,32 @@ export async function stripeHook(request: Request, env: Env, deps: HookDeps): Pr
   if (await env.DB.prepare("SELECT 1 FROM stripe_events WHERE id = ?").bind(event.id).first()) return answer(200);
   const created = typeof event.created === "number" ? event.created : 0;
   const object = ((event.data as Record<string, unknown> | null)?.object ?? null) as Record<string, unknown> | null;
+  // PostHog `paid` / `refunded`: after the answer, never changes it (src/paidevents.ts).
+  const tell = async (change: PaidChange | null) => {
+    const fetcher = deps.fetcher;
+    if (!change || !fetcher) return;
+    const work = sendPaidChange(env, change, { now, fetcher });
+    if (deps.later) deps.later(work); else await work;
+  };
   switch (event.type) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded": {
       const found = readSession(env, object);  // ignores other projects' payments (no metadata app=mypod)
       if (found.result === "paid") {
-        await markPaid(env.DB, found.paid, now, deps.newID);
+        await tell((await markPaid(env.DB, found.paid, now, deps.newID)).change);
         if (!(await mailOnce(env.DB, found.paid.session, deps))) return answer(500);  // Stripe sends it again later
       }
       break;
     }
     case "charge.refunded":  // `refunded` is true only for a full refund
-      if (object?.refunded === true) await setState(env.DB, object.payment_intent, "refunded", now, created, macs);
+      if (object?.refunded === true) await tell(await setState(env.DB, object.payment_intent, "refunded", now, created, macs));
       break;
     case "charge.dispute.created":
-      await setState(env.DB, object?.payment_intent, "disputed", now, created, macs);
+      await tell(await setState(env.DB, object?.payment_intent, "disputed", now, created, macs));
       break;
     case "charge.dispute.closed": {
       if (object?.status !== "won") break;
-      await setState(env.DB, object.payment_intent, "paid", now, created, macs);
+      await tell(await setState(env.DB, object.payment_intent, "paid", now, created, macs));
       // A mail that could not go out before the dispute goes now (or Stripe sends this message again).
       const owed = typeof object.payment_intent === "string" ? await env.DB.prepare(
         "SELECT session_id FROM payments WHERE payment_intent = ? AND state = 'paid' AND mailed_at IS NULL",

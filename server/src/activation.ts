@@ -6,6 +6,7 @@ import { shares, vote } from "./vote";
 import { claimLink, countLinkDownload, keepLinkMail, keepMacLink, linkFrom } from "./links";
 import { link, waitlist } from "./waitlist";
 import { claimInvite, keepInviteMail } from "./invitelinks";
+import { sendPaidChange } from "./paidevents";
 import { checkout, findSession, hourRoom, markPaid, salesOn } from "./stripe";
 import { network } from "./vote";
 import { downloadPressed, siteVisit, type SiteDeps } from "./siteevents";
@@ -177,7 +178,8 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       if (!(await hourRoom(db, net, now, Number(env.BOUGHT_HOUR)))) return reply({ result: "busy" }, 429, cors);
       const found = await findSession(env, deps.fetcher ?? fetch, body.session);
       if (found.result !== "paid") return reply({ result: found.result }, 200, cors);
-      await markPaid(db, found.paid, now, token);
+      const { change } = await markPaid(db, found.paid, now, token);
+      if (change) await after(sendPaidChange(env, change, siteDeps));  // PostHog `paid` (src/paidevents.ts)
       // A refund or dispute we already know of wins over Stripe's "paid" on the session.
       const stored = await db.prepare("SELECT state FROM payments WHERE session_id = ?").bind(found.paid.session).first<{ state: string }>();
       return reply({ result: stored?.state === "paid" ? "paid" : "not found" }, 200, cors);
