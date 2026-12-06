@@ -24,7 +24,8 @@ import Testing
     }
 
     @Test func thePayScreenSteps() throws {
-        let pill = top + 171 + 12, hint = (top + 225 - 18)...(top + 225 - 9)
+        // The pill's lower half, under its words: 171 is its top, 25 its height.
+        let pill = top + 171 + 20, hint = (top + 225 - 18)...(top + 225 - 9)
         let gray = { (r: Int, g: Int, b: Int) in (70...150).contains(r) && b >= r && b - r < 40 }
         // Join myPod: the box, the blue pill, and the hint 1.9 s after the screen opened.
         let join = try shots.render(pay(.join), "pay-join", time: 103)
@@ -35,7 +36,7 @@ import Testing
         #expect(!any(early, y: hint, gray))
         // The wait: no pill, the gray spinner and words, and Cancel.
         let wait = try shots.render(pay(.waiting), "pay-waiting", time: 103)
-        #expect(!wait.isBlue(x, pill) && any(wait, y: (pill - 6)...(pill + 6), gray))
+        #expect(!wait.isBlue(x, pill) && any(wait, y: (top + 171 + 6)...(top + 171 + 19), gray))
         // It's yours: the green circle, and no box.
         let joined = try shots.render(pay(.joined), "pay-joined", time: 103)
         #expect(any(joined, y: (top + 90)...(top + 130)) { r, g, b in g > r + 60 && g > b + 40 })
