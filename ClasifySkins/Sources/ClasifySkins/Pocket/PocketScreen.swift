@@ -290,7 +290,9 @@ struct PocketScreen: View {
         }
         .animation(moveAnimation, value: state.navSeq)
         .overlay(alignment: .bottom) {
-            if !state.toast.isEmpty {
+            if top.screen == .pay {
+                EmptyView()  // spec D: no toast or tip over the pay screens
+            } else if !state.toast.isEmpty {
                 Self.toast(state.toast, bottom: top.screen == .now ? 44 : 16)
             } else if state.hintTip, let hint = state.hint, state.hintOnDevice {
                 HintTip(hint: hint, from: state.hintTipAt, onNow: top.screen == .now)
@@ -410,6 +412,8 @@ struct PocketScreen: View {
         } else if top.screen == .hello {
             // A click on the screen begins setup too (change 167).
             PocketHello(helloAt: state.helloAt, waiting: !state.arrived).contentShape(Rectangle()).onTapGesture { input(.select) }
+        } else if top.screen == .pay {
+            PocketPay(state: state, input: input)  // paid flow, spec D
         } else if top.screen == .search {
             PocketSearch(state: state)  // CLA-183, card CS
         } else {
