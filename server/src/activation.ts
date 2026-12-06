@@ -162,7 +162,14 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     if (!pay) return { body: { error: "sales" }, status: 503 };
     const stored = await db.prepare("INSERT INTO claims (session_id, device_hash, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
       .bind(pay.session, hash, now).run().then((r) => r.meta.changes > 0, () => false);
-    return stored ? { body: { url: pay.url }, status: 200 } : { body: { error: "sales" }, status: 503 };
+    if (!stored) return { body: { error: "sales" }, status: 503 };
+    // The Mac leaves the email it typed before (as start() does), and its unused links die, so an
+    // older link cannot activate it on that account now.
+    await db.batch([
+      db.prepare("UPDATE mails SET used_at = ? WHERE device_hash = ? AND used_at IS NULL").bind(now, hash),
+      db.prepare("UPDATE macs SET account_id = NULL, mail_state = 'none' WHERE device_hash = ? AND state != 'active'").bind(hash),
+    ]);
+    return { body: { url: pay.url }, status: 200 };
   }
 
   // The website's PostHog events (src/siteevents.ts) run after the answer when the Worker gives

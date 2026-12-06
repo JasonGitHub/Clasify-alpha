@@ -88,6 +88,16 @@ describe("Join myPod", () => {
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM accounts WHERE seat = 1").first("n")).toBe(0);
   });
 
+  it("a known email, then a new email: the first link no longer works", async () => {
+    await account("p", "pat@example.com", "'active', 0, 5, 0");
+    await join(mac(1), "pat@example.com");
+    const first = mail.token;
+    expect((await join(mac(1), "new@example.com")).json).toHaveProperty("url");
+    expect((await call("POST", "/v1/peek", { body: { token: first } })).json).toEqual({ result: "expired" });
+    expect((await call("POST", "/v1/confirm", { body: { token: first } })).json).toEqual({ result: "expired" });
+    expect(await status(mac(1))).toEqual({ state: "locked" });
+  });
+
   it("an account that is off: off, no Stripe and no mail", async () => {
     await account("o", "off@example.com", "'active', 1, 5, 1");
     expect(await join(mac(1), "off@example.com")).toEqual({ status: 200, json: { state: "off" } });
