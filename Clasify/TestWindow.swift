@@ -157,6 +157,7 @@ private struct TestPanel: View {
         case .noSongs: "On This Mac"
         case .search: "Search"
         case .noMail: "Report a Problem"
+        case .pay: "myPod"
         }
     }
 

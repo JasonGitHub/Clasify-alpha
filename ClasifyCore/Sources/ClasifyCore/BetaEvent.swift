@@ -300,6 +300,7 @@ extension Screen {
         case .noSongs: "no_songs"
         case .search: "search"
         case .noMail: "no_mail"  // card CX: only on the phone, which sends no analytics
+        case .pay: "pay"  // paid flow, screen B
         }
     }
 }

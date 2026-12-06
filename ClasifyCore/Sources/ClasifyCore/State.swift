@@ -189,6 +189,9 @@ public enum Screen: Equatable, Sendable {
     /// Card CX: About's Report a Problem could not open a new mail: the phone has no mail app
     /// or account. A message only; MENU goes back to About.
     case noMail
+    /// Paid flow (Jason 01:08 JST 12-07), screen B: a launch build played its free songs
+    /// (`AppState.payGated`), or a paid Mac was locked at launch. Nothing plays behind it.
+    case pay
 
     /// Screens that show a scrollable list the wheel moves through.
     public var isList: Bool {
@@ -196,7 +199,7 @@ public enum Screen: Equatable, Sendable {
         case .login, .auth, .loginFailed, .main, .playlists, .albums, .tracks, .settings, .confirm, .albumPanel, .color, .pickBody,
             .spotifyApp, .premium, .licenses, .pickMusic, .accessOff, .artists, .betaSoon, .betaEnded, .betaNew, .activate, .activation, .noSongs, .search:
             true
-        case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .noMail: false
+        case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .noMail, .pay: false
         }
     }
 
@@ -544,6 +547,10 @@ public struct AppState: Equatable, Sendable {
     /// false, the launch shows Activate before anything else (CLA-156: the gate is always on).
     /// Log Out keeps it.
     public var activated = false
+    /// Paid flow: the songs that counted on this Mac in a launch build, by ID, at most
+    /// `freeSongLimit` (UserDefaults key `free.songs`). A song counts after `freeSongSeconds` of
+    /// play. Kept when the Mac activates later; a beta build never adds to it.
+    public var freeSongs: [String] = []
     /// CLA-97: the first launch with setup, in `Dependencies.now` time, and the first song
     /// event went out once. Saved with the settings. A Mac set up before CLA-97 has no time.
     public var firstLaunchAt: Double?
@@ -1133,8 +1140,17 @@ public struct AppState: Equatable, Sendable {
     /// Cover Flow's song panel shows the bar inside its bottom edge (change 112).
     public var showsPanelBar: Bool { nowPlayingBar && current != nil }
 
-    /// CLA-140: this Mac is not activated. CLA-156: the gate is always on, in every build.
-    var activateGated: Bool { !activated && features.activation }  // CLA-202: never on the phone
+    /// CLA-140: this Mac is not activated. CLA-156: the gate is always on, in every beta build.
+    /// Paid flow: a launch build asks for no email; it counts free songs instead (`payGated`).
+    var activateGated: Bool { !activated && features.activation && !launchBuild }  // CLA-202: never on the phone
+
+    /// Paid flow (Jason 12-06): a signed build with `MyPodLaunch`. A beta build stays as it was.
+    var launchBuild: Bool { beta?.launch == true }
+    /// Paid flow: this launch build counts played songs. Paid Macs and seat Macs (`activated`)
+    /// never count.
+    var freeCounts: Bool { launchBuild && !activated && features.activation }
+    /// Paid flow: the free songs are used up, so the pay screen shows at the next song and at launch.
+    var payGated: Bool { freeCounts && freeSongs.count >= freeSongLimit }
 
     /// The warning (change 233) may open now: on the main screens, signed in, after setup. It
     /// waits while a list loads, because a load ends only on its own frame.
@@ -1446,7 +1462,7 @@ public struct AppState: Equatable, Sendable {
         case .betaEnded: [.getNewBeta, .quit]
         case .licenses: License.all.indices.map { .license($0) }
         case .activation: [.activatedAs]
-        case .about, .now, .hello, .yourMusic, .loggedIn, .license, .noMail: []
+        case .about, .now, .hello, .yourMusic, .loggedIn, .license, .noMail, .pay: []
         }
     }
 
