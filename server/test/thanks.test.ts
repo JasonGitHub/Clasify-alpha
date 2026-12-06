@@ -6,7 +6,7 @@ import wireJs from "../public/launch-page/wire.js?raw";
 import thanksJs from "../public/thanks-page/thanks.js?raw";
 import wrangler from "../wrangler.jsonc?raw";
 import { buyResult } from "../public/launch-page/logic.js";
-import { sessionID, thanksState } from "../public/thanks-page/logic.js";
+import { fromApp, sessionID, thanksState } from "../public/thanks-page/logic.js";
 import { forgetBeta } from "../src/beta";
 import { launchWiring, thanksCSP } from "../src/launch";
 
@@ -51,7 +51,7 @@ describe("/thanks", () => {
     expect(page.headers.get("Referrer-Policy")).toBe("no-referrer");
     expect(page.headers.get("ETag")).toBeNull();
     expect(html).toContain("ADMIT · <span data-macs>4</span> MACS");
-    expect(html).toMatch(/<a class="b" href="https:\/\/dl\.getmypod\.app\/[^"]+\.dmg" data-dl>/);
+    expect(html).toMatch(/<a class="b o-web" href="https:\/\/dl\.getmypod\.app\/[^"]+\.dmg" data-dl>/);
     expect(html).not.toContain(sid);  // the page never writes the session ID
     expect((await ask("https://getmypod.app/thanks", on, "HEAD")).status).toBe(200);
   });
@@ -124,6 +124,8 @@ describe("the launch page's Try it first", () => {
 
 describe("the page rules", () => {
   it("thanks: paid and pending mean something; anything else is not found", () => {
+    expect(fromApp({ result: "paid", app: true })).toBe(true);  // Join myPod: "Go back to myPod"
+    for (const answer of [{ result: "paid" }, { result: "paid", app: "true" }, null, "app"]) expect(fromApp(answer)).toBe(false);
     expect(thanksState({ result: "paid" })).toBe("ok");
     expect(thanksState({ result: "pending" })).toBe("wait");
     for (const answer of [{ result: "not found" }, { result: "busy" }, null, "paid", { result: "PAID" }, {}]) expect(thanksState(answer)).toBe("no");
