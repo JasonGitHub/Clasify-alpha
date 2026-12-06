@@ -58,9 +58,10 @@ import Testing
         send(&s, .trackEnded(generation: s.playGen))
         #expect(s.top.screen == .pay)
         send(&s, .tracksLoaded(token: old, playlist: "other", tracks: []))  // dropped: not on top
+        s.startOnCovers = true; s.startToken = old  // a Cover Flow start under the pay screen
         let fx = send(&s, .menu)
         #expect(s.top.screen == .tracks(playlist: "other") && s.top.loading && s.top.token != old)
-        #expect(fx.contains(.fetchTracks(token: s.top.token, playlist: "other")) && s.startToken == nil)
+        #expect(fx.contains(.fetchTracks(token: s.top.token, playlist: "other")) && s.startToken == nil && !s.startOnCovers)
         send(&s, .tracksLoaded(token: s.top.token, playlist: "other", tracks: []))
         #expect(!s.top.loading)
     }
@@ -123,8 +124,9 @@ import Testing
             var s = waiting()
             send(&s, .activation(.macs, request: s.activateRequest))
             #expect(s.payStep == .macs && !s.activated && !s.payDue(at: 500))
+            let flow = s.payFlow
             send(&s, key)
-            #expect(s.top.screen == .tracks(playlist: "focus"))
+            #expect(s.top.screen == .tracks(playlist: "focus") && s.payFlow != flow)  // a late page URL opens nothing
         }
     }
 
