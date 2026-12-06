@@ -1,7 +1,16 @@
 // The step that makes a Mac active on an account: the Confirm press (src/activation.ts) and, since
 // paid flow PR 1, a paid Buy from the app (bindClaim). One transaction (D1 batch) for both.
 
-type Limits = Pick<Env, "MACS" | "PAID_MACS" | "CAP" | "SWAPS" | "SWAP_DAYS">;
+type Limits = Pick<Env, "MACS" | "PAID_MACS" | "CAP" | "STOP_SEATS" | "SWAPS" | "SWAP_DAYS">;
+
+/**
+ * Paid flow PR 3: the number of free beta seats that new accounts may take. STOP_SEATS "1" (Jason
+ * turns it on at launch) makes it 0: no new seat, so a new free sign-up is "full". Accounts that
+ * hold a seat keep it, and their Macs keep working (they never need a free slot). Paid accounts
+ * never take a seat. Any other value: CAP, as before.
+ */
+export const seatsStopped = (env: Pick<Env, "STOP_SEATS">) => env.STOP_SEATS === "1";
+export const seatCap = (env: Pick<Env, "CAP" | "STOP_SEATS">) => seatsStopped(env) ? 0 : Number(env.CAP);
 const day = 24 * 60 * 60_000;
 /** A claim older than this never binds, and the hourly run deletes it. */
 export const claimLife = 3 * day;
@@ -36,7 +45,7 @@ export function activation(db: D1Database, env: Limits, o: { hash: string; id: s
          OR (SELECT COUNT(*) FROM accounts WHERE seat = 1) < ?)`;
   const fits = `(${isActive} OR ${activeMacs} < ${limit})`;
   const fitsArgs = [hash, id, id, ...limits];
-  const roomArgs = [id, id, Number(env.CAP)];
+  const roomArgs = [id, id, seatCap(env)];
   return [
     db.prepare(
       `INSERT INTO swaps (id, account_id, at) SELECT ?, ?, ?
