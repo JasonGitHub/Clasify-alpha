@@ -3,6 +3,7 @@
 // sets it again. Every step is safe to run twice. Nothing here goes to the logs.
 import { type SendMail } from "./mailer";
 import { sendPaidChange, type PaidChange } from "./paidevents";
+import { bindClaim, dropOldClaims } from "./macs";
 import { markPaid, readSession, wantLive } from "./stripe";
 
 /** A message older or newer than this is refused (Stripe's own default). */
@@ -155,6 +156,7 @@ export async function stripeHook(request: Request, env: Env, deps: HookDeps): Pr
       const found = readSession(env, object);  // ignores other projects' payments (no metadata app=mypod)
       if (found.result === "paid") {
         await tell((await markPaid(env.DB, found.paid, now, deps.newID)).change);
+        await bindClaim(env.DB, env, found.paid.session, now, deps.newID);  // paid flow PR 1: the Mac that bought from the app
         if (!(await mailOnce(env.DB, found.paid.session, deps))) return answer(500);  // Stripe sends it again later
       }
       break;
@@ -180,8 +182,11 @@ export async function stripeHook(request: Request, env: Env, deps: HookDeps): Pr
   return answer(200);
 }
 
-/** The hourly run: message IDs and early refunds or disputes older than 30 days go. */
-export const dropOldEvents = (db: D1Database, now: number) => db.batch([
-  db.prepare("DELETE FROM stripe_events WHERE at < ?").bind(now - eventLife),
-  db.prepare("DELETE FROM reversals WHERE at < ?").bind(now - eventLife),
-]).catch(() => null);
+/** The hourly run: message IDs and early refunds or disputes older than 30 days go, and claims older than 3 days. */
+export const dropOldEvents = async (db: D1Database, now: number) => {
+  await dropOldClaims(db, now);  // never throws
+  return db.batch([
+    db.prepare("DELETE FROM stripe_events WHERE at < ?").bind(now - eventLife),
+    db.prepare("DELETE FROM reversals WHERE at < ?").bind(now - eventLife),
+  ]).catch(() => null);
+};
