@@ -169,6 +169,11 @@ func sampleState() -> AppState {
         s.beta = nil  // an ad-hoc build
         #expect(Labels.aboutVersion(in: s, build: "209") == Labels.version)
         #expect(!Labels.betaTag(on: .now, in: s))
+        s.beta = BetaBuild(signed: 1000, number: 209, launch: true)  // Jason 12-06: a launch build
+        #expect(Labels.aboutVersion(in: s, build: "209") == Labels.version)
+        for screen in [Screen.tracks(playlist: Playlist.likedSongsID), .now, .about] {
+            #expect(!Labels.betaTag(on: screen, in: s))
+        }
     }
 
     /// Round 13 setup: the titles, the color rows, and the words that show until each screen is drawn.
