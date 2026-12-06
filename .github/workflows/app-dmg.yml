@@ -11,6 +11,10 @@ on:
         description: "Also put this signed build on the public beta downloads (Cloudflare R2, dl.getmypod.app, CLA-96)"
         type: boolean
         default: false
+      launch:
+        description: "Make a launch build: no BETA tag and no 30-day end (never together with beta)"
+        type: boolean
+        default: false
   push:
     branches: [main]
     # Only a merge that can change the app makes a new test DMG. Workflow and doc changes do not.
@@ -94,6 +98,20 @@ jobs:
           POSTHOG_KEY: ${{ secrets.POSTHOG_KEY }}
         run: |
           plutil -replace PostHogKey -string "$POSTHOG_KEY" DerivedData/Build/Products/Release/myPod.app/Contents/Info.plist
+      - name: Mark a launch build, before signing
+        # Jason OK 21:46 JST 12-06: `MyPodLaunch` = true makes a launch build (Clasify/BetaSignature.swift):
+        # no BETA tag, About "1.0", no day-27 warning and no day-30 end. Absent: a beta, as before.
+        # A launch build never goes to the public beta downloads.
+        if: inputs.launch
+        env:
+          BETA_TOO: ${{ inputs.beta }}
+        run: |
+          if [ "$BETA_TOO" = "true" ]; then
+            echo "::error::launch and beta were both set. A launch build does not go to the beta downloads."
+            exit 1
+          fi
+          plutil -replace MyPodLaunch -bool true DerivedData/Build/Products/Release/myPod.app/Contents/Info.plist
+          plutil -extract MyPodLaunch raw DerivedData/Build/Products/Release/myPod.app/Contents/Info.plist
       - name: Sign the app with hardened runtime and make the DMG
         run: |
           app=DerivedData/Build/Products/Release/myPod.app
