@@ -7,8 +7,9 @@ export const voteItems = ["local-music", "nano", "radio", "like-from-wheel", "mo
 /** The "Which color first?" pick under More colors (Jason 08:20 JST 11-28): the Nano colors that
  * Silver and Black do not cover. Counted like a vote; never in the shares. */
 export const colorItems = ["color-pink", "color-blue", "color-green", "color-red"] as const;
-/** Items that are built: still counted on a vote, but left out of the shares. */
-export const builtItems: readonly string[] = ["local-music"];
+/** Items that are built: still counted on a vote, but left out of the shares. The Nano is built
+ * (Jason 20:42 JST 12-06). */
+export const builtItems: readonly string[] = ["local-music", "nano"];
 
 /**
  * Each open item's share of the open items' votes, in whole percent that add up to 100 (largest

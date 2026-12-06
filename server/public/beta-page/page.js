@@ -166,8 +166,9 @@ const store = {
 };
 const voted = votedFrom(store.get());
 
-// The ranking (Jason 08:11 JST 11-28): the open cards sort by their share of the votes, the leader
-// goes in the big slot next to the built card. The % bars show only after this browser voted.
+// The ranking (Jason 08:11 JST 11-28): the open cards sort by their share of the votes. The top row
+// holds the built cards (Your own music files, the Nano: Jason 20:42 JST 12-06), so all open cards
+// rank in the grid, the leader first. The % bars show only after this browser voted.
 const next = document.querySelector(".next");
 const cards = /** @type {HTMLElement[]} */ ([...document.querySelectorAll(".next .sc[data-v]")]);
 const pageOrder = cards.map((c) => /** @type {import("./logic.js").VoteItem} */ (c.dataset.v));
@@ -181,12 +182,12 @@ async function loadShares(/** @type {boolean} */ fresh) {
 }
 function rank(/** @type {NonNullable<ReturnType<typeof parseShares>>} */ answer, /** @type {boolean} */ show) {
   const { shares } = answer;
-  const big = next?.querySelector(".soon2"), grid = next?.querySelector(".vgrid"), idea = grid?.querySelector(".idea");
-  if (!big || !grid) return;
+  const grid = next?.querySelector(".vgrid"), idea = grid?.querySelector(".idea");
+  if (!grid) return;
   const { order, top } = ranked(pageOrder, answer);
-  order.forEach((item, at) => {
+  order.forEach((item) => {
     const card = cards[pageOrder.indexOf(item)];
-    if (at === 0) big.append(card); else grid.insertBefore(card, idea ?? null);
+    grid.insertBefore(card, idea ?? null);
     const sx = card.querySelector(".sx");
     let label = /** @type {HTMLElement | null} */ (card.querySelector(".sl"));
     if (item === top && !label && sx) { label = document.createElement("p"); label.className = "sl"; sx.prepend(label); }

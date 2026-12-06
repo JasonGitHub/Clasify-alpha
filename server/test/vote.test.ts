@@ -112,12 +112,12 @@ describe("GET /v1/votes", () => {
   const set = (rows: Record<string, number>) =>
     env.DB.batch(Object.entries(rows).map(([item, count]) => env.DB.prepare("INSERT INTO votes (item, count) VALUES (?, ?)").bind(item, count)));
 
-  it("gives only whole percent for the open items, never the counts, and leaves out the built item", async () => {
+  it("gives only whole percent for the open items, never the counts, and leaves out the built items", async () => {
     expect((await shares()).body).toEqual({ shares: {}, top: null });  // no votes yet
     await set({ "local-music": 3, "more-colors": 4, nano: 3, radio: 3, "like-from-wheel": 3 });
     const { response, body } = await shares();
-    // 4/13 and 3/13: largest remainder makes 100; the tie goes to the item first in the list.
-    expect(body).toEqual({ shares: { nano: 23, radio: 23, "like-from-wheel": 23, "more-colors": 31 }, top: "more-colors" });
+    // Built: Your own music files and the Nano. 4/10 and 3/10 of the open items.
+    expect(body).toEqual({ shares: { radio: 30, "like-from-wheel": 30, "more-colors": 40 }, top: "more-colors" });
     expect(response.headers.get("Cache-Control")).toBe("max-age=30");
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe("https://getmypod.app");
     expect((await shares("https://evil.example")).response.headers.get("Access-Control-Allow-Origin")).toBeNull();
@@ -133,11 +133,12 @@ describe("GET /v1/votes", () => {
   });
 
   it("adds up to 100 and counts a new vote", async () => {
-    await set({ nano: 1, radio: 1, "like-from-wheel": 1 });
-    // Rounding gives Nano the extra point, but a three-way tie has no leader.
-    expect((await shares()).body).toEqual({ shares: { nano: 34, radio: 33, "like-from-wheel": 33, "more-colors": 0 }, top: null });
-    expect((await vote({ item: "more-colors" })).result).toBe("ok");
-    expect((await shares()).body.shares).toEqual({ nano: 25, radio: 25, "like-from-wheel": 25, "more-colors": 25 });
+    await set({ nano: 5, radio: 1, "like-from-wheel": 1, "more-colors": 1 });
+    // The built Nano's votes stay out. Rounding gives Radio the extra point (first in the list),
+    // but a three-way tie has no leader.
+    expect((await shares()).body).toEqual({ shares: { radio: 34, "like-from-wheel": 33, "more-colors": 33 }, top: null });
+    expect((await vote({ item: "radio" })).result).toBe("ok");
+    expect((await shares()).body).toEqual({ shares: { radio: 50, "like-from-wheel": 25, "more-colors": 25 }, top: "radio" });
   });
 });
 
