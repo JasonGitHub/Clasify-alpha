@@ -50,6 +50,7 @@ enum Labels {
         case .noSongs: state.words.service  // card CR: "On This Mac"
         case .search: "Search"  // CLA-183, card CS
         case .noMail: "Report a Problem"  // card CX
+        case .pay: "myPod"  // paid flow, screen B
         }
     }
 
@@ -196,6 +197,8 @@ enum Labels {
             return Message(title: "")
         case .noMail:  // card CX
             return Message(title: "No Mail Account", body: "Write to feedback@getmypod.app. Press MENU to go back.")
+        case .pay:  // paid flow: screen B's line. Its box, covers and rows come next.
+            return Message(title: "", body: "Hope you enjoyed the music.")
         default:
             return nil
         }
