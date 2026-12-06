@@ -27,12 +27,18 @@ struct PocketPay: View {
         ZStack(alignment: .top) {
             step
                 .id(state.payStep)
-                .transition(.asymmetric(
-                    insertion: .opacity.animation(.easeIn(duration: Self.fadeOut).delay(Self.fadeOut + Self.fadeGap)),
-                    removal: .opacity.animation(.easeOut(duration: Self.fadeOut))))
+                .transition(stepFade)
         }
         .frame(width: Pocket.screenWidth, height: Pocket.screenHeight - Self.top, alignment: .top)
         .animation(reduceMotion ? nil : .default, value: state.payStep)
+    }
+
+    /// The fade through empty; none with Reduce Motion, as the other screen changes.
+    private var stepFade: AnyTransition {
+        if reduceMotion { return .identity }
+        return .asymmetric(
+            insertion: .opacity.animation(.easeIn(duration: Self.fadeOut).delay(Self.fadeOut + Self.fadeGap)),
+            removal: .opacity.animation(.easeOut(duration: Self.fadeOut)))
     }
 
     @ViewBuilder private var step: some View {
