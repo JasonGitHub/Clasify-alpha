@@ -132,10 +132,10 @@ describe("launch page files and CSP", () => {
     for (const line of headers.split("\n")) expect(line.length).toBeLessThanOrEqual(2000);
   });
 
-  it("keeps run_worker_first the same as workerFirstPaths, and LAUNCH_PAGE only on the test server", () => {
+  it("keeps run_worker_first the same as workerFirstPaths, and LAUNCH_PAGE on live and on the test server", () => {
     const config = JSON.parse(wrangler.replace(/^\s*\/\/.*$/gm, "")) as { assets: { run_worker_first: string[] }; vars: Record<string, string>; env: { test: { vars: Record<string, string> } } };
     expect(config.assets.run_worker_first).toEqual(workerFirstPaths);
-    expect(config.vars.LAUNCH_PAGE).toBeUndefined();
+    expect(config.vars.LAUNCH_PAGE).toBe("1");  // live since Jason's OK, 21:54 JST 12-06
     expect(config.env.test.vars.LAUNCH_PAGE).toBe("1");
   });
 });
