@@ -92,6 +92,18 @@ import Testing
         expectWall(s, fx)
     }
 
+    /// Repeat One: a seek to the last second, then the wrap to the start, is a loop.
+    @Test func aWrapAfterASeekToTheEndIsALoop() {
+        var s = lastSong()
+        s.repeatMode = .one
+        s.t = 10
+        s.seekAt = 100; s.seekTarget = 29; s.seekGen = s.playGen; s.seekTrack = "f0"
+        send(&s, .position(29, generation: s.playGen))
+        #expect(s.top.screen == .now)
+        let fx = send(&s, .position(0.5, generation: s.playGen), now: 101)
+        expectWall(s, fx)
+    }
+
     /// A seek back to the start is no loop.
     @Test func aSeekBackIsNoLoop() {
         var s = lastSong()

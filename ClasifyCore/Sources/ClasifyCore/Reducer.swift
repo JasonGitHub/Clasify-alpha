@@ -1269,7 +1269,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             let last = s.t
             s.t = t; s.beforeLoad = nil; s.loadPending = false  // the load plays
             // Paid flow: the last free song went back to its start (Repeat One, or a list of one).
-            if s.payGated && end.isFinite && last >= end - loopSlack && t < loopSlack && since >= seekSettle { return payWall() }
+            // Not when the person seeks back to the start; a wrap after a seek to the end is a loop.
+            let seekBack = since < seekSettle && s.seekTarget < loopSlack
+            if s.payGated && end.isFinite && last >= end - loopSlack && t < loopSlack && !seekBack { return payWall() }
             // Paid flow: a song counts once, after `freeSongSeconds` (a seek counts as play).
             if s.freeCounts && t >= freeSongSeconds && s.freeSongs.count < freeSongLimit && !s.freeSongs.contains(ref.track) {
                 s.freeSongs.append(ref.track)
