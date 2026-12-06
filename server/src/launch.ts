@@ -44,10 +44,12 @@ export const launchCSP = [
 ].join("; ");
 
 /**
- * The wiring the Worker adds to the design: wire.js and its few styles (wire.css). wire.js loads the
- * bot check (as on the beta page) only when the form is sent.
+ * The wiring the Worker adds to the design: wire.js and its few styles (wire.css), and votes.js (the
+ * What's next votes, as on the beta page). wire.js loads the bot check only when the form is sent or
+ * a vote is pressed.
  */
-export const launchWiring = '<link rel="stylesheet" href="/launch-page/wire.css"><script type="module" src="/launch-page/wire.js"></script>';
+export const launchWiring = '<link rel="stylesheet" href="/launch-page/wire.css"><script type="module" src="/launch-page/wire.js"></script>'
+  + '<script type="module" src="/launch-page/votes.js"></script>';
 
 /** The beta answer (the newest build and the seats) within `fillWait`, or null. */
 async function betaNow(env: Env, fetcher: typeof fetch, later?: (work: Promise<unknown>) => void) {
