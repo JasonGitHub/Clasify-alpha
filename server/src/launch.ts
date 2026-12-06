@@ -4,6 +4,7 @@
 // Without the switch, everything stays as before: "/" goes to /beta, and those paths are 404.
 // The "thank you" page (/thanks, Stripe's success_url) is not behind the switch: a buyer must land
 // on it whenever payment pages can be made (Jason's live test with a 100% code, 11-24).
+import { seatsStopped } from "./macs";
 import { parseBeta } from "../public/beta-page/logic.js";
 import { downloadHref, downloadSelector } from "../public/launch-page/logic.js";
 import { beta, testBuild } from "./beta";
@@ -55,7 +56,7 @@ export const launchWiring = '<link rel="stylesheet" href="/launch-page/wire.css"
 async function betaNow(env: Env, fetcher: typeof fetch, later?: (work: Promise<unknown>) => void) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), fillWait); });
-  const answer = await Promise.race([beta(env.DB, Number(env.CAP), fetcher, Date.now(), testBuild(env), later), late]).catch(() => null);
+  const answer = await Promise.race([beta(env.DB, Number(env.CAP), fetcher, Date.now(), testBuild(env), later, seatsStopped(env)), late]).catch(() => null);
   clearTimeout(timer);
   return answer ? parseBeta(answer) : null;
 }

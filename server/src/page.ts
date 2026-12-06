@@ -1,6 +1,7 @@
 // CLA-172: the beta page comes with its live parts already in it (the button or the form,
 // "Beta N", the count and the bar), so the first picture is the final one. The rules and the
 // changes are logic.js's, the same ones page.js uses, so the server and the page cannot differ.
+import { seatsStopped } from "./macs";
 import { edits, fill, inviteCard, inviteID, parseBeta, withState, type Fill } from "../public/beta-page/logic.js";
 import { beta, testBuild } from "./beta";
 
@@ -50,7 +51,7 @@ export async function betaPage(request: Request, env: Env, assets: Fetcher, fetc
   if (!page.ok || !(page.headers.get("Content-Type") ?? "").startsWith("text/html")) return page;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), fillWait); });
-  const answer = await Promise.race([beta(env.DB, Number(env.CAP), fetcher, Date.now(), testBuild(env), later), late]).catch(() => null);
+  const answer = await Promise.race([beta(env.DB, Number(env.CAP), fetcher, Date.now(), testBuild(env), later, seatsStopped(env)), late]).catch(() => null);
   clearTimeout(timer);
   if (!answer) return page;
   // The rewrite reads the whole page. If it fails or stalls, the first body is used up: send the

@@ -55,8 +55,11 @@ function brandingForm(page: string): Record<string, string> {
   return form;
 }
 
-/** Buy: a new Checkout session for one copy. Answers its payment page address, or null. */
-export async function checkout(env: StripeEnv, fetcher: typeof fetch): Promise<string | null> {
+/**
+ * Buy: a new Checkout session for one copy. Answers its payment page address and session ID, or null.
+ * `expiresAt` (ms): the app's Buy ends its page then (Stripe allows 30 minutes to 24 hours).
+ */
+export async function checkout(env: StripeEnv, fetcher: typeof fetch, expiresAt?: number): Promise<{ url: string; session: string } | null> {
   if (!env.STRIPE_PRICE) return null;
   const page = env.PAGE_ORIGIN || "https://getmypod.app";
   const form = {
@@ -71,13 +74,15 @@ export async function checkout(env: StripeEnv, fetcher: typeof fetch): Promise<s
     // limits (redemptions, expiry) live in Stripe. The session is made at the full price, so
     // payment_intent_data is valid; with a $0 total Stripe makes no PaymentIntent.
     allow_promotion_codes: "true",
+    ...(expiresAt !== undefined ? { expires_at: String(Math.floor(expiresAt / 1000)) } : {}),
   };
   // With the look first. Stripe refuses a bad request (400) and makes no session then; a refused look
   // must never stop a sale, so the same session is asked once more without it. Other errors: no retry.
   let answer = await stripeCall(env, fetcher, "POST", "/checkout/sessions", { ...form, ...brandingForm(page) });
   if (answer.status === 400) answer = await stripeCall(env, fetcher, "POST", "/checkout/sessions", form);
-  const url = answer.body?.url;
-  return typeof url === "string" && url.startsWith("https://checkout.stripe.com/") ? url : null;
+  const url = answer.body?.url, session = answer.body?.id;
+  return typeof url === "string" && url.startsWith("https://checkout.stripe.com/") && typeof session === "string" && sessionPattern.test(session)
+    ? { url, session } : null;
 }
 
 export type Paid = { session: string; paymentIntent: string | null; email: string; amount: number; currency: string };
