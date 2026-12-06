@@ -91,7 +91,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
   }
 
   /** Puts the Mac on the account and sends a new link, unless the beta is full or the account off. */
-  async function start(hash: string, email: string) {
+  async function start(hash: string, email: string, path = "/activate/") {
     await db.prepare("INSERT INTO accounts (id, email, state, created_at) VALUES (?, ?, 'pending', ?) ON CONFLICT (email) DO NOTHING")
       .bind(token(), email, now).run();
     const a = (await db.prepare("SELECT * FROM accounts WHERE email = ?").bind(email).first<Account>())!;
@@ -125,7 +125,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
         .bind(hash, a.id).run();
       return { state: "busy" };
     }
-    if ((await deps.mailer.send(email, `${page}/activate/?c=${link}`)) === "busy") {
+    if ((await deps.mailer.send(email, `${page}${path}?c=${link}`, path === "/join/")) === "busy") {
       await db.batch([
         db.prepare("DELETE FROM mails WHERE token_hash = ?").bind(linkHash),
         db.prepare("UPDATE macs SET mail_state = 'busy' WHERE device_hash = ? AND account_id = ? AND state != 'active'").bind(hash, a.id),
@@ -137,6 +137,39 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       db.prepare("UPDATE macs SET mails = mails + 1, mail_state = 'sent' WHERE device_hash = ? AND account_id = ?").bind(hash, a.id),
     ]);
     return status(hash);
+  }
+
+  /**
+   * Join myPod (the launch build). The limits come first and are the same for every email. Then:
+   * an account that is off gets "off"; a paid account, or one that holds an active tester seat, gets
+   * the mail link and Confirm as today; any other email gets a Stripe page with that email locked, and
+   * the Mac's claim (#596), so paying unlocks this Mac. Join never gives a seat. Jason accepts that
+   * the two answers tell a known email from a new one (02:00 JST 12-07).
+   */
+  async function join(hash: string, email: string): Promise<{ body: Record<string, unknown>; status: number }> {
+    const net = await sha256(`join:${network(request.headers.get("CF-Connecting-IP") ?? "")}:${env.TURNSTILE_SECRET ?? ""}`);
+    const perHour = Number(env.JOIN_HOUR);
+    if (!(await hourRoom(db, net, now, perHour)) || !(await hourRoom(db, await sha256(`join-mac:${hash}`), now, perHour))) {
+      return { body: { state: "busy" }, status: 200 };
+    }
+    if ((await mac(hash))?.state === "active") return { body: await status(hash), status: 200 };
+    const a = await db.prepare("SELECT * FROM accounts WHERE email = ?").bind(email).first<Account>();
+    if (a?.off) return { body: { state: "off" }, status: 200 };
+    if (a && (a.paid_at !== null || (a.seat === 1 && a.state === "active"))) return { body: await start(hash, email, "/join/"), status: 200 };
+    if (!salesOn(env)) return { body: { error: "sales" }, status: 503 };
+    // Stripe's back link opens /join/ again; the page keeps its code in this tab for that (never at Stripe).
+    const pay = await checkout(env, deps.fetcher ?? fetch, now + hour, email, "/join/?back=1");
+    if (!pay) return { body: { error: "sales" }, status: 503 };
+    const stored = await db.prepare("INSERT INTO claims (session_id, device_hash, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
+      .bind(pay.session, hash, now).run().then((r) => r.meta.changes > 0, () => false);
+    if (!stored) return { body: { error: "sales" }, status: 503 };
+    // The Mac leaves the email it typed before (as start() does), and its unused links die, so an
+    // older link cannot activate it on that account now.
+    await db.batch([
+      db.prepare("UPDATE mails SET used_at = ? WHERE device_hash = ? AND used_at IS NULL").bind(now, hash),
+      db.prepare("UPDATE macs SET account_id = NULL, mail_state = 'none' WHERE device_hash = ? AND state != 'active'").bind(hash),
+    ]);
+    return { body: { url: pay.url }, status: 200 };
   }
 
   // The website's PostHog events (src/siteevents.ts) run after the answer when the Worker gives
@@ -213,7 +246,10 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       await bindClaim(db, env, found.paid.session, now, token);  // paid flow PR 1: the Mac that bought from the app
       // A refund or dispute we already know of wins over Stripe's "paid" on the session.
       const stored = await db.prepare("SELECT state FROM payments WHERE session_id = ?").bind(found.paid.session).first<{ state: string }>();
-      return reply({ result: stored?.state === "paid" ? "paid" : "not found" }, 200, cors);
+      if (stored?.state !== "paid") return reply({ result: "not found" }, 200, cors);
+      // `app`: the payment started in the app (Join myPod), so the page says "Go back to myPod".
+      const fromApp = await db.prepare("SELECT 1 FROM claims WHERE session_id = ?").bind(found.paid.session).first();
+      return reply({ result: "paid", ...(fromApp ? { app: true } : {}) }, 200, cors);
     }
     case "POST /v1/feedback": {  // the app's Report a Problem (CLA-166)
       const answer = await feedback(db, device, body, now, deps.reports ?? noReports);
@@ -253,6 +289,10 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       if (!owner) return reply({ error: "code" }, 400, cors);
       // CLA-208: the short-link key waits on this Mac until confirm (src/links.ts). Never throws.
       await keepMacLink(db, body, owner.device_hash);
+      if (body.join === true) {
+        const joined = await join(owner.device_hash, email);
+        return reply({ ...joined.body, code: next }, joined.status, cors);
+      }
       return reply({ ...await start(owner.device_hash, email), code: next }, 200, cors);
     }
     case "POST /v1/peek": {  // the page, when it opens from the mail: whose link is it? It changes nothing.
@@ -281,7 +321,8 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       ]);
       if (!step.meta.changes) {
         if ((await mac(m.device_hash))?.account_id !== a.id) return reply({ result: "expired" }, 200, cors);  // "Use another email" came first
-        if ((await account(a.id))?.state === "active") return reply({ result: "macs" }, 200, cors);
+        // `paid`: the page names the limit ("Three Macs already" for a purchase, "Two" for a tester).
+        if ((await account(a.id))?.state === "active") return reply({ result: "macs", paid: a.paid_at !== null }, 200, cors);
         await db.prepare("UPDATE accounts SET state = 'waitlist' WHERE id = ? AND state != 'active'").bind(a.id).run();
         return reply({ result: "full" }, 200, cors);
       }

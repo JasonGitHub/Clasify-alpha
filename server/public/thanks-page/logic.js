@@ -15,6 +15,15 @@ export function thanksState(json) {
 }
 
 /**
+ * Join myPod: true when the payment started in the app (Bought answers app: true), so the page says
+ * "Go back to myPod" and shows no download.
+ * @param {unknown} json
+ */
+export function fromApp(json) {
+  return Boolean(json && typeof json === "object" && /** @type {Record<string, unknown>} */ (json).app === true);
+}
+
+/**
  * The Checkout session ID from the page address (?session=...), or null. The server checks it again.
  * @param {string | null} value
  */

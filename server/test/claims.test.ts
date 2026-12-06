@@ -134,14 +134,14 @@ describe("the bind", () => {
     expect(st).toMatchObject({ state: "active", email: "p***@example.com", since: clock, macs: 1, limit: 3, paid: true });
     expect(await env.DB.prepare("SELECT state, seat FROM accounts").first()).toEqual({ state: "active", seat: 0 });
     clock += 1000;
-    expect(await bought(id)).toEqual({ result: "paid" });
+    expect(await bought(id)).toEqual({ result: "paid", app: true });
     expect(await claim(id)).toEqual({ used_at: clock - 1000, result: "bound" });
     expect(await macRow(mac(1))).toMatchObject({ state: "active", activated_at: clock - 1000 });
   });
 
   it("from Bought first: binds once; the webhook and its replay later change nothing", async () => {
     const id = await buy(mac(1));
-    expect(await bought(id)).toEqual({ result: "paid" });
+    expect(await bought(id)).toEqual({ result: "paid", app: true });
     expect(await claim(id)).toEqual({ used_at: clock, result: "bound" });
     clock += 1000;
     const body = JSON.stringify({ id: "evt_same", type: "checkout.session.completed", livemode: true, created: 1, data: { object: session(id) } });
@@ -195,7 +195,7 @@ describe("the bind", () => {
     const last = await buy(mac(6), "203.0.113.6");
     clock += 1000;
     const oneSwap = { ...testEnv, SWAPS: "1" };
-    expect((await call("POST", "/v1/bought", { body: { session: last }, ip: "198.51.100.9", env: oneSwap })).json).toEqual({ result: "paid" });
+    expect((await call("POST", "/v1/bought", { body: { session: last }, ip: "198.51.100.9", env: oneSwap })).json).toEqual({ result: "paid", app: true });
     expect(await claim(last)).toEqual({ used_at: clock, result: "macs" });
     expect(await macRow(mac(6))).toBeNull();
     expect(await count("swaps")).toBe(1);
@@ -211,7 +211,7 @@ describe("the bind", () => {
     await env.DB.prepare("INSERT INTO mails (token_hash, device_hash, account_id, sent_at, expires_at) VALUES ('t', ?, 'seat-tess@example.com', 0, ?)")
       .bind(await sha256(mac(1)), clock + 1000).run();
     const id = await buy(mac(1));
-    expect(await bought(id)).toEqual({ result: "paid" });
+    expect(await bought(id)).toEqual({ result: "paid", app: true });
     expect(await status(mac(1))).toMatchObject({ state: "active", email: "p***@example.com", paid: true, since: clock });
     expect(await env.DB.prepare("SELECT state, seat FROM accounts WHERE id = 'seat-tess@example.com'").first()).toEqual({ state: "active", seat: 1 });
     expect(await env.DB.prepare("SELECT used_at FROM mails WHERE token_hash = 't'").first()).toEqual({ used_at: clock });  // its old link dies
@@ -220,7 +220,7 @@ describe("the bind", () => {
   it("an account turned off never binds", async () => {
     const id = await buy(mac(1));
     await env.DB.prepare("INSERT INTO accounts (id, email, state, off, created_at) VALUES ('x', 'pat@example.com', 'active', 1, 0)").run();
-    expect(await bought(id)).toEqual({ result: "paid" });
+    expect(await bought(id)).toEqual({ result: "paid", app: true });
     expect(await claim(id)).toEqual({ used_at: clock, result: "off" });
     expect(await status(mac(1))).toEqual({ state: "locked" });
   });
@@ -229,7 +229,7 @@ describe("the bind", () => {
     await tester(mac(1), "tess@example.com");
     await env.DB.prepare("UPDATE accounts SET off = 1 WHERE id = 'seat-tess@example.com'").run();
     const id = await buy(mac(1));
-    expect(await bought(id)).toEqual({ result: "paid" });
+    expect(await bought(id)).toEqual({ result: "paid", app: true });
     expect(await claim(id)).toEqual({ used_at: clock, result: "off" });
     expect(await macRow(mac(1))).toMatchObject({ account_id: "seat-tess@example.com", state: "active" });
     expect(await status(mac(1))).toEqual({ state: "off" });

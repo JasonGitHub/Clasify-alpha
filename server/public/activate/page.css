@@ -48,3 +48,5 @@ footer a { color: inherit; }
   .link { color: #7db7f5; }
 }
 @media (prefers-reduced-motion: reduce) { main { animation: none; } }
+/* A narrow window (a phone): the email field and its button stack, so neither is cut off. */
+@media (max-width: 480px) { main { padding: 24px 20px; } .row { flex-direction: column; } .field { width: 100%; max-width: 320px; } }

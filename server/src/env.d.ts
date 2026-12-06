@@ -4,6 +4,8 @@ declare namespace Cloudflare {
     CAP: string;
     /** Paid flow PR 3: "1" stops NEW free beta seats (launch). Seat accounts and their Macs keep working. */
     STOP_SEATS?: string;
+    /** Join myPod: page tries an hour per network and per Mac, counted before the email is looked at. */
+    JOIN_HOUR: string;
     MACS: string;
     /** CLA-175: the Mac limit of a paid account. MACS stays the limit of a beta seat. */
     PAID_MACS: string;

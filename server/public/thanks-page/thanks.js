@@ -2,7 +2,7 @@
 // It asks our server (Bought) once, and again only when the person presses "Check again".
 // It never asks Stripe or any other host.
 import { apiBase, parseBeta } from "../beta-page/logic.js";
-import { sessionID, thanksState } from "./logic.js";
+import { fromApp, sessionID, thanksState } from "./logic.js";
 
 const api = apiBase(location.hostname);
 const session = sessionID(new URLSearchParams(location.search).get("session"));
@@ -21,6 +21,7 @@ async function check() {
     } catch { /* no answer: not found */ }
   }
   checking = false;
+  document.body.dataset.from = fromApp(json) ? "app" : "web";
   document.body.dataset.state = thanksState(json);
 }
 
