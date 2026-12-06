@@ -339,6 +339,9 @@ struct FakeActivator: Activator {
         if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
         return page.map { .success($0) } ?? .failure(failure)
     }
+    func joinURL() async -> Result<String, ConnectionFailure> {
+        page.map { .success($0.replacingOccurrences(of: "/activate/", with: "/join/")) } ?? .failure(failure)
+    }
     func status() async -> Result<Activation, ConnectionFailure> { .success(.waiting(email: "sam@example.com", mail: 1)) }
     func sendAgain() async -> Result<Activation, ConnectionFailure> { .success(.waiting(email: "sam@example.com", mail: 2)) }
 }

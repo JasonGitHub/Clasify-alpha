@@ -21,8 +21,11 @@ import Testing
     func lastSong() -> AppState { free(["f5", "f6", "f0"]) }
 
     /// Call it with the state after the send: an argument is read before a later `&s` changes it.
-    func expectWall(_ s: AppState, _ fx: [Effect], sourceLocation: SourceLocation = #_sourceLocation) {
-        #expect(s.stack == [Frame(screen: .pay)], sourceLocation: sourceLocation)
+    /// Spec D: the pay screen opens over the screen that shows; an empty Now Playing closes.
+    func expectWall(_ s: AppState, _ fx: [Effect], resume: String? = "f0", sourceLocation: SourceLocation = #_sourceLocation) {
+        #expect(s.top.screen == .pay && s.payStep == .join && s.stack.count > 1, sourceLocation: sourceLocation)
+        #expect(!s.stack.contains { $0.screen == .now }, sourceLocation: sourceLocation)
+        if let resume { #expect(s.payResume == TrackRef(playlist: "focus", track: resume), sourceLocation: sourceLocation) }
         #expect(s.current == nil && !s.isPlaying && fx.contains(.stop), sourceLocation: sourceLocation)
         #expect(!fx.contains { if case .load = $0 { true } else { false } }, sourceLocation: sourceLocation)
     }
@@ -64,7 +67,7 @@ import Testing
         #expect(send(&s, .trackChanged("f0", playing: true, generation: s.playGen)).isEmpty)  // the same song
         #expect(s.top.screen == .now)
         let fx = send(&s, .trackChanged("f1", playing: true, generation: s.playGen))
-        expectWall(s, fx)
+        expectWall(s, fx, resume: "f1")  // the new song plays after the unlock
     }
 
     @Test func theWallComesOnNextAndPrev() {
@@ -80,7 +83,8 @@ import Testing
         var s = lastSong()
         send(&s, .menu)  // back to Focus
         let fx = send(&s, .wheel(2), .select)
-        expectWall(s, fx)
+        expectWall(s, fx, resume: nil)
+        #expect(s.payResume?.playlist == "focus" && s.stack.count == 4)  // over Focus
     }
 
     /// Repeat One: the last song goes back to its start.
@@ -113,7 +117,7 @@ import Testing
         send(&s, .position(180, generation: s.playGen))
         #expect(s.top.screen == .now)
         let fx = send(&s, .position(0.5, generation: s.playGen))
-        expectWall(s, fx)
+        expectWall(s, fx, resume: "spotify:track:unknown")
     }
 
     /// A seek back to the start is no loop.
@@ -145,41 +149,17 @@ import Testing
         #expect(s.top.screen == .now && !s.payGated)
     }
 
-    /// At launch, with the free songs used up: only the pay screen, also with no login. Nothing
-    /// is restored, read or played behind it.
-    @Test func aLaunchWithTheSongsUsedUpShowsThePayScreen() {
-        var s = afterSetup()
-        s.activated = false
-        s.freeSongs = ["a", "b", "c"]
-        send(&s, .betaBuild(launch), .spotifyAppFound(true))
-        #expect(send(&s, .launch) == [.showWindow])  // no restore
-        #expect(s.stack == [Frame(screen: .pay)] && !s.restoring)
-        var fx = send(&s, .play, .next, .prev, .select, .menu, .wheel(1), .activated)
-        fx += send(&s, .adopted(track: "t1", playlist: nil, playing: true, position: 0, generation: s.playGen))
-        #expect(fx.isEmpty && s.stack == [Frame(screen: .pay)] && s.current == nil)
-    }
-
-    /// A launch build has no Activate step: with songs left, the launch goes on as before.
-    @Test func aLaunchWithSongsLeftOpensTheMainMenu() {
-        var s = afterSetup()
-        s.activated = false
-        s.freeSongs = ["a", "b"]
-        send(&s, .betaBuild(launch), .spotifyAppFound(true))
-        send(&s, .launch)
-        #expect(s.stack == [Frame(screen: .main)] && s.restoring && !s.activateGated)
-    }
-
-    /// The status check at launch sets `activated` first. An unlock on the pay screen goes on
-    /// to the main menu and restores the login. The counted songs stay.
-    @Test func anUnlockLeavesThePayScreen() {
-        var s = afterSetup()
-        s.activated = false
-        s.freeSongs = ["a", "b", "c"]
-        send(&s, .betaBuild(launch), .spotifyAppFound(true), .launch)
-        let fx = send(&s, .activation(.active(), request: nil))
-        #expect(s.activated && s.stack == [Frame(screen: .main)] && s.restoring)
-        #expect(fx.contains { if case .restoreSession = $0 { true } else { false } })
-        #expect(s.freeSongs == ["a", "b", "c"] && !s.payGated)
+    /// Spec D: a launch opens as before, also with the free songs used up. The pay screen
+    /// comes only when a song is to start. A launch build has no Activate step.
+    @Test func aLaunchOpensTheMainMenu() {
+        for counted in [["a", "b"], ["a", "b", "c"]] {
+            var s = afterSetup()
+            s.activated = false
+            s.freeSongs = counted
+            send(&s, .betaBuild(launch), .spotifyAppFound(true))
+            send(&s, .launch)
+            #expect(s.stack == [Frame(screen: .main)] && s.restoring && !s.activateGated)
+        }
     }
 
     /// No connection at launch: a remembered Mac stays unlocked; one never activated counts.
@@ -193,12 +173,15 @@ import Testing
         #expect(s.freeSongs == ["f0"])
     }
 
-    /// A paid Mac that the launch check finds locked (a refund) gets the pay screen, not Activate.
+    /// A paid Mac that the launch check finds locked (a refund) has no free songs left: what
+    /// plays stops at the pay screen, and so does every later start.
     @Test func aLockedPaidMacGetsThePayScreen() {
-        var s = free()
+        var s = free(["a"])
         s.activated = true
         let fx = send(&s, .activation(.locked, request: nil))
-        #expect(s.stack == [Frame(screen: .pay)] && !s.activated && fx.contains(.stop) && fx.contains(.showWindow))
+        expectWall(s, fx)
+        #expect(!s.activated && s.freeSongs.count == freeSongLimit && s.payGated)
+        #expect(Settings(from: { let f = FakeSettings(); s.settings.save(to: f); return f }()).freeSongs.count == freeSongLimit)
     }
 
     @Test func theCountIsSaved() {

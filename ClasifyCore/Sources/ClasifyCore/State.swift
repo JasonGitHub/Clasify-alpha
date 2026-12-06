@@ -189,8 +189,9 @@ public enum Screen: Equatable, Sendable {
     /// Card CX: About's Report a Problem could not open a new mail: the phone has no mail app
     /// or account. A message only; MENU goes back to About.
     case noMail
-    /// Paid flow (Jason 01:08 JST 12-07), screen B: a launch build played its free songs
-    /// (`AppState.payGated`), or a paid Mac was locked at launch. Nothing plays behind it.
+    /// Paid flow, spec D (Jason 02:00 JST 12-07): a launch build played its free songs
+    /// (`AppState.payGated`) and a song was to start. It opens over the screen that shows;
+    /// MENU closes it. Its state is `AppState.payStep`.
     case pay
 
     /// Screens that show a scrollable list the wheel moves through.
@@ -283,6 +284,13 @@ public enum Row: Equatable, Sendable {
     case activatedAs
 }
 
+/// Paid flow, spec D: the pay screen. `join`: "Join myPod". `failed`: the page did not open,
+/// with "That didn't work." under the pill. `waiting`: the browser is open and the app checks.
+/// `joined`: "It's yours." for `payJoinedBeat`. `macs`: the account has its 3 Macs.
+public enum PayStep: Equatable, Sendable {
+    case join, failed, waiting, joined, macs
+}
+
 /// CLA-128: where this Mac's activation stands, as the server last said.
 public enum Activation: Equatable, Sendable {
     /// Not activated: the Activate step shows in setup.
@@ -300,6 +308,8 @@ public enum Activation: Equatable, Sendable {
     case mailBusy
     /// Card BW, 327: no answer from our server.
     case offline
+    /// Paid flow: the account paid, but it has its 3 Macs and no swap left.
+    case macs
 
     /// The server's answer (server/, `/v1/status` and `/v1/start`) as an `Activation`. No
     /// answer, a status code outside 200 to 299, or an unknown answer is `.offline`.
@@ -318,6 +328,7 @@ public enum Activation: Equatable, Sendable {
         case "full": self = .full
         case "off": self = .off
         case "busy": self = .mailBusy
+        case "macs": self = .macs
         default: self = .offline
         }
     }
@@ -551,6 +562,14 @@ public struct AppState: Equatable, Sendable {
     /// `freeSongLimit` (UserDefaults key `free.songs`). A song counts after `freeSongSeconds` of
     /// play. Kept when the Mac activates later; a beta build never adds to it.
     public var freeSongs: [String] = []
+    /// Paid flow: the pay screen's state, the song that plays after "It's yours.", and the
+    /// times of the screen's open (the center hint), the wait, the next check and the unlock.
+    /// None is saved.
+    public var payStep = PayStep.join
+    public var payResume: TrackRef?
+    public var payOpenedAt = 0.0, payWaitAt = 0.0, payCheckAt = 0.0, payJoinedAt = 0.0
+    /// Paid flow: one Join press, so a page URL from a press before a Cancel opens nothing.
+    public var payFlow = 0
     /// CLA-97: the first launch with setup, in `Dependencies.now` time, and the first song
     /// event went out once. Saved with the settings. A Mac set up before CLA-97 has no time.
     public var firstLaunchAt: Double?
@@ -655,6 +674,13 @@ public struct AppState: Equatable, Sendable {
 
     /// Card BW: a `.tick` is due on the Activate screen: the 1.5 s beat ended, a timer check
     /// is due and none is on its way, or the 3 minutes ended. The app's ticker sends `.tick` then.
+    /// Paid flow: the pay screen's next status check, or the end of "It's yours.".
+    public func payDue(at now: Double) -> Bool {
+        guard top.screen == .pay else { return false }
+        if payStep == .joined { return now >= payJoinedAt + payJoinedBeat }
+        return payStep == .waiting && now >= payCheckAt && !activateAsking(at: now)
+    }
+
     public func activateDue(at now: Double) -> Bool {
         guard top.screen == .activate else { return false }
         if activatedAt > 0 { return now >= activatedAt + activateBeat }
@@ -666,6 +692,7 @@ public struct AppState: Equatable, Sendable {
     /// The confirmation (323) brings myPod back.
     public var browserLeads: Bool {
         activateHandOver || (top.screen == .activate && (activateStep == .browserOpen || activateStep == .checkMail))
+            || (top.screen == .pay && payStep == .waiting)  // paid flow: the join page
     }
 
     /// CLA-146: a request to the server is on its way and is not yet `activateStuckAfter` old.
@@ -682,7 +709,7 @@ public struct AppState: Equatable, Sendable {
         case .waiting: return activateStopAt > 0 ? .checkMail : .stopped
         case .mailBusy: return .mailBusy
         case .full: return .full
-        case .off: return .off
+        case .off, .macs: return .off  // paid flow: a beta build gets no `macs`; it reads as off
         case .offline: return .offline
         }
     }
