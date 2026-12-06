@@ -21,7 +21,7 @@ extension AppState {
         // A beta's warning on day 27, or its end on day 30 (card BI v2).
         let betaDone = betaDue > 0 && now >= betaDue
         // Card BW, CLA-146: the Activate screen's timer checks, their 3-minute end, and the 1.5 s beat.
-        let activateDone = activateDue(at: now)
+        let activateDone = activateDue(at: now) || payDue(at: now)  // paid flow: the pay screen's checks
         // CLA-170: a song's read with no answer in 3 s; Now Playing shows the service name.
         let readDone = readOverdue(at: now)
         // CLA-183: library data arrived while Search is open; its index is made again.

@@ -51,6 +51,8 @@ public protocol Activator: Sendable {
     func sendAgain() async -> Result<Activation, ConnectionFailure>
     /// The page to open, with a new one-time code (getmypod.app/activate/?d=CODE).
     func pageURL() async -> Result<String, ConnectionFailure>
+    /// Paid flow, spec D: the join page, with a new one-time code (getmypod.app/join/?d=CODE).
+    func joinURL() async -> Result<String, ConnectionFailure>
 }
 
 /// How a login ended.
@@ -473,6 +475,16 @@ public final class Store {
                     switch url {
                     case .success(let url): self.onOpenActivatePage?(url)
                     case .failure(let failure): self.send(.activation(.offline, request: request, failure: failure))
+                    }
+                }
+            case .openJoinPage(let flow):
+                guard let activator else { break }
+                Task { [weak self] in
+                    let url = await activator.joinURL()
+                    guard let self, self.state.payFlow == flow else { return }  // Cancel or MENU came first
+                    switch url {
+                    case .success(let url): self.onOpenActivatePage?(url)
+                    case .failure: self.send(.joinFailed(flow: flow))
                     }
                 }
             case .sendActivationAgain(let request):

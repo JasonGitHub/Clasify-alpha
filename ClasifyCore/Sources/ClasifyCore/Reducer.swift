@@ -103,6 +103,9 @@ public enum Action: Equatable, Sendable {
     /// CLA-143: the login with this token carries the activate page: after it, the tab goes on
     /// to the email page, so Activate opens on 320 and skips 319.
     case loginCarriesActivate(token: Int)
+    /// Paid flow: the join page for this Join press (`AppState.payFlow`) did not open: no
+    /// connection or no usable answer from `/v1/open`.
+    case joinFailed(flow: Int)
     /// CLA-128: the app came back to the front. On the Activate screen (320, 321 and 322) it
     /// asks the server again (CLA-146), unless a check is on its way.
     case checkActivation
@@ -230,6 +233,9 @@ public enum Effect: Equatable, Sendable {
     case checkLatestBeta
     /// CLA-128, card BW: open getmypod.app/activate/?d=ID in the browser, where the person types the email.
     case openActivatePage(request: Int)
+    /// Paid flow, spec D: open getmypod.app/join/?d=CODE, with a new one-time code from
+    /// `/v1/open`. A failure comes back as `.joinFailed(flow:)`.
+    case openJoinPage(flow: Int)
     /// CLA-128: ask where the activation stands; send the mail again. The answer comes back
     /// as `.activation` with this request number.
     case checkActivation(request: Int), sendActivationAgain(request: Int)
@@ -306,6 +312,11 @@ public func activateCheckDelay(elapsed: Double) -> Double? {
 /// counts after this many seconds of play; a seek counts as play.
 public let freeSongLimit = 3
 public let freeSongSeconds = 30.0
+/// Paid flow, spec D: "It's yours." holds this long, then the stopped song plays.
+public let payJoinedBeat = 2.4
+/// Paid flow: the pay screen checks the server this often while the browser is open, and
+/// this slower after `payFastFor` seconds. The checks stop only on Cancel.
+let payCheckEvery = 3.0, payCheckSlow = 15.0, payFastFor = 600.0
 /// The most tracks from outside the library that `AppState.extraTracks` keeps.
 public let extraTrackLimit = 50
 /// Seconds that a list's scroll bar shows after a wheel step or a screen change.
@@ -417,7 +428,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     func skip(_ forward: Bool) { s.failedPick = nil; s.playGen += 1; fx.append(forward ? .next(generation: s.playGen) : .prev(generation: s.playGen)) }  // and from before the skip
     func play(_ pl: String, _ id: String) {
-        if s.payGated { return payWall() }  // paid flow: a new pick after the free songs
+        if s.payGated { return payWall(resume: TrackRef(playlist: pl, track: id)) }  // paid flow: a new pick after the free songs
         s.failedPick = nil
         if !s.loadPending { s.beforeLoad = s.current.map { BeforeLoad(current: $0, t: s.t, isPlaying: s.isPlaying) } }
         s.loadPending = true
@@ -431,7 +442,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// Library sync fix B: Play after a failed Apple Music pick loads that pick again, with its
     /// list, on the screen that is open. If it fails again, `beforeLoad` shows the old song again.
     func playFailedPick(_ pick: TrackRef) {
-        if s.payGated { return payWall() }
+        if s.payGated { return payWall(resume: pick) }
         s.failedPick = nil
         s.beforeLoad = s.current.map { BeforeLoad(current: $0, t: s.t, isPlaying: s.isPlaying) }
         s.loadPending = true
@@ -606,7 +617,6 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// The next setup step after the login: the Spotify app screen if Spotify needs the app and
     /// it is missing, else the first library read, else the main menu. Apple Music does not need it.
     func setupNext() {
-        if s.payGated { s.stack = [Frame(screen: .pay)]; return }  // paid flow: before anything else
         if s.spotifyApp == false && s.service == .spotify { s.stack = [Frame(screen: .spotifyApp)]; return }
         // CLA-128: Activate comes before Your Music (CLA-156: always). CLA-140: also after
         // setup (a login after a lock), and by the remembered flag, so a "no connection" answer
@@ -652,12 +662,50 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// Paid flow, screen B: the free songs are used up (or a paid Mac locked at launch).
     /// Playback stops and only the pay screen shows, as on Activate.
-    func payWall() {
+    /// Spec D: it opens over the screen that shows (an empty Now Playing closes first), so
+    /// MENU goes back there and browsing stays free. `resume` plays after "It's yours.".
+    func payWall(resume: TrackRef?) {
         stop()
-        if s.restoring { s.restoring = false; s.authAttempt += 1 }  // its result must not replace the pay screen
         if s.hint != nil { endHint(done: false) }
-        s.beatUntil = 0; s.toast = ""; s.toastUntil = 0
-        s.stack = [Frame(screen: .pay)]
+        s.toast = ""; s.toastUntil = 0
+        if s.top.screen == .now && s.stack.count > 1 { s.stack.removeLast(); s.nowMode = .volume; s.overlayUntil = 0 }
+        if s.top.screen != .pay { s.stack.append(Frame(screen: .pay)) }
+        s.payStep = .join; s.payResume = resume; s.payOpenedAt = now
+    }
+    /// Spec D: "Join myPod" opens the join page; the screen waits in place and checks.
+    func startJoin() {
+        s.payFlow += 1
+        s.payStep = .waiting; s.payWaitAt = now; s.payCheckAt = now + payCheckEvery
+        fx.append(.openJoinPage(flow: s.payFlow))
+    }
+    /// Spec D: Cancel (center, click or MENU) goes back to "Join myPod" and stops the checks.
+    func cancelJoin() {
+        s.payFlow += 1  // a page URL still on its way opens nothing
+        s.payStep = .join; s.payOpenedAt = now
+        s.activateRequest += 1; s.activateAsked = 0  // an answer still on its way is dropped
+    }
+    /// MENU on the pay screen: back to the screen under it. The next song start asks again.
+    func closePay() {
+        s.stack.removeLast()
+        s.payStep = .join; s.payResume = nil
+    }
+    /// The pay screen's timer: the next status check, or the end of "It's yours.".
+    func payTick() {
+        if s.payStep == .joined {
+            guard now >= s.payJoinedAt + payJoinedBeat else { return }
+            let resume = s.payResume
+            closePay()
+            if let resume { play(resume.playlist, resume.track) }
+        } else if s.payStep == .waiting && now >= s.payCheckAt {
+            s.payCheckAt = now + (now - s.payWaitAt < payFastFor ? payCheckEvery : payCheckSlow)
+            askActivation(Effect.checkActivation, pressed: false)
+        }
+    }
+    /// Paid flow: a paid Mac that the launch check finds locked (a refund). Its free count is
+    /// filled, so no song plays free; a song that plays stops at the pay screen.
+    func lockToPay() {
+        s.freeSongs += (s.freeSongs.count..<max(freeSongLimit, s.freeSongs.count)).map { "locked.\($0)" }
+        if let ref = s.current { payWall(resume: ref) }
     }
     /// "Linked" on the Spotify App screen ended (card BB, change 174): back to where it was
     /// opened over, or on with setup.
@@ -858,15 +906,23 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             default: return
             }
         }
-        // Paid flow: the pay screen takes no music input. The activation answer still comes in
-        // (an unlock goes on), and so do the app's own reports.
+        // Paid flow, spec D: the pay screen takes only center (or a click) and MENU. The wheel
+        // does nothing, and nothing starts to play under it. Reads and answers still come in.
         if s.top.screen == .pay {
             switch action {
-            case .tick, .batteryChanged, .betaBuild, .latestBeta, .arrived, .menuBarClick, .closeWindow, .deviceTurned,
-                .activation, .spotifyAppFound, .offline, .willQuit, .appStarted, .analyticsOn, .hintsTrial, .appProblems,
-                .used, .view3D, .window, .inputUsed, .daySend, .note, .controlLost, .controlBack, .libraryWords:
-                break
-            default: return
+            case .select:
+                switch s.payStep {
+                case .join, .failed: startJoin()
+                case .waiting: cancelJoin()
+                case .macs: closePay()  // its foot is Cancel
+                case .joined: break
+                }
+                return
+            case .menu:
+                if s.payStep == .waiting { cancelJoin() } else if s.payStep != .joined { closePay() }
+                return
+            case .wheel, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .adopted: return
+            default: break
             }
         }
         switch action {  // change 312: a key or a wheel turn; a later beta answer shows nothing
@@ -1217,14 +1273,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // The skin's ⏭ button moves Cover Flow (card AE).
             if s.top.screen == .coverFlow { return moveCoverFlow(1, wheel: false) }
             guard s.current != nil else { return }
-            if s.payGated { return payWall() }  // paid flow: the next song would be past the free ones
+            if s.payGated { return payWall(resume: s.current) }  // paid flow: the stopped song plays again after the unlock
             if s.offline { return toast(offlineStart) }  // a skip offline would leave UI and player on different tracks
             skip(true)  // `current` follows when the engine reports `.trackChanged`
 
         case .prev:
             if s.top.screen == .coverFlow { return moveCoverFlow(-1, wheel: false) }
             guard s.current != nil else { return }
-            if s.payGated { return payWall() }  // also a restart, as a Repeat One loop
+            if s.payGated { return payWall(resume: s.current) }  // also a restart, as a Repeat One loop
             if s.t > 3 { s.t = 0; seek(0) } else if s.offline { toast(offlineStart) } else { skip(false) }
         default: break
         }
@@ -1247,6 +1303,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 if s.top.screen == .yourMusic && s.setupDone { s.stack = [Frame(screen: .main)] }
             }
             if s.top.screen == .activate { activateTick() }
+            if s.top.screen == .pay { payTick() }
             if s.artUntil > 0 && now > s.artUntil {  // the covers follow the row
                 s.artUntil = 0
                 if let row = s.halfRow { s.artRow = row }
@@ -1273,7 +1330,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             let seekBack = since < seekSettle && s.seekTarget < loopSlack
             // A song with no known length (its read failed): a jump back from past the count is a loop.
             let nearEnd = end.isFinite ? last >= end - loopSlack : last >= freeSongSeconds
-            if s.payGated && nearEnd && t < loopSlack && !seekBack { return payWall() }
+            if s.payGated && nearEnd && t < loopSlack && !seekBack { return payWall(resume: ref) }
             // Paid flow: a song counts once, after `freeSongSeconds` (a seek counts as play).
             if s.freeCounts && t >= freeSongSeconds && s.freeSongs.count < freeSongLimit && !s.freeSongs.contains(ref.track) {
                 s.freeSongs.append(ref.track)
@@ -1285,14 +1342,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .trackEnded(let gen):  // the engine already stopped; Repeat One and All never end
             guard s.isPlaying, s.current != nil, gen == s.playGen else { return }
-            if s.payGated { return payWall() }  // paid flow: the last free song ended
+            if s.payGated { return payWall(resume: s.current) }  // paid flow: the last free song ended
             s.isPlaying = false; s.t = 0
 
         case .trackChanged(let id, let playing, let gen):
             // Same playlist. A track that is not in our copy of it still shows as current, by ID.
             guard s.current != nil, gen == s.playGen else { return }
             s.isPlaying = playing; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil  // the load plays
-            if s.current?.track != id && s.payGated { return payWall() }  // paid flow: another song came
+            if let ref = s.current, ref.track != id, s.payGated { return payWall(resume: TrackRef(playlist: ref.playlist, track: id)) }  // paid flow: another song came
             if s.current?.track != id {
                 // CLA-170: an unknown song keeps the last known words (fast Next: still the first one's).
                 if let known = s.current.flatMap({ s.track($0) }) { s.heldWords = NowWords(title: known.title, artist: known.artist) }
@@ -1493,8 +1550,6 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // CLA-140: a set-up Mac that is not activated sees only Activate. The stored login is
             // restored after it (setupNext), so nothing reads or plays behind it.
             if s.setupDone && s.activateGated { s.stack = [Frame(screen: .activate)]; return }
-            // Paid flow: the free songs are used up. As Activate, before any read or login.
-            if s.setupDone && s.payGated { s.stack = [Frame(screen: .pay)]; return }
             if s.setupDone && !(s.spotifyApp == false && s.service == .spotify) { s.stack = [Frame(screen: .main)] }
             restore()
 
@@ -1514,7 +1569,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 // Card BB, change 174: "Linked" shows for a beat, then Clasify goes on.
                 if found && was != true { s.beatUntil = now + AppState.beatTime }
                 if !found { s.beatUntil = 0 }
-            } else if !found && s.signedIn && s.setupDone && s.service == .spotify && s.top.screen != .pay {
+            } else if !found && s.signedIn && s.setupDone && s.service == .spotify {
                 // Change 131: the app went away while Clasify was open (a play found it gone).
                 // The screen opens over this one, and closes back to it when the app is found.
                 if s.top.screen == .loggedIn {  // over "You’re in", it takes its place: then on to the main menu
@@ -1622,6 +1677,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .active: s.activated = true
             case .locked, .waiting, .off: s.activated = false
             case .full, .mailBusy, .offline: break
+            case .macs: s.activated = false
             }
             showActivateStep {
                 s.activation = activation
@@ -1629,17 +1685,27 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 switch activation {
                 case .waiting(_, let mail): if let open = s.activateOpenMail, mail > open { s.activateOpenMail = nil }  // a new mail: 321
                 case .locked: break  // no mail yet: 320 stays
-                case .active, .full, .off, .mailBusy, .offline: s.activateOpenMail = nil; s.activateStopAt = 0
+                case .active, .full, .off, .mailBusy, .offline, .macs: s.activateOpenMail = nil; s.activateStopAt = 0
                 }
                 if activation.isActive && s.top.screen == .activate {  // 323, then Your Music
                     s.activatedAt = now
                     if !fx.contains(.showWindow) { fx.append(.showWindow) }  // CLA-153: myPod comes back from the browser
                 }
             }
-            // Paid flow: a launch build has no Activate step. A locked paid Mac (a refund) gets
-            // the pay screen; an unlock on it goes on as after Activate.
-            if lock && !s.activated { if s.launchBuild { payWall() } else { lockToActivate(activation) } }
-            if s.activated && s.top.screen == .pay { setupNext() }
+            // Paid flow: a launch build has no Activate step. A locked paid Mac (a refund) has no
+            // free songs left, so the pay screen comes at every song start.
+            if lock && !s.activated {
+                if s.launchBuild { lockToPay() } else { lockToActivate(activation) }
+            }
+            if s.top.screen == .pay && s.payStep == .waiting && activation == .macs { s.payStep = .macs }
+            if s.top.screen == .pay && s.activated && s.payStep != .joined {  // "It's yours."
+                s.payStep = .joined; s.payJoinedAt = now
+                if !fx.contains(.showWindow) { fx.append(.showWindow) }  // myPod comes back from the browser
+            }
+
+        case .joinFailed(let flow):
+            guard flow == s.payFlow, s.top.screen == .pay, s.payStep == .waiting else { return }
+            s.payStep = .failed
 
         case .loginCarriesActivate(let token):
             guard s.top.screen == .auth, s.top.token == token, s.activateGated else { return }  // a stale login

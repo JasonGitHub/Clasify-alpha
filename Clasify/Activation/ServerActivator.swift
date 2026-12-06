@@ -22,10 +22,14 @@ struct ServerActivator: Activator {
     func status() async -> Result<Activation, ConnectionFailure> { await ask("GET", "/v1/status") }
     func sendAgain() async -> Result<Activation, ConnectionFailure> { await ask("POST", "/v1/start") }
 
-    func pageURL() async -> Result<String, ConnectionFailure> {
+    func pageURL() async -> Result<String, ConnectionFailure> { await openPage("https://getmypod.app/activate/") }
+    /// Paid flow, spec D: the same one-time code, on the join page.
+    func joinURL() async -> Result<String, ConnectionFailure> { await openPage("https://getmypod.app/join/") }
+
+    private func openPage(_ base: String) async -> Result<String, ConnectionFailure> {
         await call("POST", "/v1/open").flatMap { answer in
             guard (200..<300).contains(answer.status), let code = answer.json?["code"] as? String,
-                  var page = URLComponents(string: "https://getmypod.app/activate/") else { return .failure(.server(answer.status)) }
+                  var page = URLComponents(string: base) else { return .failure(.server(answer.status)) }
             page.queryItems = [URLQueryItem(name: "d", value: code)]
             return page.url.map { .success($0.absoluteString) } ?? .failure(.server(answer.status))
         }

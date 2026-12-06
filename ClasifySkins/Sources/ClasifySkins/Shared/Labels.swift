@@ -50,7 +50,7 @@ enum Labels {
         case .noSongs: state.words.service  // card CR: "On This Mac"
         case .search: "Search"  // CLA-183, card CS
         case .noMail: "Report a Problem"  // card CX
-        case .pay: "myPod"  // paid flow, screen B
+        case .pay: "myPod"  // paid flow, spec D
         }
     }
 
@@ -197,8 +197,14 @@ enum Labels {
             return Message(title: "")
         case .noMail:  // card CX
             return Message(title: "No Mail Account", body: "Write to feedback@getmypod.app. Press MENU to go back.")
-        case .pay:  // paid flow: screen B's line. Its box, covers and rows come next.
-            return Message(title: "", body: "Hope you enjoyed the music.")
+        case .pay:  // paid flow, spec D: the words by step. The box, pill and spinner come next.
+            return switch state.payStep {
+            case .join: Message(title: "Hope you enjoyed the music.", body: "Join myPod")
+            case .failed: Message(title: "Hope you enjoyed the music.", body: "That didn’t work. Please try again in a moment.")
+            case .waiting: Message(title: "Finish in your browser.", body: "Waiting for you", spinner: true)
+            case .joined: Message(title: "It’s yours.", body: "Thanks for joining us.")
+            case .macs: Message(title: "Three Macs already.", body: "This purchase runs myPod on three Macs. Write to us at feedback@getmypod.app")
+            }
         default:
             return nil
         }
