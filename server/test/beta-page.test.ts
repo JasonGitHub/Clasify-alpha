@@ -201,8 +201,9 @@ describe("beta page forms (CLA-172)", () => {
   it("keeps one vote per item per browser, for the five items only", () => {
     expect(Object.values(voteItems)).toEqual(["local-music", "nano", "radio", "like-from-wheel", "more-colors"]);
     for (const title of Object.keys(voteItems)) expect(page).toContain(`<h3>${title}</h3>`);
-    // "Your own music files" is built (Jason 13:47 JST 11-25): its card shows a tick, not a vote button.
-    expect([...page.matchAll(/<button class="vb[^"]*" type="button">/g)]).toHaveLength(4);
+    // "Your own music files" (Jason 13:47 JST 11-25) and the Nano (Jason 20:42 JST 12-06) are built:
+    // their cards show a tick, not a vote button.
+    expect([...page.matchAll(/<button class="vb[^"]*" type="button">/g)]).toHaveLength(3);
     expect(page).toContain('<h3>Your own music files</h3><p>Play the songs on your Mac, next to Spotify and Apple Music.</p><p class="built">');
     expect(page).toContain('<a class="vb" href="mailto:feedback@getmypod.app?subject=myPod%20idea">Send an idea</a>');
     expect([...votedFrom(null)]).toEqual([]);
@@ -226,11 +227,16 @@ describe("beta page forms (CLA-172)", () => {
   });
 
   it("ranks the open cards by share, and shows the % only after a vote", () => {
-    // Each open card can move between the big slot and the grid; its bar starts hidden.
-    for (const v of ["nano", "radio", "like-from-wheel", "more-colors"]) {
-      expect(page).toMatch(new RegExp(`<div class="sc" data-v="${v}">.*?<div class="vr" hidden><span class="tr"><i></i></span><b></b></div><button class="vb"`, "s"));
+    // Each open card ranks in the grid; its bar starts hidden.
+    for (const v of ["radio", "like-from-wheel", "more-colors"]) {
+      expect(page).toMatch(new RegExp(`<div class="vgrid">.*?<div class="sc" data-v="${v}">.*?<div class="vr" hidden><span class="tr"><i></i></span><b></b></div><button class="vb"`, "s"));
     }
+    // The built cards (Your own music files, the Nano) share the top row, with no vote button.
     expect(page).not.toContain('data-v="local-music"');
+    expect(page).not.toContain('data-v="nano"');
+    for (const title of ["Your own music files", "Nano"]) {
+      expect(page).toMatch(new RegExp(`<div class="soon2">.*?<p class="sl done">now in the beta</p><h3>${title}</h3><p>[^<]*</p><p class="built">`, "s"));
+    }
     expect(page).toContain('<span class="rk" hidden> Ranked by your votes so far.</span>');
     expect(parseShares({ shares: { nano: 23, "more-colors": 31, x: 5, radio: 1.5, "like-from-wheel": 101 }, top: "more-colors" }))
       .toEqual({ shares: new Map([["nano", 23], ["more-colors", 31]]), top: "more-colors" });
