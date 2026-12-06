@@ -104,6 +104,18 @@ import Testing
         expectWall(s, fx)
     }
 
+    /// A song with no known length: a jump back to the start is a loop too.
+    @Test func aSongWithNoLengthLoops() {
+        var s = lastSong()
+        s.repeatMode = .one
+        s.current?.track = "spotify:track:unknown"
+        s.freeSongs[2] = "spotify:track:unknown"
+        send(&s, .position(180, generation: s.playGen))
+        #expect(s.top.screen == .now)
+        let fx = send(&s, .position(0.5, generation: s.playGen))
+        expectWall(s, fx)
+    }
+
     /// A seek back to the start is no loop.
     @Test func aSeekBackIsNoLoop() {
         var s = lastSong()
