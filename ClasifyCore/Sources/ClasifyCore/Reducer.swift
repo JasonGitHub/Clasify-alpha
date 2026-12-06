@@ -688,6 +688,12 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     func closePay() {
         s.stack.removeLast()
         s.payStep = .join; s.payResume = nil
+        // Codex on #599: a list read that ended under the pay screen was dropped as stale. It
+        // starts again, with no start waiting on it: the person closed the pay screen.
+        if s.top.loading {
+            s.tok += 1; s.top.token = s.tok; s.startToken = nil; s.shuffleToken = nil
+            fetch(s.top.screen)
+        }
     }
     /// The pay screen's timer: the next status check, or the end of "It's yours.".
     func payTick() {

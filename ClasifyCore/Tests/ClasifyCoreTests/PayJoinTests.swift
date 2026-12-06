@@ -46,6 +46,25 @@ import Testing
         #expect(s.top.screen == .pay && !fx.contains { if case .load = $0 { true } else { false } })
     }
 
+    /// Codex on #599: a list read that ends under the pay screen is dropped, so MENU starts it again.
+    @Test func menuRestartsAListReadDroppedUnderThePayScreen() {
+        var s = playing(0)
+        s.beta = launch
+        s.activated = false
+        s.freeSongs = ["f5", "f6", "f0"]
+        s.tok += 1
+        s.stack.append(Frame(screen: .tracks(playlist: "other"), loading: true, token: s.tok))
+        let old = s.tok
+        send(&s, .trackEnded(generation: s.playGen))
+        #expect(s.top.screen == .pay)
+        send(&s, .tracksLoaded(token: old, playlist: "other", tracks: []))  // dropped: not on top
+        let fx = send(&s, .menu)
+        #expect(s.top.screen == .tracks(playlist: "other") && s.top.loading && s.top.token != old)
+        #expect(fx.contains(.fetchTracks(token: s.top.token, playlist: "other")) && s.startToken == nil)
+        send(&s, .tracksLoaded(token: s.top.token, playlist: "other", tracks: []))
+        #expect(!s.top.loading)
+    }
+
     /// The checks: every 3 s, every 15 s after 10 minutes, until Cancel.
     @Test func theWaitChecksTheServer() {
         var s = waiting()
