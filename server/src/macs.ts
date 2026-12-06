@@ -91,17 +91,21 @@ export async function bindClaim(db: D1Database, env: Limits, session: string, no
   if (!row) return null;
   const { hash, id } = row;
   const isActive = "EXISTS (SELECT 1 FROM macs WHERE device_hash = ? AND account_id = ? AND state = 'active')";
-  const guard = `${usable} AND (SELECT off FROM accounts WHERE id = ?) = 0`;
-  const statements = activation(db, env, { hash, id, now, swap: newID(), move: { guard, args: [session, now - claimLife, id] } });
+  // Neither the paid account nor the Mac's current account is turned off: a Mac on an account that
+  // is off never leaves it through a Buy (Confirm keeps such a Mac too).
+  const off = `((SELECT off FROM accounts WHERE id = ?) != 0
+    OR COALESCE((SELECT accounts.off FROM macs JOIN accounts ON accounts.id = macs.account_id WHERE macs.device_hash = ?), 0) != 0)`;
+  const guard = `${usable} AND NOT ${off}`;
+  const statements = activation(db, env, { hash, id, now, swap: newID(), move: { guard, args: [session, now - claimLife, id, hash] } });
   const [, , , step] = await db.batch([
     ...statements,
     // The Mac's unused links to another account die: it is on the paid account now.
     db.prepare(`UPDATE mails SET used_at = ? WHERE used_at IS NULL AND device_hash = ? AND account_id != ? AND ${isActive}`)
       .bind(now, hash, id, hash, id),
     db.prepare(
-      `UPDATE claims SET used_at = ?, result = CASE WHEN ${isActive} THEN 'bound' WHEN (SELECT off FROM accounts WHERE id = ?) != 0 THEN 'off' ELSE 'macs' END
+      `UPDATE claims SET used_at = ?, result = CASE WHEN ${isActive} THEN 'bound' WHEN ${off} THEN 'off' ELSE 'macs' END
        WHERE session_id = ? AND used_at IS NULL AND at > ? AND ${usable}`,
-    ).bind(now, hash, id, id, session, now - claimLife, session, now - claimLife),
+    ).bind(now, hash, id, id, hash, session, now - claimLife, session, now - claimLife),
   ]);
   if (step.meta.changes) return "bound";
   const claim = await db.prepare("SELECT result FROM claims WHERE session_id = ? AND used_at = ?").bind(session, now)

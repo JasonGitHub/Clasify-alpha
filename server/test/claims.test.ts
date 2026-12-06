@@ -225,6 +225,16 @@ describe("the bind", () => {
     expect(await status(mac(1))).toEqual({ state: "locked" });
   });
 
+  it("a Mac on an account turned off never moves to the paid account", async () => {
+    await tester(mac(1), "tess@example.com");
+    await env.DB.prepare("UPDATE accounts SET off = 1 WHERE id = 'seat-tess@example.com'").run();
+    const id = await buy(mac(1));
+    expect(await bought(id)).toEqual({ result: "paid" });
+    expect(await claim(id)).toEqual({ used_at: clock, result: "off" });
+    expect(await macRow(mac(1))).toMatchObject({ account_id: "seat-tess@example.com", state: "active" });
+    expect(await status(mac(1))).toEqual({ state: "off" });
+  });
+
   it("the hourly run deletes claims older than 3 days", async () => {
     await buy(mac(1));
     clock += 3 * day - 1;
