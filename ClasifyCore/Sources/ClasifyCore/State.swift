@@ -383,7 +383,11 @@ public struct BetaBuild: Equatable, Sendable {
     public var signed: Double
     /// The build number (CFBundleVersion), which card BV compares with the newest beta.
     public var number: Int
-    public init(signed: Double, number: Int = 0) { self.signed = signed; self.number = number }
+    /// Jason 12-06 (launch prep): a launch build, marked by the signed build's `MyPodLaunch`
+    /// Info.plist key. No BETA pill, About "1.0", no day-27 warning, no day-30 end and no
+    /// "A fresh beta is out" notice. The build number and its signing time stay for analytics.
+    public var launch: Bool
+    public init(signed: Double, number: Int = 0, launch: Bool = false) { self.signed = signed; self.number = number; self.launch = launch }
 
     public static let day = 86_400.0
     /// Change 233: the one warning, 3 days before the end.
@@ -1139,20 +1143,30 @@ public struct AppState: Equatable, Sendable {
             && top.screen != .betaSoon && top.screen != .betaNew
     }
 
+    /// The beta that warns on day 27 and ends on day 30, and shows the BETA pill and "Beta" in
+    /// About: a signed beta build. Nil for a launch build (`BetaBuild.launch`) and an ad-hoc build.
+    public var timedBeta: BetaBuild? { beta.flatMap { $0.launch ? nil : $0 } }
+
+    /// The build that checks for a newer build and shows card BV's notice. Off in a launch build
+    /// (Jason 12-06): the notice's words say "beta", and new words are not approved yet. To turn
+    /// it on there later, return `beta` here.
+    var newBuildNotices: BetaBuild? { timedBeta }
+
     /// Card BV (changes 312 to 314): the notice of a newer beta waits to show. Only a beta
     /// checks; the build must be newer than this one and than the last notice, and neither the
     /// day-27 warning nor the notice has shown on this launch. It never comes in after a key or
     /// a wheel turn ("never interrupt"): the build stays saved for the next launch.
     var newBetaWaits: Bool {
-        guard let beta, let latest = newBetaNow, latest > beta.number, latest > (betaNoticed ?? 0) else { return false }
+        guard let beta = newBuildNotices, let latest = newBetaNow, latest > beta.number, latest > (betaNoticed ?? 0) else { return false }
         return !touched && !betaWarnedNow && !betaNoticedNow
     }
 
-    /// When `.tick` must next look at the beta: the warning, or the end. 0 when nothing is due.
+    /// When `.tick` must next look at the beta: the warning, or the end. 0 when nothing is due
+    /// (a launch build: no warning and no end).
     /// Like every deadline that `.tick` ends, the app's ticker must check it.
     public var betaDue: Double {
-        guard let beta, top.screen != .betaEnded else { return 0 }
-        if newBetaWaits && canWarnBeta { return 1 }  // card BV: due now
+        if newBetaWaits && canWarnBeta && top.screen != .betaEnded { return 1 }  // card BV: due now
+        guard let beta = timedBeta, top.screen != .betaEnded else { return 0 }
         return betaWarned != beta.signed && canWarnBeta ? beta.warnsAt : beta.endsAt
     }
 

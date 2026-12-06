@@ -138,3 +138,37 @@ import Testing
         #expect(Settings(from: store).betaWarned == 1234.5)
     }
 }
+
+/// Jason 12-06 (launch prep): a launch build (`MyPodLaunch` in Info.plist) has no day-27
+/// warning, no day-30 end and no "A fresh beta is out" notice. It keeps its build number.
+@Suite struct LaunchBuildTests {
+    let launch = BetaBuild(signed: 1000, number: 600, launch: true)
+
+    @Test func aLaunchBuildNeverWarnsNorEnds() {
+        var s = mainMenu()
+        #expect(send(&s, .betaBuild(launch)).isEmpty)  // no check for a newer build
+        #expect(s.beta == launch && s.timedBeta == nil && s.betaDue == 0)
+        for now in [launch.warnsAt + 1, launch.endsAt + 1, launch.endsAt + 400 * BetaBuild.day] {
+            send(&s, .tick, now: now)
+            #expect(s.top.screen == .main && s.stack.count == 1 && s.betaWarned == nil)
+        }
+    }
+
+    @Test func aLaunchBuildShowsNoNewBuildNotice() {
+        var s = mainMenu()
+        s.touched = false
+        s.newBeta = 700  // a newer build saved before
+        send(&s, .betaBuild(launch), .latestBeta(701), .tick)
+        #expect(s.top.screen == .main && s.betaNoticed == nil && s.betaDue == 0)
+    }
+
+    /// A beta is as before.
+    @Test func aBetaStillWarnsAndEnds() {
+        var s = mainMenu()
+        let beta = BetaBuild(signed: 1000, number: 600)
+        #expect(send(&s, .betaBuild(beta)) == [.checkLatestBeta])
+        #expect(s.timedBeta == beta && s.betaDue == beta.warnsAt)
+        send(&s, .tick, now: beta.warnsAt + 1)
+        #expect(s.top.screen == .betaSoon)
+    }
+}

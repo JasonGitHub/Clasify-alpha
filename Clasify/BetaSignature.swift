@@ -25,7 +25,10 @@ enum BetaSignature {
         else { return nil }
         // Card BV: the build number (CFBundleVersion = the run number), to compare with the newest beta.
         let number = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String).flatMap { Int($0) } ?? 0
-        return BetaBuild(signed: signed.timeIntervalSinceReferenceDate, number: number)
+        // Jason 12-06: a launch build has `MyPodLaunch` = true in Info.plist, put in by the signed
+        // build before signing (as `PostHogKey`). Absent: a beta, as before.
+        let launch = Bundle.main.object(forInfoDictionaryKey: "MyPodLaunch") as? Bool ?? false
+        return BetaBuild(signed: signed.timeIntervalSinceReferenceDate, number: number, launch: launch)
     }
 }
 

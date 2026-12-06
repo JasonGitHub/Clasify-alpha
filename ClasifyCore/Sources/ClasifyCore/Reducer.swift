@@ -813,14 +813,15 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// Card BI v2: the warning once on day 27 (change 233), over the screen that shows; on day
     /// 30 the beta ends (234). The ended screen replaces everything, and nothing plays.
     func checkBeta() {
-        guard s.features.betaNotices, let beta = s.beta else { return }  // CLA-202: not on the phone
-        if now >= beta.endsAt {
+        guard s.features.betaNotices, s.beta != nil else { return }  // CLA-202: not on the phone
+        // Jason 12-06: a launch build has no warning and no end (`timedBeta` is nil).
+        if let end = s.timedBeta?.endsAt, now >= end {
             guard s.top.screen != .betaEnded else { return }
             stop()
             if s.hint != nil { endHint(done: false) }
             s.beatUntil = 0; s.toast = ""; s.toastUntil = 0
             s.stack = [Frame(screen: .betaEnded)]
-        } else if now >= beta.warnsAt && s.betaWarned != beta.signed && s.canWarnBeta {
+        } else if let beta = s.timedBeta, now >= beta.warnsAt && s.betaWarned != beta.signed && s.canWarnBeta {
             s.betaWarned = beta.signed
             s.betaWarnedNow = true
             s.stack.append(Frame(screen: .betaSoon))
@@ -1553,11 +1554,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .betaBuild(let beta):
             // Card BV: once a launch, betas only, and not on an ended beta (313: its screen has Get New Beta).
-            if let beta, s.beta == nil, now < beta.endsAt, s.features.betaNotices {  // CLA-202: not on the phone
+            let first = s.beta == nil
+            s.beta = beta
+            // Not in a launch build (`newBuildNotices`): its notice is off, so it does not ask.
+            if first, let beta = s.newBuildNotices, now < beta.endsAt, s.features.betaNotices {  // CLA-202: not on the phone
                 fx.append(.checkLatestBeta)
                 s.newBetaNow = s.newBeta  // a build found before shows at once, with no wait
             }
-            s.beta = beta
             checkBeta()
 
         case .activation(let activation, let request, let failure):
