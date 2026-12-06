@@ -8,7 +8,7 @@ import { link, waitlist } from "./waitlist";
 import { claimInvite, keepInviteMail } from "./invitelinks";
 import { sendPaidChange } from "./paidevents";
 import { checkout, findSession, hourRoom, markPaid, salesOn } from "./stripe";
-import { activation, bindClaim, claimLife } from "./macs";
+import { activation, bindClaim, claimLife, seatCap, seatsStopped } from "./macs";
 import { network } from "./vote";
 import { downloadPressed, siteVisit, type SiteDeps } from "./siteevents";
 
@@ -101,7 +101,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     ).bind(a.id, hash).run();
     if (!moved.meta.changes) return status(hash);
     if (a.off) return { state: "off" };
-    if (a.state !== "active" && a.paid_at === null && (await seatCount()) >= Number(env.CAP)) {
+    if (a.state !== "active" && a.paid_at === null && (await seatCount()) >= seatCap(env)) {
       // Never over an account that a Confirm has just made active.
       const waits = await db.prepare("UPDATE accounts SET state = 'waitlist' WHERE id = ? AND state != 'active'").bind(a.id).run();
       if (waits.meta.changes) return { state: "full" };
@@ -146,7 +146,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
 
   switch (route) {
     case "GET /v1/beta": {  // the beta page (CLA-172): the count and the newest beta, cached 30 s
-      const answer = reply(await beta(db, Number(env.CAP), deps.fetcher ?? fetch, now, testBuild(env), deps.later), 200, cors, "max-age=30");
+      const answer = reply(await beta(db, Number(env.CAP), deps.fetcher ?? fetch, now, testBuild(env), deps.later, seatsStopped(env)), 200, cors, "max-age=30");
       answer.headers.set("Vary", "Origin");  // cacheable, so also without CORS
       return answer;
     }

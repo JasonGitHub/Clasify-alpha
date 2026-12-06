@@ -8,6 +8,7 @@ import { refreshFeed } from "./beta";
 import { linkOpen } from "./siteevents";
 import { betaPage, betaPath, betaRedirect, isBetaPage } from "./page";
 import { openSpots } from "./spots";
+import { seatCap } from "./macs";
 import { paidMailer } from "./paidmail";
 import { resendHook } from "./mailevents";
 import { dropOldEvents, noPaidMail, stripeHook, type PaidMailer } from "./stripehook";
@@ -34,7 +35,7 @@ export default {
     await dropOldInviteMails(env.DB, Date.now());  // first: it never throws, and a failure below cannot skip it
     await dropOldLinkMails(env.DB, Date.now());  // CLA-208: never throws either
     await dropOldEvents(env.DB, Date.now());  // never throws either
-    await openSpots(env.DB, Number(env.CAP), pageMailFor(env, Date.now), Date.now());
+    await openSpots(env.DB, seatCap(env), pageMailFor(env, Date.now), Date.now());
     await refreshFeed(env.DB, fetch, Date.now()).catch(() => null);
   },
 } satisfies ExportedHandler<Env>;

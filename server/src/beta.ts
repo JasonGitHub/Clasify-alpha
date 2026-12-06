@@ -10,7 +10,7 @@ export interface Beta { taken: number; cap: number; full: boolean; build: number
 
 /** How long an isolate keeps the answer, so a burst of visitors costs one read per isolate. */
 export const keepFor = 30_000;
-let kept: { at: number; cap: number; answer: Beta } | null = null;
+let kept: { at: number; cap: number; stopped: boolean; answer: Beta } | null = null;
 
 /** How old the kept feed may be before a visit refreshes it in the background. A new build then
  * shows within about 3 minutes of its upload (this, the 30 s keep here and the page's 30 s). */
@@ -22,10 +22,11 @@ type Newest = { build: number | null; url: string | null };
  * The count and the newest beta, from one D1 batch: the page path never waits for the feed.
  * `testBuild`: the test server's stand-in build, used only when the feed has none (see testBuild()).
  * `later`: runs the background refresh after the answer (the Worker's waitUntil).
+ * `stopped`: no new seats (STOP_SEATS, paid flow PR 3): the page says full, whatever the count.
  */
 export async function beta(db: D1Database, cap: number, fetcher: typeof fetch, now: number, testBuild: number | null = null,
-  later: (work: Promise<unknown>) => void = (work) => { work.catch(() => null); }): Promise<Beta> {
-  if (kept && kept.cap === cap && now >= kept.at && now - kept.at < keepFor) return kept.answer;
+  later: (work: Promise<unknown>) => void = (work) => { work.catch(() => null); }, stopped = false): Promise<Beta> {
+  if (kept && kept.cap === cap && kept.stopped === stopped && now >= kept.at && now - kept.at < keepFor) return kept.answer;
   const [count, feed] = await db.batch<Record<string, unknown>>([
     db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE seat = 1"),
     db.prepare("SELECT build, url, checked_at FROM beta_feed WHERE id = 1"),
@@ -41,8 +42,8 @@ export async function beta(db: D1Database, cap: number, fetcher: typeof fetch, n
   if (newest.build === null && testBuild !== null) {
     newest = { build: testBuild, url: downloadURL(`https://${downloadHost}/beta/myPod-beta-${testBuild}.dmg`) };
   }
-  const answer = { taken, cap, full: taken >= cap, ...newest };
-  kept = { at: now, cap, answer };
+  const answer = { taken, cap, full: taken >= cap || stopped, ...newest };
+  kept = { at: now, cap, stopped, answer };
   return answer;
 }
 
