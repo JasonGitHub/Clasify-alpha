@@ -548,11 +548,11 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     /// Card AN.1 (348): opening Settings or a list does not show a hidden myPod. The notices
-    /// and Activate do: see `BetaTests`, `NewBetaTests` and `ActivationTests`.
+    /// Activate and the pay screen do: see `BetaTests`, `NewBetaTests`, `ActivationTests` and `FreeSongsTests`.
     @Test func otherScreensDoNotShowTheWindow() {
         var s = mainMenu()
         #expect(!send(&s, .wheel(6), .select, .menu, .wheel(-5), .select).contains(.showWindow))
-        #expect(showsWindow == [.betaSoon, .betaEnded, .betaNew, .activate])
+        #expect(showsWindow == [.betaSoon, .betaEnded, .betaNew, .activate, .pay])  // paid flow: the pay screen
     }
 
     /// Card AK, changes 109-111: with the saved Now Playing Bar setting on, the bar shows on every

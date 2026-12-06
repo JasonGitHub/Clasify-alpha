@@ -20,6 +20,7 @@ import Testing
     /// Playing the last free song: two others and this one counted.
     func lastSong() -> AppState { free(["f5", "f6", "f0"]) }
 
+    /// Call it with the state after the send: an argument is read before a later `&s` changes it.
     func expectWall(_ s: AppState, _ fx: [Effect], sourceLocation: SourceLocation = #_sourceLocation) {
         #expect(s.stack == [Frame(screen: .pay)], sourceLocation: sourceLocation)
         #expect(s.current == nil && !s.isPlaying && fx.contains(.stop), sourceLocation: sourceLocation)
@@ -54,31 +55,32 @@ import Testing
 
     @Test func theWallComesWhenTheLastSongEnds() {
         var s = lastSong()
-        expectWall(s, send(&s, .trackEnded(generation: s.playGen)))
+        let fx = send(&s, .trackEnded(generation: s.playGen))
+        expectWall(s, fx)
     }
 
     @Test func theWallComesWhenAnotherSongComes() {
         var s = lastSong()
         #expect(send(&s, .trackChanged("f0", playing: true, generation: s.playGen)).isEmpty)  // the same song
         #expect(s.top.screen == .now)
-        expectWall(s, send(&s, .trackChanged("f1", playing: true, generation: s.playGen)))
+        let fx = send(&s, .trackChanged("f1", playing: true, generation: s.playGen))
+        expectWall(s, fx)
     }
 
     @Test func theWallComesOnNextAndPrev() {
-        var s = lastSong()
-        expectWall(s, send(&s, .next))
-        s = lastSong()
-        s.t = 1
-        expectWall(s, send(&s, .prev))
-        s = lastSong()
-        s.t = 20
-        expectWall(s, send(&s, .prev))  // a restart, as a loop
+        for (action, t) in [(Action.next, 0.0), (.prev, 1), (.prev, 20)] {  // Prev at 20 s: a restart, as a loop
+            var s = lastSong()
+            s.t = t
+            let fx = send(&s, action)
+            expectWall(s, fx)
+        }
     }
 
     @Test func theWallComesOnANewPick() {
         var s = lastSong()
         send(&s, .menu)  // back to Focus
-        expectWall(s, send(&s, .wheel(2), .select))
+        let fx = send(&s, .wheel(2), .select)
+        expectWall(s, fx)
     }
 
     /// Repeat One: the last song goes back to its start.
@@ -86,7 +88,8 @@ import Testing
         var s = lastSong()
         s.repeatMode = .one
         #expect(send(&s, .position(29, generation: s.playGen)).isEmpty)
-        expectWall(s, send(&s, .position(1, generation: s.playGen)))
+        let fx = send(&s, .position(1, generation: s.playGen))
+        expectWall(s, fx)
     }
 
     /// A seek back to the start is no loop.
