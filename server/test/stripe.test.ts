@@ -38,14 +38,14 @@ const payments = async () => (await env.DB.prepare("SELECT session_id, payment_i
 beforeEach(async () => {
   seen = [];
   answer = () => json(session());
-  await env.DB.batch(["reversals", "bought_tries", "payments", "mails", "swaps", "macs", "accounts"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(["claims", "reversals", "bought_tries", "payments", "mails", "swaps", "macs", "accounts"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
 });
 
 describe("Buy", () => {
   it("asks Stripe for a one-time Checkout page marked app=mypod, and answers its address", async () => {
-    answer = () => json({ id: "cs_live_x", url: "https://checkout.stripe.com/c/pay/cs_live_x" });
+    answer = () => json({ id: "cs_live_x1y2z3w4v5u6", url: "https://checkout.stripe.com/c/pay/cs_live_x1y2z3w4v5u6" });
     const device = "device-1".padEnd(40, "x");
-    expect(await call("/v1/buy", {}, { device })).toEqual({ status: 200, json: { url: "https://checkout.stripe.com/c/pay/cs_live_x" } });
+    expect(await call("/v1/buy", {}, { device })).toEqual({ status: 200, json: { url: "https://checkout.stripe.com/c/pay/cs_live_x1y2z3w4v5u6" } });
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ url: "https://api.stripe.com/v1/checkout/sessions", method: "POST", auth: "Bearer rk_test_fake", version: "2025-09-30.clover" });
     const form = Object.fromEntries(new URLSearchParams(seen[0].body));
@@ -56,13 +56,21 @@ describe("Buy", () => {
       "branding_settings[display_name]": "myPod", "branding_settings[background_color]": "#16263a",
       "branding_settings[button_color]": "#1f6fd1", "branding_settings[font_family]": "inter", "branding_settings[border_style]": "rounded",
       "branding_settings[icon][type]": "url", "branding_settings[icon][url]": "https://getmypod.app/stripe/mypod-icon.png",
+      expires_at: String(Math.floor(clock / 1000) + 3600),  // the app's page ends after 1 hour
     });
-    expect(seen[0].body).not.toContain("device");  // never a device ID to Stripe
+    expect(seen[0].body).not.toContain("device");  // never a device ID or its hash to Stripe
+    const stored = await env.DB.prepare("SELECT device_hash FROM claims").first<{ device_hash: string }>();
+    expect(seen[0].body).not.toContain(stored!.device_hash);
+    // The website's Buy (no Device header): the same form with no end time.
+    expect((await call("/v1/buy", {}, { ip: "198.51.100.1" })).status).toBe(200);
+    const site = Object.fromEntries(new URLSearchParams(seen[1].body));
+    const { expires_at: _, ...app } = form;
+    expect(site).toEqual(app);
   });
 
   it("asks once more without the look when Stripe refuses the request (400); never for other errors", async () => {
-    answer = () => seen.length === 1 ? json({ error: { type: "invalid_request_error" } }, 400) : json({ id: "cs_live_x", url: "https://checkout.stripe.com/c/pay/cs_live_x" });
-    expect(await call("/v1/buy", {})).toEqual({ status: 200, json: { url: "https://checkout.stripe.com/c/pay/cs_live_x" } });
+    answer = () => seen.length === 1 ? json({ error: { type: "invalid_request_error" } }, 400) : json({ id: "cs_live_x1y2z3w4v5u6", url: "https://checkout.stripe.com/c/pay/cs_live_x1y2z3w4v5u6" });
+    expect(await call("/v1/buy", {})).toEqual({ status: 200, json: { url: "https://checkout.stripe.com/c/pay/cs_live_x1y2z3w4v5u6" } });
     expect(seen).toHaveLength(2);
     expect(seen[0].body).toContain("branding_settings");
     const plain = Object.fromEntries(new URLSearchParams(seen[1].body));
@@ -98,7 +106,7 @@ describe("Buy", () => {
   });
 
   it("the stop-sales switch: only SALES \"1\" asks Stripe; Bought still works with sales off", async () => {
-    answer = () => json({ id: "cs_live_x", url: "https://checkout.stripe.com/c/pay/cs_live_x" });
+    answer = () => json({ id: "cs_live_x1y2z3w4v5u6", url: "https://checkout.stripe.com/c/pay/cs_live_x1y2z3w4v5u6" });
     for (const SALES of [undefined, "0", "", "true", "1 "]) {
       expect(await call("/v1/buy", {}, { env: { ...stripeEnv, SALES } })).toEqual({ status: 503, json: { error: "sales" } });
     }
@@ -109,7 +117,7 @@ describe("Buy", () => {
   });
 
   it("allows BUY_HOUR payment pages an hour per network, without asking Stripe after that; Bought has its own count", async () => {
-    answer = () => json({ id: "cs_live_x", url: "https://checkout.stripe.com/c/pay/cs_live_x" });
+    answer = () => json({ id: "cs_live_x1y2z3w4v5u6", url: "https://checkout.stripe.com/c/pay/cs_live_x1y2z3w4v5u6" });
     const few = { ...stripeEnv, BUY_HOUR: "2", BOUGHT_HOUR: "5" };
     expect((await call("/v1/buy", {}, { env: few })).status).toBe(200);
     expect((await call("/v1/buy", {}, { env: few, ip: "2001:db8:1:2::5" })).status).toBe(200);

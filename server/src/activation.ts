@@ -8,6 +8,7 @@ import { link, waitlist } from "./waitlist";
 import { claimInvite, keepInviteMail } from "./invitelinks";
 import { sendPaidChange } from "./paidevents";
 import { checkout, findSession, hourRoom, markPaid, salesOn } from "./stripe";
+import { activation, bindClaim, claimLife } from "./macs";
 import { network } from "./vote";
 import { downloadPressed, siteVisit, type SiteDeps } from "./siteevents";
 
@@ -33,7 +34,6 @@ export interface Deps {
 const codeLife = 15 * 60_000;
 const linkLife = 60 * 60_000;
 const hour = 60 * 60_000;
-const day = 24 * hour;
 
 type Account = { id: string; email: string; state: string; off: number; seat: number; paid_at: number | null };
 type Mac = { device_hash: string; account_id: string | null; state: string; mails: number; mail_state: string; activated_at: number | null };
@@ -64,17 +64,30 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
   async function status(hash: string): Promise<Record<string, unknown>> {
     const m = await mac(hash);
     const a = m?.account_id ? await account(m.account_id) : null;
-    if (!m || !a) return { state: "locked" };
+    if (!m || !a) return (await refused(hash)) ?? { state: "locked" };
     if (a.off) return { state: "off" };
     // CLA-141: About shows the email masked and the date. The full address never goes out here.
     // macs/limit: for the proposed change 362 ("1 of 2 Macs"); the app does not show them yet.
     if (m.state === "active") {
       const macs = (await db.prepare("SELECT COUNT(*) AS n FROM macs WHERE account_id = ? AND state = 'active'").bind(a.id).first<{ n: number }>())?.n ?? 0;
-      return { state: "active", account: a.id, email: masked(a.email), ...(m.activated_at ? { since: m.activated_at } : {}), macs, limit: macLimit(a) };
+      return { state: "active", account: a.id, email: masked(a.email), ...(m.activated_at ? { since: m.activated_at } : {}), macs, limit: macLimit(a),
+        paid: a.paid_at !== null };
     }
     if (a.state === "waitlist" && a.paid_at === null) return { state: "full" };  // a paid account is never "full"
     if (m.mail_state === "busy") return { state: "busy" };
-    return m.mail_state === "sent" ? { state: "waiting", email: a.email, mail: m.mails } : { state: "locked" };
+    return m.mail_state === "sent" ? { state: "waiting", email: a.email, mail: m.mails } : (await refused(hash)) ?? { state: "locked" };
+  }
+
+  /**
+   * Paid flow PR 1: this Mac paid from the app, but the paid account's Mac limit refused it. Only in
+   * place of "locked", for 3 days (the claim's life). The email is masked.
+   */
+  async function refused(hash: string): Promise<Record<string, unknown> | null> {
+    const c = await db.prepare(
+      `SELECT accounts.email FROM claims JOIN payments ON payments.session_id = claims.session_id JOIN accounts ON accounts.id = payments.account_id
+       WHERE claims.device_hash = ? AND claims.result = 'macs' AND claims.at > ? ORDER BY claims.used_at DESC LIMIT 1`,
+    ).bind(hash, now - claimLife).first<{ email: string }>();
+    return c ? { state: "macs", email: masked(c.email) } : null;
   }
 
   /** Puts the Mac on the account and sends a new link, unless the beta is full or the account off. */
@@ -167,11 +180,28 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       await after(siteVisit(env, request, body, siteDeps));
       return reply({ result: "ok" }, 200, cors);
     case "POST /v1/buy": {  // CLA-175: the launch page's Buy. Answers Stripe's payment page; Stripe gets no device ID.
+      // Paid flow PR 1: the app's Buy sends its Device header. A header that is there but bad is refused.
+      if (request.headers.has("Authorization") && !device) return reply({ error: "device" }, 401, cors);
       if (!salesOn(env)) return reply({ error: "sales" }, 503, cors);  // the stop-sales switch: Stripe is not asked
+      if (device) {  // a Mac already active on a paid account has nothing to buy. Reads only: no Mac row is made.
+        const m = await mac(device);
+        const a = m?.state === "active" && m.account_id ? await account(m.account_id) : null;
+        if (a && a.paid_at !== null && !a.off) return reply({ error: "paid" }, 409, cors);
+      }
       const buyNet = await sha256(`buy:${network(request.headers.get("CF-Connecting-IP") ?? "")}:${env.TURNSTILE_SECRET ?? ""}`);
       if (!(await hourRoom(db, buyNet, now, Number(env.BUY_HOUR)))) return reply({ error: "busy" }, 429, cors);
-      const url = await checkout(env, deps.fetcher ?? fetch);
-      return url ? reply({ url }, 200, cors) : reply({ error: "sales" }, 503, cors);
+      // The same count per Mac, so many networks cannot make one Mac's claims without end.
+      if (device && !(await hourRoom(db, await sha256(`buy-mac:${device}`), now, Number(env.BUY_HOUR)))) return reply({ error: "busy" }, 429, cors);
+      // The app's page ends after 1 hour, so a claim never waits on an open page for long.
+      const page = await checkout(env, deps.fetcher ?? fetch, device ? now + hour : undefined);
+      if (!page) return reply({ error: "sales" }, 503, cors);
+      if (device) {
+        // The claim is stored before the address goes out. Stripe only ever sees its own session ID.
+        const stored = await db.prepare("INSERT INTO claims (session_id, device_hash, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
+          .bind(page.session, device, now).run().then((r) => r.meta.changes > 0, () => false);
+        if (!stored) return reply({ error: "sales" }, 503, cors);
+      }
+      return reply({ url: page.url }, 200, cors);
     }
     case "POST /v1/bought": {  // CLA-175: the "thank you" page. paid, pending or not found; nothing about the buyer.
       const net = await sha256(`bought:${network(request.headers.get("CF-Connecting-IP") ?? "")}:${env.TURNSTILE_SECRET ?? ""}`);
@@ -180,6 +210,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       if (found.result !== "paid") return reply({ result: found.result }, 200, cors);
       const { change } = await markPaid(db, found.paid, now, token);
       if (change) await after(sendPaidChange(env, change, siteDeps));  // PostHog `paid` (src/paidevents.ts)
+      await bindClaim(db, env, found.paid.session, now, token);  // paid flow PR 1: the Mac that bought from the app
       // A refund or dispute we already know of wins over Stripe's "paid" on the session.
       const stored = await db.prepare("SELECT state FROM payments WHERE session_id = ?").bind(found.paid.session).first<{ state: string }>();
       return reply({ result: stored?.state === "paid" ? "paid" : "not found" }, 200, cors);
@@ -241,47 +272,11 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       if (!mail || !m || mail.used_at || mail.expires_at <= now || m.account_id !== mail.account_id) return reply({ result: "expired" }, 200, cors);
       const a = await account(mail.account_id);
       if (!a || a.off) return reply({ result: "off" }, 200, cors);
-      // One transaction (D1 batch). The Mac becomes active only while it is still on this account,
-      // is already active or fits the Mac limit, and the account is active or gets a cap slot.
-      // The account and the link follow the Mac, so a refused press never keeps a slot.
-      // CLA-133: a Mac over the limit first turns off the account's least used active Mac, at most
-      // SWAPS times in SWAP_DAYS days. The swap row is written only when the Mac is still on the
-      // account, not active, and the account already has MACS active Macs (so it is active and
-      // the cap does not change). Then the Mac fits, and the activation below passes too.
-      const swap = token();
-      const activeMacs = "(SELECT COUNT(*) FROM macs WHERE account_id = ? AND state = 'active')";
-      // The account's Mac limit, read in the transaction: MACS, or the larger of MACS and PAID_MACS when paid.
-      const limit = "(SELECT CASE WHEN paid_at IS NULL THEN ? ELSE max(?, ?) END FROM accounts WHERE id = ?)";
-      const limits = [Number(env.MACS), Number(env.MACS), Number(env.PAID_MACS), a.id];
+      // One transaction (D1 batch), shared with the app's Buy (src/macs.ts). The account and the
+      // link follow the Mac, so a refused press never keeps a slot.
       const isActive = "EXISTS (SELECT 1 FROM macs WHERE device_hash = ? AND account_id = ? AND state = 'active')";
-      const oldest = `SELECT device_hash FROM macs WHERE account_id = ? AND state = 'active' AND device_hash != ?
-             ORDER BY COALESCE(last_seen_at, created_at), device_hash LIMIT 1`;
       const [, , , step] = await db.batch([
-        db.prepare(
-          `INSERT INTO swaps (id, account_id, at) SELECT ?, ?, ?
-           WHERE EXISTS (SELECT 1 FROM macs WHERE device_hash = ? AND account_id = ? AND state != 'active')
-           AND ${activeMacs} >= ${limit} AND (SELECT COUNT(*) FROM swaps WHERE account_id = ? AND at > ?) < ?
-           AND (SELECT state FROM accounts WHERE id = ?) = 'active'`,
-        ).bind(swap, a.id, now, m.device_hash, a.id, a.id, ...limits, a.id, now - Number(env.SWAP_DAYS) * day, Number(env.SWAPS), a.id),
-        // The turned-off Mac's unused links are used up, so they stay dead if it joins again.
-        db.prepare(`UPDATE mails SET used_at = ? WHERE used_at IS NULL AND EXISTS (SELECT 1 FROM swaps WHERE id = ?) AND device_hash = (${oldest})`)
-          .bind(now, swap, a.id, m.device_hash),
-        // The turned-off Mac has no account, so /v1/status answers "locked".
-        db.prepare(
-          `UPDATE macs SET state = 'waiting', account_id = NULL, mail_state = 'none', activated_at = NULL
-           WHERE EXISTS (SELECT 1 FROM swaps WHERE id = ?) AND device_hash = (${oldest})`,
-        ).bind(swap, a.id, m.device_hash),
-        db.prepare(
-          `UPDATE macs SET state = 'active', last_seen_at = ?, activated_at = CASE WHEN state = 'active' AND activated_at IS NOT NULL THEN activated_at ELSE ? END
-           WHERE device_hash = ? AND account_id = ?
-           AND (state = 'active' OR ${activeMacs} < ${limit})
-           AND ((SELECT state FROM accounts WHERE id = ?) = 'active' OR (SELECT paid_at FROM accounts WHERE id = ?) IS NOT NULL
-             OR (SELECT COUNT(*) FROM accounts WHERE seat = 1) < ?)`,
-        ).bind(now, now, m.device_hash, a.id, a.id, ...limits, a.id, a.id, Number(env.CAP)),
-        // A new account takes a seat only when it is not paid. An account that has a seat keeps it.
-        db.prepare(`UPDATE accounts SET state = 'active', seat = CASE WHEN state = 'active' OR paid_at IS NOT NULL THEN seat ELSE 1 END,
-          confirmed_at = COALESCE(confirmed_at, ?) WHERE id = ? AND ${isActive}`)
-          .bind(now, a.id, m.device_hash, a.id),
+        ...activation(db, env, { hash: m.device_hash, id: a.id, now, swap: token() }),
         db.prepare(`UPDATE mails SET used_at = ? WHERE token_hash = ? AND ${isActive}`).bind(now, hash, m.device_hash, a.id),
       ]);
       if (!step.meta.changes) {
