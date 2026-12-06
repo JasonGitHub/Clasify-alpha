@@ -58,8 +58,11 @@ function brandingForm(page: string): Record<string, string> {
 /**
  * Buy: a new Checkout session for one copy. Answers its payment page address and session ID, or null.
  * `expiresAt` (ms): the app's Buy ends its page then (Stripe allows 30 minutes to 24 hours).
+ * `email` (Join myPod): Stripe shows it filled in and locked, so the payment is for that email.
+ * `cancel`: the path that Stripe's back link opens (default the home page).
  */
-export async function checkout(env: StripeEnv, fetcher: typeof fetch, expiresAt?: number): Promise<{ url: string; session: string } | null> {
+export async function checkout(env: StripeEnv, fetcher: typeof fetch, expiresAt?: number, email?: string, cancel = "/"):
+  Promise<{ url: string; session: string } | null> {
   if (!env.STRIPE_PRICE) return null;
   const page = env.PAGE_ORIGIN || "https://getmypod.app";
   const form = {
@@ -67,7 +70,7 @@ export async function checkout(env: StripeEnv, fetcher: typeof fetch, expiresAt?
     "line_items[0][price]": env.STRIPE_PRICE,
     "line_items[0][quantity]": "1",
     success_url: `${page}/thanks?session={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${page}/`,
+    cancel_url: `${page}${cancel}`,
     "metadata[app]": "mypod",
     "payment_intent_data[metadata][app]": "mypod",
     // Jason's one-time codes (100% off) for the live test: the code field on Stripe's page. Their
@@ -75,6 +78,7 @@ export async function checkout(env: StripeEnv, fetcher: typeof fetch, expiresAt?
     // payment_intent_data is valid; with a $0 total Stripe makes no PaymentIntent.
     allow_promotion_codes: "true",
     ...(expiresAt !== undefined ? { expires_at: String(Math.floor(expiresAt / 1000)) } : {}),
+    ...(email !== undefined ? { customer_email: email } : {}),
   };
   // With the look first. Stripe refuses a bad request (400) and makes no session then; a refused look
   // must never stop a sale, so the same session is asked once more without it. Other errors: no retry.

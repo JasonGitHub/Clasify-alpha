@@ -1,6 +1,7 @@
 /** Sends the link mail. */
 export interface Mailer {
-  send(to: string, link: string): Promise<"sent" | "busy">;
+  /** `join`: the Join myPod mail (a paid or tester email), else the beta sign-in mail. */
+  send(to: string, link: string, join?: boolean): Promise<"sent" | "busy">;
 }
 
 /** Sends nothing and answers "busy", so no one waits for a mail that never comes. */
@@ -38,6 +39,19 @@ export function linkMail(link: string) {
   };
 }
 
+/** The Join myPod link mail for a paid or tester email (Designer 2's words). The same look, its own words. */
+export function joinMail(link: string) {
+  return {
+    subject: "Your myPod link",
+    ...cardMail({
+      lines: ["Click below to bring myPod back on your Mac.", "It works for 1 hour. If you didn’t ask for it, you can ignore this mail."],
+      button: "Get myPod back",
+      link,
+      foot: "",
+    }),
+  };
+}
+
 /**
  * The one look of our mails (card BX, dark mode card CD): "Hi there,", two lines, one button,
  * a foot line and the Cappy line. The activation link mail and the beta page mails (card CJ)
@@ -48,7 +62,7 @@ export function cardMail(mail: { lines: [string, string]; button: string; link: 
   const a = escape(link);
   const font = "-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif";
   return {
-    text: `Hi there,\n\n${lines.join(" ")}\n\n${link}\n\n${foot}\n${cappy}`,
+    text: `Hi there,\n\n${lines.join(" ")}\n\n${link}\n\n${foot ? `${foot}\n` : ""}${cappy}`,
     // Card CD (CLA-160, change 371): solid colors only, no background-image, so Gmail's dark
     // mode darkens the whole mail in one step. Apps that read prefers-color-scheme (Apple Mail)
     // get our own dark colors: the classes let the media rule win over the inline colors.
@@ -64,7 +78,7 @@ export function cardMail(mail: { lines: [string, string]; button: string; link: 
       `<table role="presentation" align="center" cellspacing="0" cellpadding="0" style="margin:0 auto"><tr>` +
       `<td class="bt" bgcolor="#1f6fd1" style="height:44px;padding:0 26px;border-radius:22px;background:#1f6fd1">` +
       `<a class="bl" href="${a}" style="display:inline-block;line-height:44px;color:#ffffff;font-weight:bold;font-size:17px;text-decoration:none">${escape(button)}</a></td></tr></table>` +
-      `<div class="ft" style="font-size:12px;line-height:1.6;color:#8a949e;margin:56px 0 0">${escape(foot)}<br>${cappy}</div>` +
+      `<div class="ft" style="font-size:12px;line-height:1.6;color:#8a949e;margin:56px 0 0">${foot ? `${escape(foot)}<br>` : ""}${cappy}</div>` +
       `</td></tr></table></body></html>`,
   };
 }
@@ -80,7 +94,7 @@ const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").rep
  */
 export function linkMailer(db: D1Database, send: SendMail, perDay: number, alertTo: string | undefined, now: () => number): Mailer {
   return {
-    async send(to, link) {
+    async send(to, link, join) {
       const date = new Date(now()).toISOString().slice(0, 10);
       // Count and check in one statement, so two sends at once cannot pass the limit.
       const slot = await db.prepare(
@@ -89,8 +103,8 @@ export function linkMailer(db: D1Database, send: SendMail, perDay: number, alert
       if (slot) {
         const ok = await send({
           to,
-          ...linkMail(link),
-          tag: "activation",
+          ...(join ? joinMail(link) : linkMail(link)),
+          tag: "activation",  // the same kind in the mail events: a new kind needs Jason's OK
         });
         if (ok) return "sent";
       }
