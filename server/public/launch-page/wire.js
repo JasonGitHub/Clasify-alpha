@@ -36,8 +36,8 @@ const form = /** @type {HTMLFormElement | null} */ (document.getElementById("wl"
 /** @type {Promise<boolean> | null} */
 let turnstileScript = null;
 
-/** Loads Cloudflare's bot check once, at the first send. False: it did not load. */
-function loadTurnstile() {
+/** Loads Cloudflare's bot check once, at the first send or vote (votes.js). False: it did not load. */
+export function loadTurnstile() {
   turnstileScript ??= new Promise((resolve) => {
     const s = document.createElement("script");
     s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";

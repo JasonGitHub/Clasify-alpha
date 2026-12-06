@@ -3,7 +3,9 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import headers from "../public/_headers?raw";
 import launchHtml from "../public/launch/index.html?raw";
+import votesJs from "../public/launch-page/votes.js?raw";
 import wrangler from "../wrangler.jsonc?raw";
+import { notMac, voteItems } from "../public/beta-page/logic.js";
 import { launchCSP, workerFirstPaths } from "../src/launch";
 
 // CLA-175: the launch page for "/", behind LAUNCH_PAGE (Jason 21:55 JST 11-23: live only when a real
@@ -135,5 +137,48 @@ describe("launch page files and CSP", () => {
     expect(config.assets.run_worker_first).toEqual(workerFirstPaths);
     expect(config.vars.LAUNCH_PAGE).toBeUndefined();
     expect(config.env.test.vars.LAUNCH_PAGE).toBe("1");
+  });
+});
+
+// The launch page brought up to the website draft of 12-06 (Jason "ok" 21:53 JST 12-06).
+describe("launch page text and votes, as the beta page", () => {
+  const text = launchHtml.replace(/data:[^"')]+/g, "");
+
+  it("says Try free on all three download buttons, and the new requirements line", () => {
+    expect(text.match(/>Try free<\/a>/g)).toHaveLength(3);
+    expect(text).not.toMatch(/>Try it( first)?<\/a>/);
+    expect(text).toContain('<p class="note">macOS 15 or later<br>Works with Spotify Premium, Apple Music <span class="nw">or the music on your Mac</span></p>');
+    expect(text).toContain("Music on your Mac</li></ul>");
+    expect(text).toContain('<p class="macnote"><b>myPod is a Mac app.</b>');
+  });
+
+  it("marks phones' and Windows/Linux visitors' page with the same test as the beta page (notMac)", () => {
+    const inline = text.match(/var nm=\(function\(t\)\{return (.*?)\}\)\(/)?.[1];
+    expect(inline).toBeDefined();
+    const same = new Function("t", `return ${inline}`) as (t: string) => boolean;
+    for (const [ua, platform] of [["Mozilla/5.0 (Windows NT 10.0; Win64; x64)", ""], ["Mozilla/5.0 (X11; Linux x86_64)", "Linux"],
+      ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "macOS"], ["Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", ""],
+      ["Mozilla/5.0 (Linux; Android 15; Pixel 9)", "Android"], ["Mozilla/5.0 (X11; CrOS x86_64 16002.0.0)", "Chrome OS"]]) {
+      expect(same(`${platform} ${ua}`), ua).toBe(notMac(ua, platform));
+    }
+    expect(text).toContain("document.body.classList.add('nomac')");
+  });
+
+  it("has the beta page's What's next: both built cards, and every vote card is a known item", () => {
+    expect(text.match(/<p class="sl done">now in myPod<\/p>/g)).toHaveLength(2);
+    expect(text).not.toContain("now in the beta");
+    const cards = [...text.matchAll(/<div class="sc" data-v="([^"]+)">.*?<h3>([^<]+)<\/h3>/g)].map((m) => [m[1], m[2]]);
+    expect(cards.map((c) => c[0])).toEqual(["radio", "like-from-wheel", "more-colors"]);
+    for (const [item, title] of cards) expect((voteItems as Record<string, string>)[title!], title).toBe(item);
+    expect(text).toContain('<div class="fu" hidden><p>Which color first?</p>');
+    expect(text).not.toMatch(/local only|nothing is sent or stored|button class="vb sb"/);  // the old drawing-only votes are gone
+  });
+
+  it("votes through our server only, with the beta page's logic and a fresh bot check per vote", () => {
+    expect(votesJs).toMatch(/from "\.\.\/beta-page\/logic\.js"/);
+    expect(votesJs).toContain('import { loadTurnstile } from "./wire.js";');
+    expect(votesJs).toContain('api + "/v1/votes"');
+    expect(votesJs).toContain('post("/v1/vote", { item, human: token })');
+    expect(votesJs).not.toMatch(/innerHTML|https?:\/\/|MOCK|window\.fetch\s*=/);
   });
 });
