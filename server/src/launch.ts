@@ -1,5 +1,5 @@
 // CLA-175: the launch page for "/". Its files are in public/launch/ and are never public under
-// /launch/. Only where LAUNCH_PAGE is "1" (the test server, until Jason says go live) does "/" serve
+// /launch/. Only where LAUNCH_PAGE is "1" (live since Jason's OK, 21:54 JST 12-06, and the test server) does "/" serve
 // it, and do its own files answer at the root paths the page asks for (covers/, paw/, og.png...).
 // Without the switch, everything stays as before: "/" goes to /beta, and those paths are 404.
 // The "thank you" page (/thanks, Stripe's success_url) is not behind the switch: a buyer must land

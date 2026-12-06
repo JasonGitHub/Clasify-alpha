@@ -5,8 +5,8 @@ export default defineConfig(async () => {
   const migrations = await readD1Migrations("migrations");
   return {
     plugins: [cloudflareTest({ wrangler: { configPath: "./wrangler.jsonc" },
-    // The tests keep a cap of 25, whatever the live cap is.
-    miniflare: { bindings: { TEST_MIGRATIONS: migrations, CAP: "25" } } })],
+    // The tests keep a cap of 25 and the launch page off, whatever the live values are.
+    miniflare: { bindings: { TEST_MIGRATIONS: migrations, CAP: "25", LAUNCH_PAGE: "0" } } })],
     test: { setupFiles: ["./test/setup.ts"] },
   };
 });
