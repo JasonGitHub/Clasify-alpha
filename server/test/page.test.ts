@@ -1,5 +1,7 @@
+/// <reference types="vite/client" />
 import { describe, expect, it } from "vitest";
-import { fromConfirm, fromPeek, fromStart, opened, screen } from "../public/activate/logic.js";
+import { fromConfirm, fromPeek, fromStart, opened, screen, stripeURL } from "../public/activate/logic.js";
+import joinHTML from "../public/join/index.html?raw";
 
 const words = (s: ReturnType<typeof screen>) => [s.title, ...s.lines.map((l) => l.map((p) => (p === "@" ? s.email : p)).join(""))];
 
@@ -40,5 +42,43 @@ describe("activation page (card BX)", () => {
     expect(fromConfirm({ result: "full" }, "s@e.co").kind).toBe("full");
     expect(fromConfirm({ result: "expired" }, "s@e.co").kind).toBe("linkExpired");
     expect(fromConfirm(null, "s@e.co").kind).toBe("error");
+  });
+});
+
+describe("Join myPod page (/join/)", () => {
+  it("has the Join words where they differ, and today's words elsewhere", () => {
+    expect(words(screen("email", "", true))).toEqual(["Join myPod", "Type your email to continue."]);
+    expect(words(fromStart({ state: "waiting", email: "sam@example.com" }, "sam@example.com", true)))
+      .toEqual(["Check your mail", "We sent a link to sam@example.com.", "Click it to finish. It works for 1 hour."]);
+    expect(words(fromPeek({ email: "sam@example.com" }, true))).toEqual(["One more click", "Confirm sam@example.com", "to restore myPod."]);
+    expect(words(fromConfirm({ result: "ok" }, "sam@example.com", true)))
+      .toEqual(["Welcome back", "Go back to myPod. It’s ready for you.", "You can close this tab."]);
+    expect(words(fromConfirm({ result: "macs", paid: true }, "s@e.co", true)))
+      .toEqual(["Three Macs already", "This purchase already runs myPod on three Macs.", "Write to us at feedback@getmypod.app"]);
+    expect(words(fromConfirm({ result: "macs", paid: false }, "s@e.co", true))[0]).toBe("Two Macs already");
+    expect(fromStart({ error: "sales" }, "a@b.co", true).kind).toBe("error");
+    expect(fromStart({ state: "off" }, "a@b.co", true).kind).toBe("off");
+    expect(words(screen("email"))[0]).toBe("Join the myPod beta");  // /activate/ keeps its words
+  });
+
+  it("goes only to Stripe's own pages", () => {
+    expect(stripeURL({ url: "https://checkout.stripe.com/c/pay/cs_live_x" })).toBe("https://checkout.stripe.com/c/pay/cs_live_x");
+    for (const url of ["https://evil.example/pay", "javascript:alert(1)", "http://checkout.stripe.com/x", 5, null]) expect(stripeURL({ url })).toBeNull();
+    expect(stripeURL(null)).toBeNull();
+  });
+
+  it("Stripe's back link opens the page with the code this tab kept, and only then", () => {
+    const code = "B".repeat(43);
+    expect(opened("?back=1", code)).toEqual({ code });
+    expect(opened("?back=1", null)).toEqual({});
+    expect(opened("?back=1", "short")).toEqual({});
+    expect(opened("", code)).toEqual({});
+    expect(opened(`?d=${"C".repeat(43)}`, code)).toEqual({ code: "C".repeat(43) });
+  });
+
+  it("has the price note in its HTML and loads the activation page's script and look", () => {
+    expect(joinHTML).toContain('<p id="price" hidden>$29.99, once. Up to 3 Macs. No password.</p>');
+    expect(joinHTML).toContain('<script type="module" src="/activate/page.js"></script>');
+    expect(joinHTML).toContain('<link rel="stylesheet" href="/activate/page.css">');
   });
 });

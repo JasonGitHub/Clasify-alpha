@@ -20,36 +20,60 @@ const screens = {
   error: { icon: "cross", title: "That didn’t work", lines: [["No problem, it happens."]] },
 };
 
-/** @param {Kind} kind @param {string} [email] @returns {Screen} */
-export function screen(kind, email = "") {
-  return { kind, ...screens[kind], email };
+// Join myPod (the launch build, /join/): its own words where they differ (Designer 2, CTO 02:00 JST 12-07).
+/** @type {Partial<Record<Kind, Omit<Screen, "kind" | "email">>>} */
+const joinScreens = {
+  email: { icon: "", title: "Join myPod", lines: [["Type your email to continue."]] },
+  confirm: { icon: "", title: "One more click", lines: [["Confirm ", "@"], ["to restore myPod."]] },
+  done: { icon: "check", title: "Welcome back", lines: [["Go back to myPod. It’s ready for you."], ["You can close this tab."]] },
+};
+/** A purchase over its Mac limit (Confirm answers paid: true). */
+const paidMacs = { icon: "macs", title: "Three Macs already", lines: [["This purchase already runs myPod on three Macs."], ["Write to us at feedback@getmypod.app"]] };
+
+/** @param {Kind} kind @param {string} [email] @param {boolean} [join] the /join/ page @returns {Screen} */
+export function screen(kind, email = "", join = false) {
+  return { kind, ...((join && joinScreens[kind]) || screens[kind]), email };
 }
 
-/** The answer to POST /v1/start. null: no connection. @param {Record<string, unknown> | null} answer @param {string} email */
-export function fromStart(answer, email) {
+/** Join myPod: the Stripe page address from POST /v1/start, or null. Only Stripe's own pages. @param {unknown} answer */
+export function stripeURL(answer) {
+  const url = answer && typeof answer === "object" ? /** @type {Record<string, unknown>} */ (answer).url : null;
+  return typeof url === "string" && url.startsWith("https://checkout.stripe.com/") ? url : null;
+}
+
+/**
+ * The answer to POST /v1/start. null: no connection.
+ * @param {Record<string, unknown> | null} answer @param {string} email @param {boolean} [join]
+ */
+export function fromStart(answer, email, join = false) {
   const address = typeof answer?.email === "string" ? answer.email : email;
-  if (answer?.error === "code") return screen("pageExpired");
-  if (answer?.error === "email") return screen("email");
+  if (answer?.error === "code") return screen("pageExpired", "", join);
+  if (answer?.error === "email") return screen("email", "", join);
   const kinds = /** @type {Record<string, Kind>} */ ({ waiting: "sent", active: "done", full: "full", busy: "busy", off: "off" });
-  return screen(kinds[String(answer?.state)] ?? "error", address);
+  return screen(kinds[String(answer?.state)] ?? "error", address, join);
 }
 
-/** The answer to POST /v1/peek. @param {Record<string, unknown> | null} answer */
-export function fromPeek(answer) {
-  if (typeof answer?.email === "string") return screen("confirm", answer.email);
-  return screen(answer?.result === "expired" ? "linkExpired" : "error");
+/** The answer to POST /v1/peek. @param {Record<string, unknown> | null} answer @param {boolean} [join] */
+export function fromPeek(answer, join = false) {
+  if (typeof answer?.email === "string") return screen("confirm", answer.email, join);
+  return screen(answer?.result === "expired" ? "linkExpired" : "error", "", join);
 }
 
-/** The answer to POST /v1/confirm. @param {Record<string, unknown> | null} answer @param {string} email */
-export function fromConfirm(answer, email) {
+/** The answer to POST /v1/confirm. @param {Record<string, unknown> | null} answer @param {string} email @param {boolean} [join] */
+export function fromConfirm(answer, email, join = false) {
+  if (answer?.result === "macs" && answer.paid === true) return { kind: /** @type {Kind} */ ("macs"), ...paidMacs, email };
   const kinds = /** @type {Record<string, Kind>} */ ({ ok: "done", expired: "linkExpired", full: "full", macs: "macs", off: "off" });
-  return screen(kinds[String(answer?.result)] ?? "error", email);
+  return screen(kinds[String(answer?.result)] ?? "error", email, join);
 }
 
-/** What the page opened with: ?d=CODE from the app, ?c=TOKEN from the mail. @param {string} search */
-export function opened(search) {
+/**
+ * What the page opened with: ?d=CODE from the app, ?c=TOKEN from the mail, ?back=1 from Stripe's back
+ * link on /join/ (the page code is then the one this tab kept before it went to Stripe).
+ * @param {string} search @param {string | null} [kept] the code this tab kept
+ */
+export function opened(search, kept = null) {
   const query = new URLSearchParams(search);
   const ok = (/** @type {string | null} */ v) => (v && /^[A-Za-z0-9_-]{20,128}$/.test(v) ? v : null);
-  const token = ok(query.get("c")), code = ok(query.get("d"));
+  const token = ok(query.get("c")), code = ok(query.get("d")) ?? (query.get("back") === "1" ? ok(kept) : null);
   return token ? { token } : code ? { code } : {};
 }

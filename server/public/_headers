@@ -4,6 +4,13 @@
   X-Content-Type-Options: nosniff
   Cache-Control: no-cache
 
+# Join myPod (the launch build): the activation page in Join mode, with the same rules.
+/join/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://api.getmypod.app https://cloudflareinsights.com; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  Cache-Control: no-cache
+
 # CLA-172: the beta page and its privacy page (the frozen look; beta-page/ fills in the live parts). Their inline
 # scripts, styles and style attributes are allowed by hash only; test/beta-page.test.ts checks
 # that every hash here matches the files. connect-src 'self': the API on a test address.

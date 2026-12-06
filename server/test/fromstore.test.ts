@@ -50,6 +50,6 @@ describe("what the forms send", () => {
     expect(pageJS).toContain('kind() === "link" ? keptFrom : null');  // the waitlist form does not send it
     expect(activateJS).toContain("readFrom(localStorage.getItem(fromStore)");
     expect(activateJS).toContain("...keptFrom()");
-    expect(activateJS).not.toMatch(/setItem|innerHTML.*from/);
+    expect(activateJS).not.toMatch(/localStorage\.setItem|innerHTML.*from/);  // Join keeps its code in sessionStorage only
   });
 });

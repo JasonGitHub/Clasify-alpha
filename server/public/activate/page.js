@@ -1,7 +1,7 @@
 // The activation page (card BX). It reads ?d= or ?c=, removes it from the address bar at once,
 // and keeps the code, the token and the email in memory only. It never confirms on open,
 // because some mail programs open links by themselves.
-import { fromConfirm, fromPeek, fromStart, opened, screen } from "./logic.js";
+import { fromConfirm, fromPeek, fromStart, opened, screen, stripeURL } from "./logic.js";
 import { dayOf, fromStore, readFrom, sendSiteEvent, visitPath } from "../beta-page/logic.js";
 
 const api = "https://api.getmypod.app";
@@ -19,10 +19,17 @@ const icons = {
   cross: `<path d="M32 32l46 46M78 32L32 78" ${gray} stroke-width="12" stroke-linecap="round"/>`,
 };
 
-const start = opened(location.search);
+// Join myPod (/join/): the same page with its own words. A new email goes on to Stripe; before it
+// goes, this tab keeps the new page code and the email (sessionStorage, this tab only), so Stripe's
+// back link (/join/?back=1) opens the page as it was. Stripe never sees the code.
+const join = location.pathname.startsWith("/join");
+const tab = { code: "mypod.join.code", email: "mypod.join.email" };
+const kept = (/** @type {string} */ key) => { try { return join ? sessionStorage.getItem(key) : null; } catch { return null; } };
+const start = opened(location.search, kept(tab.code));
+const back = Boolean(start.code) && new URLSearchParams(location.search).get("back") === "1";
 history.replaceState(null, "", location.pathname);  // the code or token leaves the address bar and the history
 let code = start.code ?? "";
-let email = "";
+let email = back ? kept(tab.email) ?? "" : "";  // Stripe's back link: the email this tab typed
 let retry = () => {};
 
 const view = document.getElementById("view");
@@ -45,7 +52,7 @@ function show(s) {
   view.append(text);
   if (s.kind === "email") view.append(form());
   if (s.kind === "confirm") view.append(button("Confirm", () => confirm(s.email)));
-  if (s.kind === "sent") view.append(links([["Send again", () => send(email)], ["Use another email", () => show(screen("email"))]]));
+  if (s.kind === "sent") view.append(links([["Send again", () => send(email)], ["Use another email", () => show(screen("email", "", join))]]));
   if (s.kind === "error") view.append(links([["Try again", () => retry()]]));
   document.title = `${s.title} · myPod`;
 }
@@ -55,11 +62,13 @@ function form() {
   const input = el("input", "field");
   Object.assign(input, { type: "email", name: "email", required: true, autocomplete: "email", maxLength: 254, value: email });
   input.setAttribute("aria-label", "Email");
-  const go = el("button", "button", "Send link");
+  const go = el("button", "button", join ? "Continue" : "Send link");
   f.append(input, go);
   f.addEventListener("submit", (e) => { e.preventDefault(); go.disabled = true; send(input.value.trim().toLowerCase()); });  // as the server stores it
   const box = el("div");
-  box.append(f, el("p", "note", "One email per person. No password."));
+  // Join: the price note is in the page's HTML (server side, with the site), never from the app.
+  const note = join ? document.getElementById("price")?.textContent?.trim() ?? "" : "One email per person. No password.";
+  box.append(f, el("p", "note", note));
   queueMicrotask(() => input.focus());
   return box;
 }
@@ -103,7 +112,8 @@ function keptFrom() {
 }
 
 // PostHog `site_visit`: this page ran its script. The link is the key kept by /beta, if any.
-sendSiteEvent(api + visitPath, { page: "activate", link: keptFrom().from ?? null });
+// Not on /join/: a new page name in the events needs Jason's OK first.
+if (!join) sendSiteEvent(api + visitPath, { page: "activate", link: keptFrom().from ?? null });
 
 // One send at a time: each one uses up the page code, so a second click would get "code".
 let sending = false;
@@ -115,25 +125,31 @@ async function send(address) {
 async function sendOnce(address) {
   email = address;
   retry = () => send(address);
-  if (!code) return show(screen("pageExpired"));
+  if (!code) return show(screen("pageExpired", "", join));
   const token = await human();
-  if (!token) return show(screen("error"));
-  const answer = await post("/v1/start", { code, email: address, turnstile: token, ...keptFrom() });
+  if (!token) return show(screen("error", "", join));
+  const answer = await post("/v1/start", { code, email: address, turnstile: token, ...keptFrom(), ...(join ? { join: true } : {}) });
   if (typeof answer?.code === "string") code = answer.code;  // the old code is used up
   else if (answer?.error === "code") code = "";
-  const next = fromStart(answer, address);
+  const pay = join ? stripeURL(answer) : null;
+  if (pay) {  // a new email: on to Stripe, with the email filled in there
+    try { sessionStorage.setItem(tab.code, code); sessionStorage.setItem(tab.email, address); } catch { /* no back link then */ }
+    location.assign(pay);
+    return;
+  }
+  const next = fromStart(answer, address, join);
   if (next.email) email = next.email;
   show(next);
 }
 
 async function peek(token) {
   retry = () => peek(token);
-  show(fromPeek(await post("/v1/peek", { token })));
+  show(fromPeek(await post("/v1/peek", { token }), join));
   // The Confirm button needs the token; the next screen keeps it in this closure only.
-  confirm = async (address) => { retry = () => confirm(address); show(fromConfirm(await post("/v1/confirm", { token }), address)); };
+  confirm = async (address) => { retry = () => confirm(address); show(fromConfirm(await post("/v1/confirm", { token }), address, join)); };
 }
 let confirm = async (_address) => {};
 
 if (start.token) peek(start.token);
-else if (start.code) show(screen("email"));
-else show(screen("pageExpired"));
+else if (start.code) show(screen("email", "", join));
+else show(screen("pageExpired", "", join));
