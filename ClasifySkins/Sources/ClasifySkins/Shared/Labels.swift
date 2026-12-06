@@ -197,16 +197,25 @@ enum Labels {
             return Message(title: "")
         case .noMail:  // card CX
             return Message(title: "No Mail Account", body: "Write to feedback@getmypod.app. Press MENU to go back.")
-        case .pay:  // paid flow, spec D: the words by step. The box, pill and spinner come next.
-            return switch state.payStep {
-            case .join: Message(title: "Hope you enjoyed the music.", body: "Join myPod")
-            case .failed: Message(title: "Hope you enjoyed the music.", body: "That didn’t work. Please try again in a moment.")
-            case .waiting: Message(title: "Finish in your browser.", body: "Waiting for you", spinner: true)
-            case .joined: Message(title: "It’s yours.", body: "Thanks for joining us.")
-            case .macs: Message(title: "Three Macs already.", body: "This purchase runs myPod on three Macs. Write to us at feedback@getmypod.app")
-            }
         default:
             return nil
+        }
+    }
+
+    /// Paid flow, spec D: the pay screen's words by step. `line`: the bold line (or It's yours);
+    /// `under`: the words at the pill's place; `foot`: "Cancel" or the error line at the bottom.
+    struct PayWords: Equatable {
+        var line: String, under = "", foot = ""
+    }
+
+    static func payWords(_ state: AppState) -> PayWords {
+        switch state.payStep {
+        case .join: PayWords(line: "Hope you enjoyed the music.")
+        case .failed: PayWords(line: "Hope you enjoyed the music.", foot: "That didn’t work. Please try again in a moment.")
+        case .waiting: PayWords(line: "Finish in your browser.", under: "Waiting for you", foot: "Cancel")
+        case .joined: PayWords(line: "It’s yours.", under: "Thanks for joining us.")
+        case .macs:
+            PayWords(line: "Three Macs already.", under: "This purchase runs myPod on three Macs.\nWrite to us at feedback@getmypod.app", foot: "Cancel")
         }
     }
 

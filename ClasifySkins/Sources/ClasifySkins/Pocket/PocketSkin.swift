@@ -139,6 +139,7 @@ public struct PocketSkin: View {
         if preview { return nil }
         switch state.top.screen {
         case .hello: return state.helloAt + (reduceMotion ? 0 : Hello.glowAt)
+        case .pay where state.payStep == .join: return state.payOpenedAt  // spec D: at once, as the join hint
         case .color where state.colorTurnAt > 0, .pickBody where state.colorTurnAt > 0: return state.colorTurnAt  // CLA-196
         default: return nil
         }
