@@ -223,8 +223,8 @@ describe("Bought", () => {
   it("markPaid answers true only the first time", async () => {
     const paid = { session: sid, paymentIntent: null, email: "pat@example.com", amount: 2999, currency: "usd" };
     const newID = () => `id${ids++}`;
-    expect(await markPaid(env.DB, paid, clock, newID)).toBe(true);
-    expect(await markPaid(env.DB, paid, clock + 1, newID)).toBe(false);
+    expect((await markPaid(env.DB, paid, clock, newID)).stored).toBe(true);
+    expect((await markPaid(env.DB, paid, clock + 1, newID)).stored).toBe(false);
     expect(await account()).toEqual({ state: "pending", seat: 0, paid_at: clock });
   });
 });

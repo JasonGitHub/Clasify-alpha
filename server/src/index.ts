@@ -100,7 +100,7 @@ function serve(request: Request, env: Env, later?: (work: Promise<unknown>) => v
   // CLA-175: Stripe's messages need the exact bytes, so they go here before any body is read.
   if (request.method === "POST" && new URL(request.url).pathname === "/v1/stripe") {
     const send = env.RESEND_KEY ? resend(env.RESEND_KEY) : null;
-    return stripeHook(request, env, { now, newID: token, paidMail: paidMailFor(env, now), alert: send, alertTo: env.ALERT_TO });
+    return stripeHook(request, env, { now, newID: token, paidMail: paidMailFor(env, now), alert: send, alertTo: env.ALERT_TO, fetcher: fetch, later });
   }
   // Resend's webhook: its signature needs the exact bytes too (src/mailevents.ts).
   if (request.method === "POST" && new URL(request.url).pathname === "/v1/resend-hook") {

@@ -1,5 +1,6 @@
 // CLA-175 stage 1: Stripe Checkout, hosted, one-time payment. Only fetch, no Stripe package.
 // Stripe never gets a device ID. The Checkout session carries only metadata app=mypod.
+import type { PaidChange } from "./paidevents";
 
 const api = "https://api.stripe.com/v1";
 /** A Checkout session ID as Stripe writes it. Anything else never reaches Stripe. */
@@ -133,10 +134,12 @@ export async function hourRoom(db: D1Database, netHash: string, now: number, per
  * account for the email, stores the payment once, and sets paid_at while that payment is still
  * "paid". A refund or dispute that came before (table reversals) is stored with it. A Checkout session stays "paid" at Stripe after a refund, so a refunded payment row
  * keeps a later Bought call from setting paid_at again. Safe to run twice.
- * Answers true only the first time this session is stored, so the "myPod is yours" mail goes once.
+ * `stored` is true only the first time this session is stored, so the "myPod is yours" mail goes once.
+ * `change` is the PostHog `paid` event when this call set an empty paid_at (src/paidevents.ts): the
+ * account exists from here on (made from the email), so a buyer who has not signed in yet has one too.
  */
-export async function markPaid(db: D1Database, paid: Paid, now: number, newID: () => string): Promise<boolean> {
-  const [, stored] = await db.batch([
+export async function markPaid(db: D1Database, paid: Paid, now: number, newID: () => string): Promise<{ stored: boolean; change: PaidChange | null }> {
+  const [, stored, set] = await db.batch([
     db.prepare("INSERT INTO accounts (id, email, state, created_at) VALUES (?, ?, 'pending', ?) ON CONFLICT (email) DO NOTHING")
       .bind(newID(), paid.email, now),
     db.prepare(
@@ -146,9 +149,12 @@ export async function markPaid(db: D1Database, paid: Paid, now: number, newID: (
        FROM accounts WHERE email = ?6 ON CONFLICT DO NOTHING`,
     ).bind(paid.session, paid.paymentIntent, paid.amount, paid.currency, now, paid.email),
     db.prepare(
-      `UPDATE accounts SET paid_at = COALESCE(paid_at, ?)
-       WHERE id = (SELECT account_id FROM payments WHERE session_id = ? AND state = 'paid')`,
+      `UPDATE accounts SET paid_at = ?
+       WHERE id = (SELECT account_id FROM payments WHERE session_id = ? AND state = 'paid') AND paid_at IS NULL RETURNING id`,
     ).bind(now, paid.session),
   ]);
-  return stored.meta.changes > 0;
+  const account = (set.results as { id: string }[])[0]?.id;
+  return { stored: stored.meta.changes > 0,
+    change: account ? { account, event: "paid", amount: paid.amount, currency: paid.currency } : null };
 }
+
