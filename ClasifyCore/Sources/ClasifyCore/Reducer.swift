@@ -685,14 +685,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.activateRequest += 1; s.activateAsked = 0  // an answer still on its way is dropped
     }
     /// MENU on the pay screen: back to the screen under it. The next song start asks again.
-    func closePay() {
+    func closePay(restartRead: Bool = true) {
         s.stack.removeLast()
         s.payStep = .join; s.payResume = nil
         s.payFlow += 1  // Codex on #599: a join page URL still on its way opens nothing
         // Codex on #599: no start waits on a read under the pay screen (a list or Cover Flow):
         // the person closed it. A list read that ended under it was dropped, so it starts again.
         s.startToken = nil; s.shuffleToken = nil; s.startOnCovers = false
-        if s.top.loading {
+        if restartRead && s.top.loading {
             s.tok += 1; s.top.token = s.tok
             fetch(s.top.screen)
         }
@@ -701,9 +701,12 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     func payTick() {
         if s.payStep == .joined {
             guard now >= s.payJoinedAt + payJoinedBeat else { return }
-            let resume = s.payResume
-            closePay()
-            if let resume { play(resume.playlist, resume.track) }
+            guard let resume = s.payResume else { return closePay() }
+            // Codex on #599: Now Playing would cover a list still loading under the pay screen,
+            // and its read would be dropped again. That list goes; MENU opens it again.
+            closePay(restartRead: false)
+            if s.top.loading && s.stack.count > 1 { s.stack.removeLast() }
+            play(resume.playlist, resume.track)
         } else if s.payStep == .waiting && now >= s.payCheckAt {
             s.payCheckAt = now + (now - s.payWaitAt < payFastFor ? payCheckEvery : payCheckSlow)
             askActivation(Effect.checkActivation, pressed: false)
@@ -1376,6 +1379,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .adopted(let id, let pl, let playing, let t, let gen):
             guard s.current == nil, gen == s.playGen else { return }  // a load or a newer one came first
             if s.activateGated && s.stack.first?.screen == .activate { return }  // CLA-140: nothing plays behind Activate
+            // Codex on #599: after the free songs, a launch takes over only a counted song, so
+            // Play cannot resume another one that Spotify holds.
+            if s.payGated && !s.freeSongs.contains(id) { return }
             s.current = TrackRef(playlist: pl ?? "", track: id)  // "" is no playlist of ours
             s.heldWords = nil  // CLA-170: no earlier song
             s.isPlaying = playing; s.t = t

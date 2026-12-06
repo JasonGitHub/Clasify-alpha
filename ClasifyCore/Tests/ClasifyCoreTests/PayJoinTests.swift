@@ -117,6 +117,35 @@ import Testing
         #expect(s.freeSongs.count == freeSongLimit && !s.payGated)  // the count stays
     }
 
+    /// Codex on #599: "It's yours." over a list still loading: that list goes, Now Playing shows.
+    @Test func anUnlockOverALoadingListDropsIt() {
+        var s = playing(0)
+        s.beta = launch
+        s.activated = false
+        s.freeSongs = ["f5", "f6", "f0"]
+        s.stack.removeAll { $0.screen == .now }  // browsing while the last free song plays
+        let below = s.stack
+        s.tok += 1
+        s.stack.append(Frame(screen: .tracks(playlist: "other"), loading: true, token: s.tok))
+        send(&s, .trackEnded(generation: s.playGen), .select)
+        send(&s, .tick, now: 103)
+        send(&s, .activation(.active(), request: s.activateRequest), now: 104)
+        let fx = send(&s, .tick, now: 104 + payJoinedBeat)
+        #expect(s.top.screen == .now && s.stack.dropLast().map(\.screen) == below.map(\.screen))
+        #expect(!fx.contains { if case .fetchTracks = $0 { true } else { false } })
+    }
+
+    /// Codex on #599: after the free songs, a launch adopts only a counted song from Spotify.
+    @Test func aLaunchAdoptsOnlyACountedSong() {
+        for (id, adopts) in [("x9", false), ("f6", true)] {
+            var s = payScreen()
+            send(&s, .menu)
+            send(&s, .adopted(track: id, playlist: nil, playing: false, position: 30, generation: s.playGen))
+            #expect((s.current != nil) == adopts)
+            if !adopts { #expect(send(&s, .play).allSatisfy { $0 != .resume }) }
+        }
+    }
+
     /// The account has its 3 Macs: its screen, and Cancel (center or MENU) closes it.
     @Test func threeMacsAlready() {
         #expect(Activation(status: 200, json: ["state": "macs", "email": "s***@example.com"]) == .macs)
