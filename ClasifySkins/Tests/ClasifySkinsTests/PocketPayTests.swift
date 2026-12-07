@@ -1,5 +1,6 @@
 import AppKit
 import ClasifyCore
+import SwiftUI
 import Testing
 @testable import ClasifySkins
 
