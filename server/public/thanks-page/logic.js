@@ -1,26 +1,36 @@
-// CLA-175: the "thank you" page's rules, shared with the tests. The page (public/launch/thanks.html)
-// shows one of four states: checking, ok (paid), wait (in progress), no (not found).
+// Paid flow build: the ticket page's rules, shared with the tests. The page (public/launch/thanks.html)
+// is "It's yours" for every ending: paid in myPod, signed in from the mail link, a website buyer.
 
-/** @typedef {"checking" | "ok" | "wait" | "no"} ThanksState */
+/** @typedef {"checking" | "ok" | "problem"} ThanksState */
 
 /**
- * The state for the Bought answer. Only "paid" and "pending" mean something; any other answer, an
- * error, "busy" (too many checks) or no answer is "not found", which has "Check again".
+ * The state for the Bought answer: "paid" is ok; anything else (no answer, busy, not found) is the
+ * one problem state. Checkout takes only instant payment types, so there is no "in progress".
  * @param {unknown} json
  * @returns {ThanksState}
  */
 export function thanksState(json) {
   const result = json && typeof json === "object" ? /** @type {Record<string, unknown>} */ (json).result : null;
-  return result === "paid" ? "ok" : result === "pending" ? "wait" : "no";
+  return result === "paid" ? "ok" : "problem";
+}
+
+/** The "Open myPod" key from Bought's answer or from the mail link's #k=, or null. @param {unknown} value */
+export function openKey(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
+}
+
+/** The "Open myPod" button: the app's link, with the purchase's key when there is one. @param {string | null} key */
+export function openURL(key) {
+  return key ? `mypod://open?k=${key}` : "mypod://open";
 }
 
 /**
- * Join myPod: true when the payment started in the app (Bought answers app: true), so the page says
- * "Go back to myPod" and shows no download.
- * @param {unknown} json
+ * Phone view ("Open this mail on your Mac."): iPhone, iPad, Android. iPadOS says "Macintosh", so a
+ * "Mac" with a touch screen counts as a tablet too.
+ * @param {string} userAgent @param {number} touchPoints
  */
-export function fromApp(json) {
-  return Boolean(json && typeof json === "object" && /** @type {Record<string, unknown>} */ (json).app === true);
+export function onPhone(userAgent, touchPoints) {
+  return /iPhone|iPad|iPod|Android/i.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1);
 }
 
 /**

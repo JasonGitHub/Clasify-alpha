@@ -223,8 +223,6 @@ enum Labels {
         case .failed: PayWords(line: payLine(state), foot: "That didn’t work. Please try again in a moment.")
         case .waiting: PayWords(line: "Finish in your browser.", under: "Waiting for you", foot: "Cancel")
         case .joined: PayWords(line: "It’s yours.", under: "Thanks for joining us.")
-        case .macs:
-            PayWords(line: "Three Macs already.", under: "This purchase runs myPod on three Macs.\nWrite to us at feedback@getmypod.app", foot: "Cancel")
         }
     }
 

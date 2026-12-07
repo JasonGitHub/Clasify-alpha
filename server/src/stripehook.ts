@@ -1,6 +1,7 @@
 // CLA-175 stage 1: Stripe's signed messages (release design doc, "Taking a payment message").
 // Paid and paid later set the account paid; a full refund or a dispute clears it; a won dispute
 // sets it again. Every step is safe to run twice. Nothing here goes to the logs.
+import { storeKey } from "./openkey";
 import { type SendMail } from "./mailer";
 import { sendPaidChange, type PaidChange } from "./paidevents";
 import { bindClaim, dropOldClaims } from "./macs";
@@ -13,7 +14,8 @@ export const eventLife = 30 * 24 * 60 * 60_000;
 
 /** The "myPod is yours" mail. "busy": not sent now; Stripe sends the message again later. */
 export interface PaidMailer {
-  send(to: string): Promise<"sent" | "busy">;
+  /** `key`: the purchase's "Open myPod" key, or null when the switch is off (src/openkey.ts). */
+  send(to: string, key: string | null): Promise<"sent" | "busy">;
 }
 export const noPaidMail: PaidMailer = { send: async () => "busy" };
 
@@ -107,7 +109,8 @@ export const mailTry = 60_000;
  * mail. True: the mail went out (now or before), or the payment is not paid. False: not sent, or
  * another message is sending it now; Stripe sends this message again later.
  */
-async function mailOnce(db: D1Database, session: string, deps: HookDeps): Promise<boolean> {
+async function mailOnce(env: Env, session: string, deps: HookDeps): Promise<boolean> {
+  const db = env.DB;
   const now = deps.now();
   const claim = await db.prepare(
     `UPDATE payments SET mailing_at = ? WHERE session_id = ? AND state = 'paid' AND mailed_at IS NULL
@@ -119,7 +122,7 @@ async function mailOnce(db: D1Database, session: string, deps: HookDeps): Promis
   }
   const a = await db.prepare("SELECT email, (SELECT COUNT(*) FROM payments WHERE account_id = accounts.id) AS n FROM accounts WHERE id = ?")
     .bind(claim.account_id).first<{ email: string; n: number }>();
-  if (!a || (await deps.paidMail.send(a.email)) !== "sent") {
+  if (!a || (await deps.paidMail.send(a.email, await storeKey(db, env, session))) !== "sent") {
     await db.prepare("UPDATE payments SET mailing_at = NULL WHERE session_id = ? AND mailing_at = ?").bind(session, now).run();
     return false;
   }
@@ -157,7 +160,8 @@ export async function stripeHook(request: Request, env: Env, deps: HookDeps): Pr
       if (found.result === "paid") {
         await tell((await markPaid(env.DB, found.paid, now, deps.newID)).change);
         await bindClaim(env.DB, env, found.paid.session, now, deps.newID);  // paid flow PR 1: the Mac that bought from the app
-        if (!(await mailOnce(env.DB, found.paid.session, deps))) return answer(500);  // Stripe sends it again later
+        await storeKey(env.DB, env, found.paid.session);  // the "Open myPod" key's hash (src/openkey.ts)
+        if (!(await mailOnce(env, found.paid.session, deps))) return answer(500);  // Stripe sends it again later
       }
       break;
     }
@@ -174,7 +178,7 @@ export async function stripeHook(request: Request, env: Env, deps: HookDeps): Pr
       const owed = typeof object.payment_intent === "string" ? await env.DB.prepare(
         "SELECT session_id FROM payments WHERE payment_intent = ? AND state = 'paid' AND mailed_at IS NULL",
       ).bind(object.payment_intent).first<{ session_id: string }>() : null;
-      if (owed && !(await mailOnce(env.DB, owed.session_id, deps))) return answer(500);
+      if (owed && !(await mailOnce(env, owed.session_id, deps))) return answer(500);
       break;
     }
   }
