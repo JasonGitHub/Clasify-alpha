@@ -29,10 +29,12 @@ export const claimLife = 3 * day;
  * Statement 5 (index 4) sets the account active. The caller adds its own statements after these.
  */
 export function activation(db: D1Database, env: Limits, o: { hash: string; id: string; now: number; swap: string;
-  move?: { guard: string; args: unknown[] } }): D1PreparedStatement[] {
+  move?: { guard: string; args: unknown[] }; check?: { guard: string; args: unknown[] } }): D1PreparedStatement[] {
   const { hash, id, now, swap } = o;
-  const guard = o.move ? ` AND ${o.move.guard}` : "";
-  const guardArgs = o.move?.args ?? [];
+  // `check` (Confirm): a condition that must still hold in the transaction, as the guard of a Buy.
+  const extra = o.move ?? o.check;
+  const guard = extra ? ` AND ${extra.guard}` : "";
+  const guardArgs = extra?.args ?? [];
   const activeMacs = "(SELECT COUNT(*) FROM macs WHERE account_id = ? AND state = 'active')";
   // The account's Mac limit, read in the transaction: MACS, or the larger of MACS and PAID_MACS when paid.
   const limit = "(SELECT CASE WHEN paid_at IS NULL THEN ? ELSE max(?, ?) END FROM accounts WHERE id = ?)";
@@ -74,8 +76,8 @@ export function activation(db: D1Database, env: Limits, o: { hash: string; id: s
       ).bind(hash, id, now, now, now, ...fitsArgs, ...roomArgs, ...guardArgs)
       : db.prepare(
         `UPDATE macs SET state = 'active', last_seen_at = ?, activated_at = CASE WHEN state = 'active' AND activated_at IS NOT NULL THEN activated_at ELSE ? END
-         WHERE device_hash = ? AND account_id = ? AND ${fits} AND ${room}`,
-      ).bind(now, now, hash, id, ...fitsArgs, ...roomArgs),
+         WHERE device_hash = ? AND account_id = ? AND ${fits} AND ${room}${guard}`,
+      ).bind(now, now, hash, id, ...fitsArgs, ...roomArgs, ...guardArgs),
     // A new account takes a seat only when it is not paid. An account that has a seat keeps it.
     db.prepare(`UPDATE accounts SET state = 'active', seat = CASE WHEN state = 'active' OR paid_at IS NOT NULL THEN seat ELSE 1 END,
       confirmed_at = COALESCE(confirmed_at, ?) WHERE id = ? AND ${isActive}`)

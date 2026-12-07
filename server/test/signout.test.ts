@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { handle, sha256 } from "../src/activation";
 import type { Mailer } from "../src/mailer";
+import { activation } from "../src/macs";
 
 // Paid flow build: the app's Sign out. The Mac stops being active and keeps its account.
 
@@ -67,5 +68,15 @@ describe("Sign out", () => {
     const few = { ...testEnv, JOIN_HOUR: "1" } as Env;
     expect((await call("POST", "/v1/signout", { device: mac(8), env: few })).status).toBe(200);
     expect(await call("POST", "/v1/signout", { device: mac(8), env: few })).toEqual({ status: 429, json: { state: "busy" } });
+  });
+  it("a Confirm that read its link before a Sign out cannot make the Mac active again (Codex on #607)", async () => {
+    await signIn(mac(1), "pat@example.com");
+    const hash = await sha256(mac(1));
+    await env.DB.prepare("INSERT INTO mails (token_hash, device_hash, account_id, sent_at, expires_at) VALUES ('late', ?, 'p', ?, ?)").bind(hash, clock, clock + 1000).run();
+    await call("POST", "/v1/signout", { device: mac(1) });  // kills 'late'
+    // The rest of that Confirm: its transaction, with the link check as in /v1/confirm.
+    await env.DB.batch(activation(env.DB, testEnv, { hash, id: "p", now: clock, swap: "s1",
+      check: { guard: "EXISTS (SELECT 1 FROM mails WHERE token_hash = ? AND used_at IS NULL)", args: ["late"] } }));
+    expect(await status(mac(1))).toEqual({ state: "locked" });
   });
 });

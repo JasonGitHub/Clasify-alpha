@@ -327,7 +327,9 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       // link follow the Mac, so a refused press never keeps a slot.
       const isActive = "EXISTS (SELECT 1 FROM macs WHERE device_hash = ? AND account_id = ? AND state = 'active')";
       const [, , , step] = await db.batch([
-        ...activation(db, env, { hash: m.device_hash, id: a.id, now, swap: token() }),
+        // The link must still be unused in the transaction: a Sign out at the same time kills it.
+        ...activation(db, env, { hash: m.device_hash, id: a.id, now, swap: token(),
+          check: { guard: "EXISTS (SELECT 1 FROM mails WHERE token_hash = ? AND used_at IS NULL)", args: [hash] } }),
         db.prepare(`UPDATE mails SET used_at = ? WHERE token_hash = ? AND ${isActive}`).bind(now, hash, m.device_hash, a.id),
       ]);
       if (!step.meta.changes) {
