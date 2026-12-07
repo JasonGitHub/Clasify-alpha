@@ -35,7 +35,7 @@
   // PAGE_ORIGIN: where the page is (path /activate/). It sets the mail link, CORS and the bot check.
   // Secrets that Jason adds with `wrangler secret put`: RESEND_KEY, ALERT_TO, TURNSTILE_SECRET, and for
   // sales STRIPE_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE (without the price, Buy answers "sales").
-  "vars": { "CAP": "100", "STOP_SEATS": "0", "MACS": "2", "PAID_MACS": "3", "BOUGHT_HOUR": "20", "BUY_HOUR": "10", "JOIN_HOUR": "10", "KEY_HOUR": "10", "OPEN_KEY": "0", "SALES": "1", "LAUNCH_PAGE": "1", "LAUNCH_FEED": "0", "SWAPS": "3", "SWAP_DAYS": "30", "MAIL_DAY": "95", "MAIL_HOUR": "3", "MAIL_DAY_EACH": "5", "WAIT_DAY": "300", "LINK_DAY": "20", "SITE_EVENTS_DAY": "30000", "PAGE_ORIGIN": "https://getmypod.app" },
+  "vars": { "CAP": "100", "STOP_SEATS": "0", "MACS": "2", "PAID_MACS": "3", "BOUGHT_HOUR": "20", "BUY_HOUR": "10", "JOIN_HOUR": "10", "KEY_HOUR": "10", "OPEN_KEY": "0", "SALES": "1", "LAUNCH_PAGE": "1", "LAUNCH_FEED": "1", "SWAPS": "3", "SWAP_DAYS": "30", "MAIL_DAY": "95", "MAIL_HOUR": "3", "MAIL_DAY_EACH": "5", "WAIT_DAY": "300", "LINK_DAY": "20", "SITE_EVENTS_DAY": "30000", "PAGE_ORIGIN": "https://getmypod.app" },
   "observability": { "enabled": false },
   // CLA-172: the open-spot mails, once an hour.
   "triggers": { "crons": ["0 * * * *"] },
@@ -57,7 +57,7 @@
         { "binding": "DB", "database_name": "mypod-activation-test", "database_id": "6398b99e-5891-451b-9132-b125747d6af0" }
       ],
       "vars": { "CAP": "25", "STOP_SEATS": "0", "MACS": "2", "PAID_MACS": "3", "BOUGHT_HOUR": "20", "BUY_HOUR": "10", "JOIN_HOUR": "10", "KEY_HOUR": "10", "OPEN_KEY": "0", "SALES": "1", "SWAPS": "3", "SWAP_DAYS": "30", "MAIL_DAY": "95", "MAIL_HOUR": "3", "MAIL_DAY_EACH": "5", "WAIT_DAY": "300", "LINK_DAY": "20", "SITE_EVENTS_DAY": "30000",
-        "TEST_SERVER": "1", "TEST_BUILD": "999", "LAUNCH_PAGE": "1", "LAUNCH_FEED": "0" },
+        "TEST_SERVER": "1", "TEST_BUILD": "999", "LAUNCH_PAGE": "1", "LAUNCH_FEED": "1" },
       "triggers": { "crons": ["0 * * * *"] },
       "observability": { "enabled": false }
     }

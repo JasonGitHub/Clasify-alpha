@@ -4,6 +4,9 @@
 /** The links that download the current build ("Try it first", in the hero, the nav and the price section). */
 export const downloadSelector = 'a[href="#download"]';
 
+/** The Install step only the beta build has (its email sign-up). Gone when the page gives the launch build. */
+export const betaStepSelector = "[data-beta-step]";
+
 /** The same links after their href changed: the server and `fillDownloads` mark them. */
 export const downloadMark = "a[data-download]";
 
