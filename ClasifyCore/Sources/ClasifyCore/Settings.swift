@@ -50,6 +50,8 @@ public struct Settings: Equatable, Sendable {
     public var betaWarned: Double?
     /// The newest beta build that a check found, and the newest whose notice showed (card BV).
     public var newBeta: Int?, betaNoticed: Int?
+    /// `newBeta` and `betaNoticed` came from the launch feed (a launch build), not the beta feed.
+    public var noticeLaunch = false
     /// CLA-140: this Mac activated (`AppState.activated`).
     public var activated = false
     /// Paid flow: `AppState.freeSongs`.
@@ -94,6 +96,7 @@ public struct Settings: Equatable, Sendable {
         static let betaWarned = "beta.warned"
         static let newBeta = "beta.newest"
         static let betaNoticed = "beta.noticed"
+        static let noticeLaunch = "beta.noticeLaunch"
         static let activated = "activate.done"
         static let freeSongs = "free.songs"
         static let signOutPending = "pay.signedOut"
@@ -141,6 +144,7 @@ public struct Settings: Equatable, Sendable {
         betaWarned = store.string(forKey: Key.betaWarned).flatMap { Double($0) }
         newBeta = store.string(forKey: Key.newBeta).flatMap { Int($0) }
         betaNoticed = store.string(forKey: Key.betaNoticed).flatMap { Int($0) }
+        noticeLaunch = store.string(forKey: Key.noticeLaunch).flatMap { Bool($0) } ?? false  // absent: the beta feed, as before
         activated = store.string(forKey: Key.activated).flatMap { Bool($0) } ?? false
         if let v = store.string(forKey: Key.freeSongs) {  // one ID a line
             freeSongs = Array(v.split(separator: "\n").map(String.init).prefix(freeSongLimit))
@@ -184,6 +188,7 @@ public struct Settings: Equatable, Sendable {
         store.set(betaWarned.map { String($0) }, forKey: Key.betaWarned)
         store.set(newBeta.map { String($0) }, forKey: Key.newBeta)
         store.set(betaNoticed.map { String($0) }, forKey: Key.betaNoticed)
+        store.set(noticeLaunch ? "true" : nil, forKey: Key.noticeLaunch)
         store.set(String(activated), forKey: Key.activated)
         store.set(freeSongs.isEmpty ? nil : freeSongs.joined(separator: "\n"), forKey: Key.freeSongs)  // nothing until a song counts
         store.set(signOutPending ? "true" : nil, forKey: Key.signOutPending)
@@ -220,7 +225,7 @@ extension AppState {
             v.hintsDone = hintsDone
             (v.tourOn, v.tourHides) = (tourOn, tourHides)
             v.betaWarned = betaWarned
-            (v.newBeta, v.betaNoticed) = (newBeta, betaNoticed)
+            (v.newBeta, v.betaNoticed, v.noticeLaunch) = (newBeta, betaNoticed, noticeLaunch)
             v.activated = activated
             v.freeSongs = freeSongs
             v.signOutPending = signOutPending
@@ -241,7 +246,7 @@ extension AppState {
             hintsDone = newValue.hintsDone
             (tourOn, tourHides) = (newValue.tourOn, newValue.tourHides)
             betaWarned = newValue.betaWarned
-            (newBeta, betaNoticed) = (newValue.newBeta, newValue.betaNoticed)
+            (newBeta, betaNoticed, noticeLaunch) = (newValue.newBeta, newValue.betaNoticed, newValue.noticeLaunch)
             activated = newValue.activated
             freeSongs = newValue.freeSongs
             signOutPending = newValue.signOutPending

@@ -1742,8 +1742,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // Card BV: once a launch, betas only, and not on an ended beta (313: its screen has Get New Beta).
             let first = s.beta == nil
             s.beta = beta
-            // Not in a launch build (`newBuildNotices`): its notice is off, so it does not ask.
-            if first, let beta = s.newBuildNotices, now < beta.endsAt, s.features.betaNotices {  // CLA-202: not on the phone
+            // A launch build asks too (its own feed), and never ends (`timedBeta` is nil).
+            if first, let beta = s.newBuildNotices, beta.launch != s.noticeLaunch {  // the other feed's numbers (Codex on #605)
+                (s.newBeta, s.betaNoticed, s.noticeLaunch) = (nil, nil, beta.launch)
+            }
+            if first, let beta = s.newBuildNotices, beta.launch || now < beta.endsAt, s.features.betaNotices {  // CLA-202: not on the phone
                 fx.append(.checkLatestBeta)
                 s.newBetaNow = s.newBeta  // a build found before shows at once, with no wait
             }
