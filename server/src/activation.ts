@@ -265,6 +265,17 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       ).bind(device, await sha256(code), now + codeLife, now, now).run();
       return reply({ code });
     }
+    case "POST /v1/signout": {  // the app's Settings > Sign out (paid flow build)
+      // The Mac stops being active and keeps its account, so a later Join or key works as for any
+      // Mac that is not active. Its unused links die. Safe to call twice. JOIN_HOUR per Mac.
+      if (!device) return reply({ error: "device" }, 401);
+      if (!(await hourRoom(db, await sha256(`signout:${device}`), now, Number(env.JOIN_HOUR)))) return reply({ state: "busy" }, 429);
+      await db.batch([
+        db.prepare("UPDATE mails SET used_at = ? WHERE device_hash = ? AND used_at IS NULL").bind(now, device),
+        db.prepare("UPDATE macs SET state = 'waiting', mail_state = 'none', activated_at = NULL WHERE device_hash = ?").bind(device),
+      ]);
+      return reply(await status(device));
+    }
     case "GET /v1/status":  // the app, at each start
       if (!device) return reply({ error: "device" }, 401);
       // CLA-133: when the Mac was last used, so a 3rd Mac replaces the least used one.
