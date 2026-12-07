@@ -73,6 +73,9 @@ export async function checkout(env: StripeEnv, fetcher: typeof fetch, expiresAt?
     cancel_url: `${page}${cancel}`,
     "metadata[app]": "mypod",
     "payment_intent_data[metadata][app]": "mypod",
+    // Paid flow build: instant payment types only (card, with Apple Pay and Google Pay), so a payment
+    // is never "in progress" and the ticket page needs no waiting state.
+    "payment_method_types[0]": "card",
     // Jason's one-time codes (100% off) for the live test: the code field on Stripe's page. Their
     // limits (redemptions, expiry) live in Stripe. The session is made at the full price, so
     // payment_intent_data is valid; with a $0 total Stripe makes no PaymentIntent.

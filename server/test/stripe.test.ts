@@ -53,6 +53,7 @@ describe("Buy", () => {
       mode: "payment", "line_items[0][price]": "price_fake", "line_items[0][quantity]": "1",
       success_url: "https://getmypod.app/thanks?session={CHECKOUT_SESSION_ID}", cancel_url: "https://getmypod.app/",
       "metadata[app]": "mypod", "payment_intent_data[metadata][app]": "mypod", allow_promotion_codes: "true",
+      "payment_method_types[0]": "card",  // instant payment types only: never "in progress"
       "branding_settings[display_name]": "myPod", "branding_settings[background_color]": "#16263a",
       "branding_settings[button_color]": "#1f6fd1", "branding_settings[font_family]": "inter", "branding_settings[border_style]": "rounded",
       "branding_settings[icon][type]": "url", "branding_settings[icon][url]": "https://getmypod.app/stripe/mypod-icon.png",

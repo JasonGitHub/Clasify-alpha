@@ -6,7 +6,7 @@ import wireJs from "../public/launch-page/wire.js?raw";
 import thanksJs from "../public/thanks-page/thanks.js?raw";
 import wrangler from "../wrangler.jsonc?raw";
 import { buyResult } from "../public/launch-page/logic.js";
-import { fromApp, sessionID, thanksState } from "../public/thanks-page/logic.js";
+import { onPhone, openKey, openURL, sessionID, thanksState } from "../public/thanks-page/logic.js";
 import { forgetBeta } from "../src/beta";
 import { launchWiring, thanksCSP } from "../src/launch";
 
@@ -51,7 +51,7 @@ describe("/thanks", () => {
     expect(page.headers.get("Referrer-Policy")).toBe("no-referrer");
     expect(page.headers.get("ETag")).toBeNull();
     expect(html).toContain("ADMIT · <span data-macs>4</span> MACS");
-    expect(html).toMatch(/<a class="b o-web" href="https:\/\/dl\.getmypod\.app\/[^"]+\.dmg" data-dl>/);
+    expect(html).toMatch(/<a class="dl" href="https:\/\/dl\.getmypod\.app\/[^"]+\.dmg" data-dl>Download myPod<\/a>/);
     expect(html).not.toContain(sid);  // the page never writes the session ID
     expect((await ask("https://getmypod.app/thanks", on, "HEAD")).status).toBe(200);
   });
@@ -101,9 +101,16 @@ describe("/thanks", () => {
     for (const m of thanksHtml.matchAll(/\s(?:src|href)="(\/[^"]+)"/g)) expect(files.has(m[1].replace(/\/$/, "/index.html")) || m[1] === "/", m[1]).toBe(true);
   });
 
-  it("has the 4 states of card CM and no refund text", () => {
-    for (const state of ["checking", "ok", "wait", "no"]) expect(thanksHtml).toContain(`class="s s-${state}"`);
+  it("is one ticket page: checking, then It's yours with Open myPod, the download line and the phone line; no wait, no refund text", () => {
+    for (const state of ["checking", "ok"]) expect(thanksHtml).toContain(`class="s s-${state}"`);
+    for (const gone of ["s-wait", "s-no", "PENDING", "early version", "Back to myPod"]) expect(thanksHtml).not.toContain(gone);
     expect(thanksHtml).toContain('<body data-state="checking">');
+    expect(thanksHtml).toContain("<h1>It’s yours</h1>");
+    expect(thanksHtml).toContain('<a class="b o-mac" href="mypod://open" data-open>Open myPod</a>');
+    expect(thanksHtml).toContain("Your browser asks first. Choose Open.");
+    expect(thanksHtml).toContain('Don’t have it yet? <a class="dl" href="#" data-dl>Download myPod</a>');
+    expect(thanksHtml).toContain("<span data-got hidden>Installed? Press Open myPod.</span>");
+    expect(thanksHtml).toContain('<p class="o-phone">Open this mail on your Mac.</p>');
     expect(thanksHtml.toLowerCase()).not.toContain("refund");
   });
 });
@@ -123,14 +130,20 @@ describe("the launch page's Try it first", () => {
 });
 
 describe("the page rules", () => {
-  it("thanks: paid and pending mean something; anything else is not found", () => {
-    expect(fromApp({ result: "paid", app: true })).toBe(true);  // Join myPod: "Go back to myPod"
-    for (const answer of [{ result: "paid" }, { result: "paid", app: "true" }, null, "app"]) expect(fromApp(answer)).toBe(false);
+  it("thanks: only paid is ok; anything else is the one problem state; the key and the phone view", () => {
     expect(thanksState({ result: "paid" })).toBe("ok");
-    expect(thanksState({ result: "pending" })).toBe("wait");
-    for (const answer of [{ result: "not found" }, { result: "busy" }, null, "paid", { result: "PAID" }, {}]) expect(thanksState(answer)).toBe("no");
+    for (const answer of [{ result: "pending" }, { result: "not found" }, { result: "busy" }, null, "paid", { result: "PAID" }, {}]) expect(thanksState(answer)).toBe("problem");
     expect(sessionID(sid)).toBe(sid);
     for (const bad of [null, "", "cs_live_short", "pi_123", `${sid}&x=1`, "cs_live_../x1234567890"]) expect(sessionID(bad)).toBeNull();
+    const k = "A".repeat(42) + "_";
+    expect(openKey(k)).toBe(k);
+    for (const bad of [null, "", "A".repeat(42), "A".repeat(44), "A".repeat(42) + "/", 5]) expect(openKey(bad)).toBeNull();
+    expect(openURL(k)).toBe(`mypod://open?k=${k}`);
+    expect(openURL(null)).toBe("mypod://open");
+    expect(onPhone("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", 5)).toBe(true);
+    expect(onPhone("Mozilla/5.0 (Linux; Android 14)", 5)).toBe(true);
+    expect(onPhone("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5)).toBe(true);  // iPadOS
+    expect(onPhone("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0)).toBe(false);
   });
 
   it("buy: only Stripe's page opens; every failure has one kind", () => {

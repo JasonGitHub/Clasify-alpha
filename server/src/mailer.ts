@@ -39,30 +39,31 @@ export function linkMail(link: string) {
   };
 }
 
-/** The Join myPod link mail for a paid or tester email (Designer 2's words). The same look, its own words. */
+/** The Join myPod sign-in mail for a paid or tester email (words-v1.md, Designer 2 16:56 JST 12-07). */
 export function joinMail(link: string) {
   return {
-    subject: "Your myPod link",
+    subject: "Sign in to myPod",
     ...cardMail({
-      lines: ["Click below to bring myPod back on your Mac.", "It works for 1 hour. If you didn’t ask for it, you can ignore this mail."],
-      button: "Get myPod back",
+      heading: "Sign in to myPod",
+      lines: ["Click below to use myPod on your Mac.", "The link works for 1 hour."],
+      button: "Sign in",
       link,
-      foot: "",
+      foot: "Didn’t ask for this? You can ignore this mail.",
     }),
   };
 }
 
 /**
- * The one look of our mails (card BX, dark mode card CD): "Hi there,", two lines, one button,
+ * The one look of our mails (card BX, dark mode card CD): a heading ("Hi there," unless given), two lines, one button,
  * a foot line and the Cappy line. The activation link mail and the beta page mails (card CJ)
  * use it, so only their words differ.
  */
-export function cardMail(mail: { lines: [string, string]; button: string; link: string; foot: string }) {
-  const { lines, button, link, foot } = mail;
+export function cardMail(mail: { heading?: string; lines: [string, string]; button: string; link: string; foot: string }) {
+  const { heading = "Hi there,", lines, button, link, foot } = mail;
   const a = escape(link);
   const font = "-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif";
   return {
-    text: `Hi there,\n\n${lines.join(" ")}\n\n${link}\n\n${foot ? `${foot}\n` : ""}${cappy}`,
+    text: `${heading}\n\n${lines.join(" ")}\n\n${link}\n\n${foot ? `${foot}\n` : ""}${cappy}`,
     // Card CD (CLA-160, change 371): solid colors only, no background-image, so Gmail's dark
     // mode darkens the whole mail in one step. Apps that read prefers-color-scheme (Apple Mail)
     // get our own dark colors: the classes let the media rule win over the inline colors.
@@ -73,7 +74,7 @@ export function cardMail(mail: { lines: [string, string]; button: string; link: 
       `<body class="pg" style="margin:0;padding:0;background:#e8eef4"><table class="pg" role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#e8eef4" ` +
       `style="background:#e8eef4"><tr>` +
       `<td align="center" style="padding:56px 40px 30px;text-align:center;font-family:${font}">` +
-      `<div class="tt" style="font-weight:bold;font-size:34px;letter-spacing:-0.4px;color:#1b1f24;margin:0 0 10px">Hi there,</div>` +
+      `<div class="tt" style="font-weight:bold;font-size:34px;letter-spacing:-0.4px;color:#1b1f24;margin:0 0 10px">${escape(heading)}</div>` +
       `<div class="tx" style="font-size:17px;line-height:1.45;color:#5d6772;margin:0 0 26px">${lines.map(escape).join("<br>")}</div>` +
       `<table role="presentation" align="center" cellspacing="0" cellpadding="0" style="margin:0 auto"><tr>` +
       `<td class="bt" bgcolor="#1f6fd1" style="height:44px;padding:0 26px;border-radius:22px;background:#1f6fd1">` +
