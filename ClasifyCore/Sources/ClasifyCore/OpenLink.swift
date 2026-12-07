@@ -7,6 +7,14 @@ public enum OpenLink {
     /// A key is 43 base64url characters (32 random bytes).
     public static let keyLength = 43
 
+    /// Paid flow: the join page at its Sign in step, for "Sign in" in Settings (Jason 22:02 JST
+    /// 12-07): `signin=1` added to the page's query. A URL that does not parse stays as it is.
+    public static func signInPage(_ url: String) -> String {
+        guard var page = URLComponents(string: url) else { return url }
+        page.queryItems = (page.queryItems ?? []) + [URLQueryItem(name: "signin", value: "1")]
+        return page.url?.absoluteString ?? url
+    }
+
     /// The key of a link in the one form the server makes, or nil. Nothing else is accepted:
     /// no other host, path, user, port, fragment or query item, and no percent-encoding.
     public static func key(from url: URL) -> String? {

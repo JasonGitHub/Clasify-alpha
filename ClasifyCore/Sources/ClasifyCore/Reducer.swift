@@ -239,8 +239,9 @@ public enum Effect: Equatable, Sendable {
     /// CLA-128, card BW: open getmypod.app/activate/?d=ID in the browser, where the person types the email.
     case openActivatePage(request: Int)
     /// Paid flow, spec D: open getmypod.app/join/?d=CODE, with a new one-time code from
-    /// `/v1/open`. A failure comes back as `.joinFailed(flow:)`.
-    case openJoinPage(flow: Int)
+    /// `/v1/open`. A failure comes back as `.joinFailed(flow:)`. `signIn`: the page opens at
+    /// its Sign in step (`&signin=1`), for "Sign in" in Settings (Jason 22:02 JST 12-07).
+    case openJoinPage(flow: Int, signIn: Bool = false)
     /// Paid flow: `POST /v1/key` with the link's key. The answer comes back as `.activation`.
     case claimKey(key: String, request: Int)
     /// Paid flow: tell the server that this Mac signed out (`/v1/signout`). The answer comes
@@ -710,7 +711,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.payJoinHeld = s.payFlow
             sendSignOut()
         } else {
-            fx.append(.openJoinPage(flow: s.payFlow))
+            fx.append(.openJoinPage(flow: s.payFlow, signIn: s.paySignIn))
         }
     }
     /// Spec D: Cancel (center, click or MENU) goes back to "Join myPod" and stops the checks.
@@ -772,8 +773,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     func signInFromSettings() {
         s.stack.append(Frame(screen: .pay))
         s.payResume = nil; s.payOpenedAt = now
+        s.paySignIn = true  // before `startJoin`: the page opens at its Sign in step
         startJoin()
-        s.paySignIn = true
     }
     /// Paid flow: "Sign out" (Jason 16:26 JST 12-07): out of myPod and of the music service.
     /// The free count is full, so the next song start shows the pay screen. The server hears
@@ -1832,7 +1833,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             let flow = s.payJoinHeld
             s.payJoinHeld = 0
             guard flow == s.payFlow, s.top.screen == .pay, s.payStep == .waiting else { return }
-            if ok { fx.append(.openJoinPage(flow: flow)) } else { s.payStep = .failed }
+            if ok { fx.append(.openJoinPage(flow: flow, signIn: s.paySignIn)) } else { s.payStep = .failed }
 
         case .openKey(let key):
             // Only a launch build that is not joined. The person asks to join this Mac, so a

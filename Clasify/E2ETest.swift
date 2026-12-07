@@ -166,6 +166,7 @@ enum E2EConfig {
         let page = URLComponents(string: opened ?? "")
         check("join page is getmypod.app/join/ with a code (\(opened ?? "-"))",
               page?.host == "getmypod.app" && page?.path == "/join/" && page?.queryItems?.first { $0.name == "d" }?.value?.isEmpty == false)
+        check("the pay screen's door has no Sign in step", page?.queryItems?.contains { $0.name == "signin" } == false)
         await shot("waiting")
         store.send(.menu)  // Cancel
         guard await until("Join myPod again after Cancel", seconds: 10, { $0.top.screen == .pay && $0.payStep == .join }) else { return }
@@ -196,6 +197,7 @@ enum E2EConfig {
         guard await pick(.signIn, "Sign in") else { return }
         guard await until("Sign in waits for the browser", seconds: 10, { $0.top.screen == .pay && $0.payStep == .waiting }) else { return }
         guard await until("Sign in opens the join page", seconds: 15, { _ in self.opened?.hasPrefix("https://getmypod.app/join/?d=") == true }) else { return }
+        check("the Sign in door opens the Sign in step", URLComponents(string: opened ?? "")?.queryItems?.contains { $0.name == "signin" && $0.value == "1" } == true)
         await shot("sign-in-waiting")
         guard await until("It's yours. after Sign in", seconds: 30, { $0.payStep == .joined }) else { return }
         await shot("sign-in-its-yours", wait: 0.4)
