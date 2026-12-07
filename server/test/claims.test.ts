@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { handle, sha256 } from "../src/activation";
 import { noMail } from "../src/mailer";
+import { openKey } from "../src/openkey";
 import { dropOldEvents, stripeHook, type PaidMailer } from "../src/stripehook";
 
 // Paid flow PR 1: Buy from the app unlocks that Mac. A fake Stripe and fake mail only. No network.
@@ -52,12 +53,16 @@ async function hook(type: string, object: Record<string, unknown>) {
   const body = JSON.stringify({ id: `evt_${n++}`, type, livemode: true, created: Math.floor(clock / 1000), data: { object } });
   return hookRaw(body);
 }
-async function hookRaw(body: string) {
+async function hookOn(type: string, object: Record<string, unknown>, e: Env) {
+  const body = JSON.stringify({ id: `evt_${n++}`, type, livemode: true, created: Math.floor(clock / 1000), data: { object } });
+  return hookRaw(body, e);
+}
+async function hookRaw(body: string, e: Env = testEnv) {
   const t = Math.floor(clock / 1000);
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(`${t}.${body}`)))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const request = new Request("https://api.example/v1/stripe", { method: "POST", body, headers: { "Stripe-Signature": `t=${t},v1=${sig}` } });
-  return (await stripeHook(request, testEnv, { now: () => clock, newID: () => `id${n++}`, paidMail, alert: null })).status;
+  return (await stripeHook(request, e, { now: () => clock, newID: () => `id${n++}`, paidMail, alert: null })).status;
 }
 const claim = (id: string) => env.DB.prepare("SELECT used_at, result FROM claims WHERE session_id = ?").bind(id).first();
 const macRow = async (device: string) => env.DB.prepare("SELECT account_id, state, activated_at FROM macs WHERE device_hash = ?").bind(await sha256(device)).first();
@@ -80,6 +85,19 @@ beforeEach(async () => {
 });
 
 describe("Buy from the app", () => {
+  it("with OPEN_KEY on, the thank-you page gets the purchase's key, and the webhook stores its hash too", async () => {
+    const on = { ...testEnv, OPEN_KEY: "1" } as Env;
+    const id = await buy(mac(1));
+    const key = await openKey("test-open-key-secret", id);
+    expect((await call("POST", "/v1/bought", { body: { session: id }, ip: "198.51.100.200", env: on })).json).toEqual({ result: "paid", app: true, key });
+    expect(await bought(id)).toEqual({ result: "paid", app: true });  // off: no key
+    const other = await buy(mac(2));
+    expect(await hook("checkout.session.completed", session(other))).toBe(200);
+    expect(await env.DB.prepare("SELECT key_hash FROM payments WHERE session_id = ?").bind(other).first("key_hash")).toBeNull();  // off
+    await hookOn("checkout.session.completed", session(await buy(mac(3))), on);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM payments WHERE key_hash IS NOT NULL").first("n")).toBe(2);
+  });
+
   it("stores the claim before it answers the address, makes no Mac row, and sends Stripe nothing of the Mac", async () => {
     const id = await buy(mac(1));
     expect(await env.DB.prepare("SELECT session_id, device_hash, at, used_at, result FROM claims").all().then((r) => r.results))

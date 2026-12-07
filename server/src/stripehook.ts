@@ -1,6 +1,7 @@
 // CLA-175 stage 1: Stripe's signed messages (release design doc, "Taking a payment message").
 // Paid and paid later set the account paid; a full refund or a dispute clears it; a won dispute
 // sets it again. Every step is safe to run twice. Nothing here goes to the logs.
+import { storeKey } from "./openkey";
 import { type SendMail } from "./mailer";
 import { sendPaidChange, type PaidChange } from "./paidevents";
 import { bindClaim, dropOldClaims } from "./macs";
@@ -157,6 +158,7 @@ export async function stripeHook(request: Request, env: Env, deps: HookDeps): Pr
       if (found.result === "paid") {
         await tell((await markPaid(env.DB, found.paid, now, deps.newID)).change);
         await bindClaim(env.DB, env, found.paid.session, now, deps.newID);  // paid flow PR 1: the Mac that bought from the app
+        await storeKey(env.DB, env, found.paid.session);  // the "Open myPod" key's hash (src/openkey.ts)
         if (!(await mailOnce(env.DB, found.paid.session, deps))) return answer(500);  // Stripe sends it again later
       }
       break;

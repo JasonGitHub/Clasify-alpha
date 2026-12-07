@@ -6,7 +6,7 @@ export default defineConfig(async () => {
   return {
     plugins: [cloudflareTest({ wrangler: { configPath: "./wrangler.jsonc" },
     // The tests keep a cap of 25 and the launch page off, whatever the live values are.
-    miniflare: { bindings: { TEST_MIGRATIONS: migrations, CAP: "25", LAUNCH_PAGE: "0" } } })],
+    miniflare: { bindings: { TEST_MIGRATIONS: migrations, CAP: "25", LAUNCH_PAGE: "0", OPEN_KEY_SECRET: "test-open-key-secret" } } })],
     test: { setupFiles: ["./test/setup.ts"] },
   };
 });
