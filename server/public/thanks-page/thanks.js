@@ -6,6 +6,7 @@
 // It never asks Stripe or any other host.
 import { apiBase, parseBeta } from "../beta-page/logic.js";
 import { onPhone, openKey, openURL, sessionID, thanksState } from "./logic.js";
+import { launchLink } from "../launch-page/logic.js";
 
 const api = apiBase(location.hostname);
 const query = new URLSearchParams(location.search);
@@ -44,7 +45,8 @@ async function fillDownload() {
   let url = null;
   try {
     const r = await fetch(api + "/v1/beta", { referrerPolicy: "no-referrer", signal: AbortSignal.timeout(5000) });
-    url = parseBeta(await r.json())?.url ?? null;
+    const json = await r.json();
+    url = launchLink(json) ?? parseBeta(json)?.url ?? null;
   } catch { /* the beta page has the download */ }
   a.setAttribute("href", url ?? "/beta");
 }

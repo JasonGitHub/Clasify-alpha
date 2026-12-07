@@ -1,0 +1,101 @@
+/// <reference types="vite/client" />
+import { env } from "cloudflare:test";
+import { beforeEach, describe, expect, it } from "vitest";
+import wrangler from "../wrangler.jsonc?raw";
+import { launchLink } from "../public/launch-page/logic.js";
+import { forgetBeta } from "../src/beta";
+import { forgetLaunch, keepLaunch, launchDMG, launchDownload, launchFeedURL, launchKeep } from "../src/launchfeed";
+
+// Launch: with LAUNCH_FEED "1", the launch page's and the ticket page's Download give the launch
+// build (dl.getmypod.app/launch/latest.json). Off: as before. /beta never changes.
+
+const dmg = "https://dl.getmypod.app/launch/myPod-601.dmg";
+const feed = { build: 601, date: "2026-12-07T12:00:00Z", file: "myPod-601.dmg", url: dmg };
+const on = { LAUNCH_FEED: "1" };
+let asked: string[];
+const answer = (status: number, body: unknown) => (async (input: RequestInfo | URL) => {
+  asked.push(String(input));
+  return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+}) as typeof fetch;
+const down = (async () => { asked.push("down"); throw new Error("offline"); }) as typeof fetch;
+
+function assets() {
+  return { fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(new Request(input as RequestInfo, init).url).pathname;
+    if (path === "/launch/") return new Response('<body><a href="#download">Try it first</a></body>', { headers: { "Content-Type": "text/html" } });
+    if (path === "/launch/thanks") return new Response('<body><a class="dl" href="#" data-dl>Download myPod</a></body>', { headers: { "Content-Type": "text/html" } });
+    return new Response("not found", { status: 404 });
+  } } as unknown as Fetcher;
+}
+async function page(path: string, vars: Partial<Env>) {
+  const worker = (await import("../src/index")).default;
+  const r = await worker.fetch(new Request(`https://getmypod.app${path}`), { ...env, ASSETS: assets(), TEST_SERVER: "1", TEST_BUILD: "999", LAUNCH_PAGE: "1", ...vars } as Env);
+  return r.text();
+}
+
+beforeEach(async () => {
+  asked = [];
+  forgetLaunch();
+  forgetBeta();
+  await env.DB.prepare("DELETE FROM accounts").run();
+  await env.DB.prepare("INSERT INTO beta_feed (id, build, url, checked_at) VALUES (1, NULL, NULL, ?) ON CONFLICT(id) DO UPDATE SET build = NULL, url = NULL, checked_at = excluded.checked_at").bind(Date.now()).run();
+});
+
+describe("launch feed", () => {
+  it("is off unless LAUNCH_FEED is \"1\"; live and test start with \"0\"", async () => {
+    expect(wrangler.match(/"LAUNCH_FEED": "0"/g)).toHaveLength(2);
+    expect(env.LAUNCH_FEED).toBe("0");
+    for (const LAUNCH_FEED of [undefined, "", "0", "true", " 1"]) expect(await launchDownload({ LAUNCH_FEED }, answer(200, feed), 0)).toBeNull();
+    expect(asked).toEqual([]);  // off: never read
+  });
+
+  it("reads launch/latest.json once a minute per isolate", async () => {
+    expect(await launchDownload(on, answer(200, feed), 1_000)).toBe(dmg);
+    expect(await launchDownload(on, answer(200, { ...feed, build: 602, url: dmg.replace("601", "602") }), 1_000 + launchKeep - 1)).toBe(dmg);
+    expect(await launchDownload(on, answer(200, { ...feed, build: 602, url: dmg.replace("601", "602") }), 1_000 + launchKeep)).toBe(dmg.replace("601", "602"));
+    expect(asked).toEqual([launchFeedURL, launchFeedURL]);
+  });
+
+  it("takes only a dl.getmypod.app/launch/ DMG with a build; no answer keeps the last good link", async () => {
+    for (const url of ["https://dl.getmypod.app/beta/myPod-beta-601.dmg", "http://dl.getmypod.app/launch/a.dmg", "https://evil.example/launch/a.dmg",
+      "https://dl.getmypod.app:444/launch/a.dmg", "https://x@dl.getmypod.app/launch/a.dmg", "https://dl.getmypod.app/launch/a.dmg?x=1", "https://dl.getmypod.app/launch/", 42]) {
+      expect(launchDMG(url), String(url)).toBeNull();
+      expect(launchLink({ launch: url }), String(url)).toBeNull();
+    }
+    expect(launchLink({ launch: dmg })).toBe(dmg);
+    expect(launchLink({ taken: 1 })).toBeNull();
+    let now = 0;
+    for (const bad of [{ ...feed, build: 0 }, { ...feed, build: "601" }, { url: dmg }, "not json"]) {
+      forgetLaunch();
+      expect(await launchDownload(on, answer(200, bad), now += launchKeep)).toBeNull();
+    }
+    expect(await launchDownload(on, answer(404, "no"), now += launchKeep)).toBeNull();
+    expect(await launchDownload(on, answer(200, feed), now += launchKeep)).toBe(dmg);
+    expect(await launchDownload(on, answer(503, "down"), now += launchKeep)).toBe(dmg);
+    expect(await launchDownload(on, down, now += launchKeep)).toBe(dmg);
+  });
+
+  it("on: the launch page and the ticket page give the launch build, also when the beta is full", async () => {
+    await env.DB.prepare("INSERT INTO accounts (id, email, state, seat, created_at) VALUES ('a', 'sam@example.com', 'active', 1, 0)").run();
+    keepLaunch(dmg);
+    expect(await page("/", { ...on, CAP: "1" })).toContain(`<a href="${dmg}" data-download="">Try it first`);
+    expect(await page("/thanks", { ...on, CAP: "1" })).toContain(`<a class="dl" href="${dmg}" data-dl>`);
+  });
+
+  it("on with no launch feed, or off: the beta rules as before", async () => {
+    keepLaunch(null);
+    expect(await page("/", on)).toContain('<a href="https://dl.getmypod.app/beta/myPod-beta-999.dmg" data-download="">');
+    expect(await page("/thanks", on)).toContain('href="https://dl.getmypod.app/beta/myPod-beta-999.dmg" data-dl>');
+    keepLaunch(dmg);
+    expect(await page("/", {})).toContain('<a href="https://dl.getmypod.app/beta/myPod-beta-999.dmg" data-download="">');
+    expect(await page("/thanks", {})).toContain('href="https://dl.getmypod.app/beta/myPod-beta-999.dmg" data-dl>');
+  });
+
+  it("/v1/beta carries the launch build only when on, for the pages' own fill", async () => {
+    const worker = (await import("../src/index")).default;
+    const beta = async (vars: Partial<Env>) => (await worker.fetch(new Request("https://api.getmypod.app/v1/beta"), { ...env, TEST_SERVER: "1", TEST_BUILD: "999", ...vars } as Env)).json();
+    keepLaunch(dmg);
+    expect(await beta({})).not.toHaveProperty("launch");
+    expect(await beta(on)).toMatchObject({ build: 999, launch: dmg });
+  });
+});

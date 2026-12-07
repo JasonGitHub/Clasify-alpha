@@ -21,6 +21,21 @@ export function downloadHref(beta) {
   return beta && beta.url && !beta.full ? beta.url : betaPage;
 }
 
+/**
+ * The launch build's DMG from a /v1/beta answer (its `launch` field, there only with LAUNCH_FEED "1"),
+ * or null: then the beta rules apply. The same check as src/launchfeed.ts launchDMG.
+ * @param {unknown} json
+ * @returns {string | null}
+ */
+export function launchLink(json) {
+  const value = json && typeof json === "object" ? /** @type {Record<string, unknown>} */ (json).launch : null;
+  if (typeof value !== "string") return null;
+  let u;
+  try { u = new URL(value); } catch { return null; }
+  if (u.protocol !== "https:" || u.hostname !== "dl.getmypod.app" || u.username || u.password || u.port || u.search || u.hash) return null;
+  return /^\/launch\/[A-Za-z0-9._-]+\.dmg$/.test(u.pathname) ? u.href : null;
+}
+
 /** The Buy links ("Buy myPod" in the price section). The hero's "Buy myPod" only scrolls there (#buy). */
 export const buySelector = 'a[href="#checkout"]';
 

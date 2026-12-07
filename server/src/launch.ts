@@ -9,6 +9,7 @@ import { parseBeta } from "../public/beta-page/logic.js";
 import { downloadHref, downloadSelector } from "../public/launch-page/logic.js";
 import { beta, testBuild } from "./beta";
 import { launchScripts, launchStyles } from "./launch-hashes";
+import { launchDownload } from "./launchfeed";
 import { fillWait } from "./page";
 
 /** The switch. Only "1" turns the launch page on. */
@@ -52,14 +53,23 @@ export const launchCSP = [
 export const launchWiring = '<link rel="stylesheet" href="/launch-page/wire.css"><script type="module" src="/launch-page/wire.js"></script>'
   + '<script type="module" src="/launch-page/votes.js"></script>';
 
-/** The beta answer (the newest build and the seats) within `fillWait`, or null. */
-async function betaNow(env: Env, fetcher: typeof fetch, later?: (work: Promise<unknown>) => void) {
+/** `work` within `fillWait`, or null. */
+async function inTime<T>(work: Promise<T>): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), fillWait); });
-  const answer = await Promise.race([beta(env.DB, Number(env.CAP), fetcher, Date.now(), testBuild(env), later, seatsStopped(env)), late]).catch(() => null);
+  const answer = await Promise.race([work, late]).catch(() => null);
   clearTimeout(timer);
+  return answer;
+}
+
+/** The beta answer (the newest build and the seats) within `fillWait`, or null. */
+async function betaNow(env: Env, fetcher: typeof fetch, later?: (work: Promise<unknown>) => void) {
+  const answer = await inTime(beta(env.DB, Number(env.CAP), fetcher, Date.now(), testBuild(env), later, seatsStopped(env)));
   return answer ? parseBeta(answer) : null;
 }
+
+/** The launch build's DMG within `fillWait` (LAUNCH_FEED "1" only), or null: then the beta rules apply. */
+const launchNow = (env: Env, fetcher: typeof fetch) => inTime(launchDownload(env, fetcher, Date.now()));
 
 /**
  * A page file from /launch/, changed by `rewriter` (GET only), with its CSP and the beta page's other
@@ -88,7 +98,8 @@ async function servePage(request: Request, file: Response, rewriter: HTMLRewrite
 async function launchPage(request: Request, env: Env, assets: Fetcher, url: URL, fetcher: typeof fetch,
   later?: (work: Promise<unknown>) => void): Promise<Response> {
   const file = await assets.fetch(new Request(new URL(launchDir + "/" + url.search, url), request));
-  const href = file.ok && request.method === "GET" ? downloadHref((await betaNow(env, fetcher, later)) ?? undefined) : null;
+  const fill = file.ok && request.method === "GET";
+  const href = fill ? (await launchNow(env, fetcher)) ?? downloadHref((await betaNow(env, fetcher, later)) ?? undefined) : null;
   let rewriter = new HTMLRewriter().on("body", { element(el) { el.append(launchWiring, { html: true }); } });
   // `data-download` stays after the href changes, so wire.js still knows a Download press (PostHog).
   rewriter = rewriter.on(downloadSelector, { element(el) { el.setAttribute("data-download", ""); if (href) el.setAttribute("href", href); } });
@@ -121,7 +132,8 @@ export const thanksCSP = [
 async function thanksPage(request: Request, env: Env, assets: Fetcher, url: URL, fetcher: typeof fetch,
   later?: (work: Promise<unknown>) => void): Promise<Response> {
   const file = await assets.fetch(new Request(new URL(launchDir + "/thanks", url), request));
-  const dmg = file.ok && request.method === "GET" ? (await betaNow(env, fetcher, later))?.url ?? null : null;
+  const fill = file.ok && request.method === "GET";
+  const dmg = fill ? (await launchNow(env, fetcher)) ?? (await betaNow(env, fetcher, later))?.url ?? null : null;
   const macs = /^[1-9]$/.test(env.PAID_MACS) ? env.PAID_MACS : "3";
   let rewriter = new HTMLRewriter().on("[data-macs]", { element(el) { el.setInnerContent(macs); } });
   if (dmg) rewriter = rewriter.on("a[data-dl]", { element(el) { el.setAttribute("href", dmg); } });

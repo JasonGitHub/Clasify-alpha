@@ -61,6 +61,8 @@ declare namespace Cloudflare {
     TEST_BUILD?: string;
     /** CLA-175: "1" serves the launch page at "/" (live since Jason's OK, 21:54 JST 12-06, and the test server). */
     LAUNCH_PAGE?: string;
+    /** Launch: "1" makes the launch page's and the ticket page's Download give the launch build (src/launchfeed.ts). */
+    LAUNCH_FEED?: string;
     /** The static files. The test server runs the Worker first for every path; live only for "/". */
     ASSETS?: Fetcher;
   }
