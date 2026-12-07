@@ -3,7 +3,7 @@ import ClasifyCore
 import Testing
 @testable import ClasifySkins
 
-/// Paid flow, spec D: the pay screen's steps. The PNGs go to `SNAPSHOT_DIR` as `pocket-pay-*`.
+/// Paid flow: the pay screen's steps (pay screen 2b). The PNGs go to `SNAPSHOT_DIR` as `pocket-pay-*`.
 @Suite @MainActor struct PocketPayTests {
     let shots = PocketSnapshotTests()
     let x = PocketSnapshotTests.screenLeft + 150  // the screen's middle
@@ -23,43 +23,88 @@ import Testing
         return y.contains { py in xs.contains { px in let c = shot.rgb(px, py); return test(c.r, c.g, c.b) } }
     }
 
-    @Test func thePayScreenSteps() throws {
-        // The pill's lower half, under its words: 171 is its top, 25 its height.
+    /// Pay screen 2b: a song that waits, with a cover ("c1") or none.
+    func song(cover: Bool = true) -> Track {
+        Track(id: "t1", title: "Time", artist: "Pink Floyd", duration: 413, coverID: cover ? "c1" : nil,
+              album: Album(id: "a1", name: "The Dark Side of the Moon"))
+    }
+
+    /// A test cover: a dark square with a bright band, so the snapshot shows where it is.
+    static let cover: CGImage = {
+        let c = CGContext(data: nil, width: 200, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        c.setFillColor(CGColor(red: 0.02, green: 0.02, blue: 0.03, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
+        c.setFillColor(CGColor(red: 0.95, green: 0.55, blue: 0.1, alpha: 1)); c.fill(CGRect(x: 0, y: 90, width: 200, height: 20))
+        return c.makeImage()!
+    }()
+    let art = Artwork { $0 == "c1" ? PocketPayTests.cover : nil }
+
+    /// The 4 cases of spec 2b (C1 up next, C2 the 10-minute lock, C3 no cover, F no song) and
+    /// the refund line, on the classic and on the black nano. PNGs `pocket-pay-2b-*` and
+    /// `body-nano-pay-2b-*`.
+    func cases() -> [(String, AppState)] {
+        var next = pay(.join); next.payTrack = song()
+        var mid = next; mid.payAt = 161
+        var noCover = pay(.join); noCover.payTrack = song(cover: false)
+        let noSong = pay(.join)
+        var rejoin = pay(.join); rejoin.freeSongs = ["a", "locked.1", "locked.2"]
+        return [("C1-next", next), ("C2-mid", mid), ("C3-nocover", noCover), ("F-nosong", noSong), ("rejoin", rejoin)]
+    }
+
+    @Test func thePayScreen2b() throws {
         let pill = top + 171 + 20, hint = (top + 225 - 18)...(top + 225 - 9)
-        let gray = { (r: Int, g: Int, b: Int) in (70...150).contains(r) && b >= r && b - r < 40 }
-        // Join myPod: the box, the blue pill, and the hint 1.9 s after the screen opened.
-        let join = try shots.render(pay(.join), "pay-join", time: 103)
-        #expect(join.isBlue(x, pill) && join.isBlue(x - 55, pill) && !join.isBlue(x - 70, pill))
-        #expect(any(join, y: (top + 60)...(top + 120)) { r, g, b in max(r, g, b) < 200 })  // the box's device
-        #expect(any(join, y: hint, gray))
-        let early = try shots.render(pay(.join), "pay-join-early", time: 101)
-        #expect(!any(early, y: hint, gray))
-        // The wait: no pill, the gray spinner and words, and Cancel.
-        let wait = try shots.render(pay(.waiting), "pay-waiting", time: 103)
+        let gray = { (r: Int, g: Int, b: Int) in (130...175).contains(r) && b >= r && b - r < 40 }
+        let dark = { (r: Int, g: Int, b: Int) in max(r, g, b) < 40 }
+        let cover = (PocketSnapshotTests.screenLeft + 40)...(PocketSnapshotTests.screenLeft + 110)
+        for (name, s) in cases() {
+            let shot = try shots.render(s, "pay-2b-\(name)", artwork: art, time: 103)
+            #expect(shot.isBlue(x, pill), "\(name): the pill")
+            #expect(any(shot, y: (top + 22)...(top + 25), x: (x - 145)...(x - 135), dark), "\(name): the stage")
+            #expect(any(shot, y: hint, gray), "\(name): the hint")
+            if s.payTrack != nil {
+                // The cover (its orange band, or the blue-grey placeholder) at x 26 to 126 of the screen.
+                let orange = { (r: Int, g: Int, b: Int) in r > 180 && g > 90 && b < 80 }
+                let placeholder = { (r: Int, g: Int, b: Int) in r > 150 && b > r }
+                #expect(any(shot, y: (top + 19 + 40)...(top + 19 + 80), x: cover, s.payTrack?.coverID == nil ? placeholder : orange), "\(name): the cover")
+            }
+            var nano = s
+            nano.bodyOn = true; nano.body = .nano; nano.nanoColor = .black
+            let skin = PocketSkin(state: nano, interactive: false).environment(\.artwork, art).environment(\.animationTime, 103)
+            let renderer = ImageRenderer(content: skin)
+            renderer.scale = 2
+            let image = try #require(renderer.cgImage)
+            K3DNanoMatchTests().save(K3DNanoMatchTests.bgra(image), image.width, image.height, "body-nano-pay-2b-\(name)")
+        }
+        // The other steps on the stage: the wait (no pill, the gray spinner and words), It's
+        // yours (the green circle), the failed page (the pill and the gray error line).
+        var waiting = pay(.waiting); waiting.payTrack = song()
+        let wait = try shots.render(waiting, "pay-2b-waiting", artwork: art, time: 103)
         #expect(!wait.isBlue(x, pill) && any(wait, y: (top + 171 + 6)...(top + 171 + 19), gray))
-        // It's yours: the green circle, and no box.
-        let joined = try shots.render(pay(.joined), "pay-joined", time: 103)
+        let joined = try shots.render(pay(.joined), "pay-2b-joined", time: 103)
         #expect(any(joined, y: (top + 90)...(top + 130)) { r, g, b in g > r + 60 && g > b + 40 })
         #expect(!joined.isBlue(x, pill))
-        // The failed page: no hint; it keeps the pill.
-        let failed = try shots.render(pay(.failed), "pay-failed", time: 103)
+        var failing = pay(.failed); failing.payTrack = song()
+        let failed = try shots.render(failing, "pay-2b-failed", artwork: art, time: 103)
         #expect(failed.isBlue(x, pill) && any(failed, y: (top + 225 - 16)...(top + 225 - 6), gray))
+        _ = try shots.render(pay(.waiting), "pay-2b-waiting-box", time: 103)
     }
 
     @Test func thePayWords() {
         var s = pay(.join)
-        #expect(Labels.payWords(s) == .init(line: "Hope you enjoyed the music."))
+        #expect(Labels.payWords(s) == .init(line: "Keep your myPod.", pill: "Buy myPod", hint: "One payment. Yours to keep."))
+        s.payTrack = song()
+        #expect(Labels.payWords(s) == .init(line: "Keep listening.", pill: "Buy myPod", hint: "One payment. Yours to keep."))
         s.payStep = .waiting
         #expect(Labels.payWords(s) == .init(line: "Finish in your browser.", under: "Waiting for you", foot: "Cancel"))
         s.payStep = .joined
         #expect(Labels.payWords(s).line == "It’s yours." && Labels.payWords(s).under == "Thanks for joining us.")
         s.payStep = .failed
-        #expect(Labels.payWords(s).foot == "That didn’t work. Please try again in a moment.")
+        #expect(Labels.payWords(s).foot == "That didn’t work. Please try again in a moment." && Labels.payWords(s).pill == "Buy myPod")
         #expect(Labels.message(for: Frame(screen: .pay), in: s) == nil && Labels.title(.pay, in: s) == "myPod")
-        // A refund lock: the line asks to join again (Jason 17:25 JST 12-07).
+        // A refund lock keeps the built words (CTO 12-08): the line, "Join myPod", the center hint.
         s.payStep = .join
         s.freeSongs = ["a", "locked.1", "locked.2"]
-        #expect(Labels.payWords(s) == .init(line: "Join myPod again to keep listening."))
+        #expect(Labels.payWords(s) == .init(line: "Join myPod again to keep listening.", pill: "Join myPod", hint: "Press center button to join"))
         s.payStep = .failed
         #expect(Labels.payWords(s).line == "Join myPod again to keep listening.")
     }
@@ -85,12 +130,5 @@ import Testing
         #expect(Labels.row(.confirmSignOut, on: .confirm, in: s).label == "Sign out")
         let confirm = try shots.render(s, "confirm-sign-out")
         #expect(confirm.isBlue(100, PocketSnapshotTests.rowCenter(0)))  // Cancel first
-    }
-
-    @Test func thePayScreenAsksARefundedMacToJoinAgain() throws {
-        var s = pay(.join)
-        s.freeSongs = ["a", "locked.1", "locked.2"]
-        let shot = try shots.render(s, "pay-join-again", time: 103)
-        #expect(shot.isBlue(x, top + 171 + 20))
     }
 }
