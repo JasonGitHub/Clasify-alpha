@@ -9,6 +9,7 @@ import { claimInvite, keepInviteMail } from "./invitelinks";
 import { sendPaidChange } from "./paidevents";
 import { checkout, findSession, hourRoom, markPaid, salesOn } from "./stripe";
 import { activation, bindClaim, claimLife, seatCap, seatsStopped } from "./macs";
+import { keyOn, keyPattern, storeKey, useKey } from "./openkey";
 import { network } from "./vote";
 import { downloadPressed, siteVisit, type SiteDeps } from "./siteevents";
 
@@ -249,7 +250,9 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       if (stored?.state !== "paid") return reply({ result: "not found" }, 200, cors);
       // `app`: the payment started in the app (Join myPod), so the page says "Go back to myPod".
       const fromApp = await db.prepare("SELECT 1 FROM claims WHERE session_id = ?").bind(found.paid.session).first();
-      return reply({ result: "paid", ...(fromApp ? { app: true } : {}) }, 200, cors);
+      // The "Open myPod" key of this purchase, when the switch is on (src/openkey.ts).
+      const key = await storeKey(db, env, found.paid.session);
+      return reply({ result: "paid", ...(fromApp ? { app: true } : {}), ...(key ? { key } : {}) }, 200, cors);
     }
     case "POST /v1/feedback": {  // the app's Report a Problem (CLA-166)
       const answer = await feedback(db, device, body, now, deps.reports ?? noReports);
@@ -264,6 +267,17 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
          last_seen_at = excluded.last_seen_at`,
       ).bind(device, await sha256(code), now + codeLife, now, now).run();
       return reply({ code });
+    }
+    case "POST /v1/key": {  // the app, after mypod://open?k=<key> (src/openkey.ts). The answer is the Mac's status.
+      if (!keyOn(env)) return reply({ error: "off" }, 404);
+      if (!device) return reply({ error: "device" }, 401);
+      const perHour = Number(env.KEY_HOUR);
+      const net = await sha256(`key:${network(request.headers.get("CF-Connecting-IP") ?? "")}:${env.TURNSTILE_SECRET ?? ""}`);
+      if (!(await hourRoom(db, net, now, perHour)) || !(await hourRoom(db, await sha256(`key-mac:${device}`), now, perHour))) {
+        return reply({ state: "busy" }, 429);
+      }
+      if (typeof body.k === "string" && keyPattern.test(body.k)) await useKey(db, env, body.k, device, now, token);
+      return reply(await status(device));
     }
     case "POST /v1/signout": {  // the app's Settings > Sign out (paid flow build)
       // The Mac stops being active and keeps its account, so a later Join or key works as for any

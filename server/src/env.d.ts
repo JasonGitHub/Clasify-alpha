@@ -4,6 +4,12 @@ declare namespace Cloudflare {
     CAP: string;
     /** Paid flow PR 3: "1" stops NEW free beta seats (launch). Seat accounts and their Macs keep working. */
     STOP_SEATS?: string;
+    /** Paid flow build: "1" turns on the "Open myPod" key (src/openkey.ts). Needs OPEN_KEY_SECRET too. */
+    OPEN_KEY?: string;
+    /** The Worker secret that makes each purchase's key (an HMAC). Never in the repo. */
+    OPEN_KEY_SECRET?: string;
+    /** POST /v1/key tries an hour per network and per Mac. */
+    KEY_HOUR: string;
     /** Join myPod: page tries an hour per network and per Mac, counted before the email is looked at. */
     JOIN_HOUR: string;
     MACS: string;
