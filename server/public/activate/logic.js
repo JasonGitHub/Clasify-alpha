@@ -1,12 +1,13 @@
 // Card BX (328-333, 349 two Macs, 350 expired page code): what the page shows for each server answer.
 // Pure functions, so the server tests check them. page.js draws them.
 
-/** @typedef {"email" | "sent" | "confirm" | "done" | "full" | "linkExpired" | "pageExpired" | "busy" | "off" | "macs" | "error"} Kind */
+/** @typedef {"buy" | "email" | "sent" | "confirm" | "done" | "full" | "linkExpired" | "pageExpired" | "busy" | "off" | "macs" | "error"} Kind */
 /** @typedef {{ kind: Kind, icon: string, title: string, lines: string[][], email?: string }} Screen */
 
 // Each line is a list of parts; the part "@" is the address, in bold.
 /** @type {Record<Kind, Omit<Screen, "kind" | "email">>} */
 const screens = {
+  buy: { icon: "", title: "Join myPod", lines: [] },  // Join only (joinScreens)
   email: { icon: "", title: "Join the myPod beta", lines: [["Type your email. We’ll send you a link."], ["Click it, and myPod opens up."]] },
   sent: { icon: "mail", title: "Check your mail", lines: [["We sent a link to ", "@", "."], ["Click it to finish. It works for 1 hour."]] },
   confirm: { icon: "", title: "One more click", lines: [["Confirm ", "@"], ["to start the myPod beta."]] },
@@ -20,16 +21,45 @@ const screens = {
   error: { icon: "cross", title: "That didn’t work", lines: [["No problem, it happens."]] },
 };
 
-// Join myPod (the launch build, /join/): its own words (words-v1.md, Designer 2 16:56 JST 12-07).
+// Join myPod (the launch build, /join/): its own words (words-v1.md, Join page v2, Jason "ok" 22:02 JST 12-07).
+// The first state is Buy (straight to Stripe); "Already bought it? Sign in" opens the email step.
 // Every problem there is the one "That didn't work" state; "done" goes on to the ticket page (page.js).
 /** @type {Partial<Record<Kind, Omit<Screen, "kind" | "email">>>} */
 const joinScreens = {
-  email: { icon: "", title: "Join myPod", lines: [["Type your email to continue."]] },
+  buy: { icon: "", title: "Join myPod", lines: [["Keep the music going."], ["No ads, no feed, only music."]] },
+  email: { icon: "", title: "Sign in", lines: [["Type the email you paid with."]] },
   sent: { icon: "mail", title: "Check your mail", lines: [["We sent a link to ", "@", "."], ["Click it to sign in. It works for 1 hour."]] },
   confirm: { icon: "", title: "Almost there", lines: [["Sign in as ", "@"], ["to use myPod on your Mac."]] },
   error: { icon: "cross", title: "That didn’t work", lines: [["No problem, it happens."], ["Go back to myPod and try again."]] },
 };
-const joinKinds = new Set(["email", "sent", "confirm", "done"]);
+const joinKinds = new Set(["buy", "email", "sent", "confirm", "done"]);
+
+/**
+ * Join myPod: the first state. The mail link (?c=) is the confirm step; `problem=1` (the ticket
+ * page could not check a payment) is the one problem state, never a new Buy; `signin=1` (the app's
+ * Settings > Sign in) and Stripe's back link after an email was typed open the Sign in step;
+ * anything else opens Buy, with or without the app's page code.
+ * @param {{ token?: string, code?: string }} start what opened() found @param {string} search
+ * @param {string | null} [keptEmail] the email this tab typed before it went to Stripe
+ * @returns {"peek" | "error" | "email" | "buy"}
+ */
+export function joinFirst(start, search, keptEmail = null) {
+  if (start.token) return "peek";
+  const query = new URLSearchParams(search);
+  if (query.get("problem") === "1") return "error";
+  if (query.get("signin") === "1") return "email";
+  return start.code && query.get("back") === "1" && keptEmail ? "email" : "buy";
+}
+
+/**
+ * The answer to the Join page's Buy (POST /v1/buy): Stripe's page, or the screen to show.
+ * @param {Record<string, unknown> | null} answer @returns {{ url: string } | Screen}
+ */
+export function fromBuy(answer) {
+  const url = stripeURL(answer);
+  if (url) return { url };
+  return screen(answer?.state === "active" ? "done" : "error", "", true);
+}
 
 /** @param {Kind} kind @param {string} [email] @param {boolean} [join] the /join/ page @returns {Screen} */
 export function screen(kind, email = "", join = false) {

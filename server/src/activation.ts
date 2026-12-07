@@ -221,25 +221,49 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       // Paid flow PR 1: the app's Buy sends its Device header. A header that is there but bad is refused.
       if (request.headers.has("Authorization") && !device) return reply({ error: "device" }, 401, cors);
       if (!salesOn(env)) return reply({ error: "sales" }, 503, cors);  // the stop-sales switch: Stripe is not asked
-      if (device) {  // a Mac already active on a paid account has nothing to buy. Reads only: no Mac row is made.
-        const m = await mac(device);
-        const a = m?.state === "active" && m.account_id ? await account(m.account_id) : null;
-        if (a && a.paid_at !== null && !a.off) return reply({ error: "paid" }, 409, cors);
-      }
       const buyNet = await sha256(`buy:${network(request.headers.get("CF-Connecting-IP") ?? "")}:${env.TURNSTILE_SECRET ?? ""}`);
       if (!(await hourRoom(db, buyNet, now, Number(env.BUY_HOUR)))) return reply({ error: "busy" }, 429, cors);
+      // The Join page's Buy (paid flow, Join page v2): opened from the app with ?d=, it sends that page
+      // code, which names the Mac. One statement uses the code and puts a new one in its place (as
+      // /v1/start does), so the page can still Sign in or come back from Stripe. No bot check: the
+      // same BUY_HOUR counts per network and per Mac as the app's Buy.
+      let buyer = device;
+      let next: string | undefined;
+      if (!buyer && body.code !== undefined) {
+        next = token();
+        const owner = typeof body.code !== "string" ? null : await db.prepare(
+          "UPDATE macs SET code_hash = ?, code_expires_at = ? WHERE code_hash = ? AND code_expires_at > ? RETURNING device_hash",
+        ).bind(await sha256(next), now + codeLife, await sha256(body.code), now).first<{ device_hash: string }>();
+        if (!owner) return reply({ error: "code" }, 400, cors);
+        buyer = owner.device_hash;
+      }
+      const withCode = (answer: Record<string, unknown>) => (next ? { ...answer, code: next } : answer);
+      if (buyer) {  // a Mac already active on a paid account has nothing to buy. Reads only: no Mac row is made.
+        const m = await mac(buyer);
+        const a = m?.state === "active" && m.account_id ? await account(m.account_id) : null;
+        if (a && a.paid_at !== null && !a.off) return next ? reply(withCode({ state: "active" }), 200, cors) : reply({ error: "paid" }, 409, cors);
+      }
       // The same count per Mac, so many networks cannot make one Mac's claims without end.
-      if (device && !(await hourRoom(db, await sha256(`buy-mac:${device}`), now, Number(env.BUY_HOUR)))) return reply({ error: "busy" }, 429, cors);
-      // The app's page ends after 1 hour, so a claim never waits on an open page for long.
-      const page = await checkout(env, deps.fetcher ?? fetch, device ? now + hour : undefined);
-      if (!page) return reply({ error: "sales" }, 503, cors);
-      if (device) {
+      if (buyer && !(await hourRoom(db, await sha256(`buy-mac:${buyer}`), now, Number(env.BUY_HOUR)))) return reply(withCode({ error: "busy" }), 429, cors);
+      // The app's page ends after 1 hour, so a claim never waits on an open page for long. Stripe's
+      // back link from the Join page opens it again with the code this tab kept.
+      const page = await checkout(env, deps.fetcher ?? fetch, buyer ? now + hour : undefined, undefined, next ? "/join/?back=1" : "/");
+      if (!page) return reply(withCode({ error: "sales" }), 503, cors);
+      if (buyer) {
         // The claim is stored before the address goes out. Stripe only ever sees its own session ID.
         const stored = await db.prepare("INSERT INTO claims (session_id, device_hash, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")
-          .bind(page.session, device, now).run().then((r) => r.meta.changes > 0, () => false);
-        if (!stored) return reply({ error: "sales" }, 503, cors);
+          .bind(page.session, buyer, now).run().then((r) => r.meta.changes > 0, () => false);
+        if (!stored) return reply(withCode({ error: "sales" }), 503, cors);
       }
-      return reply({ url: page.url }, 200, cors);
+      if (next && buyer) {
+        // As join() does: the Mac leaves the email it typed before, and its unused links die.
+        await keepMacLink(db, body, buyer);
+        await db.batch([
+          db.prepare("UPDATE mails SET used_at = ? WHERE device_hash = ? AND used_at IS NULL").bind(now, buyer),
+          db.prepare("UPDATE macs SET account_id = NULL, mail_state = 'none' WHERE device_hash = ? AND state != 'active'").bind(buyer),
+        ]);
+      }
+      return reply(withCode({ url: page.url }), 200, cors);
     }
     case "POST /v1/bought": {  // CLA-175: the "thank you" page. paid, pending or not found; nothing about the buyer.
       const net = await sha256(`bought:${network(request.headers.get("CF-Connecting-IP") ?? "")}:${env.TURNSTILE_SECRET ?? ""}`);

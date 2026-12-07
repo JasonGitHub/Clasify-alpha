@@ -2,7 +2,7 @@
 // - ?session=<Checkout session ID>: Stripe's success_url. It asks our server (Bought) once.
 // - ?in=1: the Join page after the mail sign-in. Nothing to ask.
 // - #k=<key>: the "myPod is yours" mail. Nothing to ask; the key never reaches a server.
-// The query and the key leave the address bar at once. A problem goes to /join/ ("That didn't work").
+// The query and the key leave the address bar at once. A problem goes to /join/?problem=1 ("That didn’t work", never a new Buy).
 // It never asks Stripe or any other host.
 import { apiBase, parseBeta } from "../beta-page/logic.js";
 import { onPhone, openKey, openURL, sessionID, thanksState } from "./logic.js";
@@ -28,7 +28,7 @@ async function check() {
       body: JSON.stringify({ session }), referrerPolicy: "no-referrer", signal: AbortSignal.timeout(15000) });
     json = await r.json();
   } catch { /* no answer: the problem state */ }
-  if (thanksState(json) !== "ok") return location.replace("/join/");
+  if (thanksState(json) !== "ok") return location.replace("/join/?problem=1");
   key = openKey(json.key) ?? key;
   ok();
 }
@@ -54,4 +54,4 @@ async function fillDownload() {
 fillDownload();
 if (session) check();
 else if (signedIn || key) ok();
-else location.replace("/join/");
+else location.replace("/join/?problem=1");

@@ -1,7 +1,7 @@
 // The activation page (card BX). It reads ?d= or ?c=, removes it from the address bar at once,
 // and keeps the code, the token and the email in memory only. It never confirms on open,
 // because some mail programs open links by themselves.
-import { fromConfirm, fromPeek, fromStart, opened, screen, stripeURL } from "./logic.js";
+import { fromBuy, fromConfirm, fromPeek, fromStart, joinFirst, opened, screen, stripeURL } from "./logic.js";
 import { dayOf, fromStore, readFrom, sendSiteEvent, visitPath } from "../beta-page/logic.js";
 
 const api = "https://api.getmypod.app";
@@ -27,6 +27,7 @@ const tab = { code: "mypod.join.code", email: "mypod.join.email" };
 const kept = (/** @type {string} */ key) => { try { return join ? sessionStorage.getItem(key) : null; } catch { return null; } };
 const start = opened(location.search, kept(tab.code));
 const back = Boolean(start.code) && new URLSearchParams(location.search).get("back") === "1";
+const first = join ? joinFirst(start, location.search, back ? kept(tab.email) : null) : null;
 history.replaceState(null, "", location.pathname);  // the code or token leaves the address bar and the history
 let code = start.code ?? "";
 let email = back ? kept(tab.email) ?? "" : "";  // Stripe's back link: the email this tab typed
@@ -45,18 +46,55 @@ function show(s) {
     svg.innerHTML = icons[s.icon];
     view.append(svg);
   }
-  view.append(el("h1", "", s.title));
+  const h1 = el("h1", "", s.kind === "buy" ? "Join " : s.title);
+  if (s.kind === "buy") h1.append(el("em", "", "myPod"));  // "myPod" in the launch blue
+  view.append(h1);
   const text = el("p", "text");
   s.lines.forEach((parts, i) => {
     if (i) text.append(document.createElement("br"));
     for (const part of parts) text.append(part === "@" ? el("b", "", s.email) : part);
   });
   view.append(text);
+  if (s.kind === "buy") view.append(buyBox());
   if (s.kind === "email") view.append(form());
   if (s.kind === "confirm") view.append(button(join ? "Sign in" : "Confirm", () => confirm(s.email)));
   if (s.kind === "sent") view.append(links([["Send again", () => send(email)], ["Use another email", () => show(screen("email", "", join))]]));
   if (s.kind === "error" && !join) view.append(links([["Try again", () => retry()]]));
   document.title = `${s.title} · myPod`;
+}
+
+/** Join: the page's own words from its HTML (the price lives on the site, never in the app). */
+const words = (/** @type {string} */ id) => document.getElementById(id)?.textContent ?? "";
+
+/** Join: [Buy myPod · $29.99], the grey line, and "Already bought it? Sign in". */
+function buyBox() {
+  const box = el("div", "buy");
+  const go = button(words("buy-label"), () => buy(go));
+  go.classList.add("cta");
+  box.append(go, el("p", "note", words("buy-note")), aside(words("signin-ask"), "Sign in", () => show(screen("email", "", true))));
+  return box;
+}
+/** Join: a grey question and its link ("Already bought it? Sign in", "New here? Buy myPod"). */
+function aside(question, label, act) {
+  const p = el("p", "aside", question + " ");
+  const b = el("button", "link", label);
+  b.addEventListener("click", act);
+  p.append(b);
+  return p;
+}
+
+/** Join: Buy goes straight to Stripe; the page code (from the app) lets the payment unlock that Mac. */
+async function buy(go) {
+  const answer = await post("/v1/buy", code ? { code } : {});
+  if (typeof answer?.code === "string") code = answer.code;  // the old code is used up
+  const next = fromBuy(answer);
+  if ("url" in next) {
+    try { sessionStorage.setItem(tab.code, code); sessionStorage.removeItem(tab.email); } catch { /* no back link then */ }
+    location.assign(next.url);
+    return;
+  }
+  go.disabled = false;
+  show(next);
 }
 
 function form() {
@@ -68,10 +106,9 @@ function form() {
   f.append(input, go);
   f.addEventListener("submit", (e) => { e.preventDefault(); go.disabled = true; send(input.value.trim().toLowerCase()); });  // as the server stores it
   const box = el("div");
-  // Join: the price note is in the page's HTML (server side, with the site), never from the app.
-  const note = el("p", "note", join ? "" : "One email per person. No password.");
-  if (join) for (const part of document.getElementById("price")?.childNodes ?? []) note.append(part.cloneNode(true));
-  box.append(f, note);
+  if (join) box.append(f, aside("New here?", "Buy myPod", () => show(screen("buy", "", true))));
+  else box.append(f, el("p", "note", "One email per person. No password."));
+  if (join) input.placeholder = "Your email";
   queueMicrotask(() => input.focus());
   return box;
 }
@@ -154,5 +191,6 @@ async function peek(token) {
 let confirm = async (_address) => {};
 
 if (start.token) peek(start.token);
+else if (join) show(screen(first === "email" || first === "error" ? first : "buy", "", true));  // Join v2: Buy works with no code too
 else if (start.code) show(screen("email", "", join));
-else show(screen("pageExpired", "", join));  // Join: "That didn't work" (also the ticket page's problem)
+else show(screen("pageExpired", "", join));
