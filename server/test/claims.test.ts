@@ -184,26 +184,22 @@ describe("the bind", () => {
     expect(await env.DB.prepare("SELECT state, seat FROM accounts").first()).toEqual({ state: "pending", seat: 0 });
   });
 
-  it("limit full: a swap turns off the least used Mac; with no swaps left the claim is `macs` and the app sees it", async () => {
+  it("limit full: a paid account's next Mac always replaces the least used one, with no swap limit", async () => {
     for (const i of [1, 2, 3]) { await bought(await buy(mac(i), `203.0.113.${i}`)); clock += 1000; }
     expect(await status(mac(3))).toMatchObject({ state: "active", macs: 3, limit: 3 });
     // The 4th Mac: the account's least used Mac (mac 1) is swapped out, as a Confirm would.
     await bought(await buy(mac(4), "203.0.113.4"));
     expect(await status(mac(4))).toMatchObject({ state: "active", macs: 3 });
     expect(await status(mac(1))).toEqual({ state: "locked" });
-    // No swap left (SWAPS 1 here): the 5th Mac is refused, and no Mac is turned off.
+    // SWAPS 1 is used up, but a paid account has no swap limit: the 5th Mac replaces mac 2.
     const last = await buy(mac(6), "203.0.113.6");
     clock += 1000;
     const oneSwap = { ...testEnv, SWAPS: "1" };
     expect((await call("POST", "/v1/bought", { body: { session: last }, ip: "198.51.100.9", env: oneSwap })).json).toEqual({ result: "paid", app: true });
-    expect(await claim(last)).toEqual({ used_at: clock, result: "macs" });
-    expect(await macRow(mac(6))).toBeNull();
-    expect(await count("swaps")).toBe(1);
-    expect(await status(mac(4))).toMatchObject({ state: "active", macs: 3 });
-    expect(await status(mac(6))).toEqual({ state: "macs", email: "p***@example.com" });
-    // Only in place of "locked", and only for 3 days.
-    clock += 3 * day + 1;
-    expect(await status(mac(6))).toEqual({ state: "locked" });
+    expect(await claim(last)).toEqual({ used_at: clock, result: "bound" });
+    expect(await count("swaps")).toBe(2);
+    expect(await status(mac(6))).toMatchObject({ state: "active", macs: 3 });
+    expect(await status(mac(2))).toEqual({ state: "locked" });
   });
 
   it("a tester Mac that buys with another email moves to the paid account; the seat account keeps its seat", async () => {
