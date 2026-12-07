@@ -14,6 +14,16 @@ export function thanksState(json) {
   return result === "paid" ? "ok" : "problem";
 }
 
+/**
+ * The one step for a paid Bought answer: "app" ([Open myPod]) when the payment started in myPod
+ * (`app: true`), else "web" ([Download myPod], "Already have it? Open myPod"): a website buyer.
+ * @param {unknown} json
+ * @returns {"app" | "web"}
+ */
+export function thanksKind(json) {
+  return json && typeof json === "object" && /** @type {Record<string, unknown>} */ (json).app === true ? "app" : "web";
+}
+
 /** The "Open myPod" key from Bought's answer or from the mail link's #k=, or null. @param {unknown} value */
 export function openKey(value) {
   return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
@@ -25,7 +35,7 @@ export function openURL(key) {
 }
 
 /**
- * Phone view ("Open this mail on your Mac."): iPhone, iPad, Android. iPadOS says "Macintosh", so a
+ * Phone view ("Open this on your Mac."): iPhone, iPad, Android. iPadOS says "Macintosh", so a
  * "Mac" with a touch screen counts as a tablet too.
  * @param {string} userAgent @param {number} touchPoints
  */
