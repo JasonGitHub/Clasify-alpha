@@ -24,25 +24,34 @@ export function launchDMG(value: unknown): string | null {
 
 /**
  * The launch build's DMG link, or null (switch off, no feed, a bad feed). No answer from the feed
- * (an error, 5xx, the timeout): the last good link stays, so a short outage changes nothing.
+ * (an error, 5xx, the timeout, a body that broke off): the last good link stays, so a short outage
+ * changes nothing. Callers at the same time share one read.
  */
 export async function launchDownload(env: Pick<Env, "LAUNCH_FEED">, fetcher: typeof fetch, now: number): Promise<string | null> {
   if (!launchFeedOn(env)) return null;
   if (kept && now >= kept.at && now - kept.at < launchKeep) return kept.url;
+  reading ??= readFeed(fetcher).then((url) => {
+    kept = { at: now, url: url === "unknown" ? kept?.url ?? null : url };
+    return kept.url;
+  }).finally(() => { reading = null; });
+  return reading;
+}
+let reading: Promise<string | null> | null = null;
+
+/** The feed's link; null for no file or a bad file; "unknown" for no answer. */
+async function readFeed(fetcher: typeof fetch): Promise<string | null | "unknown"> {
   const response = await fetcher(launchFeedURL, { signal: AbortSignal.timeout(3_000) }).catch(() => null);
-  let url: string | null;
-  if (!response || response.status >= 500) url = kept?.url ?? null;
-  else if (!response.ok) url = null;
-  else {
-    const feed = await response.json<{ build?: unknown; url?: unknown }>().catch(() => null);
-    const build = feed?.build;
-    url = typeof build === "number" && Number.isSafeInteger(build) && build >= 1 ? launchDMG(feed?.url) : null;
-  }
-  kept = { at: now, url };
-  return url;
+  if (!response || response.status >= 500) return "unknown";
+  if (!response.ok) return null;
+  const text = await response.text().catch(() => null);
+  if (text === null) return "unknown";  // the body broke off: no answer, not a bad file
+  let feed: { build?: unknown; url?: unknown } | null;
+  try { feed = JSON.parse(text); } catch { feed = null; }
+  const build = feed?.build;
+  return typeof build === "number" && Number.isSafeInteger(build) && build >= 1 ? launchDMG(feed?.url) : null;
 }
 
 /** For tests: the next call reads again. */
-export function forgetLaunch() { kept = null; }
+export function forgetLaunch() { kept = null; reading = null; }
 /** For tests: keep this answer, so the pages make no outside fetch. */
 export function keepLaunch(url: string | null, now = Date.now()) { kept = { at: now, url }; }

@@ -73,6 +73,24 @@ describe("launch feed", () => {
     expect(await launchDownload(on, answer(200, feed), now += launchKeep)).toBe(dmg);
     expect(await launchDownload(on, answer(503, "down"), now += launchKeep)).toBe(dmg);
     expect(await launchDownload(on, down, now += launchKeep)).toBe(dmg);
+    const broken = (async () => { asked.push("broken"); return new Response(new ReadableStream({ start(c) { c.error(new Error("cut")); } })); }) as typeof fetch;
+    expect(await launchDownload(on, broken, now += launchKeep)).toBe(dmg);  // Codex: a body that broke off keeps the link
+  });
+
+  it("shares one read between callers at the same time (Codex)", async () => {
+    const calls = await Promise.all(Array.from({ length: 10 }, () => launchDownload(on, answer(200, feed), 5_000)));
+    expect(calls).toEqual(Array(10).fill(dmg));
+    expect(asked).toEqual([launchFeedURL]);
+  });
+
+  it("a launch read later than the fill wait leaves the links to the pages' own script (Codex)", async () => {
+    const slow = (() => new Promise<Response>((resolve) => setTimeout(() => resolve(new Response(JSON.stringify(feed))), 2_500))) as typeof fetch;
+    const worker = await import("../src/launch");
+    const req = (p: string) => new Request(`https://getmypod.app${p}`);
+    const vars = { ...env, TEST_SERVER: "1", TEST_BUILD: "999", LAUNCH_PAGE: "1", ...on } as Env;
+    expect(await (await worker.launchRoute(req("/"), vars, assets(), slow))!.text()).toContain('<a href="#download" data-download="">');
+    forgetLaunch();
+    expect(await (await worker.launchRoute(req("/thanks"), vars, assets(), slow))!.text()).toContain('href="#" data-dl>');
   });
 
   it("on: the launch page and the ticket page give the launch build, also when the beta is full", async () => {
