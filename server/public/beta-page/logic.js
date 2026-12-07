@@ -332,6 +332,34 @@ export function keepFrom(stored, key, today) {
   return stored === null ? null : "";
 }
 
+/**
+ * CLA-193/208, for /beta and the launch page: this visit's short-link key (?from=, for its visit
+ * and Download counts) and the kept key (the first valid key, 30 days in `fromStore`, for "Email me
+ * the link"). The address loses ?from= at once. No storage (private mode): this visit's key only.
+ * @param {{ pathname: string, search: string, hash: string }} loc
+ * @param {{ state: unknown, replaceState(state: unknown, unused: string, url: string): void }} hist
+ * @param {() => { getItem(key: string): string | null, setItem(key: string, value: string): void, removeItem(key: string): void }} storage
+ * @param {number} now
+ * @returns {{ from: string | null, kept: string | null }}
+ */
+export function takeFrom(loc, hist, storage, now) {
+  const params = new URLSearchParams(loc.search);
+  const from = linkKey(params.get("from"));
+  if (params.has("from")) {
+    try { hist.replaceState(hist.state, "", withoutFrom(loc.pathname, loc.search, loc.hash)); } catch { /* the address keeps it; the page is the same */ }
+  }
+  try {
+    const store = storage();
+    const today = dayOf(now);
+    const next = keepFrom(store.getItem(fromStore), from, today);
+    if (next === "") store.removeItem(fromStore);
+    else if (next !== null) store.setItem(fromStore, next);
+    return { from, kept: readFrom(store.getItem(fromStore), today) };
+  } catch {
+    return { from, kept: from };
+  }
+}
+
 /** Vote items by their card title on the page (the website thread's list). "Something else?" is a mail link, not a vote. */
 export const voteItems = /** @type {const} */ ({
   "Your own music files": "local-music", "Nano": "nano", "Radio": "radio", "Like from the wheel": "like-from-wheel", "More colors": "more-colors",

@@ -1,6 +1,6 @@
 // CLA-172: the beta page's live parts, from GET /v1/beta: the spots count and bar, the
 // Download button and "Beta N". The frozen page's look; this file only fills it in.
-import { notMac, apiBase, edits, downloadPath, visitPath, sendSiteEvent, linkKey, withoutFrom, fromStore, keepFrom, readFrom, dayOf, fill, formBody, formLine, formPath, formState, inviteCard, inviteID, parseBeta, siteKey, withState, votedFrom, voteItems, parseShares, ranked, topWords, colorFrom, colorStore, voteKept, voteState, votesStore, voteWords, withLimit, withVote, humanWait } from "./logic.js";
+import { notMac, apiBase, edits, downloadPath, visitPath, sendSiteEvent, takeFrom, fill, formBody, formLine, formPath, formState, inviteCard, inviteID, parseBeta, siteKey, withState, votedFrom, voteItems, parseShares, ranked, topWords, colorFrom, colorStore, voteKept, voteState, votesStore, voteWords, withLimit, withVote, humanWait } from "./logic.js";
 
 // Card CZ: Windows and Linux get "Email me the link" in place of Download (beta-page/platform.css).
 if (notMac(navigator.userAgent, /** @type {{ userAgentData?: { platform?: string } }} */ (navigator).userAgentData?.platform)) document.body.classList.add("nomac");
@@ -9,21 +9,9 @@ const api = apiBase(location.hostname);
 const turnstileSiteKey = siteKey(location.hostname);
 /** The invite id in the address (?invite=), or null. Both forms send it. */
 const invite = inviteID(new URLSearchParams(location.search).get("invite"));
-/** CLA-193: the short link's key (?from=). The address loses ?from= at once, so it shows /beta. */
-const from = linkKey(new URLSearchParams(location.search).get("from"));
-if (new URLSearchParams(location.search).has("from")) {
-  try { history.replaceState(history.state, "", withoutFrom(location.pathname, location.search, location.hash)); } catch { /* the address keeps it; the page is the same */ }
-}
-/** CLA-208: the first valid key stays 30 days in this browser (logic.js keepFrom). No cookie. */
-const keptFrom = (() => {
-  try {
-    const today = dayOf(Date.now());
-    const next = keepFrom(localStorage.getItem(fromStore), from, today);
-    if (next === "") localStorage.removeItem(fromStore);
-    else if (next !== null) localStorage.setItem(fromStore, next);
-    return readFrom(localStorage.getItem(fromStore), today);
-  } catch { return from; }  // private mode: this visit's key only, in memory
-})();
+/** CLA-193: the short link's key (?from=); the address loses it at once, so it shows /beta.
+ * CLA-208: the first valid key stays 30 days in this browser (logic.js takeFrom). No cookie. */
+const { from, kept: keptFrom } = takeFrom(location, history, () => localStorage, Date.now());
 
 const form = /** @type {HTMLFormElement} */ (document.getElementById("wl"));
 const formButton = /** @type {HTMLButtonElement} */ (form.querySelector("button"));
