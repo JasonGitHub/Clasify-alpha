@@ -134,7 +134,9 @@ function buyFailed(a, _kind) {
   line.className = "bfail";
   line.setAttribute("role", "status");
   line.textContent = buyFailLine;
-  a.after(line);
+  // In the hero, the line goes under both buttons ("Try free" stays next to Buy); in the price section, under Buy.
+  const hero = a.closest(".hero .row");
+  (hero?.querySelector(".tryh") ?? a).after(line);
 }
 
 /** The button back to normal with no line: when the next press starts, or back from Stripe (then Buy works again). */

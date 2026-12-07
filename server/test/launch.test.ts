@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import headers from "../public/_headers?raw";
 import launchHtml from "../public/launch/index.html?raw";
 import votesJs from "../public/launch-page/votes.js?raw";
+import wireJs from "../public/launch-page/wire.js?raw";
+import { buySelector } from "../public/launch-page/logic.js";
 import wrangler from "../wrangler.jsonc?raw";
 import { notMac, voteItems } from "../public/beta-page/logic.js";
 import { launchCSP, workerFirstPaths } from "../src/launch";
@@ -150,6 +152,19 @@ describe("launch page text and votes, as the beta page", () => {
     expect(text).toContain('<p class="note">macOS 15 or later<br>Works with Spotify Premium, Apple Music <span class="nw">or the music on your Mac</span></p>');
     expect(text).toContain("Music on your Mac</li></ul>");
     expect(text).toContain('<p class="macnote"><b>myPod is a Mac app.</b>');
+  });
+
+  it("opens Stripe from both Buy buttons, the hero's and the price section's, with one handler (Jason 01:22 JST 12-08)", () => {
+    expect(text.match(/<a class="cta" href="#checkout">Buy myPod · \$29\.99<\/a>/g)).toHaveLength(2);
+    expect(text).toContain('<a class="cta" href="#checkout">Buy myPod · $29.99</a><a class="cta tryh" href="#download">');  // the hero
+    expect(text).not.toContain('href="#buy"');
+    expect(buySelector).toBe('a[href="#checkout"]');
+    expect(wireJs).toContain("document.querySelectorAll(buySelector)");
+    // A failure line in the hero goes under both buttons; in the price section, under Buy as before.
+    expect(wireJs).toContain("const hero = a.closest(\".hero .row\");");
+    expect(wireJs).toContain("(hero?.querySelector(\".tryh\") ?? a).after(line);");
+    // Phones, Windows and Linux: the hero's buttons stay hidden (the email form shows), as before.
+    expect(text).toContain("c=document.querySelectorAll('.row > a.cta')");
   });
 
   it("marks phones' and Windows/Linux visitors' page with the same test as the beta page (notMac)", () => {
