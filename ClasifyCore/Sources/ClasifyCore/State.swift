@@ -543,6 +543,9 @@ public struct AppState: Equatable, Sendable {
     /// Card BV (change 312): the newest beta build whose notice showed. Saved with the
     /// settings, so the notice shows once for each build.
     public var betaNoticed: Int?
+    /// `newBeta` and `betaNoticed` came from the launch feed. A build of the other kind starts
+    /// them again, so a beta's numbers never show or hide a launch build's notice (Codex on #605).
+    public var noticeLaunch = false
     /// Card BV: the build whose notice may show on this launch: the saved one at launch, or the
     /// check's answer when it came before the first key or wheel turn. Not saved.
     public var newBetaNow: Int?

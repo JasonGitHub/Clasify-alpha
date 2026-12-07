@@ -174,6 +174,22 @@ import Testing
         #expect(s.top.screen == .main && s.betaNoticed == nil)
     }
 
+    /// Codex on #605: a beta's saved numbers never show or hide a launch build's notice, and back.
+    @Test func eachKindOfBuildKeepsItsOwnNumbers() {
+        var s = mainMenu()
+        s.touched = false
+        (s.newBeta, s.betaNoticed) = (701, 701)  // saved by a beta, from the beta feed
+        send(&s, .betaBuild(launch), .tick)
+        #expect(s.top.screen == .main && s.newBeta == nil && s.betaNoticed == nil && s.noticeLaunch)
+        send(&s, .latestBeta(650))  // the launch feed: newer than 600, though older than the beta's 701
+        #expect(s.top.screen == .betaNew && s.settings.noticeLaunch && s.settings.betaNoticed == 650)
+        var next = mainMenu()
+        next.touched = false
+        next.settings = s.settings
+        send(&next, .betaBuild(BetaBuild(signed: 1000, number: 600)), .tick)  // a beta again
+        #expect(next.top.screen == .main && next.newBeta == nil && !next.noticeLaunch)
+    }
+
     /// A beta is as before.
     @Test func aBetaStillWarnsAndEnds() {
         var s = mainMenu()
