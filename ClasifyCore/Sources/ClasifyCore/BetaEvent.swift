@@ -60,6 +60,10 @@ public enum BetaEvent: Equatable, Sendable {
     /// CLA-203: 2 minutes after a problem, or at the quit before that: what came after it.
     /// `problem`: its event name and kind, as "control_lost:stopped_in_spotify".
     case problemAfter(problem: String, timeline: String, quit: Bool, back: Bool, playing: Bool, service: MusicService)
+    /// Paid flow (CTO 08:29Z 12-07): the pay screen opened (after the free songs, or Sign in in
+    /// Settings), and "Join myPod" or "Sign in" opened the join page. Launch build only; no
+    /// properties but the common ones.
+    case payShown, joinPressed
 
     /// The event name in PostHog.
     public var name: String {
@@ -81,6 +85,8 @@ public enum BetaEvent: Equatable, Sendable {
         case .appClosed: "app_closed"
         case .firstStep: "first_step"
         case .songCut: "song_cut"
+        case .payShown: "pay_shown"
+        case .joinPressed: "join_pressed"
         case .problem(let event, _): event.name
         case .problemAfter: "problem_after"
         }
@@ -155,6 +161,8 @@ public enum BetaEvent: Equatable, Sendable {
             return p
         case .serviceSwitch(let from, let to):
             return ["from": .text(from.eventName), "to": .text(to.eventName)]
+        case .payShown, .joinPressed:
+            return [:]
         case .hintStep(let step, let how, let service):
             var p: [String: BetaValue] = ["step": .text(step.rawValue), "service": .text(service.eventName)]
             if let how { p["how"] = .text(how.rawValue) }
@@ -538,6 +546,11 @@ func betaEvents(_ s: inout AppState, _ b: BeforeEvents, _ fx: [Effect], now: Dou
             events.append(.useError(error, offline: s.offline, service: s.service))
         }
         if s.service != b.service { events.append(.serviceSwitch(from: b.service, to: s.service)) }
+    }
+    // Paid flow: a link's "It's yours." is no pay screen for this count.
+    if s.launchBuild {
+        if screen == .pay && b.screen != .pay && s.payStep != .joined { events.append(.payShown) }
+        if fx.contains(where: { if case .openJoinPage = $0 { true } else { false } }) { events.append(.joinPressed) }
     }
     if !s.speedSent, let launched = s.launchedAt, b.libraryRead {
         let loaded = s.readAt != b.readAt || s.artistsLoaded != b.artists  // the Artists read sets no `readAt`
