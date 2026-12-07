@@ -6,7 +6,7 @@
 // on it whenever payment pages can be made (Jason's live test with a 100% code, 11-24).
 import { seatsStopped } from "./macs";
 import { parseBeta } from "../public/beta-page/logic.js";
-import { downloadHref, downloadSelector } from "../public/launch-page/logic.js";
+import { betaStepSelector, downloadHref, downloadSelector } from "../public/launch-page/logic.js";
 import { beta, testBuild } from "./beta";
 import { launchScripts, launchStyles } from "./launch-hashes";
 import { launchDownload, launchFeedOn } from "./launchfeed";
@@ -110,6 +110,8 @@ async function launchPage(request: Request, env: Env, assets: Fetcher, url: URL,
   let rewriter = new HTMLRewriter().on("body", { element(el) { el.append(launchWiring, { html: true }); } });
   // `data-download` stays after the href changes, so wire.js still knows a Download press (PostHog).
   rewriter = rewriter.on(downloadSelector, { element(el) { el.setAttribute("data-download", ""); if (href) el.setAttribute("href", href); } });
+  // The launch build asks for no email at the start: its Install list has 3 steps. Late: wire.js decides.
+  if (launch !== null && launch !== "late") rewriter = rewriter.on(betaStepSelector, { element(el) { el.remove(); } });
   return servePage(request, file, rewriter, launchCSP, href ? "max-age=30" : "no-cache");
 }
 

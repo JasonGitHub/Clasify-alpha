@@ -2,6 +2,8 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import wrangler from "../wrangler.jsonc?raw";
+import launchHtml from "../public/launch/index.html?raw";
+import wireJs from "../public/launch-page/wire.js?raw";
 import { launchLink } from "../public/launch-page/logic.js";
 import { forgetBeta } from "../src/beta";
 import { forgetLaunch, keepLaunch, launchDMG, launchDownload, launchFeedURL, launchKeep } from "../src/launchfeed";
@@ -22,7 +24,7 @@ const down = (async () => { asked.push("down"); throw new Error("offline"); }) a
 function assets() {
   return { fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(new Request(input as RequestInfo, init).url).pathname;
-    if (path === "/launch/") return new Response('<body><a href="#download">Try it first</a></body>', { headers: { "Content-Type": "text/html" } });
+    if (path === "/launch/") return new Response('<body><a href="#download">Try it first</a><ol class="steps"><li>Open</li><li data-beta-step>Type your email</li></ol></body>', { headers: { "Content-Type": "text/html" } });
     if (path === "/launch/thanks") return new Response('<body><a class="dl" href="#" data-dl>Download myPod</a></body>', { headers: { "Content-Type": "text/html" } });
     return new Response("not found", { status: 404 });
   } } as unknown as Fetcher;
@@ -42,8 +44,9 @@ beforeEach(async () => {
 });
 
 describe("launch feed", () => {
-  it("is off unless LAUNCH_FEED is \"1\"; live and test start with \"0\"", async () => {
-    expect(wrangler.match(/"LAUNCH_FEED": "0"/g)).toHaveLength(2);
+  it("is off unless LAUNCH_FEED is \"1\"; live and test are on (Jason 23:18 JST 12-07), the tests off", async () => {
+    expect(wrangler.match(/"LAUNCH_FEED": "1"/g)).toHaveLength(2);
+    expect(wrangler).not.toMatch(/"LAUNCH_FEED": "0"/);
     expect(env.LAUNCH_FEED).toBe("0");
     for (const LAUNCH_FEED of [undefined, "", "0", "true", " 1"]) expect(await launchDownload({ LAUNCH_FEED }, answer(200, feed), 0)).toBeNull();
     expect(asked).toEqual([]);  // off: never read
@@ -88,7 +91,9 @@ describe("launch feed", () => {
     const worker = await import("../src/launch");
     const req = (p: string) => new Request(`https://getmypod.app${p}`);
     const vars = { ...env, TEST_SERVER: "1", TEST_BUILD: "999", LAUNCH_PAGE: "1", ...on } as Env;
-    expect(await (await worker.launchRoute(req("/"), vars, assets(), slow))!.text()).toContain('<a href="#download" data-download="">');
+    const late = await (await worker.launchRoute(req("/"), vars, assets(), slow))!.text();
+    expect(late).toContain('<a href="#download" data-download="">');
+    expect(late).toContain("<li data-beta-step>");  // wire.js decides
     forgetLaunch();
     expect(await (await worker.launchRoute(req("/thanks"), vars, assets(), slow))!.text()).toContain('href="#" data-dl>');
   });
@@ -96,17 +101,27 @@ describe("launch feed", () => {
   it("on: the launch page and the ticket page give the launch build, also when the beta is full", async () => {
     await env.DB.prepare("INSERT INTO accounts (id, email, state, seat, created_at) VALUES ('a', 'sam@example.com', 'active', 1, 0)").run();
     keepLaunch(dmg);
-    expect(await page("/", { ...on, CAP: "1" })).toContain(`<a href="${dmg}" data-download="">Try it first`);
+    const home = await page("/", { ...on, CAP: "1" });
+    expect(home).toContain(`<a href="${dmg}" data-download="">Try it first`);
+    expect(home).toContain('<ol class="steps"><li>Open</li></ol>');  // the launch build: no email step
     expect(await page("/thanks", { ...on, CAP: "1" })).toContain(`<a class="dl" href="${dmg}" data-dl>`);
   });
 
   it("on with no launch feed, or off: the beta rules as before", async () => {
     keepLaunch(null);
     expect(await page("/", on)).toContain('<a href="https://dl.getmypod.app/beta/myPod-beta-999.dmg" data-download="">');
+    expect(await page("/", on)).toContain("<li data-beta-step>Type your email</li>");  // the beta build keeps step 4
     expect(await page("/thanks", on)).toContain('href="https://dl.getmypod.app/beta/myPod-beta-999.dmg" data-dl>');
     keepLaunch(dmg);
     expect(await page("/", {})).toContain('<a href="https://dl.getmypod.app/beta/myPod-beta-999.dmg" data-download="">');
+    expect(await page("/", {})).toContain("<li data-beta-step>Type your email</li>");
     expect(await page("/thanks", {})).toContain('href="https://dl.getmypod.app/beta/myPod-beta-999.dmg" data-dl>');
+  });
+
+  it("the real page: only Install step 4 (the email) is the beta build's; wire.js drops it for the launch build", () => {
+    expect(launchHtml.match(/data-beta-step/g)).toHaveLength(1);
+    expect(launchHtml).toContain('<li>Open myPod and log in to your music.</li><li data-beta-step>Type your email, then click the link in the mail.</li></ol>');
+    expect(wireJs).toMatch(/if \(launch\) for \(const step of document\.querySelectorAll\(betaStepSelector\)\) step\.remove\(\)/);
   });
 
   it("/v1/beta carries the launch build only when on, for the pages' own fill", async () => {
