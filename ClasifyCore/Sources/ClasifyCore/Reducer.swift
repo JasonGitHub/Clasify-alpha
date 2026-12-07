@@ -111,6 +111,9 @@ public enum Action: Equatable, Sendable {
     /// CLA-128: the app came back to the front. On the Activate screen (320, 321 and 322) it
     /// asks the server again (CLA-146), unless a check is on its way.
     case checkActivation
+    /// Paid flow: `mypod://open?k=KEY` opened myPod (the "Open myPod" button). The key from
+    /// `OpenLink.key(from:)`; it joins this Mac to the purchase when the server takes it.
+    case openKey(String)
     /// The skin's first-launch arrival ended, or did not run (card BR, change 288). Hello starts
     /// from now. A second one does nothing.
     case arrived
@@ -238,6 +241,8 @@ public enum Effect: Equatable, Sendable {
     /// Paid flow, spec D: open getmypod.app/join/?d=CODE, with a new one-time code from
     /// `/v1/open`. A failure comes back as `.joinFailed(flow:)`.
     case openJoinPage(flow: Int)
+    /// Paid flow: `POST /v1/key` with the link's key. The answer comes back as `.activation`.
+    case claimKey(key: String, request: Int)
     /// Paid flow: tell the server that this Mac signed out (`/v1/signout`). The answer comes
     /// back as `.signedOutOfMyPod(ok:)`.
     case signOutOfMyPod
@@ -779,8 +784,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         sendSignOut()
         logOut()
     }
-    /// Paid flow: one `/v1/signout` call at a time (Codex on #608), so no second, later answer
-    /// can undo a join that waited for the first.
+    /// Paid flow: the `mypod://open` key goes to the server (`/v1/key`).
+    func claimKey(_ key: String) {
+        s.signOutPending = false
+        askActivation({ .claimKey(key: key, request: $0) }, pressed: false, check: false)
+        s.payKeyAsked = s.activateRequest
+    }
+    /// Paid flow: one `/v1/signout` call at a time, so no second answer comes after a join
+    /// that waited for the first (Codex on #609).
     func sendSignOut() {
         guard !s.signOutInFlight else { return }
         s.signOutInFlight = true
@@ -1025,7 +1036,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev: applyButtons()
         case .tick, .position, .volumeReported, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
-        case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .activation, .joinFailed, .signedOutOfMyPod, .loginCarriesActivate, .checkActivation, .latestBeta, .libraryWords, .accessDenied, .expire, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .mailFailed, .outsideMusic, .note, .daySend, .inputUsed: applySession()
+        case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .activation, .joinFailed, .signedOutOfMyPod, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta, .libraryWords, .accessDenied, .expire, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .mailFailed, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         }
     }
     @inline(never) func applyWheel() {
@@ -1791,6 +1802,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if lock && !s.activated {
                 if s.launchBuild { lockToPay() } else { lockToActivate(activation) }
             }
+            // Paid flow: the link joined this Mac. "It's yours." over the screen that shows; then
+            // that screen again. During setup it joins with nothing new on the screen.
+            if request != nil && request == s.payKeyAsked {
+                if s.activated && s.setupDone && s.top.screen != .pay {
+                    s.stack.append(Frame(screen: .pay))
+                    s.payResume = nil; s.paySignIn = false; s.payOpenedAt = now
+                }
+            }
             if s.top.screen == .pay && s.activated && s.payStep != .joined {  // "It's yours."
                 s.payStep = .joined; s.payJoinedAt = now
                 if !fx.contains(.showWindow) { fx.append(.showWindow) }  // myPod comes back from the browser
@@ -1802,12 +1821,31 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 s.signOutPending = false
                 dropStatusAnswers()
             }
+            // An Open myPod link that waited for it: the person asks to join this Mac, so the
+            // key goes now, also after a failed call (the mark goes, as in `.openKey`).
+            if let key = s.payKeyHeld {
+                s.payKeyHeld = nil
+                claimKey(key)
+            }
             // A Join that waited for it: the join page opens now, or the error line shows.
             guard s.payJoinHeld != 0 else { return }
             let flow = s.payJoinHeld
             s.payJoinHeld = 0
             guard flow == s.payFlow, s.top.screen == .pay, s.payStep == .waiting else { return }
             if ok { fx.append(.openJoinPage(flow: flow)) } else { s.payStep = .failed }
+
+        case .openKey(let key):
+            // Only a launch build that is not joined. The person asks to join this Mac, so a
+            // sign-out mark goes: the server answers for this Mac again.
+            guard s.launchBuild, !s.activated else { return }
+            // Codex on #609: a sign-out the server did not hear yet goes first, so it cannot
+            // undo this join when it lands late. The key waits for its answer, in memory only.
+            if s.signOutPending {
+                s.payKeyHeld = key
+                sendSignOut()
+            } else {
+                claimKey(key)
+            }
 
         case .joinFailed(let flow):
             guard flow == s.payFlow, s.top.screen == .pay, s.payStep == .waiting else { return }
