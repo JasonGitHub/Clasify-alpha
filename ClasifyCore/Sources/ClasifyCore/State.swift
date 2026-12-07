@@ -1190,10 +1190,10 @@ public struct AppState: Equatable, Sendable {
     /// About: a signed beta build. Nil for a launch build (`BetaBuild.launch`) and an ad-hoc build.
     public var timedBeta: BetaBuild? { beta.flatMap { $0.launch ? nil : $0 } }
 
-    /// The build that checks for a newer build and shows card BV's notice. Off in a launch build
-    /// (Jason 12-06): the notice's words say "beta", and new words are not approved yet. To turn
-    /// it on there later, return `beta` here.
-    var newBuildNotices: BetaBuild? { timedBeta }
+    /// The build that checks for a newer build and shows card BV's notice: a beta, and a launch
+    /// build with its own feed and words (Jason OK 17:27 JST 12-07, "Update" / "A new version is
+    /// out"). An ad-hoc build has none.
+    var newBuildNotices: BetaBuild? { beta }
 
     /// Card BV (changes 312 to 314): the notice of a newer beta waits to show. Only a beta
     /// checks; the build must be newer than this one and than the last notice, and neither the

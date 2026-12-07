@@ -50,6 +50,9 @@ enum PreviewScreen: Equatable {
         // warning's cable is plugged in with the light (card BI.1, change 316), as on the
         // update notice (card BV, 315) with the new build's number; the end keeps it off.
         case .betaSoon: return (screen: PreviewScreen.download(word: "New beta"), cable: SyncCable.Plug.light)
+        // A launch build: no "beta" anywhere (Jason OK 17:27 JST 12-07), and no build number,
+        // which About does not show there either.
+        case .betaNew where state.beta?.launch == true: return (screen: PreviewScreen.download(word: "New version"), cable: SyncCable.Plug.light)
         case .betaNew: return (screen: PreviewScreen.download(word: "Beta \(state.newBetaNow ?? 0)"), cable: SyncCable.Plug.light)
         case .betaEnded: return (screen: PreviewScreen.mark(ok: false, word: "Ended"), cable: SyncCable.Plug.off)
         // Card BW: the cable stays plugged in (connected to your music); the light flows on 320, 321 and 323.
