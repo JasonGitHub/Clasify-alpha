@@ -1188,7 +1188,7 @@ public struct AppState: Equatable, Sendable {
     var activateGated: Bool { !activated && features.activation && !launchBuild }  // CLA-202: never on the phone
 
     /// Paid flow (Jason 12-06): a signed build with `MyPodLaunch`. A beta build stays as it was.
-    var launchBuild: Bool { beta?.launch == true }
+    public var launchBuild: Bool { beta?.launch == true }
     /// Paid flow: this launch build counts played songs. Paid Macs and seat Macs (`activated`)
     /// never count.
     var freeCounts: Bool { launchBuild && !activated && features.activation }
