@@ -97,14 +97,14 @@ struct PocketPay: View {
     private func song(_ track: Track) -> some View {
         let image = artwork.image(for: track.coverID)
         return ZStack(alignment: .topLeading) {
-            EllipticalGradient(colors: [Color(hex: 0x9fd0ff, opacity: 0.3), Color(hex: 0x9fd0ff, opacity: 0)])
+            EllipticalGradient(colors: [Color(hex: 0x9fd0ff, opacity: 0.45), Color(hex: 0x9fd0ff, opacity: 0)])
                 .frame(width: 148, height: 144)
                 .offset(x: 76 - 74, y: 59 - 72)
             CoverArt(image: image, notesSize: 44)
                 .frame(width: 100, height: 100)
                 .clipped()
                 .overlay { Rectangle().strokeBorder(.white.opacity(0.38), lineWidth: 1) }
-                .shadow(color: Color(hex: 0x9fd0ff, opacity: 0.28), radius: 6)
+                .shadow(color: Color(hex: 0x9fd0ff, opacity: 0.4), radius: 6)
                 .shadow(color: .black.opacity(0.6), radius: 8, y: 8)
                 .offset(x: 26, y: 9)
             songText(track).offset(x: 140, y: state.payAt == nil ? 36 : 24)
@@ -166,15 +166,15 @@ struct PocketPay: View {
         }
     }
 
-    /// The box picture, 86 points tall from 12, centered, with its mirror under it at 28%
+    /// The box picture, 96 points tall from 8 (Designer 2 on #625), centered, with its mirror under it at 28%
     /// that fades out within 30% of its height.
     private var box: some View {
         VStack(spacing: 0) {
             if let image = Self.art {
-                let art = Image(platformImage: image).resizable().interpolation(.high).scaledToFit().frame(height: 86)
+                let art = Image(platformImage: image).resizable().interpolation(.high).scaledToFit().frame(height: 96)
                 art.accessibilityLabel("myPod in its box")
                 art.scaleEffect(x: 1, y: -1)
-                    .frame(height: 86 * 0.3, alignment: .top)
+                    .frame(height: 96 * 0.3, alignment: .top)
                     .clipped()
                     .mask(LinearGradient.vertical(.black, .clear))
                     .opacity(0.28)
@@ -182,7 +182,7 @@ struct PocketPay: View {
             }
         }
         .frame(width: Pocket.screenWidth)
-        .offset(y: 12)
+        .offset(y: 8)
     }
 
     @MainActor static let art = PocketAbout.art("pay-box")
