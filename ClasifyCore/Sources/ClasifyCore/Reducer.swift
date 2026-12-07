@@ -703,7 +703,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         // after its answer (`.signedOutOfMyPod`), so a late sign-out cannot undo the join.
         if s.signOutPending {
             s.payJoinHeld = s.payFlow
-            fx.append(.signOutOfMyPod)
+            sendSignOut()
         } else {
             fx.append(.openJoinPage(flow: s.payFlow))
         }
@@ -777,8 +777,15 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.activated = false; s.signOutPending = true
         s.activateRequest += 1; s.activateAsked = 0  // Codex on #608: an older status answer cannot undo it
         s.freeSongs += (s.freeSongs.count..<max(freeSongLimit, s.freeSongs.count)).map { "out.\($0)" }
-        fx.append(.signOutOfMyPod)
+        sendSignOut()
         logOut()
+    }
+    /// Paid flow: one `/v1/signout` call at a time (Codex on #608), so no second, later answer
+    /// can undo a join that waited for the first.
+    func sendSignOut() {
+        guard !s.signOutInFlight else { return }
+        s.signOutInFlight = true
+        fx.append(.signOutOfMyPod)
     }
     /// "Linked" on the Spotify App screen ended (card BB, change 174): back to where it was
     /// opened over, or on with setup.
@@ -1620,7 +1627,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     @inline(never) func applySession() {
         switch action {
         case .launch:
-            if s.signOutPending { fx.append(.signOutOfMyPod) }  // paid flow: the call failed before
+            if s.signOutPending { sendSignOut() }  // paid flow: the call failed before
             guard !s.signedIn, s.stack == [Frame(screen: .login)] else { return }
             if !s.setupDone { s.stack = [Frame(screen: .hello)]; s.helloAt = now }
             // CLA-120: after setup, the app opens on the main menu at once, with no slide, and
@@ -1786,6 +1793,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             }
 
         case .signedOutOfMyPod(let ok):
+            s.signOutInFlight = false
             if ok { s.signOutPending = false }  // the server is the truth again
             // A Join that waited for it: the join page opens now, or the error line shows.
             guard s.payJoinHeld != 0 else { return }

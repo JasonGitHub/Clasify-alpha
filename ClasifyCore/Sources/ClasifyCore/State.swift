@@ -580,6 +580,8 @@ public struct AppState: Equatable, Sendable {
     /// (`/v1/signout` had no answer). Saved (`pay.signedOut`). While it is set, the Mac is not
     /// joined, whatever the server says; the call goes again at the next start and before Join.
     public var signOutPending = false
+    /// Paid flow: a `/v1/signout` call has no answer yet. Not saved.
+    public var signOutInFlight = false
     /// Paid flow: the Join (its `payFlow`) that waits for the sign-out's answer before its page opens.
     public var payJoinHeld = 0
     /// Paid flow: the free count was filled because the server locked this paid Mac (a refund,

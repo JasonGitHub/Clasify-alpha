@@ -155,6 +155,32 @@ import Testing
         #expect(s.payRejoin)
     }
 
+    /// Codex on #608: the extra "locked." mark past a full free count survives a restart;
+    /// any other entry past the limit does not.
+    @Test func theRefundMarkSurvivesARestart() {
+        let store = FakeSettings()
+        var saved = Settings()
+        saved.freeSongs = ["a", "b", "c", "locked.3"]
+        saved.save(to: store)
+        #expect(Settings(from: store).freeSongs == ["a", "b", "c", "locked.3"])
+        saved.freeSongs = ["a", "b", "c", "d"]
+        saved.save(to: store)
+        #expect(Settings(from: store).freeSongs == ["a", "b", "c"])
+    }
+
+    /// Codex on #608: one `/v1/signout` call at a time. Cancel and Join again while the call
+    /// runs sends no second call, so no later answer can undo the join.
+    @Test func oneSignOutCallAtATime() {
+        var s = settings(joined: false)
+        s.signOutPending = true
+        #expect(send(&s, .select).contains(.signOutOfMyPod) && s.signOutInFlight)
+        send(&s, .menu)
+        #expect(!send(&s, .select).contains(.signOutOfMyPod))
+        #expect(!send(&s, .launch).contains(.signOutOfMyPod))
+        #expect(send(&s, .signedOutOfMyPod(ok: true)).contains(.openJoinPage(flow: s.payFlow)))
+        #expect(!s.signOutInFlight)
+    }
+
     @Test func theMarkIsSaved() {
         let store = FakeSettings()
         var saved = Settings()
