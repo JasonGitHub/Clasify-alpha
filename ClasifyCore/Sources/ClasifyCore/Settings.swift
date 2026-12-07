@@ -147,7 +147,14 @@ public struct Settings: Equatable, Sendable {
         noticeLaunch = store.string(forKey: Key.noticeLaunch).flatMap { Bool($0) } ?? false  // absent: the beta feed, as before
         activated = store.string(forKey: Key.activated).flatMap { Bool($0) } ?? false
         if let v = store.string(forKey: Key.freeSongs) {  // one ID a line
-            freeSongs = Array(v.split(separator: "\n").map(String.init).prefix(freeSongLimit))
+            let all = v.split(separator: "\n").map(String.init)
+            freeSongs = Array(all.prefix(freeSongLimit))
+            // Codex on #608: a refund after a full free count adds one "locked." mark past the
+            // limit (`lockToPay`); it must survive a restart, so the rejoin line stays.
+            if !freeSongs.contains(where: { $0.hasPrefix("locked.") }),
+               let mark = all.dropFirst(freeSongLimit).first(where: { $0.hasPrefix("locked.") }) {
+                freeSongs.append(mark)
+            }
         }
         signOutPending = store.string(forKey: Key.signOutPending) == "true"
         arrived = store.string(forKey: Key.arrived).flatMap { Bool($0) } ?? false
