@@ -98,12 +98,53 @@ import Testing
         var page = settings(joined: false)
         page.signOutPending = true
         let fx = send(&page, .select)
-        #expect(fx.contains(.signOutOfMyPod) && fx.contains(.openJoinPage(flow: page.payFlow)))
+        #expect(fx.contains(.signOutOfMyPod) && !fx.contains(.openJoinPage(flow: page.payFlow)))
         #expect(checks(send(&page, .menu, now: 200)) == 0)  // closePay asks nothing while marked
         send(&s, .signedOutOfMyPod(ok: true))
         #expect(!s.signOutPending)
         send(&s, .activation(.active(), request: nil))
         #expect(s.activated)
+    }
+
+    /// Codex on #608: with the mark set, the join page opens only after the sign-out's answer;
+    /// a failed one shows the error line. A late answer after Cancel opens nothing.
+    @Test func joinWaitsForTheSignOut() {
+        var s = settings(joined: false)
+        s.signOutPending = true
+        send(&s, .select)
+        #expect(s.payStep == .waiting && s.payJoinHeld == s.payFlow)
+        #expect(send(&s, .signedOutOfMyPod(ok: true)).contains(.openJoinPage(flow: s.payFlow)) && !s.signOutPending)
+        var failed = settings(joined: false)
+        failed.signOutPending = true
+        send(&failed, .select)
+        send(&failed, .signedOutOfMyPod(ok: false))
+        #expect(failed.payStep == .failed && failed.signOutPending)
+        var canceled = settings(joined: false)
+        canceled.signOutPending = true
+        send(&canceled, .select, .menu)
+        #expect(!send(&canceled, .signedOutOfMyPod(ok: true)).contains { if case .openJoinPage = $0 { true } else { false } })
+    }
+
+    /// Codex on #608: a status answer asked before Sign out cannot join the Mac again.
+    @Test func signOutDropsAnOlderAnswer() {
+        var s = settings(joined: true)
+        s.activateRequest = 7
+        send(&s, .select, .wheel(1), .select)
+        send(&s, .signedOutOfMyPod(ok: true))
+        send(&s, .activation(.active(), request: 7))
+        #expect(!s.activated)
+    }
+
+    /// Codex on #608: a Mac that used all its free songs before it paid, then got a refund.
+    @Test func aRefundAfterAllFreeSongsAsksToJoinAgain() {
+        var s = playing(0)
+        s.beta = BetaBuild(signed: 1000, number: 600, launch: true)
+        s.activated = true
+        s.freeSongs = ["f5", "f6", "f0"]
+        send(&s, .activation(.locked, request: nil))
+        #expect(s.payRejoin && s.top.screen == .pay)
+        send(&s, .activation(.locked, request: nil))
+        #expect(s.freeSongs.filter { $0.hasPrefix("locked.") }.count == 1)  // one mark only
     }
 
     /// A refund lock: the pay screen says "Join myPod again"; a plain wall does not.

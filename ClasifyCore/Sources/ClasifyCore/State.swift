@@ -579,6 +579,8 @@ public struct AppState: Equatable, Sendable {
     /// (`/v1/signout` had no answer). Saved (`pay.signedOut`). While it is set, the Mac is not
     /// joined, whatever the server says; the call goes again at the next start and before Join.
     public var signOutPending = false
+    /// Paid flow: the Join (its `payFlow`) that waits for the sign-out's answer before its page opens.
+    public var payJoinHeld = 0
     /// Paid flow: the free count was filled because the server locked this paid Mac (a refund,
     /// or it was replaced), so the pay screen says "Join myPod again to keep listening.".
     public var payRejoin: Bool { freeSongs.contains { $0.hasPrefix("locked.") } }
