@@ -156,16 +156,6 @@ describe("Join myPod", () => {
     expect((await call("POST", "/v1/confirm", { body: { token: mail.token }, env: noSwaps })).json).toEqual({ result: "macs", paid: false });
   });
 
-  it("`joined` in the status is the time of the last Confirm of this Mac", async () => {
-    await account("p", "pat@example.com", "'active', 0, 5, 0");
-    await join(mac(1), "pat@example.com");
-    clock += 1000;
-    await call("POST", "/v1/confirm", { body: { token: mail.token } });
-    expect(await status(mac(1))).toMatchObject({ state: "active", joined: clock, since: clock });
-    clock += 60_000;
-    expect(await status(mac(1))).toMatchObject({ joined: clock - 60_000 });
-  });
-
   it("the Join mail has Designer 2's words", async () => {
     const m = joinMail("https://getmypod.app/join/?c=x");
     expect(m.subject).toBe("Your myPod link");

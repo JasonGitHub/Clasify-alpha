@@ -65,18 +65,17 @@ export function activation(db: D1Database, env: Limits, o: { hash: string; id: s
     o.move
       // Buy: the Mac's row is made or moved here. A Mac already active on this account keeps its date.
       ? db.prepare(
-        `INSERT INTO macs (device_hash, account_id, state, mail_state, created_at, last_seen_at, activated_at, joined_at)
-         SELECT ?, ?, 'active', 'none', ?, ?, ?, ? WHERE ${fits} AND ${room}${guard}
+        `INSERT INTO macs (device_hash, account_id, state, mail_state, created_at, last_seen_at, activated_at)
+         SELECT ?, ?, 'active', 'none', ?, ?, ? WHERE ${fits} AND ${room}${guard}
          ON CONFLICT (device_hash) DO UPDATE SET mail_state = CASE WHEN macs.account_id = excluded.account_id THEN macs.mail_state ELSE 'none' END,
            activated_at = CASE WHEN macs.state = 'active' AND macs.account_id = excluded.account_id AND macs.activated_at IS NOT NULL
              THEN macs.activated_at ELSE excluded.activated_at END,
-           account_id = excluded.account_id, state = 'active', last_seen_at = excluded.last_seen_at, joined_at = excluded.joined_at`,
-      ).bind(hash, id, now, now, now, now, ...fitsArgs, ...roomArgs, ...guardArgs)
+           account_id = excluded.account_id, state = 'active', last_seen_at = excluded.last_seen_at`,
+      ).bind(hash, id, now, now, now, ...fitsArgs, ...roomArgs, ...guardArgs)
       : db.prepare(
-        `UPDATE macs SET state = 'active', last_seen_at = ?, joined_at = ?,
-           activated_at = CASE WHEN state = 'active' AND activated_at IS NOT NULL THEN activated_at ELSE ? END
+        `UPDATE macs SET state = 'active', last_seen_at = ?, activated_at = CASE WHEN state = 'active' AND activated_at IS NOT NULL THEN activated_at ELSE ? END
          WHERE device_hash = ? AND account_id = ? AND ${fits} AND ${room}`,
-      ).bind(now, now, now, hash, id, ...fitsArgs, ...roomArgs),
+      ).bind(now, now, hash, id, ...fitsArgs, ...roomArgs),
     // A new account takes a seat only when it is not paid. An account that has a seat keeps it.
     db.prepare(`UPDATE accounts SET state = 'active', seat = CASE WHEN state = 'active' OR paid_at IS NOT NULL THEN seat ELSE 1 END,
       confirmed_at = COALESCE(confirmed_at, ?) WHERE id = ? AND ${isActive}`)

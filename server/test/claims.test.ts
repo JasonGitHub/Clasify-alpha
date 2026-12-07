@@ -208,7 +208,7 @@ describe("the bind", () => {
       .bind(await sha256(mac(1)), clock + 1000).run();
     const id = await buy(mac(1));
     expect(await bought(id)).toEqual({ result: "paid", app: true });
-    expect(await status(mac(1))).toMatchObject({ state: "active", email: "p***@example.com", paid: true, since: clock, joined: clock });
+    expect(await status(mac(1))).toMatchObject({ state: "active", email: "p***@example.com", paid: true, since: clock });
     expect(await env.DB.prepare("SELECT state, seat FROM accounts WHERE id = 'seat-tess@example.com'").first()).toEqual({ state: "active", seat: 1 });
     expect(await env.DB.prepare("SELECT used_at FROM mails WHERE token_hash = 't'").first()).toEqual({ used_at: clock });  // its old link dies
   });
