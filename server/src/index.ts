@@ -51,7 +51,7 @@ async function site(request: Request, env: Env, later: ((work: Promise<unknown>)
   const path = new URL(request.url).pathname;
   const file = everyPath && !path.startsWith("/v1/") && !workerFirst(path) ? await env.ASSETS.fetch(request) : null;
   if (file && file.status !== 404) return file;
-  // CLA-193: a short link (/hn, /r/<name>) counts once, after the answer, and goes to /beta.
+  // CLA-193: a short link (/hn, /r/<name>) counts once, after the answer, and goes to the launch page.
   const link = request.method === "GET" || request.method === "HEAD" ? linkOf(request) : null;
   if (link) {
     if (request.method === "GET" && later) {

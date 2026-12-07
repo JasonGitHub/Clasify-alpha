@@ -1,5 +1,6 @@
 // CLA-175: the launch page's wiring rules, shared by the Worker (src/launch.ts) and wire.js, so the
 // server fill and the page cannot differ. The design (public/launch/index.html) never holds them.
+import { linkKey } from "../beta-page/logic.js";
 
 /** The links that download the current build ("Try it first", in the hero, the nav and the price section). */
 export const downloadSelector = 'a[href="#download"]';
@@ -12,6 +13,21 @@ export const downloadMark = "a[data-download]";
 
 /** Where "Try it first" goes when the build is unknown or the beta is full: the beta page. */
 export const betaPage = "/beta";
+
+/**
+ * The beta page with this visit's short-link key (Codex, #623): a "Try free" that falls back to
+ * /beta keeps the source, as the short link did before it came to the launch page.
+ * @param {string | null} from
+ */
+export function betaWithFrom(from) {
+  const key = linkKey(from);
+  return key ? `${betaPage}?from=${encodeURIComponent(key)}` : betaPage;
+}
+
+/** True for a way to the beta page (with or without ?from=): not a download, so not counted. @param {string} href */
+export function toBetaPage(href) {
+  return href === betaPage || href.startsWith(betaPage + "?");
+}
 
 /**
  * Where "Try it first" goes, from the beta answer (logic.js parseBeta): the current build's DMG

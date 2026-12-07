@@ -3,25 +3,31 @@
 // first; this file only fills what the server could not), "Buy myPod" opens Stripe's payment page,
 // and the phones' "Email me the link" form sends the beta page's link mail with the same bot check
 // and the invite id. The bot check's script loads only when the form is sent.
-import { apiBase, downloadPath, formBody, formLine, formState, humanWait, inviteID, parseBeta, sendSiteEvent, siteKey, visitPath, withLimit } from "../beta-page/logic.js";
-import { betaPage, betaStepSelector, buyResult, buySelector, downloadHref, downloadMark, downloadSelector, launchLink } from "./logic.js";
+import { apiBase, downloadPath, formBody, formLine, formState, humanWait, inviteID, parseBeta, sendSiteEvent, siteKey, takeFrom, visitPath, withLimit } from "../beta-page/logic.js";
+import { betaPage, betaStepSelector, betaWithFrom, buyResult, buySelector, downloadHref, downloadMark, downloadSelector, launchLink, toBetaPage } from "./logic.js";
 
 const api = apiBase(location.hostname);
 const invite = inviteID(new URLSearchParams(location.search).get("invite"));
+/** The short-link key, as on the beta page (short links come here since 01:29 JST 12-08): this
+ * visit's key for the visit and Download counts, the kept key for "Email me the link". */
+const { from, kept: keptFrom } = takeFrom(location, history, () => localStorage, Date.now());
 
 // PostHog `site_visit` (this page ran its script), and `download_pressed` for "Try it first".
-sendSiteEvent(api + visitPath, { page: location.pathname === "/" ? "home" : "launch" });
+sendSiteEvent(api + visitPath, { page: location.pathname === "/" ? "home" : "launch", link: from });
 document.addEventListener("click", (e) => {
   const a = e.target instanceof Element ? e.target.closest(downloadMark) : null;
   const href = a?.getAttribute("href");
-  if (href && href !== betaPage) sendSiteEvent(api + downloadPath, {});  // not the way to the beta page
+  if (href && !toBetaPage(href)) sendSiteEvent(api + downloadPath, { link: from });  // not the way to the beta page
 });
+
+// Links the server already sent to the beta page keep this visit's source too.
+for (const a of document.querySelectorAll(downloadMark)) if (a.getAttribute("href") === betaPage) a.setAttribute("href", betaWithFrom(from));
 
 /** "Try it first" links that the server did not fill: the beta page at once, the DMG once known. */
 async function fillDownloads() {
   const links = /** @type {NodeListOf<HTMLAnchorElement>} */ (document.querySelectorAll(downloadSelector));
   if (!links.length) return;
-  for (const a of links) { a.setAttribute("data-download", ""); a.setAttribute("href", "/beta"); }
+  for (const a of links) { a.setAttribute("data-download", ""); a.setAttribute("href", betaWithFrom(from)); }
   let beta = null, launch = null;
   try {
     const r = await fetch(api + "/v1/beta", { referrerPolicy: "no-referrer", signal: AbortSignal.timeout(5000) });
@@ -30,7 +36,7 @@ async function fillDownloads() {
     launch = launchLink(json);
   } catch { /* stays on the beta page */ }
   const href = launch ?? downloadHref(beta);
-  if (href) for (const a of links) a.setAttribute("href", href);
+  if (href) for (const a of links) a.setAttribute("href", href === betaPage ? betaWithFrom(from) : href);
   if (launch) for (const step of document.querySelectorAll(betaStepSelector)) step.remove();  // as src/launch.ts
 }
 
@@ -109,7 +115,7 @@ if (form) {
     button.disabled = true;
     try {
       const token = await human();
-      result(token ? formState(await post(formBody(input.value.trim(), token, invite))) : "bot");
+      result(token ? formState(await post(formBody(input.value.trim(), token, invite, keptFrom))) : "bot");
     } finally {
       sending = false;
       button.disabled = false;
