@@ -1,0 +1,135 @@
+name: App e2e paid flow
+# The paid-flow end-to-end test (CTO 12-07; Jason 19:30 JST 12-07: "you should do live e2e and
+# integration testing before handing anything to me"). Started by hand only. It builds the e2e
+# test build: the Release app with the Swift condition `E2E` (Clasify/E2ETest.swift), which no
+# other workflow sets, made a launch build (`MyPodLaunch`) and ad-hoc signed. It has a fake
+# library and a silent player, so no music login. Then it drives the paid flow on a GitHub Mac
+# and saves a capture of myPod's window at each step (artifact `e2e-paid-flow`).
+#   server = fake: a fake server on the runner (scripts/e2e/fake-server.py) that can make the
+#     Mac paid, so the run also covers "It's yours." and the song that plays again.
+#   server = test: the pay steps ask the TEST Worker (test D1, main's server code) up to Cancel.
+#     Its host is the input test_host (CTO 12-07). The first step masks it, so the workers.dev
+#     name stays out of the log; the app's log says only "server=test".
+# The update notice always uses the fake feed. The live hosts and PostHog stay blocked.
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: "Server for the pay steps"
+        type: choice
+        options: [fake, test]
+        default: fake
+      test_host:
+        description: "TEST Worker address, https://<name>.workers.dev (server = test only)"
+        type: string
+        default: ""
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  e2e:
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      APP: DerivedData/Build/Products/Release/myPod.app
+      DOMAIN: com.cappyai.mypod
+      OUT: ${{ github.workspace }}/e2e-out
+    steps:
+      - name: Mask the test host
+        env:
+          TEST_HOST: ${{ inputs.test_host }}
+        run: if [ -n "$TEST_HOST" ]; then echo "::add-mask::$TEST_HOST"; echo "::add-mask::${TEST_HOST#https://}"; fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - name: Cache the Rust build of the bridge
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            LibrespotBridge/target
+          key: bridge-${{ runner.os }}-${{ hashFiles('LibrespotBridge/Cargo.lock') }}
+      - name: Build the universal bridge library
+        run: scripts/build-bridge.sh
+      - name: Build the e2e test build (Release, condition E2E)
+        run: |
+          set -o pipefail
+          xcodebuild build -project Clasify.xcodeproj -scheme Clasify -configuration Release \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) E2E' \
+            -destination 'generic/platform=macOS' -derivedDataPath DerivedData 2>&1 | tee build.log
+          if grep -E '/Clasify/[^ ]*\.swift:[0-9]+:[0-9]+: warning: ' build.log; then echo "Our code has warnings."; exit 1; fi
+          # The test code is in: else this run tests nothing.
+          found=$(strings "$APP/Contents/MacOS/myPod" | grep -c E2ETest-paid-flow || true)
+          if [ "$found" = 0 ]; then echo "::error::no e2e code in the build"; exit 1; fi
+      - name: Make it a launch build and sign it ad hoc
+        run: |
+          plutil -replace MyPodLaunch -bool true "$APP/Contents/Info.plist"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --verbose "$APP"
+          # The mypod:// links (Open myPod) go to this copy of the app.
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP"
+      - name: Keep the app off the live server, PostHog and the live feed
+        run: |
+          for host in api.getmypod.app getmypod.app dl.getmypod.app us.i.posthog.com us-assets.i.posthog.com; do
+            echo "127.0.0.1 $host" | sudo tee -a /etc/hosts > /dev/null
+          done
+          sudo dscacheutil -flushcache
+          sudo killall -HUP mDNSResponder || true
+      - name: Pick the server
+        env:
+          SERVER: ${{ inputs.server || 'fake' }}
+          TEST_HOST: ${{ inputs.test_host }}
+        run: |
+          if [ "$SERVER" = test ]; then
+            case "$TEST_HOST" in https://*.workers.dev) ;; *) echo "::error::test_host must be https://<name>.workers.dev"; exit 1 ;; esac
+            echo "PAY_HOST=$TEST_HOST" >> "$GITHUB_ENV"; echo "PAID=no" >> "$GITHUB_ENV"
+          else
+            echo "PAY_HOST=http://127.0.0.1:8787" >> "$GITHUB_ENV"; echo "PAID=yes" >> "$GITHUB_ENV"
+          fi
+      - name: "Phase 1: free songs, pay screen, Join, Cancel, It's yours"
+        run: |
+          mkdir -p "$OUT"
+          FEED_BUILD=0 python3 scripts/e2e/fake-server.py > "$OUT/pay-server.txt" 2>&1 &
+          echo $! > fake.pid
+          sleep 1
+          defaults delete "$DOMAIN" 2> /dev/null || true
+          # Set up and arrived, no tour, music from the fake library (as On This Mac). Not joined.
+          for key in setup.done arrive.done; do defaults write "$DOMAIN" "$key" -string true; done
+          defaults write "$DOMAIN" hints.tour -string false
+          defaults write "$DOMAIN" arrive.cold -string off
+          defaults write "$DOMAIN" settings.service -string "On This Mac"
+          code=0
+          scripts/e2e/run.sh pay "$PAY_HOST" "$PAID" "$OUT" || code=$?
+          kill "$(cat fake.pid)" || true
+          echo "---- fake server"; cat "$OUT/pay-server.txt"
+          exit $code
+      - name: "Phase 2: the update notice from the launch feed"
+        if: always()
+        run: |
+          mkdir -p "$OUT"
+          FEED_BUILD=$(( ${{ github.run_number }} + 1 )) python3 scripts/e2e/fake-server.py > "$OUT/update-server.txt" 2>&1 &
+          echo $! > fake.pid
+          sleep 1
+          defaults delete "$DOMAIN" 2> /dev/null || true
+          for key in setup.done arrive.done; do defaults write "$DOMAIN" "$key" -string true; done
+          defaults write "$DOMAIN" hints.tour -string false
+          defaults write "$DOMAIN" arrive.cold -string off
+          defaults write "$DOMAIN" settings.service -string "On This Mac"
+          code=0
+          scripts/e2e/run.sh update http://127.0.0.1:8787 yes "$OUT" || code=$?
+          kill "$(cat fake.pid)" || true
+          echo "---- fake server"; cat "$OUT/update-server.txt"
+          exit $code
+      - name: List the captures
+        if: always()
+        run: ls -la "$OUT/shots" || true
+      - name: Upload the captures and the logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: e2e-paid-flow
+          path: e2e-out
+          if-no-files-found: warn
+          retention-days: 3

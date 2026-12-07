@@ -518,6 +518,10 @@ final class AppModel {
     /// Card AN.1 (CLA-43): the menu bar icon that shows and hides myPod.
     @ObservationIgnored private var menuBarIcon: MenuBarIcon?
 
+    #if E2E
+    @ObservationIgnored private var e2e: E2ETest?
+    #endif
+
     init() {
         guard let client = LibrespotClient() else {
             store = nil
@@ -542,11 +546,21 @@ final class AppModel {
         // CLA-171: the newest DMG, from the beta feed; a launch build has its own feed and page.
         let launchBuild = BetaSignature.launchBuild
         let betaLink = BetaDownloadLink(page: launchBuild ? BetaSignature.launchPage : BetaSignature.downloadPage)
+        #if E2E
+        // The e2e test build only (E2ETest.swift): a fake library and player, and the test feed.
+        let feed = BetaFeedLive(link: betaLink, latest: E2EConfig.feed)
+        let e2ePlayer = E2EPlayer()
+        let store = Store(
+            player: e2ePlayer, library: E2ELibrary(), state: AppState(), settings: UserDefaults.standard,
+            betaFeed: feed, activator: activator)
+        e2ePlayer.send = { [weak store] action in store?.send(action) }
+        #else
         let feed = BetaFeedLive(link: betaLink, latest: launchBuild ? BetaFeedLive.launch : BetaFeedLive.beta)
         // CLA-196: the window frame test opens on Settings (`FrameTest`).
         let store = Store(
             player: services, library: libraries, state: FrameTest.on ? FrameTest.state() : AppState(), settings: UserDefaults.standard,
             betaFeed: feed, activator: activator)
+        #endif
         // CLA-97: the beta events go to the sender, before the first action. The person is the
         // account ID from the activation answer, in memory only.
         let sender = BetaSender(person: { [weak store] in store?.state.activation.account })
@@ -649,6 +663,9 @@ final class AppModel {
         if let ms = BetaSender.msSinceProcessStart() { store.send(.appStarted(ms: ms)) }  // CLA-97: the window shows now
         if !FrameTest.on { store.send(.launch) }  // restores the stored login. CLA-196: not in the frame test
         if FrameTest.on { FrameTest.start() }
+        #if E2E
+        e2e = E2ETest.start(store: store, link: betaLink)
+        #endif
         // CLA-97: a normal quit saves the exact day count and ends open 3D views. CLA-182: it
         // runs in `AppDelegate.applicationShouldTerminate` (`AppDelegate.quit`), before the quit.
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.

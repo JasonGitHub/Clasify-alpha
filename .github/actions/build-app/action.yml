@@ -18,3 +18,12 @@ runs:
         # Warnings from librespot objects are OK. Warnings in our own code are not.
         if grep -E '/Clasify/[^ ]*\.swift:[0-9]+:[0-9]+: warning: ' build.log; then echo "Our code has warnings."; exit 1; fi
         lipo -info DerivedData/Build/Products/Release/myPod.app/Contents/MacOS/myPod
+    # Every real build (test DMG, signed DMG, PR launch check) comes from here. The e2e test code
+    # (Clasify/E2ETest.swift, Swift condition E2E) is only in app-e2e.yml's own build.
+    - name: Check that the build has no e2e test code
+      shell: bash
+      run: |
+        # grep -c reads all of strings' output (grep -q would end the pipe early and fail it).
+        found=$(strings DerivedData/Build/Products/Release/myPod.app/Contents/MacOS/myPod | grep -c E2ETest-paid-flow || true)
+        if [ "$found" != 0 ]; then echo "::error::this build has the e2e test code (Swift condition E2E)"; exit 1; fi
+        echo "No e2e test code."

@@ -6,7 +6,11 @@ import Foundation
 /// stored nowhere; it goes out only in the Authorization header, and is never printed. The email in an answer stays in memory (AppState) only.
 struct ServerActivator: Activator {
     /// Set up at deploy time, with Jason's OK.
+    #if E2E
+    static var host: URL { E2EConfig.host }  // the e2e test build only (E2ETest.swift)
+    #else
     static let host = URL(string: "https://api.getmypod.app")!
+    #endif
 
     var session: URLSession = ServerActivator.ephemeral
     /// CLA-156: always the hardware ID. With no hardware UUID there is no ID, never a random one.
