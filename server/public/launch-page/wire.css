@@ -1,3 +1,5 @@
 /* CLA-175: the launch page's live parts (wire.js). A file, so the page's CSP stays hash-only. */
 /* The line under "Buy myPod" when checkout cannot open (Designer 2, Jason OK 03:25 JST 11-24). */
 .bfail{margin:10px 0 0;font-size:13px;line-height:1.4;color:#6b7580;text-align:center}
+.hero .bfail{flex-basis:100%;margin:0;padding-left:2px;color:#c3cfdb;text-align:left}
+@media (max-width:900px){.hero .bfail{text-align:center;padding-left:0}}

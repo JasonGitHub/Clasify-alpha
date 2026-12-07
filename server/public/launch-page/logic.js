@@ -39,7 +39,7 @@ export function launchLink(json) {
   return /^\/launch\/[A-Za-z0-9._-]+\.dmg$/.test(u.pathname) ? u.href : null;
 }
 
-/** The Buy links ("Buy myPod" in the price section). The hero's "Buy myPod" only scrolls there (#buy). */
+/** The Buy links: "Buy myPod" in the hero (Jason 01:22 JST 12-08) and in the price section. Both open Stripe. */
 export const buySelector = 'a[href="#checkout"]';
 
 /** Stripe's hosted payment page. Buy's answer goes nowhere else. */
