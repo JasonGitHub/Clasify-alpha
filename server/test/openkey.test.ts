@@ -56,6 +56,14 @@ describe("Open myPod key", () => {
     expect(await storeKey(env.DB, on, session)).toBe(key);
   });
 
+  it("follows a new secret: the key given out now works and the old key stops", async () => {
+    const rotated = { ...on, OPEN_KEY_SECRET: "rotated-open-key-secret" } as Env;
+    const next = (await storeKey(env.DB, rotated, session))!;
+    expect(next).not.toBe(key);
+    expect(await useKey(mac(1), key, { env: rotated })).toEqual({ status: 200, json: { state: "locked" } });
+    expect(await useKey(mac(1), next, { env: rotated })).toMatchObject({ status: 200, json: { state: "active", paid: true } });
+  });
+
   it("joins a new Mac to the paid account; the account becomes active and takes no seat", async () => {
     expect(await useKey(mac(1), key)).toMatchObject({ status: 200, json: { state: "active", paid: true, macs: 1, limit: 3 } });
     expect(await env.DB.prepare("SELECT state, seat FROM accounts WHERE id = 'p'").first()).toEqual({ state: "active", seat: 0 });

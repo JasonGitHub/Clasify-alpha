@@ -24,11 +24,15 @@ export async function openKey(secret: string, session: string): Promise<string> 
   return btoa(String.fromCharCode(...mac)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/** Stores the key's hash on the payment (once) and answers the key. Null when the key is off. */
+/**
+ * Stores the key's hash on the payment and answers the key. Null when the key is off. The same secret
+ * gives the same key, so a second call changes nothing. After a new OPEN_KEY_SECRET, the hash follows
+ * the key we give out now, and the old key stops.
+ */
 export async function storeKey(db: D1Database, env: KeyEnv, session: string): Promise<string | null> {
   if (!keyOn(env)) return null;
   const key = await openKey(env.OPEN_KEY_SECRET!, session);
-  await db.prepare("UPDATE payments SET key_hash = ? WHERE session_id = ? AND key_hash IS NULL").bind(await sha256(key), session).run();
+  await db.prepare("UPDATE payments SET key_hash = ? WHERE session_id = ?").bind(await sha256(key), session).run();
   return key;
 }
 
