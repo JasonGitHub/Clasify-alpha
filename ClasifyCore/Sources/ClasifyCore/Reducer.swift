@@ -323,6 +323,9 @@ public func activateCheckDelay(elapsed: Double) -> Double? {
 /// counts after this many seconds of play; a seek counts as play.
 public let freeSongLimit = 3
 public let freeSongSeconds = 30.0
+/// Paid flow (Jason 23:50 JST 12-07): a launch build also locks after this many seconds of use
+/// (the window shows, from the end of setup), if the free songs did not lock it first.
+public let freeTimeLimit = 600.0
 /// Paid flow, spec D: "It's yours." holds this long, then the stopped song plays.
 public let payJoinedBeat = 2.4
 /// Paid flow (CTO, Jason OK 17:25 JST 12-07): seconds from one check to the next while the
@@ -691,7 +694,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         if s.hint != nil { endHint(done: false) }
         s.toast = ""; s.toastUntil = 0
         if s.top.screen == .now && s.stack.count > 1 { s.stack.removeLast(); s.nowMode = .volume; s.overlayUntil = 0 }
-        if s.top.screen != .pay { s.stack.append(Frame(screen: .pay)) }
+        // CTO on #621: "A new version is out" stays on top, so "Get New Version" still works;
+        // the pay screen waits under it and shows when the notice closes.
+        if !s.stack.contains(where: { $0.screen == .pay }) {
+            if s.top.screen == .betaNew { s.stack.insert(Frame(screen: .pay), at: s.stack.count - 1) } else { s.stack.append(Frame(screen: .pay)) }
+        }
         s.payStep = .join; s.payResume = resume; s.payOpenedAt = now; s.paySignIn = false
         payAsk()  // the person may have paid in the browser after a Cancel
     }
@@ -767,6 +774,21 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         // pay screen asks it to join again (`payRejoin`).
         s.freeSongs += fill.isEmpty && !s.payRejoin ? ["locked.\(s.freeSongs.count)"] : fill
         if let ref = s.current { payWall(resume: ref) }
+    }
+    /// Paid flow: the use since the last report goes into the free time (at most
+    /// `windowGapLimit`, as a sleep or a stuck report counts no more); the next part starts now.
+    func settleFreeTime() {
+        if let at = s.freeShownAt, now > at {
+            s.freeSeconds = min(s.freeSeconds + min(now - at, windowGapLimit), freeTimeLimit)
+        }
+        s.freeShownAt = s.freeTimeCounts ? now : nil
+    }
+    /// Paid flow (Jason 23:50 JST 12-07): MENU, or Cancel of a Sign in, on the pay screen. A
+    /// locked Mac stays on it (back to "Join myPod"); else it closes, as built.
+    func leavePay() {
+        guard s.payGated else { return closePay() }
+        s.paySignIn = false
+        if s.payStep == .waiting { cancelJoin() } else { payAsk() }  // the person may have paid in the browser
     }
     /// Paid flow: "Sign in" in Settings. The pay screen opens in its wait at once and the join
     /// page opens; the song does not stop. Cancel or MENU goes back to Settings.
@@ -1009,12 +1031,12 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .select:
                 switch s.payStep {
                 case .join, .failed: startJoin()
-                case .waiting: if s.paySignIn { closePay() } else { cancelJoin() }
+                case .waiting: if s.paySignIn { leavePay() } else { cancelJoin() }
                 case .joined: break
                 }
                 return
             case .menu:
-                if s.payStep == .waiting && !s.paySignIn { cancelJoin() } else if s.payStep != .joined { closePay() }
+                if s.payStep == .waiting && !s.paySignIn { cancelJoin() } else if s.payStep != .joined { leavePay() }
                 return
             case .wheel, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .adopted: return
             default: break
@@ -1386,6 +1408,15 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     @inline(never) func applyPlayback() {
         switch action {
         case .tick:
+            // Paid flow (Jason 23:50 JST 12-07): the free time ends; a locked Mac gets the pay
+            // screen, which stays. A song that plays stops; it plays again after "It's yours.".
+            if s.freeTimeDue(at: now) {
+                settleFreeTime()
+                // Codex on #621: the time ends while Settings > Sign in waits; the song stops too
+                // and plays again after "It's yours.".
+                if s.freeTimeUp && s.isPlaying && s.stack.contains(where: { $0.screen == .pay }) { s.payResume = s.current; stop() }
+            }
+            if s.payLockDue { payWall(resume: s.isPlaying ? s.current : nil) }
             if s.toastUntil > 0 && now > s.toastUntil { s.toast = ""; s.toastUntil = 0 }
             if s.readOverdue(at: now) {  // CLA-170: a silent read
                 s.readsPending = s.readsPending.filter { now - $0.value < readWait }
@@ -1401,7 +1432,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 if s.top.screen == .yourMusic && s.setupDone { s.stack = [Frame(screen: .main)] }
             }
             if s.top.screen == .activate { activateTick() }
-            if s.top.screen == .pay { payTick() }
+            if s.top.screen == .pay {
+                // Codex on #621: the Mac joined while the new-version notice covered the pay screen.
+                if s.activated && s.payStep != .joined { s.payStep = .joined; s.payJoinedAt = now }
+                payTick()
+            }
             if s.artUntil > 0 && now > s.artUntil {  // the covers follow the row
                 s.artUntil = 0
                 if let row = s.halfRow { s.artRow = row }
@@ -1910,10 +1945,15 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .willQuit:
             s.quitting = true  // CLA-203
+            settleFreeTime()  // the use up to the quit
             // CLA-189 (Jason 16:04 JST 11-25): a quit stops our Spotify music, as a real iPod
             // turns off. Spotify only (Jason 16:08 JST): Apple Music and On This Mac get nothing.
             if s.service == .spotify { fx.append(.quitPlayer) }
-        case .used, .view3D, .window, .outsideMusic, .daySend, .inputUsed: break  // only for `day_active` (dayEvents)
+        case .window(let spot):  // also for `day_active` (dayEvents)
+            settleFreeTime()
+            s.freeWindowShown = spot != nil
+            s.freeShownAt = s.freeTimeCounts ? now : nil
+        case .used, .view3D, .outsideMusic, .daySend, .inputUsed: break  // only for `day_active` (dayEvents)
         case .note: break  // only for the timeline (`Store.timeline`)
         case .analyticsOn(let on): s.analyticsOn = on
         case .hintsTrial(let on): s.hintsTrial = on

@@ -35,37 +35,16 @@ import Testing
         #expect(fx.isEmpty && s.top.screen == .pay && s.payStep == .join && s.current == nil)
     }
 
-    /// MENU closes the pay screen; browsing stays free, and the next song start asks again.
-    @Test func menuClosesThePayScreenAndTheNextStartAsksAgain() {
+    /// Jason 23:50 JST 12-07: the lock stays. MENU keeps the pay screen (it asks the server
+    /// once more); nothing plays and nothing under it starts.
+    @Test func menuKeepsTheLockedPayScreen() {
         var s = payScreen()
-        send(&s, .menu)
-        #expect(s.top.screen == .tracks(playlist: "focus") && s.payResume == nil)
-        send(&s, .wheel(1), .menu, .select)  // browsing works
-        #expect(s.top.screen != .pay)
-        s = payScreen()
-        send(&s, .menu)
-        let fx = send(&s, .wheel(1), .select)
-        #expect(s.top.screen == .pay && !fx.contains { if case .load = $0 { true } else { false } })
-    }
-
-    /// Codex on #599: a list read that ends under the pay screen is dropped, so MENU starts it again.
-    @Test func menuRestartsAListReadDroppedUnderThePayScreen() {
-        var s = playing(0)
-        s.beta = launch
-        s.activated = false
-        s.freeSongs = ["f5", "f6", "f0"]
-        s.tok += 1
-        s.stack.append(Frame(screen: .tracks(playlist: "other"), loading: true, token: s.tok))
-        let old = s.tok
-        send(&s, .trackEnded(generation: s.playGen))
+        let fx = send(&s, .menu, now: 110)
+        #expect(s.top.screen == .pay && s.payStep == .join && s.payResume == TrackRef(playlist: "focus", track: "f0"))
+        #expect(checks(fx) == 1)
+        send(&s, .activation(.locked, request: s.activateRequest), now: 110.5)
+        #expect(send(&s, .menu, .wheel(1), .select, now: 111) == [.openJoinPage(flow: 1)] && s.payStep == .waiting)
         #expect(s.top.screen == .pay)
-        send(&s, .tracksLoaded(token: old, playlist: "other", tracks: []))  // dropped: not on top
-        s.startOnCovers = true; s.startToken = old  // a Cover Flow start under the pay screen
-        let fx = send(&s, .menu)
-        #expect(s.top.screen == .tracks(playlist: "other") && s.top.loading && s.top.token != old)
-        #expect(fx.contains(.fetchTracks(token: s.top.token, playlist: "other")) && s.startToken == nil && !s.startOnCovers)
-        send(&s, .tracksLoaded(token: s.top.token, playlist: "other", tracks: []))
-        #expect(!s.top.loading)
     }
 
     /// The checks: every 3 s in minute 1, 10 s to minute 3, then 60 s up to 1 hour. Then the
@@ -106,12 +85,12 @@ import Testing
         s = waiting()
         send(&s, .menu, now: 110)
         send(&s, .activation(.locked, request: s.activateRequest), now: 110.5)
-        #expect(checks(send(&s, .menu, now: 120)) == 1 && s.top.screen == .tracks(playlist: "focus"))  // MENU closes
+        #expect(checks(send(&s, .menu, now: 120)) == 1 && s.top.screen == .pay)  // MENU: the lock stays
         send(&s, .activation(.locked, request: s.activateRequest), now: 120.5)
         #expect(checks(send(&s, .checkActivation, now: 122)) == 0)  // 5 s from the last check
         #expect(checks(send(&s, .checkActivation, now: 130)) == 1)  // myPod came to the front
         send(&s, .activation(.active(), request: s.activateRequest), now: 130.5)  // paid in the browser
-        #expect(s.activated && s.top.screen == .tracks(playlist: "focus") && !s.payGated)
+        #expect(s.activated && s.payStep == .joined && !s.payGated)
         #expect(checks(send(&s, .checkActivation, now: 200)) == 0)  // joined: no more checks
         // A beta build keeps its Activate checks only.
         var beta = playing(0)
@@ -195,7 +174,7 @@ import Testing
     @Test func aLaunchAdoptsOnlyACountedSong() {
         for (id, adopts) in [("x9", false), ("f6", true)] {
             var s = payScreen()
-            send(&s, .menu)
+            s.stack.removeLast()  // a launch: the pay screen comes at the next tick
             send(&s, .adopted(track: id, playlist: nil, playing: false, position: 30, generation: s.playGen))
             #expect((s.current != nil) == adopts)
             if !adopts { #expect(send(&s, .play).allSatisfy { $0 != .resume }) }
@@ -203,16 +182,16 @@ import Testing
     }
 
     /// No Mac limit (Jason 17:02 JST 12-07): an old "macs" answer is unknown, so a failure, and
-    /// the wait goes on. MENU on the pay screen closes it, and a late page URL opens nothing.
+    /// the wait goes on. MENU on the pay screen cancels; the locked pay screen stays.
     @Test func noThreeMacsScreen() {
         #expect(Activation(status: 200, json: ["state": "macs", "email": "s***@example.com"]) == .offline)
         var s = waiting()
         send(&s, .activation(.offline, request: s.activateRequest))
         #expect(s.payStep == .waiting && s.top.screen == .pay)
         send(&s, .menu)  // Cancel
-        let flow = s.payFlow
+        #expect(s.payStep == .join)
         send(&s, .menu)
-        #expect(s.top.screen == .tracks(playlist: "focus") && s.payFlow != flow)
+        #expect(s.top.screen == .pay && s.payStep == .join)
     }
 
     /// The store gets the join page's URL from the activator and opens it; a failure comes back.

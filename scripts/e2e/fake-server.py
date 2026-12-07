@@ -3,8 +3,8 @@
 
 It answers as api.getmypod.app does for a launch build, and serves the launch feed:
 - GET /v1/status: {"state": "locked"} until this Mac is paid, then "active".
-- POST /v1/open: a new one-time code. Each open after the first makes the Mac paid 4 s
-  later (the test cancels the first one).
+- POST /v1/open: a new one-time code. Each open after the second makes the Mac paid 4 s
+  later (the test cancels the first two: Sign in in Settings, then Join myPod).
 - POST /v1/signout: the Mac is not paid any more.
 - POST /v1/key: the test's key (KEY) makes the Mac paid at once; another key changes nothing.
 - GET /launch/latest.json: {"build": FEED_BUILD} (env, 0 = no file).
@@ -59,7 +59,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1/open":
             with lock:
                 opens += 1
-                if opens >= 2:
+                if opens >= 3:
                     paid_at = time.time() + 4
                 code = f"E2ECODE{opens}"
             return self.answer(200, {"code": code})
