@@ -130,15 +130,15 @@ enum E2EConfig {
         guard await until("main menu", seconds: 20, { $0.top.screen == .main }) else { return }
         check("a launch build that is not joined", s.beta?.launch == true && !s.activated)
         check("no free song yet", s.freeSongs.isEmpty)
-        await shot("01-main")
+        await shot("main")
         guard await pick(.songs, "the Songs list") else { return }
         guard await until("the songs", seconds: 10, { $0.rows(for: $0.top).contains(.track(E2ELibrary.songs[0].id)) }) else { return }
-        await shot("02-songs")
+        await shot("songs")
         for n in 0..<freeSongLimit {
             guard await pick(.track(E2ELibrary.songs[n].id), "song \(n + 1)") else { return }
             guard await until("song \(n + 1) counts", seconds: 10, { $0.freeSongs.count == n + 1 }) else { return }
             check("song \(n + 1) plays", s.isPlaying && s.top.screen != .pay)
-            await shot("03-free-song-\(n + 1)")
+            await shot("free-song-\(n + 1)")
             store.send(.menu)  // back to the list
             guard await until("the list again", seconds: 5, { $0.rows(for: $0.top).contains(.track(E2ELibrary.songs[0].id)) }) else { return }
         }
@@ -146,7 +146,7 @@ enum E2EConfig {
         guard await pick(.track(fourth), "song 4") else { return }
         guard await until("the pay screen", seconds: 10, { $0.top.screen == .pay && $0.payStep == .join }) else { return }
         check("playback stopped", !s.isPlaying)
-        await shot("04-pay")
+        await shot("pay")
         // Join myPod: the server's one-time code, on the join page.
         opened = nil
         store.send(.select)
@@ -155,10 +155,10 @@ enum E2EConfig {
         let page = URLComponents(string: opened ?? "")
         check("join page is getmypod.app/join/ with a code (\(opened ?? "-"))",
               page?.host == "getmypod.app" && page?.path == "/join/" && page?.queryItems?.first { $0.name == "d" }?.value?.isEmpty == false)
-        await shot("05-waiting")
+        await shot("waiting")
         store.send(.menu)  // Cancel
         guard await until("Join myPod again after Cancel", seconds: 10, { $0.top.screen == .pay && $0.payStep == .join }) else { return }
-        await shot("06-cancelled")
+        await shot("cancelled")
         check("the server answers (not offline)", s.activation != .offline)
         guard E2EConfig.paid else { return E2EConfig.log("paid steps skipped: this server cannot pay") }
         // The fake server makes this Mac paid a few seconds after the second join.
@@ -167,18 +167,18 @@ enum E2EConfig {
         guard await until("the second wait", seconds: 10, { $0.payStep == .waiting }) else { return }
         guard await until("It's yours.", seconds: 30, { $0.payStep == .joined }) else { return }
         check("joined", s.activated)
-        await shot("07-its-yours", wait: 0.4)
+        await shot("its-yours", wait: 0.4)
         guard await until("song 4 plays again", seconds: 15, { $0.top.screen != .pay && $0.isPlaying && $0.current?.track == fourth }) else { return }
-        await shot("08-plays-again")
+        await shot("plays-again")
     }
 
     /// A newer build in the launch feed: the update notice.
     private func update() async {
         guard await until("the update notice", seconds: 30, { $0.top.screen == .betaNew }) else { return }
-        await shot("01-update-notice")
+        await shot("update-notice")
         store.send(.select)  // Get New Version
         try? await Task.sleep(for: .seconds(1))
-        await shot("02-after-get")
+        await shot("after-get")
     }
 
     // MARK: Helpers
@@ -196,7 +196,7 @@ enum E2EConfig {
             try? await Task.sleep(for: .milliseconds(200))
         }
         check("\(what) (screen \(s.top.screen), pay \(s.payStep))", false)
-        await shot("fail-\(failures.count)")
+        await shot("fail")
         return false
     }
 
