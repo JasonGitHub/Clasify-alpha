@@ -36,7 +36,7 @@ const linkLife = 60 * 60_000;
 const hour = 60 * 60_000;
 
 type Account = { id: string; email: string; state: string; off: number; seat: number; paid_at: number | null };
-type Mac = { device_hash: string; account_id: string | null; state: string; mails: number; mail_state: string; activated_at: number | null };
+type Mac = { device_hash: string; account_id: string | null; state: string; mails: number; mail_state: string; activated_at: number | null; joined_at: number | null };
 
 export async function handle(request: Request, env: Env, deps: Deps): Promise<Response> {
   const url = new URL(request.url);
@@ -70,8 +70,11 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     // macs/limit: for the proposed change 362 ("1 of 2 Macs"); the app does not show them yet.
     if (m.state === "active") {
       const macs = (await db.prepare("SELECT COUNT(*) AS n FROM macs WHERE account_id = ? AND state = 'active'").bind(a.id).first<{ n: number }>())?.n ?? 0;
+      // `joined`: changes at each Confirm or paid bind of this Mac, also when it was active already (the
+      // app's Sign in waits for a new value). Macs joined before this field: their activation time.
+      const joined = m.joined_at ?? m.activated_at;
       return { state: "active", account: a.id, email: masked(a.email), ...(m.activated_at ? { since: m.activated_at } : {}), macs, limit: macLimit(a),
-        paid: a.paid_at !== null };
+        paid: a.paid_at !== null, ...(joined ? { joined } : {}) };
     }
     if (a.state === "waitlist" && a.paid_at === null) return { state: "full" };  // a paid account is never "full"
     if (m.mail_state === "busy") return { state: "busy" };

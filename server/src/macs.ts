@@ -20,7 +20,8 @@ export const claimLife = 3 * day;
  * it is still on this account (Confirm) or the guard holds (Buy), is already active or fits the Mac
  * limit, and the account is active, paid, or gets a cap slot.
  * CLA-133: a Mac over the limit first turns off the account's least used active Mac, at most SWAPS
- * times in SWAP_DAYS days. The swap row is written only when the Mac is not yet active on the account
+ * times in SWAP_DAYS days. A paid account has no swap limit (Jason 17:02 JST 12-07): its 4th Mac always
+ * replaces the least used one, so it never gets the "macs" answer. The swap row is written only when the Mac is not yet active on the account
  * and the account already has its limit of active Macs (so it is active and the cap does not change).
  * Then the Mac fits, and the activation (statement 4, index 3) passes too.
  * `move` (Buy): the Mac may be on another account or have no row yet. It moves to this account only
@@ -49,9 +50,10 @@ export function activation(db: D1Database, env: Limits, o: { hash: string; id: s
   return [
     db.prepare(
       `INSERT INTO swaps (id, account_id, at) SELECT ?, ?, ?
-       WHERE ${waits} AND ${activeMacs} >= ${limit} AND (SELECT COUNT(*) FROM swaps WHERE account_id = ? AND at > ?) < ?
+       WHERE ${waits} AND ${activeMacs} >= ${limit}
+       AND ((SELECT paid_at FROM accounts WHERE id = ?) IS NOT NULL OR (SELECT COUNT(*) FROM swaps WHERE account_id = ? AND at > ?) < ?)
        AND (SELECT state FROM accounts WHERE id = ?) = 'active'${guard}`,
-    ).bind(swap, id, now, hash, id, id, ...limits, id, now - Number(env.SWAP_DAYS) * day, Number(env.SWAPS), id, ...guardArgs),
+    ).bind(swap, id, now, hash, id, id, ...limits, id, id, now - Number(env.SWAP_DAYS) * day, Number(env.SWAPS), id, ...guardArgs),
     // The turned-off Mac's unused links are used up, so they stay dead if it joins again.
     db.prepare(`UPDATE mails SET used_at = ? WHERE used_at IS NULL AND EXISTS (SELECT 1 FROM swaps WHERE id = ?) AND device_hash = (${oldest})`)
       .bind(now, swap, id, hash),
@@ -63,17 +65,18 @@ export function activation(db: D1Database, env: Limits, o: { hash: string; id: s
     o.move
       // Buy: the Mac's row is made or moved here. A Mac already active on this account keeps its date.
       ? db.prepare(
-        `INSERT INTO macs (device_hash, account_id, state, mail_state, created_at, last_seen_at, activated_at)
-         SELECT ?, ?, 'active', 'none', ?, ?, ? WHERE ${fits} AND ${room}${guard}
+        `INSERT INTO macs (device_hash, account_id, state, mail_state, created_at, last_seen_at, activated_at, joined_at)
+         SELECT ?, ?, 'active', 'none', ?, ?, ?, ? WHERE ${fits} AND ${room}${guard}
          ON CONFLICT (device_hash) DO UPDATE SET mail_state = CASE WHEN macs.account_id = excluded.account_id THEN macs.mail_state ELSE 'none' END,
            activated_at = CASE WHEN macs.state = 'active' AND macs.account_id = excluded.account_id AND macs.activated_at IS NOT NULL
              THEN macs.activated_at ELSE excluded.activated_at END,
-           account_id = excluded.account_id, state = 'active', last_seen_at = excluded.last_seen_at`,
-      ).bind(hash, id, now, now, now, ...fitsArgs, ...roomArgs, ...guardArgs)
+           account_id = excluded.account_id, state = 'active', last_seen_at = excluded.last_seen_at, joined_at = excluded.joined_at`,
+      ).bind(hash, id, now, now, now, now, ...fitsArgs, ...roomArgs, ...guardArgs)
       : db.prepare(
-        `UPDATE macs SET state = 'active', last_seen_at = ?, activated_at = CASE WHEN state = 'active' AND activated_at IS NOT NULL THEN activated_at ELSE ? END
+        `UPDATE macs SET state = 'active', last_seen_at = ?, joined_at = ?,
+           activated_at = CASE WHEN state = 'active' AND activated_at IS NOT NULL THEN activated_at ELSE ? END
          WHERE device_hash = ? AND account_id = ? AND ${fits} AND ${room}`,
-      ).bind(now, now, hash, id, ...fitsArgs, ...roomArgs),
+      ).bind(now, now, now, hash, id, ...fitsArgs, ...roomArgs),
     // A new account takes a seat only when it is not paid. An account that has a seat keeps it.
     db.prepare(`UPDATE accounts SET state = 'active', seat = CASE WHEN state = 'active' OR paid_at IS NOT NULL THEN seat ELSE 1 END,
       confirmed_at = COALESCE(confirmed_at, ?) WHERE id = ? AND ${isActive}`)

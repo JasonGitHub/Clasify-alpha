@@ -134,14 +134,36 @@ describe("Join myPod", () => {
     expect(env.JOIN_HOUR).toBe("10");
   });
 
-  it("Confirm over the Mac limit says whether the account is paid (Three Macs vs Two Macs)", async () => {
+  it("Confirm on a 4th Mac of a paid account replaces the least used one, also with no swaps left", async () => {
     await account("p", "pat@example.com", "'active', 0, 5, 0");
     for (const n of [1, 2, 3]) {
-      await env.DB.prepare("INSERT INTO macs (device_hash, account_id, state, created_at) VALUES (?, 'p', 'active', 0)").bind(`full-${n}`).run();
+      await env.DB.prepare("INSERT INTO macs (device_hash, account_id, state, created_at, last_seen_at) VALUES (?, 'p', 'active', 0, ?)").bind(`full-${n}`, n).run();
     }
     await join(mac(4), "pat@example.com");
     const noSwaps = { ...testEnv, SWAPS: "0" } as Env;
-    expect((await call("POST", "/v1/confirm", { body: { token: mail.token }, env: noSwaps })).json).toEqual({ result: "macs", paid: true });
+    expect((await call("POST", "/v1/confirm", { body: { token: mail.token }, env: noSwaps })).json).toEqual({ result: "ok" });
+    expect(await status(mac(4))).toMatchObject({ state: "active", paid: true, macs: 3 });
+    expect(await env.DB.prepare("SELECT state, account_id FROM macs WHERE device_hash = 'full-1'").first()).toEqual({ state: "waiting", account_id: null });
+  });
+
+  it("a tester account (no payment) still stops at SWAPS: Confirm answers macs", async () => {
+    await account("t", "tess@example.com", "'active', 1, NULL, 0");
+    for (const n of [1, 2]) {
+      await env.DB.prepare("INSERT INTO macs (device_hash, account_id, state, created_at) VALUES (?, 't', 'active', 0)").bind(`seat-${n}`).run();
+    }
+    await join(mac(3), "tess@example.com");
+    const noSwaps = { ...testEnv, SWAPS: "0" } as Env;
+    expect((await call("POST", "/v1/confirm", { body: { token: mail.token }, env: noSwaps })).json).toEqual({ result: "macs", paid: false });
+  });
+
+  it("`joined` in the status is the time of the last Confirm of this Mac", async () => {
+    await account("p", "pat@example.com", "'active', 0, 5, 0");
+    await join(mac(1), "pat@example.com");
+    clock += 1000;
+    await call("POST", "/v1/confirm", { body: { token: mail.token } });
+    expect(await status(mac(1))).toMatchObject({ state: "active", joined: clock, since: clock });
+    clock += 60_000;
+    expect(await status(mac(1))).toMatchObject({ joined: clock - 60_000 });
   });
 
   it("the Join mail has Designer 2's words", async () => {
