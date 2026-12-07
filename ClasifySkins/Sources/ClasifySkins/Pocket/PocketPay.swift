@@ -147,7 +147,13 @@ struct PocketPay: View {
             }
             .frame(width: 140, height: 5)
             ZStack {
-                Text("❚❚").foregroundStyle(Color(hex: 0xcfd8e0))
+                // The pause sign as two bars: Helvetica has no "❚", and its fallback draws one block.
+                HStack(spacing: 2) {
+                    Rectangle().frame(width: 2.5, height: 7)
+                    Rectangle().frame(width: 2.5, height: 7)
+                }
+                .foregroundStyle(Color(hex: 0xcfd8e0))
+                .accessibilityLabel("Paused")
                 HStack {
                     Text(Labels.time(at))
                     Spacer()
