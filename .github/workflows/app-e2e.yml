@@ -12,9 +12,6 @@ name: App e2e paid flow
 #     name stays out of the log; the app's log says only "server=test".
 # The update notice always uses the fake feed. The live hosts and PostHog stay blocked.
 on:
-  push:  # DEV ONLY, removed before merge: a hand-started run needs the file on main first
-    branches: [claude/project-thread-4ec0ez]
-    paths: ["Clasify/**", "scripts/e2e/**", ".github/workflows/app-e2e.yml"]
   workflow_dispatch:
     inputs:
       server:
