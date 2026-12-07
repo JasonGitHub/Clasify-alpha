@@ -41,9 +41,7 @@ import Testing
         let joined = try shots.render(pay(.joined), "pay-joined", time: 103)
         #expect(any(joined, y: (top + 90)...(top + 130)) { r, g, b in g > r + 60 && g > b + 40 })
         #expect(!joined.isBlue(x, pill))
-        // Three Macs and the failed page: no hint; the failed page keeps the pill.
-        let macs = try shots.render(pay(.macs), "pay-macs", time: 103)
-        #expect(!macs.isBlue(x, pill))
+        // The failed page: no hint; it keeps the pill.
         let failed = try shots.render(pay(.failed), "pay-failed", time: 103)
         #expect(failed.isBlue(x, pill) && any(failed, y: (top + 225 - 16)...(top + 225 - 6), gray))
     }
@@ -55,8 +53,6 @@ import Testing
         #expect(Labels.payWords(s) == .init(line: "Finish in your browser.", under: "Waiting for you", foot: "Cancel"))
         s.payStep = .joined
         #expect(Labels.payWords(s).line == "It’s yours." && Labels.payWords(s).under == "Thanks for joining us.")
-        s.payStep = .macs
-        #expect(Labels.payWords(s).line == "Three Macs already." && Labels.payWords(s).foot == "Cancel")
         s.payStep = .failed
         #expect(Labels.payWords(s).foot == "That didn’t work. Please try again in a moment.")
         #expect(Labels.message(for: Frame(screen: .pay), in: s) == nil && Labels.title(.pay, in: s) == "myPod")

@@ -44,11 +44,11 @@ struct PocketPay: View {
     @ViewBuilder private var step: some View {
         switch state.payStep {
         case .joined: joined
-        case .join, .failed, .waiting, .macs: hero
+        case .join, .failed, .waiting: hero
         }
     }
 
-    /// The box, the line, and under it the pill, the wait or the three Macs' words.
+    /// The box, the line, and under it the pill or the wait.
     private var hero: some View {
         let words = Labels.payWords(state)
         return ZStack(alignment: .top) {
@@ -62,14 +62,7 @@ struct PocketPay: View {
             switch state.payStep {
             case .join, .failed: pill.offset(y: 171 - Self.top)
             case .waiting: wait(words.under).offset(y: 171 - Self.top)
-            case .macs, .joined:
-                Text(words.under)
-                    .font(.helvetica(10.5))
-                    .foregroundStyle(Self.gray)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(1)
-                    .frame(width: 250)
-                    .offset(y: 167 - Self.top)
+            case .joined: EmptyView()  // "It's yours." has its own view
             }
             if state.payStep == .join { hint }
             if !words.foot.isEmpty { foot(words.foot, tappable: state.payStep != .failed) }

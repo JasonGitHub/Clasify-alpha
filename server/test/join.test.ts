@@ -134,21 +134,36 @@ describe("Join myPod", () => {
     expect(env.JOIN_HOUR).toBe("10");
   });
 
-  it("Confirm over the Mac limit says whether the account is paid (Three Macs vs Two Macs)", async () => {
+  it("Confirm on a 4th Mac of a paid account replaces the least used one, also with no swaps left", async () => {
     await account("p", "pat@example.com", "'active', 0, 5, 0");
     for (const n of [1, 2, 3]) {
-      await env.DB.prepare("INSERT INTO macs (device_hash, account_id, state, created_at) VALUES (?, 'p', 'active', 0)").bind(`full-${n}`).run();
+      await env.DB.prepare("INSERT INTO macs (device_hash, account_id, state, created_at, last_seen_at) VALUES (?, 'p', 'active', 0, ?)").bind(`full-${n}`, n).run();
     }
     await join(mac(4), "pat@example.com");
     const noSwaps = { ...testEnv, SWAPS: "0" } as Env;
-    expect((await call("POST", "/v1/confirm", { body: { token: mail.token }, env: noSwaps })).json).toEqual({ result: "macs", paid: true });
+    expect((await call("POST", "/v1/confirm", { body: { token: mail.token }, env: noSwaps })).json).toEqual({ result: "ok" });
+    expect(await status(mac(4))).toMatchObject({ state: "active", paid: true, macs: 3 });
+    expect(await env.DB.prepare("SELECT state, account_id FROM macs WHERE device_hash = 'full-1'").first()).toEqual({ state: "waiting", account_id: null });
   });
 
-  it("the Join mail has Designer 2's words", async () => {
+  it("a tester account (no payment) still stops at SWAPS: Confirm answers macs", async () => {
+    await account("t", "tess@example.com", "'active', 1, NULL, 0");
+    for (const n of [1, 2]) {
+      await env.DB.prepare("INSERT INTO macs (device_hash, account_id, state, created_at) VALUES (?, 't', 'active', 0)").bind(`seat-${n}`).run();
+    }
+    await join(mac(3), "tess@example.com");
+    const noSwaps = { ...testEnv, SWAPS: "0" } as Env;
+    expect((await call("POST", "/v1/confirm", { body: { token: mail.token }, env: noSwaps })).json).toEqual({ result: "macs", paid: false });
+  });
+
+  it("the Join mail is \"Sign in to myPod\" (words-v1.md)", () => {
     const m = joinMail("https://getmypod.app/join/?c=x");
-    expect(m.subject).toBe("Your myPod link");
-    expect(m.text).toContain("Click below to bring myPod back on your Mac. It works for 1 hour. If you didn’t ask for it, you can ignore this mail.");
-    expect(m.html).toContain(">Get myPod back</a>");
-    expect(m.text).not.toContain("\n\n\nmyPod by Cappy");  // no empty foot line
+    expect(m.subject).toBe("Sign in to myPod");
+    expect(m.html).toContain('margin:0 0 10px">Sign in to myPod</div>');
+    expect(m.html).toContain(">Click below to use myPod on your Mac.<br>The link works for 1 hour.</div>");
+    expect(m.html).toContain(">Sign in</a>");
+    expect(m.html).toContain(">Didn’t ask for this? You can ignore this mail.<br>myPod by Cappy · © 2026 CappyAI Ltd</div>");
+    expect(m.text).toBe("Sign in to myPod\n\nClick below to use myPod on your Mac. The link works for 1 hour.\n\nhttps://getmypod.app/join/?c=x\n\n" +
+      "Didn’t ask for this? You can ignore this mail.\nmyPod by Cappy · © 2026 CappyAI Ltd");
   });
 });

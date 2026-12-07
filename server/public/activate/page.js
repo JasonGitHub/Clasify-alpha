@@ -36,6 +36,8 @@ const view = document.getElementById("view");
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 
 function show(s) {
+  // Join: signed in. Every ending is the ticket page "It's yours" (no Stripe session there).
+  if (join && s.kind === "done") return location.assign("/thanks?in=1");
   view.replaceChildren();
   if (s.icon) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -51,9 +53,9 @@ function show(s) {
   });
   view.append(text);
   if (s.kind === "email") view.append(form());
-  if (s.kind === "confirm") view.append(button("Confirm", () => confirm(s.email)));
+  if (s.kind === "confirm") view.append(button(join ? "Sign in" : "Confirm", () => confirm(s.email)));
   if (s.kind === "sent") view.append(links([["Send again", () => send(email)], ["Use another email", () => show(screen("email", "", join))]]));
-  if (s.kind === "error") view.append(links([["Try again", () => retry()]]));
+  if (s.kind === "error" && !join) view.append(links([["Try again", () => retry()]]));
   document.title = `${s.title} · myPod`;
 }
 
@@ -67,8 +69,9 @@ function form() {
   f.addEventListener("submit", (e) => { e.preventDefault(); go.disabled = true; send(input.value.trim().toLowerCase()); });  // as the server stores it
   const box = el("div");
   // Join: the price note is in the page's HTML (server side, with the site), never from the app.
-  const note = join ? document.getElementById("price")?.textContent?.trim() ?? "" : "One email per person. No password.";
-  box.append(f, el("p", "note", note));
+  const note = el("p", "note", join ? "" : "One email per person. No password.");
+  if (join) for (const part of document.getElementById("price")?.childNodes ?? []) note.append(part.cloneNode(true));
+  box.append(f, note);
   queueMicrotask(() => input.focus());
   return box;
 }
@@ -152,4 +155,4 @@ let confirm = async (_address) => {};
 
 if (start.token) peek(start.token);
 else if (start.code) show(screen("email", "", join));
-else show(screen("pageExpired", "", join));
+else show(screen("pageExpired", "", join));  // Join: "That didn't work" (also the ticket page's problem)
