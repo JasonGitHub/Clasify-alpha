@@ -569,8 +569,6 @@ final class AppModel {
         // CLA-140: every launch asks the server, also with no device ID yet, so a Mac that was
         // turned off locks again. CLA-156: always, in every build (no switch).
         if !FrameTest.on { store.checkActivationAtLaunch() }  // CLA-196: the frame test stays on Settings
-        // Paid flow: the "Open myPod" link (`mypod://open?k=KEY`), after the launch's status check.
-        AppDelegate.openKey = { [weak store] key in store?.send(.openKey(key)) }
         // Card BW: the page with its one-time code opens in the browser.
         store.onOpenActivatePage = { page in
             if let url = URL(string: page) { NSWorkspace.shared.open(url) }
@@ -642,6 +640,9 @@ final class AppModel {
         // is the service. Pick Your Music puts Spotify on top only when it is found (CLA-103).
         store.send(.spotifyAppFound(Self.spotifyAppInstalled))
         store.send(.betaBuild(BetaSignature.read()))  // card BI v2: before the login, so an ended beta shows only its end
+        // Paid flow: the "Open myPod" link (`mypod://open?k=KEY`). Codex on #609: after the
+        // build is known, so a held link meets a launch build; after the launch's status check.
+        AppDelegate.openKey = { [weak store] key in store?.send(.openKey(key)) }
         if let ms = BetaSender.msSinceProcessStart() { store.send(.appStarted(ms: ms)) }  // CLA-97: the window shows now
         if !FrameTest.on { store.send(.launch) }  // restores the stored login. CLA-196: not in the frame test
         if FrameTest.on { FrameTest.start() }
