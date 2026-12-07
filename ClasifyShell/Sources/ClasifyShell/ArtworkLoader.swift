@@ -132,6 +132,8 @@ public final class ArtworkLoader {
                 }
             }
         }
+        // Pay screen 2b: the cover of the song that waits.
+        if state.top.screen == .pay, let id = state.payTrack?.coverID { ids.insert(id) }
         guard let ref = state.current else { return ids }
         if let id = state.track(ref)?.coverID { ids.insert(id) }
         let tracks = state.tracks(in: ref.playlist)

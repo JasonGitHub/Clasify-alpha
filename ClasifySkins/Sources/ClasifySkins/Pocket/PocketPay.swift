@@ -1,10 +1,11 @@
 import ClasifyCore
 import SwiftUI
 
-/// Paid flow, spec D (Jason 02:00 JST 12-07, Pocket-Full card DC.1 part D): the pay screen in a
-/// launch build. The box in a white glow, one line, and the "Join myPod" pill; in place, the wait
-/// for the browser, "It's yours.", and the account with its three Macs. Points are the mockup's,
-/// from the screen's top; this view starts under the title bar, so each top is less `top`.
+/// Paid flow: the pay screen in a launch build. Pay screen 2b, "Your song, waiting" (Jason
+/// 02:06 JST 12-08, spec design-review/paid-flow/pay-screen-2b-spec.md): every step on a dark
+/// stage. The song that waits (its cover, title, artist and album; "UP NEXT", or the bar at the
+/// 10-minute lock), or the box; one line, and the "Buy myPod" pill. In place: the wait for the
+/// browser and "It's yours.". Points are the spec's, in this view's frame under the title bar.
 /// Center or a click on the pill or the foot sends `.select`; the reducer decides.
 struct PocketPay: View {
     let state: AppState
@@ -12,25 +13,47 @@ struct PocketPay: View {
 
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.artwork) private var artwork
+    @Environment(\.pocketScreenHeight) private var screenHeight
 
-    /// The title bar with its line: the mockup's tops count from the screen's top.
+    /// The title bar with its line.
     static let top: CGFloat = 19
-    /// The hint "Press center button to join" fades in over 0.4 s, 1.9 s after the screen opens,
-    /// as Hello's text after its glow (spec D, Jason 01:34 JST 12-07).
+    /// The refund line's hint "Press center button to join" fades in over 0.4 s, 1.9 s after the
+    /// screen opens, as Hello's text after its glow (spec D). The 2b hint shows at once.
     static let hintAt = 1.9, hintFade = 0.4
     /// Spec D: the steps change by fading through empty: 0.13 s out, 0.12 s empty, 0.13 s in.
     static let fadeOut = 0.13, fadeGap = 0.12
 
-    static let ink = Color(hex: 0x1b1f24), gray = Color(hex: 0x5d6772)
+    /// 2b: the lines, and the gray of the spinner, its word, the foot and the hint.
+    static let line = Color(hex: 0xf2f5f8), gray = Color(hex: 0x9aa6b2)
+
+    private var height: CGFloat { screenHeight - Self.top }
 
     var body: some View {
         ZStack(alignment: .top) {
+            stage
             step
                 .id(state.payStep)
                 .transition(stepFade)
         }
-        .frame(width: Pocket.screenWidth, height: Pocket.screenHeight - Self.top, alignment: .top)
+        .frame(width: Pocket.screenWidth, height: height, alignment: .top)
+        .clipped()
         .animation(reduceMotion ? nil : .default, value: state.payStep)
+    }
+
+    /// The stage: an ellipse 160 x 100 at (50%, 34%): #435468, #1c242e at 60%, then #0b0e12.
+    private var stage: some View {
+        ZStack(alignment: .topLeading) {
+            Color(hex: 0x0b0e12)
+            EllipticalGradient(stops: [
+                .init(color: Color(hex: 0x435468), location: 0), .init(color: Color(hex: 0x1c242e), location: 0.6),
+                .init(color: Color(hex: 0x0b0e12), location: 1),
+            ])
+            .frame(width: 320, height: 200)
+            .offset(x: Pocket.screenWidth / 2 - 160, y: height * 0.34 - 100)
+        }
+        .frame(width: Pocket.screenWidth, height: height)
+        .accessibilityHidden(true)
     }
 
     /// The fade through empty; none with Reduce Motion, as the other screen changes.
@@ -48,53 +71,125 @@ struct PocketPay: View {
         }
     }
 
-    /// The box, the line, and under it the pill or the wait.
+    /// The song or the box, the line, and under it the pill or the wait.
     private var hero: some View {
         let words = Labels.payWords(state)
         return ZStack(alignment: .top) {
-            box.offset(y: 23 - Self.top)
+            if let track = state.payTrack { song(track) } else { box }
             Text(words.line)
                 .font(.helvetica(13, bold: true))
                 .kerning(-0.1)
-                .foregroundStyle(Self.ink)
+                .foregroundStyle(state.payStep == .join ? .white : Self.line)
                 .frame(width: Pocket.screenWidth)
-                .offset(y: 147 - Self.top)
+                .offset(y: 128)
             switch state.payStep {
-            case .join, .failed: pill.offset(y: 171 - Self.top)
-            case .waiting: wait(words.under).offset(y: 171 - Self.top)
+            case .join, .failed: pill(words.pill).offset(y: 152)
+            case .waiting: wait(words.under).offset(y: 152)
             case .joined: EmptyView()  // "It's yours." has its own view
             }
-            if state.payStep == .join { hint }
+            if state.payStep == .join { hint(words.hint) }
             if !words.foot.isEmpty { foot(words.foot, tappable: state.payStep != .failed) }
         }
-        .frame(width: Pocket.screenWidth, height: Pocket.screenHeight - Self.top, alignment: .top)
+        .frame(width: Pocket.screenWidth, height: height, alignment: .top)
     }
 
-    /// The box picture, 106 points tall, in a white glow 263 x 169 (white .95, .55 at 45%, then
-    /// none), lifted 2%. The area is 123 points tall from the screen's 23.
+    /// The song: the 100 point cover at (26, 9) in its blue glow, and the text column at x 140.
+    private func song(_ track: Track) -> some View {
+        let image = artwork.image(for: track.coverID)
+        return ZStack(alignment: .topLeading) {
+            EllipticalGradient(colors: [Color(hex: 0x9fd0ff, opacity: 0.45), Color(hex: 0x9fd0ff, opacity: 0)])
+                .frame(width: 148, height: 144)
+                .offset(x: 76 - 74, y: 59 - 72)
+            CoverArt(image: image, notesSize: 44)
+                .frame(width: 100, height: 100)
+                .clipped()
+                .overlay { Rectangle().strokeBorder(.white.opacity(0.38), lineWidth: 1) }
+                .shadow(color: Color(hex: 0x9fd0ff, opacity: 0.4), radius: 6)
+                .shadow(color: .black.opacity(0.6), radius: 8, y: 8)
+                .offset(x: 26, y: 9)
+            songText(track).offset(x: 140, y: state.payAt == nil ? 36 : 24)
+        }
+        .frame(width: Pocket.screenWidth, alignment: .topLeading)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "UP NEXT" (or the bar at the 10-minute lock), the title, the artist and the album.
+    private func songText(_ track: Track) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if state.payAt == nil {
+                Text("UP NEXT").font(.helvetica(9, bold: true)).kerning(0.72).foregroundStyle(Color(hex: 0x7fb6ee))
+                    .padding(.bottom, 4)
+            }
+            oneLine(track.title, .helvetica(12.5, bold: true), .white)
+            oneLine(track.artist, .helvetica(10.5), Color(hex: 0xb5c1cc)).padding(.top, 2)
+            if let album = track.album?.name, !album.isEmpty {
+                oneLine(album, .helvetica(10.5), Color(hex: 0x8b98a5)).padding(.top, 1)
+            }
+            if let at = state.payAt { bar(at: at, duration: track.duration).padding(.top, 12) }
+        }
+        .frame(width: 140, alignment: .leading)
+    }
+
+    private func oneLine(_ text: String, _ font: Font, _ color: Color) -> some View {
+        Text(text).font(font).foregroundStyle(color).lineLimit(1).truncationMode(.tail)
+            .frame(width: 140, alignment: .leading)
+    }
+
+    /// The bar: 5 points, radius 3, white 18% with a blue fill; 3 under it the times and the pause sign.
+    private func bar(at: Double, duration: Double) -> some View {
+        let fraction = duration > 0 ? min(max(at / duration, 0), 1) : 0
+        return VStack(spacing: 3) {
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.18))
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(LinearGradient(colors: [Color(hex: 0x9fd0ff), Color(hex: 0x5aa3f0)], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: 140 * fraction)
+            }
+            .frame(width: 140, height: 5)
+            ZStack {
+                // The pause sign as two bars: Helvetica has no "❚", and its fallback draws one block.
+                HStack(spacing: 2) {
+                    Rectangle().frame(width: 2.5, height: 7)
+                    Rectangle().frame(width: 2.5, height: 7)
+                }
+                .foregroundStyle(Color(hex: 0xcfd8e0))
+                .accessibilityLabel("Paused")
+                HStack {
+                    Text(Labels.time(at))
+                    Spacer()
+                    Text("-" + Labels.time(max(duration - at, 0)))
+                }
+                .foregroundStyle(Color(hex: 0x8b98a5))
+            }
+            .font(.helvetica(9))
+            .frame(width: 140)
+        }
+    }
+
+    /// The box picture, 96 points tall from 8 (Designer 2 on #625), centered, with its mirror under it at 28%
+    /// that fades out within 30% of its height.
     private var box: some View {
-        ZStack(alignment: .top) {
-            EllipticalGradient(stops: [
-                .init(color: .white.opacity(0.95), location: 0), .init(color: .white.opacity(0.55), location: 0.45),
-                .init(color: .white.opacity(0), location: 1),
-            ])
-            .frame(width: 263, height: 169)
-            .offset(y: (123 - 169) / 2 - 169 * 0.02)
+        VStack(spacing: 0) {
             if let image = Self.art {
-                Image(platformImage: image).resizable().interpolation(.high).scaledToFit()
-                    .frame(height: 106)
-                    .offset(y: 10)
-                    .accessibilityLabel("myPod in its box")
+                let art = Image(platformImage: image).resizable().interpolation(.high).scaledToFit().frame(height: 96)
+                art.accessibilityLabel("myPod in its box")
+                art.scaleEffect(x: 1, y: -1)
+                    .frame(height: 96 * 0.3, alignment: .top)
+                    .clipped()
+                    .mask(LinearGradient.vertical(.black, .clear))
+                    .opacity(0.28)
+                    .accessibilityHidden(true)
             }
         }
-        .frame(width: Pocket.screenWidth, height: 123, alignment: .top)
+        .frame(width: Pocket.screenWidth)
+        .offset(y: 8)
     }
 
     @MainActor static let art = PocketAbout.art("pay-box")
 
-    /// "Join myPod": 127 x 25, radius 13, blue gloss with its top light and a soft blue shadow.
-    private var pill: some View {
-        Text("Join myPod")
+    /// The pill: 127 x 25, radius 13, blue gloss with its top light and a soft blue shadow.
+    private func pill(_ word: String) -> some View {
+        Text(word)
             .font(.helvetica(12, bold: true))
             .foregroundStyle(.white)
             .frame(width: 127, height: 25)
@@ -137,16 +232,17 @@ struct PocketPay: View {
             .padding(.bottom, 6)
     }
 
-    /// "Press center button to join", as Hello's: 11 points, 8 from the bottom. It fades in once.
-    private var hint: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: fixedTime != nil)) { context in
+    /// The hint, 11 points, 8 from the bottom: "One payment. Yours to keep." at once; the
+    /// refund line's "Press center button to join" fades in once, as built.
+    private func hint(_ text: String) -> some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: fixedTime != nil || !state.payRejoin)) { context in
             let t = (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - state.payOpenedAt
-            Text("Press center button to join")
+            Text(text)
                 .font(.helvetica(11))
                 .foregroundStyle(Self.gray)
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 8)
-                .opacity(min(max((t - Self.hintAt) / Self.hintFade, 0), 1))
+                .opacity(state.payRejoin ? min(max((t - Self.hintAt) / Self.hintFade, 0), 1) : 1)
         }
     }
 
@@ -164,7 +260,7 @@ struct PocketPay: View {
                 .stroke(.white, style: StrokeStyle(lineWidth: 9.5 * 44 / 94, lineCap: .round, lineJoin: .round))
             }
             .frame(width: 44, height: 44)
-            Text(words.line).font(.helvetica(17, bold: true)).kerning(-0.2).foregroundStyle(Self.ink).padding(.top, 10)
+            Text(words.line).font(.helvetica(17, bold: true)).kerning(-0.2).foregroundStyle(Self.line).padding(.top, 10)
             Text(words.under).font(.helvetica(11)).foregroundStyle(Self.gray).padding(.top, 4)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -172,7 +268,7 @@ struct PocketPay: View {
     }
 }
 
-/// Spec D's spinner: 8 rounded bars #5d6772, from 0.25 to full, turning in 8 steps every 0.8 s.
+/// Spec D's spinner: 8 rounded bars (#9aa6b2 on the 2b stage), from 0.25 to full, turning in 8 steps every 0.8 s.
 struct BarSpinner: View {
     @Environment(\.animationTime) private var fixedTime
 

@@ -210,18 +210,24 @@ enum Labels {
     /// `under`: the words at the pill's place; `foot`: "Cancel" or the error line at the bottom.
     struct PayWords: Equatable {
         var line: String, under = "", foot = ""
+        /// Pay screen 2b: the pill's word and the hint under it (join and failed steps).
+        var pill = "", hint = ""
     }
 
-    /// The pay screen's bold line. A paid Mac that the server locked (a refund, or a newer Mac
-    /// took its place) is asked to join again (words-v1, 12-07).
+    /// The pay screen's bold line (pay screen 2b, Jason 02:06 JST 12-08): "Keep listening." over
+    /// the song that waits, "Keep your myPod." over the box. A paid Mac that the server locked (a
+    /// refund, or a newer Mac took its place) keeps the built words (words-v1, 12-07; CTO 12-08).
     static func payLine(_ state: AppState) -> String {
-        state.payRejoin ? "Join myPod again to keep listening." : "Hope you enjoyed the music."
+        if state.payRejoin { return "Join myPod again to keep listening." }
+        return state.payTrack == nil ? "Keep your myPod." : "Keep listening."
     }
 
     static func payWords(_ state: AppState) -> PayWords {
-        switch state.payStep {
-        case .join: PayWords(line: payLine(state))
-        case .failed: PayWords(line: payLine(state), foot: "That didn’t work. Please try again in a moment.")
+        let pill = state.payRejoin ? "Join myPod" : "Buy myPod"
+        let hint = state.payRejoin ? "Press center button to join" : "One payment. Yours to keep."
+        return switch state.payStep {
+        case .join: PayWords(line: payLine(state), pill: pill, hint: hint)
+        case .failed: PayWords(line: payLine(state), foot: "That didn’t work. Please try again in a moment.", pill: pill)
         case .waiting: PayWords(line: "Finish in your browser.", under: "Waiting for you", foot: "Cancel")
         case .joined: PayWords(line: "It’s yours.", under: "Thanks for joining us.")
         }
