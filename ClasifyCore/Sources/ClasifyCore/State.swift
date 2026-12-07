@@ -566,6 +566,14 @@ public struct AppState: Equatable, Sendable {
     /// `freeSongLimit` (UserDefaults key `free.songs`). A song counts after `freeSongSeconds` of
     /// play. Kept when the Mac activates later; a beta build never adds to it.
     public var freeSongs: [String] = []
+    /// Paid flow (Jason 23:50 JST 12-07): seconds of use while not joined, at most
+    /// `freeTimeLimit` (UserDefaults key `free.seconds`). Only while the window shows, from the
+    /// end of setup. Added at each window report (about once a minute) and when the limit passes.
+    public var freeSeconds = 0.0
+    /// Paid flow: the device window shows (the last `.window` report had a spot). Not saved.
+    public var freeWindowShown = false
+    /// Paid flow: the start of the use not yet in `freeSeconds`; nil while the time does not count.
+    public var freeShownAt: Double?
     /// Paid flow: the pay screen's state, the song that plays after "It's yours.", and the
     /// times of the screen's open (the center hint), the wait, the next check and the unlock.
     /// None is saved.
@@ -1199,7 +1207,22 @@ public struct AppState: Equatable, Sendable {
     /// never count.
     var freeCounts: Bool { launchBuild && !activated && features.activation }
     /// Paid flow: the free songs are used up, so the pay screen shows at the next song and at launch.
-    var payGated: Bool { freeCounts && freeSongs.count >= freeSongLimit }
+    var payGated: Bool { freeCounts && (freeSongs.count >= freeSongLimit || freeSeconds >= freeTimeLimit) }
+    /// Paid flow: the free time is used up (`freeTimeLimit`).
+    var freeTimeUp: Bool { freeCounts && freeSeconds >= freeTimeLimit }
+    /// Paid flow: the free time counts now: not joined, after setup, the window shows.
+    var freeTimeCounts: Bool { freeCounts && setupDone && freeWindowShown }
+    /// Paid flow: the free time passes its limit at `now` (a tick adds it and locks).
+    func freeTimeDue(at now: Double) -> Bool {
+        guard let at = freeShownAt, freeCounts, freeSeconds < freeTimeLimit else { return false }
+        return freeSeconds + min(now - at, windowGapLimit) >= freeTimeLimit
+    }
+    /// Paid flow (Jason 23:50 JST 12-07): locked, but the pay screen does not show, on the main
+    /// screens (a launch, the time limit). A counted free song still playing ends first, as before;
+    /// the time limit stops it at once.
+    var payLockDue: Bool {
+        payGated && setupDone && signedIn && stack.first?.screen == .main && top.screen != .pay && (freeTimeUp || !isPlaying)
+    }
 
     /// The warning (change 233) may open now: on the main screens, signed in, after setup. It
     /// waits while a list loads, because a load ends only on its own frame.

@@ -56,6 +56,8 @@ public struct Settings: Equatable, Sendable {
     public var activated = false
     /// Paid flow: `AppState.freeSongs`.
     public var freeSongs: [String] = []
+    /// Paid flow: `AppState.freeSeconds`.
+    public var freeSeconds = 0.0
     /// Paid flow: `AppState.signOutPending`.
     public var signOutPending = false
     /// The device arrived once, at the first launch ever (card BR, change 288). True by default;
@@ -99,6 +101,7 @@ public struct Settings: Equatable, Sendable {
         static let noticeLaunch = "beta.noticeLaunch"
         static let activated = "activate.done"
         static let freeSongs = "free.songs"
+        static let freeSeconds = "free.seconds"
         static let signOutPending = "pay.signedOut"
         static let arrived = "arrive.done"
         static let firstLaunchAt = "analytics.firstLaunch"
@@ -156,6 +159,9 @@ public struct Settings: Equatable, Sendable {
                 freeSongs.append(mark)
             }
         }
+        // A bad or negative value counts as no use; at most the limit.
+        let seconds = store.string(forKey: Key.freeSeconds).flatMap { Double($0) } ?? 0
+        freeSeconds = seconds.isFinite ? min(max(seconds, 0), freeTimeLimit) : 0
         signOutPending = store.string(forKey: Key.signOutPending) == "true"
         arrived = store.string(forKey: Key.arrived).flatMap { Bool($0) } ?? false
         firstLaunchAt = store.string(forKey: Key.firstLaunchAt).flatMap { Double($0) }
@@ -198,6 +204,7 @@ public struct Settings: Equatable, Sendable {
         store.set(noticeLaunch ? "true" : nil, forKey: Key.noticeLaunch)
         store.set(String(activated), forKey: Key.activated)
         store.set(freeSongs.isEmpty ? nil : freeSongs.joined(separator: "\n"), forKey: Key.freeSongs)  // nothing until a song counts
+        store.set(freeSeconds > 0 ? String(freeSeconds) : nil, forKey: Key.freeSeconds)
         store.set(signOutPending ? "true" : nil, forKey: Key.signOutPending)
         store.set(String(arrived), forKey: Key.arrived)
         store.set(firstLaunchAt.map { String($0) }, forKey: Key.firstLaunchAt)
@@ -235,6 +242,7 @@ extension AppState {
             (v.newBeta, v.betaNoticed, v.noticeLaunch) = (newBeta, betaNoticed, noticeLaunch)
             v.activated = activated
             v.freeSongs = freeSongs
+            v.freeSeconds = freeSeconds
             v.signOutPending = signOutPending
             v.arrived = arrived
             (v.firstLaunchAt, v.firstSongSent, v.lastBuild, v.today) = (firstLaunchAt, firstSongSent, lastBuild, savedToday)
@@ -256,6 +264,7 @@ extension AppState {
             (newBeta, betaNoticed, noticeLaunch) = (newValue.newBeta, newValue.betaNoticed, newValue.noticeLaunch)
             activated = newValue.activated
             freeSongs = newValue.freeSongs
+            freeSeconds = newValue.freeSeconds
             signOutPending = newValue.signOutPending
             arrived = newValue.arrived
             (firstLaunchAt, firstSongSent, lastBuild, today) = (newValue.firstLaunchAt, newValue.firstSongSent, newValue.lastBuild, newValue.today)

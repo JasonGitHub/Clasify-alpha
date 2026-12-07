@@ -28,7 +28,9 @@ extension AppState {
         let searchDone = searchIndexDue(at: now)
         // CLA-186: a play press brought no music in 20 s, for `first_step`.
         let firstStepDone = firstStepDue(at: now)
+        // Paid flow: the free time ends, or a locked Mac shows another screen than the pay screen.
+        let lockDone = freeTimeDue(at: now) || payLockDue
         return toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
-            || betaDone || activateDone || readDone || searchDone || firstStepDone
+            || betaDone || activateDone || readDone || searchDone || firstStepDone || lockDone
     }
 }

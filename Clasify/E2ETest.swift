@@ -132,7 +132,7 @@ enum E2EConfig {
         }
     }
 
-    /// Settings Sign in, the free songs, the pay screen, Join, Cancel, and (fake server) "It's\n    /// yours.", Sign out and Sign in, and the Open myPod link.
+    /// Settings Sign in, the free songs, the pay screen, Join, Cancel, and (fake server) "It's\n    /// yours.", the lock that stays, Sign out, and the Open myPod link.
     private func pay() async {
         guard await until("main menu", seconds: 20, { $0.top.screen == .main }) else { return }
         check("a launch build that is not joined", s.beta?.launch == true && !s.activated)
@@ -141,6 +141,15 @@ enum E2EConfig {
         // Settings: Sign in, while this Mac is not joined.
         guard await openSettings(), await expectRow(.signIn, "Settings has Sign in") else { return }
         await shot("settings-sign-in")
+        // Sign in before the lock: the join page at its Sign in step; Cancel goes back to Settings.
+        opened = nil
+        guard await pick(.signIn, "Sign in") else { return }
+        guard await until("Sign in waits for the browser", seconds: 10, { $0.top.screen == .pay && $0.payStep == .waiting }) else { return }
+        guard await until("Sign in opens the join page", seconds: 15, { _ in self.opened?.hasPrefix("https://getmypod.app/join/?d=") == true }) else { return }
+        check("the Sign in door opens the Sign in step", URLComponents(string: opened ?? "")?.queryItems?.contains { $0.name == "signin" && $0.value == "1" } == true)
+        await shot("sign-in-waiting")
+        store.send(.menu)  // Cancel: not locked yet, so back to Settings
+        guard await until("Cancel of Sign in goes back to Settings", seconds: 5, { $0.top.screen == .settings }) else { return }
         guard await back(to: .main) else { return }
         guard await pick(.songs, "the Songs list") else { return }
         guard await until("the songs", seconds: 10, { $0.rows(for: $0.top).contains(.track(E2ELibrary.songs[0].id)) }) else { return }
@@ -172,6 +181,9 @@ enum E2EConfig {
         guard await until("Join myPod again after Cancel", seconds: 10, { $0.top.screen == .pay && $0.payStep == .join }) else { return }
         await shot("cancelled")
         check("the server answers (not offline)", s.activation != .offline)
+        store.send(.menu)  // the lock stays (Jason 23:50 JST 12-07)
+        try? await Task.sleep(for: .seconds(1))
+        check("MENU keeps the locked pay screen", s.top.screen == .pay && s.payStep == .join)
         guard E2EConfig.paid else { return E2EConfig.log("paid steps skipped: this server cannot pay") }
         // The fake server makes this Mac paid a few seconds after the second join.
         opened = nil
@@ -185,29 +197,13 @@ enum E2EConfig {
         await signInAndOut()
     }
 
-    /// Settings Sign out and Sign in, then the "Open myPod" link (fake server only).
+    /// Settings Sign out: the lock shows at once. Then the "Open myPod" link (fake server only).
     private func signInAndOut() async {
         // Sign out, with its confirm: out of myPod and of the music.
         guard await openSettings(), await expectRow(.signOut, "Settings has Sign out once joined") else { return }
         await shot("settings-sign-out")
-        guard await signOut() else { return }
-        // Sign in from Settings: the join page, the wait, "It's yours.", back to Settings.
-        guard await reachMain(), await openSettings(), await expectRow(.signIn, "Settings has Sign in after Sign out") else { return }
-        opened = nil
-        guard await pick(.signIn, "Sign in") else { return }
-        guard await until("Sign in waits for the browser", seconds: 10, { $0.top.screen == .pay && $0.payStep == .waiting }) else { return }
-        guard await until("Sign in opens the join page", seconds: 15, { _ in self.opened?.hasPrefix("https://getmypod.app/join/?d=") == true }) else { return }
-        check("the Sign in door opens the Sign in step", URLComponents(string: opened ?? "")?.queryItems?.contains { $0.name == "signin" && $0.value == "1" } == true)
-        await shot("sign-in-waiting")
-        guard await until("It's yours. after Sign in", seconds: 30, { $0.payStep == .joined }) else { return }
-        await shot("sign-in-its-yours", wait: 0.4)
-        guard await until("back on Settings with Sign out", seconds: 10, { $0.top.screen == .settings && $0.rows(for: $0.top).contains(.signOut) }) else { return }
-        await shot("settings-joined-again")
-        // Sign out again; the next song start shows the pay screen: the free count is full.
-        guard await signOut(), await reachMain() else { return }
-        guard await pick(.songs, "the Songs list") else { return }
-        guard await until("the songs", seconds: 10, { $0.rows(for: $0.top).contains(.track(E2ELibrary.songs[0].id)) }) else { return }
-        guard await pick(.track(E2ELibrary.songs[0].id), "song 1 after Sign out") else { return }
+        guard await signOut(), await reachMain(orPay: true) else { return }
+        // A signed-out Mac locks as the others do: the pay screen shows, and stays.
         guard await until("the pay screen after Sign out", seconds: 10, { $0.top.screen == .pay && $0.payStep == .join }) else { return }
         check("the free count is full", s.freeSongs.count >= freeSongLimit && !s.isPlaying)
         await shot("pay-after-sign-out")
@@ -220,8 +216,8 @@ enum E2EConfig {
         NSWorkspace.shared.open(URL(string: "mypod://open?k=\(E2EConfig.key)")!)
         guard await until("It's yours. from the Open myPod link", seconds: 20, { $0.payStep == .joined && $0.activated }) else { return }
         await shot("link-its-yours", wait: 0.4)
-        guard await until("song 1 plays after the link", seconds: 15, { $0.top.screen != .pay && $0.isPlaying && $0.current?.track == E2ELibrary.songs[0].id }) else { return }
-        await shot("link-plays")
+        guard await until("the pay screen goes after the link", seconds: 15, { $0.top.screen != .pay && $0.activated }) else { return }
+        await shot("link-joined")
     }
 
     /// Sign out and its confirm; waits until the server heard it.
@@ -273,11 +269,12 @@ enum E2EConfig {
     }
 
     /// After a sign-out: picks On This Mac again (the fake library) and passes the setup
-    /// screens until the main menu shows.
-    private func reachMain() async -> Bool {
+    /// screens until the main menu shows (or, `orPay`, the pay screen of a locked Mac).
+    private func reachMain(orPay: Bool = false) async -> Bool {
         for _ in 0..<30 {
             switch s.top.screen {
             case .main: E2EConfig.log("ok main menu again"); return true
+            case .pay where orPay: E2EConfig.log("ok the locked pay screen"); return true
             case .pickMusic: _ = await pick(.pickService(.local), "On This Mac")
             case .settings, .confirm, .pay, .now, .tracks: store.send(.menu)
             default: E2EConfig.log("on \(s.top.screen): center"); store.send(.select)
