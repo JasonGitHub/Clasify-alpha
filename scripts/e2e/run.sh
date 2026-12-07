@@ -12,7 +12,7 @@ log="$out/$phase-app.txt"
   -e2e.feed "http://127.0.0.1:8787/launch/latest.json" > "$log" 2> "$out/$phase-stderr.txt" &
 pid=$!
 seen=0
-end=$((SECONDS + 300))
+end=$((SECONDS + 480))
 capture() {  # $1 = line number in the SHOT list
   local line name window file
   line=$(grep "E2ETest-paid-flow SHOT" "$log" | sed -n "$1p")
@@ -29,7 +29,7 @@ while kill -0 "$pid" 2> /dev/null && [ $SECONDS -lt $end ]; do
   sleep 0.2
 done
 if kill -0 "$pid" 2> /dev/null; then
-  echo "::error::$phase: myPod did not end within 300 s"
+  echo "::error::$phase: myPod did not end within 480 s"
   screencapture -x "$out/shots/$phase-timeout.png"
   kill "$pid"; sleep 2; kill -9 "$pid" 2> /dev/null || true
 fi

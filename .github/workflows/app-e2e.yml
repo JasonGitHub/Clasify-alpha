@@ -8,10 +8,13 @@ name: App e2e paid flow
 #   server = fake: a fake server on the runner (scripts/e2e/fake-server.py) that can make the
 #     Mac paid, so the run also covers "It's yours." and the song that plays again.
 #   server = test: the pay steps ask the TEST Worker (test D1, main's server code) up to Cancel.
-#     Its host comes from the repository secret E2E_TEST_HOST (not the "release" environment),
-#     so the workers.dev name stays out of the log.
+#     Its host is the input test_host (CTO 12-07). The first step masks it, so the workers.dev
+#     name stays out of the log; the app's log says only "server=test".
 # The update notice always uses the fake feed. The live hosts and PostHog stay blocked.
 on:
+  push:  # DEV ONLY, removed before merge: a hand-started run needs the file on main first
+    branches: [claude/project-thread-4ec0ez]
+    paths: ["Clasify/**", "scripts/e2e/**", ".github/workflows/app-e2e.yml"]
   workflow_dispatch:
     inputs:
       server:
@@ -19,6 +22,10 @@ on:
         type: choice
         options: [fake, test]
         default: fake
+      test_host:
+        description: "TEST Worker address, https://<name>.workers.dev (server = test only)"
+        type: string
+        default: ""
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -33,6 +40,10 @@ jobs:
       DOMAIN: com.cappyai.mypod
       OUT: ${{ github.workspace }}/e2e-out
     steps:
+      - name: Mask the test host
+        env:
+          TEST_HOST: ${{ inputs.test_host }}
+        run: if [ -n "$TEST_HOST" ]; then echo "::add-mask::$TEST_HOST"; echo "::add-mask::${TEST_HOST#https://}"; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
       - name: Cache the Rust build of the bridge
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
@@ -60,6 +71,8 @@ jobs:
           plutil -replace MyPodLaunch -bool true "$APP/Contents/Info.plist"
           codesign --force --deep --sign - "$APP"
           codesign --verify --verbose "$APP"
+          # The mypod:// links (Open myPod) go to this copy of the app.
+          /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP"
       - name: Keep the app off the live server, PostHog and the live feed
         run: |
           for host in api.getmypod.app getmypod.app dl.getmypod.app us.i.posthog.com us-assets.i.posthog.com; do
@@ -70,11 +83,10 @@ jobs:
       - name: Pick the server
         env:
           SERVER: ${{ inputs.server || 'fake' }}
-          TEST_HOST: ${{ secrets.E2E_TEST_HOST }}
+          TEST_HOST: ${{ inputs.test_host }}
         run: |
           if [ "$SERVER" = test ]; then
-            if [ -z "$TEST_HOST" ]; then echo "::error::the repository secret E2E_TEST_HOST is not set"; exit 1; fi
-            case "$TEST_HOST" in https://*.workers.dev) ;; *) echo "::error::E2E_TEST_HOST must be https://<name>.workers.dev"; exit 1 ;; esac
+            case "$TEST_HOST" in https://*.workers.dev) ;; *) echo "::error::test_host must be https://<name>.workers.dev"; exit 1 ;; esac
             echo "PAY_HOST=$TEST_HOST" >> "$GITHUB_ENV"; echo "PAID=no" >> "$GITHUB_ENV"
           else
             echo "PAY_HOST=http://127.0.0.1:8787" >> "$GITHUB_ENV"; echo "PAID=yes" >> "$GITHUB_ENV"

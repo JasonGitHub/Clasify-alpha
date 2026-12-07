@@ -3,8 +3,10 @@
 
 It answers as api.getmypod.app does for a launch build, and serves the launch feed:
 - GET /v1/status: {"state": "locked"} until this Mac is paid, then "active".
-- POST /v1/open: a new one-time code. The second open makes the Mac paid 4 s later
-  (the first one is cancelled by the test).
+- POST /v1/open: a new one-time code. Each open after the first makes the Mac paid 4 s
+  later (the test cancels the first one).
+- POST /v1/signout: the Mac is not paid any more.
+- POST /v1/key: the test's key (KEY) makes the Mac paid at once; another key changes nothing.
 - GET /launch/latest.json: {"build": FEED_BUILD} (env, 0 = no file).
 Each request is one line on stdout. No real data: no device ID is printed.
 """
@@ -14,6 +16,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+KEY = "E2E-test-key-" + "a" * 30  # E2EConfig.key in Clasify/E2ETest.swift
 FEED_BUILD = int(os.environ.get("FEED_BUILD", "0"))
 lock = threading.Lock()
 opens = 0
@@ -31,14 +34,17 @@ class Handler(BaseHTTPRequestHandler):
         device = "yes" if self.headers.get("Authorization", "").startswith("Device ") else "no"
         print(f"{time.strftime('%H:%M:%S')} {self.command} {self.path} device={device} -> {status} {body}", flush=True)
 
+    def status(self):
+        with lock:
+            paid = paid_at is not None and time.time() >= paid_at
+        if paid:
+            return self.answer(200, {"state": "active", "account": "e2e-test", "email": "e***@example.com",
+                                     "since": int(time.time() * 1000), "macs": 1})
+        return self.answer(200, {"state": "locked"})
+
     def do_GET(self):
         if self.path == "/v1/status":
-            with lock:
-                paid = paid_at is not None and time.time() >= paid_at
-            if paid:
-                return self.answer(200, {"state": "active", "account": "e2e-test", "email": "e***@example.com",
-                                         "since": int(time.time() * 1000), "macs": 1})
-            return self.answer(200, {"state": "locked"})
+            return self.status()
         if self.path == "/launch/latest.json":
             if FEED_BUILD <= 0:
                 return self.answer(404, {})
@@ -49,14 +55,28 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global opens, paid_at
         length = int(self.headers.get("Content-Length") or 0)
-        self.rfile.read(length)
+        body = self.rfile.read(length)
         if self.path == "/v1/open":
             with lock:
                 opens += 1
-                if opens == 2:
+                if opens >= 2:
                     paid_at = time.time() + 4
                 code = f"E2ECODE{opens}"
             return self.answer(200, {"code": code})
+        if self.path == "/v1/signout":
+            with lock:
+                paid_at = None
+            return self.answer(200, {"state": "locked"})
+        if self.path == "/v1/key":
+            try:
+                good = json.loads(body or b"{}").get("k") == KEY
+            except ValueError:
+                good = False
+            with lock:
+                if good:
+                    paid_at = time.time()
+            print(f"key {'right' if good else 'wrong'}", flush=True)
+            return self.status()
         self.answer(404, {})
 
     def log_message(self, *args):
