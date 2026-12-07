@@ -53,6 +53,8 @@ public protocol Activator: Sendable {
     func pageURL() async -> Result<String, ConnectionFailure>
     /// Paid flow, spec D: the join page, with a new one-time code (getmypod.app/join/?d=CODE).
     func joinURL() async -> Result<String, ConnectionFailure>
+    /// Paid flow: this Mac signed out of myPod (`/v1/signout`). True when the server took it.
+    func signOut() async -> Bool
 }
 
 /// How a login ended.
@@ -486,6 +488,12 @@ public final class Store {
                     case .success(let url): self.onOpenActivatePage?(url)
                     case .failure: self.send(.joinFailed(flow: flow))
                     }
+                }
+            case .signOutOfMyPod:
+                guard let activator else { break }
+                Task { [weak self] in
+                    let ok = await activator.signOut()
+                    self?.send(.signedOutOfMyPod(ok: ok))
                 }
             case .sendActivationAgain(let request):
                 guard let activator else { break }

@@ -35,6 +35,12 @@ struct ServerActivator: Activator {
         }
     }
 
+    /// Paid flow: POST /v1/signout. The server sets this Mac to not active; calling it twice is safe.
+    func signOut() async -> Bool {
+        guard case .success(let answer) = await call("POST", "/v1/signout") else { return false }
+        return (200..<300).contains(answer.status)
+    }
+
     /// CLA-166: POST /v1/feedback with the report. The status, or nil for no connection.
     func report(_ body: Data) async -> Int? { try? await call("POST", "/v1/feedback", body: body).get().status }
 
