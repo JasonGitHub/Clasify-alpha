@@ -17,6 +17,9 @@ enum BetaSignature {
     static var launchBuild: Bool { Bundle.main.object(forInfoDictionaryKey: "MyPodLaunch") as? Bool ?? false }
 
     static func read() -> BetaBuild? {
+        #if E2E
+        if launchBuild { return E2EConfig.beta }  // the e2e test build only: a launch build with no signature
+        #endif
         var code: SecCode?
         guard SecCodeCopySelf(SecCSFlags(), &code) == errSecSuccess, let code else { return nil }
         var staticCode: SecStaticCode?
