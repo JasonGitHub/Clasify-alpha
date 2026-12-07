@@ -34,7 +34,40 @@ import Testing
         var s = settings(joined: false)
         let fx = send(&s, .select)
         #expect(s.top.screen == .pay && s.payStep == .waiting && s.paySignIn && s.payResume == nil)
-        #expect(fx.contains(.openJoinPage(flow: s.payFlow)) && s.isPlaying && s.current != nil)
+        #expect(fx.contains(.openJoinPage(flow: s.payFlow, signIn: true)) && s.isPlaying && s.current != nil)
+    }
+
+    /// Jason 22:02 JST 12-07: the Sign in door opens the join page at its Sign in step; the
+    /// pay screen's Join myPod door does not. A retry after a failure keeps its door.
+    @Test func eachDoorOpensItsStep() {
+        var s = settings(joined: false)
+        #expect(send(&s, .select).contains(.openJoinPage(flow: s.payFlow, signIn: true)))
+        send(&s, .joinFailed(flow: s.payFlow))
+        #expect(send(&s, .select).contains(.openJoinPage(flow: s.payFlow, signIn: true)))
+        var wall = settings(joined: false)
+        wall.stack.append(Frame(screen: .pay)); wall.payStep = .join
+        #expect(send(&wall, .select) == [.openJoinPage(flow: wall.payFlow, signIn: false)])
+    }
+
+    /// The store adds `signin=1` to the page only for the Sign in door.
+    @MainActor @Test func theStoreAddsTheSignInStep() async {
+        for signIn in [true, false] {
+            let env = Dependencies(now: { 100 }, random: { _ in 0 })
+            var state = settings(joined: false)
+            if !signIn { state.stack.append(Frame(screen: .pay)); state.payStep = .join }  // the pay screen's door
+            let store = Store(player: FakePlayer(), library: FakeLibrary(), state: state, env: env, activator: FakeActivator(page: "https://getmypod.app/activate/?d=code"))
+            let opened = Count()
+            store.onOpenActivatePage = { url in opened.n += 1; opened.url = url }
+            store.send(.select)
+            var tries = 0
+            while tries < 200, opened.n == 0 { tries += 1; try? await Task.sleep(for: .milliseconds(10)) }
+            #expect(opened.url == (signIn ? "https://getmypod.app/join/?d=code&signin=1" : "https://getmypod.app/join/?d=code"))
+        }
+    }
+
+    @Test func theSignInStepIsOneQueryItem() {
+        #expect(OpenLink.signInPage("https://getmypod.app/join/?d=abc") == "https://getmypod.app/join/?d=abc&signin=1")
+        #expect(OpenLink.signInPage("https://getmypod.app/join/") == "https://getmypod.app/join/?signin=1")
     }
 
     /// Cancel (center or MENU) goes back to Settings, not to "Join myPod".
@@ -98,7 +131,7 @@ import Testing
         var page = settings(joined: false)
         page.signOutPending = true
         let fx = send(&page, .select)
-        #expect(fx.contains(.signOutOfMyPod) && !fx.contains(.openJoinPage(flow: page.payFlow)))
+        #expect(fx.contains(.signOutOfMyPod) && !fx.contains(.openJoinPage(flow: page.payFlow, signIn: true)))
         #expect(checks(send(&page, .menu, now: 200)) == 0)  // closePay asks nothing while marked
         send(&s, .signedOutOfMyPod(ok: true))
         #expect(!s.signOutPending)
@@ -113,7 +146,7 @@ import Testing
         s.signOutPending = true
         send(&s, .select)
         #expect(s.payStep == .waiting && s.payJoinHeld == s.payFlow)
-        #expect(send(&s, .signedOutOfMyPod(ok: true)).contains(.openJoinPage(flow: s.payFlow)) && !s.signOutPending)
+        #expect(send(&s, .signedOutOfMyPod(ok: true)).contains(.openJoinPage(flow: s.payFlow, signIn: true)) && !s.signOutPending)
         var failed = settings(joined: false)
         failed.signOutPending = true
         send(&failed, .select)
@@ -177,7 +210,7 @@ import Testing
         send(&s, .menu)
         #expect(!send(&s, .select).contains(.signOutOfMyPod))
         #expect(!send(&s, .launch).contains(.signOutOfMyPod))
-        #expect(send(&s, .signedOutOfMyPod(ok: true)).contains(.openJoinPage(flow: s.payFlow)))
+        #expect(send(&s, .signedOutOfMyPod(ok: true)).contains(.openJoinPage(flow: s.payFlow, signIn: true)))
         #expect(!s.signOutInFlight)
     }
 

@@ -482,13 +482,13 @@ public final class Store {
                     case .failure(let failure): self.send(.activation(.offline, request: request, failure: failure))
                     }
                 }
-            case .openJoinPage(let flow):
+            case .openJoinPage(let flow, let signIn):
                 guard let activator else { break }
                 Task { [weak self] in
                     let url = await activator.joinURL()
                     guard let self, self.state.payFlow == flow else { return }  // Cancel or MENU came first
                     switch url {
-                    case .success(let url): self.onOpenActivatePage?(url)
+                    case .success(let url): self.onOpenActivatePage?(signIn ? OpenLink.signInPage(url) : url)
                     case .failure: self.send(.joinFailed(flow: flow))
                     }
                 }
