@@ -140,13 +140,14 @@ import Testing
 }
 
 /// Jason 12-06 (launch prep): a launch build (`MyPodLaunch` in Info.plist) has no day-27
-/// warning, no day-30 end and no "A fresh beta is out" notice. It keeps its build number.
+/// warning and no day-30 end. It keeps its build number. Jason OK 17:27 JST 12-07: it checks its
+/// own feed and shows the update notice ("Update"), as a beta does.
 @Suite struct LaunchBuildTests {
     let launch = BetaBuild(signed: 1000, number: 600, launch: true)
 
     @Test func aLaunchBuildNeverWarnsNorEnds() {
         var s = mainMenu()
-        #expect(send(&s, .betaBuild(launch)).isEmpty)  // no check for a newer build
+        #expect(send(&s, .betaBuild(launch)) == [.checkLatestBeta])  // its own feed (the app picks it)
         #expect(s.beta == launch && s.timedBeta == nil && s.betaDue == 0)
         for now in [launch.warnsAt + 1, launch.endsAt + 1, launch.endsAt + 400 * BetaBuild.day] {
             send(&s, .tick, now: now)
@@ -154,12 +155,39 @@ import Testing
         }
     }
 
-    @Test func aLaunchBuildShowsNoNewBuildNotice() {
+    @Test func aLaunchBuildShowsTheUpdateNoticeOnce() {
         var s = mainMenu()
         s.touched = false
-        s.newBeta = 700  // a newer build saved before
-        send(&s, .betaBuild(launch), .latestBeta(701), .tick)
-        #expect(s.top.screen == .main && s.betaNoticed == nil && s.betaDue == 0)
+        send(&s, .betaBuild(launch), .latestBeta(701))
+        #expect(s.top.screen == .betaNew && s.betaNoticed == 701 && s.timedBeta == nil)
+        #expect(send(&s, .select) == [.getNewBeta] && s.top.screen == .main)  // Get New Version
+        send(&s, .latestBeta(701), .tick)
+        #expect(s.top.screen == .main)  // that build does not show again
+    }
+
+    /// It never ends, so it checks also long after its 30 days; an older or the same build shows nothing.
+    @Test func aLaunchBuildChecksAfter30DaysAndShowsOnlyANewerBuild() {
+        var s = mainMenu()
+        s.touched = false
+        #expect(send(&s, .betaBuild(launch), now: launch.endsAt + 100 * BetaBuild.day) == [.checkLatestBeta])
+        send(&s, .latestBeta(600), .tick, now: launch.endsAt + 100 * BetaBuild.day)
+        #expect(s.top.screen == .main && s.betaNoticed == nil)
+    }
+
+    /// Codex on #605: a beta's saved numbers never show or hide a launch build's notice, and back.
+    @Test func eachKindOfBuildKeepsItsOwnNumbers() {
+        var s = mainMenu()
+        s.touched = false
+        (s.newBeta, s.betaNoticed) = (701, 701)  // saved by a beta, from the beta feed
+        send(&s, .betaBuild(launch), .tick)
+        #expect(s.top.screen == .main && s.newBeta == nil && s.betaNoticed == nil && s.noticeLaunch)
+        send(&s, .latestBeta(650))  // the launch feed: newer than 600, though older than the beta's 701
+        #expect(s.top.screen == .betaNew && s.settings.noticeLaunch && s.settings.betaNoticed == 650)
+        var next = mainMenu()
+        next.touched = false
+        next.settings = s.settings
+        send(&next, .betaBuild(BetaBuild(signed: 1000, number: 600)), .tick)  // a beta again
+        #expect(next.top.screen == .main && next.newBeta == nil && !next.noticeLaunch)
     }
 
     /// A beta is as before.
