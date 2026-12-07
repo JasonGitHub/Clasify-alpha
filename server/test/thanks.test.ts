@@ -6,7 +6,7 @@ import wireJs from "../public/launch-page/wire.js?raw";
 import thanksJs from "../public/thanks-page/thanks.js?raw";
 import wrangler from "../wrangler.jsonc?raw";
 import { buyResult } from "../public/launch-page/logic.js";
-import { onPhone, openKey, openURL, sessionID, thanksState } from "../public/thanks-page/logic.js";
+import { onPhone, openKey, openURL, sessionID, thanksKind, thanksState } from "../public/thanks-page/logic.js";
 import { forgetBeta } from "../src/beta";
 import { launchWiring, thanksCSP } from "../src/launch";
 
@@ -50,8 +50,7 @@ describe("/thanks", () => {
     expect(page.headers.get("Cache-Control")).toBe("no-store");
     expect(page.headers.get("Referrer-Policy")).toBe("no-referrer");
     expect(page.headers.get("ETag")).toBeNull();
-    expect(html).toContain("ADMIT · <span data-macs>4</span> MACS");
-    expect(html).toMatch(/<a class="dl" href="https:\/\/dl\.getmypod\.app\/[^"]+\.dmg" data-dl>Download myPod<\/a>/);
+    expect(html).toMatch(/<a class="cta" href="https:\/\/dl\.getmypod\.app\/[^"]+\.dmg" data-dl>Download myPod<\/a>/);
     expect(html).not.toContain(sid);  // the page never writes the session ID
     expect((await ask("https://getmypod.app/thanks", on, "HEAD")).status).toBe(200);
   });
@@ -59,7 +58,6 @@ describe("/thanks", () => {
   it("leaves the download to the page when the build is unknown, and a bad PAID_MACS shows 3", async () => {
     const html = await (await ask("https://getmypod.app/thanks", { ...on, TEST_BUILD: undefined, PAID_MACS: "<b>" })).text();
     expect(html).toContain('href="#" data-dl>');
-    expect(html).toContain("<span data-macs>3</span>");
   });
 
   it("is there with the launch page off too (live); the unfilled file is never public", async () => {
@@ -99,20 +97,26 @@ describe("/thanks", () => {
     expect(thanksHtml).not.toMatch(/(?:src|href)="https?:/);
     expect(thanksJs).not.toMatch(/https?:\/\/(?!dl\.)/);
     expect(thanksJs.match(/location\.replace\("[^"]*"\)/g)).toEqual(Array(2).fill("location.replace(\"/join/?problem=1\")"));  // a problem is never a new Buy
-    for (const m of thanksHtml.matchAll(/\s(?:src|href)="(\/[^"]+)"/g)) expect(files.has(m[1].replace(/\/$/, "/index.html")) || m[1] === "/", m[1]).toBe(true);
+    // /color-black.png is the launch page's own file, served at the root with LAUNCH_PAGE "1" (src/launch.ts).
+    const served = (path: string) => (path === "/color-black.png" ? "/launch/color-black.png" : path.replace(/\/$/, "/index.html"));
+    for (const m of thanksHtml.matchAll(/\s(?:src|href)="(\/[^"]+)"/g)) expect(files.has(served(m[1])) || m[1] === "/", m[1]).toBe(true);
   });
 
-  it("is one ticket page: checking, then It's yours with Open myPod, the download line and the phone line; no wait, no refund text", () => {
-    for (const state of ["checking", "ok"]) expect(thanksHtml).toContain(`class="s s-${state}"`);
-    for (const gone of ["s-wait", "s-no", "PENDING", "early version", "Back to myPod"]) expect(thanksHtml).not.toContain(gone);
-    expect(thanksHtml).toContain('<body data-state="checking">');
-    expect(thanksHtml).toContain("<h1>It’s yours</h1>");
-    expect(thanksHtml).toContain('<a class="b o-mac" href="mypod://open" data-open>Open myPod</a>');
-    expect(thanksHtml).toContain("Your browser asks first. Choose Open.");
-    expect(thanksHtml).toContain('Don’t have it yet? <a class="dl" href="#" data-dl>Download myPod</a>');
-    expect(thanksHtml).toContain("<span data-got hidden>Installed? Press Open myPod.</span>");
-    expect(thanksHtml).toContain('<p class="o-phone">Open this mail on your Mac.</p>');
+  it("is option C: the Black myPod, It's yours., one step per kind, the phone line; no ticket, no Cappy, no refund text", () => {
+    expect(thanksHtml).toContain('<body data-state="checking" data-kind="app">');
+    expect(thanksHtml).toContain('<span class="devw"><img class="dev" src="/color-black.png"');  // the launch page's picture, no new file
+    expect(thanksHtml).toContain("<h1>It’s <em>yours.</em></h1><p class=\"lead\">Thanks for joining us.</p>");
+    expect(thanksHtml).toContain('<div class="go go-app"><a class="cta" href="mypod://open" data-open>Open myPod</a><p class="hint">Your browser asks first. Choose Open.</p></div>');
+    expect(thanksHtml).toContain('<div class="go go-web"><a class="cta" href="#" data-dl>Download myPod</a><p class="hint">Already have it? <a href="mypod://open" data-open>Open myPod</a></p></div>');
+    expect(thanksHtml).toContain('<p class="ph">Open this on your Mac.</p>');
+    for (const gone of ["YOUR MYPOD TICKET", "ADMIT", "cappy", "Write to us", "another Mac", "Installed?", "early version", "s-wait"]) expect(thanksHtml).not.toContain(gone);
     expect(thanksHtml.toLowerCase()).not.toContain("refund");
+    expect(thanksHtml.match(/<i><\/i>/g)).toHaveLength(10);  // the resting pieces, placed in thanks.css
+  });
+
+  it("thanksKind: a payment from myPod opens; a website buyer downloads", () => {
+    expect(thanksKind({ result: "paid", app: true })).toBe("app");
+    for (const answer of [{ result: "paid" }, { result: "paid", app: "true" }, null]) expect(thanksKind(answer)).toBe("web");
   });
 });
 

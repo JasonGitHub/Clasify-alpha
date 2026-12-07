@@ -1,11 +1,12 @@
-// The ticket page "It's yours" (paid flow build). It opens in three ways:
+// The "It's yours" page (option C, paid flow build). It opens in three ways:
 // - ?session=<Checkout session ID>: Stripe's success_url. It asks our server (Bought) once.
 // - ?in=1: the Join page after the mail sign-in. Nothing to ask.
 // - #k=<key>: the "myPod is yours" mail. Nothing to ask; the key never reaches a server.
 // The query and the key leave the address bar at once. A problem goes to /join/?problem=1 ("That didn’t work", never a new Buy).
 // It never asks Stripe or any other host.
 import { apiBase, parseBeta } from "../beta-page/logic.js";
-import { onPhone, openKey, openURL, sessionID, thanksState } from "./logic.js";
+import { onPhone, openKey, openURL, sessionID, thanksKind, thanksState } from "./logic.js";
+import { celebrate } from "./confetti.js";
 import { launchLink } from "../launch-page/logic.js";
 
 const api = apiBase(location.hostname);
@@ -16,9 +17,12 @@ let key = openKey(new URLSearchParams(location.hash.slice(1)).get("k"));
 history.replaceState(null, "", location.pathname);
 document.body.dataset.device = onPhone(navigator.userAgent, navigator.maxTouchPoints ?? 0) ? "phone" : "mac";
 
-function ok() {
-  document.querySelector("a[data-open]")?.setAttribute("href", openURL(key));
+/** It's yours. "app": [Open myPod] (paid in myPod, the mail sign-in, the mail's key); "web": [Download myPod]. */
+function ok(kind = "app") {
+  for (const a of document.querySelectorAll("a[data-open]")) a.setAttribute("href", openURL(key));
+  document.body.dataset.kind = kind;
   document.body.dataset.state = "ok";
+  celebrate();
 }
 
 async function check() {
@@ -30,17 +34,13 @@ async function check() {
   } catch { /* no answer: the problem state */ }
   if (thanksState(json) !== "ok") return location.replace("/join/?problem=1");
   key = openKey(json.key) ?? key;
-  ok();
+  ok(thanksKind(json));
 }
 
 /** "Download myPod": the server writes the newest build; if it could not, ask for it here. A buyer needs no beta seat. */
 async function fillDownload() {
   const a = document.querySelector("a[data-dl]");
   if (!a) return;
-  a.addEventListener("click", () => {  // after the download: "Installed? Press Open myPod."
-    document.querySelector("[data-get]")?.setAttribute("hidden", "");
-    document.querySelector("[data-got]")?.removeAttribute("hidden");
-  });
   if (a.getAttribute("href") !== "#") return;
   let url = null;
   try {
