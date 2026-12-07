@@ -700,8 +700,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     func cancelJoin() {
         s.payFlow += 1  // a page URL still on its way opens nothing
         s.payStep = .join; s.payOpenedAt = now
-        s.activateRequest += 1; s.activateAsked = 0; s.activateAskedAt = 0  // an answer still on its way is dropped
-        payAsk()  // the person may have paid just before the Cancel
+        // Codex on #604: a check still on its way stays the one check; its answer still counts
+        // ("It's yours." on an `active`). Else the person may have paid just before the Cancel.
+        payAsk()
     }
     /// MENU on the pay screen: back to the screen under it. The next song start asks again.
     func closePay(restartRead: Bool = true) {
