@@ -56,5 +56,41 @@ import Testing
         s.payStep = .failed
         #expect(Labels.payWords(s).foot == "That didn’t work. Please try again in a moment.")
         #expect(Labels.message(for: Frame(screen: .pay), in: s) == nil && Labels.title(.pay, in: s) == "myPod")
+        // A refund lock: the line asks to join again (Jason 17:25 JST 12-07).
+        s.payStep = .join
+        s.freeSongs = ["a", "locked.1", "locked.2"]
+        #expect(Labels.payWords(s) == .init(line: "Join myPod again to keep listening."))
+        s.payStep = .failed
+        #expect(Labels.payWords(s).line == "Join myPod again to keep listening.")
+    }
+
+    /// Settings in a launch build: the last row is "Sign in" (not joined) or "Sign out" (joined),
+    /// and Sign out asks first. The PNGs: `pocket-settings-sign-in`, `-sign-out`, `-confirm-sign-out`.
+    @Test func settingsSignInAndSignOut() throws {
+        var s = sampleState()
+        s.beta = BetaBuild(signed: 0, launch: true)
+        s.stack = [Frame(screen: .main), Frame(screen: .settings)]
+        s.activated = false
+        s.top.sel = s.rows(for: s.top).count - 1
+        s.scrollUntil = 1
+        #expect(s.rows(for: s.top).last == .signIn && Labels.row(.signIn, on: .settings, in: s).label == "Sign in")
+        let signIn = try shots.render(s, "settings-sign-in")
+        #expect(signIn.isBlue(100, PocketSnapshotTests.rowCenter(s.top.sel)))
+        s.activated = true
+        #expect(s.rows(for: s.top).last == .signOut && Labels.row(.signOut, on: .settings, in: s).label == "Sign out")
+        let signOut = try shots.render(s, "settings-sign-out")
+        #expect(signOut.isBlue(100, PocketSnapshotTests.rowCenter(s.top.sel)))
+        s.stack.append(Frame(screen: .confirm))
+        #expect(s.rows(for: s.top) == [.cancel, .confirmSignOut] && Labels.title(.confirm, in: s) == "Sign out?")
+        #expect(Labels.row(.confirmSignOut, on: .confirm, in: s).label == "Sign out")
+        let confirm = try shots.render(s, "confirm-sign-out")
+        #expect(confirm.isBlue(100, PocketSnapshotTests.rowCenter(0)))  // Cancel first
+    }
+
+    @Test func thePayScreenAsksARefundedMacToJoinAgain() throws {
+        var s = pay(.join)
+        s.freeSongs = ["a", "locked.1", "locked.2"]
+        let shot = try shots.render(s, "pay-join-again", time: 103)
+        #expect(shot.isBlue(x, top + 171 + 20))
     }
 }

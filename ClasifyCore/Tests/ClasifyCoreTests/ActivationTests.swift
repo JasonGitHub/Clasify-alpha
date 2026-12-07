@@ -344,4 +344,6 @@ struct FakeActivator: Activator {
     }
     func status() async -> Result<Activation, ConnectionFailure> { .success(.waiting(email: "sam@example.com", mail: 1)) }
     func sendAgain() async -> Result<Activation, ConnectionFailure> { .success(.waiting(email: "sam@example.com", mail: 2)) }
+    var signOutOK = true
+    func signOut() async -> Bool { signOutOK }
 }

@@ -253,6 +253,9 @@ public enum Row: Equatable, Sendable {
     /// Card BM, change 256: the active music service, first in Settings.
     case service
     case cancel, confirmLogOut
+    /// Paid flow, launch build: the last row of Settings, "Sign in" while this Mac is not
+    /// joined and "Sign out" when it is (in place of "Log out"), and the confirm's "Sign out".
+    case signIn, signOut, confirmSignOut
     /// Rows of the login (card AX): open the browser again while it waits (170), and try
     /// again after a failed login (171). `cancel` stops the login.
     case openBrowser, tryAgain
@@ -571,6 +574,19 @@ public struct AppState: Equatable, Sendable {
     public var payOpenedAt = 0.0, payWaitAt = 0.0, payCheckAt = 0.0, payJoinedAt = 0.0
     /// Paid flow: one Join press, so a page URL from a press before a Cancel opens nothing.
     public var payFlow = 0
+    /// Paid flow: the pay screen came from "Sign in" in Settings: Cancel goes back there.
+    public var paySignIn = false
+    /// Paid flow: this Mac signed out of myPod, and the server does not know it yet
+    /// (`/v1/signout` had no answer). Saved (`pay.signedOut`). While it is set, the Mac is not
+    /// joined, whatever the server says; the call goes again at the next start and before Join.
+    public var signOutPending = false
+    /// Paid flow: a `/v1/signout` call has no answer yet. Not saved.
+    public var signOutInFlight = false
+    /// Paid flow: the Join (its `payFlow`) that waits for the sign-out's answer before its page opens.
+    public var payJoinHeld = 0
+    /// Paid flow: the free count was filled because the server locked this paid Mac (a refund,
+    /// or it was replaced), so the pay screen says "Join myPod again to keep listening.".
+    public var payRejoin: Bool { freeSongs.contains { $0.hasPrefix("locked.") } }
     /// CLA-97: the first launch with setup, in `Dependencies.now` time, and the first song
     /// event went out once. Saved with the settings. A Mac set up before CLA-97 has no time.
     public var firstLaunchAt: Double?
@@ -1173,7 +1189,7 @@ public struct AppState: Equatable, Sendable {
     var activateGated: Bool { !activated && features.activation && !launchBuild }  // CLA-202: never on the phone
 
     /// Paid flow (Jason 12-06): a signed build with `MyPodLaunch`. A beta build stays as it was.
-    var launchBuild: Bool { beta?.launch == true }
+    public var launchBuild: Bool { beta?.launch == true }
     /// Paid flow: this launch build counts played songs. Paid Macs and seat Macs (`activated`)
     /// never count.
     var freeCounts: Bool { launchBuild && !activated && features.activation }
@@ -1438,7 +1454,8 @@ public struct AppState: Equatable, Sendable {
         rows += [.deviceColor, .clicker]
         if features.menuBar { rows.append(.menuBar) }
         rows.append(.about)
-        if service != .local { rows.append(.logOut) }
+        // Paid flow (Jason 17:25 JST 12-07): a launch build has Sign in / Sign out, no Log out.
+        if launchBuild { rows.append(activated ? .signOut : .signIn) } else if service != .local { rows.append(.logOut) }
         return rows
     }
 
@@ -1463,7 +1480,7 @@ public struct AppState: Equatable, Sendable {
         // Card CR: On This Mac has no account, so no Log out.
         // CLA-202: the phone has one service and no menu bar icon.
         case .settings: settingsRows
-        case .confirm: [.cancel, .confirmLogOut]
+        case .confirm: [.cancel, launchBuild ? .confirmSignOut : .confirmLogOut]
         case .color: shownBody.colors.map { .color($0) }
         case .pickBody: DeviceBody.allCases.map { .pickBody($0) }
         case .auth: [.openBrowser, .cancel]

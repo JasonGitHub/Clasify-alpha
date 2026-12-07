@@ -35,6 +35,14 @@ struct ServerActivator: Activator {
         }
     }
 
+    /// Paid flow: POST /v1/signout. The server sets this Mac to not active; calling it twice is safe.
+    /// A 404 (a server with no such endpoint) also ends the try: else the local mark would stay
+    /// for ever and this Mac could never join again.
+    func signOut() async -> Bool {
+        guard case .success(let answer) = await call("POST", "/v1/signout") else { return false }
+        return (200..<300).contains(answer.status) || answer.status == 404
+    }
+
     /// CLA-166: POST /v1/feedback with the report. The status, or nil for no connection.
     func report(_ body: Data) async -> Int? { try? await call("POST", "/v1/feedback", body: body).get().status }
 
