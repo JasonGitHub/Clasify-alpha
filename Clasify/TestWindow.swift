@@ -141,7 +141,7 @@ private struct TestPanel: View {
         case .tracks(let id): state.listName(id) ?? state.album(id)?.name ?? "Tracks"
         case .artists: "Artists"
         case .settings: "Settings"
-        case .confirm: "Log out?"
+        case .confirm: state.launchBuild ? "Sign out?" : "Log out?"
         case .about: "About"
         case .licenses: "Licenses"
         case .license(let i): License.all.indices.contains(i) ? License.all[i].name : "License"
@@ -215,6 +215,8 @@ private struct TestPanel: View {
         case .activatedAs: "Activated"
         case .premiumLogOut: "Log out"
         case .confirmLogOut: "Log Out"
+        case .signIn: "Sign in"
+        case .signOut, .confirmSignOut: "Sign out"
         case .color(let color): color.rawValue
         case .pickBody(let body): body.rawValue  // CLA-196
         case .license(let i): License.all.indices.contains(i) ? License.all[i].name : "License"

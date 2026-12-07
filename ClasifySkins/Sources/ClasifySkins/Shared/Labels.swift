@@ -33,7 +33,7 @@ enum Labels {
         case .tracks(let id): state.listName(id) ?? ""
         case .artists: "Artists"
         case .settings: "Settings"
-        case .confirm: "Log out?"
+        case .confirm: state.launchBuild ? "Sign out?" : "Log out?"  // paid flow: the launch build signs out of myPod
         case .about: "About"
         case .licenses, .license: "Licenses"  // card BF, change 213: the text screen shows its name under the bar
         case .now: "Now Playing"
@@ -121,6 +121,9 @@ enum Labels {
         case .logOut: return RowText(label: "Log out", opens: true)
         case .cancel: return RowText(label: "Cancel")
         case .confirmLogOut: return RowText(label: "Log out")
+        case .signIn: return RowText(label: "Sign in", opens: true)  // paid flow, launch build
+        case .signOut: return RowText(label: "Sign out", opens: true)
+        case .confirmSignOut: return RowText(label: "Sign out")
         case .color(let color): return RowText(label: color.rawValue)
         case .pickBody(let body): return RowText(label: body.rawValue)  // CLA-196
         case .license(let i): return RowText(label: License.all.indices.contains(i) ? License.all[i].name : "", opens: true)
@@ -209,10 +212,16 @@ enum Labels {
         var line: String, under = "", foot = ""
     }
 
+    /// The pay screen's bold line. A paid Mac that the server locked (a refund, or a newer Mac
+    /// took its place) is asked to join again (words-v1, 12-07).
+    static func payLine(_ state: AppState) -> String {
+        state.payRejoin ? "Join myPod again to keep listening." : "Hope you enjoyed the music."
+    }
+
     static func payWords(_ state: AppState) -> PayWords {
         switch state.payStep {
-        case .join: PayWords(line: "Hope you enjoyed the music.")
-        case .failed: PayWords(line: "Hope you enjoyed the music.", foot: "That didn’t work. Please try again in a moment.")
+        case .join: PayWords(line: payLine(state))
+        case .failed: PayWords(line: payLine(state), foot: "That didn’t work. Please try again in a moment.")
         case .waiting: PayWords(line: "Finish in your browser.", under: "Waiting for you", foot: "Cancel")
         case .joined: PayWords(line: "It’s yours.", under: "Thanks for joining us.")
         }
