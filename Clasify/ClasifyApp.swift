@@ -516,11 +516,14 @@ final class AppModel {
         let services = ServicePlayer(spotify: player, appleMusic: appleMusic, local: local, service: service)
         let libraries = ServiceLibrary(spotify: library, appleMusic: AppleMusicLibrary(covers: AppleMusicArt.shared), local: localLibrary, service: service)
         let activator = ServerActivator()
-        let betaLink = BetaDownloadLink()  // CLA-171: the newest DMG, from the beta feed
+        // CLA-171: the newest DMG, from the beta feed; a launch build has its own feed and page.
+        let launchBuild = BetaSignature.launchBuild
+        let betaLink = BetaDownloadLink(page: launchBuild ? BetaSignature.launchPage : BetaSignature.downloadPage)
+        let feed = BetaFeedLive(link: betaLink, latest: launchBuild ? BetaFeedLive.launch : BetaFeedLive.beta)
         // CLA-196: the window frame test opens on Settings (`FrameTest`).
         let store = Store(
             player: services, library: libraries, state: FrameTest.on ? FrameTest.state() : AppState(), settings: UserDefaults.standard,
-            betaFeed: BetaFeedLive(link: betaLink), activator: activator)
+            betaFeed: feed, activator: activator)
         // CLA-97: the beta events go to the sender, before the first action. The person is the
         // account ID from the activation answer, in memory only.
         let sender = BetaSender(person: { [weak store] in store?.state.activation.account })

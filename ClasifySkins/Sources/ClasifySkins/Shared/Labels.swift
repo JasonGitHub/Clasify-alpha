@@ -44,6 +44,7 @@ enum Labels {
         case .pickMusic: "Pick Your Music"  // card BM, change 257
         case .spotifyApp: "Spotify App"
         case .yourMusic: "Your Music"
+        case .betaNew where state.beta?.launch == true: "Update"  // launch build (Jason OK 17:27 JST 12-07)
         case .betaSoon, .betaEnded, .betaNew: "Beta"  // card BI v2, changes 233 and 234; card BV, 312
         case .activate: "Activate"  // CLA-128
         case .activation: "Activation"  // CLA-141, card BF.2
@@ -145,7 +146,7 @@ enum Labels {
                 label: track?.title ?? "", detail: track?.artist ?? "", playing: state.current == ref,
                 missing: track?.missing ?? false)
         // Card BI v2: no chevrons.
-        case .getNewBeta: return RowText(label: "Get New Beta")
+        case .getNewBeta: return RowText(label: state.beta?.launch == true ? "Get New Version" : "Get New Beta")
         case .later: return RowText(label: "Later")
         case .quit: return RowText(label: "Quit")
         // CLA-128, card BW: the Activate rows.
@@ -275,6 +276,9 @@ enum Labels {
         case .betaSoon: SetupWords(headline: "A fresh beta is out", line: "Get it any time before \(betaEnd(state.beta)).")
         case .betaEnded: SetupWords(headline: "Thanks for testing", line: "Get the new beta to keep listening.")
         // Card BV, change 312: the same headline, and this build's number.
+        // The launch build's notice (Jason OK 17:27 JST 12-07): no "beta", and no version number
+        // (Designer 2, 12-07: About shows "1.0" in every launch build).
+        case .betaNew where state.beta?.launch == true: SetupWords(headline: "A new version is out", line: "Get the new one any time.")
         case .betaNew: SetupWords(headline: "A fresh beta is out", line: "You have Beta \(state.beta?.number ?? 0). Get the new one any time.")
         case .activate: activateWords(state)
         default: nil
