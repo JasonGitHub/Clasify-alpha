@@ -579,6 +579,10 @@ public struct AppState: Equatable, Sendable {
     /// None is saved.
     public var payStep = PayStep.join
     public var payResume: TrackRef?
+    /// Pay screen 2b: the song the screen shows (a copy at lock time), nil for the box; and
+    /// where it stopped at the 10-minute lock (the bar), nil for "UP NEXT". Not saved.
+    public var payTrack: Track?
+    public var payAt: Double?
     public var payOpenedAt = 0.0, payWaitAt = 0.0, payCheckAt = 0.0, payJoinedAt = 0.0
     /// Paid flow: one Join press, so a page URL from a press before a Cancel opens nothing.
     public var payFlow = 0
