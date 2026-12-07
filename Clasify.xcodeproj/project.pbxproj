@@ -30,6 +30,13 @@
 			);
 			target = C1A500000000000000000027 /* myPod iPhone */;
 		};
+		C1A50000000000000000002E /* Exceptions for "Clasify" folder in "Clasify" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = C1A500000000000000000008 /* Clasify */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -43,6 +50,9 @@
 		};
 		C1A500000000000000000004 /* Clasify */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C1A50000000000000000002E /* Exceptions for "Clasify" folder in "Clasify" target */,
+			);
 			path = Clasify;
 			sourceTree = "<group>";
 		};
@@ -330,6 +340,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Clasify/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = myPod;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_NSAppleMusicUsageDescription = "myPod shows your playlists and albums and plays your music.";
@@ -367,6 +378,7 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Clasify/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = myPod;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_NSAppleMusicUsageDescription = "myPod shows your playlists and albums and plays your music.";

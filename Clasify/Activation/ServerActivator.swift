@@ -43,12 +43,19 @@ struct ServerActivator: Activator {
         return (200..<300).contains(answer.status) || answer.status == 404
     }
 
+    /// Paid flow: POST /v1/key with the "Open myPod" link's key. Always the status answer; a
+    /// key that does not join this Mac gives its usual status. The key is never logged.
+    func claim(_ key: String) async -> Result<Activation, ConnectionFailure> {
+        guard let body = try? JSONSerialization.data(withJSONObject: ["k": key]) else { return .failure(.other(0)) }
+        return await ask("POST", "/v1/key", body: body)
+    }
+
     /// CLA-166: POST /v1/feedback with the report. The status, or nil for no connection.
     func report(_ body: Data) async -> Int? { try? await call("POST", "/v1/feedback", body: body).get().status }
 
     /// The answer as an `Activation`. An answer the app does not know is a server failure (CLA-180).
-    private func ask(_ method: String, _ path: String) async -> Result<Activation, ConnectionFailure> {
-        await call(method, path).flatMap { answer in
+    private func ask(_ method: String, _ path: String, body: Data = Data("{}".utf8)) async -> Result<Activation, ConnectionFailure> {
+        await call(method, path, body: body).flatMap { answer in
             let activation = Activation(status: answer.status, json: answer.json)
             return activation == .offline ? .failure(.server(answer.status)) : .success(activation)
         }

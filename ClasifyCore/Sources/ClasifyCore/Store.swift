@@ -55,6 +55,9 @@ public protocol Activator: Sendable {
     func joinURL() async -> Result<String, ConnectionFailure>
     /// Paid flow: this Mac signed out of myPod (`/v1/signout`). True when the server took it.
     func signOut() async -> Bool
+    /// Paid flow: the "Open myPod" link's key (`/v1/key`). The answer is this Mac's status:
+    /// active when the key joined it.
+    func claim(_ key: String) async -> Result<Activation, ConnectionFailure>
 }
 
 /// How a login ended.
@@ -505,6 +508,12 @@ public final class Store {
                 guard let activator else { break }
                 Task { [weak self] in
                     let answer = await activator.status()
+                    self?.send(Store.answer(answer, request: request))
+                }
+            case .claimKey(let key, let request):
+                guard let activator else { break }
+                Task { [weak self] in
+                    let answer = await activator.claim(key)
                     self?.send(Store.answer(answer, request: request))
                 }
             case .checkLatestBeta:

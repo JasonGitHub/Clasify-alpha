@@ -1,0 +1,123 @@
+import Foundation
+import Testing
+@testable import ClasifyCore
+
+/// Paid flow: the "Open myPod" link, `mypod://open?k=KEY`, joins this Mac to the purchase.
+@Suite struct OpenLinkTests {
+    let launch = BetaBuild(signed: 1000, number: 600, launch: true)
+    let key = String(repeating: "aZ0-_", count: 8) + "abc"  // 43 base64url characters
+
+    func link(_ text: String) -> String? { URL(string: text).flatMap(OpenLink.key(from:)) }
+
+    @Test func onlyTheOneLinkFormGivesAKey() {
+        #expect(key.count == OpenLink.keyLength)
+        #expect(link("mypod://open?k=\(key)") == key)
+        #expect(link("MYPOD://open?k=\(key)") == key)
+        #expect(link("mypod://open/?k=\(key)") == key)
+        for bad in [
+            "mypod://open?k=\(key.dropLast())",  // 42
+            "mypod://open?k=\(key)a",  // 44
+            "mypod://open?k=\(key.dropLast())=",  // not base64url
+            "mypod://open?k=\(key.dropLast())%41",  // percent-encoded
+            "mypod://open?k=\(key)&x=1", "mypod://open?x=1&k=\(key)", "mypod://open?K=\(key)",
+            "mypod://join?k=\(key)", "mypod://open/x?k=\(key)", "mypod://open?k=\(key)#f",
+            "mypod://u@open?k=\(key)", "mypod://open:80?k=\(key)", "https://open?k=\(key)", "mypod://open",
+        ] {
+            #expect(link(bad) == nil, "\(bad)")
+        }
+    }
+
+    /// A launch build that is not joined: the key goes to the server, as a status request.
+    func opened(_ s: inout AppState) -> [Effect] {
+        s.beta = launch
+        s.activated = false
+        return send(&s, .openKey(key))
+    }
+
+    @Test func theKeyGoesToTheServer() {
+        var s = mainMenu()
+        let fx = opened(&s)
+        #expect(fx == [.claimKey(key: key, request: s.activateRequest)] && s.payKeyAsked == s.activateRequest)
+        // Not in a beta build, and not on a joined Mac.
+        var beta = mainMenu()
+        beta.activated = false
+        #expect(send(&beta, .openKey(key)).isEmpty)
+        var joined = mainMenu()
+        joined.beta = launch
+        joined.activated = true
+        #expect(send(&joined, .openKey(key)).isEmpty)
+    }
+
+    /// Joined: "It's yours." over the screen that shows, then that screen again.
+    @Test func itsYoursOverTheScreenThenBack() {
+        var s = mainMenu()
+        let below = s.stack
+        opened(&s)
+        let fx = send(&s, .activation(.active(), request: s.activateRequest), now: 101)
+        #expect(s.activated && s.top.screen == .pay && s.payStep == .joined && fx.contains(.showWindow))
+        send(&s, .tick, now: 101 + payJoinedBeat)
+        #expect(s.stack == below && s.payStep == .join)
+    }
+
+    /// On the pay screen after the free songs, the stopped song plays after "It's yours.".
+    @Test func onThePayScreenTheStoppedSongPlays() {
+        var s = playing(0)
+        s.beta = launch
+        s.activated = false
+        s.freeSongs = ["f5", "f6", "f0"]
+        send(&s, .trackEnded(generation: s.playGen))
+        #expect(s.top.screen == .pay)
+        send(&s, .openKey(key))
+        send(&s, .activation(.active(), request: s.activateRequest), now: 101)
+        #expect(s.payStep == .joined)
+        send(&s, .tick, now: 101 + payJoinedBeat)
+        #expect(s.top.screen == .now && s.current == TrackRef(playlist: "focus", track: "f0") && s.isPlaying)
+    }
+
+    /// A key that does not join (bad, refunded, full) or no connection: nothing new shows.
+    @Test func aKeyThatDoesNotJoinShowsNothing() {
+        for answer in [Activation.locked, .offline] {
+            var s = mainMenu()
+            let below = s.stack
+            opened(&s)
+            send(&s, .activation(answer, request: s.activateRequest), now: 101)
+            #expect(!s.activated && s.stack == below)
+        }
+    }
+
+    /// During setup the Mac joins with nothing new on the screen.
+    @Test func duringSetupItJoinsQuietly() {
+        var s = mainMenu()
+        s.setupDone = false
+        let below = s.stack
+        opened(&s)
+        send(&s, .activation(.active(), request: s.activateRequest), now: 101)
+        #expect(s.activated && s.stack == below)
+    }
+
+    /// A signed-out Mac: the link asks to join it again, so the mark goes.
+    @Test func theLinkEndsASignOutMark() {
+        var s = mainMenu()
+        s.signOutPending = true
+        opened(&s)
+        #expect(!s.signOutPending)
+        send(&s, .activation(.active(), request: s.activateRequest), now: 101)
+        #expect(s.activated && s.top.screen == .pay)
+    }
+
+    /// The store sends the key to the activator; its answer comes back.
+    @MainActor @Test func theStoreClaimsTheKey() async {
+        var state = mainMenu()
+        state.beta = launch
+        state.activated = false
+        let env = Dependencies(now: { 100 }, random: { _ in 0 })
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: state, env: env, activator: FakeActivator(page: nil))
+        store.send(.openKey(key))
+        var tries = 0
+        while tries < 200, !store.state.activated {
+            tries += 1
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(store.state.activated && store.state.top.screen == .pay && store.state.payStep == .joined)
+    }
+}

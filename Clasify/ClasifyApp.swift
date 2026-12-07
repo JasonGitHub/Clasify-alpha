@@ -1,3 +1,4 @@
+import AppKit
 import ClasifyAppleMusic
 import ClasifyCore
 import ClasifyShell
@@ -107,6 +108,28 @@ struct HelpCommands: Commands {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// CLA-185: the menu bar icon and the window watcher wait for this (`AppLaunch`).
     func applicationDidFinishLaunching(_ notification: Notification) { AppLaunch.finished() }
+
+    /// Paid flow: `mypod://` links come here, not to SwiftUI, so no second device window opens.
+    /// Set before the launch ends, so a link that started myPod is not lost.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(
+            self, andSelector: #selector(openLink(_:reply:)),
+            forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
+    }
+
+    /// Gets each link's key; `AppModel` sets it. A link before that waits in `heldKeys`.
+    static var openKey: ((String) -> Void)? {
+        didSet { if let openKey { heldKeys.forEach(openKey); heldKeys = [] } }
+    }
+    private static var heldKeys: [String] = []
+
+    /// Only the one link form, `mypod://open?k=KEY`, does anything (`OpenLink`). The key is
+    /// never logged or stored.
+    @objc func openLink(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let text = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
+              let url = URL(string: text), let key = OpenLink.key(from: url) else { return }
+        if let open = Self.openKey { open(key) } else { Self.heldKeys = Array((Self.heldKeys + [key]).suffix(1)) }
+    }
 
     /// Card AN.1, 345: the icon's hide leaves the device window at alpha 0 (no blink). Every
     /// other way back (Dock, Cmd+Tab, Settings row Off) shows it at full strength here.
@@ -546,6 +569,8 @@ final class AppModel {
         // CLA-140: every launch asks the server, also with no device ID yet, so a Mac that was
         // turned off locks again. CLA-156: always, in every build (no switch).
         if !FrameTest.on { store.checkActivationAtLaunch() }  // CLA-196: the frame test stays on Settings
+        // Paid flow: the "Open myPod" link (`mypod://open?k=KEY`), after the launch's status check.
+        AppDelegate.openKey = { [weak store] key in store?.send(.openKey(key)) }
         // Card BW: the page with its one-time code opens in the browser.
         store.onOpenActivatePage = { page in
             if let url = URL(string: page) { NSWorkspace.shared.open(url) }
