@@ -3,7 +3,6 @@
 // (linkKey and linkWords in public/beta-page/logic.js). Counts per key only. There is no GET for
 // the counts: Jason reads them from D1 through the CTO.
 import { linkKey } from "../public/beta-page/logic.js";
-import { betaPath } from "./page";
 import { emailKey, inviteMailLife } from "./invitelinks";
 import { network } from "./vote";
 import { pageEmail } from "./waitlist";
@@ -20,12 +19,16 @@ export function linkOf(request: Request): string | null {
   return path.length <= 24 ? linkKey(path.slice(1)) : null;
 }
 
+/** Where a short link goes: the launch page (Jason 01:29 JST 12-08; before, /beta). */
+export const linkTarget = "/";
+
 /**
- * Always to the fixed beta page, with the key only: no other part of the address goes along, so it
- * cannot send anyone anywhere else. A 302 with no-store, as "/" to /beta.
+ * Always to the fixed launch page, with the key only: no other part of the address goes along, so it
+ * cannot send anyone anywhere else. A 302 with no-store. With the launch page off, "/" goes on to
+ * /beta with the query, as before.
  */
 export function linkRedirect(key: string): Response {
-  return new Response(null, { status: 302, headers: { Location: `${betaPath}?from=${encodeURIComponent(key)}`, "Cache-Control": "no-store" } });
+  return new Response(null, { status: 302, headers: { Location: `${linkTarget}?from=${encodeURIComponent(key)}`, "Cache-Control": "no-store" } });
 }
 
 /**

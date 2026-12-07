@@ -150,7 +150,7 @@ describe("Download presses per short link", () => {
 describe("the Worker", () => {
   const html = '<html><body class="one hm loading"><div id="spots" class="spots"></div></body></html>';
   // Like the live files: the beta page, and nothing at the short link paths.
-  const assets = { fetch: async (r: Request) => new URL(r.url).pathname.startsWith("/beta")
+  const assets = { fetch: async (r: Request) => new URL(r.url).pathname.startsWith("/beta") || new URL(r.url).pathname === "/launch/"
     ? new Response(html, { headers: { "Content-Type": "text/html" } }) : new Response("Not found", { status: 404 }) } as unknown as Fetcher;
 
   async function visit(url: string, init: RequestInit = {}, vars: Partial<Env> = {}, db = env.DB) {
@@ -164,15 +164,22 @@ describe("the Worker", () => {
   }
 
   for (const testServer of [false, true]) {
-    it(`${testServer ? "test server" : "live"}: a short link counts after the answer and goes to /beta only`, async () => {
+    it(`${testServer ? "test server" : "live"}: a short link counts after the answer and goes to the launch page only (Jason 01:29 JST 12-08)`, async () => {
       const vars = testServer ? { TEST_SERVER: "1" } : {};
       const hn = await visit("https://getmypod.app/hn?to=https://evil.example/", {}, vars);
       expect(hn.status).toBe(302);
-      expect(hn.headers.get("Location")).toBe("/beta?from=hn");  // nothing of the asked address goes along
+      expect(hn.headers.get("Location")).toBe("/?from=hn");  // nothing of the asked address goes along
       expect(hn.headers.get("Cache-Control")).toBe("no-store");
-      expect((await visit("https://getmypod.app/r/IpodClassic", {}, vars)).headers.get("Location")).toBe("/beta?from=r%2Fipodclassic");
-      await visit("https://getmypod.app/x", { method: "HEAD" }, vars);  // a HEAD goes to /beta too, but does not count
+      expect((await visit("https://getmypod.app/r/IpodClassic", {}, vars)).headers.get("Location")).toBe("/?from=r%2Fipodclassic");
+      await visit("https://getmypod.app/x", { method: "HEAD" }, vars);  // a HEAD goes there too, but does not count
       expect(await opens()).toEqual({ hn: 1, "r/ipodclassic": 1 });
+    });
+
+    it(`${testServer ? "test server" : "live"}: after the redirect, the launch page serves with its from=; with the launch page off, it goes on to /beta`, async () => {
+      const vars = testServer ? { TEST_SERVER: "1" } : {};
+      expect((await visit("https://getmypod.app/?from=hn", {}, { ...vars, LAUNCH_PAGE: "1" })).status).toBe(200);
+      const off = await visit("https://getmypod.app/?from=hn", {}, { ...vars, LAUNCH_PAGE: "0" });
+      expect([off.status, off.headers.get("Location")]).toEqual([302, "/beta?from=hn"]);
     });
 
     it(`${testServer ? "test server" : "live"}: a path that does not fit is an unknown path, as before`, async () => {
@@ -187,13 +194,13 @@ describe("the Worker", () => {
     });
   }
 
-  it("sends to /beta past the cap too, and never breaks when the count fails", async () => {
+  it("sends to the launch page past the cap too, and never breaks when the count fails", async () => {
     const fill = [...Array(linkCap)].map((_, i) => env.DB.prepare("INSERT INTO link_opens (link, count) VALUES (?, 1)").bind(`r/name${i}`));
     for (let i = 0; i < fill.length; i += 100) await env.DB.batch(fill.slice(i, i + 100));
-    expect((await visit("https://getmypod.app/r/onemore")).headers.get("Location")).toBe("/beta?from=r%2Fonemore");
+    expect((await visit("https://getmypod.app/r/onemore")).headers.get("Location")).toBe("/?from=r%2Fonemore");
     expect((await opens())["r/onemore"]).toBeUndefined();
     const broken = { ...env.DB, batch: async () => { throw new Error("D1 down"); }, prepare: env.DB.prepare.bind(env.DB) } as unknown as D1Database;
-    expect((await visit("https://getmypod.app/hn", {}, { DB: broken })).headers.get("Location")).toBe("/beta?from=hn");
+    expect((await visit("https://getmypod.app/hn", {}, { DB: broken })).headers.get("Location")).toBe("/?from=hn");
   });
 
   it("CLA-208: counts a direct /beta?from= open once, and not again after a /r/ redirect", async () => {
