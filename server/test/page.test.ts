@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from "vitest";
-import { fromConfirm, fromPeek, fromStart, opened, screen, stripeURL } from "../public/activate/logic.js";
+import { fromBuy, fromConfirm, fromPeek, fromStart, joinFirst, opened, screen, stripeURL } from "../public/activate/logic.js";
 import joinHTML from "../public/join/index.html?raw";
 
 const words = (s: ReturnType<typeof screen>) => [s.title, ...s.lines.map((l) => l.map((p) => (p === "@" ? s.email : p)).join(""))];
@@ -47,7 +47,8 @@ describe("activation page (card BX)", () => {
 
 describe("Join myPod page (/join/)", () => {
   it("has the Join words (words-v1.md), and every problem is the one \"That didn't work\" state", () => {
-    expect(words(screen("email", "", true))).toEqual(["Join myPod", "Type your email to continue."]);
+    expect(words(screen("buy", "", true))).toEqual(["Join myPod", "Keep the music going.", "No ads, no feed, only music."]);
+    expect(words(screen("email", "", true))).toEqual(["Sign in", "Type the email you paid with."]);
     expect(words(fromStart({ state: "waiting", email: "sam@example.com" }, "sam@example.com", true)))
       .toEqual(["Check your mail", "We sent a link to sam@example.com.", "Click it to sign in. It works for 1 hour."]);
     expect(words(fromPeek({ email: "sam@example.com" }, true))).toEqual(["Almost there", "Sign in as sam@example.com", "to use myPod on your Mac."]);
@@ -80,9 +81,30 @@ describe("Join myPod page (/join/)", () => {
     expect(opened(`?d=${"C".repeat(43)}`, code)).toEqual({ code: "C".repeat(43) });
   });
 
-  it("has the price note in its HTML and loads the activation page's script and look", () => {
-    expect(joinHTML).toContain('<p id="price" hidden>$29.99, once. Up to 3 Macs. No password.<br>Bought it already? Use the email on your receipt.</p>');
+  it("opens at Buy; at Sign in with signin=1 or Stripe's back link after an email; at Almost there from the mail", () => {
+    const code = "D".repeat(43);
+    expect(joinFirst({}, "")).toBe("buy");  // a website visitor: a plain purchase
+    expect(joinFirst({ code }, `?d=${code}`)).toBe("buy");
+    expect(joinFirst({ code }, `?d=${code}&signin=1`)).toBe("email");
+    expect(joinFirst({}, "?signin=1")).toBe("email");
+    expect(joinFirst({ code }, "?back=1", "sam@example.com")).toBe("email");
+    expect(joinFirst({ code }, "?back=1", null)).toBe("buy");
+    expect(joinFirst({ token: code }, "?signin=1")).toBe("peek");
+    expect(opened(`?d=${code}&signin=1`)).toEqual({ code });
+  });
+
+  it("Buy goes only to Stripe's own pages; a joined Mac goes to the ticket page; anything else is the one problem", () => {
+    expect(fromBuy({ url: "https://checkout.stripe.com/c/pay/cs_live_x", code: "x" })).toEqual({ url: "https://checkout.stripe.com/c/pay/cs_live_x" });
+    expect(fromBuy({ state: "active", code: "x" })).toMatchObject({ kind: "done" });
+    for (const answer of [{ url: "https://evil.example/pay" }, { error: "busy" }, { error: "code" }, { error: "sales" }, null]) {
+      expect(fromBuy(answer)).toMatchObject({ kind: "error", title: "That didn’t work" });
+    }
+  });
+
+  it("has the Buy words in its HTML (the price lives on the site), its own dark look, and the activation page's script", () => {
+    expect(joinHTML).toContain('<span id="buy-label">Buy myPod · $29.99</span><span id="buy-note">Pay once. Up to 3 Macs. No password.</span><span id="signin-ask">Already bought it?</span>');
     expect(joinHTML).toContain('<script type="module" src="/activate/page.js"></script>');
-    expect(joinHTML).toContain('<link rel="stylesheet" href="/activate/page.css">');
+    expect(joinHTML).toContain('<link rel="stylesheet" href="/join/join.css">');
+    expect(joinHTML).toContain('<img class="dev" src="/color-black.png"');  // the launch page's picture, no new file
   });
 });

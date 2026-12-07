@@ -167,3 +167,59 @@ describe("Join myPod", () => {
       "Didn’t ask for this? You can ignore this mail.\nmyPod by Cappy · © 2026 CappyAI Ltd");
   });
 });
+
+describe("Join page v2: Buy myPod goes straight to Stripe", () => {
+  const buy = (body: unknown, opts: { env?: Env; ip?: string } = {}) => call("POST", "/v1/buy", { body, ...opts });
+  const open = async (device: string) => (await call("POST", "/v1/open", { device })).json.code as string;
+
+  it("with the app's page code: a Stripe page with no email, a claim for that Mac, and a new page code", async () => {
+    const code = await open(mac(1));
+    const answer = await buy({ code });
+    expect(answer).toEqual({ status: 200, json: { url: `https://checkout.stripe.com/c/pay/${sid}`, code: expect.stringMatching(/^[A-Za-z0-9_-]{20,}$/) } });
+    const form = Object.fromEntries(new URLSearchParams(stripe[0]));
+    expect(form).toMatchObject({ cancel_url: "https://getmypod.app/join/?back=1", expires_at: String(clock / 1000 + 3600) });
+    expect(form).not.toHaveProperty("customer_email");  // Stripe asks for the email
+    expect(stripe[0]).not.toContain(await sha256(mac(1)));  // never the device ID or its hash
+    expect(await env.DB.prepare("SELECT session_id, device_hash FROM claims").first()).toEqual({ session_id: sid, device_hash: await sha256(mac(1)) });
+    // The old code is used up; the new one still works (Sign in, or Stripe's back link).
+    expect(await buy({ code })).toEqual({ status: 400, json: { error: "code" } });
+    expect((await buy({ code: answer.json.code })).status).toBe(200);
+  });
+
+  it("the Mac leaves the email it typed before, and its unused links die", async () => {
+    await account("p", "pat@example.com", "'pending', 0, 5, 0");
+    expect((await join(mac(1), "pat@example.com")).json).toMatchObject({ state: "waiting" });
+    await buy({ code: await open(mac(1)) });
+    expect((await call("POST", "/v1/confirm", { body: { token: mail.token } })).json).not.toEqual({ result: "ok" });
+    expect(await env.DB.prepare("SELECT account_id, mail_state FROM macs").first()).toEqual({ account_id: null, mail_state: "none" });
+  });
+
+  it("without a page code: a plain website purchase, no claim", async () => {
+    expect(await buy({})).toEqual({ status: 200, json: { url: `https://checkout.stripe.com/c/pay/${sid}` } });
+    expect(Object.fromEntries(new URLSearchParams(stripe[0])).cancel_url).toBe("https://getmypod.app/");
+    expect(await count("claims")).toBe(0);
+  });
+
+  it("a bad or old code changes nothing; a Mac active on a paid account answers active", async () => {
+    for (const code of ["x".repeat(43), 42, null]) expect(await buy({ code })).toEqual({ status: 400, json: { error: "code" } });
+    await account("p", "pat@example.com", "'active', 0, 5, 0");
+    await env.DB.prepare("INSERT INTO macs (device_hash, account_id, state, created_at) VALUES (?, 'p', 'active', 0)").bind(await sha256(mac(2))).run();
+    expect(await buy({ code: await open(mac(2)) })).toEqual({ status: 200, json: { state: "active", code: expect.any(String) } });
+    expect(stripe).toHaveLength(0);
+    expect(await count("claims")).toBe(0);
+  });
+
+  it("has the BUY_HOUR flood limit per network and per Mac, and the sales switch", async () => {
+    const perHour = Number(testEnv.BUY_HOUR);
+    let code = await open(mac(3));
+    for (let i = 0; i < perHour; i++) {
+      const answer = await buy({ code }, { ip: `198.51.100.${i}` });
+      expect(answer.status).toBe(200);
+      code = answer.json.code as string;
+    }
+    expect(await buy({ code }, { ip: "198.51.100.200" })).toMatchObject({ status: 429, json: { error: "busy" } });  // per Mac
+    for (let i = 0; i < perHour; i++) await buy({}, { ip: "192.0.2.9" });
+    expect(await buy({}, { ip: "192.0.2.9" })).toEqual({ status: 429, json: { error: "busy" } });  // per network
+    expect(await buy({ code: await open(mac(4)) }, { env: { ...testEnv, SALES: "0" } })).toEqual({ status: 503, json: { error: "sales" } });
+  });
+});
