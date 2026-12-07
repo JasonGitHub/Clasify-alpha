@@ -43,7 +43,7 @@ describe("launch page switched off (live today)", () => {
     it(`${name}: "/" still goes to /beta, and none of the launch page's files is public`, async () => {
       const root = await ask("https://getmypod.app/?invite=sam", vars);
       expect([root.status, root.headers.get("Location")]).toEqual([302, "/beta?invite=sam"]);
-      for (const path of ["/launch", "/launch/", "/launch/index.html", "/launch/og.png", "/og.png", "/covers/abbey-road-beatles.png", "/paw/open45c-32.png", "/color-black.png"]) {
+      for (const path of ["/launch", "/launch/", "/launch/index.html", "/launch/og.png", "/og.png", "/covers/abbey-road-beatles.png", "/paw/open45c-32.png"]) {  // /color-black.png is the thanks page's (test/thanks.test.ts)
         expect((await ask(`https://getmypod.app${path}`, vars)).status, path).toBe(404);
       }
       expect((await ask("https://getmypod.app/beta", vars)).status).toBe(200);

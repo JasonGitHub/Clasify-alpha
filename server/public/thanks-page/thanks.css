@@ -2,7 +2,7 @@
    the Black myPod in the middle like a gift, the title, then ONE step. Copied from the design's
    live/app.html and live/web.html; the resting pieces' places moved from style attributes to here (CSP). */
 *{box-sizing:border-box}html,body{margin:0;min-height:100%}
-body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Helvetica Neue',Helvetica,Inter,Arial,sans-serif;-webkit-font-smoothing:antialiased;color:#fff;background:radial-gradient(760px 620px at 50% 46%,rgba(90,163,240,.38),rgba(90,163,240,0) 66%),linear-gradient(#0a0f16,#101a27 55%,#16263a);min-height:100vh;display:flex;flex-direction:column;overflow:hidden;position:relative}
+body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','Helvetica Neue',Helvetica,Inter,Arial,sans-serif;-webkit-font-smoothing:antialiased;color:#fff;background:radial-gradient(760px 620px at 50% 46%,rgba(90,163,240,.38),rgba(90,163,240,0) 66%),linear-gradient(#0a0f16,#101a27 55%,#16263a);min-height:100vh;display:flex;flex-direction:column;overflow-x:hidden;position:relative}
 .nav{height:64px;flex:none;display:flex;align-items:center;gap:9px;padding:0 48px;font-size:20px;font-weight:700}.nav img{width:28px;height:28px}
 h1{margin:0;font-weight:800;letter-spacing:-2.4px;line-height:1;font-size:76px}
 h1 em{font-style:normal;background:linear-gradient(90deg,#9fd0ff,#5aa3f0 60%,#3d8be6);-webkit-background-clip:text;background-clip:text;color:transparent}

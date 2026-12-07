@@ -90,6 +90,16 @@ describe("/thanks", () => {
     expect(asked).toEqual(["GET /launch/thanks"]);  // the page file only; no launch file is read
   });
 
+  it("serves its device picture with the launch page off too", async () => {
+    for (const vars of [on, { LAUNCH_PAGE: undefined }, { LAUNCH_PAGE: "0" }]) {
+      const asked: string[] = [];
+      const pic = await ask("https://getmypod.app/color-black.png", vars, "GET", asked);
+      expect(pic.status).toBe(200);
+      expect(asked.at(-1)).toBe("GET /launch/color-black.png");
+    }
+    expect((await ask("https://getmypod.app/color-black.png", { LAUNCH_PAGE: undefined }, "POST")).status).toBe(404);
+  });
+
   it("has a strict CSP: its own files only, no inline script or style, no other host than our API", () => {
     expect(thanksCSP).not.toMatch(/unsafe|sha256|stripe|\*/);
     expect(thanksCSP).toContain("connect-src 'self' https://api.getmypod.app");
@@ -97,7 +107,7 @@ describe("/thanks", () => {
     expect(thanksHtml).not.toMatch(/(?:src|href)="https?:/);
     expect(thanksJs).not.toMatch(/https?:\/\/(?!dl\.)/);
     expect(thanksJs.match(/location\.replace\("[^"]*"\)/g)).toEqual(Array(2).fill("location.replace(\"/join/?problem=1\")"));  // a problem is never a new Buy
-    // /color-black.png is the launch page's own file, served at the root with LAUNCH_PAGE "1" (src/launch.ts).
+    // /color-black.png is the launch page's own file, served at the root with or without the switch (src/launch.ts).
     const served = (path: string) => (path === "/color-black.png" ? "/launch/color-black.png" : path.replace(/\/$/, "/index.html"));
     for (const m of thanksHtml.matchAll(/\s(?:src|href)="(\/[^"]+)"/g)) expect(files.has(served(m[1])) || m[1] === "/", m[1]).toBe(true);
   });
