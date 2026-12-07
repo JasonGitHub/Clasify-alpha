@@ -177,14 +177,14 @@ func sampleState() -> AppState {
     }
 
     /// The launch build's update notice (Jason OK 17:27 JST 12-07, words-v1): the beta notice's look
-    /// with its own words, and no "beta" anywhere. The version is the one About shows.
+    /// with its own words, no "beta" anywhere and no version number (Designer 2, 12-07).
     @Test func theLaunchBuildsUpdateNoticeHasItsOwnWords() {
         var s = sampleState()
         s.beta = BetaBuild(signed: 1000, number: 612, launch: true)
         s.newBetaNow = 640
         #expect(Labels.title(.betaNew, in: s) == "Update" && Labels.message(for: Frame(screen: .betaNew), in: s) == nil)
         #expect(Labels.setupWords(for: Frame(screen: .betaNew), in: s)
-            == .init(headline: "A new version is out", line: "You have version \(Labels.version). Get the new one any time."))
+            == .init(headline: "A new version is out", line: "Get the new one any time."))
         #expect(Labels.row(.getNewBeta, on: .betaNew, in: s) == .init(label: "Get New Version"))
         #expect(Labels.row(.later, on: .betaNew, in: s) == .init(label: "Later"))
         #expect(PreviewScreen.of(.betaNew, in: s)?.screen == .download(word: "New version"))

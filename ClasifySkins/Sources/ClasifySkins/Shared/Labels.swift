@@ -278,9 +278,9 @@ enum Labels {
         case .betaSoon: SetupWords(headline: "A fresh beta is out", line: "Get it any time before \(betaEnd(state.beta)).")
         case .betaEnded: SetupWords(headline: "Thanks for testing", line: "Get the new beta to keep listening.")
         // Card BV, change 312: the same headline, and this build's number.
-        // The launch build's notice (Jason OK 17:27 JST 12-07): no "beta"; the version that About shows.
-        case .betaNew where state.beta?.launch == true:
-            SetupWords(headline: "A new version is out", line: "You have version \(aboutVersion(in: state)). Get the new one any time.")
+        // The launch build's notice (Jason OK 17:27 JST 12-07): no "beta", and no version number
+        // (Designer 2, 12-07: About shows "1.0" in every launch build).
+        case .betaNew where state.beta?.launch == true: SetupWords(headline: "A new version is out", line: "Get the new one any time.")
         case .betaNew: SetupWords(headline: "A fresh beta is out", line: "You have Beta \(state.beta?.number ?? 0). Get the new one any time.")
         case .activate: activateWords(state)
         default: nil
