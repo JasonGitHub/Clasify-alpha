@@ -708,7 +708,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         // after its answer (`.signedOutOfMyPod`), so a late sign-out cannot undo the join.
         if s.signOutPending {
             s.payJoinHeld = s.payFlow
-            fx.append(.signOutOfMyPod)
+            sendSignOut()
         } else {
             fx.append(.openJoinPage(flow: s.payFlow))
         }
@@ -782,8 +782,21 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.activated = false; s.signOutPending = true
         s.activateRequest += 1; s.activateAsked = 0  // Codex on #608: an older status answer cannot undo it
         s.freeSongs += (s.freeSongs.count..<max(freeSongLimit, s.freeSongs.count)).map { "out.\($0)" }
-        fx.append(.signOutOfMyPod)
+        sendSignOut()
         logOut()
+    }
+    /// Paid flow: the `mypod://open` key goes to the server (`/v1/key`).
+    func claimKey(_ key: String) {
+        s.signOutPending = false
+        askActivation({ .claimKey(key: key, request: $0) }, pressed: false, check: false)
+        s.payKeyAsked = s.activateRequest
+    }
+    /// Paid flow: one `/v1/signout` call at a time, so no second answer comes after a join
+    /// that waited for the first (Codex on #609).
+    func sendSignOut() {
+        guard !s.signOutInFlight else { return }
+        s.signOutInFlight = true
+        fx.append(.signOutOfMyPod)
     }
     /// "Linked" on the Spotify App screen ended (card BB, change 174): back to where it was
     /// opened over, or on with setup.
@@ -1625,7 +1638,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     @inline(never) func applySession() {
         switch action {
         case .launch:
-            if s.signOutPending { fx.append(.signOutOfMyPod) }  // paid flow: the call failed before
+            if s.signOutPending { sendSignOut() }  // paid flow: the call failed before
             guard !s.signedIn, s.stack == [Frame(screen: .login)] else { return }
             if !s.setupDone { s.stack = [Frame(screen: .hello)]; s.helloAt = now }
             // CLA-120: after setup, the app opens on the main menu at once, with no slide, and
@@ -1799,7 +1812,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             }
 
         case .signedOutOfMyPod(let ok):
+            s.signOutInFlight = false
             if ok { s.signOutPending = false }  // the server is the truth again
+            // An Open myPod link that waited for it: the person asks to join this Mac, so the
+            // key goes now, also after a failed call (the mark goes, as in `.openKey`).
+            if let key = s.payKeyHeld {
+                s.payKeyHeld = nil
+                claimKey(key)
+            }
             // A Join that waited for it: the join page opens now, or the error line shows.
             guard s.payJoinHeld != 0 else { return }
             let flow = s.payJoinHeld
@@ -1811,9 +1831,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // Only a launch build that is not joined. The person asks to join this Mac, so a
             // sign-out mark goes: the server answers for this Mac again.
             guard s.launchBuild, !s.activated else { return }
-            s.signOutPending = false
-            askActivation({ .claimKey(key: key, request: $0) }, pressed: false, check: false)
-            s.payKeyAsked = s.activateRequest
+            // Codex on #609: a sign-out the server did not hear yet goes first, so it cannot
+            // undo this join when it lands late. The key waits for its answer, in memory only.
+            if s.signOutPending {
+                s.payKeyHeld = key
+                sendSignOut()
+            } else {
+                claimKey(key)
+            }
 
         case .joinFailed(let flow):
             guard flow == s.payFlow, s.top.screen == .pay, s.payStep == .waiting else { return }

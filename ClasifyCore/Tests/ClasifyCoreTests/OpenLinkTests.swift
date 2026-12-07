@@ -95,14 +95,33 @@ import Testing
         #expect(s.activated && s.stack == below)
     }
 
-    /// A signed-out Mac: the link asks to join it again, so the mark goes.
+    /// A signed-out Mac: the link asks to join it again. The sign-out the server did not hear
+    /// yet goes first (Codex on #609); after its answer the key goes and the mark goes.
     @Test func theLinkEndsASignOutMark() {
+        for ok in [true, false] {
+            var s = mainMenu()
+            s.signOutPending = true
+            let fx = opened(&s)
+            #expect(fx.contains(.signOutOfMyPod) && !fx.contains { if case .claimKey = $0 { true } else { false } })
+            #expect(s.signOutPending && s.payKeyHeld == key)
+            let answer = send(&s, .signedOutOfMyPod(ok: ok))
+            #expect(answer.contains(.claimKey(key: key, request: s.activateRequest)))
+            #expect(!s.signOutPending && s.payKeyHeld == nil)
+            send(&s, .activation(.active(), request: s.activateRequest), now: 101)
+            #expect(s.activated && s.top.screen == .pay)
+        }
+    }
+
+    /// A sign-out call already on its way is not sent twice, so no second answer lands after
+    /// the join.
+    @Test func oneSignOutCallAtATime() {
         var s = mainMenu()
         s.signOutPending = true
-        opened(&s)
-        #expect(!s.signOutPending)
-        send(&s, .activation(.active(), request: s.activateRequest), now: 101)
-        #expect(s.activated && s.top.screen == .pay)
+        s.signOutInFlight = true
+        #expect(!opened(&s).contains(.signOutOfMyPod))
+        #expect(!send(&s, .launch).contains(.signOutOfMyPod))
+        send(&s, .signedOutOfMyPod(ok: true))
+        #expect(!s.signOutInFlight && s.activateRequest == s.payKeyAsked)
     }
 
     /// The store sends the key to the activator; its answer comes back.

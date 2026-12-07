@@ -582,6 +582,11 @@ public struct AppState: Equatable, Sendable {
     public var signOutPending = false
     /// Paid flow: the status request of the last `mypod://open` key; 0 before any link.
     public var payKeyAsked = 0
+    /// Paid flow: a `/v1/signout` call has no answer yet. Not saved.
+    public var signOutInFlight = false
+    /// Paid flow: an Open myPod key that waits for the sign-out's answer. Memory only; never
+    /// saved or logged.
+    public var payKeyHeld: String?
     /// Paid flow: the Join (its `payFlow`) that waits for the sign-out's answer before its page opens.
     public var payJoinHeld = 0
     /// Paid flow: the free count was filled because the server locked this paid Mac (a refund,
