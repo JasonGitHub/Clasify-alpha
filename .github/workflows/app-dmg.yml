@@ -3,7 +3,8 @@ name: App DMG
 # - A push to main that changes the app makes an ad-hoc signed DMG. That job uses no secret.
 # - A run started by hand on main makes a DMG signed with Developer ID and notarized. Only that
 #   job uses environment "release" and its secrets. Started with beta = true, it also uploads the DMG
-#   to the public beta downloads (Cloudflare R2, dl.getmypod.app, CLA-96). Neither job ever runs on a PR.
+#   to the public beta downloads (Cloudflare R2, dl.getmypod.app, CLA-96). Started with launch = true
+#   and publish = true, it uploads the launch DMG to its own launch path. Neither job ever runs on a PR.
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +14,10 @@ on:
         default: false
       launch:
         description: "Make a launch build: no BETA tag and no 30-day end (never together with beta)"
+        type: boolean
+        default: false
+      publish:
+        description: "Also put this launch build on the public downloads, launch/ on dl.getmypod.app (only with launch, never with beta)"
         type: boolean
         default: false
   push:
@@ -73,6 +78,22 @@ jobs:
       IDENTITY: "Developer ID Application: CAPPYAI LIMITED (6GDHV9227A)"  # not a secret
       DMG: myPod-build-${{ github.run_number }}-signed.dmg
     steps:
+      - name: Check the inputs
+        # Jason OK 17:28 JST 12-07: publish only with launch, never with beta. Checked first, so a
+        # wrong run stops before the build.
+        env:
+          BETA: ${{ inputs.beta }}
+          LAUNCH: ${{ inputs.launch }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          if [ "$PUBLISH" = "true" ] && [ "$LAUNCH" != "true" ]; then
+            echo "::error::publish needs launch = true. Nothing was built."
+            exit 1
+          fi
+          if [ "$PUBLISH" = "true" ] && [ "$BETA" = "true" ]; then
+            echo "::error::publish and beta were both set. Nothing was built."
+            exit 1
+          fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
       - uses: ./.github/actions/build-app  # no cache in the signing job
       - name: Import the Developer ID certificate into a keychain for this run
@@ -202,4 +223,46 @@ jobs:
           cat latest.json
           put latest.json beta/latest.json application/json "max-age=60"
           echo "latest.json: $PUBLIC/beta/latest.json"
+          rm -f latest.json
+      - name: Upload the launch DMG and launch/latest.json to the public downloads (Cloudflare R2)
+        # Jason OK 17:28 JST 12-07. Only a run started with launch = true and publish = true (the
+        # first step refuses publish without launch, or with beta). After the artifact upload, so a
+        # failed upload never costs the signed DMG artifact.
+        # Its own path: launch/myPod-<n>.dmg, a new path per build, and launch/latest.json, which a
+        # launch build reads for its update notice (Clasify/BetaSignature.swift). It never writes
+        # under beta/ and never changes any other file, so the beta feed and the file the site's
+        # Download button gives today stay as they are.
+        # The keys reach the aws CLI only through its environment variables, never on a command
+        # line. Never add set -x or print a key (CLA-69).
+        if: inputs.launch && inputs.publish && !inputs.beta
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          # R2 does not take the newer default checksums of aws CLI 2.23 and later.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2: https://caa0581308cde970492fe61266cc1180.r2.cloudflarestorage.com  # S3 endpoint, not a secret
+          BUCKET: mypod-downloads
+          PUBLIC: https://dl.getmypod.app
+          FILE: myPod-${{ github.run_number }}.dmg
+          BUILD: ${{ github.run_number }}
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::error::R2_ACCESS_KEY_ID or R2_SECRET_ACCESS_KEY is not set in environment release. The DMG was not uploaded."
+            exit 1
+          fi
+          aws --version
+          put() {  # put <file> <key> <content type> [cache-control]
+            aws s3 cp "$1" "s3://$BUCKET/$2" --endpoint-url "$R2" --no-progress --only-show-errors \
+              --content-type "$3" ${4:+--cache-control "$4"}
+          }
+          put "$DMG" "launch/$FILE" application/x-apple-diskimage
+          url="$PUBLIC/launch/$FILE"
+          echo "DMG: $url"
+          jq -n --argjson build "$BUILD" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg file "$FILE" --arg url "$url" \
+            '{build: $build, date: $date, file: $file, url: $url}' > latest.json
+          cat latest.json
+          put latest.json launch/latest.json application/json "max-age=60"
+          echo "latest.json: $PUBLIC/launch/latest.json"
           rm -f latest.json

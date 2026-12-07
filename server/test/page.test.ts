@@ -46,19 +46,23 @@ describe("activation page (card BX)", () => {
 });
 
 describe("Join myPod page (/join/)", () => {
-  it("has the Join words where they differ, and today's words elsewhere", () => {
+  it("has the Join words (words-v1.md), and every problem is the one \"That didn't work\" state", () => {
     expect(words(screen("email", "", true))).toEqual(["Join myPod", "Type your email to continue."]);
     expect(words(fromStart({ state: "waiting", email: "sam@example.com" }, "sam@example.com", true)))
-      .toEqual(["Check your mail", "We sent a link to sam@example.com.", "Click it to finish. It works for 1 hour."]);
-    expect(words(fromPeek({ email: "sam@example.com" }, true))).toEqual(["One more click", "Confirm sam@example.com", "to restore myPod."]);
-    expect(words(fromConfirm({ result: "ok" }, "sam@example.com", true)))
-      .toEqual(["Welcome back", "Go back to myPod. It’s ready for you.", "You can close this tab."]);
-    expect(words(fromConfirm({ result: "macs", paid: true }, "s@e.co", true)))
-      .toEqual(["Three Macs already", "This purchase already runs myPod on three Macs.", "Write to us at feedback@getmypod.app"]);
-    expect(words(fromConfirm({ result: "macs", paid: false }, "s@e.co", true))[0]).toBe("Two Macs already");
-    expect(fromStart({ error: "sales" }, "a@b.co", true).kind).toBe("error");
-    expect(fromStart({ state: "off" }, "a@b.co", true).kind).toBe("off");
+      .toEqual(["Check your mail", "We sent a link to sam@example.com.", "Click it to sign in. It works for 1 hour."]);
+    expect(words(fromPeek({ email: "sam@example.com" }, true))).toEqual(["Almost there", "Sign in as sam@example.com", "to use myPod on your Mac."]);
+    expect(fromConfirm({ result: "ok" }, "sam@example.com", true).kind).toBe("done");  // page.js goes on to /thanks?in=1
+    const problem = ["That didn’t work", "No problem, it happens.", "Go back to myPod and try again."];
+    for (const s of [fromConfirm({ result: "macs", paid: false }, "s@e.co", true), fromConfirm({ result: "expired" }, "s@e.co", true),
+      fromConfirm({ result: "off" }, "s@e.co", true), fromConfirm(null, "s@e.co", true), fromPeek({ result: "expired" }, true),
+      fromStart({ error: "sales" }, "a@b.co", true), fromStart({ state: "off" }, "a@b.co", true), fromStart({ state: "busy" }, "a@b.co", true),
+      fromStart({ error: "code" }, "a@b.co", true), fromStart(null, "a@b.co", true), screen("pageExpired", "", true)]) {
+      expect(words(s)).toEqual(problem);
+      expect(s.kind).toBe("error");
+    }
     expect(words(screen("email"))[0]).toBe("Join the myPod beta");  // /activate/ keeps its words
+    expect(words(fromConfirm({ result: "macs", paid: false }, "s@e.co"))[0]).toBe("Two Macs already");
+    expect(words(fromConfirm({ result: "ok" }, "s@e.co"))[0]).toBe("You’re in");
   });
 
   it("goes only to Stripe's own pages", () => {
@@ -77,7 +81,7 @@ describe("Join myPod page (/join/)", () => {
   });
 
   it("has the price note in its HTML and loads the activation page's script and look", () => {
-    expect(joinHTML).toContain('<p id="price" hidden>$29.99, once. Up to 3 Macs. No password.</p>');
+    expect(joinHTML).toContain('<p id="price" hidden>$29.99, once. Up to 3 Macs. No password.<br>Bought it already? Use the email on your receipt.</p>');
     expect(joinHTML).toContain('<script type="module" src="/activate/page.js"></script>');
     expect(joinHTML).toContain('<link rel="stylesheet" href="/activate/page.css">');
   });

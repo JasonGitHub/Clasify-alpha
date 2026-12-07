@@ -992,7 +992,6 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 switch s.payStep {
                 case .join, .failed: startJoin()
                 case .waiting: if s.paySignIn { closePay() } else { cancelJoin() }
-                case .macs: closePay()  // its foot is Cancel
                 case .joined: break
                 }
                 return
@@ -1764,7 +1763,6 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .active: s.activated = true
             case .locked, .waiting, .off: s.activated = false
             case .full, .mailBusy, .offline: break
-            case .macs: s.activated = false
             }
             showActivateStep {
                 s.activation = activation
@@ -1772,7 +1770,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 switch activation {
                 case .waiting(_, let mail): if let open = s.activateOpenMail, mail > open { s.activateOpenMail = nil }  // a new mail: 321
                 case .locked: break  // no mail yet: 320 stays
-                case .active, .full, .off, .mailBusy, .offline, .macs: s.activateOpenMail = nil; s.activateStopAt = 0
+                case .active, .full, .off, .mailBusy, .offline: s.activateOpenMail = nil; s.activateStopAt = 0
                 }
                 if activation.isActive && s.top.screen == .activate {  // 323, then Your Music
                     s.activatedAt = now
@@ -1784,7 +1782,6 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if lock && !s.activated {
                 if s.launchBuild { lockToPay() } else { lockToActivate(activation) }
             }
-            if s.top.screen == .pay && s.payStep == .waiting && activation == .macs { s.payStep = .macs }
             // Paid flow: the link joined this Mac. "It's yours." over the screen that shows; then
             // that screen again. During setup it joins with nothing new on the screen.
             if request != nil && request == s.payKeyAsked {

@@ -202,17 +202,17 @@ import Testing
         }
     }
 
-    /// The account has its 3 Macs: its screen, and Cancel (center or MENU) closes it.
-    @Test func threeMacsAlready() {
-        #expect(Activation(status: 200, json: ["state": "macs", "email": "s***@example.com"]) == .macs)
-        for key in [Action.select, .menu] {
-            var s = waiting()
-            send(&s, .activation(.macs, request: s.activateRequest))
-            #expect(s.payStep == .macs && !s.activated && !s.payDue(at: 500))
-            let flow = s.payFlow
-            send(&s, key)
-            #expect(s.top.screen == .tracks(playlist: "focus") && s.payFlow != flow)  // a late page URL opens nothing
-        }
+    /// No Mac limit (Jason 17:02 JST 12-07): an old "macs" answer is unknown, so a failure, and
+    /// the wait goes on. MENU on the pay screen closes it, and a late page URL opens nothing.
+    @Test func noThreeMacsScreen() {
+        #expect(Activation(status: 200, json: ["state": "macs", "email": "s***@example.com"]) == .offline)
+        var s = waiting()
+        send(&s, .activation(.offline, request: s.activateRequest))
+        #expect(s.payStep == .waiting && s.top.screen == .pay)
+        send(&s, .menu)  // Cancel
+        let flow = s.payFlow
+        send(&s, .menu)
+        #expect(s.top.screen == .tracks(playlist: "focus") && s.payFlow != flow)
     }
 
     /// The store gets the join page's URL from the activator and opens it; a failure comes back.

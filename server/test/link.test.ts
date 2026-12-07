@@ -103,15 +103,16 @@ describe("page mails (card CJ)", () => {
   const shell = (html: string) => html.replace(/<div class="tx"[^>]*>.*?<\/div>/, "").replace(/<a class="bl"[^>]*>.*?<\/a>/, "")
     .replace(/<div class="ft"[^>]*>.*?<br>/, "");
 
-  it("sends the download link mail with its own words and the link mail's look", () => {
+  it("sends the Download myPod mail (words-v1.md) with the link mail's look", () => {
     const m = pageMails.link;
-    expect(m.subject).toBe("Your myPod download link");
-    expect(m.html).toContain(">Here is the myPod link you asked for.<br>Open it on your Mac to download myPod.</div>");
-    expect(m.html).toContain('<a class="bl" href="https://getmypod.app/" style="display:inline-block;line-height:44px;color:#ffffff;font-weight:bold;font-size:17px;text-decoration:none">Get myPod</a>');
-    expect(m.html).toContain(">Did not ask for this? You can ignore this mail.<br>myPod by Cappy · © 2026 CappyAI Ltd</div>");
-    expect(m.text).toBe("Hi there,\n\nHere is the myPod link you asked for. Open it on your Mac to download myPod.\n\n" +
-      "https://getmypod.app/\n\nDid not ask for this? You can ignore this mail.\nmyPod by Cappy · © 2026 CappyAI Ltd");
-    expect(shell(m.html)).toBe(shell(linkMail(pageLink).html));
+    expect(m.subject).toBe("Download myPod");
+    expect(m.html).toContain('margin:0 0 10px">Download myPod</div>');
+    expect(m.html).toContain(">Here is the link you asked for.<br>Open this mail on your Mac to download myPod.</div>");
+    expect(m.html).toContain('<a class="bl" href="https://getmypod.app/" style="display:inline-block;line-height:44px;color:#ffffff;font-weight:bold;font-size:17px;text-decoration:none">Download myPod</a>');
+    expect(m.html).toContain(">Didn’t ask for this? You can ignore this mail.<br>myPod by Cappy · © 2026 CappyAI Ltd</div>");
+    expect(m.text).toBe("Download myPod\n\nHere is the link you asked for. Open this mail on your Mac to download myPod.\n\n" +
+      "https://getmypod.app/\n\nDidn’t ask for this? You can ignore this mail.\nmyPod by Cappy · © 2026 CappyAI Ltd");
+    expect(shell(m.html.replace(">Download myPod</div>", ">Hi there,</div>"))).toBe(shell(linkMail(pageLink).html));
   });
 
   it("sends the spot mail with its own words and the link mail's look", () => {

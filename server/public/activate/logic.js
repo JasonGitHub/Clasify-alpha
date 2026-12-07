@@ -20,19 +20,21 @@ const screens = {
   error: { icon: "cross", title: "That didn’t work", lines: [["No problem, it happens."]] },
 };
 
-// Join myPod (the launch build, /join/): its own words where they differ (Designer 2, CTO 02:00 JST 12-07).
+// Join myPod (the launch build, /join/): its own words (words-v1.md, Designer 2 16:56 JST 12-07).
+// Every problem there is the one "That didn't work" state; "done" goes on to the ticket page (page.js).
 /** @type {Partial<Record<Kind, Omit<Screen, "kind" | "email">>>} */
 const joinScreens = {
   email: { icon: "", title: "Join myPod", lines: [["Type your email to continue."]] },
-  confirm: { icon: "", title: "One more click", lines: [["Confirm ", "@"], ["to restore myPod."]] },
-  done: { icon: "check", title: "Welcome back", lines: [["Go back to myPod. It’s ready for you."], ["You can close this tab."]] },
+  sent: { icon: "mail", title: "Check your mail", lines: [["We sent a link to ", "@", "."], ["Click it to sign in. It works for 1 hour."]] },
+  confirm: { icon: "", title: "Almost there", lines: [["Sign in as ", "@"], ["to use myPod on your Mac."]] },
+  error: { icon: "cross", title: "That didn’t work", lines: [["No problem, it happens."], ["Go back to myPod and try again."]] },
 };
-/** A purchase over its Mac limit (Confirm answers paid: true). */
-const paidMacs = { icon: "macs", title: "Three Macs already", lines: [["This purchase already runs myPod on three Macs."], ["Write to us at feedback@getmypod.app"]] };
+const joinKinds = new Set(["email", "sent", "confirm", "done"]);
 
 /** @param {Kind} kind @param {string} [email] @param {boolean} [join] the /join/ page @returns {Screen} */
 export function screen(kind, email = "", join = false) {
-  return { kind, ...((join && joinScreens[kind]) || screens[kind]), email };
+  const k = join && !joinKinds.has(kind) ? "error" : kind;
+  return { kind: k, ...((join && joinScreens[k]) || screens[k]), email: k === "error" ? "" : email };
 }
 
 /** Join myPod: the Stripe page address from POST /v1/start, or null. Only Stripe's own pages. @param {unknown} answer */
@@ -61,7 +63,6 @@ export function fromPeek(answer, join = false) {
 
 /** The answer to POST /v1/confirm. @param {Record<string, unknown> | null} answer @param {string} email @param {boolean} [join] */
 export function fromConfirm(answer, email, join = false) {
-  if (answer?.result === "macs" && answer.paid === true) return { kind: /** @type {Kind} */ ("macs"), ...paidMacs, email };
   const kinds = /** @type {Record<string, Kind>} */ ({ ok: "done", expired: "linkExpired", full: "full", macs: "macs", off: "off" });
   return screen(kinds[String(answer?.result)] ?? "error", email, join);
 }

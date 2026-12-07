@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { handle, sha256 } from "../src/activation";
 import { noMail } from "../src/mailer";
+import { openKey } from "../src/openkey";
 import { dropOldEvents, stripeHook, type PaidMailer } from "../src/stripehook";
 
 // Paid flow PR 1: Buy from the app unlocks that Mac. A fake Stripe and fake mail only. No network.
@@ -15,7 +16,8 @@ let sessionState: Record<string, unknown>;
 let sessionCount: number;
 let stripeBodies: string[];
 const sid = (i: number) => `cs_live_claim${String(i).padStart(8, "0")}`;
-const paidMail: PaidMailer = { send: async () => "sent" };
+const mailedKeys: (string | null)[] = [];
+const paidMail: PaidMailer = { send: async (_to, key) => { mailedKeys.push(key); return "sent"; } };
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
 const fakeStripe = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -52,12 +54,16 @@ async function hook(type: string, object: Record<string, unknown>) {
   const body = JSON.stringify({ id: `evt_${n++}`, type, livemode: true, created: Math.floor(clock / 1000), data: { object } });
   return hookRaw(body);
 }
-async function hookRaw(body: string) {
+async function hookOn(type: string, object: Record<string, unknown>, e: Env) {
+  const body = JSON.stringify({ id: `evt_${n++}`, type, livemode: true, created: Math.floor(clock / 1000), data: { object } });
+  return hookRaw(body, e);
+}
+async function hookRaw(body: string, e: Env = testEnv) {
   const t = Math.floor(clock / 1000);
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(`${t}.${body}`)))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const request = new Request("https://api.example/v1/stripe", { method: "POST", body, headers: { "Stripe-Signature": `t=${t},v1=${sig}` } });
-  return (await stripeHook(request, testEnv, { now: () => clock, newID: () => `id${n++}`, paidMail, alert: null })).status;
+  return (await stripeHook(request, e, { now: () => clock, newID: () => `id${n++}`, paidMail, alert: null })).status;
 }
 const claim = (id: string) => env.DB.prepare("SELECT used_at, result FROM claims WHERE session_id = ?").bind(id).first();
 const macRow = async (device: string) => env.DB.prepare("SELECT account_id, state, activated_at FROM macs WHERE device_hash = ?").bind(await sha256(device)).first();
@@ -80,6 +86,22 @@ beforeEach(async () => {
 });
 
 describe("Buy from the app", () => {
+  it("with OPEN_KEY on, the thank-you page gets the purchase's key, and the webhook stores its hash too", async () => {
+    const on = { ...testEnv, OPEN_KEY: "1" } as Env;
+    const id = await buy(mac(1));
+    const key = await openKey("test-open-key-secret", id);
+    expect((await call("POST", "/v1/bought", { body: { session: id }, ip: "198.51.100.200", env: on })).json).toEqual({ result: "paid", app: true, key });
+    expect(await bought(id)).toEqual({ result: "paid", app: true });  // off: no key
+    const other = await buy(mac(2));
+    expect(await hook("checkout.session.completed", session(other))).toBe(200);
+    expect(await env.DB.prepare("SELECT key_hash FROM payments WHERE session_id = ?").bind(other).first("key_hash")).toBeNull();  // off
+    mailedKeys.length = 0;
+    const third = await buy(mac(3));
+    await hookOn("checkout.session.completed", session(third), on);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM payments WHERE key_hash IS NOT NULL").first("n")).toBe(2);
+    expect(mailedKeys).toEqual([await openKey("test-open-key-secret", third)]);  // the "myPod is yours" mail has the key
+  });
+
   it("stores the claim before it answers the address, makes no Mac row, and sends Stripe nothing of the Mac", async () => {
     const id = await buy(mac(1));
     expect(await env.DB.prepare("SELECT session_id, device_hash, at, used_at, result FROM claims").all().then((r) => r.results))
@@ -184,26 +206,22 @@ describe("the bind", () => {
     expect(await env.DB.prepare("SELECT state, seat FROM accounts").first()).toEqual({ state: "pending", seat: 0 });
   });
 
-  it("limit full: a swap turns off the least used Mac; with no swaps left the claim is `macs` and the app sees it", async () => {
+  it("limit full: a paid account's next Mac always replaces the least used one, with no swap limit", async () => {
     for (const i of [1, 2, 3]) { await bought(await buy(mac(i), `203.0.113.${i}`)); clock += 1000; }
     expect(await status(mac(3))).toMatchObject({ state: "active", macs: 3, limit: 3 });
     // The 4th Mac: the account's least used Mac (mac 1) is swapped out, as a Confirm would.
     await bought(await buy(mac(4), "203.0.113.4"));
     expect(await status(mac(4))).toMatchObject({ state: "active", macs: 3 });
     expect(await status(mac(1))).toEqual({ state: "locked" });
-    // No swap left (SWAPS 1 here): the 5th Mac is refused, and no Mac is turned off.
+    // SWAPS 1 is used up, but a paid account has no swap limit: the 5th Mac replaces mac 2.
     const last = await buy(mac(6), "203.0.113.6");
     clock += 1000;
     const oneSwap = { ...testEnv, SWAPS: "1" };
     expect((await call("POST", "/v1/bought", { body: { session: last }, ip: "198.51.100.9", env: oneSwap })).json).toEqual({ result: "paid", app: true });
-    expect(await claim(last)).toEqual({ used_at: clock, result: "macs" });
-    expect(await macRow(mac(6))).toBeNull();
-    expect(await count("swaps")).toBe(1);
-    expect(await status(mac(4))).toMatchObject({ state: "active", macs: 3 });
-    expect(await status(mac(6))).toEqual({ state: "macs", email: "p***@example.com" });
-    // Only in place of "locked", and only for 3 days.
-    clock += 3 * day + 1;
-    expect(await status(mac(6))).toEqual({ state: "locked" });
+    expect(await claim(last)).toEqual({ used_at: clock, result: "bound" });
+    expect(await count("swaps")).toBe(2);
+    expect(await status(mac(6))).toMatchObject({ state: "active", macs: 3 });
+    expect(await status(mac(2))).toEqual({ state: "locked" });
   });
 
   it("a tester Mac that buys with another email moves to the paid account; the seat account keeps its seat", async () => {
