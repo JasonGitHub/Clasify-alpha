@@ -1980,6 +1980,13 @@ import Testing
             #expect(headline(new) && arrow(new))
             #expect(new.isBlue(175, firstRow) && !new.isBlue(175, firstRow + 23))  // Get New Beta, then Later
         }
+        // The launch build's notice (Jason OK 17:27 JST 12-07): the same look, its own words.
+        let beta = s.beta
+        s.beta = BetaBuild(signed: 1000, number: 612, launch: true)
+        let update = try render(s, "launch-update-new", time: 10)
+        #expect(headline(update) && arrow(update))
+        #expect(update.isBlue(175, firstRow) && !update.isBlue(175, firstRow + 23))  // Get New Version, then Later
+        s.beta = beta
         s.deviceColor = .silver
         // The pill: grey, right in the title bar, where the play mark is not.
         let pill = { (shot: Snapshot) in
