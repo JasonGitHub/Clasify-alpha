@@ -156,11 +156,14 @@ describe("Join myPod", () => {
     expect((await call("POST", "/v1/confirm", { body: { token: mail.token }, env: noSwaps })).json).toEqual({ result: "macs", paid: false });
   });
 
-  it("the Join mail has Designer 2's words", async () => {
+  it("the Join mail is \"Sign in to myPod\" (words-v1.md)", () => {
     const m = joinMail("https://getmypod.app/join/?c=x");
-    expect(m.subject).toBe("Your myPod link");
-    expect(m.text).toContain("Click below to bring myPod back on your Mac. It works for 1 hour. If you didn’t ask for it, you can ignore this mail.");
-    expect(m.html).toContain(">Get myPod back</a>");
-    expect(m.text).not.toContain("\n\n\nmyPod by Cappy");  // no empty foot line
+    expect(m.subject).toBe("Sign in to myPod");
+    expect(m.html).toContain('margin:0 0 10px">Sign in to myPod</div>');
+    expect(m.html).toContain(">Click below to use myPod on your Mac.<br>The link works for 1 hour.</div>");
+    expect(m.html).toContain(">Sign in</a>");
+    expect(m.html).toContain(">Didn’t ask for this? You can ignore this mail.<br>myPod by Cappy · © 2026 CappyAI Ltd</div>");
+    expect(m.text).toBe("Sign in to myPod\n\nClick below to use myPod on your Mac. The link works for 1 hour.\n\nhttps://getmypod.app/join/?c=x\n\n" +
+      "Didn’t ask for this? You can ignore this mail.\nmyPod by Cappy · © 2026 CappyAI Ltd");
   });
 });

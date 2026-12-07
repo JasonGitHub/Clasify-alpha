@@ -16,7 +16,8 @@ let sessionState: Record<string, unknown>;
 let sessionCount: number;
 let stripeBodies: string[];
 const sid = (i: number) => `cs_live_claim${String(i).padStart(8, "0")}`;
-const paidMail: PaidMailer = { send: async () => "sent" };
+const mailedKeys: (string | null)[] = [];
+const paidMail: PaidMailer = { send: async (_to, key) => { mailedKeys.push(key); return "sent"; } };
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
 const fakeStripe = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -94,8 +95,11 @@ describe("Buy from the app", () => {
     const other = await buy(mac(2));
     expect(await hook("checkout.session.completed", session(other))).toBe(200);
     expect(await env.DB.prepare("SELECT key_hash FROM payments WHERE session_id = ?").bind(other).first("key_hash")).toBeNull();  // off
-    await hookOn("checkout.session.completed", session(await buy(mac(3))), on);
+    mailedKeys.length = 0;
+    const third = await buy(mac(3));
+    await hookOn("checkout.session.completed", session(third), on);
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM payments WHERE key_hash IS NOT NULL").first("n")).toBe(2);
+    expect(mailedKeys).toEqual([await openKey("test-open-key-secret", third)]);  // the "myPod is yours" mail has the key
   });
 
   it("stores the claim before it answers the address, makes no Mac row, and sends Stripe nothing of the Mac", async () => {

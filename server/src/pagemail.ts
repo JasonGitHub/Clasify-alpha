@@ -8,12 +8,13 @@ export const pageLink = "https://getmypod.app/";
 export const pageMails = {
   /** "Email me the link" (spec item 3). */
   link: {
-    subject: "Your myPod download link",
+    subject: "Download myPod",
     ...cardMail({
-      lines: ["Here is the myPod link you asked for.", "Open it on your Mac to download myPod."],
-      button: "Get myPod",
+      heading: "Download myPod",
+      lines: ["Here is the link you asked for.", "Open this mail on your Mac to download myPod."],
+      button: "Download myPod",
       link: pageLink,
-      foot: "Did not ask for this? You can ignore this mail.",
+      foot: "Didn’t ask for this? You can ignore this mail.",
     }),
   },
   /** A beta spot is open, for the waitlist (spec item 5). */
