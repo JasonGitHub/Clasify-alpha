@@ -1221,7 +1221,7 @@ public struct AppState: Equatable, Sendable {
     /// screens (a launch, the time limit). A counted free song still playing ends first, as before;
     /// the time limit stops it at once.
     var payLockDue: Bool {
-        payGated && setupDone && signedIn && stack.first?.screen == .main && top.screen != .pay && (freeTimeUp || !isPlaying)
+        payGated && setupDone && signedIn && stack.first?.screen == .main && !stack.contains(where: { $0.screen == .pay }) && (freeTimeUp || !isPlaying)
     }
 
     /// The warning (change 233) may open now: on the main screens, signed in, after setup. It

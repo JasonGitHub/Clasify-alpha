@@ -98,6 +98,32 @@ import Testing
         #expect(songs.payLockDue)
     }
 
+    /// CTO on #621: "A new version is out" stays on top of a locked Mac, with no loop, so "Get
+    /// New Version" still works; the pay screen shows when the notice closes.
+    @Test func theNewVersionNoticeStaysOverTheLock() {
+        var s = free()
+        s.touched = false
+        s.freeSeconds = freeTimeLimit
+        send(&s, .tick)
+        #expect(s.top.screen == .pay)
+        send(&s, .latestBeta(601))  // the notice comes over the pay screen
+        #expect(s.top.screen == .betaNew)
+        send(&s, .tick, .tick)
+        #expect(s.top.screen == .betaNew && s.stack.filter { $0.screen == .pay }.count == 1)
+        #expect(send(&s, .select) == [.getNewBeta])
+        #expect(s.top.screen == .pay && !s.payLockDue)
+
+        var first = free(playing(0))  // the notice shows first; the time ends under it
+        first.stack.append(Frame(screen: .betaNew))
+        first.freeSeconds = freeTimeLimit
+        send(&first, .tick)
+        #expect(first.top.screen == .betaNew && !first.isPlaying && first.stack.dropLast().last?.screen == .pay)
+        send(&first, .tick)
+        #expect(first.stack.filter { $0.screen == .pay }.count == 1)
+        send(&first, .menu)
+        #expect(first.top.screen == .pay)
+    }
+
     /// Sign in from Settings before the lock works as built; if the lock comes during its wait,
     /// Cancel goes back to "Join myPod" and the pay screen stays.
     @Test func aSignInWaitThatMeetsTheLockStays() {

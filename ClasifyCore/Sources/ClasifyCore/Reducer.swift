@@ -694,7 +694,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         if s.hint != nil { endHint(done: false) }
         s.toast = ""; s.toastUntil = 0
         if s.top.screen == .now && s.stack.count > 1 { s.stack.removeLast(); s.nowMode = .volume; s.overlayUntil = 0 }
-        if s.top.screen != .pay { s.stack.append(Frame(screen: .pay)) }
+        // CTO on #621: "A new version is out" stays on top, so "Get New Version" still works;
+        // the pay screen waits under it and shows when the notice closes.
+        if !s.stack.contains(where: { $0.screen == .pay }) {
+            if s.top.screen == .betaNew { s.stack.insert(Frame(screen: .pay), at: s.stack.count - 1) } else { s.stack.append(Frame(screen: .pay)) }
+        }
         s.payStep = .join; s.payResume = resume; s.payOpenedAt = now; s.paySignIn = false
         payAsk()  // the person may have paid in the browser after a Cancel
     }
