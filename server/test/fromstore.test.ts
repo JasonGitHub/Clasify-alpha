@@ -3,6 +3,7 @@ import { dayOf, formBody, fromDays, fromStore, keepFrom, readFrom, takeFrom } fr
 import pageJS from "../public/beta-page/page.js?raw";
 import activateJS from "../public/activate/page.js?raw";
 import wireJS from "../public/launch-page/wire.js?raw";
+import { betaWithFrom, toBetaPage } from "../public/launch-page/logic.js";
 
 // CLA-208: the short-link key kept in this browser for 30 days (Jason's brief and OK, 11-30 21:41 JST).
 
@@ -98,5 +99,17 @@ describe("takeFrom, on /beta and the launch page", () => {
     expect(wireJS).toContain("formBody(input.value.trim(), token, invite, keptFrom)");
     expect(pageJS).toContain("sendSiteEvent(api + visitPath, { page: \"beta\", link: from });");
     expect(pageJS).toContain("sendSiteEvent(api + downloadPath, { link: from });");
+  });
+
+  it("a Try free that falls back to /beta keeps this visit's key, and is still not counted as a download (Codex)", () => {
+    expect(betaWithFrom("hn")).toBe("/beta?from=hn");
+    expect(betaWithFrom("r/MacApps")).toBe("/beta?from=r%2Fmacapps");
+    for (const none of [null, "", "r/a-b", "<b>"]) expect(betaWithFrom(none)).toBe("/beta");
+    for (const beta of ["/beta", "/beta?from=hn"]) expect(toBetaPage(beta)).toBe(true);
+    for (const dmg of ["https://dl.getmypod.app/launch/myPod-606.dmg", "/betax", "#download"]) expect(toBetaPage(dmg)).toBe(false);
+    expect(wireJS).toContain("if (href && !toBetaPage(href)) sendSiteEvent(api + downloadPath, { link: from });");
+    expect(wireJS).toContain('a.setAttribute("href", betaWithFrom(from)); }');  // the first fill
+    expect(wireJS).toContain('a.setAttribute("href", href === betaPage ? betaWithFrom(from) : href)');  // after /v1/beta
+    expect(wireJS).toContain('if (a.getAttribute("href") === betaPage) a.setAttribute("href", betaWithFrom(from));');  // the server's fill
   });
 });
