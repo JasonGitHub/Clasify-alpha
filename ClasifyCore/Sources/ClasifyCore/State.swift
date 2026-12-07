@@ -289,9 +289,10 @@ public enum Row: Equatable, Sendable {
 
 /// Paid flow, spec D: the pay screen. `join`: "Join myPod". `failed`: the page did not open,
 /// with "That didn't work." under the pill. `waiting`: the browser is open and the app checks.
-/// `joined`: "It's yours." for `payJoinedBeat`. `macs`: the account has its 3 Macs.
+/// `joined`: "It's yours." for `payJoinedBeat`. A paid account has no Mac limit (a new Mac
+/// replaces the least used one), so there is no "Three Macs" step (Jason 17:02 JST 12-07).
 public enum PayStep: Equatable, Sendable {
-    case join, failed, waiting, joined, macs
+    case join, failed, waiting, joined
 }
 
 /// CLA-128: where this Mac's activation stands, as the server last said.
@@ -311,8 +312,6 @@ public enum Activation: Equatable, Sendable {
     case mailBusy
     /// Card BW, 327: no answer from our server.
     case offline
-    /// Paid flow: the account paid, but it has its 3 Macs and no swap left.
-    case macs
 
     /// The server's answer (server/, `/v1/status` and `/v1/start`) as an `Activation`. No
     /// answer, a status code outside 200 to 299, or an unknown answer is `.offline`.
@@ -331,7 +330,6 @@ public enum Activation: Equatable, Sendable {
         case "full": self = .full
         case "off": self = .off
         case "busy": self = .mailBusy
-        case "macs": self = .macs
         default: self = .offline
         }
     }
@@ -723,7 +721,7 @@ public struct AppState: Equatable, Sendable {
         case .waiting: return activateStopAt > 0 ? .checkMail : .stopped
         case .mailBusy: return .mailBusy
         case .full: return .full
-        case .off, .macs: return .off  // paid flow: a beta build gets no `macs`; it reads as off
+        case .off: return .off
         case .offline: return .offline
         }
     }

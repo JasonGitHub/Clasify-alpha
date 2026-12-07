@@ -9,7 +9,9 @@ import { claimInvite, keepInviteMail } from "./invitelinks";
 import { sendPaidChange } from "./paidevents";
 import { checkout, findSession, hourRoom, markPaid, salesOn } from "./stripe";
 import { activation, bindClaim, claimLife, seatCap, seatsStopped } from "./macs";
+import { keyOn, keyPattern, storeKey, useKey } from "./openkey";
 import { network } from "./vote";
+import { launchDownload, launchFeedOn } from "./launchfeed";
 import { downloadPressed, siteVisit, type SiteDeps } from "./siteevents";
 
 // Activation (CLA-128): the app opens the page with a one-time code, the person types an
@@ -179,7 +181,10 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
 
   switch (route) {
     case "GET /v1/beta": {  // the beta page (CLA-172): the count and the newest beta, cached 30 s
-      const answer = reply(await beta(db, Number(env.CAP), deps.fetcher ?? fetch, now, testBuild(env), deps.later, seatsStopped(env)), 200, cors, "max-age=30");
+      const newest = await beta(db, Number(env.CAP), deps.fetcher ?? fetch, now, testBuild(env), deps.later, seatsStopped(env));
+      // Launch (LAUNCH_FEED "1"): the launch build too, for the pages' own fill. Off: the answer as before.
+      const launch = launchFeedOn(env) ? { launch: await launchDownload(env, deps.fetcher ?? fetch, now) } : {};
+      const answer = reply({ ...newest, ...launch }, 200, cors, "max-age=30");
       answer.headers.set("Vary", "Origin");  // cacheable, so also without CORS
       return answer;
     }
@@ -249,7 +254,9 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       if (stored?.state !== "paid") return reply({ result: "not found" }, 200, cors);
       // `app`: the payment started in the app (Join myPod), so the page says "Go back to myPod".
       const fromApp = await db.prepare("SELECT 1 FROM claims WHERE session_id = ?").bind(found.paid.session).first();
-      return reply({ result: "paid", ...(fromApp ? { app: true } : {}) }, 200, cors);
+      // The "Open myPod" key of this purchase, when the switch is on (src/openkey.ts).
+      const key = await storeKey(db, env, found.paid.session);
+      return reply({ result: "paid", ...(fromApp ? { app: true } : {}), ...(key ? { key } : {}) }, 200, cors);
     }
     case "POST /v1/feedback": {  // the app's Report a Problem (CLA-166)
       const answer = await feedback(db, device, body, now, deps.reports ?? noReports);
@@ -264,6 +271,28 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
          last_seen_at = excluded.last_seen_at`,
       ).bind(device, await sha256(code), now + codeLife, now, now).run();
       return reply({ code });
+    }
+    case "POST /v1/key": {  // the app, after mypod://open?k=<key> (src/openkey.ts). The answer is the Mac's status.
+      if (!keyOn(env)) return reply({ error: "off" }, 404);
+      if (!device) return reply({ error: "device" }, 401);
+      const perHour = Number(env.KEY_HOUR);
+      const net = await sha256(`key:${network(request.headers.get("CF-Connecting-IP") ?? "")}:${env.TURNSTILE_SECRET ?? ""}`);
+      if (!(await hourRoom(db, net, now, perHour)) || !(await hourRoom(db, await sha256(`key-mac:${device}`), now, perHour))) {
+        return reply({ state: "busy" }, 429);
+      }
+      if (typeof body.k === "string" && keyPattern.test(body.k)) await useKey(db, env, body.k, device, now, token);
+      return reply(await status(device));
+    }
+    case "POST /v1/signout": {  // the app's Settings > Sign out (paid flow build)
+      // The Mac stops being active and keeps its account, so a later Join or key works as for any
+      // Mac that is not active. Its unused links die. Safe to call twice. JOIN_HOUR per Mac.
+      if (!device) return reply({ error: "device" }, 401);
+      if (!(await hourRoom(db, await sha256(`signout:${device}`), now, Number(env.JOIN_HOUR)))) return reply({ state: "busy" }, 429);
+      await db.batch([
+        db.prepare("UPDATE mails SET used_at = ? WHERE device_hash = ? AND used_at IS NULL").bind(now, device),
+        db.prepare("UPDATE macs SET state = 'waiting', mail_state = 'none', activated_at = NULL WHERE device_hash = ?").bind(device),
+      ]);
+      return reply(await status(device));
     }
     case "GET /v1/status":  // the app, at each start
       if (!device) return reply({ error: "device" }, 401);
@@ -316,7 +345,9 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       // link follow the Mac, so a refused press never keeps a slot.
       const isActive = "EXISTS (SELECT 1 FROM macs WHERE device_hash = ? AND account_id = ? AND state = 'active')";
       const [, , , step] = await db.batch([
-        ...activation(db, env, { hash: m.device_hash, id: a.id, now, swap: token() }),
+        // The link must still be unused in the transaction: a Sign out at the same time kills it.
+        ...activation(db, env, { hash: m.device_hash, id: a.id, now, swap: token(),
+          check: { guard: "EXISTS (SELECT 1 FROM mails WHERE token_hash = ? AND used_at IS NULL)", args: [hash] } }),
         db.prepare(`UPDATE mails SET used_at = ? WHERE token_hash = ? AND ${isActive}`).bind(now, hash, m.device_hash, a.id),
       ]);
       if (!step.meta.changes) {
