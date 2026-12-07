@@ -4,7 +4,7 @@
 // and the phones' "Email me the link" form sends the beta page's link mail with the same bot check
 // and the invite id. The bot check's script loads only when the form is sent.
 import { apiBase, downloadPath, formBody, formLine, formState, humanWait, inviteID, parseBeta, sendSiteEvent, siteKey, visitPath, withLimit } from "../beta-page/logic.js";
-import { betaPage, buyResult, buySelector, downloadHref, downloadMark, downloadSelector } from "./logic.js";
+import { betaPage, buyResult, buySelector, downloadHref, downloadMark, downloadSelector, launchLink } from "./logic.js";
 
 const api = apiBase(location.hostname);
 const invite = inviteID(new URLSearchParams(location.search).get("invite"));
@@ -22,12 +22,14 @@ async function fillDownloads() {
   const links = /** @type {NodeListOf<HTMLAnchorElement>} */ (document.querySelectorAll(downloadSelector));
   if (!links.length) return;
   for (const a of links) { a.setAttribute("data-download", ""); a.setAttribute("href", "/beta"); }
-  let beta = null;
+  let beta = null, launch = null;
   try {
     const r = await fetch(api + "/v1/beta", { referrerPolicy: "no-referrer", signal: AbortSignal.timeout(5000) });
-    beta = parseBeta(await r.json());
+    const json = await r.json();
+    beta = parseBeta(json);
+    launch = launchLink(json);
   } catch { /* stays on the beta page */ }
-  const href = downloadHref(beta);
+  const href = launch ?? downloadHref(beta);
   if (href) for (const a of links) a.setAttribute("href", href);
 }
 

@@ -11,6 +11,7 @@ import { checkout, findSession, hourRoom, markPaid, salesOn } from "./stripe";
 import { activation, bindClaim, claimLife, seatCap, seatsStopped } from "./macs";
 import { keyOn, keyPattern, storeKey, useKey } from "./openkey";
 import { network } from "./vote";
+import { launchDownload, launchFeedOn } from "./launchfeed";
 import { downloadPressed, siteVisit, type SiteDeps } from "./siteevents";
 
 // Activation (CLA-128): the app opens the page with a one-time code, the person types an
@@ -180,7 +181,10 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
 
   switch (route) {
     case "GET /v1/beta": {  // the beta page (CLA-172): the count and the newest beta, cached 30 s
-      const answer = reply(await beta(db, Number(env.CAP), deps.fetcher ?? fetch, now, testBuild(env), deps.later, seatsStopped(env)), 200, cors, "max-age=30");
+      const newest = await beta(db, Number(env.CAP), deps.fetcher ?? fetch, now, testBuild(env), deps.later, seatsStopped(env));
+      // Launch (LAUNCH_FEED "1"): the launch build too, for the pages' own fill. Off: the answer as before.
+      const launch = launchFeedOn(env) ? { launch: await launchDownload(env, deps.fetcher ?? fetch, now) } : {};
+      const answer = reply({ ...newest, ...launch }, 200, cors, "max-age=30");
       answer.headers.set("Vary", "Origin");  // cacheable, so also without CORS
       return answer;
     }
