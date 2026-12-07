@@ -22,7 +22,7 @@ import Testing
     /// Center (or a click, which the skin sends as `.select`) opens the join page and waits.
     func waiting() -> AppState {
         var s = payScreen()
-        #expect(send(&s, .select) == [.openJoinPage(flow: 1), .track(.joinPressed)])
+        #expect(send(&s, .select) == [.openJoinPage(flow: 1)])
         #expect(s.payStep == .waiting && s.browserLeads)
         return s
     }
@@ -153,7 +153,7 @@ import Testing
         var s = waiting()
         send(&s, .joinFailed(flow: 1))
         #expect(s.payStep == .failed && !s.payDue(at: 200))
-        #expect(send(&s, .select) == [.openJoinPage(flow: 2), .track(.joinPressed)] && s.payStep == .waiting)
+        #expect(send(&s, .select) == [.openJoinPage(flow: 2)] && s.payStep == .waiting)
     }
 
     /// "It's yours." for 2.4 s, then the stopped song plays.
