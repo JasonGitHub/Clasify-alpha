@@ -775,7 +775,6 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// it through `/v1/signout`; until it answers, the mark keeps this Mac not joined.
     func signOutOfMyPod() {
         s.activated = false; s.signOutPending = true
-        s.activateRequest += 1; s.activateAsked = 0  // Codex on #608: an older status answer cannot undo it
         s.freeSongs += (s.freeSongs.count..<max(freeSongLimit, s.freeSongs.count)).map { "out.\($0)" }
         sendSignOut()
         logOut()
@@ -785,7 +784,12 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     func sendSignOut() {
         guard !s.signOutInFlight else { return }
         s.signOutInFlight = true
+        dropStatusAnswers()  // Codex on #608: a status asked before it (also the launch check) cannot undo it
         fx.append(.signOutOfMyPod)
+    }
+    /// Paid flow: a status answer to any request asked until now is dropped.
+    func dropStatusAnswers() {
+        s.activateRequest += 1; s.activateAsked = 0
     }
     /// "Linked" on the Spotify App screen ended (card BB, change 174): back to where it was
     /// opened over, or on with setup.
@@ -1794,7 +1798,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .signedOutOfMyPod(let ok):
             s.signOutInFlight = false
-            if ok { s.signOutPending = false }  // the server is the truth again
+            if ok {  // the server is the truth again; a status asked before this answer may be stale
+                s.signOutPending = false
+                dropStatusAnswers()
+            }
             // A Join that waited for it: the join page opens now, or the error line shows.
             guard s.payJoinHeld != 0 else { return }
             let flow = s.payJoinHeld
