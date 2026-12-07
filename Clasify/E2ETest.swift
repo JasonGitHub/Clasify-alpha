@@ -97,6 +97,8 @@ enum E2EConfig {
     private var shots = 0
     /// The newest page the app would open in the browser.
     private var opened: String?
+    /// What Get New Version would open.
+    private var updateTarget: URL?
 
     init(store: Store) { self.store = store }
 
@@ -107,7 +109,10 @@ enum E2EConfig {
             E2EConfig.log("open page \(page)")
             test?.opened = page
         }
-        store.onGetNewBeta = { E2EConfig.log("open update \(link.target.absoluteString)") }
+        store.onGetNewBeta = { [weak test] in
+            E2EConfig.log("open update \(link.target.absoluteString)")
+            test?.updateTarget = link.target
+        }
         E2EConfig.log("start phase=\(E2EConfig.phase) server=\(E2EConfig.host.host() == "127.0.0.1" ? "fake" : "test") paid=\(E2EConfig.paid)")
         Task { @MainActor in
             await test.run()
@@ -235,7 +240,10 @@ enum E2EConfig {
         guard await until("the update notice", seconds: 30, { $0.top.screen == .betaNew }) else { return }
         await shot("update-notice")
         store.send(.select)  // Get New Version
-        try? await Task.sleep(for: .seconds(1))
+        guard await until("Get New Version opens something", seconds: 5, { _ in self.updateTarget != nil }) else { return }
+        let dmg = updateTarget
+        check("Get New Version opens the feed's DMG (\(dmg?.absoluteString ?? "-"))",
+              dmg?.host() == "dl.getmypod.app" && dmg?.path().hasPrefix("/launch/myPod-") == true && dmg?.pathExtension == "dmg")
         await shot("after-get")
     }
 
@@ -256,8 +264,10 @@ enum E2EConfig {
         return await until("Settings", seconds: 5, { $0.top.screen == .settings })
     }
 
+    /// The row is there; it shows selected, for the capture.
     private func expectRow(_ row: Row, _ what: String) async -> Bool {
-        await until(what, seconds: 5, { $0.rows(for: $0.top).contains(row) })
+        guard await until(what, seconds: 5, { $0.rows(for: $0.top).contains(row) }) else { return false }
+        return await move(to: row, what)
     }
 
     /// After a sign-out: picks On This Mac again (the fake library) and passes the setup
@@ -294,15 +304,19 @@ enum E2EConfig {
 
     /// Turns the wheel to `row` one step at a time, then presses the center.
     private func pick(_ row: Row, _ what: String) async -> Bool {
+        guard await move(to: row, what) else { return false }
+        E2EConfig.log("pick \(what)")
+        store.send(.select)
+        try? await Task.sleep(for: .milliseconds(800))
+        return true
+    }
+
+    /// Turns the wheel to `row` one step at a time, so it shows selected.
+    private func move(to row: Row, _ what: String) async -> Bool {
         for _ in 0..<40 {
             let rows = s.rows(for: s.top)
             guard let target = rows.firstIndex(of: row) else { break }
-            if s.top.sel == target {
-                E2EConfig.log("pick \(what)")
-                store.send(.select)
-                try? await Task.sleep(for: .milliseconds(800))
-                return true
-            }
+            if s.top.sel == target { return true }
             store.send(.wheel(target > s.top.sel ? 1 : -1))
             try? await Task.sleep(for: .milliseconds(250))
         }

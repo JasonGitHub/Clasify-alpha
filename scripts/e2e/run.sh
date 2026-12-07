@@ -20,9 +20,11 @@ capture() {  # $1 = line number in the SHOT list
   window=$(echo "$line" | awk '{print $4}')
   file="$out/shots/$phase-$name.png"
   if [ "$window" != 0 ] && screencapture -x -o -l"$window" "$file" 2> /dev/null && [ -s "$file" ]; then :
-  else screencapture -x "$file"; fi
-  echo "shot $phase-$name (window $window)"
+  else screencapture -x "$file" || true; fi
+  if [ -s "$file" ]; then echo "shot $phase-$name (window $window)"
+  else echo "::error::$phase: no capture for $name"; missing=$((missing + 1)); fi
 }
+missing=0
 while kill -0 "$pid" 2> /dev/null && [ $SECONDS -lt $end ]; do
   count=$(grep -c "E2ETest-paid-flow SHOT" "$log" || true)
   while [ "$seen" -lt "$count" ]; do seen=$((seen + 1)); capture "$seen"; done
@@ -36,6 +38,6 @@ fi
 wait "$pid"; code=$?
 echo "---- $phase: app log"; cat "$log"
 echo "---- $phase: stderr (last 40 lines)"; tail -n 40 "$out/$phase-stderr.txt"
-if grep -q "E2ETest-paid-flow RESULT pass" "$log" && [ "$code" = 0 ]; then echo "$phase: pass"; exit 0; fi
-echo "::error::$phase: fail (exit $code): $(grep 'E2ETest-paid-flow FAIL' "$log" | cut -d' ' -f3- | tr '\n' ';')"
+if grep -q "E2ETest-paid-flow RESULT pass" "$log" && [ "$code" = 0 ] && [ "$missing" = 0 ]; then echo "$phase: pass"; exit 0; fi
+echo "::error::$phase: fail (exit $code, $missing captures missing): $(grep 'E2ETest-paid-flow FAIL' "$log" | cut -d' ' -f3- | tr '\n' ';')"
 exit 1
