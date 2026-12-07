@@ -314,9 +314,20 @@ public let freeSongLimit = 3
 public let freeSongSeconds = 30.0
 /// Paid flow, spec D: "It's yours." holds this long, then the stopped song plays.
 public let payJoinedBeat = 2.4
-/// Paid flow: the pay screen checks the server this often while the browser is open, and
-/// this slower after `payFastFor` seconds. The checks stop only on Cancel.
-let payCheckEvery = 3.0, payCheckSlow = 15.0, payFastFor = 600.0
+/// Paid flow (CTO, Jason OK 17:25 JST 12-07): seconds from one check to the next while the
+/// browser is open, by the seconds since the wait started: 3 s in minute 1, 10 s to minute 3,
+/// then 60 s up to `payWaitFor` (the life of the mail link and the Stripe page), then nil: the
+/// wait ends and "Join myPod" shows again. At most 20 + 12 + 57 checks.
+public let payWaitFor = 3600.0
+public func payCheckDelay(elapsed: Double) -> Double? {
+    if elapsed < 60 { return 3 }
+    if elapsed < 180 { return 10 }
+    if elapsed < payWaitFor { return 60 }
+    return nil
+}
+/// Paid flow: a check when the pay screen opens, closes or myPod comes to the front waits at
+/// least this long after the last one.
+let payAskGap = 5.0
 /// The most tracks from outside the library that `AppState.extraTracks` keeps.
 public let extraTrackLimit = 50
 /// Seconds that a list's scroll bar shows after a wheel step or a screen change.
@@ -671,18 +682,27 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         if s.top.screen == .now && s.stack.count > 1 { s.stack.removeLast(); s.nowMode = .volume; s.overlayUntil = 0 }
         if s.top.screen != .pay { s.stack.append(Frame(screen: .pay)) }
         s.payStep = .join; s.payResume = resume; s.payOpenedAt = now
+        payAsk()  // the person may have paid in the browser after a Cancel
+    }
+    /// Paid flow: one status check, while this launch build is not joined. An `active` answer
+    /// on the pay screen shows "It's yours."; elsewhere it only ends the song count.
+    func payAsk() {
+        guard s.launchBuild, !s.activated, now - s.activateAskedAt >= payAskGap else { return }
+        askActivation(Effect.checkActivation, pressed: false)
     }
     /// Spec D: "Join myPod" opens the join page; the screen waits in place and checks.
     func startJoin() {
         s.payFlow += 1
-        s.payStep = .waiting; s.payWaitAt = now; s.payCheckAt = now + payCheckEvery
+        s.payStep = .waiting; s.payWaitAt = now; s.payCheckAt = now + (payCheckDelay(elapsed: 0) ?? 0)
         fx.append(.openJoinPage(flow: s.payFlow))
     }
     /// Spec D: Cancel (center, click or MENU) goes back to "Join myPod" and stops the checks.
     func cancelJoin() {
         s.payFlow += 1  // a page URL still on its way opens nothing
         s.payStep = .join; s.payOpenedAt = now
-        s.activateRequest += 1; s.activateAsked = 0  // an answer still on its way is dropped
+        // Codex on #604: a check still on its way stays the one check; its answer still counts
+        // ("It's yours." on an `active`). Else the person may have paid just before the Cancel.
+        payAsk()
     }
     /// MENU on the pay screen: back to the screen under it. The next song start asks again.
     func closePay(restartRead: Bool = true) {
@@ -696,6 +716,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.tok += 1; s.top.token = s.tok
             fetch(s.top.screen)
         }
+        payAsk()
     }
     /// The pay screen's timer: the next status check, or the end of "It's yours.".
     func payTick() {
@@ -708,7 +729,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if s.top.loading && s.stack.count > 1 { s.stack.removeLast() }
             play(resume.playlist, resume.track)
         } else if s.payStep == .waiting && now >= s.payCheckAt {
-            s.payCheckAt = now + (now - s.payWaitAt < payFastFor ? payCheckEvery : payCheckSlow)
+            // The wait ends after `payWaitFor`: the page and the link are old, so Join starts over.
+            guard let delay = payCheckDelay(elapsed: now - s.payWaitAt) else { return cancelJoin() }
+            s.payCheckAt = min(now + delay, s.payWaitAt + payWaitFor)
             askActivation(Effect.checkActivation, pressed: false)
         }
     }
@@ -1726,6 +1749,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.activateHandOver = true
 
         case .checkActivation:
+            // Paid flow: myPod came to the front. The person may have paid or signed in.
+            if s.launchBuild && s.setupDone {
+                if s.top.screen == .pay && s.payStep == .waiting { return askActivation(Effect.checkActivation, pressed: false) }
+                return payAsk()
+            }
             // CLA-146: also on 322, after the 3 minutes. It does not start the 3 minutes again.
             guard s.top.screen == .activate,
                   [.browserOpen, .checkMail, .stopped].contains(s.activateStep) else { return }

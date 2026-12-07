@@ -12,8 +12,10 @@ import Testing
         s.beta = launch
         s.activated = false
         s.freeSongs = ["f5", "f6", "f0"]
-        send(&s, .trackEnded(generation: s.playGen))
+        let fx = send(&s, .trackEnded(generation: s.playGen))
         #expect(s.top.screen == .pay && s.payStep == .join && s.payOpenedAt == 100)
+        #expect(checks(fx) == 1)  // the pay screen asks the server as it opens
+        send(&s, .activation(.locked, request: s.activateRequest))  // not paid
         return s
     }
 
@@ -66,8 +68,12 @@ import Testing
         #expect(!s.top.loading)
     }
 
-    /// The checks: every 3 s, every 15 s after 10 minutes, until Cancel.
+    /// The checks: every 3 s in minute 1, 10 s to minute 3, then 60 s up to 1 hour. Then the
+    /// wait ends: "Join myPod" shows again, and no more timer checks.
     @Test func theWaitChecksTheServer() {
+        #expect(payCheckDelay(elapsed: 0) == 3 && payCheckDelay(elapsed: 59) == 3)
+        #expect(payCheckDelay(elapsed: 60) == 10 && payCheckDelay(elapsed: 179) == 10)
+        #expect(payCheckDelay(elapsed: 180) == 60 && payCheckDelay(elapsed: 3599) == 60 && payCheckDelay(elapsed: 3600) == nil)
         var s = waiting()
         #expect(!s.payDue(at: 102) && s.payDue(at: 103) && s.tickDue(at: 103))
         #expect(checks(send(&s, .tick, now: 102)) == 0)
@@ -76,8 +82,58 @@ import Testing
         #expect(s.payStep == .waiting)
         #expect(checks(send(&s, .tick, now: 106)) == 1)
         send(&s, .activation(.locked, request: s.activateRequest), now: 106.5)
-        s.payCheckAt = 100 + payFastFor + 1
-        #expect(checks(send(&s, .tick, now: 100 + payFastFor + 1)) == 1 && s.payCheckAt == 100 + payFastFor + 16)
+        #expect(checks(send(&s, .tick, now: 170)) == 1 && s.payCheckAt == 180)  // minute 2: 10 s
+        send(&s, .activation(.locked, request: s.activateRequest), now: 170.5)
+        #expect(checks(send(&s, .tick, now: 3600)) == 1 && s.payCheckAt == 3660)  // after minute 3: 60 s
+        send(&s, .activation(.locked, request: s.activateRequest), now: 3600.5)
+        #expect(checks(send(&s, .tick, now: 3660)) == 1 && s.payCheckAt == 3700)  // the last check, at the hour
+        send(&s, .activation(.locked, request: s.activateRequest), now: 3660.5)
+        let fx = send(&s, .tick, now: 3700)
+        #expect(s.top.screen == .pay && s.payStep == .join && !s.payDue(at: 9999))
+        #expect(checks(fx) == 1)  // one last check, as after a Cancel
+        send(&s, .activation(.locked, request: s.activateRequest), now: 3700.5)
+        #expect(checks(send(&s, .tick, now: 3800)) == 0)
+    }
+
+    /// The pay screen asks the server when it opens, after Cancel, after MENU and when myPod
+    /// comes to the front, while this launch build is not joined. An `active` answer on the
+    /// pay screen gives "It's yours."; elsewhere it only ends the song count.
+    @Test func theServerIsAskedOnOpenCancelCloseAndFront() {
+        var s = waiting()
+        #expect(checks(send(&s, .menu, now: 110)) == 1 && s.payStep == .join)  // Cancel
+        send(&s, .activation(.active(), request: s.activateRequest), now: 110.5)  // paid just before
+        #expect(s.payStep == .joined && s.activated)
+        s = waiting()
+        send(&s, .menu, now: 110)
+        send(&s, .activation(.locked, request: s.activateRequest), now: 110.5)
+        #expect(checks(send(&s, .menu, now: 120)) == 1 && s.top.screen == .tracks(playlist: "focus"))  // MENU closes
+        send(&s, .activation(.locked, request: s.activateRequest), now: 120.5)
+        #expect(checks(send(&s, .checkActivation, now: 122)) == 0)  // 5 s from the last check
+        #expect(checks(send(&s, .checkActivation, now: 130)) == 1)  // myPod came to the front
+        send(&s, .activation(.active(), request: s.activateRequest), now: 130.5)  // paid in the browser
+        #expect(s.activated && s.top.screen == .tracks(playlist: "focus") && !s.payGated)
+        #expect(checks(send(&s, .checkActivation, now: 200)) == 0)  // joined: no more checks
+        // A beta build keeps its Activate checks only.
+        var beta = playing(0)
+        beta.activated = false
+        #expect(checks(send(&beta, .checkActivation, now: 200)) == 0)
+    }
+
+    /// Codex on #604: Cancel while a check is on its way sends no second check; that answer counts.
+    @Test func cancelKeepsTheCheckOnItsWay() {
+        var s = waiting()
+        #expect(checks(send(&s, .tick, now: 103)) == 1)
+        let request = s.activateRequest
+        #expect(checks(send(&s, .select, now: 104)) == 0 && s.payStep == .join)  // Cancel
+        #expect(checks(send(&s, .select, .select, now: 105)) == 0)  // Join, Cancel again
+        send(&s, .activation(.active(), request: request), now: 105.5)
+        #expect(s.payStep == .joined && s.activated)
+    }
+
+    /// Back from the browser while waiting: the check goes at once.
+    @Test func theFrontAsksAtOnceWhileWaiting() {
+        var s = waiting()
+        #expect(checks(send(&s, .checkActivation, now: 101)) == 1)
     }
 
     /// Cancel by center or MENU: back to "Join myPod", no more checks, and a late page or answer does nothing.
