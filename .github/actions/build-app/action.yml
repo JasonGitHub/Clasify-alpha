@@ -23,7 +23,7 @@ runs:
     - name: Check that the build has no e2e test code
       shell: bash
       run: |
-        if strings DerivedData/Build/Products/Release/myPod.app/Contents/MacOS/myPod | grep -q E2ETest-paid-flow; then
-          echo "::error::this build has the e2e test code (Swift condition E2E)"; exit 1
-        fi
+        # grep -c reads all of strings' output (grep -q would end the pipe early and fail it).
+        found=$(strings DerivedData/Build/Products/Release/myPod.app/Contents/MacOS/myPod | grep -c E2ETest-paid-flow || true)
+        if [ "$found" != 0 ]; then echo "::error::this build has the e2e test code (Swift condition E2E)"; exit 1; fi
         echo "No e2e test code."

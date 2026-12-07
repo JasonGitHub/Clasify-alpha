@@ -56,7 +56,8 @@ jobs:
             -destination 'generic/platform=macOS' -derivedDataPath DerivedData 2>&1 | tee build.log
           if grep -E '/Clasify/[^ ]*\.swift:[0-9]+:[0-9]+: warning: ' build.log; then echo "Our code has warnings."; exit 1; fi
           # The test code is in: else this run tests nothing.
-          strings "$APP/Contents/MacOS/myPod" | grep -q E2ETest-paid-flow || { echo "::error::no e2e code in the build"; exit 1; }
+          found=$(strings "$APP/Contents/MacOS/myPod" | grep -c E2ETest-paid-flow || true)
+          if [ "$found" = 0 ]; then echo "::error::no e2e code in the build"; exit 1; fi
       - name: Make it a launch build and sign it ad hoc
         run: |
           plutil -replace MyPodLaunch -bool true "$APP/Contents/Info.plist"
