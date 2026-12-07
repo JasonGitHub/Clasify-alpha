@@ -98,6 +98,7 @@ describe("/thanks", () => {
     expect(thanksHtml).not.toMatch(/\sstyle=|<style|<script>|<script(?![^>]*src="\/)/);
     expect(thanksHtml).not.toMatch(/(?:src|href)="https?:/);
     expect(thanksJs).not.toMatch(/https?:\/\/(?!dl\.)/);
+    expect(thanksJs.match(/location\.replace\("[^"]*"\)/g)).toEqual(Array(2).fill("location.replace(\"/join/?problem=1\")"));  // a problem is never a new Buy
     for (const m of thanksHtml.matchAll(/\s(?:src|href)="(\/[^"]+)"/g)) expect(files.has(m[1].replace(/\/$/, "/index.html")) || m[1] === "/", m[1]).toBe(true);
   });
 

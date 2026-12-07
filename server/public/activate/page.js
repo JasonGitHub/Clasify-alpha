@@ -191,6 +191,6 @@ async function peek(token) {
 let confirm = async (_address) => {};
 
 if (start.token) peek(start.token);
-else if (join) show(screen(first === "email" ? "email" : "buy", "", true));  // Join v2: Buy works with no code too
+else if (join) show(screen(first === "email" || first === "error" ? first : "buy", "", true));  // Join v2: Buy works with no code too
 else if (start.code) show(screen("email", "", join));
 else show(screen("pageExpired", "", join));

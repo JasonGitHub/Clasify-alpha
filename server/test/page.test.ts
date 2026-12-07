@@ -90,6 +90,7 @@ describe("Join myPod page (/join/)", () => {
     expect(joinFirst({ code }, "?back=1", "sam@example.com")).toBe("email");
     expect(joinFirst({ code }, "?back=1", null)).toBe("buy");
     expect(joinFirst({ token: code }, "?signin=1")).toBe("peek");
+    expect(joinFirst({}, "?problem=1")).toBe("error");  // Codex: the ticket page's problem is never a new Buy
     expect(opened(`?d=${code}&signin=1`)).toEqual({ code });
   });
 

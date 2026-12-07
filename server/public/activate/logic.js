@@ -35,16 +35,18 @@ const joinScreens = {
 const joinKinds = new Set(["buy", "email", "sent", "confirm", "done"]);
 
 /**
- * Join myPod: the first state. The mail link (?c=) is the confirm step; `signin=1` (the app's
+ * Join myPod: the first state. The mail link (?c=) is the confirm step; `problem=1` (the ticket
+ * page could not check a payment) is the one problem state, never a new Buy; `signin=1` (the app's
  * Settings > Sign in) and Stripe's back link after an email was typed open the Sign in step;
  * anything else opens Buy, with or without the app's page code.
  * @param {{ token?: string, code?: string }} start what opened() found @param {string} search
  * @param {string | null} [keptEmail] the email this tab typed before it went to Stripe
- * @returns {"peek" | "email" | "buy"}
+ * @returns {"peek" | "error" | "email" | "buy"}
  */
 export function joinFirst(start, search, keptEmail = null) {
   if (start.token) return "peek";
   const query = new URLSearchParams(search);
+  if (query.get("problem") === "1") return "error";
   if (query.get("signin") === "1") return "email";
   return start.code && query.get("back") === "1" && keptEmail ? "email" : "buy";
 }
