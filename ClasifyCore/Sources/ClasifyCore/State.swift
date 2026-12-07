@@ -581,6 +581,8 @@ public struct AppState: Equatable, Sendable {
     public var signOutPending = false
     /// Paid flow: the status request of the last `mypod://open` key; 0 before any link.
     public var payKeyAsked = 0
+    /// Paid flow: the Join (its `payFlow`) that waits for the sign-out's answer before its page opens.
+    public var payJoinHeld = 0
     /// Paid flow: the free count was filled because the server locked this paid Mac (a refund,
     /// or it was replaced), so the pay screen says "Join myPod again to keep listening.".
     public var payRejoin: Bool { freeSongs.contains { $0.hasPrefix("locked.") } }

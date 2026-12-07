@@ -119,6 +119,17 @@ import Testing
         #expect(checks(send(&beta, .checkActivation, now: 200)) == 0)
     }
 
+    /// Codex on #604: Cancel while a check is on its way sends no second check; that answer counts.
+    @Test func cancelKeepsTheCheckOnItsWay() {
+        var s = waiting()
+        #expect(checks(send(&s, .tick, now: 103)) == 1)
+        let request = s.activateRequest
+        #expect(checks(send(&s, .select, now: 104)) == 0 && s.payStep == .join)  // Cancel
+        #expect(checks(send(&s, .select, .select, now: 105)) == 0)  // Join, Cancel again
+        send(&s, .activation(.active(), request: request), now: 105.5)
+        #expect(s.payStep == .joined && s.activated)
+    }
+
     /// Back from the browser while waiting: the check goes at once.
     @Test func theFrontAsksAtOnceWhileWaiting() {
         var s = waiting()

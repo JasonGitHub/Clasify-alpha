@@ -702,17 +702,24 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// Spec D: "Join myPod" opens the join page; the screen waits in place and checks.
     func startJoin() {
-        if s.signOutPending { fx.append(.signOutOfMyPod) }  // the server must know first
         s.payFlow += 1
         s.payStep = .waiting; s.payWaitAt = now; s.payCheckAt = now + (payCheckDelay(elapsed: 0) ?? 0)
-        fx.append(.openJoinPage(flow: s.payFlow))
+        // Codex on #608: a sign-out the server did not hear yet goes first; the join page opens
+        // after its answer (`.signedOutOfMyPod`), so a late sign-out cannot undo the join.
+        if s.signOutPending {
+            s.payJoinHeld = s.payFlow
+            fx.append(.signOutOfMyPod)
+        } else {
+            fx.append(.openJoinPage(flow: s.payFlow))
+        }
     }
     /// Spec D: Cancel (center, click or MENU) goes back to "Join myPod" and stops the checks.
     func cancelJoin() {
         s.payFlow += 1  // a page URL still on its way opens nothing
         s.payStep = .join; s.payOpenedAt = now
-        s.activateRequest += 1; s.activateAsked = 0; s.activateAskedAt = 0  // an answer still on its way is dropped
-        payAsk()  // the person may have paid just before the Cancel
+        // Codex on #604: a check still on its way stays the one check; its answer still counts
+        // ("It's yours." on an `active`). Else the person may have paid just before the Cancel.
+        payAsk()
     }
     /// MENU on the pay screen: back to the screen under it. The next song start asks again.
     func closePay(restartRead: Bool = true) {
@@ -754,7 +761,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// Paid flow: a paid Mac that the launch check finds locked (a refund). Its free count is
     /// filled, so no song plays free; a song that plays stops at the pay screen.
     func lockToPay() {
-        s.freeSongs += (s.freeSongs.count..<max(freeSongLimit, s.freeSongs.count)).map { "locked.\($0)" }
+        let fill = (s.freeSongs.count..<max(freeSongLimit, s.freeSongs.count)).map { "locked.\($0)" }
+        // Codex on #608: a Mac that used its free songs before it paid gets one mark too, so its
+        // pay screen asks it to join again (`payRejoin`).
+        s.freeSongs += fill.isEmpty && !s.payRejoin ? ["locked.\(s.freeSongs.count)"] : fill
         if let ref = s.current { payWall(resume: ref) }
     }
     /// Paid flow: "Sign in" in Settings. The pay screen opens in its wait at once and the join
@@ -770,6 +780,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// it through `/v1/signout`; until it answers, the mark keeps this Mac not joined.
     func signOutOfMyPod() {
         s.activated = false; s.signOutPending = true
+        s.activateRequest += 1; s.activateAsked = 0  // Codex on #608: an older status answer cannot undo it
         s.freeSongs += (s.freeSongs.count..<max(freeSongLimit, s.freeSongs.count)).map { "out.\($0)" }
         fx.append(.signOutOfMyPod)
         logOut()
@@ -1789,6 +1800,12 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .signedOutOfMyPod(let ok):
             if ok { s.signOutPending = false }  // the server is the truth again
+            // A Join that waited for it: the join page opens now, or the error line shows.
+            guard s.payJoinHeld != 0 else { return }
+            let flow = s.payJoinHeld
+            s.payJoinHeld = 0
+            guard flow == s.payFlow, s.top.screen == .pay, s.payStep == .waiting else { return }
+            if ok { fx.append(.openJoinPage(flow: flow)) } else { s.payStep = .failed }
 
         case .openKey(let key):
             // Only a launch build that is not joined. The person asks to join this Mac, so a
