@@ -181,6 +181,20 @@ import Testing
         #expect(!s.signOutInFlight)
     }
 
+    /// Codex on #608: after a restart with the mark, the launch check (asked before `.launch`)
+    /// and any check asked while the call runs cannot join the Mac after the answer.
+    @Test func theRetryDropsOlderStatusAnswers() {
+        var s = settings(joined: false)
+        s.signOutPending = true
+        let launchCheck = s.activateRequest
+        #expect(send(&s, .launch).contains(.signOutOfMyPod) && s.activateRequest != launchCheck)
+        let during = s.activateRequest
+        send(&s, .signedOutOfMyPod(ok: true))
+        #expect(!s.signOutPending && s.activateRequest != during)
+        send(&s, .activation(.active(), request: during))
+        #expect(!s.activated)
+    }
+
     @Test func theMarkIsSaved() {
         let store = FakeSettings()
         var saved = Settings()
