@@ -37,10 +37,12 @@ jobs:
       DOMAIN: com.cappyai.mypod
       OUT: ${{ github.workspace }}/e2e-out
     steps:
+      # The host is read from the event file, not from `env`: the log prints a step's env before
+      # the step runs, so an env value would show before its mask.
       - name: Mask the test host
-        env:
-          TEST_HOST: ${{ inputs.test_host }}
-        run: if [ -n "$TEST_HOST" ]; then echo "::add-mask::$TEST_HOST"; echo "::add-mask::${TEST_HOST#https://}"; fi
+        run: |
+          host=$(jq -r '.inputs.test_host // ""' "$GITHUB_EVENT_PATH")
+          if [ -n "$host" ]; then echo "::add-mask::$host"; echo "::add-mask::${host#https://}"; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
       - name: Cache the Rust build of the bridge
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
