@@ -124,6 +124,41 @@ import Testing
         #expect(first.top.screen == .pay)
     }
 
+    /// Codex on #621: the Mac joins while the notice covers the pay screen; when the notice
+    /// closes, "It's yours." shows and goes as built.
+    @Test func aJoinUnderTheNoticeShowsItsYours() {
+        var s = free()
+        s.stack.append(Frame(screen: .betaNew))
+        s.freeSeconds = freeTimeLimit
+        send(&s, .tick, now: 100)
+        send(&s, .activation(.active(), request: s.activateRequest), now: 101)
+        #expect(s.activated && s.top.screen == .betaNew)
+        send(&s, .menu, now: 102)
+        #expect(s.top.screen == .pay && s.tickDue(at: 102))
+        send(&s, .tick, now: 102)
+        #expect(s.payStep == .joined)
+        send(&s, .tick, now: 102 + payJoinedBeat)
+        #expect(s.top.screen == .main)
+    }
+
+    /// Codex on #621: the time ends while Settings > Sign in waits over a song: the song stops
+    /// and plays again after "It's yours.".
+    @Test func theLimitStopsASongDuringASignIn() {
+        var s = free(playing(0))
+        s.stack = [Frame(screen: .main), Frame(screen: .settings)]
+        s.top.sel = s.rows(for: s.top).count - 1
+        send(&s, .select, now: 100)
+        #expect(s.top.screen == .pay && s.paySignIn && s.isPlaying)
+        s.freeSeconds = freeTimeLimit - 5
+        send(&s, .window(spot), now: 100)
+        #expect(s.tickDue(at: 105))
+        send(&s, .tick, now: 105)
+        #expect(!s.isPlaying && s.payResume == TrackRef(playlist: "focus", track: "f0") && s.payStep == .waiting)
+        send(&s, .activation(.active(), request: s.activateRequest), now: 106)
+        send(&s, .tick, now: 106 + payJoinedBeat)
+        #expect(s.top.screen == .now && s.current?.track == "f0" && s.isPlaying)
+    }
+
     /// Sign in from Settings before the lock works as built; if the lock comes during its wait,
     /// Cancel goes back to "Join myPod" and the pay screen stays.
     @Test func aSignInWaitThatMeetsTheLockStays() {

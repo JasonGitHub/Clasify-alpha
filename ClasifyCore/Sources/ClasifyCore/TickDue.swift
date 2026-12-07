@@ -29,7 +29,8 @@ extension AppState {
         // CLA-186: a play press brought no music in 20 s, for `first_step`.
         let firstStepDone = firstStepDue(at: now)
         // Paid flow: the free time ends, or a locked Mac shows another screen than the pay screen.
-        let lockDone = freeTimeDue(at: now) || payLockDue
+        // Codex on #621: a Mac that joined under the new-version notice shows "It's yours.".
+        let lockDone = freeTimeDue(at: now) || payLockDue || (top.screen == .pay && activated && payStep != .joined)
         return toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
             || betaDone || activateDone || readDone || searchDone || firstStepDone || lockDone
     }

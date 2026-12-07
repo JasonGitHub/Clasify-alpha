@@ -1410,7 +1410,12 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .tick:
             // Paid flow (Jason 23:50 JST 12-07): the free time ends; a locked Mac gets the pay
             // screen, which stays. A song that plays stops; it plays again after "It's yours.".
-            if s.freeTimeDue(at: now) { settleFreeTime() }
+            if s.freeTimeDue(at: now) {
+                settleFreeTime()
+                // Codex on #621: the time ends while Settings > Sign in waits; the song stops too
+                // and plays again after "It's yours.".
+                if s.freeTimeUp && s.isPlaying && s.stack.contains(where: { $0.screen == .pay }) { s.payResume = s.current; stop() }
+            }
             if s.payLockDue { payWall(resume: s.isPlaying ? s.current : nil) }
             if s.toastUntil > 0 && now > s.toastUntil { s.toast = ""; s.toastUntil = 0 }
             if s.readOverdue(at: now) {  // CLA-170: a silent read
@@ -1427,7 +1432,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 if s.top.screen == .yourMusic && s.setupDone { s.stack = [Frame(screen: .main)] }
             }
             if s.top.screen == .activate { activateTick() }
-            if s.top.screen == .pay { payTick() }
+            if s.top.screen == .pay {
+                // Codex on #621: the Mac joined while the new-version notice covered the pay screen.
+                if s.activated && s.payStep != .joined { s.payStep = .joined; s.payJoinedAt = now }
+                payTick()
+            }
             if s.artUntil > 0 && now > s.artUntil {  // the covers follow the row
                 s.artUntil = 0
                 if let row = s.halfRow { s.artRow = row }
