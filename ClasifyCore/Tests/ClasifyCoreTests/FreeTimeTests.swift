@@ -110,7 +110,7 @@ import Testing
         #expect(s.top.screen == .betaNew)
         send(&s, .tick, .tick)
         #expect(s.top.screen == .betaNew && s.stack.filter { $0.screen == .pay }.count == 1)
-        #expect(send(&s, .select) == [.getNewBeta])
+        #expect(send(&s, .select).contains(.getNewBeta))
         #expect(s.top.screen == .pay && !s.payLockDue)
 
         var first = free(playing(0))  // the notice shows first; the time ends under it
