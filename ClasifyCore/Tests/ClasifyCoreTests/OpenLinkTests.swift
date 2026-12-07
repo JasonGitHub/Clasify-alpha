@@ -28,7 +28,7 @@ import Testing
     }
 
     /// A launch build that is not joined: the key goes to the server, as a status request.
-    func opened(_ s: inout AppState) -> [Effect] {
+    @discardableResult func opened(_ s: inout AppState) -> [Effect] {
         s.beta = launch
         s.activated = false
         return send(&s, .openKey(key))
