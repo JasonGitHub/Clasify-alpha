@@ -8,8 +8,9 @@ name: App e2e paid flow
 #   server = fake: a fake server on the runner (scripts/e2e/fake-server.py) that can make the
 #     Mac paid, so the run also covers "It's yours." and the song that plays again.
 #   server = test: the pay steps ask the TEST Worker (test D1, main's server code) up to Cancel.
-#     Its host is the input test_host (CTO 12-07). The first step masks it, so the workers.dev
-#     name stays out of the log; the app's log says only "server=test".
+#     Its host comes only from the repository secret E2E_TEST_HOST (CTO 12-07), which GitHub
+#     masks in every log line; the app's log says only "server=test". Without it, server = test
+#     fails at once.
 # The update notice always uses the fake feed. The live hosts and PostHog stay blocked.
 on:
   workflow_dispatch:
@@ -19,10 +20,6 @@ on:
         type: choice
         options: [fake, test]
         default: fake
-      test_host:
-        description: "TEST Worker address, https://<name>.workers.dev (server = test only)"
-        type: string
-        default: ""
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -37,12 +34,6 @@ jobs:
       DOMAIN: com.cappyai.mypod
       OUT: ${{ github.workspace }}/e2e-out
     steps:
-      # The host is read from the event file, not from `env`: the log prints a step's env before
-      # the step runs, so an env value would show before its mask.
-      - name: Mask the test host
-        run: |
-          host=$(jq -r '.inputs.test_host // ""' "$GITHUB_EVENT_PATH")
-          if [ -n "$host" ]; then echo "::add-mask::$host"; echo "::add-mask::${host#https://}"; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
       - name: Cache the Rust build of the bridge
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
@@ -82,10 +73,11 @@ jobs:
       - name: Pick the server
         env:
           SERVER: ${{ inputs.server || 'fake' }}
-          TEST_HOST: ${{ inputs.test_host }}
+          TEST_HOST: ${{ secrets.E2E_TEST_HOST }}
         run: |
           if [ "$SERVER" = test ]; then
-            case "$TEST_HOST" in https://*.workers.dev) ;; *) echo "::error::test_host must be https://<name>.workers.dev"; exit 1 ;; esac
+            if [ -z "$TEST_HOST" ]; then echo "::error::server = test needs the repository secret E2E_TEST_HOST (https://<name>.workers.dev); it is not set"; exit 1; fi
+            case "$TEST_HOST" in https://*.workers.dev) ;; *) echo "::error::the secret E2E_TEST_HOST must be https://<name>.workers.dev"; exit 1 ;; esac
             echo "PAY_HOST=$TEST_HOST" >> "$GITHUB_ENV"; echo "PAID=no" >> "$GITHUB_ENV"
           else
             echo "PAY_HOST=http://127.0.0.1:8787" >> "$GITHUB_ENV"; echo "PAID=yes" >> "$GITHUB_ENV"
