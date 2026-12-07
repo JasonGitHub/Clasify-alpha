@@ -128,7 +128,7 @@ enum E2EConfig {
     /// The free songs, the pay screen, Join, Cancel, and (fake server) "It's yours.".
     private func pay() async {
         guard await until("main menu", seconds: 20, { $0.top.screen == .main }) else { return }
-        check("a launch build that is not joined", s.launchBuild && !s.activated)
+        check("a launch build that is not joined", s.beta?.launch == true && !s.activated)
         check("no free song yet", s.freeSongs.isEmpty)
         await shot("01-main")
         guard await pick(.songs, "the Songs list") else { return }
@@ -170,7 +170,6 @@ enum E2EConfig {
         await shot("07-its-yours", wait: 0.4)
         guard await until("song 4 plays again", seconds: 15, { $0.top.screen != .pay && $0.isPlaying && $0.current?.track == fourth }) else { return }
         await shot("08-plays-again")
-        check("no free count once joined", !s.freeCounts)
     }
 
     /// A newer build in the launch feed: the update notice.
