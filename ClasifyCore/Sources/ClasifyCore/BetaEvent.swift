@@ -460,6 +460,8 @@ struct BeforeEvents {
     var quit = false
     /// CLA-203: a loss of control was open before, so a new `.controlLost` was not counted.
     var lossOpen: Bool
+    /// Paid flow: the Join before, for `join_pressed` (each press starts a new one).
+    var payFlow: Int
 
     init(_ s: AppState, _ action: Action) {
         (screen, setupDone, activateStep) = (s.top.screen, s.setupDone, s.activateStep)
@@ -467,6 +469,7 @@ struct BeforeEvents {
         (tourOn, hintsDone) = (s.tourOn, s.hintsDone)
         playing = s.isPlaying
         lossOpen = s.controlLostAt != nil
+        payFlow = s.payFlow
         gen = s.playGen
         (error, service) = (s.top.error, s.service)
         (readAt, artists) = (s.readAt, s.artistsLoaded)
@@ -550,7 +553,8 @@ func betaEvents(_ s: inout AppState, _ b: BeforeEvents, _ fx: [Effect], now: Dou
     // Paid flow: a link's "It's yours." is no pay screen for this count.
     if s.launchBuild {
         if screen == .pay && b.screen != .pay && s.payStep != .joined { events.append(.payShown) }
-        if fx.contains(where: { if case .openJoinPage = $0 { true } else { false } }) { events.append(.joinPressed) }
+        // Each press starts a Join and waits; its page may wait for a sign-out first.
+        if s.payFlow != b.payFlow && s.payStep == .waiting { events.append(.joinPressed) }
     }
     if !s.speedSent, let launched = s.launchedAt, b.libraryRead {
         let loaded = s.readAt != b.readAt || s.artistsLoaded != b.artists  // the Artists read sets no `readAt`

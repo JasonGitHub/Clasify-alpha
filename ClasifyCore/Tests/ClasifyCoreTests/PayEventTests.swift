@@ -36,6 +36,18 @@ import Testing
         #expect(events(send(&s, .select)) == [.payShown, .joinPressed])
     }
 
+    /// A Join that waits for a sign-out's answer counts at the press, once.
+    @Test func aJoinThatWaitsForTheSignOut() {
+        var s = playing(0)
+        s.beta = launch
+        s.activated = false
+        s.signOutPending = true
+        s.stack = [Frame(screen: .main), Frame(screen: .settings)]
+        s.top.sel = s.rows(for: s.top).count - 1
+        #expect(events(send(&s, .select)) == [.payShown, .joinPressed])
+        #expect(events(send(&s, .signedOutOfMyPod(ok: true))).isEmpty)
+    }
+
     /// The link's "It's yours." is no pay screen for this count; a beta build sends neither.
     @Test func notForTheLinkNorABeta() {
         var s = mainMenu()
