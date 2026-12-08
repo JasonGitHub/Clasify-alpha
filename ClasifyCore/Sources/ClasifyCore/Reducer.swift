@@ -689,11 +689,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// Playback stops and only the pay screen shows, as on Activate.
     /// Spec D: it opens over the screen that shows (an empty Now Playing closes first), so
     /// MENU goes back there and browsing stays free. `resume` plays after "It's yours.".
-    func payWall(resume: TrackRef?, at position: Double? = nil) {
+    func payWall(resume: TrackRef?) {
         // Pay screen 2b (Jason 02:06 JST 12-08): the song shows on the screen; a copy, so a list
         // that loads again later does not change it. No song: the box.
         s.payTrack = resume.flatMap { s.track($0) }
-        s.payAt = s.payTrack == nil ? nil : position
         stop()
         if s.hint != nil { endHint(done: false) }
         s.toast = ""; s.toastUntil = 0
@@ -736,7 +735,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// MENU on the pay screen: back to the screen under it. The next song start asks again.
     func closePay(restartRead: Bool = true) {
         s.stack.removeLast()
-        s.payStep = .join; s.payResume = nil; s.paySignIn = false; s.payTrack = nil; s.payAt = nil
+        s.payStep = .join; s.payResume = nil; s.paySignIn = false; s.payTrack = nil
         s.payFlow += 1  // Codex on #599: a join page URL still on its way opens nothing
         // Codex on #599: no start waits on a read under the pay screen (a list or Cover Flow):
         // the person closed it. A list read that ended under it was dropped, so it starts again.
@@ -798,7 +797,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// page opens; the song does not stop. Cancel or MENU goes back to Settings.
     func signInFromSettings() {
         s.stack.append(Frame(screen: .pay))
-        s.payResume = nil; s.payOpenedAt = now; s.payTrack = nil; s.payAt = nil
+        s.payResume = nil; s.payOpenedAt = now; s.payTrack = nil
         s.paySignIn = true  // before `startJoin`: the page opens at its Sign in step
         startJoin()
     }
@@ -1423,11 +1422,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 // and plays again after "It's yours.".
                 if s.freeTimeUp && s.isPlaying && s.stack.contains(where: { $0.screen == .pay }) {
                     s.payResume = s.current
-                    s.payTrack = s.current.flatMap { s.track($0) }; s.payAt = s.payTrack == nil ? nil : s.t
+                    s.payTrack = s.current.flatMap { s.track($0) }
                     stop()
                 }
             }
-            if s.payLockDue { payWall(resume: s.isPlaying ? s.current : nil, at: s.freeTimeUp && s.isPlaying ? s.t : nil) }  // 2b: the bar
+            if s.payLockDue { payWall(resume: s.isPlaying ? s.current : nil) }
             if s.toastUntil > 0 && now > s.toastUntil { s.toast = ""; s.toastUntil = 0 }
             if s.readOverdue(at: now) {  // CLA-170: a silent read
                 s.readsPending = s.readsPending.filter { now - $0.value < readWait }
@@ -1854,7 +1853,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if request != nil && request == s.payKeyAsked {
                 if s.activated && s.setupDone && s.top.screen != .pay {
                     s.stack.append(Frame(screen: .pay))
-                    s.payResume = nil; s.paySignIn = false; s.payOpenedAt = now; s.payTrack = nil; s.payAt = nil
+                    s.payResume = nil; s.paySignIn = false; s.payOpenedAt = now; s.payTrack = nil
                 }
             }
             if s.top.screen == .pay && s.activated && s.payStep != .joined {  // "It's yours."
