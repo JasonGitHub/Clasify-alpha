@@ -92,15 +92,15 @@ import Testing
 
     @Test func thePayWords() {
         var s = pay(.join)
-        #expect(Labels.payWords(s) == .init(line: "Keep your myPod.", pill: "Buy myPod", hint: "One payment. Yours to keep."))
+        #expect(Labels.payWords(s) == .init(line: "Make it yours.", pill: "Join myPod", hint: "Pay once. Keep it for good."))
         s.payTrack = song()
-        #expect(Labels.payWords(s) == .init(line: "Keep listening.", pill: "Buy myPod", hint: "One payment. Yours to keep."))
+        #expect(Labels.payWords(s) == .init(line: "Keep listening.", pill: "Join myPod", hint: "Pay once. Keep it for good."))
         s.payStep = .waiting
         #expect(Labels.payWords(s) == .init(line: "Finish in your browser.", under: "Waiting for you", foot: "Cancel"))
         s.payStep = .joined
         #expect(Labels.payWords(s).line == "It’s yours." && Labels.payWords(s).under == "Thanks for joining us.")
         s.payStep = .failed
-        #expect(Labels.payWords(s).foot == "That didn’t work. Please try again in a moment." && Labels.payWords(s).pill == "Buy myPod")
+        #expect(Labels.payWords(s).foot == "That didn’t work. Please try again in a moment." && Labels.payWords(s).pill == "Join myPod")
         #expect(Labels.message(for: Frame(screen: .pay), in: s) == nil && Labels.title(.pay, in: s) == "myPod")
         // A refund lock keeps the built words (CTO 12-08): the line, "Join myPod", the center hint.
         s.payStep = .join

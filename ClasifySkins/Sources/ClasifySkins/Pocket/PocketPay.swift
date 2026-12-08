@@ -4,7 +4,7 @@ import SwiftUI
 /// Paid flow: the pay screen in a launch build. Pay screen 2b, "Your song, waiting" (Jason
 /// 02:06 JST 12-08, spec design-review/paid-flow/pay-screen-2b-spec.md): every step on a dark
 /// stage. The song that waits (its cover, title, artist and album; "UP NEXT", or the bar at the
-/// 10-minute lock), or the box; one line, and the "Buy myPod" pill. In place: the wait for the
+/// 10-minute lock), or the box; one line, and the "Join myPod" pill. In place: the wait for the
 /// browser and "It's yours.". Points are the spec's, in this view's frame under the title bar.
 /// Center or a click on the pill or the foot sends `.select`; the reducer decides.
 struct PocketPay: View {
@@ -232,7 +232,7 @@ struct PocketPay: View {
             .padding(.bottom, 6)
     }
 
-    /// The hint, 11 points, 8 from the bottom: "One payment. Yours to keep." at once; the
+    /// The hint, 11 points, 8 from the bottom: "Pay once. Keep it for good." at once; the
     /// refund line's "Press center button to join" fades in once, as built.
     private func hint(_ text: String) -> some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: fixedTime != nil || !state.payRejoin)) { context in
