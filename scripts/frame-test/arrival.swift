@@ -6,7 +6,10 @@
 //     pixels), in the frames up to the capture's end;
 //   - HIDDEN: an app log line where the 2D device is hidden although it is due
 //     (`handover shown=0.000 flat=1.000`): the same fault, even if the capture missed its frame;
-//   - NO_ARRIVAL: no frame with the device, or no handover line in the log (the arrival did not run).
+//   - NO_ARRIVAL: no frame with the device, no handover line in the log (the arrival did not
+//     run), or a capture that does not cover the arrival's end (Codex on #631): its first frame
+//     must come at least 0.5 s before the last handover line, its last frame 0.5 s after it.
+//     The frames' names and the log share one clock (`CACurrentMediaTime`).
 // It prints one line per frame and each failure. Exit 1 on any failure.
 import CoreGraphics
 import Foundation
@@ -56,8 +59,28 @@ for name in names {
     if fail { failures += 1; print("FAIL EMPTY \(name)") }
 }
 if !shown { failures += 1; print("FAIL NO_ARRIVAL: no frame shows the device (\(names.count) frames)") }
-let handovers = appLines.filter { $0.contains(" handover shown=") }
+/// A log line's time, from `t=`.
+func lineTime<S: StringProtocol>(_ line: S) -> Double? {
+    guard let range = line.range(of: " t=") else { return nil }
+    return Double(line[range.upperBound...].prefix { $0 != " " })
+}
+// The arrival's handover lines: those before the test's first Body switch (at 5 s), if it came.
+let firstSwitch = appLines.first { $0.contains(" switch ") }.flatMap(lineTime) ?? .infinity
+let handovers = appLines.filter { $0.contains(" handover shown=") && (lineTime($0) ?? 0) < firstSwitch }
 if handovers.isEmpty { failures += 1; print("FAIL NO_ARRIVAL: no handover line in the app log") }
+/// A frame's time, from its name `f<n>_<time>.png`.
+func frameTime(_ name: String) -> Double? { name.split(separator: "_").last.flatMap { Double($0.dropLast(4)) } }
+// The arrival ends with the last handover change (the 2D device at rest): the capture must cover it.
+if let end = handovers.last.flatMap(lineTime), let first = names.first.flatMap(frameTime), let last = names.last.flatMap(frameTime) {
+    print(String(format: "arrival end t=%.4f, frames %.4f to %.4f", end, first, last))
+    if first > end - 0.5 || last < end + 0.5 {
+        failures += 1
+        print("FAIL NO_ARRIVAL: the capture does not cover the arrival's end")
+    }
+} else if !handovers.isEmpty {
+    failures += 1
+    print("FAIL NO_ARRIVAL: no times to check the capture against the arrival's end")
+}
 for line in handovers where line.contains(" shown=0.000 flat=1.000") {
     failures += 1
     print("FAIL HIDDEN \(line)")
