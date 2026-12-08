@@ -602,8 +602,9 @@ public struct AppState: Equatable, Sendable {
     /// Paid flow: the Join (its `payFlow`) that waits for the sign-out's answer before its page opens.
     public var payJoinHeld = 0
     /// Paid flow: the free count was filled because the server locked this paid Mac (a refund,
-    /// or it was replaced), so the pay screen says "Join myPod again to keep listening.".
-    public var payRejoin: Bool { freeSongs.contains { $0.hasPrefix("locked.") } }
+    /// or it was replaced), or because it signed out ("out." marks, CTO 12-08), so the pay
+    /// screen says "Join myPod again to keep listening.".
+    public var payRejoin: Bool { freeSongs.contains(where: isRejoinMark) }
     /// CLA-97: the first launch with setup, in `Dependencies.now` time, and the first song
     /// event went out once. Saved with the settings. A Mac set up before CLA-97 has no time.
     public var firstLaunchAt: Double?
@@ -1715,3 +1716,7 @@ public struct LaunchUse: Equatable, Sendable {
 
     public init() {}
 }
+
+/// Paid flow: a mark in the free count of a Mac that was joined: "locked." (a refund or a
+/// replaced Mac) or "out." (Sign out). It makes the pay screen ask the Mac to join again.
+func isRejoinMark(_ id: String) -> Bool { id.hasPrefix("locked.") || id.hasPrefix("out.") }

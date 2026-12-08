@@ -206,6 +206,7 @@ enum E2EConfig {
         // A signed-out Mac locks as the others do: the pay screen shows, and stays.
         guard await until("the pay screen after Sign out", seconds: 10, { $0.top.screen == .pay && $0.payStep == .join }) else { return }
         check("the free count is full", s.freeSongs.count >= freeSongLimit && !s.isPlaying)
+        check("a signed-out Mac is asked to join again", s.payRejoin)  // CTO 12-08: "Join myPod again to keep listening."
         await shot("pay-after-sign-out")
         // A link in another form does nothing.
         NSWorkspace.shared.open(URL(string: "mypod://open?k=tooShort")!)
