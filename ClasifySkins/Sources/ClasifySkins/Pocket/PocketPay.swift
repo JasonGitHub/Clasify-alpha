@@ -173,6 +173,7 @@ struct PocketPay: View {
             art.frame(width: Self.side, height: Self.side)
                 .clipped()
                 .overlay { Rectangle().strokeBorder(.white.opacity(0.45), lineWidth: 0.5) }
+                .compositingGroup()  // Designer 2 on #629: only the square casts the glow and shadow, not the notes
                 .shadow(color: Self.light(0.40), radius: 8)
                 .shadow(color: .black.opacity(0.6), radius: 9, y: 10)
                 .offset(y: Self.coverTop)
