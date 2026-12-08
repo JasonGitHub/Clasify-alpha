@@ -346,9 +346,12 @@ struct K3DHandover<Flat: View, Body3D: View>: View {
     let content: Flat
     @ViewBuilder let body3D: (Double) -> Body3D
 
-    /// The 2D device's opacity: `flat`, or 1 while the 3D body has no frame to show.
+    /// The 2D device's opacity: `flat`, or 1 while the 3D body has no frame to show. An arrival
+    /// hides it then only while it is not due yet (`flat` below 1). Jason's recording on launch
+    /// build 615 (one empty frame at 1.95 s on a first start): at the fade's end the 3D body stops
+    /// drawing, so `ready` goes false, while the arrival still runs until its task wakes.
     static func shown(flat: Double, ready: Bool, hidesUntilReady: Bool = false) -> Double {
-        ready ? flat : hidesUntilReady ? 0 : 1
+        ready ? flat : hidesUntilReady && flat < 1 ? 0 : 1
     }
 
     var body: some View {
