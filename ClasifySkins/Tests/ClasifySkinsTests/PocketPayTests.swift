@@ -40,42 +40,50 @@ import Testing
     }()
     let art = Artwork { $0 == "c1" ? PocketPayTests.cover : nil }
 
-    /// The 2 screens of spec 2b section D (C1 up next, F the box) and the refund line over each,
-    /// on the classic and on the black nano. PNGs `pocket-pay-2b-*` and `body-nano-pay-2b-*`.
+    /// Pay screen D1 (Jason "D1 for all" 13:34 JST 12-08): the song's cover, the default album
+    /// art (no song), the refund line; then the wait, the failed page and "It's yours.". On the
+    /// classic and on the black nano. PNGs `pocket-pay-d1-*` and `body-nano-pay-d1-*`.
     func cases() -> [(String, AppState)] {
-        var next = pay(.join); next.payTrack = song()
-        let noSong = pay(.join)
+        var song = pay(.join); song.payTrack = self.song()
         var rejoin = pay(.join); rejoin.freeSongs = ["a", "locked.1", "locked.2"]
-        var rejoinSong = rejoin; rejoinSong.payTrack = song()
-        return [("C1-next", next), ("F-nosong", noSong), ("rejoin-box", rejoin), ("rejoin-song", rejoinSong)]
+        var waiting = pay(.waiting); waiting.payTrack = self.song()
+        var failed = pay(.failed); failed.payTrack = self.song()
+        return [("song", song), ("default", pay(.join)), ("rejoin", rejoin), ("waiting", waiting), ("failed", failed), ("joined", pay(.joined))]
     }
 
-    /// Jason 12:57 JST 12-08: only whole screens. A song with its cover in memory shows; no
-    /// song, no cover, or a cover that still loads: the box, with "Make it yours.".
-    @Test func onlyASongWithItsCoverShows() {
-        #expect(PocketPay.shown(song(), art)?.id == "t1")
-        #expect(PocketPay.shown(song(cover: false), art) == nil)
-        #expect(PocketPay.shown(nil, art) == nil)
-        let loading = Artwork({ _ in nil }, pending: { _ in true })
-        #expect(PocketPay.shown(song(), loading) == nil)
-        var s = pay(.join); s.payTrack = song()
-        #expect(Labels.payWords(s, song: false).line == "Make it yours." && Labels.payWords(s, song: true).line == "Keep listening.")
+    /// One square: the cover when it is in memory; no song, no cover, or a cover that still
+    /// loads: the default album art. "Keep listening." in every case.
+    @Test func theSquareIsTheCoverOrTheDefaultArt() {
+        #expect(PocketPay.cover(song(), art) === PocketPayTests.cover)
+        #expect(PocketPay.cover(song(cover: false), art) == nil)
+        #expect(PocketPay.cover(nil, art) == nil)
+        #expect(PocketPay.cover(song(), Artwork({ _ in nil }, pending: { _ in true })) == nil)
     }
 
-    @Test func thePayScreen2b() throws {
+    @Test func thePayScreenD1() throws {
         let pill = top + 171 + 20, hint = (top + 225 - 18)...(top + 225 - 9)
         let gray = { (r: Int, g: Int, b: Int) in (130...175).contains(r) && b >= r && b - r < 40 }
         let dark = { (r: Int, g: Int, b: Int) in max(r, g, b) < 40 }
-        let cover = (PocketSnapshotTests.screenLeft + 40)...(PocketSnapshotTests.screenLeft + 110)
+        let orange = { (r: Int, g: Int, b: Int) in r > 180 && g > 90 && b < 80 }
+        let placeholder = { (r: Int, g: Int, b: Int) in r > 150 && b > r }
+        // The square's middle: x 110 to 190, y 50 to 66 under the title bar (the band's rows).
+        let square = (PocketSnapshotTests.screenLeft + 110)...(PocketSnapshotTests.screenLeft + 190), band = (top + 19 + 50)...(top + 19 + 66)
         for (name, s) in cases() {
-            let shot = try shots.render(s, "pay-2b-\(name)", artwork: art, time: 103)
-            #expect(shot.isBlue(x, pill), "\(name): the pill")
+            let shot = try shots.render(s, "pay-d1-\(name)", artwork: art, time: 103)
             #expect(any(shot, y: (top + 22)...(top + 25), x: (x - 145)...(x - 135), dark), "\(name): the stage")
-            #expect(any(shot, y: hint, gray), "\(name): the hint")
-            if s.payTrack != nil {
-                // The cover's orange band at x 26 to 126 of the screen.
-                let orange = { (r: Int, g: Int, b: Int) in r > 180 && g > 90 && b < 80 }
-                #expect(any(shot, y: (top + 19 + 40)...(top + 19 + 80), x: cover, orange), "\(name): the cover")
+            switch s.payStep {
+            case .join:
+                #expect(shot.isBlue(x, pill), "\(name): the pill")
+                #expect(any(shot, y: hint, gray), "\(name): the hint")
+            case .waiting:
+                #expect(!shot.isBlue(x, pill) && any(shot, y: (top + 171 + 6)...(top + 171 + 19), gray), "the wait")
+            case .failed:
+                #expect(shot.isBlue(x, pill) && any(shot, y: (top + 225 - 16)...(top + 225 - 6), gray), "failed")
+            case .joined:
+                #expect(any(shot, y: (top + 90)...(top + 130)) { r, g, b in g > r + 60 && g > b + 40 } && !shot.isBlue(x, pill), "joined")
+            }
+            if s.payStep != .joined {
+                #expect(any(shot, y: band, x: square, s.payTrack == nil ? placeholder : orange), "\(name): the square")
             }
             var nano = s
             nano.bodyOn = true; nano.body = .nano; nano.nanoColor = .black
@@ -83,25 +91,13 @@ import Testing
             let renderer = ImageRenderer(content: skin)
             renderer.scale = 2
             let image = try #require(renderer.cgImage)
-            K3DNanoMatchTests().save(K3DNanoMatchTests.bgra(image), image.width, image.height, "body-nano-pay-2b-\(name)")
+            K3DNanoMatchTests().save(K3DNanoMatchTests.bgra(image), image.width, image.height, "body-nano-pay-d1-\(name)")
         }
-        // The other steps on the stage: the wait (no pill, the gray spinner and words), It's
-        // yours (the green circle), the failed page (the pill and the gray error line).
-        var waiting = pay(.waiting); waiting.payTrack = song()
-        let wait = try shots.render(waiting, "pay-2b-waiting", artwork: art, time: 103)
-        #expect(!wait.isBlue(x, pill) && any(wait, y: (top + 171 + 6)...(top + 171 + 19), gray))
-        let joined = try shots.render(pay(.joined), "pay-2b-joined", time: 103)
-        #expect(any(joined, y: (top + 90)...(top + 130)) { r, g, b in g > r + 60 && g > b + 40 })
-        #expect(!joined.isBlue(x, pill))
-        var failing = pay(.failed); failing.payTrack = song()
-        let failed = try shots.render(failing, "pay-2b-failed", artwork: art, time: 103)
-        #expect(failed.isBlue(x, pill) && any(failed, y: (top + 225 - 16)...(top + 225 - 6), gray))
-        _ = try shots.render(pay(.waiting), "pay-2b-waiting-box", time: 103)
     }
 
     @Test func thePayWords() {
         var s = pay(.join)
-        #expect(Labels.payWords(s) == .init(line: "Make it yours.", pill: "Join myPod", hint: "One payment. Yours to keep."))
+        #expect(Labels.payWords(s) == .init(line: "Keep listening.", pill: "Join myPod", hint: "One payment. Yours to keep."))
         s.payTrack = song()
         #expect(Labels.payWords(s) == .init(line: "Keep listening.", pill: "Join myPod", hint: "One payment. Yours to keep."))
         s.payStep = .waiting

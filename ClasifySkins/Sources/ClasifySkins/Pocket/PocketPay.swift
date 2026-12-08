@@ -1,11 +1,11 @@
 import ClasifyCore
 import SwiftUI
 
-/// Paid flow: the pay screen in a launch build. Pay screen 2b, "Your song, waiting" (Jason
-/// 02:06 JST 12-08, spec design-review/paid-flow/pay-screen-2b-spec.md): every step on a dark
-/// stage. The song that waits (its cover, title, artist and album, "UP NEXT"), or the box when
-/// there is no song or no cover (Jason 12:57 JST 12-08); one line, and the "Join myPod" pill. In place: the wait for the
-/// browser and "It's yours.". Points are the spec's, in this view's frame under the title bar.
+/// Paid flow: the pay screen in a launch build. Pay screen D1, one screen for every case (Jason
+/// "D1 for all" 13:34 JST 12-08, spec design-review/paid-flow/pay-screen-D1-spec.md): every
+/// step on a dark stage under a spotlight. One square: the cover of the song that waits, or the
+/// default album art; one line, and the "Join myPod" pill. In place: the wait for the browser
+/// and "It's yours.". Points are the spec's, in this view's frame under the title bar.
 /// Center or a click on the pill or the foot sends `.select`; the reducer decides.
 struct PocketPay: View {
     let state: AppState
@@ -41,19 +41,64 @@ struct PocketPay: View {
         .animation(reduceMotion ? nil : .default, value: state.payStep)
     }
 
-    /// The stage: an ellipse 160 x 100 at (50%, 34%): #435468, #1c242e at 60%, then #0b0e12.
+    /// The cover: 94 x 94, centered, from 11; its base is at 105.
+    static let side: CGFloat = 94, coverTop: CGFloat = 11, base: CGFloat = 105
+    /// The cool light of the stage, rgba(190, 215, 240).
+    static func light(_ opacity: Double) -> Color { Color(red: 190 / 255, green: 215 / 255, blue: 240 / 255, opacity: opacity) }
+
+    /// The stage (D1): an ellipse 170 x 110 (radii) at (50%, 38%): #3d4c5e, #19212a at 58%,
+    /// #07090c; a spotlight from above; the floor below the base; a pool of light; the horizon.
     private var stage: some View {
-        ZStack(alignment: .topLeading) {
-            Color(hex: 0x0b0e12)
+        let mid = Pocket.screenWidth / 2
+        return ZStack(alignment: .topLeading) {
+            Color(hex: 0x07090c)
             EllipticalGradient(stops: [
-                .init(color: Color(hex: 0x435468), location: 0), .init(color: Color(hex: 0x1c242e), location: 0.6),
-                .init(color: Color(hex: 0x0b0e12), location: 1),
+                .init(color: Color(hex: 0x3d4c5e), location: 0), .init(color: Color(hex: 0x19212a), location: 0.58),
+                .init(color: Color(hex: 0x07090c), location: 1),
             ])
-            .frame(width: 320, height: 200)
-            .offset(x: Pocket.screenWidth / 2 - 160, y: height * 0.34 - 100)
+            .frame(width: 340, height: 220)
+            .offset(x: mid - 170, y: height * 0.38 - 110)
+            // The spotlight: a trapezoid 160 wide from -30 to the base + 10, its top 40% to 60%.
+            Spotlight()
+                .fill(LinearGradient(stops: [
+                    .init(color: Self.light(0), location: 0), .init(color: Self.light(0.10), location: 0.35),
+                    .init(color: Self.light(0.03), location: 1),
+                ], startPoint: .top, endPoint: .bottom))
+                .frame(width: 160, height: Self.base + 10 + 30)
+                .blur(radius: 10)
+                .offset(x: mid - 80, y: -30)
+            // The floor, from the base to the bottom.
+            LinearGradient(stops: [
+                .init(color: Color(red: 5 / 255, green: 7 / 255, blue: 10 / 255, opacity: 0), location: 0),
+                .init(color: Color(red: 5 / 255, green: 7 / 255, blue: 10 / 255, opacity: 0.55), location: 0.4),
+                .init(color: Color(red: 5 / 255, green: 7 / 255, blue: 10 / 255, opacity: 0.7), location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+            .frame(width: Pocket.screenWidth, height: max(height - Self.base, 0))
+            .offset(y: Self.base)
+            // The pool of light: an ellipse 190 x 24 from the base - 10.
+            EllipticalGradient(colors: [Self.light(0.22), Self.light(0)])
+                .frame(width: 190, height: 24)
+                .offset(x: mid - 95, y: Self.base - 10)
+            // The horizon: 1 point, 240 wide, at the base.
+            LinearGradient(colors: [.white.opacity(0), .white.opacity(0.05), .white.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                .frame(width: 240, height: 1)
+                .offset(x: mid - 120, y: Self.base)
         }
-        .frame(width: Pocket.screenWidth, height: height)
+        .frame(width: Pocket.screenWidth, height: height, alignment: .topLeading)
         .accessibilityHidden(true)
+    }
+
+    /// The spotlight's trapezoid: the top edge from 40% to 60% of the width, the bottom edge full.
+    struct Spotlight: Shape {
+        func path(in rect: CGRect) -> Path {
+            Path { p in
+                p.move(to: CGPoint(x: rect.minX + rect.width * 0.4, y: rect.minY))
+                p.addLine(to: CGPoint(x: rect.minX + rect.width * 0.6, y: rect.minY))
+                p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+                p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+                p.closeSubpath()
+            }
+        }
     }
 
     /// The fade through empty; none with Reduce Motion, as the other screen changes.
@@ -71,19 +116,18 @@ struct PocketPay: View {
         }
     }
 
-    /// The song the screen shows: one whose cover is in memory. No song, a song with no cover, or
-    /// a cover that still loads: the box (Jason approved only whole screens; the box turns to the
-    /// song when the cover arrives).
-    static func shown(_ track: Track?, _ artwork: Artwork) -> Track? {
-        track.flatMap { artwork.image(for: $0.coverID) == nil ? nil : $0 }
+    /// The square's picture: the cover of the song that waits, when it is in memory. No song, a
+    /// song with no cover, or a cover that still loads: nil, the default album art (it turns to
+    /// the cover when the cover arrives).
+    static func cover(_ track: Track?, _ artwork: Artwork) -> CGImage? {
+        track.flatMap { artwork.image(for: $0.coverID) }
     }
 
-    /// The song or the box, the line, and under it the pill or the wait.
+    /// The square, the line, and under it the pill or the wait.
     private var hero: some View {
-        let track = Self.shown(state.payTrack, artwork)
-        let words = Labels.payWords(state, song: track != nil)
+        let words = Labels.payWords(state)
         return ZStack(alignment: .top) {
-            if let track { song(track) } else { box }
+            square
             Text(words.line)
                 .font(.helvetica(13, bold: true))
                 .kerning(-0.1)
@@ -101,67 +145,42 @@ struct PocketPay: View {
         .frame(width: Pocket.screenWidth, height: height, alignment: .top)
     }
 
-    /// The song: the 100 point cover at (26, 9) in its blue glow, and the text column at x 140.
-    private func song(_ track: Track) -> some View {
-        let image = artwork.image(for: track.coverID)
-        return ZStack(alignment: .topLeading) {
-            EllipticalGradient(colors: [Color(hex: 0x9fd0ff, opacity: 0.45), Color(hex: 0x9fd0ff, opacity: 0)])
-                .frame(width: 148, height: 144)
-                .offset(x: 76 - 74, y: 59 - 72)
-            CoverArt(image: image, notesSize: 44)
-                .frame(width: 100, height: 100)
+    /// The square: the light behind it (an ellipse 200 x 150 on its center), the cover with its
+    /// edge, glow and shadow, and its 16 point reflection from the base + 1. No song text.
+    private var square: some View {
+        let art = CoverArt(image: Self.cover(state.payTrack, artwork), notesSize: 41)
+        return ZStack(alignment: .top) {
+            EllipticalGradient(colors: [Self.light(0.30), Self.light(0)])
+                .frame(width: 200, height: 150)
+                .offset(y: Self.coverTop + Self.side / 2 - 75)
+            Group {
+                if art.image != nil {
+                    art.frame(width: Self.side, height: Self.side)
+                        .scaleEffect(x: 1, y: -1)
+                        .frame(width: Self.side, height: 16, alignment: .top)
+                        .clipped()
+                        .mask(LinearGradient(stops: [
+                            .init(color: .black, location: 0), .init(color: .black.opacity(0.25), location: 0.45),
+                            .init(color: .clear, location: 1),
+                        ], startPoint: .top, endPoint: .bottom))
+                        .opacity(0.38)
+                } else {
+                    art.reflection(side: Self.side, height: 16)
+                }
+            }
+            .offset(y: Self.base + 1)
+            .accessibilityHidden(true)
+            art.frame(width: Self.side, height: Self.side)
                 .clipped()
-                .overlay { Rectangle().strokeBorder(.white.opacity(0.38), lineWidth: 1) }
-                .shadow(color: Color(hex: 0x9fd0ff, opacity: 0.4), radius: 6)
-                .shadow(color: .black.opacity(0.6), radius: 8, y: 8)
-                .offset(x: 26, y: 9)
-            songText(track).offset(x: 140, y: 36)
-        }
-        .frame(width: Pocket.screenWidth, alignment: .topLeading)
-        .accessibilityElement(children: .combine)
-    }
-
-    /// "UP NEXT", the title, the artist and the album.
-    private func songText(_ track: Track) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("UP NEXT").font(.helvetica(9, bold: true)).kerning(0.72).foregroundStyle(Color(hex: 0x7fb6ee))
-                .padding(.bottom, 4)
-            oneLine(track.title, .helvetica(12.5, bold: true), .white)
-            oneLine(track.artist, .helvetica(10.5), Color(hex: 0xb5c1cc)).padding(.top, 2)
-            if let album = track.album?.name, !album.isEmpty {
-                oneLine(album, .helvetica(10.5), Color(hex: 0x8b98a5)).padding(.top, 1)
-            }
-        }
-        .frame(width: 140, alignment: .leading)
-    }
-
-    private func oneLine(_ text: String, _ font: Font, _ color: Color) -> some View {
-        Text(text).font(font).foregroundStyle(color).lineLimit(1).truncationMode(.tail)
-            .frame(width: 140, alignment: .leading)
-    }
-
-    /// The box (Designer 2, D4, 12-08): the box picture with its reflection in it (pay-box.png,
-    /// 316 x 358, no floor shadow), 119.3 points tall from 14, so the box is 106 tall; centered,
-    /// on a soft light, an ellipse 200 x 120 from 6.
-    private var box: some View {
-        ZStack(alignment: .top) {
-            EllipticalGradient(stops: [
-                .init(color: Color(red: 190 / 255, green: 215 / 255, blue: 240 / 255, opacity: 0.34), location: 0),
-                .init(color: Color(red: 150 / 255, green: 180 / 255, blue: 215 / 255, opacity: 0.12), location: 0.55),
-                .init(color: .clear, location: 1),
-            ])
-            .frame(width: 200, height: 120)
-            .offset(y: 6)
-            if let image = Self.art {
-                Image(platformImage: image).resizable().interpolation(.high).scaledToFit().frame(height: 119.3)
-                    .offset(y: 14)
-                    .accessibilityLabel("myPod in its box")
-            }
+                .overlay { Rectangle().strokeBorder(.white.opacity(0.45), lineWidth: 0.5) }
+                .shadow(color: Self.light(0.40), radius: 8)
+                .shadow(color: .black.opacity(0.6), radius: 9, y: 10)
+                .offset(y: Self.coverTop)
+                .accessibilityLabel(state.payTrack.map { "Up next, \($0.title), \($0.artist)" } ?? "")
+                .accessibilityHidden(state.payTrack == nil)
         }
         .frame(width: Pocket.screenWidth)
     }
-
-    @MainActor static let art = PocketAbout.art("pay-box")
 
     /// The pill: 127 x 25, radius 13, blue gloss with its top light and a soft blue shadow.
     private func pill(_ word: String) -> some View {
