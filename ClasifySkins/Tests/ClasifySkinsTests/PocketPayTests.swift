@@ -40,16 +40,26 @@ import Testing
     }()
     let art = Artwork { $0 == "c1" ? PocketPayTests.cover : nil }
 
-    /// The 4 cases of spec 2b (C1 up next, C2 the 10-minute lock, C3 no cover, F no song) and
-    /// the refund line, on the classic and on the black nano. PNGs `pocket-pay-2b-*` and
-    /// `body-nano-pay-2b-*`.
+    /// The 2 screens of spec 2b section D (C1 up next, F the box) and the refund line over each,
+    /// on the classic and on the black nano. PNGs `pocket-pay-2b-*` and `body-nano-pay-2b-*`.
     func cases() -> [(String, AppState)] {
         var next = pay(.join); next.payTrack = song()
-        var mid = next; mid.payAt = 161
-        var noCover = pay(.join); noCover.payTrack = song(cover: false)
         let noSong = pay(.join)
         var rejoin = pay(.join); rejoin.freeSongs = ["a", "locked.1", "locked.2"]
-        return [("C1-next", next), ("C2-mid", mid), ("C3-nocover", noCover), ("F-nosong", noSong), ("rejoin", rejoin)]
+        var rejoinSong = rejoin; rejoinSong.payTrack = song()
+        return [("C1-next", next), ("F-nosong", noSong), ("rejoin-box", rejoin), ("rejoin-song", rejoinSong)]
+    }
+
+    /// Jason 12:57 JST 12-08: only whole screens. A song with its cover in memory shows; no
+    /// song, no cover, or a cover that still loads: the box, with "Make it yours.".
+    @Test func onlyASongWithItsCoverShows() {
+        #expect(PocketPay.shown(song(), art)?.id == "t1")
+        #expect(PocketPay.shown(song(cover: false), art) == nil)
+        #expect(PocketPay.shown(nil, art) == nil)
+        let loading = Artwork({ _ in nil }, pending: { _ in true })
+        #expect(PocketPay.shown(song(), loading) == nil)
+        var s = pay(.join); s.payTrack = song()
+        #expect(Labels.payWords(s, song: false).line == "Make it yours." && Labels.payWords(s, song: true).line == "Keep listening.")
     }
 
     @Test func thePayScreen2b() throws {
@@ -63,10 +73,9 @@ import Testing
             #expect(any(shot, y: (top + 22)...(top + 25), x: (x - 145)...(x - 135), dark), "\(name): the stage")
             #expect(any(shot, y: hint, gray), "\(name): the hint")
             if s.payTrack != nil {
-                // The cover (its orange band, or the blue-grey placeholder) at x 26 to 126 of the screen.
+                // The cover's orange band at x 26 to 126 of the screen.
                 let orange = { (r: Int, g: Int, b: Int) in r > 180 && g > 90 && b < 80 }
-                let placeholder = { (r: Int, g: Int, b: Int) in r > 150 && b > r }
-                #expect(any(shot, y: (top + 19 + 40)...(top + 19 + 80), x: cover, s.payTrack?.coverID == nil ? placeholder : orange), "\(name): the cover")
+                #expect(any(shot, y: (top + 19 + 40)...(top + 19 + 80), x: cover, orange), "\(name): the cover")
             }
             var nano = s
             nano.bodyOn = true; nano.body = .nano; nano.nanoColor = .black

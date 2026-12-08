@@ -217,17 +217,19 @@ enum Labels {
     /// The pay screen's bold line (pay screen 2b, Jason 02:06 JST 12-08): "Keep listening." over
     /// the song that waits, "Make it yours." over the box (words Jason OK 11:52 JST 12-08). A paid Mac that the server locked (a
     /// refund, or a newer Mac took its place) keeps the built words (words-v1, 12-07; CTO 12-08).
-    static func payLine(_ state: AppState) -> String {
+    /// `song`: the screen shows the song (it has its cover), not the box.
+    static func payLine(_ state: AppState, song: Bool) -> String {
         if state.payRejoin { return "Join myPod again to keep listening." }
-        return state.payTrack == nil ? "Make it yours." : "Keep listening."
+        return song ? "Keep listening." : "Make it yours."
     }
 
-    static func payWords(_ state: AppState) -> PayWords {
+    static func payWords(_ state: AppState, song: Bool? = nil) -> PayWords {
+        let song = song ?? (state.payTrack != nil)
         let pill = "Join myPod"
         let hint = state.payRejoin ? "Press center button to join" : "One payment. Yours to keep."
         return switch state.payStep {
-        case .join: PayWords(line: payLine(state), pill: pill, hint: hint)
-        case .failed: PayWords(line: payLine(state), foot: "That didn’t work. Please try again in a moment.", pill: pill)
+        case .join: PayWords(line: payLine(state, song: song), pill: pill, hint: hint)
+        case .failed: PayWords(line: payLine(state, song: song), foot: "That didn’t work. Please try again in a moment.", pill: pill)
         case .waiting: PayWords(line: "Finish in your browser.", under: "Waiting for you", foot: "Cancel")
         case .joined: PayWords(line: "It’s yours.", under: "Thanks for joining us.")
         }

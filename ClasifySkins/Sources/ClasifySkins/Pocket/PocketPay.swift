@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Paid flow: the pay screen in a launch build. Pay screen 2b, "Your song, waiting" (Jason
 /// 02:06 JST 12-08, spec design-review/paid-flow/pay-screen-2b-spec.md): every step on a dark
-/// stage. The song that waits (its cover, title, artist and album; "UP NEXT", or the bar at the
-/// 10-minute lock), or the box; one line, and the "Join myPod" pill. In place: the wait for the
+/// stage. The song that waits (its cover, title, artist and album, "UP NEXT"), or the box when
+/// there is no song or no cover (Jason 12:57 JST 12-08); one line, and the "Join myPod" pill. In place: the wait for the
 /// browser and "It's yours.". Points are the spec's, in this view's frame under the title bar.
 /// Center or a click on the pill or the foot sends `.select`; the reducer decides.
 struct PocketPay: View {
@@ -71,11 +71,19 @@ struct PocketPay: View {
         }
     }
 
+    /// The song the screen shows: one whose cover is in memory. No song, a song with no cover, or
+    /// a cover that still loads: the box (Jason approved only whole screens; the box turns to the
+    /// song when the cover arrives).
+    static func shown(_ track: Track?, _ artwork: Artwork) -> Track? {
+        track.flatMap { artwork.image(for: $0.coverID) == nil ? nil : $0 }
+    }
+
     /// The song or the box, the line, and under it the pill or the wait.
     private var hero: some View {
-        let words = Labels.payWords(state)
+        let track = Self.shown(state.payTrack, artwork)
+        let words = Labels.payWords(state, song: track != nil)
         return ZStack(alignment: .top) {
-            if let track = state.payTrack { song(track) } else { box }
+            if let track { song(track) } else { box }
             Text(words.line)
                 .font(.helvetica(13, bold: true))
                 .kerning(-0.1)
@@ -107,25 +115,22 @@ struct PocketPay: View {
                 .shadow(color: Color(hex: 0x9fd0ff, opacity: 0.4), radius: 6)
                 .shadow(color: .black.opacity(0.6), radius: 8, y: 8)
                 .offset(x: 26, y: 9)
-            songText(track).offset(x: 140, y: state.payAt == nil ? 36 : 24)
+            songText(track).offset(x: 140, y: 36)
         }
         .frame(width: Pocket.screenWidth, alignment: .topLeading)
         .accessibilityElement(children: .combine)
     }
 
-    /// "UP NEXT" (or the bar at the 10-minute lock), the title, the artist and the album.
+    /// "UP NEXT", the title, the artist and the album.
     private func songText(_ track: Track) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if state.payAt == nil {
-                Text("UP NEXT").font(.helvetica(9, bold: true)).kerning(0.72).foregroundStyle(Color(hex: 0x7fb6ee))
-                    .padding(.bottom, 4)
-            }
+            Text("UP NEXT").font(.helvetica(9, bold: true)).kerning(0.72).foregroundStyle(Color(hex: 0x7fb6ee))
+                .padding(.bottom, 4)
             oneLine(track.title, .helvetica(12.5, bold: true), .white)
             oneLine(track.artist, .helvetica(10.5), Color(hex: 0xb5c1cc)).padding(.top, 2)
             if let album = track.album?.name, !album.isEmpty {
                 oneLine(album, .helvetica(10.5), Color(hex: 0x8b98a5)).padding(.top, 1)
             }
-            if let at = state.payAt { bar(at: at, duration: track.duration).padding(.top, 12) }
         }
         .frame(width: 140, alignment: .leading)
     }
@@ -135,54 +140,25 @@ struct PocketPay: View {
             .frame(width: 140, alignment: .leading)
     }
 
-    /// The bar: 5 points, radius 3, white 18% with a blue fill; 3 under it the times and the pause sign.
-    private func bar(at: Double, duration: Double) -> some View {
-        let fraction = duration > 0 ? min(max(at / duration, 0), 1) : 0
-        return VStack(spacing: 3) {
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.18))
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(LinearGradient(colors: [Color(hex: 0x9fd0ff), Color(hex: 0x5aa3f0)], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: 140 * fraction)
-            }
-            .frame(width: 140, height: 5)
-            ZStack {
-                // The pause sign as two bars: Helvetica has no "❚", and its fallback draws one block.
-                HStack(spacing: 2) {
-                    Rectangle().frame(width: 2.5, height: 7)
-                    Rectangle().frame(width: 2.5, height: 7)
-                }
-                .foregroundStyle(Color(hex: 0xcfd8e0))
-                .accessibilityLabel("Paused")
-                HStack {
-                    Text(Labels.time(at))
-                    Spacer()
-                    Text("-" + Labels.time(max(duration - at, 0)))
-                }
-                .foregroundStyle(Color(hex: 0x8b98a5))
-            }
-            .font(.helvetica(9))
-            .frame(width: 140)
-        }
-    }
-
-    /// The box picture, 96 points tall from 8 (Designer 2 on #625), centered, with its mirror under it at 28%
-    /// that fades out within 30% of its height.
+    /// The box (Designer 2, D4, 12-08): the box picture with its reflection in it (pay-box.png,
+    /// 316 x 358, no floor shadow), 119.3 points tall from 14, so the box is 106 tall; centered,
+    /// on a soft light, an ellipse 200 x 120 from 6.
     private var box: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .top) {
+            EllipticalGradient(stops: [
+                .init(color: Color(red: 190 / 255, green: 215 / 255, blue: 240 / 255, opacity: 0.34), location: 0),
+                .init(color: Color(red: 150 / 255, green: 180 / 255, blue: 215 / 255, opacity: 0.12), location: 0.55),
+                .init(color: .clear, location: 1),
+            ])
+            .frame(width: 200, height: 120)
+            .offset(y: 6)
             if let image = Self.art {
-                let art = Image(platformImage: image).resizable().interpolation(.high).scaledToFit().frame(height: 96)
-                art.accessibilityLabel("myPod in its box")
-                art.scaleEffect(x: 1, y: -1)
-                    .frame(height: 96 * 0.3, alignment: .top)
-                    .clipped()
-                    .mask(LinearGradient.vertical(.black, .clear))
-                    .opacity(0.28)
-                    .accessibilityHidden(true)
+                Image(platformImage: image).resizable().interpolation(.high).scaledToFit().frame(height: 119.3)
+                    .offset(y: 14)
+                    .accessibilityLabel("myPod in its box")
             }
         }
         .frame(width: Pocket.screenWidth)
-        .offset(y: 8)
     }
 
     @MainActor static let art = PocketAbout.art("pay-box")
