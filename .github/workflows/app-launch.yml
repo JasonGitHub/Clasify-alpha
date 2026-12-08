@@ -285,3 +285,66 @@ jobs:
           path: frametest-out
           if-no-files-found: warn
           retention-days: 3
+  # Jason's recording on launch build 615 (the device gone for one frame at the arrival's end on
+  # a first start). Start the built app with empty settings and `frametest.on`, capture its
+  # window from the launch for 4 s, and fail on an empty frame once the device has shown, or on
+  # a log line where the 2D device is hidden although it is due.
+  frametest-arrival:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      APP: launch-app/myPod.app
+      DOMAIN: com.cappyai.mypod
+      OUT: ${{ github.workspace }}/arrival-out
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          sparse-checkout: scripts/frame-test
+      - name: Keep the app off the live server, PostHog and the beta feed
+        run: |
+          for host in api.getmypod.app getmypod.app dl.getmypod.app us.i.posthog.com us-assets.i.posthog.com; do
+            echo "127.0.0.1 $host" | sudo tee -a /etc/hosts > /dev/null
+          done
+          sudo dscacheutil -flushcache
+          sudo killall -HUP mDNSResponder || true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+        with:
+          name: launch-app
+      - name: Unpack the app and build the scripts
+        run: |
+          ditto -x -k myPod.zip launch-app
+          codesign --verify --verbose "$APP"
+          swiftc -O -g -o capture scripts/frame-test/capture.swift
+          swiftc -O -o arrival scripts/frame-test/arrival.swift
+      - name: Start the app for the first time and capture the arrival
+        run: |
+          mkdir -p "$OUT/frames"
+          # A first start: no settings but the test flag. Reduce Motion off, so the device turns in.
+          defaults delete "$DOMAIN" 2> /dev/null || true
+          defaults write "$DOMAIN" frametest.on -bool true
+          defaults write com.apple.universalaccess reduceMotion -bool false 2>&1 || true
+          # The capture starts first and waits for the window, so it sees the arrival from its start.
+          ./capture "$OUT/frames" 4 > "$OUT/capture-stdout.txt" 2>&1 &
+          capture=$!
+          "$APP/Contents/MacOS/myPod" > "$OUT/app-stdout.txt" 2> "$OUT/app-stderr.txt" &
+          pid=$!
+          code=0
+          wait "$capture" || code=$?
+          kill "$pid" 2> /dev/null || true; sleep 2; kill -9 "$pid" 2> /dev/null || true
+          cat "$OUT/capture-stdout.txt"
+          grep "FRAMETEST" "$OUT/app-stdout.txt" | grep -v " draw " || true
+          if [ "$code" = 2 ]; then echo "::error::the runner refused the screen capture, or no window"; exit 1; fi
+          if [ "$code" != 0 ]; then echo "::error::capture failed (exit $code)"; exit 1; fi
+      - name: Check the frames
+        run: ./arrival "$OUT/frames" "$OUT/app-stdout.txt"
+      - name: Upload the frames and the logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: frametest-arrival
+          path: arrival-out
+          if-no-files-found: warn
+          retention-days: 3
