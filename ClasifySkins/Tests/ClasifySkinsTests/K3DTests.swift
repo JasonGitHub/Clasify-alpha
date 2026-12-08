@@ -393,6 +393,20 @@ import Testing
         #expect(H.shown(flat: 0, ready: false) == 1)  // a flip keeps the 2D device opaque
     }
 
+    /// Jason's recording on launch build 615: one empty frame at the arrival's end. Once the fade
+    /// is over, the 3D body stops drawing (`ready` false) while the arrival still runs: the 2D
+    /// device must show, for each arrival, until and after its task sets the flip at rest.
+    @Test func theArrivalsEndWithThe2DDeviceShown() {
+        typealias H = K3DHandover<EmptyView, EmptyView>
+        let start = Date(timeIntervalSinceReferenceDate: 1000)
+        for flip in [K3DFlip.arrive(at: start) { nil }, K3DFlip.arriveShort(at: start) { nil }] {
+            let end = start.addingTimeInterval(K3DFlip.arriveTurn + K3DFlip.arriveFade + 0.05)
+            #expect(flip.arriving && flip.flatOpacity(at: end) == 1)
+            #expect(H.shown(flat: flip.flatOpacity(at: end), ready: false, hidesUntilReady: flip.arriving) == 1)
+            #expect(H.shown(flat: flip.flatOpacity(at: start), ready: false, hidesUntilReady: flip.arriving) == 0)  // its start: still hidden
+        }
+    }
+
     /// The shaders compile and link, where the machine has a Metal device.
     @Test func theShadersCompile() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { return }
