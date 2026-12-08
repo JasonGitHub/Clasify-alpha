@@ -92,9 +92,9 @@ import Testing
 
     @Test func thePayWords() {
         var s = pay(.join)
-        #expect(Labels.payWords(s) == .init(line: "Make it yours.", pill: "Join myPod", hint: "Pay once. Keep it for good."))
+        #expect(Labels.payWords(s) == .init(line: "Make it yours.", pill: "Join myPod", hint: "One payment. Yours to keep."))
         s.payTrack = song()
-        #expect(Labels.payWords(s) == .init(line: "Keep listening.", pill: "Join myPod", hint: "Pay once. Keep it for good."))
+        #expect(Labels.payWords(s) == .init(line: "Keep listening.", pill: "Join myPod", hint: "One payment. Yours to keep."))
         s.payStep = .waiting
         #expect(Labels.payWords(s) == .init(line: "Finish in your browser.", under: "Waiting for you", foot: "Cancel"))
         s.payStep = .joined

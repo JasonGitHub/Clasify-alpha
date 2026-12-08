@@ -224,7 +224,7 @@ enum Labels {
 
     static func payWords(_ state: AppState) -> PayWords {
         let pill = "Join myPod"
-        let hint = state.payRejoin ? "Press center button to join" : "Pay once. Keep it for good."
+        let hint = state.payRejoin ? "Press center button to join" : "One payment. Yours to keep."
         return switch state.payStep {
         case .join: PayWords(line: payLine(state), pill: pill, hint: hint)
         case .failed: PayWords(line: payLine(state), foot: "That didn’t work. Please try again in a moment.", pill: pill)

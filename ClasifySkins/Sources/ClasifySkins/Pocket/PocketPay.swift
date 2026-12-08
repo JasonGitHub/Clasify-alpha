@@ -232,7 +232,7 @@ struct PocketPay: View {
             .padding(.bottom, 6)
     }
 
-    /// The hint, 11 points, 8 from the bottom: "Pay once. Keep it for good." at once; the
+    /// The hint, 11 points, 8 from the bottom: "One payment. Yours to keep." at once; the
     /// refund line's "Press center button to join" fades in once, as built.
     private func hint(_ text: String) -> some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: fixedTime != nil || !state.payRejoin)) { context in
