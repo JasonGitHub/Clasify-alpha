@@ -166,15 +166,15 @@ struct PocketPay: View {
         }
     }
 
-    /// The box picture, 96 points tall from 8 (Designer 2 on #625), centered, with its mirror under it at 28%
-    /// that fades out within 30% of its height.
+    /// The box picture, 90 points tall from 14 (Designer 2, 12-08), centered, with its mirror under it at 28%
+    /// that fades out within 20% of its height (18 points), so it ends 6 points above the line at 128.
     private var box: some View {
         VStack(spacing: 0) {
             if let image = Self.art {
-                let art = Image(platformImage: image).resizable().interpolation(.high).scaledToFit().frame(height: 96)
+                let art = Image(platformImage: image).resizable().interpolation(.high).scaledToFit().frame(height: 90)
                 art.accessibilityLabel("myPod in its box")
                 art.scaleEffect(x: 1, y: -1)
-                    .frame(height: 96 * 0.3, alignment: .top)
+                    .frame(height: 90 * 0.2, alignment: .top)
                     .clipped()
                     .mask(LinearGradient.vertical(.black, .clear))
                     .opacity(0.28)
@@ -182,7 +182,7 @@ struct PocketPay: View {
             }
         }
         .frame(width: Pocket.screenWidth)
-        .offset(y: 8)
+        .offset(y: 14)
     }
 
     @MainActor static let art = PocketAbout.art("pay-box")
