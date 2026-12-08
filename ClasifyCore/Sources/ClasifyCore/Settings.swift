@@ -153,9 +153,9 @@ public struct Settings: Equatable, Sendable {
             let all = v.split(separator: "\n").map(String.init)
             freeSongs = Array(all.prefix(freeSongLimit))
             // Codex on #608: a refund after a full free count adds one "locked." mark past the
-            // limit (`lockToPay`); it must survive a restart, so the rejoin line stays.
-            if !freeSongs.contains(where: { $0.hasPrefix("locked.") }),
-               let mark = all.dropFirst(freeSongLimit).first(where: { $0.hasPrefix("locked.") }) {
+            // limit (`lockToPay`), and so does a Sign out ("out."); it must survive a restart, so
+            // the rejoin line stays.
+            if !freeSongs.contains(where: isRejoinMark), let mark = all.dropFirst(freeSongLimit).first(where: isRejoinMark) {
                 freeSongs.append(mark)
             }
         }

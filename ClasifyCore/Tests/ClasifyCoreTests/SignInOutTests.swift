@@ -115,7 +115,27 @@ import Testing
         #expect(!s.activated && s.signOutPending && s.payGated && s.freeSongs.count == freeSongLimit)
         #expect(s.freeSongs.dropFirst().allSatisfy { $0.hasPrefix("out.") })
         #expect(fx.contains(.signOutOfMyPod) && fx.contains(.logOut) && !s.signedIn && s.current == nil)
-        #expect(!s.payRejoin)  // not a refund: the pay screen keeps its usual line
+        #expect(s.payRejoin)  // CTO 12-08: the pay screen asks it to join again, as after a refund
+    }
+
+    /// CTO 12-08: a Mac that used its free songs before it joined gets one "out." mark, so it
+    /// is asked to join again too, also after a restart. A join ends it; a Mac never joined has none.
+    @Test func aFullCountSignOutStillAsksToJoinAgain() {
+        var s = settings(joined: true)
+        s.freeSongs = ["f5", "f6", "f7"]
+        send(&s, .select, .wheel(1), .select)
+        #expect(s.freeSongs == ["f5", "f6", "f7", "out.3"] && s.payRejoin && s.payGated)
+        let store = FakeSettings()
+        s.settings.save(to: store)
+        #expect(Settings(from: store).freeSongs == ["f5", "f6", "f7", "out.3"])
+        var again = settings(joined: true)  // signed in again ("It's yours."): the count no longer gates
+        again.freeSongs = s.freeSongs
+        #expect(!again.payGated && !again.freeCounts)
+        send(&again, .select, .wheel(1), .select)  // a second Sign out adds no second mark
+        #expect(again.freeSongs.filter(isRejoinMark).count == 1 && again.payRejoin)
+        var never = settings(joined: false)
+        never.freeSongs = ["f5", "f6", "f7"]
+        #expect(!never.payRejoin && never.payGated)
     }
 
     /// While the mark is set, an `active` status does not join this Mac, and the pay screen does

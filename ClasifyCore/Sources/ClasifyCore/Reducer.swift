@@ -807,7 +807,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// it through `/v1/signout`; until it answers, the mark keeps this Mac not joined.
     func signOutOfMyPod() {
         s.activated = false; s.signOutPending = true
-        s.freeSongs += (s.freeSongs.count..<max(freeSongLimit, s.freeSongs.count)).map { "out.\($0)" }
+        let fill = (s.freeSongs.count..<max(freeSongLimit, s.freeSongs.count)).map { "out.\($0)" }
+        // CTO 12-08: a Mac that used its free songs before it joined gets one mark too, so its
+        // pay screen asks it to join again (`payRejoin`), as in `lockToPay`.
+        s.freeSongs += fill.isEmpty && !s.payRejoin ? ["out.\(s.freeSongs.count)"] : fill
         sendSignOut()
         logOut()
     }
