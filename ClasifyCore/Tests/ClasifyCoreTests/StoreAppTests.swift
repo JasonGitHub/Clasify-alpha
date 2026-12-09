@@ -47,8 +47,8 @@ import Testing
     @Test func noUseSpotifyRowAndNoActivate() {
         var s = AppState(platform: .macStore)
         s.service = .appleMusic
-        #expect(s.rows(for: Frame(screen: .accessOff)) == [.openPrivacy])
-        #expect(s.rows(for: Frame(screen: .premium)) == [.checkPremium, .getPremium])
+        #expect(s.rows(for: Frame(screen: .accessOff)) == [.openPrivacy, .pickYourMusic])
+        #expect(s.rows(for: Frame(screen: .premium)) == [.checkPremium, .getPremium, .pickYourMusic])
         #expect(!s.activateGated && !s.freeCounts)
         #expect(AppState().rows(for: Frame(screen: .accessOff)) == [.openPrivacy, .useSpotify])
     }
@@ -59,6 +59,17 @@ import Testing
         #expect(s.rows(for: Frame(screen: .settings))
             == [.service, .shuffle, .repeatMode, .albumArt, .deviceColor, .clicker, .menuBar, .about, .logOut])
         #expect(s.aboutStatusOpens)
+    }
+
+    /// Codex on #634: denied Apple Music access is no dead end; "Pick Your Music" goes back to the pick.
+    @Test func deniedAccessCanPickOnThisMac() {
+        var s = AppState(platform: .macStore)
+        send(&s, .launch, .restored(token: 1, ok: false), .select, .select)  // Pick Your Music
+        send(&s, .select)  // Apple Music: its login starts
+        send(&s, .accessDenied(token: s.top.token))
+        #expect(s.top.screen == .accessOff)
+        send(&s, .wheel(1), .select)
+        #expect(s.top.screen == .pickMusic && s.rows(for: s.top).count == 2)
     }
 
     @MainActor @Test func aSavedSpotifyServiceReadsAsAppleMusic() {
