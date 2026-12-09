@@ -86,9 +86,10 @@ import Testing
         send(&s, .wheel(-1))  // no move while it waits
         #expect(s.top.sel == AppState.payRestoreRow)
         send(&s, .purchaseEnded(flow: s.payFlow, .notFound))
-        #expect(s.payStep == .failed && !s.activated)
-        #expect(s.top.sel == AppState.payRestoreRow)  // the press tries the same one again
-        #expect(send(&s, .select).contains(.restoreApp(flow: s.payFlow)))
+        #expect(s.payStep == .failed && s.payNotFound && !s.activated)
+        #expect(s.top.sel == 0)  // "Join myPod" is selected again (mock E5)
+        send(&s, .wheel(1))
+        #expect(send(&s, .select).contains(.restoreApp(flow: s.payFlow)) && !s.payNotFound)
         send(&s, .purchaseEnded(flow: s.payFlow, .owned))
         #expect(s.activated && s.payStep == .joined)
     }

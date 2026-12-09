@@ -135,12 +135,16 @@ import Testing
         #expect(join.isBlue(x, top + 171 + 20) && any(join, y: line, gray) && !any(join, y: line, white))
         let restore = try shots.render(store(.join, sel: AppState.payRestoreRow), "pay-store-restore", artwork: art, time: 103)
         #expect(any(restore, y: line, white))
-        let failed = try shots.render(store(.failed, sel: AppState.payRestoreRow), "pay-store-failed", artwork: art, time: 103)
-        #expect(any(failed, y: line, white))
+        let failed = try shots.render(store(.failed), "pay-store-failed", artwork: art, time: 103)
+        #expect(failed.isBlue(x, top + 171 + 20) && any(failed, y: line, gray))
+        var missed = store(.failed)
+        missed.payNotFound = true
+        _ = try shots.render(missed, "pay-store-not-found", artwork: art, time: 103)
+        #expect(Labels.payWords(missed).line == "We couldn’t find a purchase.")
         _ = try shots.render(store(.waiting), "pay-store-waiting", artwork: art, time: 103)
         #expect(Labels.payWords(store(.join)) == .init(line: "Keep listening.", pill: "Join myPod", hint: "Already bought it? Restore"))
-        #expect(Labels.payWords(store(.waiting)) == .init(line: "Finish with Apple.", under: "Waiting for you", foot: "Cancel"))
-        #expect(Labels.payWords(store(.failed)).foot.isEmpty && Labels.payWords(store(.failed)).line == "That didn’t work. Please try again.")
+        #expect(Labels.payWords(store(.waiting)) == .init(line: "Finish in the Apple window.", under: "Waiting for you"))
+        #expect(Labels.payWords(store(.failed)).foot.isEmpty && Labels.payWords(store(.failed)).line == "That didn’t work. Try again?")
         #expect(Labels.payWords(store(.joined)).line == "It’s yours.")
     }
 

@@ -726,6 +726,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.payStep = .waiting; s.payWaitAt = now; s.payCheckAt = now + (payCheckDelay(elapsed: 0) ?? 0)
         // The Mac App Store version: Apple's purchase sheet, or the Restore line (row 1).
         if s.features.storePurchase {
+            s.payNotFound = false
             fx.append(s.top.sel == AppState.payRestoreRow ? .restoreApp(flow: s.payFlow) : .buyApp(flow: s.payFlow))
             return
         }
@@ -1942,7 +1943,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .owned: break
             case .canceled: s.payStep = .join; s.payOpenedAt = now  // back to "Join myPod"
             case .pending: break  // Ask to Buy: the answer comes later as `.storeOwned`; Cancel goes back
-            case .failed, .notFound: s.payStep = .failed
+            // Designer 2 (mock E4, E5): a failure shows its line with "Join myPod" selected.
+            case .failed, .notFound: s.payStep = .failed; s.payNotFound = result == .notFound; s.top.sel = 0
             }
 
         case .loginCarriesActivate(let token):

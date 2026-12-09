@@ -584,6 +584,8 @@ public struct AppState: Equatable, Sendable {
     /// times of the screen's open (the center hint), the wait, the next check and the unlock.
     /// None is saved.
     public var payStep = PayStep.join
+    /// The Mac App Store version: the last `.failed` came from a restore that found no purchase.
+    public var payNotFound = false
     public var payResume: TrackRef?
     /// Pay screen 2b: the song the screen shows as "UP NEXT" (a copy at lock time), nil for the
     /// box. Not saved.

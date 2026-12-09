@@ -228,12 +228,14 @@ enum Labels {
     static func payWords(_ state: AppState) -> PayWords {
         let pill = "Join myPod"
         if state.features.storePurchase {
-            // PLACEHOLDER: Apple's sheet shows over myPod; a failure shows in the bold line, so the
-            // Restore line keeps the bottom.
+            // PLACEHOLDER (Designer 2's mock E3 to E5, not OKed by Jason yet): Apple's sheet has
+            // its own Cancel; a failure shows in the bold line, so the Restore line keeps the bottom.
+            let restore = payRestore.ask + payRestore.word
             return switch state.payStep {
-            case .join: PayWords(line: payLine(state), pill: pill, hint: payRestore.ask + payRestore.word)
-            case .failed: PayWords(line: "That didn’t work. Please try again.", pill: pill, hint: payRestore.ask + payRestore.word)
-            case .waiting: PayWords(line: "Finish with Apple.", under: "Waiting for you", foot: "Cancel")
+            case .join: PayWords(line: payLine(state), pill: pill, hint: restore)
+            case .failed:
+                PayWords(line: state.payNotFound ? "We couldn’t find a purchase." : "That didn’t work. Try again?", pill: pill, hint: restore)
+            case .waiting: PayWords(line: "Finish in the Apple window.", under: "Waiting for you")
             case .joined: PayWords(line: "It’s yours.", under: "Thanks for joining us.")
             }
         }
