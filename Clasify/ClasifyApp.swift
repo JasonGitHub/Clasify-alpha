@@ -530,6 +530,10 @@ final class AppModel {
     #if E2E
     @ObservationIgnored private var e2e: E2ETest?
     #endif
+    #if STORE
+    /// The Mac App Store version: Apple's in-app purchase.
+    @ObservationIgnored private var unlock: StoreUnlock?
+    #endif
 
     init() {
         #if STORE
@@ -625,6 +629,11 @@ final class AppModel {
         }
         // Card CX: About's Report a Problem opens a new mail, as on the phone.
         store.onOpenMail = { Self.openFeedbackMail() }
+        // The unlock: StoreKit says owned or not at the start and at each update.
+        let unlock = StoreUnlock(store: store)
+        store.onBuyApp = { [weak unlock] flow in unlock?.buy(flow: flow) }
+        store.onRestoreApp = { [weak unlock] flow in unlock?.restore(flow: flow) }
+        self.unlock = unlock
         #else
         // CLA-140: every launch asks the server, also with no device ID yet, so a Mac that was
         // turned off locks again. CLA-156: always, in every build (no switch).

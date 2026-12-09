@@ -27,6 +27,9 @@ public struct Features: Equatable, Sendable {
     /// Card CX: About's "Report a Problem" row, in the Status row's place. Its press opens a
     /// new mail to feedback@getmypod.app. The Mac has Report a Problem in its app menu.
     public var mailReport: Bool
+    /// The Mac App Store version: the free songs, then Apple's in-app purchase on the pay screen
+    /// (StoreKit), with a Restore line under the button.
+    public var storePurchase: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -40,6 +43,7 @@ public struct Features: Equatable, Sendable {
         // Report a Problem opens a mail, as on the phone.
         (activation, betaNotices) = (platform == .mac, platform == .mac)
         mailReport = platform != .mac
+        storePurchase = platform == .macStore
     }
 
     public var serviceChoice: Bool { services.count > 1 }

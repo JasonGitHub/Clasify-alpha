@@ -139,7 +139,11 @@ struct PocketPay: View {
             case .waiting: wait(words.under).offset(y: 152)
             case .joined: EmptyView()  // "It's yours." has its own view
             }
-            if state.payStep == .join { hint(words.hint) }
+            if state.features.storePurchase {
+                if state.payStep == .join || state.payStep == .failed { restoreLine }
+            } else if state.payStep == .join {
+                hint(words.hint)
+            }
             if !words.foot.isEmpty { foot(words.foot, tappable: state.payStep != .failed) }
         }
         .frame(width: Pocket.screenWidth, height: height, alignment: .top)
@@ -185,25 +189,60 @@ struct PocketPay: View {
 
     /// The pill: 127 x 25, radius 13, blue gloss with its top light and a soft blue shadow.
     private func pill(_ word: String) -> some View {
-        Text(word)
+        // The store app (Designer 2, mock E2): with Restore selected, the pill is outlined, so
+        // only one thing looks selected.
+        let outlined = state.features.storePurchase && state.top.sel == AppState.payRestoreRow
+        return Text(word)
             .font(.helvetica(12, bold: true))
-            .foregroundStyle(.white)
+            .foregroundStyle(outlined ? Color(hex: 0xdfe6ed) : .white)
             .frame(width: 127, height: 25)
             .background {
-                RoundedRectangle(cornerRadius: 13)
-                    .fill(LinearGradient(stops: [
-                        .init(color: Color(hex: 0x6cb0f5), location: 0), .init(color: Color(hex: 0x3a85e0), location: 0.5),
-                        .init(color: Color(hex: 0x1f6fd1), location: 1),
-                    ], startPoint: .top, endPoint: .bottom))
-                    .overlay(alignment: .top) {
-                        Color.white.opacity(0.55).frame(height: 1).padding(.horizontal, 6)  // the inset top light
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 13))
-                    .shadow(color: Color(hex: 0x1f6fd1, opacity: 0.35), radius: 1.5, y: 1)
+                if outlined {
+                    RoundedRectangle(cornerRadius: 13).fill(Color.white.opacity(0.07))
+                        .overlay { RoundedRectangle(cornerRadius: 13).strokeBorder(Color.white.opacity(0.26), lineWidth: 1) }
+                } else {
+                    filledPill
+                }
             }
             .contentShape(RoundedRectangle(cornerRadius: 13))
-            .onTapGesture { input(.select) }
+            .onTapGesture {
+                // The store app: a click picks the button, also when the wheel is on Restore.
+                if state.features.storePurchase { input(.wheel(-1)) }
+                input(.select)
+            }
             .accessibilityAddTraits(.isButton)
+    }
+
+    /// The pill's blue gloss with its top light and a soft blue shadow.
+    private var filledPill: some View {
+        RoundedRectangle(cornerRadius: 13)
+            .fill(LinearGradient(stops: [
+                .init(color: Color(hex: 0x6cb0f5), location: 0), .init(color: Color(hex: 0x3a85e0), location: 0.5),
+                .init(color: Color(hex: 0x1f6fd1), location: 1),
+            ], startPoint: .top, endPoint: .bottom))
+            .overlay(alignment: .top) {
+                Color.white.opacity(0.55).frame(height: 1).padding(.horizontal, 6)  // the inset top light
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 13))
+            .shadow(color: Color(hex: 0x1f6fd1, opacity: 0.35), radius: 1.5, y: 1)
+    }
+
+    /// The Mac App Store version: "Already bought it? Restore" in the hint's place, gray 11 pt,
+    /// "Restore" brighter. Selected (the wheel's row 1): the whole line white and bold.
+    /// PLACEHOLDER look until Jason OKs Designer 2's mock (section E). A click picks it.
+    private var restoreLine: some View {
+        let on = state.top.sel == AppState.payRestoreRow
+        let words = Labels.payRestore
+        let ask = Text(words.ask).font(.helvetica(11, bold: on)).foregroundStyle(on ? Color.white : Self.gray)
+        // Designer 2: with Join selected, "Restore" is bold and a little brighter (#d5dde5).
+        let word = Text(words.word).font(.helvetica(11, bold: true)).foregroundStyle(on ? Color.white : Color(hex: 0xd5dde5))
+        return Text("\(ask)\(word)")
+            .padding(.horizontal, 10).padding(.vertical, 3)
+            .contentShape(Rectangle())
+            .onTapGesture { input(.wheel(1)); input(.select) }  // row 1, then the press
+            .accessibilityAddTraits(.isButton)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, 5)
     }
 
     /// The wait at the pill's place: the 8-bar spinner and its word, 7 points apart.

@@ -221,8 +221,24 @@ enum Labels {
         state.payRejoin ? "Join myPod again to keep listening." : "Keep listening."
     }
 
+    /// The Mac App Store version: the Restore line in the hint's place. PLACEHOLDER words and
+    /// look until Jason OKs Designer 2's mock (section E).
+    static let payRestore = (ask: "Already bought it? ", word: "Restore")
+
     static func payWords(_ state: AppState) -> PayWords {
         let pill = "Join myPod"
+        if state.features.storePurchase {
+            // PLACEHOLDER (Designer 2's mock E3 to E5, not OKed by Jason yet): Apple's sheet has
+            // its own Cancel; a failure shows in the bold line, so the Restore line keeps the bottom.
+            let restore = payRestore.ask + payRestore.word
+            return switch state.payStep {
+            case .join: PayWords(line: payLine(state), pill: pill, hint: restore)
+            case .failed:
+                PayWords(line: state.payNotFound ? "We couldn’t find a purchase." : "That didn’t work. Try again?", pill: pill, hint: restore)
+            case .waiting: PayWords(line: "Finish in the Apple window.", under: "Waiting for you")
+            case .joined: PayWords(line: "It’s yours.", under: "Thanks for joining us.")
+            }
+        }
         let hint = state.payRejoin ? "Press center button to join" : "One payment. Yours to keep."
         return switch state.payStep {
         case .join: PayWords(line: payLine(state), pill: pill, hint: hint)
