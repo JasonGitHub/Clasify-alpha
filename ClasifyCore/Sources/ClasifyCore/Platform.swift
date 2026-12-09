@@ -2,6 +2,9 @@
 /// saved, and a reset or a log out keeps it. ClasifyCore has no `#if os`, so Linux CI tests both.
 public enum Platform: Sendable {
     case mac, phone
+    /// The Mac App Store version (CTO 14:47 JST 12-09): the Mac app with Apple Music and On This
+    /// Mac only, no Spotify, no activation server and no beta. The `STORE` build gives it.
+    case macStore
 }
 
 /// CLA-202: what the platform has. The Mac has everything. The first iPhone version is Apple
@@ -26,13 +29,28 @@ public struct Features: Equatable, Sendable {
     public var mailReport: Bool
 
     public init(_ platform: Platform) {
-        let mac = platform == .mac
-        services = mac ? MusicService.allCases : [.appleMusic]
-        (menuBar, views3D, wheelVolume, search, activation, betaNotices) = (mac, mac, mac, mac, mac, mac)
-        mailReport = !mac
+        let mac = platform != .phone
+        services = switch platform {
+        case .mac: MusicService.allCases
+        case .macStore: [.appleMusic, .local]  // in the order of `MusicService.next`
+        case .phone: [.appleMusic]
+        }
+        (menuBar, views3D, wheelVolume, search) = (mac, mac, mac, mac)
+        // Only the website's Mac app has our server's activation and the beta. The store app's
+        // Report a Problem opens a mail, as on the phone.
+        (activation, betaNotices) = (platform == .mac, platform == .mac)
+        mailReport = platform != .mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
+
+    /// The Settings Service row's next value: `MusicService.next`, past the services that this
+    /// platform does not have.
+    public func service(after service: MusicService) -> MusicService {
+        var next = service.next
+        while !services.contains(next) && next != service { next = next.next }
+        return next
+    }
 }
 
 extension AppState {

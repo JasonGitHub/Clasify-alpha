@@ -1767,6 +1767,32 @@ import Testing
         #expect(s.rows(for: s.top).map { Labels.row($0, on: .noSongs, in: s).label } == ["Check again", "Pick Your Music"])
     }
 
+    /// The Mac App Store version (`Platform.macStore`): Pick Your Music has Apple Music and On This
+    /// Mac only; Settings has no Sign in, Sign out or Spotify; About has Report a Problem.
+    @Test func theStoreAppHasNoSpotifyOrSignInRows() throws {
+        var s = AppState(platform: .macStore)
+        s.deviceColor = .silver
+        s.stack = [Frame(screen: .pickMusic)]
+        let pick = try render(s, "store-pick-music", time: 10)
+        #expect(s.rows(for: s.top).map { Labels.row($0, on: .pickMusic, in: s).label } == ["Apple Music", "On This Mac"])
+        #expect(pick.isBlue(100, Self.rowCenter(0)) && !pick.isBlue(100, Self.rowCenter(2)))
+        s = sampleState(platform: .macStore)
+        s.service = .appleMusic; s.words = .appleMusic
+        s.stack.append(Frame(screen: .settings))
+        let settings = try render(s, "store-settings")
+        let labels = s.rows(for: s.top).map { Labels.row($0, on: .settings, in: s).label }
+        #expect(!labels.contains("Sign in") && !labels.contains("Sign out") && labels.last == "Log out")
+        #expect(settings.isBlue(100, Self.rowCenter(0)))
+        s.stack.append(Frame(screen: .about))
+        s.top.off = AppState.aboutStatusStep
+        _ = try render(s, "store-about-report")
+        #expect(Labels.statusRow(in: s).label == "Report a Problem")
+        s.top.off = AppState.aboutSteps  // the end: the legal lines, with no Spotify
+        _ = try render(s, "store-about-legal")
+        #expect(!PocketAbout.legalLines(spotify: false).contains { $0.contains("Spotify") })
+        #expect(PocketAbout.legalLines(spotify: true).count == 4)
+    }
+
     /// Card CR, part (b): a missing song's row is gray, also selected, and its toast shows. A
     /// library with every file missing shows "Your music is on a drive".
     @Test func onThisMacShowsMissingSongsGrayAndTheDriveScreen() throws {
