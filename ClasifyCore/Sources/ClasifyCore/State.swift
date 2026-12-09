@@ -1490,6 +1490,9 @@ public struct AppState: Equatable, Sendable {
 
     /// This platform has Spotify: not the phone, not the store app.
     var hasSpotify: Bool { features.services.contains(.spotify) }
+    /// The way to another service from Apple Music's dead ends: "Use Spotify" on the Mac, "Pick
+    /// Your Music" in the store app (On This Mac), none on the phone.
+    var otherService: [Row] { hasSpotify ? [.useSpotify] : features.serviceChoice ? [.pickYourMusic] : [] }
 
     /// The Settings rows. CLA-196: Body above Color, only with `bodyOn`.
     var settingsRows: [Row] {
@@ -1532,12 +1535,12 @@ public struct AppState: Equatable, Sendable {
         case .loginFailed: [.tryAgain, .cancel]
         case .spotifyApp: [.getSpotifyApp]
         // Card BM, change 259: Apple Music has "Use Spotify" in place of "Log out".
-        // The store app has no Spotify, so no "Use Spotify".
-        case .premium: [.checkPremium, .getPremium] + (service == .spotify ? [.premiumLogOut] : hasSpotify ? [.useSpotify] : [])
+        // The store app has no Spotify: "Pick Your Music" in its place (Codex on #634), so On This Mac stays reachable.
+        case .premium: [.checkPremium, .getPremium] + (service == .spotify ? [.premiumLogOut] : otherService)
         case .pickMusic:  // card CR: On This Mac is the third row. The store app: no Spotify row.
             ((appleMusicFirst ? [.appleMusic, .spotify] : [.spotify, .appleMusic]) + [.local])
                 .filter { features.services.contains($0) }.map { .pickService($0) }
-        case .accessOff: [.openPrivacy] + (hasSpotify ? [.useSpotify] : [])  // CLA-202
+        case .accessOff: [.openPrivacy] + otherService  // CLA-202
         case .noSongs: [.checkLibrary, .pickYourMusic]  // card CR
         case .search: searchResults.map(Row.init)  // CLA-183
         case .betaSoon, .betaNew: [.getNewBeta, .later]
