@@ -97,7 +97,12 @@ struct HelpCommands: Commands {
             // Card CG.1 (391, 392): a light bulb on How to Use, none on Report a Problem, a line between.
             Button(HowToUse.title, systemImage: "lightbulb") { openWindow(id: HowToUseWindow.id) }
             Divider()
+            #if STORE
+            // The store app has no activation, so no server report: a mail, as on the phone (card CX).
+            Button(ReportProblem.title + "…") { AppModel.openFeedbackMail() }
+            #else
             Button(ReportProblem.title + "…") { ReportProblemWindow.show() }  // card CG, 381
+            #endif
         }
     }
 }
@@ -506,8 +511,10 @@ final class AppModel {
     @ObservationIgnored private var ticker: Task<Void, Never>?
     /// TEST: trackpad ticks that follow the wheel.
     @ObservationIgnored private var haptics: Haptics?
+    #if !STORE
     /// Logs in again in the background when the librespot session drops.
     @ObservationIgnored private var keeper: SessionKeeper?
+    #endif
     /// Sends the Mac's battery to the store, for the title bar.
     @ObservationIgnored private var battery: BatteryWatcher?
     /// CLA-162: where the device window is, for `day_active`.
@@ -523,6 +530,12 @@ final class AppModel {
     #endif
 
     init() {
+        #if STORE
+        // The Mac App Store version: no Spotify (librespot is not in this build), no activation
+        // server, no beta (`Features(.macStore)`).
+        let platform = Platform.macStore
+        #else
+        let platform = Platform.mac
         guard let client = LibrespotClient() else {
             store = nil
             return
@@ -531,17 +544,30 @@ final class AppModel {
         let popularArtists = UserDefaults.standard.object(forKey: "artists.popular") as? Bool ?? true
         let library = LibrespotLibrary(client: client, popularArtists: popularArtists)
         let player = SpotifyConnectPlayer(client: client, library: library)
+        #endif
         // CLA-202: the shared Apple Music code gets the Mac's library covers and volume. Set
         // before the store exists, so before any Apple Music read.
         AppleMusicReads.covers = AppleMusicArt.shared
         let appleMusic = AppleMusicPlayer(volume: MacVolume())
-        let service = ClasifyCore.Settings(from: UserDefaults.standard).service
+        let saved = ClasifyCore.Settings(from: UserDefaults.standard).service
+        let features = Features(platform)
+        let service = features.services.contains(saved) ? saved : features.services[0]  // as the Store reads it
         // CLA-179: On This Mac plays inside myPod. One `LocalLibrary` reads the Music app library
         // for the lists and gives `LocalPlayer` the files. Neither reads the library before On This Mac is picked.
         let localLibrary = LocalLibrary()
         let local = LocalPlayer(source: localLibrary)
+        let appleMusicLibrary = AppleMusicLibrary(covers: AppleMusicArt.shared)
+        #if STORE
+        // No Spotify player or library: Apple Music stands in Spotify's place, which the store
+        // app never picks (its services are Apple Music and On This Mac).
+        let services = ServicePlayer(spotify: appleMusic, appleMusic: appleMusic, local: local, service: service)
+        let libraries = ServiceLibrary(spotify: appleMusicLibrary, appleMusic: appleMusicLibrary, local: localLibrary, service: service)
+        let store = Store(
+            player: services, library: libraries, state: FrameTest.on ? FrameTest.state() : AppState(),
+            settings: UserDefaults.standard, platform: platform)
+        #else
         let services = ServicePlayer(spotify: player, appleMusic: appleMusic, local: local, service: service)
-        let libraries = ServiceLibrary(spotify: library, appleMusic: AppleMusicLibrary(covers: AppleMusicArt.shared), local: localLibrary, service: service)
+        let libraries = ServiceLibrary(spotify: library, appleMusic: appleMusicLibrary, local: localLibrary, service: service)
         let activator = ServerActivator()
         // CLA-171: the newest DMG, from the beta feed; a launch build has its own feed and page.
         let launchBuild = BetaSignature.launchBuild
@@ -561,6 +587,7 @@ final class AppModel {
             player: services, library: libraries, state: FrameTest.on ? FrameTest.state() : AppState(), settings: UserDefaults.standard,
             betaFeed: feed, activator: activator)
         #endif
+        #endif
         // CLA-97: the beta events go to the sender, before the first action. The person is the
         // account ID from the activation answer, in memory only.
         let sender = BetaSender(person: { [weak store] in store?.state.activation.account })
@@ -570,10 +597,15 @@ final class AppModel {
         sender.start()
         // CLA-182: a normal quit sends today's numbers and gives them about 2 s to go out.
         // CLA-189: the same window waits for the pause of our Spotify music, if one went out.
-        AppDelegate.quit = { [weak store, weak sender, weak player] done in
+        #if STORE
+        let spotifyPause: @MainActor () -> Task<Void, Never>? = { nil }  // no Spotify music to pause
+        #else
+        let spotifyPause: @MainActor () -> Task<Void, Never>? = { [weak player] in player?.quitting }
+        #endif
+        AppDelegate.quit = { [weak store, weak sender] done in
             store?.send(.willQuit(openSeconds: BetaSender.msSinceProcessStart().map { Double($0) / 1000 }))
             let flush = sender?.waiting == true ? sender : nil
-            let pause = player?.quitting
+            let pause = spotifyPause()
             guard flush != nil || pause != nil else { return false }
             Task { @MainActor in
                 let flushing = Task { await flush?.flush(within: 2) }  // at the same time as the pause
@@ -583,6 +615,15 @@ final class AppModel {
             }
             return true
         }
+        #if STORE
+        // Leaving Settings with another service: Apple Music or On This Mac.
+        store.onSetService = { [weak services, weak libraries] service in
+            services?.service = service
+            libraries?.service = service
+        }
+        // Card CX: About's Report a Problem opens a new mail, as on the phone.
+        store.onOpenMail = { Self.openFeedbackMail() }
+        #else
         // CLA-140: every launch asks the server, also with no device ID yet, so a Mac that was
         // turned off locks again. CLA-156: always, in every build (no switch).
         if !FrameTest.on { store.checkActivationAtLaunch() }  // CLA-196: the frame test stays on Settings
@@ -602,6 +643,7 @@ final class AppModel {
             store?.send(.spotifyAppFound(Self.spotifyAppInstalled))
         }
         player.send = { [weak store] action in store?.send(action) }
+        #endif
         appleMusic.send = { [weak store] action in store?.send(action) }
         local.send = { [weak store] action in store?.send(action) }
         local.isPlaying = { [weak store] in store?.state.isPlaying ?? false }  // #445: the Play/Pause key reads the store
@@ -610,10 +652,12 @@ final class AppModel {
         diagnostics = BetaDiagnostics { [weak store] in store?.send($0) }  // CLA-97 (A4): crash and hang reports
         let haptics = Haptics(store: store)
         store.onWheelStep = { [weak haptics] in haptics?.step() }
+        #if !STORE
         // Card BB: "Get Spotify App" opens Spotify's download page in the browser.
         store.onGetSpotifyApp = {
             if let url = URL(string: "https://www.spotify.com/download/mac/") { NSWorkspace.shared.open(url) }
         }
+        #endif
         // Card AX, screen 135: "Get Premium" opens Spotify's Premium page in the browser. On
         // Apple Music, "Get Apple Music" opens Apple's page (card BM, change 259).
         store.onGetPremium = { [weak store] in
@@ -628,21 +672,27 @@ final class AppModel {
         }
         // Card BI v2: "Get New Beta" opens the download page; "Quit" on the ended beta quits.
         // CLA-171: it downloads the newest DMG directly when the beta feed named a good one.
+        #if !STORE
         store.onGetNewBeta = { NSWorkspace.shared.open(betaLink.target) }
+        #endif
         store.onQuit = { NSApplication.shared.terminate(nil) }
         // Card AN.1 (CLA-43): the menu bar icon, and the window's fade in and out.
         store.onShowWindow = { DeviceWindow.show() }
         store.onHideWindow = { DeviceWindow.hide() }
         menuBarIcon = MenuBarIcon(store: store)
         self.haptics = haptics
+        #if !STORE
         let keeper = SessionKeeper(client: client, library: library, player: player, store: store)
         player.reconnect = { [weak keeper] force in await keeper?.reconnect(force: force) ?? false }
         player.mayRaise = { [weak store] in store?.state.browserLeads != true }  // CLA-153
         self.keeper = keeper
+        #endif
         battery = BatteryWatcher(store: store)
         windowWatcher = WindowWatcher(store: store)  // CLA-162
+        #if !STORE
         ProblemReporter.shared.service = { [weak store] in store?.state.service.rawValue ?? "" }  // CLA-166
         ProblemReporter.shared.activated = { [weak store] in store?.state.activated ?? false }  // CG.3
+        #endif
         // A change made in the Spotify app shows when the user comes back to Clasify.
         NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
@@ -655,11 +705,13 @@ final class AppModel {
         }
         // Setup shows the Spotify App screen (card BB) only when the app is missing and Spotify
         // is the service. Pick Your Music puts Spotify on top only when it is found (CLA-103).
+        #if !STORE
         store.send(.spotifyAppFound(Self.spotifyAppInstalled))
         store.send(.betaBuild(BetaSignature.read()))  // card BI v2: before the login, so an ended beta shows only its end
         // Paid flow: the "Open myPod" link (`mypod://open?k=KEY`). Codex on #609: after the
         // build is known, so a held link meets a launch build; after the launch's status check.
         AppDelegate.openKey = { [weak store] key in store?.send(.openKey(key)) }
+        #endif
         if let ms = BetaSender.msSinceProcessStart() { store.send(.appStarted(ms: ms)) }  // CLA-97: the window shows now
         if !FrameTest.on { store.send(.launch) }  // restores the stored login. CLA-196: not in the frame test
         if FrameTest.on { FrameTest.start() }
@@ -671,7 +723,12 @@ final class AppModel {
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
         // The same loop starts the player's pre-warm when a sign-in or a restore succeeds,
         // and resets the player when the session signs out.
-        ticker = Task { [weak store, weak player, artwork] in
+        #if STORE
+        let spotifyWarm: @MainActor @Sendable (Bool) -> Void = { _ in }  // no Spotify
+        #else
+        let spotifyWarm: @MainActor @Sendable (Bool) -> Void = { [weak player] on in if on { player?.prewarm() } else { player?.reset() } }
+        #endif
+        ticker = Task { [weak store, artwork] in
             var spotifySignedIn = false
             var spotifyCheck = 0.0  // when the Spotify App screen last looked for the app
             var beat = false
@@ -680,8 +737,8 @@ final class AppModel {
                 guard let state = store?.state else { return }
                 // Only Spotify needs the pre-warm: it starts the hidden Spotify app.
                 let spotify = state.signedIn && state.service == .spotify
-                if spotify && !spotifySignedIn { player?.prewarm() }
-                if !spotify && spotifySignedIn { player?.reset() }
+                if spotify && !spotifySignedIn { spotifyWarm(true) }
+                if !spotify && spotifySignedIn { spotifyWarm(false) }
                 spotifySignedIn = spotify
                 artwork.prefetchNext(in: state)
                 let now = Dependencies.live.now()
@@ -706,6 +763,15 @@ final class AppModel {
     /// The Spotify desktop app is on this Mac. Launch Services finds it by its bundle ID; this
     /// does not start it.
     static var spotifyAppInstalled: Bool {
+        #if STORE
+        false  // the store app has no Spotify
+        #else
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: SpotifyConnectPlayer.bundleID) != nil
+        #endif
+    }
+
+    /// Card CX: a new mail to feedback@getmypod.app (the store app's Report a Problem).
+    static func openFeedbackMail() {
+        if let url = URL(string: "mailto:feedback@getmypod.app") { NSWorkspace.shared.open(url) }
     }
 }

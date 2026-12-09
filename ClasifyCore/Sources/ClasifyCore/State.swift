@@ -1478,6 +1478,9 @@ public struct AppState: Equatable, Sendable {
         return heldWords ?? NowWords(title: "", artist: "")
     }
 
+    /// This platform has Spotify: not the phone, not the store app.
+    var hasSpotify: Bool { features.services.contains(.spotify) }
+
     /// The Settings rows. CLA-196: Body above Color, only with `bodyOn`.
     var settingsRows: [Row] {
         var rows: [Row] = features.serviceChoice ? [.service] : []
@@ -1519,10 +1522,12 @@ public struct AppState: Equatable, Sendable {
         case .loginFailed: [.tryAgain, .cancel]
         case .spotifyApp: [.getSpotifyApp]
         // Card BM, change 259: Apple Music has "Use Spotify" in place of "Log out".
-        case .premium: [.checkPremium, .getPremium] + (service == .spotify ? [.premiumLogOut] : features.serviceChoice ? [.useSpotify] : [])
-        case .pickMusic:  // card CR: On This Mac is the third row
-            ((appleMusicFirst ? [.appleMusic, .spotify] : [.spotify, .appleMusic]) + [.local]).map { .pickService($0) }
-        case .accessOff: [.openPrivacy] + (features.serviceChoice ? [.useSpotify] : [])  // CLA-202
+        // The store app has no Spotify, so no "Use Spotify".
+        case .premium: [.checkPremium, .getPremium] + (service == .spotify ? [.premiumLogOut] : hasSpotify ? [.useSpotify] : [])
+        case .pickMusic:  // card CR: On This Mac is the third row. The store app: no Spotify row.
+            ((appleMusicFirst ? [.appleMusic, .spotify] : [.spotify, .appleMusic]) + [.local])
+                .filter { features.services.contains($0) }.map { .pickService($0) }
+        case .accessOff: [.openPrivacy] + (hasSpotify ? [.useSpotify] : [])  // CLA-202
         case .noSongs: [.checkLibrary, .pickYourMusic]  // card CR
         case .search: searchResults.map(Row.init)  // CLA-183
         case .betaSoon, .betaNew: [.getNewBeta, .later]
