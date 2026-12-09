@@ -202,6 +202,10 @@ public final class Store {
     /// Card CX: opens a new mail to feedback@getmypod.app. The phone app sets it; it sends
     /// `.mailFailed` when no mail can open.
     @ObservationIgnored public var onOpenMail: (@MainActor () -> Void)?
+    /// The Mac App Store version: buy the unlock with StoreKit, or restore it. The app answers
+    /// with `.purchaseEnded(flow:)` for this flow number.
+    @ObservationIgnored public var onBuyApp: (@MainActor (_ flow: Int) -> Void)?
+    @ObservationIgnored public var onRestoreApp: (@MainActor (_ flow: Int) -> Void)?
     /// Makes `service` the active one in the player and the library, before any later effect
     /// runs (CLA-103). The app sets it. Then the state gets the library's words.
     @ObservationIgnored public var onSetService: (@MainActor (MusicService) -> Void)?
@@ -466,6 +470,8 @@ public final class Store {
             case .getPremium: onGetPremium?()
             case .openPrivacy: onOpenPrivacy?()
             case .openMail: onOpenMail?()
+            case .buyApp(let flow): onBuyApp?(flow)
+            case .restoreApp(let flow): onRestoreApp?(flow)
             case .getNewBeta: onGetNewBeta?()
             case .quit: onQuit?()
             case .showWindow: onShowWindow?()

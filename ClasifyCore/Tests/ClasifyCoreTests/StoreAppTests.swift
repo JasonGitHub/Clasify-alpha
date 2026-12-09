@@ -49,7 +49,7 @@ import Testing
         s.service = .appleMusic
         #expect(s.rows(for: Frame(screen: .accessOff)) == [.openPrivacy])
         #expect(s.rows(for: Frame(screen: .premium)) == [.checkPremium, .getPremium])
-        #expect(!s.activateGated && !s.freeCounts)
+        #expect(!s.activateGated && s.freeCounts)  // no Activate; the free songs count (StoreKit pays)
         #expect(AppState().rows(for: Frame(screen: .accessOff)) == [.openPrivacy, .useSpotify])
     }
 

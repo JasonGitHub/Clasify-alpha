@@ -139,7 +139,11 @@ struct PocketPay: View {
             case .waiting: wait(words.under).offset(y: 152)
             case .joined: EmptyView()  // "It's yours." has its own view
             }
-            if state.payStep == .join { hint(words.hint) }
+            if state.features.storePurchase {
+                if state.payStep == .join || state.payStep == .failed { restoreLine }
+            } else if state.payStep == .join {
+                hint(words.hint)
+            }
             if !words.foot.isEmpty { foot(words.foot, tappable: state.payStep != .failed) }
         }
         .frame(width: Pocket.screenWidth, height: height, alignment: .top)
@@ -202,8 +206,30 @@ struct PocketPay: View {
                     .shadow(color: Color(hex: 0x1f6fd1, opacity: 0.35), radius: 1.5, y: 1)
             }
             .contentShape(RoundedRectangle(cornerRadius: 13))
-            .onTapGesture { input(.select) }
+            .onTapGesture {
+                // The store app: a click picks the button, also when the wheel is on Restore.
+                if state.features.storePurchase { input(.wheel(-1)) }
+                input(.select)
+            }
             .accessibilityAddTraits(.isButton)
+    }
+
+    /// The Mac App Store version: "Already bought it? Restore" in the hint's place, gray 11 pt,
+    /// "Restore" brighter. Selected (the wheel's row 1): the whole line white and bold.
+    /// PLACEHOLDER look until Jason OKs Designer 2's mock (section E). A click picks it.
+    private var restoreLine: some View {
+        let on = state.top.sel == AppState.payRestoreRow
+        let words = Labels.payRestore
+        let ask = Text(words.ask).foregroundStyle(on ? Color.white : Self.gray)
+        let word = Text(words.word).foregroundStyle(on ? Color.white : Color.white.opacity(0.75))
+        return Text("\(ask)\(word)")
+            .font(.helvetica(11, bold: on))
+            .padding(.horizontal, 10).padding(.vertical, 3)
+            .contentShape(Rectangle())
+            .onTapGesture { input(.wheel(1)); input(.select) }  // row 1, then the press
+            .accessibilityAddTraits(.isButton)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, 5)
     }
 
     /// The wait at the pill's place: the 8-bar spinner and its word, 7 points apart.

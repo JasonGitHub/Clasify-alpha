@@ -295,6 +295,12 @@ public enum PayStep: Equatable, Sendable {
     case join, failed, waiting, joined
 }
 
+/// The Mac App Store version: how a StoreKit purchase or restore ended. `pending`: Ask to Buy
+/// waits for a parent; the answer comes later. `notFound`: a restore found no purchase.
+public enum PurchaseResult: Equatable, Sendable {
+    case owned, canceled, pending, failed, notFound
+}
+
 /// CLA-128: where this Mac's activation stands, as the server last said.
 public enum Activation: Equatable, Sendable {
     /// Not activated: the Activate step shows in setup.
@@ -1209,7 +1215,9 @@ public struct AppState: Equatable, Sendable {
     public var launchBuild: Bool { beta?.launch == true }
     /// Paid flow: this launch build counts played songs. Paid Macs and seat Macs (`activated`)
     /// never count.
-    var freeCounts: Bool { launchBuild && !activated && features.activation }
+    /// The Mac App Store version: the pay screen's Restore line is its row 1 ("Join myPod" is row 0).
+    public static let payRestoreRow = 1
+    var freeCounts: Bool { !activated && (launchBuild && features.activation || features.storePurchase) }
     /// Paid flow: the free songs are used up, so the pay screen shows at the next song and at launch.
     var payGated: Bool { freeCounts && (freeSongs.count >= freeSongLimit || freeSeconds >= freeTimeLimit) }
     /// Paid flow: the free time is used up (`freeTimeLimit`).

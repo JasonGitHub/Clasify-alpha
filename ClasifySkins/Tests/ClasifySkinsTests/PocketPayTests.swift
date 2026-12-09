@@ -115,6 +115,35 @@ import Testing
         #expect(Labels.payWords(s).line == "Join myPod again to keep listening.")
     }
 
+    /// The Mac App Store version: "Already bought it? Restore" in the hint's place; one wheel
+    /// turn selects it (white, bold). Apple's sheet does the purchase. PLACEHOLDER look until
+    /// Jason OKs Designer 2's mock (section E). PNGs `pocket-pay-store-*`.
+    @Test func theStorePayScreen() throws {
+        func store(_ step: PayStep, sel: Int = 0) -> AppState {
+            var s = sampleState()
+            s.platform = .macStore
+            s.activated = false
+            s.stack = [Frame(screen: .main), Frame(screen: .pay)]
+            s.top.sel = sel
+            s.payStep = step; s.payOpenedAt = 100; s.payTrack = song()
+            return s
+        }
+        let line = (top + 225 - 18)...(top + 225 - 6)
+        let gray = { (r: Int, g: Int, b: Int) in (130...175).contains(r) && b >= r && b - r < 40 }
+        let white = { (r: Int, g: Int, b: Int) in min(r, g, b) > 225 }
+        let join = try shots.render(store(.join), "pay-store-join", artwork: art, time: 103)
+        #expect(join.isBlue(x, top + 171 + 20) && any(join, y: line, gray) && !any(join, y: line, white))
+        let restore = try shots.render(store(.join, sel: AppState.payRestoreRow), "pay-store-restore", artwork: art, time: 103)
+        #expect(any(restore, y: line, white))
+        let failed = try shots.render(store(.failed, sel: AppState.payRestoreRow), "pay-store-failed", artwork: art, time: 103)
+        #expect(any(failed, y: line, white))
+        _ = try shots.render(store(.waiting), "pay-store-waiting", artwork: art, time: 103)
+        #expect(Labels.payWords(store(.join)) == .init(line: "Keep listening.", pill: "Join myPod", hint: "Already bought it? Restore"))
+        #expect(Labels.payWords(store(.waiting)) == .init(line: "Finish with Apple.", under: "Waiting for you", foot: "Cancel"))
+        #expect(Labels.payWords(store(.failed)).foot.isEmpty && Labels.payWords(store(.failed)).line == "That didn’t work. Please try again.")
+        #expect(Labels.payWords(store(.joined)).line == "It’s yours.")
+    }
+
     /// Settings in a launch build: the last row is "Sign in" (not joined) or "Sign out" (joined),
     /// and Sign out asks first. The PNGs: `pocket-settings-sign-in`, `-sign-out`, `-confirm-sign-out`.
     @Test func settingsSignInAndSignOut() throws {

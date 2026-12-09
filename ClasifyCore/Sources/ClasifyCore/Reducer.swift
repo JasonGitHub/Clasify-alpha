@@ -108,6 +108,12 @@ public enum Action: Equatable, Sendable {
     case joinFailed(flow: Int)
     /// Paid flow: `/v1/signout` answered (`ok`) or failed. Only a done call ends the mark.
     case signedOutOfMyPod(ok: Bool)
+    /// The Mac App Store version: what StoreKit says now about the unlock
+    /// (`com.cappyai.mypod.unlock`), at the start and at each transaction update. Owned unlocks,
+    /// as a joined Mac; not owned after it was owned (a refund) locks again.
+    case storeOwned(Bool)
+    /// The Mac App Store version: the purchase or the restore for this press (`AppState.payFlow`) ended.
+    case purchaseEnded(flow: Int, PurchaseResult)
     /// CLA-128: the app came back to the front. On the Activate screen (320, 321 and 322) it
     /// asks the server again (CLA-146), unless a check is on its way.
     case checkActivation
@@ -247,6 +253,9 @@ public enum Effect: Equatable, Sendable {
     /// Paid flow: tell the server that this Mac signed out (`/v1/signout`). The answer comes
     /// back as `.signedOutOfMyPod(ok:)`.
     case signOutOfMyPod
+    /// The Mac App Store version: buy the unlock with StoreKit, or restore it (`AppStore.sync`).
+    /// The end comes back as `.purchaseEnded(flow:)`.
+    case buyApp(flow: Int), restoreApp(flow: Int)
     /// CLA-128: ask where the activation stands; send the mail again. The answer comes back
     /// as `.activation` with this request number.
     case checkActivation(request: Int), sendActivationAgain(request: Int)
@@ -715,6 +724,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     func startJoin() {
         s.payFlow += 1
         s.payStep = .waiting; s.payWaitAt = now; s.payCheckAt = now + (payCheckDelay(elapsed: 0) ?? 0)
+        // The Mac App Store version: Apple's purchase sheet, or the Restore line (row 1).
+        if s.features.storePurchase {
+            fx.append(s.top.sel == AppState.payRestoreRow ? .restoreApp(flow: s.payFlow) : .buyApp(flow: s.payFlow))
+            return
+        }
         // Codex on #608: a sign-out the server did not hear yet goes first; the join page opens
         // after its answer (`.signedOutOfMyPod`), so a late sign-out cannot undo the join.
         if s.signOutPending {
@@ -762,12 +776,17 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             closePay(restartRead: false)
             if s.top.loading && s.stack.count > 1 { s.stack.removeLast() }
             play(resume.playlist, resume.track)
-        } else if s.payStep == .waiting && now >= s.payCheckAt {
+        } else if s.payStep == .waiting && !s.features.storePurchase && now >= s.payCheckAt {  // the store: no server
             // The wait ends after `payWaitFor`: the page and the link are old, so Join starts over.
             guard let delay = payCheckDelay(elapsed: now - s.payWaitAt) else { return cancelJoin() }
             s.payCheckAt = min(now + delay, s.payWaitAt + payWaitFor)
             askActivation(Effect.checkActivation, pressed: false)
         }
+    }
+    /// The Mac App Store version: the unlock is owned. "It's yours." on the pay screen, as after a join.
+    func storeUnlocked() {
+        s.activated = true
+        if s.top.screen == .pay && s.payStep != .joined { s.payStep = .joined; s.payJoinedAt = now }
     }
     /// Paid flow: a paid Mac that the launch check finds locked (a refund). Its free count is
     /// filled, so no song plays free; a song that plays stops at the pay screen.
@@ -1044,7 +1063,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .menu:
                 if s.payStep == .waiting && !s.paySignIn { cancelJoin() } else if s.payStep != .joined { leavePay() }
                 return
-            case .wheel, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .adopted: return
+            case .wheel(let delta):
+                // The Mac App Store version: the wheel moves between "Join myPod" and the Restore
+                // line, also after "That didn't work.".
+                if s.features.storePurchase && (s.payStep == .join || s.payStep == .failed) && delta != 0 {
+                    s.top.sel = delta > 0 ? AppState.payRestoreRow : 0
+                }
+                return
+            case .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .adopted: return
             default: break
             }
         }
@@ -1065,7 +1091,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev: applyButtons()
         case .tick, .position, .volumeReported, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
-        case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .activation, .joinFailed, .signedOutOfMyPod, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta, .libraryWords, .accessDenied, .expire, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .mailFailed, .outsideMusic, .note, .daySend, .inputUsed: applySession()
+        case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta, .libraryWords, .accessDenied, .expire, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .mailFailed, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         }
     }
     @inline(never) func applyWheel() {
@@ -1896,6 +1922,28 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .joinFailed(let flow):
             guard flow == s.payFlow, s.top.screen == .pay, s.payStep == .waiting else { return }
             s.payStep = .failed
+
+        case .storeOwned(let owned):
+            guard s.features.storePurchase else { return }
+            if owned {
+                storeUnlocked()
+            } else if s.activated {
+                // A refund (Apple revoked the purchase): locked, as a refunded joined Mac.
+                s.activated = false
+                if s.setupDone { lockToPay() }
+            }
+
+        case .purchaseEnded(let flow, let result):
+            guard s.features.storePurchase else { return }
+            // Owned counts also after a Cancel or MENU: the person paid.
+            if result == .owned { return storeUnlocked() }
+            guard flow == s.payFlow, s.top.screen == .pay, s.payStep == .waiting else { return }
+            switch result {
+            case .owned: break
+            case .canceled: s.payStep = .join; s.payOpenedAt = now  // back to "Join myPod"
+            case .pending: break  // Ask to Buy: the answer comes later as `.storeOwned`; Cancel goes back
+            case .failed, .notFound: s.payStep = .failed
+            }
 
         case .loginCarriesActivate(let token):
             guard s.top.screen == .auth, s.top.token == token, s.activateGated else { return }  // a stale login
