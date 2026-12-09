@@ -85,7 +85,8 @@ function aside(question, label, act) {
 
 /** Join: Buy goes straight to Stripe; the page code (from the app) lets the payment unlock that Mac. */
 async function buy(go) {
-  const answer = await post("/v1/buy", code ? { code } : {});
+  // `link` only names the event `stripe_opened` (CLA-214); the server keeps nothing of it here.
+  const answer = await post("/v1/buy", code ? { code, link: keptFrom().from ?? null } : {});
   if (typeof answer?.code === "string") code = answer.code;  // the old code is used up
   const next = fromBuy(answer);
   if ("url" in next) {
@@ -152,8 +153,10 @@ function keptFrom() {
 }
 
 // PostHog `site_visit`: this page ran its script. The link is the key kept by /beta, if any.
-// Not on /join/: a new page name in the events needs Jason's OK first.
+// /join/ sends its own event instead, `join_page_opened` (CLA-214): with the page code from the app,
+// which the server only reads. Not on Stripe's back link: that is the same visit.
 if (!join) sendSiteEvent(api + visitPath, { page: "activate", link: keptFrom().from ?? null });
+else if (code && !back) sendSiteEvent(api + visitPath, { page: "join", code, link: keptFrom().from ?? null });
 
 // One send at a time: each one uses up the page code, so a second click would get "code".
 let sending = false;

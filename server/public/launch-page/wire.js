@@ -164,7 +164,7 @@ for (const a of /** @type {NodeListOf<HTMLAnchorElement>} */ (document.querySele
     a.style.opacity = ".6";
     let status = null, json = null;
     try {
-      const r = await fetch(api + "/v1/buy", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+      const r = await fetch(api + "/v1/buy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(from ? { link: from } : {}),
         referrerPolicy: "no-referrer", signal: AbortSignal.timeout(15000) });
       status = r.status;
       json = await r.json().catch(() => null);
