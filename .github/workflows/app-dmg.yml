@@ -327,7 +327,8 @@ jobs:
             | awk -F' = ' '/^ *CODE_SIGN_ENTITLEMENTS = /{print $2; exit}')
           if [ -z "$ent" ] || [ ! -f "$ent" ]; then echo "::error::the store scheme has no entitlements file (CODE_SIGN_ENTITLEMENTS)"; exit 1; fi
           plutil -p "$ent"
-          if ! plutil -extract com.apple.security.app-sandbox raw "$ent" | grep -qx true; then
+          # PlistBuddy reads the key as one name; plutil -extract would split it at the dots.
+          if ! /usr/libexec/PlistBuddy -c 'Print :com.apple.security.app-sandbox' "$ent" 2>/dev/null | grep -qx true; then
             echo "::error::$ent does not turn on the app sandbox"; exit 1
           fi
           echo "ENTITLEMENTS=$ent" >> "$GITHUB_ENV"
