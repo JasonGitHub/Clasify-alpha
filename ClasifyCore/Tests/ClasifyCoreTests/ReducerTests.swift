@@ -331,13 +331,16 @@ func playing(_ i: Int = 0) -> AppState {
         send(&s, .play)
         #expect(send(&s, .play) == [] && s.stack.count == 2 && s.shuffleToken == 1)
         send(&s, .tracksLoaded(token: 1, playlist: Playlist.likedSongsID, tracks: liked.tracks))
-        #expect(s.top.screen == .now && s.stack.count == 3 && s.current?.track == "l0" && s.shuffle)
-        // Play while Liked Songs loads from its own row: it shuffles when the read ends.
+        #expect(s.top.screen == .now && s.stack.count == 2 && s.current?.track == "l0" && s.shuffle)
+        // Play while Liked Songs loads from its own row: it shuffles when the read ends, and
+        // Now Playing opens over the list the person opened, so MENU goes back to it.
         s = mainMenu()
         send(&s, .wheel(4), .select)
         #expect(send(&s, .play) == [] && s.stack.count == 2 && s.shuffleToken == 1)
         send(&s, .tracksLoaded(token: 1, playlist: Playlist.likedSongsID, tracks: liked.tracks))
-        #expect(s.top.screen == .now && s.current?.track == "l0" && s.shuffle)
+        #expect(s.top.screen == .now && s.current?.track == "l0" && s.shuffle && s.stack.count == 3)
+        send(&s, .menu)
+        #expect(s.top.screen == .tracks(playlist: Playlist.likedSongsID))
         // Play while another list loads: nothing, quietly.
         s = mainMenu()
         send(&s, .wheel(1), .select)  // Playlists loads
@@ -369,6 +372,36 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(send(&s, .play) == [] && s.current == nil)
     }
 
+    /// Jason 12-09: Shuffle Songs or Play on a list not read yet ends like a list that was read:
+    /// Now Playing takes the loading frame's place, so MENU goes back to the main menu.
+    @Test func aShuffleThatWaitedForItsReadGoesBackToTheMainMenu() {
+        // Play with nothing to resume, list not read yet.
+        var s = mainMenu()
+        send(&s, .play, .tracksLoaded(token: 1, playlist: Playlist.likedSongsID, tracks: liked.tracks))
+        #expect(s.top.screen == .now && s.stack.count == 2)
+        send(&s, .menu)
+        #expect(s.top.screen == .main && s.stack.count == 1)
+        // The Shuffle Songs row, list not read yet.
+        s = mainMenu()
+        send(&s, .wheel(5), .select, .tracksLoaded(token: 1, playlist: Playlist.likedSongsID, tracks: liked.tracks))
+        #expect(s.top.screen == .now && s.stack.count == 2)
+        send(&s, .menu)
+        #expect(s.top.screen == .main && s.rows(for: s.top)[s.top.sel] == .shuffleSongs)
+        // List already read: the same.
+        send(&s, .select)
+        #expect(s.top.screen == .now && s.stack.count == 2)
+        send(&s, .menu)
+        #expect(s.top.screen == .main)
+        // An empty list stays on screen: nothing plays.
+        s = mainMenu()
+        send(&s, .wheel(5), .select, .tracksLoaded(token: 1, playlist: Playlist.likedSongsID, tracks: []))
+        #expect(s.current == nil && s.top.screen == .tracks(playlist: Playlist.likedSongsID) && s.stack.count == 2)
+        // A read that fails stays on screen with its error.
+        s = mainMenu()
+        send(&s, .wheel(5), .select, .tracksLoaded(token: 1, playlist: Playlist.likedSongsID, tracks: nil))
+        #expect(s.top.error && s.top.screen == .tracks(playlist: Playlist.likedSongsID) && s.stack.count == 2)
+    }
+
     @Test func shuffleSongsLoadsLikedSongsFirst() {
         var s = mainMenu()  // fresh sign-in: nothing read yet
         #expect(send(&s, .wheel(5), .select) == [.fetchTracks(token: 1, playlist: Playlist.likedSongsID)])
@@ -376,7 +409,7 @@ func playing(_ i: Int = 0) -> AppState {
         let load: [Effect] = [.setShuffle(true), .setRepeat(.off), .load(trackID: "l0", context: "liked", autoplay: true, generation: 1)]
         #expect(send(&s, .tracksLoaded(token: 1, playlist: Playlist.likedSongsID, tracks: liked.tracks)) == load)
         #expect(s.top.screen == .now && s.shuffle && s.shuffleToken == nil)
-        send(&s, .menu, .menu)  // back to Shuffle Songs, one row lower under Now Playing
+        send(&s, .menu)  // back to Shuffle Songs, one row lower under Now Playing
         #expect(s.rows(for: s.top)[s.top.sel] == .shuffleSongs)
         // Liked Songs is read now, so the next shuffle starts at once.
         #expect(send(&s, .select).contains(.load(trackID: "l0", context: "liked", autoplay: true, generation: 2)))

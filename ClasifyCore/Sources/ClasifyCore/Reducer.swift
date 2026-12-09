@@ -440,6 +440,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         if s.top.screen == .coverFlow && !s.top.error { placeCoverFlow() }
         if s.shuffleToken == token && !s.top.error {
             s.shuffleToken = nil
+            // Now Playing takes the loading frame Shuffle Songs opened, as a list start does, so
+            // MENU goes back to the main menu. An empty list, or one with only missing songs, stays.
+            if s.shuffleTakesFrame && s.tracks(in: s.shuffleList).contains(where: { !$0.missing }) { s.stack.removeLast() }
             shuffle(s.shuffleList)
         }
         if s.startToken == token && !s.top.error {  // CLA-173: a list start waited for this read
@@ -952,12 +955,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // The shuffle list that loads starts when it is read. A start already pending stays as it is.
             guard s.top.screen == .tracks(playlist: s.shuffleList), s.shuffleToken != s.top.token else { return }
             s.shuffleToken = s.top.token; s.startToken = nil
+            s.shuffleTakesFrame = false  // the person opened this list: Now Playing opens over it
             return
         }
         if s.loadedTracks.contains(s.shuffleList) {
             shuffle(s.shuffleList)
         } else {  // not read yet: load, then shuffle
-            open(.tracks(playlist: s.shuffleList)); s.shuffleToken = s.tok; s.startToken = nil
+            open(.tracks(playlist: s.shuffleList)); s.shuffleToken = s.tok; s.startToken = nil; s.shuffleTakesFrame = true
         }
     }
     /// CLA-173: Play on a playlist or album row starts it on Now Playing, like the iPod. Now

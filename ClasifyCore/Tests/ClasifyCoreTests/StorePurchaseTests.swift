@@ -33,6 +33,21 @@ import Testing
         #expect(!bought.freeCounts)
     }
 
+    /// Jason 12-09: a shuffle that waited for its read hits the pay wall over the main menu, and
+    /// after "It's yours." MENU on Now Playing goes back to the main menu.
+    @Test func aShuffleThatWaitedForItsReadWallsOverTheMainMenu() {
+        var s = store()
+        s.freeSongs = ["f5", "f6", "f7"]
+        send(&s, .play, .tracksLoaded(token: 1, playlist: s.shuffleList, tracks: liked.tracks))
+        #expect(s.top.screen == .pay && s.stack.map(\.screen) == [.main, .pay] && s.payResume?.playlist == s.shuffleList)
+        send(&s, .select)
+        send(&s, .purchaseEnded(flow: s.payFlow, .owned), now: 201)
+        send(&s, .tick, now: 201 + payJoinedBeat)
+        #expect(s.top.screen == .now && s.stack.count == 2)
+        send(&s, .menu)
+        #expect(s.top.screen == .main)
+    }
+
     @Test func joinBuysWithStoreKitAndOwnedSaysItsYours() {
         var s = atPay()
         let fx = send(&s, .select)

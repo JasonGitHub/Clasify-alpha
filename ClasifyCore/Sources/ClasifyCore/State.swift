@@ -518,6 +518,10 @@ public struct AppState: Equatable, Sendable {
     public var authAttempt = 0
     /// Token of a shuffle list load (`shuffleList`) that starts Shuffle Songs when it finishes.
     public var shuffleToken: Int?
+    /// True when Shuffle Songs opened the shuffle list's loading frame itself (from the row or
+    /// Play): Now Playing then takes that frame's place, so MENU goes back to where the person
+    /// pressed (Jason 12-09). False when the person opened the list and pressed Play while it loads.
+    public var shuffleTakesFrame = false
     /// CLA-173: Play on a playlist or album that was not read yet opens its list with its
     /// loading look. When the read with this token ends on top, Now Playing takes that frame's
     /// place and `startList` starts. Only one start waits: Shuffle Songs and a list start each
