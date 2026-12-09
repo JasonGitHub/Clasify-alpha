@@ -120,8 +120,7 @@ import Testing
     /// Jason OKs Designer 2's mock (section E). PNGs `pocket-pay-store-*`.
     @Test func theStorePayScreen() throws {
         func store(_ step: PayStep, sel: Int = 0) -> AppState {
-            var s = sampleState()
-            s.platform = .macStore
+            var s = sampleState(platform: .macStore)
             s.activated = false
             s.stack = [Frame(screen: .main), Frame(screen: .pay)]
             s.top.sel = sel
