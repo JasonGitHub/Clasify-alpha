@@ -13,7 +13,7 @@ import { keyOn, keyPattern, storeKey, useKey } from "./openkey";
 import { network } from "./vote";
 import { launchDownload, launchFeedOn } from "./launchfeed";
 import { downloadPressed, siteVisit, type SiteDeps } from "./siteevents";
-import { buyPressed, joinPageOpened, stripeOpened } from "./joinevents";
+import { buyPressed, joinPageOpened, phPerson, stripeOpened } from "./joinevents";
 
 // Activation (CLA-128): the app opens the page with a one-time code, the person types an
 // email, clicks the link in the mail, and presses Confirm. This file writes nothing to the
@@ -266,7 +266,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
           db.prepare("UPDATE mails SET used_at = ? WHERE device_hash = ? AND used_at IS NULL").bind(now, buyer),
           db.prepare("UPDATE macs SET account_id = NULL, mail_state = 'none' WHERE device_hash = ? AND state != 'active'").bind(buyer),
         ]);
-        await after(stripeOpened(env, request, "join_buy", body, siteDeps));  // CLA-214: one per Checkout session
+        await after(stripeOpened(env, request, "join_buy", body, buyer, siteDeps));  // CLA-214: one per Checkout session
       }
       return reply(withCode({ url: page.url }), 200, cors);
     }
@@ -294,11 +294,12 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
     case "POST /v1/open": {  // the app, before it opens the page
       if (!device) return reply({ error: "device" }, 401);
       const code = token();
+      // CLA-214: the app's analytics ID ("a", only while its analytics is on), replaced each time.
       await db.prepare(
-        `INSERT INTO macs (device_hash, state, code_hash, code_expires_at, created_at, last_seen_at) VALUES (?, 'waiting', ?, ?, ?, ?)
+        `INSERT INTO macs (device_hash, state, code_hash, code_expires_at, created_at, last_seen_at, ph_person) VALUES (?, 'waiting', ?, ?, ?, ?, ?)
          ON CONFLICT (device_hash) DO UPDATE SET code_hash = excluded.code_hash, code_expires_at = excluded.code_expires_at,
-         last_seen_at = excluded.last_seen_at`,
-      ).bind(device, await sha256(code), now + codeLife, now, now).run();
+         last_seen_at = excluded.last_seen_at, ph_person = excluded.ph_person`,
+      ).bind(device, await sha256(code), now + codeLife, now, now, phPerson(body.a)).run();
       return reply({ code });
     }
     case "POST /v1/key": {  // the app, after mypod://open?k=<key> (src/openkey.ts). The answer is the Mac's status.
@@ -350,7 +351,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       if (body.join === true) {
         const joined = await join(owner.device_hash, email);
         // CLA-214: a new email went on to Stripe (one Checkout session): PostHog `stripe_opened`.
-        if (typeof joined.body.url === "string") await after(stripeOpened(env, request, "join_email", body, siteDeps));
+        if (typeof joined.body.url === "string") await after(stripeOpened(env, request, "join_email", body, owner.device_hash, siteDeps));
         return reply({ ...joined.body, code: next }, joined.status, cors);
       }
       return reply({ ...await start(owner.device_hash, email), code: next }, 200, cors);

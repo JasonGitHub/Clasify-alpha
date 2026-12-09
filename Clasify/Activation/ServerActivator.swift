@@ -15,6 +15,9 @@ struct ServerActivator: Activator {
     var session: URLSession = ServerActivator.ephemeral
     /// CLA-156: always the hardware ID. With no hardware UUID there is no ID, never a random one.
     var deviceID: @Sendable () -> String? = { HardwareID.deviceID() }
+    /// CLA-214: the app's analytics ID (`analytics.installID`), sent with POST /v1/open only while
+    /// analytics is on. The server uses it as the person of its Join and Stripe events.
+    var analyticsID: @Sendable () -> String? = { BetaSender.serverPerson() }
 
     static let ephemeral: URLSession = {
         let config = URLSessionConfiguration.ephemeral  // no cache, no cookies, nothing on disk
@@ -31,12 +34,18 @@ struct ServerActivator: Activator {
     func joinURL() async -> Result<String, ConnectionFailure> { await openPage("https://getmypod.app/join/") }
 
     private func openPage(_ base: String) async -> Result<String, ConnectionFailure> {
-        await call("POST", "/v1/open").flatMap { answer in
+        await call("POST", "/v1/open", body: openBody()).flatMap { answer in
             guard (200..<300).contains(answer.status), let code = answer.json?["code"] as? String,
                   var page = URLComponents(string: base) else { return .failure(.server(answer.status)) }
             page.queryItems = [URLQueryItem(name: "d", value: code)]
             return page.url.map { .success($0.absoluteString) } ?? .failure(.server(answer.status))
         }
+    }
+
+    /// `{"a": <analytics ID>}` while analytics is on, else `{}`.
+    private func openBody() -> Data {
+        guard let id = analyticsID(), let body = try? JSONSerialization.data(withJSONObject: ["a": id]) else { return Data("{}".utf8) }
+        return body
     }
 
     /// Paid flow: POST /v1/signout. The server sets this Mac to not active; calling it twice is safe.

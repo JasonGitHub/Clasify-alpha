@@ -77,9 +77,11 @@ export type SiteResult = "sent" | "off" | "bot" | "limit" | "full" | "failed";
 /**
  * Sends one event, after the checks: on (a POSTHOG_KEY, not the test server), not a bad user agent,
  * under this network's limit and the day's cap. Never throws; a PostHog error is dropped, with no retry,
- * and counted in site_event_days (`failed`, `last_status`: 0 for no answer).
+ * and counted in site_event_days (`failed`, `last_status`: 0 for no answer). With `person` (CLA-214),
+ * the event goes to that PostHog person; else to the day's visitor hash, with no person profile.
  */
-export async function sendSiteEvent(env: Env, request: Request, name: SiteEventName, props: Record<string, string>, deps: SiteDeps): Promise<SiteResult> {
+export async function sendSiteEvent(env: Env, request: Request, name: SiteEventName, props: Record<string, string>, deps: SiteDeps,
+  person?: string): Promise<SiteResult> {
   const day = new Date(deps.now).toISOString().slice(0, 10);
   let counted = false;  // the event is in the day's n: a throw after this point counts as failed
   try {
@@ -109,7 +111,9 @@ export async function sendSiteEvent(env: Env, request: Request, name: SiteEventN
     if (!all.meta.changes) return "full";
     counted = true;
     const visitor = await deps.hash(`${salt}:${net}:${ua}`);
-    return await post(env, key, day, name, { distinct_id: visitor, $process_person_profile: false, ...props }, deps);
+    // CLA-214: the Join and Stripe events go to the app's own person when the Mac sent one.
+    const who = person ? { distinct_id: person } : { distinct_id: visitor, $process_person_profile: false };
+    return await post(env, key, day, name, { ...who, ...props }, deps);
   } catch {
     if (counted) await countFailed(env, day, 0);
     return "failed";
