@@ -13,6 +13,7 @@ import { keyOn, keyPattern, storeKey, useKey } from "./openkey";
 import { network } from "./vote";
 import { launchDownload, launchFeedOn } from "./launchfeed";
 import { downloadPressed, siteVisit, type SiteDeps } from "./siteevents";
+import { buyPressed, joinPageOpened, stripeOpened } from "./joinevents";
 
 // Activation (CLA-128): the app opens the page with a one-time code, the person types an
 // email, clicks the link in the mail, and presses Confirm. This file writes nothing to the
@@ -215,11 +216,14 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       return reply({ result: url.pathname === "/v1/download" && counted === "bad" ? "direct" : counted }, 200, cors);
     }
     case "POST /v1/visit":  // PostHog `site_visit`, from the page script only (never the HTML GET), after the answer
-      await after(siteVisit(env, request, body, siteDeps));
+      // CLA-214: the Join page sends its own event, `join_page_opened`, with its live page code.
+      await after(body.page === "join" ? joinPageOpened(env, request, body, siteDeps) : siteVisit(env, request, body, siteDeps));
       return reply({ result: "ok" }, 200, cors);
     case "POST /v1/buy": {  // CLA-175: the launch page's Buy. Answers Stripe's payment page; Stripe gets no device ID.
       // Paid flow PR 1: the app's Buy sends its Device header. A header that is there but bad is refused.
       if (request.headers.has("Authorization") && !device) return reply({ error: "device" }, 401, cors);
+      // CLA-214: PostHog `buy_pressed` for the website's Buy (no page code, no Device header), whatever the answer.
+      if (!device && body.code === undefined) await after(buyPressed(env, request, body, siteDeps));
       if (!salesOn(env)) return reply({ error: "sales" }, 503, cors);  // the stop-sales switch: Stripe is not asked
       const buyNet = await sha256(`buy:${network(request.headers.get("CF-Connecting-IP") ?? "")}:${env.TURNSTILE_SECRET ?? ""}`);
       if (!(await hourRoom(db, buyNet, now, Number(env.BUY_HOUR)))) return reply({ error: "busy" }, 429, cors);
@@ -262,6 +266,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
           db.prepare("UPDATE mails SET used_at = ? WHERE device_hash = ? AND used_at IS NULL").bind(now, buyer),
           db.prepare("UPDATE macs SET account_id = NULL, mail_state = 'none' WHERE device_hash = ? AND state != 'active'").bind(buyer),
         ]);
+        await after(stripeOpened(env, request, "join_buy", body, siteDeps));  // CLA-214: one per Checkout session
       }
       return reply(withCode({ url: page.url }), 200, cors);
     }
@@ -344,6 +349,8 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
       await keepMacLink(db, body, owner.device_hash);
       if (body.join === true) {
         const joined = await join(owner.device_hash, email);
+        // CLA-214: a new email went on to Stripe (one Checkout session): PostHog `stripe_opened`.
+        if (typeof joined.body.url === "string") await after(stripeOpened(env, request, "join_email", body, siteDeps));
         return reply({ ...joined.body, code: next }, joined.status, cors);
       }
       return reply({ ...await start(owner.device_hash, email), code: next }, 200, cors);

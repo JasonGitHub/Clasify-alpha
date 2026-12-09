@@ -7,16 +7,19 @@
 // Never sent: email, device ID, IP, user agent text or free text. The visitor is a SHA-256 of the
 // network and the user agent with that day's random salt, so one day cannot be joined to the next.
 // The D1 counts (link_opens, link_downloads) stay as they are.
+// CLA-214 adds three pay-funnel events with the same checks: src/joinevents.ts.
 import { linkFrom } from "./links";
 import { network } from "./vote";
 
-export type SiteEventName = "site_visit" | "link_open" | "download_pressed";
+export type SiteEventName = "site_visit" | "link_open" | "download_pressed" | "join_page_opened" | "stripe_opened" | "buy_pressed";
 
 /** The pages that send `site_visit`. */
 export const sitePages = ["beta", "home", "activate", "launch"] as const;
 
 /** Events per network per kind per UTC day. Past it, the event is dropped. */
-export const perNetworkDay: Record<SiteEventName, number> = { site_visit: 30, link_open: 30, download_pressed: 10 };
+export const perNetworkDay: Record<SiteEventName, number> = {
+  site_visit: 30, link_open: 30, download_pressed: 10, join_page_opened: 10, stripe_opened: 10, buy_pressed: 10,
+};
 
 /** All events per UTC day when SITE_EVENTS_DAY is not set: 30 days of it stay under 1M events a month. */
 export const defaultDayCap = 30_000;
