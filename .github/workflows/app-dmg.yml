@@ -5,6 +5,11 @@ name: App DMG
 #   job uses environment "release" and its secrets. Started with beta = true, it also uploads the DMG
 #   to the public beta downloads (Cloudflare R2, dl.getmypod.app, CLA-96). Started with launch = true
 #   and publish = true, it uploads the launch DMG to its own launch path. Neither job ever runs on a PR.
+# - A run started by hand with store = true makes the Mac App Store version instead (scheme
+#   "myPod Store", sandboxed), signed with Developer ID and notarized, so Jason can run it on his Mac.
+#   It is a workflow artifact only, never on dl.getmypod.app. StoreKit purchases do not work in a
+#   Developer ID build; that is expected (Jason OK 14:47 JST 12-09). The App Store upload is
+#   mac-testflight.yml.
 on:
   workflow_dispatch:
     inputs:
@@ -18,6 +23,10 @@ on:
         default: false
       publish:
         description: "Also put this launch build on the public downloads, launch/ on dl.getmypod.app (only with launch, never with beta)"
+        type: boolean
+        default: false
+      store:
+        description: "Make the Mac App Store version (sandboxed) as a signed DMG artifact only, never public (never with beta, launch or publish)"
         type: boolean
         default: false
   push:
@@ -69,7 +78,7 @@ jobs:
           retention-days: 14
 
   signed-dmg:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.store
     runs-on: macos-15
     environment: release
     permissions:
@@ -266,3 +275,130 @@ jobs:
           put latest.json launch/latest.json application/json "max-age=60"
           echo "latest.json: $PUBLIC/launch/latest.json"
           rm -f latest.json
+
+  store-dmg:
+    # The Mac App Store version for a test on a Mac: the same Developer ID signing and notarizing as
+    # signed-dmg, with the store scheme's sandbox entitlements. An artifact only: no step here writes
+    # to R2 or any public place.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.store
+    runs-on: macos-15
+    environment: release
+    permissions:
+      contents: read
+    env:
+      IDENTITY: "Developer ID Application: CAPPYAI LIMITED (6GDHV9227A)"  # not a secret
+      SCHEME: myPod Store
+      DMG: myPod-store-${{ github.run_number }}-signed.dmg
+    steps:
+      - name: Check the inputs
+        # Checked first, so a wrong run stops before the build.
+        env:
+          BETA: ${{ inputs.beta }}
+          LAUNCH: ${{ inputs.launch }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          if [ "$BETA" = "true" ] || [ "$LAUNCH" = "true" ] || [ "$PUBLISH" = "true" ]; then
+            echo "::error::store goes alone: not with beta, launch or publish. Nothing was built."
+            exit 1
+          fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - run: xcodebuild -version
+      - name: Build the store app (build configuration "Store", a copy of Release; universal)
+        # The store scheme links no Spotify engine, so the bridge library is not built.
+        run: |
+          set -o pipefail
+          xcodebuild build -project Clasify.xcodeproj -scheme "$SCHEME" -configuration Store \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            -destination 'generic/platform=macOS' -derivedDataPath DerivedData 2>&1 | tee build.log
+          if grep -E '/Clasify/[^ ]*\.swift:[0-9]+:[0-9]+: warning: ' build.log; then echo "Our code has warnings."; exit 1; fi
+          app=DerivedData/Build/Products/Store/myPod.app
+          lipo -info "$app/Contents/MacOS/myPod"
+          # No e2e test code and no Spotify engine in a store build.
+          bin="$app/Contents/MacOS/myPod"
+          found=$(strings "$bin" | grep -c E2ETest-paid-flow || true)
+          if [ "$found" != 0 ]; then echo "::error::this build has the e2e test code (Swift condition E2E)"; exit 1; fi
+          found=$(nm "$bin" 2>/dev/null | grep -ci librespot || true)
+          if [ "$found" != 0 ]; then echo "::error::this store build links librespot"; exit 1; fi
+          echo "No e2e test code, no librespot."
+      - name: Find the store entitlements file
+        # The scheme's own setting (CODE_SIGN_ENTITLEMENTS), so this job never names a file of its own.
+        run: |
+          ent=$(xcodebuild -showBuildSettings -project Clasify.xcodeproj -scheme "$SCHEME" -configuration Store 2>/dev/null \
+            | awk -F' = ' '/^ *CODE_SIGN_ENTITLEMENTS = /{print $2; exit}')
+          if [ -z "$ent" ] || [ ! -f "$ent" ]; then echo "::error::the store scheme has no entitlements file (CODE_SIGN_ENTITLEMENTS)"; exit 1; fi
+          plutil -p "$ent"
+          # PlistBuddy reads the key as one name; plutil -extract would split it at the dots.
+          if ! /usr/libexec/PlistBuddy -c 'Print :com.apple.security.app-sandbox' "$ent" 2>/dev/null | grep -qx true; then
+            echo "::error::$ent does not turn on the app sandbox"; exit 1
+          fi
+          echo "ENTITLEMENTS=$ent" >> "$GITHUB_ENV"
+      - name: Import the Developer ID certificate into a keychain for this run
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          kc="$RUNNER_TEMP/signing.keychain-db"
+          kcpw=$(openssl rand -base64 24)
+          echo "::add-mask::$kcpw"
+          printf '%s' "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$kcpw" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$kcpw" "$kc"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpw" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+      - name: Put the PostHog project key into the app, before signing
+        # As signed-dmg: an empty or unset secret writes an empty value, and the app then sends nothing.
+        env:
+          POSTHOG_KEY: ${{ secrets.POSTHOG_KEY }}
+        run: |
+          plutil -replace PostHogKey -string "$POSTHOG_KEY" DerivedData/Build/Products/Store/myPod.app/Contents/Info.plist
+      - name: Sign the app (hardened runtime, sandbox entitlements) and make the DMG
+        run: |
+          app=DerivedData/Build/Products/Store/myPod.app
+          codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$IDENTITY" "$app"
+          codesign --verify --strict --verbose=2 "$app"
+          codesign -d --entitlements - "$app"
+          mkdir dmg && cp -R "$app" dmg/ && ln -s /Applications dmg/Applications
+          size=$(( $(du -sm dmg | cut -f1) + 50 ))
+          for try in 1 2; do
+            rm -f "$DMG"
+            if hdiutil create -volname "myPod Store" -srcfolder dmg -size "${size}m" -ov -format UDZO "$DMG"; then break; fi
+            if [ "$try" = 2 ]; then echo "hdiutil create failed twice" >&2; exit 1; fi
+            sleep 10
+          done
+          codesign --force --timestamp --sign "$IDENTITY" "$DMG"
+      - name: Notarize and staple the DMG
+        env:
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          key="$RUNNER_TEMP/notary-key.p8"
+          printf '%s' "$NOTARY_KEY" > "$key"
+          status=0
+          xcrun notarytool submit "$DMG" --key "$key" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" \
+            --wait --timeout 30m --output-format json > notary.json || status=$?
+          rm -f "$key"
+          cat notary.json
+          if [ "$status" -ne 0 ] || ! grep -q '"status" *: *"Accepted"' notary.json; then
+            echo "Notarization was not accepted."
+            exit 1
+          fi
+          for try in 1 2 3 4 5; do
+            if xcrun stapler staple "$DMG"; then break; fi
+            if [ "$try" -eq 5 ]; then echo "Stapling failed 5 times."; exit 1; fi
+            echo "Stapling failed (try $try of 5). Trying again in 20 s."
+            sleep 20
+          done
+          xcrun stapler validate "$DMG"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+      - name: Delete the signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: ${{ env.DMG }}
+          path: ${{ env.DMG }}
+          retention-days: 14
