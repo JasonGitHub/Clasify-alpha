@@ -38,6 +38,7 @@ import Testing
         let fx = send(&s, .select)
         #expect(fx.contains(.buyApp(flow: s.payFlow)) && !fx.contains { $0.isServer } && s.payStep == .waiting)
         #expect(!send(&s, .tick, now: 200).contains { $0.isServer })  // no server checks while Apple's sheet shows
+        #expect(!s.payDue(at: 200))  // Codex on #635: no 250 ms ticks while Apple's sheet shows
         send(&s, .purchaseEnded(flow: s.payFlow, .owned), now: 201)
         #expect(s.activated && s.payStep == .joined && !s.freeCounts)
         send(&s, .tick, now: 201 + payJoinedBeat)

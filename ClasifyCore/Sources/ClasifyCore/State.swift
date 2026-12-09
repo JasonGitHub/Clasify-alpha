@@ -720,6 +720,8 @@ public struct AppState: Equatable, Sendable {
     public func payDue(at now: Double) -> Bool {
         guard top.screen == .pay else { return false }
         if payStep == .joined { return now >= payJoinedAt + payJoinedBeat }
+        // Codex on #635: a StoreKit wait has no server checks; Apple's answer ends it.
+        if features.storePurchase { return false }
         return payStep == .waiting && now >= payCheckAt && !activateAsking(at: now)
     }
 
