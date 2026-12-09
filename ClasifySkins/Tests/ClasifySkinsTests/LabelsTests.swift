@@ -6,9 +6,10 @@ import Testing
 
 @testable import ClasifySkins
 
-/// A signed-in state with two playlists and Liked Songs.
-func sampleState() -> AppState {
-    var s = AppState.silver
+/// A signed-in state with two playlists and Liked Songs. `platform`: the Mac App Store version's tests.
+func sampleState(platform: Platform = .mac) -> AppState {
+    var s = AppState(platform: platform)
+    s.deviceColor = .silver
     s.signedIn = true
     s.stack = [Frame(screen: .main)]
     s.library = [

@@ -1770,14 +1770,13 @@ import Testing
     /// The Mac App Store version (`Platform.macStore`): Pick Your Music has Apple Music and On This
     /// Mac only; Settings has no Sign in, Sign out or Spotify; About has Report a Problem.
     @Test func theStoreAppHasNoSpotifyOrSignInRows() throws {
-        var s = AppState.silver
-        s.platform = .macStore
+        var s = AppState(platform: .macStore)
+        s.deviceColor = .silver
         s.stack = [Frame(screen: .pickMusic)]
         let pick = try render(s, "store-pick-music", time: 10)
         #expect(s.rows(for: s.top).map { Labels.row($0, on: .pickMusic, in: s).label } == ["Apple Music", "On This Mac"])
         #expect(pick.isBlue(100, Self.rowCenter(0)) && !pick.isBlue(100, Self.rowCenter(2)))
-        s = sampleState()
-        s.platform = .macStore
+        s = sampleState(platform: .macStore)
         s.service = .appleMusic; s.words = .appleMusic
         s.stack.append(Frame(screen: .settings))
         let settings = try render(s, "store-settings")
