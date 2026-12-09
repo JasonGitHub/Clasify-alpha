@@ -133,7 +133,7 @@ import Testing
         let join = try shots.render(store(.join), "pay-store-join", artwork: art, time: 103)
         #expect(join.isBlue(x, top + 171 + 20) && any(join, y: line, gray) && !any(join, y: line, white))
         let restore = try shots.render(store(.join, sel: AppState.payRestoreRow), "pay-store-restore", artwork: art, time: 103)
-        #expect(any(restore, y: line, white))
+        #expect(any(restore, y: line, white) && !restore.isBlue(x, top + 171 + 20))  // mock E2: Join is outlined
         let failed = try shots.render(store(.failed), "pay-store-failed", artwork: art, time: 103)
         #expect(failed.isBlue(x, top + 171 + 20) && any(failed, y: line, gray))
         var missed = store(.failed)
