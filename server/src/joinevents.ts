@@ -9,9 +9,23 @@
 //                                                 page's Buy) or "join_email" (a new email on Join)
 //   buy_pressed       { link, device, country }  the website's Buy: POST /v1/buy with no page code
 //                                                 and no Device header
-// No person (option B): distinct_id is the daily visitor hash, as site_visit. Never sent: the device
-// ID or its hash, the page code, the email, Stripe's IDs.
+// The person: join_page_opened and stripe_opened go to the app's analytics ID (macs.ph_person, kept
+// from POST /v1/open while the app's analytics is on; Jason "ok" 03:00 JST 12-10), so the funnel
+// reads per person. With none, and always for buy_pressed, distinct_id is the daily visitor hash
+// with no person, as site_visit. Never sent: the device ID or its hash, the page code, the email,
+// Stripe's IDs.
 import { countryOf, deviceOf, knownLink, sendSiteEvent, type SiteDeps, type SiteResult } from "./siteevents";
+
+/** The app's analytics ID as POST /v1/open takes it: a UUID, else nothing is kept. */
+export function phPerson(value: unknown): string | null {
+  return typeof value === "string" && /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$/.test(value) ? value : null;
+}
+
+/** The Mac's kept analytics ID, or undefined. */
+async function personOf(db: D1Database, device: string): Promise<string | undefined> {
+  const row = await db.prepare("SELECT ph_person FROM macs WHERE device_hash = ?").bind(device).first<{ ph_person: string | null }>();
+  return row?.ph_person ?? undefined;
+}
 
 /** The page's link: `link`, or `from` (the key the Join email form sends), only when it was opened today's way. */
 const linkOf = (db: D1Database, body: Record<string, unknown>) => knownLink(db, body.link ?? body.from);
@@ -24,22 +38,26 @@ export async function joinPageOpened(env: Env, request: Request, body: Record<st
   try {
     if (typeof body.code !== "string" || !body.code || body.code.length > 200) return "bad";
     // deps.hash is SHA-256, the hash that /v1/open keeps of the code (macs.code_hash).
-    const live = await env.DB.prepare("SELECT 1 AS k FROM macs WHERE code_hash = ? AND code_expires_at > ?")
-      .bind(await deps.hash(body.code), deps.now).first();
+    const live = await env.DB.prepare("SELECT ph_person FROM macs WHERE code_hash = ? AND code_expires_at > ?")
+      .bind(await deps.hash(body.code), deps.now).first<{ ph_person: string | null }>();
     if (!live) return "bad";
     const ua = request.headers.get("User-Agent");
     return await sendSiteEvent(env, request, "join_page_opened",
-      { link: await linkOf(env.DB, body), device: deviceOf(ua), country: countryOf(request) }, deps);
+      { link: await linkOf(env.DB, body), device: deviceOf(ua), country: countryOf(request) }, deps, live.ph_person ?? undefined);
   } catch {
     return "failed";
   }
 }
 
-/** A Stripe page made from Join and sent to the page: `stripe_opened`. Called once per Checkout session. */
+/**
+ * A Stripe page made from Join and sent to the page: `stripe_opened`. Called once per Checkout session.
+ * `device` is the Mac's device hash, only to find its analytics ID; it is never sent.
+ */
 export async function stripeOpened(env: Env, request: Request, from: "join_buy" | "join_email", body: Record<string, unknown>,
-  deps: SiteDeps): Promise<SiteResult> {
+  device: string, deps: SiteDeps): Promise<SiteResult> {
   try {
-    return await sendSiteEvent(env, request, "stripe_opened", { from, link: await linkOf(env.DB, body), country: countryOf(request) }, deps);
+    return await sendSiteEvent(env, request, "stripe_opened", { from, link: await linkOf(env.DB, body), country: countryOf(request) }, deps,
+      await personOf(env.DB, device));
   } catch {
     return "failed";
   }

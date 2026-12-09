@@ -1,11 +1,12 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { handle, sha256 } from "../src/activation";
-import { joinPageOpened } from "../src/joinevents";
+import { joinPageOpened, phPerson } from "../src/joinevents";
 import type { Mailer } from "../src/mailer";
 import { posthogHost } from "../src/siteevents";
 
-// CLA-214: join_page_opened, stripe_opened and buy_pressed, with no person (option B). Fakes only.
+// CLA-214: join_page_opened, stripe_opened and buy_pressed; the first two go to the app's analytics ID
+// when POST /v1/open sent one. Fakes only.
 
 const browser = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15";
 const on = { ...env, STRIPE_KEY: "rk_test_fake", STRIPE_PRICE: "price_fake", SALES: "1", POSTHOG_KEY: "phc_test" } as Env;
@@ -29,15 +30,17 @@ const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
 }) as typeof fetch;
 const mac = (n: number) => `event-mac-${n}`.padEnd(40, "x");
 
-async function call(path: string, opts: { device?: string; body?: unknown; env?: Env; ip?: string; ua?: string } = {}) {
+async function call(path: string, opts: { device?: string; body?: unknown; env?: Env; ip?: string; ua?: string; method?: string } = {}) {
   const headers: Record<string, string> = { "CF-Connecting-IP": opts.ip ?? "203.0.113.7", "User-Agent": opts.ua ?? browser };
   if (opts.device) headers.Authorization = `Device ${opts.device}`;
-  const request = new Request(`https://api.example${path}`, { method: "POST", headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const request = new Request(`https://api.example${path}`, { method: opts.method ?? "POST", headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
   Object.defineProperty(request, "cf", { value: { country: "JP" } });
   const response = await handle(request, opts.env ?? on, { now: () => clock, mailer, human: async (t: string) => t === "person", fetcher });
   return { status: response.status, json: (await response.json()) as Record<string, unknown> };
 }
-const open = async (device = mac(1), e = on) => (await call("/v1/open", { device, env: e })).json.code as string;
+const open = async (device = mac(1), e = on, a?: unknown) =>
+  (await call("/v1/open", { device, env: e, ...(a === undefined ? {} : { body: { a } }) })).json.code as string;
+const person = "6F1C2A3B-4D5E-4F60-8172-93A4B5C6D7E8";  // as Swift's UUID().uuidString
 const names = () => posted.map((p) => p.event);
 
 beforeEach(async () => {
@@ -160,5 +163,53 @@ describe("all three", () => {
     expect((await call("/v1/buy", { body: {} })).json).toHaveProperty("url");
     const day = await env.DB.prepare("SELECT n, failed, last_status FROM site_event_days").first();
     expect(day).toEqual({ n: 3, failed: 3, last_status: 0 });
+  });
+});
+
+describe("the app's analytics ID (option A)", () => {
+  const kept = async (device = mac(1)) =>
+    (await env.DB.prepare("SELECT ph_person FROM macs WHERE device_hash = ?").bind(await sha256(device)).first<{ ph_person: string | null }>())?.ph_person;
+
+  it("takes only a UUID", () => {
+    expect(phPerson(person)).toBe(person);
+    expect(phPerson(person.toLowerCase())).toBe(person.toLowerCase());
+    for (const bad of [undefined, null, 5, "", "nope", `${person}x`, person.replace(/-/g, ""), "x".repeat(500), { id: person }]) expect(phPerson(bad)).toBeNull();
+  });
+
+  it("join_page_opened and stripe_opened go to it; buy_pressed never", async () => {
+    let code = await open(mac(1), on, person);
+    expect(await kept()).toBe(person);
+    await call("/v1/visit", { body: { page: "join", code } });
+    code = (await call("/v1/buy", { body: { code } })).json.code as string;
+    await call("/v1/start", { body: { code, email: "new@example.com", turnstile: "person", join: true } });
+    await call("/v1/buy", { body: {} });
+    expect(posted.map((p) => [p.event, p.properties.distinct_id, p.properties.$process_person_profile])).toEqual([
+      ["join_page_opened", person, undefined], ["stripe_opened", person, undefined], ["stripe_opened", person, undefined],
+      ["buy_pressed", expect.stringMatching(/^[0-9a-f]{64}$/), false]]);
+  });
+
+  it("is replaced at each open: none sent (analytics off) or a bad one makes the events anonymous again", async () => {
+    await open(mac(1), on, person);
+    for (const next of [undefined, "not-a-uuid"]) {
+      const code = await open(mac(1), on, next);
+      expect(await kept()).toBeNull();
+      posted = [];
+      await call("/v1/visit", { body: { page: "join", code } });
+      expect(posted[0].properties).toMatchObject({ $process_person_profile: false });
+      expect(posted[0].properties.distinct_id).not.toBe(person);
+    }
+  });
+
+  it("is never in an answer", async () => {
+    const opened = await call("/v1/open", { device: mac(1), body: { a: person } });
+    const code = opened.json.code as string;
+    const answers = [
+      opened,
+      await call("/v1/status", { device: mac(1), method: "GET" }),
+      await call("/v1/visit", { body: { page: "join", code } }),
+      await call("/v1/buy", { body: { code } }),
+    ];
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200, 200]);
+    for (const answer of answers) expect(JSON.stringify(answer.json)).not.toContain(person);
   });
 });

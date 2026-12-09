@@ -11,14 +11,15 @@ import Foundation
 /// The events wait in `analytics.unsent` (UserDefaults, one JSON string, at most 200), written
 /// at each change, so a crash loses none. They go out with the account ID once this Mac is
 /// active. Before that they go out at once as `analytics.installID`: a random UUID made at the
-/// first start with analytics on, for analytics only (never the activation device ID, never
-/// sent to our server). The first batch with the account ID links the two with `$identify`
+/// first start with analytics on, for analytics only (never the activation device ID). CLA-214
+/// (Jason "ok" 03:00 JST 12-10): it also goes to our server with POST /v1/open, only while the
+/// sender is on, so the server's Join and Stripe events belong to this person. The first batch with the account ID links the two with `$identify`
 /// (Jason "ok 1" 21:00 JST 11-20); `analytics.linked` holds the install ID it linked. A reinstall or `defaults
 /// delete` makes a new install ID. Sent events go only after PostHog answers 200.
 @MainActor final class BetaSender {
     static let host = URL(string: "https://us.i.posthog.com/batch/")!
-    static let unsentKey = "analytics.unsent", onKey = "analytics.on"
-    static let installKey = "analytics.installID", linkedKey = "analytics.linked"
+    nonisolated static let unsentKey = "analytics.unsent", onKey = "analytics.on"
+    nonisolated static let installKey = "analytics.installID", linkedKey = "analytics.linked"
     /// At most this many events in one request.
     static let batchSize = 50
 
@@ -65,7 +66,15 @@ import Foundation
     var on: Bool { !key.isEmpty && Self.switchOn(defaults) }
 
     /// The switch `analytics.on`: on when it is not set.
-    static func switchOn(_ defaults: UserDefaults) -> Bool { defaults.object(forKey: onKey) as? Bool ?? true }
+    nonisolated static func switchOn(_ defaults: UserDefaults) -> Bool { defaults.object(forKey: onKey) as? Bool ?? true }
+
+    /// CLA-214: the install ID for POST /v1/open, only when the sender would send (a key in the
+    /// build and the switch on). Else nil, and the server's events stay anonymous.
+    nonisolated static func serverPerson(_ defaults: UserDefaults = .standard, bundle: Bundle = .main) -> String? {
+        let key = (bundle.object(forInfoDictionaryKey: "PostHogKey") as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, switchOn(defaults) else { return nil }
+        return defaults.string(forKey: installKey)
+    }
 
     func take(_ event: BetaEvent) {
         guard on else { return forget() }
