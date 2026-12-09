@@ -466,12 +466,17 @@
 				CODE_SIGN_ENTITLEMENTS = Clasify/Store.entitlements;
 				EXCLUDED_SOURCE_FILE_NAMES = (
 					"*/Clasify/Spotify/*",
+					"*/Clasify/Activation/*",
 					"LibrespotClient+Connect.swift",
 					LibrespotClient.swift,
 					LibrespotLibrary.swift,
 					RefreshTokenStore.swift,
 					SpotifyConnectPlayer.swift,
 					SessionKeeper.swift,
+					HardwareID.swift,
+					ServerActivator.swift,
+					ProblemReporter.swift,
+					BetaSignature.swift,
 				);
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				COMBINE_HIDPI_IMAGES = YES;

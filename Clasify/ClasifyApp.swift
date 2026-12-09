@@ -46,6 +46,7 @@ struct HowToUseWindow: Scene {
     }
 }
 
+#if !STORE  // the store app has no server report (Activation/ is not in it)
 /// CLA-166, card CG (381-385): Help › Report a Problem. An AppKit window
 /// (`ReportProblemPanel`), exactly the size of the view; it opens next to the device. One
 /// window: a second click brings it to the front.
@@ -86,6 +87,7 @@ enum ReportProblemWindow {
         window.setFrameOrigin(NSPoint(x: x, y: y))
     }
 }
+#endif
 
 /// The Help menu: How to Use Clasify in place of the default item. macOS keeps its Search
 /// field at the top.

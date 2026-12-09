@@ -1788,6 +1788,10 @@ import Testing
         s.top.off = AppState.aboutStatusStep
         _ = try render(s, "store-about-report")
         #expect(Labels.statusRow(in: s).label == "Report a Problem")
+        s.top.off = AppState.aboutSteps  // the end: the legal lines, with no Spotify
+        _ = try render(s, "store-about-legal")
+        #expect(!PocketAbout.legalLines(spotify: false).contains { $0.contains("Spotify") })
+        #expect(PocketAbout.legalLines(spotify: true).count == 4)
     }
 
     /// Card CR, part (b): a missing song's row is gray, also selected, and its toast shows. A
