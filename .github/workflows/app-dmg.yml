@@ -303,15 +303,15 @@ jobs:
           fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
       - run: xcodebuild -version
-      - name: Build the store app (Release, universal)
+      - name: Build the store app (build configuration "Store", a copy of Release; universal)
         # The store scheme links no Spotify engine, so the bridge library is not built.
         run: |
           set -o pipefail
-          xcodebuild build -project Clasify.xcodeproj -scheme "$SCHEME" -configuration Release \
+          xcodebuild build -project Clasify.xcodeproj -scheme "$SCHEME" -configuration Store \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             -destination 'generic/platform=macOS' -derivedDataPath DerivedData 2>&1 | tee build.log
           if grep -E '/Clasify/[^ ]*\.swift:[0-9]+:[0-9]+: warning: ' build.log; then echo "Our code has warnings."; exit 1; fi
-          app=DerivedData/Build/Products/Release/myPod.app
+          app=DerivedData/Build/Products/Store/myPod.app
           lipo -info "$app/Contents/MacOS/myPod"
           # No e2e test code and no Spotify engine in a store build.
           bin="$app/Contents/MacOS/myPod"
@@ -323,7 +323,7 @@ jobs:
       - name: Find the store entitlements file
         # The scheme's own setting (CODE_SIGN_ENTITLEMENTS), so this job never names a file of its own.
         run: |
-          ent=$(xcodebuild -showBuildSettings -project Clasify.xcodeproj -scheme "$SCHEME" -configuration Release 2>/dev/null \
+          ent=$(xcodebuild -showBuildSettings -project Clasify.xcodeproj -scheme "$SCHEME" -configuration Store 2>/dev/null \
             | awk -F' = ' '/^ *CODE_SIGN_ENTITLEMENTS = /{print $2; exit}')
           if [ -z "$ent" ] || [ ! -f "$ent" ]; then echo "::error::the store scheme has no entitlements file (CODE_SIGN_ENTITLEMENTS)"; exit 1; fi
           plutil -p "$ent"
@@ -352,10 +352,10 @@ jobs:
         env:
           POSTHOG_KEY: ${{ secrets.POSTHOG_KEY }}
         run: |
-          plutil -replace PostHogKey -string "$POSTHOG_KEY" DerivedData/Build/Products/Release/myPod.app/Contents/Info.plist
+          plutil -replace PostHogKey -string "$POSTHOG_KEY" DerivedData/Build/Products/Store/myPod.app/Contents/Info.plist
       - name: Sign the app (hardened runtime, sandbox entitlements) and make the DMG
         run: |
-          app=DerivedData/Build/Products/Release/myPod.app
+          app=DerivedData/Build/Products/Store/myPod.app
           codesign --force --options runtime --timestamp --entitlements "$ENTITLEMENTS" --sign "$IDENTITY" "$app"
           codesign --verify --strict --verbose=2 "$app"
           codesign -d --entitlements - "$app"
