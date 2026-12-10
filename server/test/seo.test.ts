@@ -127,12 +127,12 @@ describe("the HTML not-found page", () => {
   });
 });
 
-describe("content pages (/apple-music/, /mac-music/, /faq/)", () => {
-  const pages = import.meta.glob(["../public/apple-music/index.html", "../public/mac-music/index.html", "../public/faq/index.html"], { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
+describe("content pages (/apple-music/, /mac-music/, /faq/, /press/)", () => {
+  const pages = import.meta.glob(["../public/apple-music/index.html", "../public/mac-music/index.html", "../public/faq/index.html", "../public/press/index.html"], { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
   const entries = Object.entries(pages).map(([f, html]) => [f.slice("../public".length, -"index.html".length), html] as const);
 
   it("are all in the sitemap and linked from the home page", () => {
-    expect(entries).toHaveLength(3);
+    expect(entries).toHaveLength(4);
     for (const [path] of entries) {
       expect(sitemap).toContain(`<loc>https://getmypod.app${path}</loc>`);
       expect(launchHtml).toContain(`href="${path}"`);
@@ -198,6 +198,17 @@ describe("guides (/guides/<name>/)", () => {
       expect(sitemap).toContain(`<loc>https://getmypod.app${path}</loc>`);
       expect(llms).toContain(`https://getmypod.app${path}`);
     }
+  });
+
+  it("the guides index lists every guide, and the home page and the sitemap link to it", () => {
+    const hub = files.has("/guides/index.html");
+    expect(hub).toBe(true);
+    const html = (import.meta.glob("../public/guides/index.html", { eager: true, query: "?raw", import: "default" }) as Record<string, string>)["../public/guides/index.html"];
+    for (const [path] of guides) expect(html, path).toContain(`href="${path}"`);
+    expect(html).toContain('<link rel="canonical" href="https://getmypod.app/guides/">');
+    expect(sitemap).toContain("<loc>https://getmypod.app/guides/</loc>");
+    expect(launchHtml).toContain('href="/guides/"');
+    expect(html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, "")).not.toMatch(/<script|<style|\sstyle="/);
   });
 
   it("each has a title, description, canonical, Article data, own share picture, no inline script or style, no fixed price in the text", () => {
