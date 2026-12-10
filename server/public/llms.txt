@@ -21,16 +21,16 @@
 - [myPod in Japanese](https://getmypod.app/ja/): what myPod is, what it plays and what you need, in Japanese
 - [Deutsch: myPod, Musikplayer im iPod-Stil für den Mac](https://getmypod.app/de/): die Seite auf Deutsch; App, Kaufseite und E-Mails sind auf Englisch.
 - [Guides](https://getmypod.app/guides/): the list of all guides.
-- [Guide: the best small music players for Mac](https://getmypod.app/guides/best-small-music-players-mac/): 12 mini players, menu bar players, widgets and players with a wheel, side by side.
-- [A Nano-style music player for your Mac](https://getmypod.app/guides/nano-music-player-mac/): the Nano body of myPod, in Black, Silver, Pink, Blue, Green and Red
+- [Guide: the best small music players for Mac](https://getmypod.app/guides/best-small-music-players-mac/): 13 mini players, menu bar players, widgets and players with a wheel, side by side.
+- [A Nano-style music player for your Mac](https://getmypod.app/guides/nano-music-player-mac/): the Nano body of myPod, in Black, Silver, Pink, Blue, Green and Red (Pink, Blue, Green and Red are Nano-only); how to switch bodies in Settings
 - [Guide: can you use Spotify on an iPod Classic?](https://getmypod.app/guides/spotify-ipod-classic/): no; why, and the iPod feel with Spotify on a Mac
 - [Guide: can you put Apple Music on an iPod Classic?](https://getmypod.app/guides/apple-music-ipod-classic/): subscription songs do not sync; what does, and Apple Music the iPod way on a Mac
 - [Guide: an iPod Classic app for your Mac](https://getmypod.app/guides/ipod-classic-app-mac/): the click wheel, menus and Cover Flow on a Mac, and using a real iPod Classic with a new Mac
 - [Guide: a music player with no feed, for your Mac](https://getmypod.app/guides/music-player-no-feed-mac/): five ways to play Spotify and Apple Music on a Mac with no home feed
-- [Guide: a mini player for Apple Music on Mac](https://getmypod.app/guides/apple-music-mini-player-mac/): the Music app's MiniPlayer and myPod, compared.
+- [Guide: a mini player for Apple Music on Mac](https://getmypod.app/guides/apple-music-mini-player-mac/): how to open the Music app's MiniPlayer, its buttons and keep-on-top setting, and myPod, a small player where you also choose your music.
 - [Guide: iPod-style music players for Mac, compared](https://getmypod.app/guides/ipod-style-music-players-mac/): myPod, iPod.js, Pod, iBop, ClickWheel, iClassic, QuickTunes and the Music MiniPlayer, side by side.
 - [Guide: Cover Flow on your Mac again](https://getmypod.app/guides/cover-flow-mac/): where Cover Flow went, and how myPod shows your albums that way.
-- [Guide: Retro music players for Mac](https://getmypod.app/guides/retro-music-players-mac/): Winamp-style and iPod-style players that run on a Mac today, with facts checked in December 2026.
-- [Guide: a mini player for Spotify on Mac](https://getmypod.app/guides/spotify-mini-player-mac/): the Spotify app's Miniplayer and myPod, compared.
+- [Guide: Retro music players for Mac](https://getmypod.app/guides/retro-music-players-mac/): Minamp, WimPyAmp, Webamp, Ionica and myPod, with Winamp-skin questions answered and facts checked in December 2026.
+- [Guide: a mini player for Spotify on Mac](https://getmypod.app/guides/spotify-mini-player-mac/): how to open the Spotify Miniplayer (launched for Premium), what it can do, and myPod, a small player where you also choose your music.
 - [Privacy](https://getmypod.app/privacy/): what myPod keeps and why.
 - Contact: feedback@getmypod.app
