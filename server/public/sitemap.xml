@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://getmypod.app/</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://getmypod.app/apple-music/</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://getmypod.app/mac-music/</loc><lastmod>2026-12-11</lastmod></url>
+  <url><loc>https://getmypod.app/faq/</loc><lastmod>2026-12-11</lastmod></url>
   <url><loc>https://getmypod.app/privacy/</loc><lastmod>2026-12-11</lastmod></url>
 </urlset>
