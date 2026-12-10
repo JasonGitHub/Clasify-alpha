@@ -3,10 +3,10 @@ on:
   push:
     branches: [main]
     # A merge that cannot change the app (server, website, docs) does not start the macOS tests.
-    paths: ["ClasifyCore/**", "ClasifySkins/**", "ClasifyAppleMusic/**", "Clasify/**", "Clasify.xcodeproj/**", "LibrespotBridge/**", "scripts/**", ".github/workflows/app.yml"]
+    paths: ["ClasifyCore/**", "ClasifySkins/**", "ClasifyAppleMusic/**", "ClasifyShell/**", "Clasify/**", "Clasify.xcodeproj/**", "LibrespotBridge/**", "scripts/**", ".github/workflows/app.yml"]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ["ClasifyCore/**", "ClasifySkins/**", "ClasifyAppleMusic/**", "Clasify/**", "Clasify.xcodeproj/**", "LibrespotBridge/**", "scripts/**", ".github/workflows/app.yml"]
+    paths: ["ClasifyCore/**", "ClasifySkins/**", "ClasifyAppleMusic/**", "ClasifyShell/**", "Clasify/**", "Clasify.xcodeproj/**", "LibrespotBridge/**", "scripts/**", ".github/workflows/app.yml"]
 # macOS minutes cost more, so a new push cancels the older run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
