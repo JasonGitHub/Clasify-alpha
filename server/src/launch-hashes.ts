@@ -10,7 +10,7 @@ export const launchScripts = [
 
 /** The <style> elements and style="..." attributes of the launch page. */
 export const launchStyles = [
-  "'sha256-oheSpgZzrA1555arRBdQYqz8PfFI1yNb9oIhgHCRFoA='",
+  "'sha256-Z651Rjli0afKDQTdZOIdityy2LfwipAvIni4StTDk2o='",
   "'sha256-aqNNdDLnnrDOnTNdkJpYlAxKVJtLt9CtFLklmInuUAE='",
   "'sha256-8SmS4f+tjct9mbsqjKfeCeVqmBUPb+6bHc3H4rYArS0='",
   "'sha256-W/8Igpf8J9mjZPghhq9QvZXrMNj+0jKI51S1mEcNIQg='",
