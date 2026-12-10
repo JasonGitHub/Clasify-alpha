@@ -10,3 +10,29 @@ a{color:#1f6fd1;text-decoration:none}
 .cta{display:inline-block;margin-top:18px;padding:12px 26px;border-radius:999px;color:#fff;font-weight:600;background:linear-gradient(#5aa3f0,#1f6fd1)}
 footer{text-align:center;color:#6b7580;font-size:13px;padding:24px}
 footer a{color:#6b7580}
+
+/* Content pages (/apple-music/, /mac-music/, /faq/). Same colors, font and buttons as the launch page. */
+.top{height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 max(24px,calc(50% - 480px));background:linear-gradient(#0a0f16,#101a27)}
+.top .brand{display:flex;align-items:center;gap:10px;color:#fff;font-weight:700;font-size:18px}
+.top .brand img{width:30px;height:30px}
+.top nav a{color:#cfd8e3;font-size:14px;font-weight:600;margin-left:18px}
+.hero2{overflow:hidden;background:radial-gradient(700px 500px at 70% 60%,rgba(90,163,240,.32),rgba(90,163,240,0) 66%),linear-gradient(#101a27,#16263a);color:#fff;padding:64px max(24px,calc(50% - 480px)) 72px;display:flex;gap:48px;align-items:center}
+.hero2 .txt{flex:1}
+.hero2 h1{font-size:46px;line-height:1.08;letter-spacing:-.025em;margin:0 0 16px}
+.hero2 .lead{font-size:19px;line-height:1.5;color:#c4d0dd;margin:0 0 26px;max-width:34em}
+.hero2 img{width:220px;height:auto;flex:none}
+.btns{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btns .cta{margin:0}
+.ghost{display:inline-block;padding:12px 22px;border-radius:999px;font-weight:600;color:#fff;border:1px solid rgba(255,255,255,.35)}
+.req{font-size:14px;color:#93a4b8;margin-top:14px}
+.body2{max-width:760px;margin:0 auto;padding:48px 24px 24px}
+.body2 h2{font-size:28px;letter-spacing:-.02em;margin:40px 0 12px}
+.body2 h3{font-size:19px;margin:28px 0 8px}
+.body2 p,.body2 li{font-size:17px;line-height:1.6;color:#3d454e}
+.body2 ul{padding-left:22px}
+.end{text-align:center;padding:40px 24px 56px}
+.end h2{font-size:30px;margin:0 0 18px}
+.end .btns{justify-content:center}
+.end .ghost{color:#1f6fd1;border-color:rgba(31,111,209,.4)}
+.more{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:24px;font-size:15px}
+@media (max-width:760px){.hero2{flex-direction:column-reverse;text-align:center;padding:40px 24px 48px}.hero2 h1{font-size:34px}.hero2 img{width:150px}.btns{justify-content:center}.top nav{display:none}}

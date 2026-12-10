@@ -123,7 +123,7 @@ describe("launch page files and CSP", () => {
     expect(links.length).toBeGreaterThan(5);
     for (const link of links) {
       const path = new URL(link, "https://getmypod.app/").pathname;
-      const found = files.has("/launch" + path) || files.has(path) || (path.endsWith("/index.html") && files.has(path));
+      const found = files.has("/launch" + path) || files.has(path) || (path.endsWith("/index.html") && files.has(path)) || (path.endsWith("/") && files.has(path + "index.html"));  // SEO pages: a folder
       expect(found, link).toBe(true);
     }
     expect(files.has("/launch/privacy/index.html")).toBe(false);  // the footer link goes to the frozen /privacy/

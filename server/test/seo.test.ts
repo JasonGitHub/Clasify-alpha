@@ -126,3 +126,51 @@ describe("the HTML not-found page", () => {
     expect(files.has("/site/site.css")).toBe(true);
   });
 });
+
+describe("content pages (/apple-music/, /mac-music/, /faq/)", () => {
+  const pages = import.meta.glob(["../public/apple-music/index.html", "../public/mac-music/index.html", "../public/faq/index.html"], { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
+  const entries = Object.entries(pages).map(([f, html]) => [f.slice("../public".length, -"index.html".length), html] as const);
+
+  it("are all in the sitemap and linked from the home page", () => {
+    expect(entries).toHaveLength(3);
+    for (const [path] of entries) {
+      expect(sitemap).toContain(`<loc>https://getmypod.app${path}</loc>`);
+      expect(launchHtml).toContain(`href="${path}"`);
+    }
+  });
+
+  it("each has a title, description, canonical, valid JSON-LD and no inline script or style", () => {
+    for (const [path, html] of entries) {
+      expect(html, path).toMatch(/<title>[^<]{20,70}<\/title>/);
+      expect(html, path).toMatch(/<meta name="description" content="[^"]{80,200}">/);
+      expect(html, path).toContain(`<link rel="canonical" href="https://getmypod.app${path}">`);
+      const ld = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
+      expect(() => JSON.parse(ld ?? ""), path).not.toThrow();
+      expect(html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, ""), path).not.toMatch(/<script|<style|\sstyle="/);
+      const block = headers.split(/\n(?=\S)/).find((b) => b.startsWith(path + "*\n"));
+      expect(block, path).toContain("Content-Security-Policy: default-src 'none'");
+    }
+  });
+
+  it("every link and picture on them exists, and the price is the home page's", () => {
+    const shown = launchHtml.match(/<p class="vbig price">\$([0-9.]+)<\/p>/)?.[1];
+    for (const [path, html] of entries) {
+      for (const m of html.matchAll(/\s(?:href|src)="(\/[^"#]*)/g)) {
+        const p = m[1];
+        const found = files.has(p) || files.has(p + "index.html") || files.has("/launch" + p) || p === "/";
+        expect(found, `${path} -> ${p}`).toBe(true);
+      }
+      for (const m of html.matchAll(/\$([0-9]+\.[0-9]{2})/g)) expect(m[1], path).toBe(shown);
+      expect(html.toLowerCase(), path).not.toMatch(/\bfree\b|open source/);
+    }
+  });
+
+  it("the FAQ page's questions are its FAQPage data", () => {
+    const faq = entries.find(([p]) => p === "/faq/")![1];
+    const ld = JSON.parse(faq.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]) as { "@graph": Array<{ "@type": string; mainEntity?: Array<{ name: string }> }> };
+    const questions = ld["@graph"].find((n) => n["@type"] === "FAQPage")!.mainEntity!.map((q) => q.name);
+    const shown = [...faq.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1].replace(/&#x27;/g, "'"));
+    expect(shown).toEqual(questions);
+  });
+
+});

@@ -34,6 +34,25 @@
   X-Content-Type-Options: nosniff
   Cache-Control: no-cache
 
+# SEO (CLA-216): the content pages. No inline script or style; JSON-LD data blocks are not run, so CSP does not apply.
+/apple-music/*
+  Content-Security-Policy: default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  Cache-Control: max-age=300
+
+/mac-music/*
+  Content-Security-Policy: default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  Cache-Control: max-age=300
+
+/faq/*
+  Content-Security-Policy: default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  Cache-Control: max-age=300
+
 # SEO (CLA-216): the API host serves the same files; search engines must list them only on getmypod.app.
 https://api.getmypod.app/*
   X-Robots-Tag: noindex
