@@ -43,3 +43,6 @@ footer a{color:#6b7580}
 @media (max-width:760px){.stack thead{display:none}.stack tr{display:block;border:1px solid #e3e7ec;border-radius:12px;padding:6px 0;margin:0 0 14px}.stack td{display:block;border:0;padding:6px 14px}.stack td::before{content:attr(data-l);display:block;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#6b7684}}
 .hero2 img.cf{width:340px;clip-path:none;border-radius:16px}
 @media (max-width:760px){.hero2 img.cf{width:280px}}
+.hero2 img.trio{width:460px;clip-path:none}
+.body2 img.wide{display:block;width:100%;height:auto;margin:18px 0 8px}
+@media (max-width:760px){.hero2 img.trio{width:300px}}
