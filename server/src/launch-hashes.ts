@@ -3,7 +3,7 @@
 /** The inline <script> elements of the launch page. */
 export const launchScripts = [
   "'sha256-/x6XIf2CsM4nSJEDXl/nSWrQSFnpW/cz7Oqmq8t07Zo='",
-  "'sha256-yWt12cGEaxhIjv738s56FObC8sG9IgQBUanr7URnOiw='",
+  "'sha256-OF/aXvXEDH5pVhCwIHl5aEcVW4VURJ/nGzPkBz+kv70='",
   "'sha256-Co+d1/bgdshA3cNe4bLTYngpXPj+cpH3pR9C9cETiIs='",
   "'sha256-Qz4Ri3zfi5C/twXaANjI19FJ/LkJN7HrU2d2ud5OBVE='",
 ];

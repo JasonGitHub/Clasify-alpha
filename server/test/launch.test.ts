@@ -45,7 +45,7 @@ describe("launch page switched off (live today)", () => {
     it(`${name}: "/" still goes to /beta, and none of the launch page's files is public`, async () => {
       const root = await ask("https://getmypod.app/?invite=sam", vars);
       expect([root.status, root.headers.get("Location")]).toEqual([302, "/beta?invite=sam"]);
-      for (const path of ["/launch", "/launch/", "/launch/index.html", "/launch/og.png", "/og.png", "/covers/abbey-road-beatles.png", "/paw/open45c-32.png"]) {  // /color-black.png is the thanks page's (test/thanks.test.ts)
+      for (const path of ["/launch", "/launch/", "/launch/index.html", "/launch/og.png", "/og.png", "/covers/abbey-road-beatles.webp", "/paw/open45c-32.png"]) {  // /color-black.png is the thanks page's (test/thanks.test.ts)
         expect((await ask(`https://getmypod.app${path}`, vars)).status, path).toBe(404);
       }
       expect((await ask("https://getmypod.app/beta", vars)).status).toBe(200);
@@ -70,7 +70,7 @@ describe("launch page switched on (the test server)", () => {
       expect(page.headers.get("Referrer-Policy")).toBe("no-referrer");
       expect(asked).toContain("GET /launch/?invite=sam");  // the query goes along
       expect((await ask("https://getmypod.app/", on, "HEAD")).status).toBe(200);
-      for (const path of ["/og.png", "/covers/abbey-road-beatles.png", "/paw/open45c-32.png", "/color-silver.png", "/cappy-head-brown.webp"]) {
+      for (const path of ["/og.png", "/covers/abbey-road-beatles.webp", "/paw/open45c-32.png", "/color-silver.png", "/cappy-head-brown.webp"]) {
         expect([path, (await ask(`https://getmypod.app${path}`, on)).status]).toEqual([path, 200]);
       }
       // Still never public under /launch/; unknown paths still 404; "/index.html" goes to "/".
