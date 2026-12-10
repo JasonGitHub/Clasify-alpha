@@ -48,3 +48,5 @@ footer a{color:#6b7580}
 .body2 p.by{font-size:14px;color:#6b737c;margin:0 0 8px}
 .body2 img.shot{display:block;width:240px;height:auto;margin:18px auto 8px}
 @media (max-width:760px){.hero2 img.trio{width:300px}}
+p.links a{white-space:nowrap}
+p.bal span{display:inline-block}
