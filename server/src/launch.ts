@@ -119,6 +119,8 @@ async function launchPage(request: Request, env: Env, assets: Fetcher, url: URL,
 export const thanksPath = "/thanks";
 /** The Black myPod on the thanks page (public/launch/color-black.png). */
 export const thanksDevice = "/color-black.png";
+/** The Silver myPod on the guides and the press page (public/launch/color-silver.png). */
+export const pagesDevice = "/color-silver.png";
 
 /**
  * The "thank you" page's CSP: its own files only (no inline script or style), and our API. No other
@@ -169,8 +171,9 @@ export async function launchRoute(request: Request, env: Env, assets: Fetcher, f
   // The "thank you" page, with or without the switch.
   if (path === thanksPath) return thanksPage(request, env, assets, url, fetcher, later);
   if (path.startsWith(thanksPath)) return notFound();  // /thanks.html, /thanks/: never the unfilled file
-  // The thanks page's device picture lives with the launch page's files; serve it with or without the switch.
-  if (path === thanksDevice) return assets.fetch(new Request(new URL(launchDir + path, url), request));
+  // The device pictures of the thanks page and of the guides live with the launch page's files; serve
+  // them with or without the switch.
+  if (path === thanksDevice || path === pagesDevice) return assets.fetch(new Request(new URL(launchDir + path, url), request));
   if (!launchOn(env)) return null;
   if (path === "/") return launchPage(request, env, assets, url, fetcher, later);
   if (path === "/index.html") return new Response(null, { status: 302, headers: { Location: "/" + url.search, "Cache-Control": "no-store" } });

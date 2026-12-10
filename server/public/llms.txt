@@ -19,6 +19,7 @@
 - [Questions](https://getmypod.app/faq/): answers about music services, requirements, price and help.
 - [Press kit](https://getmypod.app/press/): facts, pictures to use, lines to quote, and how to reach us.
 - [Guides](https://getmypod.app/guides/): the list of all guides.
+- [Guide: the best small music players for Mac](https://getmypod.app/guides/best-small-music-players-mac/): 12 mini players, menu bar players, widgets and players with a wheel, side by side.
 - [Guide: a mini player for Apple Music on Mac](https://getmypod.app/guides/apple-music-mini-player-mac/): the Music app's MiniPlayer and myPod, compared.
 - [Guide: iPod-style music players for Mac, compared](https://getmypod.app/guides/ipod-style-music-players-mac/): myPod, iPod.js, Pod and the Music MiniPlayer, side by side.
 - [Guide: Cover Flow on your Mac again](https://getmypod.app/guides/cover-flow-mac/): where Cover Flow went, and how myPod shows your albums that way.
