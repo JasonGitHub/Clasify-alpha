@@ -90,12 +90,14 @@ describe("/thanks", () => {
     expect(asked).toEqual(["GET /launch/thanks"]);  // the page file only; no launch file is read
   });
 
-  it("serves its device picture with the launch page off too", async () => {
+  it("serves its device picture, and the guides' Silver one, with the launch page off too", async () => {
     for (const vars of [on, { LAUNCH_PAGE: undefined }, { LAUNCH_PAGE: "0" }]) {
-      const asked: string[] = [];
-      const pic = await ask("https://getmypod.app/color-black.png", vars, "GET", asked);
-      expect(pic.status).toBe(200);
-      expect(asked.at(-1)).toBe("GET /launch/color-black.png");
+      for (const name of ["/color-black.png", "/color-silver.png"]) {
+        const asked: string[] = [];
+        const pic = await ask("https://getmypod.app" + name, vars, "GET", asked);
+        expect(pic.status).toBe(200);
+        expect(asked.at(-1)).toBe("GET /launch" + name);
+      }
     }
     expect((await ask("https://getmypod.app/color-black.png", { LAUNCH_PAGE: undefined }, "POST")).status).toBe(404);
   });
