@@ -128,8 +128,8 @@ describe("test server (CLA-172)", () => {
     expect((await ask("https://getmypod.app/beta", "HEAD")).status).toBe(200);
     expect(asked).toEqual(["GET /beta", "HEAD /beta"]);
     expect((await ask("https://getmypod.app/v1/beta")).headers.get("Content-Type")).toContain("application/json");
-    expect((await ask("https://getmypod.app/nothing")).status).toBe(404);  // the Worker's 404, as today
-    expect(asked).toHaveLength(2);
+    expect((await ask("https://getmypod.app/nothing")).status).toBe(404);  // the Worker's 404, with the HTML page (SEO)
+    expect(asked).toEqual(["GET /beta", "HEAD /beta", "GET /404.html"]);
   });
 
   // Jason OK 20:25 JST 11-23: the beta page is at /beta; "/" waits for the launch page.

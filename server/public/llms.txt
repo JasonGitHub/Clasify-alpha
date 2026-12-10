@@ -1,0 +1,18 @@
+# myPod
+
+> myPod is a Mac app: a small music player with a wheel, in a window on your Mac, like the players of the 2000s. It plays your Spotify, your Apple Music and the music files on your Mac. No ads, no feed, only music. Made by Cappy (CappyAI Ltd).
+
+## What it is
+
+- A native macOS app (macOS 15 or later), not a web page.
+- The screens, the menus, the wheel and the click you remember, in Silver or Black. A smaller Nano body is also in the app.
+- Scroll playlists, albums and Liked Songs with the wheel. Cover Flow for albums.
+- Works with Spotify Premium, Apple Music, or the music files on your Mac. Pick one in Settings and switch any time.
+- One payment of $19.99 to keep it. You can try it first, then buy when you love it.
+- myPod is not affiliated with Apple or Spotify.
+
+## Links
+
+- [Home and download](https://getmypod.app/): what myPod does, the price, and the download for Mac.
+- [Privacy](https://getmypod.app/privacy/): what myPod keeps and why.
+- Contact: feedback@getmypod.app

@@ -1,0 +1,10 @@
+# getmypod.app: all pages are open to search engines, except the pages that only make sense
+# inside a purchase or an activation.
+User-agent: *
+Allow: /
+Disallow: /activate/
+Disallow: /join/
+Disallow: /thanks
+Disallow: /v1/
+
+Sitemap: https://getmypod.app/sitemap.xml
