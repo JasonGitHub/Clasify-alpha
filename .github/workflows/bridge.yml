@@ -1,6 +1,10 @@
 name: LibrespotBridge
 on:
-  push: { branches: [main] }
+  # A merge that does not change the bridge or the license list does not start these tests.
+  push:
+    branches: [main]
+    paths: ["LibrespotBridge/**", ".github/workflows/bridge.yml", "scripts/licenses*/**", "scripts/licenses.py",
+            "ClasifyCore/Sources/ClasifyCore/Licenses.swift"]
   pull_request:
     paths: ["LibrespotBridge/**", ".github/workflows/bridge.yml", "scripts/licenses*/**", "scripts/licenses.py",
             "ClasifyCore/Sources/ClasifyCore/Licenses.swift"]

@@ -1,6 +1,7 @@
 name: ClasifyCore
 on:
-  push: { branches: [main] }
+  # A merge that does not change ClasifyCore does not start these tests.
+  push: { branches: [main], paths: ["ClasifyCore/**", ".github/workflows/core.yml"] }
   pull_request: { paths: ["ClasifyCore/**", ".github/workflows/core.yml"] }
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
