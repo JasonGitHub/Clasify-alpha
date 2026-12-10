@@ -103,7 +103,7 @@ describe("Join myPod page (/join/)", () => {
   });
 
   it("has the Buy words in its HTML (the price lives on the site), its own dark look, and the activation page's script", () => {
-    expect(joinHTML).toContain('<span id="buy-label">Buy myPod · $29.99</span><span id="buy-note">Pay once. Up to 3 Macs. No password.</span><span id="signin-ask">Already bought it?</span>');
+    expect(joinHTML).toContain('<span id="buy-label">Buy myPod · $19.99</span><span id="buy-note">Pay once. Up to 3 Macs. No password.</span><span id="signin-ask">Already bought it?</span>');
     expect(joinHTML).toContain('<script type="module" src="/activate/page.js"></script>');
     expect(joinHTML).toContain('<link rel="stylesheet" href="/join/join.css">');
     expect(joinHTML).toContain('<img class="dev" src="/color-black.png"');  // the launch page's picture, no new file
