@@ -157,6 +157,19 @@ async function thanksPage(request: Request, env: Env, assets: Fetcher, url: URL,
 
 const notFound = () => new Response("not found", { status: 404 });
 
+/** A link that never changes, for sites that list myPod (CLA-216): it goes to the launch build's DMG. */
+export const downloadPath = "/download";
+
+/**
+ * 302 to the launch feed's DMG (only a dl.getmypod.app/launch/ file passes `launchDMG`), or to "/"
+ * when there is none (switch off, no feed, a bad feed, an error). Never cached, never listed by a
+ * search engine. It sends no event and counts nothing (a new count needs Jason's OK).
+ */
+async function downloadRedirect(env: Env, fetcher: typeof fetch): Promise<Response> {
+  const dmg = await launchDownload(env, fetcher, Date.now()).catch(() => null);
+  return new Response(null, { status: 302, headers: { Location: dmg ?? "/", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
+}
+
 /**
  * The launch page's part of routing, or null when it is not its business. Paths with a file at the
  * root never come here (the static files come first); the page's own files are only in /launch/.
@@ -168,6 +181,7 @@ export async function launchRoute(request: Request, env: Env, assets: Fetcher, f
   // Never public under its own folder, with or without the switch.
   if (path === launchDir || path.startsWith(launchDir + "/")) return notFound();
   if (request.method !== "GET" && request.method !== "HEAD") return null;
+  if (path === downloadPath) return downloadRedirect(env, fetcher);
   // The "thank you" page, with or without the switch.
   if (path === thanksPath) return thanksPage(request, env, assets, url, fetcher, later);
   if (path.startsWith(thanksPath)) return notFound();  // /thanks.html, /thanks/: never the unfilled file
