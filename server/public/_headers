@@ -33,3 +33,7 @@
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   Cache-Control: no-cache
+
+# SEO (CLA-216): the API host serves the same files; search engines must list them only on getmypod.app.
+https://api.getmypod.app/*
+  X-Robots-Tag: noindex

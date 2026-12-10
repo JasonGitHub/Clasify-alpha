@@ -86,6 +86,17 @@ describe("structured data on the launch page", () => {
     for (const m of launchHtml.matchAll(/Buy myPod · \$([0-9.]+)/g)) expect(m[1]).toBe(shown);
   });
 
+  it("has a title and description with the words people search for", () => {
+    expect(launchHtml).toMatch(/<title>myPod: [^<]*music player[^<]*Mac<\/title>/);
+    const description = launchHtml.match(/<meta name="description" content="([^"]+)">/)?.[1] ?? "";
+    expect(description.length).toBeLessThanOrEqual(170);
+    for (const word of ["Spotify", "Apple Music", "Mac"]) expect(description).toContain(word);
+  });
+
+  it("the API host is noindex", () => {
+    expect(headers).toMatch(/^https:\/\/api\.getmypod\.app\/\*\n {2}X-Robots-Tag: noindex/m);
+  });
+
   it("has a canonical address", () => {
     expect(launchHtml).toContain('<link rel="canonical" href="https://getmypod.app/">');
   });
