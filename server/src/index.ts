@@ -74,7 +74,32 @@ async function site(request: Request, env: Env, later: ((work: Promise<unknown>)
     countDirect(request, env, later);
     return betaPage(request, env, env.ASSETS, fetch, later);
   }
-  return file ?? serve(request, env, later);
+  if (file) return file;
+  const answer = await serve(request, env, later);
+  return answer.status === 404 && isPageMiss(request) ? notFoundPage(request, env.ASSETS) : answer;
+}
+
+/** The HTML "not found" page (public/404.html, asked for as /404: live assets answer a .html path with a 307). Its CSP: its own files and the analytics beacon. */
+export const notFoundCSP = "default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/**
+ * SEO: a person (or a search engine) on a page address that does not exist gets the HTML "not found"
+ * page, with status 404. Only GET and HEAD on the site's host, outside /v1/: the API, its host and
+ * every other method keep the JSON answer, which the app reads.
+ */
+export function isPageMiss(request: Request): boolean {
+  const url = new URL(request.url);
+  return (request.method === "GET" || request.method === "HEAD") && url.hostname !== "api.getmypod.app" && !url.pathname.startsWith("/v1/");
+}
+
+async function notFoundPage(request: Request, assets: Fetcher): Promise<Response> {
+  const file = await assets.fetch(new Request(new URL("/404", request.url), { method: request.method }));
+  if (!file.ok) return new Response("not found", { status: 404 });
+  const page = new Response(file.body, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } });
+  page.headers.set("Content-Security-Policy", notFoundCSP);
+  page.headers.set("X-Content-Type-Options", "nosniff");
+  page.headers.set("Cache-Control", "no-cache");
+  return page;
 }
 
 /**

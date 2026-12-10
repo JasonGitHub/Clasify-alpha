@@ -119,7 +119,12 @@ describe("test server (CLA-172)", () => {
     const worker = (await import("../src/index")).default;
     const html = '<html><body class="one hm loading"><div id="spots" class="spots"></div></body></html>';
     const asked: string[] = [];
-    const assets = { fetch: async (r: Request) => { asked.push(`${r.method} ${new URL(r.url).pathname}`); return new Response(html, { headers: { "Content-Type": "text/html" } }); } } as unknown as Fetcher;
+    const assets = { fetch: async (r: Request) => {
+      const path = new URL(r.url).pathname;
+      asked.push(`${r.method} ${path}`);
+      if (path.endsWith(".html")) return new Response(null, { status: 307, headers: { Location: path.slice(0, -5) } });  // as live assets
+      return new Response(html, { headers: { "Content-Type": "text/html" } });
+    } } as unknown as Fetcher;
     const ask = (url: string, method = "GET") => worker.fetch(new Request(url, { method }), { ...env, ASSETS: assets } as Env);
     const page = await ask("https://getmypod.app/beta");
     expect(page.status).toBe(200);
@@ -128,8 +133,9 @@ describe("test server (CLA-172)", () => {
     expect((await ask("https://getmypod.app/beta", "HEAD")).status).toBe(200);
     expect(asked).toEqual(["GET /beta", "HEAD /beta"]);
     expect((await ask("https://getmypod.app/v1/beta")).headers.get("Content-Type")).toContain("application/json");
-    expect((await ask("https://getmypod.app/nothing")).status).toBe(404);  // the Worker's 404, as today
-    expect(asked).toHaveLength(2);
+    const miss = await ask("https://getmypod.app/nothing");
+    expect([miss.status, miss.headers.get("Content-Type")]).toEqual([404, "text/html; charset=utf-8"]);  // the Worker's 404, with the HTML page (SEO)
+    expect(asked).toEqual(["GET /beta", "HEAD /beta", "GET /404"]);
   });
 
   // Jason OK 20:25 JST 11-23: the beta page is at /beta; "/" waits for the launch page.

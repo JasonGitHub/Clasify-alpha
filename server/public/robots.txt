@@ -1,0 +1,8 @@
+# getmypod.app: all pages are open to search engines. The Join, activation and beta pages carry
+# noindex instead of a Disallow, so crawlers can read it. /thanks holds a payment session ID.
+User-agent: *
+Allow: /
+Disallow: /thanks
+Disallow: /v1/
+
+Sitemap: https://getmypod.app/sitemap.xml
