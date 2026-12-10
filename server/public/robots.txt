@@ -1,9 +1,7 @@
-# getmypod.app: all pages are open to search engines, except the pages that only make sense
-# inside a purchase or an activation.
+# getmypod.app: all pages are open to search engines. The Join, activation and beta pages carry
+# noindex instead of a Disallow, so crawlers can read it. /thanks holds a payment session ID.
 User-agent: *
 Allow: /
-Disallow: /activate/
-Disallow: /join/
 Disallow: /thanks
 Disallow: /v1/
 

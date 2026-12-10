@@ -19,7 +19,9 @@ function assets() {
   return { fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
     const r = new Request(input as RequestInfo, init);
     const path = new URL(r.url).pathname;
-    if (path === "/404.html") return new Response(r.method === "HEAD" ? null : notFoundHtml, { headers: { "Content-Type": "text/html" } });
+    // As live Workers assets: a .html path answers with a 307 to the path without it.
+    if (path === "/404.html") return new Response(null, { status: 307, headers: { Location: "/404" } });
+    if (path === "/404") return new Response(r.method === "HEAD" ? null : notFoundHtml, { headers: { "Content-Type": "text/html" } });
     return new Response("not found", { status: 404 });
   } } as unknown as Fetcher;
 }
@@ -32,7 +34,8 @@ async function ask(url: string, method = "GET") {
 describe("search engine files", () => {
   it("robots.txt names the sitemap and keeps purchase and activation pages out", () => {
     expect(robots).toContain("Sitemap: https://getmypod.app/sitemap.xml");
-    for (const path of ["/activate/", "/join/", "/thanks", "/v1/"]) expect(robots).toContain(`Disallow: ${path}`);
+    for (const path of ["/thanks", "/v1/"]) expect(robots).toContain(`Disallow: ${path}`);
+    for (const path of ["/activate/", "/join/", "/beta"]) expect(robots).not.toContain(`Disallow: ${path}`);  // noindex must be readable
     expect(robots).not.toMatch(/Disallow: \/\s*$/m);
   });
 

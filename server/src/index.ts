@@ -79,7 +79,7 @@ async function site(request: Request, env: Env, later: ((work: Promise<unknown>)
   return answer.status === 404 && isPageMiss(request) ? notFoundPage(request, env.ASSETS) : answer;
 }
 
-/** The HTML "not found" page (public/404.html). Its CSP: its own files and the analytics beacon. */
+/** The HTML "not found" page (public/404.html, asked for as /404: live assets answer a .html path with a 307). Its CSP: its own files and the analytics beacon. */
 export const notFoundCSP = "default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /**
@@ -93,7 +93,7 @@ export function isPageMiss(request: Request): boolean {
 }
 
 async function notFoundPage(request: Request, assets: Fetcher): Promise<Response> {
-  const file = await assets.fetch(new Request(new URL("/404.html", request.url), { method: request.method }));
+  const file = await assets.fetch(new Request(new URL("/404", request.url), { method: request.method }));
   if (!file.ok) return new Response("not found", { status: 404 });
   const page = new Response(file.body, { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } });
   page.headers.set("Content-Security-Policy", notFoundCSP);
