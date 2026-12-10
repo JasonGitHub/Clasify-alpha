@@ -26,7 +26,7 @@
 - [Guide: can you use Spotify on an iPod Classic?](https://getmypod.app/guides/spotify-ipod-classic/): no; why, and the iPod feel with Spotify on a Mac
 - [Guide: can you put Apple Music on an iPod Classic?](https://getmypod.app/guides/apple-music-ipod-classic/): subscription songs do not sync; what does, and Apple Music the iPod way on a Mac
 - [Guide: an iPod Classic app for your Mac](https://getmypod.app/guides/ipod-classic-app-mac/): the click wheel, menus and Cover Flow on a Mac, and using a real iPod Classic with a new Mac
-- [Guide: a music player with no feed, for your Mac](https://getmypod.app/guides/music-player-no-feed-mac/): four ways to play Spotify and Apple Music on a Mac with no home feed
+- [Guide: a music player with no feed, for your Mac](https://getmypod.app/guides/music-player-no-feed-mac/): five ways to play Spotify and Apple Music on a Mac with no home feed
 - [Guide: a mini player for Apple Music on Mac](https://getmypod.app/guides/apple-music-mini-player-mac/): the Music app's MiniPlayer and myPod, compared.
 - [Guide: iPod-style music players for Mac, compared](https://getmypod.app/guides/ipod-style-music-players-mac/): myPod, iPod.js, Pod, iBop, iClassic, QuickTunes and the Music MiniPlayer, side by side.
 - [Guide: Cover Flow on your Mac again](https://getmypod.app/guides/cover-flow-mac/): where Cover Flow went, and how myPod shows your albums that way.
