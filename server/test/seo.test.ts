@@ -185,3 +185,40 @@ describe("content pages (/apple-music/, /mac-music/, /faq/)", () => {
   });
 
 });
+
+describe("guides (/guides/<name>/)", () => {
+  const guides = Object.entries(import.meta.glob("../public/guides/*/index.html", { eager: true, query: "?raw", import: "default" }) as Record<string, string>)
+    .map(([f, html]) => [f.slice("../public".length, -"index.html".length), html] as const);
+  const block = headers.split(/\n(?=\S)/).find((b) => b.startsWith("/guides/*\n"));
+
+  it("one CSP block covers them all, and each is in the sitemap and linked from a page", () => {
+    expect(guides.length).toBeGreaterThanOrEqual(1);
+    expect(block).toContain("Content-Security-Policy: default-src 'none'");
+    for (const [path] of guides) {
+      expect(sitemap).toContain(`<loc>https://getmypod.app${path}</loc>`);
+      expect(llms).toContain(`https://getmypod.app${path}`);
+    }
+  });
+
+  it("each has a title, description, canonical, Article data, own share picture, no inline script or style, no fixed price in the text", () => {
+    const home = launchHtml.match(/<p class="vbig price">\$([0-9.]+)<\/p>/)?.[1];
+    for (const [path, html] of guides) {
+      expect(html, path).toMatch(/<title>[^<]{20,70}<\/title>/);
+      expect(html, path).toMatch(/<meta name="description" content="[^"]{80,200}">/);
+      expect(html, path).toContain(`<link rel="canonical" href="https://getmypod.app${path}">`);
+      const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]) as { "@graph": Array<{ "@type": string }> };
+      expect(ld["@graph"].map((n) => n["@type"]), path).toContain("Article");
+      const pic = html.match(/<meta property="og:image" content="https:\/\/getmypod\.app(\/site\/og-[a-z-]+\.jpg)">/)?.[1];
+      expect(pic && files.has(pic), path).toBe(true);
+      expect(html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, ""), path).not.toMatch(/<script|<style|\sstyle="/);
+      const prices = [...html.matchAll(/\$([0-9]+\.[0-9]{2})/g)].map((m) => m[1]);
+      for (const p of prices) expect(p, path).toBe(home);
+      expect(html.match(/<main[\s\S]*<\/main>/)?.[0] ?? "", path).not.toMatch(/\$[0-9]/);  // the price only on the buttons
+      expect(html.toLowerCase(), path).not.toMatch(/\bfree\b|open source/);
+      for (const m of html.matchAll(/\s(?:href|src)="(\/[^"#]*)/g)) {
+        const p = m[1];
+        expect(files.has(p) || files.has(p + "index.html") || files.has("/launch" + p) || p === "/", `${path} -> ${p}`).toBe(true);
+      }
+    }
+  });
+});

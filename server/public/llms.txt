@@ -17,5 +17,6 @@
 - [Apple Music](https://getmypod.app/apple-music/): myPod with Apple Music.
 - [Music on your Mac](https://getmypod.app/mac-music/): myPod with the songs in the Music app.
 - [Questions](https://getmypod.app/faq/): answers about music services, requirements, price and help.
+- [Guide: a mini player for Apple Music on Mac](https://getmypod.app/guides/apple-music-mini-player-mac/): the Music app's MiniPlayer and myPod, compared.
 - [Privacy](https://getmypod.app/privacy/): what myPod keeps and why.
 - Contact: feedback@getmypod.app
