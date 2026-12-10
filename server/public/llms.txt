@@ -21,7 +21,7 @@
 - [myPod in Japanese](https://getmypod.app/ja/): what myPod is, what it plays and what you need, in Japanese
 - [Deutsch: myPod, Musikplayer im iPod-Stil für den Mac](https://getmypod.app/de/): die Seite auf Deutsch; App, Kaufseite und E-Mails sind auf Englisch.
 - [Guides](https://getmypod.app/guides/): the list of all guides.
-- [Guide: the best small music players for Mac](https://getmypod.app/guides/best-small-music-players-mac/): 12 mini players, menu bar players, widgets and players with a wheel, side by side.
+- [Guide: the best small music players for Mac](https://getmypod.app/guides/best-small-music-players-mac/): 13 mini players, menu bar players, widgets and players with a wheel, side by side.
 - [A Nano-style music player for your Mac](https://getmypod.app/guides/nano-music-player-mac/): the Nano body of myPod, in Black, Silver, Pink, Blue, Green and Red
 - [Guide: can you use Spotify on an iPod Classic?](https://getmypod.app/guides/spotify-ipod-classic/): no; why, and the iPod feel with Spotify on a Mac
 - [Guide: can you put Apple Music on an iPod Classic?](https://getmypod.app/guides/apple-music-ipod-classic/): subscription songs do not sync; what does, and Apple Music the iPod way on a Mac
