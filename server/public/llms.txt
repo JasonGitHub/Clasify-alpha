@@ -22,6 +22,8 @@
 - [Guides](https://getmypod.app/guides/): the list of all guides.
 - [Guide: the best small music players for Mac](https://getmypod.app/guides/best-small-music-players-mac/): 12 mini players, menu bar players, widgets and players with a wheel, side by side.
 - [A Nano-style music player for your Mac](https://getmypod.app/guides/nano-music-player-mac/): the Nano body of myPod, in Black, Silver, Pink, Blue, Green and Red
+- [Guide: can you use Spotify on an iPod Classic?](https://getmypod.app/guides/spotify-ipod-classic/): no; why, and the iPod feel with Spotify on a Mac
+- [Guide: can you put Apple Music on an iPod Classic?](https://getmypod.app/guides/apple-music-ipod-classic/): subscription songs do not sync; what does, and Apple Music the iPod way on a Mac
 - [Guide: an iPod Classic app for your Mac](https://getmypod.app/guides/ipod-classic-app-mac/): the click wheel, menus and Cover Flow on a Mac, and using a real iPod Classic with a new Mac
 - [Guide: a music player with no feed, for your Mac](https://getmypod.app/guides/music-player-no-feed-mac/): four ways to play Spotify and Apple Music on a Mac with no home feed
 - [Guide: a mini player for Apple Music on Mac](https://getmypod.app/guides/apple-music-mini-player-mac/): the Music app's MiniPlayer and myPod, compared.
