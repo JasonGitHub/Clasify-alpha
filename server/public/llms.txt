@@ -18,6 +18,7 @@
 - [Music on your Mac](https://getmypod.app/mac-music/): myPod with the songs in the Music app.
 - [Questions](https://getmypod.app/faq/): answers about music services, requirements, price and help.
 - [Press kit](https://getmypod.app/press/): facts, pictures to use, lines to quote, and how to reach us.
+- [myPod in Japanese](https://getmypod.app/ja/): what myPod is, what it plays and what you need, in Japanese
 - [Guides](https://getmypod.app/guides/): the list of all guides.
 - [Guide: the best small music players for Mac](https://getmypod.app/guides/best-small-music-players-mac/): 12 mini players, menu bar players, widgets and players with a wheel, side by side.
 - [A Nano-style music player for your Mac](https://getmypod.app/guides/nano-music-player-mac/): the Nano body of myPod, in Black, Silver, Pink, Blue, Green and Red

@@ -127,12 +127,12 @@ describe("the HTML not-found page", () => {
   });
 });
 
-describe("content pages (/apple-music/, /mac-music/, /faq/, /press/)", () => {
-  const pages = import.meta.glob(["../public/apple-music/index.html", "../public/mac-music/index.html", "../public/faq/index.html", "../public/press/index.html"], { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
+describe("content pages (/apple-music/, /mac-music/, /faq/, /press/, /ja/)", () => {
+  const pages = import.meta.glob(["../public/apple-music/index.html", "../public/mac-music/index.html", "../public/faq/index.html", "../public/press/index.html", "../public/ja/index.html"], { eager: true, query: "?raw", import: "default" }) as Record<string, string>;
   const entries = Object.entries(pages).map(([f, html]) => [f.slice("../public".length, -"index.html".length), html] as const);
 
   it("are all in the sitemap and linked from the home page", () => {
-    expect(entries).toHaveLength(4);
+    expect(entries).toHaveLength(5);
     for (const [path] of entries) {
       expect(sitemap).toContain(`<loc>https://getmypod.app${path}</loc>`);
       expect(launchHtml).toContain(`href="${path}"`);
