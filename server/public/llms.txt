@@ -1,6 +1,6 @@
 # myPod
 
-> myPod is a Mac app: a small music player with a wheel, in a window on your Mac, like the players of the 2000s. It plays your Spotify, your Apple Music and the music files on your Mac. No ads, no feed, only music. Made by Cappy (CappyAI Ltd).
+> myPod is a Mac app that brings back the iPod-style music player: a small window on your Mac with a wheel, the screens and the click you remember. It plays your Spotify, your Apple Music and the music files on your Mac. No ads, no feed, only music. Made by Cappy (CappyAI Ltd).
 
 ## What it is
 
