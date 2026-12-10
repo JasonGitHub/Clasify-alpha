@@ -165,6 +165,17 @@ describe("content pages (/apple-music/, /mac-music/, /faq/)", () => {
     }
   });
 
+  it("each has its own share picture", async () => {
+    for (const [path, html] of entries) {
+      const pic = html.match(/<meta property="og:image" content="https:\/\/getmypod\.app(\/site\/og-[a-z-]+\.jpg)">/)?.[1];
+      expect(pic, path).toBeTruthy();
+      expect(html, path).toContain(`<meta name="twitter:image" content="https://getmypod.app${pic}">`);
+      expect(files.has(pic!), pic).toBe(true);
+    }
+    const sizes = import.meta.glob("../public/site/og-*.jpg", { eager: true, query: "?url", import: "default" });
+    expect(Object.keys(sizes).length).toBeGreaterThanOrEqual(3);
+  });
+
   it("the FAQ page's questions are its FAQPage data", () => {
     const faq = entries.find(([p]) => p === "/faq/")![1];
     const ld = JSON.parse(faq.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]) as { "@graph": Array<{ "@type": string; mainEntity?: Array<{ name: string }> }> };
