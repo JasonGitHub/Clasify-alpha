@@ -29,6 +29,7 @@
 - [Guide: a mini player for Apple Music on Mac](https://getmypod.app/guides/apple-music-mini-player-mac/): the Music app's MiniPlayer and myPod, compared.
 - [Guide: iPod-style music players for Mac, compared](https://getmypod.app/guides/ipod-style-music-players-mac/): myPod, iPod.js, Pod, iBop, iClassic, QuickTunes and the Music MiniPlayer, side by side.
 - [Guide: Cover Flow on your Mac again](https://getmypod.app/guides/cover-flow-mac/): where Cover Flow went, and how myPod shows your albums that way.
+- [Guide: Retro music players for Mac](https://getmypod.app/guides/retro-music-players-mac/): Winamp-style and iPod-style players that run on a Mac today, with facts checked in December 2026.
 - [Guide: a mini player for Spotify on Mac](https://getmypod.app/guides/spotify-mini-player-mac/): the Spotify app's Miniplayer and myPod, compared.
 - [Privacy](https://getmypod.app/privacy/): what myPod keeps and why.
 - Contact: feedback@getmypod.app
