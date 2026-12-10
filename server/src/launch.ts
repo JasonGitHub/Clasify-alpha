@@ -162,7 +162,8 @@ export const downloadPath = "/download";
 
 /**
  * 302 to the launch feed's DMG (only a dl.getmypod.app/launch/ file passes `launchDMG`), or to "/"
- * when there is none (switch off, no feed, a bad feed, an error). Never cached, never listed by a
+ * when there is no good link (switch off, no feed, a bad feed). Through a short feed outage the last
+ * good link stays, like the home page's Download button (`launchDownload`). Never cached, never listed by a
  * search engine. It sends no event and counts nothing (a new count needs Jason's OK).
  */
 async function downloadRedirect(env: Env, fetcher: typeof fetch): Promise<Response> {
