@@ -60,7 +60,9 @@ extension PocketSnapshotTests {
             Track(id: "u\(i)", title: "Track \(i + 1)", artist: "Artist 2", duration: 200, coverID: "c2",
                   album: Album(id: "applemusic:album:2", name: "Clouds", artist: "Artist 2"))
         }
-        s.loadedTracks = [Playlist.likedSongsID, "spotify:playlist:a"]
+        // Apple Music's Albums and Cover Flow read the library's songs (`albumsList`), not liked songs.
+        s.library.append(Playlist(id: Playlist.libraryID, name: "", tracks: s.library[0].tracks))
+        s.loadedTracks = [Playlist.likedSongsID, Playlist.libraryID, "spotify:playlist:a"]
         s.playlistsLoaded = true
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "t2")
         s.isPlaying = true
