@@ -69,23 +69,29 @@ public struct PocketSkin: View {
             #endif
     }
 
-    /// CLA-196: the nano with the Body setting (`body.on`), also as a setup
-    /// screen's small device. Its screen is its LCD's height.
-    @ViewBuilder private var face: some View {
+    /// CLA-202: the body drawn, with its screen's measures. The screens read only the measures,
+    /// so a new body is one more case here and in `PocketBodyPart`, and no `if` in the screens.
+    private var part: PocketBodyPart {
         #if os(macOS)
-        if let nanoColor {
-            nano(nanoColor).environment(\.pocketMeasures, PocketMeasures(screenHeight: K3DTry.lcd(K3DBody.nano(nanoColor)).height))
-        } else {
-            classic.environment(\.pocketMeasures, PocketMeasures())  // also inside a nano's setup screen
-        }
-        #else
-        classic
+        // CLA-196: the nano with the Body setting (`body.on`), also as a setup screen's small device.
+        if state.shownBody == .nano { return .nano(K3DBody.NanoColor(color)) }
         #endif
+        return .classic  // also inside a nano's setup screen
+    }
+
+    private var face: some View {
+        Group {
+            switch part {
+            case .classic: classic
+            #if os(macOS)
+            case .nano(let color): nano(color)
+            #endif
+            }
+        }
+        .environment(\.pocketMeasures, part.measures)
     }
 
     #if os(macOS)
-    /// CLA-196: the nano's color to draw, from the Body setting. Nil for the classic.
-    private var nanoColor: K3DBody.NanoColor? { state.shownBody == .nano ? K3DBody.NanoColor(color) : nil }
 
     /// CLA-196: the nano: the classic's 2D drawing (`NanoBody`, card BL) on the 3D
     /// nano's shape, with the screen on its LCD and the classic's wheel on its wheel, the labels
@@ -256,6 +262,26 @@ public struct PocketSkin: View {
         // CLA-97: `.inputUsed` only counts the step next to it, so it does not click.
         if state.clicker, !Self.repeats(action), !Self.counts(action) { Clicker.shared.click() }
         send(action)
+    }
+}
+
+/// CLA-202: a body that `PocketSkin` draws around the one set of screens. Each gives the
+/// measures of its screen (`PocketMeasures`); the screens never ask which body it is.
+enum PocketBodyPart: Equatable {
+    /// The classic, in its device color: the Mac's measures.
+    case classic
+    #if os(macOS)
+    /// CLA-196: the nano in its color. Its screen is its LCD's height.
+    case nano(K3DBody.NanoColor)
+    #endif
+
+    @MainActor var measures: PocketMeasures {
+        switch self {
+        case .classic: PocketMeasures()
+        #if os(macOS)
+        case .nano(let color): PocketMeasures(screenHeight: K3DTry.lcd(K3DBody.nano(color)).height)
+        #endif
+        }
     }
 }
 
