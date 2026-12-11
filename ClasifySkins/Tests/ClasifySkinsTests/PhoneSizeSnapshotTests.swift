@@ -15,7 +15,7 @@ extension PocketSnapshotTests {
     /// The LCD alone, with no body, at the phone design's size.
     func phoneSize(_ state: AppState, _ name: String, artwork: Artwork = .none, time: Double = 1) throws {
         let screen = PocketScreen(state: state, bezel: false)
-            .environment(\.pocketScreenHeight, Self.phoneSize.height)
+            .environment(\.pocketMeasures, PocketMeasures(screenHeight: Self.phoneSize.height))
             .environment(\.artwork, artwork)
             .environment(\.animationTime, time)
             .frame(width: Self.phoneSize.width, height: Self.phoneSize.height)

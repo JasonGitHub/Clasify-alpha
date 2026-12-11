@@ -90,6 +90,8 @@ struct PocketCoverFlow: View {
 struct CoverLeap: View, Animatable {
     var leap: Double
     let image: CGImage?
+    /// CLA-202: the strip's and Now Playing's covers (`PocketMeasures`).
+    @Environment(\.pocketMeasures) private var m
 
     // `Animatable` is nonisolated while `View` is on the main actor. `leap` is a plain Double
     // in a value type, so reading and writing it from any isolation is safe.
@@ -101,10 +103,10 @@ struct CoverLeap: View, Animatable {
     /// The reflection's height before `LeapEffect` scales it: the strip's `side / 4` at 0, Now
     /// Playing's 22 points at 1 (scaled from its 126.6 point cover). Its strength goes from the
     /// strip's 0.35 to Now Playing's 0.4, and the strip's thin border fades out.
-    static func reflection(_ leap: Double) -> (height: CGFloat, strength: Double, border: Double) {
+    static func reflection(_ leap: Double, m: PocketMeasures = PocketMeasures()) -> (height: CGFloat, strength: Double, border: Double) {
         let f = min(max(leap, 0), 1)
-        let side = CoverFlowStrip.side
-        let end = 22 * side / PocketNowPlaying.coverSide
+        let side = m.flowSide
+        let end = m.nowReflection * side / m.nowCoverSide
         return (side / 4 + (end - side / 4) * f, 0.35 + 0.05 * f, 0.12 * (1 - f))
     }
 
@@ -112,15 +114,15 @@ struct CoverLeap: View, Animatable {
         // Card CI fix (Jason 21:45 JST 11-23): the cover carries its reflection the whole way, so
         // the reflection does not go at the start and come back at the end.
         let art = CoverArt(image: image, notesSize: 51)
-        let side = CoverFlowStrip.side
-        let r = Self.reflection(leap)
+        let side = m.flowSide
+        let r = Self.reflection(leap, m: m)
         VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
                 .overlay { Rectangle().strokeBorder(.black.opacity(r.border), lineWidth: 0.5) }
             art.reflection(side: side, height: r.height, strength: r.strength)
         }
         .frame(width: side, height: side + r.height, alignment: .top)
-        .modifier(LeapEffect(leap: leap))
+        .modifier(LeapEffect(leap: leap, m: m))
     }
 }
 
@@ -128,20 +130,22 @@ struct CoverLeap: View, Animatable {
 /// going straight from the strip's middle cover to Now Playing's cover (`Tilt`).
 struct LeapEffect: GeometryEffect {
     let leap: Double
+    /// CLA-202: on the Mac, the 126.6 point cover over the 120 point middle cover at (90, 22).
+    var m = PocketMeasures()
 
     func effectValue(size: CGSize) -> ProjectionTransform {
         let f = CGFloat(min(max(leap, 0), 1))
         func lerp(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * f }
-        // This runs off the main actor, so it cannot read the views' constants: the 126.6 point
-        // cover (`PocketNowPlaying.coverSide`) over the 120 point middle cover (`CoverFlowStrip.side`).
-        let scale = lerp(1, 126.6 / 120)
+        let scale = lerp(1, m.nowCoverSide / m.flowSide)
         var tilt = ProjectionTransform()  // `Tilt`, from none to all of it
         tilt.m11 = lerp(1, 1.164835)
         tilt.m12 = lerp(0, 0.082418)
-        tilt.m13 = lerp(0, 0.001259)
+        tilt.m13 = lerp(0, m.nowTilt)
+        let middle = Pocket.screenWidth / 2 - m.flowSide / 2  // the middle cover's left edge
         return ProjectionTransform(CGAffineTransform(scaleX: scale, y: scale))
             .concatenating(tilt)
-            .concatenating(ProjectionTransform(CGAffineTransform(translationX: lerp(90, 9), y: lerp(22, 14.6))))
+            .concatenating(ProjectionTransform(CGAffineTransform(
+                translationX: lerp(middle, m.nowCoverLeft), y: lerp(m.flowTop, m.nowCoverTop))))
     }
 }
 
@@ -161,6 +165,8 @@ struct CoverFlowStrip: View, Animatable {
     @Environment(\.artwork) private var artwork
     /// The doors move hides the names until they fade in (card AE, change 82).
     @Environment(\.doorsStage) private var doors
+    /// CLA-202: the covers' sizes and places (`PocketMeasures`).
+    @Environment(\.pocketMeasures) private var m
 
     // `Animatable` is nonisolated while `View` is on the main actor. `pos` is a plain Double
     // in a value type, so reading and writing it from any isolation is safe.
@@ -171,8 +177,8 @@ struct CoverFlowStrip: View, Animatable {
 
     /// About 0.3 s, slowing down at the end. A new step keeps the speed it has.
     static let glide = Animation.spring(response: 0.3, dampingFraction: 1)
-    /// The middle cover's side and its top.
-    static let side: CGFloat = 120, top: CGFloat = 22
+    /// The middle cover's side and its top on the Mac (`PocketMeasures.flowSide`, `flowTop`).
+    static let side: CGFloat = PocketMeasures().flowSide, top: CGFloat = PocketMeasures().flowTop
     /// The most covers that show on each side. `ArtworkLoader.wantedCovers` keeps one more on
     /// each side (7) in memory, the ones that fade in at the ends.
     static let perSide = 6
@@ -186,13 +192,12 @@ struct CoverFlowStrip: View, Animatable {
     }
 
     /// The side covers move out by `spread` x 44 points for the song panel (card AF).
-    static let spreadWidth = 44.0
-
-    static func pose(_ d: Double, spread: Double = 0) -> Pose {
+    static func pose(_ d: Double, spread: Double = 0, measures: PocketMeasures = PocketMeasures()) -> Pose {
         let m = abs(d), sign: Double = d > 0 ? 1 : -1
+        let first = measures.flowFirst, step = measures.flowStep
         // Card AE.1 (change 127): the first side cover 68 points out, then one every 27, turned
         // 61° and scaled to 0.63.
-        let x = (m <= 1 ? sign * 68 * m : sign * (68 + (m - 1) * 27)) + (m > 0.001 ? sign * spreadWidth * spread : 0)
+        let x = (m <= 1 ? sign * first * m : sign * (first + (m - 1) * step)) + (m > 0.001 ? sign * measures.flowSpread * spread : 0)
         let angle = -sign * 61 * min(m, 1)
         let scale = 1 - 0.37 * min(m, 1)
         return Pose(x: x, angle: angle, scale: scale, opacity: max(0, min(1, 7 - m)))
@@ -206,18 +211,18 @@ struct CoverFlowStrip: View, Animatable {
             if low <= high {
                 ForEach(low...high, id: \.self) { k in
                     let d = Double(k) - pos
-                    let p = Self.pose(d, spread: spread)
+                    let p = Self.pose(d, spread: spread, measures: m)
                     ZStack(alignment: .topLeading) {
                         // A side cover's outer edge (change 129). The middle cover shows none.
                         let side: Double = d > 0 ? 1 : -1
                         edge(albums[k], side: side)
-                            .modifier(CoverEdge(side: side, angle: p.angle, scale: p.scale))
+                            .modifier(CoverEdge(side: side, angle: p.angle, scale: p.scale, length: m.flowSide, perspective: m.flowPerspective))
                             .opacity(abs(d) > 0.001 ? 1 : 0)
-                        cover(albums[k]).modifier(TurnY(angle: p.angle, scale: p.scale))
+                        cover(albums[k]).modifier(TurnY(angle: p.angle, scale: p.scale, side: m.flowSide, perspective: m.flowPerspective))
                     }
                     // At once, not with the move's curve: the flying copy takes its place.
                     .animation(nil) { $0.opacity((hidesMiddle || hidesMiddleCover) && abs(d) < 0.5 ? 0 : p.opacity) }
-                        .offset(x: Pocket.screenWidth / 2 + p.x - Self.side / 2, y: Self.top)
+                        .offset(x: Pocket.screenWidth / 2 + p.x - m.flowSide / 2, y: m.flowTop)
                         .zIndex(100 - abs(Double(k) - pos) * 10)
                 }
             }
@@ -227,7 +232,7 @@ struct CoverFlowStrip: View, Animatable {
                     name(shown.name, color: .black)
                     name(shown.artist ?? "", color: Pocket.ink)
                 }
-                .offset(y: 164 - 2)  // the mockup's 14 pt lines start 2 pt above the text
+                .offset(y: m.flowTop + m.flowSide + 22 - 2)  // 22 under the covers; the mockup's 14 pt lines start 2 pt above the text
                 .opacity(hidesMiddle ? 0 : doors.names)
                 .zIndex(200)
             }
@@ -249,20 +254,21 @@ struct CoverFlowStrip: View, Animatable {
     /// points of the cover turned over, from 35% to clear (card AE.1, change 124).
     func cover(_ album: Album) -> some View {
         let art = CoverArt(image: image(album), notesSize: 51)
+        let side = m.flowSide
         return VStack(spacing: 0) {
-            art.frame(width: Self.side, height: Self.side).clipped()
+            art.frame(width: side, height: side).clipped()
                 .overlay { Rectangle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5) }
-            art.reflection(side: Self.side, height: Self.side / 4)
+            art.reflection(side: side, height: side / 4)
         }
-        .frame(width: Self.side, height: Self.side * 1.25, alignment: .top)
+        .frame(width: side, height: side * 1.25, alignment: .top)
     }
 
     /// A cover's 1 point thick edge on the `side` of it (1 right, -1 left): the art's outer
     /// column, from the same image stretched and clipped, 12% darker (card AE.1, change 129).
     func edge(_ album: Album, side: Double) -> some View {
         CoverArt(image: image(album), notesSize: 51)
-            .frame(width: Self.side, height: Self.side)
-            .frame(width: 1, height: Self.side, alignment: side > 0 ? .trailing : .leading)
+            .frame(width: m.flowSide, height: m.flowSide)
+            .frame(width: 1, height: m.flowSide, alignment: side > 0 ? .trailing : .leading)
             .clipped()
             .overlay { Color.black.opacity(0.12) }
     }
@@ -275,6 +281,8 @@ struct CoverFlowStrip: View, Animatable {
 /// makes the depth stronger: 86 points, from 360.
 struct TurnY: GeometryEffect {
     var angle: Double, scale: Double
+    /// CLA-202: the cover's side and the perspective's depth (`PocketMeasures`).
+    var side: CGFloat = 120, perspective: CGFloat = 86
 
     var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(angle, scale) }
@@ -282,13 +290,13 @@ struct TurnY: GeometryEffect {
     }
 
     func effectValue(size: CGSize) -> ProjectionTransform {
-        ProjectionTransform(Self.matrix(angle: angle, scale: scale))
+        ProjectionTransform(Self.matrix(angle: angle, scale: scale, side: side, perspective: perspective))
     }
 
-    static func matrix(angle: Double, scale: Double) -> CATransform3D {
-        let c: CGFloat = 60  // half of `CoverFlowStrip.side`
+    static func matrix(angle: Double, scale: Double, side: CGFloat = 120, perspective depth: CGFloat = 86) -> CATransform3D {
+        let c = side / 2  // the cover's center
         var perspective = CATransform3DIdentity
-        perspective.m34 = -1 / 86
+        perspective.m34 = -1 / depth
         var t = CATransform3DMakeTranslation(-c, -c, 0)
         t = CATransform3DConcat(t, CATransform3DMakeScale(scale, scale, 1))
         t = CATransform3DConcat(t, CATransform3DMakeRotation(angle * .pi / 180, 0, 1, 0))
@@ -304,6 +312,8 @@ struct TurnY: GeometryEffect {
 struct CoverEdge: GeometryEffect {
     let side: Double
     var angle: Double, scale: Double
+    /// CLA-202: the cover's side and the perspective's depth (`PocketMeasures`).
+    var length: CGFloat = 120, perspective: CGFloat = 86
 
     /// Animates like `TurnY`, so the strip stays on the face while the cover turns.
     var animatableData: AnimatablePair<Double, Double> {
@@ -312,17 +322,17 @@ struct CoverEdge: GeometryEffect {
     }
 
     func effectValue(size: CGSize) -> ProjectionTransform {
-        ProjectionTransform(Self.matrix(side: side, angle: angle, scale: scale))
+        ProjectionTransform(Self.matrix(side: side, angle: angle, scale: scale, length: length, perspective: perspective))
     }
 
-    static func matrix(side: Double, angle: Double, scale: Double) -> CATransform3D {
+    static func matrix(side: Double, angle: Double, scale: Double, length: CGFloat = 120, perspective: CGFloat = 86) -> CATransform3D {
         // The strip turns about its edge on the cover: its left on the right edge, or its right
-        // on the left edge. Then it moves there: x 120 or 0.
-        let pivot: CGFloat = side > 0 ? 0 : 1, at: CGFloat = side > 0 ? 120 : 0
-        var t = CATransform3DMakeTranslation(-pivot, -60, 0)
+        // on the left edge. Then it moves there: x 120 or 0 (the cover's `length`).
+        let pivot: CGFloat = side > 0 ? 0 : 1, at: CGFloat = side > 0 ? length : 0
+        var t = CATransform3DMakeTranslation(-pivot, -length / 2, 0)
         t = CATransform3DConcat(t, CATransform3DMakeRotation(side * .pi / 2, 0, 1, 0))
-        t = CATransform3DConcat(t, CATransform3DMakeTranslation(at, 60, 0))
-        return CATransform3DConcat(t, TurnY.matrix(angle: angle, scale: scale))
+        t = CATransform3DConcat(t, CATransform3DMakeTranslation(at, length / 2, 0))
+        return CATransform3DConcat(t, TurnY.matrix(angle: angle, scale: scale, side: length, perspective: perspective))
     }
 }
 
@@ -333,6 +343,8 @@ struct LetterBox: View {
     /// The letter that fades out after the spin ends.
     @State private var last = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// CLA-202: centered over the middle cover (`PocketMeasures`).
+    @Environment(\.pocketMeasures) private var m
 
     var body: some View {
         Text(letter ?? last)
@@ -341,7 +353,7 @@ struct LetterBox: View {
             .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x1c2026).opacity(0.78)))
             .opacity(letter == nil ? 0 : 1)
             .animation(reduceMotion ? nil : .linear(duration: letter == nil ? 0.3 : 0.15), value: letter == nil)
-            .offset(x: 119, y: 51)
+            .offset(x: Pocket.screenWidth / 2 - 31, y: m.flowTop + m.flowSide / 2 - 31)
             .onChange(of: letter) { _, new in if let new { last = new } }
             .accessibilityHidden(letter == nil)
             .allowsHitTesting(false)

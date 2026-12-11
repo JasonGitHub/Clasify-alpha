@@ -37,16 +37,19 @@ struct AlbumPanelCard: View {
     let panel: AlbumPanel.Shown
     let state: AppState
     @Environment(\.artwork) private var artwork
+    /// CLA-202: the cover's and the panel's sizes (`PocketMeasures`).
+    @Environment(\.pocketMeasures) private var m
 
     var body: some View {
         let text = panel.text(in: state)
-        let height = AlbumPanel.height(songs: text.songs.count, bar: panel.bar)
+        let height = AlbumPanel.height(songs: text.songs.count, bar: panel.bar, m: m)
+        let side = m.flowSide
         Group {
             if turn < 0.5 {
                 // The cover, stretched to the card, so the card's scale makes it 120 x 120 again.
                 CoverArt(image: state.albumCovers[panel.album].flatMap { artwork.lookup($0) }, notesSize: 51)
-                    .frame(width: CoverFlowStrip.side, height: CoverFlowStrip.side).clipped()
-                    .scaleEffect(x: AlbumPanel.width / CoverFlowStrip.side, y: height / CoverFlowStrip.side, anchor: .topLeading)
+                    .frame(width: side, height: side).clipped()
+                    .scaleEffect(x: AlbumPanel.width / side, y: height / side, anchor: .topLeading)
                     .frame(width: AlbumPanel.width, height: height, alignment: .topLeading)
             } else {
                 AlbumPanel(text: text, sel: panel.sel, off: panel.off, height: height, scrollBar: state.scrollUntil > 0,
@@ -56,7 +59,7 @@ struct AlbumPanelCard: View {
             }
         }
         .frame(width: AlbumPanel.width, height: height)
-        .modifier(CoverTurn(turn: turn))
+        .modifier(CoverTurn(turn: turn, m: m))
         .offset(x: AlbumPanel.left, y: AlbumPanel.top)
     }
 }
@@ -66,15 +69,17 @@ struct AlbumPanelCard: View {
 /// it is the panel, turned 180°. At 1 it is the plain panel, with no transform.
 struct CoverTurn: GeometryEffect {
     let turn: Double
+    /// CLA-202: the middle cover's side and top (`PocketMeasures`).
+    var m = PocketMeasures()
 
     func effectValue(size: CGSize) -> ProjectionTransform {
         guard turn < 1 else { return ProjectionTransform() }
         let p = CGFloat(max(0, turn))
-        // The numbers are `CoverFlowStrip.side` (120) and the cover's and the panel's tops (22
-        // and 9): this runs off the main actor, so it cannot read the views' constants.
-        let side: CGFloat = 120
-        // The cover's center is 22 + 60 = 82 points down; the panel's is 9 + height / 2.
-        let ty = (82 - 9 - size.height / 2) * (1 - p)
+        // The panel's top is 9 (`AlbumPanel.top`): this runs off the main actor, so it cannot
+        // read the views' constants.
+        let side = m.flowSide
+        // The cover's center is 22 + 60 = 82 points down on the Mac; the panel's is 9 + height / 2.
+        let ty = (m.flowTop + side / 2 - 9 - size.height / 2) * (1 - p)
         let sx = side / size.width + (1 - side / size.width) * p
         let sy = side / size.height + (1 - side / size.height) * p
         let cx = size.width / 2, cy = size.height / 2
@@ -113,9 +118,9 @@ struct AlbumPanel: View {
     static let nowBarHeight = Pocket.barHeight + 1
 
     /// 41 + 23 a song (+ 22.9 for the bar), at least 188 (the same 9 point gap below as above)
-    /// and at most 197.
-    static func height(songs: Int, bar: Bool = false) -> CGFloat {
-        max(188, min(197, barHeight + rowHeight * CGFloat(songs) + (bar ? nowBarHeight : 0)))
+    /// and at most 197 on the Mac (`PocketMeasures.panelMin`, `panelMax`).
+    static func height(songs: Int, bar: Bool = false, m: PocketMeasures = PocketMeasures()) -> CGFloat {
+        max(m.panelMin, min(m.panelMax, barHeight + rowHeight * CGFloat(songs) + (bar ? nowBarHeight : 0)))
     }
 
     /// The height of the rows' room: under the top bar, and over the bar for the playing song.
@@ -273,6 +278,8 @@ struct CoverFly: View, Animatable {
     let panel: AlbumPanel.Shown
     let state: AppState
     @Environment(\.artwork) private var artwork
+    /// CLA-202: the cover's and the panel's sizes (`PocketMeasures`).
+    @Environment(\.pocketMeasures) private var m
 
     // `Animatable` is nonisolated while `View` is on the main actor. `fly` is a plain Double
     // in a value type, so reading and writing it from any isolation is safe.
@@ -283,7 +290,8 @@ struct CoverFly: View, Animatable {
 
     var body: some View {
         let text = panel.text(in: state)
-        let height = AlbumPanel.height(songs: text.songs.count, bar: panel.bar)
+        let height = AlbumPanel.height(songs: text.songs.count, bar: panel.bar, m: m)
+        let side = m.flowSide
         Group {
             if fly < 0.5 {
                 // The panel's back, turned the right way, as in `AlbumPanelCard`.
@@ -292,13 +300,13 @@ struct CoverFly: View, Animatable {
                     .scaleEffect(x: -1, y: 1)
             } else {
                 CoverArt(image: state.albumCovers[panel.album].flatMap { artwork.lookup($0) }, notesSize: 51)
-                    .frame(width: CoverFlowStrip.side, height: CoverFlowStrip.side).clipped()
-                    .scaleEffect(x: AlbumPanel.width / CoverFlowStrip.side, y: height / CoverFlowStrip.side, anchor: .topLeading)
+                    .frame(width: side, height: side).clipped()
+                    .scaleEffect(x: AlbumPanel.width / side, y: height / side, anchor: .topLeading)
                     .frame(width: AlbumPanel.width, height: height, alignment: .topLeading)
             }
         }
         .frame(width: AlbumPanel.width, height: height)
-        .modifier(FlyEffect(fly: fly))
+        .modifier(FlyEffect(fly: fly, m: m))
         .offset(x: AlbumPanel.left, y: AlbumPanel.top)
     }
 }
@@ -308,24 +316,27 @@ struct CoverFly: View, Animatable {
 /// going straight from its start to its end.
 struct FlyEffect: GeometryEffect {
     let fly: Double
+    /// CLA-202: Now Playing's cover (`PocketMeasures`).
+    var m = PocketMeasures()
 
     func effectValue(size: CGSize) -> ProjectionTransform {
         let f = CGFloat(min(max(fly, 0), 1))
         func lerp(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * f }
-        // Lands as the 126.6 point cover (`PocketNowPlaying.coverSide`) at (9, 14.6): this
-        // runs off the main actor, so it cannot read the views' constants.
-        let side: CGFloat = 126.6
+        // Lands as Now Playing's cover: 126.6 points at (9, 14.6) on the Mac.
+        let side = m.nowCoverSide
         var t = CATransform3DMakeScale(lerp(1, side / size.width), lerp(1, side / size.height), 1)
         var tilt = CATransform3DIdentity  // `Tilt`, from none to all of it
         tilt.m11 = lerp(1, 1.164835)
         tilt.m12 = lerp(0, 0.082418)
-        tilt.m14 = lerp(0, 0.001259)
+        tilt.m14 = lerp(0, m.nowTilt)
         t = CATransform3DConcat(t, tilt)
         let cx = lerp(size.width / 2, 74)  // the turn's axis: the panel's middle, then 74 points in
         t = CATransform3DConcat(t, CATransform3DMakeTranslation(-cx, 0, 0))
         t = CATransform3DConcat(t, CATransform3DMakeRotation(.pi * (1 + f), 0, 1, 0))
         t = CATransform3DConcat(t, CATransform3DMakeTranslation(cx, 0, 0))
-        t = CATransform3DConcat(t, CATransform3DMakeTranslation(lerp(0, -19), lerp(0, 5.6), 0))
+        // From the panel's top left, (28, 9) (`AlbumPanel.left`, `top`): this runs off the main
+        // actor, so it cannot read the views' constants.
+        t = CATransform3DConcat(t, CATransform3DMakeTranslation(lerp(0, m.nowCoverLeft - 28), lerp(0, m.nowCoverTop - 9), 0))
         var perspective = CATransform3DIdentity
         perspective.m34 = -1 / 800
         t = CATransform3DConcat(t, perspective)

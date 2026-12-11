@@ -15,8 +15,8 @@ import SwiftUI
 /// the signature's glint runs with each wave (changes 209, 210). Card BF.1 (J1.3, changes 214-216)
 /// set the front page: two text styles. The tagline is gone (Jason 22:05 JST 11-19).
 struct PocketAbout: View {
-    /// CLA-196: the drawn body's LCD height (`pocketScreenHeight`).
-    @Environment(\.pocketScreenHeight) private var screenHeight
+    /// CLA-196: the drawn body's LCD height (`pocketMeasures`).
+    @Environment(\.pocketMeasures.screenHeight) private var screenHeight
     let state: AppState
     /// The scroll bar waits 0.3 s after About opens.
     @State private var barReady = false

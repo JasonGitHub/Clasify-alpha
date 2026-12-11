@@ -105,8 +105,8 @@ struct SetupMessage: View {
 
 /// The small device's screen on the login screens, in the screen's own 300 x 225 points.
 struct PreviewScreenContent: View {
-    /// CLA-196: the drawn body's LCD height (`pocketScreenHeight`).
-    @Environment(\.pocketScreenHeight) private var screenHeight
+    /// CLA-196: the drawn body's LCD height (`pocketMeasures`).
+    @Environment(\.pocketMeasures.screenHeight) private var screenHeight
     let screen: PreviewScreen
     @Environment(\.animationTime) private var fixedTime
 

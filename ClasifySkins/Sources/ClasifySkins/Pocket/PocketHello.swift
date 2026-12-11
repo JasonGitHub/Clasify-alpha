@@ -140,8 +140,8 @@ struct HelloWord: Shape {
 /// (change 178 cut T1 Pixel). "Press center button to begin" comes late and stays. With
 /// Reduce Motion, T5 shows at once (change 168).
 struct PocketHello: View {
-    /// CLA-196: the drawn body's LCD height (`pocketScreenHeight`).
-    @Environment(\.pocketScreenHeight) private var screenHeight
+    /// CLA-196: the drawn body's LCD height (`pocketMeasures`).
+    @Environment(\.pocketMeasures.screenHeight) private var screenHeight
     /// When Hello opened, in `Date.timeIntervalSinceReferenceDate` time.
     let helloAt: Double
     /// The device has not arrived yet (change 288): Hello waits at its start, with nothing

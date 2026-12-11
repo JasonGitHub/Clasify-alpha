@@ -14,7 +14,7 @@ struct PocketPay: View {
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.artwork) private var artwork
-    @Environment(\.pocketScreenHeight) private var screenHeight
+    @Environment(\.pocketMeasures.screenHeight) private var screenHeight
 
     /// The title bar with its line.
     static let top: CGFloat = 19
