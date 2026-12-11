@@ -11,9 +11,10 @@ public struct PhoneLook: Equatable, Sendable {
     static let screenGap: CGFloat = 31, screenGapHomeButton: CGFloat = 14
     /// The wheel: 252 points on a 393 point phone, at most 78 % of the space under the screen.
     static let wheelWidth: CGFloat = 252, wheelPhone: CGFloat = 393, wheelShare: CGFloat = 0.78
-    /// The wheel's center at 49.5 % of the space between the screen and the safe area's bottom;
-    /// on a phone with a Home button, its bottom 16 points above the phone's bottom.
-    static let wheelCenter: CGFloat = 0.495, wheelBottomHomeButton: CGFloat = 16
+    /// The wheel's center at 49.5 % of the space between the screen and the safe area's bottom.
+    /// On a phone with a Home button (no bottom safe area), the space ends 16 points above the
+    /// phone's bottom.
+    static let wheelCenter: CGFloat = 0.495, spaceEndHomeButton: CGFloat = 16
     /// The center button: 39.6 % of the wheel.
     static let buttonShare: CGFloat = 0.396
 
@@ -31,9 +32,9 @@ public struct PhoneLook: Equatable, Sendable {
         scale = width / Pocket.screenWidth
         let top = safe.top + (homeButton ? Self.screenGapHomeButton : Self.screenGap)
         screen = CGRect(x: (size.width - width) / 2, y: top, width: width, height: screenHeight * scale)
-        let space = size.height - safe.bottom - screen.maxY
+        let space = size.height - (homeButton ? Self.spaceEndHomeButton : safe.bottom) - screen.maxY
         let side = min(Self.wheelWidth * size.width / Self.wheelPhone, Self.wheelShare * space)
-        let center = homeButton ? size.height - Self.wheelBottomHomeButton - side / 2 : screen.maxY + Self.wheelCenter * space
+        let center = screen.maxY + Self.wheelCenter * space
         wheel = CGRect(x: (size.width - side) / 2, y: center - side / 2, width: side, height: side)
     }
 }

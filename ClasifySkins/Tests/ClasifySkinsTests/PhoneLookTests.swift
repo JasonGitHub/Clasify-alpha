@@ -17,10 +17,12 @@ import Testing
         #expect(near(look.wheel.midY, look.screen.maxY + 0.495 * space))
     }
 
-    @Test func anIPhoneSEHasASmallerGapAndItsWheelNearTheBottom() {
+    @Test func anIPhoneSEHasASmallerGapAndItsSpaceEnds16PointsAboveTheBottom() {
         let look = PhoneLook(size: CGSize(width: 375, height: 667), safe: EdgeInsets(top: 20, leading: 0, bottom: 0, trailing: 0), screenHeight: 225)
         #expect(near(look.screen.minY, 20 + 14))
-        #expect(near(look.wheel.width, 252 * 375 / 393) && near(look.wheel.maxY, 667 - 16))
+        let space = 667 - 16 - look.screen.maxY
+        #expect(near(look.wheel.width, min(252 * 375 / 393, 0.78 * space)))
+        #expect(near(look.wheel.midY, look.screen.maxY + 0.495 * space))
     }
 
     @Test func aShortSpaceMakesTheWheelSmaller() {
