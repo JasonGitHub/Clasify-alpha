@@ -302,7 +302,8 @@ enum PocketBodyPart: Equatable {
 
     @MainActor var measures: PocketMeasures {
         switch self {
-        case .classic, .phone: PocketMeasures()
+        case .classic: PocketMeasures()
+        case .phone: .phone
         #if os(macOS)
         case .nano(let color): PocketMeasures(screenHeight: K3DTry.lcd(K3DBody.nano(color)).height)
         #endif

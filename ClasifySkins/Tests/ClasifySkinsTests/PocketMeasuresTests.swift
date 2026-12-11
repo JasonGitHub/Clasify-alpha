@@ -16,4 +16,10 @@ import Testing
         #expect(m.artSide == 250)
         #expect(m.nowRoom(art: true) == Labels.nowRoom(art: true) && m.nowRoom(art: false) == Labels.nowRoom(art: false))
     }
+
+    @Test func thePhonesScreenIsTallerWithRowsOf29AndAHalf() {
+        #expect(PocketMeasures.phone.screenHeight == 284.5)
+        #expect((PocketMeasures.phone.screenHeight - 19) / 9 == 29.5)
+        #expect(PocketBodyPart.phone.measures == .phone && PocketBodyPart.classic.measures == PocketMeasures())
+    }
 }
