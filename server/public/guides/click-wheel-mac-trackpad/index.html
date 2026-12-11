@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How we built a click wheel for the Mac trackpad</title>
-<meta name="description" content="How myPod turns a two-finger swipe into click wheel steps, makes each step click and tick, and draws Cover Flow on the Mac. Notes from the team that built it.">
+<meta name="description" content="How myPod turns a two-finger swipe on the trackpad into click wheel steps, with a click and a tick for each step, and the numbers we chose.">
 <link rel="canonical" href="https://getmypod.app/guides/click-wheel-mac-trackpad/">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:title" content="How we built a click wheel for the Mac trackpad">
-<meta property="og:description" content="How myPod turns a two-finger swipe into click wheel steps, makes each step click and tick, and draws Cover Flow on the Mac. Notes from the team that built it.">
+<meta property="og:description" content="How myPod turns a two-finger swipe on the trackpad into click wheel steps, with a click and a tick for each step, and the numbers we chose.">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://getmypod.app/guides/click-wheel-mac-trackpad/">
 <meta property="og:image" content="https://getmypod.app/site/og-guide-coverflow.jpg">
@@ -20,56 +20,33 @@
 <meta name="twitter:image" content="https://getmypod.app/site/og-guide-coverflow.jpg">
 <link rel="stylesheet" href="/site/site.css">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://getmypod.app/guides/click-wheel-mac-trackpad/","headline":"How we built a click wheel for the Mac trackpad","description":"How myPod turns a two-finger swipe into click wheel steps, makes each step click and tick, and draws Cover Flow on the Mac. Notes from the team that built it.","datePublished":"2026-12-11","dateModified":"2026-12-11","author":{"@id":"https://getmypod.app/#org"},"publisher":{"@id":"https://getmypod.app/#org"},"image":"https://getmypod.app/site/og-guide-coverflow.jpg","mainEntityOfPage":"https://getmypod.app/guides/click-wheel-mac-trackpad/","about":{"@id":"https://getmypod.app/#app"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"myPod","item":"https://getmypod.app/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://getmypod.app/guides/"},{"@type":"ListItem","position":3,"name":"How we built a click wheel for the Mac","item":"https://getmypod.app/guides/click-wheel-mac-trackpad/"}]}]}
+{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://getmypod.app/guides/click-wheel-mac-trackpad/","headline":"How we built a click wheel for the Mac trackpad","description":"How myPod turns a two-finger swipe on the trackpad into click wheel steps, with a click and a tick for each step, and the numbers we chose.","datePublished":"2026-12-11","dateModified":"2026-12-11","author":{"@id":"https://getmypod.app/#org"},"publisher":{"@id":"https://getmypod.app/#org"},"image":"https://getmypod.app/site/og-guide-coverflow.jpg","mainEntityOfPage":"https://getmypod.app/guides/click-wheel-mac-trackpad/","about":{"@id":"https://getmypod.app/#app"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"myPod","item":"https://getmypod.app/"},{"@type":"ListItem","position":2,"name":"Guides","item":"https://getmypod.app/guides/"},{"@type":"ListItem","position":3,"name":"How we built a click wheel for the Mac","item":"https://getmypod.app/guides/click-wheel-mac-trackpad/"}]}]}
 </script>
 </head>
 <body>
 <header class="top"><a class="brand" href="/"><img src="/apple-touch-icon.png" alt="" width="30" height="30">myPod</a><nav><a href="/apple-music/">Apple Music</a><a href="/mac-music/">Music on your Mac</a><a href="/faq/">Questions</a></nav></header>
-<section class="hero2"><div class="txt"><h1>How we built a click wheel for the Mac.</h1><p class="lead">A Mac has no wheel. It has a trackpad, a mouse and a keyboard. We wanted a turn of your fingers to feel like a turn of the iPod click wheel: one step, one click, one small tick under your fingers. Here is how myPod does it, with the numbers we chose.</p></div><img class="cf" src="/site/cover-flow.webp" alt="Cover Flow in myPod: album covers in a row, the middle one facing you, with its name below" width="630" height="480"></section>
+<section class="hero2"><div class="txt"><h1>How we built a click wheel for the Mac.</h1><p class="lead">A Mac has no wheel, so we made one for the trackpad: one turn, one step, one click.</p></div><img class="cf" src="/site/cover-flow.webp" alt="Cover Flow in myPod: album covers in a row, the middle one facing you, with its name below" width="630" height="480"></section>
 <main class="body2">
 <p class="by">By <a href="/press/">the myPod team at Cappy</a> · Updated <time datetime="2026-12-11">December 11, 2026</time></p>
-<h2>From a swipe to wheel steps</h2>
-<p>On a trackpad, you move two fingers up and down over the wheel. myPod listens only to the scrolling that happens inside the wheel's circle. Everywhere else in the window, a swipe does what it always does.</p>
-<img class="shot" src="/color-silver.png" alt="myPod in Silver: the Now Playing screen above the click wheel with MENU, previous, next and play buttons" width="545" height="880" loading="lazy">
-<ul>
-<li>Every 40 points of scrolling, as macOS counts it, is one step of the wheel.</li>
-<li>Fingers down always mean "next": the next row in a list, or more volume. This stays the same whether Natural scrolling is on or off.</li>
-<li>On a mouse, one notch of the scroll wheel is one step.</li>
-<li>With the pointer, you can also drag around the wheel like a real one. Every 24 degrees is one step, so a full turn is 15 steps. A click that moves more than 12 degrees counts as a turn, not a press.</li>
-<li>The arrow keys work too.</li>
-</ul>
-<h2>Fast spins go further</h2>
-<p>A long list needs a fast wheel. In lists, when steps come less than 0.11 seconds apart, myPod counts them as one fast spin. At first each step moves one row. After 5 quick steps it moves 2 rows, after 9 it moves 3, and after 15 it moves 4. Slow down and it goes back to one row.</p>
-<p>In <a href="/guides/cover-flow-mac/">Cover Flow</a> and in long lists, a fast spin also shows a big letter, so you know where you are.</p>
-<h2>The click</h2>
-<p>The click is not a sound file. It is made from 24 small sine waves that each fade out, added together. myPod builds the click from those numbers when it starts. It is 12 milliseconds long and lives in memory only.</p>
-<p>A step that moves nothing makes no click: at the top or bottom of a list, or at the end of the volume bar. So the sound tells you when you hit the end.</p>
-<h3>What did not work at first</h3>
-<p>After some seconds of silence, macOS needs about 0.4 seconds to wake up the sound output. In an early build, the first click waited for it, and the wheel froze with it. Now the click plays on its own, apart from the wheel. A click that is more than 100 milliseconds late is dropped, so a fast spin never ends with a burst of old clicks.</p>
-<h2>The tick under your fingers</h2>
-<p>On a Mac trackpad with Force Touch, each step that moves something also gives a small tick you can feel. myPod sends at most one tick every 15 milliseconds, so a fast spin does not blur into a buzz. The Clicker setting turns the click and the tick on or off together.</p>
-<h2>Cover Flow on a small screen</h2>
-<p>Cover Flow shows your albums in a row. The album in the middle faces you. The others turn 61 degrees toward it and stack on each side. Each step of the wheel glides the row by one album in about 0.3 seconds, and a new step keeps the speed the row already has.</p>
-<p>Press the center button and the middle cover turns over to show the album's songs. Choose a song, and the cover flies to the Now Playing screen in 0.45 seconds. Album covers stay in memory only: myPod never saves a cover to your disk. More in <a href="/guides/cover-flow-mac/">Cover Flow on your Mac</a>.</p>
-<h2>A player you can turn over</h2>
-<p>myPod is drawn as a small device, and you can pick it up. Hold Command and swipe with two fingers, or hold Command and drag, and the whole player turns in 3D. Let go of Command and it goes back to its front. On the About screen, it turns over to show its steel back.</p>
+<h2>Turn</h2>
+<p>Move two fingers over the wheel, and every 40 points of scrolling is one step. Fingers down always mean "next", with Natural scrolling on or off. A mouse wheel, a drag around the wheel and the arrow keys work too.</p>
+<h2>Spin</h2>
+<p>Spin fast and the list speeds up, up to 4 rows a step. In long lists, a big letter shows where you are.</p>
+<h2>Click and tick</h2>
+<p>The click is built from 24 small sine waves, 12 milliseconds long. On a Force Touch trackpad, each step also gives a tick you can feel. At the end of a list, the clicks stop, so you hear where the end is.</p>
 <h2>The numbers</h2>
 <table class="cmp">
 <thead><tr><th>What</th><th>Value</th></tr></thead>
 <tbody>
 <tr><td>Trackpad scroll for one step</td><td>40 points</td></tr>
-<tr><td>Mouse scroll wheel</td><td>1 notch = 1 step</td></tr>
-<tr><td>Drag around the wheel</td><td>24 degrees = 1 step (15 steps a turn)</td></tr>
-<tr><td>Fast spin</td><td>steps under 0.11 s apart; up to 4 rows a step</td></tr>
+<tr><td>Drag around the wheel</td><td>24 degrees = 1 step</td></tr>
+<tr><td>Fast spin</td><td>up to 4 rows a step</td></tr>
 <tr><td>Click</td><td>24 sine waves, 12 ms</td></tr>
-<tr><td>Late click dropped after</td><td>100 ms</td></tr>
 <tr><td>Trackpad ticks</td><td>at most 1 every 15 ms</td></tr>
-<tr><td>Cover Flow side covers</td><td>turned 61 degrees, up to 6 a side</td></tr>
 <tr><td>Cover flight to Now Playing</td><td>0.45 s</td></tr>
 </tbody>
 </table>
-<h2>Why we did it this way</h2>
-<p>We wanted a player you use without looking at a big window: turn, click, listen. If you want to try it, myPod plays your Spotify, Apple Music and the music on your Mac. See also <a href="/guides/ipod-classic-app-mac/">an iPod Classic app for Mac</a>.</p>
+<p>More: <a href="/guides/cover-flow-mac/">Cover Flow on your Mac</a> · <a href="/guides/ipod-classic-app-mac/">an iPod Classic app for Mac</a></p>
 </main>
 <section class="end">
 <h2>Turn the wheel. Play a song.</h2>
