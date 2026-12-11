@@ -142,7 +142,7 @@ struct SetupPreview: View {
                         // CLA-202: the small device's own LCD height, not the drawn body's: on a taller
                         // LCD (the iPhone design's 284.5) the layer was taller than the small screen.
                         PreviewScreenContent(screen: screen)
-                            .environment(\.pocketScreenHeight, fit.lcdHeight)
+                            .environment(\.pocketMeasures, PocketMeasures(screenHeight: fit.lcdHeight))
                             .clipShape(RoundedRectangle(cornerRadius: 2))
                             .offset(x: fit.glass.x, y: fit.glass.y)
                     }
