@@ -110,18 +110,18 @@ struct SetupPreview: View {
     private var nano: K3DBody.NanoColor? { device == .nano ? K3DBody.NanoColor(color) : nil }
     #endif
 
-    /// The device's size in points, its screen's top left, its scale, and how far down it starts.
+    /// The device's size in points, its screen's top left, its scale, how far down it starts, and its LCD height.
     /// The classic is at 30%. CLA-196: the nano is as wide as the classic's small device and
     /// stands on the same floor, so the glow, the floor shadow and the cable stay as they are.
-    private var place: (size: CGSize, glass: CGPoint, scale: CGFloat, top: CGFloat) {
+    private var place: (size: CGSize, glass: CGPoint, scale: CGFloat, top: CGFloat, lcdHeight: CGFloat) {
         let classic = PocketSkin.classicSize
         #if os(macOS)
         if let nano {
             let b = K3DBody.nano(nano), lcd = K3DTry.lcd(b), scale = classic.width * Self.scale / b.width
-            return (CGSize(width: b.width, height: b.height), lcd.origin, scale, classic.height * Self.scale - b.height * scale)
+            return (CGSize(width: b.width, height: b.height), lcd.origin, scale, classic.height * Self.scale - b.height * scale, lcd.height)
         }
         #endif
-        return (classic, Self.glass, Self.scale, 0)
+        return (classic, Self.glass, Self.scale, 0, Pocket.screenHeight)
     }
 
     var body: some View {
@@ -139,7 +139,10 @@ struct SetupPreview: View {
                 ZStack(alignment: .topLeading) {
                     PocketSkin(state: Self.state(color, device), interactive: false)
                     if screen != .hello {
+                        // CLA-202: the small device's own LCD height, not the drawn body's: on a taller
+                        // LCD (the iPhone design's 284.5) the layer was taller than the small screen.
                         PreviewScreenContent(screen: screen)
+                            .environment(\.pocketScreenHeight, fit.lcdHeight)
                             .clipShape(RoundedRectangle(cornerRadius: 2))
                             .offset(x: fit.glass.x, y: fit.glass.y)
                     }
