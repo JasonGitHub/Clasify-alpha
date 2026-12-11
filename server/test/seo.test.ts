@@ -75,7 +75,7 @@ describe("structured data on the launch page", () => {
   const app = data["@graph"].find((n) => n["@type"] === "SoftwareApplication") as { offers: { price: string; priceCurrency: string }; operatingSystem: string };
 
   it("is valid JSON with the app, the company and the site", () => {
-    expect(data["@graph"].map((n) => n["@type"]).sort()).toEqual(["FAQPage", "Organization", "SoftwareApplication", "WebSite"]);
+    expect(data["@graph"].map((n) => n["@type"]).sort()).toEqual(["Organization", "SoftwareApplication", "WebSite"]);
     expect(app.operatingSystem).toContain("macOS 15");
   });
 
