@@ -4,7 +4,7 @@ import Testing
 @testable import ClasifySkins
 
 /// CLA-202 step 3: the iPhone body's places, from the phone's size and safe area (E5).
-@Suite struct PhoneLookTests {
+@Suite @MainActor struct PhoneLookTests {
     func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.01 }
 
     @Test func theIPhone16PlacesTheScreenAndTheWheel() {
