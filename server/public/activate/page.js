@@ -66,7 +66,7 @@ function show(s) {
 /** Join: the page's own words from its HTML (the price lives on the site, never in the app). */
 const words = (/** @type {string} */ id) => document.getElementById(id)?.textContent ?? "";
 
-/** Join: [Buy myPod · $19.99], the grey line, and "Already bought it? Sign in". */
+/** Join: [Buy myPod · $9.99], the grey line, and "Already bought it? Sign in". */
 function buyBox() {
   const box = el("div", "buy");
   const go = button(words("buy-label"), () => buy(go));

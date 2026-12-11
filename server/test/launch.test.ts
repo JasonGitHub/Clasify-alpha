@@ -155,8 +155,8 @@ describe("launch page text and votes, as the beta page", () => {
   });
 
   it("opens Stripe from both Buy buttons, the hero's and the price section's, with one handler (Jason 01:22 JST 12-08)", () => {
-    expect(text.match(/<a class="cta" href="#checkout">Buy myPod · \$19\.99<\/a>/g)).toHaveLength(2);
-    expect(text).toContain('<a class="cta" href="#checkout">Buy myPod · $19.99</a><a class="cta tryh" href="#download">');  // the hero
+    expect(text.match(/<a class="cta" href="#checkout">Buy myPod · \$9\.99<\/a>/g)).toHaveLength(2);
+    expect(text).toContain('<a class="cta" href="#checkout">Buy myPod · $9.99</a><a class="cta tryh" href="#download">');  // the hero
     expect(text).not.toContain('href="#buy"');
     expect(buySelector).toBe('a[href="#checkout"]');
     expect(wireJs).toContain("document.querySelectorAll(buySelector)");
