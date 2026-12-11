@@ -82,8 +82,6 @@ extension PocketSnapshotTests {
         try open([.playlists], "playlists")
         try open([.playlists, .tracks(playlist: "spotify:playlist:a")], "songs", sel: 3)
         try open([.albums], "albums")
-        try open([.coverFlow], "cover-flow", sel: 2)
-        try open([.coverFlow, .albumPanel(album: "applemusic:album:2")], "cover-flow-panel", sel: 0)
         try open([.now], "now", sel: 0)
         try open([.settings], "settings", sel: 2)
         try open([.settings, .about], "about", sel: 0)
@@ -93,5 +91,21 @@ extension PocketSnapshotTests {
         try open([.settings, .about, .noMail], "no-mail", sel: 0)
         try open([], "toast", sel: 1) { $0.toast = "Paused while you’re offline" }
         try open([.playlists], "loading", sel: 0) { $0.stack[1].loading = true }
+
+        // Cover Flow and Albums take their albums from the Spotify sample library, as in
+        // `coverFlowShowsTheMiddleAlbumAndTheLetter`: the screens are the same for both services.
+        s = sampleState()
+        let names = ["Aja", "Blue", "Clouds", "Dark Side", "Eno"]
+        s.library[0].tracks = names.enumerated().map { i, name in
+            Track(id: "t\(i)", title: "Song \(i + 1)", artist: "Artist \(i)", duration: 200, coverID: "c\(i)",
+                  album: Album(id: "spotify:album:\(i)", name: name, artist: "Artist \(i)"))
+        }
+        s.library[0].tracks += (0..<8).map { i in
+            Track(id: "u\(i)", title: "Track \(i + 1)", artist: "Artist 2", duration: 200, coverID: "c2",
+                  album: Album(id: "spotify:album:2", name: "Clouds", artist: "Artist 2"))
+        }
+        try open([.coverFlow], "cover-flow", sel: 2)
+        try open([.coverFlow, .albumPanel(album: "spotify:album:2")], "cover-flow-panel", sel: 1)
+        try open([.albums], "albums-list", sel: 1)
     }
 }
