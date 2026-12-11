@@ -5,8 +5,8 @@ import SwiftUI
 /// (4 rows of 34 points, `searchRows`) or a message, then the letter strip. Sizes and colors are
 /// from the card's try page (design-review/search/try): `.field`, `.rr`, `.empty` and `.strip`.
 struct PocketSearch: View {
-    /// CLA-196: the drawn body's LCD height (`pocketScreenHeight`).
-    @Environment(\.pocketScreenHeight) private var screenHeight
+    /// CLA-196: the drawn body's LCD height (`pocketMeasures`).
+    @Environment(\.pocketMeasures.screenHeight) private var screenHeight
     let state: AppState
 
     /// The card's result row height.

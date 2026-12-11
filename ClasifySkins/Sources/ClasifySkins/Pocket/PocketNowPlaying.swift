@@ -20,23 +20,26 @@ struct PocketNowPlaying: View {
     /// The last cover that showed, by cover ID. It stays while the next track's cover loads,
     /// and while the same cover loads again, so the square does not flash.
     @State private var lastCover: CoverArt.Shown?
+    /// CLA-202: the cover's and the text's places (`PocketMeasures`).
+    @Environment(\.pocketMeasures) private var m
 
-    /// The cover's side, and the left edge of the four bars and their width.
-    static let coverSide: CGFloat = 126.6
+    /// The cover's side on the Mac (`PocketMeasures.nowCoverSide`), and the left edge of the
+    /// four bars and their width.
+    static let coverSide: CGFloat = PocketMeasures().nowCoverSide
     static let barLeft: CGFloat = 54.6, barWidth: CGFloat = 191.4
 
     var body: some View {
         if let now = Labels.now(in: state) {
             let art = state.showsNowPlayingArt
             ZStack(alignment: .topLeading) {
-                if art { cover(now).offset(x: 9, y: 14.6).opacity(hidesCover ? 0 : 1) }
+                if art { cover(now).offset(x: m.nowCoverLeft, y: m.nowCoverTop).opacity(hidesCover ? 0 : 1) }
                 // With no cover, the text is centered across the screen.
-                let left: CGFloat = art ? 150.6 : 8
+                let left: CGFloat = art ? m.nowTextLeft : 8
                 Group {
                     // Keyed by the track, and by its text, which can arrive after the track starts.
                     NowLines(now: now, art: art)
                         .id([state.current?.playlist, state.current?.track, now.title, now.artist, now.list])
-                    line(now.count, size: 11.7, color: Color(hex: 0x292929), top: 91.4)
+                    line(now.count, size: 11.7, color: Color(hex: 0x292929), top: m.nowTextTops[3])
                 }
                 .frame(width: Pocket.screenWidth - left - 8, alignment: art ? .leading : .center)
                 .offset(x: left)
@@ -79,19 +82,20 @@ struct PocketNowPlaying: View {
 
     private func iconColor(_ on: Bool) -> Color { on ? Color(hex: 0x4f5965) : Color(hex: 0xb4bcc5) }
 
-    /// The 126.6 point cover with its 22 point reflection, tilted as in the photo.
+    /// The 126.6 point cover with its 22 point reflection, tilted as in the photo (on the Mac;
+    /// `PocketMeasures` gives each body's).
     private func cover(_ now: Labels.NowText) -> some View {
         let fresh = artwork.image(for: now.coverID)
         let shown = CoverArt.shown(
             fresh: fresh, coverID: now.coverID, pending: artwork.isPending(now.coverID), last: lastCover)
         let art = CoverArt(image: shown, notesSize: 80)
-        let side = Self.coverSide
+        let side = m.nowCoverSide
         return VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
-            art.reflection(side: side, height: 22, strength: 0.4)
+            art.reflection(side: side, height: m.nowReflection, strength: 0.4)
         }
         .animation(.easeInOut(duration: 0.2), value: shown.map(ObjectIdentifier.init))
-        .modifier(Tilt())
+        .modifier(Tilt(perspective: m.nowTilt))
         .accessibilityHidden(true)
         .onChange(of: fresh.map(ObjectIdentifier.init), initial: true) {
             if let fresh, let id = now.coverID { lastCover = CoverArt.Shown(coverID: id, image: fresh) }
@@ -264,10 +268,13 @@ struct NowLines: View {
     let art: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
+    /// CLA-202: the lines' tops and room (`PocketMeasures`).
+    @Environment(\.pocketMeasures) private var m
     @State private var start = Date.timeIntervalSinceReferenceDate
 
     private var lines: [(text: String, size: Double, color: Color, top: CGFloat)] {
-        [(now.title, 15.1, .black, 36.3), (now.artist, 11.7, Color(hex: 0x1e1e1e), 57.2), (now.list, 11.7, Color(hex: 0x1e1e1e), 74)]
+        let top = m.nowTextTops
+        return [(now.title, 15.1, .black, top[0]), (now.artist, 11.7, Color(hex: 0x1e1e1e), top[1]), (now.list, 11.7, Color(hex: 0x1e1e1e), top[2])]
     }
 
     /// A line's width in bold Helvetica Neue, the font `Font.helvetica` draws it in.
@@ -277,7 +284,7 @@ struct NowLines: View {
     }
 
     var body: some View {
-        let room = Labels.nowRoom(art: art)
+        let room = m.nowRoom(art: art)
         let widths = lines.map { Self.width($0.text, size: $0.size) }
         let still = Labels.nowScroll(widths: widths, room: room, at: 0) == nil
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still || reduceMotion || fixedTime != nil)) { context in

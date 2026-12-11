@@ -17,6 +17,8 @@ struct MainArt: View {
     /// front's picture (`K3DSpike.snapshot`) cannot draw an AppKit view, so it draws the covers
     /// in SwiftUI, at the time of the menu that shows (`liveStart`).
     @Environment(\.pocketSnapshot) private var snapshot
+    /// CLA-202: the cover's side (`PocketMeasures.artSide`).
+    @Environment(\.pocketMeasures.artSide) private var side
     /// When the main menu that shows on the screen appeared, for the 3D front's picture.
     @MainActor static var liveStart: Double?
     /// When this view appeared. Leaving the main menu ends the view, so a return starts over.
@@ -25,8 +27,9 @@ struct MainArt: View {
     /// Seconds that each cover shows, and seconds of the fade to the next (as on the device).
     static let slot = 6.8, fade = 0.6
     /// The side of each cover in points, centered in the 150 x 225 panel, with no zoom
-    /// (card AL: 250, so people on a cover are not cut off).
-    static let coverSide = 250.0
+    /// (card AL: 250, so people on a cover are not cut off). This is the Mac's; each body gives
+    /// its own (`PocketMeasures.artSide`).
+    static let coverSide = PocketMeasures().artSide
     /// The sideways pan speed in points a second.
     static let panSpeed = 6.7
     /// How far a cover moves sideways in its turn: it pans for all of `slot + fade` seconds,
@@ -186,11 +189,11 @@ struct MainArt: View {
     private func cover(_ i: Int, image: CGImage?, pose f: Pose, t: Double, count: Int) -> some View {
         if fixedTime == nil, !snapshot, let image {
             let m = Self.motion(at: t, index: i, count: count)
-            PanningCover(image: image, side: Self.coverSide, pan: reduceMotion ? nil : m, elapsed: t - m.start)
+            PanningCover(image: image, side: side, pan: reduceMotion ? nil : m, elapsed: t - m.start)
         } else {
             GeometryReader { geo in
                 layer(image)
-                    .frame(width: Self.coverSide, height: Self.coverSide)
+                    .frame(width: side, height: side)
                     .offset(x: f.dx, y: f.dy)
                     .frame(width: geo.size.width, height: geo.size.height)
             }

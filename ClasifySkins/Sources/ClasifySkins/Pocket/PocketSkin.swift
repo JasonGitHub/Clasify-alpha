@@ -74,9 +74,9 @@ public struct PocketSkin: View {
     @ViewBuilder private var face: some View {
         #if os(macOS)
         if let nanoColor {
-            nano(nanoColor).environment(\.pocketScreenHeight, K3DTry.lcd(K3DBody.nano(nanoColor)).height)
+            nano(nanoColor).environment(\.pocketMeasures, PocketMeasures(screenHeight: K3DTry.lcd(K3DBody.nano(nanoColor)).height))
         } else {
-            classic.environment(\.pocketScreenHeight, Pocket.screenHeight)  // also inside a nano's setup screen
+            classic.environment(\.pocketMeasures, PocketMeasures())  // also inside a nano's setup screen
         }
         #else
         classic

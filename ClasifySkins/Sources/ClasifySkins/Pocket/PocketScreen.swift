@@ -6,24 +6,60 @@ import UIKit  // CLA-202
 import ClasifyCore
 import SwiftUI
 
-private struct PocketScreenHeightKey: EnvironmentKey {
-    static let defaultValue = Pocket.screenHeight
+private struct PocketMeasuresKey: EnvironmentKey {
+    static let defaultValue = PocketMeasures()
 }
 
 extension EnvironmentValues {
-    /// CLA-196: the LCD height of the body that `PocketSkin` draws: the classic's 225 by
-    /// default, the nano's 224. The list under the title bar is 19 points less.
-    var pocketScreenHeight: CGFloat {
-        get { self[PocketScreenHeightKey.self] }
-        set { self[PocketScreenHeightKey.self] = newValue }
+    /// CLA-196, CLA-202: the measures of the screen that `PocketSkin` draws: the classic's by
+    /// default, the nano's 224 point height, and later the phone's taller screen.
+    var pocketMeasures: PocketMeasures {
+        get { self[PocketMeasuresKey.self] }
+        set { self[PocketMeasuresKey.self] = newValue }
     }
+}
+
+/// CLA-202: the screen's sizes in one value, so one set of screens fits each body. The defaults
+/// are the Mac's (classic) values; a body gives only what it changes. Values a view can work out
+/// from these (the Cover Flow names, the big letter, the fly's end) are worked out, not stored.
+struct PocketMeasures: Equatable, Sendable {
+    /// The LCD's height in points: the classic's 225, the nano's 224 (CLA-196). The list under
+    /// the title bar is 19 points less.
+    var screenHeight: CGFloat = Pocket.screenHeight
+
+    /// Now Playing's tilted cover: its side, its top left, its reflection's height, and the
+    /// tilt's perspective term (`Tilt`).
+    var nowCoverSide: CGFloat = 126.6
+    var nowCoverLeft: CGFloat = 9, nowCoverTop: CGFloat = 14.6
+    var nowReflection: CGFloat = 22
+    var nowTilt: CGFloat = 0.001259
+    /// Now Playing's text with a cover: its left edge, and the tops of the title, artist, list
+    /// and count lines.
+    var nowTextLeft: CGFloat = 150.6
+    var nowTextTops: [CGFloat] = [36.3, 57.2, 74, 91.4]
+
+    /// Cover Flow: the middle cover's side and top, the first side cover's offset and the step
+    /// past it, the turn's perspective, and how far the side covers move out for the song panel.
+    var flowSide: CGFloat = 120, flowTop: CGFloat = 22
+    var flowFirst: Double = 68, flowStep: Double = 27
+    var flowPerspective: CGFloat = 86
+    var flowSpread: Double = 44
+    /// The song panel's height: 41 + 23 a song (+ the bar), at least `panelMin`, at most `panelMax`.
+    var panelMin: CGFloat = 188, panelMax: CGFloat = 197
+
+    /// The main menu's and Playlists' covers: the side of each, centered in the 150 point pane.
+    var artSide: Double = 250
+
+    /// The room for Now Playing's text lines: with a cover, from its left edge to 8 points from
+    /// the right; with none, the screen less 8 points on each side.
+    func nowRoom(art: Bool) -> Double { art ? Double(Pocket.screenWidth - nowTextLeft - 8) : Labels.nowRoom(art: false) }
 }
 
 /// The Pocket colors, from the mockup's inline styles.
 enum Pocket {
     /// The LCD in points: the iPod's 4:3 shape, a 19 point title bar over 9 rows of 22.9.
     /// CLA-196: the nano's LCD is 1 point shorter, 224, so its rows are 22.8. These are the
-    /// classic's; views read the drawn body's from the environment (`pocketScreenHeight`).
+    /// classic's; views read the drawn body's from the environment (`pocketMeasures`).
     static let screenWidth: CGFloat = 300
     #if os(macOS)
     static let screenHeight: CGFloat = K3DTry.lcd(.classic).height
@@ -86,8 +122,8 @@ enum Pocket {
 
 /// The LCD: the header, then a list, a message or Now Playing, then the bar and the toast.
 struct PocketScreen: View {
-    /// CLA-196: the drawn body's LCD height (`pocketScreenHeight`).
-    @Environment(\.pocketScreenHeight) private var screenHeight
+    /// CLA-196: the drawn body's LCD height (`pocketMeasures`).
+    @Environment(\.pocketMeasures.screenHeight) private var screenHeight
     let state: AppState
     var input: @MainActor (Action) -> Void = { _ in }
     /// Draws only the screen's parts, with no glass, bezel or toast: the main menu's doors
@@ -504,8 +540,8 @@ struct HintTip: View {
 
 /// The rows of a list screen, with the selection and a scroll bar for long lists.
 struct PocketList: View {
-    /// CLA-196: the drawn body's LCD height (`pocketScreenHeight`).
-    @Environment(\.pocketScreenHeight) private var screenHeight
+    /// CLA-196: the drawn body's LCD height (`pocketMeasures`).
+    @Environment(\.pocketMeasures.screenHeight) private var screenHeight
     let state: AppState
 
     var body: some View {

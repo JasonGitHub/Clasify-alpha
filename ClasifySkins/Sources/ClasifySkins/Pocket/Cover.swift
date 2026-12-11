@@ -57,12 +57,16 @@ struct CoverArt: View {
 /// 0,0,1,0, 0,0,0,1)` with `transform-origin: 0 0`. A point (x, y) moves to
 /// (1.164835 x, 0.082418 x + y) / (1 + 0.001259 x), so the 126.6 point cover is 126.6 tall
 /// on the left and about 109 on the right.
+/// CLA-202: a larger cover takes a smaller perspective term (`PocketMeasures.nowTilt`), so it
+/// tilts the same.
 struct Tilt: GeometryEffect {
+    var perspective: CGFloat = 0.001259
+
     func effectValue(size: CGSize) -> ProjectionTransform {
         var t = ProjectionTransform()
         t.m11 = 1.164835
         t.m12 = 0.082418
-        t.m13 = 0.001259
+        t.m13 = perspective
         return t
     }
 }
