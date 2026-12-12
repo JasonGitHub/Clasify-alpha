@@ -15,11 +15,38 @@
 		C1A500000000000000000013 /* ClasifySkins in Frameworks */ = {isa = PBXBuildFile; productRef = C1A500000000000000000014 /* ClasifySkins */; };
 		C1A500000000000000000016 /* ClasifyAppleMusic in Frameworks */ = {isa = PBXBuildFile; productRef = C1A500000000000000000017 /* ClasifyAppleMusic */; };
 		C1A500000000000000000019 /* ClasifyShell in Frameworks */ = {isa = PBXBuildFile; productRef = C1A50000000000000000001A /* ClasifyShell */; };
+		C1A500000000000000000040 /* ClasifySkins in Frameworks */ = {isa = PBXBuildFile; productRef = C1A500000000000000000041 /* ClasifySkins */; };
+		C1A500000000000000000043 /* myPod Lock.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C1A500000000000000000042 /* myPod Lock.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C1A500000000000000000050 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C1A50000000000000000000C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C1A50000000000000000004A;
+			remoteInfo = "myPod Lock";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C1A50000000000000000004F /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				C1A500000000000000000043 /* myPod Lock.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		C1A50000000000000000002D /* myPod.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = myPod.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C1A500000000000000000003 /* myPod.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = myPod.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C1A500000000000000000042 /* myPod Lock.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "myPod Lock.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -38,6 +65,13 @@
 			);
 			target = C1A500000000000000000008 /* Clasify */;
 		};
+		C1A500000000000000000045 /* Exceptions for "ClasifyLock" folder in "myPod Lock" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = C1A50000000000000000004A /* myPod Lock */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -55,6 +89,19 @@
 				C1A50000000000000000002E /* Exceptions for "Clasify" folder in "Clasify" target */,
 			);
 			path = Clasify;
+			sourceTree = "<group>";
+		};
+		C1A500000000000000000044 /* ClasifyLock */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C1A500000000000000000045 /* Exceptions for "ClasifyLock" folder in "myPod Lock" target */,
+			);
+			path = ClasifyLock;
+			sourceTree = "<group>";
+		};
+		C1A500000000000000000046 /* ClasifyLockShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ClasifyLockShared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -82,6 +129,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C1A500000000000000000048 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C1A500000000000000000040 /* ClasifySkins in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -90,6 +145,8 @@
 			children = (
 				C1A500000000000000000004 /* Clasify */,
 				C1A50000000000000000002B /* ClasifyPhone */,
+				C1A500000000000000000044 /* ClasifyLock */,
+				C1A500000000000000000046 /* ClasifyLockShared */,
 				C1A500000000000000000007 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -99,6 +156,7 @@
 			children = (
 				C1A500000000000000000003 /* myPod.app */,
 				C1A50000000000000000002D /* myPod.app */,
+				C1A500000000000000000042 /* myPod Lock.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -113,13 +171,16 @@
 				C1A500000000000000000025 /* Sources */,
 				C1A500000000000000000024 /* Frameworks */,
 				C1A500000000000000000026 /* Resources */,
+				C1A50000000000000000004F /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				C1A500000000000000000051 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				C1A50000000000000000002B /* ClasifyPhone */,
+				C1A500000000000000000046 /* ClasifyLockShared */,
 			);
 			name = "myPod iPhone";
 			packageProductDependencies = (
@@ -158,6 +219,30 @@
 			productReference = C1A500000000000000000003 /* myPod.app */;
 			productType = "com.apple.product-type.application";
 		};
+		C1A50000000000000000004A /* myPod Lock */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C1A50000000000000000004B /* Build configuration list for PBXNativeTarget "myPod Lock" */;
+			buildPhases = (
+				C1A500000000000000000047 /* Sources */,
+				C1A500000000000000000048 /* Frameworks */,
+				C1A500000000000000000049 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C1A500000000000000000044 /* ClasifyLock */,
+				C1A500000000000000000046 /* ClasifyLockShared */,
+			);
+			name = "myPod Lock";
+			packageProductDependencies = (
+				C1A500000000000000000041 /* ClasifySkins */,
+			);
+			productName = "myPod Lock";
+			productReference = C1A500000000000000000042 /* myPod Lock.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -190,6 +275,7 @@
 			targets = (
 				C1A500000000000000000008 /* Clasify */,
 				C1A500000000000000000027 /* myPod iPhone */,
+				C1A50000000000000000004A /* myPod Lock */,
 			);
 		};
 /* End PBXProject section */
@@ -203,6 +289,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		C1A50000000000000000000B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C1A500000000000000000049 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -226,7 +319,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C1A500000000000000000047 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C1A500000000000000000051 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C1A50000000000000000004A /* myPod Lock */;
+			targetProxy = C1A500000000000000000050 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		C1A500000000000000000029 /* Debug */ = {
@@ -501,6 +609,90 @@
 			};
 			name = Store;
 		};
+		C1A50000000000000000004C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ClasifyLock/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "myPod Lock";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cappyai.mypod.lockscreen;
+				PRODUCT_MODULE_NAME = ClasifyLock;
+				PRODUCT_NAME = "myPod Lock";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		C1A50000000000000000004D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ClasifyLock/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "myPod Lock";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cappyai.mypod.lockscreen;
+				PRODUCT_MODULE_NAME = ClasifyLock;
+				PRODUCT_NAME = "myPod Lock";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		C1A50000000000000000004E /* Store */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ClasifyLock/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "myPod Lock";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cappyai.mypod.lockscreen;
+				PRODUCT_MODULE_NAME = ClasifyLock;
+				PRODUCT_NAME = "myPod Lock";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Store;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -530,6 +722,16 @@
 				C1A50000000000000000000F /* Debug */,
 				C1A500000000000000000010 /* Release */,
 				C1A500000000000000000031 /* Store */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C1A50000000000000000004B /* Build configuration list for PBXNativeTarget "myPod Lock" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C1A50000000000000000004C /* Debug */,
+				C1A50000000000000000004D /* Release */,
+				C1A50000000000000000004E /* Store */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -587,6 +789,10 @@
 		C1A50000000000000000001A /* ClasifyShell */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ClasifyShell;
+		};
+		C1A500000000000000000041 /* ClasifySkins */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ClasifySkins;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

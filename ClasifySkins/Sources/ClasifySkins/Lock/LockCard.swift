@@ -1,3 +1,4 @@
+import ClasifyCore
 import Foundation
 import ImageIO
 import SwiftUI
@@ -352,5 +353,26 @@ public struct LockIslandCover: View {
         CoverArt(image: content.coverImage, notesSize: 14)
             .clipShape(RoundedRectangle(cornerRadius: 4))
             .accessibilityHidden(true)
+    }
+}
+
+extension LockCardContent {
+    /// CLA-224: the card for the song that plays now, as Now Playing shows it, or nil with no song.
+    /// "N of M" only when the song is in its list (`count` 0 hides it). `at` is when `t` was read.
+    public static func now(in state: AppState, at date: Date, cover: Data?) -> LockCardContent? {
+        guard let ref = state.current else { return nil }
+        let tracks = state.tracks(in: ref.playlist)
+        let index = tracks.firstIndex { $0.id == ref.track }
+        guard let track = index.map({ tracks[$0] }) ?? state.track(ref) else { return nil }
+        return LockCardContent(
+            title: track.title, artist: track.artist, album: track.album?.name ?? "",
+            position: index.map { $0 + 1 } ?? 0, count: index == nil ? 0 : tracks.count, playing: state.isPlaying,
+            elapsed: state.t, duration: track.duration, at: date, cover: cover)
+    }
+
+    /// The small cover of the song that plays now, for `thumbnail(of:)`.
+    public static func coverID(in state: AppState) -> String? {
+        guard let ref = state.current else { return nil }
+        return state.tracks(in: ref.playlist).first { $0.id == ref.track }?.coverID ?? state.track(ref)?.coverID
     }
 }

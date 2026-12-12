@@ -1,8 +1,14 @@
 import Foundation
 
+/// The lock screen card's keys (CLA-224).
+public enum Transport: Equatable, Sendable { case prev, playPause, next }
+
 public enum Action: Equatable, Sendable {
     case wheel(Int)  // detents, + is clockwise. Quick steps on a list move more rows: see `WheelSpeed`.
     case select, menu, play, next, prev
+    /// CLA-224: a key on the iPhone's lock screen card. It acts on the song that plays, the
+    /// same as on Now Playing, whatever screen is open in the app.
+    case transport(Transport)
     /// The shuffle and repeat icons on Now Playing, and the S and R keys.
     case toggleShuffle, cycleRepeat
     /// CLA-183, card CS: a key typed on Search (a letter, a number or a space), and Delete
@@ -1121,7 +1127,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                     s.top.sel = delta > 0 ? AppState.payRestoreRow : 0
                 }
                 return
-            case .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .adopted: return
+            case .play, .next, .prev, .transport, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .adopted: return
             default: break
             }
         }
@@ -1132,6 +1138,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         switch action {  // CLA-173: another input ends a start that waits on the covers
         case .wheel, .select, .menu, .next, .prev, .toggleShuffle, .cycleRepeat:
             if s.startOnCovers { s.startOnCovers = false; s.startToken = nil }
+        case .transport:
+            // CLA-224 (Codex on #731): a lock card key is the latest word on the music, so a list
+            // start that still waits for its read is dropped: a late read must not undo a pause.
+            s.startOnCovers = false; s.startToken = nil
         default: break
         }
         // CLA-187: each group of actions has its own function, so its own debug stack frame. One
@@ -1139,7 +1149,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         switch action {
         case .wheel: applyWheel()
         case .select: applySelect()
-        case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev: applyButtons()
+        case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
         case .tick, .position, .volumeReported, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta, .libraryWords, .accessDenied, .expire, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .mailFailed, .outsideMusic, .note, .daySend, .inputUsed: applySession()
@@ -1395,6 +1405,24 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         }
     }
     @inline(never) func applyButtons() {
+        /// Play/pause of the song that plays (Now Playing's ⏯, and the lock card's).
+        func playPause() {
+            if !s.isPlaying && s.offline { return toast("You’re offline right now") }
+            if !s.isPlaying, let pick = s.failedPick { return playFailedPick(pick) }
+            s.failedPick = nil  // Pause: the user stays with the song on screen
+            s.isPlaying.toggle()
+            fx.append(s.isPlaying ? .resume : .pause)
+        }
+        /// ⏭ or ⏮ on the song that plays.
+        func skipKey(_ forward: Bool) {
+            guard s.current != nil else { return }
+            // Paid flow: the stopped song plays again after the unlock (⏮ too, as a Repeat One loop).
+            if s.payGated { return payWall(resume: s.current) }
+            if forward {
+                if s.offline { return toast(offlineStart) }  // a skip offline would leave UI and player on different tracks
+                skip(true)  // `current` follows when the engine reports `.trackChanged`
+            } else if s.t > 3 { s.t = 0; seek(0) } else if s.offline { toast(offlineStart) } else { skip(false) }
+        }
         switch action {
         case .menu:
             if s.top.screen == .now && s.nowMode != .volume { s.nowMode = .volume; s.overlayUntil = 0; return }
@@ -1465,26 +1493,27 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 guard s.signedIn, s.stack.first?.screen == .main, s.top.screen != .spotifyApp else { return }
                 return shuffleSongs()
             }
-            if !s.isPlaying && s.offline { return toast("You’re offline right now") }
-            if !s.isPlaying, let pick = s.failedPick { return playFailedPick(pick) }
-            s.failedPick = nil  // Pause: the user stays with the song on screen
-            s.isPlaying.toggle()
-            fx.append(s.isPlaying ? .resume : .pause)
+            playPause()
 
         case .next:
             if s.setupDone { s.hintsDone.insert(.next) }  // card BA, change 177: any press ends that hint
             // The skin's ⏭ button moves Cover Flow (card AE).
             if s.top.screen == .coverFlow { return moveCoverFlow(1, wheel: false) }
-            guard s.current != nil else { return }
-            if s.payGated { return payWall(resume: s.current) }  // paid flow: the stopped song plays again after the unlock
-            if s.offline { return toast(offlineStart) }  // a skip offline would leave UI and player on different tracks
-            skip(true)  // `current` follows when the engine reports `.trackChanged`
+            skipKey(true)
 
         case .prev:
             if s.top.screen == .coverFlow { return moveCoverFlow(-1, wheel: false) }
+            skipKey(false)
+
+        case .transport(let key):
+            // CLA-224: the lock card shows the song that plays, so its keys skip no screen
+            // branch (a selected row, Search, Cover Flow): only Now Playing's own work.
             guard s.current != nil else { return }
-            if s.payGated { return payWall(resume: s.current) }  // also a restart, as a Repeat One loop
-            if s.t > 3 { s.t = 0; seek(0) } else if s.offline { toast(offlineStart) } else { skip(false) }
+            switch key {
+            case .playPause: playPause()
+            case .next: skipKey(true)
+            case .prev: skipKey(false)
+            }
         default: break
         }
     }

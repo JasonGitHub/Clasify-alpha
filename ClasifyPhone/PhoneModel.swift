@@ -20,6 +20,7 @@ final class PhoneModel {
     @ObservationIgnored private var haptics: PhoneHaptics?
     @ObservationIgnored private var battery: PhoneBattery?
     @ObservationIgnored private let volume: PhoneVolume
+    @ObservationIgnored private let lock = PhoneLockActivity()
 
     init() {
         // CLA-230: the play log, in memory only. Its first line says which app and iOS this is.
@@ -48,12 +49,22 @@ final class PhoneModel {
         store.send(.coversRemembered(covers.remembered))
         store.send(.launch)  // restores the stored login
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
-        ticker = Task { [weak store, artwork, covers] in
+        // CLA-224: the lock screen card's back, play/pause and next send the wheel's keys.
+        LockKeys.press = { [weak store] key in
+            switch key {
+            // The song that plays, whatever screen is open (Codex on #731).
+            case .prev: store?.send(.transport(.prev))
+            case .playPause: store?.send(.transport(.playPause))
+            case .next: store?.send(.transport(.next))
+            }
+        }
+        ticker = Task { [weak store, artwork, covers, lock] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let state = store?.state else { return }
                 artwork.prefetchNext(in: state)
                 covers.update(from: state)
+                lock.update(from: state, artwork: artwork)
                 if state.tickDue(at: Dependencies.live.now()) { store?.send(.tick) }
             }
         }

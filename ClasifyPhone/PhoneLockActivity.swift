@@ -1,0 +1,142 @@
+import ActivityKit
+import ClasifyCore
+import ClasifyShell
+import ClasifySkins
+import Foundation
+
+/// CLA-224: the lock screen card while a song is current: started when one is, updated when
+/// the song, its place, play or pause, or the cover changes, or the time jumps (a seek), and
+/// ended when no song is current or the Lock Screen setting is Off. The time runs by itself
+/// on the card (the system's timer views), so a playing song needs no updates.
+@MainActor
+final class PhoneLockActivity {
+    private var activity: Activity<LockActivityAttributes>?
+    private var sent: LockCardContent?
+    /// The cover's thumbnail, made once for each cover (memory only).
+    private var thumb: (coverID: String, data: Data)?
+    private var oldEnded = false
+    /// What the last content was built from (`Built.same`).
+    private var built: Built?
+    /// iOS or the person ended the card: a new one starts only after a change.
+    private var cleared = false
+    /// After a refused start, the next try waits until then.
+    private var retryAt = Date.distantPast
+
+    /// The ticker calls it every 250 ms.
+    func update(from state: AppState, artwork: ArtworkLoader, now: Date = .now) {
+        if !oldEnded {
+            // A card left from an earlier run of the app goes: this run starts its own.
+            oldEnded = true
+            for old in Activity<LockActivityAttributes>.activities {
+                let id = old.id
+                Task { await Self.end(id: id) }
+            }
+        }
+        guard state.features.lockScreen, state.lockScreen, let ref = state.current else { return end() }
+        // iOS ends a card after 8 hours, and the person can swipe it away. An ended card takes
+        // no updates, so it goes; `sent` stays, and the next change (a song, play or pause, a
+        // seek) starts a new card. Codex on #731.
+        if let activity, activity.activityState == .ended || activity.activityState == .dismissed {
+            self.activity = nil
+            cleared = true
+        }
+        // CTO on #731: the content looks the song up in its list (a scan of up to thousands of
+        // songs), so it is built again only when the song, play or pause, the list or the
+        // cover changed, or the time is more than 2 s from where it should be (a seek).
+        let key = Built(ref: ref, playing: state.isPlaying, list: state.tracks(in: ref.playlist), t: state.t, at: now)
+        // With no card, the build runs again only to start one: after a change, or when a
+        // refused start may try again (`retryAt`).
+        if let built, built.same(as: key), activity != nil || cleared || now < retryAt { return }
+        guard let next = LockCardContent.now(in: state, at: now, cover: cover(in: state, artwork)) else {
+            built = nil
+            return end()
+        }
+        // A song with no cover yet is built again each tick, so its cover shows when it comes.
+        built = next.cover == nil ? nil : key
+        // `sent` is set only by a good start or update, so a refused start still tries again.
+        if let sent, !Self.differs(sent, next, at: now) { return }
+        let content = ActivityContent(state: next, staleDate: nil)
+        if let activity {
+            sent = next
+            let id = activity.id
+            Task { await Self.update(id: id, content) }
+            return
+        }
+        // No card yet: start one. Live Activities off, or a refused start (too many
+        // activities), shows no card; it tries again 5 s later, so turning them on brings it.
+        // The content changed since the ended card, so a new card may start: from here only
+        // `retryAt` holds a refused start back (Codex on #731).
+        cleared = false
+        guard now >= retryAt else { return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            retryAt = now.addingTimeInterval(5)
+            return
+        }
+        do {
+            activity = try Activity.request(attributes: LockActivityAttributes(), content: content)
+            sent = next
+        } catch {
+            retryAt = now.addingTimeInterval(5)
+        }
+    }
+
+    private struct Built {
+        let ref: TrackRef, playing: Bool, t: Double, at: Date
+        /// The song's list. Kept, so its storage stays alive and a list that was read again
+        /// (a new array, even with the same size) never looks the same (Codex on #731).
+        let list: [Track]
+        init(ref: TrackRef, playing: Bool, list: [Track], t: Double, at: Date) {
+            (self.ref, self.playing, self.list, self.t, self.at) = (ref, playing, list, t, at)
+        }
+        /// Nothing the card shows changed: the same list (the same storage, an O(1) check), and
+        /// the time ran on as expected (within 2 s).
+        func same(as new: Built) -> Bool {
+            let expected = t + (playing ? new.at.timeIntervalSince(at) : 0)
+            return ref == new.ref && playing == new.playing && Self.storage(list) == Self.storage(new.list)
+                && list.count == new.list.count && abs(new.t - expected) <= 2
+        }
+        private static func storage(_ list: [Track]) -> UnsafeRawPointer? {
+            list.withUnsafeBufferPointer { $0.baseAddress.map(UnsafeRawPointer.init) }
+        }
+    }
+
+    private func end() {
+        built = nil
+        cleared = false
+        sent = nil
+        guard let activity else { return }
+        self.activity = nil
+        let id = activity.id
+        Task { await Self.end(id: id) }
+    }
+
+    // `Activity` is not Sendable, so the tasks get only its id (a String) and find the
+    // activity again off the main actor. No main actor value crosses over.
+    private nonisolated static func live(_ id: String) -> Activity<LockActivityAttributes>? {
+        Activity<LockActivityAttributes>.activities.first { $0.id == id }
+    }
+
+    private nonisolated static func end(id: String) async {
+        await live(id)?.end(nil, dismissalPolicy: .immediate)
+    }
+
+    private nonisolated static func update(id: String, _ content: ActivityContent<LockCardContent>) async {
+        await live(id)?.update(content)
+    }
+
+    /// The card shows something new, or its time is more than 2 s from the song's.
+    static func differs(_ old: LockCardContent, _ new: LockCardContent, at now: Date) -> Bool {
+        old.title != new.title || old.artist != new.artist || old.album != new.album
+            || old.position != new.position || old.count != new.count || old.playing != new.playing
+            || old.duration != new.duration || old.cover != new.cover
+            || abs(old.elapsed(at: now) - new.elapsed(at: now)) > 2
+    }
+
+    private func cover(in state: AppState, _ artwork: ArtworkLoader) -> Data? {
+        guard let id = LockCardContent.coverID(in: state) else { return nil }
+        if let thumb, thumb.coverID == id { return thumb.data }
+        guard let image = artwork.image(for: id), let data = LockCardContent.thumbnail(of: image) else { return nil }
+        thumb = (id, data)
+        return data
+    }
+}

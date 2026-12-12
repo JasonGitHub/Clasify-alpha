@@ -1,4 +1,5 @@
 import AppKit
+import ClasifyCore
 import Foundation
 import SwiftUI
 import Testing
@@ -114,6 +115,14 @@ extension PocketSnapshotTests {
             let size = try JSONEncoder().encode(content).count
             #expect(size < 4096, "\(unit.unicodeScalars.map(\.value)): \(size) bytes")
         }
+        // CTO on #731: a real thumbnail of a busy cover, with the longest texts, fits too.
+        let busy = try #require(Self.busyCover())
+        let real = try #require(LockCardContent.thumbnail(of: busy))
+        let long = String(repeating: "👨‍👩‍👧‍👦", count: 300)
+        let card = LockCardContent(title: long, artist: long, album: long, position: 999, count: 9999,
+                                   playing: true, elapsed: 1, duration: 2, at: Self.lockAt, cover: real)
+        #expect(card.cover == real)
+        #expect(try JSONEncoder().encode(card).count < 4096)
         #expect(LockCardContent.cut("Feel Good Inc.") == "Feel Good Inc.")
         // A cover over the budget is dropped, and the card shows the placeholder.
         let big = LockCardContent(title: "", artist: "", album: "", position: 0, count: 0, playing: false, elapsed: 0,
@@ -132,4 +141,23 @@ extension PocketSnapshotTests {
         #expect(range.lowerBound == Self.lockAt.addingTimeInterval(-67))
         #expect(range.upperBound == Self.lockAt.addingTimeInterval(155))
     }
+}
+
+/// CLA-224: the card's content is the song that plays now, as Now Playing shows it.
+@MainActor @Test func theLockCardShowsTheSongThatPlaysNow() throws {
+    var state = AppState()
+    #expect(LockCardContent.now(in: state, at: .now, cover: nil) == nil)  // no song: no card
+    let album = Album(id: "a1", name: "Demon Days", artist: "Gorillaz")
+    let tracks = (1...12).map { Track(id: "t\($0)", title: "Song \($0)", artist: "Gorillaz", duration: 200, coverID: "c\($0)", album: album) }
+    state.library = [Playlist(id: "p1", name: "Mix", tracks: tracks)]
+    state.current = TrackRef(playlist: "p1", track: "t3")
+    state.isPlaying = true
+    state.t = 67
+    let at = Date(timeIntervalSinceReferenceDate: 1000)
+    let card = try #require(LockCardContent.now(in: state, at: at, cover: nil))
+    #expect(card.title == "Song 3" && card.artist == "Gorillaz" && card.album == "Demon Days")
+    #expect(card.position == 3 && card.count == 12 && card.playing && card.elapsed == 67 && card.duration == 200 && card.at == at)
+    #expect(LockCardContent.coverID(in: state) == "c3")
+    state.isPlaying = false
+    #expect(LockCardContent.now(in: state, at: at, cover: nil)?.playing == false)
 }
