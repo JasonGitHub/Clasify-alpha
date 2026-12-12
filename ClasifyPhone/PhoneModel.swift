@@ -26,6 +26,8 @@ final class PhoneModel {
         let library = AppleMusicLibrary(covers: NoLibraryCovers())
         let store = Store(player: player, library: library, settings: UserDefaults.standard, platform: .phone)
         player.send = { [weak store] action in store?.send(action) }
+        // CLA-202: one reread after a catalog cover read that still failed, so covers fill.
+        library.onRereadForCovers = { [weak store] in store?.send(.libraryStale) }
         player.setActive(true)  // the one service, so it is always the active one
         // "Get Apple Music" opens Apple's page; "Open Settings" opens this app's page in Settings.
         store.onGetPremium = { Self.open("https://www.apple.com/apple-music/") }

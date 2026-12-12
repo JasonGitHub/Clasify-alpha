@@ -34,8 +34,10 @@ public final class ArtworkLoader {
     @ObservationIgnored private var loading: Set<String> = []
     /// When each cover arrived, so the main menu shows a large cover only from the turn after it loads.
     @ObservationIgnored private var arrivedAt: [String: Double] = [:]
-    /// When a cover last failed, so it is not asked for again on every redraw.
-    @ObservationIgnored private var failedAt: [String: ContinuousClock.Instant] = [:]
+    /// When a cover last failed and how many times in a row, so it is not asked for again on
+    /// every redraw. It loads again after `Retry.coverWait`: 5 s after the first failure, 30 s
+    /// after the second (CLA-202).
+    @ObservationIgnored private var failedAt: [String: (at: ContinuousClock.Instant, count: Int)] = [:]
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -159,7 +161,7 @@ public final class ArtworkLoader {
         let library = libraryImage == nil ? nil : LibraryCover.parse(coverID)
         let url = library == nil ? CoverURL.url(for: coverID) : nil
         guard library != nil || url != nil else { return }
-        if let failed = failedAt[coverID], ContinuousClock.now - failed < .seconds(30) { return }
+        if let failed = failedAt[coverID], ContinuousClock.now - failed.at < Retry.coverWait(failures: failed.count) { return }
         loading.insert(coverID)
         Task {
             defer { loading.remove(coverID); arrived += 1 }
@@ -176,7 +178,7 @@ public final class ArtworkLoader {
                 if wanted.contains(coverID) { kept[coverID] = image }
                 failedAt[coverID] = nil
             } else {
-                failedAt[coverID] = .now
+                failedAt[coverID] = (.now, (failedAt[coverID]?.count ?? 0) + 1)
             }
         }
     }

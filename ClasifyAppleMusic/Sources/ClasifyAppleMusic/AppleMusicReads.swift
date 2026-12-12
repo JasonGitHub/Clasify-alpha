@@ -325,16 +325,27 @@ public enum AppleMusicReads {
         return covers
     }
 
-    /// Catalog songs for `values`, 100 per read. A read that throws is skipped.
+    /// Catalog songs for `values`, 100 per read. A read that throws tries again 2 times, after
+    /// 1 s and 3 s (`Retry.catalogWaits`); a read that still fails is skipped and sets
+    /// `missedCovers` (CLA-202: covers that came only later).
     private static func catalogRead(
         _ values: [String], _ request: ([String]) -> MusicCatalogResourceRequest<Song>
     ) async -> [Song] {
         var songs: [Song] = []
         for start in stride(from: 0, to: values.count, by: 100) {
-            songs += (try? await request(Array(values[start..<min(start + 100, values.count)])).response().items) ?? []
+            let batch = Array(values[start..<min(start + 100, values.count)])
+            if let items = await Retry.value({ try await request(batch).response().items }) {
+                songs += items
+            } else {
+                missedCovers = true
+            }
         }
         return songs
     }
+
+    /// A catalog read failed after its tries, so some songs have no cover. The library reads
+    /// it and sets it back to false (`AppleMusicLibrary.askRereadForCovers`).
+    static var missedCovers = false
 
     /// A store `Track` from a MusicKit song. The cover is the song's own (`cover(_:)`), or else
     /// `cover`, found in the catalog. The album ID is made from its title and artist, because a

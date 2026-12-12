@@ -594,6 +594,8 @@ final class AppModel {
             betaFeed: feed, activator: activator)
         #endif
         #endif
+        // CLA-202: one reread after a catalog cover read that still failed, so covers fill.
+        appleMusicLibrary.onRereadForCovers = { [weak store] in store?.send(.libraryStale) }
         // CLA-97: the beta events go to the sender, before the first action. The person is the
         // account ID from the activation answer, in memory only.
         let sender = BetaSender(person: { [weak store] in store?.state.activation.account })
