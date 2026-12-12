@@ -12,8 +12,9 @@ import UIKit
 final class PhoneModel {
     let store: Store
     /// The album covers that the skin draws. No library covers on the phone: MusicKit Artwork
-    /// URLs only, memory only.
-    let artwork = ArtworkLoader()
+    /// URLs only, memory only. The main menu panel waits for the large covers on the phone
+    /// (CLA-202), and so does the loader's handoff.
+    let artwork = ArtworkLoader(mainWaitsForLarge: true)
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var haptics: PhoneHaptics?
     @ObservationIgnored private var battery: PhoneBattery?

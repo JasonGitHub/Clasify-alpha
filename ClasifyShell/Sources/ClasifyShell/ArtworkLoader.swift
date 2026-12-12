@@ -23,8 +23,9 @@ public final class ArtworkLoader {
     /// The main menu covers that the panel shows: the last set with a cover in memory. The
     /// panel keeps them until a cover of the new set loads, so they stay wanted until then.
     @ObservationIgnored private var mainShown: Set<String> = []
-    /// The default cover IDs of `mainShown`. The panel decides when to switch sets from these
-    /// only, not from the large covers, so this check must too.
+    /// The first cover IDs of `mainShown` (`MainArt.firstCoverID`: the default covers, or the
+    /// large ones with `mainWaitsForLarge`). The panel decides when to switch sets from these
+    /// only, so this check must too.
     @ObservationIgnored private var mainShownDefaults: Set<String> = []
     /// The set before `mainShown`, kept while the panel fades from it, until `fadeEnds`.
     @ObservationIgnored private var mainFading: Set<String> = []
@@ -49,8 +50,14 @@ public final class ArtworkLoader {
     /// the Mac app passes `AppleMusicArt`; nil (the phone) means library covers never load.
     private let libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)?
 
-    public init(libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)? = nil) {
+    /// CLA-202: the main menu panel waits for the large covers (`MainArt.firstCoverID` with no
+    /// stand-in), as on the phone, whose panel draws covers over 600 pixels. The handoff below
+    /// then checks the same covers as the panel.
+    private let mainWaitsForLarge: Bool
+
+    public init(libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)? = nil, mainWaitsForLarge: Bool = false) {
         self.libraryImage = libraryImage
+        self.mainWaitsForLarge = mainWaitsForLarge
         cache.countLimit = 50
     }
 
@@ -101,8 +108,8 @@ public final class ArtworkLoader {
             return []
         }
         leftMainAt = nil
-        // As `MainArtPanel.switches`: a default cover of the new set is loaded, or none of the old.
-        let defaults = Set(state.mainArt.compactMap(\.coverID))
+        // As `MainArtPanel.switches`: a first cover of the new set is loaded, or none of the old.
+        let defaults = Set(state.mainArt.compactMap { mainWaitsForLarge ? $0.largeCoverID ?? $0.coverID : $0.coverID })
         let ids = defaults.union(state.mainArt.compactMap(\.largeCoverID))
         if ids != mainShown
             && (defaults.contains { cached($0) != nil } || !mainShownDefaults.contains { cached($0) != nil }) {
