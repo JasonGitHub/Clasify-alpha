@@ -37,6 +37,27 @@ import Testing
         #expect(CoverSize.ids(small: nil, large: nil, pixels: 1000).isEmpty)
     }
 
+    /// Build 13 (Jason 17:36 JST 12-12): Cover Flow's covers looked soft on a Pro Max. Its
+    /// 144 unit cover is 563 px there, so it takes the large cover; the default one stands in
+    /// while it loads. The Mac's 120 point cover at 2x is 240 px: the default one, as before.
+    @Test func coverFlowTakesTheLargeCoverOnThePhoneOnly() {
+        let small = PocketSnapshotTests.solidImage(red: 1, green: 0, blue: 0)!
+        let large = PocketSnapshotTests.solidImage(red: 0, green: 0, blue: 1)!
+        func artwork(loaded: Set<String>) -> Artwork {
+            Artwork { id in loaded.contains(id) ? (id == "l" ? large : small) : nil }
+        }
+        let covers = ["a": "s"], larges = ["a": "l"]
+        let phone = Self.proMax.coverPixels(PocketMeasures.phone.flowSide, displayScale: 3)
+        #expect(phone > 300 && CoverSize.smallStandsIn(phone))
+        #expect(CoverSize.album("a", small: covers, large: larges, pixels: phone, in: artwork(loaded: ["s", "l"])) === large)
+        #expect(CoverSize.album("a", small: covers, large: larges, pixels: phone, in: artwork(loaded: ["s"])) === small)
+        let mac = PocketMeasures().coverPixels(PocketMeasures().flowSide, displayScale: 2)
+        #expect(mac == 240)
+        #expect(CoverSize.album("a", small: covers, large: larges, pixels: mac, in: artwork(loaded: ["s", "l"])) === small)
+        // An album with no large cover keeps its default one.
+        #expect(CoverSize.album("a", small: covers, large: [:], pixels: phone, in: artwork(loaded: ["s", "l"])) === small)
+    }
+
     @Test func theMainMenuWaitsForTheLargeCoverWhenTheSmallOneMayNotStandIn() {
         let track = ClasifyCore.Track(id: "t", title: "", artist: "", duration: 1, coverID: "small", largeCoverID: "large")
         func pick(loaded: Bool, at: Double = 50) -> String? {
