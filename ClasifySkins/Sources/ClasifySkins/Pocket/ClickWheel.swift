@@ -410,7 +410,7 @@ struct ClickWheel: View {
             pressed = .center
             if flat != nil, turn == nil {  // CLA-239: its time, for the play log's down and up lines
                 turn = Turn(last: 0, down: value.time)
-                PlayLog.shared.add("wheel down center, event \(Int(Date().timeIntervalSince(value.time) * 1000)) ms old")
+                PlayLog.shared.add("wheel down center, event \(Self.age(of: value)) ms old")
             }
             return
         }
@@ -421,7 +421,7 @@ struct ClickWheel: View {
             // come? (The play log is off on the Mac.)
             if flat != nil {
                 PlayLog.shared.add("wheel down \(start.map { "\($0)" } ?? "none") lean \(lean.degrees), event "
-                    + "\(Int(Date().timeIntervalSince(value.time) * 1000)) ms old, moved \(Int(hypot(value.translation.width, value.translation.height))) pt")
+                    + "\(Self.age(of: value)) ms old, moved \(Int(hypot(value.translation.width, value.translation.height))) pt")
             }
         }
         if flat != nil,
@@ -444,6 +444,12 @@ struct ClickWheel: View {
         while t.turned <= -Self.detent { t.turned += Self.detent; input(.wheel(-1)); input(.inputUsed(.wheelDrag)) }
         if t.moved > Self.clickSlop { pressed = nil }
         turn = t
+    }
+
+    /// CLA-239: how old the event is, in ms. On iOS the gesture's time is the event's time
+    /// since the system started, kept as a date from 2001, so it is measured on that clock.
+    private static func age(of value: DragGesture.Value) -> Int {
+        Int((ProcessInfo.processInfo.systemUptime - value.time.timeIntervalSinceReferenceDate) * 1000)
     }
 
     private func ended(_ value: DragGesture.Value) {
