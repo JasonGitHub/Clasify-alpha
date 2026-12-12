@@ -248,7 +248,10 @@ public final class AppleMusicLibrary: Library {
     }
 
     public func track(_ id: String) async -> ClasifyCore.Track? {
-        guard let song = try? await AppleMusicReads.song(id) else { return nil }
+        // CLA-223: first the playlist reads that the merged Songs queue came from.
+        var found = await AppleMusicReads.playlistSong(id)
+        if found == nil { found = try? await AppleMusicReads.song(id) }
+        guard let song = found else { return nil }
         let track = await AppleMusicReads.tracks([song]).first
         askRereadForCovers()
         return track

@@ -135,6 +135,15 @@ public enum AppleMusicReads {
         if songs { playlistSongs.forgetAll() }
     }
 
+    /// CLA-223: a song of the kept playlist reads, by store ID, or nil. The merged Songs queue
+    /// comes from these reads, so its songs are found here even when the read by ID can't.
+    static func playlistSong(_ id: String) async -> Song? {
+        for songs in await playlistSongs.values() {
+            if let song = songs.first(where: { AppleMusicID.song($0.id) == id }) { return song }
+        }
+        return nil
+    }
+
     /// Forgets the songs of playlist `id`, so the next read asks MusicKit again.
     static func forgetPlaylist(_ id: String) { playlistSongs.forget(id) }
 

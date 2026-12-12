@@ -967,6 +967,17 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(s.extraTracks.isEmpty)
     }
 
+    /// CLA-223: the merged Songs queue can play a song that the list on screen lacks. Its
+    /// details are read, once, as a Spotify track's.
+    @Test func trackChangedReadsAnUnknownAppleMusicSongOnce() {
+        var s = playing()
+        let song = "applemusic:song:i.ABC"
+        #expect(send(&s, .trackChanged(song, playing: true, generation: 1)) == [.readTrack(song)])
+        #expect(send(&s, .trackChanged("f1", playing: true, generation: 1), .trackChanged(song, playing: true, generation: 1)) == [])  // asked already
+        send(&s, .trackRead(song, Track(id: song, title: "Bad to the Bone", artist: "George Thorogood", duration: 293)))
+        #expect(s.track(s.current!)?.title == "Bad to the Bone")
+    }
+
     @Test func adoptedShowsWhatSpotifyPlaysWithoutOpeningNowPlaying() {
         var s = mainMenu()
         send(&s, .wheel(4))  // Liked Songs

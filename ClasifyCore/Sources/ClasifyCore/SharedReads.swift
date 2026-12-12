@@ -20,6 +20,13 @@ public final class SharedReads<Key: Hashable, Value: Sendable> {
         }
     }
 
+    /// The values of the kept reads, after any running read ends. Failed reads give nothing.
+    public func values() async -> [Value] {
+        var values: [Value] = []
+        for task in reads.values { if let value = try? await task.value { values.append(value) } }
+        return values
+    }
+
     /// Forgets the read of `key`. A read that runs still ends for those that wait for it.
     public func forget(_ key: Key) { reads[key] = nil }
 
