@@ -24,7 +24,7 @@ public final class ArtworkLoader {
     /// panel keeps them until a cover of the new set loads, so they stay wanted until then.
     @ObservationIgnored private var mainShown: Set<String> = []
     /// The first cover IDs of `mainShown` (`MainArt.firstCoverID`: the default covers, or the
-    /// large ones with `mainWaitsForLarge`). The panel decides when to switch sets from these
+    /// large ones with `largeCovers`). The panel decides when to switch sets from these
     /// only, so this check must too.
     @ObservationIgnored private var mainShownDefaults: Set<String> = []
     /// The set before `mainShown`, kept while the panel fades from it, until `fadeEnds`.
@@ -50,14 +50,15 @@ public final class ArtworkLoader {
     /// the Mac app passes `AppleMusicArt`; nil (the phone) means library covers never load.
     private let libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)?
 
-    /// CLA-202: the main menu panel waits for the large covers (`MainArt.firstCoverID` with no
-    /// stand-in), as on the phone, whose panel draws covers over 600 pixels. The handoff below
-    /// then checks the same covers as the panel.
-    private let mainWaitsForLarge: Bool
+    /// CLA-202: the skin draws the main menu and Now Playing covers large enough to want the
+    /// large covers (`CoverSize`), as on the phone. Then the main menu handoff checks the same
+    /// covers as the panel (`MainArt.firstCoverID` with no stand-in), and the playing track's
+    /// large cover stays in `kept`.
+    private let largeCovers: Bool
 
-    public init(libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)? = nil, mainWaitsForLarge: Bool = false) {
+    public init(libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)? = nil, largeCovers: Bool = false) {
         self.libraryImage = libraryImage
-        self.mainWaitsForLarge = mainWaitsForLarge
+        self.largeCovers = largeCovers
         cache.countLimit = 50
     }
 
@@ -83,7 +84,7 @@ public final class ArtworkLoader {
     /// Keeps the playing track's cover, and loads the cover of the track after it, so it shows
     /// at once on Next. The app's ticker calls it every 250 ms.
     public func prefetchNext(in state: AppState) {
-        var ids = Self.wantedCovers(in: state)
+        var ids = Self.wantedCovers(in: state, large: largeCovers)
         ids.formUnion(heldMainCovers(in: state))
         if ids != wanted {
             wanted = ids
@@ -109,7 +110,7 @@ public final class ArtworkLoader {
         }
         leftMainAt = nil
         // As `MainArtPanel.switches`: a first cover of the new set is loaded, or none of the old.
-        let defaults = Set(state.mainArt.compactMap { mainWaitsForLarge ? $0.largeCoverID ?? $0.coverID : $0.coverID })
+        let defaults = Set(state.mainArt.compactMap { largeCovers ? $0.largeCoverID ?? $0.coverID : $0.coverID })
         let ids = defaults.union(state.mainArt.compactMap(\.largeCoverID))
         if ids != mainShown
             && (defaults.contains { cached($0) != nil } || !mainShownDefaults.contains { cached($0) != nil }) {
@@ -124,7 +125,7 @@ public final class ArtworkLoader {
     /// The cover IDs of the playing track and of the track after it, on a half screen the
     /// covers that take turns there, and on Cover Flow the covers it draws, so none of them
     /// drops out of memory and blinks.
-    static func wantedCovers(in state: AppState) -> Set<String> {
+    static func wantedCovers(in state: AppState, large: Bool = false) -> Set<String> {
         var ids: Set<String> = []
         // The large covers too, which load in the background when the menu opens.
         if state.isHalf(state.top.screen) {
@@ -145,6 +146,8 @@ public final class ArtworkLoader {
         if state.top.screen == .pay, let id = state.payTrack?.coverID { ids.insert(id) }
         guard let ref = state.current else { return ids }
         if let id = state.track(ref)?.coverID { ids.insert(id) }
+        // Now Playing draws the large cover there (`CoverSize.ids`).
+        if large, let id = state.track(ref)?.largeCoverID { ids.insert(id) }
         let tracks = state.tracks(in: ref.playlist)
         if let index = tracks.firstIndex(where: { $0.id == ref.track }), index + 1 < tracks.count,
            let next = tracks[index + 1].coverID {
