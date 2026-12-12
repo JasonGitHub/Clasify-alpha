@@ -19,9 +19,6 @@ extension EnvironmentValues {
     }
 }
 
-/// CLA-202: the screen's sizes in one value, so one set of screens fits each body. The defaults
-/// are the Mac's (classic) values; a body gives only what it changes. Values a view can work out
-/// from these (the Cover Flow names, the big letter, the fly's end) are worked out, not stored.
 /// One stop of a reflection's fade: its opacity at `location`, from 0 (the cover's edge) to 1
 /// (the reflection's end).
 struct FadeStop: Equatable, Sendable {
@@ -29,6 +26,9 @@ struct FadeStop: Equatable, Sendable {
     init(_ opacity: Double, at location: CGFloat) { self.opacity = opacity; self.location = location }
 }
 
+/// CLA-202: the screen's sizes in one value, so one set of screens fits each body. The defaults
+/// are the Mac's (classic) values; a body gives only what it changes. Values a view can work out
+/// from these (the Cover Flow names, the big letter, the fly's end) are worked out, not stored.
 struct PocketMeasures: Equatable, Sendable {
     /// The LCD's height in points: the classic's 225, the nano's 224 (CLA-196). The list under
     /// the title bar is 19 points less.
