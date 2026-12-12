@@ -433,6 +433,7 @@ public final class Store {
                 }
             case .fetchArtists(let token):
                 let (library, log) = (self.library, playLog)
+                log.add("read artists start, from \(Self.caseName(action))")
                 fetches[token] = Task { [weak self] in
                     let started = ContinuousClock.now
                     let result = await library.artists()
@@ -442,10 +443,10 @@ public final class Store {
                     self?.send(.artistsLoaded(token: token, artists: result))
                 }
             case .fetchTracks(let token, let id):
-                let (library, log) = (self.library, playLog)
+                let (library, log, cause) = (self.library, playLog, Self.caseName(action))
                 fetches[token] = Task { [weak self] in
                     let started = ContinuousClock.now
-                    log.add("read list \(id) start")
+                    log.add("read list \(id) start, from \(cause)")
                     let result = await library.tracks(of: id)
                     log.add("read list \(id) end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
                     self?.fetches[token] = nil
@@ -463,6 +464,7 @@ public final class Store {
                     self.send(.playlistsRefreshed(result))
                 }
             case .refreshTracks(let id):
+                playLog.add("list \(id) reread, from \(Self.caseName(action))")  // CLA-235
                 let (library, gen) = (self.library, serviceGen)
                 Task(priority: .utility) { [weak self] in
                     let result = await library.reread(id)
@@ -470,6 +472,7 @@ public final class Store {
                     self.send(.tracksRefreshed(playlist: id, tracks: result))
                 }
             case .refreshArtists:
+                playLog.add("artists reread, from \(Self.caseName(action))")  // CLA-235
                 let (library, gen) = (self.library, serviceGen)
                 Task(priority: .utility) { [weak self] in
                     let result = await library.rereadArtists()
@@ -477,6 +480,7 @@ public final class Store {
                     self.send(.artistsRefreshed(result))
                 }
             case .readArtTracks(let token, let id):
+                playLog.add("quiet read \(id), from \(Self.caseName(action))")  // CLA-235
                 let library = self.library
                 Task(priority: .utility) { [weak self] in
                     let result = await library.tracks(of: id)
@@ -490,6 +494,7 @@ public final class Store {
                     self.send(.trackRead(id, track))
                 }
             case .prefetch:
+                playLog.add("prefetch, from \(Self.caseName(action))")  // CLA-235
                 let library = self.library, gen = serviceGen
                 Task(priority: .utility) { [weak self] in
                     let count = await library.prefetch()
