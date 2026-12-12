@@ -266,9 +266,6 @@ public final class Store {
         }
         // CLA-202: a saved service that this platform does not have reads as its first one.
         if !self.state.features.services.contains(self.state.service) { self.state.service = self.state.features.services[0] }
-        // CLA-202: the phone has one body, always black: no Pick Your myPod and no Body row, even
-        // with `body.on` on by default.
-        if !self.state.features.colorChoice { self.state.bodyOn = false }
     }
 
     /// CLA-203: sends an event; a problem gets the 2 minutes before it, within the caps, and

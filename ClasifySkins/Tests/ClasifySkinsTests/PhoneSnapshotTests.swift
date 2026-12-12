@@ -108,6 +108,16 @@ extension PocketSnapshotTests {
             s.stack = [Frame(screen: screen)]
             try renderPhone(s, phone, name, time: 6)
         }
+        // A fresh install loads its settings with `body.on` on by default: no Pick Your myPod and
+        // no Body row on the phone; a Hello press starts the login over Hello.
+        let defaults = try #require(UserDefaults(suiteName: "phone-fresh-\(UUID().uuidString)"))
+        var fresh = AppState(platform: .phone)
+        fresh.settings = Settings(from: defaults)
+        #expect(!fresh.bodyOn && !fresh.rows(for: Frame(screen: .settings)).contains(.body))
+        fresh.stack = [Frame(screen: .hello)]
+        _ = reduce(&fresh, .select, Dependencies(now: { 1 }, random: { _ in 0 }))
+        #expect(fresh.stack.count == 1 && fresh.top.screen == .hello)
+        try renderPhone(fresh, phone, "hello-pressed", time: 6)
         let lib = phoneLibrary()
         func open(_ screens: [Screen], _ name: String, sel: Int = 0, _ change: (inout AppState) -> Void = { _ in }) throws {
             var next = lib
