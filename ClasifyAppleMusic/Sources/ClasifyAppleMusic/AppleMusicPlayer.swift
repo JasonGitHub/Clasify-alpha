@@ -163,8 +163,8 @@ public final class AppleMusicPlayer: Player {
     }
 
     /// Prepares and plays the queue that `setQueue` set, for load `id`, then runs what came
-    /// during it: a stop, a pause, Next and Prev, a seek. CLA-233: a reorder starts its new
-    /// queue here too, at `time`, the place of the song that played.
+    /// during it: a stop, a pause, Next and Prev, a seek. CLA-233: a requeue starts its new
+    /// queue here too, at `time`.
     private func start(_ id: Int, trackID: String, at time: Double? = nil, silentSince: ContinuousClock.Instant? = nil) async {
         hasQueue = true  // `setQueue` set Repeat before the queue
         do {
@@ -379,17 +379,30 @@ public final class AppleMusicPlayer: Player {
         player.queue = ApplicationMusicPlayer.Queue(for: ordered, startingAt: first)
     }
 
-    /// CLA-233: Shuffle or Repeat changed while a queue plays, so the order's shape changed: the
-    /// song that plays now starts the new queue, at its time. Nothing when the shape is the same,
-    /// during a load (the load checks at its end), after a stop, or after a newer load or stop.
+    /// CLA-233: Shuffle or Repeat changed while a queue plays, so the order's shape changed. The
+    /// song that plays now keeps playing: the queue's entries change in place, with no new queue
+    /// and no prepareToPlay, so there is no silence. The song becomes the first entry, and the
+    /// rest of the list follows in the new order. Nothing when the shape is the same, during a
+    /// load (the load checks at its end), after a stop, or after a newer load or stop.
     private func reorder(_ id: Int) async {
         guard id == loadID, hasQueue, !loading, !stopped, shape != queueShape, queueSongs.count > 1,
               let current = nowPlaying, let row = queueIDs.firstIndex(of: current) else { return }
-        await requeue(id, from: row, at: player.playbackTime, why: "reorder")
+        let queue = player.queue
+        guard let playing = queue.currentEntry, let index = queue.entries.firstIndex(where: { $0.id == playing.id }) else {
+            return log.add("player reorder skipped: no current entry")  // the next pick uses the new shape
+        }
+        var random = SystemRandomNumberGenerator()
+        let rest = QueueOrder.order(count: queueSongs.count, start: row, shape: shape, using: &random).dropFirst()
+        let entries = rest.map { ApplicationMusicPlayer.Queue.Entry(queueSongs[$0]) }
+        queue.entries.replaceSubrange(queue.entries.index(after: index)..<queue.entries.endIndex, with: entries)
+        queue.entries.removeSubrange(queue.entries.startIndex..<index)
+        (queueFirst, queueShape) = (row, shape)
+        log.add("player reorder in place: shuffle \(shuffle) repeat \(repeatMode.rawValue), \(queue.entries.count) entries, "
+            + "current entry \(queue.currentEntry?.id == playing.id ? "kept" : "changed to \(queue.currentEntry?.id ?? "none")")")
     }
 
     /// CLA-233: a new queue of the same list from row `row`, at `time` (nil: the song's start),
-    /// run as a load of that song, so Pause, Stop, Next, Prev and a seek during it wait for it
+    /// for the own Prev on the queue's first song (`QueueOrder.prevRow`), run as a load of that song, so Pause, Stop, Next, Prev and a seek during it wait for it
     /// (Codex on #736). Its play log line says how long the music was silent.
     private func requeue(_ id: Int, from row: Int, at time: Double?, why: String) async {
         guard id == loadID, hasQueue, !stopped, queueIDs.indices.contains(row) else { return }
