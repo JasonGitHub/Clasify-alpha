@@ -6,7 +6,13 @@ name: App launch
 # The app under test must not reach the live server or PostHog. The ad-hoc build has no PostHog
 # key (it sends nothing) and checks the beta feed only in a signed beta. The activation check
 # has no switch, so this job points the live hosts to 127.0.0.1 in /etc/hosts before any start.
+# Fewer Macs per change (Jason OK 21:01 JST 2026-12-12): on a pull request the app starts on the
+# two arm64 Macs only (macOS 15 and 26), and the frame test runs only when the Mac shell, the 3D
+# code or the test itself changed. Each push to main runs all four Macs and the frame test.
 on:
+  push:
+    branches: [main]
+    paths: ["ClasifyCore/**", "ClasifySkins/**", "ClasifyAppleMusic/**", "Clasify/**", "Clasify.xcodeproj/**", "LibrespotBridge/**", "scripts/**", ".github/actions/build-app/**", ".github/workflows/app-launch.yml"]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths: ["ClasifyCore/**", "ClasifySkins/**", "ClasifyAppleMusic/**", "Clasify/**", "Clasify.xcodeproj/**", "LibrespotBridge/**", "scripts/**", ".github/actions/build-app/**", ".github/workflows/app-launch.yml"]
@@ -14,8 +20,46 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # Decides, on a Linux runner, which Macs start the app and if the frame test runs.
+  plan:
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      macs: ${{ steps.plan.outputs.macs }}
+      frames: ${{ steps.plan.outputs.frames }}
+    steps:
+      - name: Choose the Macs and the frame test
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          arm='{"os":"macos-15","arch":"arm64"},{"os":"macos-26","arch":"arm64"}'
+          intel='{"os":"macos-15-intel","arch":"x86_64"},{"os":"macos-26-intel","arch":"x86_64"}'
+          if [ "$EVENT" = push ]; then
+            echo "macs=[$arm,$intel]" >> "$GITHUB_OUTPUT"
+            echo "frames=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "macs=[$arm]" >> "$GITHUB_OUTPUT"
+          # If the file list cannot be read, the frame test runs.
+          frames=true
+          if files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate -q '.[].filename'); then
+            frames=false
+            if echo "$files" | grep -qE '^(Clasify/|Clasify\.xcodeproj/|ClasifySkins/Sources/ClasifySkins/Spike/|ClasifySkins/Sources/ClasifySkins/Shared/(DeviceLook|FirstWindowPlace)\.swift$|scripts/frame-test/|\.github/actions/build-app/|\.github/workflows/app-launch\.yml$)'; then
+              frames=true
+            fi
+          fi
+          echo "frames=$frames" >> "$GITHUB_OUTPUT"
+          echo "frame test on this pull request: $frames"
   build:
-    if: github.event.pull_request.draft == false
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
     runs-on: macos-15
     timeout-minutes: 45
     permissions:
@@ -49,17 +93,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
   launch:
-    needs: build
+    needs: [plan, build]
     strategy:
       fail-fast: false
       matrix:
-        # macos-26 has no Xcode 16, so it only starts the app that macos-15 built. All four start
-        # that same universal app: the -intel runners run its x86_64 slice, the others arm64.
-        include:
-          - {os: macos-15, arch: arm64}
-          - {os: macos-26, arch: arm64}
-          - {os: macos-15-intel, arch: x86_64}
-          - {os: macos-26-intel, arch: x86_64}
+        # macos-26 has no Xcode 16, so it only starts the app that macos-15 built. All start that
+        # same universal app: the -intel runners (pushes to main only) run its x86_64 slice, the
+        # others arm64.
+        include: ${{ fromJSON(needs.plan.outputs.macs) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions:
@@ -212,7 +253,8 @@ jobs:
   # times, and logs each 3D frame and window change to stdout. The script captures the app's
   # windows at 60 fps over magenta and fails on an empty frame, a center jump or a cut device.
   frametest:
-    needs: build
+    needs: [plan, build]
+    if: needs.plan.outputs.frames == 'true'
     # Strict (CTO 12-04): with the Body switch fixes (#575) and the renderers made off the main
     # thread, every switch passes: no empty frame, no center jump, no cut, a frame within 1.2 s.
     runs-on: macos-15
