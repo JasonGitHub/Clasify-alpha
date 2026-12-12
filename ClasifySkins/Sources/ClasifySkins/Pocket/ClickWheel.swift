@@ -38,6 +38,10 @@ struct ClickWheel: View {
         static let phone = Flat(
             ring: [Color(hex: 0x242424), Color(hex: 0x181818)], center: [Color(hex: 0x030303), Color(hex: 0x0b0b0b)],
             label: Color(hex: 0x999999))
+        /// "Classic feel" (Jason 19:30 JST 12-12, Designer 2's values), in wheel units (225),
+        /// so the labels grow with the wheel: MENU bold 14.4 with 0.61 letter spacing, and the
+        /// prev, next and play glyphs at 1.02 times the classic's size.
+        static let menuSize: CGFloat = 14.4, menuTracking: CGFloat = 0.61, glyphScale: CGFloat = 1.02
         /// The ring's inner lines, 1 point: white 7 % at the top, black 50 % at the bottom.
         static var ringEdge: LinearGradient {
             LinearGradient(
@@ -223,10 +227,19 @@ struct ClickWheel: View {
                     .background { Circle().fill(Color.black.opacity(BL.wheelRing(black: black))).padding(-0.5) }
                     .frame(width: wheelSize, height: wheelSize)
             }
-            key(.menu) { Text("MENU").font(.helvetica(14, weight: .medium)).tracking(0.7) }
-            key(.prev) { IconView(.prev, width: 19.8, height: 10.2) }
-            key(.next) { IconView(.next, width: 19.8, height: 10.2) }
-            key(.play) { IconView(.playPause, width: 24.6, height: 9.6) }
+            if flat != nil {
+                // CLA-202 classic feel: the phone's labels scale with its wheel.
+                let u = wheelSize / Self.size, g = Flat.glyphScale * u
+                key(.menu) { Text("MENU").font(.helvetica(Flat.menuSize * u, weight: .bold)).tracking(Flat.menuTracking * u) }
+                key(.prev) { IconView(.prev, width: 19.8 * g, height: 10.2 * g) }
+                key(.next) { IconView(.next, width: 19.8 * g, height: 10.2 * g) }
+                key(.play) { IconView(.playPause, width: 24.6 * g, height: 9.6 * g) }
+            } else {
+                key(.menu) { Text("MENU").font(.helvetica(14, weight: .medium)).tracking(0.7) }
+                key(.prev) { IconView(.prev, width: 19.8, height: 10.2) }
+                key(.next) { IconView(.next, width: 19.8, height: 10.2) }
+                key(.play) { IconView(.playPause, width: 24.6, height: 9.6) }
+            }
             finger.scaleEffect(wheelSize / Self.size).frame(width: wheelSize, height: wheelSize)  // the dot's track scales with the wheel
             center
         }
