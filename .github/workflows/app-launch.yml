@@ -16,9 +16,12 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths: ["ClasifyCore/**", "ClasifySkins/**", "ClasifyAppleMusic/**", "Clasify/**", "Clasify.xcodeproj/**", "LibrespotBridge/**", "scripts/**", ".github/actions/build-app/**", ".github/workflows/app-launch.yml"]
+# A new push to a pull request stops that pull request's older run. On main a running run always
+# ends (it holds the Intel Macs and the frame test that pull requests leave out), and only the
+# newest push waits behind it (Jason OK 22:15 JST 2026-12-12).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # Decides, on a Linux runner, which Macs start the app and if the frame test runs.
   plan:
