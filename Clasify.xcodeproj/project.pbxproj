@@ -625,7 +625,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.cappyai.mypod.lock;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cappyai.mypod.lockscreen;
 				PRODUCT_MODULE_NAME = ClasifyLock;
 				PRODUCT_NAME = "myPod Lock";
 				SDKROOT = iphoneos;
@@ -653,7 +653,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.cappyai.mypod.lock;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cappyai.mypod.lockscreen;
 				PRODUCT_MODULE_NAME = ClasifyLock;
 				PRODUCT_NAME = "myPod Lock";
 				SDKROOT = iphoneos;
@@ -681,7 +681,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.cappyai.mypod.lock;
+				PRODUCT_BUNDLE_IDENTIFIER = com.cappyai.mypod.lockscreen;
 				PRODUCT_MODULE_NAME = ClasifyLock;
 				PRODUCT_NAME = "myPod Lock";
 				SDKROOT = iphoneos;
