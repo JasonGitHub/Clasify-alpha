@@ -89,6 +89,9 @@ public final class AppleMusicPlayer: Player {
     private var jumpWatch: JumpWatch?
     /// The next set is the one more try after a lost song.
     private var recovering = false
+    /// The rebuilt queue plays when the next set lands, if the user wants play. Kept apart from
+    /// `recovering`, which a new scrub clears (Codex on #737).
+    private var playAfterSet = false
     /// The length of the song that the running set is for, read before the set: a jump that
     /// ends the queue leaves no entry to read it from after (Codex on #737).
     private var seekLength: Double?
@@ -105,6 +108,7 @@ public final class AppleMusicPlayer: Player {
         jumped = nil
         jumpWatch = nil
         recovering = false
+        playAfterSet = false
     }
     /// The song that the waiting jump is for: the last song that a poll reported. A song that
     /// ended before the poll saw it has a new entry, so the jump does not match it.
@@ -465,6 +469,10 @@ public final class AppleMusicPlayer: Player {
         let entry = player.queue.currentEntry
         guard entry != nil, entry.flatMap(storeID) ?? lastTrack == seekTrack else {
             log.add("seek to \(Int(seconds)) s dropped: " + (entry == nil ? "the player has no song" : "another song"))
+            if entry == nil, !recovering, let watch = jumpWatch {  // the newest place is the one to rebuild at (Codex on #737)
+                jumpWatch = JumpWatch(target: seconds, track: watch.track, length: watch.length, retried: watch.retried, at: watch.at)
+                return false
+            }
             if recovering {  // the new queue has no song either: playback failed
                 recovering = false
                 lastPlaying = false
@@ -485,7 +493,10 @@ public final class AppleMusicPlayer: Player {
         log.add("seek sent: playbackTime set in \(ms) ms, reads \(Int(player.playbackTime)) s")
         jumped = log.isOn ? (seconds, ContinuousClock.now, entry?.id) : nil
         jumpWatch = JumpWatch(target: seconds, track: seekTrack, length: seekLength ?? Self.seconds(entry), retried: recovering)
-        if recovering { playAfterRecovery(loadID) }  // the new queue plays from the target, not from 0:00
+        if playAfterSet {  // the new queue plays from the target, not from 0:00
+            playAfterSet = false
+            playAfterRecovery(loadID)
+        }
         recovering = false
     }
 
@@ -541,11 +552,13 @@ public final class AppleMusicPlayer: Player {
                 // A seek after the skips is for the song that they reached (Codex on #737).
                 seekTrack = player.queue.currentEntry.flatMap(storeID)
                 recovering = true
+                playAfterSet = true
                 return seekOwner.send(seek)  // `seekDone` plays when it lands
             }
             lastTrack = track
             seekTrack = track
             recovering = true
+            playAfterSet = true
             seekOwner.send(seek ?? watch.target)  // `seekDone` plays when it lands
         }
     }
