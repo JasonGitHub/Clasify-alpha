@@ -387,6 +387,11 @@ public final class Store {
         }
     }
 
+    /// The action's case name only, never its values (a song list can be long).
+    nonisolated static func caseName(_ action: Action) -> String {
+        Mirror(reflecting: action).children.first?.label ?? "\(action)"
+    }
+
     public func send(_ action: Action) {
         let before = state
         let effects = reduce(&state, action, env)
@@ -416,10 +421,10 @@ public final class Store {
             case .setVolume(let v): player.setVolume(v)
             // A stale token is ignored by the reducer.
             case .fetchPlaylists(let token):
-                let (library, log) = (self.library, playLog)
+                let (library, log, cause) = (self.library, playLog, Self.caseName(action))
                 fetches[token] = Task { [weak self] in
                     let started = ContinuousClock.now
-                    log.add("read playlists start")
+                    log.add("read playlists start, from \(cause)")
                     let result = await library.playlists()
                     log.add("read playlists end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
                     self?.fetches[token] = nil
@@ -448,6 +453,9 @@ public final class Store {
                     self?.send(.tracksLoaded(token: token, playlist: id, tracks: result))
                 }
             case .refreshPlaylists:
+                // CLA-235: which action asks for a quiet reread of the playlist list (a start
+                // read it twice, and once more about a minute later).
+                playLog.add("playlists reread, from \(Self.caseName(action))")
                 let (library, gen) = (self.library, serviceGen)
                 Task(priority: .utility) { [weak self] in
                     let result = await library.rereadPlaylists()
