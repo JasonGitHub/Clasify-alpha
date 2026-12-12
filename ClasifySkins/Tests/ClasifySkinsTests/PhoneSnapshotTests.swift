@@ -77,11 +77,12 @@ extension PocketSnapshotTests {
         let art = Artwork { _ in cover }
         let s = phoneLibrary()
         for phone in Self.phones {
-            func open(_ screens: [Screen], _ name: String, sel: Int = 1) throws {
+            @discardableResult
+            func open(_ screens: [Screen], _ name: String, sel: Int = 1) throws -> Snapshot {
                 var next = s
                 next.stack = [Frame(screen: .main)] + screens.map { Frame(screen: $0) }
                 next.top.sel = sel
-                try renderPhone(next, phone, name, artwork: art)
+                return try renderPhone(next, phone, name, artwork: art)
             }
             try open([], "main")
             try open([.now], "now", sel: 0)
@@ -94,7 +95,14 @@ extension PocketSnapshotTests {
             try open([.coverFlow, .albumPanel(album: "applemusic:album:2")], "cover-flow-panel", sel: 1)
             try open([.playlists], "playlists")
             try open([.playlists, .tracks(playlist: "spotify:playlist:a")], "songs", sel: 3)
-            try open([.settings], "settings", sel: 2)
+            let settings = try open([.settings], "settings", sel: 2)
+            // CLA-202 (Jason 12-12): the phone's screen is flat #fcfcfc, not the Mac's blue glass,
+            // under the six rows, where the list is empty.
+            let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
+            for (x, y) in [(look.screen.midX, look.screen.maxY - 8), (look.screen.maxX - 12, look.screen.maxY - 40)] {
+                let c = settings.rgb(Int(x), Int(y))
+                #expect([c.r, c.g, c.b].allSatisfy { abs($0 - 252) <= 3 }, "\(phone.name) screen at \(Int(x)), \(Int(y)): \(c)")
+            }
         }
     }
 

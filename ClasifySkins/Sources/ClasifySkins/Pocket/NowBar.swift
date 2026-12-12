@@ -7,6 +7,7 @@ import SwiftUI
 struct NowBar: View {
     let now: Labels.NowText
     let t: Double
+    @Environment(\.pocketPalette.nowBar) private var background  // CLA-202
 
     var body: some View {
         HStack(spacing: 6) {
@@ -27,7 +28,7 @@ struct NowBar: View {
         .padding(.leading, 9)
         .padding(.trailing, 8)
         .frame(height: Pocket.barHeight)  // 22.9 with the line over it, like a row
-        .background(Color(hex: 0xe8eef3))
+        .background(background)
     }
 }
 
