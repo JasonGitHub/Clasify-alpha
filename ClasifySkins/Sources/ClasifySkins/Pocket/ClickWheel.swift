@@ -1,4 +1,5 @@
 import ClasifyCore
+import QuartzCore
 import SwiftUI
 
 /// The click wheel. A turn sends `.wheel` detents. MENU, prev, next, play and the center
@@ -42,6 +43,28 @@ struct ClickWheel: View {
         /// so the labels grow with the wheel: MENU bold 14.4 with 0.61 letter spacing, and the
         /// prev, next and play glyphs at 1.02 times the classic's size.
         static let menuSize: CGFloat = 14.4, menuTracking: CGFloat = 0.61, glyphScale: CGFloat = 1.02
+
+        /// CLA-229 (Jason 21:56 JST 12-12, Designer 2's "1 Tilt" mock), in points of a 308 point
+        /// wheel (the Pro Max's), scaled with the wheel. A ring key press tips the wheel toward
+        /// its side, with a dark spot there; a turn tips it toward the finger, with a dark dip
+        /// under it. A center press presses the button in; the wheel does not tip.
+        static let mockWheel: CGFloat = 308, perspective: CGFloat = 900
+        static let pressTilt = 2.6, pressScale: CGFloat = 0.996, turnTilt = 2.2
+        /// The finger moves this far before a press becomes a turn.
+        static let turnStart: CGFloat = 10
+        /// The spots' centers: 42 % of the wheel's width out from its middle (the mock's 8 % in
+        /// from the edge). Their fade ends at a share of the distance to the box's far corner,
+        /// as CSS's `radial-gradient(circle at ...)` does.
+        static let spotOut: CGFloat = 0.42
+        static let pressSpot = (opacity: 0.34, end: 0.62), turnSpot = (opacity: 0.45, end: 0.44)
+        /// The pressed center: smaller, darker, a deeper inner shadow and a faint outer line.
+        static let centerScale: CGFloat = 0.965
+        static let centerDown = [Color(hex: 0x000000), Color(hex: 0x060606)]
+        /// Down in 50 ms; the release springs back in 160 ms with a small overshoot (the mock's
+        /// cubic-bezier(.3, 1.5, .5, 1)); the tilt follows a turning finger in 80 ms.
+        static let down = Animation.easeOut(duration: 0.05)
+        static let release = Animation.timingCurve(0.3, 1.5, 0.5, 1, duration: 0.16)
+        static let follow = Animation.linear(duration: 0.08)
         /// The ring's inner lines, 1 point: white 7 % at the top, black 50 % at the bottom.
         static var ringEdge: LinearGradient {
             LinearGradient(
@@ -51,6 +74,37 @@ struct ClickWheel: View {
                 ],
                 startPoint: .top, endPoint: .bottom)
         }
+    }
+
+    /// CLA-229: how the iPhone's wheel leans: toward a unit direction (y down), by `degrees`,
+    /// at `scale`, with the press spot and the turn dip at their strengths. View state only.
+    struct Lean: Equatable {
+        var dx: CGFloat = 0, dy: CGFloat = 0
+        var degrees = 0.0
+        var scale: CGFloat = 1
+        var press = 0.0, turn = 0.0
+
+        /// A ring key pressed: the wheel tips toward the key's side.
+        static func press(_ zone: Zone) -> Lean {
+            let d: (CGFloat, CGFloat) = switch zone {
+            case .menu: (0, -1)
+            case .play: (0, 1)
+            case .prev: (-1, 0)
+            case .next: (1, 0)
+            case .center: (0, 0)
+            }
+            guard zone != .center else { return Lean() }
+            return Lean(dx: d.0, dy: d.1, degrees: Flat.pressTilt, scale: Flat.pressScale, press: 1)
+        }
+
+        /// A turn with the finger at `point` on a wheel of `size` points: the wheel tips toward it.
+        static func turn(at point: CGPoint, size: CGFloat) -> Lean {
+            let x = point.x - size / 2, y = point.y - size / 2, r = max(hypot(x, y), 0.001)
+            return Lean(dx: x / r, dy: y / r, degrees: Flat.turnTilt, turn: 1)
+        }
+
+        /// Back at rest, toward the same side, so the release does not swing.
+        var rest: Lean { Lean(dx: dx, dy: dy) }
     }
 
     struct LabelGlow {
@@ -88,9 +142,10 @@ struct ClickWheel: View {
         glowFrom: Double? = nil, fingerFrom: Double? = nil, label: LabelGlow? = nil,
         pressed: Zone? = nil, hovered: Zone? = nil, wheelSize: CGFloat = ClickWheel.size,
         buttonRadius: CGFloat = ClickWheel.centerRadius, labelSpots: [Zone: CGPoint] = [:], buttonTint: Color? = nil,
-        flat: Flat? = nil
+        flat: Flat? = nil, lean: Lean = Lean()
     ) {
         self.flat = flat
+        _lean = State(initialValue: lean)  // a snapshot test draws a press or a turn
         self.input = input
         self.wheelSize = wheelSize
         self.buttonRadius = buttonRadius
@@ -165,6 +220,8 @@ struct ClickWheel: View {
 
     @State private var turn: Turn?
     @State private var pressed: Zone?
+    /// CLA-229: the iPhone wheel's lean (`flat` only).
+    @State private var lean = Lean()
     @State private var hovered: Zone?
     @Environment(\.pocketPreview) private var preview
 
@@ -210,8 +267,16 @@ struct ClickWheel: View {
             .onChange(of: pressed) { (_: Zone?, zone: Zone?) in if live { WheelLook.live.pressed = zone } }
     }
 
-    /// The wheel, its labels, the lights and the center.
-    private var face: some View {
+    /// The wheel, its labels, the lights and the center. CLA-229: the iPhone's leans as one piece.
+    @ViewBuilder private var face: some View {
+        if flat != nil {
+            parts.modifier(WheelTilt(lean: lean, perspective: Flat.perspective * wheelSize / Flat.mockWheel))
+        } else {
+            parts
+        }
+    }
+
+    private var parts: some View {
         ZStack(alignment: .topLeading) {
             // Card BL v3: Silver has a light gradient and thin rings; Black is flat #202123. Both
             // have a soft shade at the hole and the rim.
@@ -226,6 +291,10 @@ struct ClickWheel: View {
                     .overlay { Circle().strokeBorder(Color.black.opacity(BL.wheelInnerRing(black: black)), lineWidth: 1) }
                     .background { Circle().fill(Color.black.opacity(BL.wheelRing(black: black))).padding(-0.5) }
                     .frame(width: wheelSize, height: wheelSize)
+            }
+            if flat != nil {
+                spot(Flat.pressSpot, strength: lean.press)
+                spot(Flat.turnSpot, strength: lean.turn)
             }
             if flat != nil {
                 // CLA-202 classic feel: the phone's labels scale with its wheel.
@@ -244,6 +313,20 @@ struct ClickWheel: View {
             center
         }
         .frame(width: wheelSize, height: wheelSize)
+    }
+
+    /// CLA-229: a dark spot on the ring toward the lean's side, under the labels.
+    private func spot(_ look: (opacity: Double, end: CGFloat), strength: Double) -> some View {
+        let out = Flat.spotOut * wheelSize
+        let far = hypot(wheelSize / 2 + out * abs(lean.dx), wheelSize / 2 + out * abs(lean.dy))
+        return Circle()
+            .fill(RadialGradient(
+                colors: [.black.opacity(look.opacity), .black.opacity(0)],
+                center: UnitPoint(x: 0.5 + Flat.spotOut * lean.dx, y: 0.5 + Flat.spotOut * lean.dy),
+                startRadius: 0, endRadius: look.end * far))
+            .opacity(strength)
+            .frame(width: wheelSize, height: wheelSize)
+            .allowsHitTesting(false)
     }
 
     /// The color pick's fingertip dot until the first color step (card BQ, change 287). No light
@@ -273,7 +356,7 @@ struct ClickWheel: View {
             if let glow = self.label, glow.zones.contains(zone) {
                 GlowingLabel(from: glow.from, label: label)
             } else if let flat {
-                label.foregroundStyle(hovered == zone || pressed == zone ? Color.white : flat.label)
+                label.foregroundStyle(flat.label)  // CLA-229: the iPhone's labels never light
             } else {
                 label
                     .foregroundStyle(Color(hex: hovered == zone || pressed == zone ? (black ? 0xbdbdbd : 0x6c7076) : BL.label(black: black)))
@@ -285,9 +368,14 @@ struct ClickWheel: View {
     @ViewBuilder private var center: some View {
         if let flat {
             // Idea 3: an inner shadow at the top. No outer edge (Jason 17:21 JST 12-12).
+            // CLA-229: a press makes it smaller and darker, with a deeper inner shadow and a faint line.
+            let down = pressed == .center, u = wheelSize / Flat.mockWheel
             Circle()
-                .fill(LinearGradient(colors: pressed == .center ? flat.ring : flat.center, startPoint: .top, endPoint: .bottom)
-                    .shadow(.inner(color: .black.opacity(0.8), radius: 2, y: 1)))
+                .fill(LinearGradient(colors: down ? Flat.centerDown : flat.center, startPoint: .top, endPoint: .bottom)
+                    .shadow(.inner(color: .black.opacity(down ? 0.9 : 0.8), radius: down ? 3.5 * u : 2, y: down ? 3 * u : 1)))
+                .background { Circle().stroke(Color.white.opacity(down ? 0.05 : 0), lineWidth: 2 * u) }
+                .scaleEffect(down ? Flat.centerScale : 1)
+                .animation(down ? Flat.down : Flat.release, value: down)
                 .frame(width: buttonRadius * 2, height: buttonRadius * 2)
                 .background { if let glowFrom { CenterGlow(from: glowFrom, radius: buttonRadius) } }
                 .offset(x: wheelSize / 2 - buttonRadius, y: wheelSize / 2 - buttonRadius)
@@ -317,7 +405,15 @@ struct ClickWheel: View {
             pressed = .center
             return
         }
-        if turn == nil { pressed = start }
+        if turn == nil {
+            pressed = start
+            if flat != nil, let start { withAnimation(Flat.down) { lean = .press(start) } }
+        }
+        if flat != nil,
+           lean.turn > 0 || hypot(value.translation.width, value.translation.height) > Flat.turnStart * wheelSize / Flat.mockWheel {
+            // CLA-229: a turn: the wheel follows the finger.
+            withAnimation(lean.turn > 0 ? Flat.follow : Flat.down) { lean = .turn(at: value.location, size: wheelSize) }
+        }
         var t = turn ?? Turn(last: angle(of: value.startLocation))
         let now = angle(of: value.location)
         var delta = now - t.last
@@ -338,6 +434,43 @@ struct ClickWheel: View {
         if let start, !turned, zone(at: value.location) == start { input(start.action) }
         turn = nil
         pressed = nil
+        if flat != nil { withAnimation(Flat.release) { lean = lean.rest } }
+    }
+}
+
+/// CLA-229: the iPhone wheel's tip: a turn about the axis across `lean`'s direction, so that
+/// side goes away from the eye, seen with `perspective` points of depth, and a scale. Drawing
+/// only: no layout changes.
+struct WheelTilt: GeometryEffect {
+    var tx: CGFloat, ty: CGFloat, scale: CGFloat
+    let perspective: CGFloat
+
+    init(lean: ClickWheel.Lean, perspective: CGFloat) {
+        tx = lean.dx * lean.degrees
+        ty = lean.dy * lean.degrees
+        scale = lean.scale
+        self.perspective = perspective
+    }
+
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
+        get { AnimatablePair(AnimatablePair(tx, ty), scale) }
+        set { tx = newValue.first.first; ty = newValue.first.second; scale = newValue.second }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let degrees = hypot(tx, ty)
+        guard degrees > 0.0001 || scale != 1 else { return ProjectionTransform() }
+        var t = CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, 0)
+        if degrees > 0.0001 {
+            // Turning about (-y, x) by a positive angle sends the (x, y) side away (y grows down).
+            t = CATransform3DConcat(t, CATransform3DMakeRotation(degrees * .pi / 180, -ty / degrees, tx / degrees, 0))
+        }
+        t = CATransform3DConcat(t, CATransform3DMakeScale(scale, scale, 1))
+        var eye = CATransform3DIdentity
+        eye.m34 = -1 / perspective
+        t = CATransform3DConcat(t, eye)
+        t = CATransform3DConcat(t, CATransform3DMakeTranslation(size.width / 2, size.height / 2, 0))
+        return ProjectionTransform(t)
     }
 }
 
