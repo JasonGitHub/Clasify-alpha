@@ -92,14 +92,17 @@ import Testing
         #expect(s.current == nil && s.top.error)
     }
 
+    static let refreshMerged = Effect.refreshTracks(playlist: Playlist.allSongsID)
+
     @Test func newsOfAnotherListMakesTheMergedListReadAgain() {
         var s = appleMusic()
         shuffleRow(&s)
-        send(&s, .tracksLoaded(token: 1, playlist: Playlist.allSongsID, tracks: Self.merged), .menu)
-        #expect(s.loadedTracks.contains(Playlist.allSongsID))
+        send(&s, .tracksLoaded(token: 1, playlist: Playlist.allSongsID, tracks: Self.merged), .menu, .menu)
+        #expect(s.readAt[Playlist.allSongsID] != nil)
         send(&s, .playlistsRefreshed([Playlist(id: "applemusic:playlist:new", name: "New", tracks: [])]))
-        #expect(!s.loadedTracks.contains(Playlist.allSongsID))
-        #expect(shuffleRow(&s).contains(.fetchTracks(token: s.tok, playlist: Playlist.allSongsID)))
+        // Still read (no loading look), but stale: opening Songs shows it and reads it again.
+        #expect(s.loadedTracks.contains(Playlist.allSongsID) && s.readAt[Playlist.allSongsID] == -.infinity)
+        #expect(songsRow(&s).contains(Self.refreshMerged) && !s.top.loading)
     }
 
     /// The merged list read, with one playlist "P" (one song) in the library.
@@ -123,16 +126,17 @@ import Testing
     @Test func aRefreshWithTheSameSongsKeepsTheMergedListRead() {
         var s = mergedRead()
         send(&s, .tracksRefreshed(playlist: "applemusic:playlist:p", tracks: [Self.merged[0]]))
-        #expect(s.loadedTracks.contains(Playlist.allSongsID))
+        #expect(s.readAt[Playlist.allSongsID] != nil)
         send(&s, .tracksRefreshed(playlist: "applemusic:playlist:p", tracks: nil))  // a failed refresh
-        #expect(s.loadedTracks.contains(Playlist.allSongsID))
+        #expect(s.readAt[Playlist.allSongsID] != nil)
     }
 
-    @Test func aRefreshThatChangesAPlaylistMarksTheMergedListUnread() {
+    @Test func aRefreshThatChangesAPlaylistMakesTheMergedListStale() {
         var s = mergedRead()
+        send(&s, .menu)  // Now Playing, then the main menu
         send(&s, .tracksRefreshed(playlist: "applemusic:playlist:p", tracks: [Self.merged[0], Self.merged[1]]))
-        #expect(!s.loadedTracks.contains(Playlist.allSongsID))
-        #expect(shuffleRow(&s).contains(.fetchTracks(token: s.tok, playlist: Playlist.allSongsID)))
+        #expect(s.loadedTracks.contains(Playlist.allSongsID) && s.readAt[Playlist.allSongsID] == -.infinity)
+        #expect(songsRow(&s).contains(Self.refreshMerged))
     }
 
     @Test func theSongsScreenKeepsItsRowsWhenTheMergedListGetsOld() {
@@ -141,8 +145,19 @@ import Testing
         songsRow(&s)
         send(&s, .tracksLoaded(token: 1, playlist: Playlist.allSongsID, tracks: Self.merged))
         let rows = s.rows(for: s.top)
-        send(&s, .tracksRefreshed(playlist: "applemusic:playlist:p", tracks: [Self.merged[1]]))
+        // On screen, it keeps its rows and reads again at once (`Library.reread` reads each list).
+        #expect(send(&s, .tracksRefreshed(playlist: "applemusic:playlist:p", tracks: [Self.merged[1]])).contains(Self.refreshMerged))
         #expect(s.top.screen == .tracks(playlist: Playlist.allSongsID) && !s.top.loading && s.rows(for: s.top) == rows)
+    }
+
+    @Test func aLibraryStaleWhileTheMergedListShowsReadsItAgain() {
+        var s = appleMusic()
+        songsRow(&s)
+        send(&s, .tracksLoaded(token: 1, playlist: Playlist.allSongsID, tracks: Self.merged))
+        #expect(send(&s, .libraryStale).contains(Self.refreshMerged))
+        #expect(s.loadedTracks.contains(Playlist.allSongsID) && !s.top.loading)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Array(Self.merged.prefix(2))))
+        #expect(s.rows(for: s.top).count == 2)
     }
 
     @Test func theRowIsAfterRepeatOnAppleMusicOnlyAndCycles() {
