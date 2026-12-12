@@ -49,8 +49,11 @@ public final class AppleMusicLibrary: Library {
         coverRereadAsked = true
         coverReread = Task { [weak self] in
             await Retry.sleep(Retry.rereadAfter)
-            guard !Task.isCancelled else { return }
-            self?.onRereadForCovers?()
+            guard !Task.isCancelled, let self else { return }
+            // The read with missing covers is not fresh: Songs and each artist read the
+            // library again too, not only sort the old read (`rereadLibrary(keepFresh:)`).
+            self.libraryReadAt = nil
+            self.onRereadForCovers?()
         }
     }
 
