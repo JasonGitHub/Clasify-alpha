@@ -65,8 +65,26 @@ public final class AppleMusicPlayer: Player {
     private lazy var seeks = NewestWins<Double>(wait: Self.seekRest) { [weak self] seconds in
         // The jump is for the song that was playing at the turn: a song that ended in the wait
         // must not jump (Codex on #714).
-        guard let self, self.hasQueue, !self.stopped, !self.loading, self.nowPlaying == self.seekTrack else { return }
-        self.player.playbackTime = seconds
+        guard let self else { return }
+        guard self.hasQueue, !self.stopped, !self.loading, self.nowPlaying == self.seekTrack else {
+            self.log.add("scrub end: jump to \(Int(seconds)) s dropped (another song, a load or a stop)")
+            self.scrub = nil
+            return
+        }
+        self.jump(to: seconds)
+    }
+    /// CLA-236: when the scrub's first and last wheel steps came, and the jump that waits for
+    /// `playbackTime` to reach its target, for the play log only.
+    private var scrub: (first: ContinuousClock.Instant, last: ContinuousClock.Instant)?
+    private var jumped: (target: Double, at: ContinuousClock.Instant, entry: String?)?
+
+    /// Drops a waiting jump (`seeks.cancel()`). CLA-236: the play log says which scrub ended so,
+    /// and the check of a jump already sent stops: a new song's time is not its target.
+    private func dropSeek(_ why: String) {
+        if let target = seeks.value { log.add("scrub end: jump to \(Int(target)) s dropped by \(why)") }
+        seeks.cancel()
+        scrub = nil
+        jumped = nil
     }
     /// The song that the waiting jump is for: the last song that a poll reported. A song that
     /// ended before the poll saw it has a new entry, so the jump does not match it.
@@ -79,6 +97,8 @@ public final class AppleMusicPlayer: Player {
     /// CLA-230: the iPhone's play log (off on the Mac), and the last entry and status it got.
     private let log = PlayLog.shared
     private var lastLogged = ""
+    /// CLA-238: when the poll first saw the queue's current entry.
+    private var entryStarted: ContinuousClock.Instant?
 
     public func load(trackID: String, context: String?, autoplay: Bool, generation: Int) {
         self.generation = generation
@@ -88,7 +108,7 @@ public final class AppleMusicPlayer: Player {
         wantsPlay = autoplay
         pendingSkips = []
         pendingSeek = nil
-        seeks.cancel()  // a jump in the old song
+        dropSeek("a load")  // a jump in the old song
         let id = loadID
         log.add("player load \(id) track \(trackID) list \(context ?? "-") autoplay \(autoplay)")
         Task {
@@ -208,7 +228,7 @@ public final class AppleMusicPlayer: Player {
         stopped = true
         loading = false
         wantsPlay = false
-        seeks.cancel()
+        dropSeek("a stop")
         guard hasQueue else { return }
         player.stop()
         poller?.invalidate()
@@ -219,7 +239,7 @@ public final class AppleMusicPlayer: Player {
 
     public func next(generation: Int) {
         self.generation = generation
-        seeks.cancel()  // the jump was in the song that we leave
+        dropSeek("a next")  // the jump was in the song that we leave
         if loading { pendingSkips.append(true); pendingSeek = nil; return }  // the load runs it
         guard hasQueue else { return }
         Task { _ = try? await player.skipToNextEntry() }  // the next poll reports the new track
@@ -227,7 +247,7 @@ public final class AppleMusicPlayer: Player {
 
     public func prev(generation: Int) {
         self.generation = generation
-        seeks.cancel()
+        dropSeek("a prev")
         if loading { pendingSkips.append(false); pendingSeek = nil; return }  // the load runs it
         guard hasQueue else { return }
         Task { _ = try? await player.skipToPreviousEntry() }
@@ -248,6 +268,14 @@ public final class AppleMusicPlayer: Player {
         if loading { pendingSeek = seconds; return }  // the load runs it
         guard hasQueue else { return }
         seekTrack = lastTrack  // the song that the reducer last heard of, so the one on screen
+        let now = ContinuousClock.now
+        // CLA-236: no jump waits, so this step starts a scrub (a skip or a load drops the old one).
+        let first = seeks.value == nil ? now : scrub?.first ?? now
+        if seeks.value == nil {  // CLA-238: where the song was, its length and how long it has played here
+            log.add("scrub start at \(Int(player.playbackTime)) s of \(Self.length(player.queue.currentEntry)), "
+                + "song started \(entryStarted.map { "\(PlayLog.ms(since: $0)) ms" } ?? "-") ago")
+        }
+        scrub = (first, now)
         seeks.ask(seconds)  // one jump when the wheel rests
     }
 
@@ -332,8 +360,9 @@ public final class AppleMusicPlayer: Player {
         // ID that the library did not give.
         let track = player.queue.currentEntry.flatMap(storeID) ?? lastTrack
         logChange(status)
+        logJump()
         if let track, track != lastTrack || playing != lastPlaying {
-            if track != lastTrack { seeks.cancel() }  // the song changed: drop the old song's jump
+            if track != lastTrack { dropSeek("another song") }  // the song changed: drop the old song's jump
             lastTrack = track
             lastPlaying = playing
             send(.trackChanged(track, playing: playing, generation: generation))
@@ -353,9 +382,52 @@ public final class AppleMusicPlayer: Player {
         let entry = player.queue.currentEntry
         let seen = "\(entry?.id ?? "none") \(status)"
         guard seen != lastLogged else { return }
+        if entry?.id != lastLogged.split(separator: " ").first.map(String.init) { entryStarted = .now }  // CLA-238
         lastLogged = seen
         log.add("poll entry \(entry?.id ?? "none") \(entry?.title ?? "-") as \(entry.flatMap(storeID) ?? "not ours"), "
             + "status \(status), \(Int(player.playbackTime)) s")
+    }
+
+    /// CLA-236: the jump at the scrub's end, with play log lines: the target and how long after
+    /// the scrub's last and first steps, and how long setting `playbackTime` held the main actor.
+    private func jump(to seconds: Double) {
+        if let scrub {
+            log.add("scrub end: jump to \(Int(seconds)) s, \(PlayLog.ms(since: scrub.last)) ms after the last step, "
+                + "\(PlayLog.ms(since: scrub.first)) ms after the first")
+        }
+        scrub = nil
+        // CLA-238: a line before the set, so a hang inside it still shows its target.
+        log.add("seek setting playbackTime to \(Int(seconds)) s of \(Self.length(player.queue.currentEntry))")
+        let setting = ContinuousClock.now
+        player.playbackTime = seconds
+        log.add("seek sent: playbackTime set in \(PlayLog.ms(since: setting)) ms, reads \(Int(player.playbackTime)) s")
+        jumped = log.isOn ? (seconds, ContinuousClock.now, player.queue.currentEntry?.id) : nil
+    }
+
+    /// CLA-236: one line when a poll first finds the song within 1 s of the jump's target, or
+    /// that it was not there after 10 s.
+    private func logJump() {
+        guard let jumped else { return }
+        guard player.queue.currentEntry?.id == jumped.entry else {
+            log.add("seek to \(Int(jumped.target)) s not checked: another song")
+            self.jumped = nil
+            return
+        }
+        let at = player.playbackTime, ms = PlayLog.ms(since: jumped.at)
+        if abs(at - jumped.target) < 1 {
+            log.add("seek reached \(Int(jumped.target)) s, \(ms) ms after it was sent")
+        } else if ms > 10_000 {
+            log.add("seek not at \(Int(jumped.target)) s after 10 s: at \(Int(at)) s")
+        } else {
+            return
+        }
+        self.jumped = nil
+    }
+
+    /// CLA-238: a queue entry's length for the play log, "N s long" or "unknown length".
+    private static func length(_ entry: ApplicationMusicPlayer.Queue.Entry?) -> String {
+        guard case .song(let song) = entry?.item, let d = song.duration else { return "unknown length" }
+        return "\(Int(d)) s long"
     }
 
     /// CLA-230: an error for the play log: its domain, code and text. MusicKit's texts hold no
