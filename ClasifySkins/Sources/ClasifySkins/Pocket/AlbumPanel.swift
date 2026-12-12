@@ -109,6 +109,7 @@ struct AlbumPanel: View {
     /// The playing song, for the bar inside the panel's bottom edge (card AK, change 112). Nil: no bar.
     var now: Labels.NowText? = nil
     var t: Double = 0
+    @Environment(\.pocketPalette.songPanel) private var background  // CLA-202
 
     /// 244 points wide, 28 from each side and 9 under the title bar.
     static let width: CGFloat = 244, left: CGFloat = 28, top: CGFloat = 9
@@ -186,7 +187,7 @@ struct AlbumPanel: View {
         }
         .overlay(alignment: .topTrailing) { scrollBarView(scroll: scroll) }
         .frame(width: Self.width, height: height)
-        .background(Color(hex: 0xf4f6f8))
+        .background(background)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3))
         .overlay {
             UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3)

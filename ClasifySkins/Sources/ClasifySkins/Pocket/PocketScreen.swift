@@ -103,14 +103,24 @@ struct PocketPalette: Equatable, Sendable {
     var trackTop = Color.white, trackBottom = Color(hex: 0xeef2f5)
     /// A 1 point line inside the bars' edge, so their empty part shows on a white screen.
     var trackLine: Color?
+    /// The bar for the playing song, under the lists and in the song panel (`NowBar`).
+    var nowBar = Color(hex: 0xe8eef3)
+    /// Cover Flow's song panel, under its rows (`AlbumPanel`).
+    var songPanel = Color(hex: 0xf4f6f8)
+    /// Hello's glass word: its inside, the background seen upside down (`HelloGlass`), at 0,
+    /// 0.55 and 1 from top to bottom.
+    var helloInside = [Color(hex: 0xc9d6e3), Color(hex: 0xeef3f8), .white]
 
     var glass: LinearGradient { .vertical(glassTop, glassBottom) }
 
-    /// CLA-202 (Jason 12-12, the iOS canvas's "ivyPod-like white"): the phone's screen is flat
-    /// #fcfcfc, and its bars run #ffffff to #eceef1 with a #c9cdd2 line inside.
+    /// CLA-202 (Jason 12-12, the iOS canvas's "ivyPod-like white", Designer 2's values): the
+    /// phone's screen and song panel are flat #fcfcfc, its bars run #ffffff to #eceef1 with a
+    /// #c9cdd2 line inside, its playing-song bar is #eeeff0, and Hello's glass is gray, not blue.
     static let phone = PocketPalette(
         glassTop: Color(hex: 0xfcfcfc), glassBottom: Color(hex: 0xfcfcfc),
-        trackTop: .white, trackBottom: Color(hex: 0xeceef1), trackLine: Color(hex: 0xc9cdd2))
+        trackTop: .white, trackBottom: Color(hex: 0xeceef1), trackLine: Color(hex: 0xc9cdd2),
+        nowBar: Color(hex: 0xeeeff0), songPanel: Color(hex: 0xfcfcfc),
+        helloInside: [Color(hex: 0xd4d6d9), Color(hex: 0xf2f3f4), .white])
 }
 
 /// The empty part of a Now Playing bar, in the drawn body's colors (`pocketPalette`).
