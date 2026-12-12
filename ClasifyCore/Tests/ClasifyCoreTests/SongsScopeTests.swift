@@ -102,6 +102,49 @@ import Testing
         #expect(shuffleRow(&s).contains(.fetchTracks(token: s.tok, playlist: Playlist.allSongsID)))
     }
 
+    /// The merged list read, with one playlist "P" (one song) in the library.
+    func mergedRead() -> AppState {
+        var s = appleMusic()
+        s.library.append(Playlist(id: "applemusic:playlist:p", name: "P", tracks: [Self.merged[0]]))
+        shuffleRow(&s)
+        send(&s, .tracksLoaded(token: 1, playlist: Playlist.allSongsID, tracks: Self.merged), .menu)
+        #expect(s.loadedTracks.contains(Playlist.allSongsID))
+        return s
+    }
+
+    @Test func aFirstReadOfAnotherListKeepsTheMergedListRead() {
+        var s = mergedRead()
+        s.artReads["applemusic:playlist:p"] = 7
+        send(&s, .artTracksRead(token: 7, playlist: "applemusic:playlist:p", tracks: [Self.merged[0]]))  // main menu covers
+        #expect(s.loadedTracks.contains("applemusic:playlist:p") && s.loadedTracks.contains(Playlist.allSongsID))
+        #expect(shuffleRow(&s).contains { if case .load(_, Playlist.allSongsID, true, _) = $0 { true } else { false } })  // no loading frame
+    }
+
+    @Test func aRefreshWithTheSameSongsKeepsTheMergedListRead() {
+        var s = mergedRead()
+        send(&s, .tracksRefreshed(playlist: "applemusic:playlist:p", tracks: [Self.merged[0]]))
+        #expect(s.loadedTracks.contains(Playlist.allSongsID))
+        send(&s, .tracksRefreshed(playlist: "applemusic:playlist:p", tracks: nil))  // a failed refresh
+        #expect(s.loadedTracks.contains(Playlist.allSongsID))
+    }
+
+    @Test func aRefreshThatChangesAPlaylistMarksTheMergedListUnread() {
+        var s = mergedRead()
+        send(&s, .tracksRefreshed(playlist: "applemusic:playlist:p", tracks: [Self.merged[0], Self.merged[1]]))
+        #expect(!s.loadedTracks.contains(Playlist.allSongsID))
+        #expect(shuffleRow(&s).contains(.fetchTracks(token: s.tok, playlist: Playlist.allSongsID)))
+    }
+
+    @Test func theSongsScreenKeepsItsRowsWhenTheMergedListGetsOld() {
+        var s = appleMusic()
+        s.library.append(Playlist(id: "applemusic:playlist:p", name: "P", tracks: [Self.merged[0]]))
+        songsRow(&s)
+        send(&s, .tracksLoaded(token: 1, playlist: Playlist.allSongsID, tracks: Self.merged))
+        let rows = s.rows(for: s.top)
+        send(&s, .tracksRefreshed(playlist: "applemusic:playlist:p", tracks: [Self.merged[1]]))
+        #expect(s.top.screen == .tracks(playlist: Playlist.allSongsID) && !s.top.loading && s.rows(for: s.top) == rows)
+    }
+
     @Test func theRowIsAfterRepeatOnAppleMusicOnlyAndCycles() {
         var s = appleMusic(.libraryOnly)
         let rows = s.rows(for: Frame(screen: .settings))

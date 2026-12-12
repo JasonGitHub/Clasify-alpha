@@ -1606,12 +1606,15 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         }
     }
     @inline(never) func applyLibrary() {
-        // CLA-223: news of any other list (a sync that adds or removes a playlist or a song)
-        // makes the merged Shuffle Songs list old: the next Shuffle Songs reads it again.
+        // CLA-223: a real change of the library (a sync that adds or removes a playlist or a
+        // song) makes the merged Songs list old: the next Songs open or Shuffle Songs reads it
+        // again. A first read of another list (`tracksLoaded`, `artTracksRead`: covers, Artists,
+        // opening a playlist) brings no change, and a refresh only when its songs changed. The
+        // screen that shows the merged list keeps its rows; only the next open reads again.
         switch action {
         case .playlistsLoaded, .playlistsRefreshed, .libraryStale: s.loadedTracks.remove(Playlist.allSongsID)
-        case .tracksRefreshed(let id, _), .tracksLoaded(_, let id, _), .artTracksRead(_, let id, _):
-            if id != Playlist.allSongsID { s.loadedTracks.remove(Playlist.allSongsID) }
+        case .tracksRefreshed(let id, let tracks):
+            if id != Playlist.allSongsID, let tracks, tracks != s.tracks(in: id) { s.loadedTracks.remove(Playlist.allSongsID) }
         default: break
         }
         switch action {
