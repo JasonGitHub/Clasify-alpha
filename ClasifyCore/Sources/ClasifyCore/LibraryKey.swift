@@ -22,4 +22,16 @@ extension CoverURL {
             .replacingOccurrences(of: "{c}", with: "bb").replacingOccurrences(of: "{f}", with: "jpg")
         return url(for: filled) == nil ? nil : filled
     }
+
+    /// The cover address of a MusicKit Artwork URL made for `size` pixels, or nil:
+    /// - the URL itself, when `url(for:)` allows it (https on `*.mzstatic.com`: catalog items);
+    /// - for a library item's `musicKit://artwork/...` URL, the https template in its `aat`
+    ///   query item, filled for `size`. Its `fat` item (a local file) is never used, so an
+    ///   item with only a local picture, or none, gets nil: covers come only from Apple's server.
+    public static func artwork(_ artworkURL: URL, size: Int) -> String? {
+        if url(for: artworkURL.absoluteString) != nil { return artworkURL.absoluteString }
+        guard let aat = URLComponents(url: artworkURL, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "aat" })?.value else { return nil }
+        return apple(template: aat, size: size)
+    }
 }
