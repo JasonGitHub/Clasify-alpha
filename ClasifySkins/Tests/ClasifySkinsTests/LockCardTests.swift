@@ -91,19 +91,22 @@ extension PocketSnapshotTests {
 
     @Test func theLockThumbnailFitsItsBudgetAndDecodes() throws {
         let data = try #require(LockCardContent.thumbnail(of: try #require(Self.busyCover())))
-        #expect(data.count <= LockCardContent.maxCoverBytes)
+        #expect(LockCardContent.coverFits(data))
         let image = try #require(lockContent(cover: data).coverImage)
         #expect(image.width >= 72 && image.width <= 120 && image.width == image.height)
     }
 
     @Test func theLockStateStaysUnderFourKilobytes() throws {
         // The worst cases: three-byte characters, a family emoji of 7 scalars (25 bytes), and
-        // control characters that JSON writes as "\u001f"; with the largest cover.
-        let cover = Data(repeating: 0xff, count: LockCardContent.maxCoverBytes)
+        // control characters that JSON writes as "\u001f"; with the largest cover whose base64 is
+        // all "/", which JSON writes as "\/".
+        let cover = Data(repeating: 0xff, count: 1050)
+        #expect(LockCardContent.coverFits(cover))
         for unit in ["音", "👨‍👩‍👧‍👦", "\u{1f}", "/\"", "a"] {
             let long = String(repeating: unit, count: 300)
             let content = LockCardContent(title: long, artist: long, album: long, position: 999, count: 9999,
                                           playing: true, elapsed: 1, duration: 2, at: Self.lockAt, cover: cover)
+            #expect(content.cover == cover)
             #expect(!content.title.isEmpty && content.title.count < long.count)
             #expect(content.title.unicodeScalars.count % unit.unicodeScalars.count == 0, "cut at a whole character")
             let size = try JSONEncoder().encode(content).count
@@ -114,6 +117,8 @@ extension PocketSnapshotTests {
         let big = LockCardContent(title: "", artist: "", album: "", position: 0, count: 0, playing: false, elapsed: 0,
                                   duration: 0, at: Self.lockAt, cover: Data(count: LockCardContent.maxCoverBytes + 1))
         #expect(big.cover == nil)
+        // So is one under 2000 bytes whose escaped base64 is over the budget.
+        #expect(!LockCardContent.coverFits(Data(repeating: 0xff, count: LockCardContent.maxCoverBytes)))
     }
 
     @Test func theLockTimeMovesOnlyWhilePlaying() {

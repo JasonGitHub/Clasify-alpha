@@ -17,12 +17,20 @@ public struct LockCardContent: Codable, Hashable, Sendable {
     public var elapsed: Double
     public var duration: Double
     public var at: Date
-    /// A JPEG of at most `maxCoverBytes`, or nil for the notes placeholder.
+    /// A JPEG that fits the budget (`coverFits`), or nil for the notes placeholder.
     public var cover: Data?
 
-    /// The cover's budget. JSON writes `Data` as base64 (4 bytes for 3), so the cover takes at
-    /// most about 2.7 KB of the 4 KB, and the three texts the rest.
+    /// The cover's budget: at most 2000 bytes, and at most 2800 bytes as JSON writes it
+    /// (`coverFits`). The three texts take at most 480, and the rest of the state about 150.
     public static let maxCoverBytes = 2000
+    static let maxCoverJSONBytes = 2800
+
+    /// JSON writes `Data` as base64 (4 bytes for 3) and escapes each "/" in it as "\/".
+    static func coverFits(_ data: Data) -> Bool {
+        guard data.count <= maxCoverBytes else { return false }
+        let base64 = data.base64EncodedString()
+        return base64.utf8.count + base64.utf8.filter { $0 == UInt8(ascii: "/") }.count <= maxCoverJSONBytes
+    }
     /// Each text is cut to this many bytes as JSON writes it (`jsonBytes`), so the three texts
     /// take at most 480 bytes and the state stays under 4 KB.
     public static let maxTextBytes = 160
@@ -60,7 +68,7 @@ public struct LockCardContent: Codable, Hashable, Sendable {
         self.elapsed = max(0, elapsed.isFinite ? elapsed : 0)
         self.duration = max(0, duration.isFinite ? duration : 0)
         self.at = at
-        self.cover = cover.flatMap { $0.count <= Self.maxCoverBytes ? $0 : nil }
+        self.cover = cover.flatMap { Self.coverFits($0) ? $0 : nil }
     }
 
     /// When the song started and when it ends, for the live timer (`Text(timerInterval:)`).
@@ -75,12 +83,12 @@ public struct LockCardContent: Codable, Hashable, Sendable {
     }
 
     /// A JPEG thumbnail of `image` that fits `maxCoverBytes`: the largest side and the best
-    /// quality that fit, or nil when none fits (the card then shows the notes placeholder).
+    /// quality that fit (`coverFits`), or nil when none fits (the card then shows the notes placeholder).
     public static func thumbnail(of image: CGImage) -> Data? {
         for side in [120, 96, 72] {
             guard let small = scaled(image, side: side) else { return nil }
             for quality in [0.7, 0.5, 0.35] {
-                if let data = jpeg(small, quality: quality), data.count <= maxCoverBytes { return data }
+                if let data = jpeg(small, quality: quality), coverFits(data) { return data }
             }
         }
         return nil
