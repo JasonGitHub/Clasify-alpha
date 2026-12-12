@@ -433,6 +433,31 @@ public enum AppleMusicReads {
         return covers
     }
 
+    /// CLA-235 (CTO: "Loading…" is Jason's main pain): `catalogCovers`, but the playlist list waits
+    /// at most `limit`. A slow read gives no covers now and sets `missedCovers`, so the next library
+    /// read tries again; its late answer is dropped.
+    static func catalogCovers(_ playlists: [MusicKit.Playlist], limit: Duration) async -> [MusicItemID: Cover] {
+        await withCheckedContinuation { (done: CheckedContinuation<[MusicItemID: Cover], Never>) in
+            let once = Once(done)
+            Task { once.finish(await catalogCovers(playlists)) }
+            Task { try? await Task.sleep(for: limit); once.finish(nil) }
+        }
+    }
+
+    /// Whichever of the cover read and its time limit ends first answers; the other is dropped.
+    /// Main actor, so both tasks can hold it.
+    @MainActor private final class Once {
+        private let done: CheckedContinuation<[MusicItemID: Cover], Never>
+        private var over = false
+        init(_ done: CheckedContinuation<[MusicItemID: Cover], Never>) { self.done = done }
+        func finish(_ covers: [MusicItemID: Cover]?) {
+            guard !over else { return }
+            over = true
+            if covers == nil { missedCovers = true }
+            done.resume(returning: covers ?? [:])
+        }
+    }
+
     /// Catalog songs for `values`, 100 per read. A read that throws tries again 2 times, after
     /// 1 s and 3 s (`Retry.catalogWaits`); after the first read that still fails, the later
     /// reads of this call try once only (`Retry.batches`). A failed read is skipped and sets

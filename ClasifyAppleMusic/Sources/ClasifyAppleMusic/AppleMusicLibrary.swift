@@ -315,7 +315,7 @@ public final class AppleMusicLibrary: Library {
     /// or else the cover of the catalog playlist it came from (`AppleMusicReads.catalogCovers`).
     private static func readPlaylists() async throws -> [ClasifyCore.Playlist] {
         let items = try await AppleMusicReads.libraryPlaylists().filter { $0.name != AppleMusicReads.favoritesName }
-        let catalog = await AppleMusicReads.catalogCovers(items)
+        let catalog = await AppleMusicReads.catalogCovers(items, limit: .seconds(2))  // CLA-235: never holds the list long
         return items.map {
             let cover = AppleMusicReads.cover($0.artwork) ?? catalog[$0.id]
             return ClasifyCore.Playlist(id: AppleMusicID.playlist($0.id), name: $0.name, tracks: [],
