@@ -650,7 +650,7 @@ import Testing
         let bar = panel.rgb(Self.screenLeft + 150, Self.listTop + 9 + 30)
         #expect(bar.b > bar.r + 30 && bar.b < 200, "bar \(bar)")
         #expect(panel.isBlue(Self.screenLeft + 150, Self.listTop + 9 + 41 + 23 + 11))  // the second song
-        #expect(panel.isLight(Self.screenLeft + 10, Self.listTop + 120))  // the glass beside the panel
+        // Beside the panel the Cover Flow covers show (this test gives them art), so no glass check here.
     }
 
     @Test func theSongPanelFollowsTheMockup() {
