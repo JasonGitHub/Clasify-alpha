@@ -76,7 +76,16 @@ public final class AppleMusicPlayer: Player {
     /// CLA-236: when the scrub's first and last wheel steps came, and the jump that waits for
     /// `playbackTime` to reach its target, for the play log only.
     private var scrub: (first: ContinuousClock.Instant, last: ContinuousClock.Instant)?
-    private var jumped: (target: Double, at: ContinuousClock.Instant)?
+    private var jumped: (target: Double, at: ContinuousClock.Instant, entry: String?)?
+
+    /// Drops a waiting jump (`seeks.cancel()`). CLA-236: the play log says which scrub ended so,
+    /// and the check of a jump already sent stops: a new song's time is not its target.
+    private func dropSeek(_ why: String) {
+        if let target = seeks.value { log.add("scrub end: jump to \(Int(target)) s dropped by \(why)") }
+        seeks.cancel()
+        scrub = nil
+        jumped = nil
+    }
     /// The song that the waiting jump is for: the last song that a poll reported. A song that
     /// ended before the poll saw it has a new entry, so the jump does not match it.
     private var seekTrack: String?
@@ -99,7 +108,7 @@ public final class AppleMusicPlayer: Player {
         wantsPlay = autoplay
         pendingSkips = []
         pendingSeek = nil
-        seeks.cancel()  // a jump in the old song
+        dropSeek("a load")  // a jump in the old song
         let id = loadID
         log.add("player load \(id) track \(trackID) list \(context ?? "-") autoplay \(autoplay)")
         Task {
@@ -219,7 +228,7 @@ public final class AppleMusicPlayer: Player {
         stopped = true
         loading = false
         wantsPlay = false
-        seeks.cancel()
+        dropSeek("a stop")
         guard hasQueue else { return }
         player.stop()
         poller?.invalidate()
@@ -230,7 +239,7 @@ public final class AppleMusicPlayer: Player {
 
     public func next(generation: Int) {
         self.generation = generation
-        seeks.cancel()  // the jump was in the song that we leave
+        dropSeek("a next")  // the jump was in the song that we leave
         if loading { pendingSkips.append(true); pendingSeek = nil; return }  // the load runs it
         guard hasQueue else { return }
         Task { _ = try? await player.skipToNextEntry() }  // the next poll reports the new track
@@ -238,7 +247,7 @@ public final class AppleMusicPlayer: Player {
 
     public func prev(generation: Int) {
         self.generation = generation
-        seeks.cancel()
+        dropSeek("a prev")
         if loading { pendingSkips.append(false); pendingSeek = nil; return }  // the load runs it
         guard hasQueue else { return }
         Task { _ = try? await player.skipToPreviousEntry() }
@@ -353,7 +362,7 @@ public final class AppleMusicPlayer: Player {
         logChange(status)
         logJump()
         if let track, track != lastTrack || playing != lastPlaying {
-            if track != lastTrack { seeks.cancel() }  // the song changed: drop the old song's jump
+            if track != lastTrack { dropSeek("another song") }  // the song changed: drop the old song's jump
             lastTrack = track
             lastPlaying = playing
             send(.trackChanged(track, playing: playing, generation: generation))
@@ -392,13 +401,18 @@ public final class AppleMusicPlayer: Player {
         let setting = ContinuousClock.now
         player.playbackTime = seconds
         log.add("seek sent: playbackTime set in \(PlayLog.ms(since: setting)) ms, reads \(Int(player.playbackTime)) s")
-        jumped = log.isOn ? (seconds, ContinuousClock.now) : nil
+        jumped = log.isOn ? (seconds, ContinuousClock.now, player.queue.currentEntry?.id) : nil
     }
 
     /// CLA-236: one line when a poll first finds the song within 1 s of the jump's target, or
     /// that it was not there after 10 s.
     private func logJump() {
         guard let jumped else { return }
+        guard player.queue.currentEntry?.id == jumped.entry else {
+            log.add("seek to \(Int(jumped.target)) s not checked: another song")
+            self.jumped = nil
+            return
+        }
         let at = player.playbackTime, ms = PlayLog.ms(since: jumped.at)
         if abs(at - jumped.target) < 1 {
             log.add("seek reached \(Int(jumped.target)) s, \(ms) ms after it was sent")
