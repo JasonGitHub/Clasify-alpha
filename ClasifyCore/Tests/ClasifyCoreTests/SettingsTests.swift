@@ -35,7 +35,7 @@ final class FakeSettings: SettingsStore {
 @Test func settingsLoadTheSavedValuesAndSkipUnknownOnes() {
     let store = FakeSettings()
     var saved = Settings()
-    saved.shuffle = true; saved.repeatMode = .one; saved.albumArt = .nowPlaying; saved.deviceColor = .black; saved.clicker = false
+    saved.shuffle = true; saved.repeatMode = .one; saved.deviceColor = .black; saved.clicker = false
     saved.nowPlayingBar = true
     saved.menuBar = false
     saved.service = .appleMusic
@@ -46,7 +46,7 @@ final class FakeSettings: SettingsStore {
     saved.save(to: store)
     #expect(store.values == [
         "settings.shuffle": "true", "settings.repeat": "One",
-        "settings.albumArt": "Now Playing", "settings.deviceColor": "Black", "settings.clicker": "false",
+        "settings.deviceColor": "Black", "settings.clicker": "false",  // CLA-219: no settings.albumArt
         "settings.nowPlayingBar": "true", "settings.menuBar": "false", "settings.service": "Apple Music", "setup.done": "true", "hints.done": "menu",
         "hints.tour": "true", "hints.hides": "tour.next:1,tour.play:2", "arrive.done": "true",
         "activate.done": "false", "settings.body": "Classic", "settings.nanoColor": "Black",
@@ -65,10 +65,11 @@ final class FakeSettings: SettingsStore {
 
 @MainActor @Test func storeLoadsSettingsAtLaunchAndSavesThemWhenTheyChange() {
     let saved = FakeSettings()
+    // CLA-219: a saved Album Art value is ignored: covers show, and the value stays as it was.
     saved.values = ["settings.albumArt": "Off", "settings.clicker": "false", "settings.repeat": "One", "arrive.done": "true"]
     let player = FakePlayer()
     let store = Store(player: player, library: FakeLibrary(), state: mainMenu(), env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: saved)
-    #expect(store.state.albumArt == .off && !store.state.clicker && !store.state.shuffle && store.state.repeatMode == .one)
+    #expect(store.state.isHalf(.main) && !store.state.clicker && !store.state.shuffle && store.state.repeatMode == .one)
     #expect(player.calls == ["shuffle false", "repeat One"])  // the player knows them before it plays
     store.send(.wheel(1))  // no setting changes: nothing is written
     #expect(saved.writes == 0)
@@ -77,7 +78,7 @@ final class FakeSettings: SettingsStore {
     store.send(.cycleRepeat)
     #expect(saved.values["settings.repeat"] == "Off")  // One, then Off
     store.send(.reset)  // the saved settings stay
-    #expect(store.state.shuffle && store.state.albumArt == .off)
+    #expect(store.state.shuffle && store.state.isHalf(.main) && saved.values["settings.albumArt"] == "Off")
     #expect(Settings(from: saved) == store.state.settings)
 }
 

@@ -38,7 +38,7 @@ public enum BetaEvent: Equatable, Sendable {
     case serviceSwitch(from: MusicService, to: MusicService)
     /// One day with music, a feature or a 3D view, sent on the first action of a later day.
     /// `color` is the Color setting when the day is reported (Jason 14:23 JST 11-22).
-    /// `settings`: Album Art, Clicker and Menu Bar when the day is reported (Jason 13:38 JST 11-23).
+    /// `settings`: Clicker and Menu Bar when the day is reported (Jason 13:38 JST 11-23); `album_art` is always `all` (CLA-219).
     case dayActive(DayUse, service: MusicService, color: DeviceColor, body: DeviceBody? = nil, settings: DaySettings = DaySettings())
     /// A crash or a hang of an earlier run (A4, MetricKit).
     case appProblem(AppProblem, service: MusicService)
@@ -194,7 +194,7 @@ public enum BetaEvent: Equatable, Sendable {
                     "playing": .flag(playing), "service": .text(service.eventName)]
         case .dayActive(let d, let service, let color, let body, let settings):
             var p: [String: BetaValue] = [
-                "color": .text(color.eventName), "album_art": .text(settings.albumArt.eventName),
+                "color": .text(color.eventName), "album_art": .text("all"),  // CLA-219: the setting is gone; covers always show
                 "clicker": .flag(settings.clicker), "menu_bar": .flag(settings.menuBar),
                 "songs_shuffle": .number(d.songsShuffle), "songs_repeat": .number(d.songsRepeat), "songs_cut": .number(d.songsCut),
                 "menu_bar_clicks": .number(d.menuBarClicks),
@@ -387,7 +387,7 @@ public enum BetaNotice: String, Sendable {
 extension Settings {
     /// The Settings rows a person changes, for the Settings flag of `day_active`.
     var choices: [String] {
-        [String(shuffle), repeatMode.rawValue, albumArt.rawValue, deviceColor.rawValue, String(clicker),
+        [String(shuffle), repeatMode.rawValue, "All", deviceColor.rawValue, String(clicker),  // CLA-219: Album Art is always All
          String(nowPlayingBar), String(menuBar), service.rawValue]
             + (bodyOn ? [body.rawValue, nanoColor.rawValue] : [])  // CLA-196: a Body or nano color change counts too
     }
@@ -395,15 +395,10 @@ extension Settings {
 
 /// The settings that `day_active` says, as they are when the day is reported.
 public struct DaySettings: Equatable, Sendable {
-    public var albumArt = AlbumArt.all, clicker = true, menuBar = true
-    public init(albumArt: AlbumArt = .all, clicker: Bool = true, menuBar: Bool = true) {
-        (self.albumArt, self.clicker, self.menuBar) = (albumArt, clicker, menuBar)
+    public var clicker = true, menuBar = true
+    public init(clicker: Bool = true, menuBar: Bool = true) {
+        (self.clicker, self.menuBar) = (clicker, menuBar)
     }
-}
-
-extension AlbumArt {
-    /// `all`, `now_playing` or `off`, as the events name it.
-    public var eventName: String { rawValue.lowercased().replacingOccurrences(of: " ", with: "_") }
 }
 
 extension DeviceBody {
@@ -638,7 +633,7 @@ func dayEvents(_ s: inout AppState, _ action: Action, _ b: BeforeEvents, now: Do
     func send(_ day: DayUse) {
         s.dayPartSent = day.day
         fx.append(.track(.dayActive(day, service: day.service ?? s.service, color: s.color, body: s.bodyOn ? s.shownBody : nil,
-                                    settings: DaySettings(albumArt: s.albumArt, clicker: s.clicker, menuBar: s.menuBar))))
+                                    settings: DaySettings(clicker: s.clicker, menuBar: s.menuBar))))
     }
     /// The part goes out: it has use, or (Codex on #535) it is only window time of a day that
     /// already sent a part, so the window seconds of the parts still add up to the day.

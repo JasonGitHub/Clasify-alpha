@@ -27,10 +27,9 @@ extension PocketSnapshotTests {
     @Test func searchMainMenuRow() throws {
         var s = sampleState()
         s.searchOn = true
-        s.albumArt = .off
         s.top.sel = try #require(s.rows(for: s.top).firstIndex(of: .search))
         let shot = try render(s, "search-menu-row")
-        #expect(shot.isBlue(Self.screenLeft + 200, Self.rowCenter(s.top.sel)))
+        #expect(shot.isBlue(Self.screenLeft + 100, Self.rowCenter(s.top.sel)))  // CLA-219: in the half screen's pane
         #expect(Labels.row(.search, on: .main, in: s).label == "Search")
     }
 

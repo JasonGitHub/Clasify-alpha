@@ -106,23 +106,17 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(s.top.screen == .settings)
         send(&s, .wheel(1), .select, .wheel(1), .select, .select)  // Service is the first row (card BM)
         #expect(s.shuffle && s.repeatMode == .one)
-        send(&s, .wheel(1), .select)
-        #expect(s.albumArt == .nowPlaying && s.skin == .pocket && s.toast.isEmpty)  // All, then Now Playing
-        #expect(!s.isHalf(.main) && !s.isHalf(.playlists) && s.showsNowPlayingArt)
-        send(&s, .select)
-        #expect(s.albumArt == .off && !s.isHalf(.main) && !s.showsNowPlayingArt)
-        send(&s, .select)
-        #expect(s.albumArt == .all && s.isHalf(.main) && s.isHalf(.playlists) && s.showsNowPlayingArt)
+        #expect(s.skin == .pocket && s.toast.isEmpty && s.isHalf(.main) && s.isHalf(.playlists))  // CLA-219: covers always
         #expect(!s.rows(for: s.top).contains(.skin))  // only the Pocket skin in 1.0
-        #expect(s.rows(for: s.top).count == 9)  // no Playback engine, EQ, Skin or Now Playing Bar row (CLA-174)
+        #expect(s.rows(for: s.top).count == 8)  // no Playback engine, EQ, Skin, Now Playing Bar (CLA-174) or Album Art (CLA-219) row
     }
 
     @Test func deviceColorGoesBlackSilverBlack() {
         var s = mainMenu()
         send(&s, .wheel(6), .select)
-        #expect(s.rows(for: s.top) == [.service, .shuffle, .repeatMode, .albumArt, .deviceColor, .clicker, .menuBar, .about, .logOut])  // CLA-174: no Now Playing Bar row
+        #expect(s.rows(for: s.top) == [.service, .shuffle, .repeatMode, .deviceColor, .clicker, .menuBar, .about, .logOut])  // CLA-174, CLA-219
         #expect(s.deviceColor == .black)  // the default (Jason 15:33 JST 11-22)
-        send(&s, .wheel(4), .select)
+        send(&s, .wheel(3), .select)
         #expect(s.deviceColor == .silver && s.top.screen == .settings)
         send(&s, .select)
         #expect(s.deviceColor == .black)
@@ -136,7 +130,7 @@ func playing(_ i: Int = 0) -> AppState {
     /// after each step.
     @Test func aboutScrollsThreeStepsOneATurn() {
         var s = mainMenu()
-        send(&s, .wheel(6), .select, .wheel(7))  // Settings, on the About row
+        send(&s, .wheel(6), .select, .wheel(6))  // Settings, on the About row
         #expect(s.rows(for: s.top)[s.top.sel] == .about)
         send(&s, .select, now: 1000)
         #expect(s.top.screen == .about && s.top.off == 0 && s.aboutAt == 1000 && abs(s.scrollUntil - 1001.8) < 1e-9)
@@ -160,7 +154,7 @@ func playing(_ i: Int = 0) -> AppState {
     /// About at time 1000, on the top of the page.
     func openAbout(at now: Double = 1000) -> AppState {
         var s = mainMenu()
-        send(&s, .wheel(6), .select, .wheel(7))  // Settings, on the About row
+        send(&s, .wheel(6), .select, .wheel(6))  // Settings, on the About row
         send(&s, .select, now: now)
         return s
     }
@@ -550,7 +544,7 @@ func playing(_ i: Int = 0) -> AppState {
     @Test func menuBarRowTurnsTheIconOnAndOff() {
         var s = mainMenu()
         #expect(s.menuBar)
-        send(&s, .wheel(6), .select, .wheel(6))  // Settings, on the Menu Bar row
+        send(&s, .wheel(6), .select, .wheel(5))  // Settings, on the Menu Bar row
         #expect(s.rows(for: s.top)[s.top.sel] == .menuBar)
         let fx = send(&s, .select)
         #expect(!s.menuBar && s.top.screen == .settings && fx.isEmpty)
@@ -604,7 +598,7 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(s.showsBar && s.shownRows == 8)  // Playlists: 8 rows over the bar
         send(&s, .menu)
         #expect(s.showsBar && s.shownRows == 8 && s.showsPanelBar)  // the main menu
-        send(&s, .wheel(10), .select)  // Settings: 8 of its 9 rows show over the bar
+        send(&s, .wheel(10), .select)  // Settings: its 8 rows show over the bar (CLA-219)
         #expect(s.top.screen == .settings && s.showsBar && s.shownRows == 8)
         s = mainMenu()
         s.nowPlayingBar = true
@@ -734,7 +728,7 @@ func playing(_ i: Int = 0) -> AppState {
         send(&s, .select, now: 231)  // and it opens with no read
         #expect(s.top.screen == .tracks(playlist: "mix") && !s.top.loading)
 
-        // Offline, or with Album Art off, nothing is read.
+        // Offline, nothing is read.
         send(&s, .menu, now: 240)
         s.offline = true
         send(&s, .wheel(-1), now: 241)
@@ -742,9 +736,6 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(send(&s, .tick, now: 241.4).isEmpty && s.artRow == .playlist("focus"))
         let onlineRead = send(&s, .offline(false), now: 242)
         #expect(onlineRead.contains(.readArtTracks(token: s.artTok, playlist: "focus")))  // online again
-        s.albumArt = .off
-        send(&s, .wheel(1), .wheel(-1), now: 250)
-        #expect(send(&s, .tick, now: 251).isEmpty && s.halfRow == nil)
     }
 
     /// At first open, nothing has read Liked Songs into the state yet, so the main menu reads it
@@ -832,16 +823,6 @@ func playing(_ i: Int = 0) -> AppState {
         pick(.nowPlaying)
         #expect(move(.select) == 1 && s.top.screen == .now)
         #expect(move(.menu) == 1)
-        // With Album Art off, no screen is a half screen: only the content slides.
-        s.albumArt = .off
-        pick(.playlists)
-        #expect(move(.select) == 0 && s.top.screen == .playlists)
-        pick(.playlist("focus"))
-        #expect(move(.select) == 0 && s.top.screen == .tracks(playlist: "focus"))
-        #expect(move(.menu, .menu) == 0 && s.top.screen == .main)
-        pick(.nowPlaying)
-        #expect(move(.select, .menu) == 0)
-        #expect(move(.reset) == 0)  // the reset keeps it, so the skin does not push
     }
 
     @Test func tickExpiresToastAndOverlay() {

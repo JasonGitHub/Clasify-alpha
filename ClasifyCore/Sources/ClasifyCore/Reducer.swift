@@ -1298,7 +1298,6 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .shuffle: toggleShuffle()
             case .repeatMode: setRepeat(s.repeatMode.next)
             case .skin: s.skin = s.skin.next  // not in the Settings rows until Dark and Aqua exist
-            case .albumArt: s.albumArt = s.albumArt.next
             case .deviceColor:  // CLA-196: the shown body's colors, in a loop
                 let colors = s.shownBody.colors
                 s.color = colors[((colors.firstIndex(of: s.color) ?? -1) + 1) % colors.count]

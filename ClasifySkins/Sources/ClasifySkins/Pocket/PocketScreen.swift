@@ -241,7 +241,6 @@ struct PocketScreen: View {
     @ViewBuilder private var parts: some View {
         // A half screen (the main menu, Playlists) is a 150 point pane (half the screen) with a shadow, over
         // covers on the right. The panel stays between them, so it does not start again.
-        // With Album Art set to Now Playing or Off, they are full-width lists and load no covers.
         // The setup screens are split the same way, with the small device on the right (cards AW, AX).
         let preview = setupPreview
         let logo = pickedService

@@ -229,21 +229,21 @@ import Testing
         #expect(p["songs_shuffle"] == .number(1) && p["songs_repeat"] == .number(2))
     }
 
-    /// Jason 13:38 JST 11-23: `day_active` says Album Art, Clicker and Menu Bar as they are when
-    /// the day is reported.
-    @Test func theDaySaysAlbumArtClickerAndMenuBarWhenItIsReported() {
+    /// Jason 13:38 JST 11-23: `day_active` says Clicker and Menu Bar as they are when the day is
+    /// reported. CLA-219: Album Art is always `all`.
+    @Test func theDaySaysClickerAndMenuBarWhenItIsReported() {
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), now: at(23, 59))
         _ = events(&s, .play, now: at(23, 59.5))
-        (s.albumArt, s.clicker, s.menuBar) = (.nowPlaying, false, false)  // changed before the report
+        (s.clicker, s.menuBar) = (false, false)  // changed before the report
         let sent = events(&s, .tick, now: at(0, 1, day: 20))
         guard case .dayActive(_, _, _, _, let settings)? = sent.first else { Issue.record("no day_active"); return }
-        #expect(settings == DaySettings(albumArt: .nowPlaying, clicker: false, menuBar: false))
+        #expect(settings == DaySettings(clicker: false, menuBar: false))
         let p = sent.first!.properties
-        #expect(p["album_art"] == .text("now_playing") && p["clicker"] == .flag(false) && p["menu_bar"] == .flag(false))
+        #expect(p["album_art"] == .text("all") && p["clicker"] == .flag(false) && p["menu_bar"] == .flag(false))
         let on = BetaEvent.dayActive(DayUse(day: 20261119, weekday: 5), service: .spotify, color: .black).properties
         #expect(on["album_art"] == .text("all") && on["clicker"] == .flag(true) && on["menu_bar"] == .flag(true))
-        #expect(AlbumArt.off.eventName == "off" && on["songs_shuffle"] == .number(0) && on["songs_repeat"] == .number(0))
+        #expect(on["songs_shuffle"] == .number(0) && on["songs_repeat"] == .number(0))
     }
 
     @Test func theDaySavesAndLoads() {

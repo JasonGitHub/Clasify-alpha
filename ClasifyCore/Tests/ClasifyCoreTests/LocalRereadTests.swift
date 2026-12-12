@@ -14,7 +14,7 @@ import Testing
 
     /// On This Mac's main menu, its library read at time 100.
     func onThisMac() -> AppState {
-        var s = LocalNoSongsTests().signedIn(albumArt: .all)
+        var s = LocalNoSongsTests().signedIn()
         send(&s, .artTracksRead(token: s.artTok, playlist: library, tracks: [Self.song]))
         #expect(s.top.screen == .main && s.readAt[library] == 100)
         return s

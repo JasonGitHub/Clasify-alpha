@@ -181,7 +181,6 @@ private struct TestPanel: View {
         case .shuffle: "Shuffle: \(state.shuffle ? "On" : "Off")"
         case .repeatMode: "Repeat: \(state.repeatMode.rawValue)"
         case .skin: "Skin: \(state.skin.rawValue)"
-        case .albumArt: "Album Art: \(state.albumArt.rawValue)"
         case .deviceColor: "Color: \(state.color.rawValue)"
         case .body: "Body: \(state.body.rawValue)"
         case .clicker: "Clicker: \(state.clicker ? "On" : "Off")"

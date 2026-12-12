@@ -32,18 +32,17 @@ struct PocketNowPlaying: View {
 
     var body: some View {
         if let now = Labels.now(in: state) {
-            let art = state.showsNowPlayingArt
             ZStack(alignment: .topLeading) {
-                if art { cover(now).offset(x: m.nowCoverLeft, y: m.nowCoverTop).opacity(hidesCover ? 0 : 1) }
-                // With no cover, the text is centered across the screen.
-                let left: CGFloat = art ? m.nowTextLeft : 8
+                // CLA-219: the cover always shows (the Album Art setting is gone).
+                cover(now).offset(x: m.nowCoverLeft, y: m.nowCoverTop).opacity(hidesCover ? 0 : 1)
+                let left: CGFloat = m.nowTextLeft
                 Group {
                     // Keyed by the track, and by its text, which can arrive after the track starts.
-                    NowLines(now: now, art: art)
+                    NowLines(now: now)
                         .id([state.current?.playlist, state.current?.track, now.title, now.artist, now.list])
                     line(now.count, size: 11.7, color: Color(hex: 0x292929), top: m.nowTextTops[3])
                 }
-                .frame(width: Pocket.screenWidth - left - 8, alignment: art ? .leading : .center)
+                .frame(width: Pocket.screenWidth - left - 8, alignment: .leading)
                 .offset(x: left)
                 icons
                 bottom(now)
@@ -273,7 +272,6 @@ extension View {
 /// One measured width per line decides both the fade and the turns, so they always agree.
 struct NowLines: View {
     let now: Labels.NowText
-    let art: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     /// CLA-202: the lines' tops and room (`PocketMeasures`).
@@ -292,7 +290,7 @@ struct NowLines: View {
     }
 
     var body: some View {
-        let room = m.nowRoom(art: art)
+        let room = m.nowRoom(art: true)
         let widths = lines.map { Self.width($0.text, size: $0.size) }
         let still = Labels.nowScroll(widths: widths, room: room, at: 0) == nil
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still || reduceMotion || fixedTime != nil)) { context in
@@ -313,12 +311,12 @@ struct NowLines: View {
         let label = Text(text).font(.helvetica(size, bold: true)).foregroundStyle(color)
         Group {
             if long {
-                // Cut, not truncated, and it starts at the left even when the lines are centered.
+                // Cut, not truncated, and it starts at the left.
                 Marquee.copies(label, shift: shift)
                     .clipped()
                     .mask { FadeMask() }
             } else {
-                label.lineLimit(1).frame(maxWidth: .infinity, alignment: art ? .leading : .center)
+                label.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .frame(height: size)

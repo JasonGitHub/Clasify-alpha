@@ -97,13 +97,6 @@ import Testing
         let art = shot.rgb(Self.screenLeft + 170, Self.screenTop + 191)  // past the pane's shadow, 85 % down
         let want = try reference(0xb0bece)
         #expect(near(art, want), "art \(art), want \(want)")
-
-        s.albumArt = .off  // Album Art off: a full-width list, with no covers
-        let plain = try render(s, "main-no-art")
-        #expect(plain.isBlue(Self.screenLeft + 170, Self.rowCenter(1)))
-        s.albumArt = .nowPlaying  // the cover on Now Playing only: the menu is full width too
-        let nowOnly = try render(s, "main-now-playing-art")
-        #expect(nowOnly.isBlue(Self.screenLeft + 170, Self.rowCenter(1)))
     }
 
     /// Build 308: the 3D front's picture of the main menu shows the loaded cover. It used to
@@ -400,7 +393,7 @@ import Testing
     @Test func onlyTheSelectedRowShowsAChevron() throws {
         var s = sampleState()
         s.stack.append(Frame(screen: .settings))
-        s.top.sel = 7  // About; Log out under it also opens a screen
+        s.top.sel = 6  // About; Log out under it also opens a screen (CLA-219: no Album Art row)
         let shot = try render(s, "settings-chevron")
         // The chevron is 8 points wide, 10 points in from the right edge of the list.
         let xs = Self.screenLeft + Self.screenWidth - 20...Self.screenLeft + Self.screenWidth - 8
@@ -408,11 +401,11 @@ import Testing
             let c = Self.rowCenter(row)
             return xs.flatMap { x in (c - 5...c + 5).map { (x, $0) } }
         }
-        #expect(box(7).contains { shot.isLight($0.0, $0.1) })  // a white chevron on the blue row
+        #expect(box(6).contains { shot.isLight($0.0, $0.1) })  // a white chevron on the blue row
         // Card AN.1: Menu Bar shows "On" where a chevron goes, so About is checked unselected.
-        s.top.sel = 6
+        s.top.sel = 5
         let off = try render(s, "settings-chevron-off")
-        #expect(box(7).allSatisfy { off.isLight($0.0, $0.1) })  // no chevron on About
+        #expect(box(6).allSatisfy { off.isLight($0.0, $0.1) })  // no chevron on About
     }
 
     @Test func songListShowsArtistsAndTheScrollBar() throws {
@@ -895,30 +888,31 @@ import Testing
         #expect(rows(2) { shot.isLight($0, $1) })  // the selected row's value
     }
 
-    /// Card AN.1 (CLA-43, 346): the 7th row, "Menu Bar: On", after Clicker (CLA-174: no Now Playing Bar row).
+    /// Card AN.1 (CLA-43, 346): the 6th row, "Menu Bar: On", after Clicker (CLA-174: no Now Playing Bar row;
+    /// CLA-219: no Album Art row).
     @Test func settingsMenuBarRow() throws {
         var s = sampleState()
         s.stack.append(Frame(screen: .settings))
-        s.top.sel = 6
+        s.top.sel = 5
         s.scrollUntil = 1  // right after a wheel step
         let shot = try render(s, "settings-menu-bar")
         // Left of the label: at x 100 the bold "Menu Bar" itself can be under the point.
         let x = Self.screenLeft + 4
-        #expect(shot.isBlue(x, Self.rowCenter(6)))
-        #expect(!shot.isBlue(x, Self.rowCenter(5)))
+        #expect(shot.isBlue(x, Self.rowCenter(5)))
+        #expect(!shot.isBlue(x, Self.rowCenter(4)))
         let thumbX: Int = Self.screenLeft + Self.screenWidth - 4, want = try reference(0x5d6772)
-        #expect(!near(shot.rgb(thumbX, Self.listTop + 8), want))  // 9 rows fit: no scroll bar
+        #expect(!near(shot.rgb(thumbX, Self.listTop + 8), want))  // 8 rows fit: no scroll bar
     }
 
-    /// CLA-174: Settings' 9 rows fit on one screen. At Log out the list does not move and shows no scroll bar.
+    /// CLA-174: Settings' rows (8 since CLA-219) fit on one screen. At Log out the list does not move and shows no scroll bar.
     @Test func settingsFitsOneScreenAtLogOut() throws {
         var s = sampleState()
         s.stack.append(Frame(screen: .settings))
-        s.top.sel = 8
+        s.top.sel = 7
         s.scrollUntil = 1
         let shot = try render(s, "settings-log-out")
-        #expect(shot.isBlue(100, Self.rowCenter(8)))  // Log out, the last row
-        #expect(!shot.isBlue(100, Self.rowCenter(7)))  // About
+        #expect(shot.isBlue(100, Self.rowCenter(7)))  // Log out, the last row
+        #expect(!shot.isBlue(100, Self.rowCenter(6)))  // About
         let thumbX: Int = Self.screenLeft + Self.screenWidth - 4, want = try reference(0x5d6772)
         #expect(!near(shot.rgb(thumbX, Self.listTop + 200), want))
         #expect(!near(shot.rgb(thumbX, Self.listTop + 8), want))
@@ -1072,7 +1066,6 @@ import Testing
         #expect(volume.isBlue(100, 233))  // inside the 60% soft blue fill
         #expect(volume.isLight(250, 233))  // past it: white, with no border
         s.nowMode = .scrub
-        s.albumArt = .off
         s.t = 102.5  // half of the track
         let scrub = try render(s, "now-scrub")
         // The times sit on the bar's line: the bar is 191.4 points wide, 54.6 from the screen's left.
@@ -1110,7 +1103,6 @@ import Testing
         // bottom (change 185, 186). The main menu has 6 rows, so glass is under it. The box is
         // #1b1f24 at 60% (change 194): clearly darker than the glass.
         s.stack = [Frame(screen: .main)]
-        s.albumArt = .off
         s.toast = "Paused while you’re offline"
         let shot = try render(s, "toast")
         let bottom = Self.screenBottom - 16  // the box's bottom edge
@@ -1150,7 +1142,6 @@ import Testing
     @Test func theMenuBarHintShowsItsLabelOnTheDevice() throws {
         var s = sampleState()
         s.stack = [Frame(screen: .main)]
-        s.albumArt = .off  // glass under the label, as in the toast test
         let plain = try render(s, "hint-menubar-none")
         s.hint = .tourMenuBar
         s.hintAt = -7
@@ -1797,7 +1788,7 @@ import Testing
     /// library with every file missing shows "Your music is on a drive".
     @Test func onThisMacShowsMissingSongsGrayAndTheDriveScreen() throws {
         var s = AppState.silver
-        s.service = .local; s.words = .local; s.signedIn = true; s.albumArt = .off
+        s.service = .local; s.words = .local; s.signedIn = true
         let names = [("Neon Overpass", "The Lowlights"), ("Tail Lights", "Mara Kei"), ("Exit 22", "Saltwater Radio"),
                      ("Sodium Glow", "Hana & the Static"), ("Quiet Freeway", "Low Orbit")]
         let songs = names.enumerated().map { i, n in
