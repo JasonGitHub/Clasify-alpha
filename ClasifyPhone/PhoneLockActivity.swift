@@ -31,9 +31,16 @@ final class PhoneLockActivity {
         guard state.features.lockScreen, state.lockScreen,
               let next = LockCardContent.now(in: state, at: now, cover: cover(in: state, artwork))
         else { return end() }
+        // iOS ends a card after 8 hours, and the person can swipe it away. An ended card takes
+        // no updates, so it goes; `sent` stays, and the next change (a song, play or pause, a
+        // seek) starts a new card. Codex on #731.
+        if let activity, activity.activityState == .ended || activity.activityState == .dismissed {
+            self.activity = nil
+        }
+        // `sent` is set only by a good start or update, so a refused start still tries again.
+        if let sent, !Self.differs(sent, next, at: now) { return }
         let content = ActivityContent(state: next, staleDate: nil)
         if let activity {
-            if let sent, !Self.differs(sent, next, at: now) { return }
             sent = next
             let id = activity.id
             Task { await Self.update(id: id, content) }
