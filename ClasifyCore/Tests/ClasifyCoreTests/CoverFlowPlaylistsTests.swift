@@ -54,7 +54,7 @@ import Testing
         send(&s, .wheel(99), .select)  // Settings, the last row
         #expect(s.top.screen == .settings)
         let rows = s.rows(for: s.top)
-        #expect(rows.firstIndex(of: .coverFlowShows) == rows.firstIndex(of: .repeatMode).map { $0 + 1 })
+        #expect(rows.firstIndex(of: .coverFlowShows) == rows.firstIndex(of: .songsScope).map { $0 + 1 })  // after Songs (CLA-223)
         s.top.sel = rows.firstIndex(of: .coverFlowShows)!
         send(&s, .select)
         #expect(s.coverFlowShows == .albumsOnly && s.settings.coverFlowShows == .albumsOnly)

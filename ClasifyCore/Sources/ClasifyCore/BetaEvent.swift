@@ -350,7 +350,7 @@ extension AppState {
         case .albums, .coverFlow, .yourMusic, .tracks, .albumPanel:
             let id = readKey(screen)
             if id == Playlist.likedSongsID { return "liked" }
-            if id == Playlist.libraryID || id == Playlist.songsID { return "songs" }
+            if id == Playlist.libraryID || id == Playlist.songsID || id == Playlist.allSongsID { return "songs" }
             if Album.isID(id) { return "album" }
             if Playlist.isArtistID(id) { return "artist" }
             return "playlist"

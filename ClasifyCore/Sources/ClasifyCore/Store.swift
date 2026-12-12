@@ -159,6 +159,9 @@ public struct LibraryWords: Equatable, Sendable {
     /// The main menu has Artists and Songs, and Playlists starts with the liked list, as on an
     /// iPod (card BN). On for Apple Music only.
     public var libraryRows: Bool
+    /// CLA-223: Settings has the Songs row, whose All adds the playlists' songs to the Songs list
+    /// and Shuffle Songs (`Playlist.allSongsID`). On for Apple Music only.
+    public var songsScopeRow: Bool
     /// CLA-220: Cover Flow can show the playlists, with their own covers, and Settings has the
     /// Cover Flow row. On for Apple Music only ("Apple Music first").
     public var coverFlowPlaylists: Bool
@@ -167,12 +170,14 @@ public struct LibraryWords: Equatable, Sendable {
         likedSongs: String, service: String, like: String,
         needPlan: String, needPlanLine: String, getPlan: String, noPlan: String,
         albumsList: String = Playlist.likedSongsID, oneSong: String = "liked song", manySongs: String = "liked songs",
-        libraryRows: Bool = false, coverFlowPlaylists: Bool = false
+        libraryRows: Bool = false, songsScopeRow: Bool = false, coverFlowPlaylists: Bool = false
     ) {
         self.likedSongs = likedSongs; self.service = service; self.like = like
         self.needPlan = needPlan; self.needPlanLine = needPlanLine; self.getPlan = getPlan; self.noPlan = noPlan
         self.albumsList = albumsList; self.oneSong = oneSong; self.manySongs = manySongs
-        self.libraryRows = libraryRows; self.coverFlowPlaylists = coverFlowPlaylists
+        self.libraryRows = libraryRows
+        self.songsScopeRow = songsScopeRow
+        self.coverFlowPlaylists = coverFlowPlaylists
     }
 
     public static let spotify = LibraryWords(
@@ -183,7 +188,8 @@ public struct LibraryWords: Equatable, Sendable {
         likedSongs: "Favorite Songs", service: "Apple Music", like: "Favorite",
         needPlan: "Not subscribed", needPlanLine: "To play music, we need Apple Music.",
         getPlan: "Get Apple Music", noPlan: "No plan",
-        albumsList: Playlist.libraryID, oneSong: "song", manySongs: "songs", libraryRows: true, coverFlowPlaylists: true)
+        albumsList: Playlist.libraryID, oneSong: "song", manySongs: "songs", libraryRows: true, songsScopeRow: true,
+        coverFlowPlaylists: true)
 }
 
 /// Holds all app state. Only `send` changes it, and only through `reduce`.
