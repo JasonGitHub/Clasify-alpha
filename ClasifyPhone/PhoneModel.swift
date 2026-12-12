@@ -52,6 +52,9 @@ final class PhoneModel {
     /// UIKit's device and feedback objects want a running app, not the `App` initializer.
     func startDevice() {
         guard haptics == nil else { return }
+        // The phone has no 3D device that turns in, so nothing else sends this. Without it a
+        // first launch keeps Hello waiting at its start for ever: no word, no begin text.
+        store.send(.arrived)
         // The wheel click mixes with the music and never interrupts it (Apple: "audio from other
         // apps mixes with your audio"). The default, soloAmbient, is nonmixable. A failure keeps
         // the default; the click is not worth a crash.
