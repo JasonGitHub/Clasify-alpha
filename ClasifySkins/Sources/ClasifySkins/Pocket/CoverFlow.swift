@@ -21,7 +21,7 @@ struct PocketCoverFlow: View {
     @State private var lastPanel: AlbumPanel.Shown?
 
     var body: some View {
-        let albums = state.albums
+        let albums = state.coverFlowAlbums  // CLA-220: with the playlists too
         let frame = state.stack.last { $0.screen == .coverFlow } ?? state.top
         let panel = AlbumPanel.Shown(state)
         // Card AH: on a song, the covers and the panel go at once and the cover flies to Now
@@ -245,7 +245,7 @@ struct CoverFlowStrip: View, Animatable {
             if let shown {
                 VStack(spacing: 0) {
                     name(shown.name, color: .black)
-                    name(shown.artist ?? "", color: Pocket.ink)
+                    name(Labels.coverFlowLine(shown), color: Pocket.ink)  // CLA-220: "Playlist" for a playlist
                 }
                 .offset(y: m.flowTop + m.flowSide + 22 - 2)  // 22 under the covers; the mockup's 14 pt lines start 2 pt above the text
                 .opacity(hidesMiddle ? 0 : doors.names)
@@ -254,7 +254,7 @@ struct CoverFlowStrip: View, Animatable {
         }
         .frame(width: Pocket.screenWidth, alignment: .topLeading)
         .accessibilityElement()
-        .accessibilityLabel(shown.map { "\($0.name), \($0.artist ?? "")" } ?? "")
+        .accessibilityLabel(shown.map { "\($0.name), \(Labels.coverFlowLine($0))" } ?? "")
     }
 
     /// One line under the covers: bold 14, centered, 10 points in from each side.

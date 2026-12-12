@@ -34,6 +34,8 @@ public struct Settings: Equatable, Sendable {
     public var body = DeviceBody.classic
     public var nanoColor = DeviceColor.black  // CLA-196 (Jason 01:29 JST 12-04): the Nano starts Black
     public var clicker = true
+    /// CLA-220: the Cover Flow setting (Apple Music).
+    public var coverFlowShows = CoverFlowShows.all
     public var nowPlayingBar = false
     /// Card AN.1 (CLA-43, change 346): the menu bar icon that shows and hides myPod. On by default.
     public var menuBar = true
@@ -85,6 +87,7 @@ public struct Settings: Equatable, Sendable {
         static let body = "settings.body"
         static let nanoColor = "settings.nanoColor"
         static let clicker = "settings.clicker"
+        static let coverFlowShows = "settings.coverFlow"
         static let nowPlayingBar = "settings.nowPlayingBar"
         static let menuBar = "settings.menuBar"
         static let service = "settings.service"
@@ -122,6 +125,7 @@ public struct Settings: Equatable, Sendable {
         if let v = store.string(forKey: Key.body).flatMap(DeviceBody.init(rawValue:)) { body = v }
         if let v = store.string(forKey: Key.nanoColor).flatMap(DeviceColor.init(rawValue:)) { nanoColor = v }
         if let v = store.string(forKey: Key.clicker).flatMap({ Bool($0) }) { clicker = v }
+        if let v = store.string(forKey: Key.coverFlowShows).flatMap(CoverFlowShows.init(rawValue:)) { coverFlowShows = v }
         if let v = store.string(forKey: Key.nowPlayingBar).flatMap({ Bool($0) }) { nowPlayingBar = v }
         if let v = store.string(forKey: Key.menuBar).flatMap({ Bool($0) }) { menuBar = v }
         if let v = store.string(forKey: Key.service).flatMap(MusicService.init(rawValue:)) { service = v }
@@ -187,6 +191,7 @@ public struct Settings: Equatable, Sendable {
             store.set(nanoColor.rawValue, forKey: Key.nanoColor)
         }
         store.set(String(clicker), forKey: Key.clicker)
+        store.set(coverFlowShows.rawValue, forKey: Key.coverFlowShows)
         store.set(String(nowPlayingBar), forKey: Key.nowPlayingBar)
         store.set(String(menuBar), forKey: Key.menuBar)
         store.set(service.rawValue, forKey: Key.service)
@@ -228,6 +233,7 @@ extension AppState {
             var v = Settings()
             (v.shuffle, v.repeatMode, v.deviceColor, v.clicker) = (shuffle, repeatMode, deviceColor, clicker)
             (v.nowPlayingBar, v.menuBar) = (nowPlayingBar, menuBar)
+            v.coverFlowShows = coverFlowShows
             v.service = service
             v.searchOn = searchOn
             (v.bodyOn, v.body, v.nanoColor) = (bodyOn, body, nanoColor)
@@ -250,6 +256,7 @@ extension AppState {
             (shuffle, repeatMode, deviceColor, clicker) =
                 (newValue.shuffle, newValue.repeatMode, newValue.deviceColor, newValue.clicker)
             (nowPlayingBar, menuBar) = (newValue.nowPlayingBar, newValue.menuBar)
+            coverFlowShows = newValue.coverFlowShows
             service = newValue.service
             searchOn = newValue.searchOn
             // CLA-202: the phone has one body, always black. With `colorChoice` off, `body.on` (on

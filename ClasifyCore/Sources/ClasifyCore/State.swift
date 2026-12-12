@@ -252,6 +252,8 @@ public enum Row: Equatable, Sendable {
     /// Card BN (Apple Music): the main menu's Artists and Songs, and one artist by its ID.
     case artists, songs, artist(String)
     case shuffle, repeatMode, skin, deviceColor, clicker, menuBar, about, logOut
+    /// CLA-220: the Cover Flow setting, "Albums only" or "All" (`coverFlowShows`).
+    case coverFlowShows
     /// CLA-196 (Jason 12-03): the Body row, above Color, only with `bodyOn`.
     case body
     /// CLA-196: a body on Pick Your myPod.
@@ -489,6 +491,10 @@ public struct Battery: Equatable, Sendable {
 }
 
 public enum Skin: String, CaseIterable, Sendable { case pocket = "Pocket", aqua = "Aqua", dark = "Dark" }
+
+/// CLA-220: what Cover Flow shows, where the service has the playlists' covers
+/// (`LibraryWords.coverFlowPlaylists`): the albums only, or the albums and the playlists.
+public enum CoverFlowShows: String, CaseIterable, Sendable { case albumsOnly = "Albums only", all = "All" }
 
 extension CaseIterable where Self: Equatable {
     var next: Self {
@@ -1006,6 +1012,8 @@ public struct AppState: Equatable, Sendable {
         return colors[top.sel]
     }
     public var clicker = true
+    /// CLA-220: the Cover Flow setting. It counts only where `words.coverFlowPlaylists` is on.
+    public var coverFlowShows = CoverFlowShows.all
     /// The Now Playing Bar setting (Round 11 card AK, change 109): the bar for the playing song
     /// on every list. Off by default.
     public var nowPlayingBar = false
@@ -1292,6 +1300,7 @@ public struct AppState: Equatable, Sendable {
     public var nowOverCovers: Bool {
         guard canFly, top.screen == .now, stack.count >= 2, stack[stack.count - 2].screen == .coverFlow else { return false }
         let sel = stack[stack.count - 2].sel
+        let albums = coverFlowAlbums
         return albums.indices.contains(sel) && current?.playlist == albums[sel].id
     }
 
@@ -1487,6 +1496,30 @@ public struct AppState: Equatable, Sendable {
         return keyed.sorted { ($0.key, $0.album.id) < ($1.key, $1.album.id) }.map(\.album)
     }
 
+    /// CLA-220: Cover Flow's covers: the albums, and with the setting All (where the service has
+    /// it) the playlists too, mixed in the same order by name. A playlist is an `Album` with the
+    /// playlist's ID and name and no artist; its songs, Play and the song panel go by that ID,
+    /// as for an album. Only Cover Flow reads this list; the skins' labels say "Playlist".
+    public var coverFlowAlbums: [Album] {
+        let playlists = coverFlowPlaylists.map { Album(id: $0.id, name: $0.name) }
+        guard !playlists.isEmpty else { return albums }
+        let keyed = (albums + playlists).map { (key: Album.SortKey($0.name), album: $0) }
+        return keyed.sorted { ($0.key, $0.album.id) < ($1.key, $1.album.id) }.map(\.album)
+    }
+
+    /// CLA-220: the playlists that Cover Flow shows: none with Albums only or where the service
+    /// has no playlist covers (Spotify, On This Mac).
+    var coverFlowPlaylists: [Playlist] {
+        guard words.coverFlowPlaylists, coverFlowShows == .all else { return [] }
+        return library.filter { !Playlist.isHidden($0.id) }
+    }
+
+    /// A Cover Flow cover by its ID: an album (`album(_:)`), or a playlist that Cover Flow shows.
+    public func coverFlowItem(_ id: String) -> Album? {
+        if Album.isID(id) { return album(id) }
+        return coverFlowPlaylists.first { $0.id == id }.map { Album(id: $0.id, name: $0.name) }
+    }
+
     /// The name of a song list for its title bar and its row: a playlist, the liked list,
     /// "Songs" (card BN) or an artist. Nil for an unknown ID.
     public func listName(_ id: String) -> String? {
@@ -1522,6 +1555,7 @@ public struct AppState: Equatable, Sendable {
     var settingsRows: [Row] {
         var rows: [Row] = features.serviceChoice ? [.service] : []
         rows += [.shuffle, .repeatMode]  // CLA-219: no Album Art row
+        if words.coverFlowPlaylists { rows.append(.coverFlowShows) }  // CLA-220: where Album Art was
         if bodyOn { rows.append(.body) }
         if features.colorChoice { rows.append(.deviceColor) }  // the phone is always black
         rows.append(.clicker)
@@ -1546,7 +1580,8 @@ public struct AppState: Equatable, Sendable {
             (words.libraryRows && service != .local ? [.playlist(Playlist.likedSongsID)] : [])
                 + library.filter { !Playlist.isHidden($0.id) }.map { .playlist($0.id) }
         case .artists: artists.map { .artist($0.id) }
-        case .albums, .coverFlow: albums.map { .album($0.id) }
+        case .albums: albums.map { .album($0.id) }
+        case .coverFlow: coverFlowAlbums.map { .album($0.id) }  // CLA-220: a playlist's row has its ID
         case .tracks(let pl), .albumPanel(let pl): tracks(in: pl).map { .track($0.id) }
         // No Skin row: 1.0 has only the Pocket skin. Dark and Aqua come later (design doc).
         // CLA-174: no Now Playing Bar row; the saved setting still shows the bar.
@@ -1620,6 +1655,10 @@ public struct AppState: Equatable, Sendable {
             seen.insert(album)
             if let id = large ? track.largeCoverID : cover { covers[album] = id }
         }
+        // CLA-220: a playlist in Cover Flow shows its own cover, never one of its songs'.
+        for playlist in coverFlowPlaylists {
+            if let id = large ? playlist.largeCoverID : playlist.coverID { covers[playlist.id] = id }
+        }
         return covers
     }
 
@@ -1627,7 +1666,7 @@ public struct AppState: Equatable, Sendable {
     /// middle. Nil when it is hidden.
     public var coverFlowLetter: String? {
         guard letterUntil > 0, top.screen == .coverFlow else { return nil }
-        let list = albums
+        let list = coverFlowAlbums
         return list.indices.contains(top.sel) ? Album.letter(list[top.sel].name) : nil
     }
 }

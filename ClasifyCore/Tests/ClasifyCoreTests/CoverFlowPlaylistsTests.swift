@@ -1,0 +1,130 @@
+import Testing
+@testable import ClasifyCore
+
+/// CLA-220 (Jason 17:42 JST 12-12): on Apple Music, Cover Flow can show the playlists too, mixed
+/// A to Z with the albums. "They should just work like albums, except for the parts that can't."
+@Suite struct CoverFlowPlaylistsTests {
+    static let chill = "applemusic:playlist:chill", abba = "applemusic:playlist:abba"
+
+    /// The main menu on Apple Music with the albums Blue and Aja (the library's songs read) and
+    /// the playlists Chill and Abba Mix (the list read), all read at 100.
+    func appleMusic(playlistTracks: Bool = false) -> AppState {
+        var s = mainMenu()
+        s.service = .appleMusic; s.words = .appleMusic
+        let songs = ["Blue", "Aja"].enumerated().map { i, name in
+            Track(id: "t\(i)", title: "t\(i)", artist: "a", duration: 100, coverID: "c\(i)",
+                  album: Album(id: "applemusic:album:\(i)", name: name))
+        }
+        let chill = [Track(id: "p1", title: "p1", artist: "b", duration: 100, coverID: "song-cover")]
+        s.library = [
+            Playlist(id: Playlist.libraryID, name: "", tracks: songs),
+            Playlist(id: Self.chill, name: "Chill", tracks: playlistTracks ? chill : [], trackCount: 1, coverID: "pc", largeCoverID: "pl"),
+            Playlist(id: Self.abba, name: "Abba Mix", tracks: [], trackCount: 3),
+        ]
+        s.loadedTracks = [Playlist.libraryID]
+        if playlistTracks { s.loadedTracks.insert(Self.chill) }
+        s.playlistsLoaded = true
+        s.readAt[Playlist.libraryID] = 100
+        s.readAt[AppState.readKey(.playlists)] = 100
+        return s
+    }
+
+    func names(_ s: AppState) -> [String] { s.coverFlowAlbums.map(\.name) }
+
+    @Test func allMixesThePlaylistsAToZWithTheAlbums() {
+        let s = appleMusic()
+        #expect(s.coverFlowShows == .all && names(s) == ["Abba Mix", "Aja", "Blue", "Chill"])
+        #expect(s.coverFlowAlbums.map(\.artist) == [nil, "a", "a", nil])  // no artist: the label says "Playlist"
+        #expect(s.albums.map(\.name) == ["Aja", "Blue"])  // the Albums screen keeps its albums
+        // A playlist shows its own cover, never one of its songs'; none given, none.
+        #expect(s.albumCovers[Self.chill] == "pc" && s.albumLargeCovers[Self.chill] == "pl")
+        #expect(s.albumCovers[Self.abba] == nil)
+        #expect(s.rows(for: Frame(screen: .coverFlow)).count == 4)
+        #expect(s.coverFlowItem(Self.chill) == Album(id: Self.chill, name: "Chill"))
+    }
+
+    @Test func albumsOnlyShowsTheAlbums() {
+        var s = appleMusic()
+        s.coverFlowShows = .albumsOnly
+        #expect(names(s) == ["Aja", "Blue"] && s.albumCovers[Self.chill] == nil && s.coverFlowItem(Self.chill) == nil)
+    }
+
+    @Test func theSettingsRowSwitchesAndIsSaved() {
+        var s = appleMusic()
+        send(&s, .wheel(99), .select)  // Settings, the last row
+        #expect(s.top.screen == .settings)
+        let rows = s.rows(for: s.top)
+        #expect(rows.firstIndex(of: .coverFlowShows) == rows.firstIndex(of: .repeatMode).map { $0 + 1 })
+        s.top.sel = rows.firstIndex(of: .coverFlowShows)!
+        send(&s, .select)
+        #expect(s.coverFlowShows == .albumsOnly && s.settings.coverFlowShows == .albumsOnly)
+        send(&s, .select)
+        #expect(s.coverFlowShows == .all)
+        let store = FakeSettings()
+        var saved = Settings()
+        saved.coverFlowShows = .albumsOnly
+        saved.save(to: store)
+        #expect(store.values["settings.coverFlow"] == "Albums only" && Settings(from: store).coverFlowShows == .albumsOnly)
+        #expect(Settings(from: FakeSettings()).coverFlowShows == .all)  // All by default
+    }
+
+    @Test func spotifyAndOnThisMacShowAlbumsOnlyWithNoRow() {
+        for words in [LibraryWords.spotify, .local] {
+            var s = appleMusic()
+            s.words = words
+            #expect(!s.rows(for: Frame(screen: .settings)).contains(.coverFlowShows))
+            #expect(s.coverFlowAlbums == s.albums && s.albumCovers[Self.chill] == nil)
+        }
+        var spotify = withCoverFlow(["Blue", "Aja"])
+        spotify.library.append(Playlist(id: "spotify:playlist:x", name: "Abba", tracks: [], coverID: "pc"))
+        spotify.playlistsLoaded = true
+        #expect(spotify.coverFlowAlbums == spotify.albums)
+        #expect(send(&spotify, .select, now: 150) == [])  // Cover Flow opens with no playlist read
+    }
+
+    @Test func aPlaylistCoverOpensItsPanelAndPlaysAsAnAlbumDoes() {
+        var s = appleMusic()
+        #expect(send(&s, .select, now: 150) == [])  // Cover Flow; both lists read 50 s ago: no read
+        #expect(s.top.screen == .coverFlow && names(s)[s.top.sel] == "Blue")  // the middle of four
+        send(&s, .wheel(1), now: 151)
+        #expect(names(s)[s.top.sel] == "Chill" && s.coverFlowAlbum == Self.chill)
+        // Select: the song panel, which reads the playlist's songs as an album's.
+        let fx = send(&s, .select, now: 152)
+        #expect(s.top.screen == .albumPanel(album: Self.chill) && fx == [.fetchTracks(token: s.tok, playlist: Self.chill)])
+
+        var read = appleMusic(playlistTracks: true)
+        send(&read, .select, .wheel(1), now: 150)
+        send(&read, .play, now: 151)
+        #expect(read.current == TrackRef(playlist: Self.chill, track: "p1") && read.top.screen == .now)
+        #expect(read.nowOverCovers)  // the middle cover flies to Now Playing
+        send(&read, .menu, now: 152)
+        // Cover Flow opens again on the playing playlist.
+        send(&read, .menu, .select, now: 153)
+        #expect(read.top.screen == .coverFlow && names(read)[read.top.sel] == "Chill")
+    }
+
+    @Test func coverFlowReadsAnOldPlaylistListAndStaysOnItsCover() {
+        var s = appleMusic()
+        s.readAt[AppState.readKey(.playlists)] = 0
+        #expect(send(&s, .select, now: 150) == [.refreshPlaylists])
+        #expect(names(s)[s.top.sel] == "Blue")
+        // A new playlist sorts before Blue: Cover Flow stays on Blue. The read covers come in.
+        send(&s, .playlistsRefreshed([
+            Playlist(id: "applemusic:playlist:new", name: "Aardvark", tracks: []),
+            Playlist(id: Self.chill, name: "Chill", tracks: [], coverID: "pc2"),
+        ]), now: 151)
+        #expect(names(s) == ["Aardvark", "Aja", "Blue", "Chill"] && names(s)[s.top.sel] == "Blue")
+        #expect(s.albumCovers[Self.chill] == "pc2")
+    }
+
+    @Test func aPlaylistKeepsItsCoverWhenItsSongsAreRead() {
+        var s = appleMusic()
+        send(&s, .select, .wheel(1), now: 150)
+        send(&s, .select, now: 151)  // the panel reads Chill's songs
+        send(&s, .tracksLoaded(token: s.tok, playlist: Self.chill,
+                               tracks: [Track(id: "p1", title: "p1", artist: "b", duration: 100, coverID: "song-cover")]), now: 152)
+        #expect(s.tracks(in: Self.chill).map(\.id) == ["p1"])
+        #expect(s.albumCovers[Self.chill] == "pc" && s.albumLargeCovers[Self.chill] == "pl")
+        #expect(s.library.first { $0.id == Self.chill }?.coverID == "pc")
+    }
+}

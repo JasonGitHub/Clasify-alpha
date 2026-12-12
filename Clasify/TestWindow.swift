@@ -183,6 +183,7 @@ private struct TestPanel: View {
         case .skin: "Skin: \(state.skin.rawValue)"
         case .deviceColor: "Color: \(state.color.rawValue)"
         case .body: "Body: \(state.body.rawValue)"
+        case .coverFlowShows: "Cover Flow: \(state.coverFlowShows.rawValue)"
         case .clicker: "Clicker: \(state.clicker ? "On" : "Off")"
         case .menuBar: "Menu Bar: \(state.menuBar ? "On" : "Off")"
         case .about: "About"
