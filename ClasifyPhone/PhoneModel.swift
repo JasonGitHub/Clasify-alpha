@@ -73,9 +73,13 @@ final class PhoneModel {
         battery = PhoneBattery(store: store)
     }
 
-    /// An input from the skin. The center button taps first, then the store gets the press.
+    /// An input from the skin. A press of the center button or of the ring (MENU, play, next,
+    /// previous) taps first, then the store gets the press.
     func send(_ action: Action) {
-        if action == .select { haptics?.press() }
+        switch action {
+        case .select, .menu, .play, .next, .prev: haptics?.press()
+        default: break
+        }
         store.send(action)
     }
 
