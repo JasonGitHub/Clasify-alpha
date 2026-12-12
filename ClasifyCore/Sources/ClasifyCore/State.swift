@@ -257,6 +257,8 @@ public enum Row: Equatable, Sendable {
     /// Card BN (Apple Music): the main menu's Artists and Songs, and one artist by its ID.
     case artists, songs, artist(String)
     case shuffle, repeatMode, skin, deviceColor, clicker, menuBar, about, logOut
+    /// CLA-224: the iPhone's "Lock Screen" row, after Clicker.
+    case lockScreen
     /// CLA-223: the Songs setting, "All" (the default) or "Library only" (`AppState.songsScope`).
     case songsScope
     /// CLA-220: the Cover Flow setting, "Albums only" or "All" (`coverFlowShows`).
@@ -1029,6 +1031,8 @@ public struct AppState: Equatable, Sendable {
         return colors[top.sel]
     }
     public var clicker = true
+    /// CLA-224: the lock screen card while music plays (iPhone only, `Features.lockScreen`). On by default.
+    public var lockScreen = true
     /// CLA-220: the Cover Flow setting. It counts only where `words.coverFlowPlaylists` is on.
     public var coverFlowShows = CoverFlowShows.all
     /// The Now Playing Bar setting (Round 11 card AK, change 109): the bar for the playing song
@@ -1353,9 +1357,9 @@ public struct AppState: Equatable, Sendable {
     }
 
     /// The screen is a half screen: a list pane on the left half with the covers on its right: the
-    /// main menu, Playlists and Albums.
+    /// main menu, Playlists, Artists (CLA-222) and Albums.
     public func isHalf(_ screen: Screen) -> Bool {
-        screen == .main || screen == .playlists || screen == .albums
+        screen == .main || screen == .playlists || screen == .artists || screen == .albums
     }
 
     /// The selected row of a half screen, whose covers show. Nil on other screens, and while
@@ -1371,8 +1375,9 @@ public struct AppState: Equatable, Sendable {
     /// - Playlists: albums from the playlists already read, or `albumsList` until one is read.
     /// - Liked Songs, Shuffle Songs and Settings: albums from `albumsList` (Liked Songs on
     ///   Spotify, the library on Apple Music), which setup reads.
-    /// - A playlist on the Playlists screen: albums from that playlist. Until its tracks are
-    ///   read, or when the read failed or has no covers, the covers that show stay.
+    /// - A playlist on the Playlists screen, or an artist on the Artists screen (CLA-222): albums
+    ///   from its songs. Until they are read, or when the read failed or has no covers, the covers
+    ///   that show stay.
     /// - An album on the Albums screen: that album's cover.
     /// Up to `mainArtCount` albums, each cover once, in a random order that `artSeed` sets.
     /// With none of these, the playing track's cover. Tracks with no cover are left out.
@@ -1381,7 +1386,7 @@ public struct AppState: Equatable, Sendable {
         let liked = tracks(in: albumsList)
         var pool: [Track]
         switch artRow {
-        case .playlist(let id)?, .album(let id)?:
+        case .playlist(let id)?, .artist(let id)?, .album(let id)?:
             let known = Album.isID(id) || isLoaded(.tracks(playlist: id))  // an album has its liked songs before a read
             let picks = Self.albums(known ? tracks(in: id) : [], seed: artSeed, count: mainArtCount)
             if !picks.isEmpty { mainArt = picks }
@@ -1580,6 +1585,7 @@ public struct AppState: Equatable, Sendable {
         if bodyOn { rows.append(.body) }
         if features.colorChoice { rows.append(.deviceColor) }  // the phone is always black
         rows.append(.clicker)
+        if features.lockScreen { rows.append(.lockScreen) }  // CLA-224
         if features.menuBar { rows.append(.menuBar) }
         rows.append(.about)
         // Paid flow (Jason 17:25 JST 12-07): a launch build has Sign in / Sign out, no Log out.

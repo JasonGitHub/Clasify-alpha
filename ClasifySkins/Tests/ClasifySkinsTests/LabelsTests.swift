@@ -338,6 +338,9 @@ func sampleState(platform: Platform = .mac) -> AppState {
         s.deviceColor = .black
         #expect(Labels.row(.deviceColor, on: .settings, in: s) == .init(label: "Color", value: "Black"))
         #expect(Labels.row(.clicker, on: .settings, in: s) == .init(label: "Clicker", value: "On"))
+        #expect(Labels.row(.lockScreen, on: .settings, in: s) == .init(label: "Lock Screen", value: "On"))  // CLA-224
+        s.lockScreen = false
+        #expect(Labels.row(.lockScreen, on: .settings, in: s) == .init(label: "Lock Screen", value: "Off"))
         #expect(Labels.row(.menuBar, on: .settings, in: s) == .init(label: "Menu Bar", value: "On"))  // card AN.1, 346
         s.menuBar = false
         #expect(Labels.row(.menuBar, on: .settings, in: s) == .init(label: "Menu Bar", value: "Off"))
