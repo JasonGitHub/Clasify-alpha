@@ -505,7 +505,11 @@ public final class AppleMusicPlayer: Player {
     private func playAfterRecovery(_ id: Int) {
         Task {
             guard id == loadID, !stopped, wantsPlay else { return }
-            do { try await player.play() } catch { log.add("seek recovery play() failed: \(Self.describe(error))") }
+            do { try await player.play() } catch {
+                log.add("seek recovery play() failed: \(Self.describe(error))")
+                // As in `resume()`: the user sees the failure, not a song that seems to play (Codex on #737).
+                return fail("Apple Music can’t play now", id: id, load: false, note: .musicKitError((error as NSError).code))
+            }
             if id != loadID && stopped { player.stop() }  // stop() ran during play()
             else if !wantsPlay { player.pause() }  // a pause came during play()
         }
@@ -522,6 +526,10 @@ public final class AppleMusicPlayer: Player {
             return fail("That song can’t play here", id: loadID, load: false)
         }
         log.add("seek lost the song at \(Int(watch.target)) s: queue built again at \(track), jump again")
+        // A scrub that still waits for the wheel to rest goes to the rebuilt queue (Codex on #737).
+        if let waiting = seeks.value { pendingSeek = waiting }
+        seeks.cancel()
+        scrub = nil
         loadID += 1
         loading = true
         lastPlaying = false
