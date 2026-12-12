@@ -1674,6 +1674,22 @@ public struct AppState: Equatable, Sendable {
     /// same song as `albumCovers`. The phone draws Cover Flow's covers over 300 pixels.
     public var albumLargeCovers: [String: String] { albumCoverIDs(large: true) }
 
+    /// CLA-202: Cover Flow draws the large cover for the albums within this many places of the
+    /// middle one (`CoverFlowStrip.largeNear`).
+    public static let coverFlowLargeNear = 2
+
+    /// CLA-202: the large cover IDs that Cover Flow draws now: the middle album's and those of
+    /// the `coverFlowLargeNear` albums on each side. Empty when Cover Flow does not show. The
+    /// phone's cover loader keeps them in memory, so a turn back to them never waits for disk.
+    public var coverFlowLargeCovers: Set<String> {
+        guard let frame = coverFlowFrame else { return [] }
+        let list = albums
+        guard !list.isEmpty else { return [] }
+        let large = albumLargeCovers, near = Self.coverFlowLargeNear
+        let sel = min(max(frame.sel, 0), list.count - 1)
+        return Set(list[max(0, sel - near)...min(list.count - 1, sel + near)].compactMap { large[$0.id] })
+    }
+
     private func albumCoverIDs(large: Bool) -> [String: String] {
         var covers: [String: String] = [:]
         var seen: Set<String> = []

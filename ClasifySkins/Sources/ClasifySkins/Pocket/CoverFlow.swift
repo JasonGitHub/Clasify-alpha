@@ -200,7 +200,7 @@ struct CoverFlowStrip: View, Animatable {
     /// CLA-202: the covers within this many places of the selected album may take the large
     /// cover (`CoverSize`), so the one that comes to the middle is already sharp. The others,
     /// turned and stacked, keep the default one, which saves memory and loads on a fast spin.
-    static let largeNear = 2
+    static let largeNear = AppState.coverFlowLargeNear
 
     /// Where an album `d` places from the middle shows: its center's offset from the middle in
     /// points, its turn in degrees, its scale and its opacity. Within one place of the middle

@@ -161,6 +161,8 @@ public final class ArtworkLoader {
                     if let id = covers[album.id] { ids.insert(id) }
                 }
             }
+            // CLA-202 (the phone): the large covers near the middle that Cover Flow draws.
+            if large { ids.formUnion(state.coverFlowLargeCovers) }
         }
         // Pay screen 2b: the cover of the song that waits.
         if state.top.screen == .pay, let id = state.payTrack?.coverID { ids.insert(id) }
