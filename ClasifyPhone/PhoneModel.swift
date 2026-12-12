@@ -12,9 +12,10 @@ import UIKit
 final class PhoneModel {
     let store: Store
     /// The album covers that the skin draws. No library covers on the phone: MusicKit Artwork
-    /// URLs only, memory only. The phone draws the main menu and Now Playing covers large
-    /// (CLA-202), so the loader keeps their large covers.
-    let artwork = ArtworkLoader(largeCovers: true)
+    /// URLs only. The phone draws the main menu and Now Playing covers large (CLA-202), so the
+    /// loader keeps their large covers. They also stay on disk in the Caches folder, at most
+    /// 100 MB, so they show at launch before the network answers (Jason 17:34 JST 12-12).
+    let artwork = ArtworkLoader(largeCovers: true, disk: DiskCoverStore.inCaches())
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var haptics: PhoneHaptics?
     @ObservationIgnored private var battery: PhoneBattery?

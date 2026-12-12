@@ -56,9 +56,19 @@ public final class ArtworkLoader {
     /// large cover stays in `kept`.
     private let largeCovers: Bool
 
-    public init(libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)? = nil, largeCovers: Bool = false) {
+    /// CLA-202 (Jason 17:34 JST 12-12): where Apple Music covers stay between launches, so they
+    /// show before the network answers. The phone passes the store in its Caches folder; nil
+    /// (the Mac) keeps every cover in memory only. Spotify covers never go to disk
+    /// (`CoverDisk.keeps`).
+    private let disk: (any CoverStore)?
+
+    public init(
+        libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)? = nil, largeCovers: Bool = false,
+        disk: (any CoverStore)? = nil
+    ) {
         self.libraryImage = libraryImage
         self.largeCovers = largeCovers
+        self.disk = disk
         cache.countLimit = 50
     }
 
@@ -178,9 +188,14 @@ public final class ArtworkLoader {
             var image: CGImage?
             if let library, let libraryImage {
                 image = await libraryImage(library.persistentID, library.side)
-            } else if let url, let data = await Self.fetch(url, with: session),
-                      let source = CGImageSourceCreateWithData(data as CFData, nil) {
-                image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+            } else if let url {
+                // Memory, then disk (the phone only), then the network.
+                let got = await CoverDisk.load(coverID, disk: disk, decode: Self.decode) { [session] in
+                    await Self.fetch(url, with: session)
+                }
+                image = got.image
+                // Written to disk after the image shows, on the store's own actor.
+                if let bytes = got.store, let disk { Task { await disk.store(bytes, for: coverID) } }
             }
             if let image {
                 cache.setObject(image, forKey: coverID as NSString)
@@ -191,6 +206,12 @@ public final class ArtworkLoader {
                 failedAt[coverID] = (.now, (failedAt[coverID]?.count ?? 0) + 1)
             }
         }
+    }
+
+    /// The first image in `data`, or nil when it does not decode.
+    private static func decode(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
     /// The image bytes, or nil on any failure. It runs off the main actor. The decode of
