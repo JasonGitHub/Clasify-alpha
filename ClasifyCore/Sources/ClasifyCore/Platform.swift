@@ -16,9 +16,10 @@ public struct Features: Equatable, Sendable {
     public var menuBar: Bool
     /// The 3D device: the tour's turn step, `.view3D` and `.deviceTurned`.
     public var views3D: Bool
-    /// The Now Playing wheel sets the output volume (`.setVolume`). On every platform since
-    /// Jason's OK 14:40 JST 12-12: the phone sets the iPhone's volume (`PhoneVolume`).
-    public var wheelVolume: Bool
+    /// A volume change from outside the app (the iPhone's side buttons, `.volumeReported`)
+    /// shows the Now Playing volume bar, as a wheel turn does (Jason's OK 15:18 JST 12-12).
+    /// Not on the Mac: macOS shows its own picture for the volume keys.
+    public var buttonVolumeBar: Bool
     /// The main menu's Search row (with `search.on`).
     public var search: Bool
     /// Activate (card BW) and its server checks. TestFlight and the App Store do this on the phone.
@@ -43,7 +44,7 @@ public struct Features: Equatable, Sendable {
         case .phone: [.appleMusic]
         }
         (menuBar, views3D, search) = (mac, mac, mac)
-        wheelVolume = true
+        buttonVolumeBar = !mac
         // Only the website's Mac app has our server's activation and the beta. The store app's
         // Report a Problem opens a mail, as on the phone.
         (activation, betaNotices) = (platform == .mac, platform == .mac)
