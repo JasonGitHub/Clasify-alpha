@@ -1139,7 +1139,6 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                     let i = order.firstIndex(of: s.repeatMode) ?? 0
                     setRepeat(order[clamp(i + d.signum(), 0, order.count - 1)])
                 case .volume:
-                    guard s.features.wheelVolume else { break }
                     s.volume = clamp(s.volume + d * 5, 0, 100)
                     s.overlayUntil = now + 1.5
                     fx.append(.setVolume(s.volume))
@@ -1527,7 +1526,15 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .volumeReported(let percent):  // Spotify's volume stays in `volume` / `spotifyVolume`
             guard s.service != .spotify else { return }
-            s.volume = clamp(percent, 0, 100)
+            let volume = clamp(percent, 0, 100)
+            // The phone's side buttons show the volume bar on Now Playing, as the wheel does. The
+            // echo of our own `.setVolume` and the first read at start bring no new value, so they
+            // open nothing. An open scrub, shuffle or repeat slider stays, so a turn is not cut.
+            if volume != s.volume && s.features.buttonVolumeBar && s.top.screen == .now
+                && s.current != nil && s.nowMode == .volume {
+                s.overlayUntil = now + 1.5
+            }
+            s.volume = volume
 
         case .trackEnded(let gen):  // the engine already stopped; Repeat One and All never end
             guard s.isPlaying, s.current != nil, gen == s.playGen else { return }

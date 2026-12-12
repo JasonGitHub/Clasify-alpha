@@ -13,10 +13,10 @@ import Testing
         #expect(AppState().platform == .mac && AppState().features == Features(.mac))
         let f = Features(.mac)
         #expect(f.services == [.spotify, .appleMusic, .local] && f.serviceChoice)
-        #expect(f.menuBar && f.views3D && f.wheelVolume && f.search)
+        #expect(f.menuBar && f.views3D && !f.buttonVolumeBar && f.search)
         let phone = Features(.phone)
         #expect(phone.services == [.appleMusic] && !phone.serviceChoice)
-        #expect(!phone.menuBar && !phone.views3D && phone.wheelVolume && !phone.search)
+        #expect(!phone.menuBar && !phone.views3D && phone.buttonVolumeBar && !phone.search)
         #expect(f.colorChoice && Features(.macStore).colorChoice && !phone.colorChoice)  // the phone is always black
     }
 
@@ -89,6 +89,62 @@ import Testing
         #expect(s.top.screen == .now && send(&s, .wheel(-2)) == [.setVolume(50)] && s.volume == 50)
         send(&s, .volumeReported(31))
         #expect(s.volume == 31)
+    }
+
+    /// Jason 15:18 JST 12-12: on the phone's Now Playing, a side-button change shows the volume
+    /// bar with the wheel's timeout. A known value (our own write's echo) opens nothing.
+    func phoneNowPlaying() -> AppState {
+        var s = on(.phone, playing())
+        s.service = .appleMusic  // the phone's one service; `playing()` is a Spotify state
+        return s
+    }
+
+    @Test func aSideButtonChangeOnNowPlayingShowsTheVolumeBar() {
+        var s = phoneNowPlaying()
+        #expect(s.top.screen == .now && s.nowMode == .volume && s.overlayUntil == 0)
+        #expect(send(&s, .volumeReported(s.volume - 10), now: 200).isEmpty)
+        #expect(s.overlayUntil == 201.5 && s.nowMode == .volume)
+        send(&s, .tick, now: 202)
+        #expect(s.overlayUntil == 0)  // it hides as after a wheel turn
+    }
+
+    @Test func theSameVolumeOpensNoBar() {
+        var s = phoneNowPlaying()
+        send(&s, .volumeReported(s.volume))
+        #expect(s.overlayUntil == 0)
+        send(&s, .wheel(-2), now: 300)  // our own write, then its echo
+        let open = s.overlayUntil
+        send(&s, .volumeReported(s.volume), now: 301)
+        #expect(open == 301.5 && s.overlayUntil == open)
+    }
+
+    @Test func aSideButtonChangeElsewhereOrOverASliderOpensNoBar() {
+        var s = phoneNowPlaying()
+        send(&s, .menu)
+        #expect(s.top.screen != .now)
+        send(&s, .volumeReported(s.volume - 10))
+        #expect(s.overlayUntil == 0 && s.volume == phoneNowPlaying().volume - 10)
+        var slider = phoneNowPlaying()
+        send(&slider, .select, now: 400)  // the scrub bar
+        let until = slider.overlayUntil
+        send(&slider, .volumeReported(slider.volume - 10), now: 401)
+        #expect(slider.nowMode == .scrub && slider.overlayUntil == until)
+    }
+
+    @Test func theMacShowsNoBarForAReportedVolume() {
+        for platform in [Platform.mac, .macStore] {
+            var s = on(platform, playing())
+            s.service = .appleMusic
+            send(&s, .volumeReported(s.volume - 10))
+            #expect(s.overlayUntil == 0)
+        }
+    }
+
+    @Test func aSpotifyReportStaysUntouched() {
+        var s = on(.phone, playing())  // a Spotify state
+        let before = s
+        send(&s, .volumeReported(before.volume - 10))
+        #expect(s.volume == before.volume && s.overlayUntil == 0)
     }
 
     @Test func aResetAndTheSettingsKeepThePlatform() {
