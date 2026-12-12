@@ -158,44 +158,59 @@ public final class AppleMusicPlayer: Player {
                     log.add("player load \(id) read by ID, queue the one song \(song.title)")
                 }
             }
-            hasQueue = true  // `setQueue` set Repeat before the queue
-            do {
-                let preparing = ContinuousClock.now
-                try await player.prepareToPlay()
-                log.add("player load \(id) prepareToPlay \(PlayLog.ms(since: preparing)) ms")
-                guard id == loadID else { return }
-                if wantsPlay { try await player.play() }
-                log.add("player load \(id) play() " + (wantsPlay ? "ok, status \(player.state.playbackStatus)" : "not asked"))
-            } catch {
-                log.add("player load \(id) failed: \(Self.describe(error))")
-                return fail("That song can’t play here", id: id, load: true, note: .musicKitError((error as NSError).code))
-            }
-            guard id == loadID else {
-                // stop() ran during play(), for example on a service switch: play must not go on.
-                // A newer load replaces the queue itself, so stop only when nothing newer started.
-                if stopped { player.stop() }
-                return
-            }
-            if !wantsPlay && player.state.playbackStatus == .playing { player.pause() }  // paused during play()
-            let skips = pendingSkips, seek = pendingSeek
-            pendingSkips = []
-            pendingSeek = nil
-            for forward in skips {
-                if forward { _ = try? await player.skipToNextEntry() } else { _ = try? await player.skipToPreviousEntry() }
-            }
-            guard id == loadID else { return }
-            if let seek { player.playbackTime = seek }
-            loading = false
-            lastPlaying = wantsPlay
-            if skips.isEmpty {
-                lastTrack = trackID
-                send(.trackChanged(trackID, playing: wantsPlay, generation: self.generation))
-            } else {
-                lastTrack = nil  // the first poll reports the track that the skips reached
-            }
-            startPolling()
-            if shuffle != queueShuffled { await reorder(id) }  // CLA-233: Shuffle changed during the load
+            await start(id, trackID: trackID)
         }
+    }
+
+    /// Prepares and plays the queue that `setQueue` set, for load `id`, then runs what came
+    /// during it: a stop, a pause, Next and Prev, a seek. CLA-233: a reorder starts its new
+    /// queue here too, at `time`, the place of the song that played.
+    private func start(_ id: Int, trackID: String, at time: Double? = nil, silentSince: ContinuousClock.Instant? = nil) async {
+        hasQueue = true  // `setQueue` set Repeat before the queue
+        do {
+            let preparing = ContinuousClock.now
+            try await player.prepareToPlay()
+            log.add("player load \(id) prepareToPlay \(PlayLog.ms(since: preparing)) ms")
+            guard id == loadID else { return }
+            if let time { player.playbackTime = time }
+            if wantsPlay { try await player.play() }
+            log.add("player load \(id) play() " + (wantsPlay ? "ok, status \(player.state.playbackStatus)" : "not asked"))
+            if let silentSince { log.add("player load \(id) new queue: silent \(PlayLog.ms(since: silentSince)) ms") }
+        } catch {
+            log.add("player load \(id) failed: \(Self.describe(error))")
+            log.add(queueFacts())  // CLA-242
+            return fail("That song can’t play here", id: id, load: true, note: .musicKitError((error as NSError).code))
+        }
+        guard id == loadID else {
+            // stop() ran during play(), for example on a service switch: play must not go on.
+            // A newer load replaces the queue itself, so stop only when nothing newer started.
+            if stopped { player.stop() }
+            return
+        }
+        if !wantsPlay && player.state.playbackStatus == .playing { player.pause() }  // paused during play()
+        let skips = pendingSkips, seek = pendingSeek
+        pendingSkips = []
+        pendingSeek = nil
+        for forward in skips {
+            // CLA-233: a Prev on the queue's first song goes up the list (`QueueOrder.prevRow`).
+            if !forward, let current = nowPlaying, let playing = queueIDs.firstIndex(of: current),
+               let row = QueueOrder.prevRow(playing: playing, first: queueFirst, shape: queueShape) {
+                return await requeue(id, from: row, at: nil, why: "prev")
+            }
+            if forward { _ = try? await player.skipToNextEntry() } else { _ = try? await player.skipToPreviousEntry() }
+        }
+        guard id == loadID else { return }
+        if let seek { player.playbackTime = seek }
+        loading = false
+        lastPlaying = wantsPlay
+        if skips.isEmpty {
+            lastTrack = trackID
+            send(.trackChanged(trackID, playing: wantsPlay, generation: self.generation))
+        } else {
+            lastTrack = nil  // the first poll reports the track that the skips reached
+        }
+        startPolling()
+        if shape != queueShape { await reorder(id) }  // CLA-233: Shuffle or Repeat changed during the load
     }
 
     public func pause() {
@@ -249,6 +264,13 @@ public final class AppleMusicPlayer: Player {
         dropSeek("a prev")
         if loading { pendingSkips.append(false); pendingSeek = nil; return }  // the load runs it
         guard hasQueue else { return }
+        // CLA-233: the queue starts at the picked song, so Prev on it goes up the list here.
+        if let current = nowPlaying, let playing = queueIDs.firstIndex(of: current),
+           let row = QueueOrder.prevRow(playing: playing, first: queueFirst, shape: queueShape) {
+            let id = loadID
+            Task { await requeue(id, from: row, at: nil, why: "prev") }
+            return
+        }
         Task { _ = try? await player.skipToPreviousEntry() }
     }
 
@@ -256,7 +278,7 @@ public final class AppleMusicPlayer: Player {
         shuffle = on
         applyModes()
         // CLA-233: our own order changes, after the effects that came with this one: a play
-        // sends Shuffle right before its load, and then the load's new queue is enough.
+        // sends Shuffle and Repeat right before its load, and then the load's new queue is enough.
         let id = loadID
         Task { await reorder(id) }
     }
@@ -264,6 +286,8 @@ public final class AppleMusicPlayer: Player {
     public func setRepeat(_ mode: RepeatMode) {
         repeatMode = mode
         applyModes()
+        let id = loadID
+        Task { await reorder(id) }  // CLA-233: Repeat All with Shuffle off wraps to the list's top
     }
 
     public func seek(to seconds: Double, generation: Int) {
@@ -320,44 +344,65 @@ public final class AppleMusicPlayer: Player {
         setModes()
     }
 
-    /// CLA-233: the list that the queue plays, in list order, with the store IDs of its songs,
-    /// and whether the queue plays it shuffled.
+    /// CLA-233: the list that the queue plays, in list order, with the store IDs of its songs;
+    /// the row that the queue starts with; and the shape of its order.
     private var queueSongs: [Song] = []
     private var queueIDs: [String] = []
-    private var queueShuffled = false
+    private var queueFirst = 0
+    private var queueShape = QueueOrder.Shape(shuffle: false, repeatMode: .off)
+    private var queueSetAt = ContinuousClock.now
 
-    /// CLA-233: queues `songs` (a list, in list order) from row `row`, in our own order
-    /// (`QueueOrder`): with Shuffle on, that song first and the rest shuffled. MusicKit's own
-    /// shuffle stays off, because with a big queue it did not start on the picked song and
-    /// later swapped in a new queue (Jason's iPhone logs). Repeat is set before the queue.
-    private func setQueue(_ songs: [Song], ids: [String], from row: Int, load id: Int) {
-        var random = SystemRandomNumberGenerator()
-        let order = QueueOrder.order(count: songs.count, start: row, shuffle: shuffle, using: &random)
-        let ordered = order.rows.map { songs[$0] }
-        guard !ordered.isEmpty else { return }
-        (queueSongs, queueIDs, queueShuffled) = (songs, ids, shuffle)
-        setModes()
-        log.add("player load \(id) modes shuffle \(shuffle) (ours) repeat \(repeatMode.rawValue)")
-        player.queue = ApplicationMusicPlayer.Queue(for: ordered, startingAt: ordered[order.start])
+    /// CLA-242: after a failed start, what tells a song that can't play from a big queue that
+    /// failed: the queue's size, the time since it was set, and whether the first song has play
+    /// parameters and a catalog ID. A song with both that plays at the next pick points to the queue.
+    private func queueFacts() -> String {
+        let song = queueSongs.indices.contains(queueFirst) ? queueSongs[queueFirst] : nil
+        return "player queue facts: \(queueSongs.count) songs, row \(queueFirst), \(PlayLog.ms(since: queueSetAt)) ms after the queue, "
+            + "play parameters \(song?.playParameters == nil ? "no" : "yes"), "
+            + "catalog ID \(song.flatMap(AppleMusicReads.catalogID) == nil ? "no" : "yes")"
     }
 
-    /// CLA-233: Shuffle turned on or off while a queue plays: the song that plays now stays, at
-    /// its time, and the rest of the list follows in the new order. Nothing during a load (the
-    /// load checks at its end), after a stop, or when a newer load or stop came first.
+    private var shape: QueueOrder.Shape { QueueOrder.Shape(shuffle: shuffle, repeatMode: repeatMode) }
+
+    /// CLA-233: queues `songs` (a list, in list order) in our own order (`QueueOrder`), with
+    /// row `row` always the first entry: with a big queue, MusicKit played entry 0 (or its own
+    /// shuffle) first and applied the start entry seconds later. MusicKit's shuffle stays off.
+    /// Repeat is set before the queue.
+    private func setQueue(_ songs: [Song], ids: [String], from row: Int, load id: Int) {
+        var random = SystemRandomNumberGenerator()
+        let ordered = QueueOrder.order(count: songs.count, start: row, shape: shape, using: &random).map { songs[$0] }
+        guard let first = ordered.first else { return }
+        (queueSongs, queueIDs, queueFirst, queueShape) = (songs, ids, row, shape)
+        queueSetAt = .now
+        setModes()
+        log.add("player load \(id) modes shuffle \(shuffle) (ours) repeat \(repeatMode.rawValue), queue \(ordered.count) from row \(row)")
+        player.queue = ApplicationMusicPlayer.Queue(for: ordered, startingAt: first)
+    }
+
+    /// CLA-233: Shuffle or Repeat changed while a queue plays, so the order's shape changed: the
+    /// song that plays now starts the new queue, at its time. Nothing when the shape is the same,
+    /// during a load (the load checks at its end), after a stop, or after a newer load or stop.
     private func reorder(_ id: Int) async {
-        guard id == loadID, hasQueue, !loading, !stopped, shuffle != queueShuffled, queueSongs.count > 1,
+        guard id == loadID, hasQueue, !loading, !stopped, shape != queueShape, queueSongs.count > 1,
               let current = nowPlaying, let row = queueIDs.firstIndex(of: current) else { return }
-        let time = player.playbackTime
-        log.add("player reorder: shuffle \(shuffle) from \(current) at \(Int(time)) s")
-        setQueue(queueSongs, ids: queueIDs, from: row, load: id)
-        do {
-            try await player.prepareToPlay()
-            guard id == loadID else { return }
-            player.playbackTime = time
-            if wantsPlay { try await player.play() }
-        } catch {
-            log.add("player reorder failed: \(Self.describe(error))")
-        }
+        await requeue(id, from: row, at: player.playbackTime, why: "reorder")
+    }
+
+    /// CLA-233: a new queue of the same list from row `row`, at `time` (nil: the song's start),
+    /// run as a load of that song, so Pause, Stop, Next, Prev and a seek during it wait for it
+    /// (Codex on #736). Its play log line says how long the music was silent.
+    private func requeue(_ id: Int, from row: Int, at time: Double?, why: String) async {
+        guard id == loadID, hasQueue, !stopped, queueIDs.indices.contains(row) else { return }
+        let silent = ContinuousClock.now
+        loadID += 1
+        let mine = loadID
+        loading = true
+        pendingSkips = []
+        pendingSeek = nil
+        dropSeek("a " + why)
+        log.add("player load \(mine) \(why): from row \(row) at \(Int(time ?? 0)) s")
+        setQueue(queueSongs, ids: queueIDs, from: row, load: mine)
+        await start(mine, trackID: queueIDs[row], at: time, silentSince: silent)
     }
 
     private func setModes() {
