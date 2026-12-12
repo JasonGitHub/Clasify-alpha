@@ -600,6 +600,59 @@ import Testing
         #expect(!shot.isDark(Self.screenLeft + 125, Self.listTop + 57))
     }
 
+    /// CLA-220: on Apple Music, Cover Flow shows playlists among the albums, A to Z. A playlist
+    /// shows its own cover, says "Playlist" under its name, and turns into its song panel.
+    @Test func coverFlowShowsPlaylistsAmongTheAlbums() throws {
+        let red = try #require(Self.solidImage(red: 1, green: 0, blue: 0))
+        let blue = try #require(Self.solidImage(red: 0, green: 0, blue: 1))
+        var s = sampleState()
+        s.service = .appleMusic; s.words = .appleMusic
+        let names = ["Aja", "Blue", "Dark Side"]
+        let songs = names.enumerated().map { i, name in
+            Track(id: "t\(i)", title: "t\(i)", artist: "a", duration: 100, coverID: "c\(i)",
+                  album: Album(id: "applemusic:album:\(i)", name: name, artist: "Artist \(i)"))
+        }
+        let mix = (1...4).map { Track(id: "m\($0)", title: "Mix Song \($0)", artist: "Band \($0)", duration: 200) }
+        s.library = [
+            Playlist(id: Playlist.likedSongsID, name: "Liked Songs", tracks: songs),
+            Playlist(id: Playlist.libraryID, name: "", tracks: songs),
+            Playlist(id: "applemusic:playlist:chill", name: "Chill Mix", tracks: mix, coverID: "pc", largeCoverID: "pc-large"),
+            Playlist(id: "applemusic:playlist:bare", name: "Bare List", tracks: []),
+        ]
+        s.loadedTracks = [Playlist.likedSongsID, Playlist.libraryID, "applemusic:playlist:chill"]
+        s.playlistsLoaded = true
+        #expect(s.coverFlowAlbums.map(\.name) == ["Aja", "Bare List", "Blue", "Chill Mix", "Dark Side"])
+        s.stack.append(Frame(screen: .coverFlow))
+        s.top.sel = 3  // Chill Mix
+        let art = Artwork { $0.hasPrefix("pc") ? red : blue }
+        let shot = try render(s, "cover-flow-playlists", artwork: art)
+        // The playlist's own cover in the middle, red; the albums beside it, blue.
+        let middle = shot.rgb(Self.screenLeft + 150, Self.listTop + 82)
+        #expect(middle.r > 200 && middle.b < 60, "middle \(middle)")
+        for x in [150 - 72, 150 + 72] {
+            let side = shot.rgb(Self.screenLeft + x, Self.listTop + 82)
+            #expect(side.b > 150 && side.r < 60, "side \(side)")
+        }
+        // The name, bold black, on the line at 164.
+        #expect((100...200).contains { shot.isDark(Self.screenLeft + $0, Self.listTop + 172) })
+
+        // Bare List has no Apple Music cover: the built no-cover look, never a blue album cover.
+        s.top.sel = 1
+        let bare = try render(s, "cover-flow-playlist-no-cover", artwork: art)
+        let none = bare.rgb(Self.screenLeft + 150, Self.listTop + 82)
+        #expect(!(none.b > 150 && none.r < 60), "no cover \(none)")
+
+        // The playlist turns into its song panel, like an album.
+        s.top.sel = 3
+        s.stack.append(Frame(screen: .albumPanel(album: "applemusic:playlist:chill")))
+        s.top.sel = 1
+        let panel = try render(s, "cover-flow-playlist-panel", artwork: art)
+        let bar = panel.rgb(Self.screenLeft + 150, Self.listTop + 9 + 30)
+        #expect(bar.b > bar.r + 30 && bar.b < 200, "bar \(bar)")
+        #expect(panel.isBlue(Self.screenLeft + 150, Self.listTop + 9 + 41 + 23 + 11))  // the second song
+        #expect(panel.isLight(Self.screenLeft + 10, Self.listTop + 120))  // the glass beside the panel
+    }
+
     @Test func theSongPanelFollowsTheMockup() {
         #expect(AlbumPanel.height(songs: 1) == 188 && AlbumPanel.height(songs: 6) == 188)  // the smallest panel
         #expect(AlbumPanel.height(songs: 7) == 197 && AlbumPanel.height(songs: 14) == 197)  // then it scrolls
