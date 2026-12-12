@@ -56,6 +56,15 @@ struct PocketMeasures: Equatable, Sendable {
     /// The main menu's and Playlists' covers: the side of each, centered in the 150 point pane.
     var artSide: Double = 250
 
+    /// The points that one screen unit takes: 1 on the Mac, where the screen is drawn at its
+    /// size; on the phone `PhoneLook.scale`, which `PhoneBody` sets, because it scales the
+    /// 300 unit screen to the phone. With the display scale it gives a cover's pixels
+    /// (`coverPixels`), so each body gets covers that are sharp at the size it draws them.
+    var pointsPerUnit: CGFloat = 1
+
+    /// The pixels across a cover of `side` units on a display of `displayScale`.
+    func coverPixels(_ side: CGFloat, displayScale: CGFloat) -> CGFloat { side * pointsPerUnit * max(displayScale, 1) }
+
     /// CLA-202 (E5): the iPhone's taller screen, 300 x 284.5 units. Its 9 rows are
     /// (284.5 - 19) / 9 = 29.5 by the list's own rule. The four redrawn layouts (Designer 2's
     /// "Redraws for the taller screen"):
@@ -708,17 +717,29 @@ struct PocketRow: View {
 /// The 1 point line at the bottom of a two-line row. Rows are 36.6 or 41.2 points tall, so a row's
 /// bottom is often between two display pixels. The line moves up to the pixel above it, so every
 /// line is equally sharp and thick.
+/// The phone scales the screen (`PocketMeasures.pointsPerUnit`): there the line is the whole
+/// pixels of one unit, rounded down, and the move is in units.
 struct RowDivider: View {
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.pocketMeasures.pointsPerUnit) private var pointsPerUnit
+
+    /// The line's height and its top in the row, in units. `bottom` is the row's bottom in
+    /// global points (after the phone's scale), `rowHeight` the row's height in units.
+    static func place(bottom: CGFloat, rowHeight: CGFloat, displayScale: CGFloat, pointsPerUnit: CGFloat) -> (height: CGFloat, top: CGFloat) {
+        let scale = max(displayScale, 1), unit = max(pointsPerUnit, 0.01)
+        let snapped = (bottom * scale).rounded(.down) / scale
+        // On the Mac (1 unit = 1 point) this is 1, exactly.
+        let height = max((scale * unit).rounded(.down), 1) / (scale * unit)
+        return (height, rowHeight - height - (bottom - snapped) / unit)
+    }
 
     var body: some View {
         GeometryReader { g in
-            let scale = max(displayScale, 1)
-            let bottom = g.frame(in: .global).maxY
-            let snapped = (bottom * scale).rounded(.down) / scale
+            let line = Self.place(bottom: g.frame(in: .global).maxY, rowHeight: g.size.height,
+                                  displayScale: displayScale, pointsPerUnit: pointsPerUnit)
             Pocket.divider
-                .frame(width: g.size.width, height: 1)
-                .offset(y: g.size.height - 1 - (bottom - snapped))
+                .frame(width: g.size.width, height: line.height)
+                .offset(y: line.top)
         }
     }
 }

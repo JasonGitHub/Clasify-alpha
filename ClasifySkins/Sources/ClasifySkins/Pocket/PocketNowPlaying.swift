@@ -22,6 +22,8 @@ struct PocketNowPlaying: View {
     @State private var lastCover: CoverArt.Shown?
     /// CLA-202: the cover's and the text's places (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
+    /// With `m.pointsPerUnit`, the cover's pixels, so the phone asks for the large cover.
+    @Environment(\.displayScale) private var displayScale
 
     /// The cover's side on the Mac (`PocketMeasures.nowCoverSide`), and the left edge of the
     /// four bars and their width.
@@ -85,9 +87,13 @@ struct PocketNowPlaying: View {
     /// The 126.6 point cover with its 22 point reflection, tilted as in the photo (on the Mac;
     /// `PocketMeasures` gives each body's).
     private func cover(_ now: Labels.NowText) -> some View {
-        let fresh = artwork.image(for: now.coverID)
+        // The large cover when it is drawn over 300 pixels (the phone), else the default one.
+        // Asking for a cover also starts its load.
+        let ids = CoverSize.ids(small: now.coverID, large: now.largeCoverID,
+                                pixels: m.coverPixels(m.nowCoverSide, displayScale: displayScale))
+        let fresh: CGImage? = ids.reduce(nil) { found, id in found ?? artwork.image(for: id) }
         let shown = CoverArt.shown(
-            fresh: fresh, coverID: now.coverID, pending: artwork.isPending(now.coverID), last: lastCover)
+            fresh: fresh, coverID: now.coverID, pending: ids.contains { artwork.isPending($0) }, last: lastCover)
         let art = CoverArt(image: shown, notesSize: 80)
         let side = m.nowCoverSide
         return VStack(spacing: 0) {

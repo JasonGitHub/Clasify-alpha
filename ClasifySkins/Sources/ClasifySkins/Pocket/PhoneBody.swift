@@ -64,6 +64,8 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
             ZStack(alignment: .topLeading) {
                 Color.black
                 screen()
+                    // The screens ask for covers by the pixels they take after this scale.
+                    .transformEnvironment(\.pocketMeasures) { $0.pointsPerUnit = look.scale }
                     .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .topLeading)
                     .scaleEffect(look.scale, anchor: .topLeading)
                     .frame(width: look.screen.width, height: look.screen.height, alignment: .topLeading)

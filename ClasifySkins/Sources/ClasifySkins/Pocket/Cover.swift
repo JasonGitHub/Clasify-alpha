@@ -1,5 +1,26 @@
 import SwiftUI
 
+/// Which cover to ask for: a track has a default cover (`Track.coverID`, about 300 px) and
+/// often a large one (`largeCoverID`, about 640 px). A cover drawn over 300 pixels asks for the
+/// large one. The default cover stands in while it loads, up to twice its size; past that it
+/// looks blurred, so the cover waits for the large one. On the Mac (Now Playing 253 px, the
+/// main menu 500 px) this is the same as before; the phone draws them up to 4 times larger.
+enum CoverSize {
+    /// The default cover's side in pixels.
+    static let small: CGFloat = 300
+
+    /// The default cover may show for a cover of `pixels`.
+    static func smallStandsIn(_ pixels: CGFloat) -> Bool { pixels <= 2 * small }
+
+    /// The covers to try, best first, for a cover of `pixels`: the large one when it is drawn
+    /// over `small` pixels, then the default one while it may stand in.
+    static func ids(small: String?, large: String?, pixels: CGFloat) -> [String] {
+        let plain = small.map { [$0] } ?? []
+        guard let large, pixels > Self.small else { return plain }
+        return smallStandsIn(pixels) ? [large] + plain : [large]
+    }
+}
+
 /// A track's cover in Now Playing and the main menu: the loaded image, or else a blue-grey
 /// square with white joined notes. The square is the same for a track with no cover, a cover
 /// that is loading and a cover that failed (Jason, 2026-11-06).

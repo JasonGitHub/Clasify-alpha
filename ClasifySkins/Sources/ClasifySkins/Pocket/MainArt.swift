@@ -17,8 +17,12 @@ struct MainArt: View {
     /// front's picture (`K3DSpike.snapshot`) cannot draw an AppKit view, so it draws the covers
     /// in SwiftUI, at the time of the menu that shows (`liveStart`).
     @Environment(\.pocketSnapshot) private var snapshot
-    /// CLA-202: the cover's side (`PocketMeasures.artSide`).
-    @Environment(\.pocketMeasures.artSide) private var side
+    /// CLA-202: the cover's side (`PocketMeasures.artSide`), and its pixels with the display scale.
+    @Environment(\.pocketMeasures) private var measures
+    @Environment(\.displayScale) private var displayScale
+    private var side: Double { measures.artSide }
+    /// The default cover may stand in for the large one (`CoverSize`): yes on the Mac, no on the phone.
+    private var smallStandsIn: Bool { CoverSize.smallStandsIn(measures.coverPixels(side, displayScale: displayScale)) }
     /// When the main menu that shows on the screen appeared, for the 3D front's picture.
     @MainActor static var liveStart: Double?
     /// When this view appeared. Leaving the main menu ends the view, so a return starts over.
@@ -103,11 +107,24 @@ struct MainArt: View {
     /// One cover only (a one-album list): its single turn lasts as long as the panel. So with
     /// a cold cache it keeps the default cover until the panel is made again, and never swaps
     /// while it shows. With the large cover already in memory, it is sharp from the start.
+    /// When the default cover may not stand in (`smallStandsIn` false: the phone draws it over
+    /// twice its size), the layer waits for the large cover and takes it as soon as it is in
+    /// memory; until then the cover before it stands in (`sources`). A track with no large
+    /// cover keeps its default one.
     static func coverID(
-        for track: ClasifyCore.Track, turnStart: Double, loaded: (String) -> Bool, loadedAt: (String) -> Double?
+        for track: ClasifyCore.Track, turnStart: Double, smallStandsIn: Bool = true,
+        loaded: (String) -> Bool, loadedAt: (String) -> Double?
     ) -> String? {
-        if let large = track.largeCoverID, loaded(large), let at = loadedAt(large), at <= turnStart { return large }
+        guard let large = track.largeCoverID else { return track.coverID }
+        if !smallStandsIn { return loaded(large) ? large : nil }
+        if loaded(large), let at = loadedAt(large), at <= turnStart { return large }
         return track.coverID
+    }
+
+    /// The cover that a panel waits for before it shows a track: the default one, or the large
+    /// one when the default may not stand in.
+    static func firstCoverID(for track: ClasifyCore.Track, smallStandsIn: Bool) -> String? {
+        smallStandsIn ? track.coverID : track.largeCoverID ?? track.coverID
     }
 
     /// Each missing item takes the nearest one before it, wrapping around, so a cover that has
@@ -139,7 +156,7 @@ struct MainArt: View {
             let images = tracks.indices.map { i in
                 let turnStart = base + Self.motion(at: t, index: i, count: tracks.count).start
                 let id = Self.coverID(
-                    for: tracks[i], turnStart: turnStart,
+                    for: tracks[i], turnStart: turnStart, smallStandsIn: smallStandsIn,
                     loaded: { artwork.lookup($0) != nil }, loadedAt: { artwork.loadedAt($0) })
                 return id.flatMap { artwork.lookup($0) }
             }
@@ -212,6 +229,9 @@ struct MainArt: View {
 struct MainArtPanel: View {
     let tracks: [ClasifyCore.Track]
     @Environment(\.artwork) private var artwork
+    /// The phone waits for the large covers (`MainArt.coverID`), so the panel does too.
+    @Environment(\.pocketMeasures) private var measures
+    @Environment(\.displayScale) private var displayScale
     /// The set that shows, and a count that names it, so a new set is a new view on top.
     @State private var shown: [ClasifyCore.Track]
     @State private var generation = 0
@@ -228,8 +248,10 @@ struct MainArtPanel: View {
     }
 
     var body: some View {
+        let standsIn = CoverSize.smallStandsIn(measures.coverPixels(measures.artSide, displayScale: displayScale))
         let ready = Self.switches(
-            to: tracks.map(\.coverID), from: shown.map(\.coverID),
+            to: tracks.map { MainArt.firstCoverID(for: $0, smallStandsIn: standsIn) },
+            from: shown.map { MainArt.firstCoverID(for: $0, smallStandsIn: standsIn) },
             loaded: { id in id.flatMap { artwork.lookup($0) } != nil })
         ZStack {
             MainArt(tracks: shown)
