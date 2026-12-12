@@ -154,7 +154,7 @@ public final class ArtworkLoader {
         // Cover Flow: the middle album and the 7 on each side that `CoverFlowStrip` draws, also
         // behind the song panel.
         if let frame = state.coverFlowFrame {
-            let albums = state.albums, covers = state.albumCovers
+            let albums = state.coverFlowAlbums, covers = state.albumCovers  // CLA-220: the playlists too
             if !albums.isEmpty {
                 let sel = min(max(frame.sel, 0), albums.count - 1)
                 for album in albums[max(0, sel - 7)...min(albums.count - 1, sel + 7)] {
