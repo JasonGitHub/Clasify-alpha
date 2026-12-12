@@ -15,6 +15,10 @@ final class PhoneLockActivity {
     /// The cover's thumbnail, made once for each cover (memory only).
     private var thumb: (coverID: String, data: Data)?
     private var oldEnded = false
+    /// What the last content was built from (`Built.same`).
+    private var built: Built?
+    /// iOS or the person ended the card: a new one starts only after a change.
+    private var cleared = false
     /// After a refused start, the next try waits until then.
     private var retryAt = Date.distantPast
 
@@ -28,15 +32,28 @@ final class PhoneLockActivity {
                 Task { await Self.end(id: id) }
             }
         }
-        guard state.features.lockScreen, state.lockScreen,
-              let next = LockCardContent.now(in: state, at: now, cover: cover(in: state, artwork))
-        else { return end() }
+        guard state.features.lockScreen, state.lockScreen, let ref = state.current else { return end() }
         // iOS ends a card after 8 hours, and the person can swipe it away. An ended card takes
         // no updates, so it goes; `sent` stays, and the next change (a song, play or pause, a
         // seek) starts a new card. Codex on #731.
         if let activity, activity.activityState == .ended || activity.activityState == .dismissed {
             self.activity = nil
+            cleared = true
         }
+        // CTO on #731: the content looks the song up in its list (a scan of up to thousands of
+        // songs), so it is built again only when the song, play or pause, the list's size or
+        // the cover changed, or the time is more than 2 s from where it should be (a seek).
+        let key = Built(ref: ref, playing: state.isPlaying, count: state.tracks(in: ref.playlist).count,
+                        t: state.t, at: now)
+        // With no card, the build runs again only to start one: after a change, or when a
+        // refused start may try again (`retryAt`).
+        if let built, built.same(as: key), activity != nil || cleared || now < retryAt { return }
+        guard let next = LockCardContent.now(in: state, at: now, cover: cover(in: state, artwork)) else {
+            built = nil
+            return end()
+        }
+        // A song with no cover yet is built again each tick, so its cover shows when it comes.
+        built = next.cover == nil ? nil : key
         // `sent` is set only by a good start or update, so a refused start still tries again.
         if let sent, !Self.differs(sent, next, at: now) { return }
         let content = ActivityContent(state: next, staleDate: nil)
@@ -48,16 +65,32 @@ final class PhoneLockActivity {
         }
         // No card yet: start one. Live Activities off, or a refused start (too many
         // activities), shows no card; it tries again 5 s later, so turning them on brings it.
-        guard now >= retryAt, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard now >= retryAt else { return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            retryAt = now.addingTimeInterval(5)
+            return
+        }
         do {
             activity = try Activity.request(attributes: LockActivityAttributes(), content: content)
             sent = next
+            cleared = false
         } catch {
             retryAt = now.addingTimeInterval(5)
         }
     }
 
+    private struct Built {
+        let ref: TrackRef, playing: Bool, count: Int, t: Double, at: Date
+        /// Nothing the card shows changed: the time ran on as expected (within 2 s).
+        func same(as new: Built) -> Bool {
+            let expected = t + (playing ? new.at.timeIntervalSince(at) : 0)
+            return ref == new.ref && playing == new.playing && count == new.count && abs(new.t - expected) <= 2
+        }
+    }
+
     private func end() {
+        built = nil
+        cleared = false
         sent = nil
         guard let activity else { return }
         self.activity = nil

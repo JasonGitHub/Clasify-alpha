@@ -115,6 +115,13 @@ extension PocketSnapshotTests {
             let size = try JSONEncoder().encode(content).count
             #expect(size < 4096, "\(unit.unicodeScalars.map(\.value)): \(size) bytes")
         }
+        // CTO on #731: a real thumbnail of a busy cover, with the longest texts, fits too.
+        let real = try #require(LockCardContent.thumbnail(of: try #require(Self.busyCover())))
+        let long = String(repeating: "👨‍👩‍👧‍👦", count: 300)
+        let card = LockCardContent(title: long, artist: long, album: long, position: 999, count: 9999,
+                                   playing: true, elapsed: 1, duration: 2, at: Self.lockAt, cover: real)
+        #expect(card.cover == real)
+        #expect(try JSONEncoder().encode(card).count < 4096)
         #expect(LockCardContent.cut("Feel Good Inc.") == "Feel Good Inc.")
         // A cover over the budget is dropped, and the card shows the placeholder.
         let big = LockCardContent(title: "", artist: "", album: "", position: 0, count: 0, playing: false, elapsed: 0,
