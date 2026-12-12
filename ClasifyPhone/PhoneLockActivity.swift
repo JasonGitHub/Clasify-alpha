@@ -22,7 +22,8 @@ final class PhoneLockActivity {
             // A card left from an earlier run of the app goes: this run starts its own.
             oldEnded = true
             for old in Activity<LockActivityAttributes>.activities {
-                Task { await old.end(nil, dismissalPolicy: .immediate) }
+                let id = old.id
+                Task { await Self.end(id: id) }
             }
         }
         guard state.features.lockScreen, state.lockScreen,
@@ -32,7 +33,8 @@ final class PhoneLockActivity {
         sent = next
         let content = ActivityContent(state: next, staleDate: nil)
         if let activity {
-            Task { await activity.update(content) }
+            let id = activity.id
+            Task { await Self.update(id: id, content) }
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
             // A refused start (too many activities, or Live Activities off) shows no card.
             activity = try? Activity.request(attributes: LockActivityAttributes(), content: content)
@@ -43,7 +45,22 @@ final class PhoneLockActivity {
         sent = nil
         guard let activity else { return }
         self.activity = nil
-        Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        let id = activity.id
+        Task { await Self.end(id: id) }
+    }
+
+    // `Activity` is not Sendable, so the tasks get only its id (a String) and find the
+    // activity again off the main actor. No main actor value crosses over.
+    private nonisolated static func live(_ id: String) -> Activity<LockActivityAttributes>? {
+        Activity<LockActivityAttributes>.activities.first { $0.id == id }
+    }
+
+    private nonisolated static func end(id: String) async {
+        await live(id)?.end(nil, dismissalPolicy: .immediate)
+    }
+
+    private nonisolated static func update(id: String, _ content: ActivityContent<LockCardContent>) async {
+        await live(id)?.update(content)
     }
 
     /// The card shows something new, or its time is more than 2 s from the song's.
