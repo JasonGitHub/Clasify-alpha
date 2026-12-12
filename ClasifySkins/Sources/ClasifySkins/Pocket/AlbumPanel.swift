@@ -39,6 +39,12 @@ struct AlbumPanelCard: View {
     @Environment(\.artwork) private var artwork
     /// CLA-202: the cover's and the panel's sizes (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
+    @Environment(\.displayScale) private var displayScale
+    /// The album's cover as Cover Flow's middle cover draws it (`CoverSize.album`).
+    private var albumCover: CGImage? {
+        CoverSize.album(panel.album, small: state.albumCovers, large: state.albumLargeCovers,
+                        pixels: m.coverPixels(m.flowSide, displayScale: displayScale), in: artwork)
+    }
 
     var body: some View {
         let text = panel.text(in: state)
@@ -47,7 +53,7 @@ struct AlbumPanelCard: View {
         Group {
             if turn < 0.5 {
                 // The cover, stretched to the card, so the card's scale makes it 120 x 120 again.
-                CoverArt(image: state.albumCovers[panel.album].flatMap { artwork.lookup($0) }, notesSize: 51)
+                CoverArt(image: albumCover, notesSize: 51)
                     .frame(width: side, height: side).clipped()
                     .scaleEffect(x: AlbumPanel.width / side, y: height / side, anchor: .topLeading)
                     .frame(width: AlbumPanel.width, height: height, alignment: .topLeading)
@@ -280,6 +286,12 @@ struct CoverFly: View, Animatable {
     @Environment(\.artwork) private var artwork
     /// CLA-202: the cover's and the panel's sizes (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
+    @Environment(\.displayScale) private var displayScale
+    /// The album's cover as Cover Flow's middle cover draws it (`CoverSize.album`).
+    private var albumCover: CGImage? {
+        CoverSize.album(panel.album, small: state.albumCovers, large: state.albumLargeCovers,
+                        pixels: m.coverPixels(m.flowSide, displayScale: displayScale), in: artwork)
+    }
 
     // `Animatable` is nonisolated while `View` is on the main actor. `fly` is a plain Double
     // in a value type, so reading and writing it from any isolation is safe.
@@ -299,7 +311,7 @@ struct CoverFly: View, Animatable {
                            message: panel.message, now: panel.bar ? Labels.now(in: state) : nil, t: state.t)
                     .scaleEffect(x: -1, y: 1)
             } else {
-                CoverArt(image: state.albumCovers[panel.album].flatMap { artwork.lookup($0) }, notesSize: 51)
+                CoverArt(image: albumCover, notesSize: 51)
                     .frame(width: side, height: side).clipped()
                     .scaleEffect(x: AlbumPanel.width / side, y: height / side, anchor: .topLeading)
                     .frame(width: AlbumPanel.width, height: height, alignment: .topLeading)

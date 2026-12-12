@@ -341,6 +341,22 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
         #expect(s.albumCovers == ["spotify:album:0": "c2", "spotify:album:1": "c1"])
     }
 
+    /// CLA-202: the large cover comes from the same song as the default one, and an album whose
+    /// cover song has no large cover gets none, even when a later song has one.
+    @Test func eachAlbumTakesTheLargeCoverOfItsCoverSong() {
+        var s = withCoverFlow(["Aja", "Blue"])
+        let aja = Album(id: "spotify:album:0", name: "Aja")
+        s.library[0].tracks[0].coverID = nil
+        s.library[0].tracks[0].largeCoverID = "L0"  // no default cover: not the album's cover song
+        s.library[0].tracks += [
+            Track(id: "t2", title: "t2", artist: "a", duration: 100, coverID: "c2", album: aja, largeCoverID: "L2"),
+            Track(id: "t3", title: "t3", artist: "a", duration: 100, coverID: "c3", album: aja, largeCoverID: "L3"),
+        ]
+        s.library[0].tracks[1].coverID = "c1"
+        #expect(s.albumCovers == ["spotify:album:0": "c2", "spotify:album:1": "c1"])
+        #expect(s.albumLargeCovers == ["spotify:album:0": "L2"])
+    }
+
     @Test func withNoAlbumsNothingMoves() {
         var s = withCoverFlow([])
         send(&s, .select, now: 150)
