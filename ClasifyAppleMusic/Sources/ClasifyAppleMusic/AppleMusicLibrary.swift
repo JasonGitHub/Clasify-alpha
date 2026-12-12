@@ -206,9 +206,14 @@ public final class AppleMusicLibrary: Library {
     public func cancelLogIn() async {}
 
     /// A switch to Apple Music that macOS never asked about shows the prompt now (change 256).
-    public func restoreSession() async -> LoginResult {
+    public func restoreSession() async -> LoginResult { await restoreSession(asking: true) }
+
+    /// CLA-202: the launch's restore never asks. Not asked yet answers "not signed in", so a
+    /// fresh iPhone stays on Hello and the prompt comes with the Hello press (the login).
+    public func restoreSession(asking: Bool) async -> LoginResult {
         let status = MusicAuthorization.currentStatus
-        return await Self.result(status == .notDetermined ? MusicAuthorization.request() : status)
+        guard status == .notDetermined else { return await Self.result(status) }
+        return asking ? await Self.result(MusicAuthorization.request()) : .failed
     }
 
     /// No access: Access is off (258). No subscription: Not subscribed (259). A subscription

@@ -98,6 +98,9 @@ public protocol Library: AnyObject {
     func cancelLogIn() async
     /// Logs in again with the stored login: `.failed` when there is none or it fails.
     func restoreSession() async -> LoginResult
+    /// The same, but with `asking` false it never shows an access prompt: a service that would
+    /// ask now answers `.failed` (the launch, CLA-202). A library with no prompt has the default.
+    func restoreSession(asking: Bool) async -> LoginResult
     /// Forgets the stored login and ends the session.
     func logOut()
     /// CLA-190: the engine's error number of the newest failed read of `key` (a playlist ID,
@@ -120,6 +123,7 @@ extension Library {
     public func artists() async -> [Playlist]? { [] }
     public func rereadArtists() async -> [Playlist]? { await artists() }
     public func failureStatus(of key: String) -> Int? { nil }
+    public func restoreSession(asking: Bool) async -> LoginResult { await restoreSession() }
 }
 
 /// CLA-194, `app_speed`: how many playlists and songs the start's prefetch read, each nil when
@@ -531,10 +535,10 @@ public final class Store {
             case .cancelLogIn:
                 let library = self.library
                 Task { await library.cancelLogIn() }
-            case .restoreSession(let token):
+            case .restoreSession(let token, let ask):
                 let library = self.library
                 Task { [weak self] in
-                    let result = await library.restoreSession()
+                    let result = await library.restoreSession(asking: ask)
                     switch result {
                     case .notPremium: self?.send(.notPremium(token: token))
                     case .denied: self?.send(.accessDenied(token: token))

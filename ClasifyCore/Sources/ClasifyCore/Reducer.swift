@@ -221,7 +221,9 @@ public enum Effect: Equatable, Sendable {
     /// Open Spotify's Premium page in the browser (card AX, screen 135).
     case getPremium
     /// Log in with the stored login; the result comes back as `.restored` with this token.
-    case restoreSession(token: Int)
+    /// `ask` false (the launch): a service that would show an access prompt (Apple Music not
+    /// asked yet) does not, and answers "not signed in". Only a login or a switch may prompt.
+    case restoreSession(token: Int, ask: Bool = true)
     /// Forget the stored login.
     case logOut
     /// Read one track's details, for a track that Spotify plays from outside the library.
@@ -681,9 +683,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             fx.append(.refreshPlaylists)
         }
     }
-    func restore() {
+    /// `ask` false: the launch's restore, which must never show an access prompt (CLA-202: on a
+    /// fresh iPhone, Apple's prompt came over Hello; it comes only after the Hello press).
+    func restore(ask: Bool = true) {
         s.authAttempt += 1; s.restoring = true
-        fx.append(.restoreSession(token: s.authAttempt))
+        fx.append(.restoreSession(token: s.authAttempt, ask: ask))
     }
     /// CLA-140: the launch check found that a remembered Mac is no longer active (turned off,
     /// moved out by a newer Mac, or a new mail flow). Playback stops and only Activate shows.
@@ -1740,7 +1744,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // restored after it (setupNext), so nothing reads or plays behind it.
             if s.setupDone && s.activateGated { s.stack = [Frame(screen: .activate)]; return }
             if s.setupDone && !(s.spotifyApp == false && s.service == .spotify) { s.stack = [Frame(screen: .main)] }
-            restore()
+            restore(ask: false)
 
         case .readProgress(let id, let done, let total, let albums):
             guard s.top.screen == .yourMusic, s.top.loading, s.namesHold == 0, id == s.readKey(.yourMusic) else { return }
