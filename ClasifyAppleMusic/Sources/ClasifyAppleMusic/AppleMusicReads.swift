@@ -368,6 +368,15 @@ public enum AppleMusicReads {
     /// - for a library song, whose URL is `musicKit://artwork/...` (build 188, macOS 27), the
     ///   https address in its `aat` query item, with any size template filled. Its `fat` item
     ///   (a local file) is never used: covers come only from Apple's image server.
+    static func cover(_ art: Artwork?) -> Cover? {
+        guard let art else { return nil }
+        func at(_ size: Int) -> String? {
+            art.url(width: size, height: size).flatMap { CoverURL.artwork($0, size: size) }
+        }
+        guard let small = at(300) else { return nil }
+        return Cover(small: small, large: at(640) ?? small)
+    }
+
     /// CLA-230 (for CLA-235's playlist covers): one play log line about a library playlist: its
     /// name, its artwork's scheme and host only, and its play parameters' keys, with only whether
     /// "globalId" and "catalogId" start with "pl.". No other value.
@@ -387,15 +396,6 @@ public enum AppleMusicReads {
             }.joined(separator: ",")
         }
         return "playlist \(playlist.name): art \(art), params \(params)"
-    }
-
-    static func cover(_ art: Artwork?) -> Cover? {
-        guard let art else { return nil }
-        func at(_ size: Int) -> String? {
-            art.url(width: size, height: size).flatMap { CoverURL.artwork($0, size: size) }
-        }
-        guard let small = at(300) else { return nil }
-        return Cover(small: small, large: at(640) ?? small)
     }
 
     /// Catalog IDs that the ISRC reads found, by library song ID. The
