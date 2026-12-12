@@ -1036,6 +1036,8 @@ public struct AppState: Equatable, Sendable {
     /// one pointer only. Each byte of AppState costs about 140 bytes of the reducer's debug stack
     /// frame, which is near the 512 KB of a macOS test thread.
     var searchBox = Heap(SearchState())
+    /// CLA-202: the launch read-ahead (`Features.readAhead`, `readAheads`), on the heap as Search's.
+    var readAheadBox = Heap(ReadAheadState())
     /// What is typed on Search. `searchResults` follows it and the library (the reducer computes
     /// it in one place). `searchPicked`: a row is selected; until the wheel or Return, none is,
     /// and `Frame.sel` stays 0.
@@ -1744,6 +1746,14 @@ extension Search {
 }
 
 /// CLA-183: Search's part of AppState.
+/// CLA-202: the launch read-ahead's state (`readAheads`).
+struct ReadAheadState: Equatable, Sendable {
+    /// The list that the read-ahead waits on: a list ID, or the read key of the playlist list or the artists.
+    var reading: String?
+    /// The lists whose read-ahead failed. Not tried again until the next sign-in or launch.
+    var skipped: Set<String> = []
+}
+
 struct SearchState: Equatable, Sendable {
     var query = ""
     var results: [Search.Result] = []

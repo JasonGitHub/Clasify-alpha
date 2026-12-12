@@ -394,6 +394,7 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     let before = BeforeEvents(s, action), steps = BeforeFirstSteps(s, action)
     var fx = reduceAction(&s, action, env)
     fx += searchReads(&s)
+    fx += readAheads(&s)
     fx += betaEvents(&s, before, fx, now: env.now())
     fx += firstStepEvents(&s, steps, action, fx, now: env.now())
     fx += dayEvents(&s, action, before, now: env.now(), in: env.timeZone)
@@ -937,6 +938,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.stack = [Frame(screen: .login)]; s.signedIn = false; s.sessionEnded = false  // the library belongs to that account
         s.library = []; s.playlistsLoaded = false; s.loadedTracks = []; s.artists = []; s.artistsLoaded = false
         s.extraTracks = []; s.trackReads = []; s.readsPending = [:]; s.heldWords = nil; s.readAt = [:]; s.refreshing = []; s.artReads = [:]
+        s.readAheadBox.value = ReadAheadState()  // the next account reads ahead again
         s.coverFlowAlbum = nil; s.letterUntil = 0; s.coverFlowSteps = []
         s.toast = ""; s.toastUntil = 0  // an older toast must not cover the login words
         s.hint = nil; s.hintAt = 0; s.hintTip = false; s.heldToast = ""  // nor a toast that waited for a hint
@@ -1724,7 +1726,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
             } else if id == Playlist.likedSongsID {  // first, as an open's read puts it; not a Playlists row
                 s.library.insert(Playlist(id: id, name: s.likedSongsName, tracks: tracks), at: 0)
-            } else if id == Playlist.libraryID {  // the main menu's covers on Apple Music; not a row
+            } else if id == Playlist.libraryID || id == Playlist.songsID || id == Playlist.allSongsID {
+                // The main menu's covers on Apple Music, or the read-ahead of Songs; not a row.
                 s.library.append(Playlist(id: id, name: "", tracks: tracks))
             } else {
                 return  // the playlist is gone
@@ -2368,6 +2371,51 @@ private func searchAfter(_ s: inout AppState, _ before: SearchInputs, now: Doubl
         s.stack[f].off = min(s.stack[f].off, s.stack[f].sel)
     }
     if s.searchResults.isEmpty { s.searchPicked = false }
+}
+
+/// CLA-202 (Jason 19:46 JST 12-12, `Features.readAhead`, the phone): after launch, the main
+/// lists are read quietly, one at a time, so their first open shows rows at once: Albums, Songs
+/// (the merged list with the Songs setting All), the playlist list, the artists. Not each
+/// playlist's songs. Each read uses the quiet read path that Search uses (`refreshPlaylists`,
+/// `refreshArtists`, `readArtTracks`), with no loading look and no toast; its answer goes in like
+/// that path's answer. It waits for setup, the sign-in, the main menu's first screen and the
+/// network, and for any other read of the library (a cover read, a quiet reread, Search's read
+/// or an open the person started), so it never slows them. A read that fails is skipped: the
+/// normal first open still loads the list.
+private func readAheads(_ s: inout AppState) -> [Effect] {
+    guard s.features.readAhead else { return [] }
+    let playlists = AppState.readKey(.playlists), artists = AppState.artistsKey
+    func inFlight(_ key: String) -> Bool {
+        key == playlists || key == artists ? s.refreshing.contains(key) : s.artReads[key] != nil
+    }
+    func isRead(_ key: String) -> Bool {
+        switch key {
+        case playlists: s.playlistsLoaded
+        case artists: s.artistsLoaded
+        default: s.loadedTracks.contains(key)
+        }
+    }
+    if let key = s.readAheadBox.value.reading, !inFlight(key) {
+        s.readAheadBox.value.reading = nil
+        if !isRead(key) { s.readAheadBox.value.skipped.insert(key) }
+    }
+    guard s.readAheadBox.value.reading == nil, s.setupDone, s.signedIn, !s.offline, s.words.libraryRows,
+        s.stack.first?.screen == .main, s.searchBox.value.reading == nil, s.artReads.isEmpty, s.refreshing.isEmpty,
+        !s.stack.contains(where: \.loading) else { return [] }
+    let keys = [s.albumsList, s.shuffleTarget, playlists, artists]
+    guard let key = keys.first(where: { !isRead($0) && !s.readAheadBox.value.skipped.contains($0) }) else { return [] }
+    s.readAheadBox.value.reading = key
+    switch key {
+    case playlists:
+        s.refreshing.insert(key)
+        return [.refreshPlaylists]
+    case artists:
+        s.refreshing.insert(key)
+        return [.refreshArtists]
+    default:
+        s.artTok += 1; s.artReads[key] = s.artTok
+        return [.readArtTracks(token: s.artTok, playlist: key)]
+    }
 }
 
 /// CLA-183: while Search is open, the lists it finds songs in are read quietly, one at a time,
