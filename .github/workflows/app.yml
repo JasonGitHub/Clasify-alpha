@@ -19,14 +19,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: xcodebuild -version
-      - name: Cache the Rust build of the bridge
+      # The key changes with the bridge sources, the build script and the Rust compiler. On a hit,
+      # scripts/build-bridge.sh finds its stamp and does not start cargo.
+      - name: Read the Rust version for the cache key
+        id: rust
+        run: echo "v=$(rustc -vV | shasum -a 256 | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      - name: Cache the finished bridge library
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            LibrespotBridge/target
-          key: bridge-${{ runner.os }}-${{ hashFiles('LibrespotBridge/Cargo.lock') }}
+          path: LibrespotBridge/target/universal
+          key: bridge-lib-${{ steps.rust.outputs.v }}-${{ hashFiles('LibrespotBridge/Cargo.lock', 'LibrespotBridge/Cargo.toml', 'LibrespotBridge/src/**', 'LibrespotBridge/include/**', 'LibrespotBridge/vendor/**', 'scripts/build-bridge.sh') }}
       - name: Build the bridge library that the app links
         run: scripts/build-bridge.sh
       - name: Test ClasifyCore on macOS
