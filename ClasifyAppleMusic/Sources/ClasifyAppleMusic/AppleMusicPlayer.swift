@@ -88,6 +88,8 @@ public final class AppleMusicPlayer: Player {
     /// CLA-230: the iPhone's play log (off on the Mac), and the last entry and status it got.
     private let log = PlayLog.shared
     private var lastLogged = ""
+    /// CLA-238: when the poll first saw the queue's current entry.
+    private var entryStarted: ContinuousClock.Instant?
 
     public func load(trackID: String, context: String?, autoplay: Bool, generation: Int) {
         self.generation = generation
@@ -260,7 +262,10 @@ public final class AppleMusicPlayer: Player {
         let now = ContinuousClock.now
         // CLA-236: no jump waits, so this step starts a scrub (a skip or a load drops the old one).
         let first = seeks.value == nil ? now : scrub?.first ?? now
-        if seeks.value == nil { log.add("scrub start at \(Int(player.playbackTime)) s") }
+        if seeks.value == nil {  // CLA-238: where the song was, its length and how long it has played here
+            log.add("scrub start at \(Int(player.playbackTime)) s of \(Self.length(player.queue.currentEntry)), "
+                + "song started \(entryStarted.map { "\(PlayLog.ms(since: $0)) ms" } ?? "-") ago")
+        }
         scrub = (first, now)
         seeks.ask(seconds)  // one jump when the wheel rests
     }
@@ -368,6 +373,7 @@ public final class AppleMusicPlayer: Player {
         let entry = player.queue.currentEntry
         let seen = "\(entry?.id ?? "none") \(status)"
         guard seen != lastLogged else { return }
+        if entry?.id != lastLogged.split(separator: " ").first.map(String.init) { entryStarted = .now }  // CLA-238
         lastLogged = seen
         log.add("poll entry \(entry?.id ?? "none") \(entry?.title ?? "-") as \(entry.flatMap(storeID) ?? "not ours"), "
             + "status \(status), \(Int(player.playbackTime)) s")
@@ -381,6 +387,8 @@ public final class AppleMusicPlayer: Player {
                 + "\(PlayLog.ms(since: scrub.first)) ms after the first")
         }
         scrub = nil
+        // CLA-238: a line before the set, so a hang inside it still shows its target.
+        log.add("seek setting playbackTime to \(Int(seconds)) s of \(Self.length(player.queue.currentEntry))")
         let setting = ContinuousClock.now
         player.playbackTime = seconds
         log.add("seek sent: playbackTime set in \(PlayLog.ms(since: setting)) ms, reads \(Int(player.playbackTime)) s")
@@ -400,6 +408,12 @@ public final class AppleMusicPlayer: Player {
             return
         }
         self.jumped = nil
+    }
+
+    /// CLA-238: a queue entry's length for the play log, "N s long" or "unknown length".
+    private static func length(_ entry: ApplicationMusicPlayer.Queue.Entry?) -> String {
+        guard case .song(let song) = entry?.item, let d = song.duration else { return "unknown length" }
+        return "\(Int(d)) s long"
     }
 
     /// CLA-230: an error for the play log: its domain, code and text. MusicKit's texts hold no
