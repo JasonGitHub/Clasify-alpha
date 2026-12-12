@@ -22,16 +22,26 @@ extension EnvironmentValues {
 /// CLA-202: the screen's sizes in one value, so one set of screens fits each body. The defaults
 /// are the Mac's (classic) values; a body gives only what it changes. Values a view can work out
 /// from these (the Cover Flow names, the big letter, the fly's end) are worked out, not stored.
+/// One stop of a reflection's fade: its opacity at `location`, from 0 (the cover's edge) to 1
+/// (the reflection's end).
+struct FadeStop: Equatable, Sendable {
+    var opacity: Double, location: CGFloat
+    init(_ opacity: Double, at location: CGFloat) { self.opacity = opacity; self.location = location }
+}
+
 struct PocketMeasures: Equatable, Sendable {
     /// The LCD's height in points: the classic's 225, the nano's 224 (CLA-196). The list under
     /// the title bar is 19 points less.
     var screenHeight: CGFloat = Pocket.screenHeight
 
-    /// Now Playing's tilted cover: its side, its top left, its reflection's height, and the
-    /// tilt's perspective term (`Tilt`).
+    /// Now Playing's tilted cover: its side, its top left, its reflection's height and fade, and
+    /// the tilt's perspective term (`Tilt`). CLA-228 (Jason 20:23 JST 12-12), the Mac: a 46 unit
+    /// reflection that runs down behind the time row (the row draws over it), 0.48 at the cover's
+    /// edge, 0.16 at 83 % of its height, 0 at its end.
     var nowCoverSide: CGFloat = 126.6
     var nowCoverLeft: CGFloat = 9, nowCoverTop: CGFloat = 14.6
-    var nowReflection: CGFloat = 22
+    var nowReflection: CGFloat = 46
+    var nowReflectionFade: [FadeStop] = [FadeStop(0.48, at: 0), FadeStop(0.16, at: 0.83), FadeStop(0, at: 1)]
     var nowTilt: CGFloat = 0.001259
     /// Now Playing's text with a cover: its left edge, and the tops of the title, artist, list
     /// and count lines.
@@ -76,7 +86,9 @@ struct PocketMeasures: Equatable, Sendable {
     /// - The shuffle and repeat slider moves down with the progress bar, under the bigger cover.
     static let phone = PocketMeasures(
         screenHeight: 284.5,
-        nowCoverSide: 150, nowCoverLeft: 9, nowCoverTop: 18, nowReflection: 26, nowTilt: 0.001259 / 1.185,
+        nowCoverSide: 150, nowCoverLeft: 9, nowCoverTop: 18, nowReflection: 26,
+        nowReflectionFade: [FadeStop(0.4, at: 0), FadeStop(0, at: 1)],  // as built: CLA-228 is the Mac only
+        nowTilt: 0.001259 / 1.185,
         nowTextLeft: 176.8, nowTextTops: [58.4, 79.7, 96.5, 113.9],
         flowSide: 120 * 1.2, flowTop: 34, flowFirst: 68 * 1.2, flowStep: 27 * 1.2, flowPerspective: 86 * 1.2,
         flowSpread: 44 * 1.2, panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,

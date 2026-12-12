@@ -726,12 +726,13 @@ import Testing
 
     /// Card CI fix (Jason 21:45 JST 11-23): the flying cover carries its reflection the whole way.
     /// At leap 0 it is the strip's middle cover with its reflection, at 1 Now Playing's cover with
-    /// its 22 point reflection, so nothing pops at either end. Saves leap 0, 0.5 and 1.
+    /// its 46 point reflection and fade (CLA-228), so nothing pops at either end. Saves leap 0, 0.5 and 1.
     @Test func theFlyingCoverCarriesItsReflection() throws {
         let start = CoverLeap.reflection(0), end = CoverLeap.reflection(1)
-        #expect(start.height == CoverFlowStrip.side / 4 && start.strength == 0.35 && start.border == 0.12)
-        #expect(abs(end.height * PocketNowPlaying.coverSide / CoverFlowStrip.side - 22) < 0.001)
-        #expect(abs(end.strength - 0.4) < 0.001 && end.border == 0)
+        #expect(start.height == CoverFlowStrip.side / 4 && start.fade.first?.opacity == 0.35 && start.border == 0.12)
+        #expect(start.fade.allSatisfy { abs($0.opacity - 0.35 * Double(1 - $0.location)) < 0.001 })  // the strip's straight fade
+        #expect(abs(end.height * PocketNowPlaying.coverSide / CoverFlowStrip.side - 46) < 0.001)
+        #expect(end.fade == PocketMeasures().nowReflectionFade && end.border == 0)
         let red = try #require(Self.solidImage(red: 1, green: 0, blue: 0))
         let album = Album(id: "spotify:album:r", name: "Red", artist: "Artist")
         func shot(_ view: some View) throws -> Snapshot {
