@@ -42,5 +42,9 @@ import Testing
         #expect(abs(landed.x - (9 - 28)) < 0.01 && abs(landed.y - (18 - 9)) < 0.01)
         let leapt = CGPoint.zero.applying(LeapEffect(leap: 1, m: m).effectValue(size: CGSize(width: 144, height: 144)))
         #expect(abs(leapt.x - 9) < 0.01 && abs(leapt.y - 18) < 0.01)
+        // The shuffle and repeat slider drops with the progress bar, so its first label (159.3)
+        // clears the cover and its reflection (18 + 150 + 26).
+        #expect(PocketMeasures().sliderDrop == 0 && m.sliderDrop == 284.5 - Pocket.screenHeight)
+        #expect(159.3 + m.sliderDrop > m.nowCoverTop + m.nowCoverSide + m.nowReflection)
     }
 }
