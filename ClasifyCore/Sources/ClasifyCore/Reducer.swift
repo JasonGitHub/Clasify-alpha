@@ -557,7 +557,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// A current track from outside our copy of the list, such as Spotify's autoplay: read its
     /// details once. A read in flight or a failed read is not started again.
     func readIfUnknown(_ id: String) {
-        guard let ref = s.current, s.track(ref) == nil, id.hasPrefix("spotify:track:"), !s.trackReads.contains(id) else { return }
+        // CLA-223: an Apple Music song too: the queue of the merged Songs list can hold a song
+        // that the list on screen lacks (a playlist read that failed there).
+        let song = id.hasPrefix("spotify:track:") || id.hasPrefix("applemusic:song:")
+        guard let ref = s.current, s.track(ref) == nil, song, !s.trackReads.contains(id) else { return }
         s.trackReads.insert(id); s.readsPending[id] = now
         fx.append(.readTrack(id))
     }

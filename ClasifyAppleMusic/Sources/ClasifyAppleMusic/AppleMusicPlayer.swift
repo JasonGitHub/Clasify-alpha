@@ -123,7 +123,7 @@ public final class AppleMusicPlayer: Player {
             guard id == loadID else { return }
             let list = tracks?.map { (id: AppleMusicID.song($0.id), keys: Self.keys($0)) } ?? []
             if let tracks, let row = QueueMatch.row(of: trackID, in: list) {
-                player.queue = ApplicationMusicPlayer.Queue(for: tracks, startingAt: tracks[row])
+                setQueue(ApplicationMusicPlayer.Queue(for: tracks, startingAt: tracks[row]), load: id)
                 queued = QueueMatch(list)
                 log.add("player load \(id) queue \(tracks.count) songs from row \(row)")
             } else {
@@ -149,18 +149,16 @@ public final class AppleMusicPlayer: Player {
                 guard let song = found else { return fail("That song can’t play here", id: id, load: true) }
                 guard id == loadID else { return }
                 if let tracks, let start = QueueMatch.start(of: trackID, keys: Self.keys(song), in: list) {
-                    player.queue = ApplicationMusicPlayer.Queue(for: tracks, startingAt: tracks[start.index])
+                    setQueue(ApplicationMusicPlayer.Queue(for: tracks, startingAt: tracks[start.index]), load: id)
                     queued = QueueMatch(list)
                     log.add("player load \(id) read by ID, queue \(tracks.count) songs from row \(start.index)")
                 } else {
-                    player.queue = ApplicationMusicPlayer.Queue(for: [song])  // not in the list: plays alone
+                    setQueue(ApplicationMusicPlayer.Queue(for: [song]), load: id)  // not in the list: plays alone
                     queued = QueueMatch([(id: trackID, keys: Self.keys(song))])
                     log.add("player load \(id) read by ID, queue the one song \(song.title)")
                 }
             }
-            hasQueue = true
-            applyModes()
-            log.add("player load \(id) modes shuffle \(shuffle) repeat \(repeatMode.rawValue)")
+            hasQueue = true  // `setQueue` set the modes before the queue
             do {
                 let preparing = ContinuousClock.now
                 try await player.prepareToPlay()
@@ -314,6 +312,19 @@ public final class AppleMusicPlayer: Player {
 
     private func applyModes() {
         guard hasQueue else { return }
+        setModes()
+    }
+
+    /// CLA-223: a load sets Shuffle and Repeat BEFORE the new queue. With them set after it,
+    /// Now Playing showed another song of the queue for about 2 s, then the chosen song again
+    /// from 0:00 (Jason's iPhone, build 20): most likely MusicKit shuffled the starting queue.
+    private func setQueue(_ queue: ApplicationMusicPlayer.Queue, load id: Int) {
+        setModes()
+        log.add("player load \(id) modes shuffle \(shuffle) repeat \(repeatMode.rawValue)")
+        player.queue = queue
+    }
+
+    private func setModes() {
         player.state.shuffleMode = shuffle ? .songs : .off
         player.state.repeatMode = switch repeatMode {
         case .off: MusicPlayer.RepeatMode.none
