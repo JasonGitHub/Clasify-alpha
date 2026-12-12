@@ -217,8 +217,8 @@ struct ClickWheel: View {
         var last: Double
         var turned = 0.0
         var moved = 0.0
-        /// CLA-239: when the finger came down, for the iPhone's play log.
-        var down = ContinuousClock.now
+        /// CLA-239: the first touch event's time, for the iPhone's play log.
+        var down = Date()
     }
 
     @State private var turn: Turn?
@@ -406,20 +406,31 @@ struct ClickWheel: View {
         let start = zone(at: value.startLocation)
         guard start != .center else {  // the center button is a button only, as in the mockup
             pressed = .center
+            if flat != nil, turn == nil {  // CLA-239: its time, for the play log's down and up lines
+                turn = Turn(last: 0, down: value.time)
+                PlayLog.shared.add("wheel down center, event \(Int(Date().timeIntervalSince(value.time) * 1000)) ms old")
+            }
             return
         }
         if turn == nil {
             pressed = start
             if flat != nil, let start { withAnimation(Flat.down) { lean = .press(start) } }
-            // CLA-239: does a press reach the tip on the phone? (The play log is off on the Mac.)
-            if flat != nil { PlayLog.shared.add("wheel down \(start.map { "\($0)" } ?? "none") lean \(lean.degrees)") }
+            // CLA-239: does a press reach the tip on the phone, and how late does the first event
+            // come? (The play log is off on the Mac.)
+            if flat != nil {
+                PlayLog.shared.add("wheel down \(start.map { "\($0)" } ?? "none") lean \(lean.degrees), event "
+                    + "\(Int(Date().timeIntervalSince(value.time) * 1000)) ms old, moved \(Int(hypot(value.translation.width, value.translation.height))) pt")
+            }
         }
         if flat != nil,
            lean.turn > 0 || hypot(value.translation.width, value.translation.height) > Flat.turnStart * wheelSize / Flat.mockWheel {
+            if lean.turn == 0, let t = turn {  // CLA-239: the press became a turn
+                PlayLog.shared.add("wheel turn starts \(Int(value.time.timeIntervalSince(t.down) * 1000)) ms after down")
+            }
             // CLA-229: a turn: the wheel follows the finger.
             withAnimation(lean.turn > 0 ? Flat.follow : Flat.down) { lean = .turn(at: value.location, size: wheelSize) }
         }
-        var t = turn ?? Turn(last: angle(of: value.startLocation))
+        var t = turn ?? Turn(last: angle(of: value.startLocation), down: value.time)
         let now = angle(of: value.location)
         var delta = now - t.last
         if delta > 180 { delta -= 360 }
@@ -437,7 +448,7 @@ struct ClickWheel: View {
         let start = zone(at: value.startLocation)
         let turned = (turn?.moved ?? 0) > Self.clickSlop
         if flat != nil, let turn {  // CLA-239
-            PlayLog.shared.add("wheel up \(start.map { "\($0)" } ?? "none") after \(PlayLog.ms(since: turn.down)) ms, moved \(Int(turn.moved)) deg")
+            PlayLog.shared.add("wheel up \(start.map { "\($0)" } ?? "none") after \(Int(value.time.timeIntervalSince(turn.down) * 1000)) ms, moved \(Int(turn.moved)) deg")
         }
         if let start, !turned, zone(at: value.location) == start { input(start.action) }
         turn = nil
