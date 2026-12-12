@@ -203,8 +203,9 @@ public enum Search {
     static func songs(in state: AppState) -> [(result: Result, artist: String)] {
         var found: [String: (track: Track, list: String, rank: Int, order: Int)] = [:]
         // CLA-195: a Spotify artist's list can hold its Popular songs, which are not in the
-        // library, so Search finds songs in Liked Songs and the playlists only.
-        for list in state.library where !list.id.hasPrefix("spotify:artist:") {
+        // library, so Search finds songs in Liked Songs and the playlists only. CLA-223: not in
+        // the merged Songs list (the Songs setting All), whose songs are all in the others.
+        for list in state.library where !list.id.hasPrefix("spotify:artist:") && list.id != Playlist.allSongsID {
             let rank = playRank(list.id)
             for track in list.tracks where !track.missing {
                 if let had = found[track.id] {

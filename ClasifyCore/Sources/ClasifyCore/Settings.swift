@@ -24,6 +24,9 @@ public enum MusicService: String, CaseIterable, Sendable {
 public struct Settings: Equatable, Sendable {
     public var shuffle = false
     public var repeatMode = RepeatMode.off
+    /// CLA-223: what the Songs list and Shuffle Songs use (Apple Music). All by default (Jason
+    /// 18:23 JST 12-12): an absent key is All.
+    public var songsScope = SongsScope.all
     /// Black by default (Jason 15:33 JST 11-22). A Mac that set up with no saved color keeps
     /// Silver, the default it set up on.
     public var deviceColor = DeviceColor.black
@@ -36,6 +39,8 @@ public struct Settings: Equatable, Sendable {
     public var clicker = true
     /// CLA-224: the iPhone's lock screen card. On by default.
     public var lockScreen = true
+    /// CLA-220: the Cover Flow setting (Apple Music).
+    public var coverFlowShows = CoverFlowShows.all
     public var nowPlayingBar = false
     /// Card AN.1 (CLA-43, change 346): the menu bar icon that shows and hides myPod. On by default.
     public var menuBar = true
@@ -82,12 +87,14 @@ public struct Settings: Equatable, Sendable {
     enum Key {
         static let shuffle = "settings.shuffle"
         static let repeatMode = "settings.repeat"
+        static let songsScope = "settings.songs"
         static let deviceColor = "settings.deviceColor"
         static let bodyOn = "body.on"
         static let body = "settings.body"
         static let nanoColor = "settings.nanoColor"
         static let clicker = "settings.clicker"
         static let lockScreen = "settings.lockScreen"
+        static let coverFlowShows = "settings.coverFlow"
         static let nowPlayingBar = "settings.nowPlayingBar"
         static let menuBar = "settings.menuBar"
         static let service = "settings.service"
@@ -118,6 +125,7 @@ public struct Settings: Equatable, Sendable {
         self.init()
         if let v = store.string(forKey: Key.shuffle).flatMap({ Bool($0) }) { shuffle = v }
         if let v = store.string(forKey: Key.repeatMode).flatMap(RepeatMode.init(rawValue:)) { repeatMode = v }
+        if let v = store.string(forKey: Key.songsScope).flatMap(SongsScope.init(rawValue:)) { songsScope = v }
         if let v = classicColor(store) { deviceColor = v }
         // CLA-196 (Jason 01:25 JST 12-04): on when the key is absent. A saved "false" (or any value
         // but "true" or "1") is the kill switch. myPod never writes the key.
@@ -126,6 +134,7 @@ public struct Settings: Equatable, Sendable {
         if let v = store.string(forKey: Key.nanoColor).flatMap(DeviceColor.init(rawValue:)) { nanoColor = v }
         if let v = store.string(forKey: Key.clicker).flatMap({ Bool($0) }) { clicker = v }
         if let v = store.string(forKey: Key.lockScreen).flatMap({ Bool($0) }) { lockScreen = v }
+        if let v = store.string(forKey: Key.coverFlowShows).flatMap(CoverFlowShows.init(rawValue:)) { coverFlowShows = v }
         if let v = store.string(forKey: Key.nowPlayingBar).flatMap({ Bool($0) }) { nowPlayingBar = v }
         if let v = store.string(forKey: Key.menuBar).flatMap({ Bool($0) }) { menuBar = v }
         if let v = store.string(forKey: Key.service).flatMap(MusicService.init(rawValue:)) { service = v }
@@ -185,6 +194,7 @@ public struct Settings: Equatable, Sendable {
     public func save(to store: some SettingsStore) {
         store.set(String(shuffle), forKey: Key.shuffle)
         store.set(repeatMode.rawValue, forKey: Key.repeatMode)
+        store.set(songsScope.rawValue, forKey: Key.songsScope)
         store.set(deviceColor.rawValue, forKey: Key.deviceColor)
         if bodyOn {  // CLA-196: with the flag off, nothing new is written
             store.set(body.rawValue, forKey: Key.body)
@@ -192,6 +202,7 @@ public struct Settings: Equatable, Sendable {
         }
         store.set(String(clicker), forKey: Key.clicker)
         store.set(String(lockScreen), forKey: Key.lockScreen)
+        store.set(coverFlowShows.rawValue, forKey: Key.coverFlowShows)
         store.set(String(nowPlayingBar), forKey: Key.nowPlayingBar)
         store.set(String(menuBar), forKey: Key.menuBar)
         store.set(service.rawValue, forKey: Key.service)
@@ -233,6 +244,8 @@ extension AppState {
             var v = Settings()
             (v.shuffle, v.repeatMode, v.deviceColor, v.clicker, v.lockScreen) = (shuffle, repeatMode, deviceColor, clicker, lockScreen)
             (v.nowPlayingBar, v.menuBar) = (nowPlayingBar, menuBar)
+            v.songsScope = songsScope
+            v.coverFlowShows = coverFlowShows
             v.service = service
             v.searchOn = searchOn
             (v.bodyOn, v.body, v.nanoColor) = (bodyOn, body, nanoColor)
@@ -255,6 +268,8 @@ extension AppState {
             (shuffle, repeatMode, deviceColor, clicker, lockScreen) =
                 (newValue.shuffle, newValue.repeatMode, newValue.deviceColor, newValue.clicker, newValue.lockScreen)
             (nowPlayingBar, menuBar) = (newValue.nowPlayingBar, newValue.menuBar)
+            songsScope = newValue.songsScope
+            coverFlowShows = newValue.coverFlowShows
             service = newValue.service
             searchOn = newValue.searchOn
             // CLA-202: the phone has one body, always black. With `colorChoice` off, `body.on` (on

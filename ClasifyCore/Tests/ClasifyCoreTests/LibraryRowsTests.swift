@@ -116,6 +116,7 @@ import Testing
 
     @Test func songsOpensAllLibrarySongs() {
         var s = withRows()
+        s.songsScope = .libraryOnly  // CLA-223: All (the default) is in SongsScopeTests
         #expect(send(&s, .wheel(4), .select) == [.fetchTracks(token: 1, playlist: Playlist.songsID)])
         #expect(s.listName(Playlist.songsID) == "Songs" && Playlist.isHidden(Playlist.songsID))
         send(&s, .tracksLoaded(token: 1, playlist: Playlist.songsID, tracks: focus.tracks))
@@ -125,6 +126,7 @@ import Testing
     @Test func shuffleSongsShufflesAllLibrarySongs() {
         #expect(mainMenu().shuffleList == Playlist.likedSongsID)
         var s = withRows()
+        s.songsScope = .libraryOnly  // CLA-223: All (the default) is in SongsScopeTests
         #expect(s.shuffleList == Playlist.songsID)
         #expect(send(&s, .wheel(5), .select) == [.fetchTracks(token: 1, playlist: Playlist.songsID)])
         send(&s, .tracksLoaded(token: 1, playlist: Playlist.songsID, tracks: focus.tracks))
@@ -137,6 +139,7 @@ import Testing
     /// CLA-161: on Apple Music, Play with nothing to resume shuffles all library songs, as Shuffle Songs does.
     @Test func playWithNothingToResumeShufflesAllLibrarySongs() {
         var s = withRows()
+        s.songsScope = .libraryOnly  // CLA-223: All (the default) is in SongsScopeTests
         #expect(!s.shuffle && send(&s, .play) == [.fetchTracks(token: 1, playlist: Playlist.songsID)])
         send(&s, .tracksLoaded(token: 1, playlist: Playlist.songsID, tracks: focus.tracks))
         #expect(s.current?.playlist == Playlist.songsID && s.shuffle && s.top.screen == .now)

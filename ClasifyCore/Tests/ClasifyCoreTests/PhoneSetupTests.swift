@@ -29,7 +29,7 @@ import Testing
         fx += send(&s, .tracksLoaded(token: s.top.token, playlist: s.albumsList, tracks: liked.tracks), now: 110)
         fx += send(&s, .tick, now: 120)  // the main menu
         fx += send(&s, .wheel(4), .select, now: 121)  // Songs
-        fx += send(&s, .tracksLoaded(token: s.top.token, playlist: "library:songs", tracks: focus.tracks), .select, now: 121)
+        fx += send(&s, .tracksLoaded(token: s.top.token, playlist: Playlist.allSongsID, tracks: focus.tracks), .select, now: 121)  // CLA-223: All
         fx += send(&s, .play, .menuBarClick(shown: true), .view3D(.turn, open: true), now: 122)
         let steps = fx.compactMap { e -> String? in
             if case .track(let event) = e, event.name == "setup_step", case .text(let step)? = event.properties["step"] { return step }

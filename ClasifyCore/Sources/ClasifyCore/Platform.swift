@@ -37,6 +37,10 @@ public struct Features: Equatable, Sendable {
     public var colorChoice: Bool
     /// CLA-224: the iPhone's lock screen card while music plays, and its Settings row "Lock Screen".
     public var lockScreen: Bool
+    /// CLA-202 (Jason 19:46 JST 12-12): after launch, the main lists (Albums, Songs, Playlists,
+    /// Artists) are read quietly, so their first open shows rows at once. The phone only: iOS
+    /// often ends the paused app, and each fresh start would show Loading on each first open.
+    public var readAhead: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -54,6 +58,7 @@ public struct Features: Equatable, Sendable {
         storePurchase = platform == .macStore
         colorChoice = mac
         lockScreen = !mac
+        readAhead = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

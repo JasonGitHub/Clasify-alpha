@@ -502,25 +502,33 @@ struct K3DSpikeSkin: View {
         // A spin is its fade, its turn, its fade. The next spin is made as this turn ends, with
         // its start one fade back, so it is at the start of its own turn then.
         let ends = flip.ends, fade = max(0, flip.length - turn) / 2
-        // Jason's recording 23:15 JST 12-04: a pick in the running spin's end fade (its turn
-        // ended already) dated the next spin from that past end, so it started part-way into its
-        // turn, near edge-on. Then it starts now, at the start of its turn.
-        let turnEnds = max(ends.addingTimeInterval(-fade), .now), next = turnEnds.addingTimeInterval(-fade)
+        let (turnEnds, next, due) = K3DFlip.nextSpin(after: ends, fade: fade, now: .now)
         flip.nextSpinComes = true  // the 2D device is the new body: it waits for the next spin
+        // CLA-196 (frame test on #709 and #710): due now, the next spin starts in this update, so
+        // no frame shows the new body at rest before it.
+        if due {
+            respin = nil
+            return startNextSpin(ends: ends, at: next)
+        }
         respin = Task { @MainActor in
             try? await Task.sleep(for: .seconds(max(0, turnEnds.timeIntervalSinceNow)))
             guard !Task.isCancelled else { return }  // a newer wait owns `respin` now
             respin = nil
-            guard flip.ends == ends, let from = spinTarget else { return }
             // Woken late (a busy main thread), the next spin still starts at its turn's start.
-            let next = max(next, Date.now.addingTimeInterval(-fade))
-            if cue.body != from.body {
-                startBodySpin(from: from, at: next)
-            } else if cue.color != from.color {
-                startSpin(from: from.color, at: next)  // the body came back in another color
-            } else {
-                flip.nextSpinComes = false  // the body came back: this spin ends as it is
-            }
+            startNextSpin(ends: ends, at: max(next, Date.now.addingTimeInterval(-fade)))
+        }
+    }
+
+    /// CLA-196 (card DB.1 A): the spin after a running Body spin that ends at `ends`, from `start`:
+    /// a Body spin, a color spin (the body came back in another color), or none.
+    private func startNextSpin(ends: Date, at start: Date) {
+        guard flip.ends == ends, let from = spinTarget else { return }
+        if cue.body != from.body {
+            startBodySpin(from: from, at: start)
+        } else if cue.color != from.color {
+            startSpin(from: from.color, at: start)  // the body came back in another color
+        } else {
+            flip.nextSpinComes = false  // the body came back: this spin ends as it is
         }
     }
 

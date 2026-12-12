@@ -617,4 +617,17 @@ func sampleState(platform: Platform = .mac) -> AppState {
         s.activation = .active(ActiveInfo(email: "s***@example.com"))
         #expect(Labels.row(.activatedAs, on: .activation, in: s) == .init(label: "s***@example.com"))
     }
+
+    /// CLA-220: a playlist in Cover Flow says "Playlist" under its name and in its song panel;
+    /// an album keeps its artist. The word is a label, not data other screens read.
+    @Test func aCoverFlowPlaylistSaysPlaylist() {
+        #expect(Labels.coverFlowLine(Album(id: "applemusic:playlist:p", name: "Chill")) == "Playlist")
+        #expect(Labels.coverFlowLine(Album(id: "spotify:album:1", name: "Aja", artist: "Steely Dan")) == "Steely Dan")
+        #expect(Labels.coverFlowLine(Album(id: "spotify:album:2", name: "Aja")) == "")
+        var s = sampleState()
+        s.words = .appleMusic
+        s.library.append(Playlist(id: "applemusic:playlist:p", name: "Chill", tracks: []))
+        #expect(Labels.panel("applemusic:playlist:p", in: s).album == "Chill")
+        #expect(Labels.panel("applemusic:playlist:p", in: s).artist == "Playlist")
+    }
 }
