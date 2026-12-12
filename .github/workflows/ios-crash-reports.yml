@@ -1,0 +1,52 @@
+name: iPhone crash reports
+# CLA-230 (Jason's OK 2026-12-12 23:06 JST): read the newest TestFlight crash reports of the
+# iPhone app with the App Store Connect API key, and print only the crash reason and the stack
+# of the crashed thread. This repository is public, so its job logs are public:
+# scripts/asc/crash_feedback.py prints no tester name or email, no feedback comment, no device
+# model and no identifier. It keeps nothing: no artifact.
+# Started by hand only, on main only. It reads; it changes nothing in App Store Connect.
+# Never add `set -x` here, and never print a secret.
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: How many crash reports to read, newest first (1 to 20)
+        default: "5"
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  crashes:
+    # Any other branch or tag is refused: the job does not start, so it never gets the secrets.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    env:
+      BUNDLE_ID: com.cappyai.mypod
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - name: Write the API key to a temporary file that only this user can read
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          if [ -z "$ASC_KEY_P8" ] || [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ]; then
+            echo "::error::ASC_KEY_P8, ASC_KEY_ID or ASC_ISSUER_ID is not set in environment release."
+            exit 1
+          fi
+          umask 077
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
+      - name: Print the crash reason and the crashed thread of each report
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          LIMIT: ${{ inputs.limit }}
+        run: ASC_KEY_FILE="$RUNNER_TEMP/asc/AuthKey.p8" python3 scripts/asc/crash_feedback.py
+      - name: Delete the API key file
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"
