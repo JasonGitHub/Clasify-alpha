@@ -14,5 +14,6 @@ struct PhoneDevice: View {
         PocketSkin(phoneState: store.state) { send($0) }
             .environment(\.artwork, artwork)
             .background(Color.black.ignoresSafeArea())
+            .background(PhoneTouchProbe())  // CLA-239: log only
     }
 }
