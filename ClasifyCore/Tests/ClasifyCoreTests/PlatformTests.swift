@@ -84,6 +84,7 @@ import Testing
         send(&mac, .menu, .wheel(-1), .select)  // Now Playing
         #expect(mac.top.screen == .now && send(&mac, .wheel(-2)) == [.setVolume(50)])
         var s = on(.phone, playing())
+        s.service = .appleMusic  // the phone's one service; `playing()` is a Spotify state
         send(&s, .menu, .wheel(-1), .select)
         #expect(s.top.screen == .now && send(&s, .wheel(-2)) == [.setVolume(50)] && s.volume == 50)
         send(&s, .volumeReported(31))
