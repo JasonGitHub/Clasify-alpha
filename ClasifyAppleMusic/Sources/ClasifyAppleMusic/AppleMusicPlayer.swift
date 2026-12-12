@@ -191,11 +191,12 @@ public final class AppleMusicPlayer: Player {
         let skips = pendingSkips, seek = pendingSeek
         pendingSkips = []
         pendingSeek = nil
-        for forward in skips {
+        for (i, forward) in skips.enumerated() {
             // CLA-233: a Prev on the queue's first song goes up the list (`QueueOrder.prevRow`).
+            // The skips and the seek after it go on in that new load (Codex on #736).
             if !forward, let current = nowPlaying, let playing = queueIDs.firstIndex(of: current),
                let row = QueueOrder.prevRow(playing: playing, first: queueFirst, shape: queueShape) {
-                return await requeue(id, from: row, at: nil, why: "prev")
+                return await requeue(id, from: row, at: nil, why: "prev", then: Array(skips[(i + 1)...]), seek: seek)
             }
             if forward { _ = try? await player.skipToNextEntry() } else { _ = try? await player.skipToPreviousEntry() }
         }
@@ -404,15 +405,15 @@ public final class AppleMusicPlayer: Player {
     /// CLA-233: a new queue of the same list from row `row`, at `time` (nil: the song's start),
     /// for the own Prev on the queue's first song (`QueueOrder.prevRow`), run as a load of that song, so Pause, Stop, Next, Prev and a seek during it wait for it
     /// (Codex on #736). Its play log line says how long the music was silent.
-    private func requeue(_ id: Int, from row: Int, at time: Double?, why: String) async {
+    private func requeue(_ id: Int, from row: Int, at time: Double?, why: String, then skips: [Bool] = [], seek: Double? = nil) async {
         guard id == loadID, hasQueue, !stopped, queueIDs.indices.contains(row) else { return }
         let silent = ContinuousClock.now
         loadID += 1
         let mine = loadID
         loading = true
-        pendingSkips = []
-        pendingSeek = nil
         dropSeek("a " + why)
+        pendingSkips = skips  // the skips and the seek that came after a pending Prev
+        pendingSeek = seek
         log.add("player load \(mine) \(why): from row \(row) at \(Int(time ?? 0)) s")
         setQueue(queueSongs, ids: queueIDs, from: row, load: mine)
         await start(mine, trackID: queueIDs[row], at: time, silentSince: silent)
