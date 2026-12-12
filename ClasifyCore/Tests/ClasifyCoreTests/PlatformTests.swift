@@ -16,7 +16,7 @@ import Testing
         #expect(f.menuBar && f.views3D && f.wheelVolume && f.search)
         let phone = Features(.phone)
         #expect(phone.services == [.appleMusic] && !phone.serviceChoice)
-        #expect(!phone.menuBar && !phone.views3D && !phone.wheelVolume && !phone.search)
+        #expect(!phone.menuBar && !phone.views3D && phone.wheelVolume && !phone.search)
         #expect(f.colorChoice && Features(.macStore).colorChoice && !phone.colorChoice)  // the phone is always black
     }
 
@@ -77,14 +77,18 @@ import Testing
         #expect(s == before && !s.deviceTurned && s.viewOpen.isEmpty && s.today == nil)
     }
 
-    @Test func thePhoneWheelOnNowPlayingSetsNoVolume() {
+    /// Jason 14:40 JST 12-12: the phone's wheel sets the volume as the Mac's does, and the
+    /// side buttons' changes come back as `.volumeReported`.
+    @Test func thePhoneWheelOnNowPlayingSetsTheVolumeAsOnTheMac() {
         var mac = playing()
         send(&mac, .menu, .wheel(-1), .select)  // Now Playing
         #expect(mac.top.screen == .now && send(&mac, .wheel(-2)) == [.setVolume(50)])
         var s = on(.phone, playing())
+        s.service = .appleMusic  // the phone's one service; `playing()` is a Spotify state
         send(&s, .menu, .wheel(-1), .select)
-        let volume = s.volume
-        #expect(s.top.screen == .now && send(&s, .wheel(-2)).isEmpty && s.volume == volume)
+        #expect(s.top.screen == .now && send(&s, .wheel(-2)) == [.setVolume(50)] && s.volume == 50)
+        send(&s, .volumeReported(31))
+        #expect(s.volume == 31)
     }
 
     @Test func aResetAndTheSettingsKeepThePlatform() {
