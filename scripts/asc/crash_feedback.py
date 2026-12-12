@@ -157,8 +157,9 @@ def main() -> None:
         print("::error::No app with this bundle ID in App Store Connect.")
         sys.exit(1)
     limit = max(1, min(int(os.environ.get("LIMIT", "5")), 20))
-    fields = "fields[betaFeedbackCrashSubmissions]=createdDate"
-    crashes = get(f"/v1/apps/{apps[0]['id']}/betaFeedbackCrashSubmissions?sort=-createdDate&limit={limit}&{fields}", bearer)["data"]
+    # The Mac app is in the same app record (same bundle ID), so ask for iPhone reports only.
+    query = f"filter[devicePlatform]=IOS&sort=-createdDate&limit={limit}&fields[betaFeedbackCrashSubmissions]=createdDate"
+    crashes = get(f"/v1/apps/{apps[0]['id']}/betaFeedbackCrashSubmissions?{query}", bearer)["data"]
     print(f"{len(crashes)} crash report(s), newest first.")
     for number, crash in enumerate(crashes, 1):
         created = crash.get("attributes", {}).get("createdDate", "?")
