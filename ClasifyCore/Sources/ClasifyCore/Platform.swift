@@ -35,6 +35,8 @@ public struct Features: Equatable, Sendable {
     /// The device color: setup's Pick Your Color and the Settings Color row. The phone's body is
     /// always black (Jason 13:52 JST 12-12), so on the phone Hello starts the login at once.
     public var colorChoice: Bool
+    /// CLA-224: the iPhone's lock screen card while music plays, and its Settings row "Lock Screen".
+    public var lockScreen: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -51,6 +53,7 @@ public struct Features: Equatable, Sendable {
         mailReport = platform != .mac
         storePurchase = platform == .macStore
         colorChoice = mac
+        lockScreen = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

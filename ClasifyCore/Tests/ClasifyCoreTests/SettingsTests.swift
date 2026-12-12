@@ -35,7 +35,7 @@ final class FakeSettings: SettingsStore {
 @Test func settingsLoadTheSavedValuesAndSkipUnknownOnes() {
     let store = FakeSettings()
     var saved = Settings()
-    saved.shuffle = true; saved.repeatMode = .one; saved.deviceColor = .black; saved.clicker = false
+    saved.shuffle = true; saved.repeatMode = .one; saved.deviceColor = .black; saved.clicker = false; saved.lockScreen = false
     saved.nowPlayingBar = true
     saved.menuBar = false
     saved.service = .appleMusic
@@ -46,7 +46,7 @@ final class FakeSettings: SettingsStore {
     saved.save(to: store)
     #expect(store.values == [
         "settings.shuffle": "true", "settings.repeat": "One",
-        "settings.deviceColor": "Black", "settings.clicker": "false",  // CLA-219: no settings.albumArt
+        "settings.deviceColor": "Black", "settings.clicker": "false", "settings.lockScreen": "false",  // CLA-219: no settings.albumArt
         "settings.nowPlayingBar": "true", "settings.menuBar": "false", "settings.service": "Apple Music", "setup.done": "true", "hints.done": "menu",
         "hints.tour": "true", "hints.hides": "tour.next:1,tour.play:2", "arrive.done": "true",
         "activate.done": "false", "settings.body": "Classic", "settings.nanoColor": "Black",
@@ -54,7 +54,7 @@ final class FakeSettings: SettingsStore {
     #expect(Settings(from: store) == saved)
     store.values = [
         "settings.shuffle": "yes", "settings.repeat": "Twice", "settings.albumArt": "On", "settings.deviceColor": "Gold",
-        "settings.clicker": "1", "settings.menuBar": "no", "settings.service": "Tidal", "setup.done": "yes", "hints.done": "later",
+        "settings.clicker": "1", "settings.lockScreen": "off", "settings.menuBar": "no", "settings.service": "Tidal", "setup.done": "yes", "hints.done": "later",
         "hints.tour": "yes", "hints.hides": "later:2,tour.play:x", "arrive.done": "yes",
     ]
     var defaults = Settings()
