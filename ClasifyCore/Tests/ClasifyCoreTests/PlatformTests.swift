@@ -33,8 +33,27 @@ import Testing
     @Test func thePhoneHasNoServiceMenuBarOrSearchRow() {
         var s = on(.phone, mainMenu())
         s.searchOn = true
-        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .clicker, .about, .logOut])
+        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .clicker, .lockScreen, .about, .logOut])
         #expect(!s.rows(for: Frame(screen: .main)).contains(.search))
+    }
+
+    /// CLA-224: the phone's "Lock Screen" row, after Clicker, turns the lock screen card on and off.
+    /// It is saved, On by default. The Mac and the store app have no such row.
+    @Test func thePhoneHasALockScreenRowThatTurnsTheCardOff() {
+        var s = on(.phone, mainMenu())
+        #expect(s.features.lockScreen && s.lockScreen)
+        #expect(!Features(.mac).lockScreen && !Features(.macStore).lockScreen)
+        #expect(!mainMenu().rows(for: Frame(screen: .settings)).contains(.lockScreen))
+        s.stack.append(Frame(screen: .settings))
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .lockScreen) ?? -1
+        send(&s, .select)
+        #expect(!s.lockScreen && s.top.screen == .settings)
+        #expect(!s.settings.lockScreen)
+        send(&s, .select)
+        #expect(s.lockScreen && s.settings.lockScreen)
+        let saved = FakeSettings()
+        saved.values = ["settings.lockScreen": "false"]
+        #expect(!Settings(from: saved).lockScreen && Settings(from: FakeSettings()).lockScreen)
     }
 
     @Test func thePhoneSettingsHaveNoColorRowAndTheWheelSkipsNone() {

@@ -246,6 +246,8 @@ public enum Row: Equatable, Sendable {
     /// Card BN (Apple Music): the main menu's Artists and Songs, and one artist by its ID.
     case artists, songs, artist(String)
     case shuffle, repeatMode, skin, deviceColor, clicker, menuBar, about, logOut
+    /// CLA-224: the iPhone's "Lock Screen" row, after Clicker.
+    case lockScreen
     /// CLA-196 (Jason 12-03): the Body row, above Color, only with `bodyOn`.
     case body
     /// CLA-196: a body on Pick Your myPod.
@@ -997,6 +999,8 @@ public struct AppState: Equatable, Sendable {
         return colors[top.sel]
     }
     public var clicker = true
+    /// CLA-224: the lock screen card while music plays (iPhone only, `Features.lockScreen`). On by default.
+    public var lockScreen = true
     /// The Now Playing Bar setting (Round 11 card AK, change 109): the bar for the playing song
     /// on every list. Off by default.
     public var nowPlayingBar = false
@@ -1494,6 +1498,7 @@ public struct AppState: Equatable, Sendable {
         if bodyOn { rows.append(.body) }
         if features.colorChoice { rows.append(.deviceColor) }  // the phone is always black
         rows.append(.clicker)
+        if features.lockScreen { rows.append(.lockScreen) }  // CLA-224
         if features.menuBar { rows.append(.menuBar) }
         rows.append(.about)
         // Paid flow (Jason 17:25 JST 12-07): a launch build has Sign in / Sign out, no Log out.

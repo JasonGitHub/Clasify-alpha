@@ -1303,6 +1303,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 s.color = colors[((colors.firstIndex(of: s.color) ?? -1) + 1) % colors.count]
             case .body: if s.bodyOn { s.setBody(s.body.next) }  // CLA-196: the device keeps its one color
             case .clicker: s.clicker.toggle()
+            case .lockScreen: s.lockScreen.toggle()  // CLA-224: the phone shell ends or starts the card
             case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
             case .pickBody(let body):  // CLA-196: a press saves the body, then its colors
                 s.setBody(body)
