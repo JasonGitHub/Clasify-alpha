@@ -56,7 +56,8 @@ struct ClickWheel: View {
         /// from the edge). Their fade ends at a share of the distance to the box's far corner,
         /// as CSS's `radial-gradient(circle at ...)` does.
         static let spotOut: CGFloat = 0.42
-        static let pressSpot = (opacity: 0.34, end: 0.62), turnSpot = (opacity: 0.45, end: 0.44)
+        static let pressSpot: (opacity: Double, end: CGFloat) = (0.34, 0.62)
+        static let turnSpot: (opacity: Double, end: CGFloat) = (0.45, 0.44)
         /// The pressed center: smaller, darker, a deeper inner shadow and a faint outer line.
         static let centerScale: CGFloat = 0.965
         static let centerDown = [Color(hex: 0x000000), Color(hex: 0x060606)]
