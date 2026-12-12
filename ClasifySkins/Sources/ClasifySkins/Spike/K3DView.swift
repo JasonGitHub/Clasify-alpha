@@ -651,6 +651,8 @@ final class K3DLayerView: MTKView {
     private var drewLast = false
     /// CLA-196: what the last frame drawn showed: the body, and the drop shadow.
     var drawnShows = (body: false, shadow: false)
+    /// CLA-196 (frame test only): the frames drawn, to pair each draw with its presented line.
+    var framesDrawn = 0
 
     /// Draws and presents one frame now, in the current transaction, through MTKView's own
     /// `draw()`: it gives the frame a new drawable and lets go of it after the draw, as in a
@@ -1246,6 +1248,14 @@ final class K3DLayerView: MTKView {
             DispatchQueue.main.async { [weak view] in view?.bodyFrameDrawn(body) }
         }
         let done = shows != view.drawnShows ? DispatchSemaphore(value: 0) : nil
+        // CLA-196 (frame test only): when each frame reaches the screen, against its draw line, to
+        // tell whether a frame comes one composite after the SwiftUI change of the same update.
+        if let sink = K3DFrameLog.sink {
+            view.framesDrawn += 1
+            let n = view.framesDrawn
+            drawable.addPresentedHandler(Self.presentedLog(n: n, drawn: CACurrentMediaTime()))
+            sink("frame \(n) body=\(shows.body) shadow=\(shows.shadow) handover=\(done != nil)")
+        }
         view.drawnShows = shows
         if let done { buffer.addCompletedHandler(Self.handoverDone(done, logs: K3DFrameLog.sink != nil)) }
         buffer.commit()
@@ -1286,6 +1296,18 @@ final class K3DLayerView: MTKView {
             guard logs else { return }
             let gpu = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
             Task { @MainActor in K3DFrameLog.sink?(String(format: "handover frame gpu %.1f ms", gpu)) }
+        }
+    }
+
+    /// CLA-196 (frame test only): the frame's presented time (`presentedTime`, on the log's
+    /// clock), and how long after its draw. 0: the frame never showed. As `presentedHandler`,
+    /// made outside the main actor: Metal calls it on its own queue.
+    nonisolated static func presentedLog(n: Int, drawn: CFTimeInterval) -> @Sendable (any MTLDrawable) -> Void {
+        { drawable in
+            let at = drawable.presentedTime
+            Task { @MainActor in
+                K3DFrameLog.sink?(String(format: "frame %d presented at=%.4f after=%.1f ms", n, at, at > 0 ? (at - drawn) * 1000 : 0))
+            }
         }
     }
 
