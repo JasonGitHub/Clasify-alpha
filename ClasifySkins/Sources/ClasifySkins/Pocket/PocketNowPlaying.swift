@@ -83,7 +83,7 @@ struct PocketNowPlaying: View {
 
     private func iconColor(_ on: Bool) -> Color { on ? Color(hex: 0x4f5965) : Color(hex: 0xb4bcc5) }
 
-    /// The 126.6 point cover with its 22 point reflection, tilted as in the photo (on the Mac;
+    /// The 126.6 point cover with its 46 point reflection (CLA-228), tilted as in the photo (on the Mac;
     /// `PocketMeasures` gives each body's).
     private func cover(_ now: Labels.NowText) -> some View {
         // The large cover when it is drawn over 300 pixels (the phone), else the default one.
@@ -97,7 +97,7 @@ struct PocketNowPlaying: View {
         let side = m.nowCoverSide
         return VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
-            art.reflection(side: side, height: m.nowReflection, strength: 0.4)
+            art.reflection(side: side, height: m.nowReflection, fade: m.nowReflectionFade)
         }
         .animation(.easeInOut(duration: 0.2), value: shown.map(ObjectIdentifier.init))
         .modifier(Tilt(perspective: m.nowTilt))
