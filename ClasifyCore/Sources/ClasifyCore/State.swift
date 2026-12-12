@@ -1683,7 +1683,7 @@ public struct AppState: Equatable, Sendable {
     /// phone's cover loader keeps them in memory, so a turn back to them never waits for disk.
     public var coverFlowLargeCovers: Set<String> {
         guard let frame = coverFlowFrame else { return [] }
-        let list = albums
+        let list = coverFlowAlbums  // CLA-220: with the playlists in it
         guard !list.isEmpty else { return [] }
         let large = albumLargeCovers, near = Self.coverFlowLargeNear
         let sel = min(max(frame.sel, 0), list.count - 1)

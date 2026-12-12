@@ -31,6 +31,15 @@ import Testing
 
     func names(_ s: AppState) -> [String] { s.coverFlowAlbums.map(\.name) }
 
+    /// CLA-202: the large covers that Cover Flow keeps in memory near the middle count the
+    /// playlists in it too.
+    @Test func coverFlowKeepsThePlaylistsLargeCoversNearTheMiddle() {
+        var s = appleMusic()
+        s.stack.append(Frame(screen: .coverFlow))
+        s.top.sel = names(s).firstIndex(of: "Chill")!
+        #expect(s.coverFlowLargeCovers.contains("pl"))
+    }
+
     @Test func allMixesThePlaylistsAToZWithTheAlbums() {
         let s = appleMusic()
         #expect(s.coverFlowShows == .all && names(s) == ["Abba Mix", "Aja", "Blue", "Chill"])

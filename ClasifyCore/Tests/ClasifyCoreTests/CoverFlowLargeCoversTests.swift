@@ -21,7 +21,7 @@ import Testing
         #expect(s.coverFlowLargeCovers.isEmpty)  // the main menu: no Cover Flow
         send(&s, .select, now: 150)
         #expect(s.top.screen == .coverFlow)
-        let near = s.albums[(s.top.sel - 2)...(s.top.sel + 2)].map(\.id)
+        let near = s.coverFlowAlbums[(s.top.sel - 2)...(s.top.sel + 2)].map(\.id)
         let expected = Set(near.compactMap { s.albumLargeCovers[$0] })
         #expect(s.coverFlowLargeCovers == expected && expected.count >= 4)
     }
@@ -30,10 +30,10 @@ import Testing
         var s = withLargeCovers()
         send(&s, .select, now: 150)
         s.top.sel = 0
-        let first = s.albums.prefix(3).map(\.id)
+        let first = s.coverFlowAlbums.prefix(3).map(\.id)
         #expect(s.coverFlowLargeCovers == Set(first.compactMap { s.albumLargeCovers[$0] }))
-        s.top.sel = s.albums.count + 5  // out of range: the last album
-        let last = s.albums.suffix(3).map(\.id)
+        s.top.sel = s.coverFlowAlbums.count + 5  // out of range: the last album
+        let last = s.coverFlowAlbums.suffix(3).map(\.id)
         #expect(s.coverFlowLargeCovers == Set(last.compactMap { s.albumLargeCovers[$0] }))
     }
 
