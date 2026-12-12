@@ -178,19 +178,21 @@ let near = { (t: Double) in switches.contains { t >= $0 - 0.6 && t <= $0 + 1.4 }
 // A window move shows in the capture before the app's log line for it: about 115 ms on #587's
 // runs, 480 ms on #708's (12-12, five Mac runs at once: the frame 0.48 s before "moveWindow"
 // already had the moved device, so the move counted twice and switch 19 "pushed 64 pt"). So the
-// frame at rest before a move is the last one at least `moveSlack` before it, with the device at
-// its full size (not a frame of the color spin before it). The window keeps the device's center
+// frame at rest before a move is the last one at least `moveSlack` before it with the device at
+// its full size: within 2 pt of the widest device in the 3 s before (a spin only narrows the
+// device), so not a frame of the color spin before it. The window keeps the device's center
 // through a spin, so any such frame has the center at rest.
 let moveSlack = 1.0
 
 /// The frame at rest before switch `at` and its center at rest: the last frame before the switch,
-/// or, after a window `move`, the last one at least `moveSlack` before the move whose device is
-/// `full` sized (within 2 pt), shifted by the move.
-func restCenter(_ shots: [Shot], at: Double, move: (t: Double, dx: Double, dy: Double)?, full: CGSize?) -> (Shot, CGPoint)? {
+/// or, after a window `move`, the last full-size one at least `moveSlack` before the move, shifted
+/// by the move.
+func restCenter(_ shots: [Shot], at: Double, move: (t: Double, dx: Double, dy: Double)?) -> (Shot, CGPoint)? {
     let rest: Shot?
     if let move {
-        let fits = { (box: CGRect) in full.map { abs(box.width - $0.width) <= 2 && abs(box.height - $0.height) <= 2 } ?? true }
-        rest = shots.last { $0.time < move.t - moveSlack && !$0.box.isNull && fits($0.box) }
+        let before = shots.filter { $0.time < move.t - moveSlack && $0.time >= move.t - moveSlack - 3 && !$0.box.isNull }
+        guard let widest = before.max(by: { $0.box.width < $1.box.width })?.box.size else { return nil }
+        rest = before.last { abs($0.box.width - widest.width) <= 2 && abs($0.box.height - widest.height) <= 2 }
     } else {
         rest = shots.last { $0.time < at && !$0.box.isNull }
     }
@@ -200,26 +202,34 @@ func restCenter(_ shots: [Shot], at: Double, move: (t: Double, dx: Double, dy: D
 
 // Self test, with the times and boxes of #708's failing run (switch 19 at 143.018, the move logged
 // at 142.461, 54 pt up; the frame at 141.984 already moved; the last frame at 336.5): the push is
-// 10 pt, as planned. The same run with the device ending 30 pt lower still fails PUSH.
+// 10 pt, as planned. The same run with the device ending 30 pt lower still fails PUSH. And when
+// the last frame before the limit is a spin frame (narrower), the Nano at rest before it is used.
 do {
-    func shot(_ t: Double, _ midY: Double, h: Double = 518) -> Shot {
+    func shot(_ t: Double, _ midY: Double, w: Double = 388, h: Double = 518) -> Shot {
         var s = Shot(time: t, name: "self-test")
-        s.box = CGRect(x: 309, y: midY - h / 2, width: 388, height: h)
+        s.box = CGRect(x: 503 - w / 2, y: midY - h / 2, width: w, height: h)
         return s
     }
-    let shots = [shot(141.350, 381, h: 470), shot(141.417, 381), shot(141.984, 327)]  // a spin frame, at rest, moved
     let move = (t: 142.461, dx: 0.0, dy: -54.5)
-    let center = restCenter(shots, at: 143.018, move: move, full: CGSize(width: 388, height: 518))?.1
-    let push = 336.5 - (center?.y ?? 0), faulty = 366.5 - (center?.y ?? 0)
-    guard (5...20).contains(push), !(5...20).contains(faulty) else {
-        print(String(format: "FAIL the analyzer's self test: push %.1f (5 to 20 wanted), a 30 pt fault gives %.1f", push, faulty))
-        exit(1)
+    let runs: [(String, [Shot])] = [
+        ("#708", [shot(141.350, 381, w: 300, h: 500), shot(141.417, 381), shot(141.984, 327)]),
+        ("spin last", [shot(140.900, 381), shot(141.300, 381, w: 120, h: 530), shot(141.440, 381, w: 330, h: 515),
+                       shot(141.984, 327)]),
+    ]
+    for (name, shots) in runs {
+        let center = restCenter(shots, at: 143.018, move: move)?.1
+        let push = 336.5 - (center?.y ?? 0), faulty = 366.5 - (center?.y ?? 0)
+        guard (5...20).contains(push), !(5...20).contains(faulty) else {
+            print(String(format: "FAIL the analyzer's self test (%@): push %.1f (5 to 20 wanted), a 30 pt fault gives %.1f",
+                         name, push, faulty))
+            exit(1)
+        }
     }
 }
 
 let restFrames = Set(switches.compactMap { at in shots.lastIndex { $0.time < at } }
-                     // Before a move: the last 8 frames before `moveSlack`, for one with the full device.
-                     + moves.flatMap { m in shots.indices.filter { shots[$0].time < m.t - moveSlack }.suffix(8) })
+                     // Before a move: the frames in the 3 s before `moveSlack`, for the widest device.
+                     + moves.flatMap { m in shots.indices.filter { shots[$0].time < m.t - moveSlack && shots[$0].time >= m.t - moveSlack - 3 } })
 for i in shots.indices where near(shots[i].time) || restFrames.contains(i) {
     if let (n, box, shadow) = measure(framesDir.appendingPathComponent(shots[i].name)) {
         (shots[i].pixels, shots[i].box, shots[i].shadow) = (n, box, shadow)
@@ -255,9 +265,7 @@ for (n, at) in switches.enumerated() {
     let move = moves.last { $0.t < at && $0.t > (n > 0 ? switches[n - 1] : 0) }
     // A switch must show: no captured frame after it means the input or the capture did nothing.
     let during = shots.filter { $0.time >= at && $0.time <= at + 1.2 }
-    // The device's size at rest after a move: as in the switch's first full frame (the moved device).
-    let full = during.first { !$0.box.isNull && $0.box.height > 300 }.map { $0.box.size }
-    guard let found = restCenter(shots, at: at, move: move, full: full) else {
+    guard let found = restCenter(shots, at: at, move: move) else {
         failures.append("switch \(n + 1): no frame at rest before it")
         continue
     }
