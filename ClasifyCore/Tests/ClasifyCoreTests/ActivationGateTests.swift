@@ -55,7 +55,7 @@ import Testing
 
     @Test func aRememberedLaunchOpensMainAsToday() {
         var s = gated(remembered: true)
-        #expect(send(&s, .launch) == [.restoreSession(token: 1)])
+        #expect(send(&s, .launch) == [.restoreSession(token: 1, ask: false)])
         #expect(s.stack == [Frame(screen: .main)])
     }
 

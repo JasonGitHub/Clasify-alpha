@@ -14,7 +14,7 @@ import Testing
     @Test func theStoreAppHasAppleMusicAndOnThisMacAndTheMacParts() {
         let f = Features(.macStore)
         #expect(f.services == [.appleMusic, .local] && f.serviceChoice)
-        #expect(f.menuBar && f.views3D && f.wheelVolume && f.search)
+        #expect(f.menuBar && f.views3D && !f.buttonVolumeBar && f.search)
         #expect(!f.activation && !f.betaNotices && f.mailReport)
         let mac = Features(.mac)
         #expect(mac.activation && mac.betaNotices && !mac.mailReport)

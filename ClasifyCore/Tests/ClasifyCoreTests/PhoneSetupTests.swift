@@ -167,4 +167,43 @@ import Testing
         #expect(s.signedIn)
         #expect(Store(player: FakePlayer(), library: FakeLibrary(), settings: FakeSettings()).state.bodyOn)  // the Mac keeps it
     }
+
+    /// CLA-202 (Phone CI picture, 12-12): Apple's access prompt came over Hello at launch. The
+    /// launch's restore must not ask; only the Hello press (the login) may.
+    @Test func aFreshPhoneLaunchAsksNothingAndTheHelloPressDoes() {
+        var s = newPhone()
+        let launch = send(&s, .launch)
+        #expect(launch == [.restoreSession(token: 1, ask: false)] && s.top.screen == .hello)
+        send(&s, .restored(token: 1, ok: false))  // Apple Music not asked yet: not signed in
+        #expect(s.top.screen == .hello && !s.signedIn)
+        #expect(send(&s, .select).contains(.logIn(token: 2)))  // the login shows the prompt
+    }
+
+    @Test func aSetUpPhoneWithAccessRestoresAtLaunchAsBefore() {
+        var s = newPhone()
+        s.setupDone = true
+        #expect(send(&s, .launch) == [.restoreSession(token: 1, ask: false)] && s.stack == [Frame(screen: .main)])
+        send(&s, .restored(token: 1, ok: true))
+        #expect(s.signedIn && s.stack == [Frame(screen: .main)])
+    }
+
+    @Test func aMacSwitchToAppleMusicStillAsks() {
+        var s = mainMenu()  // the Mac, on Spotify
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .settings) ?? -1
+        send(&s, .select)
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .service) ?? -1
+        send(&s, .select)  // Spotify -> Apple Music, applied when Settings closes
+        #expect(s.top.screen == .settings && s.pendingService == .appleMusic)
+        let fx = send(&s, .menu)
+        #expect(s.service == .appleMusic && fx.contains(.restoreSession(token: s.authAttempt, ask: true)))
+    }
+
+    @MainActor @Test func theStorePassesTheLaunchRestoreAsNoAsking() async {
+        let lib = FakeLibrary()
+        let store = Store(player: FakePlayer(), library: lib, state: newPhone(), env: Dependencies(now: { 0 }, random: { _ in 0 }))
+        lib.loginResult = .failed
+        store.send(.launch)
+        while store.state.restoring { await Task.yield() }
+        #expect(lib.restoreAsks == [false] && store.state.top.screen == .hello)
+    }
 }
