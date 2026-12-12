@@ -179,7 +179,10 @@ public final class AppleMusicPlayer: Player {
         } catch {
             log.add("player load \(id) failed: \(Self.describe(error))")
             log.add(queueFacts())  // CLA-242
-            return fail("That song can’t play here", id: id, load: true, note: .musicKitError((error as NSError).code))
+            // A requeue (the own Prev) is no pick: the reducer keeps the song on screen, as after
+            // a failed Next (Codex on #736).
+            if silentSince != nil, id == loadID { loading = false }
+            return fail("That song can’t play here", id: id, load: silentSince == nil, note: .musicKitError((error as NSError).code))
         }
         guard id == loadID else {
             // stop() ran during play(), for example on a service switch: play must not go on.
