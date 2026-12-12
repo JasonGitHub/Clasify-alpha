@@ -1101,14 +1101,15 @@ import Testing
         #expect(!loading.isBlue(150, Self.rowCenter(0)))  // no list while loading
         // Round 15 card BD: a box that fits its text, centered, 16 points above the screen's
         // bottom (change 185, 186). The main menu has 6 rows, so glass is under it. The box is
-        // #1b1f24 at 60% (change 194): clearly darker than the glass.
+        // #1b1f24 at 60% (change 194): clearly darker than the glass. CLA-219: the main menu is
+        // always a half screen, so the box is checked over the pane (x 100), not over the covers.
         s.stack = [Frame(screen: .main)]
         s.toast = "Paused while you’re offline"
         let shot = try render(s, "toast")
         let bottom = Self.screenBottom - 16  // the box's bottom edge
         func light(_ x: Int, _ y: Int) -> Int { let c = shot.rgb(x, y); return max(c.r, c.g, c.b) }
-        let box = light(Self.screenLeft + 150, bottom - 6)  // the box, by its middle
-        let gap = light(Self.screenLeft + 150, bottom + 6)  // the gap under it
+        let box = light(Self.screenLeft + 100, bottom - 6)  // the box, by its middle
+        let gap = light(Self.screenLeft + 100, bottom + 6)  // the gap under it
         let side = light(Self.screenLeft + 20, bottom - 6)  // it does not fill the width
         #expect(box + 60 < gap && box + 60 < side, "box \(box), gap \(gap), side \(side)")
     }
@@ -1150,12 +1151,12 @@ import Testing
         let label = try render(s, "menu-bar-label-a")
         func light(_ shot: Snapshot, _ x: Int, _ y: Int) -> Int { let c = shot.rgb(x, y); return max(c.r, c.g, c.b) }
         let y = Self.screenBottom - 16 - 6
-        #expect(light(glow, Self.screenLeft + 150, y) == light(plain, Self.screenLeft + 150, y))
-        let box = light(label, Self.screenLeft + 150, y), side = light(label, Self.screenLeft + 4, y)
+        #expect(light(glow, Self.screenLeft + 100, y) == light(plain, Self.screenLeft + 100, y))  // CLA-219: over the pane
+        let box = light(label, Self.screenLeft + 100, y), side = light(label, Self.screenLeft + 4, y)
         #expect(box + 60 < side, "box \(box), side \(side)")  // the label, by its middle; it does not fill the width
         // The screen's last glass row is `screenBottom`, so this row is 1 pt under a 16 pt label,
         // and inside a 15 pt one.
-        let under = light(label, Self.screenLeft + 150, Self.screenBottom - 15)
+        let under = light(label, Self.screenLeft + 100, Self.screenBottom - 15)
         #expect(box + 40 < under, "box \(box), under \(under)")  // 16 points up, as the toast
         #expect(HintTip.bottom(.tourMenuBar, onNow: false) == 16 && HintTip.bottom(.tourMenuBar, onNow: true) == 15)
         #expect(HintTip.bottom(.tourNext, onNow: true) == 15 && HintTip.bottom(.menu, onNow: false) == 16)

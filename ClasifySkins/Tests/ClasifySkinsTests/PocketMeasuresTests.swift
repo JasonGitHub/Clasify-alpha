@@ -14,7 +14,7 @@ import Testing
         #expect(m.flowSide == 120 && m.flowTop == 22 && m.flowFirst == 68 && m.flowStep == 27)
         #expect(m.flowPerspective == 86 && m.flowSpread == 44 && m.panelMin == 188 && m.panelMax == 197)
         #expect(m.artSide == 250)
-        #expect(m.nowRoom(art: true) == Labels.nowRoom(art: true) && m.nowRoom(art: false) == Labels.nowRoom(art: false))
+        #expect(m.nowRoom() == Labels.nowRoom(art: true))
     }
 
     @Test func thePhonesScreenIsTallerWithRowsOf29AndAHalf() {
