@@ -37,9 +37,13 @@ import Testing
         log.start()
         store.playLog = log
         store.send(.play)
+        store.send(.menu)  // back to the list, then the third row
+        store.send(.wheel(2))
+        store.send(.select)
         store.send(.trackEnded(generation: 1))
         let text = log.text
         #expect(text.contains("send pause"))
+        #expect(text.contains("send load track") && text.contains(" row 2 on "), "\(text)")
         #expect(text.contains("engine ended gen 1"))
     }
 }

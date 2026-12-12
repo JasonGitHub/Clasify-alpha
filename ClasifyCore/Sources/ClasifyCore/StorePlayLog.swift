@@ -18,7 +18,8 @@ extension Store {
         for effect in effects {
             switch effect {
             case .load(let id, let context, let autoplay, let gen):
-                log.add("send load track \(id) list \(context ?? "-") row \(state.top.sel) autoplay \(autoplay) gen \(gen)")
+                // The row picked on the screen before the action: a select opens Now Playing first.
+                log.add("send load track \(id) list \(context ?? "-") row \(before.top.sel) on \(before.top.screen) autoplay \(autoplay) gen \(gen)")
             case .pause: log.add("send pause")
             case .resume: log.add("send play")
             case .stop: log.add("send stop")
