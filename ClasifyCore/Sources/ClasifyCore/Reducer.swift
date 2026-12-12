@@ -448,8 +448,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.shuffleToken = nil
             // Now Playing takes the loading frame Shuffle Songs opened, as a list start does, so
             // MENU goes back to the main menu. An empty list, or one with only missing songs, stays.
-            if s.shuffleTakesFrame && s.tracks(in: s.shuffleList).contains(where: { !$0.missing }) { s.stack.removeLast() }
-            shuffle(s.shuffleList)
+            let list = s.top.screen.songList ?? s.shuffleTarget  // the list this frame read (CLA-223)
+            if s.shuffleTakesFrame && s.tracks(in: list).contains(where: { !$0.missing }) { s.stack.removeLast() }
+            shuffle(list)
         }
         if s.startToken == token && !s.top.error {  // CLA-173: a list start waited for this read
             s.startToken = nil
@@ -973,20 +974,23 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// The Shuffle Songs row, and Play with nothing to resume (CLA-61; CLA-161, Jason 12:24 JST
     /// 11-20: Play does what Shuffle Songs does). The whole list shuffles from a random song,
     /// with Shuffle on: Songs on Apple Music, Liked Songs on Spotify. A list not read yet loads first.
+    /// CLA-223: with the Songs setting All, the list is `Playlist.allSongsID`, which the `Library`
+    /// builds from the songs and every playlist. It loads the same way, in one read.
     func shuffleSongs() {
         if s.offline { return toast(offlineStart) }
+        let list = s.shuffleTarget
         // While a list loads, open nothing more, so no frame is left loading under another.
         if s.top.loading {
             // The shuffle list that loads starts when it is read. A start already pending stays as it is.
-            guard s.top.screen == .tracks(playlist: s.shuffleList), s.shuffleToken != s.top.token else { return }
+            guard s.top.screen == .tracks(playlist: list), s.shuffleToken != s.top.token else { return }
             s.shuffleToken = s.top.token; s.startToken = nil
             s.shuffleTakesFrame = false  // the person opened this list: Now Playing opens over it
             return
         }
-        if s.loadedTracks.contains(s.shuffleList) {
-            shuffle(s.shuffleList)
+        if s.loadedTracks.contains(list) {
+            shuffle(list)
         } else {  // not read yet: load, then shuffle
-            open(.tracks(playlist: s.shuffleList)); s.shuffleToken = s.tok; s.startToken = nil; s.shuffleTakesFrame = true
+            open(.tracks(playlist: list)); s.shuffleToken = s.tok; s.startToken = nil; s.shuffleTakesFrame = true
         }
     }
     /// CLA-173: Play on a playlist or album row starts it on Now Playing, like the iPod. Now
@@ -1279,7 +1283,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 if !s.top.loading { placeCoverFlow() }
             case .playlists: open(.playlists)
             case .artists: open(.artists)
-            case .songs: open(.tracks(playlist: Playlist.songsID))
+            case .songs: open(.tracks(playlist: s.shuffleTarget))  // CLA-223: the Songs setting
             case .artist(let id): open(.tracks(playlist: id))
             case .albums: open(.albums)
             case .album(let id): open(.tracks(playlist: id))
@@ -1303,6 +1307,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .shuffle: toggleShuffle()
             case .repeatMode: setRepeat(s.repeatMode.next)
             case .skin: s.skin = s.skin.next  // not in the Settings rows until Dark and Aqua exist
+            case .songsScope: s.songsScope = s.songsScope.next  // CLA-223
             case .deviceColor:  // CLA-196: the shown body's colors, in a loop
                 let colors = s.shownBody.colors
                 s.color = colors[((colors.firstIndex(of: s.color) ?? -1) + 1) % colors.count]
@@ -1601,6 +1606,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         }
     }
     @inline(never) func applyLibrary() {
+        // CLA-223: news of any other list (a sync that adds or removes a playlist or a song)
+        // makes the merged Shuffle Songs list old: the next Shuffle Songs reads it again.
+        switch action {
+        case .playlistsLoaded, .playlistsRefreshed, .libraryStale: s.loadedTracks.remove(Playlist.allSongsID)
+        case .tracksRefreshed(let id, _), .tracksLoaded(_, let id, _), .artTracksRead(_, let id, _):
+            if id != Playlist.allSongsID { s.loadedTracks.remove(Playlist.allSongsID) }
+        default: break
+        }
         switch action {
         case .readFailed(let token, let status):
             guard s.top.loading, s.top.token == token else { return }  // stale read

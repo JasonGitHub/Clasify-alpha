@@ -24,6 +24,9 @@ public enum MusicService: String, CaseIterable, Sendable {
 public struct Settings: Equatable, Sendable {
     public var shuffle = false
     public var repeatMode = RepeatMode.off
+    /// CLA-223: what the Songs list and Shuffle Songs use (Apple Music). All by default (Jason
+    /// 18:23 JST 12-12): an absent key is All.
+    public var songsScope = SongsScope.all
     /// Black by default (Jason 15:33 JST 11-22). A Mac that set up with no saved color keeps
     /// Silver, the default it set up on.
     public var deviceColor = DeviceColor.black
@@ -80,6 +83,7 @@ public struct Settings: Equatable, Sendable {
     enum Key {
         static let shuffle = "settings.shuffle"
         static let repeatMode = "settings.repeat"
+        static let songsScope = "settings.songs"
         static let deviceColor = "settings.deviceColor"
         static let bodyOn = "body.on"
         static let body = "settings.body"
@@ -115,6 +119,7 @@ public struct Settings: Equatable, Sendable {
         self.init()
         if let v = store.string(forKey: Key.shuffle).flatMap({ Bool($0) }) { shuffle = v }
         if let v = store.string(forKey: Key.repeatMode).flatMap(RepeatMode.init(rawValue:)) { repeatMode = v }
+        if let v = store.string(forKey: Key.songsScope).flatMap(SongsScope.init(rawValue:)) { songsScope = v }
         if let v = classicColor(store) { deviceColor = v }
         // CLA-196 (Jason 01:25 JST 12-04): on when the key is absent. A saved "false" (or any value
         // but "true" or "1") is the kill switch. myPod never writes the key.
@@ -181,6 +186,7 @@ public struct Settings: Equatable, Sendable {
     public func save(to store: some SettingsStore) {
         store.set(String(shuffle), forKey: Key.shuffle)
         store.set(repeatMode.rawValue, forKey: Key.repeatMode)
+        store.set(songsScope.rawValue, forKey: Key.songsScope)
         store.set(deviceColor.rawValue, forKey: Key.deviceColor)
         if bodyOn {  // CLA-196: with the flag off, nothing new is written
             store.set(body.rawValue, forKey: Key.body)
@@ -228,6 +234,7 @@ extension AppState {
             var v = Settings()
             (v.shuffle, v.repeatMode, v.deviceColor, v.clicker) = (shuffle, repeatMode, deviceColor, clicker)
             (v.nowPlayingBar, v.menuBar) = (nowPlayingBar, menuBar)
+            v.songsScope = songsScope
             v.service = service
             v.searchOn = searchOn
             (v.bodyOn, v.body, v.nanoColor) = (bodyOn, body, nanoColor)
@@ -250,6 +257,7 @@ extension AppState {
             (shuffle, repeatMode, deviceColor, clicker) =
                 (newValue.shuffle, newValue.repeatMode, newValue.deviceColor, newValue.clicker)
             (nowPlayingBar, menuBar) = (newValue.nowPlayingBar, newValue.menuBar)
+            songsScope = newValue.songsScope
             service = newValue.service
             searchOn = newValue.searchOn
             // CLA-202: the phone has one body, always black. With `colorChoice` off, `body.on` (on

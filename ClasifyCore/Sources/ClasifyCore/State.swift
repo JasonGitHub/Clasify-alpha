@@ -122,6 +122,11 @@ public struct Playlist: Equatable, Sendable {
     /// All songs of the library, for the Songs row (Apple Music only, card BN), in title order
     /// (`Track.titleOrder`). It is never a Playlists row or a playlist count.
     public static let songsID = "library:songs"
+    /// CLA-223: the Songs setting All (Apple Music): the library's songs and every playlist's
+    /// songs, each song once, in title order. The Songs row opens it and Shuffle Songs plays it.
+    /// It is never a Playlists row, a search result, a Cover Flow cover or a playlist count; the
+    /// `Library` builds it and the player plays it as one list.
+    public static let allSongsID = "library:everything"
     /// An artist's songs, for a row of the Artists screen (card BN): its ID from the `Library`.
     public static func isArtistID(_ id: String) -> Bool {
         id.hasPrefix("applemusic:artist:") || id.hasPrefix("spotify:artist:") || id.hasPrefix(LocalID.artistPrefix)
@@ -129,7 +134,7 @@ public struct Playlist: Equatable, Sendable {
 
     /// The list is not a playlist: Liked Songs, the whole library, all songs, an artist or an album.
     public static func isHidden(_ id: String) -> Bool {
-        id == likedSongsID || id == libraryID || id == songsID || isArtistID(id) || Album.isID(id)
+        id == likedSongsID || id == libraryID || id == songsID || id == allSongsID || isArtistID(id) || Album.isID(id)
     }
 
     /// Names in list order (card BN): numbers and symbols first, then A to Z, with no regard to
@@ -246,6 +251,8 @@ public enum Row: Equatable, Sendable {
     /// Card BN (Apple Music): the main menu's Artists and Songs, and one artist by its ID.
     case artists, songs, artist(String)
     case shuffle, repeatMode, skin, deviceColor, clicker, menuBar, about, logOut
+    /// CLA-223: the Songs setting, "All" (the default) or "Library only" (`AppState.songsScope`).
+    case songsScope
     /// CLA-196 (Jason 12-03): the Body row, above Color, only with `bodyOn`.
     case body
     /// CLA-196: a body on Pick Your myPod.
@@ -442,6 +449,11 @@ public enum RepeatMode: String, CaseIterable, Sendable {
     /// The repeat slider on Now Playing, from left to right.
     public static let sliderOrder: [RepeatMode] = [.off, .one, .all]
 }
+/// CLA-223: the Songs setting, where the service has it (`LibraryWords.songsScopeRow`). It sets
+/// what the Songs list shows and Shuffle Songs plays: the library's songs only (as before), or
+/// those and the songs of all playlists, each once, in title order.
+public enum SongsScope: String, CaseIterable, Sendable { case libraryOnly = "Library only", all = "All" }
+
 /// The Pocket skin's body color (round 8, card Z). The Settings row goes Silver, Black, then Silver again.
 /// Black first: the top row on the Color step, and first in the Settings Color loop (Jason 16:54 JST
 /// 11-22). Saved by raw value, so the order changes nothing saved.
@@ -877,6 +889,9 @@ public struct AppState: Equatable, Sendable {
     /// The list Shuffle Songs plays. With the library rows (Apple Music), all library songs,
     /// the same as the Songs list, as on an iPod (change 278). Else the liked list.
     public var shuffleList: String { words.libraryRows ? Playlist.songsID : Playlist.likedSongsID }
+    /// CLA-223: the list that the Songs row opens and Shuffle Songs plays: `Playlist.allSongsID`
+    /// with the Songs setting All (where the service has it), else `shuffleList`.
+    public var shuffleTarget: String { words.songsScopeRow && songsScope == .all ? Playlist.allSongsID : shuffleList }
     /// The liked list's name on the active service.
     public var likedSongsName: String {
         get { words.likedSongs }
@@ -945,6 +960,8 @@ public struct AppState: Equatable, Sendable {
     public var spotifyVolume = 60
     public var shuffle = false
     public var repeatMode = RepeatMode.off
+    /// CLA-223: the Songs setting, All by default. It counts only where `words.songsScopeRow` is on.
+    public var songsScope = SongsScope.all
     public var skin = Skin.pocket
     /// The classic's color: Black by default (Jason 15:33 JST 11-22). `Settings` keeps Silver
     /// for a Mac set up before. Only Black or Silver (`DeviceBody.classic.colors`).
@@ -1486,6 +1503,7 @@ public struct AppState: Equatable, Sendable {
     public func listName(_ id: String) -> String? {
         if id == Playlist.likedSongsID { return likedSongsName }
         if id == Playlist.songsID { return "Songs" }
+        if id == Playlist.allSongsID { return "Songs" }  // CLA-223: the Songs setting All
         if Playlist.isArtistID(id) { return artists.first { $0.id == id }?.name }
         return library.first { $0.id == id }?.name
     }
@@ -1516,6 +1534,7 @@ public struct AppState: Equatable, Sendable {
     var settingsRows: [Row] {
         var rows: [Row] = features.serviceChoice ? [.service] : []
         rows += [.shuffle, .repeatMode]  // CLA-219: no Album Art row
+        if words.songsScopeRow { rows.append(.songsScope) }  // CLA-223: after Repeat
         if bodyOn { rows.append(.body) }
         if features.colorChoice { rows.append(.deviceColor) }  // the phone is always black
         rows.append(.clicker)
