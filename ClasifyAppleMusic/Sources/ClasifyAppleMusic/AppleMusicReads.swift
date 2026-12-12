@@ -463,10 +463,34 @@ public enum AppleMusicReads {
         }
         var covers: [MusicItemID: Cover] = [:]
         for item in found {
+            PlayLog.shared.add(coverLogLine(item))  // CLA-235
             guard let art = cover(item.artwork) else { continue }
             for id in byID[item.id.rawValue] ?? [] { covers[id] = art }
         }
+        if !byID.isEmpty {  // CLA-235
+            let returned = Set(found.map(\.id.rawValue))
+            PlayLog.shared.add("playlist covers: \(covers.count) of \(byID.values.joined().count) found, "
+                + "\(byID.keys.filter { !returned.contains($0) }.count) catalog playlists not returned")
+        }
         return covers
+    }
+
+    /// CLA-235: one play log line about a catalog playlist's artwork: its name, then whether the
+    /// artwork is missing, has no URL, has a URL that `CoverURL` rejects, or is ok. Only the URL's
+    /// scheme and host, no other value.
+    static func coverLogLine(_ item: MusicKit.Playlist) -> String {
+        let result: String
+        if let art = item.artwork {
+            if let url = art.url(width: 300, height: 300) {
+                let place = [url.scheme, url.host].compactMap { $0 }.joined(separator: " ")
+                result = (CoverURL.artwork(url, size: 300) == nil ? "url rejected, " : "ok, ") + place
+            } else {
+                result = "artwork with no url"
+            }
+        } else {
+            result = "no artwork"
+        }
+        return "catalog playlist \(item.name): \(result)"
     }
 
     /// CLA-235 (CTO: "Loading…" is Jason's main pain): `catalogCovers`, but the playlist list waits
@@ -487,9 +511,15 @@ public enum AppleMusicReads {
         private var over = false
         init(_ done: CheckedContinuation<[MusicItemID: Cover], Never>) { self.done = done }
         func finish(_ covers: [MusicItemID: Cover]?) {
-            guard !over else { return }
+            guard !over else {  // CLA-235
+                if let covers { PlayLog.shared.add("playlist covers came after the time limit: \(covers.count), dropped") }
+                return
+            }
             over = true
-            if covers == nil { missedCovers = true }
+            if covers == nil {
+                missedCovers = true
+                PlayLog.shared.add("playlist covers: time limit hit, none for now")  // CLA-235
+            }
             done.resume(returning: covers ?? [:])
         }
     }

@@ -39,6 +39,9 @@ public final class ArtworkLoader {
     /// every redraw. It loads again after `Retry.coverWait`: 5 s after the first failure, 30 s
     /// after the second (CLA-202).
     @ObservationIgnored private var failedAt: [String: (at: ContinuousClock.Instant, count: Int)] = [:]
+    /// CLA-235 (log only): the playlists' cover IDs with each playlist's name, so the play log
+    /// tells how each playlist cover load ended. Set by `prefetchNext`.
+    @ObservationIgnored private var playlistCovers: [String: String] = [:]
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -95,6 +98,13 @@ public final class ArtworkLoader {
     /// at once on Next. The app's ticker calls it every 250 ms.
     public func prefetchNext(in state: AppState) {
         var ids = Self.wantedCovers(in: state, large: largeCovers)
+        if state.playlistsLoaded {  // CLA-235
+            var names: [String: String] = [:]
+            for playlist in state.library {
+                for id in [playlist.coverID, playlist.largeCoverID].compactMap({ $0 }) { names[id] = playlist.name }
+            }
+            if names != playlistCovers { playlistCovers = names }
+        }
         ids.formUnion(heldMainCovers(in: state))
         if ids != wanted {
             wanted = ids
@@ -186,16 +196,22 @@ public final class ArtworkLoader {
         Task {
             defer { loading.remove(coverID); arrived += 1 }
             var image: CGImage?
+            var how = "from disk"  // CLA-235: for the play log
             if let library, let libraryImage {
                 image = await libraryImage(library.persistentID, library.side)
             } else if let url {
                 // Memory, then disk (the phone only), then the network.
                 let got = await CoverDisk.load(coverID, disk: disk, decode: Self.decode) { [session] in
-                    await Self.fetch(url, with: session)
+                    let fetched = await Self.fetch(url, with: session)
+                    how = fetched.how
+                    return fetched.data
                 }
                 image = got.image
                 // Written to disk after the image shows, on the store's own actor.
                 if let bytes = got.store, let disk { Task { await disk.store(bytes, for: coverID) } }
+            }
+            if let name = playlistCovers[coverID] {  // CLA-235: never the URL
+                PlayLog.shared.add("playlist cover \(name): " + (image == nil ? "failed, \(how)" : "loaded, \(how)"))
             }
             if let image {
                 cache.setObject(image, forKey: coverID as NSString)
@@ -214,12 +230,18 @@ public final class ArtworkLoader {
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
-    /// The image bytes, or nil on any failure. It runs off the main actor. The decode of
+    /// The image bytes, or nil on any failure, and how the load went for the play log (CLA-235:
+    /// a status code or an error code, never the URL). It runs off the main actor. The decode of
     /// a cover of about 300 px stays on the main actor, so no image crosses actors.
-    private nonisolated static func fetch(_ url: URL, with session: URLSession) async -> Data? {
-        guard let result = try? await session.data(from: url),
-              (result.1 as? HTTPURLResponse)?.statusCode == 200
-        else { return nil }
-        return result.0
+    private nonisolated static func fetch(_ url: URL, with session: URLSession) async -> (data: Data?, how: String) {
+        let result: (Data, URLResponse)
+        do {
+            result = try await session.data(from: url)
+        } catch {
+            return (nil, "network error \((error as? URLError)?.code.rawValue ?? -1)")
+        }
+        let status = (result.1 as? HTTPURLResponse)?.statusCode ?? -1
+        guard status == 200 else { return (nil, "status \(status)") }
+        return (result.0, "from network, \(result.0.count) bytes")
     }
 }

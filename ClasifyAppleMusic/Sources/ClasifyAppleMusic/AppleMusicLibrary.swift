@@ -325,11 +325,15 @@ public final class AppleMusicLibrary: Library {
         if all.count > 60 { PlayLog.shared.add("... and \(all.count - 60) more playlists") }
         let items = all.filter { $0.name != AppleMusicReads.favoritesName }
         let catalog = await AppleMusicReads.catalogCovers(items, limit: .seconds(2))  // CLA-235: never holds the list long
-        return items.map {
+        let playlists = items.map {
             let cover = AppleMusicReads.cover($0.artwork) ?? catalog[$0.id]
             return ClasifyCore.Playlist(id: AppleMusicID.playlist($0.id), name: $0.name, tracks: [],
                                         coverID: cover?.small, largeCoverID: cover?.large)
         }
+        // CLA-235: how many playlists go to the store with a cover.
+        PlayLog.shared.add("playlists to the store: \(playlists.filter { $0.coverID != nil }.count) of "
+            + "\(playlists.count) with a cover, \(catalog.count) from the catalog")
+        return playlists
     }
 
     /// The songs of one playlist, of "Favorite Songs" for `Playlist.likedSongsID`, of the
