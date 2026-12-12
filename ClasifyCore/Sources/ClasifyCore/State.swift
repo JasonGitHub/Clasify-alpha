@@ -1806,7 +1806,6 @@ extension Search {
     public static func types(_ c: Character) -> Bool { c.isLetter || c.isNumber || c == " " }
 }
 
-/// CLA-183: Search's part of AppState.
 /// CLA-202: the launch read-ahead's state (`readAheads`).
 struct ReadAheadState: Equatable, Sendable {
     /// The list that the read-ahead waits on: a list ID, or the read key of the playlist list or the artists.
@@ -1815,6 +1814,7 @@ struct ReadAheadState: Equatable, Sendable {
     var skipped: Set<String> = []
 }
 
+/// CLA-183: Search's part of AppState.
 struct SearchState: Equatable, Sendable {
     var query = ""
     var results: [Search.Result] = []
