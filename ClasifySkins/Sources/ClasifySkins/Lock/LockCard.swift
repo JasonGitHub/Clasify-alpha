@@ -141,9 +141,9 @@ public struct LockCard: View {
     static let screenHeight: CGFloat = 126
     static let wheel: CGFloat = 122
     static let header: CGFloat = 15
-    static let cover: CGFloat = 72
+    static let cover: CGFloat = 76
     static let coverInset: CGFloat = 7
-    /// The text starts right of the tilted cover: 7 + 72 x 1.165 + 9.
+    /// The text starts right of the tilted cover: 7 + 76 x 1.165 + 9 = 104.5.
     static let textLeft: CGFloat = coverInset + cover * 1.164835 + 9
 
     public var body: some View {
@@ -202,25 +202,25 @@ public struct LockCard: View {
         .accessibilityLabel(content.playing ? "Playing" : "Paused")
     }
 
-    /// The built tilted cover and its reflection, at 72 points.
+    /// The built tilted cover and its reflection, at 76 points.
     private var art: some View {
         let art = CoverArt(image: content.coverImage, notesSize: Self.cover * 80 / 150)
         return VStack(spacing: 0) {
             art.frame(width: Self.cover, height: Self.cover).clipped()
             art.reflection(side: Self.cover, height: Self.cover * 0.17, strength: 0.4)
         }
-        // The built tilt's perspective is for a 126.6 point cover; a 72 point one takes more.
+        // The built tilt's perspective is for a 126.6 point cover; a 76 point one takes more.
         .modifier(Tilt(perspective: 0.001259 * 126.6 / Self.cover))
         .accessibilityHidden(true)
     }
 
     private var lines: some View {
         ZStack(alignment: .topLeading) {
-            line(content.title, size: 12, color: .black, top: 9)
-            line(content.artist, size: 10, color: Color(hex: 0x1e1e1e), top: 26)
-            line(content.album, size: 10, color: Color(hex: 0x1e1e1e), top: 40)
+            line(content.title, size: 12, color: .black, top: 17)
+            line(content.artist, size: 10, color: Color(hex: 0x1e1e1e), top: 34)
+            line(content.album, size: 10, color: Color(hex: 0x1e1e1e), top: 48)
             if content.count > 0 {
-                line("\(content.position) of \(content.count)", size: 10, color: Color(hex: 0x292929), top: 54)
+                line("\(content.position) of \(content.count)", size: 10, color: Color(hex: 0x292929), top: 62)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
