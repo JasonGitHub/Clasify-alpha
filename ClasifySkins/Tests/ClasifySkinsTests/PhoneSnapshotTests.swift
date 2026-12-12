@@ -85,6 +85,11 @@ extension PocketSnapshotTests {
             }
             try open([], "main")
             try open([.now], "now", sel: 0)
+            var shuffle = s
+            shuffle.stack = [Frame(screen: .main), Frame(screen: .now)]
+            shuffle.nowMode = .shuffle
+            shuffle.shuffle = true
+            try renderPhone(shuffle, phone, "now-shuffle", artwork: art)
             try open([.coverFlow], "cover-flow", sel: 2)
             try open([.coverFlow, .albumPanel(album: "applemusic:album:2")], "cover-flow-panel", sel: 1)
             try open([.playlists], "playlists")
