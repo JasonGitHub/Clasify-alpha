@@ -113,6 +113,11 @@ public struct Playlist: Equatable, Sendable {
     public var tracks: [Track]
     /// From the playlist list, so it is known before the tracks are read.
     public var trackCount: Int
+    /// CLA-220: the playlist's own cover from the playlist list (Apple Music), about 300 px,
+    /// and a large one, about 640 px, as `Track.coverID` and `Track.largeCoverID`. Nil when
+    /// the service gives none that `CoverURL` allows.
+    public var coverID: String?
+    public var largeCoverID: String?
 
     public static let likedSongsID = "liked"
     /// The songs of the library's albums, each carrying its album (Apple Music only, where
@@ -139,8 +144,9 @@ public struct Playlist: Equatable, Sendable {
         name.lowercased().hasPrefix("the ") && name.count > 4 ? String(name.dropFirst(4)) : name
     }
 
-    public init(id: String, name: String, tracks: [Track], trackCount: Int? = nil) {
+    public init(id: String, name: String, tracks: [Track], trackCount: Int? = nil, coverID: String? = nil, largeCoverID: String? = nil) {
         self.id = id; self.name = name; self.tracks = tracks; self.trackCount = trackCount ?? tracks.count
+        self.coverID = coverID; self.largeCoverID = largeCoverID
     }
 }
 
