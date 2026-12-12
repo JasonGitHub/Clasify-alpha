@@ -1000,7 +1000,8 @@ import Testing
         let artistMoves = try render(
             s, "now-long-artist", time: Labels.nowTurn(width: titleWidth) + 1.5 + Labels.nowScrollSeconds(width: artistWidth) / 2)
         // The lines' middles, 19 points of title bar plus each line's top and half its size.
-        let titleY = Self.screenTop + 19 + 44, artistY = Self.screenTop + 19 + 63, listY = Self.screenTop + 19 + 80
+        // CLA-228: the Mac's tops are 44.59, 63.16 and 79.46.
+        let titleY = Self.screenTop + 19 + 52, artistY = Self.screenTop + 19 + 69, listY = Self.screenTop + 19 + 85
         let left = Self.screenLeft + 151, right = Self.screenLeft + Self.screenWidth - 8
         func changed(_ a: Snapshot, _ b: Snapshot, _ y: Int) -> Int {
             (left..<right).filter { x in (y - 4...y + 4).contains { a.rgb(x, $0) != b.rgb(x, $0) } }.count
