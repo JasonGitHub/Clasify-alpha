@@ -115,6 +115,7 @@ enum Labels {
         case .deviceColor: return RowText(label: "Color", value: state.color.rawValue)  // change 169; CLA-196: the body's
         case .body: return RowText(label: "Body", value: state.body.rawValue)  // CLA-196
         case .clicker: return RowText(label: "Clicker", value: onOff(state.clicker))
+        case .coverFlowShows: return RowText(label: "Cover Flow", value: state.coverFlowShows.rawValue)  // CLA-220
         case .menuBar: return RowText(label: "Menu Bar", value: onOff(state.menuBar))
         case .about: return RowText(label: "About", opens: true)
         case .logOut: return RowText(label: "Log out", opens: true)
@@ -405,7 +406,7 @@ enum Labels {
     }
 
     static func panel(_ album: String, in state: AppState) -> PanelText {
-        let info = state.album(album)
+        let info = state.coverFlowItem(album)  // CLA-220: an album, or a playlist (artist "Playlist")
         return PanelText(
             album: info?.name ?? "", artist: info?.artist ?? "",
             songs: state.tracks(in: album).map { .init(title: $0.title, length: time($0.duration)) })

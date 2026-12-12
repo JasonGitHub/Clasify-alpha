@@ -21,7 +21,7 @@ struct PocketCoverFlow: View {
     @State private var lastPanel: AlbumPanel.Shown?
 
     var body: some View {
-        let albums = state.albums
+        let albums = state.coverFlowAlbums  // CLA-220: with the playlists too
         let frame = state.stack.last { $0.screen == .coverFlow } ?? state.top
         let panel = AlbumPanel.Shown(state)
         // Card AH: on a song, the covers and the panel go at once and the cover flies to Now
