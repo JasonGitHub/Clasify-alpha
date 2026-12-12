@@ -12,8 +12,9 @@ final class PhoneHaptics {
 
     private weak var store: Store?
     private var lastTick: ContinuousClock.Instant?
-    // Jason 15:42 JST 12-12: all taps stronger. The tick was a selection tick, the press was light.
-    private let generator = UIImpactFeedbackGenerator(style: .light)
+    // Jason 15:42 JST 12-12: the press is medium (it was light). The wheel's tick is the
+    // light selection tick again (Jason 16:14 JST 12-12: the stronger tick was too much).
+    private let generator = UISelectionFeedbackGenerator()
     private let pressGenerator = UIImpactFeedbackGenerator(style: .medium)
 
     init(store: Store) {
@@ -36,7 +37,7 @@ final class PhoneHaptics {
         let now = ContinuousClock.now
         if let lastTick, now - lastTick < Self.minGap { return }
         lastTick = now
-        generator.impactOccurred()
+        generator.selectionChanged()
         generator.prepare()  // keeps the Taptic Engine ready for the next step
     }
 }
