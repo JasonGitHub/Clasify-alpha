@@ -12,10 +12,6 @@ import iTunesLibrary
 actor AppleMusicArt {
     static let shared = AppleMusicArt()
 
-    /// An image from the library. CGImage is immutable, so it is safe to hand to another
-    /// actor; the wrapper only says so to the compiler.
-    struct Image: @unchecked Sendable { let cgImage: CGImage }
-
     private var library: ITLibrary?
     private var items: [UInt64: ITLibMediaItem] = [:]
     private var byKey: [String: UInt64] = [:]
@@ -38,19 +34,12 @@ actor AppleMusicArt {
     }
 
     /// The item's artwork, scaled down to fill a square of `side` pixels. nil when it has none.
-    func image(_ persistentID: UInt64, side: Int) -> Image? {
+    func image(_ persistentID: UInt64, side: Int) -> LibraryArt.Image? {
         open()
         guard let item = items[persistentID], item.hasArtworkAvailable,
-              let source = item.artwork?.image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              let context = CGContext(
-                  data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
-                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+              let source = item.artwork?.image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
         else { return nil }
-        let scale = Double(side) / Double(min(source.width, source.height))
-        let width = Double(source.width) * scale, height = Double(source.height) * scale
-        context.interpolationQuality = .high
-        context.draw(source, in: CGRect(x: (Double(side) - width) / 2, y: (Double(side) - height) / 2, width: width, height: height))
-        return context.makeImage().map { Image(cgImage: $0) }
+        return LibraryArt.square(source, side: side)  // shared with the phone's `PhoneMusicArt`
     }
 
     /// Opens the library once. A failed open is tried again on the next call.

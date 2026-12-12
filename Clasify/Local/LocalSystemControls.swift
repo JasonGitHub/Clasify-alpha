@@ -96,7 +96,7 @@ final class LocalSystemControls {
         }
     }
 
-    private func arrived(_ id: String, _ image: AppleMusicArt.Image?) {
+    private func arrived(_ id: String, _ image: LibraryArt.Image?) {
         guard active, cover.arrived(id, found: image != nil), let image else { return }
         let made = Self.artwork(image)
         artwork = made
@@ -104,7 +104,7 @@ final class LocalSystemControls {
     }
 
     /// Made outside the main actor: MediaPlayer calls the handler on its own queue.
-    private nonisolated static func artwork(_ image: AppleMusicArt.Image) -> MPMediaItemArtwork {
+    private nonisolated static func artwork(_ image: LibraryArt.Image) -> MPMediaItemArtwork {
         let side = CGSize(width: image.cgImage.width, height: image.cgImage.height)
         return MPMediaItemArtwork(boundsSize: side) { size in NSImage(cgImage: image.cgImage, size: size) }
     }
