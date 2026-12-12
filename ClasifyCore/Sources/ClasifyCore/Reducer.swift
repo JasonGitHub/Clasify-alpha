@@ -1692,7 +1692,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
             } else if id == Playlist.likedSongsID {  // first, as an open's read puts it; not a Playlists row
                 s.library.insert(Playlist(id: id, name: s.likedSongsName, tracks: tracks), at: 0)
-            } else if id == Playlist.libraryID {  // the main menu's covers on Apple Music; not a row
+            } else if id == Playlist.libraryID || Playlist.isArtistID(id) {  // the main menu's covers on Apple
+                // Music, or an artist's on Artists (CLA-222), kept as an open's read keeps them; not a Playlists row
                 s.library.append(Playlist(id: id, name: "", tracks: tracks))
             } else {
                 return  // the playlist is gone
@@ -2162,10 +2163,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         if opened || (s.artRow, s.current, s.loadedTracks) != (artBefore.0, artBefore.2, artBefore.3) || s.library != artBefore.1 || s.extraTracks != artBefore.4 {
             s.refreshArt()
         }
-        // The list that the covers come from: the selected playlist, or `albumsList` for the main
+        // The list that the covers come from: the selected playlist or artist, or `albumsList` for the main
         // menu's rows (see `refreshArt`), which nothing else reads at first open.
         let artList: String? = switch s.artRow {
-        case .playlist(let id)?: id
+        case .playlist(let id)?, .artist(let id)?: id  // CLA-222: an artist reads as Playlists does
         case .nowPlaying?, nil: nil
         default: s.top.screen == .main ? s.albumsList : nil  // Playlists picks a playlist soon
         }

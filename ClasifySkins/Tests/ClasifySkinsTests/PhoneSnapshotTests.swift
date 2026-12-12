@@ -93,6 +93,19 @@ extension PocketSnapshotTests {
             try open([.coverFlow], "cover-flow", sel: 2)
             try open([.coverFlow, .albumPanel(album: "applemusic:album:2")], "cover-flow-panel", sel: 1)
             try open([.playlists], "playlists")
+            // CLA-222: Artists is a half screen like Playlists, with the selected artist's covers.
+            var artists = s
+            artists.artists = ["Artist 1", "Artist 2", "Hana & the Static Orchestra of the Night"].enumerated().map {
+                Playlist(id: "applemusic:artist:\($0.offset)", name: $0.element, tracks: [])
+            }
+            artists.artistsLoaded = true
+            artists.library.append(Playlist(id: "applemusic:artist:1", name: "", tracks: Array(s.library[0].tracks.prefix(3))))
+            artists.loadedTracks.insert("applemusic:artist:1")
+            artists.stack = [Frame(screen: .main), Frame(screen: .artists)]
+            artists.stack[0].sel = 3; artists.top.sel = 1  // Now Playing is the first main menu row
+            artists.artRow = .artist("applemusic:artist:1")
+            artists.refreshArt()
+            try renderPhone(artists, phone, "artists", artwork: art)
             try open([.playlists, .tracks(playlist: "spotify:playlist:a")], "songs", sel: 3)
             try open([.settings], "settings", sel: 2)
         }
