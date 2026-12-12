@@ -330,7 +330,7 @@ struct FlyEffect: GeometryEffect {
         tilt.m12 = lerp(0, 0.082418)
         tilt.m14 = lerp(0, m.nowTilt)
         t = CATransform3DConcat(t, tilt)
-        let cx = lerp(size.width / 2, 74)  // the turn's axis: the panel's middle, then 74 points in
+        let cx = lerp(size.width / 2, m.flyAxis)  // the turn's axis: the panel's middle, then 74 points in
         t = CATransform3DConcat(t, CATransform3DMakeTranslation(-cx, 0, 0))
         t = CATransform3DConcat(t, CATransform3DMakeRotation(.pi * (1 + f), 0, 1, 0))
         t = CATransform3DConcat(t, CATransform3DMakeTranslation(cx, 0, 0))

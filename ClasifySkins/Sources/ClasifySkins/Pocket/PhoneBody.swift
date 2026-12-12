@@ -43,6 +43,8 @@ public struct PhoneLook: Equatable, Sendable {
 /// phone, with the screen and the wheel at `PhoneLook`'s places.
 struct PhoneBody<Screen: View, Wheel: View>: View {
     let screenHeight: CGFloat
+    /// For picture tests, which have no safe area: the phone's own.
+    @Environment(\.phoneSafeArea) private var safeArea
     /// The screen at its unit size, and the wheel at the size it is given.
     @ViewBuilder let screen: () -> Screen
     @ViewBuilder let wheel: (_ side: CGFloat, _ button: CGFloat) -> Wheel
@@ -58,7 +60,7 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
 
     private func full(safe: EdgeInsets) -> some View {
         GeometryReader { geo in
-            let look = PhoneLook(size: geo.size, safe: safe, screenHeight: screenHeight)
+            let look = PhoneLook(size: geo.size, safe: safeArea ?? safe, screenHeight: screenHeight)
             ZStack(alignment: .topLeading) {
                 Color.black
                 screen()
@@ -72,5 +74,17 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
         .ignoresSafeArea()
+    }
+}
+
+private struct PhoneSafeAreaKey: EnvironmentKey {
+    static let defaultValue: EdgeInsets? = nil
+}
+
+extension EnvironmentValues {
+    /// CLA-202: a phone's safe area for a picture test, which draws with none. Nil: the real one.
+    var phoneSafeArea: EdgeInsets? {
+        get { self[PhoneSafeAreaKey.self] }
+        set { self[PhoneSafeAreaKey.self] = newValue }
     }
 }

@@ -46,13 +46,33 @@ struct PocketMeasures: Equatable, Sendable {
     var flowSpread: Double = 44
     /// The song panel's height: 41 + 23 a song (+ the bar), at least `panelMin`, at most `panelMax`.
     var panelMin: CGFloat = 188, panelMax: CGFloat = 197
+    /// The song panel's cover turns about this line on its flight to Now Playing (`FlyEffect`):
+    /// 74 points in on the Mac; it grows with Now Playing's cover.
+    var flyAxis: CGFloat = 74
+    /// Now Playing's shuffle and repeat slider drops this far, to stay on the progress bar,
+    /// which keeps its place from the screen's bottom. 0 on the Mac and the nano.
+    var sliderDrop: CGFloat = 0
 
     /// The main menu's and Playlists' covers: the side of each, centered in the 150 point pane.
     var artSide: Double = 250
 
     /// CLA-202 (E5): the iPhone's taller screen, 300 x 284.5 units. Its 9 rows are
-    /// (284.5 - 19) / 9 = 29.5 by the list's own rule.
-    static let phone = PocketMeasures(screenHeight: 284.5)
+    /// (284.5 - 19) / 9 = 29.5 by the list's own rule. The four redrawn layouts (Designer 2's
+    /// "Redraws for the taller screen"):
+    /// - Main menu and Playlists covers: the pane's height + 25, so -79.75, -12.5 in the pane.
+    /// - Now Playing: a 150 point cover at (9, 18), the same tilt (its perspective term over
+    ///   1.185, the cover's growth), a 26 point reflection, text at 176.8.
+    /// - Cover Flow: the strip x 1.2: 144 point covers at 34, 81.6 then 32.4 apart, depth 103.2.
+    /// - The song panel: 247.5 high at all lengths; the side covers move 52.8 out.
+    /// - The shuffle and repeat slider moves down with the progress bar, under the bigger cover.
+    static let phone = PocketMeasures(
+        screenHeight: 284.5,
+        nowCoverSide: 150, nowCoverLeft: 9, nowCoverTop: 18, nowReflection: 26, nowTilt: 0.001259 / 1.185,
+        nowTextLeft: 176.8, nowTextTops: [58.4, 79.7, 96.5, 113.9],
+        flowSide: 120 * 1.2, flowTop: 34, flowFirst: 68 * 1.2, flowStep: 27 * 1.2, flowPerspective: 86 * 1.2,
+        flowSpread: 44 * 1.2, panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,
+        sliderDrop: 284.5 - Pocket.screenHeight,
+        artSide: 284.5 + 25)
 
     /// The room for Now Playing's text lines: with a cover, from its left edge to 8 points from
     /// the right; with none, the screen less 8 points on each side.

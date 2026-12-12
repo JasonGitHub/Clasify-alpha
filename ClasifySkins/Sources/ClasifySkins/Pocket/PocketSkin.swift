@@ -53,7 +53,8 @@ public struct PocketSkin: View {
         self.phone = true
     }
 
-    init(state: AppState, interactive: Bool, pressed: ClickWheel.Zone? = nil, hovered: ClickWheel.Zone? = nil, fade: Double? = nil) {
+    init(state: AppState, interactive: Bool, pressed: ClickWheel.Zone? = nil, hovered: ClickWheel.Zone? = nil, fade: Double? = nil, phone: Bool = false) {
+        self.phone = phone
         self.state = state
         self.send = { _ in }
         self.interactive = interactive
