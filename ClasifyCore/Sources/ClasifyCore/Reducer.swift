@@ -35,6 +35,10 @@ public enum Action: Equatable, Sendable {
     /// The session came back after a drop, so changes can be missed. Every read counts as
     /// old, and the lists on screen are read again at once.
     case libraryStale
+    /// CLA-202 (Jason 17:40 JST 12-12): the iPhone's main menu covers from the last session, so
+    /// the first main menu draws them from the disk cache before the library read ends. They
+    /// show only until the real covers are known (`AppState.refreshArt`).
+    case coversRemembered([RememberedCover])
     /// The app started. It tries to log in again with the stored login. Before the first
     /// launch setup ends, it shows Hello (card AT) first.
     case launch
@@ -938,6 +942,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.tourRestAt = now  // the tour queue stays for the next login (card BA.2)
         s.pendingService = nil
         s.startToken = nil; s.startOnCovers = false  // a late read must not fill the next account's library
+        s.rememberedArt = []  // CLA-202: the last account's covers do not show for the next one
     }
     /// Makes `service` the active one. CLA-168: `volume` is the active service's volume; on
     /// Apple Music it is the Mac's output volume. Spotify's waits in `spotifyVolume` and comes
@@ -1115,7 +1120,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .select: applySelect()
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev: applyButtons()
         case .tick, .position, .volumeReported, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
-        case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
+        case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta, .libraryWords, .accessDenied, .expire, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .mailFailed, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         }
     }
@@ -1652,6 +1657,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .libraryStale:
             s.readAt = [:]
             refreshShown()
+
+        case .coversRemembered(let covers):
+            s.rememberedArt = Array(covers.filter(\.allowed).prefix(mainArtCount))
+            if s.mainArt.isEmpty { s.mainArt = s.rememberedArt.map(\.track) }
 
         case .tracksRefreshed(let id, let tracks):
             guard s.refreshing.remove(id) != nil, let tracks,

@@ -12,9 +12,10 @@ import UIKit
 final class PhoneModel {
     let store: Store
     /// The album covers that the skin draws. No library covers on the phone: MusicKit Artwork
-    /// URLs only, memory only. The phone draws the main menu and Now Playing covers large
-    /// (CLA-202), so the loader keeps their large covers.
-    let artwork = ArtworkLoader(largeCovers: true)
+    /// URLs only. The phone draws the main menu and Now Playing covers large (CLA-202), so the
+    /// loader keeps their large covers. They also stay on disk in the Caches folder, at most
+    /// 100 MB, so they show at launch before the network answers (Jason 17:34 JST 12-12).
+    let artwork = ArtworkLoader(largeCovers: true, disk: DiskCoverStore.inCaches())
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var haptics: PhoneHaptics?
     @ObservationIgnored private var battery: PhoneBattery?
@@ -42,13 +43,17 @@ final class PhoneModel {
         }
         self.store = store
         self.volume = volume
+        // CLA-202: the last main menu covers, drawn from the disk cache before the library read.
+        let covers = PhoneCovers()
+        store.send(.coversRemembered(covers.remembered))
         store.send(.launch)  // restores the stored login
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
-        ticker = Task { [weak store, artwork] in
+        ticker = Task { [weak store, artwork, covers] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let state = store?.state else { return }
                 artwork.prefetchNext(in: state)
+                covers.update(from: state)
                 if state.tickDue(at: Dependencies.live.now()) { store?.send(.tick) }
             }
         }
