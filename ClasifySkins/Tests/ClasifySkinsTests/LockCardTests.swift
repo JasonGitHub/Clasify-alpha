@@ -61,7 +61,8 @@ extension PocketSnapshotTests {
     }
 
     @Test func theLockCardPlayingWithItsCover() throws {
-        let cover = try #require(LockCardContent.thumbnail(of: try #require(Self.busyCover())))
+        let busy = try #require(Self.busyCover())
+        let cover = try #require(LockCardContent.thumbnail(of: busy))
         // The iPhone 16's card and the Pro Max's, whose screen is wider.
         for (width, phone) in [(361, "16"), (408, "pro-max")] {
             let shot = try renderLock(lockContent(cover: cover), "playing-\(phone)", width: width)
@@ -90,7 +91,8 @@ extension PocketSnapshotTests {
     }
 
     @Test func theLockThumbnailFitsItsBudgetAndDecodes() throws {
-        let data = try #require(LockCardContent.thumbnail(of: try #require(Self.busyCover())))
+        let busy = try #require(Self.busyCover())
+        let data = try #require(LockCardContent.thumbnail(of: busy))
         #expect(LockCardContent.coverFits(data))
         let image = try #require(lockContent(cover: data).coverImage)
         #expect(image.width >= 72 && image.width <= 120 && image.width == image.height)
