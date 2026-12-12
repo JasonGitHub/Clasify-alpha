@@ -36,9 +36,9 @@ import Testing
         // Main menu covers: the pane's height + 25, centered in the 150 point pane.
         #expect(m.artSide == 309.5 && (150 - m.artSide) / 2 == -79.75 && (m.screenHeight - m.artSide) / 2 == -12.5)
         // Now Playing.
-        #expect(m.nowCoverSide == 150 && m.nowCoverLeft == 9 && m.nowCoverTop == 18 && m.nowReflection == 26)
-        #expect(m.nowReflectionFade == [FadeStop(0.4, at: 0), FadeStop(0, at: 1)])  // as built: CLA-228 is the Mac only
-        #expect(abs(m.nowTilt - 0.001259 / 1.185) < 1e-12 && m.nowTextLeft == 176.8 && m.nowTextTops == [58.4, 79.7, 96.5, 113.9])
+        #expect(m.nowCoverSide == 150 && m.nowCoverLeft == 9 && m.nowCoverTop == 18 && m.nowReflection == 54.5)
+        #expect(m.nowReflectionFade == PocketMeasures().nowReflectionFade)  // CLA-228: the Mac's fade
+        #expect(abs(m.nowTilt - 0.001259 / 1.185) < 1e-12 && m.nowTextLeft == 176.8 && m.nowTextTops == [51.3, 70.3, 86.6, 121.7])
         // Cover Flow: the strip x 1.2; the names 22 under the covers.
         #expect(abs(m.flowSide - 144) < 1e-9 && m.flowTop == 34 && abs(m.flowPerspective - 103.2) < 1e-9)
         #expect(abs(CoverFlowStrip.pose(1, measures: m).x - 81.6) < 1e-9 && abs(CoverFlowStrip.pose(2, measures: m).x - 114) < 1e-9)

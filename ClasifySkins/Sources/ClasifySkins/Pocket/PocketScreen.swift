@@ -90,10 +90,10 @@ struct PocketMeasures: Equatable, Sendable {
     /// - The shuffle and repeat slider moves down with the progress bar, under the bigger cover.
     static let phone = PocketMeasures(
         screenHeight: 284.5,
-        nowCoverSide: 150, nowCoverLeft: 9, nowCoverTop: 18, nowReflection: 26,
-        nowReflectionFade: [FadeStop(0.4, at: 0), FadeStop(0, at: 1)],  // as built: CLA-228 is the Mac only
+        nowCoverSide: 150, nowCoverLeft: 9, nowCoverTop: 18, nowReflection: 54.5,  // CLA-228 (Jason 20:51 JST 12-12): the Mac's fade, longer
+        nowReflectionFade: [FadeStop(0.48, at: 0), FadeStop(0.16, at: 0.83), FadeStop(0, at: 1)],
         nowTilt: 0.001259 / 1.185,
-        nowTextLeft: 176.8, nowTextTops: [58.4, 79.7, 96.5, 113.9],
+        nowTextLeft: 176.8, nowTextTops: [51.3, 70.3, 86.6, 121.7],  // CLA-228: -7.1, -9.4, -9.9, +7.8
         flowSide: 120 * 1.2, flowTop: 34, flowFirst: 68 * 1.2, flowStep: 27 * 1.2, flowPerspective: 86 * 1.2,
         flowSpread: 44 * 1.2, panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,
         sliderDrop: 284.5 - Pocket.screenHeight,
