@@ -48,8 +48,17 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
     @ViewBuilder let wheel: (_ side: CGFloat, _ button: CGFloat) -> Wheel
 
     var body: some View {
+        // The outer reader keeps the safe area, so it gives the real insets (status area, Home
+        // indicator). A reader that ignores the safe area can get zero insets, which
+        // would put the screen under the camera cutout. The inner reader fills the whole phone.
+        GeometryReader { outer in
+            full(safe: outer.safeAreaInsets)
+        }
+    }
+
+    private func full(safe: EdgeInsets) -> some View {
         GeometryReader { geo in
-            let look = PhoneLook(size: geo.size, safe: geo.safeAreaInsets, screenHeight: screenHeight)
+            let look = PhoneLook(size: geo.size, safe: safe, screenHeight: screenHeight)
             ZStack(alignment: .topLeading) {
                 Color.black
                 screen()
