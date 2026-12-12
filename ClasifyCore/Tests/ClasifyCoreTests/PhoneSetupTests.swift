@@ -159,7 +159,7 @@ import Testing
         let saved = FakeSettings()
         var s = Store(player: FakePlayer(), library: FakeLibrary(), settings: saved, platform: .phone).state
         #expect(!s.bodyOn && !s.settingsRows.contains(.body))
-        send(&s, .launch, .restored(token: 1, ok: false))
+        send(&s, .launch, .restored(token: 1, ok: false), .arrived)  // the phone shell sends `.arrived` (#689)
         #expect(s.top.screen == .hello)
         #expect(send(&s, .select).contains(.logIn(token: 2)))  // no Pick Your myPod
         #expect(s.stack.count == 1 && s.top.screen == .hello)

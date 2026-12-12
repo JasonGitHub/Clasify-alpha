@@ -113,9 +113,12 @@ extension PocketSnapshotTests {
         let defaults = try #require(UserDefaults(suiteName: "phone-fresh-\(UUID().uuidString)"))
         var fresh = AppState(platform: .phone)
         fresh.settings = Settings(from: defaults)
+        fresh.service = .appleMusic  // as the store reads it on the phone
         #expect(!fresh.bodyOn && !fresh.rows(for: Frame(screen: .settings)).contains(.body))
         fresh.stack = [Frame(screen: .hello)]
-        _ = reduce(&fresh, .select, Dependencies(now: { 1 }, random: { _ in 0 }))
+        let env = Dependencies(now: { 1 }, random: { _ in 0 })
+        _ = reduce(&fresh, .arrived, env)  // the phone shell sends it (#689)
+        _ = reduce(&fresh, .select, env)  // the core tests check the login effect
         #expect(fresh.stack.count == 1 && fresh.top.screen == .hello)
         try renderPhone(fresh, phone, "hello-pressed", time: 6)
         let lib = phoneLibrary()
