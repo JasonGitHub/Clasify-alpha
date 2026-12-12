@@ -175,11 +175,51 @@ var shots: [Shot] = names.compactMap { name in
 let near = { (t: Double) in switches.contains { t >= $0 - 0.6 && t <= $0 + 1.4 } }
 // The capture saves only changed frames, so the device at rest is the last frame before each
 // switch, however old it is: measure it too.
-// A window move shows in the capture up to about 115 ms before the app's log line for it (runs on
-// #587: the moved device in a frame 115 ms before "moveWindow"). So the frame at rest before a move
-// is the last one at least `moveSlack` before it.
-let moveSlack = 0.2
-let restFrames = Set(switches.compactMap { at in shots.lastIndex { $0.time < at } } + moves.compactMap { m in shots.lastIndex { $0.time < m.t - moveSlack } })
+// A window move shows in the capture before the app's log line for it: about 115 ms on #587's
+// runs, 480 ms on #708's (12-12, five Mac runs at once: the frame 0.48 s before "moveWindow"
+// already had the moved device, so the move counted twice and switch 19 "pushed 64 pt"). So the
+// frame at rest before a move is the last one at least `moveSlack` before it, with the device at
+// its full size (not a frame of the color spin before it). The window keeps the device's center
+// through a spin, so any such frame has the center at rest.
+let moveSlack = 1.0
+
+/// The frame at rest before switch `at` and its center at rest: the last frame before the switch,
+/// or, after a window `move`, the last one at least `moveSlack` before the move whose device is
+/// `full` sized (within 2 pt), shifted by the move.
+func restCenter(_ shots: [Shot], at: Double, move: (t: Double, dx: Double, dy: Double)?, full: CGSize?) -> (Shot, CGPoint)? {
+    let rest: Shot?
+    if let move {
+        let fits = { (box: CGRect) in full.map { abs(box.width - $0.width) <= 2 && abs(box.height - $0.height) <= 2 } ?? true }
+        rest = shots.last { $0.time < move.t - moveSlack && !$0.box.isNull && fits($0.box) }
+    } else {
+        rest = shots.last { $0.time < at && !$0.box.isNull }
+    }
+    guard let rest else { return nil }
+    return (rest, CGPoint(x: rest.box.midX + (move?.dx ?? 0), y: rest.box.midY + (move?.dy ?? 0)))
+}
+
+// Self test, with the times and boxes of #708's failing run (switch 19 at 143.018, the move logged
+// at 142.461, 54 pt up; the frame at 141.984 already moved; the last frame at 336.5): the push is
+// 10 pt, as planned. The same run with the device ending 30 pt lower still fails PUSH.
+do {
+    func shot(_ t: Double, _ midY: Double, h: Double = 518) -> Shot {
+        var s = Shot(time: t, name: "self-test")
+        s.box = CGRect(x: 309, y: midY - h / 2, width: 388, height: h)
+        return s
+    }
+    let shots = [shot(141.350, 381, h: 470), shot(141.417, 381), shot(141.984, 327)]  // a spin frame, at rest, moved
+    let move = (t: 142.461, dx: 0.0, dy: -54.5)
+    let center = restCenter(shots, at: 143.018, move: move, full: CGSize(width: 388, height: 518))?.1
+    let push = 336.5 - (center?.y ?? 0), faulty = 366.5 - (center?.y ?? 0)
+    guard (5...20).contains(push), !(5...20).contains(faulty) else {
+        print(String(format: "FAIL the analyzer's self test: push %.1f (5 to 20 wanted), a 30 pt fault gives %.1f", push, faulty))
+        exit(1)
+    }
+}
+
+let restFrames = Set(switches.compactMap { at in shots.lastIndex { $0.time < at } }
+                     // Before a move: the last 8 frames before `moveSlack`, for one with the full device.
+                     + moves.flatMap { m in shots.indices.filter { shots[$0].time < m.t - moveSlack }.suffix(8) })
 for i in shots.indices where near(shots[i].time) || restFrames.contains(i) {
     if let (n, box, shadow) = measure(framesDir.appendingPathComponent(shots[i].name)) {
         (shots[i].pixels, shots[i].box, shots[i].shadow) = (n, box, shadow)
@@ -213,15 +253,17 @@ var csv = "switch,ms,frame,pixels,left,top,width,height,cx,cy,window_left,window
     + "shadow_pixels,shadow_per_column,shadow_width_ratio,shadow_strength,shadow_far,fail\n"
 for (n, at) in switches.enumerated() {
     let move = moves.last { $0.t < at && $0.t > (n > 0 ? switches[n - 1] : 0) }
-    let rest = shots.last { $0.time < (move.map { $0.t - moveSlack } ?? at) && !$0.box.isNull }
-    guard let center = rest.map({ CGPoint(x: $0.box.midX + (move?.dx ?? 0), y: $0.box.midY + (move?.dy ?? 0)) }) else {
+    // A switch must show: no captured frame after it means the input or the capture did nothing.
+    let during = shots.filter { $0.time >= at && $0.time <= at + 1.2 }
+    // The device's size at rest after a move: as in the switch's first full frame (the moved device).
+    let full = during.first { !$0.box.isNull && $0.box.height > 300 }.map { $0.box.size }
+    guard let found = restCenter(shots, at: at, move: move, full: full) else {
         failures.append("switch \(n + 1): no frame at rest before it")
         continue
     }
-    // A switch must show: no captured frame after it means the input or the capture did nothing.
-    let during = shots.filter { $0.time >= at && $0.time <= at + 1.2 }
+    let (rest, center) = found
     if during.isEmpty { failures.append("switch \(n + 1): no frame captured in the 1.2 s after it") }
-    var strengthBefore = rest?.shadow.strength, timeBefore = rest?.time ?? at
+    var strengthBefore: Double? = rest.shadow.strength, timeBefore = rest.time
     // The "top" switch (Jason's recording 23:15 JST 12-04): macOS pushes the Classic's window down
     // (the menu bar), so the device ends lower than the Nano's center at rest: `final`, the last
     // frame of the switch. CTO 12-04: the first frame is at the center at rest, the center then
@@ -276,7 +318,7 @@ for (n, at) in switches.enumerated() {
             let tooSlow = shot.time - timeBefore > 0.1 && (drawnBetween.last.map { $0.t } ?? 0) - (drawnBetween.first.map { $0.t } ?? 0) > 0.1
             if tooSlow && strengthBefore != nil { slowPairs += 1 }
             if let before = strengthBefore, !acrossStall, !tooSlow, abs(shadow.strength - before) > 0.03 { fail.append("SHADOW_JUMP") }
-            if let atRest = rest?.shadow.strength, shadow.strength > 1.6 * atRest { fail.append("SHADOW_DOUBLE") }
+            if shadow.strength > 1.6 * rest.shadow.strength { fail.append("SHADOW_DOUBLE") }
             strengthBefore = shadow.strength
             timeBefore = shot.time
         }
