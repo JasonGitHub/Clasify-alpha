@@ -296,10 +296,6 @@ struct ClickWheel: View {
                     .frame(width: wheelSize, height: wheelSize)
             }
             if flat != nil {
-                spot(Flat.pressSpot, strength: lean.press)
-                spot(Flat.turnSpot, strength: lean.turn)
-            }
-            if flat != nil {
                 // CLA-202 classic feel: the phone's labels scale with its wheel.
                 let u = wheelSize / Self.size, g = Flat.glyphScale * u
                 key(.menu) { Text("MENU").font(.helvetica(Flat.menuSize * u, weight: .bold)).tracking(Flat.menuTracking * u) }
@@ -312,13 +308,19 @@ struct ClickWheel: View {
                 key(.next) { IconView(.next, width: 19.8, height: 10.2) }
                 key(.play) { IconView(.playPause, width: 24.6, height: 9.6) }
             }
+            if flat != nil {
+                // CLA-239 (Jason 00:22 JST 12-13): over the labels, so MENU and the icons darken
+                // with the ring; under the finger dot and the center.
+                spot(Flat.pressSpot, strength: lean.press)
+                spot(Flat.turnSpot, strength: lean.turn)
+            }
             finger.scaleEffect(wheelSize / Self.size).frame(width: wheelSize, height: wheelSize)  // the dot's track scales with the wheel
             center
         }
         .frame(width: wheelSize, height: wheelSize)
     }
 
-    /// CLA-229: a dark spot on the ring toward the lean's side, under the labels.
+    /// CLA-229: a dark spot on the ring toward the lean's side, over the labels (CLA-239).
     private func spot(_ look: (opacity: Double, end: CGFloat), strength: Double) -> some View {
         let out = Flat.spotOut * wheelSize
         let far = hypot(wheelSize / 2 + out * abs(lean.dx), wheelSize / 2 + out * abs(lean.dy))

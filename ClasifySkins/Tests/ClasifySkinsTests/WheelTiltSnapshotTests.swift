@@ -67,4 +67,18 @@ extension PocketSnapshotTests {
         let c = edges(center)
         #expect(abs(c.top - c.bottom) <= 1 && abs(c.left - c.right) <= 1, "center \(c)")
     }
+
+    /// CLA-239 (Jason 00:22 JST 12-13): the press spot darkens the MENU label too; it is not
+    /// drawn under it.
+    @Test func thePressSpotDarkensTheLabelOnItsSide() throws {
+        let spot = try #require(ClickWheel.labelSpots(size: Self.tiltWheel)[.menu])
+        func brightest(_ shot: Snapshot) -> Int {
+            let x0 = Int(Self.tiltPad + spot.x) - 22, y0 = Int(Self.tiltPad + spot.y) - 9
+            var top = 0
+            for x in x0...(x0 + 44) { for y in y0...(y0 + 18) { let c = shot.rgb(x, y); top = max(top, c.r + c.g + c.b) } }
+            return top / 3
+        }
+        let rest = brightest(try renderWheel("rest")), pressed = brightest(try renderWheel("press-menu", pressed: .menu, lean: .press(.menu)))
+        #expect(pressed + 15 < rest, "MENU at rest \(rest), pressed \(pressed)")
+    }
 }
