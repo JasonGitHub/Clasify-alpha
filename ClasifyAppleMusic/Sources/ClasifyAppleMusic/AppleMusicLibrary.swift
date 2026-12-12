@@ -308,7 +308,7 @@ public final class AppleMusicLibrary: Library {
 
     /// The library playlists, without their songs. "Favorite Songs" shows as its own row.
     private static func readPlaylists() async throws -> [ClasifyCore.Playlist] {
-        let items = try await MusicLibraryRequest<MusicKit.Playlist>().response().items
+        let items = try await AppleMusicReads.libraryPlaylists()
         return items.filter { $0.name != AppleMusicReads.favoritesName }.map {
             ClasifyCore.Playlist(id: AppleMusicID.playlist($0.id), name: $0.name, tracks: [])
         }

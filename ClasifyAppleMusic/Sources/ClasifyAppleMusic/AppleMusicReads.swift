@@ -73,7 +73,7 @@ public enum AppleMusicReads {
         guard var all = await songs(for: ClasifyCore.Playlist.songsID) else { return nil }
         var seen = Set(all.map { AppleMusicID.song($0.id) })
         let reads = PlaylistReads()
-        reads.lists = ((try? await MusicLibraryRequest<MusicKit.Playlist>().response().items) ?? []).filter { $0.name != favoritesName }
+        reads.lists = ((try? await libraryPlaylists()) ?? []).filter { $0.name != favoritesName }
         await withTaskGroup(of: Void.self) { group in  // four at a time, as the album reads
             for i in reads.lists.indices {
                 if i >= 4 { _ = await group.next() }
@@ -90,6 +90,19 @@ public enum AppleMusicReads {
             return key
         }
         return ClasifyCore.Track.titleOrder(keys).compactMap { Int($0.id) }.map { all[$0] }
+    }
+
+    /// The library's playlists, with every batch read, so a large library loses none. Throws
+    /// when a read fails. The Playlists list and the merged Songs list both use it.
+    static func libraryPlaylists() async throws -> [MusicKit.Playlist] {
+        var batch = try await MusicLibraryRequest<MusicKit.Playlist>().response().items
+        var lists = Array(batch)
+        while batch.hasNextBatch {
+            guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
+            lists += next
+            batch = next
+        }
+        return lists
     }
 
     /// All songs of a playlist, in order, with every batch read. Music videos are left out.
