@@ -33,6 +33,38 @@ jobs:
           xcodebuild build -project Clasify.xcodeproj -scheme "myPod iPhone" \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/PhoneData" \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee -a build.log
+      - name: Start the iPhone app in the Simulator and take pictures of the first screen
+        # The build alone never ran the app, so a start-up fault (an empty Hello, a crash at
+        # launch) reached a real phone first. This starts it, checks that it is still running,
+        # and saves two pictures: the Hello screen early, and after the word has written itself.
+        run: |
+          set -euo pipefail
+          app=$(find "$RUNNER_TEMP/PhoneData/Build/Products" -maxdepth 2 -name '*.app' -path '*iphonesimulator*' | head -1)
+          test -d "$app"
+          id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          phones = [d for r in json.load(sys.stdin)["devices"].values() for d in r if d["name"].startswith("iPhone")]
+          best = [d for d in phones if "Pro Max" in d["name"]] or phones
+          print(best[-1]["udid"])')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          pid=$(xcrun simctl launch "$device" "$id" | awk '{print $NF}')
+          mkdir -p phone-start
+          sleep 3
+          xcrun simctl io "$device" screenshot phone-start/hello-3s.png
+          sleep 7
+          xcrun simctl io "$device" screenshot phone-start/hello-10s.png
+          kill -0 "$pid"  # the app did not crash or quit
+          xcrun simctl shutdown "$device"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: always()
+        with:
+          name: phone-start
+          path: phone-start
+          retention-days: 3
+          if-no-files-found: warn
       - name: Build the skins package for the iOS Simulator, unsigned
         working-directory: ClasifySkins
         run: |

@@ -17,10 +17,12 @@ final class PhoneModel {
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var haptics: PhoneHaptics?
     @ObservationIgnored private var battery: PhoneBattery?
+    @ObservationIgnored private let volume: PhoneVolume
 
     init() {
-        // The phone volume stays with iOS: its buttons only (plan decision 4).
-        let player = AppleMusicPlayer(volume: nil)
+        // Jason 14:40 JST 12-12: the Now Playing wheel sets the phone's volume, as on the Mac.
+        let volume = PhoneVolume()
+        let player = AppleMusicPlayer(volume: volume)
         let library = AppleMusicLibrary(covers: NoLibraryCovers())
         let store = Store(player: player, library: library, settings: UserDefaults.standard, platform: .phone)
         player.send = { [weak store] action in store?.send(action) }
@@ -36,6 +38,7 @@ final class PhoneModel {
             }
         }
         self.store = store
+        self.volume = volume
         store.send(.launch)  // restores the stored login
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
         ticker = Task { [weak store, artwork] in
@@ -59,10 +62,25 @@ final class PhoneModel {
         // apps mixes with your audio"). The default, soloAmbient, is nonmixable. A failure keeps
         // the default; the click is not worth a crash.
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
+        // The wheel's volume: the hidden volume view goes in the window, and the session starts.
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first { $0.isKeyWindow } ?? UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }.first?.windows.first
+        volume.install(in: window)
         let haptics = PhoneHaptics(store: store)
         store.onWheelStep = { [weak haptics] in haptics?.step() }
         self.haptics = haptics
         battery = PhoneBattery(store: store)
+    }
+
+    /// An input from the skin. A press of the center button or of the ring (MENU, play, next,
+    /// previous) taps first, then the store gets the press.
+    func send(_ action: Action) {
+        switch action {
+        case .select, .menu, .play, .next, .prev: haptics?.press()
+        default: break
+        }
+        store.send(action)
     }
 
     private static func open(_ page: String) {

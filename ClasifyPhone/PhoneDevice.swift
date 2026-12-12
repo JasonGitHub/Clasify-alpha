@@ -7,9 +7,11 @@ import SwiftUI
 struct PhoneDevice: View {
     let store: Store
     let artwork: Artwork
+    /// The skin's inputs, by way of the model (the center button's haptic tap).
+    let send: (Action) -> Void
 
     var body: some View {
-        PocketSkin(phoneState: store.state) { store.send($0) }
+        PocketSkin(phoneState: store.state) { send($0) }
             .environment(\.artwork, artwork)
             .background(Color.black.ignoresSafeArea())
     }

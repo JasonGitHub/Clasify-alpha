@@ -1135,7 +1135,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                     let i = order.firstIndex(of: s.repeatMode) ?? 0
                     setRepeat(order[clamp(i + d.signum(), 0, order.count - 1)])
                 case .volume:
-                    guard s.features.wheelVolume else { break }  // CLA-202: the phone's wheel does nothing here
+                    guard s.features.wheelVolume else { break }
                     s.volume = clamp(s.volume + d * 5, 0, 100)
                     s.overlayUntil = now + 1.5
                     fx.append(.setVolume(s.volume))
