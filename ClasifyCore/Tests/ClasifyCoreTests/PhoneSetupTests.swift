@@ -152,4 +152,19 @@ import Testing
         #expect(Store(player: FakePlayer(), library: FakeLibrary(), settings: saved, platform: .phone).state.service == .appleMusic)
         #expect(Store(player: FakePlayer(), library: FakeLibrary(), settings: saved).state.service == .spotify)
     }
+
+    /// CLA-202: `body.on` is on by default, but a fresh phone has no Pick Your myPod and no Body
+    /// row: Hello signs in at once, and a login result on Hello finishes setup.
+    @MainActor @Test func aFreshPhoneWithSavedSettingsSkipsTheBodyPick() {
+        let saved = FakeSettings()
+        var s = Store(player: FakePlayer(), library: FakeLibrary(), settings: saved, platform: .phone).state
+        #expect(!s.bodyOn && !s.settingsRows.contains(.body))
+        send(&s, .launch, .restored(token: 1, ok: false))
+        #expect(s.top.screen == .hello)
+        #expect(send(&s, .select).contains(.logIn(token: 2)))  // no Pick Your myPod
+        #expect(s.stack.count == 1 && s.top.screen == .hello)
+        send(&s, .authDone(token: 2, ok: true))
+        #expect(s.signedIn)
+        #expect(Store(player: FakePlayer(), library: FakeLibrary(), settings: FakeSettings()).state.bodyOn)  // the Mac keeps it
+    }
 }
