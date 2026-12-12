@@ -70,36 +70,44 @@ public final class AppleMusicPlayer: Player {
         pendingSeek = nil
         let id = loadID
         Task {
-            let found: Song?
-            do {
-                do {
-                    found = try await AppleMusicReads.song(trackID)
-                } catch {
-                    // Library sync fix B: one more try after a read that failed, not after "not
-                    // found". Only the last error goes to the timeline.
-                    try? await Task.sleep(for: .seconds(Self.retryWait))
-                    guard id == loadID else { return }
-                    found = try await AppleMusicReads.song(trackID)
-                }
-            } catch {
-                // Library sync fix A: a read that failed is not "not found". Its code and domain
-                // go to the timeline, never its message.
-                let error = error as NSError
-                return fail("That song can’t play here", id: id, load: true,
-                            note: .musicKitRead(code: error.code, domain: error.domain))
-            }
-            guard let song = found else { return fail("That song can’t play here", id: id, load: true) }
+            // CLA-202: the list first. A playlist song that is not in the library can carry an ID
+            // that neither read by ID knows (seen on the iPhone), but its row in the list is the
+            // song itself, with the store ID the library gave it. The read by ID is the fallback.
             var tracks: [Song]?
             if let context { tracks = await AppleMusicReads.songs(for: context) }
             guard id == loadID else { return }
             let list = tracks?.map { (id: AppleMusicID.song($0.id), keys: Self.keys($0)) } ?? []
-            let start = QueueMatch.start(of: trackID, keys: Self.keys(song), in: list)
-            if let tracks, let start {
-                player.queue = ApplicationMusicPlayer.Queue(for: tracks, startingAt: tracks[start.index])
+            if let tracks, let row = QueueMatch.row(of: trackID, in: list) {
+                player.queue = ApplicationMusicPlayer.Queue(for: tracks, startingAt: tracks[row])
                 queued = QueueMatch(list)
             } else {
-                player.queue = ApplicationMusicPlayer.Queue(for: [song])  // not in the list: plays alone
-                queued = QueueMatch([(id: trackID, keys: Self.keys(song))])
+                let found: Song?
+                do {
+                    do {
+                        found = try await AppleMusicReads.song(trackID)
+                    } catch {
+                        // Library sync fix B: one more try after a read that failed, not after "not
+                        // found". Only the last error goes to the timeline.
+                        try? await Task.sleep(for: .seconds(Self.retryWait))
+                        guard id == loadID else { return }
+                        found = try await AppleMusicReads.song(trackID)
+                    }
+                } catch {
+                    // Library sync fix A: a read that failed is not "not found". Its code and domain
+                    // go to the timeline, never its message.
+                    let error = error as NSError
+                    return fail("That song can’t play here", id: id, load: true,
+                                note: .musicKitRead(code: error.code, domain: error.domain))
+                }
+                guard let song = found else { return fail("That song can’t play here", id: id, load: true) }
+                guard id == loadID else { return }
+                if let tracks, let start = QueueMatch.start(of: trackID, keys: Self.keys(song), in: list) {
+                    player.queue = ApplicationMusicPlayer.Queue(for: tracks, startingAt: tracks[start.index])
+                    queued = QueueMatch(list)
+                } else {
+                    player.queue = ApplicationMusicPlayer.Queue(for: [song])  // not in the list: plays alone
+                    queued = QueueMatch([(id: trackID, keys: Self.keys(song))])
+                }
             }
             hasQueue = true
             applyModes()
