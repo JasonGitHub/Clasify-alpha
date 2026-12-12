@@ -79,6 +79,52 @@ struct PocketMeasures: Equatable, Sendable {
     func nowRoom(art: Bool) -> Double { art ? Double(Pocket.screenWidth - nowTextLeft - 8) : Labels.nowRoom(art: false) }
 }
 
+private struct PocketPaletteKey: EnvironmentKey {
+    static let defaultValue = PocketPalette()
+}
+
+extension EnvironmentValues {
+    /// CLA-202: the colors of the screen that `PocketSkin` draws: the Mac's by default.
+    var pocketPalette: PocketPalette {
+        get { self[PocketPaletteKey.self] }
+        set { self[PocketPaletteKey.self] = newValue }
+    }
+}
+
+/// CLA-202: the screen's background colors in one value, as `PocketMeasures` holds its sizes, so
+/// one set of screens fits each body. The defaults are the Mac's values; a body gives only what
+/// it changes. Everything else (header, text, selection bar, icons) is the same on every body.
+struct PocketPalette: Equatable, Sendable {
+    /// The LCD's glass, behind the lists, Cover Flow and the setup messages, and the half
+    /// screen's list pane: a gradient from top to bottom.
+    var glassTop = Color(hex: 0xf4f8fb), glassBottom = Color(hex: 0xd6e2ec)
+    /// The empty part of the Now Playing bars (time, volume, scrub, slider): white, with no
+    /// border on the Mac.
+    var trackTop = Color.white, trackBottom = Color(hex: 0xeef2f5)
+    /// A 1 point line inside the bars' edge, so their empty part shows on a white screen.
+    var trackLine: Color?
+
+    var glass: LinearGradient { .vertical(glassTop, glassBottom) }
+
+    /// CLA-202 (Jason 12-12, the iOS canvas's "ivyPod-like white"): the phone's screen is flat
+    /// #fcfcfc, and its bars run #ffffff to #eceef1 with a #c9cdd2 line inside.
+    static let phone = PocketPalette(
+        glassTop: Color(hex: 0xfcfcfc), glassBottom: Color(hex: 0xfcfcfc),
+        trackTop: .white, trackBottom: Color(hex: 0xeceef1), trackLine: Color(hex: 0xc9cdd2))
+}
+
+/// The empty part of a Now Playing bar, in the drawn body's colors (`pocketPalette`).
+struct BarTrack: View {
+    @Environment(\.pocketPalette) private var palette
+
+    var body: some View {
+        LinearGradient.vertical(palette.trackTop, palette.trackBottom)
+            .overlay {
+                if let line = palette.trackLine { Rectangle().strokeBorder(line, lineWidth: 1) }
+            }
+    }
+}
+
 /// The Pocket colors, from the mockup's inline styles.
 enum Pocket {
     /// The LCD in points: the iPod's 4:3 shape, a 19 point title bar over 9 rows of 22.9.
@@ -121,8 +167,6 @@ enum Pocket {
     static let missingSelected = Color.white.opacity(0.62)
     /// The faint 1 point line between two-line rows (card AI).
     static let divider = Color.black.opacity(0.02)
-    /// The LCD's glass, behind the lists.
-    static var glass: LinearGradient { .vertical(Color(hex: 0xf4f8fb), Color(hex: 0xd6e2ec)) }
     static var selection: LinearGradient { .vertical(Color(hex: 0x5aa3f0), Color(hex: 0x1f6fd1)) }
     /// The photo's soft blue: the fill of the progress and volume bars, the scrub diamond and the slider knob.
     static var soft: LinearGradient {
@@ -133,8 +177,6 @@ enum Pocket {
             ],
             startPoint: .top, endPoint: .bottom)
     }
-    /// The empty part of the four Now Playing bars: white, with no border.
-    static var barTrack: LinearGradient { .vertical(.white, Color(hex: 0xeef2f5)) }
     /// The four Now Playing bars are 13.2 points tall.
     static let softBarHeight: CGFloat = 13.2
     static let offline = Color(hex: 0xa3261c)
@@ -157,6 +199,7 @@ struct PocketScreen: View {
     var bezel = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.pocketPalette) private var palette  // CLA-202: the glass
     @Environment(\.spinColor) private var spinColor  // a color spin sets the color (289, 290)
     /// The last `navSeq` whose cover flight to Now Playing has landed.
     @State private var landedSeq = -1
@@ -280,7 +323,7 @@ struct PocketScreen: View {
             .background {
                 if split {
                     // Like the covers, the pane's glass stays while it widens over them.
-                    Pocket.glass.shadow(color: .black.opacity(0.4), radius: 5, x: 4, y: 0)
+                    palette.glass.shadow(color: .black.opacity(0.4), radius: 5, x: 4, y: 0)
                         .transition(stay)
                 }
             }
@@ -322,7 +365,7 @@ struct PocketScreen: View {
             // Flow (`doorsMenu`) and close over it. Cover Flow has its own glass, so the old main
             // menu under it does not show.
             parts.frame(width: Pocket.screenWidth, height: screenHeight, alignment: .leading)
-                .background { if top.screen == .coverFlow { Pocket.glass } }
+                .background { if top.screen == .coverFlow { palette.glass } }
                 .id(state.wholeSeq)
                 .transition(whole)
                 .zIndex(Double(state.wholeSeq))
@@ -359,7 +402,7 @@ struct PocketScreen: View {
             }
         }
         .frame(width: Pocket.screenWidth, height: screenHeight)
-        .background(Pocket.glass)  // the photo's glass has no inner shadow
+        .background(palette.glass)  // the photo's glass has no inner shadow
         .clipShape(RoundedRectangle(cornerRadius: 2))
         // The bezel: 6.6 points at the sides and the top, 7.8 at the bottom, with a thin white
         // highlight under it.
