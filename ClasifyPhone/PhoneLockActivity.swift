@@ -64,6 +64,9 @@ final class PhoneLockActivity {
         }
         // No card yet: start one. Live Activities off, or a refused start (too many
         // activities), shows no card; it tries again 5 s later, so turning them on brings it.
+        // The content changed since the ended card, so a new card may start: from here only
+        // `retryAt` holds a refused start back (Codex on #731).
+        cleared = false
         guard now >= retryAt else { return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             retryAt = now.addingTimeInterval(5)
@@ -72,7 +75,6 @@ final class PhoneLockActivity {
         do {
             activity = try Activity.request(attributes: LockActivityAttributes(), content: content)
             sent = next
-            cleared = false
         } catch {
             retryAt = now.addingTimeInterval(5)
         }
