@@ -89,6 +89,9 @@ public final class AppleMusicPlayer: Player {
     private var jumpWatch: JumpWatch?
     /// The next set is the one more try after a lost song.
     private var recovering = false
+    /// The length of the song that the running set is for, read before the set: a jump that
+    /// ends the queue leaves no entry to read it from after (Codex on #737).
+    private var seekLength: Double?
     /// The songs of the queue that we set last, in its order, to build it again after a lost song.
     private var queueSongs: [Song] = []
 
@@ -471,6 +474,7 @@ public final class AppleMusicPlayer: Player {
         }
         // CLA-238: a line before the set, so a hang inside it still shows its target.
         log.add("seek setting playbackTime to \(Int(seconds)) s of \(Self.length(entry)), off the main actor")
+        seekLength = Self.seconds(entry)
         return true
     }
 
@@ -480,15 +484,20 @@ public final class AppleMusicPlayer: Player {
         let entry = player.queue.currentEntry
         log.add("seek sent: playbackTime set in \(ms) ms, reads \(Int(player.playbackTime)) s")
         jumped = log.isOn ? (seconds, ContinuousClock.now, entry?.id) : nil
-        jumpWatch = JumpWatch(target: seconds, track: seekTrack, length: Self.seconds(entry), retried: recovering)
-        if recovering && wantsPlay {  // the new queue plays from the target, not from 0:00
-            let id = loadID
-            Task {
-                guard id == loadID, wantsPlay else { return }
-                do { try await player.play() } catch { log.add("seek recovery play() failed: \(Self.describe(error))") }
-            }
-        }
+        jumpWatch = JumpWatch(target: seconds, track: seekTrack, length: seekLength ?? Self.seconds(entry), retried: recovering)
+        if recovering { playAfterRecovery(loadID) }  // the new queue plays from the target, not from 0:00
         recovering = false
+    }
+
+    /// CLA-238: plays the rebuilt queue if the user wants play. A pause or stop that comes
+    /// during `play()` is applied after it, as in `resume()` (Codex on #737).
+    private func playAfterRecovery(_ id: Int) {
+        Task {
+            guard id == loadID, !stopped, wantsPlay else { return }
+            do { try await player.play() } catch { log.add("seek recovery play() failed: \(Self.describe(error))") }
+            if id != loadID && stopped { player.stop() }  // stop() ran during play()
+            else if !wantsPlay { player.pause() }  // a pause came during play()
+        }
     }
 
     /// CLA-238: a jump lost the song (no entry, paused or stopped). Builds the queue again at that
@@ -527,8 +536,12 @@ public final class AppleMusicPlayer: Player {
                 for forward in skips {
                     if forward { _ = try? await player.skipToNextEntry() } else { _ = try? await player.skipToPreviousEntry() }
                 }
-                if id == loadID && wantsPlay { try? await player.play() }
-                return
+                guard id == loadID else { return }
+                guard let seek else { return playAfterRecovery(id) }
+                // A seek after the skips is for the song that they reached (Codex on #737).
+                seekTrack = player.queue.currentEntry.flatMap(storeID)
+                recovering = true
+                return seekOwner.send(seek)  // `seekDone` plays when it lands
             }
             lastTrack = track
             seekTrack = track
