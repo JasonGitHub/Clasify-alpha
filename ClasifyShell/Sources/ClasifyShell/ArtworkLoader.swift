@@ -153,15 +153,7 @@ public final class ArtworkLoader {
         }
         // Cover Flow: the middle album and the 7 on each side that `CoverFlowStrip` draws, also
         // behind the song panel.
-        if let frame = state.coverFlowFrame {
-            let albums = state.albums, covers = state.albumCovers
-            if !albums.isEmpty {
-                let sel = min(max(frame.sel, 0), albums.count - 1)
-                for album in albums[max(0, sel - 7)...min(albums.count - 1, sel + 7)] {
-                    if let id = covers[album.id] { ids.insert(id) }
-                }
-            }
-        }
+        ids.formUnion(state.coverFlowCovers(large: large))  // CLA-202, CLA-235: playlists too
         // Pay screen 2b: the cover of the song that waits.
         if state.top.screen == .pay, let id = state.payTrack?.coverID { ids.insert(id) }
         guard let ref = state.current else { return ids }

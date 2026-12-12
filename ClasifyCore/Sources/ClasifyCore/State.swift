@@ -1674,6 +1674,43 @@ public struct AppState: Equatable, Sendable {
     /// same song as `albumCovers`. The phone draws Cover Flow's covers over 300 pixels.
     public var albumLargeCovers: [String: String] { albumCoverIDs(large: true) }
 
+    /// CLA-202: Cover Flow draws the large cover for the albums within this many places of the
+    /// middle one (`CoverFlowStrip.largeNear`).
+    public static let coverFlowLargeNear = 2
+
+    /// CLA-202: the large cover IDs that Cover Flow draws now: the middle album's and those of
+    /// the `coverFlowLargeNear` albums on each side. Empty when Cover Flow does not show. The
+    /// phone's cover loader keeps them in memory, so a turn back to them never waits for disk.
+    public var coverFlowLargeCovers: Set<String> {
+        guard let frame = coverFlowFrame else { return [] }
+        let list = coverFlowAlbums  // CLA-220: with the playlists in it
+        guard !list.isEmpty else { return [] }
+        let large = albumLargeCovers, near = Self.coverFlowLargeNear
+        let sel = min(max(frame.sel, 0), list.count - 1)
+        return Set(list[max(0, sel - near)...min(list.count - 1, sel + near)].compactMap { large[$0.id] })
+    }
+
+    /// The small covers on each side of the middle that `CoverFlowStrip` draws.
+    public static let coverFlowSmallNear = 7
+
+    /// CLA-235: the cover IDs that Cover Flow draws now, which the cover loader keeps: the small
+    /// covers of the middle item and `coverFlowSmallNear` on each side of `coverFlowAlbums`
+    /// (playlists included, CLA-220), and with `large` (the phone) `coverFlowLargeCovers`.
+    /// Empty when Cover Flow does not show.
+    public func coverFlowCovers(large: Bool) -> Set<String> {
+        guard let frame = coverFlowFrame else { return [] }
+        let list = coverFlowAlbums, covers = albumCovers
+        var ids: Set<String> = []
+        if !list.isEmpty {
+            let sel = min(max(frame.sel, 0), list.count - 1), near = Self.coverFlowSmallNear
+            for item in list[max(0, sel - near)...min(list.count - 1, sel + near)] {
+                if let id = covers[item.id] { ids.insert(id) }
+            }
+        }
+        if large { ids.formUnion(coverFlowLargeCovers) }
+        return ids
+    }
+
     private func albumCoverIDs(large: Bool) -> [String: String] {
         var covers: [String: String] = [:]
         var seen: Set<String> = []
@@ -1790,7 +1827,6 @@ extension Search {
     public static func types(_ c: Character) -> Bool { c.isLetter || c.isNumber || c == " " }
 }
 
-/// CLA-183: Search's part of AppState.
 /// CLA-202: the launch read-ahead's state (`readAheads`).
 struct ReadAheadState: Equatable, Sendable {
     /// The list that the read-ahead waits on: a list ID, or the read key of the playlist list or the artists.
@@ -1799,6 +1835,7 @@ struct ReadAheadState: Equatable, Sendable {
     var skipped: Set<String> = []
 }
 
+/// CLA-183: Search's part of AppState.
 struct SearchState: Equatable, Sendable {
     var query = ""
     var results: [Search.Result] = []
