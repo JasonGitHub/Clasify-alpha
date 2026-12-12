@@ -115,8 +115,6 @@ public struct LockCard: View {
     public static let size = CGSize(width: 361, height: 150)
     static let screen = CGSize(width: 209, height: 126)
     static let wheel: CGFloat = 126
-    /// The built Now Playing screen is 300 points wide.
-    static let k: CGFloat = 209 / 300
     static let header: CGFloat = 15
     static let cover: CGFloat = 72
     static let coverInset: CGFloat = 7
@@ -209,23 +207,22 @@ public struct LockCard: View {
             .offset(y: top)
     }
 
-    /// The built time bar at k = 209/300: a 33.6k slot, the 191.4k bar and a 38.4k slot, 21k
-    /// from the left, 6 above the bottom.
+    /// The time row (spec "Time row, FINAL"): 8 points from the screen's sides and 7 from its
+    /// bottom; the time in a 24 point slot, the 4 point bar, the time left in a 24 point slot.
     private var timeBar: some View {
-        let k = Self.k
-        return HStack(spacing: 0) {
-            elapsedLabel.frame(width: 33.6 * k, alignment: .leading)
-            bar.frame(width: 191.4 * k, height: Pocket.softBarHeight * k)
-            leftLabel.frame(width: 38.4 * k, alignment: .trailing)
+        HStack(spacing: 0) {
+            elapsedLabel.frame(width: 24, alignment: .leading)
+            bar.frame(maxWidth: .infinity).frame(height: 4)
+            leftLabel.frame(width: 24, alignment: .trailing)
         }
-        .font(.helvetica(11.7 * k, bold: true))
+        .font(.helvetica(8.2, bold: true))
         .foregroundStyle(.black)
         .monospacedDigit()
         .lineLimit(1)
-        .padding(.leading, 21 * k)
-        .frame(height: 22 * k)
+        .frame(height: 10)
+        .padding(.horizontal, 8)
         .frame(maxHeight: .infinity, alignment: .bottom)
-        .padding(.bottom, 6)
+        .padding(.bottom, 7)
     }
 
     /// Paused, or drawn still, the card shows fixed times and the built bar. Playing on the
@@ -251,23 +248,26 @@ public struct LockCard: View {
         }
     }
 
+    static let barTrack = Color(.sRGB, red: 120 / 255, green: 120 / 255, blue: 128 / 255, opacity: 0.24)
+    static let barTint = Color(hex: 0x6993c5)
+
     @ViewBuilder private var bar: some View {
         if live {
-            // The accepted limit: the system's bar, tinted the built blue, about 9 points tall.
+            // The system's timer bar, 4 points tall, tinted the built blue.
             ProgressView(timerInterval: content.playRange, countsDown: false) {
                 EmptyView()
             } currentValueLabel: {
                 EmptyView()
             }
             .progressViewStyle(.linear)
-            .tint(Color(hex: 0x6993c5))
-            .scaleEffect(x: 1, y: 2.25)
+            .tint(Self.barTint)
         } else {
-            // The built bar's track and blue fill, with no border.
+            // The same bar drawn still: its track and its blue fill.
             let at = content.elapsed(at: still ?? content.at)
             let fraction = content.duration > 0 ? min(max(at / content.duration, 0), 1) : 0
             GeometryReader { geo in
-                Pocket.barTrack.overlay(alignment: .leading) { Pocket.soft.frame(width: geo.size.width * fraction) }
+                Capsule().fill(Self.barTrack)
+                    .overlay(alignment: .leading) { Capsule().fill(Self.barTint).frame(width: geo.size.width * fraction) }
             }
         }
     }

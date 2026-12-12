@@ -53,8 +53,8 @@ extension PocketSnapshotTests {
         #expect(shot.isDark(291, 75), "\(name): wheel center")
         #expect(shot.isLight(211, 30), "\(name): screen")
         // The time bar's blue fill, 67 of 222 seconds in.
-        #expect(shot.isBlue(57, 124), "\(name): bar fill")
-        #expect(shot.isLight(165, 124), "\(name): bar track")
+        #expect(shot.isBlue(55, 126), "\(name): bar fill")
+        #expect(shot.isLight(160, 126), "\(name): bar track")
         return shot
     }
 
