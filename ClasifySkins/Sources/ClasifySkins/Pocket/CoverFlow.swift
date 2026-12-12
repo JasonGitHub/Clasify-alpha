@@ -21,7 +21,7 @@ struct PocketCoverFlow: View {
     @State private var lastPanel: AlbumPanel.Shown?
 
     var body: some View {
-        let albums = state.albums
+        let albums = state.coverFlowAlbums  // CLA-220: with the playlists too
         let frame = state.stack.last { $0.screen == .coverFlow } ?? state.top
         let panel = AlbumPanel.Shown(state)
         // Card AH: on a song, the covers and the panel go at once and the cover flies to Now
@@ -107,13 +107,19 @@ struct CoverLeap: View, Animatable {
     }
 
     /// The reflection's height before `LeapEffect` scales it: the strip's `side / 4` at 0, Now
-    /// Playing's 22 points at 1 (scaled from its 126.6 point cover). Its strength goes from the
-    /// strip's 0.35 to Now Playing's 0.4, and the strip's thin border fades out.
-    static func reflection(_ leap: Double, m: PocketMeasures = PocketMeasures()) -> (height: CGFloat, strength: Double, border: Double) {
+    /// Playing's `nowReflection` at 1 (scaled from its cover). Its fade goes from the strip's
+    /// 0.35-to-0 to Now Playing's fade (`nowReflectionFade`, CLA-228), stop by stop, so the
+    /// landing matches Now Playing's reflection; the strip's thin border fades out.
+    static func reflection(_ leap: Double, m: PocketMeasures = PocketMeasures()) -> (height: CGFloat, fade: [FadeStop], border: Double) {
         let f = min(max(leap, 0), 1)
         let side = m.flowSide
         let end = m.nowReflection * side / m.nowCoverSide
-        return (side / 4 + (end - side / 4) * f, 0.35 + 0.05 * f, 0.12 * (1 - f))
+        // The strip's own fade at each of Now Playing's stops: 0.35 at the top, 0 at the end.
+        let fade = m.nowReflectionFade.map { stop in
+            let strip = 0.35 * Double(1 - stop.location)
+            return FadeStop(strip + (stop.opacity - strip) * f, at: stop.location)
+        }
+        return (side / 4 + (end - side / 4) * f, fade, 0.12 * (1 - f))
     }
 
     var body: some View {
@@ -125,7 +131,7 @@ struct CoverLeap: View, Animatable {
         VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
                 .overlay { Rectangle().strokeBorder(.black.opacity(r.border), lineWidth: 0.5) }
-            art.reflection(side: side, height: r.height, strength: r.strength)
+            art.reflection(side: side, height: r.height, fade: r.fade)
         }
         .frame(width: side, height: side + r.height, alignment: .top)
         .modifier(LeapEffect(leap: leap, m: m))
@@ -245,7 +251,7 @@ struct CoverFlowStrip: View, Animatable {
             if let shown {
                 VStack(spacing: 0) {
                     name(shown.name, color: .black)
-                    name(shown.artist ?? "", color: Pocket.ink)
+                    name(Labels.coverFlowLine(shown), color: Pocket.ink)  // CLA-220: "Playlist" for a playlist
                 }
                 .offset(y: m.flowTop + m.flowSide + 22 - 2)  // 22 under the covers; the mockup's 14 pt lines start 2 pt above the text
                 .opacity(hidesMiddle ? 0 : doors.names)
@@ -254,7 +260,7 @@ struct CoverFlowStrip: View, Animatable {
         }
         .frame(width: Pocket.screenWidth, alignment: .topLeading)
         .accessibilityElement()
-        .accessibilityLabel(shown.map { "\($0.name), \($0.artist ?? "")" } ?? "")
+        .accessibilityLabel(shown.map { "\($0.name), \(Labels.coverFlowLine($0))" } ?? "")
     }
 
     /// One line under the covers: bold 14, centered, 10 points in from each side.

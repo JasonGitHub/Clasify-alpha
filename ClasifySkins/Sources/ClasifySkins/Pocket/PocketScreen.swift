@@ -19,6 +19,13 @@ extension EnvironmentValues {
     }
 }
 
+/// One stop of a reflection's fade: its opacity at `location`, from 0 (the cover's edge) to 1
+/// (the reflection's end).
+struct FadeStop: Equatable, Sendable {
+    var opacity: Double, location: CGFloat
+    init(_ opacity: Double, at location: CGFloat) { self.opacity = opacity; self.location = location }
+}
+
 /// CLA-202: the screen's sizes in one value, so one set of screens fits each body. The defaults
 /// are the Mac's (classic) values; a body gives only what it changes. Values a view can work out
 /// from these (the Cover Flow names, the big letter, the fly's end) are worked out, not stored.
@@ -27,16 +34,23 @@ struct PocketMeasures: Equatable, Sendable {
     /// the title bar is 19 points less.
     var screenHeight: CGFloat = Pocket.screenHeight
 
-    /// Now Playing's tilted cover: its side, its top left, its reflection's height, and the
-    /// tilt's perspective term (`Tilt`).
+    /// Now Playing's tilted cover: its side, its top left, its reflection's height and fade, and
+    /// the tilt's perspective term (`Tilt`). CLA-228 (Jason 20:23 JST 12-12), the Mac: a 46 unit
+    /// reflection that runs down behind the time row (the row draws over it), 0.48 at the cover's
+    /// edge, 0.16 at 83 % of its height, 0 at its end.
     var nowCoverSide: CGFloat = 126.6
     var nowCoverLeft: CGFloat = 9, nowCoverTop: CGFloat = 14.6
-    var nowReflection: CGFloat = 22
+    var nowReflection: CGFloat = 46
+    var nowReflectionFade: [FadeStop] = [FadeStop(0.48, at: 0), FadeStop(0.16, at: 0.83), FadeStop(0, at: 1)]
     var nowTilt: CGFloat = 0.001259
     /// Now Playing's text with a cover: its left edge, and the tops of the title, artist, list
-    /// and count lines.
+    /// and count lines. CLA-228 (Jason 20:48 JST 12-12, Designer 2's final picture): the Mac's
+    /// lines move down by 8.29, 5.96, 5.46 and 23.16 (title 42.7, artist 61.7, album 78.0, count
+    /// 113.1 at the glyph tops). The nano keeps `nanoTextTops`.
     var nowTextLeft: CGFloat = 150.6
-    var nowTextTops: [CGFloat] = [36.3, 57.2, 74, 91.4]
+    var nowTextTops: [CGFloat] = [44.59, 63.16, 79.46, 114.56]
+    /// The tops before CLA-228, which the nano keeps.
+    static let nanoTextTops: [CGFloat] = [36.3, 57.2, 74, 91.4]
 
     /// Cover Flow: the middle cover's side and top, the first side cover's offset and the step
     /// past it, the turn's perspective, and how far the side covers move out for the song panel.
@@ -76,8 +90,10 @@ struct PocketMeasures: Equatable, Sendable {
     /// - The shuffle and repeat slider moves down with the progress bar, under the bigger cover.
     static let phone = PocketMeasures(
         screenHeight: 284.5,
-        nowCoverSide: 150, nowCoverLeft: 9, nowCoverTop: 18, nowReflection: 26, nowTilt: 0.001259 / 1.185,
-        nowTextLeft: 176.8, nowTextTops: [58.4, 79.7, 96.5, 113.9],
+        nowCoverSide: 150, nowCoverLeft: 9, nowCoverTop: 18, nowReflection: 54.5,  // CLA-228 (Jason 20:51 JST 12-12): the Mac's fade, longer
+        nowReflectionFade: [FadeStop(0.48, at: 0), FadeStop(0.16, at: 0.83), FadeStop(0, at: 1)],
+        nowTilt: 0.001259 / 1.185,
+        nowTextLeft: 176.8, nowTextTops: [51.3, 70.3, 86.6, 121.7],  // CLA-228: -7.1, -9.4, -9.9, +7.8
         flowSide: 120 * 1.2, flowTop: 34, flowFirst: 68 * 1.2, flowStep: 27 * 1.2, flowPerspective: 86 * 1.2,
         flowSpread: 44 * 1.2, panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,
         sliderDrop: 284.5 - Pocket.screenHeight,

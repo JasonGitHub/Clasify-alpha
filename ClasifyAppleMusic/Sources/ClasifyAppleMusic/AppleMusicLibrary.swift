@@ -123,6 +123,7 @@ public final class AppleMusicLibrary: Library {
         for tracks in reads.compactMap({ $0 }) {
             for track in tracks where seen.insert(track.id).inserted { all.append(track) }
         }
+        PlayLog.shared.add("merged Songs list: \(seen.count) songs, \(reads.compactMap { $0 }.count) of \(lists.count) playlists read")  // CLA-230
         return ClasifyCore.Track.titleOrder(all)
     }
 
@@ -317,6 +318,9 @@ public final class AppleMusicLibrary: Library {
     /// CLA-220: each keeps the cover that MusicKit gives it, for Cover Flow (`AppleMusicReads.cover`).
     private static func readPlaylists() async throws -> [ClasifyCore.Playlist] {
         let items = try await AppleMusicReads.libraryPlaylists()
+        // CLA-230: one line per playlist, at most 60, so the log keeps room for play lines.
+        for item in items.prefix(60) { PlayLog.shared.add(AppleMusicReads.logLine(item)) }
+        if items.count > 60 { PlayLog.shared.add("... and \(items.count - 60) more playlists") }
         return items.filter { $0.name != AppleMusicReads.favoritesName }.map {
             let cover = AppleMusicReads.cover($0.artwork)
             return ClasifyCore.Playlist(id: AppleMusicID.playlist($0.id), name: $0.name, tracks: [],

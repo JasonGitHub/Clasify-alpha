@@ -338,6 +338,9 @@ func sampleState(platform: Platform = .mac) -> AppState {
         s.deviceColor = .black
         #expect(Labels.row(.deviceColor, on: .settings, in: s) == .init(label: "Color", value: "Black"))
         #expect(Labels.row(.clicker, on: .settings, in: s) == .init(label: "Clicker", value: "On"))
+        #expect(Labels.row(.lockScreen, on: .settings, in: s) == .init(label: "Lock Screen", value: "On"))  // CLA-224
+        s.lockScreen = false
+        #expect(Labels.row(.lockScreen, on: .settings, in: s) == .init(label: "Lock Screen", value: "Off"))
         #expect(Labels.row(.menuBar, on: .settings, in: s) == .init(label: "Menu Bar", value: "On"))  // card AN.1, 346
         s.menuBar = false
         #expect(Labels.row(.menuBar, on: .settings, in: s) == .init(label: "Menu Bar", value: "Off"))
@@ -613,5 +616,18 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(row.label == "s***@example.com" && row.detail.hasPrefix("Activated on ") && row.detail.hasSuffix(" 2026 · 1 of 2 Macs"))
         s.activation = .active(ActiveInfo(email: "s***@example.com"))
         #expect(Labels.row(.activatedAs, on: .activation, in: s) == .init(label: "s***@example.com"))
+    }
+
+    /// CLA-220: a playlist in Cover Flow says "Playlist" under its name and in its song panel;
+    /// an album keeps its artist. The word is a label, not data other screens read.
+    @Test func aCoverFlowPlaylistSaysPlaylist() {
+        #expect(Labels.coverFlowLine(Album(id: "applemusic:playlist:p", name: "Chill")) == "Playlist")
+        #expect(Labels.coverFlowLine(Album(id: "spotify:album:1", name: "Aja", artist: "Steely Dan")) == "Steely Dan")
+        #expect(Labels.coverFlowLine(Album(id: "spotify:album:2", name: "Aja")) == "")
+        var s = sampleState()
+        s.words = .appleMusic
+        s.library.append(Playlist(id: "applemusic:playlist:p", name: "Chill", tracks: []))
+        #expect(Labels.panel("applemusic:playlist:p", in: s).album == "Chill")
+        #expect(Labels.panel("applemusic:playlist:p", in: s).artist == "Playlist")
     }
 }

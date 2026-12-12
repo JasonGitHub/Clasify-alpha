@@ -162,18 +162,22 @@ public struct LibraryWords: Equatable, Sendable {
     /// CLA-223: Settings has the Songs row, whose All adds the playlists' songs to the Songs list
     /// and Shuffle Songs (`Playlist.allSongsID`). On for Apple Music only.
     public var songsScopeRow: Bool
+    /// CLA-220: Cover Flow can show the playlists, with their own covers, and Settings has the
+    /// Cover Flow row. On for Apple Music only ("Apple Music first").
+    public var coverFlowPlaylists: Bool
 
     public init(
         likedSongs: String, service: String, like: String,
         needPlan: String, needPlanLine: String, getPlan: String, noPlan: String,
         albumsList: String = Playlist.likedSongsID, oneSong: String = "liked song", manySongs: String = "liked songs",
-        libraryRows: Bool = false, songsScopeRow: Bool = false
+        libraryRows: Bool = false, songsScopeRow: Bool = false, coverFlowPlaylists: Bool = false
     ) {
         self.likedSongs = likedSongs; self.service = service; self.like = like
         self.needPlan = needPlan; self.needPlanLine = needPlanLine; self.getPlan = getPlan; self.noPlan = noPlan
         self.albumsList = albumsList; self.oneSong = oneSong; self.manySongs = manySongs
         self.libraryRows = libraryRows
         self.songsScopeRow = songsScopeRow
+        self.coverFlowPlaylists = coverFlowPlaylists
     }
 
     public static let spotify = LibraryWords(
@@ -184,7 +188,8 @@ public struct LibraryWords: Equatable, Sendable {
         likedSongs: "Favorite Songs", service: "Apple Music", like: "Favorite",
         needPlan: "Not subscribed", needPlanLine: "To play music, we need Apple Music.",
         getPlan: "Get Apple Music", noPlan: "No plan",
-        albumsList: Playlist.libraryID, oneSong: "song", manySongs: "songs", libraryRows: true, songsScopeRow: true)
+        albumsList: Playlist.libraryID, oneSong: "song", manySongs: "songs", libraryRows: true, songsScopeRow: true,
+        coverFlowPlaylists: true)
 }
 
 /// Holds all app state. Only `send` changes it, and only through `reduce`.
@@ -201,6 +206,8 @@ public final class Store {
     /// Called after each `.wheel` step that moved something (see `wheelMoved`). The app clicks
     /// and ticks the trackpad here.
     @ObservationIgnored public var onWheelStep: (@MainActor () -> Void)?
+    /// CLA-230: the play log. Off unless the app starts it (the iPhone does); tests give their own.
+    @ObservationIgnored public var playLog = PlayLog.shared
     /// Opens the Spotify app's download page in the browser (card BB). The app sets it.
     @ObservationIgnored public var onGetSpotifyApp: (@MainActor () -> Void)?
     /// Opens Spotify's Premium page in the browser (card AX, screen 135). The app sets it.
@@ -392,6 +399,7 @@ public final class Store {
         if case .willQuit = action { finishAfter(at: now, quit: true) } else { finishAfter(at: now, quit: false) }
         if let settingsStore, state.settings != before.settings { state.settings.save(to: settingsStore) }
         if case .wheel = action, wheelMoved(from: before, to: state) { onWheelStep?() }
+        logPlay(action, from: before, effects: effects)
         for effect in effects {
             switch effect {
             case .load(let id, let context, let autoplay, let gen):
@@ -408,25 +416,33 @@ public final class Store {
             case .setVolume(let v): player.setVolume(v)
             // A stale token is ignored by the reducer.
             case .fetchPlaylists(let token):
-                let library = self.library
+                let (library, log) = (self.library, playLog)
                 fetches[token] = Task { [weak self] in
+                    let started = ContinuousClock.now
+                    log.add("read playlists start")
                     let result = await library.playlists()
+                    log.add("read playlists end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
                     self?.fetches[token] = nil
                     if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: ""))) }
                     self?.send(.playlistsLoaded(token: token, playlists: result))
                 }
             case .fetchArtists(let token):
-                let library = self.library
+                let (library, log) = (self.library, playLog)
                 fetches[token] = Task { [weak self] in
+                    let started = ContinuousClock.now
                     let result = await library.artists()
+                    log.add("read artists \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
                     self?.fetches[token] = nil
                     if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: AppState.artistsKey))) }
                     self?.send(.artistsLoaded(token: token, artists: result))
                 }
             case .fetchTracks(let token, let id):
-                let library = self.library
+                let (library, log) = (self.library, playLog)
                 fetches[token] = Task { [weak self] in
+                    let started = ContinuousClock.now
+                    log.add("read list \(id) start")
                     let result = await library.tracks(of: id)
+                    log.add("read list \(id) end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
                     self?.fetches[token] = nil
                     if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: id))) }
                     self?.send(.tracksLoaded(token: token, playlist: id, tracks: result))

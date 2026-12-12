@@ -191,7 +191,7 @@ import Testing
             let date = Self.time(degrees, turn: K3DFlip.spinPick)
             let pose = flip.pose(at: date), look = flip.look(at: date), drawn = flip.shape(at: date, live: shape(to))
             let renderer = try #require(K3DRenderer.renderer(for: drawn))
-            let bytes = try #require(renderer.image(K3DPose(angle: pose.angle, scale: look.scale), screen: nil, size: canvas, scale: 2))
+            let bytes = try #require(renderer.image(K3DPose(angle: pose.angle, tint: drawn.tint, scale: look.scale), screen: nil, size: canvas, scale: 2))
             // The drawn body's height: the rows with any pixel that is not clear (BGRA, alpha last).
             let rows = (0..<h).filter { y in (0..<w).contains { x in bytes[(y * w + x) * 4 + 3] > 8 } }
             let height = (rows.last ?? 0) - (rows.first ?? 0) + 1

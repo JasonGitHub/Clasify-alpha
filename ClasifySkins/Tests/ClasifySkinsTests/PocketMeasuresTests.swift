@@ -9,8 +9,15 @@ import Testing
     @Test func theDefaultsAreTheMacsValues() {
         let m = PocketMeasures()
         #expect(m.screenHeight == Pocket.screenHeight)
-        #expect(m.nowCoverSide == 126.6 && m.nowCoverLeft == 9 && m.nowCoverTop == 14.6 && m.nowReflection == 22)
-        #expect(m.nowTilt == 0.001259 && m.nowTextLeft == 150.6 && m.nowTextTops == [36.3, 57.2, 74, 91.4])
+        #expect(m.nowCoverSide == 126.6 && m.nowCoverLeft == 9 && m.nowCoverTop == 14.6)
+        // CLA-228 (Jason 20:23 JST 12-12): a 46 unit reflection, 0.48 to 0.16 at 83 % to 0.
+        #expect(m.nowReflection == 46 && m.nowReflectionFade == [FadeStop(0.48, at: 0), FadeStop(0.16, at: 0.83), FadeStop(0, at: 1)])
+        #expect(m.nowTilt == 0.001259 && m.nowTextLeft == 150.6)
+        // CLA-228 (Jason 20:48 JST 12-12): the Mac's lines lower; the nano keeps the old tops.
+        #expect(m.nowTextTops == [44.59, 63.16, 79.46, 114.56])
+        for color in K3DBody.NanoColor.allCases {
+            #expect(PocketBodyPart.nano(color).measures.nowTextTops == [36.3, 57.2, 74, 91.4])
+        }
         #expect(m.flowSide == 120 && m.flowTop == 22 && m.flowFirst == 68 && m.flowStep == 27)
         #expect(m.flowPerspective == 86 && m.flowSpread == 44 && m.panelMin == 188 && m.panelMax == 197)
         #expect(m.artSide == 250)
@@ -29,8 +36,9 @@ import Testing
         // Main menu covers: the pane's height + 25, centered in the 150 point pane.
         #expect(m.artSide == 309.5 && (150 - m.artSide) / 2 == -79.75 && (m.screenHeight - m.artSide) / 2 == -12.5)
         // Now Playing.
-        #expect(m.nowCoverSide == 150 && m.nowCoverLeft == 9 && m.nowCoverTop == 18 && m.nowReflection == 26)
-        #expect(abs(m.nowTilt - 0.001259 / 1.185) < 1e-12 && m.nowTextLeft == 176.8 && m.nowTextTops == [58.4, 79.7, 96.5, 113.9])
+        #expect(m.nowCoverSide == 150 && m.nowCoverLeft == 9 && m.nowCoverTop == 18 && m.nowReflection == 54.5)
+        #expect(m.nowReflectionFade == PocketMeasures().nowReflectionFade)  // CLA-228: the Mac's fade
+        #expect(abs(m.nowTilt - 0.001259 / 1.185) < 1e-12 && m.nowTextLeft == 176.8 && m.nowTextTops == [51.3, 70.3, 86.6, 121.7])
         // Cover Flow: the strip x 1.2; the names 22 under the covers.
         #expect(abs(m.flowSide - 144) < 1e-9 && m.flowTop == 34 && abs(m.flowPerspective - 103.2) < 1e-9)
         #expect(abs(CoverFlowStrip.pose(1, measures: m).x - 81.6) < 1e-9 && abs(CoverFlowStrip.pose(2, measures: m).x - 114) < 1e-9)
@@ -43,8 +51,9 @@ import Testing
         let leapt = CGPoint.zero.applying(LeapEffect(leap: 1, m: m).effectValue(size: CGSize(width: 144, height: 144)))
         #expect(abs(leapt.x - 9) < 0.01 && abs(leapt.y - 18) < 0.01)
         // The shuffle and repeat slider drops with the progress bar, so its first label (159.3)
-        // clears the cover and its reflection (18 + 150 + 26).
+        // clears the cover (18 + 150). CLA-228: the longer reflection runs on behind the slider,
+        // which draws over it, as on the Mac.
         #expect(PocketMeasures().sliderDrop == 0 && m.sliderDrop == 284.5 - Pocket.screenHeight)
-        #expect(159.3 + m.sliderDrop > m.nowCoverTop + m.nowCoverSide + m.nowReflection)
+        #expect(159.3 + m.sliderDrop > m.nowCoverTop + m.nowCoverSide)
     }
 }

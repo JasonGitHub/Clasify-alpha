@@ -27,7 +27,8 @@ public struct Features: Equatable, Sendable {
     /// The beta's end, its warning and the new-beta notice (Beta Soon, Ended, New; Get New Beta).
     public var betaNotices: Bool
     /// Card CX: About's "Report a Problem" row, in the Status row's place. Its press opens a
-    /// new mail to feedback@getmypod.app. The Mac has Report a Problem in its app menu.
+    /// new mail to feedback@getmypod.app; on the iPhone it shares the play log (CLA-230). The
+    /// Mac has Report a Problem in its app menu.
     public var mailReport: Bool
     /// The Mac App Store version: the free songs, then Apple's in-app purchase on the pay screen
     /// (StoreKit), with a Restore line under the button.
@@ -35,6 +36,8 @@ public struct Features: Equatable, Sendable {
     /// The device color: setup's Pick Your Color and the Settings Color row. The phone's body is
     /// always black (Jason 13:52 JST 12-12), so on the phone Hello starts the login at once.
     public var colorChoice: Bool
+    /// CLA-224: the iPhone's lock screen card while music plays, and its Settings row "Lock Screen".
+    public var lockScreen: Bool
     /// CLA-202 (Jason 19:46 JST 12-12): after launch, the main lists (Albums, Songs, Playlists,
     /// Artists) are read quietly, so their first open shows rows at once. The phone only: iOS
     /// often ends the paused app, and each fresh start would show Loading on each first open.
@@ -55,6 +58,7 @@ public struct Features: Equatable, Sendable {
         mailReport = platform != .mac
         storePurchase = platform == .macStore
         colorChoice = mac
+        lockScreen = !mac
         readAhead = !mac
     }
 

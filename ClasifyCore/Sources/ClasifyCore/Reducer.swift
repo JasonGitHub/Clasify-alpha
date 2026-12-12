@@ -1018,13 +1018,25 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         guard !songs.isEmpty else { return }
         play(id, songs[s.shuffle ? env.random(songs.count) : 0].id)
     }
+    /// CLA-220: a new playlist list moves Cover Flow's covers; Cover Flow stays on the cover it showed.
+    func keepCoverFlow() {
+        guard let i = s.stack.lastIndex(where: { $0.screen == .coverFlow }) else { return }
+        let albums = s.coverFlowAlbums
+        if let id = s.coverFlowAlbum, let sel = albums.firstIndex(where: { $0.id == id }) {
+            s.stack[i].sel = sel
+        } else {
+            s.stack[i].sel = min(s.stack[i].sel, max(albums.count - 1, 0))
+        }
+    }
     /// Cover Flow opens on the playing album, else on the album it showed last, else on the
     /// middle album (card AE).
     func placeCoverFlow() {
-        let albums = s.albums
+        let albums = s.coverFlowAlbums
         let playing = s.current.flatMap { s.track($0)?.album?.id }
         let index = { (id: String?) in id.flatMap { id in albums.firstIndex { $0.id == id } } }
-        s.top.sel = index(playing) ?? index(s.coverFlowAlbum) ?? albums.count / 2
+        // CLA-220: a playing playlist that Cover Flow shows comes first, as a playing album does.
+        let list = s.current.map(\.playlist).flatMap { Album.isID($0) ? nil : $0 }
+        s.top.sel = index(list) ?? index(playing) ?? index(s.coverFlowAlbum) ?? albums.count / 2
         s.top.off = 0
         if albums.indices.contains(s.top.sel) { s.coverFlowAlbum = albums[s.top.sel].id }
     }
@@ -1032,7 +1044,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// step counts toward a fast spin; the ⏮ ⏭ buttons always move one album.
     func moveCoverFlow(_ d: Int, wheel: Bool) {
         guard !s.top.loading, !s.top.error, d != 0 else { return }
-        let albums = s.albums
+        let albums = s.coverFlowAlbums
         guard !albums.isEmpty else { return }
         var sel = clamp(s.top.sel, 0, albums.count - 1)
         for _ in 0..<abs(d) {
@@ -1251,7 +1263,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             }
             if s.top.screen == .coverFlow {
                 // The cover turns over into the song panel with the album's songs (card AF).
-                let albums = s.albums
+                let albums = s.coverFlowAlbums
                 guard !s.top.loading, albums.indices.contains(s.top.sel) else { return }
                 s.letterUntil = 0; s.coverFlowSteps = []  // so MENU comes back with no letter
                 return open(.albumPanel(album: albums[s.top.sel].id))
@@ -1286,6 +1298,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .coverFlow:
                 open(.coverFlow)
                 if !s.top.loading { placeCoverFlow() }
+                // CLA-220: with the playlists in Cover Flow, the playlist list reads too when it is old.
+                if s.words.coverFlowPlaylists && s.coverFlowShows == .all {
+                    refreshIfStale(.playlists)
+                }
             case .playlists: open(.playlists)
             case .artists: open(.artists)
             case .songs: open(.tracks(playlist: s.shuffleTarget))  // CLA-223: the Songs setting
@@ -1318,6 +1334,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 s.color = colors[((colors.firstIndex(of: s.color) ?? -1) + 1) % colors.count]
             case .body: if s.bodyOn { s.setBody(s.body.next) }  // CLA-196: the device keeps its one color
             case .clicker: s.clicker.toggle()
+            case .lockScreen: s.lockScreen.toggle()  // CLA-224: the phone shell ends or starts the card
+            case .coverFlowShows: s.coverFlowShows = s.coverFlowShows.next  // CLA-220
             case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
             case .pickBody(let body):  // CLA-196: a press saves the body, then its colors
                 s.setBody(body)
@@ -1421,8 +1439,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // start that waits for its read stays as it is. Every other screen and row: as before.
             // CLA-199: an artist row starts that artist's songs, on Artists as on Search.
             if (s.top.loading && s.startToken == s.top.token) || s.startOnCovers { return }
-            if s.top.screen == .coverFlow, !s.top.loading, s.albums.indices.contains(s.top.sel) {
-                let id = s.albums[s.top.sel].id
+            if s.top.screen == .coverFlow, !s.top.loading, s.coverFlowAlbums.indices.contains(s.top.sel) {
+                let id = s.coverFlowAlbums[s.top.sel].id
                 s.letterUntil = 0; s.coverFlowSteps = []  // as Select: MENU comes back with no letter
                 // Now Playing opens over the covers. An empty album plays nothing and the covers stay.
                 if s.offline { return toast(offlineStart) }
@@ -1654,7 +1672,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .playlistsLoaded(let token, let playlists):
             guard s.top.loading, s.top.token == token else { return }  // stale load
-            if let playlists { setPlaylists(playlists) }
+            if let playlists { setPlaylists(playlists); keepCoverFlow() }
             finishLoad(token, ok: playlists != nil)
 
         case .playlistsRefreshed(let playlists):
@@ -1669,6 +1687,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             let old = s.rows(for: Frame(screen: .playlists))
             setPlaylists(playlists)
             keepSelection(on: .playlists, old: old)
+            keepCoverFlow()
             if s.top.screen == .yourMusic && s.top.loading { s.namesAt = now }  // the names fill in from now
             if waiting && !holdForNames() { endHeldRead() }  // no playlists: setup goes on
 
@@ -1716,7 +1735,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             for (screen, rows) in zip(screens, old) { keepSelection(on: screen, old: rows) }
             // Cover Flow opens again on the album it shows now, also when its album left.
             if let flow = s.stack.last(where: { $0.screen == .coverFlow }) {
-                let albums = s.albums
+                let albums = s.coverFlowAlbums
                 if albums.indices.contains(flow.sel) { s.coverFlowAlbum = albums[flow.sel].id }
             }
 
@@ -1729,8 +1748,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
             } else if id == Playlist.likedSongsID {  // first, as an open's read puts it; not a Playlists row
                 s.library.insert(Playlist(id: id, name: s.likedSongsName, tracks: tracks), at: 0)
-            } else if id == Playlist.libraryID || id == Playlist.songsID || id == Playlist.allSongsID {
-                // The main menu's covers on Apple Music, or the read-ahead of Songs; not a row.
+            } else if id == Playlist.libraryID || id == Playlist.songsID || id == Playlist.allSongsID || Playlist.isArtistID(id) {
+                // The main menu's covers on Apple Music, the read-ahead of Songs, or an artist's covers on
+                // Artists (CLA-222), kept as an open's read keeps them; not a Playlists row.
                 s.library.append(Playlist(id: id, name: "", tracks: tracks))
             } else {
                 return  // the playlist is gone
@@ -2200,10 +2220,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         if opened || (s.artRow, s.current, s.loadedTracks) != (artBefore.0, artBefore.2, artBefore.3) || s.library != artBefore.1 || s.extraTracks != artBefore.4 {
             s.refreshArt()
         }
-        // The list that the covers come from: the selected playlist, or `albumsList` for the main
+        // The list that the covers come from: the selected playlist or artist, or `albumsList` for the main
         // menu's rows (see `refreshArt`), which nothing else reads at first open.
         let artList: String? = switch s.artRow {
-        case .playlist(let id)?: id
+        case .playlist(let id)?, .artist(let id)?: id  // CLA-222: an artist reads as Playlists does
         case .nowPlaying?, nil: nil
         default: s.top.screen == .main ? s.albumsList : nil  // Playlists picks a playlist soon
         }
