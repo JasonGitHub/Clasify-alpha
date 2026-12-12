@@ -112,6 +112,7 @@ enum Labels {
         case .shuffle: return RowText(label: "Shuffle", value: state.shuffle ? "Songs" : "Off")
         case .repeatMode: return RowText(label: "Repeat", value: state.repeatMode.rawValue)
         case .skin: return RowText(label: "Skin", value: state.skin.rawValue)
+        case .songsScope: return RowText(label: "Songs", value: state.songsScope.rawValue)  // CLA-223
         case .deviceColor: return RowText(label: "Color", value: state.color.rawValue)  // change 169; CLA-196: the body's
         case .body: return RowText(label: "Body", value: state.body.rawValue)  // CLA-196
         case .clicker: return RowText(label: "Clicker", value: onOff(state.clicker))
@@ -188,7 +189,7 @@ enum Labels {
             return Message(title: "No songs", body: "\(words.service) has no songs for this album. Press MENU to go back.")
         case .albumPanel where state.rows(for: frame).isEmpty:
             return Message(title: "No songs", body: "\(words.service) has no songs for this album. Press MENU to go back.")
-        case .tracks(let id) where (id == Playlist.songsID || Playlist.isArtistID(id)) && state.rows(for: frame).isEmpty:
+        case .tracks(let id) where (id == Playlist.songsID || id == Playlist.allSongsID || Playlist.isArtistID(id)) && state.rows(for: frame).isEmpty:
             return Message(title: "No songs", body: "Add songs to your library in \(words.service). Press MENU to go back.")
         case .tracks where state.rows(for: frame).isEmpty:
             return Message(title: "No songs", body: "Add songs to this playlist in \(words.service). Press MENU to go back.")

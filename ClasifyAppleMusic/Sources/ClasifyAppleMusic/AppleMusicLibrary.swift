@@ -81,7 +81,8 @@ public final class AppleMusicLibrary: Library {
     /// keeps its error code for `failureStatus(of:)`.
     private func read(_ id: String) async -> [ClasifyCore.Track]? {
         do {
-            let tracks = try await readShared(id)
+            let tracks: [ClasifyCore.Track]
+            if id == ClasifyCore.Playlist.allSongsID { tracks = try await readAllSongs() } else { tracks = try await readShared(id) }
             failures[id] = nil
             return tracks
         } catch {
@@ -99,6 +100,30 @@ public final class AppleMusicLibrary: Library {
             if trackReads[id] == read { trackReads[id] = nil }
             throw error
         }
+    }
+
+    /// CLA-223: the Songs setting All: the Songs list, then each playlist's songs, each song
+    /// once (by ID), then in `Track.titleOrder`, as `AppleMusicReads.allSongs`, which the
+    /// player plays, so the list and the queue match. Built each time from the kept reads, never
+    /// kept itself, so a sync that adds or removes a playlist or a song shows in the next one. A
+    /// playlist that can't be read is left out, so the rest still shows.
+    private func readAllSongs() async throws -> [ClasifyCore.Track] {
+        var all = try await readShared(ClasifyCore.Playlist.songsID)
+        guard let lists = await playlists() else { throw AppleMusicReadError.noList }
+        // Four playlists at a time, as the library's album reads, so many playlists load sooner.
+        var reads = [[ClasifyCore.Track]?](repeating: nil, count: lists.count)
+        await withTaskGroup(of: (Int, [ClasifyCore.Track]?).self) { group in
+            for (i, list) in lists.enumerated() {
+                if i >= 4, let done = await group.next() { reads[done.0] = done.1 }
+                group.addTask { @Sendable @MainActor in (i, try? await self.readShared(list.id)) }
+            }
+            for await done in group { reads[done.0] = done.1 }
+        }
+        var seen = Set(all.map(\.id))
+        for tracks in reads.compactMap({ $0 }) {
+            for track in tracks where seen.insert(track.id).inserted { all.append(track) }
+        }
+        return ClasifyCore.Track.titleOrder(all)
     }
 
     /// Card BN: all library songs (`Playlist.songsID`) or one artist's songs are the library
@@ -125,6 +150,17 @@ public final class AppleMusicLibrary: Library {
 
     public func reread(_ playlist: String) async -> [ClasifyCore.Track]? {
         let library = ClasifyCore.Playlist.libraryID
+        if playlist == ClasifyCore.Playlist.allSongsID {
+            // CLA-223: the merged Songs list is built from Songs and each playlist, so all of
+            // them are read again (Songs keeps a library read younger than `libraryFresh`).
+            guard await reread(ClasifyCore.Playlist.songsID) != nil else {
+                failures[playlist] = failures[ClasifyCore.Playlist.songsID]
+                return nil
+            }
+            listRead = nil
+            for id in trackReads.keys where id.hasPrefix(AppleMusicID.playlistPrefix) { trackReads[id] = nil }
+            return await tracks(of: playlist)
+        }
         guard playlist == library || playlist == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(playlist) else {
             trackReads[playlist] = nil
             await covers.forget()
@@ -273,7 +309,7 @@ public final class AppleMusicLibrary: Library {
     /// The library playlists, without their songs. "Favorite Songs" shows as its own row.
     /// CLA-220: each keeps the cover that MusicKit gives it, for Cover Flow (`AppleMusicReads.cover`).
     private static func readPlaylists() async throws -> [ClasifyCore.Playlist] {
-        let items = try await MusicLibraryRequest<MusicKit.Playlist>().response().items
+        let items = try await AppleMusicReads.libraryPlaylists()
         return items.filter { $0.name != AppleMusicReads.favoritesName }.map {
             let cover = AppleMusicReads.cover($0.artwork)
             return ClasifyCore.Playlist(id: AppleMusicID.playlist($0.id), name: $0.name, tracks: [],

@@ -39,6 +39,7 @@ final class FakeSettings: SettingsStore {
     saved.nowPlayingBar = true
     saved.menuBar = false
     saved.service = .appleMusic
+    saved.songsScope = .libraryOnly  // CLA-223: not the default
     saved.setupDone = true
     saved.hintsDone = [.menu]
     saved.tourOn = true; saved.tourHides = [.tourPlay: 2, .tourNext: 1]
@@ -50,11 +51,13 @@ final class FakeSettings: SettingsStore {
         "settings.nowPlayingBar": "true", "settings.menuBar": "false", "settings.service": "Apple Music", "setup.done": "true", "hints.done": "menu",
         "hints.tour": "true", "hints.hides": "tour.next:1,tour.play:2", "arrive.done": "true",
         "activate.done": "false", "settings.body": "Classic", "settings.nanoColor": "Black",
+        "settings.songs": "Library only",
     ])
     #expect(Settings(from: store) == saved)
     store.values = [
         "settings.shuffle": "yes", "settings.repeat": "Twice", "settings.albumArt": "On", "settings.deviceColor": "Gold",
         "settings.clicker": "1", "settings.menuBar": "no", "settings.service": "Tidal", "setup.done": "yes", "hints.done": "later",
+        "settings.songs": "Everything",
         "hints.tour": "yes", "hints.hides": "later:2,tour.play:x", "arrive.done": "yes",
     ]
     var defaults = Settings()

@@ -76,6 +76,7 @@ import Testing
 
     @Test func afterSetupOnAppleMusicTheMainMenuHasCoversAndShuffleSongsReadsAllSongsFirst() {
         var s = appleMenu()
+        s.songsScope = .libraryOnly  // CLA-223: the Songs setting All reads `Playlist.allSongsID` instead
         // Setup read only the library: Favorite Songs is not read yet.
         let covered = Self.songs.map { var t = $0; t.coverID = "c-\($0.id)"; return t }
         s.library = [Playlist(id: Playlist.libraryID, name: "", tracks: covered)]
