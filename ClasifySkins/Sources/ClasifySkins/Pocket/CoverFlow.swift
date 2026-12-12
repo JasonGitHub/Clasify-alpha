@@ -14,6 +14,9 @@ struct PocketCoverFlow: View {
     var landed = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.artwork) private var artwork
+    /// CLA-202: the covers' pixels pick the default or the large cover (`CoverSize.album`).
+    @Environment(\.pocketMeasures) private var m
+    @Environment(\.displayScale) private var displayScale
     /// The song panel that showed last, so it can turn back into the cover after MENU.
     @State private var lastPanel: AlbumPanel.Shown?
 
@@ -34,9 +37,10 @@ struct PocketCoverFlow: View {
         let leapingBack = back && state.top.screen == .coverFlow
         let flyingBack = back && !leapingBack
         let inFlight = flying || flyingBack
+        let covers = state.albumCovers, largeCovers = state.albumLargeCovers
         ZStack(alignment: .topLeading) {
             CoverFlowTurn(turn: panel == nil ? 0 : 1, panel: panel ?? lastPanel, state: state) {
-                CoverFlowStrip(albums: albums, covers: state.albumCovers, pos: Double(frame.sel), spread: $0, hidesMiddle: $0 > 0 || leapingBack, hidesMiddleCover: leaping)
+                CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers, pos: Double(frame.sel), spread: $0, hidesMiddle: $0 > 0 || leapingBack, hidesMiddleCover: leaping)
                     // Fast steps retarget the glide, so the covers stream and then ease to a stop.
                     .animation(reduceMotion ? nil : CoverFlowStrip.glide, value: frame.sel)
             }
@@ -48,7 +52,9 @@ struct PocketCoverFlow: View {
             .accessibilityHidden(flying || leaping)
             if albums.indices.contains(frame.sel) {
                 let album = albums[frame.sel].id
-                CoverLeap(leap: leaping ? 1 : 0, image: state.albumCovers[album].flatMap { artwork.lookup($0) })
+                let image = CoverSize.album(album, small: covers, large: largeCovers,
+                                            pixels: m.coverPixels(m.flowSide, displayScale: displayScale), in: artwork)
+                CoverLeap(leap: leaping ? 1 : 0, image: image)
                     // Until it lands: then Now Playing's own cover and reflection take its place,
                     // and two reflections over each other would be darker.
                     .animation(nil) { $0.opacity((leaping && !landed && !reduceMotion) || leapingBack ? 1 : 0) }
@@ -154,6 +160,8 @@ struct CoverFlowStrip: View, Animatable {
     let albums: [Album]
     /// The cover ID of each album, by album ID.
     let covers: [String: String]
+    /// CLA-202: the large cover ID of each album that has one (`AppState.albumLargeCovers`).
+    var largeCovers: [String: String] = [:]
     var pos: Double
     /// How far the side covers have moved out for the song panel, 0 to 1 (card AF): 44 points.
     var spread = 0.0
@@ -167,6 +175,7 @@ struct CoverFlowStrip: View, Animatable {
     @Environment(\.doorsStage) private var doors
     /// CLA-202: the covers' sizes and places (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
+    @Environment(\.displayScale) private var displayScale
 
     // `Animatable` is nonisolated while `View` is on the main actor. `pos` is a plain Double
     // in a value type, so reading and writing it from any isolation is safe.
@@ -182,6 +191,10 @@ struct CoverFlowStrip: View, Animatable {
     /// The most covers that show on each side. `ArtworkLoader.wantedCovers` keeps one more on
     /// each side (7) in memory, the ones that fade in at the ends.
     static let perSide = 6
+    /// CLA-202: the covers within this many places of the selected album may take the large
+    /// cover (`CoverSize`), so the one that comes to the middle is already sharp. The others,
+    /// turned and stacked, keep the default one, which saves memory and loads on a fast spin.
+    static let largeNear = 2
 
     /// Where an album `d` places from the middle shows: its center's offset from the middle in
     /// points, its turn in degrees, its scale and its opacity. Within one place of the middle
@@ -205,6 +218,7 @@ struct CoverFlowStrip: View, Animatable {
 
     var body: some View {
         let shown = albums.isEmpty ? nil : albums[max(0, min(albums.count - 1, Int(pos.rounded())))]
+        let pixels = m.coverPixels(m.flowSide, displayScale: displayScale)
         let low = max(0, Int(pos.rounded(.down)) - Self.perSide - 1)
         let high = min(albums.count - 1, Int(pos.rounded(.up)) + Self.perSide + 1)
         ZStack(alignment: .topLeading) {
@@ -215,10 +229,11 @@ struct CoverFlowStrip: View, Animatable {
                     ZStack(alignment: .topLeading) {
                         // A side cover's outer edge (change 129). The middle cover shows none.
                         let side: Double = d > 0 ? 1 : -1
-                        edge(albums[k], side: side)
+                        let art = image(albums[k], large: abs(k - Int(pos.rounded())) <= Self.largeNear, pixels: pixels)
+                        edge(art, side: side)
                             .modifier(CoverEdge(side: side, angle: p.angle, scale: p.scale, length: m.flowSide, perspective: m.flowPerspective))
                             .opacity(abs(d) > 0.001 ? 1 : 0)
-                        cover(albums[k]).modifier(TurnY(angle: p.angle, scale: p.scale, side: m.flowSide, perspective: m.flowPerspective))
+                        cover(art).modifier(TurnY(angle: p.angle, scale: p.scale, side: m.flowSide, perspective: m.flowPerspective))
                     }
                     // At once, not with the move's curve: the flying copy takes its place.
                     .animation(nil) { $0.opacity((hidesMiddle || hidesMiddleCover) && abs(d) < 0.5 ? 0 : p.opacity) }
@@ -252,8 +267,8 @@ struct CoverFlowStrip: View, Animatable {
 
     /// A cover with its reflection, which turns with it: the cover, then right under it 30
     /// points of the cover turned over, from 35% to clear (card AE.1, change 124).
-    func cover(_ album: Album) -> some View {
-        let art = CoverArt(image: image(album), notesSize: 51)
+    func cover(_ image: CGImage?) -> some View {
+        let art = CoverArt(image: image, notesSize: 51)
         let side = m.flowSide
         return VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
@@ -265,15 +280,17 @@ struct CoverFlowStrip: View, Animatable {
 
     /// A cover's 1 point thick edge on the `side` of it (1 right, -1 left): the art's outer
     /// column, from the same image stretched and clipped, 12% darker (card AE.1, change 129).
-    func edge(_ album: Album, side: Double) -> some View {
-        CoverArt(image: image(album), notesSize: 51)
+    func edge(_ image: CGImage?, side: Double) -> some View {
+        CoverArt(image: image, notesSize: 51)
             .frame(width: m.flowSide, height: m.flowSide)
             .frame(width: 1, height: m.flowSide, alignment: side > 0 ? .trailing : .leading)
             .clipped()
             .overlay { Color.black.opacity(0.12) }
     }
 
-    private func image(_ album: Album) -> CGImage? { covers[album.id].flatMap { artwork.lookup($0) } }
+    private func image(_ album: Album, large: Bool, pixels: CGFloat) -> CGImage? {
+        CoverSize.album(album.id, small: covers, large: large ? largeCovers : [:], pixels: pixels, in: artwork)
+    }
 }
 
 /// The mockup's `perspective(86px) rotateY(angle) scale(scale)` about the cover's center

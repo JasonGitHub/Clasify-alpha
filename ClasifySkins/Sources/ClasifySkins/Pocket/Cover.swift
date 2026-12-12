@@ -19,6 +19,19 @@ enum CoverSize {
         guard let large, pixels > Self.small else { return plain }
         return smallStandsIn(pixels) ? [large] + plain : [large]
     }
+
+    /// The best cover in memory of `ids`, best first. Asking for a cover also starts its load.
+    @MainActor static func image(_ ids: [String], in artwork: Artwork) -> CGImage? {
+        ids.reduce(nil) { found, id in found ?? artwork.lookup(id) }
+    }
+
+    /// CLA-202: an album's cover in Cover Flow, its song panel and its flights, drawn from a
+    /// cover of `pixels` (`PocketMeasures.flowSide`): the large cover on the phone, with the
+    /// default one standing in while it loads. On the Mac (240 pixels) the default one, as before.
+    @MainActor static func album(_ album: String, small: [String: String], large: [String: String],
+                                 pixels: CGFloat, in artwork: Artwork) -> CGImage? {
+        image(ids(small: small[album], large: large[album], pixels: pixels), in: artwork)
+    }
 }
 
 /// A track's cover in Now Playing and the main menu: the loaded image, or else a blue-grey
