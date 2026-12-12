@@ -26,6 +26,16 @@ struct ClickWheel: View {
     var labelSpots: [Zone: CGPoint] = [:]
     /// CLA-196: the nano's colors tint the center button, as its 3D body's tint does. Nil: none.
     var buttonTint: Color?
+    /// CLA-202: the iPhone's flat wheel: one ring color, one center color and one label color,
+    /// with no shades or rings. Nil: card BL's look.
+    var flat: Flat?
+
+    /// CLA-202: a flat wheel's three colors.
+    struct Flat: Equatable {
+        var ring: Color, center: Color, label: Color
+        /// The iPhone body (E5): ring #1c1c1c, center #000, labels #999.
+        static let phone = Flat(ring: Color(hex: 0x1c1c1c), center: .black, label: Color(hex: 0x999999))
+    }
 
     struct LabelGlow {
         var zones: [Zone]
@@ -61,8 +71,10 @@ struct ClickWheel: View {
         input: @escaping @MainActor (Action) -> Void, color: DeviceColor = .silver, catchesScroll: Bool = true,
         glowFrom: Double? = nil, fingerFrom: Double? = nil, label: LabelGlow? = nil,
         pressed: Zone? = nil, hovered: Zone? = nil, wheelSize: CGFloat = ClickWheel.size,
-        buttonRadius: CGFloat = ClickWheel.centerRadius, labelSpots: [Zone: CGPoint] = [:], buttonTint: Color? = nil
+        buttonRadius: CGFloat = ClickWheel.centerRadius, labelSpots: [Zone: CGPoint] = [:], buttonTint: Color? = nil,
+        flat: Flat? = nil
     ) {
+        self.flat = flat
         self.input = input
         self.wheelSize = wheelSize
         self.buttonRadius = buttonRadius
@@ -105,6 +117,12 @@ struct ClickWheel: View {
         (.play, CGRect(x: 87.5, y: 190.4, width: 50, height: 32)),
     ]
     static let centerRadius: CGFloat = 40.8
+
+    /// CLA-202: the classic's label centers, scaled to a wheel of `size` points.
+    static func labelSpots(size: CGFloat) -> [Zone: CGPoint] {
+        let s = size / ClickWheel.size
+        return Dictionary(uniqueKeysWithValues: zones.map { ($0.0, CGPoint(x: $0.1.midX * s, y: $0.1.midY * s)) })
+    }
 
     /// CLA-196: `size` and `centerRadius` are the wheel's; the button rectangles scale with `size`.
     static func zone(at point: CGPoint, size: CGFloat = ClickWheel.size, centerRadius: CGFloat = ClickWheel.centerRadius) -> Zone? {
@@ -181,12 +199,16 @@ struct ClickWheel: View {
         ZStack(alignment: .topLeading) {
             // Card BL v3: Silver has a light gradient and thin rings; Black is flat #202123. Both
             // have a soft shade at the hole and the rim.
-            Circle()
-                .fill(BL.wheel(black: black))
-                .overlay { Circle().fill(BL.wheelShade(black: black, radius: wheelSize / 2)) }
-                .overlay { Circle().strokeBorder(Color.black.opacity(BL.wheelInnerRing(black: black)), lineWidth: 1) }
-                .background { Circle().fill(Color.black.opacity(BL.wheelRing(black: black))).padding(-0.5) }
-                .frame(width: wheelSize, height: wheelSize)
+            if let flat {
+                Circle().fill(flat.ring).frame(width: wheelSize, height: wheelSize)
+            } else {
+                Circle()
+                    .fill(BL.wheel(black: black))
+                    .overlay { Circle().fill(BL.wheelShade(black: black, radius: wheelSize / 2)) }
+                    .overlay { Circle().strokeBorder(Color.black.opacity(BL.wheelInnerRing(black: black)), lineWidth: 1) }
+                    .background { Circle().fill(Color.black.opacity(BL.wheelRing(black: black))).padding(-0.5) }
+                    .frame(width: wheelSize, height: wheelSize)
+            }
             key(.menu) { Text("MENU").font(.helvetica(14, weight: .medium)).tracking(0.7) }
             key(.prev) { IconView(.prev, width: 19.8, height: 10.2) }
             key(.next) { IconView(.next, width: 19.8, height: 10.2) }
@@ -223,6 +245,8 @@ struct ClickWheel: View {
         Group {
             if let glow = self.label, glow.zones.contains(zone) {
                 GlowingLabel(from: glow.from, label: label)
+            } else if let flat {
+                label.foregroundStyle(hovered == zone || pressed == zone ? Color.white : flat.label)
             } else {
                 label
                     .foregroundStyle(Color(hex: hovered == zone || pressed == zone ? (black ? 0xbdbdbd : 0x6c7076) : BL.label(black: black)))
@@ -230,8 +254,20 @@ struct ClickWheel: View {
         }
     }
 
-    /// Card BL's flat center, its thin ring and its top line.
-    private var center: some View {
+    /// Card BL's flat center, its thin ring and its top line. CLA-202: the iPhone's is one color.
+    @ViewBuilder private var center: some View {
+        if let flat {
+            Circle()
+                .fill(pressed == .center ? flat.ring : flat.center)
+                .frame(width: buttonRadius * 2, height: buttonRadius * 2)
+                .background { if let glowFrom { CenterGlow(from: glowFrom, radius: buttonRadius) } }
+                .offset(x: wheelSize / 2 - buttonRadius, y: wheelSize / 2 - buttonRadius)
+        } else {
+            blCenter
+        }
+    }
+
+    private var blCenter: some View {
         Circle()
             .fill(LinearGradient(stops: BL.center(black: black, down: pressed == .center), startPoint: .top, endPoint: .bottom))
             .overlay { Circle().fill(BL.centerShade(black: black, radius: buttonRadius)) }

@@ -28,6 +28,8 @@ public struct PocketSkin: View {
     var hovered: ClickWheel.Zone?
     /// For tests: the color fade drawn at this fraction, from 0 (Silver) to 1 (Black).
     var fade: Double?
+    /// CLA-202: the iPhone body, which fills the phone (`PhoneBody`).
+    var phone = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The small device on a setup screen: no glow, no fingertip dot, no keys and no drop shadow.
@@ -42,6 +44,13 @@ public struct PocketSkin: View {
     public init(state: AppState, send: @escaping @MainActor (Action) -> Void) {
         self.state = state
         self.send = send
+    }
+
+    /// CLA-202: the iPhone body, which fills the view it is given, safe area included.
+    public init(phoneState state: AppState, send: @escaping @MainActor (Action) -> Void) {
+        self.state = state
+        self.send = send
+        self.phone = true
     }
 
     init(state: AppState, interactive: Bool, pressed: ClickWheel.Zone? = nil, hovered: ClickWheel.Zone? = nil, fade: Double? = nil) {
@@ -72,6 +81,7 @@ public struct PocketSkin: View {
     /// CLA-202: the body drawn, with its screen's measures. The screens read only the measures,
     /// so a new body is one more case here and in `PocketBodyPart`, and no `if` in the screens.
     private var part: PocketBodyPart {
+        if phone { return .phone }
         #if os(macOS)
         // CLA-196: the nano with the Body setting (`body.on`), also as a setup screen's small device.
         if state.shownBody == .nano { return .nano(K3DBody.NanoColor(color)) }
@@ -83,6 +93,7 @@ public struct PocketSkin: View {
         Group {
             switch part {
             case .classic: classic
+            case .phone: phoneBody
             #if os(macOS)
             case .nano(let color): nano(color)
             #endif
@@ -113,6 +124,18 @@ public struct PocketSkin: View {
         .background { NanoBody(color: color, shadow: !preview && dropShadow) }
     }
     #endif
+
+    /// CLA-202: the iPhone body: the screen with no bezel and the flat wheel on black.
+    private var phoneBody: some View {
+        PhoneBody(screenHeight: part.measures.screenHeight) {
+            PocketScreen(state: state, input: input, bezel: false)
+        } wheel: { side, button in
+            ClickWheel(
+                input: input, color: .black, catchesScroll: interactive,
+                glowFrom: glowFrom, fingerFrom: fingerFrom, label: labelGlow, pressed: pressed, hovered: hovered,
+                wheelSize: side, buttonRadius: button, labelSpots: ClickWheel.labelSpots(size: side), flat: .phone)
+        }
+    }
 
     /// The classic device.
     private var classic: some View {
@@ -270,6 +293,8 @@ public struct PocketSkin: View {
 enum PocketBodyPart: Equatable {
     /// The classic, in its device color: the Mac's measures.
     case classic
+    /// CLA-202: the iPhone body (`PhoneBody`).
+    case phone
     #if os(macOS)
     /// CLA-196: the nano in its color. Its screen is its LCD's height.
     case nano(K3DBody.NanoColor)
@@ -278,6 +303,7 @@ enum PocketBodyPart: Equatable {
     @MainActor var measures: PocketMeasures {
         switch self {
         case .classic: PocketMeasures()
+        case .phone: .phone
         #if os(macOS)
         case .nano(let color): PocketMeasures(screenHeight: K3DTry.lcd(K3DBody.nano(color)).height)
         #endif

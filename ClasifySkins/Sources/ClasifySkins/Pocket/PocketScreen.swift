@@ -50,6 +50,10 @@ struct PocketMeasures: Equatable, Sendable {
     /// The main menu's and Playlists' covers: the side of each, centered in the 150 point pane.
     var artSide: Double = 250
 
+    /// CLA-202 (E5): the iPhone's taller screen, 300 x 284.5 units. Its 9 rows are
+    /// (284.5 - 19) / 9 = 29.5 by the list's own rule.
+    static let phone = PocketMeasures(screenHeight: 284.5)
+
     /// The room for Now Playing's text lines: with a cover, from its left edge to 8 points from
     /// the right; with none, the screen less 8 points on each side.
     func nowRoom(art: Bool) -> Double { art ? Double(Pocket.screenWidth - nowTextLeft - 8) : Labels.nowRoom(art: false) }
