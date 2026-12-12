@@ -1135,6 +1135,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         switch action {  // CLA-173: another input ends a start that waits on the covers
         case .wheel, .select, .menu, .next, .prev, .toggleShuffle, .cycleRepeat:
             if s.startOnCovers { s.startOnCovers = false; s.startToken = nil }
+        case .transport:
+            // CLA-224 (Codex on #731): a lock card key is the latest word on the music, so a list
+            // start that still waits for its read is dropped: a late read must not undo a pause.
+            s.startOnCovers = false; s.startToken = nil
         default: break
         }
         // CLA-187: each group of actions has its own function, so its own debug stack frame. One

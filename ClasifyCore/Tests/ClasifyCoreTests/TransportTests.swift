@@ -37,6 +37,22 @@ import Testing
         #expect(s.isPlaying)
     }
 
+    @Test func aLockPauseDropsAnAlbumStartThatWaitsForItsRead() throws {
+        var s = onCoverFlowWhileASongPlays()
+        // Play on an album not read yet: it reads behind the covers, then would start.
+        send(&s, .play, now: 151)
+        let token = try #require(s.startToken)
+        #expect(s.startOnCovers)
+        #expect(send(&s, .transport(.playPause), now: 152) == [.pause])
+        #expect(!s.startOnCovers && s.startToken == nil)
+        // The late read starts nothing: the pause stays.
+        let album = s.coverFlowAlbums[s.top.sel]
+        let tracks = [Track(id: "x1", title: "x1", artist: "a", duration: 100, album: album)]
+        let fx = send(&s, .tracksLoaded(token: token, playlist: album.id, tracks: tracks), now: 153)
+        #expect(!fx.contains { if case .load = $0 { true } else { false } })
+        #expect(!s.isPlaying && s.current?.track == "t3")
+    }
+
     @Test func theLockPrevRestartsASongPast3Seconds() {
         var s = onCoverFlowWhileASongPlays()
         s.t = 40

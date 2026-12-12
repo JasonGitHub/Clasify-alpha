@@ -1,4 +1,5 @@
 import AppKit
+import ClasifyCore
 import Foundation
 import SwiftUI
 import Testing
