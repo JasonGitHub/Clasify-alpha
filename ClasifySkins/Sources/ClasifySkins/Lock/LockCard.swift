@@ -23,14 +23,37 @@ public struct LockCardContent: Codable, Hashable, Sendable {
     /// The cover's budget. JSON writes `Data` as base64 (4 bytes for 3), so the cover takes at
     /// most about 2.7 KB of the 4 KB, and the three texts the rest.
     public static let maxCoverBytes = 2000
-    /// Each text is cut to this many characters, so the state stays under 4 KB.
-    public static let maxText = 64
+    /// Each text is cut to this many bytes as JSON writes it (`jsonBytes`), so the three texts
+    /// take at most 480 bytes and the state stays under 4 KB.
+    public static let maxTextBytes = 160
+
+    /// `text` cut at a whole character, so it takes at most `maxTextBytes` in JSON.
+    static func cut(_ text: String) -> String {
+        var out = "", bytes = 0
+        for character in text {
+            let n = String(character).unicodeScalars.reduce(0) { $0 + jsonBytes($1) }
+            if bytes + n > maxTextBytes { break }
+            out.append(character)
+            bytes += n
+        }
+        return out
+    }
+
+    /// A scalar's size in `JSONEncoder`'s output: "\"", "\\" and "/" take 2 escaped, control
+    /// characters up to 6 ("\u001f"), the rest their UTF-8 bytes.
+    private static func jsonBytes(_ scalar: Unicode.Scalar) -> Int {
+        switch scalar {
+        case "\"", "\\", "/": 2
+        case _ where scalar.value < 0x20: 6
+        default: String(scalar).utf8.count
+        }
+    }
 
     public init(title: String, artist: String, album: String, position: Int, count: Int, playing: Bool,
                 elapsed: Double, duration: Double, at: Date, cover: Data?) {
-        self.title = String(title.prefix(Self.maxText))
-        self.artist = String(artist.prefix(Self.maxText))
-        self.album = String(album.prefix(Self.maxText))
+        self.title = Self.cut(title)
+        self.artist = Self.cut(artist)
+        self.album = Self.cut(album)
         self.position = position
         self.count = count
         self.playing = playing

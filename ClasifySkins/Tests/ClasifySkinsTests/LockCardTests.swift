@@ -97,13 +97,19 @@ extension PocketSnapshotTests {
     }
 
     @Test func theLockStateStaysUnderFourKilobytes() throws {
-        // The worst case: three texts of 64 three-byte characters and the largest cover.
-        let long = String(repeating: "音", count: 200)
-        let content = LockCardContent(title: long, artist: long, album: long, position: 999, count: 9999, playing: true,
-                                      elapsed: 1, duration: 2, at: Self.lockAt,
-                                      cover: Data(repeating: 0xff, count: LockCardContent.maxCoverBytes))
-        #expect(content.title.count == LockCardContent.maxText)
-        #expect(try JSONEncoder().encode(content).count < 4096)
+        // The worst cases: three-byte characters, a family emoji of 7 scalars (25 bytes), and
+        // control characters that JSON writes as "\u001f"; with the largest cover.
+        let cover = Data(repeating: 0xff, count: LockCardContent.maxCoverBytes)
+        for unit in ["音", "👨‍👩‍👧‍👦", "\u{1f}", "/\"", "a"] {
+            let long = String(repeating: unit, count: 300)
+            let content = LockCardContent(title: long, artist: long, album: long, position: 999, count: 9999,
+                                          playing: true, elapsed: 1, duration: 2, at: Self.lockAt, cover: cover)
+            #expect(!content.title.isEmpty && content.title.count < long.count)
+            #expect(content.title.unicodeScalars.count % unit.unicodeScalars.count == 0, "cut at a whole character")
+            let size = try JSONEncoder().encode(content).count
+            #expect(size < 4096, "\(unit.unicodeScalars.map(\.value)): \(size) bytes")
+        }
+        #expect(LockCardContent.cut("Feel Good Inc.") == "Feel Good Inc.")
         // A cover over the budget is dropped, and the card shows the placeholder.
         let big = LockCardContent(title: "", artist: "", album: "", position: 0, count: 0, playing: false, elapsed: 0,
                                   duration: 0, at: Self.lockAt, cover: Data(count: LockCardContent.maxCoverBytes + 1))
