@@ -66,7 +66,9 @@ public final class AppleMusicPlayer: Player {
         // The jump is for the song that was playing at the turn: a song that ended in the wait
         // must not jump (Codex on #714).
         guard let self else { return }
-        guard self.hasQueue, !self.stopped, !self.loading, self.nowPlaying == self.seekTrack else {
+        // CLA-238: while a set runs, the player's reads wait for it: the owner checks the song
+        // before the set (`allowSeek`).
+        guard self.hasQueue, !self.stopped, !self.loading, self.seekOwner.busy || self.nowPlaying == self.seekTrack else {
             self.log.add("scrub end: jump to \(Int(seconds)) s dropped (another song, a load or a stop)")
             self.scrub = nil
             return
@@ -77,14 +79,33 @@ public final class AppleMusicPlayer: Player {
     /// `playbackTime` to reach its target, for the play log only.
     private var scrub: (first: ContinuousClock.Instant, last: ContinuousClock.Instant)?
     private var jumped: (target: Double, at: ContinuousClock.Instant, entry: String?)?
-
+    /// CLA-238: setting `playbackTime` held the main actor 1-6 s on far jumps (build 26), so the
+    /// owner sets it off the main actor, one set at a time.
+    private lazy var seekOwner = SeekOwner(
+        set: { seconds in Self.setTime(seconds) },
+        allow: { [weak self] seconds in self?.allowSeek(seconds) ?? false },
+        done: { [weak self] target, ms, dropped in self?.seekDone(target, ms: ms, dropped: dropped) })
+    /// CLA-238: the poll's check after a jump, for a song that the jump lost.
+    private var jumpWatch: JumpWatch?
+    /// The next set is the one more try after a lost song.
+    private var recovering = false
+    /// The rebuilt queue plays when the next set lands, if the user wants play. Kept apart from
+    /// `recovering`, which a new scrub clears (Codex on #737).
+    private var playAfterSet = false
+    /// The length of the song that the running set is for, read before the set: a jump that
+    /// ends the queue leaves no entry to read it from after (Codex on #737).
+    private var seekLength: Double?
     /// Drops a waiting jump (`seeks.cancel()`). CLA-236: the play log says which scrub ended so,
     /// and the check of a jump already sent stops: a new song's time is not its target.
     private func dropSeek(_ why: String) {
         if let target = seeks.value { log.add("scrub end: jump to \(Int(target)) s dropped by \(why)") }
         seeks.cancel()
+        seekOwner.drop()  // CLA-238: a set that runs ends as dropped
         scrub = nil
         jumped = nil
+        jumpWatch = nil
+        recovering = false
+        playAfterSet = false
     }
     /// The song that the waiting jump is for: the last song that a poll reported. A song that
     /// ended before the poll saw it has a new entry, so the jump does not match it.
@@ -299,10 +320,13 @@ public final class AppleMusicPlayer: Player {
         if loading { pendingSeek = seconds; return }  // the load runs it
         guard hasQueue else { return }
         seekTrack = lastTrack  // the song that the reducer last heard of, so the one on screen
+        recovering = false  // a new jump of the user's own
         let now = ContinuousClock.now
         // CLA-236: no jump waits, so this step starts a scrub (a skip or a load drops the old one).
         let first = seeks.value == nil ? now : scrub?.first ?? now
-        if seeks.value == nil {  // CLA-238: where the song was, its length and how long it has played here
+        // CLA-238: where the song was, its length and how long it has played here. A set that
+        // runs makes reads wait, so there is no line then.
+        if seeks.value == nil && !seekOwner.busy {
             log.add("scrub start at \(Int(player.playbackTime)) s of \(Self.length(player.queue.currentEntry)), "
                 + "song started \(entryStarted.map { "\(PlayLog.ms(since: $0)) ms" } ?? "-") ago")
         }
@@ -458,8 +482,24 @@ public final class AppleMusicPlayer: Player {
 
     private func poll() {
         guard !stopped, !loading else { return }  // stop() also ends the timer; this is a second guard
+        guard !seekOwner.busy else { return }  // CLA-238: reads wait for the set; the bar keeps the wheel's place
         let status = player.state.playbackStatus
         let playing = status == .playing
+        if let watch = jumpWatch {  // CLA-238: before the queue's end, which a lost song also looks like
+            let entry = player.queue.currentEntry
+            let verdict = watch.check(lost: entry == nil || status == .stopped, now: entry.flatMap(storeID),
+                                      time: player.playbackTime, ms: PlayLog.ms(since: watch.at))
+            switch verdict {
+            case .wait: break
+            case .done: jumpWatch = nil
+            case .recover: return recover(watch)
+            case .fail:
+                jumpWatch = nil
+                log.add("seek lost the song again after the new queue: playback failed")
+                lastPlaying = false
+                return fail("That song can’t play here", id: loadID, load: false)
+            }
+        }
         if lastPlaying && status == .stopped {  // the queue ran out; Repeat All and One never end
             log.add("poll stopped at the queue's end")
             lastPlaying = false
@@ -505,12 +545,125 @@ public final class AppleMusicPlayer: Player {
                 + "\(PlayLog.ms(since: scrub.first)) ms after the first")
         }
         scrub = nil
+        if seekOwner.busy { log.add("seek to \(Int(seconds)) s waits for the set that runs") }
+        seekOwner.send(seconds)
+    }
+
+    /// CLA-238: sets the time. It runs off the main actor (`SeekOwner`): it can take seconds.
+    private nonisolated static func setTime(_ seconds: Double) {
+        ApplicationMusicPlayer.shared.playbackTime = seconds
+    }
+
+    /// CLA-238: no set while the player has no entry, or plays another song than the jump's.
+    /// It runs on the main actor with no set running, so its reads do not wait.
+    private func allowSeek(_ seconds: Double) -> Bool {
+        let entry = player.queue.currentEntry
+        guard entry != nil, entry.flatMap(storeID) ?? lastTrack == seekTrack else {
+            log.add("seek to \(Int(seconds)) s dropped: " + (entry == nil ? "the player has no song" : "another song"))
+            if entry == nil, !recovering, let watch = jumpWatch {  // the newest place is the one to rebuild at (Codex on #737)
+                jumpWatch = JumpWatch(target: seconds, track: watch.track, length: watch.length, retried: watch.retried, at: watch.at)
+                return false
+            }
+            if recovering {  // the new queue has no song either: playback failed
+                recovering = false
+                lastPlaying = false
+                fail("That song can’t play here", id: loadID, load: false)
+            }
+            return false
+        }
         // CLA-238: a line before the set, so a hang inside it still shows its target.
-        log.add("seek setting playbackTime to \(Int(seconds)) s of \(Self.length(player.queue.currentEntry))")
-        let setting = ContinuousClock.now
-        player.playbackTime = seconds
-        log.add("seek sent: playbackTime set in \(PlayLog.ms(since: setting)) ms, reads \(Int(player.playbackTime)) s")
-        jumped = log.isOn ? (seconds, ContinuousClock.now, player.queue.currentEntry?.id) : nil
+        log.add("seek setting playbackTime to \(Int(seconds)) s of \(Self.length(entry)), off the main actor")
+        seekLength = Self.seconds(entry)
+        return true
+    }
+
+    /// CLA-238: a set ended. A dropped one (a load, a stop or a skip came) is not checked.
+    private func seekDone(_ seconds: Double, ms: Int, dropped: Bool) {
+        guard !dropped else { return log.add("seek to \(Int(seconds)) s set in \(ms) ms, after a load, stop or skip: not checked") }
+        let entry = player.queue.currentEntry
+        log.add("seek sent: playbackTime set in \(ms) ms, reads \(Int(player.playbackTime)) s")
+        jumped = log.isOn ? (seconds, ContinuousClock.now, entry?.id) : nil
+        jumpWatch = JumpWatch(target: seconds, track: seekTrack, length: seekLength ?? Self.seconds(entry), retried: recovering)
+        if playAfterSet {  // the new queue plays from the target, not from 0:00
+            playAfterSet = false
+            playAfterRecovery(loadID)
+        }
+        recovering = false
+    }
+
+    /// CLA-238: plays the rebuilt queue if the user wants play. A pause or stop that comes
+    /// during `play()` is applied after it, as in `resume()` (Codex on #737).
+    private func playAfterRecovery(_ id: Int) {
+        Task {
+            guard id == loadID, !stopped, wantsPlay else { return }
+            do { try await player.play() } catch {
+                log.add("seek recovery play() failed: \(Self.describe(error))")
+                // As in `resume()`: the user sees the failure, not a song that seems to play (Codex on #737).
+                return fail("Apple Music can’t play now", id: id, load: false, note: .musicKitError((error as NSError).code))
+            }
+            if id != loadID && stopped { player.stop() }  // stop() ran during play()
+            else if !wantsPlay { player.pause() }  // a pause came during play()
+        }
+    }
+
+    /// CLA-238: a jump lost the song (no entry, paused or stopped). Builds the queue again at that
+    /// song, as a load does, and jumps once more. A second loss is a playback failure.
+    private func recover(_ watch: JumpWatch) {
+        jumpWatch = nil
+        guard let track = watch.track, let row = queueIDs.firstIndex(of: track) else {
+            log.add("seek lost the song at \(Int(watch.target)) s, and it is not in our queue: playback failed")
+            lastPlaying = false
+            return fail("That song can’t play here", id: loadID, load: false)
+        }
+        log.add("seek lost the song at \(Int(watch.target)) s: queue built again at \(track), jump again")
+        // A scrub that still waits for the wheel to rest goes to the rebuilt queue (Codex on #737).
+        if let waiting = seeks.value { pendingSeek = waiting }
+        seeks.cancel()
+        scrub = nil
+        loadID += 1
+        loading = true
+        lastPlaying = false
+        let id = loadID
+        Task {
+            setQueue(queueSongs, ids: queueIDs, from: row, load: id)  // CLA-233: the same list, from the song's row
+            do {
+                try await player.prepareToPlay()
+            } catch {
+                guard id == loadID else { return }
+                log.add("seek recovery failed: \(Self.describe(error))")
+                loading = false
+                return fail("That song can’t play here", id: id, load: false, note: .musicKitError((error as NSError).code))
+            }
+            guard id == loadID else { return }
+            loading = false
+            // Next, Prev and a seek pressed while the queue was built run now, as after a load.
+            let skips = pendingSkips, seek = pendingSeek
+            pendingSkips = []
+            pendingSeek = nil
+            guard skips.isEmpty else {
+                lastTrack = nil  // the next poll reports the song that the skips reached
+                for (i, forward) in skips.enumerated() {
+                    // CLA-233: a Prev on the queue's first song goes up the list, as in `start`.
+                    if !forward, let current = nowPlaying, let playing = queueIDs.firstIndex(of: current),
+                       let prev = QueueOrder.prevRow(playing: playing, first: queueFirst, shape: queueShape) {
+                        return await requeue(id, from: prev, at: nil, why: "prev", then: Array(skips[(i + 1)...]), seek: seek)
+                    }
+                    if forward { _ = try? await player.skipToNextEntry() } else { _ = try? await player.skipToPreviousEntry() }
+                }
+                guard id == loadID else { return }
+                guard let seek else { return playAfterRecovery(id) }
+                // A seek after the skips is for the song that they reached (Codex on #737).
+                seekTrack = player.queue.currentEntry.flatMap(storeID)
+                recovering = true
+                playAfterSet = true
+                return seekOwner.send(seek)  // `seekDone` plays when it lands
+            }
+            lastTrack = track
+            seekTrack = track
+            recovering = true
+            playAfterSet = true
+            seekOwner.send(seek ?? watch.target)  // `seekDone` plays when it lands
+        }
     }
 
     /// CLA-236: one line when a poll first finds the song within 1 s of the jump's target, or
@@ -535,8 +688,13 @@ public final class AppleMusicPlayer: Player {
 
     /// CLA-238: a queue entry's length for the play log, "N s long" or "unknown length".
     private static func length(_ entry: ApplicationMusicPlayer.Queue.Entry?) -> String {
-        guard case .song(let song) = entry?.item, let d = song.duration else { return "unknown length" }
-        return "\(Int(d)) s long"
+        seconds(entry).map { "\(Int($0)) s long" } ?? "unknown length"
+    }
+
+    /// CLA-238: a queue entry's length in seconds, when it has one.
+    private static func seconds(_ entry: ApplicationMusicPlayer.Queue.Entry?) -> Double? {
+        guard case .song(let song) = entry?.item else { return nil }
+        return song.duration
     }
 
     /// CLA-230: an error for the play log: its domain, code and text. MusicKit's texts hold no
