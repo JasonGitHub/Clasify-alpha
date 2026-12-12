@@ -43,13 +43,17 @@ final class PhoneModel {
         }
         self.store = store
         self.volume = volume
+        // CLA-202: the last main menu covers, drawn from the disk cache before the library read.
+        let covers = PhoneCovers()
+        store.send(.coversRemembered(covers.remembered))
         store.send(.launch)  // restores the stored login
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
-        ticker = Task { [weak store, artwork] in
+        ticker = Task { [weak store, artwork, covers] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let state = store?.state else { return }
                 artwork.prefetchNext(in: state)
+                covers.update(from: state)
                 if state.tickDue(at: Dependencies.live.now()) { store?.send(.tick) }
             }
         }

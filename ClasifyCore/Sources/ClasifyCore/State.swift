@@ -896,6 +896,9 @@ public struct AppState: Equatable, Sendable {
     public var pendingService: MusicService?
     /// The covers that take turns on the main menu's right side. `refreshArt` sets them.
     public var mainArt: [Track] = []
+    /// CLA-202: the main menu covers from the last session (`.coversRemembered`), which
+    /// `refreshArt` shows until it has covers of its own. Empty after that, and after a log out.
+    public var rememberedArt: [RememberedCover] = []
     /// The main menu row whose covers show. It follows the selection `artDelay` after the last
     /// change, so a fast scroll does not flicker.
     public var artRow: Row?
@@ -1373,7 +1376,29 @@ public struct AppState: Equatable, Sendable {
         }
         var picks = Self.albums(pool, seed: artSeed, count: mainArtCount)
         if picks.isEmpty, let playing { picks = [playing] }
-        mainArt = picks
+        mainArt = takeOverRemembered(picks)
+    }
+
+    /// CLA-202: with no covers of its own yet, the main menu keeps the remembered ones. Once it
+    /// has its own, they take over and the remembered ones are forgotten. When they are the same
+    /// covers, they keep the remembered order, so the panel does not fade to itself.
+    mutating func takeOverRemembered(_ picks: [Track]) -> [Track] {
+        guard !rememberedArt.isEmpty else { return picks }
+        guard !picks.isEmpty else { return rememberedArt.map(\.track) }
+        let order = rememberedArt.map(\.coverID)
+        rememberedArt = []
+        guard Set(picks.compactMap(\.coverID)) == Set(order) else { return picks }
+        return picks.sorted { (order.firstIndex(of: $0.coverID ?? "") ?? 0) < (order.firstIndex(of: $1.coverID ?? "") ?? 0) }
+    }
+
+    /// CLA-202: the main menu covers to keep for the next launch: the ones that show, while
+    /// signed in, and only covers that `CoverDisk` keeps (Apple's image server). No song names or
+    /// other library data. Empty when signed out, so the app forgets them.
+    public var coversToRemember: [RememberedCover] {
+        guard signedIn else { return [] }
+        return mainArt.compactMap { track in
+            track.coverID.map { RememberedCover(coverID: $0, largeCoverID: track.largeCoverID) }
+        }.filter(\.allowed)
     }
 
     /// Up to `count` tracks with distinct covers, in a random order that `seed` sets.
@@ -1744,3 +1769,20 @@ public struct LaunchUse: Equatable, Sendable {
 /// Paid flow: a mark in the free count of a Mac that was joined: "locked." (a refund or a
 /// replaced Mac) or "out." (Sign out). It makes the pay screen ask the Mac to join again.
 func isRejoinMark(_ id: String) -> Bool { id.hasPrefix("locked.") || id.hasPrefix("out.") }
+
+/// CLA-202: one main menu cover from the last session: only its addresses on Apple's image
+/// server, nothing else of the song.
+public struct RememberedCover: Equatable, Sendable, Codable {
+    public var coverID: String
+    public var largeCoverID: String?
+    public init(coverID: String, largeCoverID: String? = nil) {
+        self.coverID = coverID
+        self.largeCoverID = largeCoverID
+    }
+    /// Both addresses are covers that `CoverDisk` keeps.
+    var allowed: Bool { CoverDisk.keeps(coverID) && (largeCoverID.map(CoverDisk.keeps) ?? true) }
+    /// A stand-in track that carries only the covers, for `mainArt`.
+    var track: Track {
+        Track(id: "remembered:" + coverID, title: "", artist: "", duration: 0, coverID: coverID, largeCoverID: largeCoverID)
+    }
+}
