@@ -144,6 +144,7 @@ public final class AppleMusicLibrary: Library {
 
     public func rereadPlaylists() async -> [ClasifyCore.Playlist]? {
         listRead = nil
+        AppleMusicReads.forgetPlaylists(songs: false)
         await covers.forget()
         return await playlists()
     }
@@ -159,10 +160,12 @@ public final class AppleMusicLibrary: Library {
             }
             listRead = nil
             for id in trackReads.keys where id.hasPrefix(AppleMusicID.playlistPrefix) { trackReads[id] = nil }
+            AppleMusicReads.forgetPlaylists(songs: true)
             return await tracks(of: playlist)
         }
         guard playlist == library || playlist == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(playlist) else {
             trackReads[playlist] = nil
+            AppleMusicReads.forgetPlaylist(playlist)
             await covers.forget()
             return await tracks(of: playlist)
         }
@@ -301,6 +304,7 @@ public final class AppleMusicLibrary: Library {
         coverRereadAsked = false
         AppleMusicReads.missedCovers = false
         AppleMusicReads.forgetLibrary()
+        AppleMusicReads.forgetPlaylists(songs: true)
         Task { await covers.forget() }
     }
 
@@ -325,10 +329,14 @@ public final class AppleMusicLibrary: Library {
             let albums = try await AppleMusicReads.libraryAlbums()
             return await AppleMusicReads.tracks(of: id == ClasifyCore.Playlist.libraryID ? albums : albums.filter { $0.album.id == id })
         }
-        guard let playlist = try await AppleMusicReads.playlist(id) else {
-            if id == ClasifyCore.Playlist.likedSongsID { return [] }  // no "Favorite Songs" yet: empty
-            throw AppleMusicReadError.missing
+        guard id == ClasifyCore.Playlist.likedSongsID else {
+            // CLA-223: a library playlist's songs are the shared read, which the player's merged
+            // Songs queue uses too. Throws `missing` for a playlist that is not in the library.
+            let songs = try await AppleMusicReads.songs(ofPlaylist: id)
+            return await AppleMusicReads.tracks(songs)
         }
+        // "Favorite Songs" is not in the playlist list, so it reads by itself.
+        guard let playlist = try await AppleMusicReads.playlist(id) else { return [] }  // no "Favorite Songs" yet: empty
         let songs = try await AppleMusicReads.songs(of: playlist)
         return await AppleMusicReads.tracks(songs)
     }
