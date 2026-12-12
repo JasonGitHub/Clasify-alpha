@@ -592,10 +592,20 @@ final class K3DLayerView: MTKView {
         if drew {
             drewLast = true
             drewOnce = true
-            setOpacity(1)
+            setOpacity(Self.opacity(for: pose))
         }
         preparePrintsIfNeeded(renderer)
         if let sink = K3DFrameLog.sink { sink(frameLine(center: center, drew: drew)) }
+    }
+
+    /// CLA-196 (frame test on #715: a copy of the device 31 pt up for one frame as the window
+    /// shrank): under load the screen can show a SwiftUI change one frame before the Metal frame
+    /// of the same update, so the layer shows its last frame, of the old size and centered.
+    /// A frame that shows neither the body nor its shadow (at rest behind the opaque 2D device)
+    /// shows nothing, so the layer stays at 0.001 then (not 0: the view still presents its frames),
+    /// and a late or old frame can never show. 1 only for a frame that shows the body or the shadow.
+    nonisolated static func opacity(for pose: K3DPose) -> Float {
+        pose.hidden && !pose.shadow ? 0.001 : 1
     }
 
     /// The layer's opacity, in the current transaction with no animation.
