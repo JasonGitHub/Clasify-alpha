@@ -48,6 +48,15 @@ import Testing
         #expect(byName?.index == 1 && byName?.byID == false)  // the first row with that name
     }
 
+    @Test func aPlaylistSongFoundOnlyInTheListStartsAtItsRow() {
+        // CLA-202 (iPhone): no read by ID finds the song, but the list has its row by store ID.
+        let list: [(id: String, keys: SongKeys)] = Self.list + [(id: "applemusic:song:i.P", keys: Self.keys(["i.P"], "Not in the library"))]
+        #expect(QueueMatch.row(of: "applemusic:song:i.P", in: list) == 3)
+        #expect(QueueMatch.row(of: "s:2", in: list) == 1)
+        #expect(QueueMatch.row(of: "applemusic:song:i.X", in: list) == nil)  // the read by ID is the fallback
+        #expect(QueueMatch.row(of: "s:1", in: []) == nil)
+    }
+
     @Test func aSongNotInTheListHasNoStart() {
         #expect(QueueMatch.start(of: "s:x", keys: Self.keys(["9"], "Nine"), in: Self.list) == nil)
         #expect(QueueMatch.start(of: "s:1", keys: Self.keys(["1"], "One"), in: []) == nil)
