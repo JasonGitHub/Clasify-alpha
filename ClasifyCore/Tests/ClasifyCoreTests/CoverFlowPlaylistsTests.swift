@@ -34,13 +34,13 @@ import Testing
     @Test func allMixesThePlaylistsAToZWithTheAlbums() {
         let s = appleMusic()
         #expect(s.coverFlowShows == .all && names(s) == ["Abba Mix", "Aja", "Blue", "Chill"])
-        #expect(s.coverFlowAlbums.map(\.artist) == ["Playlist", nil, nil, "Playlist"])
+        #expect(s.coverFlowAlbums.map(\.artist) == [nil, "a", "a", nil])  // no artist: the label says "Playlist"
         #expect(s.albums.map(\.name) == ["Aja", "Blue"])  // the Albums screen keeps its albums
         // A playlist shows its own cover, never one of its songs'; none given, none.
         #expect(s.albumCovers[Self.chill] == "pc" && s.albumLargeCovers[Self.chill] == "pl")
         #expect(s.albumCovers[Self.abba] == nil)
         #expect(s.rows(for: Frame(screen: .coverFlow)).count == 4)
-        #expect(s.coverFlowItem(Self.chill) == Album(id: Self.chill, name: "Chill", artist: "Playlist"))
+        #expect(s.coverFlowItem(Self.chill) == Album(id: Self.chill, name: "Chill"))
     }
 
     @Test func albumsOnlyShowsTheAlbums() {

@@ -1473,17 +1473,14 @@ public struct AppState: Equatable, Sendable {
 
     /// CLA-220: Cover Flow's covers: the albums, and with the setting All (where the service has
     /// it) the playlists too, mixed in the same order by name. A playlist is an `Album` with the
-    /// playlist's ID and name, and "Playlist" in the artist's place; its songs, Play and the
-    /// song panel go by that ID, as for an album.
+    /// playlist's ID and name and no artist; its songs, Play and the song panel go by that ID,
+    /// as for an album. Only Cover Flow reads this list; the skins' labels say "Playlist".
     public var coverFlowAlbums: [Album] {
-        let playlists = coverFlowPlaylists.map { Album(id: $0.id, name: $0.name, artist: Self.playlistWord) }
+        let playlists = coverFlowPlaylists.map { Album(id: $0.id, name: $0.name) }
         guard !playlists.isEmpty else { return albums }
         let keyed = (albums + playlists).map { (key: Album.SortKey($0.name), album: $0) }
         return keyed.sorted { ($0.key, $0.album.id) < ($1.key, $1.album.id) }.map(\.album)
     }
-
-    /// The line under a playlist's cover and in its song panel (CLA-220).
-    public static let playlistWord = "Playlist"
 
     /// CLA-220: the playlists that Cover Flow shows: none with Albums only or where the service
     /// has no playlist covers (Spotify, On This Mac).
@@ -1495,7 +1492,7 @@ public struct AppState: Equatable, Sendable {
     /// A Cover Flow cover by its ID: an album (`album(_:)`), or a playlist that Cover Flow shows.
     public func coverFlowItem(_ id: String) -> Album? {
         if Album.isID(id) { return album(id) }
-        return coverFlowPlaylists.first { $0.id == id }.map { Album(id: $0.id, name: $0.name, artist: Self.playlistWord) }
+        return coverFlowPlaylists.first { $0.id == id }.map { Album(id: $0.id, name: $0.name) }
     }
 
     /// The name of a song list for its title bar and its row: a playlist, the liked list,

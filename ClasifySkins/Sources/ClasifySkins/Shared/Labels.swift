@@ -406,10 +406,16 @@ enum Labels {
     }
 
     static func panel(_ album: String, in state: AppState) -> PanelText {
-        let info = state.coverFlowItem(album)  // CLA-220: an album, or a playlist (artist "Playlist")
+        let info = state.coverFlowItem(album)  // CLA-220: an album, or a playlist
         return PanelText(
-            album: info?.name ?? "", artist: info?.artist ?? "",
+            album: info?.name ?? "", artist: info.map(coverFlowLine) ?? "",
             songs: state.tracks(in: album).map { .init(title: $0.title, length: time($0.duration)) })
+    }
+
+    /// CLA-220: the second line of a Cover Flow cover and of its song panel: the album's artist,
+    /// or "Playlist" for a playlist.
+    static func coverFlowLine(_ album: Album) -> String {
+        Album.isID(album.id) ? album.artist ?? "" : "Playlist"
     }
 
     /// The mark beside the playing track: ▶ while it plays, two bars while it is paused.

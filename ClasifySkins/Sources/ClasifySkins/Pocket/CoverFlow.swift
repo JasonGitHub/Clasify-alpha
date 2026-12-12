@@ -245,7 +245,7 @@ struct CoverFlowStrip: View, Animatable {
             if let shown {
                 VStack(spacing: 0) {
                     name(shown.name, color: .black)
-                    name(shown.artist ?? "", color: Pocket.ink)
+                    name(Labels.coverFlowLine(shown), color: Pocket.ink)  // CLA-220: "Playlist" for a playlist
                 }
                 .offset(y: m.flowTop + m.flowSide + 22 - 2)  // 22 under the covers; the mockup's 14 pt lines start 2 pt above the text
                 .opacity(hidesMiddle ? 0 : doors.names)
@@ -254,7 +254,7 @@ struct CoverFlowStrip: View, Animatable {
         }
         .frame(width: Pocket.screenWidth, alignment: .topLeading)
         .accessibilityElement()
-        .accessibilityLabel(shown.map { "\($0.name), \($0.artist ?? "")" } ?? "")
+        .accessibilityLabel(shown.map { "\($0.name), \(Labels.coverFlowLine($0))" } ?? "")
     }
 
     /// One line under the covers: bold 14, centered, 10 points in from each side.
