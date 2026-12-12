@@ -57,6 +57,22 @@ public final class AppleMusicPlayer: Player {
     private static let settle = 0.5
     private var quietUntil = Date.distantPast
     private var settling: Task<Void, Never>?
+    /// CLA-202: setting `playbackTime` blocks the main actor for a moment, and a scrub seeks on
+    /// each wheel step, so a fast turn hung the iPhone (Jason 19:40 JST 12-12). The player jumps
+    /// once, to the newest place, when the wheel rests `seekRest` seconds. The bar follows the
+    /// wheel at once in the reducer. Polls report no position while a jump waits.
+    private static let seekRest = 0.2
+    private lazy var seeks = NewestWins<Double>(wait: Self.seekRest) { [weak self] seconds in
+        // The jump is for the song that was playing at the turn: a song that ended in the wait
+        // must not jump (Codex on #714).
+        guard let self, self.hasQueue, !self.stopped, !self.loading, self.nowPlaying == self.seekTrack else { return }
+        self.player.playbackTime = seconds
+    }
+    /// The song that the waiting jump is for: the last song that a poll reported. A song that
+    /// ended before the poll saw it has a new entry, so the jump does not match it.
+    private var seekTrack: String?
+    /// The song in the player now, by our store ID.
+    private var nowPlaying: String? { player.queue.currentEntry.flatMap(storeID) ?? lastTrack }
 
     public init(volume: (any OutputVolume)?) { self.volume = volume }
 
@@ -68,6 +84,7 @@ public final class AppleMusicPlayer: Player {
         wantsPlay = autoplay
         pendingSkips = []
         pendingSeek = nil
+        seeks.cancel()  // a jump in the old song
         let id = loadID
         Task {
             // CLA-202: the list first. A playlist song that is not in the library can carry an ID
@@ -148,6 +165,7 @@ public final class AppleMusicPlayer: Player {
     public func pause() {
         wantsPlay = false
         guard hasQueue, !loading else { return }  // a load in flight applies it
+        seeks.flush()  // a pause right after a turn stops at the new place
         player.pause()
         lastPlaying = false
     }
@@ -155,6 +173,7 @@ public final class AppleMusicPlayer: Player {
     public func resume() {
         wantsPlay = true
         guard hasQueue, !stopped, !loading else { return }  // a load in flight applies it
+        seeks.flush()  // a play right after a turn starts at the new place
         let id = loadID
         Task {
             guard id == loadID, wantsPlay else { return }  // a pause or stop came first
@@ -171,6 +190,7 @@ public final class AppleMusicPlayer: Player {
         stopped = true
         loading = false
         wantsPlay = false
+        seeks.cancel()
         guard hasQueue else { return }
         player.stop()
         poller?.invalidate()
@@ -181,6 +201,7 @@ public final class AppleMusicPlayer: Player {
 
     public func next(generation: Int) {
         self.generation = generation
+        seeks.cancel()  // the jump was in the song that we leave
         if loading { pendingSkips.append(true); pendingSeek = nil; return }  // the load runs it
         guard hasQueue else { return }
         Task { _ = try? await player.skipToNextEntry() }  // the next poll reports the new track
@@ -188,6 +209,7 @@ public final class AppleMusicPlayer: Player {
 
     public func prev(generation: Int) {
         self.generation = generation
+        seeks.cancel()
         if loading { pendingSkips.append(false); pendingSeek = nil; return }  // the load runs it
         guard hasQueue else { return }
         Task { _ = try? await player.skipToPreviousEntry() }
@@ -207,7 +229,8 @@ public final class AppleMusicPlayer: Player {
         self.generation = generation
         if loading { pendingSeek = seconds; return }  // the load runs it
         guard hasQueue else { return }
-        player.playbackTime = seconds
+        seekTrack = lastTrack  // the song that the reducer last heard of, so the one on screen
+        seeks.ask(seconds)  // one jump when the wheel rests
     }
 
     /// CLA-168: MusicKit has no volume control on the Mac (`MPVolumeView` does not work with
@@ -289,6 +312,7 @@ public final class AppleMusicPlayer: Player {
         // ID that the library did not give.
         let track = player.queue.currentEntry.flatMap(storeID) ?? lastTrack
         if let track, track != lastTrack || playing != lastPlaying {
+            if track != lastTrack { seeks.cancel() }  // the song changed: drop the old song's jump
             lastTrack = track
             lastPlaying = playing
             send(.trackChanged(track, playing: playing, generation: generation))
@@ -297,7 +321,8 @@ public final class AppleMusicPlayer: Player {
             lostControl = false
             send(.controlBack)
         }
-        if playing { send(.position(player.playbackTime, generation: generation)) }
+        // CLA-202: while a jump waits, the old place must not pull the bar back.
+        if playing && seeks.value == nil { send(.position(player.playbackTime, generation: generation)) }
     }
 
     /// The store ID of the song that a queue entry plays, or nil if it is not one that we queued.
