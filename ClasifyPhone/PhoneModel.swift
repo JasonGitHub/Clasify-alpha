@@ -52,9 +52,10 @@ final class PhoneModel {
         // CLA-224: the lock screen card's back, play/pause and next send the wheel's keys.
         LockKeys.press = { [weak store] key in
             switch key {
-            case .prev: store?.send(.prev)
-            case .playPause: store?.send(.play)
-            case .next: store?.send(.next)
+            // The song that plays, whatever screen is open (Codex on #731).
+            case .prev: store?.send(.transport(.prev))
+            case .playPause: store?.send(.transport(.playPause))
+            case .next: store?.send(.transport(.next))
             }
         }
         ticker = Task { [weak store, artwork, covers, lock] in

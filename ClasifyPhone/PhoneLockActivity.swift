@@ -15,6 +15,8 @@ final class PhoneLockActivity {
     /// The cover's thumbnail, made once for each cover (memory only).
     private var thumb: (coverID: String, data: Data)?
     private var oldEnded = false
+    /// After a refused start, the next try waits until then.
+    private var retryAt = Date.distantPast
 
     /// The ticker calls it every 250 ms.
     func update(from state: AppState, artwork: ArtworkLoader, now: Date = .now) {
@@ -29,15 +31,22 @@ final class PhoneLockActivity {
         guard state.features.lockScreen, state.lockScreen,
               let next = LockCardContent.now(in: state, at: now, cover: cover(in: state, artwork))
         else { return end() }
-        if let sent, !Self.differs(sent, next, at: now) { return }
-        sent = next
         let content = ActivityContent(state: next, staleDate: nil)
         if let activity {
+            if let sent, !Self.differs(sent, next, at: now) { return }
+            sent = next
             let id = activity.id
             Task { await Self.update(id: id, content) }
-        } else if ActivityAuthorizationInfo().areActivitiesEnabled {
-            // A refused start (too many activities, or Live Activities off) shows no card.
-            activity = try? Activity.request(attributes: LockActivityAttributes(), content: content)
+            return
+        }
+        // No card yet: start one. Live Activities off, or a refused start (too many
+        // activities), shows no card; it tries again 5 s later, so turning them on brings it.
+        guard now >= retryAt, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        do {
+            activity = try Activity.request(attributes: LockActivityAttributes(), content: content)
+            sent = next
+        } catch {
+            retryAt = now.addingTimeInterval(5)
         }
     }
 
