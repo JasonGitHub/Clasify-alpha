@@ -63,6 +63,7 @@ public final class AppleMusicLibrary: Library {
         do {
             let list = try await read.value
             failures[""] = nil
+            askRereadForCovers()  // CLA-235: a playlist cover read that failed or ran late
             return list
         } catch {
             if listRead == read { listRead = nil }
