@@ -278,11 +278,7 @@ public enum AppleMusicReads {
     static func cover(_ art: Artwork?) -> Cover? {
         guard let art else { return nil }
         func at(_ size: Int) -> String? {
-            guard let url = art.url(width: size, height: size) else { return nil }
-            if CoverURL.url(for: url.absoluteString) != nil { return url.absoluteString }
-            guard let aat = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "aat" })?.value else { return nil }
-            return CoverURL.apple(template: aat, size: size)
+            art.url(width: size, height: size).flatMap { CoverURL.artwork($0, size: size) }
         }
         guard let small = at(300) else { return nil }
         return Cover(small: small, large: at(640) ?? small)
