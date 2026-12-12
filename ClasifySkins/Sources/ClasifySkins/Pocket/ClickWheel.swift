@@ -26,15 +26,27 @@ struct ClickWheel: View {
     var labelSpots: [Zone: CGPoint] = [:]
     /// CLA-196: the nano's colors tint the center button, as its 3D body's tint does. Nil: none.
     var buttonTint: Color?
-    /// CLA-202: the iPhone's flat wheel: one ring color, one center color and one label color,
-    /// with no shades or rings. Nil: card BL's look.
+    /// CLA-202: the iPhone's flat wheel: a ring and a center, each a soft top-to-bottom shade
+    /// with thin edge lines, and one label color. Nil: card BL's look.
     var flat: Flat?
 
-    /// CLA-202: a flat wheel's three colors.
+    /// CLA-202: a flat wheel's colors.
     struct Flat: Equatable {
-        var ring: Color, center: Color, label: Color
-        /// The iPhone body (E5): ring #1c1c1c, center #000, labels #999.
-        static let phone = Flat(ring: Color(hex: 0x1c1c1c), center: .black, label: Color(hex: 0x999999))
+        var ring: [Color], center: [Color], label: Color
+        /// The iPhone body (E5) with idea 3 (Jason 15:36 JST 12-12, Designer 2's values): ring
+        /// #242424 to #181818, center #030303 to #0b0b0b, labels #999.
+        static let phone = Flat(
+            ring: [Color(hex: 0x242424), Color(hex: 0x181818)], center: [Color(hex: 0x030303), Color(hex: 0x0b0b0b)],
+            label: Color(hex: 0x999999))
+        /// The ring's inner lines, 1 point: white 7 % at the top, black 50 % at the bottom.
+        static var ringEdge: LinearGradient {
+            LinearGradient(
+                stops: [
+                    .init(color: .white.opacity(0.07), location: 0), .init(color: .clear, location: 0.5),
+                    .init(color: .black.opacity(0.5), location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom)
+        }
     }
 
     struct LabelGlow {
@@ -200,7 +212,9 @@ struct ClickWheel: View {
             // Card BL v3: Silver has a light gradient and thin rings; Black is flat #202123. Both
             // have a soft shade at the hole and the rim.
             if let flat {
-                Circle().fill(flat.ring).frame(width: wheelSize, height: wheelSize)
+                Circle().fill(LinearGradient(colors: flat.ring, startPoint: .top, endPoint: .bottom))
+                    .overlay { Circle().strokeBorder(Flat.ringEdge, lineWidth: 1) }
+                    .frame(width: wheelSize, height: wheelSize)
             } else {
                 Circle()
                     .fill(BL.wheel(black: black))
@@ -257,8 +271,11 @@ struct ClickWheel: View {
     /// Card BL's flat center, its thin ring and its top line. CLA-202: the iPhone's is one color.
     @ViewBuilder private var center: some View {
         if let flat {
+            // Idea 3: a 1 point white 7 % edge outside, and an inner shadow at the top.
             Circle()
-                .fill(pressed == .center ? flat.ring : flat.center)
+                .fill(LinearGradient(colors: pressed == .center ? flat.ring : flat.center, startPoint: .top, endPoint: .bottom)
+                    .shadow(.inner(color: .black.opacity(0.8), radius: 2, y: 1)))
+                .background { Circle().fill(Color.white.opacity(0.07)).padding(-1) }
                 .frame(width: buttonRadius * 2, height: buttonRadius * 2)
                 .background { if let glowFrom { CenterGlow(from: glowFrom, radius: buttonRadius) } }
                 .offset(x: wheelSize / 2 - buttonRadius, y: wheelSize / 2 - buttonRadius)

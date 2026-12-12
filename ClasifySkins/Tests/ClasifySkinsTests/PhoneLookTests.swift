@@ -14,7 +14,7 @@ import Testing
         #expect(near(look.screen.height, 225 * look.scale))
         let space = 852 - 34 - look.screen.maxY
         #expect(near(look.wheel.width, 252) && near(look.wheel.midX, 393 / 2))
-        #expect(near(look.wheel.midY, look.screen.maxY + 0.495 * space))
+        #expect(near(look.wheel.midY, look.screen.maxY + 0.495 * space + 15))  // idea 4: 15 points lower
     }
 
     @Test func anIPhoneSEHasASmallerGapAndItsSpaceEnds16PointsAboveTheBottom() {
@@ -22,7 +22,18 @@ import Testing
         #expect(near(look.screen.minY, 20 + 14))
         let space = 667 - 16 - look.screen.maxY
         #expect(near(look.wheel.width, min(252 * 375 / 393, 0.78 * space)))
-        #expect(near(look.wheel.midY, look.screen.maxY + 0.495 * space))
+        #expect(near(look.wheel.midY, look.screen.maxY + 0.495 * space + 15 * 375 / 393))
+        #expect(look.wheel.maxY <= 667 - 16)  // it still fits above the space's end
+    }
+
+    @Test func theLowerWheelNeverPassesTheSpacesEnd() {
+        // Idea 4: on a phone this short the 15 point drop would pass the end, so the wheel's
+        // bottom stops at the space's end.
+        let look = PhoneLook(size: CGSize(width: 393, height: 500), safe: EdgeInsets(top: 20, leading: 0, bottom: 0, trailing: 0), screenHeight: 284.5)
+        let end: CGFloat = 500 - 16
+        #expect(look.wheel.maxY <= end + 0.01)
+        let space = end - look.screen.maxY
+        #expect(look.wheel.midY < look.screen.maxY + 0.495 * space + 15 - 0.01)
     }
 
     @Test func aShortSpaceMakesTheWheelSmaller() {

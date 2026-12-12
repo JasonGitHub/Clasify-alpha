@@ -15,6 +15,9 @@ public struct PhoneLook: Equatable, Sendable {
     /// On a phone with a Home button (no bottom safe area), the space ends 16 points above the
     /// phone's bottom.
     static let wheelCenter: CGFloat = 0.495, spaceEndHomeButton: CGFloat = 16
+    /// Idea 4 (Jason 15:36 JST 12-12): the wheel sits 15 points lower on a 393 point phone, in
+    /// scale with the phone's width. It never goes past the space's end.
+    static let wheelDrop: CGFloat = 15
     /// The center button: 39.6 % of the wheel.
     static let buttonShare: CGFloat = 0.396
 
@@ -34,7 +37,8 @@ public struct PhoneLook: Equatable, Sendable {
         screen = CGRect(x: (size.width - width) / 2, y: top, width: width, height: screenHeight * scale)
         let space = size.height - (homeButton ? Self.spaceEndHomeButton : safe.bottom) - screen.maxY
         let side = min(Self.wheelWidth * size.width / Self.wheelPhone, Self.wheelShare * space)
-        let center = screen.maxY + Self.wheelCenter * space
+        let center = min(screen.maxY + Self.wheelCenter * space + Self.wheelDrop * size.width / Self.wheelPhone,
+                         screen.maxY + space - side / 2)
         wheel = CGRect(x: (size.width - side) / 2, y: center - side / 2, width: side, height: side)
     }
 }
@@ -63,12 +67,15 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
             let look = PhoneLook(size: geo.size, safe: safeArea ?? safe, screenHeight: screenHeight)
             ZStack(alignment: .topLeading) {
                 Color.black
+                PhoneBezel(screen: look.screen)
                 screen()
                     // The screens ask for covers by the pixels they take after this scale.
                     .transformEnvironment(\.pocketMeasures) { $0.pointsPerUnit = look.scale }
                     .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .topLeading)
                     .scaleEffect(look.scale, anchor: .topLeading)
                     .frame(width: look.screen.width, height: look.screen.height, alignment: .topLeading)
+                    .overlay { PhoneBezel.GlassShadow() }
+                    .clipShape(RoundedRectangle(cornerRadius: PhoneBezel.glassRadius))
                     .offset(x: look.screen.minX, y: look.screen.minY)
                 wheel(look.wheel.width, look.wheel.width * PhoneLook.buttonShare / 2)
                     .offset(x: look.wheel.minX, y: look.wheel.minY)
@@ -76,6 +83,45 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
         .ignoresSafeArea()
+    }
+}
+
+/// Idea 2 (Jason 15:36 JST 12-12, Designer 2's values, in phone points): a 2 point #2a2a2a
+/// frame around the screen, outside its rect, so the screen keeps its place and size. A 1
+/// point #0e0e0e line runs outside the frame, and a 1 point white 7 % line shows under it.
+struct PhoneBezel: View {
+    let screen: CGRect
+    static let rimWidth: CGFloat = 2, outerRadius: CGFloat = 8, glassRadius: CGFloat = 6
+
+    var body: some View {
+        let rim = screen.insetBy(dx: -Self.rimWidth, dy: -Self.rimWidth), line = rim.insetBy(dx: -1, dy: -1)
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: Self.outerRadius + 1).fill(Color.white.opacity(0.07))
+                .frame(width: line.width, height: line.height).offset(x: line.minX, y: line.minY + 1)
+            RoundedRectangle(cornerRadius: Self.outerRadius + 1).fill(Color(hex: 0x0e0e0e))
+                .frame(width: line.width, height: line.height).offset(x: line.minX, y: line.minY)
+            RoundedRectangle(cornerRadius: Self.outerRadius).fill(Color(hex: 0x2a2a2a))
+                .frame(width: rim.width, height: rim.height).offset(x: rim.minX, y: rim.minY)
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// The glass's inner shadow at the top: black 35 %, blur 2, 1 point down. It is the
+    /// shade of everything outside the glass, moved down and blurred, seen through the glass.
+    struct GlassShadow: View {
+        var body: some View {
+            GeometryReader { geo in
+                Path { path in
+                    path.addRect(CGRect(origin: .zero, size: geo.size).insetBy(dx: -12, dy: -12))
+                    path.addRoundedRect(in: CGRect(origin: .zero, size: geo.size),
+                                        cornerSize: CGSize(width: PhoneBezel.glassRadius, height: PhoneBezel.glassRadius))
+                }
+                .fill(Color.black.opacity(0.35), style: FillStyle(eoFill: true))
+                .offset(y: 1)
+                .blur(radius: 2)
+            }
+            .allowsHitTesting(false)
+        }
     }
 }
 
