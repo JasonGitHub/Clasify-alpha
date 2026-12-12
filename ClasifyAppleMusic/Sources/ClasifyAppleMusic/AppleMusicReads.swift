@@ -421,7 +421,8 @@ public enum AppleMusicReads {
                   let id = CatalogPlaylist.id(playParameters: json) else { continue }
             byID[id, default: []].append(playlist.id)
         }
-        let found = await catalogRead(Array(byID.keys)) {
+        // One try, no waits: the playlist list never waits for covers (CTO). A failed read gives no covers.
+        let found = await catalogRead(Array(byID.keys), waits: []) {
             MusicCatalogResourceRequest<MusicKit.Playlist>(matching: \.id, memberOf: $0.map { MusicItemID($0) })
         }
         var covers: [MusicItemID: Cover] = [:]
@@ -437,10 +438,10 @@ public enum AppleMusicReads {
     /// reads of this call try once only (`Retry.batches`). A failed read is skipped and sets
     /// `missedCovers` (CLA-202: covers that came only later).
     private static func catalogRead<Item: FilterableMusicItem & Decodable & Sendable>(
-        _ values: [String], _ request: ([String]) -> MusicCatalogResourceRequest<Item>
+        _ values: [String], waits: [Duration] = Retry.catalogWaits, _ request: ([String]) -> MusicCatalogResourceRequest<Item>
     ) async -> [Item] {
         let batches = stride(from: 0, to: values.count, by: 100).map { Array(values[$0..<min($0 + 100, values.count)]) }
-        let read = await Retry.batches(batches) { try await request($0).response().items }
+        let read = await Retry.batches(batches, waits: waits) { try await request($0).response().items }
         if read.failed { missedCovers = true }
         return read.values.flatMap { Array($0) }
     }
