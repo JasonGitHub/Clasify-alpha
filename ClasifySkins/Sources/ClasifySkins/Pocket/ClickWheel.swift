@@ -271,11 +271,10 @@ struct ClickWheel: View {
     /// Card BL's flat center, its thin ring and its top line. CLA-202: the iPhone's is one color.
     @ViewBuilder private var center: some View {
         if let flat {
-            // Idea 3: a 1 point white 7 % edge outside, and an inner shadow at the top.
+            // Idea 3: an inner shadow at the top. No outer edge (Jason 17:21 JST 12-12).
             Circle()
                 .fill(LinearGradient(colors: pressed == .center ? flat.ring : flat.center, startPoint: .top, endPoint: .bottom)
                     .shadow(.inner(color: .black.opacity(0.8), radius: 2, y: 1)))
-                .background { Circle().fill(Color.white.opacity(0.07)).padding(-1) }
                 .frame(width: buttonRadius * 2, height: buttonRadius * 2)
                 .background { if let glowFrom { CenterGlow(from: glowFrom, radius: buttonRadius) } }
                 .offset(x: wheelSize / 2 - buttonRadius, y: wheelSize / 2 - buttonRadius)
