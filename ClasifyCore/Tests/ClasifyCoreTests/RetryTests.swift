@@ -44,6 +44,40 @@ struct RetryTests {
         #expect(fake.waits == [.seconds(1), .seconds(3)])
     }
 
+    @Test func anUnreachableCatalogWaitsOncePerCallNotOncePerBatch() async {
+        var tries: [Int] = [], waits: [Duration] = []
+        let read = await Retry.batches(Array(0..<50), sleep: { waits.append($0) }) { (batch: Int) -> Int in
+            tries.append(batch)
+            throw Failed()
+        }
+        #expect(read.values.isEmpty)
+        #expect(read.failed)
+        #expect(waits == [.seconds(1), .seconds(3)])  // the first batch only
+        #expect(tries.count == 3 + 49)  // the first batch 3 times, the others once
+    }
+
+    @Test func batchesKeepTheirOrderAndSkipTheOneThatFails() async {
+        var waits: [Duration] = [], tried: [Int: Int] = [:]
+        let read = await Retry.batches([1, 2, 3, 4], sleep: { waits.append($0) }) { (batch: Int) -> Int in
+            tried[batch, default: 0] += 1
+            if batch == 2 { throw Failed() }  // fails for good
+            if batch == 4 && tried[4] == 1 { throw Failed() }  // a later short failure: one try only
+            return batch * 10
+        }
+        #expect(read.values == [10, 30])
+        #expect(read.failed)
+        #expect(tried == [1: 1, 2: 3, 3: 1, 4: 1])
+        #expect(waits == [.seconds(1), .seconds(3)])
+    }
+
+    @Test func batchesThatWorkGiveAllValuesAndNoFailure() async {
+        var waits: [Duration] = []
+        let read = await Retry.batches([1, 2], sleep: { waits.append($0) }) { $0 * 2 }
+        #expect(read.values == [2, 4])
+        #expect(!read.failed)
+        #expect(waits.isEmpty)
+    }
+
     @Test func theLibraryAsksForOneRereadAfter30s() {
         #expect(Retry.rereadAfter == .seconds(30))
     }

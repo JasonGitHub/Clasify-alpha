@@ -37,4 +37,26 @@ public enum Retry {
         }
         return nil
     }
+
+    /// `read` for each batch, in order, each with `value`'s tries. After the first batch that
+    /// still fails, the later batches try once only, with no wait, so a catalog that can't be
+    /// reached at all costs the waits once per call, not once per batch (CTO, #698). `failed`
+    /// is true when any batch gave nothing.
+    @MainActor
+    public static func batches<Batch, T>(
+        _ batches: [Batch],
+        waits: [Duration] = catalogWaits,
+        sleep: @MainActor (Duration) async -> Void = Retry.sleep,
+        _ read: @MainActor (Batch) async throws -> T
+    ) async -> (values: [T], failed: Bool) {
+        var values: [T] = [], failed = false
+        for batch in batches {
+            if let value = await value(waits: failed ? [] : waits, sleep: sleep, { try await read(batch) }) {
+                values.append(value)
+            } else {
+                failed = true
+            }
+        }
+        return (values, failed)
+    }
 }

@@ -326,21 +326,16 @@ public enum AppleMusicReads {
     }
 
     /// Catalog songs for `values`, 100 per read. A read that throws tries again 2 times, after
-    /// 1 s and 3 s (`Retry.catalogWaits`); a read that still fails is skipped and sets
+    /// 1 s and 3 s (`Retry.catalogWaits`); after the first read that still fails, the later
+    /// reads of this call try once only (`Retry.batches`). A failed read is skipped and sets
     /// `missedCovers` (CLA-202: covers that came only later).
     private static func catalogRead(
         _ values: [String], _ request: ([String]) -> MusicCatalogResourceRequest<Song>
     ) async -> [Song] {
-        var songs: [Song] = []
-        for start in stride(from: 0, to: values.count, by: 100) {
-            let batch = Array(values[start..<min(start + 100, values.count)])
-            if let items = await Retry.value({ try await request(batch).response().items }) {
-                songs += items
-            } else {
-                missedCovers = true
-            }
-        }
-        return songs
+        let batches = stride(from: 0, to: values.count, by: 100).map { Array(values[$0..<min($0 + 100, values.count)]) }
+        let read = await Retry.batches(batches) { try await request($0).response().items }
+        if read.failed { missedCovers = true }
+        return read.values.flatMap { Array($0) }
     }
 
     /// A catalog read failed after its tries, so some songs have no cover. The library reads
