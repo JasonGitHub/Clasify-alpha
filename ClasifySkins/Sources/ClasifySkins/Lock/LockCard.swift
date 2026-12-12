@@ -92,8 +92,8 @@ public struct LockCardContent: Codable, Hashable, Sendable {
 }
 
 /// CLA-224, option B: the lock screen card, a small myPod. The screen shows Now Playing; the
-/// wheel's back, play/pause and next are buttons. Its sizes come from the built Now Playing and
-/// click wheel, scaled to the card (spec: design-review/iphone-cx/lock-screen-card-spec.md).
+/// wheel's back, play/pause and next are buttons. It reuses the built cover, tilt, title bar
+/// and fade, sized for the card (spec: design-review/iphone-cx/lock-screen-card-spec.md).
 public struct LockCard: View {
     /// The wheel's buttons. The Live Activity wraps each in a `Button(intent:)`.
     public enum Key: Sendable, CaseIterable { case prev, playPause, next }
@@ -112,9 +112,11 @@ public struct LockCard: View {
         self.key = key
     }
 
+    /// The card on an iPhone 16: 361 x 150. On other iPhones the screen stretches and the
+    /// wheel stays 122 (Designer 2).
     public static let size = CGSize(width: 361, height: 150)
-    static let screen = CGSize(width: 209, height: 126)
-    static let wheel: CGFloat = 126
+    static let screenHeight: CGFloat = 126
+    static let wheel: CGFloat = 122
     static let header: CGFloat = 15
     static let cover: CGFloat = 72
     static let coverInset: CGFloat = 7
@@ -126,10 +128,9 @@ public struct LockCard: View {
             screen
             wheel
         }
-        // 12 + 209 + 12 + 126 + 12 is 371, over the card's 361: the sides take 7 (asked of Designer 2).
-        .padding(.vertical, 12)
-        .padding(.horizontal, 7)
-        .frame(width: Self.size.width, height: Self.size.height)
+        .padding(12)
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.size.height)
         .background(Color(hex: 0x1c1c1c))
     }
 
@@ -146,7 +147,8 @@ public struct LockCard: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .clipped()
         }
-        .frame(width: Self.screen.width, height: Self.screen.height)
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.screenHeight)
         .background(Pocket.glass)
         .clipShape(RoundedRectangle(cornerRadius: 5))
         .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(hex: 0x2a2a2a), lineWidth: 1.5))
@@ -274,20 +276,25 @@ public struct LockCard: View {
 
     // MARK: The wheel
 
-    /// The built click wheel at 126/225: MENU on top, the glyphs at the built spots, and a
-    /// plain black center with no edge (as CLA-221).
+    /// The wheel (Designer 2): MENU bold 10.4 at 0.08 of the wheel from the top; the 16 x 9
+    /// glyphs 0.07 of the wheel from the sides and the bottom; a plain black center of 0.396
+    /// with no edge (as CLA-221).
     private var wheel: some View {
-        let size = Self.wheel, s = size / ClickWheel.size
-        let spots = ClickWheel.labelSpots(size: size)
+        let size = Self.wheel, inset = size * 0.07
+        let glyph = CGSize(width: 16, height: 9)
         return ZStack(alignment: .topLeading) {
             Circle().fill(LinearGradient.vertical(Color(hex: 0x242424), Color(hex: 0x181818)))
             Circle().strokeBorder(LinearGradient.vertical(Color.white.opacity(0.06), .clear), lineWidth: 1)
-            Text("MENU").font(.helvetica(14 * s, weight: .medium)).tracking(0.7 * s)
+            Text("MENU").font(.helvetica(10.4, bold: true))
                 .fixedSize()
-                .position(spots[.menu] ?? .zero)
-            button(.prev, IconView(.prev, width: 19.8 * s, height: 10.2 * s), at: spots[.prev])
-            button(.next, IconView(.next, width: 19.8 * s, height: 10.2 * s), at: spots[.next])
-            button(.playPause, IconView(.playPause, width: 24.6 * s, height: 9.6 * s), at: spots[.play])
+                .frame(width: size)
+                .offset(y: size * 0.08)
+            button(.prev, IconView(.prev, width: glyph.width, height: glyph.height),
+                   at: CGPoint(x: inset + glyph.width / 2, y: size / 2))
+            button(.next, IconView(.next, width: glyph.width, height: glyph.height),
+                   at: CGPoint(x: size - inset - glyph.width / 2, y: size / 2))
+            button(.playPause, IconView(.playPause, width: glyph.width, height: glyph.height),
+                   at: CGPoint(x: size / 2, y: size - inset - glyph.height / 2))
             Circle().fill(LinearGradient.vertical(Color(hex: 0x030303), Color(hex: 0x0b0b0b)))
                 .frame(width: size * 0.396, height: size * 0.396)
                 .position(x: size / 2, y: size / 2)
@@ -297,10 +304,10 @@ public struct LockCard: View {
     }
 
     /// A key: its glyph on a 40 point target, wrapped by `key` (the Live Activity's intent).
-    private func button(_ which: Key, _ glyph: some View, at spot: CGPoint?) -> some View {
+    private func button(_ which: Key, _ glyph: some View, at spot: CGPoint) -> some View {
         key(which, AnyView(glyph.frame(width: 40, height: 40).contentShape(Rectangle())))
             .accessibilityLabel(which == .prev ? "Previous" : which == .next ? "Next" : "Play or pause")
-            .position(spot ?? .zero)
+            .position(spot)
     }
 }
 

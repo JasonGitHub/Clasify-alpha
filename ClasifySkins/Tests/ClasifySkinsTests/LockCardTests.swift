@@ -33,13 +33,14 @@ extension PocketSnapshotTests {
     }
 
     @discardableResult
-    func renderLock(_ content: LockCardContent, _ name: String,
+    func renderLock(_ content: LockCardContent, _ name: String, width: Int = 361,
                     key: @escaping (LockCard.Key, AnyView) -> AnyView = { $1 }) throws -> Snapshot {
         let card = LockCard(content: content, still: Self.lockAt, key: key)
+            .frame(width: CGFloat(width), height: LockCard.size.height)
         let renderer = ImageRenderer(content: card)
         renderer.scale = CGFloat(Snapshot.scale)
         let image = try #require(renderer.cgImage)
-        #expect(image.width == Int(LockCard.size.width) * Snapshot.scale)
+        #expect(image.width == width * Snapshot.scale)
         #expect(image.height == Int(LockCard.size.height) * Snapshot.scale)
         let bitmap = NSBitmapImageRep(cgImage: image)
         if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
@@ -50,24 +51,28 @@ extension PocketSnapshotTests {
         // The card is dark at its corner and at the wheel's center; the screen is lit between
         // the title bar and the title.
         #expect(shot.isDark(2, 2), "\(name): card")
-        #expect(shot.isDark(291, 75), "\(name): wheel center")
-        #expect(shot.isLight(211, 30), "\(name): screen")
+        // The wheel is 122 at the right; the screen stretches between 12 and the wheel's gap.
+        #expect(shot.isDark(width - 12 - 61, 75), "\(name): wheel center")
+        #expect(shot.isLight(width - 151, 30), "\(name): screen")
         // The time bar's blue fill, 67 of 222 seconds in.
         #expect(shot.isBlue(55, 126), "\(name): bar fill")
-        #expect(shot.isLight(160, 126), "\(name): bar track")
+        #expect(shot.isLight(width - 190, 126), "\(name): bar track")
         return shot
     }
 
     @Test func theLockCardPlayingWithItsCover() throws {
         let cover = try #require(LockCardContent.thumbnail(of: try #require(Self.busyCover())))
-        let shot = try renderLock(lockContent(cover: cover), "playing")
-        let c = shot.rgb(36, 55)  // inside the tilted cover
-        #expect(c.r > 170 && c.g < 150 && c.b < 120, "cover \(c)")
+        // The iPhone 16's card and the Pro Max's, whose screen is wider.
+        for (width, phone) in [(361, "16"), (408, "pro-max")] {
+            let shot = try renderLock(lockContent(cover: cover), "playing-\(phone)", width: width)
+            let c = shot.rgb(41, 55)  // inside the tilted cover
+            #expect(c.r > 170 && c.g < 150 && c.b < 120, "cover \(c)")
+        }
     }
 
     @Test func theLockCardPausedWithNoCover() throws {
         let shot = try renderLock(lockContent(playing: false), "paused-no-cover")
-        let c = shot.rgb(36, 55)  // the notes placeholder's blue-grey
+        let c = shot.rgb(41, 55)  // the notes placeholder's blue-grey
         #expect(c.b > c.r && c.r > 150, "placeholder \(c)")
     }
 
