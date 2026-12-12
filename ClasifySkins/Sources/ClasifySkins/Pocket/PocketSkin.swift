@@ -134,7 +134,10 @@ public struct PocketSkin: View {
             ClickWheel(
                 input: input, color: .black, catchesScroll: interactive,
                 glowFrom: glowFrom, fingerFrom: fingerFrom, label: labelGlow, pressed: pressed, hovered: hovered,
-                wheelSize: side, buttonRadius: button, labelSpots: ClickWheel.labelSpots(size: side), flat: .phone)
+                wheelSize: side, buttonRadius: button,
+                // Classic feel (Designer 2): the play mark's bottom stays 17 wheel units above the wheel's bottom.
+                labelSpots: ClickWheel.labelSpots(size: side).merging([.play: CGPoint(x: side / 2, y: (ClickWheel.size - 17 - 9.6 * ClickWheel.Flat.glyphScale / 2) * side / ClickWheel.size)]) { $1 },
+                flat: .phone)
         }
     }
 
