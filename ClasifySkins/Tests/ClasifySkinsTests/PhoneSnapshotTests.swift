@@ -103,7 +103,8 @@ extension PocketSnapshotTests {
         let phone = Self.phones[1]
         var s = AppState(platform: .phone)
         s.deviceColor = .silver
-        for (name, screen) in [("hello", Screen.hello), ("color", .color), ("pick-music", .pickMusic)] {
+        // No Pick Your Color: the phone's body is always black (Jason 13:52 JST 12-12).
+        for (name, screen) in [("hello", Screen.hello), ("pick-music", .pickMusic)] {
             s.stack = [Frame(screen: screen)]
             try renderPhone(s, phone, name, time: 6)
         }

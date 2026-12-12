@@ -1505,7 +1505,8 @@ public struct AppState: Equatable, Sendable {
         var rows: [Row] = features.serviceChoice ? [.service] : []
         rows += [.shuffle, .repeatMode, .albumArt]
         if bodyOn { rows.append(.body) }
-        rows += [.deviceColor, .clicker]
+        if features.colorChoice { rows.append(.deviceColor) }  // the phone is always black
+        rows.append(.clicker)
         if features.menuBar { rows.append(.menuBar) }
         rows.append(.about)
         // Paid flow (Jason 17:25 JST 12-07): a launch build has Sign in / Sign out, no Log out.

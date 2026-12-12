@@ -30,6 +30,9 @@ public struct Features: Equatable, Sendable {
     /// The Mac App Store version: the free songs, then Apple's in-app purchase on the pay screen
     /// (StoreKit), with a Restore line under the button.
     public var storePurchase: Bool
+    /// The device color: setup's Pick Your Color and the Settings Color row. The phone's body is
+    /// always black (Jason 13:52 JST 12-12), so on the phone Hello starts the login at once.
+    public var colorChoice: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -44,6 +47,7 @@ public struct Features: Equatable, Sendable {
         (activation, betaNotices) = (platform == .mac, platform == .mac)
         mailReport = platform != .mac
         storePurchase = platform == .macStore
+        colorChoice = mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
@@ -65,7 +69,8 @@ extension AppState {
 
     public var features: Features { Features(platform) }
 
-    /// The screen that the music service's login prompt shows over: Pick Your Music, or on the
-    /// phone (one service, no pick) the color pick, whose press starts the Apple Music login.
-    var promptScreen: Screen { features.serviceChoice ? .pickMusic : .color }
+    /// The screen that the music service's login prompt shows over: Pick Your Music, or with one
+    /// service (no pick) the color pick, whose press starts the login. On the phone, with no
+    /// color pick either, Hello, whose press starts the Apple Music login.
+    var promptScreen: Screen { features.serviceChoice ? .pickMusic : features.colorChoice ? .color : .hello }
 }

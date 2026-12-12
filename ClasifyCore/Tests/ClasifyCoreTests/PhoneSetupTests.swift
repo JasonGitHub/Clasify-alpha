@@ -2,7 +2,8 @@ import Testing
 @testable import ClasifyCore
 
 /// CLA-202, PR 2: the phone's setup has no Pick Your Music (Apple Music is its only service), and
-/// it has no Activate and no beta notices. The Mac keeps all of them.
+/// it has no Activate and no beta notices. The Mac keeps all of them. Its body is always black
+/// (Jason 13:52 JST 12-12): no Pick Your Color, so a press on Hello starts the Apple Music login.
 @Suite struct PhoneSetupTests {
     /// A new phone with Apple Music, as the Store gives it (the service lock and the library's words).
     func newPhone() -> AppState {
@@ -20,8 +21,7 @@ import Testing
             return actions.flatMap { reduce(&s, $0, e) }
         }
         fx += send(&s, .launch, .restored(token: 1, ok: false), now: 100)
-        fx += send(&s, .select, now: 101)  // Hello
-        fx += send(&s, .select, now: 102)  // Color: the Apple Music login starts
+        fx += send(&s, .select, now: 101)  // Hello: the Apple Music login starts
         fx += send(&s, .authDone(token: s.top.token, ok: true), now: 103)
         fx += send(&s, .tick, now: 105)  // Logged In, then Your Music
         fx += send(&s, .playlistsRefreshed([focusInfo]), now: 106)
@@ -42,7 +42,7 @@ import Testing
         var s = newPhone()
         let (steps, fx) = fullSetupAndPlay(&s)
         #expect(s.setupDone && s.service == .appleMusic && s.current != nil)
-        #expect(steps == ["hello", "color", "your_music", "all_set"])  // the Mac's values for these steps
+        #expect(steps == ["hello", "your_music", "all_set"])  // the Mac's values for these steps; no color step
         #expect(fx.contains(.logIn(token: 2)))
         let mac: [Effect] = [.showWindow, .hideWindow, .getSpotifyApp, .getPremium, .getNewBeta, .checkLatestBeta, .quitPlayer, .quit]
         for e in fx {
@@ -66,20 +66,44 @@ import Testing
         #expect(!gated.activateGated)
     }
 
-    @Test func aDeniedPromptOnColorShowsAccessOffWithoutUseSpotify() {
+    @Test func aDeniedPromptOnHelloShowsAccessOffWithoutUseSpotify() {
         var s = newPhone()
-        send(&s, .launch, .restored(token: 1, ok: false), .select, .select)
-        #expect(s.top.screen == .color && s.top.token == 2)
+        send(&s, .launch, .restored(token: 1, ok: false), .select)
+        #expect(s.top.screen == .hello && s.top.token == 2)
         send(&s, .accessDenied(token: 1))  // an older attempt
-        #expect(s.top.screen == .color)
+        #expect(s.top.screen == .hello)
         send(&s, .accessDenied(token: 2))
         #expect(s.stack == [Frame(screen: .accessOff)] && s.rows(for: s.top) == [.openPrivacy])
         #expect(AppState().rows(for: Frame(screen: .accessOff)) == [.openPrivacy, .useSpotify])  // the Mac
+        // MENU does nothing there (card BM), so it never leads to a color pick. Back from
+        // System Settings with access, setup goes on.
+        send(&s, .menu, .menu)
+        #expect(s.stack == [Frame(screen: .accessOff)])
+        #expect(send(&s, .activated).contains(.restoreSession(token: 4)))
+        send(&s, .restored(token: 4, ok: true))
+        #expect(!s.stack.contains { $0.screen == .color || $0.screen == .accessOff })
     }
 
-    @Test func noPlanOnColorShowsThePlanScreenWithoutUseSpotify() {
+    @Test func thePhoneHasNoColorPickAndTheMacKeepsIt() {
         var s = newPhone()
-        send(&s, .launch, .restored(token: 1, ok: false), .select, .select)
+        send(&s, .launch, .restored(token: 1, ok: false))
+        #expect(s.top.screen == .hello)
+        #expect(send(&s, .select).contains(.logIn(token: 2)))  // no Pick Your Color
+        #expect(s.stack.count == 1 && s.top.screen == .hello && s.top.token == 2 && s.color == .black)
+        send(&s, .menu)
+        #expect(s.top.screen == .hello)
+        var mac = activatedMac()
+        send(&mac, .spotifyAppFound(true), .launch, .restored(token: 1, ok: false), .select)
+        #expect(mac.top.screen == .color)
+        var store = AppState(platform: .macStore)
+        store.service = .appleMusic
+        send(&store, .launch, .restored(token: 1, ok: false), .select)
+        #expect(store.top.screen == .color)
+    }
+
+    @Test func noPlanOnHelloShowsThePlanScreenWithoutUseSpotify() {
+        var s = newPhone()
+        send(&s, .launch, .restored(token: 1, ok: false), .select)
         send(&s, .notPremium(token: 2))
         #expect(s.top.screen == .premium && s.rows(for: s.top) == [.checkPremium, .getPremium])
         var mac = AppState()
@@ -89,13 +113,13 @@ import Testing
 
     @Test func aFailedPromptAsksAgainWithTheNextPress() {
         var s = newPhone()
-        send(&s, .launch, .restored(token: 1, ok: false), .select, .select)
+        send(&s, .launch, .restored(token: 1, ok: false), .select)
         send(&s, .authDone(token: 2, ok: false))
-        #expect(s.top.screen == .color && s.top.token == 0)
+        #expect(s.top.screen == .hello && s.top.token == 0)
         #expect(send(&s, .select).contains(.logIn(token: 3)))
     }
 
-    @Test func aLogOutGoesBackToColorAndALoginStartsAgain() {
+    @Test func aLogOutGoesBackToHelloAndALoginStartsAgain() {
         var s = newPhone()
         _ = fullSetupAndPlay(&s)
         for _ in 0..<4 where s.top.screen != .main { send(&s, .menu) }
@@ -103,7 +127,7 @@ import Testing
         send(&s, .select)
         s.top.sel = s.rows(for: s.top).firstIndex(of: .logOut) ?? -1
         send(&s, .select, .wheel(1), .select)  // Log out, then confirm
-        #expect(s.stack == [Frame(screen: .color)] && !s.signedIn)
+        #expect(s.stack == [Frame(screen: .hello)] && !s.signedIn)
         #expect(send(&s, .select).contains { if case .logIn = $0 { true } else { false } })
     }
 
