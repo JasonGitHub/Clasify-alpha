@@ -33,7 +33,7 @@ import Testing
     @Test func artistsLoadOnceInNameOrder() {
         var s = withRows()
         #expect(send(&s, .wheel(2), .select) == [.fetchArtists(token: 1)])
-        #expect(s.top.screen == .artists && s.top.loading && !s.isHalf(.artists))
+        #expect(s.top.screen == .artists && s.top.loading && s.isHalf(.artists))  // CLA-222: a half screen
         send(&s, .artistsLoaded(token: 9, artists: Self.artists))  // stale
         #expect(s.top.loading && s.artists.isEmpty)
         send(&s, .artistsLoaded(token: 1, artists: Self.artists))
@@ -65,6 +65,34 @@ import Testing
         s.service = .local
         send(&s, .menu)
         #expect(!send(&s, .select, now: 1000).contains(.refreshArtists) && s.top.screen == .artists)
+    }
+
+    /// CLA-222: Artists is a half screen. Its covers follow the selected artist as Playlists' do: the
+    /// artist's songs are read once, `artDelay` after the selection rests, and the covers that show
+    /// stay until they come. The read is kept, so the artist then opens with no read.
+    @Test func theArtistsCoversFollowTheSelectedArtist() {
+        var s = withRows()
+        send(&s, .wheel(2), .select, .artistsLoaded(token: 1, artists: Self.artists), now: 200)
+        #expect(s.halfRow == .artist(Self.ids.c))
+        let shown = s.mainArt
+        #expect(send(&s, .tick, now: 200.2).isEmpty)  // not yet
+        let read = send(&s, .tick, now: 200.4)
+        let token = s.artTok
+        #expect(read == [.readArtTracks(token: token, playlist: Self.ids.c)])
+        #expect(s.artRow == .artist(Self.ids.c) && s.mainArt == shown)  // the covers stay while it loads
+        #expect(send(&s, .tick, now: 201).isEmpty)  // read once
+        let covers = ReducerTests.focusCovers.tracks
+        send(&s, .artTracksRead(token: token, playlist: Self.ids.c, tracks: covers), now: 202)
+        #expect(s.loadedTracks.contains(Self.ids.c) && s.tracks(in: Self.ids.c).count == covers.count)
+        #expect(!s.mainArt.isEmpty && s.mainArt.allSatisfy { $0.coverID?.hasPrefix("fc") == true })
+        #expect(s.rows(for: Frame(screen: .playlists)) == [.playlist(Playlist.likedSongsID)])  // never a playlist
+        let open = send(&s, .select, now: 205)
+        #expect(!open.contains { if case .fetchTracks = $0 { true } else { false } })  // opens with no read
+        #expect(s.top.screen == .tracks(playlist: Self.ids.c) && !s.top.loading && s.rows(for: s.top).count == covers.count)
+        // Offline, no artist is read.
+        send(&s, .menu, .offline(true), now: 206)
+        send(&s, .wheel(1), now: 207)
+        #expect(send(&s, .tick, now: 208).isEmpty && !s.loadedTracks.contains(Self.ids.b))
     }
 
     @Test func aFailedArtistsReadShowsTheErrorAndRetries() {

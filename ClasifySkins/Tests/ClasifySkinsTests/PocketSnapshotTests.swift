@@ -838,6 +838,21 @@ import Testing
         // One-line rows of 22.9 points, like the main menu: the 2nd row is selected, the 4th is empty.
         #expect(selected(artists, 1) && !selected(artists, 0))
         #expect(artists.isLight(125, Self.rowCenter(3)))
+
+        // CLA-222: a half screen. The selected artist's covers on the right, a long name cut in the pane.
+        s.artists[1].name = "Hana & the Static Orchestra of the Night"
+        let id = s.artists[1].id
+        s.library.append(Playlist(id: id, name: "", tracks: (0..<3).map {
+            Track(id: "ar\($0)", title: "", artist: "x", duration: 100, coverID: "arc\($0)")
+        }))
+        s.loadedTracks.insert(id)
+        s.artRow = .artist(id)
+        s.refreshArt()
+        #expect(s.isHalf(.artists) && s.mainArt.count == 3)
+        let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
+        let covers = try render(s, "apple-artists-covers", artwork: Artwork { _ in cover })
+        #expect(selected(covers, 1) && !selected(covers, 0))
+        #expect(!covers.isBlue(Self.screenLeft + 200, Self.rowCenter(1)))  // the covers, not the row, right of the pane
     }
 
     /// CLA-195: Spotify's main menu has Artists after Playlists. Its Artists screen (made from

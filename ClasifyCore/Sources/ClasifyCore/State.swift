@@ -1325,9 +1325,9 @@ public struct AppState: Equatable, Sendable {
     }
 
     /// The screen is a half screen: a list pane on the left half with the covers on its right: the
-    /// main menu, Playlists and Albums.
+    /// main menu, Playlists, Artists (CLA-222) and Albums.
     public func isHalf(_ screen: Screen) -> Bool {
-        screen == .main || screen == .playlists || screen == .albums
+        screen == .main || screen == .playlists || screen == .artists || screen == .albums
     }
 
     /// The selected row of a half screen, whose covers show. Nil on other screens, and while
@@ -1343,8 +1343,9 @@ public struct AppState: Equatable, Sendable {
     /// - Playlists: albums from the playlists already read, or `albumsList` until one is read.
     /// - Liked Songs, Shuffle Songs and Settings: albums from `albumsList` (Liked Songs on
     ///   Spotify, the library on Apple Music), which setup reads.
-    /// - A playlist on the Playlists screen: albums from that playlist. Until its tracks are
-    ///   read, or when the read failed or has no covers, the covers that show stay.
+    /// - A playlist on the Playlists screen, or an artist on the Artists screen (CLA-222): albums
+    ///   from its songs. Until they are read, or when the read failed or has no covers, the covers
+    ///   that show stay.
     /// - An album on the Albums screen: that album's cover.
     /// Up to `mainArtCount` albums, each cover once, in a random order that `artSeed` sets.
     /// With none of these, the playing track's cover. Tracks with no cover are left out.
@@ -1353,7 +1354,7 @@ public struct AppState: Equatable, Sendable {
         let liked = tracks(in: albumsList)
         var pool: [Track]
         switch artRow {
-        case .playlist(let id)?, .album(let id)?:
+        case .playlist(let id)?, .artist(let id)?, .album(let id)?:
             let known = Album.isID(id) || isLoaded(.tracks(playlist: id))  // an album has its liked songs before a read
             let picks = Self.albums(known ? tracks(in: id) : [], seed: artSeed, count: mainArtCount)
             if !picks.isEmpty { mainArt = picks }
