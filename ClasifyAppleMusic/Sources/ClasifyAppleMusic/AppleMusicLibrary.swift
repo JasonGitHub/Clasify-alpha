@@ -63,6 +63,7 @@ public final class AppleMusicLibrary: Library {
         do {
             let list = try await read.value
             failures[""] = nil
+            askRereadForCovers()  // CLA-235: a playlist cover read that failed or ran late
             return list
         } catch {
             if listRead == read { listRead = nil }
@@ -315,14 +316,17 @@ public final class AppleMusicLibrary: Library {
     // MARK: - Reads
 
     /// The library playlists, without their songs. "Favorite Songs" shows as its own row.
-    /// CLA-220: each keeps the cover that MusicKit gives it, for Cover Flow (`AppleMusicReads.cover`).
+    /// CLA-220: each keeps the cover that MusicKit gives it, for Cover Flow (`AppleMusicReads.cover`),
+    /// or else the cover of the catalog playlist it came from (`AppleMusicReads.catalogCovers`).
     private static func readPlaylists() async throws -> [ClasifyCore.Playlist] {
-        let items = try await AppleMusicReads.libraryPlaylists()
+        let all = try await AppleMusicReads.libraryPlaylists()
         // CLA-230: one line per playlist, at most 60, so the log keeps room for play lines.
-        for item in items.prefix(60) { PlayLog.shared.add(AppleMusicReads.logLine(item)) }
-        if items.count > 60 { PlayLog.shared.add("... and \(items.count - 60) more playlists") }
-        return items.filter { $0.name != AppleMusicReads.favoritesName }.map {
-            let cover = AppleMusicReads.cover($0.artwork)
+        for item in all.prefix(60) { PlayLog.shared.add(AppleMusicReads.logLine(item)) }
+        if all.count > 60 { PlayLog.shared.add("... and \(all.count - 60) more playlists") }
+        let items = all.filter { $0.name != AppleMusicReads.favoritesName }
+        let catalog = await AppleMusicReads.catalogCovers(items, limit: .seconds(2))  // CLA-235: never holds the list long
+        return items.map {
+            let cover = AppleMusicReads.cover($0.artwork) ?? catalog[$0.id]
             return ClasifyCore.Playlist(id: AppleMusicID.playlist($0.id), name: $0.name, tracks: [],
                                         coverID: cover?.small, largeCoverID: cover?.large)
         }

@@ -35,3 +35,15 @@ extension CoverURL {
         return apple(template: aat, size: size)
     }
 }
+
+/// CLA-220: the Apple Music catalog playlist that a library playlist came from.
+public enum CatalogPlaylist {
+    /// The catalog ID (`pl.…`) in a library playlist's play parameters, as JSON, or nil for a
+    /// playlist the user made. The Apple Music API names it "globalId"; "catalogId" is read too.
+    public static func id(playParameters json: [String: Any]) -> String? {
+        for key in ["globalId", "catalogId"] {
+            if let id = json[key] as? String, id.hasPrefix("pl.") { return id }
+        }
+        return nil
+    }
+}

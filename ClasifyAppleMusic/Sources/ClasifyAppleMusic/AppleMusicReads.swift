@@ -444,16 +444,66 @@ public enum AppleMusicReads {
         return covers
     }
 
+    /// CLA-220 (Jason, build 22: "Classical Concentration" showed the notes): a library playlist
+    /// with no usable cover of its own, such as an Apple Music editorial playlist, whose artwork URL
+    /// has no https address. Its play parameters name the catalog playlist it came from, and the
+    /// catalog playlist's artwork is on Apple's image server. A playlist the user made has none,
+    /// so it keeps the notes. 100 per read, like the songs.
+    static func catalogCovers(_ playlists: [MusicKit.Playlist]) async -> [MusicItemID: Cover] {
+        var byID: [String: [MusicItemID]] = [:]
+        for playlist in playlists where cover(playlist.artwork) == nil {
+            guard let params = playlist.playParameters, let data = try? JSONEncoder().encode(params),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let id = CatalogPlaylist.id(playParameters: json) else { continue }
+            byID[id, default: []].append(playlist.id)
+        }
+        // One try, no waits: the playlist list never waits for covers (CTO). A failed read gives no covers.
+        let found = await catalogRead(Array(byID.keys), waits: []) {
+            MusicCatalogResourceRequest<MusicKit.Playlist>(matching: \.id, memberOf: $0.map { MusicItemID($0) })
+        }
+        var covers: [MusicItemID: Cover] = [:]
+        for item in found {
+            guard let art = cover(item.artwork) else { continue }
+            for id in byID[item.id.rawValue] ?? [] { covers[id] = art }
+        }
+        return covers
+    }
+
+    /// CLA-235 (CTO: "Loading…" is Jason's main pain): `catalogCovers`, but the playlist list waits
+    /// at most `limit`. A slow read gives no covers now and sets `missedCovers`, so the next library
+    /// read tries again; its late answer is dropped.
+    static func catalogCovers(_ playlists: [MusicKit.Playlist], limit: Duration) async -> [MusicItemID: Cover] {
+        await withCheckedContinuation { (done: CheckedContinuation<[MusicItemID: Cover], Never>) in
+            let once = Once(done)
+            Task { once.finish(await catalogCovers(playlists)) }
+            Task { try? await Task.sleep(for: limit); once.finish(nil) }
+        }
+    }
+
+    /// Whichever of the cover read and its time limit ends first answers; the other is dropped.
+    /// Main actor, so both tasks can hold it.
+    @MainActor private final class Once {
+        private let done: CheckedContinuation<[MusicItemID: Cover], Never>
+        private var over = false
+        init(_ done: CheckedContinuation<[MusicItemID: Cover], Never>) { self.done = done }
+        func finish(_ covers: [MusicItemID: Cover]?) {
+            guard !over else { return }
+            over = true
+            if covers == nil { missedCovers = true }
+            done.resume(returning: covers ?? [:])
+        }
+    }
+
     /// Catalog songs for `values`, 100 per read. A read that throws tries again 2 times, after
     /// 1 s and 3 s (`Retry.catalogWaits`); after the first read that still fails, the later
     /// reads of this call try once only (`Retry.batches`). A failed read is skipped and sets
     /// `missedCovers` (CLA-202: covers that came only later).
-    private static func catalogRead(
-        _ values: [String], _ request: ([String]) -> MusicCatalogResourceRequest<Song>
-    ) async -> [Song] {
+    private static func catalogRead<Item: FilterableMusicItem & Decodable & Sendable>(
+        _ values: [String], waits: [Duration] = Retry.catalogWaits, _ request: ([String]) -> MusicCatalogResourceRequest<Item>
+    ) async -> [Item] {
         let batches = stride(from: 0, to: values.count, by: 100).map { Array(values[$0..<min($0 + 100, values.count)]) }
         let started = ContinuousClock.now
-        let read = await Retry.batches(batches) { try await request($0).response().items }
+        let read = await Retry.batches(batches, waits: waits) { try await request($0).response().items }
         if read.failed { missedCovers = true }
         if !batches.isEmpty {  // CLA-230
             PlayLog.shared.add("catalog read \(values.count) keys in \(batches.count) batches: \(read.values.count) read"
