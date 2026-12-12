@@ -1,0 +1,64 @@
+import ActivityKit
+import ClasifyCore
+import ClasifyShell
+import ClasifySkins
+import Foundation
+
+/// CLA-224: the lock screen card while a song is current: started when one is, updated when
+/// the song, its place, play or pause, or the cover changes, or the time jumps (a seek), and
+/// ended when no song is current or the Lock Screen setting is Off. The time runs by itself
+/// on the card (the system's timer views), so a playing song needs no updates.
+@MainActor
+final class PhoneLockActivity {
+    private var activity: Activity<LockActivityAttributes>?
+    private var sent: LockCardContent?
+    /// The cover's thumbnail, made once for each cover (memory only).
+    private var thumb: (coverID: String, data: Data)?
+    private var oldEnded = false
+
+    /// The ticker calls it every 250 ms.
+    func update(from state: AppState, artwork: ArtworkLoader, now: Date = .now) {
+        if !oldEnded {
+            // A card left from an earlier run of the app goes: this run starts its own.
+            oldEnded = true
+            for old in Activity<LockActivityAttributes>.activities {
+                Task { await old.end(nil, dismissalPolicy: .immediate) }
+            }
+        }
+        guard state.features.lockScreen, state.lockScreen,
+              let next = LockCardContent.now(in: state, at: now, cover: cover(in: state, artwork))
+        else { return end() }
+        if let sent, !Self.differs(sent, next, at: now) { return }
+        sent = next
+        let content = ActivityContent(state: next, staleDate: nil)
+        if let activity {
+            Task { await activity.update(content) }
+        } else if ActivityAuthorizationInfo().areActivitiesEnabled {
+            // A refused start (too many activities, or Live Activities off) shows no card.
+            activity = try? Activity.request(attributes: LockActivityAttributes(), content: content)
+        }
+    }
+
+    private func end() {
+        sent = nil
+        guard let activity else { return }
+        self.activity = nil
+        Task { await activity.end(nil, dismissalPolicy: .immediate) }
+    }
+
+    /// The card shows something new, or its time is more than 2 s from the song's.
+    static func differs(_ old: LockCardContent, _ new: LockCardContent, at now: Date) -> Bool {
+        old.title != new.title || old.artist != new.artist || old.album != new.album
+            || old.position != new.position || old.count != new.count || old.playing != new.playing
+            || old.duration != new.duration || old.cover != new.cover
+            || abs(old.elapsed(at: now) - new.elapsed(at: now)) > 2
+    }
+
+    private func cover(in state: AppState, _ artwork: ArtworkLoader) -> Data? {
+        guard let id = LockCardContent.coverID(in: state) else { return nil }
+        if let thumb, thumb.coverID == id { return thumb.data }
+        guard let image = artwork.image(for: id), let data = LockCardContent.thumbnail(of: image) else { return nil }
+        thumb = (id, data)
+        return data
+    }
+}

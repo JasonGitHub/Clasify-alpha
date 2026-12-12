@@ -133,3 +133,22 @@ extension PocketSnapshotTests {
         #expect(range.upperBound == Self.lockAt.addingTimeInterval(155))
     }
 }
+
+/// CLA-224: the card's content is the song that plays now, as Now Playing shows it.
+@MainActor @Test func theLockCardShowsTheSongThatPlaysNow() throws {
+    var state = AppState()
+    #expect(LockCardContent.now(in: state, at: .now, cover: nil) == nil)  // no song: no card
+    let album = Album(id: "a1", name: "Demon Days", artist: "Gorillaz")
+    let tracks = (1...12).map { Track(id: "t\($0)", title: "Song \($0)", artist: "Gorillaz", duration: 200, coverID: "c\($0)", album: album) }
+    state.library = [Playlist(id: "p1", name: "Mix", tracks: tracks)]
+    state.current = TrackRef(playlist: "p1", track: "t3")
+    state.isPlaying = true
+    state.t = 67
+    let at = Date(timeIntervalSinceReferenceDate: 1000)
+    let card = try #require(LockCardContent.now(in: state, at: at, cover: nil))
+    #expect(card.title == "Song 3" && card.artist == "Gorillaz" && card.album == "Demon Days")
+    #expect(card.position == 3 && card.count == 12 && card.playing && card.elapsed == 67 && card.duration == 200 && card.at == at)
+    #expect(LockCardContent.coverID(in: state) == "c3")
+    state.isPlaying = false
+    #expect(LockCardContent.now(in: state, at: at, cover: nil)?.playing == false)
+}
