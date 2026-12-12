@@ -52,7 +52,7 @@ jobs:
           frames=true
           if files=$(gh api "repos/$REPO/pulls/$PR/files" --paginate -q '.[].filename'); then
             frames=false
-            if echo "$files" | grep -qE '^(Clasify/|Clasify\.xcodeproj/|ClasifySkins/Sources/ClasifySkins/Spike/|ClasifySkins/Sources/ClasifySkins/Shared/(DeviceLook|FirstWindowPlace)\.swift$|scripts/frame-test/|\.github/actions/build-app/|\.github/workflows/app-launch\.yml$)'; then
+            if echo "$files" | grep -qE '^(Clasify/|Clasify\.xcodeproj/|ClasifySkins/Sources/ClasifySkins/Spike/|ClasifySkins/Sources/ClasifySkins/Resources/k3d-|ClasifySkins/Sources/ClasifySkins/Shared/(DeviceLook|FirstWindowPlace)\.swift$|scripts/frame-test/|\.github/actions/build-app/|\.github/workflows/app-launch\.yml$)'; then
               frames=true
             fi
           fi
