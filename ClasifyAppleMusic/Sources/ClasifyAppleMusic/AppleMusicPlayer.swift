@@ -63,9 +63,16 @@ public final class AppleMusicPlayer: Player {
     /// wheel at once in the reducer. Polls report no position while a jump waits.
     private static let seekRest = 0.2
     private lazy var seeks = NewestWins<Double>(wait: Self.seekRest) { [weak self] seconds in
-        guard let self, self.hasQueue, !self.stopped, !self.loading else { return }
+        // The jump is for the song that was playing at the turn: a song that ended in the wait
+        // must not jump (Codex on #714).
+        guard let self, self.hasQueue, !self.stopped, !self.loading, self.nowPlaying == self.seekTrack else { return }
         self.player.playbackTime = seconds
     }
+    /// The song that the waiting jump is for: the last song that a poll reported. A song that
+    /// ended before the poll saw it has a new entry, so the jump does not match it.
+    private var seekTrack: String?
+    /// The song in the player now, by our store ID.
+    private var nowPlaying: String? { player.queue.currentEntry.flatMap(storeID) ?? lastTrack }
 
     public init(volume: (any OutputVolume)?) { self.volume = volume }
 
@@ -222,6 +229,7 @@ public final class AppleMusicPlayer: Player {
         self.generation = generation
         if loading { pendingSeek = seconds; return }  // the load runs it
         guard hasQueue else { return }
+        seekTrack = lastTrack  // the song that the reducer last heard of, so the one on screen
         seeks.ask(seconds)  // one jump when the wheel rests
     }
 
@@ -304,6 +312,7 @@ public final class AppleMusicPlayer: Player {
         // ID that the library did not give.
         let track = player.queue.currentEntry.flatMap(storeID) ?? lastTrack
         if let track, track != lastTrack || playing != lastPlaying {
+            if track != lastTrack { seeks.cancel() }  // the song changed: drop the old song's jump
             lastTrack = track
             lastPlaying = playing
             send(.trackChanged(track, playing: playing, generation: generation))
