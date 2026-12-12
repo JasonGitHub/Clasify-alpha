@@ -83,10 +83,13 @@ public enum AppleMusicReads {
                 group.addTask { @Sendable @MainActor in await reads.read(i) }
             }
         }
+        let library = all.count
         for i in reads.lists.indices {
             guard let songs = reads.songs[i] else { continue }
             for song in songs where seen.insert(AppleMusicID.song(song.id)).inserted { all.append(song) }
         }
+        PlayLog.shared.add("merged songs for play: \(library) library + \(all.count - library) from playlists, "  // CLA-230
+            + "\(reads.songs.count) of \(reads.lists.count) playlists read")
         let keys = all.enumerated().map { index, song in
             var key = track(song)  // no covers: only the title counts
             key.id = String(index)
@@ -272,6 +275,7 @@ public enum AppleMusicReads {
     /// album never loses the list. Not checked on a Mac: the speed with many albums (one read
     /// per album).
     private static func readLibrary() async throws -> [LibraryAlbum] {
+        let started = ContinuousClock.now
         var batch = try await MusicLibraryRequest<MusicKit.Album>().response().items
         let reads = AlbumReads()
         reads.albums = Array(batch)
@@ -292,6 +296,8 @@ public enum AppleMusicReads {
             let key = ClasifyCore.Album(id: AppleMusicID.albumPrefix + album.id.rawValue, name: album.title, artist: album.artistName)
             albums.append((key, inOrder(songs)))
         }
+        PlayLog.shared.add("library read \(albums.count) of \(reads.albums.count) albums, "
+            + "\(albums.reduce(0) { $0 + $1.songs.count }) songs, \(PlayLog.ms(since: started)) ms")  // CLA-230
         return albums
     }
 
@@ -371,6 +377,27 @@ public enum AppleMusicReads {
         return Cover(small: small, large: at(640) ?? small)
     }
 
+    /// CLA-230 (for CLA-235's playlist covers): one play log line about a library playlist: its
+    /// name, its artwork's scheme and host only, and its play parameters' keys, with only whether
+    /// "globalId" and "catalogId" start with "pl.". No other value.
+    static func logLine(_ playlist: MusicKit.Playlist) -> String {
+        var art = "none"
+        if let artwork = playlist.artwork {
+            let url = artwork.url(width: 300, height: 300)
+            art = [url?.scheme, url?.host].compactMap { $0 }.joined(separator: " ")
+            if art.isEmpty { art = "no url" }
+        }
+        var params = "no play parameters"
+        if let p = playlist.playParameters, let data = try? JSONEncoder().encode(p),
+           let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            params = json.keys.sorted().map { key in
+                guard key == "globalId" || key == "catalogId" else { return key }
+                return key + ((json[key] as? String)?.hasPrefix("pl.") == true ? "=pl." : "=other")
+            }.joined(separator: ",")
+        }
+        return "playlist \(playlist.name): art \(art), params \(params)"
+    }
+
     /// Catalog IDs that the ISRC reads found, by library song ID. The
     /// play parameters have no catalog ID on macOS 27 (build 188), so `catalogID(_:)` also looks here.
     private static var foundCatalogIDs: [MusicItemID: String] = [:]
@@ -416,8 +443,13 @@ public enum AppleMusicReads {
         _ values: [String], _ request: ([String]) -> MusicCatalogResourceRequest<Song>
     ) async -> [Song] {
         let batches = stride(from: 0, to: values.count, by: 100).map { Array(values[$0..<min($0 + 100, values.count)]) }
+        let started = ContinuousClock.now
         let read = await Retry.batches(batches) { try await request($0).response().items }
         if read.failed { missedCovers = true }
+        if !batches.isEmpty {  // CLA-230
+            PlayLog.shared.add("catalog read \(values.count) keys in \(batches.count) batches: \(read.values.count) read"
+                + (read.failed ? ", some failed" : "") + ", \(PlayLog.ms(since: started)) ms")
+        }
         return read.values.flatMap { Array($0) }
     }
 

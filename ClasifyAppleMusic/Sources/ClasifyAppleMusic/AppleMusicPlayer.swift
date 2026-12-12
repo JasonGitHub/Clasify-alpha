@@ -76,6 +76,10 @@ public final class AppleMusicPlayer: Player {
 
     public init(volume: (any OutputVolume)?) { self.volume = volume }
 
+    /// CLA-230: the iPhone's play log (off on the Mac), and the last entry and status it got.
+    private let log = PlayLog.shared
+    private var lastLogged = ""
+
     public func load(trackID: String, context: String?, autoplay: Bool, generation: Int) {
         self.generation = generation
         loadID += 1
@@ -86,17 +90,22 @@ public final class AppleMusicPlayer: Player {
         pendingSeek = nil
         seeks.cancel()  // a jump in the old song
         let id = loadID
+        log.add("player load \(id) track \(trackID) list \(context ?? "-") autoplay \(autoplay)")
         Task {
+            let started = ContinuousClock.now
             // CLA-202: the list first. A playlist song that is not in the library can carry an ID
             // that neither read by ID knows (seen on the iPhone), but its row in the list is the
             // song itself, with the store ID the library gave it. The read by ID is the fallback.
             var tracks: [Song]?
             if let context { tracks = await AppleMusicReads.songs(for: context) }
+            log.add("player load \(id) list read " + (context == nil ? "none" : tracks.map { "\($0.count) songs" } ?? "failed")
+                + " in \(PlayLog.ms(since: started)) ms")
             guard id == loadID else { return }
             let list = tracks?.map { (id: AppleMusicID.song($0.id), keys: Self.keys($0)) } ?? []
             if let tracks, let row = QueueMatch.row(of: trackID, in: list) {
                 player.queue = ApplicationMusicPlayer.Queue(for: tracks, startingAt: tracks[row])
                 queued = QueueMatch(list)
+                log.add("player load \(id) queue \(tracks.count) songs from row \(row)")
             } else {
                 let found: Song?
                 do {
@@ -110,6 +119,7 @@ public final class AppleMusicPlayer: Player {
                         found = try await AppleMusicReads.song(trackID)
                     }
                 } catch {
+                    log.add("player load \(id) read by ID failed: \(Self.describe(error))")
                     // Library sync fix A: a read that failed is not "not found". Its code and domain
                     // go to the timeline, never its message.
                     let error = error as NSError
@@ -121,18 +131,25 @@ public final class AppleMusicPlayer: Player {
                 if let tracks, let start = QueueMatch.start(of: trackID, keys: Self.keys(song), in: list) {
                     player.queue = ApplicationMusicPlayer.Queue(for: tracks, startingAt: tracks[start.index])
                     queued = QueueMatch(list)
+                    log.add("player load \(id) read by ID, queue \(tracks.count) songs from row \(start.index)")
                 } else {
                     player.queue = ApplicationMusicPlayer.Queue(for: [song])  // not in the list: plays alone
                     queued = QueueMatch([(id: trackID, keys: Self.keys(song))])
+                    log.add("player load \(id) read by ID, queue the one song \(song.title)")
                 }
             }
             hasQueue = true
             applyModes()
+            log.add("player load \(id) modes shuffle \(shuffle) repeat \(repeatMode.rawValue)")
             do {
+                let preparing = ContinuousClock.now
                 try await player.prepareToPlay()
+                log.add("player load \(id) prepareToPlay \(PlayLog.ms(since: preparing)) ms")
                 guard id == loadID else { return }
                 if wantsPlay { try await player.play() }
+                log.add("player load \(id) play() " + (wantsPlay ? "ok, status \(player.state.playbackStatus)" : "not asked"))
             } catch {
+                log.add("player load \(id) failed: \(Self.describe(error))")
                 return fail("That song can’t play here", id: id, load: true, note: .musicKitError((error as NSError).code))
             }
             guard id == loadID else {
@@ -178,6 +195,7 @@ public final class AppleMusicPlayer: Player {
         Task {
             guard id == loadID, wantsPlay else { return }  // a pause or stop came first
             do { try await player.play() } catch {
+                log.add("player play() failed: \(Self.describe(error))")
                 fail("Apple Music can’t play now", id: id, load: false, note: .musicKitError((error as NSError).code))
             }
             if id != loadID && stopped { player.stop() }  // stop() ran during play()
@@ -280,6 +298,7 @@ public final class AppleMusicPlayer: Player {
     /// CLA-203: `note` is MusicKit's error, for the problem timeline: only its number (and,
     /// for a failed song read, its domain); nil when the song was not found (no error).
     private func fail(_ message: String, id: Int, load: Bool, note: EngineNote? = nil) {
+        log.add("player fail \(id)\(id == loadID ? "" : " (old load)"): \(message)")
         guard id == loadID else { return }
         if let note { send(.note(note)) }
         if load {  // the old queue, if any, plays on and reports again
@@ -305,12 +324,14 @@ public final class AppleMusicPlayer: Player {
         let status = player.state.playbackStatus
         let playing = status == .playing
         if lastPlaying && status == .stopped {  // the queue ran out; Repeat All and One never end
+            log.add("poll stopped at the queue's end")
             lastPlaying = false
             return send(.trackEnded(generation: generation))
         }
         // A song that we did not queue (none should come) keeps the last one: never report an
         // ID that the library did not give.
         let track = player.queue.currentEntry.flatMap(storeID) ?? lastTrack
+        logChange(status)
         if let track, track != lastTrack || playing != lastPlaying {
             if track != lastTrack { seeks.cancel() }  // the song changed: drop the old song's jump
             lastTrack = track
@@ -323,6 +344,25 @@ public final class AppleMusicPlayer: Player {
         }
         // CLA-202: while a jump waits, the old place must not pull the bar back.
         if playing && seeks.value == nil { send(.position(player.playbackTime, generation: generation)) }
+    }
+
+    /// CLA-230: one play log line for each change of the queue's entry or of the status, not
+    /// one for each poll: the entry, its title, our store ID for it, the status and the time.
+    private func logChange(_ status: MusicPlayer.PlaybackStatus) {
+        guard log.isOn else { return }
+        let entry = player.queue.currentEntry
+        let seen = "\(entry?.id ?? "none") \(status)"
+        guard seen != lastLogged else { return }
+        lastLogged = seen
+        log.add("poll entry \(entry?.id ?? "none") \(entry?.title ?? "-") as \(entry.flatMap(storeID) ?? "not ours"), "
+            + "status \(status), \(Int(player.playbackTime)) s")
+    }
+
+    /// CLA-230: an error for the play log: its domain, code and text. MusicKit's texts hold no
+    /// token or email.
+    private static func describe(_ error: any Error) -> String {
+        let e = error as NSError
+        return "\(e.domain) \(e.code) \(e.localizedDescription)"
     }
 
     /// The store ID of the song that a queue entry plays, or nil if it is not one that we queued.

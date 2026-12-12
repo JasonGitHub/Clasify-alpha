@@ -27,7 +27,8 @@ public struct Features: Equatable, Sendable {
     /// The beta's end, its warning and the new-beta notice (Beta Soon, Ended, New; Get New Beta).
     public var betaNotices: Bool
     /// Card CX: About's "Report a Problem" row, in the Status row's place. Its press opens a
-    /// new mail to feedback@getmypod.app. The Mac has Report a Problem in its app menu.
+    /// new mail to feedback@getmypod.app; on the iPhone it shares the play log (CLA-230). The
+    /// Mac has Report a Problem in its app menu.
     public var mailReport: Bool
     /// The Mac App Store version: the free songs, then Apple's in-app purchase on the pay screen
     /// (StoreKit), with a Restore line under the button.

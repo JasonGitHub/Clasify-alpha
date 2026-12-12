@@ -206,6 +206,8 @@ public final class Store {
     /// Called after each `.wheel` step that moved something (see `wheelMoved`). The app clicks
     /// and ticks the trackpad here.
     @ObservationIgnored public var onWheelStep: (@MainActor () -> Void)?
+    /// CLA-230: the play log. Off unless the app starts it (the iPhone does); tests give their own.
+    @ObservationIgnored public var playLog = PlayLog.shared
     /// Opens the Spotify app's download page in the browser (card BB). The app sets it.
     @ObservationIgnored public var onGetSpotifyApp: (@MainActor () -> Void)?
     /// Opens Spotify's Premium page in the browser (card AX, screen 135). The app sets it.
@@ -397,6 +399,7 @@ public final class Store {
         if case .willQuit = action { finishAfter(at: now, quit: true) } else { finishAfter(at: now, quit: false) }
         if let settingsStore, state.settings != before.settings { state.settings.save(to: settingsStore) }
         if case .wheel = action, wheelMoved(from: before, to: state) { onWheelStep?() }
+        logPlay(action, from: before, effects: effects)
         for effect in effects {
             switch effect {
             case .load(let id, let context, let autoplay, let gen):
@@ -413,25 +416,33 @@ public final class Store {
             case .setVolume(let v): player.setVolume(v)
             // A stale token is ignored by the reducer.
             case .fetchPlaylists(let token):
-                let library = self.library
+                let (library, log) = (self.library, playLog)
                 fetches[token] = Task { [weak self] in
+                    let started = ContinuousClock.now
+                    log.add("read playlists start")
                     let result = await library.playlists()
+                    log.add("read playlists end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
                     self?.fetches[token] = nil
                     if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: ""))) }
                     self?.send(.playlistsLoaded(token: token, playlists: result))
                 }
             case .fetchArtists(let token):
-                let library = self.library
+                let (library, log) = (self.library, playLog)
                 fetches[token] = Task { [weak self] in
+                    let started = ContinuousClock.now
                     let result = await library.artists()
+                    log.add("read artists \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
                     self?.fetches[token] = nil
                     if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: AppState.artistsKey))) }
                     self?.send(.artistsLoaded(token: token, artists: result))
                 }
             case .fetchTracks(let token, let id):
-                let library = self.library
+                let (library, log) = (self.library, playLog)
                 fetches[token] = Task { [weak self] in
+                    let started = ContinuousClock.now
+                    log.add("read list \(id) start")
                     let result = await library.tracks(of: id)
+                    log.add("read list \(id) end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
                     self?.fetches[token] = nil
                     if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: id))) }
                     self?.send(.tracksLoaded(token: token, playlist: id, tracks: result))

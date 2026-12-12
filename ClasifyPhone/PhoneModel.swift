@@ -22,6 +22,9 @@ final class PhoneModel {
     @ObservationIgnored private let volume: PhoneVolume
 
     init() {
+        // CLA-230: the play log, in memory only. Its first line says which app and iOS this is.
+        PlayLog.shared.start()
+        PlayLog.shared.add("start build \(Self.build) iOS \(UIDevice.current.systemVersion)")
         // Jason 14:40 JST 12-12: the Now Playing wheel sets the phone's volume, as on the Mac.
         let volume = PhoneVolume()
         let player = AppleMusicPlayer(volume: volume)
@@ -34,15 +37,12 @@ final class PhoneModel {
         // "Get Apple Music" opens Apple's page; "Open Settings" opens this app's page in Settings.
         store.onGetPremium = { Self.open("https://www.apple.com/apple-music/") }
         store.onOpenPrivacy = { Self.open(UIApplication.openSettingsURLString) }
-        // Card CX: About's Report a Problem. A new mail with no body; with no mail app, a message.
-        store.onOpenMail = { [weak store] in
-            guard let url = URL(string: "mailto:feedback@getmypod.app") else { return }
-            Task { @MainActor in
-                if !(await UIApplication.shared.open(url)) { store?.send(.mailFailed) }
-            }
-        }
+        // CLA-230: About's Report a Problem shares the play log (memory only) as plain text
+        // through the iOS share sheet, so a play fault on this iPhone can reach us.
+        store.onOpenMail = { Self.shareLog() }
         self.store = store
         self.volume = volume
+        PlayLog.shared.add(store.state.settings.playValues)
         // CLA-202: the last main menu covers, drawn from the disk cache before the library read.
         let covers = PhoneCovers()
         store.send(.coversRemembered(covers.remembered))
@@ -89,6 +89,24 @@ final class PhoneModel {
         default: break
         }
         store.send(action)
+    }
+
+    private static var build: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+    }
+
+    /// CLA-230: the share sheet with the log, over the top screen. Its first line: "myPod iPhone
+    /// log, build N, date".
+    private static func shareLog() {
+        let date = Date().formatted(date: .abbreviated, time: .shortened)
+        let text = "myPod iPhone log, build \(build), \(date)\n\n" + PlayLog.shared.text
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first { $0.isKeyWindow }
+        guard var top = window?.rootViewController else { return }
+        while let shown = top.presentedViewController { top = shown }
+        let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = top.view  // only an iPad asks for one
+        top.present(sheet, animated: true)
     }
 
     private static func open(_ page: String) {
