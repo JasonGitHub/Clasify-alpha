@@ -217,6 +217,8 @@ struct ClickWheel: View {
         var last: Double
         var turned = 0.0
         var moved = 0.0
+        /// CLA-239: when the finger came down, for the iPhone's play log.
+        var down = ContinuousClock.now
     }
 
     @State private var turn: Turn?
@@ -409,6 +411,8 @@ struct ClickWheel: View {
         if turn == nil {
             pressed = start
             if flat != nil, let start { withAnimation(Flat.down) { lean = .press(start) } }
+            // CLA-239: does a press reach the tip on the phone? (The play log is off on the Mac.)
+            if flat != nil { PlayLog.shared.add("wheel down \(start.map { "\($0)" } ?? "none") lean \(lean.degrees)") }
         }
         if flat != nil,
            lean.turn > 0 || hypot(value.translation.width, value.translation.height) > Flat.turnStart * wheelSize / Flat.mockWheel {
@@ -432,6 +436,9 @@ struct ClickWheel: View {
     private func ended(_ value: DragGesture.Value) {
         let start = zone(at: value.startLocation)
         let turned = (turn?.moved ?? 0) > Self.clickSlop
+        if flat != nil, let turn {  // CLA-239
+            PlayLog.shared.add("wheel up \(start.map { "\($0)" } ?? "none") after \(PlayLog.ms(since: turn.down)) ms, moved \(Int(turn.moved)) deg")
+        }
         if let start, !turned, zone(at: value.location) == start { input(start.action) }
         turn = nil
         pressed = nil
