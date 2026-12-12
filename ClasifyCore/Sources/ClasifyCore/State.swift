@@ -1690,6 +1690,27 @@ public struct AppState: Equatable, Sendable {
         return Set(list[max(0, sel - near)...min(list.count - 1, sel + near)].compactMap { large[$0.id] })
     }
 
+    /// The small covers on each side of the middle that `CoverFlowStrip` draws.
+    public static let coverFlowSmallNear = 7
+
+    /// CLA-235: the cover IDs that Cover Flow draws now, which the cover loader keeps: the small
+    /// covers of the middle item and `coverFlowSmallNear` on each side of `coverFlowAlbums`
+    /// (playlists included, CLA-220), and with `large` (the phone) `coverFlowLargeCovers`.
+    /// Empty when Cover Flow does not show.
+    public func coverFlowCovers(large: Bool) -> Set<String> {
+        guard let frame = coverFlowFrame else { return [] }
+        let list = coverFlowAlbums, covers = albumCovers
+        var ids: Set<String> = []
+        if !list.isEmpty {
+            let sel = min(max(frame.sel, 0), list.count - 1), near = Self.coverFlowSmallNear
+            for item in list[max(0, sel - near)...min(list.count - 1, sel + near)] {
+                if let id = covers[item.id] { ids.insert(id) }
+            }
+        }
+        if large { ids.formUnion(coverFlowLargeCovers) }
+        return ids
+    }
+
     private func albumCoverIDs(large: Bool) -> [String: String] {
         var covers: [String: String] = [:]
         var seen: Set<String> = []

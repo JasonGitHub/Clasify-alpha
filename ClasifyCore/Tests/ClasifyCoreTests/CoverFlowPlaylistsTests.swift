@@ -40,6 +40,18 @@ import Testing
         #expect(s.coverFlowLargeCovers.contains("pl"))
     }
 
+    /// CLA-235: with a playlist in the middle, the cover loader keeps its own small cover (the
+    /// selection counts in `coverFlowAlbums`, not in `albums`, which has no playlists).
+    @Test func coverFlowKeepsThePlaylistsSmallCoversNearTheMiddle() {
+        var s = appleMusic()
+        s.stack.append(Frame(screen: .coverFlow))
+        s.top.sel = names(s).firstIndex(of: "Chill")!
+        #expect(s.coverFlowCovers(large: false).contains("pc"))
+        #expect(s.coverFlowCovers(large: true).isSuperset(of: ["pc", "pl"]))
+        s.stack.removeLast()
+        #expect(s.coverFlowCovers(large: true).isEmpty)  // no Cover Flow
+    }
+
     @Test func allMixesThePlaylistsAToZWithTheAlbums() {
         let s = appleMusic()
         #expect(s.coverFlowShows == .all && names(s) == ["Abba Mix", "Aja", "Blue", "Chill"])
