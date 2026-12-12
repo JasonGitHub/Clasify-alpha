@@ -311,11 +311,13 @@ public final class AppleMusicLibrary: Library {
     // MARK: - Reads
 
     /// The library playlists, without their songs. "Favorite Songs" shows as its own row.
-    /// CLA-220: each keeps the cover that MusicKit gives it, for Cover Flow (`AppleMusicReads.cover`).
+    /// CLA-220: each keeps the cover that MusicKit gives it, for Cover Flow (`AppleMusicReads.cover`),
+    /// or else the cover of the catalog playlist it came from (`AppleMusicReads.catalogCovers`).
     private static func readPlaylists() async throws -> [ClasifyCore.Playlist] {
-        let items = try await AppleMusicReads.libraryPlaylists()
-        return items.filter { $0.name != AppleMusicReads.favoritesName }.map {
-            let cover = AppleMusicReads.cover($0.artwork)
+        let items = try await AppleMusicReads.libraryPlaylists().filter { $0.name != AppleMusicReads.favoritesName }
+        let catalog = await AppleMusicReads.catalogCovers(items)
+        return items.map {
+            let cover = AppleMusicReads.cover($0.artwork) ?? catalog[$0.id]
             return ClasifyCore.Playlist(id: AppleMusicID.playlist($0.id), name: $0.name, tracks: [],
                                         coverID: cover?.small, largeCoverID: cover?.large)
         }

@@ -408,13 +408,37 @@ public enum AppleMusicReads {
         return covers
     }
 
+    /// CLA-220 (Jason, build 22: "Classical Concentration" showed the notes): a library playlist
+    /// with no usable cover of its own, such as an Apple Music editorial playlist, whose artwork URL
+    /// has no https address. Its play parameters name the catalog playlist it came from, and the
+    /// catalog playlist's artwork is on Apple's image server. A playlist the user made has none,
+    /// so it keeps the notes. 100 per read, like the songs.
+    static func catalogCovers(_ playlists: [MusicKit.Playlist]) async -> [MusicItemID: Cover] {
+        var byID: [String: [MusicItemID]] = [:]
+        for playlist in playlists where cover(playlist.artwork) == nil {
+            guard let params = playlist.playParameters, let data = try? JSONEncoder().encode(params),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let id = CatalogPlaylist.id(playParameters: json) else { continue }
+            byID[id, default: []].append(playlist.id)
+        }
+        let found = await catalogRead(Array(byID.keys)) {
+            MusicCatalogResourceRequest<MusicKit.Playlist>(matching: \.id, memberOf: $0.map { MusicItemID($0) })
+        }
+        var covers: [MusicItemID: Cover] = [:]
+        for item in found {
+            guard let art = cover(item.artwork) else { continue }
+            for id in byID[item.id.rawValue] ?? [] { covers[id] = art }
+        }
+        return covers
+    }
+
     /// Catalog songs for `values`, 100 per read. A read that throws tries again 2 times, after
     /// 1 s and 3 s (`Retry.catalogWaits`); after the first read that still fails, the later
     /// reads of this call try once only (`Retry.batches`). A failed read is skipped and sets
     /// `missedCovers` (CLA-202: covers that came only later).
-    private static func catalogRead(
-        _ values: [String], _ request: ([String]) -> MusicCatalogResourceRequest<Song>
-    ) async -> [Song] {
+    private static func catalogRead<Item: FilterableMusicItem & Decodable & Sendable>(
+        _ values: [String], _ request: ([String]) -> MusicCatalogResourceRequest<Item>
+    ) async -> [Item] {
         let batches = stride(from: 0, to: values.count, by: 100).map { Array(values[$0..<min($0 + 100, values.count)]) }
         let read = await Retry.batches(batches) { try await request($0).response().items }
         if read.failed { missedCovers = true }

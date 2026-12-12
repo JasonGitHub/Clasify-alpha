@@ -16,3 +16,12 @@ import Testing
         #expect(CoverURL.url(for: refused) == nil, "\(refused)")
     }
 }
+
+/// CLA-220: an Apple Music editorial playlist in the library gets its cover from the catalog playlist.
+@Test func aLibraryPlaylistNamesItsCatalogPlaylist() {
+    #expect(CatalogPlaylist.id(playParameters: ["id": "p.abc", "kind": "playlist", "isLibrary": true, "globalId": "pl.u-123"]) == "pl.u-123")
+    #expect(CatalogPlaylist.id(playParameters: ["id": "p.abc", "catalogId": "pl.9f8e"]) == "pl.9f8e")
+    #expect(CatalogPlaylist.id(playParameters: ["id": "p.abc", "kind": "playlist", "isLibrary": true]) == nil)  // made by the user
+    #expect(CatalogPlaylist.id(playParameters: ["globalId": "1440818839"]) == nil)  // not a playlist ID
+    #expect(CatalogPlaylist.id(playParameters: ["globalId": 5]) == nil)
+}
