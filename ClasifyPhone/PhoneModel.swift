@@ -12,8 +12,9 @@ import UIKit
 final class PhoneModel {
     let store: Store
     /// The album covers that the skin draws. No library covers on the phone: MusicKit Artwork
-    /// URLs only, memory only.
-    let artwork = ArtworkLoader()
+    /// URLs only, memory only. The phone draws the main menu and Now Playing covers large
+    /// (CLA-202), so the loader keeps their large covers.
+    let artwork = ArtworkLoader(largeCovers: true)
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var haptics: PhoneHaptics?
     @ObservationIgnored private var battery: PhoneBattery?
@@ -26,6 +27,8 @@ final class PhoneModel {
         let library = AppleMusicLibrary(covers: NoLibraryCovers())
         let store = Store(player: player, library: library, settings: UserDefaults.standard, platform: .phone)
         player.send = { [weak store] action in store?.send(action) }
+        // CLA-202: one reread after a catalog cover read that still failed, so covers fill.
+        library.onRereadForCovers = { [weak store] in store?.send(.libraryStale) }
         player.setActive(true)  // the one service, so it is always the active one
         // "Get Apple Music" opens Apple's page; "Open Settings" opens this app's page in Settings.
         store.onGetPremium = { Self.open("https://www.apple.com/apple-music/") }

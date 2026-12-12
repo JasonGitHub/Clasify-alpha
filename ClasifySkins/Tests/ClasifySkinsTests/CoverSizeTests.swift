@@ -1,0 +1,80 @@
+import ClasifyCore
+import SwiftUI
+import Testing
+
+@testable import ClasifySkins
+
+/// The phone draws the 300 unit screen scaled (`PhoneLook.scale`), so its covers take more
+/// pixels than the Mac's. Covers follow their drawn pixels; the Mac keeps what it did.
+@Suite @MainActor struct CoverSizeTests {
+    /// A Pro Max: 440 x 0.889 / 300 points a unit, at 3 pixels a point.
+    static let proMax = PocketMeasures(pointsPerUnit: 440 * PhoneLook.screenShare / 300)
+
+    @Test func coverPixelsAreUnitsTimesPointsTimesTheDisplayScale() {
+        #expect(PocketMeasures().pointsPerUnit == 1)
+        #expect(PocketMeasures().coverPixels(126.6, displayScale: 2) == 253.2)
+        #expect(PocketMeasures().coverPixels(126.6, displayScale: 0) == 126.6)  // no display yet: 1
+        #expect(abs(Self.proMax.coverPixels(150, displayScale: 3) - 586.8) < 0.1)
+    }
+
+    @Test func theMacKeepsItsCovers() {
+        let m = PocketMeasures()
+        // Now Playing: 253 px, the default cover only, as before.
+        #expect(CoverSize.ids(small: "s", large: "l", pixels: m.coverPixels(m.nowCoverSide, displayScale: 2)) == ["s"])
+        // The main menu: 500 px, the default cover stands in until the large one loads, as before.
+        #expect(CoverSize.smallStandsIn(m.coverPixels(m.artSide, displayScale: 2)))
+    }
+
+    @Test func thePhoneAsksForTheLargeCover() {
+        let m = Self.proMax
+        // Now Playing: 587 px, the large cover first; the default one stands in (under 2x).
+        #expect(CoverSize.ids(small: "s", large: "l", pixels: m.coverPixels(150, displayScale: 3)) == ["l", "s"])
+        // Over twice the default cover: only the large one.
+        #expect(CoverSize.ids(small: "s", large: "l", pixels: 601) == ["l"])
+        #expect(!CoverSize.smallStandsIn(m.coverPixels(PocketMeasures.phone.artSide, displayScale: 3)))
+        // No large cover: the default one, whatever the size. No cover: none.
+        #expect(CoverSize.ids(small: "s", large: nil, pixels: 1000) == ["s"])
+        #expect(CoverSize.ids(small: nil, large: nil, pixels: 1000).isEmpty)
+    }
+
+    @Test func theMainMenuWaitsForTheLargeCoverWhenTheSmallOneMayNotStandIn() {
+        let track = ClasifyCore.Track(id: "t", title: "", artist: "", duration: 1, coverID: "small", largeCoverID: "large")
+        func pick(loaded: Bool, at: Double = 50) -> String? {
+            MainArt.coverID(for: track, turnStart: 10, smallStandsIn: false, loaded: { _ in loaded }, loadedAt: { _ in at })
+        }
+        #expect(pick(loaded: false) == nil)  // waits; the cover before it stands in
+        #expect(pick(loaded: true) == "large")  // at once, also when it loaded during the turn
+        let none = ClasifyCore.Track(id: "t", title: "", artist: "", duration: 1, coverID: "small")
+        #expect(MainArt.coverID(for: none, turnStart: 10, smallStandsIn: false, loaded: { _ in false }, loadedAt: { _ in nil }) == "small")
+        // The panel waits for the same cover.
+        #expect(MainArt.firstCoverID(for: track, smallStandsIn: false) == "large")
+        #expect(MainArt.firstCoverID(for: track, smallStandsIn: true) == "small")
+        #expect(MainArt.firstCoverID(for: none, smallStandsIn: false) == "small")
+    }
+
+    @Test func nowPlayingTextCarriesTheLargeCover() {
+        var s = sampleState()
+        s.library[0].tracks[0].coverID = "s"
+        s.library[0].tracks[0].largeCoverID = "l"
+        s.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")
+        #expect(Labels.now(in: s)?.coverID == "s")
+        #expect(Labels.now(in: s)?.largeCoverID == "l")
+    }
+
+    @Test func theRowLineIsUnchangedOnTheMac() {
+        // Bottom on a pixel, and half a pixel past it, at 2x: 1 point high, moved up by the rest.
+        let on = RowDivider.place(bottom: 100, rowHeight: 36.6, displayScale: 2, pointsPerUnit: 1)
+        #expect(on.height == 1 && on.top == 36.6 - 1)
+        let off = RowDivider.place(bottom: 100.25, rowHeight: 36.6, displayScale: 2, pointsPerUnit: 1)
+        #expect(off.height == 1 && off.top == 36.6 - 1 - 0.25)
+    }
+
+    @Test func theRowLineIsWholePixelsOnThePhone() {
+        let unit = Self.proMax.pointsPerUnit  // 1.304 points, 3.91 pixels
+        let line = RowDivider.place(bottom: 500.2, rowHeight: 29.5, displayScale: 3, pointsPerUnit: unit)
+        #expect(abs(line.height * unit * 3 - 3) < 1e-9)  // 3 whole pixels
+        // Its bottom, in global points, falls on a pixel.
+        let bottomGlobal = 500.2 - (29.5 - line.top - line.height) * unit
+        #expect(abs((bottomGlobal * 3).rounded() - bottomGlobal * 3) < 1e-6)
+    }
+}

@@ -23,8 +23,9 @@ public final class ArtworkLoader {
     /// The main menu covers that the panel shows: the last set with a cover in memory. The
     /// panel keeps them until a cover of the new set loads, so they stay wanted until then.
     @ObservationIgnored private var mainShown: Set<String> = []
-    /// The default cover IDs of `mainShown`. The panel decides when to switch sets from these
-    /// only, not from the large covers, so this check must too.
+    /// The first cover IDs of `mainShown` (`MainArt.firstCoverID`: the default covers, or the
+    /// large ones with `largeCovers`). The panel decides when to switch sets from these
+    /// only, so this check must too.
     @ObservationIgnored private var mainShownDefaults: Set<String> = []
     /// The set before `mainShown`, kept while the panel fades from it, until `fadeEnds`.
     @ObservationIgnored private var mainFading: Set<String> = []
@@ -34,8 +35,10 @@ public final class ArtworkLoader {
     @ObservationIgnored private var loading: Set<String> = []
     /// When each cover arrived, so the main menu shows a large cover only from the turn after it loads.
     @ObservationIgnored private var arrivedAt: [String: Double] = [:]
-    /// When a cover last failed, so it is not asked for again on every redraw.
-    @ObservationIgnored private var failedAt: [String: ContinuousClock.Instant] = [:]
+    /// When a cover last failed and how many times in a row, so it is not asked for again on
+    /// every redraw. It loads again after `Retry.coverWait`: 5 s after the first failure, 30 s
+    /// after the second (CLA-202).
+    @ObservationIgnored private var failedAt: [String: (at: ContinuousClock.Instant, count: Int)] = [:]
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -47,8 +50,15 @@ public final class ArtworkLoader {
     /// the Mac app passes `AppleMusicArt`; nil (the phone) means library covers never load.
     private let libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)?
 
-    public init(libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)? = nil) {
+    /// CLA-202: the skin draws the main menu and Now Playing covers large enough to want the
+    /// large covers (`CoverSize`), as on the phone. Then the main menu handoff checks the same
+    /// covers as the panel (`MainArt.firstCoverID` with no stand-in), and the playing track's
+    /// large cover stays in `kept`.
+    private let largeCovers: Bool
+
+    public init(libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)? = nil, largeCovers: Bool = false) {
         self.libraryImage = libraryImage
+        self.largeCovers = largeCovers
         cache.countLimit = 50
     }
 
@@ -74,7 +84,7 @@ public final class ArtworkLoader {
     /// Keeps the playing track's cover, and loads the cover of the track after it, so it shows
     /// at once on Next. The app's ticker calls it every 250 ms.
     public func prefetchNext(in state: AppState) {
-        var ids = Self.wantedCovers(in: state)
+        var ids = Self.wantedCovers(in: state, large: largeCovers)
         ids.formUnion(heldMainCovers(in: state))
         if ids != wanted {
             wanted = ids
@@ -99,8 +109,8 @@ public final class ArtworkLoader {
             return []
         }
         leftMainAt = nil
-        // As `MainArtPanel.switches`: a default cover of the new set is loaded, or none of the old.
-        let defaults = Set(state.mainArt.compactMap(\.coverID))
+        // As `MainArtPanel.switches`: a first cover of the new set is loaded, or none of the old.
+        let defaults = Set(state.mainArt.compactMap { largeCovers ? $0.largeCoverID ?? $0.coverID : $0.coverID })
         let ids = defaults.union(state.mainArt.compactMap(\.largeCoverID))
         if ids != mainShown
             && (defaults.contains { cached($0) != nil } || !mainShownDefaults.contains { cached($0) != nil }) {
@@ -115,7 +125,7 @@ public final class ArtworkLoader {
     /// The cover IDs of the playing track and of the track after it, on a half screen the
     /// covers that take turns there, and on Cover Flow the covers it draws, so none of them
     /// drops out of memory and blinks.
-    static func wantedCovers(in state: AppState) -> Set<String> {
+    static func wantedCovers(in state: AppState, large: Bool = false) -> Set<String> {
         var ids: Set<String> = []
         // The large covers too, which load in the background when the menu opens.
         if state.isHalf(state.top.screen) {
@@ -136,6 +146,8 @@ public final class ArtworkLoader {
         if state.top.screen == .pay, let id = state.payTrack?.coverID { ids.insert(id) }
         guard let ref = state.current else { return ids }
         if let id = state.track(ref)?.coverID { ids.insert(id) }
+        // Now Playing draws the large cover there (`CoverSize.ids`).
+        if large, let id = state.track(ref)?.largeCoverID { ids.insert(id) }
         let tracks = state.tracks(in: ref.playlist)
         if let index = tracks.firstIndex(where: { $0.id == ref.track }), index + 1 < tracks.count,
            let next = tracks[index + 1].coverID {
@@ -159,7 +171,7 @@ public final class ArtworkLoader {
         let library = libraryImage == nil ? nil : LibraryCover.parse(coverID)
         let url = library == nil ? CoverURL.url(for: coverID) : nil
         guard library != nil || url != nil else { return }
-        if let failed = failedAt[coverID], ContinuousClock.now - failed < .seconds(30) { return }
+        if let failed = failedAt[coverID], ContinuousClock.now - failed.at < Retry.coverWait(failures: failed.count) { return }
         loading.insert(coverID)
         Task {
             defer { loading.remove(coverID); arrived += 1 }
@@ -176,7 +188,7 @@ public final class ArtworkLoader {
                 if wanted.contains(coverID) { kept[coverID] = image }
                 failedAt[coverID] = nil
             } else {
-                failedAt[coverID] = .now
+                failedAt[coverID] = (.now, (failedAt[coverID]?.count ?? 0) + 1)
             }
         }
     }

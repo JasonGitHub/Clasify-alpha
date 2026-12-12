@@ -370,6 +370,8 @@ enum Labels {
         var duration: Double
         /// The album cover's ID, nil when the track has none.
         var coverID: String? = nil
+        /// The large cover's ID (about 640 px), for a body that draws the cover large.
+        var largeCoverID: String? = nil
     }
 
     static func now(in state: AppState) -> NowText? {
@@ -388,7 +390,8 @@ enum Labels {
             list: title(.tracks(playlist: ref.playlist), in: state),
             count: index.map { "\($0 + 1) of \(tracks.count)" } ?? "",
             duration: track?.duration ?? 0,
-            coverID: track?.coverID)
+            coverID: track?.coverID,
+            largeCoverID: track?.largeCoverID)
     }
 
     /// Cover Flow's song panel (card AF): the album, its artist, and its songs with their lengths.

@@ -32,6 +32,31 @@ public final class AppleMusicLibrary: Library {
 
     public init(covers: any LibraryCovers) { self.covers = covers }
 
+    /// CLA-202: called once, `Retry.rereadAfter` after a read whose catalog covers still failed
+    /// after their tries. The app sends `.libraryStale`, so the shown lists read again through
+    /// the usual reread and their covers fill with no user action. One ask per sign-in, never
+    /// a loop.
+    public var onRereadForCovers: (@MainActor () -> Void)?
+    private var coverReread: Task<Void, Never>?
+    private var coverRereadAsked = false
+
+    /// After a read: when a catalog read failed (`AppleMusicReads.missedCovers`), asks for the
+    /// one reread for covers, if it was not asked before.
+    private func askRereadForCovers() {
+        guard AppleMusicReads.missedCovers else { return }
+        AppleMusicReads.missedCovers = false
+        guard !coverRereadAsked else { return }
+        coverRereadAsked = true
+        coverReread = Task { [weak self] in
+            await Retry.sleep(Retry.rereadAfter)
+            guard !Task.isCancelled, let self else { return }
+            // The read with missing covers is not fresh: Songs and each artist read the
+            // library again too, not only sort the old read (`rereadLibrary(keepFresh:)`).
+            self.libraryReadAt = nil
+            self.onRereadForCovers?()
+        }
+    }
+
     public func playlists() async -> [ClasifyCore.Playlist]? {
         let read = listRead ?? Task { try await Self.readPlaylists() }
         listRead = read
@@ -81,6 +106,7 @@ public final class AppleMusicLibrary: Library {
     private func readList(_ id: String) async throws -> [ClasifyCore.Track] {
         guard id == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(id) else {
             let tracks = try await Self.readTracks(id)
+            askRereadForCovers()
             if id == ClasifyCore.Playlist.libraryID { libraryReadAt = .now }  // a library read that ended well
             return tracks
         }
@@ -184,7 +210,9 @@ public final class AppleMusicLibrary: Library {
 
     public func track(_ id: String) async -> ClasifyCore.Track? {
         guard let song = try? await AppleMusicReads.song(id) else { return nil }
-        return await AppleMusicReads.tracks([song]).first
+        let track = await AppleMusicReads.tracks([song]).first
+        askRereadForCovers()
+        return track
     }
 
     /// CLA-194: the sizes of the list and library reads go to `app_speed`.
@@ -232,6 +260,10 @@ public final class AppleMusicLibrary: Library {
         libraryReadAt = nil
         trackReads = [:]
         failures = [:]
+        coverReread?.cancel()
+        coverReread = nil
+        coverRereadAsked = false
+        AppleMusicReads.missedCovers = false
         AppleMusicReads.forgetLibrary()
         Task { await covers.forget() }
     }
