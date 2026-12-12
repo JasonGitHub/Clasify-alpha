@@ -72,6 +72,12 @@ struct CoverArt: View {
 
     /// The reflection under a cover of `side` points: the cover's lower part mirrored, fading out downward.
     func reflection(side: CGFloat, height: CGFloat, strength: Double = 0.35) -> some View {
+        reflection(side: side, height: height, fade: [FadeStop(strength, at: 0), FadeStop(0, at: 1)])
+    }
+
+    /// The same with a fade of several stops (CLA-228, Now Playing on the Mac). The placeholder
+    /// keeps its own 0.45 fade.
+    func reflection(side: CGFloat, height: CGFloat, fade: [FadeStop]) -> some View {
         Group {
             if image != nil {
                 self.frame(width: side, height: side)
@@ -83,7 +89,14 @@ struct CoverArt: View {
             }
         }
         .frame(width: side, height: height)
-        .mask(LinearGradient.vertical(.black.opacity(image == nil ? 0.45 : strength), .clear))
+        .mask {
+            if image == nil {
+                LinearGradient.vertical(.black.opacity(0.45), .clear)
+            } else {
+                LinearGradient(stops: fade.map { .init(color: .black.opacity($0.opacity), location: $0.location) },
+                               startPoint: .top, endPoint: .bottom)
+            }
+        }
     }
 }
 

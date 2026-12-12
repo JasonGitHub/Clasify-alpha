@@ -394,6 +394,7 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     let before = BeforeEvents(s, action), steps = BeforeFirstSteps(s, action)
     var fx = reduceAction(&s, action, env)
     fx += searchReads(&s)
+    fx += readAheads(&s)
     fx += betaEvents(&s, before, fx, now: env.now())
     fx += firstStepEvents(&s, steps, action, fx, now: env.now())
     fx += dayEvents(&s, action, before, now: env.now(), in: env.timeZone)
@@ -448,8 +449,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.shuffleToken = nil
             // Now Playing takes the loading frame Shuffle Songs opened, as a list start does, so
             // MENU goes back to the main menu. An empty list, or one with only missing songs, stays.
-            if s.shuffleTakesFrame && s.tracks(in: s.shuffleList).contains(where: { !$0.missing }) { s.stack.removeLast() }
-            shuffle(s.shuffleList)
+            let list = s.top.screen.songList ?? s.shuffleTarget  // the list this frame read (CLA-223)
+            if s.shuffleTakesFrame && s.tracks(in: list).contains(where: { !$0.missing }) { s.stack.removeLast() }
+            shuffle(list)
         }
         if s.startToken == token && !s.top.error {  // CLA-173: a list start waited for this read
             s.startToken = nil
@@ -936,6 +938,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.stack = [Frame(screen: .login)]; s.signedIn = false; s.sessionEnded = false  // the library belongs to that account
         s.library = []; s.playlistsLoaded = false; s.loadedTracks = []; s.artists = []; s.artistsLoaded = false
         s.extraTracks = []; s.trackReads = []; s.readsPending = [:]; s.heldWords = nil; s.readAt = [:]; s.refreshing = []; s.artReads = [:]
+        s.readAheadBox.value = ReadAheadState()  // the next account reads ahead again
         s.coverFlowAlbum = nil; s.letterUntil = 0; s.coverFlowSteps = []
         s.toast = ""; s.toastUntil = 0  // an older toast must not cover the login words
         s.hint = nil; s.hintAt = 0; s.hintTip = false; s.heldToast = ""  // nor a toast that waited for a hint
@@ -973,20 +976,23 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// The Shuffle Songs row, and Play with nothing to resume (CLA-61; CLA-161, Jason 12:24 JST
     /// 11-20: Play does what Shuffle Songs does). The whole list shuffles from a random song,
     /// with Shuffle on: Songs on Apple Music, Liked Songs on Spotify. A list not read yet loads first.
+    /// CLA-223: with the Songs setting All, the list is `Playlist.allSongsID`, which the `Library`
+    /// builds from the songs and every playlist. It loads the same way, in one read.
     func shuffleSongs() {
         if s.offline { return toast(offlineStart) }
+        let list = s.shuffleTarget
         // While a list loads, open nothing more, so no frame is left loading under another.
         if s.top.loading {
             // The shuffle list that loads starts when it is read. A start already pending stays as it is.
-            guard s.top.screen == .tracks(playlist: s.shuffleList), s.shuffleToken != s.top.token else { return }
+            guard s.top.screen == .tracks(playlist: list), s.shuffleToken != s.top.token else { return }
             s.shuffleToken = s.top.token; s.startToken = nil
             s.shuffleTakesFrame = false  // the person opened this list: Now Playing opens over it
             return
         }
-        if s.loadedTracks.contains(s.shuffleList) {
-            shuffle(s.shuffleList)
+        if s.loadedTracks.contains(list) {
+            shuffle(list)
         } else {  // not read yet: load, then shuffle
-            open(.tracks(playlist: s.shuffleList)); s.shuffleToken = s.tok; s.startToken = nil; s.shuffleTakesFrame = true
+            open(.tracks(playlist: list)); s.shuffleToken = s.tok; s.startToken = nil; s.shuffleTakesFrame = true
         }
     }
     /// CLA-173: Play on a playlist or album row starts it on Now Playing, like the iPod. Now
@@ -1009,13 +1015,25 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         guard !songs.isEmpty else { return }
         play(id, songs[s.shuffle ? env.random(songs.count) : 0].id)
     }
+    /// CLA-220: a new playlist list moves Cover Flow's covers; Cover Flow stays on the cover it showed.
+    func keepCoverFlow() {
+        guard let i = s.stack.lastIndex(where: { $0.screen == .coverFlow }) else { return }
+        let albums = s.coverFlowAlbums
+        if let id = s.coverFlowAlbum, let sel = albums.firstIndex(where: { $0.id == id }) {
+            s.stack[i].sel = sel
+        } else {
+            s.stack[i].sel = min(s.stack[i].sel, max(albums.count - 1, 0))
+        }
+    }
     /// Cover Flow opens on the playing album, else on the album it showed last, else on the
     /// middle album (card AE).
     func placeCoverFlow() {
-        let albums = s.albums
+        let albums = s.coverFlowAlbums
         let playing = s.current.flatMap { s.track($0)?.album?.id }
         let index = { (id: String?) in id.flatMap { id in albums.firstIndex { $0.id == id } } }
-        s.top.sel = index(playing) ?? index(s.coverFlowAlbum) ?? albums.count / 2
+        // CLA-220: a playing playlist that Cover Flow shows comes first, as a playing album does.
+        let list = s.current.map(\.playlist).flatMap { Album.isID($0) ? nil : $0 }
+        s.top.sel = index(list) ?? index(playing) ?? index(s.coverFlowAlbum) ?? albums.count / 2
         s.top.off = 0
         if albums.indices.contains(s.top.sel) { s.coverFlowAlbum = albums[s.top.sel].id }
     }
@@ -1023,7 +1041,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// step counts toward a fast spin; the ⏮ ⏭ buttons always move one album.
     func moveCoverFlow(_ d: Int, wheel: Bool) {
         guard !s.top.loading, !s.top.error, d != 0 else { return }
-        let albums = s.albums
+        let albums = s.coverFlowAlbums
         guard !albums.isEmpty else { return }
         var sel = clamp(s.top.sel, 0, albums.count - 1)
         for _ in 0..<abs(d) {
@@ -1242,7 +1260,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             }
             if s.top.screen == .coverFlow {
                 // The cover turns over into the song panel with the album's songs (card AF).
-                let albums = s.albums
+                let albums = s.coverFlowAlbums
                 guard !s.top.loading, albums.indices.contains(s.top.sel) else { return }
                 s.letterUntil = 0; s.coverFlowSteps = []  // so MENU comes back with no letter
                 return open(.albumPanel(album: albums[s.top.sel].id))
@@ -1277,9 +1295,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .coverFlow:
                 open(.coverFlow)
                 if !s.top.loading { placeCoverFlow() }
+                // CLA-220: with the playlists in Cover Flow, the playlist list reads too when it is old.
+                if s.words.coverFlowPlaylists && s.coverFlowShows == .all {
+                    refreshIfStale(.playlists)
+                }
             case .playlists: open(.playlists)
             case .artists: open(.artists)
-            case .songs: open(.tracks(playlist: Playlist.songsID))
+            case .songs: open(.tracks(playlist: s.shuffleTarget))  // CLA-223: the Songs setting
             case .artist(let id): open(.tracks(playlist: id))
             case .albums: open(.albums)
             case .album(let id): open(.tracks(playlist: id))
@@ -1303,11 +1325,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .shuffle: toggleShuffle()
             case .repeatMode: setRepeat(s.repeatMode.next)
             case .skin: s.skin = s.skin.next  // not in the Settings rows until Dark and Aqua exist
+            case .songsScope: s.songsScope = s.songsScope.next  // CLA-223
             case .deviceColor:  // CLA-196: the shown body's colors, in a loop
                 let colors = s.shownBody.colors
                 s.color = colors[((colors.firstIndex(of: s.color) ?? -1) + 1) % colors.count]
             case .body: if s.bodyOn { s.setBody(s.body.next) }  // CLA-196: the device keeps its one color
             case .clicker: s.clicker.toggle()
+            case .coverFlowShows: s.coverFlowShows = s.coverFlowShows.next  // CLA-220
             case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
             case .pickBody(let body):  // CLA-196: a press saves the body, then its colors
                 s.setBody(body)
@@ -1411,8 +1435,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // start that waits for its read stays as it is. Every other screen and row: as before.
             // CLA-199: an artist row starts that artist's songs, on Artists as on Search.
             if (s.top.loading && s.startToken == s.top.token) || s.startOnCovers { return }
-            if s.top.screen == .coverFlow, !s.top.loading, s.albums.indices.contains(s.top.sel) {
-                let id = s.albums[s.top.sel].id
+            if s.top.screen == .coverFlow, !s.top.loading, s.coverFlowAlbums.indices.contains(s.top.sel) {
+                let id = s.coverFlowAlbums[s.top.sel].id
                 s.letterUntil = 0; s.coverFlowSteps = []  // as Select: MENU comes back with no letter
                 // Now Playing opens over the covers. An empty album plays nothing and the covers stay.
                 if s.offline { return toast(offlineStart) }
@@ -1601,6 +1625,24 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         }
     }
     @inline(never) func applyLibrary() {
+        // CLA-223: a real change of the library (a sync that adds or removes a playlist or a
+        // song) makes the merged Songs list old. It stays read (its rows stay on screen) and
+        // becomes stale, so the usual refresh reads it again (`Library.reread`, which reads Songs
+        // and each playlist again): at once when it shows, else when Songs opens. A first read
+        // of another list (`tracksLoaded`, `artTracksRead`: covers, Artists, opening a playlist)
+        // brings no change, and a refresh only when its songs changed.
+        // `-.infinity`: stale at any time, also soon after launch.
+        switch action {
+        case .playlistsLoaded where s.loadedTracks.contains(Playlist.allSongsID),
+             .playlistsRefreshed where s.loadedTracks.contains(Playlist.allSongsID):
+            s.readAt[Playlist.allSongsID] = -.infinity
+        case .tracksRefreshed(let id, let tracks) where s.loadedTracks.contains(Playlist.allSongsID):
+            if id != Playlist.allSongsID, let tracks, tracks != s.tracks(in: id) { s.readAt[Playlist.allSongsID] = -.infinity }
+        default: break  // `.libraryStale` makes every list stale
+        }
+        if s.top.screen == .tracks(playlist: Playlist.allSongsID), s.signedIn, s.isLoaded(s.top.screen) {
+            refreshIfStale(s.top.screen)  // the merged list on screen reads again now
+        }
         switch action {
         case .readFailed(let token, let status):
             guard s.top.loading, s.top.token == token else { return }  // stale read
@@ -1626,7 +1668,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .playlistsLoaded(let token, let playlists):
             guard s.top.loading, s.top.token == token else { return }  // stale load
-            if let playlists { setPlaylists(playlists) }
+            if let playlists { setPlaylists(playlists); keepCoverFlow() }
             finishLoad(token, ok: playlists != nil)
 
         case .playlistsRefreshed(let playlists):
@@ -1641,6 +1683,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             let old = s.rows(for: Frame(screen: .playlists))
             setPlaylists(playlists)
             keepSelection(on: .playlists, old: old)
+            keepCoverFlow()
             if s.top.screen == .yourMusic && s.top.loading { s.namesAt = now }  // the names fill in from now
             if waiting && !holdForNames() { endHeldRead() }  // no playlists: setup goes on
 
@@ -1688,7 +1731,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             for (screen, rows) in zip(screens, old) { keepSelection(on: screen, old: rows) }
             // Cover Flow opens again on the album it shows now, also when its album left.
             if let flow = s.stack.last(where: { $0.screen == .coverFlow }) {
-                let albums = s.albums
+                let albums = s.coverFlowAlbums
                 if albums.indices.contains(flow.sel) { s.coverFlowAlbum = albums[flow.sel].id }
             }
 
@@ -1701,7 +1744,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
             } else if id == Playlist.likedSongsID {  // first, as an open's read puts it; not a Playlists row
                 s.library.insert(Playlist(id: id, name: s.likedSongsName, tracks: tracks), at: 0)
-            } else if id == Playlist.libraryID {  // the main menu's covers on Apple Music; not a row
+            } else if id == Playlist.libraryID || id == Playlist.songsID || id == Playlist.allSongsID {
+                // The main menu's covers on Apple Music, or the read-ahead of Songs; not a row.
                 s.library.append(Playlist(id: id, name: "", tracks: tracks))
             } else {
                 return  // the playlist is gone
@@ -2345,6 +2389,51 @@ private func searchAfter(_ s: inout AppState, _ before: SearchInputs, now: Doubl
         s.stack[f].off = min(s.stack[f].off, s.stack[f].sel)
     }
     if s.searchResults.isEmpty { s.searchPicked = false }
+}
+
+/// CLA-202 (Jason 19:46 JST 12-12, `Features.readAhead`, the phone): after launch, the main
+/// lists are read quietly, one at a time, so their first open shows rows at once: Albums, Songs
+/// (the merged list with the Songs setting All), the playlist list, the artists. Not each
+/// playlist's songs. Each read uses the quiet read path that Search uses (`refreshPlaylists`,
+/// `refreshArtists`, `readArtTracks`), with no loading look and no toast; its answer goes in like
+/// that path's answer. It waits for setup, the sign-in, the main menu's first screen and the
+/// network, and for any other read of the library (a cover read, a quiet reread, Search's read
+/// or an open the person started), so it never slows them. A read that fails is skipped: the
+/// normal first open still loads the list.
+private func readAheads(_ s: inout AppState) -> [Effect] {
+    guard s.features.readAhead else { return [] }
+    let playlists = AppState.readKey(.playlists), artists = AppState.artistsKey
+    func inFlight(_ key: String) -> Bool {
+        key == playlists || key == artists ? s.refreshing.contains(key) : s.artReads[key] != nil
+    }
+    func isRead(_ key: String) -> Bool {
+        switch key {
+        case playlists: s.playlistsLoaded
+        case artists: s.artistsLoaded
+        default: s.loadedTracks.contains(key)
+        }
+    }
+    if let key = s.readAheadBox.value.reading, !inFlight(key) {
+        s.readAheadBox.value.reading = nil
+        if !isRead(key) { s.readAheadBox.value.skipped.insert(key) }
+    }
+    guard s.readAheadBox.value.reading == nil, s.setupDone, s.signedIn, !s.offline, s.words.libraryRows,
+        s.stack.first?.screen == .main, s.searchBox.value.reading == nil, s.artReads.isEmpty, s.refreshing.isEmpty,
+        !s.stack.contains(where: \.loading) else { return [] }
+    let keys = [s.albumsList, s.shuffleTarget, playlists, artists]
+    guard let key = keys.first(where: { !isRead($0) && !s.readAheadBox.value.skipped.contains($0) }) else { return [] }
+    s.readAheadBox.value.reading = key
+    switch key {
+    case playlists:
+        s.refreshing.insert(key)
+        return [.refreshPlaylists]
+    case artists:
+        s.refreshing.insert(key)
+        return [.refreshArtists]
+    default:
+        s.artTok += 1; s.artReads[key] = s.artTok
+        return [.readArtTracks(token: s.artTok, playlist: key)]
+    }
 }
 
 /// CLA-183: while Search is open, the lists it finds songs in are read quietly, one at a time,

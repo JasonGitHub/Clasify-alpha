@@ -64,6 +64,80 @@ public enum AppleMusicReads {
         return try await request.response().items.first
     }
 
+    /// CLA-223: the Songs setting All: the Songs list's songs, then each library playlist's songs
+    /// (not Favorite Songs, as the playlist list), each song once, by its store ID, then put in
+    /// `Track.titleOrder`. The same list and order as `AppleMusicLibrary`'s, so Next and Prev
+    /// follow the list on screen. The playlist list and each playlist's songs are the shared
+    /// reads that the Songs screen and the read-ahead made (`libraryPlaylists`, `songs(ofPlaylist:)`),
+    /// so a play start reads no playlist again. A playlist that can't be read is left out; nil
+    /// when the Songs list or the playlist list can't be read.
+    static func allSongs() async -> [Song]? {
+        guard var all = await songs(for: ClasifyCore.Playlist.songsID),
+              let lists = try? await libraryPlaylists() else { return nil }
+        var seen = Set(all.map { AppleMusicID.song($0.id) })
+        let reads = PlaylistReads()
+        reads.lists = lists.filter { $0.name != favoritesName }
+        await withTaskGroup(of: Void.self) { group in  // four at a time, as the album reads
+            for i in reads.lists.indices {
+                if i >= 4 { _ = await group.next() }
+                group.addTask { @Sendable @MainActor in await reads.read(i) }
+            }
+        }
+        for i in reads.lists.indices {
+            guard let songs = reads.songs[i] else { continue }
+            for song in songs where seen.insert(AppleMusicID.song(song.id)).inserted { all.append(song) }
+        }
+        let keys = all.enumerated().map { index, song in
+            var key = track(song)  // no covers: only the title counts
+            key.id = String(index)
+            return key
+        }
+        return ClasifyCore.Track.titleOrder(keys).compactMap { Int($0.id) }.map { all[$0] }
+    }
+
+    /// The library's playlists, with every batch read, so a large library loses none. Read once
+    /// and shared until `forgetPlaylists`. Throws when a read fails. The Playlists list and the
+    /// merged Songs list both use it.
+    static func libraryPlaylists() async throws -> [MusicKit.Playlist] {
+        try await playlistList.value("") {
+            var batch = try await MusicLibraryRequest<MusicKit.Playlist>().response().items
+            var lists = Array(batch)
+            while batch.hasNextBatch {
+                guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
+                lists += next
+                batch = next
+            }
+            return lists
+        }
+    }
+
+    /// The songs of library playlist `id` (its store ID), read once and shared until
+    /// `forgetPlaylist` or `forgetPlaylists`: the Playlists screen, the merged Songs list and the
+    /// player's merged queue use the same read. `playlist` saves the read by ID when the caller
+    /// has it. Throws `AppleMusicReadError.missing` for a playlist that is not in the library.
+    static func songs(ofPlaylist id: String, playlist: MusicKit.Playlist? = nil) async throws -> [Song] {
+        try await playlistSongs.value(id) {
+            let found: MusicKit.Playlist?
+            if let playlist { found = playlist } else { found = try await Self.playlist(id) }
+            guard let found else { throw AppleMusicReadError.missing }
+            return try await Self.songs(of: found)
+        }
+    }
+
+    /// CLA-223: the shared playlist reads (`libraryPlaylists`, `songs(ofPlaylist:)`).
+    private static let playlistList = SharedReads<String, [MusicKit.Playlist]>()
+    private static let playlistSongs = SharedReads<String, [Song]>()
+
+    /// Forgets the playlist list, and with `songs` each playlist's songs too, so the next read
+    /// asks MusicKit again.
+    static func forgetPlaylists(songs: Bool) {
+        playlistList.forgetAll()
+        if songs { playlistSongs.forgetAll() }
+    }
+
+    /// Forgets the songs of playlist `id`, so the next read asks MusicKit again.
+    static func forgetPlaylist(_ id: String) { playlistSongs.forget(id) }
+
     /// All songs of a playlist, in order, with every batch read. Music videos are left out.
     /// Throws when a read fails, so a long list is never cut short.
     static func songs(of playlist: MusicKit.Playlist) async throws -> [Song] {
@@ -89,6 +163,7 @@ public enum AppleMusicReads {
     /// The songs that a store context plays: a playlist, "Favorite Songs", or an album
     /// (`applemusic:album:`, its library songs: `album(_:)`). nil when the context can't be read.
     static func songs(for context: String) async -> [Song]? {
+        if context == ClasifyCore.Playlist.allSongsID { return await allSongs() }
         if context == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(context) {
             guard let albums = try? await libraryAlbums(), let order = try? await order(of: context, in: albums) else { return nil }
             let songs = albums.flatMap { $0.songs }
@@ -232,6 +307,18 @@ public enum AppleMusicReads {
             guard let album = try? await albums[i].with([.tracks], preferredSource: .library),
                   let read = try? await AppleMusicReads.songs(in: album.tracks) else { return }
             songs[i] = read
+        }
+    }
+
+    /// CLA-223: the playlist reads of the merged Songs list, kept on the main actor while they run.
+    @MainActor private final class PlaylistReads {
+        var lists: [MusicKit.Playlist] = []
+        /// The songs of playlist `i`, when its read worked.
+        var songs: [Int: [Song]] = [:]
+
+        func read(_ i: Int) async {
+            // One playlist that can't be read is left out, so it never loses the list.
+            songs[i] = try? await AppleMusicReads.songs(ofPlaylist: AppleMusicID.playlist(lists[i].id), playlist: lists[i])
         }
     }
 

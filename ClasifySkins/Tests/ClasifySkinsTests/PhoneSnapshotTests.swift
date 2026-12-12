@@ -98,6 +98,34 @@ extension PocketSnapshotTests {
         }
     }
 
+    /// CLA-220: Cover Flow with Apple Music playlists among the albums, and a playlist's song
+    /// panel, at the three phone sizes.
+    @Test func coverFlowWithPlaylistsAtThreeSizes() throws {
+        let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
+        let mixCover = try #require(Self.solidImage(red: 0.2, green: 0.45, blue: 0.85))
+        let art = Artwork { $0.hasPrefix("pc") ? mixCover : cover }
+        var s = phoneLibrary()
+        let mix = (1...9).map { Track(id: "m\($0)", title: "Mix Song \($0)", artist: "Band \($0)", duration: 200) }
+        s.library.removeAll { $0.id.hasPrefix("spotify:playlist:") }
+        s.library.append(Playlist(id: "applemusic:playlist:chill", name: "Chill Mix", tracks: mix, coverID: "pc", largeCoverID: "pc-large"))
+        s.library.append(Playlist(id: "applemusic:playlist:bare", name: "Bare List", tracks: []))
+        s.loadedTracks.insert("applemusic:playlist:chill")
+        let order = ["Aja", "Bare List", "Blue", "Chill Mix", "Clouds", "Dark Side", "Eno"]
+        #expect(s.coverFlowAlbums.map(\.name) == order)
+        for phone in Self.phones {
+            var flow = s
+            flow.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
+            flow.top.sel = 3  // Chill Mix
+            try renderPhone(flow, phone, "cover-flow-playlists", artwork: art)
+            flow.top.sel = 1  // Bare List: no cover
+            try renderPhone(flow, phone, "cover-flow-playlist-no-cover", artwork: art)
+            flow.top.sel = 3
+            flow.stack.append(Frame(screen: .albumPanel(album: "applemusic:playlist:chill")))
+            flow.top.sel = 1
+            try renderPhone(flow, phone, "cover-flow-playlist-panel", artwork: art)
+        }
+    }
+
     /// Step 7's check: the other screens on the phone (About, messages, setup), on the iPhone 16.
     @Test func thePhoneBodyWithItsOtherScreens() throws {
         let phone = Self.phones[1]

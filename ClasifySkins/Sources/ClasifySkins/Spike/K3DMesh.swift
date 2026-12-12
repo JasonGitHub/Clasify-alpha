@@ -387,6 +387,16 @@ public struct K3DFlip {
     /// CLA-196 (card DB.1 A): one more Body spin starts as this spin's turn ends. The 2D device
     /// is the next body already, so it stays hidden to the end of this spin.
     public var nextSpinComes = false
+    /// CLA-196 (card DB.1 A): when the next Body spin starts after a pick past 90° of a spin that
+    /// ends at `ends`, with fades of `fade` seconds: its turn starts as this turn ends, its start
+    /// one fade back. A pick after this turn ended (its end fade) starts it now, at the start of
+    /// its turn (Jason's recording 23:15 JST 12-04). `due`: it starts now, so the skin starts it in
+    /// the same update (frame test on #709 and #710: started from a task woken 148 ms late, the
+    /// new body showed at rest over the old one before its spin).
+    public static func nextSpin(after ends: Date, fade: Double, now: Date) -> (turnEnds: Date, start: Date, due: Bool) {
+        let turnEnds = max(ends.addingTimeInterval(-fade), now)
+        return (turnEnds, turnEnds.addingTimeInterval(-fade), turnEnds <= now)
+    }
     /// CLA-196 (Jason's recording 23:15 JST 12-04, CTO 12-04): how far macOS pushed the window
     /// down as this Body spin started (a taller body under the menu bar), in points. The device
     /// starts that far up, at its place before, and eases down over the turn (`drop(at:)`).
