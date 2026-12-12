@@ -103,10 +103,24 @@ extension PocketSnapshotTests {
         let phone = Self.phones[1]
         var s = AppState(platform: .phone)
         s.deviceColor = .silver
-        for (name, screen) in [("hello", Screen.hello), ("color", .color), ("pick-music", .pickMusic)] {
+        // No Pick Your Color: the phone's body is always black (Jason 13:52 JST 12-12).
+        for (name, screen) in [("hello", Screen.hello), ("pick-music", .pickMusic)] {
             s.stack = [Frame(screen: screen)]
             try renderPhone(s, phone, name, time: 6)
         }
+        // A fresh install loads its settings with `body.on` on by default: no Pick Your myPod and
+        // no Body row on the phone; a Hello press starts the login over Hello.
+        let defaults = try #require(UserDefaults(suiteName: "phone-fresh-\(UUID().uuidString)"))
+        var fresh = AppState(platform: .phone)
+        fresh.settings = Settings(from: defaults)
+        fresh.service = .appleMusic  // as the store reads it on the phone
+        #expect(!fresh.bodyOn && !fresh.rows(for: Frame(screen: .settings)).contains(.body))
+        fresh.stack = [Frame(screen: .hello)]
+        let env = Dependencies(now: { 1 }, random: { _ in 0 })
+        _ = reduce(&fresh, .arrived, env)  // the phone shell sends it (#689)
+        _ = reduce(&fresh, .select, env)  // the core tests check the login effect
+        #expect(fresh.stack.count == 1 && fresh.top.screen == .hello)
+        try renderPhone(fresh, phone, "hello-pressed", time: 6)
         let lib = phoneLibrary()
         func open(_ screens: [Screen], _ name: String, sel: Int = 0, _ change: (inout AppState) -> Void = { _ in }) throws {
             var next = lib

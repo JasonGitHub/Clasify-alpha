@@ -256,7 +256,9 @@ extension AppState {
             (nowPlayingBar, menuBar) = (newValue.nowPlayingBar, newValue.menuBar)
             service = newValue.service
             searchOn = newValue.searchOn
-            (bodyOn, body, nanoColor) = (newValue.bodyOn, newValue.body, newValue.nanoColor)
+            // CLA-202: the phone has one body, always black. With `colorChoice` off, `body.on` (on
+            // by default) reads as off: no Pick Your myPod, no Body row, no MENU back to it.
+            (bodyOn, body, nanoColor) = (newValue.bodyOn && features.colorChoice, newValue.body, newValue.nanoColor)
             setupDone = newValue.setupDone
             hintsDone = newValue.hintsDone
             (tourOn, tourHides) = (newValue.tourOn, newValue.tourHides)

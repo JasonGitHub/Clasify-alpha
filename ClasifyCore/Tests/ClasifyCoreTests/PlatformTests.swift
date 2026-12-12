@@ -17,6 +17,7 @@ import Testing
         let phone = Features(.phone)
         #expect(phone.services == [.appleMusic] && !phone.serviceChoice)
         #expect(!phone.menuBar && !phone.views3D && !phone.wheelVolume && !phone.search)
+        #expect(f.colorChoice && Features(.macStore).colorChoice && !phone.colorChoice)  // the phone is always black
     }
 
     @Test func theMacKeepsTodaysRows() {
@@ -32,8 +33,25 @@ import Testing
     @Test func thePhoneHasNoServiceMenuBarOrSearchRow() {
         var s = on(.phone, mainMenu())
         s.searchOn = true
-        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .albumArt, .deviceColor, .clicker, .about, .logOut])
+        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .albumArt, .clicker, .about, .logOut])
         #expect(!s.rows(for: Frame(screen: .main)).contains(.search))
+    }
+
+    @Test func thePhoneSettingsHaveNoColorRowAndTheWheelSkipsNone() {
+        var s = on(.phone, mainMenu())
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .settings) ?? -1
+        send(&s, .select)
+        #expect(s.top.screen == .settings)
+        let color = s.color, clicker = s.clicker
+        send(&s, .wheel(3))  // Shuffle, Repeat, Album Art, then Clicker where Color was
+        #expect(s.rows(for: s.top)[s.top.sel] == .clicker)
+        send(&s, .select)
+        #expect(s.clicker != clicker && s.color == color)
+        send(&s, .wheel(40))
+        #expect(s.rows(for: s.top)[s.top.sel] == .logOut)  // the last row, as before
+        var store = on(.macStore, mainMenu())
+        store.service = .appleMusic
+        #expect(store.rows(for: Frame(screen: .settings)).contains(.deviceColor))
     }
 
     @Test func thePhoneTourHasNoTurnOrMenuBarStep() {

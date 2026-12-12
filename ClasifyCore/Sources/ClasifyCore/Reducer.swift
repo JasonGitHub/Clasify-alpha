@@ -888,7 +888,23 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         // result is stale then.
         if s.restoring { s.restoring = false; s.authAttempt += 1 }
         signOut(); fx.append(.logOut)
-        if s.service != .spotify { s.stack = [s.features.serviceChoice ? pickMusic() : Frame(screen: .color)] }  // CLA-202
+        if s.service != .spotify {  // CLA-202: on the phone, back to Hello, whose press signs in
+            s.stack = [s.features.serviceChoice ? pickMusic() : Frame(screen: s.promptScreen)]
+            if s.top.screen == .hello { s.helloAt = now }
+        }
+    }
+    /// Setup's color step: Pick Your Color, or on the phone (always black) what comes after it.
+    func colorStep() {
+        if s.features.colorChoice { openSetupPick(.color) } else { afterColor() }
+    }
+    /// After the color: the music pick (card BM, 257), or with one service its login, whose
+    /// prompt shows over this screen (CLA-202: Color, or Hello on the phone).
+    func afterColor() {
+        if s.signedIn { setupNext() } else if s.features.serviceChoice { s.stack.append(pickMusic()) } else {
+            s.authAttempt += 1
+            s.stack[s.stack.count - 1].token = s.authAttempt
+            logIn()
+        }
     }
     /// A setup pick, Pick Your myPod or the color step (card AW), on the saved choice. The skin
     /// times its hint from `colorAt` and `colorTurnAt`.
@@ -1214,7 +1230,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             }
             if s.top.screen == .hello {  // card AT: a press begins setup
                 if s.bodyOn { return openSetupPick(.pickBody) }  // CLA-196: Pick Your myPod first
-                return openSetupPick(.color)
+                return colorStep()
             }
             if s.top.screen == .coverFlow {
                 // The cover turns over into the song panel with the album's songs (card AF).
@@ -1288,15 +1304,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
             case .pickBody(let body):  // CLA-196: a press saves the body, then its colors
                 s.setBody(body)
-                openSetupPick(.color)
+                colorStep()
             case .color(let color):  // card AW: a press saves the color, then the music pick (card BM, 257)
                 s.color = color
-                if s.signedIn { setupNext() } else if s.features.serviceChoice { s.stack.append(pickMusic()) } else {
-                    // CLA-202: the phone has Apple Music only, so no pick: its prompt shows over Color.
-                    s.authAttempt += 1
-                    s.stack[s.stack.count - 1].token = s.authAttempt
-                    logIn()
-                }
+                afterColor()
             case .pickService(let service):
                 if service != s.service { use(service); fx.append(.setService(service)) }
                 if service == .spotify {
