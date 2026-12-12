@@ -116,7 +116,8 @@ extension PocketSnapshotTests {
             #expect(size < 4096, "\(unit.unicodeScalars.map(\.value)): \(size) bytes")
         }
         // CTO on #731: a real thumbnail of a busy cover, with the longest texts, fits too.
-        let real = try #require(LockCardContent.thumbnail(of: try #require(Self.busyCover())))
+        let busy = try #require(Self.busyCover())
+        let real = try #require(LockCardContent.thumbnail(of: busy))
         let long = String(repeating: "👨‍👩‍👧‍👦", count: 300)
         let card = LockCardContent(title: long, artist: long, album: long, position: 999, count: 9999,
                                    playing: true, elapsed: 1, duration: 2, at: Self.lockAt, cover: real)
