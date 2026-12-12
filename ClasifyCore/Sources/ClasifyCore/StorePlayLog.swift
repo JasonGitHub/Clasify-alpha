@@ -25,7 +25,7 @@ extension Store {
             case .stop: log.add("send stop")
             case .next(let gen): log.add("send next gen \(gen)")
             case .prev(let gen): log.add("send prev gen \(gen)")
-            case .seek(let t, let gen): log.add("send seek \(Int(t)) s gen \(gen)")
+            // A scrub seeks on each wheel step: the player logs the scrub's start and end (CLA-236).
             case .setShuffle(let on): log.add("send shuffle \(on)")
             case .setRepeat(let mode): log.add("send repeat \(mode.rawValue)")
             default: break

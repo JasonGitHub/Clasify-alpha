@@ -65,9 +65,18 @@ public final class AppleMusicPlayer: Player {
     private lazy var seeks = NewestWins<Double>(wait: Self.seekRest) { [weak self] seconds in
         // The jump is for the song that was playing at the turn: a song that ended in the wait
         // must not jump (Codex on #714).
-        guard let self, self.hasQueue, !self.stopped, !self.loading, self.nowPlaying == self.seekTrack else { return }
-        self.player.playbackTime = seconds
+        guard let self else { return }
+        guard self.hasQueue, !self.stopped, !self.loading, self.nowPlaying == self.seekTrack else {
+            self.log.add("scrub end: jump to \(Int(seconds)) s dropped (another song, a load or a stop)")
+            self.scrub = nil
+            return
+        }
+        self.jump(to: seconds)
     }
+    /// CLA-236: when the scrub's first and last wheel steps came, and the jump that waits for
+    /// `playbackTime` to reach its target, for the play log only.
+    private var scrub: (first: ContinuousClock.Instant, last: ContinuousClock.Instant)?
+    private var jumped: (target: Double, at: ContinuousClock.Instant)?
     /// The song that the waiting jump is for: the last song that a poll reported. A song that
     /// ended before the poll saw it has a new entry, so the jump does not match it.
     private var seekTrack: String?
@@ -248,6 +257,11 @@ public final class AppleMusicPlayer: Player {
         if loading { pendingSeek = seconds; return }  // the load runs it
         guard hasQueue else { return }
         seekTrack = lastTrack  // the song that the reducer last heard of, so the one on screen
+        let now = ContinuousClock.now
+        // CLA-236: no jump waits, so this step starts a scrub (a skip or a load drops the old one).
+        let first = seeks.value == nil ? now : scrub?.first ?? now
+        if seeks.value == nil { log.add("scrub start at \(Int(player.playbackTime)) s") }
+        scrub = (first, now)
         seeks.ask(seconds)  // one jump when the wheel rests
     }
 
@@ -332,6 +346,7 @@ public final class AppleMusicPlayer: Player {
         // ID that the library did not give.
         let track = player.queue.currentEntry.flatMap(storeID) ?? lastTrack
         logChange(status)
+        logJump()
         if let track, track != lastTrack || playing != lastPlaying {
             if track != lastTrack { seeks.cancel() }  // the song changed: drop the old song's jump
             lastTrack = track
@@ -356,6 +371,35 @@ public final class AppleMusicPlayer: Player {
         lastLogged = seen
         log.add("poll entry \(entry?.id ?? "none") \(entry?.title ?? "-") as \(entry.flatMap(storeID) ?? "not ours"), "
             + "status \(status), \(Int(player.playbackTime)) s")
+    }
+
+    /// CLA-236: the jump at the scrub's end, with play log lines: the target and how long after
+    /// the scrub's last and first steps, and how long setting `playbackTime` held the main actor.
+    private func jump(to seconds: Double) {
+        if let scrub {
+            log.add("scrub end: jump to \(Int(seconds)) s, \(PlayLog.ms(since: scrub.last)) ms after the last step, "
+                + "\(PlayLog.ms(since: scrub.first)) ms after the first")
+        }
+        scrub = nil
+        let setting = ContinuousClock.now
+        player.playbackTime = seconds
+        log.add("seek sent: playbackTime set in \(PlayLog.ms(since: setting)) ms, reads \(Int(player.playbackTime)) s")
+        jumped = log.isOn ? (seconds, ContinuousClock.now) : nil
+    }
+
+    /// CLA-236: one line when a poll first finds the song within 1 s of the jump's target, or
+    /// that it was not there after 10 s.
+    private func logJump() {
+        guard let jumped else { return }
+        let at = player.playbackTime, ms = PlayLog.ms(since: jumped.at)
+        if abs(at - jumped.target) < 1 {
+            log.add("seek reached \(Int(jumped.target)) s, \(ms) ms after it was sent")
+        } else if ms > 10_000 {
+            log.add("seek not at \(Int(jumped.target)) s after 10 s: at \(Int(at)) s")
+        } else {
+            return
+        }
+        self.jumped = nil
     }
 
     /// CLA-230: an error for the play log: its domain, code and text. MusicKit's texts hold no
