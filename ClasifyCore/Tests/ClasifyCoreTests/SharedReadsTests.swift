@@ -90,6 +90,15 @@ import Testing
         #expect(songs == ["a", "b"] && library.reads["p1"] == 2)
     }
 
+    @Test func valuesGiveTheKeptReadsAndSkipFailedOnes() async throws {
+        let library = FakeLibrary(), reads = SharedReads<String, [String]>()
+        library.fails = ["p2"]
+        _ = try await reads.value("p1") { try await library.read("p1") }
+        _ = try? await reads.value("p2") { try await library.read("p2") }
+        #expect(await reads.values() == [["a", "b"]])
+        #expect(library.reads == ["p1": 1, "p2": 1])  // values() reads nothing
+    }
+
     @Test func aSecondPlayStartReadsNoPlaylistAgain() async throws {
         let library = FakeLibrary(), model = Merged(library)
         let first = try await model.allSongs()  // the Songs screen or the read-ahead
