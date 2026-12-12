@@ -65,6 +65,12 @@ final class PhoneModel {
         battery = PhoneBattery(store: store)
     }
 
+    /// An input from the skin. The center button taps first, then the store gets the press.
+    func send(_ action: Action) {
+        if action == .select { haptics?.press() }
+        store.send(action)
+    }
+
     private static func open(_ page: String) {
         if let url = URL(string: page) { UIApplication.shared.open(url) }
     }

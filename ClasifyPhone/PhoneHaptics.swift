@@ -13,10 +13,19 @@ final class PhoneHaptics {
     private weak var store: Store?
     private var lastTick: ContinuousClock.Instant?
     private let generator = UISelectionFeedbackGenerator()
+    private let pressGenerator = UIImpactFeedbackGenerator(style: .light)
 
     init(store: Store) {
         self.store = store
         generator.prepare()
+        pressGenerator.prepare()
+    }
+
+    /// The center button's tap (Jason 14:41 JST 12-12). No sound; the Clicker setting turns it off too.
+    func press() {
+        guard store?.state.clicker == true else { return }
+        pressGenerator.impactOccurred()
+        pressGenerator.prepare()
     }
 
     func step() {
