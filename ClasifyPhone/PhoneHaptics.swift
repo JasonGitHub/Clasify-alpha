@@ -12,8 +12,9 @@ final class PhoneHaptics {
 
     private weak var store: Store?
     private var lastTick: ContinuousClock.Instant?
-    private let generator = UISelectionFeedbackGenerator()
-    private let pressGenerator = UIImpactFeedbackGenerator(style: .light)
+    // Jason 15:42 JST 12-12: all taps stronger. The tick was a selection tick, the press was light.
+    private let generator = UIImpactFeedbackGenerator(style: .light)
+    private let pressGenerator = UIImpactFeedbackGenerator(style: .medium)
 
     init(store: Store) {
         self.store = store
@@ -21,7 +22,8 @@ final class PhoneHaptics {
         pressGenerator.prepare()
     }
 
-    /// The center button's tap (Jason 14:41 JST 12-12). No sound; the Clicker setting turns it off too.
+    /// The tap of the center button and of the ring's four presses (Jason 14:41 and 15:16 JST
+    /// 12-12). No sound; the Clicker setting turns it off too.
     func press() {
         guard store?.state.clicker == true else { return }
         pressGenerator.impactOccurred()
@@ -34,7 +36,7 @@ final class PhoneHaptics {
         let now = ContinuousClock.now
         if let lastTick, now - lastTick < Self.minGap { return }
         lastTick = now
-        generator.selectionChanged()
+        generator.impactOccurred()
         generator.prepare()  // keeps the Taptic Engine ready for the next step
     }
 }
