@@ -165,7 +165,7 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
         #expect(s.top.screen == .coverFlow && s.top.sel == middle)
     }
 
-    @Test func withAlbumArtOffOrOfflineItIsAPlainSlide() {
+    @Test func offlineItIsAPlainSlide() {
         var s = withCoverFlow(tenAlbums)
         send(&s, .select)
         let album = s.albums[s.top.sel].id
@@ -173,13 +173,7 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
         send(&s, .tracksLoaded(token: s.startToken ?? -1, playlist: album, tracks: coverSongs(s, album)), .menu)
         #expect(s.top.screen == .coverFlow && s.loadedTracks.contains(album))
         s.current = nil; s.isPlaying = false
-        s.albumArt = .off
-        send(&s, .play)
-        #expect(s.top.screen == .now && s.navMove == .push && !s.nowOverCovers)
-        send(&s, .menu)
-        #expect(s.top.screen == .coverFlow && s.navMove == .push)
-        // Offline at MENU: no cover may fly back either.
-        s.albumArt = .all
+        // Offline at MENU: no cover may fly back.
         send(&s, .play, .offline(true), .menu)
         #expect(s.top.screen == .coverFlow && s.navMove == .push)
     }

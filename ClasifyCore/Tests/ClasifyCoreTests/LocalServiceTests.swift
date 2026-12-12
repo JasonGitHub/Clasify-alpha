@@ -99,12 +99,12 @@ import Testing
 /// Card CR: "No songs yet" on On This Mac with an empty library, with "Check again" and
 /// "Pick Your Music".
 @Suite struct LocalNoSongsTests {
-    func signedIn(albumArt: AlbumArt) -> AppState {
+    func signedIn() -> AppState {
         var s = afterSetup()
-        (s.service, s.words, s.albumArt) = (.local, .local, albumArt)
+        (s.service, s.words) = (.local, .local)
         send(&s, .launch)
         let fx = send(&s, .restored(token: s.authAttempt, ok: true))
-        // The whole library is read when the main menu opens, also with no covers beside it.
+        // The whole library is read when the main menu opens.
         #expect(fx.filter { if case .readArtTracks = $0 { true } else { false } }
             == [.readArtTracks(token: s.artTok, playlist: Playlist.libraryID)])
         #expect(s.top.screen == .main)
@@ -112,8 +112,8 @@ import Testing
     }
 
     @Test func anEmptyLibraryShowsNoSongsAndCheckAgainReadsItAgain() {
-        for art in [AlbumArt.all, .nowPlaying] {
-            var s = signedIn(albumArt: art)
+        do {
+            var s = signedIn()
             send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: []))
             #expect(s.localEmpty && s.stack == [Frame(screen: .noSongs)])
             #expect(s.rows(for: s.top) == [.checkLibrary, .pickYourMusic] && s.top.screen.isList)
@@ -129,7 +129,7 @@ import Testing
     }
 
     @Test func pickYourMusicLeavesOnThisMac() {
-        var s = signedIn(albumArt: .all)
+        var s = signedIn()
         send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: []))
         send(&s, .wheel(1))
         #expect(send(&s, .select).contains(.logOut))
@@ -137,7 +137,7 @@ import Testing
     }
 
     @Test func aLibraryWithSongsKeepsTheMainMenu() {
-        var s = signedIn(albumArt: .all)
+        var s = signedIn()
         let song = Track(id: "local:track:1", title: "Song", artist: "Band", duration: 180)
         send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: [song]))
         #expect(!s.localEmpty && s.top.screen == .main)

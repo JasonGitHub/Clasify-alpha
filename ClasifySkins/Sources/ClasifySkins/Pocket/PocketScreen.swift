@@ -83,9 +83,9 @@ struct PocketMeasures: Equatable, Sendable {
         sliderDrop: 284.5 - Pocket.screenHeight,
         artSide: 284.5 + 25)
 
-    /// The room for Now Playing's text lines: with a cover, from its left edge to 8 points from
-    /// the right; with none, the screen less 8 points on each side.
-    func nowRoom(art: Bool) -> Double { art ? Double(Pocket.screenWidth - nowTextLeft - 8) : Labels.nowRoom(art: false) }
+    /// The room for Now Playing's text lines: from their left edge, right of the cover, to 8 points
+    /// from the right. CLA-219: the cover always shows.
+    func nowRoom() -> Double { Double(Pocket.screenWidth - nowTextLeft - 8) }
 }
 
 /// The Pocket colors, from the mockup's inline styles.
@@ -241,7 +241,6 @@ struct PocketScreen: View {
     @ViewBuilder private var parts: some View {
         // A half screen (the main menu, Playlists) is a 150 point pane (half the screen) with a shadow, over
         // covers on the right. The panel stays between them, so it does not start again.
-        // With Album Art set to Now Playing or Off, they are full-width lists and load no covers.
         // The setup screens are split the same way, with the small device on the right (cards AW, AX).
         let preview = setupPreview
         let logo = pickedService

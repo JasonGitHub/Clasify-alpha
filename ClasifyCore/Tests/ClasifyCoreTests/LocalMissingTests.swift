@@ -66,7 +66,7 @@ import Testing
     }
 
     @Test func everyFileMissingShowsOnADrive() {
-        var s = LocalNoSongsTests().signedIn(albumArt: .all)
+        var s = LocalNoSongsTests().signedIn()
         let gone = Track(id: "local:track:1", title: "Song", artist: "Band", duration: 180, missing: true)
         send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: [gone]))
         #expect(s.localEmpty && s.localOnDrive && s.stack == [Frame(screen: .noSongs)])
@@ -77,7 +77,7 @@ import Testing
         send(&s, .tracksRefreshed(playlist: Playlist.libraryID, tracks: [back]))
         #expect(!s.localEmpty && !s.localOnDrive && s.stack == [Frame(screen: .main)])
         // An empty library is "No songs yet", not on a drive.
-        var empty = LocalNoSongsTests().signedIn(albumArt: .all)
+        var empty = LocalNoSongsTests().signedIn()
         send(&empty, .artTracksRead(token: empty.artTok, playlist: Playlist.libraryID, tracks: []))
         #expect(empty.localEmpty && !empty.localOnDrive)
     }

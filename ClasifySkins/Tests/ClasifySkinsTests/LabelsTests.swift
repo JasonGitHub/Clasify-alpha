@@ -331,15 +331,9 @@ func sampleState(platform: Platform = .mac) -> AppState {
         var s = sampleState()
         s.shuffle = true
         s.repeatMode = .one
-        s.albumArt = .off
         #expect(Labels.row(.shuffle, on: .settings, in: s) == .init(label: "Shuffle", value: "Songs"))
         #expect(Labels.row(.repeatMode, on: .settings, in: s) == .init(label: "Repeat", value: "One"))
         #expect(Labels.row(.skin, on: .settings, in: s) == .init(label: "Skin", value: "Pocket"))
-        #expect(Labels.row(.albumArt, on: .settings, in: s) == .init(label: "Album Art", value: "Off"))
-        s.albumArt = .nowPlaying
-        #expect(Labels.row(.albumArt, on: .settings, in: s) == .init(label: "Album Art", value: "Now Playing"))
-        s.albumArt = .all
-        #expect(Labels.row(.albumArt, on: .settings, in: s) == .init(label: "Album Art", value: "All"))
         #expect(Labels.row(.deviceColor, on: .settings, in: s) == .init(label: "Color", value: "Silver"))  // change 169
         s.deviceColor = .black
         #expect(Labels.row(.deviceColor, on: .settings, in: s) == .init(label: "Color", value: "Black"))

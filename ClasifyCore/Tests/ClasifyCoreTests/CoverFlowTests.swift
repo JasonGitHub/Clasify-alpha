@@ -48,11 +48,6 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
         #expect(s.navMove == .doors && !s.navForward)  // the doors close
         send(&s, .wheel(3), .select, now: 154)  // Albums: both half screens, only the list slides
         #expect(s.navMove != .doors)
-        // With Album Art off, the main menu is a full screen: no whole move, so no doors.
-        var off = withCoverFlow(tenAlbums)
-        off.albumArt = .off
-        send(&off, .select, now: 150)
-        #expect(off.top.screen == .coverFlow && off.navMove != .doors)
     }
 
     @Test func itOpensWhereYouLeftItAndOnThePlayingAlbum() {
@@ -286,14 +281,7 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
         #expect(mainMenu().coverFlowFrame == nil)
     }
 
-    @Test func withAlbumArtOffOrOfflineASongPushesNowPlayingInstead() {
-        var off = withPanel()
-        off.albumArt = .off
-        send(&off, .select, .select, now: 151)  // the panel, then its first song
-        #expect(off.top.screen == .now && off.navMove == .push && !off.nowOverPanel)
-        send(&off, .menu, now: 152)
-        #expect(off.navMove == .push)
-
+    @Test func offlineASongPushesNowPlayingInstead() {
         var s = withPanel()
         send(&s, .select, .select, now: 151)
         #expect(s.navMove == .fly && s.nowOverPanel)
@@ -319,7 +307,7 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
         let panel = Screen.albumPanel(album: "spotify:album:5")
         #expect(AppState.move(between: .main, and: .coverFlow, whole: true) == .doors)
         #expect(AppState.move(between: .coverFlow, and: .main, whole: true) == .doors)
-        #expect(AppState.move(between: .main, and: .coverFlow, whole: false) == .push)  // Album Art off
+        #expect(AppState.move(between: .main, and: .coverFlow, whole: false) == .push)  // not a whole move
         #expect(AppState.move(between: .coverFlow, and: panel, whole: false) == .flip)
         #expect(AppState.move(between: panel, and: .coverFlow, whole: false) == .flip)
         #expect(AppState.move(between: panel, and: .now, whole: false) == .fly)

@@ -245,7 +245,7 @@ public enum Row: Equatable, Sendable {
     case playlist(String), album(String), track(String)
     /// Card BN (Apple Music): the main menu's Artists and Songs, and one artist by its ID.
     case artists, songs, artist(String)
-    case shuffle, repeatMode, skin, albumArt, deviceColor, clicker, menuBar, about, logOut
+    case shuffle, repeatMode, skin, deviceColor, clicker, menuBar, about, logOut
     /// CLA-196 (Jason 12-03): the Body row, above Color, only with `bodyOn`.
     case body
     /// CLA-196: a body on Pick Your myPod.
@@ -441,15 +441,6 @@ public enum RepeatMode: String, CaseIterable, Sendable {
 
     /// The repeat slider on Now Playing, from left to right.
     public static let sliderOrder: [RepeatMode] = [.off, .one, .all]
-}
-/// Where album covers show. The Settings row goes All, Now Playing, Off, then All again.
-public enum AlbumArt: String, CaseIterable, Sendable {
-    /// Covers beside the main menu and Playlists, and on Now Playing.
-    case all = "All"
-    /// The cover on Now Playing only. The menus are full width.
-    case nowPlaying = "Now Playing"
-    /// No covers. Now Playing centers its text.
-    case off = "Off"
 }
 /// The Pocket skin's body color (round 8, card Z). The Settings row goes Silver, Black, then Silver again.
 /// Black first: the top row on the Color step, and first in the Settings Color loop (Jason 16:54 JST
@@ -952,9 +943,6 @@ public struct AppState: Equatable, Sendable {
     public var shuffle = false
     public var repeatMode = RepeatMode.off
     public var skin = Skin.pocket
-    public var albumArt = AlbumArt.all
-    /// Now Playing shows the playing track's cover.
-    public var showsNowPlayingArt: Bool { albumArt != .off }
     /// The classic's color: Black by default (Jason 15:33 JST 11-22). `Settings` keeps Silver
     /// for a Mac set up before. Only Black or Silver (`DeviceBody.classic.colors`).
     public var deviceColor = DeviceColor.black
@@ -1287,12 +1275,11 @@ public struct AppState: Equatable, Sendable {
         }
     }
 
-    /// The song panel's cover can fly to Now Playing and back (card AH): only when Now Playing
-    /// shows the cover and Clasify is online.
-    public var canFly: Bool { albumArt != .off && !offline }
+    /// The song panel's cover can fly to Now Playing and back (card AH): only while Clasify is online.
+    public var canFly: Bool { !offline }
 
     /// Now Playing over Cover Flow's covers, playing the middle album: Play there flew its cover
-    /// to Now Playing (CLA-173, card CI 397 A). Not with Album Art Off or offline: a plain slide.
+    /// to Now Playing (CLA-173, card CI 397 A). Not offline: a plain slide.
     public var nowOverCovers: Bool {
         guard canFly, top.screen == .now, stack.count >= 2, stack[stack.count - 2].screen == .coverFlow else { return false }
         let sel = stack[stack.count - 2].sel
@@ -1328,10 +1315,10 @@ public struct AppState: Equatable, Sendable {
         return rows.indices.contains(top.sel) ? rows[top.sel] : nil
     }
 
-    /// The screen is a half screen: a list pane on the left half with the covers on its right. With Album
-    /// Art set to All, these are the main menu, Playlists and Albums.
+    /// The screen is a half screen: a list pane on the left half with the covers on its right: the
+    /// main menu, Playlists and Albums.
     public func isHalf(_ screen: Screen) -> Bool {
-        albumArt == .all && (screen == .main || screen == .playlists || screen == .albums)
+        screen == .main || screen == .playlists || screen == .albums
     }
 
     /// The selected row of a half screen, whose covers show. Nil on other screens, and while
@@ -1503,7 +1490,7 @@ public struct AppState: Equatable, Sendable {
     /// The Settings rows. CLA-196: Body above Color, only with `bodyOn`.
     var settingsRows: [Row] {
         var rows: [Row] = features.serviceChoice ? [.service] : []
-        rows += [.shuffle, .repeatMode, .albumArt]
+        rows += [.shuffle, .repeatMode]  // CLA-219: no Album Art row
         if bodyOn { rows.append(.body) }
         if features.colorChoice { rows.append(.deviceColor) }  // the phone is always black
         rows.append(.clicker)

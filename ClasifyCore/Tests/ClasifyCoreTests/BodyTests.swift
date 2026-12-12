@@ -20,7 +20,7 @@ import Testing
 
     @Test func offTheRowsAndColorsAreTheClassicsAndANanoChoiceIsIgnored() {
         var s = settings(flag: false)
-        #expect(s.rows(for: s.top) == [.service, .shuffle, .repeatMode, .albumArt, .deviceColor, .clicker, .menuBar, .about, .logOut])
+        #expect(s.rows(for: s.top) == [.service, .shuffle, .repeatMode, .deviceColor, .clicker, .menuBar, .about, .logOut])
         s.body = .nano; s.nanoColor = .pink  // a nano chosen before the flag went off
         #expect(s.shownBody == .classic && s.color == .silver && s.shownColor == .silver)
         select(&s, .deviceColor)
@@ -31,7 +31,7 @@ import Testing
 
     @Test func onTheBodyRowIsAboveColorAndTheDeviceKeepsItsOneColor() {
         var s = settings(flag: true)
-        #expect(s.rows(for: s.top) == [.service, .shuffle, .repeatMode, .albumArt, .body, .deviceColor, .clicker, .menuBar, .about, .logOut])
+        #expect(s.rows(for: s.top) == [.service, .shuffle, .repeatMode, .body, .deviceColor, .clicker, .menuBar, .about, .logOut])
         select(&s, .body)
         #expect(s.body == .nano && s.shownBody == .nano && s.color == .silver && s.top.screen == .settings)  // the Classic's Silver stays
         var seen: [DeviceColor] = []

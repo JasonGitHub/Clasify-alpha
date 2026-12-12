@@ -57,7 +57,7 @@ import Testing
         var s = onStore(mainMenu())
         s.service = .appleMusic
         #expect(s.rows(for: Frame(screen: .settings))
-            == [.service, .shuffle, .repeatMode, .albumArt, .deviceColor, .clicker, .menuBar, .about, .logOut])
+            == [.service, .shuffle, .repeatMode, .deviceColor, .clicker, .menuBar, .about, .logOut])
         #expect(s.aboutStatusOpens)
     }
 

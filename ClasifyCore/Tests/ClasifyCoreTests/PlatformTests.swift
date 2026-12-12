@@ -24,7 +24,7 @@ import Testing
         var s = mainMenu()
         s.searchOn = true
         #expect(s.rows(for: Frame(screen: .settings))
-            == [.service, .shuffle, .repeatMode, .albumArt, .deviceColor, .clicker, .menuBar, .about, .logOut])
+            == [.service, .shuffle, .repeatMode, .deviceColor, .clicker, .menuBar, .about, .logOut])
         #expect(s.rows(for: Frame(screen: .main)).suffix(2) == [.search, .settings])
         s.hintsTrial = true
         #expect(s.tourSteps == [.tourPlay, .tourNext, .tourMenu, .tourTurn, .tourMenuBar])
@@ -33,7 +33,7 @@ import Testing
     @Test func thePhoneHasNoServiceMenuBarOrSearchRow() {
         var s = on(.phone, mainMenu())
         s.searchOn = true
-        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .albumArt, .clicker, .about, .logOut])
+        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .clicker, .about, .logOut])
         #expect(!s.rows(for: Frame(screen: .main)).contains(.search))
     }
 
@@ -43,7 +43,7 @@ import Testing
         send(&s, .select)
         #expect(s.top.screen == .settings)
         let color = s.color, clicker = s.clicker
-        send(&s, .wheel(3))  // Shuffle, Repeat, Album Art, then Clicker where Color was
+        send(&s, .wheel(2))  // Shuffle, Repeat, then Clicker where Color was
         #expect(s.rows(for: s.top)[s.top.sel] == .clicker)
         send(&s, .select)
         #expect(s.clicker != clicker && s.color == color)
