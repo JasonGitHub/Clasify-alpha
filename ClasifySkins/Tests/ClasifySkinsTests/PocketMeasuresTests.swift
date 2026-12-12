@@ -12,7 +12,12 @@ import Testing
         #expect(m.nowCoverSide == 126.6 && m.nowCoverLeft == 9 && m.nowCoverTop == 14.6)
         // CLA-228 (Jason 20:23 JST 12-12): a 46 unit reflection, 0.48 to 0.16 at 83 % to 0.
         #expect(m.nowReflection == 46 && m.nowReflectionFade == [FadeStop(0.48, at: 0), FadeStop(0.16, at: 0.83), FadeStop(0, at: 1)])
-        #expect(m.nowTilt == 0.001259 && m.nowTextLeft == 150.6 && m.nowTextTops == [36.3, 57.2, 74, 91.4])
+        #expect(m.nowTilt == 0.001259 && m.nowTextLeft == 150.6)
+        // CLA-228 (Jason 20:48 JST 12-12): the Mac's lines lower; the nano keeps the old tops.
+        #expect(m.nowTextTops == [44.59, 63.16, 79.46, 114.56])
+        for color in K3DBody.NanoColor.allCases {
+            #expect(PocketBodyPart.nano(color).measures.nowTextTops == [36.3, 57.2, 74, 91.4])
+        }
         #expect(m.flowSide == 120 && m.flowTop == 22 && m.flowFirst == 68 && m.flowStep == 27)
         #expect(m.flowPerspective == 86 && m.flowSpread == 44 && m.panelMin == 188 && m.panelMax == 197)
         #expect(m.artSide == 250)

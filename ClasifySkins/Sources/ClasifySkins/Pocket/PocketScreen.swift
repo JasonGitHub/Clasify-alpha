@@ -44,9 +44,13 @@ struct PocketMeasures: Equatable, Sendable {
     var nowReflectionFade: [FadeStop] = [FadeStop(0.48, at: 0), FadeStop(0.16, at: 0.83), FadeStop(0, at: 1)]
     var nowTilt: CGFloat = 0.001259
     /// Now Playing's text with a cover: its left edge, and the tops of the title, artist, list
-    /// and count lines.
+    /// and count lines. CLA-228 (Jason 20:48 JST 12-12, Designer 2's final picture): the Mac's
+    /// lines move down by 8.29, 5.96, 5.46 and 23.16 (title 42.7, artist 61.7, album 78.0, count
+    /// 113.1 at the glyph tops). The nano keeps `nanoTextTops`.
     var nowTextLeft: CGFloat = 150.6
-    var nowTextTops: [CGFloat] = [36.3, 57.2, 74, 91.4]
+    var nowTextTops: [CGFloat] = [44.59, 63.16, 79.46, 114.56]
+    /// The tops before CLA-228, which the nano keeps.
+    static let nanoTextTops: [CGFloat] = [36.3, 57.2, 74, 91.4]
 
     /// Cover Flow: the middle cover's side and top, the first side cover's offset and the step
     /// past it, the turn's perspective, and how far the side covers move out for the song panel.
