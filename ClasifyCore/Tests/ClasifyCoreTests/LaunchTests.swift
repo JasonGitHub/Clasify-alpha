@@ -7,7 +7,7 @@ import Testing
 @Suite struct LaunchTests {
     @Test func aLaunchAfterSetupOpensOnTheMainMenu() {
         var s = afterSetup()
-        #expect(send(&s, .spotifyAppFound(true), .launch) == [.restoreSession(token: 1)])  // no cover read before the login
+        #expect(send(&s, .spotifyAppFound(true), .launch) == [.restoreSession(token: 1, ask: false)])  // no cover read before the login
         #expect(s.stack == [Frame(screen: .main)] && s.restoring && !s.signedIn && s.navSeq == 0)
         #expect(send(&s, .restored(token: 1, ok: true)) == [.prefetch, .readArtTracks(token: 1, playlist: Playlist.likedSongsID)])
         #expect(s.stack == [Frame(screen: .main)] && s.signedIn && s.navSeq == 0)  // nothing slides in
@@ -24,7 +24,7 @@ import Testing
     /// the login, and its result lands.
     @Test func aListOpenedWhileRestoringReadsWhenTheLoginIsBack() {
         var s = afterSetup()
-        #expect(send(&s, .launch, .wheel(1), .select) == [.restoreSession(token: 1)])
+        #expect(send(&s, .launch, .wheel(1), .select) == [.restoreSession(token: 1, ask: false)])
         #expect(s.top.screen == .playlists && s.top.loading)
         let fx = send(&s, .restored(token: 1, ok: true))
         #expect(fx.first == .prefetch && fx.contains(.fetchPlaylists(token: s.top.token)))

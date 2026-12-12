@@ -41,6 +41,7 @@ public final class ServiceLibrary: Library {
     public func logIn(page: String?) async -> LoginResult { await active.logIn(page: page) }
     public func cancelLogIn() async { await active.cancelLogIn() }
     public func restoreSession() async -> LoginResult { await active.restoreSession() }
+    public func restoreSession(asking: Bool) async -> LoginResult { await active.restoreSession(asking: asking) }
     public func logOut() { active.logOut() }
     public func failureStatus(of key: String) -> Int? { active.failureStatus(of: key) }
 }

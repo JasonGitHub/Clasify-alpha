@@ -1245,9 +1245,9 @@ func playing(_ i: Int = 0) -> AppState {
         var s = afterSetup()
         #expect(send(&s, .select, .authDone(token: 1, ok: true), .select) == [.logIn(token: 1), .prefetch, .readArtTracks(token: 1, playlist: Playlist.likedSongsID)])
         s = afterSetup()
-        #expect(send(&s, .launch, .restored(token: 1, ok: true)) == [.restoreSession(token: 1), .prefetch, .readArtTracks(token: 1, playlist: Playlist.likedSongsID)])
+        #expect(send(&s, .launch, .restored(token: 1, ok: true)) == [.restoreSession(token: 1, ask: false), .prefetch, .readArtTracks(token: 1, playlist: Playlist.likedSongsID)])
         s = afterSetup()
-        #expect(send(&s, .launch, .restored(token: 1, ok: false)) == [.restoreSession(token: 1)])
+        #expect(send(&s, .launch, .restored(token: 1, ok: false)) == [.restoreSession(token: 1, ask: false)])
     }
 
     @Test func authDoneSignsInOrFailsOffline() {
@@ -1318,7 +1318,7 @@ func playing(_ i: Int = 0) -> AppState {
 
     @Test func launchRestoresTheStoredLogin() {
         var s = afterSetup()
-        #expect(send(&s, .launch) == [.restoreSession(token: 1)])
+        #expect(send(&s, .launch) == [.restoreSession(token: 1, ask: false)])
         #expect(s.restoring && s.stack == [Frame(screen: .main)] && !s.signedIn)  // CLA-120: the main menu at once
         send(&s, .restored(token: 1, ok: true))
         #expect(s.stack == [Frame(screen: .main)] && s.signedIn && !s.restoring && s.toast == "")
@@ -1335,7 +1335,7 @@ func playing(_ i: Int = 0) -> AppState {
     @Test func noReadWhileRestoring() {
         var s = afterSetup()
         // CLA-120: the main menu shows, and a list opens in its loading state with no read yet.
-        #expect(send(&s, .launch, .wheel(1), .select, .menu) == [.restoreSession(token: 1)])
+        #expect(send(&s, .launch, .wheel(1), .select, .menu) == [.restoreSession(token: 1, ask: false)])
         #expect(s.stack.map(\.screen) == [.main] && s.restoring)  // back on the main menu, Playlists still selected
         send(&s, .reset, .restored(token: 1, ok: true))  // from before the reset
         #expect(s.stack == [Frame(screen: .login)] && !s.signedIn)
@@ -1501,6 +1501,9 @@ func playing(_ i: Int = 0) -> AppState {
     func logIn(page: String?) async -> LoginResult { calls.append(page.map { "logIn \($0)" } ?? "logIn"); return loginResult }
     func cancelLogIn() async { calls.append("cancelLogIn") }
     func restoreSession() async -> LoginResult { calls.append("restoreSession"); return loginResult }
+    /// CLA-202: each restore's `asking`, in order (false: the launch, which must not prompt).
+    var restoreAsks: [Bool] = []
+    func restoreSession(asking: Bool) async -> LoginResult { restoreAsks.append(asking); return await restoreSession() }
     func logOut() { calls.append("logOut") }
     var onProgress: (@MainActor (_ playlist: String, _ done: Int, _ total: Int, _ albums: Int) -> Void)?
 }

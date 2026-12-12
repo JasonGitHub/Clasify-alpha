@@ -100,7 +100,7 @@ import Testing
 
     @Test func aFirstLaunchShowsHelloThenTheColorPick() {
         var s = activatedMac()
-        #expect(send(&s, .launch) == [.restoreSession(token: 1)])
+        #expect(send(&s, .launch) == [.restoreSession(token: 1, ask: false)])
         #expect(s.stack == [Frame(screen: .hello)] && s.restoring && s.navSeq == 0)  // the first screen does not slide in
         #expect(s.helloAt == 100)  // the skin times the hello from here
         #expect(send(&s, .wheel(1), .menu, .restored(token: 1, ok: false)).isEmpty)
