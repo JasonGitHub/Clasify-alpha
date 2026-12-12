@@ -42,12 +42,19 @@ public struct QueueMatch: Sendable {
         byKey[SongKeys.name(title, artist)]
     }
 
+    /// The list's row with the store ID that was picked. CLA-202: a load looks here first, with
+    /// no read by ID, because a playlist song that is not in the library can carry an ID that
+    /// the reads by ID do not know (iPhone), while its row in the list is the song itself.
+    public static func row(of id: String, in list: [(id: String, keys: SongKeys)]) -> Int? {
+        list.firstIndex { $0.id == id }
+    }
+
     /// Where a load starts in its list: the row with the store ID that was picked, else the
     /// first row that any of the song's keys names, strongest key first. nil: not in the list.
     /// The song that a load reads by its ID can carry another ID than the list's row
     /// ("Favorite Songs", build 206), so the row's own ID comes first.
     public static func start(of id: String, keys: SongKeys, in list: [(id: String, keys: SongKeys)]) -> (index: Int, byID: Bool)? {
-        if let i = list.firstIndex(where: { $0.id == id }) { return (i, true) }
+        if let i = row(of: id, in: list) { return (i, true) }
         guard let found = QueueMatch(list).id(for: keys), let i = list.firstIndex(where: { $0.id == found }) else { return nil }
         return (i, false)
     }
