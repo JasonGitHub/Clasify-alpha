@@ -126,4 +126,25 @@ import Testing
         #expect(try await model.allSongs() == ["a", "b", "c", "e"])
         #expect(library.reads == ["": 2, "p1": 1, "p2": 1, "p3": 1])
     }
+
+    /// CLA-274: a read that forgets its own key (a playlist with no name) gives its value to
+    /// those that wait, but the next ask reads again.
+    @Test func aReadThatForgetsItselfIsUsedOnceAndReadAgain() async throws {
+        let library = FakeLibrary()
+        let songs = SharedReads<String, [String]>()
+        func ask() async throws -> [String] {
+            try await songs.value("p1") {
+                let read = try await library.read("p1")
+                songs.forget("p1")  // not kept
+                return read
+            }
+        }
+        async let first = ask()
+        async let second = ask()
+        let (a, b) = try await (first, second)
+        #expect(a == ["a", "b"] && b == ["a", "b"])
+        #expect(library.reads["p1"] == 1)  // the two asks at once shared one read
+        #expect(try await ask() == ["a", "b"])
+        #expect(library.reads["p1"] == 2)  // the next ask read again
+    }
 }
