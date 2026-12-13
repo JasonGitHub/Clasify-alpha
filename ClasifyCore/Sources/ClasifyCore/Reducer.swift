@@ -2454,7 +2454,10 @@ private func readAheads(_ s: inout AppState) -> [Effect] {
     guard s.readAheadBox.value.reading == nil, s.setupDone, s.signedIn, !s.offline, s.words.libraryRows,
         s.stack.first?.screen == .main, s.searchBox.value.reading == nil, s.artReads.isEmpty, s.refreshing.isEmpty,
         !s.stack.contains(where: \.loading) else { return [] }
-    let keys = [s.albumsList, s.shuffleTarget, playlists, artists]
+    // CLA-247: when Cover Flow shows the playlists, their list reads before the big Songs read,
+    // so a Cover Flow opened soon after launch does not get them late and move by itself.
+    let early = s.words.coverFlowPlaylists && s.coverFlowShows == .all
+    let keys = early ? [s.albumsList, playlists, s.shuffleTarget, artists] : [s.albumsList, s.shuffleTarget, playlists, artists]
     guard let key = keys.first(where: { !isRead($0) && !s.readAheadBox.value.skipped.contains($0) }) else { return [] }
     s.readAheadBox.value.reading = key
     switch key {

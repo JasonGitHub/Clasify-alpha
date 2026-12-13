@@ -30,6 +30,7 @@ import Testing
 
     @Test func thePhoneReadsTheMainListsOneAtATimeAfterLaunch() {
         var s = launched()
+        s.coverFlowShows = .albumsOnly  // Cover Flow without the playlists: today's order (CLA-247)
         #expect(s.features.readAhead && !Features(.mac).readAhead && !Features(.macStore).readAhead)
         #expect(quietRead(send(&s, .tick)) == Playlist.libraryID)  // Albums
         #expect(quietRead(send(&s, .tick)) == nil)  // one at a time
@@ -48,6 +49,20 @@ import Testing
         #expect(!open.contains { if case .fetchTracks = $0 { true } else { false } } && !s.top.loading)
         #expect(s.rows(for: s.top).count == 3)
         #expect(s.toast.isEmpty)
+    }
+
+    /// CLA-247: with the playlists in Cover Flow (Apple Music, "All"), the playlist list reads
+    /// right after Albums, before the big Songs read; then Songs, then the artists.
+    @Test func withPlaylistsInCoverFlowThePlaylistListReadsBeforeSongs() {
+        var s = launched()
+        #expect(s.words.coverFlowPlaylists && s.coverFlowShows == .all)
+        #expect(quietRead(send(&s, .tick)) == Playlist.libraryID)  // Albums
+        #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: Self.songs)))
+            == AppState.readKey(.playlists))
+        #expect(quietRead(send(&s, .playlistsRefreshed([Self.playlist]))) == Playlist.allSongsID)  // Songs
+        #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.allSongsID, tracks: Self.songs)))
+            == AppState.artistsKey)
+        #expect(quietRead(send(&s, .artistsRefreshed([]))) == nil)
     }
 
     @Test func theLibraryOnlySettingReadsTheLibrarySongs() {
