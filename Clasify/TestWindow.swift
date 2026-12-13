@@ -187,7 +187,7 @@ private struct TestPanel: View {
         case .coverFlowShows: "Cover Flow: \(state.coverFlowShows.shown)"
         case .artistShows: "Artists: \(state.artistShows.shown)"  // CLA-259
         case .clicker: "Clicker: \(state.clicker ? "On" : "Off")"
-        case .lockScreen: "Lock Screen: \(state.lockScreen ? "On" : "Off")"
+        case .lockScreen: "Lock Screen: \(state.lockScreen ? "Show" : "Hide")"  // CLA-272
         case .menuBar: "Menu Bar: \(state.menuBar ? "On" : "Off")"
         case .about: "About"
         case .logOut: "Log Out"
