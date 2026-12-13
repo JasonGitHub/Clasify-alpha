@@ -213,7 +213,7 @@ struct SliderView: View {
 /// The 13.2 point progress and volume bar: white, with no border, and a soft blue fill.
 struct SoftBar: View {
     let fraction: Double
-    /// CLA-264: the playing progress bar only (not volume) shows a soft reflection under it.
+    /// CLA-264: the playing progress bar only (not volume) shows a soft reflection under it, and (CLA-273) its own fill.
     var reflection = false
 
     var body: some View {
@@ -221,7 +221,7 @@ struct SoftBar: View {
             let fill = geo.size.width * min(max(fraction, 0), 1)
             Pocket.barTrack
                 .overlay(alignment: .leading) {
-                    Pocket.soft.frame(width: fill)
+                    (reflection ? Pocket.progressFill : Pocket.soft).frame(width: fill)
                 }
                 .overlay(alignment: .topLeading) {
                     if reflection { Self.reflection(fill: fill).offset(y: geo.size.height) }
@@ -234,7 +234,11 @@ struct SoftBar: View {
     /// track, then faded out top to bottom. An overlay, so the bar row's layout does not change.
     private static func reflection(fill: CGFloat) -> some View {
         HStack(spacing: 0) {
-            LinearGradient.vertical(Color(hex: 0xa9c6e6), Color(hex: 0xc4dcf0)).frame(width: fill)
+            LinearGradient(  // CLA-273: under the "Blue 1" fill
+                stops: [.init(color: Color(hex: 0xb4ecf8), location: 0), .init(color: Color(hex: 0xc9f5ff), location: 0.18),
+                        .init(color: Color(hex: 0xd3f3fe), location: 1)],
+                startPoint: .top, endPoint: .bottom)
+            .frame(width: fill)
             LinearGradient.vertical(.white.opacity(0.55), .white.opacity(0))
         }
         .frame(height: 9)
