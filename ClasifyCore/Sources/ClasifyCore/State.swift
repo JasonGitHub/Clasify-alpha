@@ -1774,7 +1774,8 @@ public struct AppState: Equatable, Sendable {
         if features.menuBar { rows.append(.menuBar) }
         rows.append(.about)
         // Paid flow (Jason 17:25 JST 12-07): a launch build has Sign in / Sign out, no Log out.
-        if launchBuild { rows.append(activated ? .signOut : .signIn) } else if service != .local { rows.append(.logOut) }
+        // CLA-275: no Log out row on the iPhone.
+        if launchBuild { rows.append(activated ? .signOut : .signIn) } else if service != .local && features.settingsLogOut { rows.append(.logOut) }
         return rows
     }
 

@@ -18,6 +18,7 @@ import Testing
         #expect(phone.services == [.appleMusic] && !phone.serviceChoice)
         #expect(!phone.menuBar && !phone.views3D && phone.buttonVolumeBar && !phone.search)
         #expect(f.colorChoice && Features(.macStore).colorChoice && !phone.colorChoice)  // the phone is always black
+        #expect(f.settingsLogOut && Features(.macStore).settingsLogOut && !phone.settingsLogOut)  // CLA-275
     }
 
     @Test func theMacKeepsTodaysRows() {
@@ -33,7 +34,7 @@ import Testing
     @Test func thePhoneHasNoServiceMenuBarOrSearchRow() {
         var s = on(.phone, mainMenu())
         s.searchOn = true
-        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .clicker, .lockScreen, .about, .logOut])
+        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .clicker, .lockScreen, .about])  // CLA-275: no Log out
         #expect(!s.rows(for: Frame(screen: .main)).contains(.search))
     }
 
@@ -67,7 +68,7 @@ import Testing
         send(&s, .select)
         #expect(s.clicker != clicker && s.color == color)
         send(&s, .wheel(40))
-        #expect(s.rows(for: s.top)[s.top.sel] == .logOut)  // the last row, as before
+        #expect(s.rows(for: s.top)[s.top.sel] == .about)  // the last row: CLA-275, no Log out
         var store = on(.macStore, mainMenu())
         store.service = .appleMusic
         #expect(store.rows(for: Frame(screen: .settings)).contains(.deviceColor))
