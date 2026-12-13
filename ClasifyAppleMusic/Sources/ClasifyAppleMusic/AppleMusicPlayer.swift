@@ -227,7 +227,7 @@ public final class AppleMusicPlayer: Player {
             return
         }
         if !wantsPlay && player.state.playbackStatus == .playing { player.pause() }  // paused during play()
-        topUp(id, why: "start")  // CLA-245: the error-6 retry queues 1 song; before the skips
+        topUp(id, why: "start")  // CLA-245: the first queue is 1 song; before the skips
         let skips = pendingSkips, seek = pendingSeek
         pendingSkips = []
         pendingSeek = nil
@@ -490,7 +490,8 @@ public final class AppleMusicPlayer: Player {
         let queue = player.queue
         let before = queue.entries.count
         let waiting = addWait?.id == id
-        guard waiting || QueueOrder.needsTopUp(count: queueOrder.count, queued: queueQueued, index: currentIndex(queue), entries: before) else {
+        // The entries that we queued, not the count MusicKit shows: that can lag (CLA-243).
+        guard waiting || QueueOrder.needsTopUp(count: queueOrder.count, queued: queueQueued, index: currentIndex(queue), entries: queueQueued) else {
             return
         }
         let since = waiting ? addWait?.since ?? .now : .now

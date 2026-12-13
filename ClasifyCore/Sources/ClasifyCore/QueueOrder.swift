@@ -36,8 +36,10 @@ public enum QueueOrder {
     /// CLA-242: how many rows of the order the first queue holds. With the 765-song queue,
     /// `prepareToPlay` timed out (MPMusicPlayerControllerErrorDomain 6, ~9 s after the queue was
     /// set) in 2 of 4 loads of Jason's build 29 log. So the player starts with the picked song
-    /// and the next rows, and adds the rest while the song plays.
-    public static let startWindow = 25
+    /// and the next rows, and adds the rest while the song plays. Build 33: prepareToPlay took
+    /// 548 ms for 25 list neighbours but 3.7-4.5 s for 25 shuffled songs, so the first queue is
+    /// the picked song alone, and the first top-up adds the next rows once it plays.
+    public static let startWindow = 1
 
     /// CLA-242: the order split into the first queue (at most `window` rows, the picked song
     /// first) and the rest, which the player adds to the queue after the start.
