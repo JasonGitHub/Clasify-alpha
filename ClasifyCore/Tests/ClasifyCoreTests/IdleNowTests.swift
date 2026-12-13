@@ -68,6 +68,17 @@ import Testing
             t.stack = [Frame(screen: screen)]
             #expect(!t.idleNowDue(at: 1000), "\(screen)")
         }
+        var waits = s  // Codex on #798: a start that waits for its read
+        waits.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
+        #expect(waits.idleNowDue(at: 1000))
+        waits.startOnCovers = true
+        #expect(!waits.idleNowDue(at: 1000))
+        waits.startOnCovers = false; waits.startToken = 3
+        #expect(!waits.idleNowDue(at: 1000))
+        waits.startToken = nil; waits.shuffleToken = 3
+        #expect(!waits.idleNowDue(at: 1000))
+        waits.shuffleToken = nil; waits.coverFlowHoldAt = 990
+        #expect(!waits.idleNowDue(at: 1000))
         var loading = s
         loading.stack = [Frame(screen: .main), Frame(screen: .playlists, loading: true, token: 9)]
         #expect(!loading.idleNowDue(at: 1000))

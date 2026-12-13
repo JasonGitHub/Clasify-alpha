@@ -8,10 +8,14 @@ extension AppState {
     public static let idleNowAfter = 10.0
 
     /// The jump is due now: playing, no input for `idleNowAfter`, and a screen under the main
-    /// menu that is not Now Playing, a message, a loading or failed list, or a cover tap that
-    /// waits. Setup, sign-in and message screens never have the main menu under them.
+    /// menu that is not Now Playing, a message, a loading or failed list, a cover tap or a
+    /// start that waits. Setup, sign-in and message screens never have the main menu under them.
     public func idleNowDue(at now: Double) -> Bool {
+        // A start that waits for a read (Codex on #798: Play on an unread Cover Flow album keeps
+        // `startOnCovers` with no loading list) or Cover Flow's wait for the playlist list: the
+        // jump would drop the wait's result. It comes after them.
         guard features.idleToNowPlaying, isPlaying, current != nil, coverTap == nil,
+            !startOnCovers, startToken == nil, shuffleToken == nil, coverFlowHoldAt == nil,
             now >= lastInputAt + Self.idleNowAfter, stack.first?.screen == .main,
             !top.loading, !top.error else { return false }
         switch top.screen {
