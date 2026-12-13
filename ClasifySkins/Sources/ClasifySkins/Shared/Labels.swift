@@ -50,7 +50,6 @@ enum Labels {
         case .activation: "Activation"  // CLA-141, card BF.2
         case .noSongs: state.words.service  // card CR: "On This Mac"
         case .search: "Search"  // CLA-183, card CS
-        case .noMail: "Report a Problem"  // card CX
         case .pay: "myPod"  // paid flow, spec D
         }
     }
@@ -203,8 +202,6 @@ enum Labels {
             return Message(title: "No albums", body: "\(words.like) songs in \(words.service) to see their albums. Press MENU to go back.")
         case .now where state.current == nil:
             return Message(title: "")
-        case .noMail:  // card CX
-            return Message(title: "No Mail Account", body: "Write to feedback@getmypod.app. Press MENU to go back.")
         default:
             return nil
         }

@@ -56,13 +56,14 @@ import Testing
         #expect(s.lastInputAt == 100 && s.idleNowDue(at: 110))
         #expect(!Action.tick.isUserInput && !Action.volumeReported(1).isUserInput && Action.transport(.next).isUserInput)
         #expect(Action.holdHome.isUserInput)  // CLA-278: hold MENU
+        #expect(!Action.audioBadge(nil, track: "t").isUserInput)  // CLA-272: an engine report, not input
     }
 
     @Test func neverFromNowPlayingSetupSignInOrMessages() {
         var s = playing(2)
         s.platform = .phone
         #expect(!s.idleNowDue(at: 1000))  // Now Playing itself
-        for screen: Screen in [.hello, .yourMusic, .loggedIn, .loginFailed, .accessOff, .noSongs, .pickMusic, .login, .auth, .confirm, .noMail, .pay] {
+        for screen: Screen in [.hello, .yourMusic, .loggedIn, .loginFailed, .accessOff, .noSongs, .pickMusic, .login, .auth, .confirm, .pay] {
             var t = s
             t.stack = [Frame(screen: .main), Frame(screen: screen)]
             #expect(!t.idleNowDue(at: 1000), "\(screen)")

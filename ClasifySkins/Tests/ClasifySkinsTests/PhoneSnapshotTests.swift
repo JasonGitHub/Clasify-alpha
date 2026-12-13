@@ -177,7 +177,6 @@ extension PocketSnapshotTests {
         #expect(!lib.features.services.contains(.spotify))
         try open([.settings, .about, .licenses], "licenses")
         try open([.settings, .about, .licenses, .license(0)], "license-text")
-        try open([.settings, .about, .noMail], "no-mail")
         try open([], "toast", sel: 1) { $0.toast = "Paused while you’re offline" }
         try open([.playlists], "loading") { $0.stack[1].loading = true }
     }

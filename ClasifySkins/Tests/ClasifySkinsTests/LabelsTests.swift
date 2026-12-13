@@ -614,9 +614,6 @@ func sampleState(platform: Platform = .mac) -> AppState {
         var phone = AppState(platform: .phone)  // card CX: Report a Problem in its place
         phone.activation = s.activation
         #expect(Labels.statusRow(in: phone) == .init(label: "Report a Problem", opens: true))
-        #expect(Labels.title(.noMail, in: phone) == "Report a Problem")
-        #expect(Labels.message(for: Frame(screen: .noMail), in: phone)
-            == Labels.Message(title: "No Mail Account", body: "Write to feedback@getmypod.app. Press MENU to go back."))
         #expect(Labels.title(.activation, in: s) == "Activation")
         let row = Labels.row(.activatedAs, on: .activation, in: s)
         #expect(row.label == "s***@example.com" && row.detail.hasPrefix("Activated on ") && row.detail.hasSuffix(" 2026 · 1 of 2 Macs"))
