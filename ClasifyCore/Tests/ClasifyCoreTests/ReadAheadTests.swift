@@ -67,6 +67,7 @@ import Testing
 
     @Test func theLibraryOnlySettingReadsTheLibrarySongs() {
         var s = launched()
+        s.coverFlowShows = .albumsOnly  // today's order: Songs right after Albums (CLA-247)
         s.songsScope = .libraryOnly
         send(&s, .tick)
         #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: Self.songs)))
@@ -82,6 +83,7 @@ import Testing
 
     @Test func aFailedReadIsSilentAndSkipped() {
         var s = launched()
+        s.coverFlowShows = .albumsOnly  // today's order: Songs right after Albums (CLA-247)
         send(&s, .tick)
         // Albums fails: no toast, no error look, the next list reads, Albums is not tried again.
         #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: nil)))
