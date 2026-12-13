@@ -123,7 +123,13 @@ public enum AppleMusicReads {
             let found: MusicKit.Playlist?
             if let playlist { found = playlist } else { found = try await Self.playlist(id) }
             guard let found else { throw AppleMusicReadError.missing }
-            return try await Self.songs(of: found)
+            let songs = try await Self.songs(of: found)
+            // CLA-274: a read with no name or no songs (seen after an account switch, while the
+            // library may still sync). Counts only, never the name or the ID.
+            if found.name.isEmpty || songs.isEmpty {
+                PlayLog.shared.add("playlist read with no name or no songs: \(found.name.isEmpty ? "no name" : "has name"), \(songs.count) songs")
+            }
+            return songs
         }
     }
 
