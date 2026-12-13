@@ -384,13 +384,18 @@ public final class AppleMusicLibrary: Library {
         return track
     }
 
-    /// CLA-269: for the iPhone's account watch (`AccountCheck`), the library IDs of the first
+    /// CLA-269: for the iPhone's account watch (`AccountCheck`), the library IDs of the oldest
     /// playlists and songs, read fresh, not through the shared reads. nil when a read fails.
+    /// Oldest first by the date added (CTO on #782): MusicKit's default order is not promised
+    /// to stay the same between two reads, and new items go to the end, so the oldest 50 change
+    /// only when the user deletes them. A normal library then keeps shared keys.
     public func accountKeys() async -> Set<String>? {
         do {
             var lists = MusicLibraryRequest<MusicKit.Playlist>()
+            lists.sort(by: \.libraryAddedDate, ascending: true)
             lists.limit = Self.accountKeyCount
             var songs = MusicLibraryRequest<Song>()
+            songs.sort(by: \.libraryAddedDate, ascending: true)
             songs.limit = Self.accountKeyCount
             let playlists = try await lists.response().items
             let tracks = try await songs.response().items

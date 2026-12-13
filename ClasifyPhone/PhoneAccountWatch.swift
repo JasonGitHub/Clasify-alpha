@@ -32,19 +32,26 @@ final class PhoneAccountWatch {
         self.library = library
     }
 
-    /// Starts the two notices, once, and the first check (the base).
+    /// Starts the subscription updates and the first check (the base). The media library
+    /// notices start with the first check that is signed in (`startLibraryNotices`).
     func start() {
-        guard observer == nil else { return }
-        MPMediaLibrary.default().beginGeneratingLibraryChangeNotifications()
-        observer = NotificationCenter.default.addObserver(forName: .MPMediaLibraryDidChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.notice("media library changed") }
-        }
+        guard updates == nil else { return }
         updates = Task { [weak self] in
             for await subscription in MusicSubscription.subscriptionUpdates {
                 self?.notice("subscription update, canPlayCatalogContent \(subscription.canPlayCatalogContent)")
             }
         }
         notice("start")
+    }
+
+    /// The media library's change notices, once. Only when signed in, so music access is
+    /// given: the watch must never be the reason for an access prompt.
+    private func startLibraryNotices() {
+        guard observer == nil else { return }
+        MPMediaLibrary.default().beginGeneratingLibraryChangeNotifications()
+        observer = NotificationCenter.default.addObserver(forName: .MPMediaLibraryDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.notice("media library changed") }
+        }
     }
 
     /// A signal: one log line, then a check after `settle`.
@@ -65,14 +72,17 @@ final class PhoneAccountWatch {
 
     private func compare() async {
         let state = store.state
-        // Signed out: no base, so a later sign in starts a new one. A sign in that still runs
-        // (the launch's restore): check again after it, so the base is there before a change.
+        // A sign in that still runs (the launch's restore, or the one after `.accountChanged`):
+        // the base stays, and the check runs again after it. So the check after an account
+        // change compares the new account with itself: "same account", never a second change.
+        if state.restoring { return schedule() }
+        // Signed out: no base, so a later sign in starts a new one.
         guard state.signedIn, state.service == .appleMusic else {
             keys = nil
             emptyBefore = false
-            if state.restoring { schedule() }
             return
         }
+        startLibraryNotices()
         let new = await library.accountKeys()
         guard !Task.isCancelled else { return }
         let result = AccountCheck(old: keys, new: new, emptyBefore: emptyBefore)
