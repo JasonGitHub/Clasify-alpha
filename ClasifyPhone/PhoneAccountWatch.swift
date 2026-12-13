@@ -98,6 +98,7 @@ final class PhoneAccountWatch {
             libraryChanged = false
             reread.reset()
             rereadLater?.cancel()
+            rereadLater = nil
             return
         }
         startLibraryNotices()
@@ -111,7 +112,12 @@ final class PhoneAccountWatch {
         if let new, !new.isEmpty { keys = new }  // an empty or failed read keeps the base
         if result == .emptyTwice { keys = nil }  // the empty library is the new base: its first keys are "first read"
         rereadAfterChange(result)  // CLA-274
-        if result.isNewAccount { reread.reset(); rereadLater?.cancel(); store.send(.accountChanged) }
+        if result.isNewAccount {
+            reread.reset()
+            rereadLater?.cancel()
+            rereadLater = nil
+            store.send(.accountChanged)
+        }
         if emptyBefore { schedule(after: Self.emptyRecheck) }  // the second read
     }
 
