@@ -31,7 +31,9 @@ extension AppState {
         // Paid flow: the free time ends, or a locked Mac shows another screen than the pay screen.
         // Codex on #621: a Mac that joined under the new-version notice shows "It's yours.".
         let lockDone = freeTimeDue(at: now) || payLockDue || (top.screen == .pay && activated && payStep != .joined)
-        return toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
+        // CLA-247: a Cover Flow open waits for the playlist list no longer than its limit.
+        let holdDone = coverFlowHoldAt.map { now >= $0 + Self.coverFlowHoldLimit } ?? false
+        return holdDone || toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
             || betaDone || activateDone || readDone || searchDone || firstStepDone || lockDone
     }
 }

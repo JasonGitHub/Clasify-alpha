@@ -159,6 +159,8 @@ import Testing
         s.playlistsLoaded = false
         s.readAt[AppState.readKey(.playlists)] = nil
         #expect(send(&s, .select, now: 150) == [.refreshPlaylists])  // Cover Flow; the list reads
+        #expect(s.top.loading)  // CLA-247 (build 36): the open waits for the list, at most 1.5 s
+        send(&s, .tick, now: 151.5)  // the list is late: Cover Flow opens with the albums
         #expect(s.top.screen == .coverFlow && names(s) == ["Aja", "Blue"])
         #expect(s.top.sel == 1 && names(s)[s.top.sel] == "Blue")
         send(&s, .playlistsRefreshed([

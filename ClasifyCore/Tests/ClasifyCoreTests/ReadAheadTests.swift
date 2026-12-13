@@ -52,17 +52,117 @@ import Testing
     }
 
     /// CLA-247: with the playlists in Cover Flow (Apple Music, "All"), the playlist list reads
-    /// right after Albums, before the big Songs read; then Songs, then the artists.
-    @Test func withPlaylistsInCoverFlowThePlaylistListReadsBeforeSongs() {
+    /// together with Albums (build 36), before the big Songs read; then Songs, then the artists.
+    @Test func withPlaylistsInCoverFlowThePlaylistListReadsWithAlbums() {
         var s = launched()
         #expect(s.words.coverFlowPlaylists && s.coverFlowShows == .all)
-        #expect(quietRead(send(&s, .tick)) == Playlist.libraryID)  // Albums
-        #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: Self.songs)))
-            == AppState.readKey(.playlists))
+        let start = send(&s, .tick)
+        #expect(start.contains(.refreshPlaylists) && quietRead(start) == Playlist.libraryID)  // Albums and the list
+        #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: Self.songs))) == nil)
         #expect(quietRead(send(&s, .playlistsRefreshed([Self.playlist]))) == Playlist.allSongsID)  // Songs
         #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.allSongsID, tracks: Self.songs)))
             == AppState.artistsKey)
         #expect(quietRead(send(&s, .artistsRefreshed([]))) == nil)
+    }
+
+    // MARK: CLA-247 (build 36): Cover Flow waits for the playlist list
+
+    static let parcels = Album(id: "applemusic:album:l.a", name: "Parcels", artist: "Parcels")
+    static let albumSongs = songs.map { var t = $0; t.album = parcels; return t }
+
+    /// The library's albums are read; the playlist list is not.
+    func albumsRead(_ platform: Platform = .phone) -> AppState {
+        var s = launched(platform)
+        s.library.append(Playlist(id: Playlist.libraryID, name: "", tracks: Self.albumSongs))
+        s.loadedTracks.insert(Playlist.libraryID); s.readAt[Playlist.libraryID] = 100
+        return s
+    }
+
+    /// At 1000 s, so the open's own read of the old playlist list starts (`staleAfter`).
+    @discardableResult func openCoverFlow(_ s: inout AppState, now: Double = 1000) -> [Effect] {
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .coverFlow) ?? -1
+        return send(&s, .select, now: now)
+    }
+
+    @Test func coverFlowWaitsForThePlaylistListThenOpensWithThem() {
+        var s = albumsRead()
+        #expect(openCoverFlow(&s).contains(.refreshPlaylists))
+        #expect(s.top.screen == .coverFlow && s.top.loading && s.coverFlowHoldAt == 1000)  // the row's loading look
+        #expect(!s.tickDue(at: 1001.4) && s.tickDue(at: 1001.5))
+        send(&s, .tick, now: 1001)
+        #expect(s.top.loading)
+        send(&s, .playlistsRefreshed([Self.playlist]), now: 1001.2)
+        #expect(!s.top.loading && s.coverFlowHoldAt == nil)
+        #expect(s.coverFlowAlbums.map(\.name) == ["P", "Parcels"])  // the playlists are there at the first draw
+    }
+
+    @Test func coverFlowWaitsNoLongerThanItsLimit() {
+        var s = albumsRead()
+        openCoverFlow(&s)
+        send(&s, .tick, now: 1001.5)
+        #expect(!s.top.loading && s.coverFlowHoldAt == nil && s.coverFlowAlbums.map(\.name) == ["Parcels"])
+        let middle = s.coverFlowAlbums[s.top.sel].id
+        send(&s, .playlistsRefreshed([Self.playlist]), now: 1002)  // late: joins with no jump
+        #expect(s.top.screen == .coverFlow && s.coverFlowAlbums[s.top.sel].id == middle)
+    }
+
+    @Test func aFailedPlaylistListOpensCoverFlowAtOnce() {
+        var s = albumsRead()
+        openCoverFlow(&s)
+        send(&s, .playlistsRefreshed(nil), now: 1000.3)
+        #expect(s.top.screen == .coverFlow && !s.top.loading && !s.top.error && s.coverFlowHoldAt == nil)
+    }
+
+    /// Codex on #753: the connection drops during the wait; the albums are read, so Cover Flow
+    /// opens with them, not with the offline look.
+    @Test func aConnectionLostDuringTheWaitStillOpensTheReadAlbums() {
+        var s = albumsRead()
+        openCoverFlow(&s)
+        s.offline = true
+        send(&s, .tick, now: 1001.5)
+        #expect(s.top.screen == .coverFlow && !s.top.loading && !s.top.error && s.coverFlowAlbums.map(\.name) == ["Parcels"])
+        var failed = albumsRead()
+        openCoverFlow(&failed)
+        failed.offline = true
+        send(&failed, .playlistsRefreshed(nil), now: 1000.4)
+        #expect(!failed.top.loading && !failed.top.error)
+    }
+
+    @Test func coverFlowWaitsForTheAlbumsAndTheListWhenNeitherIsRead() {
+        var s = launched()
+        openCoverFlow(&s)
+        #expect(s.top.loading && s.coverFlowHoldAt != nil)
+        let token = s.top.token
+        send(&s, .tracksLoaded(token: token, playlist: Playlist.libraryID, tracks: Self.albumSongs), now: 1000.5)
+        #expect(s.top.loading)  // the albums are in; the list is not
+        send(&s, .playlistsRefreshed([Self.playlist]), now: 1000.8)
+        #expect(!s.top.loading && s.coverFlowAlbums.map(\.name) == ["P", "Parcels"])
+    }
+
+    @Test func coverFlowNeverWaitsOnSpotifyWithAlbumsOnlyOrForAReread() {
+        var spotify = launched()
+        spotify.service = .spotify; spotify.words = .spotify
+        spotify.library.append(Playlist(id: Playlist.likedSongsID, name: "Liked Songs", tracks: Self.albumSongs))
+        spotify.loadedTracks.insert(Playlist.likedSongsID); spotify.readAt[Playlist.likedSongsID] = 100
+        openCoverFlow(&spotify)
+        #expect(spotify.top.screen == .coverFlow && !spotify.top.loading && spotify.coverFlowHoldAt == nil)
+        var albumsOnly = albumsRead()
+        albumsOnly.coverFlowShows = .albumsOnly
+        openCoverFlow(&albumsOnly)
+        #expect(!albumsOnly.top.loading && albumsOnly.coverFlowHoldAt == nil)
+        var reread = albumsRead()
+        reread.playlistsLoaded = true  // read before in this session; now old
+        #expect(openCoverFlow(&reread, now: 10_000).contains(.refreshPlaylists))
+        #expect(!reread.top.loading && reread.coverFlowHoldAt == nil)
+    }
+
+    @Test func menuWhileCoverFlowWaitsGoesBackAndTheWaitEnds() {
+        var s = albumsRead()
+        openCoverFlow(&s)
+        send(&s, .menu, now: 1000.2)
+        #expect(s.top.screen == .main)
+        send(&s, .playlistsRefreshed([Self.playlist]), now: 1000.5)
+        #expect(s.top.screen == .main && s.coverFlowHoldAt == nil)
     }
 
     @Test func theLibraryOnlySettingReadsTheLibrarySongs() {

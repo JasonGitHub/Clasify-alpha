@@ -445,6 +445,17 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.stack.append(Frame(screen: screen, loading: true, token: s.tok))
         fetch(screen)
     }
+    /// CLA-247: ends Cover Flow's wait for the playlist list. Its open goes on when its albums
+    /// are there; while their read still runs, that read's answer ends the load. The albums are
+    /// read, so the open never shows the offline look, also when the connection dropped during
+    /// the wait (Codex on #753): only the playlist list, which is extra, did not come.
+    func endCoverFlowHold() {
+        guard s.coverFlowHoldAt != nil else { return }
+        s.coverFlowHoldAt = nil
+        guard s.top.screen == .coverFlow, s.top.loading, s.isLoaded(.coverFlow) else { return }
+        s.top.loading = false; s.top.error = false; s.top.failStatus = nil
+        placeCoverFlow()
+    }
     /// Ends the top frame's load. A pending shuffle starts when the load worked.
     func finishLoad(_ token: Int, ok: Bool) {
         s.top.loading = false
@@ -1307,11 +1318,18 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .nowPlaying: s.stack.append(Frame(screen: .now)); s.nowMode = .volume
             case .coverFlow:
                 open(.coverFlow)
-                if !s.top.loading { placeCoverFlow() }
                 // CLA-220: with the playlists in Cover Flow, the playlist list reads too when it is old.
+                let playlists = AppState.readKey(.playlists)
                 if s.words.coverFlowPlaylists && s.coverFlowShows == .all {
                     refreshIfStale(.playlists)
+                    // CLA-247: a list never read in this session, with its read running: the open
+                    // holds in its loading look, so the playlists are there when the covers show.
+                    if !s.playlistsLoaded && s.refreshing.contains(playlists) {
+                        if !s.top.loading { s.tok += 1; s.top.loading = true; s.top.token = s.tok }
+                        s.coverFlowHoldAt = now
+                    }
                 }
+                if !s.top.loading { placeCoverFlow() }
             case .playlists: open(.playlists)
             case .artists: open(.artists)
             case .songs: open(.tracks(playlist: s.shuffleTarget))  // CLA-223: the Songs setting
@@ -1520,6 +1538,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     @inline(never) func applyPlayback() {
         switch action {
         case .tick:
+            // CLA-247: Cover Flow waited its longest for the playlist list: it opens with the albums.
+            if let at = s.coverFlowHoldAt, now >= at + AppState.coverFlowHoldLimit { endCoverFlowHold() }
             // Paid flow (Jason 23:50 JST 12-07): the free time ends; a locked Mac gets the pay
             // screen, which stays. A song that plays stops; it plays again after "It's yours.".
             if s.freeTimeDue(at: now) {
@@ -1711,12 +1731,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             let waiting = s.namesHold == .infinity
             guard let playlists else {
                 if waiting { endHeldRead() }  // no names to show: setup goes on
+                endCoverFlowHold()  // CLA-247: a failed read: Cover Flow opens with the albums
                 return
             }
             let old = s.rows(for: Frame(screen: .playlists))
             setPlaylists(playlists)
             keepSelection(on: .playlists, old: old)
             keepCoverFlow()
+            endCoverFlowHold()  // CLA-247: the playlists are in
             if s.top.screen == .yourMusic && s.top.loading { s.namesAt = now }  // the names fill in from now
             if waiting && !holdForNames() { endHeldRead() }  // no playlists: setup goes on
 
@@ -1802,6 +1824,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 s.loadedTracks.insert(id)
                 s.readAt[id] = now
             }
+            // CLA-247: the albums are in, and Cover Flow still waits for the playlist list.
+            if tracks != nil, !onCovers, s.coverFlowHoldAt != nil, s.top.screen == .coverFlow, s.top.token == token { return }
             if onCovers {
                 s.startOnCovers = false; s.startToken = nil
                 if tracks == nil || s.offline { return toast("Can’t reach \(s.words.service)") }
@@ -2426,7 +2450,8 @@ private func searchAfter(_ s: inout AppState, _ before: SearchInputs, now: Doubl
 }
 
 /// CLA-202 (Jason 19:46 JST 12-12, `Features.readAhead`, the phone): after launch, the main
-/// lists are read quietly, one at a time, so their first open shows rows at once: Albums, Songs
+/// lists are read quietly, one at a time (CLA-247: Albums and the playlist list together when
+/// Cover Flow shows the playlists), so their first open shows rows at once: Albums, Songs
 /// (the merged list with the Songs setting All), the playlist list, the artists. Not each
 /// playlist's songs. Each read uses the quiet read path that Search uses (`refreshPlaylists`,
 /// `refreshArtists`, `readArtTracks`), with no loading look and no toast; its answer goes in like
@@ -2469,7 +2494,13 @@ private func readAheads(_ s: inout AppState) -> [Effect] {
         return [.refreshArtists]
     default:
         s.artTok += 1; s.artReads[key] = s.artTok
-        return [.readArtTracks(token: s.artTok, playlist: key)]
+        // CLA-247 (build 36): when Cover Flow shows the playlists, their list reads together with
+        // Albums, not after it: the Albums read is one read per album and can take seconds. It is
+        // not the read-ahead's `reading` key, so a failed list is tried once more in its turn.
+        guard early, key == s.albumsList, !isRead(playlists), !inFlight(playlists),
+            !s.readAheadBox.value.skipped.contains(playlists) else { return [.readArtTracks(token: s.artTok, playlist: key)] }
+        s.refreshing.insert(playlists)
+        return [.readArtTracks(token: s.artTok, playlist: key), .refreshPlaylists]
     }
 }
 
