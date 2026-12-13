@@ -19,6 +19,8 @@ final class PhoneAccountWatch {
     private var keys: Set<String>?
     /// The last check read an empty library while `keys` had keys (`AccountCheck.emptyNow`).
     private var emptyBefore = false
+    /// Then the second read comes no earlier than this, whatever signal comes (Codex on #782).
+    private var secondReadAt: ContinuousClock.Instant?
     private var check: Task<Void, Never>?
     private var updates: Task<Void, Never>?
     private var observer: (any NSObjectProtocol)?
@@ -63,6 +65,8 @@ final class PhoneAccountWatch {
     /// One check after `settle`; a newer signal replaces a check that waits.
     private func schedule(after wait: Duration = settle) {
         check?.cancel()
+        var wait = wait
+        if let at = secondReadAt { wait = max(wait, at - ContinuousClock.now) }  // a signal never brings the second empty read closer
         check = Task { [weak self] in
             try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
@@ -80,6 +84,7 @@ final class PhoneAccountWatch {
         guard state.signedIn, state.service == .appleMusic else {
             keys = nil
             emptyBefore = false
+            secondReadAt = nil
             return
         }
         startLibraryNotices()
@@ -89,6 +94,7 @@ final class PhoneAccountWatch {
         // Counts only, never the IDs.
         PlayLog.shared.add("account watch: \(result.words), keys \(keys?.count ?? 0) -> \(new.map { "\($0.count)" } ?? "-")")
         emptyBefore = result == .emptyNow && !(keys ?? []).isEmpty
+        secondReadAt = emptyBefore ? ContinuousClock.now + Self.emptyRecheck : nil
         if let new, !new.isEmpty { keys = new }  // an empty or failed read keeps the base
         if result == .emptyTwice { keys = nil }  // the empty library is the new base: its first keys are "first read"
         if result.isNewAccount { store.send(.accountChanged) }
