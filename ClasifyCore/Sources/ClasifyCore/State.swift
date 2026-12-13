@@ -277,6 +277,8 @@ public enum Row: Equatable, Sendable {
     case songsScope
     /// CLA-220: the Cover Flow setting, "Albums only" or "All" (`coverFlowShows`).
     case coverFlowShows
+    /// CLA-259: the Artists setting, "My songs" or "Popular" (`AppState.artistShows`).
+    case artistShows
     /// CLA-196 (Jason 12-03): the Body row, above Color, only with `bodyOn`.
     case body
     /// CLA-196: a body on Pick Your myPod.
@@ -526,6 +528,11 @@ public enum Skin: String, CaseIterable, Sendable { case pocket = "Pocket", aqua 
 /// CLA-220: what Cover Flow shows, where the service has the playlists' covers
 /// (`LibraryWords.coverFlowPlaylists`): the albums only, or the albums and the playlists.
 public enum CoverFlowShows: String, CaseIterable, Sendable { case albumsOnly = "Albums only", all = "All" }
+
+/// CLA-259 (Jason 19:41 JST 12-13): what an artist opens as, where the service has the Artists
+/// setting (`LibraryWords.artistShowsRow`): the person's own songs of the artist (as before), or
+/// the artist's popular songs from the catalog (`Playlist.popularArtistID`).
+public enum ArtistShows: String, CaseIterable, Sendable { case mySongs = "My songs", popular = "Popular" }
 
 extension CaseIterable where Self: Equatable {
     var next: Self {
@@ -1060,6 +1067,12 @@ public struct AppState: Equatable, Sendable {
     public var lockScreen = true
     /// CLA-220: the Cover Flow setting. It counts only where `words.coverFlowPlaylists` is on.
     public var coverFlowShows = CoverFlowShows.all { didSet { albumLists = AlbumListCache() } }
+    /// CLA-259: the Artists setting, My songs by default. It counts only with `popularArtists`.
+    public var artistShows = ArtistShows.mySongs
+    /// CLA-259: the account can play catalog songs. False after a login with no subscription
+    /// (the iPhone, CLA-253): then the Artists row hides and artists open as My songs, while the
+    /// saved setting stays. Memory only; each login sets it again.
+    public var catalogPlays = true
     /// The Now Playing Bar setting (Round 11 card AK, change 109): the bar for the playing song
     /// on every list. Off by default.
     public var nowPlayingBar = false
@@ -1561,6 +1574,14 @@ public struct AppState: Equatable, Sendable {
     /// it is All. With "Library only", or before the All list is read, only the library's albums.
     public var albumsHaveAll: Bool { words.songsScopeRow && songsScope == .all }
 
+    /// CLA-259: the Artists setting counts: the service has the row, the account plays catalog
+    /// songs, and the setting is Popular.
+    public var popularArtists: Bool { words.artistShowsRow && catalogPlays && artistShows == .popular }
+
+    /// CLA-259: the list that the artist row `id` opens and plays: its popular songs with
+    /// `popularArtists`, else its own songs (`id`).
+    public func artistList(_ id: String) -> String { popularArtists ? Playlist.popularArtistID(id) : id }
+
     /// The songs that Albums and Cover Flow group into albums: `albumsList`'s, then with
     /// `albumsHaveAll` the `outsideTracks`.
     var albumTracks: [Track] {
@@ -1633,6 +1654,7 @@ public struct AppState: Equatable, Sendable {
         if id == Playlist.likedSongsID { return likedSongsName }
         if id == Playlist.songsID { return "Songs" }
         if id == Playlist.allSongsID { return "Songs" }  // CLA-223: the Songs setting All
+        if let artist = Playlist.popularArtistBase(id) { return listName(artist) }  // CLA-259
         if Playlist.isArtistID(id) { return artistRows.first { $0.id == id }?.name ?? Playlist.outsideArtistName(id) }
         return library.first { $0.id == id }?.name
     }
@@ -1665,6 +1687,7 @@ public struct AppState: Equatable, Sendable {
         rows += [.shuffle, .repeatMode]  // CLA-219: no Album Art row
         if words.songsScopeRow { rows.append(.songsScope) }  // CLA-223: after Repeat
         if words.coverFlowPlaylists { rows.append(.coverFlowShows) }  // CLA-220: where Album Art was
+        if words.artistShowsRow && catalogPlays { rows.append(.artistShows) }  // CLA-259: after Cover Flow
         if bodyOn { rows.append(.body) }
         if features.colorChoice { rows.append(.deviceColor) }  // the phone is always black
         rows.append(.clicker)

@@ -35,6 +35,8 @@ import Testing
         let phoneStore = Store(player: FakePlayer(), library: FakeLibrary(), state: phone(), env: env,
                                platform: .phone)  // the init sets the platform; .mac is its default
         #expect(phoneStore.passing(.notPremium) == .ok && phoneStore.passing(.denied) == .denied)
+        #expect(!phoneStore.state.catalogPlays)  // CLA-259: no Artists row
+        #expect(phoneStore.passing(.ok) == .ok && phoneStore.state.catalogPlays)  // a login with a subscription
         var mac = AppState()
         mac.service = .appleMusic
         let macStore = Store(player: FakePlayer(), library: FakeLibrary(), state: mac, env: env)

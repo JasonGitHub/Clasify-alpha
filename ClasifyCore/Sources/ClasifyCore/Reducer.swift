@@ -100,6 +100,9 @@ public enum Action: Equatable, Sendable {
     case loadFailed(String, generation: Int)
     /// The active service's library names its lists with these words (after `.setService`).
     case libraryWords(LibraryWords)
+    /// CLA-259: the login or restore found whether the account can play catalog songs. False
+    /// after a login with no subscription (CLA-253): the Artists row hides (`catalogPlays`).
+    case catalogPlays(Bool)
     /// The login or restore with this token found no access to the library: the user did
     /// not allow it in the macOS prompt (Apple Music, card BM, change 258).
     case accessDenied(token: Int)
@@ -1181,7 +1184,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
         case .tick, .position, .volumeReported, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
-        case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta, .libraryWords, .accessDenied, .expire, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .mailFailed, .outsideMusic, .note, .daySend, .inputUsed: applySession()
+        case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta, .libraryWords, .catalogPlays, .accessDenied, .expire, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .mailFailed, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         }
     }
     @inline(never) func applyWheel() {
@@ -1352,7 +1355,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .playlists: open(.playlists)
             case .artists: open(.artists); readAllForAlbums()  // CLA-250 step E: the outside artists too
             case .songs: open(.tracks(playlist: s.shuffleTarget))  // CLA-223: the Songs setting
-            case .artist(let id): open(.tracks(playlist: id))
+            case .artist(let id): open(.tracks(playlist: s.artistList(id)))  // CLA-259: or its popular songs
             case .albums: open(.albums); readAllForAlbums()
             case .album(let id): open(.tracks(playlist: id))
             case .likedSongs: open(.tracks(playlist: Playlist.likedSongsID))
@@ -1383,6 +1386,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .clicker: s.clicker.toggle()
             case .lockScreen: s.lockScreen.toggle()  // CLA-224: the phone shell ends or starts the card
             case .coverFlowShows: s.coverFlowShows = s.coverFlowShows.next  // CLA-220
+            case .artistShows: s.artistShows = s.artistShows.next  // CLA-259: the next artist open uses it
             case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
             case .pickBody(let body):  // CLA-196: a press saves the body, then its colors
                 s.setBody(body)
@@ -1519,7 +1523,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if s.top.screen == .search && !s.searchPicked { return }
             if s.top.screen.isList, !s.top.loading, case let rows = s.rows(for: s.top), rows.indices.contains(s.top.sel) {
                 switch rows[s.top.sel] {
-                case .playlist(let id), .album(let id), .artist(let id): return playList(id, on: .tracks(playlist: id))
+                case .playlist(let id), .album(let id): return playList(id, on: .tracks(playlist: id))
+                case .artist(let id):  // CLA-259: its popular songs with the Artists setting Popular
+                    let list = s.artistList(id)
+                    return playList(list, on: .tracks(playlist: list))
                 case .foundSong(let id, let list): return s.offline ? toast(offlineStart) : play(list, id)
                 default: break
                 }
@@ -2166,6 +2173,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .libraryWords(let words):
             s.words = words
+
+        case .catalogPlays(let plays):
+            s.catalogPlays = plays
 
         case .accessDenied(let token):
             // Change 258: from the prompt on Pick Your Music, or from a restore.

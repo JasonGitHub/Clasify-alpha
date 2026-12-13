@@ -1,0 +1,97 @@
+import Testing
+@testable import ClasifyCore
+
+/// CLA-259 (Jason 19:41 JST 12-13): the Settings row Artists, "My songs" (the default, as
+/// before) or "Popular": an artist then opens and plays as its popular songs from the catalog
+/// (`Playlist.popularArtistID`). Apple Music only; hidden when the account can't play catalog songs.
+@Suite struct ArtistShowsTests {
+    static let queen = "applemusic:artist:r.1"
+    static let popular = Playlist.popularArtistID(queen)
+    static let hits = (0..<3).map { Track(id: "applemusic:song:hit\($0)", title: "Hit \($0)", artist: "Queen", duration: 200) }
+
+    /// Apple Music's Artists list with Queen selected, read with token `s.tok`.
+    func onArtists(_ shows: ArtistShows = .popular, catalogPlays: Bool = true) -> AppState {
+        var s = mainMenu()
+        send(&s, .libraryWords(.appleMusic), .catalogPlays(catalogPlays))
+        s.artistShows = shows
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .artists) ?? -1
+        send(&s, .select)
+        send(&s, .artistsLoaded(token: s.tok, artists: [Playlist(id: Self.queen, name: "Queen", tracks: [])]))
+        #expect(s.top.screen == .artists && s.rows(for: s.top)[s.top.sel] == .artist(Self.queen))
+        return s
+    }
+    func settingsRows(_ s: AppState) -> [Row] { s.rows(for: Frame(screen: .settings)) }
+
+    @Test func mySongsIsTheDefaultAndOpensTheArtistsOwnSongs() {
+        #expect(AppState().artistShows == .mySongs && Settings().artistShows == .mySongs)
+        var s = onArtists(.mySongs)
+        #expect(send(&s, .select) == [.fetchTracks(token: s.tok, playlist: Self.queen)])
+    }
+
+    @Test func popularOpensThePopularListUnderTheArtistsName() {
+        var s = onArtists()
+        #expect(send(&s, .select) == [.fetchTracks(token: s.tok, playlist: Self.popular)])
+        send(&s, .tracksLoaded(token: s.tok, playlist: Self.popular, tracks: Self.hits))
+        #expect(s.top.screen == .tracks(playlist: Self.popular) && s.listName(Self.popular) == "Queen")
+        #expect(s.rows(for: s.top) == Self.hits.map { .track($0.id) })
+    }
+
+    /// The queue is the shown list: a press on a song loads it in the popular list's context,
+    /// which the player reads as the same kept songs (`AppleMusicReads.popularArtist`).
+    @Test func playFromThePopularScreenQueuesTheShownSongsInOrder() {
+        var s = onArtists()
+        send(&s, .select)
+        send(&s, .tracksLoaded(token: s.tok, playlist: Self.popular, tracks: Self.hits))
+        send(&s, .wheel(1))
+        let fx = send(&s, .select)
+        #expect(fx.contains(.load(trackID: Self.hits[1].id, context: Self.popular, autoplay: true, generation: 1)))
+        #expect(s.tracks(in: Self.popular).map(\.id) == Self.hits.map(\.id))
+        // Play on the Artists row starts the same list, from its first song.
+        var row = onArtists()
+        #expect(send(&row, .play) == [.fetchTracks(token: row.tok, playlist: Self.popular)])
+        let start = send(&row, .tracksLoaded(token: row.tok, playlist: Self.popular, tracks: Self.hits))
+        #expect(start.contains(.load(trackID: Self.hits[0].id, context: Self.popular, autoplay: true, generation: 1)))
+    }
+
+    @Test func anOldPopularListIsReadAgainAtTheNextOpen() {
+        var s = onArtists()
+        send(&s, .select)
+        send(&s, .tracksLoaded(token: s.tok, playlist: Self.popular, tracks: Self.hits), .menu)
+        #expect(send(&s, .select, now: 100 + staleAfter + 1).contains(.refreshTracks(playlist: Self.popular)))
+    }
+
+    @Test func theRowIsAfterCoverFlowOnAppleMusicOnlyAndCycles() {
+        var s = onArtists(.mySongs)
+        let rows = settingsRows(s)
+        #expect(rows.firstIndex(of: .artistShows) == rows.firstIndex(of: .coverFlowShows).map { $0 + 1 })
+        var settings = Frame(screen: .settings)
+        settings.sel = rows.firstIndex(of: .artistShows) ?? -1
+        s.stack.append(settings)
+        send(&s, .select)
+        #expect(s.artistShows == .popular && s.settings.artistShows == .popular)
+        send(&s, .select)
+        #expect(s.artistShows == .mySongs)
+        #expect(!settingsRows(mainMenu()).contains(.artistShows))  // Spotify
+        var local = mainMenu()
+        send(&local, .libraryWords(.local))
+        #expect(!settingsRows(local).contains(.artistShows))  // On This Mac
+    }
+
+    @Test func withNoCatalogTheRowHidesAndArtistsOpenAsMySongs() {
+        var s = onArtists(.popular, catalogPlays: false)
+        #expect(!settingsRows(s).contains(.artistShows) && s.artistShows == .popular)  // the saved value stays
+        #expect(send(&s, .select) == [.fetchTracks(token: s.tok, playlist: Self.queen)])
+        send(&s, .catalogPlays(true))  // a later login that plays catalog songs
+        #expect(settingsRows(s).contains(.artistShows) && s.artistList(Self.queen) == Self.popular)
+    }
+
+    @Test func theSettingIsSavedAndRestored() {
+        let store = FakeSettings()
+        #expect(Settings(from: store).artistShows == .mySongs)  // absent: My songs
+        var s = onArtists()
+        s.settings.save(to: store)
+        #expect(store.values["settings.artists"] == "Popular" && Settings(from: store).artistShows == .popular)
+        s.settings = Settings(from: FakeSettings())
+        #expect(s.artistShows == .mySongs)
+    }
+}
