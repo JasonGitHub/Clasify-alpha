@@ -1494,25 +1494,51 @@ import Testing
         #expect(differ.count > 10)
     }
 
-    /// The battery's shadow fades downward only, from y 49 to 53 of the view box: its rows have
-    /// the same color at both ends, and the lower row is much lighter than the upper one.
-    @Test func theBatteryShadowFadesDownward() throws {
+    /// CLA-258: under its lower edge the battery has a soft white light (in place of the grey
+    /// shadow). On a dark ground the light shows below the frame, and nothing shows above it.
+    @Test func theBatteryHasASoftLightUnderItsEdge() throws {
         let battery = Labels.BatteryText(level: 0.5, red: false, mark: nil, label: "Battery 50%")
-        let renderer = ImageRenderer(content: BatteryView(battery: battery).background(Color.white))
+        let renderer = ImageRenderer(content: BatteryView(battery: battery).padding(.vertical, 1).background(Color(hex: 0x303030)))
         renderer.scale = 10
         let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
-        func rgb(_ x: Int, _ unitY: Double) -> (r: Int, g: Int, b: Int) {
-            let c = bitmap.colorAt(x: x, y: Int(unitY / 53 * 11 * 10))?.usingColorSpace(.sRGB) ?? .clear
+        let perUnit = BatteryView.width * 10 / 111  // pixels per view box unit
+        func rgb(_ x: Double, _ unitY: Double) -> (r: Int, g: Int, b: Int) {
+            let c = bitmap.colorAt(x: Int(x * perUnit), y: 10 + Int(unitY * perUnit))?.usingColorSpace(.sRGB) ?? .clear
             return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
         }
-        let leftX = 10, rightX = Int(95.0 / 111 * BatteryView.width * 10)  // 5 and 95 units in
-        for unitY in [49.6, 52.4] {
-            let left = rgb(leftX, unitY), right = rgb(rightX, unitY)
-            #expect(near(left, right), "at y \(unitY): left \(left), right \(right)")
+        let under = rgb(50, 50.5), above = rgb(50, -2)
+        #expect(under.r > 110 && abs(under.r - under.b) < 12, "light under the frame: \(under)")
+        #expect(above.r < 70, "nothing above the frame: \(above)")
+    }
+
+    /// CLA-258 (Jason's build OK 19:32 JST 12-13): the title bar's play and pause marks, version 1
+    /// "glass window", saved 8 times their size as `mark-8x-play.png` and `mark-8x-pause.png` on
+    /// the title bar's lower grey. A dark blue rim, a light inside, and a soft light under the edge.
+    @Test func theTitleMarksAreGlassWindows() throws {
+        var shots: [Icon: NSBitmapImageRep] = [:]
+        for (icon, name) in [(Icon.play, "play"), (Icon.pause, "pause")] {
+            let renderer = ImageRenderer(content: TitleMark(icon: icon, label: name).padding(1).background(Color(hex: 0xc9d2db)))
+            renderer.scale = 8
+            let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+            if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+               let png = bitmap.representation(using: .png, properties: [:]) {
+                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("mark-8x-\(name).png"))
+            }
+            shots[icon] = bitmap
         }
-        let upper = rgb(leftX, 49.6), lower = rgb(leftX, 52.4)
-        #expect(upper.r < 200, "the top of the shadow is dark: \(upper)")
-        #expect(lower.r - upper.r > 40, "it fades out downward: \(upper) to \(lower)")
+        // A point of the 8 x 9 box, drawn 10 x 11 points, 1 point in from the picture's edge.
+        func rgb(_ icon: Icon, _ x: Double, _ y: Double) -> (r: Int, g: Int, b: Int) {
+            let px = Int((1 + x * 10 / 8) * 8), py = Int((1 + y * 11 / 9) * 8)
+            let c = shots[icon]?.colorAt(x: px, y: py)?.usingColorSpace(.sRGB) ?? .clear
+            return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+        }
+        let rim = rgb(.play, 0.5, 4.5), light = rgb(.play, 2.8, 5.2)
+        #expect(rim.b > rim.r + 40 && rim.b < 170, "dark blue rim \(rim)")
+        #expect(light.b > 230 && light.g > 180, "light inside \(light)")
+        let bar = rgb(.pause, 2, 5.4), gap = rgb(.pause, 4, 4.5), under = rgb(.pause, 2, 8.9)
+        #expect(bar.b > 230 && bar.g > 170, "light in the bar \(bar)")
+        #expect(abs(gap.r - 0xc9) < 12, "the gap shows the title bar \(gap)")
+        #expect(under.r > 0xc9 + 12, "light under the bar \(under)")
     }
 
     /// CLA-256 (Jason's build OK 19:06 JST 12-13): the redrawn battery in its six states, saved
@@ -1565,9 +1591,10 @@ import Testing
         // Low: red fill.
         let red = rgb("low", 5, 30)
         #expect(red.r > red.g + 15, "red \(red)")
-        // The gradients, as the spec lists them: offset and color, top to bottom.
+        // The gradients, as the spec lists them: offset and color, top to bottom. The green is
+        // CLA-260's softer one.
         #expect(BatteryView.fillAll.count == 18 && BatteryView.redAll.count == 18 && BatteryView.emptyAll.count == 9)
-        #expect(BatteryView.fillAll.map(\.1).first == 0xb3d368 && BatteryView.fillAll.map(\.1).last == 0x4a7a34)
+        #expect(BatteryView.fillAll.map(\.1).first == 0xa7d25b && BatteryView.fillAll.map(\.1).last == 0x5d9436)
         #expect(BatteryView.redAll.map(\.1).first == 0xd38a70 && BatteryView.redAll.map(\.1).last == 0x7a3c30)
         #expect(BatteryView.emptyAll.map(\.1).first == 0x555c6d && BatteryView.emptyAll.map(\.1).last == 0x6b7397)
         for list in [BatteryView.fillAll, BatteryView.redAll, BatteryView.emptyAll] {

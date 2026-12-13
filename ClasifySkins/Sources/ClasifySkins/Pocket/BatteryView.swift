@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The title bar battery (round 7, card Y; redrawn for CLA-256). It is drawn in a 111 x 53 view
-/// box and scaled to 11 points tall, 23.04 wide. Back to front: the shadow, the tip, the frame,
+/// box and scaled to 11 points tall, 23.04 wide. Back to front: the edge light, the tip, the frame,
 /// the empty inside, the fill, the shading of the empty part, and the bolt or plug. The frame is
 /// grey in every state. What shows in which state (full while charging) is `Labels.battery`.
 struct BatteryView: View {
@@ -20,10 +20,14 @@ struct BatteryView: View {
         let level = min(max(battery.level, 0), 1)
         let fillEnd = Self.insideRect.minX + Self.insideRect.width * level
         ZStack(alignment: .topLeading) {
-            // The shadow under the frame: #6e6e6f at 55 % fading out downward, y 49 to 53.
-            Path(roundedRect: CGRect(x: 2, y: 48, width: 97, height: 5), cornerRadius: 2).fill(LinearGradient(
-                colors: [Color(hex: 0x6e6e6f, opacity: 0.55), Color(hex: 0x6e6e6f, opacity: 0)],
-                startPoint: Self.at(y: 49), endPoint: Self.at(y: 53)))
+            // CLA-258: a soft light under the frame's lower edge, in place of the grey shadow: the
+            // frame's outline moved down, white from 45 % of y 0 to 51.
+            Path(roundedRect: CGRect(x: 0, y: 0, width: 101, height: 49), cornerRadius: 5).stroke(LinearGradient(
+                stops: [.init(color: .white.opacity(0), location: 0), .init(color: .white.opacity(0), location: 0.45),
+                        .init(color: .white.opacity(0.85), location: 1)],
+                startPoint: Self.at(y: 0), endPoint: Self.at(y: 51)), lineWidth: 2.45)
+                .offset(x: 0.35, y: 1.75)
+                .blur(radius: 0.6)
             Self.tip.fill(Self.vertical([(0, 0x8f9390), (0.35, 0xe4e6e3), (1, 0x7f837f)], from: 19, to: 32))
             Self.tip.stroke(Color(hex: 0x6d726d), lineWidth: 0.8)
             Path(roundedRect: CGRect(x: 0, y: 0, width: 101, height: 49), cornerRadius: 5)
@@ -126,10 +130,11 @@ struct BatteryView: View {
     }
 
     // The gradients, top to bottom over y 2 to 47 of the view box: (offset, color).
+    /// The green, softer in contrast (CLA-260).
     static let fillAll: [(Double, UInt32)] = [
-        (0, 0xb3d368), (0.06, 0xe5fa9b), (0.12, 0xf8f9ab), (0.2, 0xf4f99f), (0.27, 0xe4f885), (0.33, 0xcdf368),
-        (0.4, 0xabe449), (0.47, 0x94da3b), (0.53, 0x81d037), (0.6, 0x78cc39), (0.66, 0x62b823), (0.72, 0x53af28),
-        (0.78, 0x409422), (0.84, 0x3c8418), (0.88, 0x3c8a12), (0.93, 0x5ab93b), (0.97, 0x529e3c), (1, 0x4a7a34),
+        (0, 0xa7d25b), (0.06, 0xcaed7e), (0.12, 0xd7ed8a), (0.2, 0xd4ed81), (0.27, 0xc9ec6f), (0.33, 0xb9e85b),
+        (0.4, 0xa1de45), (0.47, 0x91d73b), (0.53, 0x84d038), (0.6, 0x7dcd3a), (0.66, 0x6ebf2a), (0.72, 0x64b92e),
+        (0.78, 0x56a62a), (0.84, 0x539b23), (0.88, 0x539f1f), (0.93, 0x68c03b), (0.97, 0x63ad3c), (1, 0x5d9436),
     ]
     static let redAll: [(Double, UInt32)] = [
         (0, 0xd38a70), (0.06, 0xf5b79f), (0.12, 0xf9c4ad), (0.2, 0xf5b9a0), (0.27, 0xf0a488), (0.33, 0xea8f70),
