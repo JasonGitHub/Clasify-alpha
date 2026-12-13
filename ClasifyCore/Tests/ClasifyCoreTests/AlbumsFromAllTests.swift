@@ -164,6 +164,33 @@ import Testing
         #expect(s.tracks(in: aja).map(\.id) == catalog.map(\.id))
     }
 
+    /// CTO on #756: the album lists are kept (`AlbumListCache`) and follow every input: a reread
+    /// of the All list, the Library setting, the Cover Flow setting, log out, and a state copy.
+    @Test func theKeptAlbumListsFollowTheirInputs() {
+        var s = state()
+        let aja = Self.own("Aja", "Steely Dan").id
+        #expect(s.albums.count == 5 && s.coverFlowAlbums.count == 5 && s.album(aja) != nil)
+        let before = s
+        // A reread of the All list without Steely Dan.
+        s.refreshing.insert(Playlist.allSongsID)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all.filter { $0.artist != "Steely Dan" }))
+        #expect(s.albums.count == 4 && s.coverFlowAlbums.count == 4 && s.album(aja) == nil && s.tracks(in: aja).isEmpty)
+        #expect(before.albums.count == 5 && before.tracks(in: aja).count == 2)  // the copy keeps its own lists
+        // The Library setting.
+        s.songsScope = .libraryOnly
+        #expect(s.albums.count == 3 && s.album(aja) == nil && s.tracks(in: aja).isEmpty)
+        s.songsScope = .all
+        #expect(s.albums.count == 4)
+        // The Cover Flow setting: the playlists join and leave.
+        s.library.append(Playlist(id: "applemusic:playlist:p.1", name: "Road Trip", tracks: []))
+        #expect(s.coverFlowAlbums.count == 5)
+        s.coverFlowShows = .albumsOnly
+        #expect(s.coverFlowAlbums.count == 4)
+        // Log out empties the library (`signOut`).
+        s.library = []
+        #expect(s.albums.isEmpty && s.coverFlowAlbums.isEmpty && s.outsideTracks.isEmpty && s.tracks(in: Self.blue.id).isEmpty)
+    }
+
     /// Codex on #756: a playlist change makes the All list old; Albums reads it again on open.
     @Test func albumsReadAnOldAllListAgain() {
         var s = state()
