@@ -116,9 +116,14 @@ import Testing
         s.refreshing.insert(Playlist.libraryID)
         send(&s, .tracksRefreshed(playlist: Playlist.libraryID, tracks: Self.library))
         #expect(s.tracks(in: aja).map(\.id) == ["applemusic:song:aja1", "applemusic:song:aja2"])
+        // Step D: its own read (the whole album from the catalog) stays while the album is there,
         s.refreshing.insert(Playlist.allSongsID)
         send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all.filter { $0.id != "applemusic:song:aja2" }))
-        #expect(s.tracks(in: aja).map(\.id) == ["applemusic:song:aja1"])
+        #expect(s.tracks(in: aja).map(\.id) == ["applemusic:song:aja1", "applemusic:song:aja2"])
+        // and an album that left the playlists has no songs.
+        s.refreshing.insert(Playlist.allSongsID)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all.filter { $0.artist != "Steely Dan" }))
+        #expect(s.tracks(in: aja).isEmpty && !s.albums.contains { $0.id == aja })
     }
 
     /// Codex on #756: a playlist change makes the All list old; Albums reads it again on open.
