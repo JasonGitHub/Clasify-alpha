@@ -112,13 +112,13 @@ enum Labels {
         case .shuffle: return RowText(label: "Shuffle", value: state.shuffle ? "Songs" : "Off")
         case .repeatMode: return RowText(label: "Repeat", value: state.repeatMode.rawValue)
         case .skin: return RowText(label: "Skin", value: state.skin.rawValue)
-        case .songsScope: return RowText(label: "Library", value: state.songsScope.rawValue)  // CLA-223; CLA-250: was "Songs"
+        case .songsScope: return RowText(label: "Library", value: state.songsScope.shown)  // CLA-223; CLA-250: was "Songs"
         case .deviceColor: return RowText(label: "Color", value: state.color.rawValue)  // change 169; CLA-196: the body's
         case .body: return RowText(label: "Body", value: state.body.rawValue)  // CLA-196
         case .clicker: return RowText(label: "Clicker", value: onOff(state.clicker))
         case .lockScreen: return RowText(label: "Lock Screen", value: onOff(state.lockScreen))  // CLA-224
-        case .coverFlowShows: return RowText(label: "Cover Flow", value: state.coverFlowShows.rawValue)  // CLA-220
-        case .artistShows: return RowText(label: "Artists", value: state.artistShows.rawValue)  // CLA-259
+        case .coverFlowShows: return RowText(label: "Cover Flow", value: state.coverFlowShows.shown)  // CLA-220
+        case .artistShows: return RowText(label: "Artists", value: state.artistShows.shown)  // CLA-259
         case .menuBar: return RowText(label: "Menu Bar", value: onOff(state.menuBar))
         case .about: return RowText(label: "About", opens: true)
         case .logOut: return RowText(label: "Log out", opens: true)
