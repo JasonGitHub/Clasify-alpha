@@ -1487,7 +1487,9 @@ public struct AppState: Equatable, Sendable {
     public func tracks(in playlist: String) -> [Track] {
         if let list = library.first(where: { $0.id == playlist }) { return list.tracks }
         guard Album.isID(playlist) else { return [] }
-        return Album.songs(playlist, in: tracks(in: albumsList))
+        let songs = Album.songs(playlist, in: tracks(in: albumsList))
+        // CLA-250: an album that only playlist songs have: its songs in the All list.
+        return songs.isEmpty && albumsHaveAll ? Album.songs(playlist, in: outsideTracks) : songs
     }
 
     /// An album in Liked Songs, by its URI, with the artist as `albums` gives it. When its last
@@ -1496,6 +1498,7 @@ public struct AppState: Equatable, Sendable {
     public func album(_ id: String) -> Album? {
         let read = Album.isID(id) ? library.first(where: { $0.id == id })?.tracks : nil
         let track = tracks(in: albumsList).first { $0.album?.id == id }
+            ?? (albumsHaveAll ? outsideTracks.first { $0.album?.id == id } : nil)  // CLA-250
             ?? read?.first { $0.album?.id == id } ?? extraTracks.first { $0.album?.id == id }
         guard let track, var album = track.album else { return nil }
         if album.artist == nil { album.artist = track.artist.isEmpty ? nil : track.artist }
@@ -1508,7 +1511,7 @@ public struct AppState: Equatable, Sendable {
     public var albums: [Album] {
         var found: [String: Album] = [:]
         var order: [String] = []
-        for track in tracks(in: albumsList) {
+        for track in albumTracks {
             guard var album = track.album, found[album.id] == nil else { continue }
             if album.artist == nil { album.artist = track.artist.isEmpty ? nil : track.artist }
             found[album.id] = album
@@ -1518,6 +1521,43 @@ public struct AppState: Equatable, Sendable {
             (Album.SortKey(album.name), album)
         }
         return keyed.sorted { ($0.key, $0.album.id) < ($1.key, $1.album.id) }.map(\.album)
+    }
+
+    /// CLA-250: Albums and Cover Flow also show the albums of the playlist songs that are not in
+    /// the library, where the service has the Library setting (`LibraryWords.songsScopeRow`) and
+    /// it is All. With "Library only", or before the All list is read, only the library's albums.
+    public var albumsHaveAll: Bool { words.songsScopeRow && songsScope == .all }
+
+    /// The songs that Albums and Cover Flow group into albums: `albumsList`'s, then with
+    /// `albumsHaveAll` the `outsideTracks`.
+    var albumTracks: [Track] {
+        let library = tracks(in: albumsList)
+        return albumsHaveAll ? library + outsideTracks : library
+    }
+
+    /// CLA-250: the songs of the All list (`Playlist.allSongsID`) whose album is not a library
+    /// album. A song joins a library album, and is left out here, when the album has the same
+    /// name (case and accents aside) and the song's artist is the album's artist or the artist
+    /// of one of its library songs, so an album partly in the library is one row, with its
+    /// library songs only. Empty until the All list is read.
+    var outsideTracks: [Track] {
+        let all = tracks(in: Playlist.allSongsID)
+        guard !all.isEmpty else { return [] }
+        let library = tracks(in: albumsList)
+        let ids = Set(library.compactMap { $0.album?.id })
+        func key(_ name: String, _ artist: String) -> String {
+            Album.SortKey(name).name + "\u{1F}" + Album.SortKey(artist).name
+        }
+        var joins: Set<String> = []
+        for track in library {
+            guard let album = track.album else { continue }
+            joins.insert(key(album.name, track.artist))
+            if let artist = album.artist { joins.insert(key(album.name, artist)) }
+        }
+        return all.filter { track in
+            guard let album = track.album, !ids.contains(album.id) else { return false }
+            return !joins.contains(key(album.name, track.artist))
+        }
     }
 
     /// CLA-220: Cover Flow's covers: the albums, and with the setting All (where the service has
@@ -1714,7 +1754,7 @@ public struct AppState: Equatable, Sendable {
     private func albumCoverIDs(large: Bool) -> [String: String] {
         var covers: [String: String] = [:]
         var seen: Set<String> = []
-        for track in tracks(in: albumsList) {
+        for track in albumTracks {
             guard let album = track.album?.id, !seen.contains(album), let cover = track.coverID else { continue }
             seen.insert(album)
             if let id = large ? track.largeCoverID : cover { covers[album] = id }
