@@ -582,6 +582,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.refreshing.insert(key)
         fx.append(key.isEmpty ? .refreshPlaylists : .refreshTracks(playlist: key))
     }
+    /// CLA-274 (Codex on #794): a read that ran when the library changed ended. Its answer is
+    /// shown, but it does not count as fresh: the list reads again now when it is on screen,
+    /// else when it opens.
+    func readAgainIfOld(_ key: String) {
+        guard s.staleReads.remove(key) != nil else { return }
+        s.readAt[key] = nil
+        refreshShown()
+    }
     /// Reads the song list on screen and the playlist list again, when they were read before.
     func refreshShown() {
         guard s.signedIn else { return }
@@ -1011,7 +1019,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         stop()
         s.stack = [Frame(screen: .login)]; s.signedIn = false; s.sessionEnded = false  // the library belongs to that account
         s.library = []; s.playlistsLoaded = false; s.loadedTracks = []; s.artists = []; s.artistsLoaded = false
-        s.extraTracks = []; s.trackReads = []; s.readsPending = [:]; s.heldWords = nil; s.readAt = [:]; s.refreshing = []; s.artReads = [:]
+        s.extraTracks = []; s.trackReads = []; s.readsPending = [:]; s.heldWords = nil; s.readAt = [:]; s.refreshing = []; s.staleReads = []; s.artReads = [:]
         s.readAheadBox.value = ReadAheadState()  // the next account reads ahead again
         s.coverFlowAlbum = nil; s.letterUntil = 0; s.coverFlowSteps = []
         s.toast = ""; s.toastUntil = 0  // an older toast must not cover the login words
@@ -1811,7 +1819,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             finishLoad(token, ok: artists != nil)
 
         case .artistsRefreshed(let artists):
-            guard s.refreshing.remove(AppState.artistsKey) != nil, let artists else { return }
+            guard s.refreshing.remove(AppState.artistsKey) != nil else { return }
+            defer { readAgainIfOld(AppState.artistsKey) }
+            guard let artists else { return }
             let old = s.rows(for: Frame(screen: .artists))
             s.artists = artists.sorted { Playlist.nameOrder($0.name, $1.name) }
             s.artistsLoaded = true  // CLA-183: Search's quiet read can be the first one
@@ -1826,6 +1836,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .playlistsRefreshed(let playlists):
             // Not asked for in this session, for example from before a sign-out.
             guard s.refreshing.remove(AppState.readKey(.playlists)) != nil else { return }
+            defer { readAgainIfOld(AppState.readKey(.playlists)) }
             // CLA-74: Liked Songs was read first, and "Getting your music" waits for the list.
             let waiting = s.namesHold == .infinity
             guard let playlists else {
@@ -1853,6 +1864,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .libraryStale:
             s.readAt = [:]
+            s.staleReads = s.refreshing  // CLA-274: their answers can be from before the change
             refreshShown()
 
         case .coversRemembered(let covers):
@@ -1860,8 +1872,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if s.mainArt.isEmpty { s.mainArt = s.rememberedArt.map(\.track) }
 
         case .tracksRefreshed(let id, let tracks):
-            guard s.refreshing.remove(id) != nil, let tracks,
-                let i = s.library.firstIndex(where: { $0.id == id })  // the playlist is gone
+            guard s.refreshing.remove(id) != nil else { return }
+            defer { readAgainIfOld(id) }
+            guard let tracks, let i = s.library.firstIndex(where: { $0.id == id })  // the playlist is gone
             else { return }
             // The screens that show this list: the song list, and for Liked Songs, Albums and its albums.
             var screens = [Screen.tracks(playlist: id)]
