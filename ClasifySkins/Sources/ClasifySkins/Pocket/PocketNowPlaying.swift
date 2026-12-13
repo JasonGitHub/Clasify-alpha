@@ -270,7 +270,7 @@ private struct CoverTapGesture: ViewModifier {
                 .accessibilityLabel("Album cover")
                 .accessibilityHint("Opens the album in Cover Flow")
                 .accessibilityAddTraits(.isButton)
-                .accessibilityAction(perform: tap)
+                .accessibilityAction { tap() }
         } else {
             content
         }
