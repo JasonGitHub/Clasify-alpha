@@ -169,8 +169,9 @@ struct ClickWheel: View {
         glowFrom: Double? = nil, fingerFrom: Double? = nil, label: LabelGlow? = nil,
         pressed: Zone? = nil, hovered: Zone? = nil, wheelSize: CGFloat = ClickWheel.size,
         buttonRadius: CGFloat = ClickWheel.centerRadius, labelSpots: [Zone: CGPoint] = [:], buttonTint: Color? = nil,
-        flat: Flat? = nil, pressAreas: PressAreas = .labels, lean: Lean = Lean()
+        flat: Flat? = nil, pressAreas: PressAreas = .labels, lean: Lean = Lean(), holdsCenter: Bool = false
     ) {
+        self.holdsCenter = holdsCenter
         self.flat = flat
         self.pressAreas = pressAreas
         _lean = State(initialValue: lean)  // a snapshot test draws a press or a turn
@@ -201,14 +202,23 @@ struct ClickWheel: View {
             case .center: .select
             }
         }
+
+        /// The action a held key sends (`KeyHold`), or nil for a key that never holds.
+        var holdAction: Action? {
+            switch self {
+            case .menu: .holdHome  // CLA-278
+            case .center: .holdCenter  // #809
+            case .prev, .next, .play: nil
+            }
+        }
     }
 
     static let size: CGFloat = 225
     /// A turn of this many degrees sends one detent. A turn of more than `clickSlop` cancels the click.
     nonisolated static let detent = 24.0
     nonisolated static let clickSlop = 12.0
-    /// CLA-278 (Jason 01:34 JST 12-14): MENU held this many seconds goes to the main menu.
-    nonisolated static let holdHomeTime = 0.8
+    /// Every held key fires after this many seconds (`KeyHold`; CLA-278, #809).
+    nonisolated static let keyHoldTime = 0.8
 
     /// The mockup's button rectangles, in the wheel's coordinates.
     private static let zones: [(Zone, CGRect)] = [
@@ -300,9 +310,17 @@ struct ClickWheel: View {
     /// CLA-252: the lighter tap was given at this touch's lift.
     @State private var upGiven = false
     @State private var lifted = false
-    /// CLA-278: a held MENU, and the timer that fires it.
-    @State private var hold = HomeHold()
+    /// #809: the center holds too (`AppState.centerHoldAdds`, read by the skin); else it is a
+    /// button only, as before.
+    var holdsCenter = false
+    /// The keys that hold now: MENU always (CLA-278), the center only with `holdsCenter`.
+    nonisolated static func holdKeys(center: Bool) -> Set<Zone> { center ? [.menu, .center] : [.menu] }
+    /// A held key (`KeyHold`), and the timer that fires it.
+    @State private var hold = KeyHold()
     @State private var holdTimer: Task<Void, Never>?
+    /// This touch started its hold check (`startHold`): the center's drag events have no `turn`
+    /// on the Mac, so this marks the first one.
+    @State private var holdStarted = false
     @State private var touchedAt = 0.0
     @Environment(\.pocketPreview) private var preview
     @Environment(\.wheelFeel) private var wheelFeel
@@ -487,6 +505,8 @@ struct ClickWheel: View {
         guard start != .center else {  // the center button is a button only, as in the mockup
             if !touched { pressed = .center }
             if !touched { feelDown(.center) }  // CLA-249: when UIKit's touch-down did not come
+            if !touched, !holdStarted { startHold(on: .center) }  // #809: the Mac, or no UIKit down
+            hold.move(to: zone(at: value.location), moved: 0)  // #809: off the center ends it
             if flat != nil, turn == nil {  // CLA-239: its time, for the play log's down and up lines
                 turn = Turn(last: 0, down: value.time)
                 PlayLog.shared.add("wheel down center, event \(Self.age(of: value)) ms old")
@@ -528,16 +548,17 @@ struct ClickWheel: View {
         turn = t
     }
 
-    /// CLA-278: a touch on MENU starts the hold's timer. It fires `.holdHome` once, while the
-    /// finger is still down on MENU and has not turned.
+    /// A touch on a key that holds (`holdKeys`) starts the hold's timer. It fires the key's
+    /// `holdAction` once, while the finger is still down on the key and has not turned.
     private func startHold(on zone: ClickWheel.Zone?) {
         holdTimer?.cancel()
-        hold.down(on: zone, at: ProcessInfo.processInfo.systemUptime)
-        guard zone == .menu else { holdTimer = nil; return }
+        holdStarted = true
+        hold.down(on: zone, at: ProcessInfo.processInfo.systemUptime, keys: Self.holdKeys(center: holdsCenter))
+        guard hold.key != nil else { holdTimer = nil; return }
         holdTimer = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(Self.holdHomeTime))
-            guard !Task.isCancelled, hold.due(at: ProcessInfo.processInfo.systemUptime) else { return }
-            input(.holdHome)
+            try? await Task.sleep(for: .seconds(Self.keyHoldTime))
+            guard !Task.isCancelled, let key = hold.due(at: ProcessInfo.processInfo.systemUptime), let action = key.holdAction else { return }
+            input(action)
         }
     }
 
@@ -605,7 +626,8 @@ struct ClickWheel: View {
         liftTap()  // CLA-252: here only when UIKit's lift did not come
         holdTimer?.cancel()
         holdTimer = nil
-        let held = hold.lift()  // CLA-278: the lift after a held MENU sends nothing
+        holdStarted = false
+        let held = hold.lift()  // the lift after a fired hold sends nothing (CLA-278, #809)
         if !held, let key = Self.press(start: start, end: zone(at: value.location), moved: turn?.moved ?? 0) { input(key.action) }
         turn = nil
         pressed = nil

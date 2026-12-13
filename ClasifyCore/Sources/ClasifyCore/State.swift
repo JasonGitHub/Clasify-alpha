@@ -2142,3 +2142,12 @@ extension AppState {
         setupDone && stack.count > 1 && stack.first?.screen == .main && !Self.holdStays.contains(top.screen)
     }
 }
+
+extension AppState {
+    /// #809: whether the center key holds now (`ClickWheel.holdsCenter`): on the iPhone
+    /// (`Features.libraryAdd`), on Now Playing, on Apple Music, with a song. Everywhere else the
+    /// center is a button only, as before.
+    public var centerHoldAdds: Bool {
+        features.libraryAdd && top.screen == .now && service == .appleMusic && current != nil
+    }
+}
