@@ -196,18 +196,23 @@ public enum AppleMusicReads {
     /// The songs of an album that only playlist songs have (its ID is its title and artist,
     /// `track`): the whole album from the catalog, read once at its first open and kept for the
     /// session in memory, so the list and the queue are the same songs. When the catalog read
-    /// fails, or no song leads to a catalog album, the playlist songs that the All list has, in
-    /// disc and track order. nil when the All list can't be read.
+    /// fails, or no song leads to a catalog album with the same title, the playlist songs that
+    /// the All list has, in disc and track order; that result is kept too (Codex on #757), so a
+    /// later catalog read can't give the queue songs the screen doesn't show. nil when the All
+    /// list can't be read.
     static func outsideAlbum(_ id: String) async -> [Song]? {
         guard let all = await allSongs() else { return nil }
         let known = inOrder(all.filter { track($0).album?.id == id })
         guard !known.isEmpty else { return [] }
-        do {
-            return try await catalogAlbums.value(id) { try await catalogAlbum(of: known) }
-        } catch {
-            PlayLog.shared.add("outside album: the \(known.count) known songs, no catalog album")
-            return known
+        let songs = try? await catalogAlbums.value(id) {
+            do {
+                return try await catalogAlbum(of: known)
+            } catch {
+                PlayLog.shared.add("outside album: the \(known.count) known songs, no catalog album")
+                return known
+            }
         }
+        return songs ?? known
     }
 
     /// The catalog albums read for `outsideAlbum`, by album ID. Memory only.
@@ -215,8 +220,9 @@ public enum AppleMusicReads {
 
     /// The catalog album of `known`, songs of one album: one song's catalog ID (its play
     /// parameters, or an ISRC read), that song's albums, then the album with its songs. Songs
-    /// that can't play (no play parameters) are left out. Throws with the step that failed, which
-    /// the play log gets (no ID, no name).
+    /// that can't play (no play parameters) are left out. Only a release with the same title
+    /// counts, never another release of the song (Codex on #757: a best-of in place of the album).
+    /// Throws with the step that failed, which the play log gets (no ID, no name).
     private static func catalogAlbum(of known: [Song]) async throws -> [Song] {
         let started = ContinuousClock.now
         let title = known[0].albumTitle?.lowercased()
@@ -225,7 +231,7 @@ public enum AppleMusicReads {
         if id == nil, let isrc = known.lazy.compactMap({ $0.isrc }).first(where: { !$0.isEmpty }) {
             how = "ISRC"
             let found = try await MusicCatalogResourceRequest<Song>(matching: \.isrc, equalTo: isrc).response().items
-            id = (found.first { $0.albumTitle?.lowercased() == title } ?? found.first)?.id.rawValue
+            id = found.first { $0.albumTitle?.lowercased() == title }?.id.rawValue
         }
         guard let id else {
             PlayLog.shared.add("outside album: no catalog song ID (\(known.count) songs)")
@@ -234,7 +240,7 @@ public enum AppleMusicReads {
         var request = MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: MusicItemID(id))
         request.properties = [.albums]
         guard let song = try await request.response().items.first,
-              let album = song.albums?.first(where: { $0.title.lowercased() == title }) ?? song.albums?.first else {
+              let album = song.albums?.first(where: { $0.title.lowercased() == title }) else {
             PlayLog.shared.add("outside album: catalog ID from \(how), no catalog album")
             throw AppleMusicReadError.missing
         }
