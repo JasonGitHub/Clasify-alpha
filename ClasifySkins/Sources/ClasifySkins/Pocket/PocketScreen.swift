@@ -172,6 +172,17 @@ enum Pocket {
         (0, 0xd9dadc), (0.04, 0xd9dadc), (0.09, 0xfefefe), (0.28, 0xf4f4f5), (0.5, 0xf0f0f1), (0.54, 0xe5e5e7),
         (0.74, 0xe8e8ea), (0.88, 0xededef), (0.94, 0xe9e9eb), (0.97, 0xd8d9db), (1, 0xd8d9db),
     ]
+    /// CLA-273 "Blue 1": the fill of the playing progress bar only, with a hard step at the middle. The volume bar,
+    /// the slider knob and the scrub diamond keep `soft`.
+    static var progressFill: LinearGradient {
+        LinearGradient(
+            stops: progressFillStops.map { .init(color: Color(hex: $0.1), location: $0.0) }, startPoint: .top, endPoint: .bottom)
+    }
+    static let progressFillStops: [(Double, UInt32)] = [
+        (0, 0xa9bdd6), (0.04, 0xa9bdd6), (0.09, 0x91b0de), (0.18, 0x79a3df), (0.28, 0x74a7e6), (0.38, 0x73aaea),
+        (0.5, 0x6fb0f4), (0.54, 0x3d93dc), (0.64, 0x44a9ef), (0.75, 0x52b6f2), (0.88, 0x5fc1e8), (0.95, 0x62c0dc),
+        (1, 0x64b6cc),
+    ]
     /// The four Now Playing bars are 13.2 points tall.
     static let softBarHeight: CGFloat = 13.2
     static let offline = Color(hex: 0xa3261c)

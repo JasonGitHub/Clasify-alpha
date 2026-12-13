@@ -1158,7 +1158,11 @@ import Testing
             return try render(s, "now-reflection-\(Int(fraction * 100))")
         }
         let (empty, third, full) = (shots[0], shots[1], shots[2])
-        #expect(third.isBlue(110, 233))  // the bar itself is unchanged
+        #expect(third.isBlue(110, 233))
+        // CLA-273 "Blue 1": the progress bar's own fill, greener in its lower half than in its upper half.
+        #expect(Pocket.progressFillStops.first?.1 == 0xa9bdd6 && Pocket.progressFillStops.last?.1 == 0x64b6cc)
+        let upperFill = third.rgb(110, 229), lowerFill = third.rgb(110, 237)
+        #expect(lowerFill.g > upperFill.g + 10, "fill upper \(upperFill), lower \(lowerFill)")
         #expect(blueness(third, 110, 241) > blueness(empty, 110, 241) + 20, "blue under the fill")
         #expect(blueness(full, 260, 241) > blueness(third, 260, 241) + 20, "white under the empty track")
         // It fades out: near its end it is much less blue than at its top.
@@ -1168,6 +1172,9 @@ import Testing
         s.volume = 60
         let volume = try render(s, "now-volume-no-reflection")
         #expect(volume.isBlue(110, 233))
+        // The volume bar keeps `Pocket.soft`, darker at the middle than the progress bar's brighter Blue 1 (#6fb0f4 at .5).
+        let volumeMiddle = volume.rgb(110, 231), progressMiddle = third.rgb(110, 231)
+        #expect(progressMiddle.b > volumeMiddle.b + 15, "progress \(progressMiddle), volume \(volumeMiddle)")
         #expect(blueness(third, 110, 241) > blueness(volume, 110, 241) + 20, "the volume bar has no reflection")
 
         var phone = phoneLibrary()
@@ -1582,9 +1589,9 @@ import Testing
         #expect(above.r < 70, "nothing above the frame: \(above)")
     }
 
-    /// CLA-258 (Jason's build OK 19:32 JST 12-13): the title bar's play and pause marks, version 1
-    /// "glass window", saved 8 times their size as `mark-8x-play.png` and `mark-8x-pause.png` on
-    /// the title bar's lower grey. A dark blue rim, a light inside, and a soft light under the edge.
+    /// CLA-273 (Jason's build OK 00:16 JST 12-14): the title bar's play and pause marks, a "tube bulging out of a
+    /// hole", saved 8 times their size as `mark-8x-play.png` and `mark-8x-pause.png` on the title bar's lower grey.
+    /// A dark blue rim, a light band across the middle, and the hole ring, light at the bottom.
     @Test func theTitleMarksAreGlassWindows() throws {
         var shots: [Icon: NSBitmapImageRep] = [:]
         for (icon, name) in [(Icon.play, "play"), (Icon.pause, "pause")] {
@@ -1603,16 +1610,16 @@ import Testing
             let c = shots[icon]?.colorAt(x: px, y: py)?.usingColorSpace(.sRGB) ?? .clear
             return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
         }
-        // CLA-265: the brighter fill and the larger inner light (centred at y 4.7).
+        // The tube light peaks at the middle (y 4.5 of the 0.5 to 8.5 fill).
         let rim = rgb(.play, 0.5, 4.5), light = rgb(.play, 2.9, 4.7)
         #expect(rim.b > rim.r + 40 && rim.b < 190, "dark blue rim \(rim)")
         #expect(light.b > 230 && light.g > 180, "light inside \(light)")
-        let bar = rgb(.pause, 2, 4.7), gap = rgb(.pause, 4, 4.5), under = rgb(.pause, 2, 8.9)
+        let bar = rgb(.pause, 2, 4.7), gap = rgb(.pause, 4, 4.5), under = rgb(.pause, 2, 8.75)
         #expect(bar.b > 230 && bar.g > 170, "light in the bar \(bar)")
         let low = rgb(.pause, 2, 7.5)
         #expect(low.b > 190 && low.b > low.r + 80, "bright blue fill low in the bar \(low)")
         #expect(abs(gap.r - 0xc9) < 12, "the gap shows the title bar \(gap)")
-        #expect(under.r > 0xc9 + 12, "light under the bar \(under)")
+        #expect(under.r > 0xc9 + 12, "the hole ring is light under the bar \(under)")
     }
 
     /// CLA-256 (Jason's build OK 19:06 JST 12-13): the redrawn battery in its six states, saved
