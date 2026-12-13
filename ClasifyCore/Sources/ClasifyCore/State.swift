@@ -1161,6 +1161,9 @@ public struct AppState: Equatable, Sendable {
     /// When the capybara's last wave started: 0.35 s after About opens, and on a press or a
     /// wake (change 210). The tagline's glint starts with it (change 209).
     public var aboutWaveAt: Double = 0
+    /// When the person's last input came (`Action.isUserInput`), for the iPhone's idle jump to
+    /// Now Playing (`idleNowDue`).
+    public var lastInputAt: Double = 0
     /// The last About input that restarted the idle clock, and the pose at that moment.
     public var aboutIdleAt: Double = 0
     public var aboutIdleHold = AboutPoseNow(pose: .stand, since: 0, from: .stand, cut: true)

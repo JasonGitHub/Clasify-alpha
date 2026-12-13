@@ -33,7 +33,9 @@ extension AppState {
         let lockDone = freeTimeDue(at: now) || payLockDue || (top.screen == .pay && activated && payStep != .joined)
         // CLA-247: a Cover Flow open waits for the playlist list no longer than its limit.
         let holdDone = coverFlowHoldAt.map { now >= $0 + Self.coverFlowHoldLimit } ?? false
-        return holdDone || toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
+        // The iPhone's idle jump to Now Playing.
+        let idleDone = idleNowDue(at: now)
+        return idleDone || holdDone || toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
             || betaDone || activateDone || readDone || searchDone || firstStepDone || lockDone
     }
 }
