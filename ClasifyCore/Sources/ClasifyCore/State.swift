@@ -217,9 +217,6 @@ public enum Screen: Equatable, Sendable {
     case noSongs
     /// CLA-183, card CS: Search on the device. Its rows are `AppState.searchResults`.
     case search
-    /// Card CX: About's Report a Problem could not open a new mail: the phone has no mail app
-    /// or account. A message only; MENU goes back to About.
-    case noMail
     /// Paid flow, spec D (Jason 02:00 JST 12-07): a launch build played its free songs
     /// (`AppState.payGated`) and a song was to start. It opens over the screen that shows;
     /// MENU closes it. Its state is `AppState.payStep`.
@@ -231,7 +228,7 @@ public enum Screen: Equatable, Sendable {
         case .login, .auth, .loginFailed, .main, .playlists, .albums, .tracks, .settings, .confirm, .albumPanel, .color, .pickBody,
             .spotifyApp, .premium, .licenses, .pickMusic, .accessOff, .artists, .betaSoon, .betaEnded, .betaNew, .activate, .activation, .noSongs, .search:
             true
-        case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .noMail, .pay: false
+        case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .pay: false
         }
     }
 
@@ -1834,7 +1831,7 @@ public struct AppState: Equatable, Sendable {
         case .betaEnded: [.getNewBeta, .quit]
         case .licenses: License.all.indices.map { .license($0) }
         case .activation: [.activatedAs]
-        case .about, .now, .hello, .yourMusic, .loggedIn, .license, .noMail, .pay: []
+        case .about, .now, .hello, .yourMusic, .loggedIn, .license, .pay: []
         }
     }
 

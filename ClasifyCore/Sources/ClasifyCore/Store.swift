@@ -223,8 +223,8 @@ public final class Store {
     @ObservationIgnored public var onGetPremium: (@MainActor () -> Void)?
     /// Opens the Mac's privacy settings for Apple Music (card BM, change 258). The app sets it.
     @ObservationIgnored public var onOpenPrivacy: (@MainActor () -> Void)?
-    /// Card CX: opens a new mail to feedback@getmypod.app. The phone app sets it; it sends
-    /// `.mailFailed` when no mail can open.
+    /// Card CX: About's Report a Problem. The phone app sets it to share the play log (CLA-230);
+    /// the Mac App Store version opens a new mail to feedback@getmypod.app.
     @ObservationIgnored public var onOpenMail: (@MainActor () -> Void)?
     /// The Mac App Store version: buy the unlock with StoreKit, or restore it. The app answers
     /// with `.purchaseEnded(flow:)` for this flow number.
