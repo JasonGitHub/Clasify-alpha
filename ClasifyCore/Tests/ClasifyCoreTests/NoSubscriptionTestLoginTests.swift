@@ -32,7 +32,8 @@ import Testing
     /// subscription" answer becomes a login that worked, on the Mac it stays.
     @MainActor @Test func theStoreLetsThePhoneInAndKeepsTheMacOut() {
         let env = Dependencies(now: { 0 }, random: { _ in 0 })
-        let phoneStore = Store(player: FakePlayer(), library: FakeLibrary(), state: phone(), env: env)
+        let phoneStore = Store(player: FakePlayer(), library: FakeLibrary(), state: phone(), env: env,
+                               platform: .phone)  // the init sets the platform; .mac is its default
         #expect(phoneStore.passing(.notPremium) == .ok && phoneStore.passing(.denied) == .denied)
         var mac = AppState()
         mac.service = .appleMusic
