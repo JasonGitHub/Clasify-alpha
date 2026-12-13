@@ -39,6 +39,9 @@ public struct Settings: Equatable, Sendable {
     public var clicker = true
     /// CLA-224: the iPhone's lock screen card. On by default.
     public var lockScreen = true
+    /// CLA-272: the iPhone's Audio Quality setting. Show by default. Saved only as "false"
+    /// (Hide): Show removes the key, so a Mac, which has no such row, writes nothing new.
+    public var audioQuality = true
     /// CLA-220: the Cover Flow setting (Apple Music).
     public var coverFlowShows = CoverFlowShows.all
     /// CLA-259: what an artist opens as (Apple Music). My songs by default: an absent key.
@@ -96,6 +99,7 @@ public struct Settings: Equatable, Sendable {
         static let nanoColor = "settings.nanoColor"
         static let clicker = "settings.clicker"
         static let lockScreen = "settings.lockScreen"
+        static let audioQuality = "settings.audioQuality"
         static let coverFlowShows = "settings.coverFlow"
         static let artistShows = "settings.artists"
         static let nowPlayingBar = "settings.nowPlayingBar"
@@ -137,6 +141,7 @@ public struct Settings: Equatable, Sendable {
         if let v = store.string(forKey: Key.nanoColor).flatMap(DeviceColor.init(rawValue:)) { nanoColor = v }
         if let v = store.string(forKey: Key.clicker).flatMap({ Bool($0) }) { clicker = v }
         if let v = store.string(forKey: Key.lockScreen).flatMap({ Bool($0) }) { lockScreen = v }
+        if let v = store.string(forKey: Key.audioQuality).flatMap({ Bool($0) }) { audioQuality = v }
         if let v = store.string(forKey: Key.coverFlowShows).flatMap(CoverFlowShows.init(rawValue:)) { coverFlowShows = v }
         if let v = store.string(forKey: Key.artistShows).flatMap(ArtistShows.init(rawValue:)) { artistShows = v }
         if let v = store.string(forKey: Key.nowPlayingBar).flatMap({ Bool($0) }) { nowPlayingBar = v }
@@ -206,6 +211,7 @@ public struct Settings: Equatable, Sendable {
         }
         store.set(String(clicker), forKey: Key.clicker)
         store.set(String(lockScreen), forKey: Key.lockScreen)
+        store.set(audioQuality ? nil : "false", forKey: Key.audioQuality)  // CLA-272
         store.set(coverFlowShows.rawValue, forKey: Key.coverFlowShows)
         store.set(artistShows.rawValue, forKey: Key.artistShows)
         store.set(String(nowPlayingBar), forKey: Key.nowPlayingBar)
@@ -249,6 +255,7 @@ extension AppState {
             var v = Settings()
             (v.shuffle, v.repeatMode, v.deviceColor, v.clicker, v.lockScreen) = (shuffle, repeatMode, deviceColor, clicker, lockScreen)
             (v.nowPlayingBar, v.menuBar) = (nowPlayingBar, menuBar)
+            v.audioQuality = audioQuality
             v.songsScope = songsScope
             v.coverFlowShows = coverFlowShows
             v.artistShows = artistShows
@@ -274,6 +281,7 @@ extension AppState {
             (shuffle, repeatMode, deviceColor, clicker, lockScreen) =
                 (newValue.shuffle, newValue.repeatMode, newValue.deviceColor, newValue.clicker, newValue.lockScreen)
             (nowPlayingBar, menuBar) = (newValue.nowPlayingBar, newValue.menuBar)
+            audioQuality = newValue.audioQuality
             songsScope = newValue.songsScope
             coverFlowShows = newValue.coverFlowShows
             artistShows = newValue.artistShows

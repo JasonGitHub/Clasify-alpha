@@ -103,6 +103,9 @@ public enum Action: Equatable, Sendable {
     /// CLA-168: the engine reports its own volume, in percent: on Apple Music, the Mac's output
     /// volume, also when the volume keys change it. Applied only on Apple Music.
     case volumeReported(Int)
+    /// CLA-272: the engine reports the audio quality of the song with this ID (nil: none of the
+    /// four marks). A report for another song than the current one is late and is dropped.
+    case audioBadge(AudioBadge?, track: String)
     /// The details of one track that `.readTrack` asked for. nil when the read failed.
     case trackRead(String, Track?)
     /// The engine found a track that Spotify already plays on this Mac, with no load from
@@ -1241,7 +1244,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .nowCoverTap: applyCoverTap()
         case .nowCoverFly, .holdHome: break  // `reduce` makes it MENU
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
-        case .tick, .position, .volumeReported, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
+        case .tick, .position, .volumeReported, .audioBadge, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         }
@@ -1482,6 +1485,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .body: if s.bodyOn { s.setBody(s.body.next) }  // CLA-196: the device keeps its one color
             case .clicker: s.clicker.toggle()
             case .lockScreen: s.lockScreen.toggle()  // CLA-224: the phone shell ends or starts the card
+            case .audioQuality: s.audioQuality.toggle()  // CLA-272: Now Playing shows or hides the mark
             case .coverFlowShows: s.coverFlowShows = s.coverFlowShows.next  // CLA-220
             case .artistShows: s.artistShows = s.artistShows.next  // CLA-259: the next artist open uses it
             case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
@@ -1756,6 +1760,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 s.current?.track = id; s.t = 0
             }
             readIfUnknown(id)
+
+        case .audioBadge(let badge, let id):
+            // The phone only; a late report for an earlier song is dropped.
+            guard s.features.audioBadge, s.current?.track == id else { return }
+            s.audioReport = AudioBadgeReport(badge, track: id)
 
         case .trackRead(let id, let track):
             // Not asked for in this session, for example a read from before a sign-out.
@@ -2424,6 +2433,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 fx.append(.refreshArtists)
             }
         }
+    }
+    // The iPhone's idle jump: Now Playing opens over the screen that shows. The slide below
+    // gives it the built way there (a push, or the built cover fly from Cover Flow).
+    if action.isUserInput { s.lastInputAt = now }
+    if case .tick = action, s.idleNowDue(at: now) {
+        s.stack.append(Frame(screen: .now)); s.nowMode = .volume
+        s.lastInputAt = now  // MENU back gives a new full wait
     }
     if s.localEmpty && s.signedIn && s.stack.count == 1 && s.top.screen == .main { s.stack = [Frame(screen: .noSongs)] }
     if s.top.screen == .noSongs && !s.localEmpty { s.stack = [Frame(screen: .main)] }
