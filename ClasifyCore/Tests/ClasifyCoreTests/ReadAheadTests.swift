@@ -65,6 +65,25 @@ import Testing
         #expect(quietRead(send(&s, .artistsRefreshed([]))) == nil)
     }
 
+    /// CLA-247 (build 36): the cause. The playlist list reads only after the Albums read has
+    /// answered, and a Cover Flow opened while it reads opens at once with the albums only; the
+    /// playlists come in after the open and change the side covers.
+    @Test func coverFlowOpenedWhileThePlaylistListReadsShowsTheAlbumsOnlyFirst() {
+        var s = launched()
+        let album = Album(id: "applemusic:album:l.a", name: "Parcels", artist: "Parcels")
+        let songs = Self.songs.map { var t = $0; t.album = album; return t }
+        #expect(quietRead(send(&s, .tick)) == Playlist.libraryID)  // Albums first
+        #expect(!s.refreshing.contains(AppState.readKey(.playlists)))  // the playlist list waits
+        #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: songs)))
+            == AppState.readKey(.playlists))
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .coverFlow) ?? -1
+        send(&s, .select)
+        #expect(s.top.screen == .coverFlow && !s.top.loading)  // no wait for the playlist list
+        #expect(s.coverFlowAlbums.map(\.name) == ["Parcels"])
+        send(&s, .playlistsRefreshed([Self.playlist]))
+        #expect(s.coverFlowAlbums.map(\.name) == ["P", "Parcels"])  // the covers change under the open Cover Flow
+    }
+
     @Test func theLibraryOnlySettingReadsTheLibrarySongs() {
         var s = launched()
         s.coverFlowShows = .albumsOnly  // today's order: Songs right after Albums (CLA-247)
