@@ -119,14 +119,18 @@ import Testing
         #expect(send(&s, .select).contains(.logIn(token: 3)))
     }
 
+    /// CLA-275: the phone's Settings have no Log out row. No Songs' Pick Your Music still logs
+    /// out, back to Hello, whose press signs in again.
     @Test func aLogOutGoesBackToHelloAndALoginStartsAgain() {
         var s = newPhone()
         _ = fullSetupAndPlay(&s)
         for _ in 0..<4 where s.top.screen != .main { send(&s, .menu) }
         s.top.sel = s.rows(for: s.top).firstIndex(of: .settings) ?? -1
         send(&s, .select)
-        s.top.sel = s.rows(for: s.top).firstIndex(of: .logOut) ?? -1
-        send(&s, .select, .wheel(1), .select)  // Log out, then confirm
+        #expect(s.top.screen == .settings && !s.rows(for: s.top).contains(.logOut))
+        s.stack = [Frame(screen: .noSongs)]
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .pickYourMusic) ?? -1
+        #expect(send(&s, .select).contains(.logOut))
         #expect(s.stack == [Frame(screen: .hello)] && !s.signedIn)
         #expect(send(&s, .select).contains { if case .logIn = $0 { true } else { false } })
     }
