@@ -611,7 +611,8 @@ struct PocketList: View {
         let scrolls = rows.count > state.shownRows
         // The rows fill the list exactly: 206 points under the title bar, 183.1 over the bar
         // (card AK). Menus show 9 rows of 22.9, or 8 over the bar. Song rows have two lines, so
-        // 5 of them fit: 36.6 points over the bar, 41.2 with no bar.
+        // 5 of them fit: 36.6 points over the bar, 41.2 with no bar. The iPhone's taller screen
+        // shows 6 (`Features.twoLineRows`): 44.25 units each with no bar.
         let list = screenHeight - 19, height = (state.showsBar ? list - Pocket.barHeight - 1 : list)
             / CGFloat(state.shownRows)
         let words = Labels.setupWords(for: top, in: state)
