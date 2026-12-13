@@ -29,19 +29,19 @@ import Testing
         var s = on(.phone, mainMenu())
         s.nowPlayingBar = true
         send(&s, openFocus(1))  // 8 songs
-        send(&s, .wheel(5))
+        send(&s, .wheel(5), now: 101)
         #expect(s.top.sel == 5 && s.top.off == 0)  // the 6th row still shows: no scroll
-        send(&s, .wheel(1))
+        send(&s, .wheel(1), now: 102)
         #expect(s.top.sel == 6 && s.top.off == 1)  // one row a click
-        send(&s, .wheel(9))
+        send(&s, .wheel(9), now: 103)
         #expect(s.top.sel == 7 && s.top.off == 2)  // the last row is the 6th that shows
-        send(&s, .select, .menu)  // play it, then back: the bar shows, the rows stay
+        send(&s, .select, .menu, now: 104)  // play it, then back: the bar shows, the rows stay
         #expect(s.showsBar && s.shownRows == 6 && s.top.sel == 7 && s.top.off == 2)
-        send(&s, .wheel(-5))
+        send(&s, .wheel(-5), now: 105)
         #expect(s.top.sel == 2 && s.top.off == 2)  // the top row that shows
-        send(&s, .wheel(-1))
+        send(&s, .wheel(-1), now: 106)  // a slow click: no wheel speed-up
         #expect(s.top.sel == 1 && s.top.off == 1)
-        send(&s, .wheel(-9))
+        send(&s, .wheel(-9), now: 107)
         #expect(s.top.sel == 0 && s.top.off == 0)
     }
 
