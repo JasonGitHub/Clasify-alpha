@@ -293,7 +293,11 @@ public final class AppleMusicLibrary: Library {
     /// out: the reads and plays then say what is wrong, and Settings stays reachable.
     private static func result(_ status: MusicAuthorization.Status) async -> LoginResult {
         guard status == .authorized else { return .denied }
-        guard let subscription = try? await MusicSubscription.current else { return .ok }
+        guard let subscription = try? await MusicSubscription.current else {
+            PlayLog.shared.add("sign in: subscription check failed")  // CLA-253
+            return .ok
+        }
+        PlayLog.shared.add("sign in: canPlayCatalogContent \(subscription.canPlayCatalogContent)")  // CLA-253
         return subscription.canPlayCatalogContent ? .ok : .notPremium
     }
 
