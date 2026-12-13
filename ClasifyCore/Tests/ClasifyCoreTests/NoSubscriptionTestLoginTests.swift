@@ -1,0 +1,43 @@
+import Testing
+@testable import ClasifyCore
+
+/// CLA-253 TEST: on the iPhone, an Apple Music account with no subscription signs in, so that a
+/// real phone shows whether owned songs play. The Macs stop at Not subscribed, as before.
+@Suite struct NoSubscriptionTestLoginTests {
+    func phone() -> AppState {
+        var s = AppState(platform: .phone)
+        s.service = .appleMusic
+        send(&s, .libraryWords(.appleMusic))
+        return s
+    }
+
+    @Test func onlyThePhoneHasTheSwitch() {
+        #expect(Features(.phone).noSubscriptionLogin)
+        #expect(!Features(.mac).noSubscriptionLogin && !Features(.macStore).noSubscriptionLogin)
+    }
+
+    @Test func onlyANoSubscriptionAnswerOnThePhonesAppleMusicPasses() {
+        let phone = phone()
+        #expect(Store.passes(.notPremium, phone))
+        #expect(!Store.passes(.denied, phone) && !Store.passes(.failed, phone) && !Store.passes(.ok, phone))
+        var mac = AppState()
+        mac.service = .appleMusic
+        #expect(!Store.passes(.notPremium, mac))
+        var store = AppState(platform: .macStore)
+        store.service = .appleMusic
+        #expect(!Store.passes(.notPremium, store))
+    }
+
+    /// The Store's login and restore answers go through `passing`: on the phone a "no
+    /// subscription" answer becomes a login that worked, on the Mac it stays.
+    @MainActor @Test func theStoreLetsThePhoneInAndKeepsTheMacOut() {
+        let env = Dependencies(now: { 0 }, random: { _ in 0 })
+        let phoneStore = Store(player: FakePlayer(), library: FakeLibrary(), state: phone(), env: env,
+                               platform: .phone)  // the init sets the platform; .mac is its default
+        #expect(phoneStore.passing(.notPremium) == .ok && phoneStore.passing(.denied) == .denied)
+        var mac = AppState()
+        mac.service = .appleMusic
+        let macStore = Store(player: FakePlayer(), library: FakeLibrary(), state: mac, env: env)
+        #expect(macStore.passing(.notPremium) == .notPremium)
+    }
+}

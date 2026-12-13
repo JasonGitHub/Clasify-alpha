@@ -159,9 +159,12 @@ public final class AppleMusicLibrary: Library {
             if id == ClasifyCore.Playlist.allSongsID {
                 tracks = try await readAllSongs()
             } else if ClasifyCore.Album.isID(id) && id.contains(AppleMusicID.nameKeySeparator) {
-                // CLA-250: an album that only playlist songs have: its songs in the All list, in
-                // disc and track order, as Albums shows them with the Library setting All.
-                tracks = ClasifyCore.Album.songs(id, in: try await readAllSongs())
+                // CLA-250: an album that only playlist songs have: the whole album from the
+                // catalog, as the player queues it (`outsideAlbum`), or else its playlist songs.
+                // Each song carries this album, so the album's screens show one album.
+                guard let songs = await AppleMusicReads.outsideAlbum(id) else { throw AppleMusicReadError.noList }
+                let album = AppleMusicID.outsideAlbum(id)
+                tracks = await AppleMusicReads.tracks(songs).map { var t = $0; t.album = album; return t }
             } else {
                 tracks = try await readShared(id)
             }
@@ -262,6 +265,7 @@ public final class AppleMusicLibrary: Library {
                 return nil
             }
             trackReads[playlist] = nil
+            AppleMusicReads.forgetOutsideAlbum(playlist)  // the catalog album too; the queue reads the same new one
             return await tracks(of: playlist)
         }
         guard playlist == library || playlist == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(playlist) else {
@@ -392,7 +396,11 @@ public final class AppleMusicLibrary: Library {
     /// out: the reads and plays then say what is wrong, and Settings stays reachable.
     private static func result(_ status: MusicAuthorization.Status) async -> LoginResult {
         guard status == .authorized else { return .denied }
-        guard let subscription = try? await MusicSubscription.current else { return .ok }
+        guard let subscription = try? await MusicSubscription.current else {
+            PlayLog.shared.add("sign in: subscription check failed")  // CLA-253
+            return .ok
+        }
+        PlayLog.shared.add("sign in: canPlayCatalogContent \(subscription.canPlayCatalogContent)")  // CLA-253
         return subscription.canPlayCatalogContent ? .ok : .notPremium
     }
 
@@ -414,6 +422,7 @@ public final class AppleMusicLibrary: Library {
         AppleMusicReads.missedCovers = false
         AppleMusicReads.forgetLibrary()
         AppleMusicReads.forgetPlaylists(songs: true)
+        AppleMusicReads.forgetOutsideAlbums()  // CLA-250 (Codex on #757)
         AppleMusicReads.playlistCovers.forget()  // CLA-246
         Task { await covers.forget() }
     }

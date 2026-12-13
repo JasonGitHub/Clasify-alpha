@@ -366,15 +366,28 @@ public final class Store {
                 guard let state = self?.state, state.top.screen == .auth, state.top.token == token else { return }
                 if page != nil { self?.send(.loginCarriesActivate(token: token)) }
             }
-            let result = await library.logIn(page: page)
+            guard let self else { return }
+            let result = self.passing(await library.logIn(page: page))
             switch result {
-            case .notPremium: self?.send(.notPremium(token: token))
-            case .denied: self?.send(.accessDenied(token: token))
-            case .ok, .failed: self?.send(.authDone(token: token, ok: result == .ok))
+            case .notPremium: self.send(.notPremium(token: token))
+            case .denied: self.send(.accessDenied(token: token))
+            case .ok, .failed: self.send(.authDone(token: token, ok: result == .ok))
             }
         }
     }
     static let pageWait = 2.0
+
+    /// CLA-253 TEST: where `Features.noSubscriptionLogin` is on, an Apple Music login with no
+    /// subscription counts as a login that worked, and the play log says so.
+    func passing(_ result: LoginResult) -> LoginResult {
+        guard Self.passes(result, state) else { return result }
+        playLog.add("sign in: no Apple Music subscription, let in for the owned songs test (CLA-253)")
+        return .ok
+    }
+
+    nonisolated static func passes(_ result: LoginResult, _ state: AppState) -> Bool {
+        result == .notPremium && state.features.noSubscriptionLogin && state.service == .appleMusic
+    }
 
     /// The answer of `work`, or nil when it takes longer than `seconds`.
     static func within(_ seconds: Double, _ work: @escaping @Sendable () async -> String?) async -> String? {
@@ -571,11 +584,12 @@ public final class Store {
             case .restoreSession(let token, let ask):
                 let library = self.library
                 Task { [weak self] in
-                    let result = await library.restoreSession(asking: ask)
+                    guard let self else { return }
+                    let result = self.passing(await library.restoreSession(asking: ask))
                     switch result {
-                    case .notPremium: self?.send(.notPremium(token: token))
-                    case .denied: self?.send(.accessDenied(token: token))
-                    case .ok, .failed: self?.send(.restored(token: token, ok: result == .ok))
+                    case .notPremium: self.send(.notPremium(token: token))
+                    case .denied: self.send(.accessDenied(token: token))
+                    case .ok, .failed: self.send(.restored(token: token, ok: result == .ok))
                     }
                 }
             case .logOut: library.logOut()

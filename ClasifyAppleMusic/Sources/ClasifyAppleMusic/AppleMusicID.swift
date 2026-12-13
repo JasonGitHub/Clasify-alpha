@@ -17,6 +17,12 @@ enum AppleMusicID {
     /// A library artist (card BN), with its MusicKit ID after the prefix (`Playlist.isArtistID`).
     static let artistPrefix = "applemusic:artist:"
 
+    /// CLA-250: the album of an album ID made of a title and an artist (`nameKeySeparator`).
+    static func outsideAlbum(_ id: String) -> ClasifyCore.Album {
+        let parts = id.dropFirst(albumPrefix.count).split(separator: Character(nameKeySeparator), maxSplits: 1, omittingEmptySubsequences: false)
+        return ClasifyCore.Album(id: id, name: parts.first.map(String.init) ?? "", artist: parts.count > 1 ? String(parts[1]) : nil)
+    }
+
     static func song(_ id: MusicItemID) -> String { songPrefix + id.rawValue }
     static func playlist(_ id: MusicItemID) -> String { playlistPrefix + id.rawValue }
 
