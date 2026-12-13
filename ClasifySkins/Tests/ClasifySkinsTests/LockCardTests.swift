@@ -34,10 +34,11 @@ extension PocketSnapshotTests {
     }
 
     @discardableResult
-    func renderLock(_ content: LockCardContent, _ name: String, width: Int = 361,
+    func renderLock(_ content: LockCardContent, _ name: String, width: Int = 361, scheme: ColorScheme = .light,
                     key: @escaping (LockCard.Key, AnyView) -> AnyView = { $1 }) throws -> Snapshot {
         let card = LockCard(content: content, still: Self.lockAt, key: key)
             .frame(width: CGFloat(width), height: LockCard.size.height)
+            .environment(\.colorScheme, scheme)
         let renderer = ImageRenderer(content: card)
         renderer.scale = CGFloat(Snapshot.scale)
         let image = try #require(renderer.cgImage)
@@ -49,27 +50,90 @@ extension PocketSnapshotTests {
             try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("lock-card-\(name).png"))
         }
         let shot = Snapshot(bitmap: bitmap)
-        // The card is dark at its corner and at the wheel's center; the screen is lit between
-        // the title bar and the title.
+        // The card is dark at its corner and at the wheel's center; the screen is lit above the
+        // title (CLA-263: no title bar).
         #expect(shot.isDark(2, 2), "\(name): card")
         // The wheel is 122 at the right; the screen stretches between 12 and the wheel's gap.
         #expect(shot.isDark(width - 12 - 61, 75), "\(name): wheel center")
         #expect(shot.isLight(width - 151, 30), "\(name): screen")
-        // The time bar's blue fill, 67 of 222 seconds in.
-        #expect(shot.isBlue(55, 126), "\(name): bar fill")
-        #expect(shot.isLight(width - 190, 126), "\(name): bar track")
+        // The time bar's blue fill, 67 of 222 seconds in: the bar's middle is 11 + 5 above the
+        // screen's bottom (CLA-263).
+        #expect(shot.isBlue(55, 122), "\(name): bar fill")
+        #expect(shot.isLight(width - 190, 122), "\(name): bar track")
         return shot
     }
 
-    @Test func theLockCardPlayingWithItsCover() throws {
+    /// CLA-263 MATCH: the iPhone 16's card and the Pro Max's, whose screen is wider, in light
+    /// and dark mode, playing and paused (`lock-card-<state>-<phone>-<mode>.png`).
+    @Test func theLockCardWithItsCover() throws {
         let busy = try #require(Self.busyCover())
         let cover = try #require(LockCardContent.thumbnail(of: busy))
-        // The iPhone 16's card and the Pro Max's, whose screen is wider.
         for (width, phone) in [(361, "16"), (408, "pro-max")] {
-            let shot = try renderLock(lockContent(cover: cover), "playing-\(phone)", width: width)
-            let c = shot.rgb(41, 55)  // inside the tilted cover
-            #expect(c.r > 170 && c.g < 150 && c.b < 120, "cover \(c)")
+            for (scheme, mode) in [(ColorScheme.light, "light"), (.dark, "dark")] {
+                for playing in [true, false] {
+                    let name = "\(playing ? "playing" : "paused")-\(phone)-\(mode)"
+                    let shot = try renderLock(lockContent(playing: playing, cover: cover), name, width: width, scheme: scheme)
+                    let c = shot.rgb(45, 60)  // inside the tilted cover
+                    #expect(c.r > 170 && c.g < 150 && c.b < 120, "\(name): cover \(c)")
+                }
+            }
         }
+    }
+
+    /// CLA-263 (Jason: "Why the corner feels rough"): the screen's edge is a filled #2a2a2a
+    /// rounded rect, 12 points, with the glass inside it clipped at 10.5. Drawn at 8x, no pixel
+    /// past the glass's rim is lighter than the edge, at all 4 corners (`lock-card-corners-8x.png`).
+    @Test func theLockScreenCornersShowNoLightPixels() throws {
+        let width = 361, scale = 8
+        let card = LockCard(content: lockContent(), still: Self.lockAt)
+            .frame(width: CGFloat(width), height: LockCard.size.height)
+        let renderer = ImageRenderer(content: card)
+        renderer.scale = CGFloat(scale)
+        let image = try #require(renderer.cgImage)
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+           let png = bitmap.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("lock-card-corners-8x.png"))
+        }
+        // The pixels as 8-bit sRGB, as the PNG stores them: `NSBitmapImageRep.colorAt` reads the
+        // renderer's own color space, where #2a2a2a comes back near 55.
+        let w = image.width, h = image.height
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        try bytes.withUnsafeMutableBytes { buffer in
+            let context = try #require(CGContext(
+                data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        // Row 0 of the buffer is the picture's top row.
+        func level(_ x: Int, _ y: Int) -> Int {
+            let i = (y * w + x) * 4
+            return Int(max(bytes[i], bytes[i + 1], bytes[i + 2]))
+        }
+        // The screen: 12 from the card's left, top and bottom, and 12 + 122 + 12 from its right.
+        let screen = CGRect(x: 12, y: 12, width: CGFloat(width - 12 - 12 - 122 - 12), height: LockCard.screenHeight)
+        let r = LockCard.corner, rim = LockCard.corner - LockCard.edge
+        var checked = 0, edge = 0
+        for (cx, cy, dx, dy) in [(screen.minX + r, screen.minY + r, -1.0, -1.0), (screen.maxX - r, screen.minY + r, 1, -1),
+                                 (screen.minX + r, screen.maxY - r, -1, 1), (screen.maxX - r, screen.maxY - r, 1, 1)] {
+            // Every pixel in the corner's 12 x 12 square, by its center's distance from the arc's center.
+            for i in 0..<(Int(r) * scale) {
+                for j in 0..<(Int(r) * scale) {
+                    let px = (Double(i) + 0.5) / Double(scale), py = (Double(j) + 0.5) / Double(scale)
+                    let x = cx + dx * px, y = cy + dy * py
+                    let d = (px * px + py * py).squareRoot()
+                    // Past the glass's anti-aliased rim (a quarter point), up to the card.
+                    guard d > rim + 0.25 else { continue }
+                    let v = level(Int(x * Double(scale)), Int(y * Double(scale)))
+                    checked += 1
+                    #expect(v <= 0x2a + 2, "corner (\(dx), \(dy)): \(v) at \(x), \(y)")
+                    if d < r - 0.25, abs(v - 0x2a) <= 2 { edge += 1 }
+                }
+            }
+        }
+        #expect(checked > 1000)
+        #expect(edge > 200, "the edge shows at the corners: \(edge) pixels")
     }
 
     @Test func theLockCardPausedWithNoCover() throws {

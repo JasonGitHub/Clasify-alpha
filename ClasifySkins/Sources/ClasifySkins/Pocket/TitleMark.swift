@@ -3,7 +3,7 @@ import SwiftUI
 /// The title bar's play or pause mark (CLA-258, version 1 "glass window"): the shape of
 /// `Icon.play` or `Icon.pause` in its 8 x 9 box, drawn 10 x 11 points. Back to front: a soft
 /// light under the lower edge, the blue fill, an inner light, a glass shine on top and a dark
-/// blue rim. The lock screen card keeps its own mark (`Pocket.markGloss`, `Pocket.markEdge`).
+/// blue rim. The lock screen card has no mark (CLA-263).
 struct TitleMark: View {
     let icon: Icon
     let label: String
