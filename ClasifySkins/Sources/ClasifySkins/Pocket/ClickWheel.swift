@@ -226,6 +226,11 @@ struct ClickWheel: View {
     /// CLA-229: the iPhone wheel's lean (`flat` only).
     @State private var lean = Lean()
     @State private var hovered: Zone?
+    /// CLA-239: the iPhone's press look came from UIKit's touch-down (`touchDown`), so the drag
+    /// leaves it alone until it ends. `lifted`: UIKit's lift came first, so the drag's late
+    /// events at the lift do not press the look again.
+    @State private var touched = false, lifted = false
+    @State private var touchedAt = 0.0
     @Environment(\.pocketPreview) private var preview
 
     /// CLA-119: the app's own device, whose keys the 3D front's picture shows (`WheelLook.live`).
@@ -266,6 +271,7 @@ struct ClickWheel: View {
     /// CLA-119: `handled`, and the key under the pointer and the pressed key go to `WheelLook.live`.
     private var tracked: some View {
         handled
+            .catchesTouches(flat != nil && catchesScroll, down: { touchDown(at: $0) }, up: { touchUp() })
             .onChange(of: hovered) { (_: Zone?, zone: Zone?) in if live { WheelLook.live.hovered = zone } }
             .onChange(of: pressed) { (_: Zone?, zone: Zone?) in if live { WheelLook.live.pressed = zone } }
     }
@@ -407,14 +413,14 @@ struct ClickWheel: View {
     private func changed(_ value: DragGesture.Value) {
         let start = zone(at: value.startLocation)
         guard start != .center else {  // the center button is a button only, as in the mockup
-            pressed = .center
+            if !touched { pressed = .center }
             if flat != nil, turn == nil {  // CLA-239: its time, for the play log's down and up lines
                 turn = Turn(last: 0, down: value.time)
                 PlayLog.shared.add("wheel down center, event \(Self.age(of: value)) ms old")
             }
             return
         }
-        if turn == nil {
+        if turn == nil, !touched {
             pressed = start
             if flat != nil, let start { withAnimation(Flat.down) { lean = .press(start) } }
             // CLA-239: does a press reach the tip on the phone, and how late does the first event
@@ -424,7 +430,7 @@ struct ClickWheel: View {
                     + "\(Self.age(of: value)) ms old, moved \(Int(hypot(value.translation.width, value.translation.height))) pt")
             }
         }
-        if flat != nil,
+        if flat != nil, !lifted,
            lean.turn > 0 || hypot(value.translation.width, value.translation.height) > Flat.turnStart * wheelSize / Flat.mockWheel {
             if lean.turn == 0, let t = turn {  // CLA-239: the press became a turn
                 PlayLog.shared.add("wheel turn starts \(Int(value.time.timeIntervalSince(t.down) * 1000)) ms after down")
@@ -446,6 +452,27 @@ struct ClickWheel: View {
         turn = t
     }
 
+    /// CLA-239 (Jason: the wheel tilts the moment the finger touches, and bounces back at the
+    /// lift): the iPhone's press look from UIKit's touch-down, before the drag's first event.
+    private func touchDown(at point: CGPoint) {
+        touched = true
+        lifted = false
+        touchedAt = ProcessInfo.processInfo.systemUptime
+        let zone = zone(at: point)
+        pressed = zone
+        if let zone, zone != .center { withAnimation(Flat.down) { lean = .press(zone) } }
+        PlayLog.shared.add("wheel touch down \(zone.map { "\($0)" } ?? "none")")
+    }
+
+    /// CLA-239: the lift: the look springs back at once. The drag's end still sends the action.
+    private func touchUp() {
+        guard touched, !lifted else { return }
+        lifted = true
+        pressed = nil
+        withAnimation(Flat.release) { lean = lean.rest }
+        PlayLog.shared.add("wheel touch up after \(Int((ProcessInfo.processInfo.systemUptime - touchedAt) * 1000)) ms")
+    }
+
     /// CLA-239: how old the event is, in ms. On iOS the gesture's time is the event's time
     /// since the system started, kept as a date from 2001, so it is measured on that clock.
     private static func age(of value: DragGesture.Value) -> Int {
@@ -461,7 +488,9 @@ struct ClickWheel: View {
         if let start, !turned, zone(at: value.location) == start { input(start.action) }
         turn = nil
         pressed = nil
-        if flat != nil { withAnimation(Flat.release) { lean = lean.rest } }
+        touched = false
+        lifted = false
+        if flat != nil, lean != lean.rest { withAnimation(Flat.release) { lean = lean.rest } }
     }
 }
 
