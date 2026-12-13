@@ -46,11 +46,11 @@ extension Action {
         case .nowCoverFly, .tick, .playlistsLoaded, .tracksLoaded, .artistsLoaded, .readFailed, .playlistsRefreshed,
             .tracksRefreshed, .artistsRefreshed, .artTracksRead, .activated, .libraryStale, .coversRemembered, .launch,
             .spotifyAppFound, .readProgress, .authDone, .restored, .notPremium, .offline, .batteryChanged,
-            .expire, .accountChanged, .reset, .position, .trackEnded, .trackChanged, .volumeReported, .trackRead, .adopted,
+            .expire, .accountChanged, .reset, .position, .trackEnded, .trackChanged, .volumeReported, .audioBadge, .trackRead, .adopted,
             .playbackFailed, .loadFailed, .libraryWords, .catalogPlays, .accessDenied, .betaBuild, .latestBeta, .activation,
             .loginCarriesActivate, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .checkActivation, .arrived,
             .controlLost, .controlBack, .outsideMusic, .note, .used, .appStarted, .libraryCounted, .willQuit, .daySend,
-            .inputUsed, .window, .analyticsOn, .hintsTrial, .appProblems, .audioBadge:
+            .inputUsed, .window, .analyticsOn, .hintsTrial, .appProblems:
             return false
         }
     }
