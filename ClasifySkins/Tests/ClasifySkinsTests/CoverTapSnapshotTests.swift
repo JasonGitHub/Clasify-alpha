@@ -48,6 +48,39 @@ extension PocketSnapshotTests {
         return count
     }
 
+    /// Now Playing over the song panel once the panel's cover flew there (card AH), as on main:
+    /// the flying cover stays drawn under Now Playing's cover. Only a waiting cover tap hides it.
+    /// The same song plays, so the screen is the cover tap's but for that.
+    func justLanded(platform: Platform) -> AppState {
+        var s = coverTapState(platform: platform)
+        s.stack = [Frame(screen: .main), Frame(screen: .coverFlow), Frame(screen: .albumPanel(album: "applemusic:album:2")), Frame(screen: .now)]
+        s.stack[1].sel = 2
+        return s
+    }
+
+    @Test func atTheLandingTheFlyingCoverIsDrawnAsOnMain() throws {
+        let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
+        let art = Artwork { _ in cover }
+        let phone = try #require(Self.phones.last)
+        for platform in [Platform.mac, .phone] {
+            let landed = justLanded(platform: platform)
+            #expect(landed.nowOverPanel && landed.coverTapToken == nil)
+            let tap = tapped(coverTapState(platform: platform))  // the same screen, with a tap waiting
+            let name = platform == .mac ? "classic" : "pro-max"
+            let a: Snapshot, b: Snapshot
+            if platform == .mac {
+                a = try render(landed, "cover-landed", artwork: art)
+                b = try render(tap, "cover-landed-tap", artwork: art)
+            } else {
+                a = try renderPhone(landed, phone, "cover-landed", artwork: art)
+                b = try renderPhone(tap, phone, "cover-landed-tap", artwork: art)
+            }
+            // They differ only where the flying cover's edge shows through Now Playing's cover.
+            let differ = differentBytes(a, b)
+            #expect(differ > 0 && differ < 12_000, "\(name): \(differ) bytes")
+        }
+    }
+
     @Test func theCoverTapsFirstStepShowsNothingOnTheClassic() throws {
         let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
         let art = Artwork { _ in cover }

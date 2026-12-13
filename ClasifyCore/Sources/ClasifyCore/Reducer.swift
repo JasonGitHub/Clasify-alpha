@@ -425,6 +425,9 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     // page. A locked Mac at launch still shows it, also on 321.
     if s.top.screen != top && showsWindow.contains(s.top.screen) && !fx.contains(.showWindow)
         && !(s.top.screen == .activate && handOver) { fx.append(.showWindow) }
+    // CLA-257: a cover tap whose stack or song changed never flies back: it goes, so it no
+    // longer hides the panel's cover under a later Now Playing.
+    if let tap = s.coverTap, tap.stack != s.stack || tap.current != s.current { s.coverTap = nil }
     return fx
 }
 

@@ -83,10 +83,14 @@ import Testing
 
     @Test func anOldTokenFromALaterCoverFlowViewDoesNothing() {
         // The view never sent the fly: MENU came first, then a song of the panel was picked.
+        // A tap whose stack changed goes in the same step, so a later flight shows its cover.
         var s = nowPlayingC3()
-        send(&s, .nowCoverTap, .menu, now: 151)
+        send(&s, .nowCoverTap, now: 151)
+        #expect(s.coverTapToken == 1)
+        send(&s, .menu, now: 151)
+        #expect(s.coverTapToken == nil)  // the stack changed: the tap goes at once
         send(&s, .select, now: 152)  // c3 again, now from the panel: Now Playing over the panel
-        #expect(s.top.screen == .now && s.nowOverPanel && s.coverTapToken == 1)
+        #expect(s.top.screen == .now && s.nowOverPanel && s.coverTapToken == nil)  // so the flight shows its cover
         let before = s
         // A new Cover Flow view sends the old token on its first change.
         send(&s, .nowCoverFly(token: 1), now: 153)

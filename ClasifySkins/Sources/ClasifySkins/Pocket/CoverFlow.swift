@@ -37,8 +37,6 @@ struct PocketCoverFlow: View {
         let leapingBack = back && state.top.screen == .coverFlow
         let flyingBack = back && !leapingBack
         let inFlight = flying || flyingBack
-        // The forward flight runs: the cover still moves to Now Playing's place.
-        let movingIn = state.navMove == .fly && state.navForward && !landed && !reduceMotion
         let covers = state.albumCovers, largeCovers = state.albumLargeCovers
         let middle = albums.indices.contains(frame.sel) ? albums[frame.sel].id : nil
         ZStack(alignment: .topLeading) {
@@ -69,10 +67,10 @@ struct PocketCoverFlow: View {
             if let shown = panel ?? lastPanel {
                 CoverFly(fly: flying ? 1 : 0, panel: shown, state: state)
                     // Only while it flies: before, the panel shows; after, Now Playing's own cover.
-                    // CLA-257: at rest under Now Playing it is hidden too, else its edge shows
-                    // through the edge of Now Playing's cover (a cover tap put it there with no
-                    // flight). MENU shows it again at once, at its place, for the flight back.
-                    .animation(nil) { $0.opacity(flyingBack || (flying && movingIn) ? 1 : 0) }
+                    // CLA-257: hidden while a cover tap waits for its fly back, as it came with no
+                    // flight: its edge would show through the edge of Now Playing's cover. MENU
+                    // clears the tap and shows it at once, at its place, for the flight back.
+                    .animation(nil) { $0.opacity(flyingBack || (flying && state.coverTapToken == nil) ? 1 : 0) }
                     .accessibilityHidden(true)
             }
             if flying || leaping {
