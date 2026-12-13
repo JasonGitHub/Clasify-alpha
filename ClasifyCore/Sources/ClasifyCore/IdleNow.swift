@@ -11,11 +11,14 @@ extension AppState {
     /// menu that is not Now Playing, a message, a loading or failed list, a cover tap or a
     /// start that waits. Setup, sign-in and message screens never have the main menu under them.
     public func idleNowDue(at now: Double) -> Bool {
-        // A start that waits for a read (Codex on #798: Play on an unread Cover Flow album keeps
-        // `startOnCovers` with no loading list) or Cover Flow's wait for the playlist list: the
-        // jump would drop the wait's result. It comes after them.
+        // Codex on #798: Play on an unread Cover Flow album waits for its read with no loading
+        // list (`startOnCovers`), and Cover Flow can wait for the playlist list
+        // (`coverFlowHoldAt`); the jump would drop their result, so it comes after them. Neither
+        // stays set: the read's answer (also a failed one), any input or a sign out ends the
+        // first, `coverFlowHoldLimit` the second. A list start or shuffle that waits has its
+        // loading list on top, which `top.loading` covers.
         guard features.idleToNowPlaying, isPlaying, current != nil, coverTap == nil,
-            !startOnCovers, startToken == nil, shuffleToken == nil, coverFlowHoldAt == nil,
+            !startOnCovers, coverFlowHoldAt == nil,
             now >= lastInputAt + Self.idleNowAfter, stack.first?.screen == .main,
             !top.loading, !top.error else { return false }
         switch top.screen {

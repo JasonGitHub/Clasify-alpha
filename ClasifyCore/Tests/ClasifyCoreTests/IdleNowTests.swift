@@ -73,12 +73,12 @@ import Testing
         #expect(waits.idleNowDue(at: 1000))
         waits.startOnCovers = true
         #expect(!waits.idleNowDue(at: 1000))
-        waits.startOnCovers = false; waits.startToken = 3
-        #expect(!waits.idleNowDue(at: 1000))
-        waits.startToken = nil; waits.shuffleToken = 3
-        #expect(!waits.idleNowDue(at: 1000))
-        waits.shuffleToken = nil; waits.coverFlowHoldAt = 990
-        #expect(!waits.idleNowDue(at: 1000))
+        send(&waits, .wheel(1), now: 1000)  // any input ends the wait
+        #expect(!waits.startOnCovers)
+        waits.coverFlowHoldAt = 995
+        #expect(!waits.idleNowDue(at: 1011))
+        send(&waits, .tick, now: 995 + AppState.coverFlowHoldLimit)  // the wait's own limit ends it
+        #expect(waits.coverFlowHoldAt == nil)
         var loading = s
         loading.stack = [Frame(screen: .main), Frame(screen: .playlists, loading: true, token: 9)]
         #expect(!loading.idleNowDue(at: 1000))
