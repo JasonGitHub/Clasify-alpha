@@ -45,4 +45,18 @@ public enum QueueOrder {
         let size = max(1, window)
         return (Array(order.prefix(size)), Array(order.dropFirst(size)))
     }
+
+    /// CLA-243: what the player does before it writes the queue's entries (add the rest, or
+    /// reorder). Build 31: 1.7 s after a 25-entry queue, MusicKit's `entries` still showed 1
+    /// entry while it resolved the others. Writing from that view replaced the real queue, and
+    /// the song stopped. So the player writes only when the entries it sees are the entries it
+    /// queued, waits otherwise, and gives up after `settleLimitMs`.
+    public enum SettleStep: Sendable, Equatable { case write, wait, giveUp }
+
+    public static let settleLimitMs = 10_000
+
+    public static func settle(queued: Int, seen: Int, waitedMs: Int) -> SettleStep {
+        if seen == queued { return .write }
+        return waitedMs >= settleLimitMs ? .giveUp : .wait
+    }
 }

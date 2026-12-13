@@ -78,4 +78,18 @@ import Testing
         #expect(QueueOrder.split([7, 1, 2], window: 1) == (start: [7], rest: [1, 2]))
         #expect(QueueOrder.split([7, 1, 2], window: 0) == (start: [7], rest: [1, 2]))
     }
+
+    // CLA-243: the entries are written only when MusicKit shows what we queued.
+    @Test func theQueueIsWrittenOnlyWhenItShowsWhatWeQueued() {
+        #expect(QueueOrder.settle(queued: 25, seen: 25, waitedMs: 0) == .write)
+        #expect(QueueOrder.settle(queued: 25, seen: 25, waitedMs: 20_000) == .write)
+        #expect(QueueOrder.settle(queued: 25, seen: 1, waitedMs: 0) == .wait)  // build 31: 1 of 25
+        #expect(QueueOrder.settle(queued: 25, seen: 26, waitedMs: 500) == .wait)
+        #expect(QueueOrder.settle(queued: 25, seen: 0, waitedMs: 9_999) == .wait)
+    }
+
+    @Test func aQueueThatDoesNotSettleIsLeftAloneAfterTheLimit() {
+        #expect(QueueOrder.settle(queued: 25, seen: 1, waitedMs: QueueOrder.settleLimitMs) == .giveUp)
+        #expect(QueueOrder.settle(queued: 25, seen: 1, waitedMs: 60_000) == .giveUp)
+    }
 }

@@ -132,6 +132,8 @@ public final class AppleMusicPlayer: Player {
         dropSeek("a load")  // a jump in the old song
         let id = loadID
         log.add("player load \(id) track \(trackID) list \(context ?? "-") autoplay \(autoplay)")
+        // CLA-243: the player as the new load finds it (error 6 came after a dead queue).
+        if hasQueue { log.add("player load \(id) before the new queue: \(playerNow())") }
         Task {
             let started = ContinuousClock.now
             // CLA-202: the list first. A playlist song that is not in the library can carry an ID
@@ -192,11 +194,11 @@ public final class AppleMusicPlayer: Player {
         do {
             let preparing = ContinuousClock.now
             try await player.prepareToPlay()
-            log.add("player load \(id) prepareToPlay \(PlayLog.ms(since: preparing)) ms")
+            log.add("player load \(id) prepareToPlay \(PlayLog.ms(since: preparing)) ms, \(playerNow())")
             guard id == loadID else { return }
             if let time { player.playbackTime = time }
             if wantsPlay { try await player.play() }
-            log.add("player load \(id) play() " + (wantsPlay ? "ok, status \(player.state.playbackStatus)" : "not asked"))
+            log.add("player load \(id) play() " + (wantsPlay ? "ok" : "not asked") + ", \(playerNow())")
             if let silentSince { log.add("player load \(id) new queue: silent \(PlayLog.ms(since: silentSince)) ms") }
         } catch {
             log.add("player load \(id) failed: \(Self.describe(error))")
@@ -398,6 +400,14 @@ public final class AppleMusicPlayer: Player {
     /// adds the others once the song plays.
     private var queueOrder: [Int] = []
     private var queueQueued = 0
+    /// CLA-243: an add or a reorder waits for MusicKit to show the entries that we queued
+    /// (`QueueOrder.settle`): the load it is for, when the wait started, and the count last
+    /// logged. The poll tries again. A newer load or a stop ends it.
+    private var addWait: (id: Int, since: ContinuousClock.Instant, seen: Int)?
+    private var reorderWait: (id: Int, since: ContinuousClock.Instant, seen: Int)?
+    /// CLA-243: when the last add wrote the entries, until the next poll logs how long after it
+    /// came: a poll late by seconds means the write held the main thread (build 31: 4 s).
+    private var addedAt: ContinuousClock.Instant?
 
     /// CLA-242: after a failed start, what tells a song that can't play from a big queue that
     /// failed: the queue's size, the time since it was set, and whether the first song has play
@@ -407,7 +417,13 @@ public final class AppleMusicPlayer: Player {
         return "player queue facts: \(queueSongs.count) songs, \(queueQueued) queued, row \(queueFirst), "
             + "\(PlayLog.ms(since: queueSetAt)) ms after the queue, "
             + "play parameters \(song?.playParameters == nil ? "no" : "yes"), "
-            + "catalog ID \(song.flatMap(AppleMusicReads.catalogID) == nil ? "no" : "yes")"
+            + "catalog ID \(song.flatMap(AppleMusicReads.catalogID) == nil ? "no" : "yes"), \(playerNow())"
+    }
+
+    /// CLA-243: the player's status, its entry count and its current entry, for the play log.
+    private func playerNow() -> String {
+        let queue = player.queue
+        return "status \(player.state.playbackStatus), entries \(queue.entries.count), current \(queue.currentEntry?.id ?? "none")"
     }
 
     private var shape: QueueOrder.Shape { QueueOrder.Shape(shuffle: shuffle, repeatMode: repeatMode) }
@@ -424,47 +440,52 @@ public final class AppleMusicPlayer: Player {
         guard let first = ordered.first else { return }
         (queueSongs, queueIDs, queueFirst, queueShape) = (songs, ids, row, shape)
         (queueOrder, queueQueued) = (order, ordered.count)
+        (addWait, reorderWait, addedAt) = (nil, nil, nil)
         queueSetAt = .now
         setModes()
         log.add("player load \(id) modes shuffle \(shuffle) (ours) repeat \(repeatMode.rawValue), "
             + "queue \(order.count) from row \(row), start with \(ordered.count)")
         player.queue = ApplicationMusicPlayer.Queue(for: ordered, startingAt: first)
+        log.add("player load \(id) queue set: \(playerNow())")  // CLA-243
     }
 
-    private static let addRetryWait = 1.0
-
     /// CLA-242: adds the rows of the order that the first queue left out, after its last entry,
-    /// in place while the song plays: no new queue, no prepareToPlay. The play log says the entry
-    /// count before and after, how long it took, and whether the current entry stayed. If the
-    /// count is short, one more try after `addRetryWait` adds only what is missing; after that
-    /// the song plays on and the queue ends early. Nothing after a newer load or a stop, or when
-    /// `reorder` already wrote the whole order.
-    private func addRest(_ id: Int, expected: Int? = nil) {
-        guard id == loadID, !stopped, queueQueued < queueOrder.count else { return }
+    /// in place while the song plays: no new queue, no prepareToPlay. CLA-243: only when MusicKit
+    /// shows the entries that we queued (`QueueOrder.settle`); else the poll tries again, up to
+    /// `QueueOrder.settleLimitMs`, and then the queue stays as it is. The play log says the entry
+    /// count before and after, how long it took, and whether the current entry stayed. Nothing
+    /// after a newer load or a stop, or when `reorder` already wrote the whole order.
+    private func addRest(_ id: Int) {
+        guard id == loadID, !stopped, queueQueued < queueOrder.count else { addWait = nil; return }
         let queue = player.queue
         let before = queue.entries.count
-        let target = expected ?? before + queueOrder.count - queueQueued
-        let missing = target - before
-        guard missing > 0 else {
-            queueQueued = queueOrder.count
-            return log.add("player load \(id) add rest: \(before) entries, already all there")
+        let since = addWait?.id == id ? addWait?.since ?? .now : .now
+        switch QueueOrder.settle(queued: queueQueued, seen: before, waitedMs: PlayLog.ms(since: since)) {
+        case .wait:
+            // One line when the wait starts and one at each new count, not one at each poll.
+            if addWait?.id != id || addWait?.seen != before {
+                log.add("player load \(id) add rest waits: \(queueQueued) queued, MusicKit shows \(before), \(playerNow())")
+            }
+            addWait = (id, since, before)
+            return
+        case .giveUp:
+            addWait = nil
+            queueOrder = Array(queueOrder.prefix(queueQueued))  // no more adds for this queue
+            return log.add("player load \(id) add rest gave up after \(PlayLog.ms(since: since)) ms: "
+                + "\(queueQueued) queued, MusicKit shows \(before); the queue ends after \(queueQueued) songs")
+        case .write:
+            addWait = nil
         }
-        let rows = queueOrder.suffix(missing)
+        let rows = queueOrder[queueQueued...]
         let playing = queue.currentEntry?.id
         let started = ContinuousClock.now
         queue.entries.append(contentsOf: rows.map { ApplicationMusicPlayer.Queue.Entry(queueSongs[$0]) })
         let after = queue.entries.count
+        addedAt = .now
         log.add("player load \(id) add rest: \(rows.count) songs, entries \(before) -> \(after) in \(PlayLog.ms(since: started)) ms, "
-            + "current entry \(queue.currentEntry?.id == playing ? "kept" : "changed to \(queue.currentEntry?.id ?? "none")")")
-        if after >= target { queueQueued = queueOrder.count; return }
-        guard expected == nil else {
-            return log.add("player load \(id) add rest failed again: the queue ends after \(after) entries")
-        }
-        log.add("player load \(id) add rest short by \(target - after): one more try in \(Self.addRetryWait) s")
-        Task {
-            try? await Task.sleep(for: .seconds(Self.addRetryWait))
-            addRest(id, expected: target)
-        }
+            + "current entry \(queue.currentEntry?.id == playing ? "kept" : "changed to \(queue.currentEntry?.id ?? "none")"), "
+            + "waited \(PlayLog.ms(since: since)) ms")
+        queueQueued = queueOrder.count
     }
 
     /// CLA-233: Shuffle or Repeat changed while a queue plays, so the order's shape changed. The
@@ -474,8 +495,27 @@ public final class AppleMusicPlayer: Player {
     /// load (the load checks at its end), after a stop, or after a newer load or stop.
     private func reorder(_ id: Int) async {
         guard id == loadID, hasQueue, !loading, !stopped, shape != queueShape, queueSongs.count > 1,
-              let current = nowPlaying, let row = queueIDs.firstIndex(of: current) else { return }
+              let current = nowPlaying, let row = queueIDs.firstIndex(of: current) else {
+            reorderWait = nil  // CLA-243: nothing to wait for (a newer load, a stop, or the shape is back)
+            return
+        }
         let queue = player.queue
+        // CLA-243: write only when MusicKit shows the entries that we queued; else the poll tries again.
+        let seen = queue.entries.count
+        let since = reorderWait?.id == id ? reorderWait?.since ?? .now : .now
+        switch QueueOrder.settle(queued: queueQueued, seen: seen, waitedMs: PlayLog.ms(since: since)) {
+        case .wait:
+            if reorderWait?.id != id || reorderWait?.seen != seen {
+                log.add("player reorder waits: \(queueQueued) queued, MusicKit shows \(seen), \(playerNow())")
+            }
+            reorderWait = (id, since, seen)
+            return
+        case .giveUp:
+            reorderWait = nil  // no more tries; the next pick uses the new shape
+            return log.add("player reorder gave up after \(PlayLog.ms(since: since)) ms: \(queueQueued) queued, MusicKit shows \(seen)")
+        case .write:
+            reorderWait = nil
+        }
         guard let playing = queue.currentEntry, let index = queue.entries.firstIndex(where: { $0.id == playing.id }) else {
             return log.add("player reorder skipped: no current entry")  // the next pick uses the new shape
         }
@@ -565,6 +605,17 @@ public final class AppleMusicPlayer: Player {
             log.add("poll stopped at the queue's end")
             lastPlaying = false
             return send(.trackEnded(generation: generation))
+        }
+        // CLA-243: how long after the add this poll came (every 0.5 s when the main thread is free).
+        if let addedAt {
+            self.addedAt = nil
+            log.add("poll \(PlayLog.ms(since: addedAt)) ms after the add rest, \(playerNow())")
+        }
+        // CLA-243: an add or a reorder that waits for MusicKit's entries tries again.
+        if addWait?.id == loadID { addRest(loadID) }
+        if reorderWait?.id == loadID {
+            let id = loadID
+            Task { await reorder(id) }
         }
         // A song that we did not queue (none should come) keeps the last one: never report an
         // ID that the library did not give.
