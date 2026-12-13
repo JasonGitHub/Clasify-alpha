@@ -124,8 +124,9 @@ public struct LockCardContent: Codable, Hashable, Sendable {
 }
 
 /// CLA-224, option B: the lock screen card, a small myPod. The screen shows Now Playing; the
-/// wheel's back, play/pause and next are buttons. It reuses the built cover, tilt, title bar
-/// and fade, sized for the card (spec: design-review/iphone-cx/lock-screen-card-spec.md).
+/// wheel's back, play/pause and next are buttons. It reuses the built cover, tilt and fade,
+/// sized for the card (spec: design-review/iphone-cx/lock-screen-card-spec.md). CLA-263: the
+/// screen has a 12 point corner and no title bar; the play state shows only on the wheel.
 public struct LockCard: View {
     /// The wheel's buttons. The Live Activity wraps each in a `Button(intent:)`.
     public enum Key: Sendable, CaseIterable { case prev, playPause, next }
@@ -149,11 +150,15 @@ public struct LockCard: View {
     public static let size = CGSize(width: 361, height: 150)
     static let screenHeight: CGFloat = 126
     static let wheel: CGFloat = 122
-    static let header: CGFloat = 15
-    static let cover: CGFloat = 76
-    static let coverInset: CGFloat = 7
-    /// The text starts right of the tilted cover: 7 + 76 x 1.165 + 9 = 104.5.
-    static let textLeft: CGFloat = coverInset + cover * 1.164835 + 9
+    /// CLA-263: the screen's corner, and its one margin for the cover and the time row, from
+    /// the screen's outer edge.
+    static let corner: CGFloat = 12
+    static let margin: CGFloat = 11
+    /// The screen's #2a2a2a edge: the glass sits this far inside it, clipped at 12 - 1.5 = 10.5.
+    static let edge: CGFloat = 1.5
+    static let cover: CGFloat = 84
+    /// The text starts right of the tilted cover: 11 + 84 x 1.165 + 9 = 117.8.
+    static let textLeft: CGFloat = margin + cover * 1.164835 + 9
 
     public var body: some View {
         HStack(spacing: 12) {
@@ -169,67 +174,43 @@ public struct LockCard: View {
     // MARK: The screen
 
     private var screen: some View {
-        VStack(spacing: 0) {
-            header
-            ZStack(alignment: .topLeading) {
-                art.offset(x: Self.coverInset, y: Self.coverInset)
-                lines.padding(.leading, Self.textLeft).padding(.trailing, 7)
-                timeBar
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .clipped()
+        // CLA-263: no title bar, so the contents use the screen's full 126 points. The edge is a
+        // filled rounded rect with the glass inside it, clipped on its own, so no light pixel
+        // shows through the edge's anti-aliased rim (a stroke over a clipped glass lets it).
+        ZStack(alignment: .topLeading) {
+            Pocket.glass
+            art.offset(x: Self.margin, y: Self.margin)
+            lines.padding(.leading, Self.textLeft).padding(.trailing, 7)
+            timeBar
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .mask { RoundedRectangle(cornerRadius: Self.corner - Self.edge).padding(Self.edge) }
+        .background(RoundedRectangle(cornerRadius: Self.corner).fill(Color(hex: 0x2a2a2a)))
         .frame(maxWidth: .infinity)
         .frame(height: Self.screenHeight)
-        .background(Pocket.glass)
-        .clipShape(RoundedRectangle(cornerRadius: 5))
-        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(hex: 0x2a2a2a), lineWidth: 1.5))
     }
 
-    /// The built title bar at 15/18: "Now Playing" and the blue play or pause mark.
-    private var header: some View {
-        HStack(spacing: 5) {
-            Text("Now Playing").font(.helvetica(9.5, bold: true)).foregroundStyle(.black)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            mark(content.playing ? .play : .pause)
-        }
-        .padding(.leading, 7).padding(.trailing, 7)
-        .frame(height: Self.header)
-        .background(LinearGradient.vertical(.white, Color(hex: 0xc9d2db)))
-        .overlay(alignment: .bottom) { Pocket.line.frame(height: 1 / 3) }  // 1 px on the iPhone's 3x screen
-    }
-
-    /// The title bar's glossy blue mark, at 15/18 of the built 10 x 11.
-    private func mark(_ icon: Icon) -> some View {
-        let w: CGFloat = 8.3, h: CGFloat = 9.2
-        let shape = icon.fill.applying(CGAffineTransform(scaleX: w / icon.viewBox.width, y: h / icon.viewBox.height))
-        return ZStack {
-            shape.fill(Pocket.markGloss)
-            shape.stroke(Pocket.markEdge, lineWidth: 0.5)
-        }
-        .frame(width: w, height: h, alignment: .topLeading)
-        .accessibilityLabel(content.playing ? "Playing" : "Paused")
-    }
-
-    /// The built tilted cover and its reflection, at 76 points.
+    /// The built tilted cover and its reflection, at 84 points.
     private var art: some View {
         let art = CoverArt(image: content.coverImage, notesSize: Self.cover * 80 / 150)
         return VStack(spacing: 0) {
             art.frame(width: Self.cover, height: Self.cover).clipped()
             art.reflection(side: Self.cover, height: Self.cover * 0.17, strength: 0.4)
         }
-        // The built tilt's perspective is for a 126.6 point cover; a 76 point one takes more.
+        // The built tilt's perspective is for a 126.6 point cover; a smaller one takes more.
         .modifier(Tilt(perspective: 0.001259 * 126.6 / Self.cover))
         .accessibilityHidden(true)
     }
 
+    /// CLA-263: the text at 1.12 times its old size, the block centred on the cover (53 from
+    /// the screen's top): each top is 53 + (old top - 45) x 1.12.
     private var lines: some View {
         ZStack(alignment: .topLeading) {
-            line(content.title, size: 12, color: .black, top: 17)
-            line(content.artist, size: 10, color: Color(hex: 0x1e1e1e), top: 34)
-            line(content.album, size: 10, color: Color(hex: 0x1e1e1e), top: 48)
+            line(content.title, size: 13.4, color: .black, top: 21.6)
+            line(content.artist, size: 11.2, color: Color(hex: 0x1e1e1e), top: 40.7)
+            line(content.album, size: 11.2, color: Color(hex: 0x1e1e1e), top: 56.4)
             if content.count > 0 {
-                line("\(content.position) of \(content.count)", size: 10, color: Color(hex: 0x292929), top: 62)
+                line("\(content.position) of \(content.count)", size: 11.2, color: Color(hex: 0x292929), top: 72.0)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -241,8 +222,8 @@ public struct LockCard: View {
             .offset(y: top)
     }
 
-    /// The time row (spec "Time row, FINAL"): 8 points from the screen's sides and 7 from its
-    /// bottom; the time in a 24 point slot, the 4 point bar, the time left in a 24 point slot.
+    /// The time row (spec "Time row, FINAL"): 11 points from the screen's sides and its bottom
+    /// (CLA-263); the time in a 24 point slot, the 4 point bar, the time left in a 24 point slot.
     private var timeBar: some View {
         HStack(spacing: 0) {
             elapsedLabel.frame(width: 24, alignment: .leading)
@@ -254,9 +235,9 @@ public struct LockCard: View {
         .monospacedDigit()
         .lineLimit(1)
         .frame(height: 10)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, Self.margin)
         .frame(maxHeight: .infinity, alignment: .bottom)
-        .padding(.bottom, 7)
+        .padding(.bottom, Self.margin)
     }
 
     /// Paused, or drawn still, the card shows fixed times and the built bar. Playing on the
@@ -336,9 +317,11 @@ public struct LockCard: View {
     }
 
     /// A key: its glyph on a 40 point target, wrapped by `key` (the Live Activity's intent).
+    /// CLA-263: with no title bar, the play/pause key tells VoiceOver the state as its value.
     private func button(_ which: Key, _ glyph: some View, at spot: CGPoint) -> some View {
         key(which, AnyView(glyph.frame(width: 40, height: 40).contentShape(Rectangle())))
             .accessibilityLabel(which == .prev ? "Previous" : which == .next ? "Next" : "Play or pause")
+            .accessibilityValue(which == .playPause ? (content.playing ? "Playing" : "Paused") : "")
             .position(spot)
     }
 }
