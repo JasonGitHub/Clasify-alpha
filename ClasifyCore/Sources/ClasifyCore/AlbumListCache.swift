@@ -11,6 +11,7 @@ final class AlbumListCache: Sendable, Equatable {
     private struct Lists {
         var outside: [Track]?
         var outsideByAlbum: [String: [Track]]?
+        var libraryByAlbum: [String: [Track]]?
         var albums: [Album]?
         var coverFlow: [Album]?
     }
@@ -28,6 +29,13 @@ final class AlbumListCache: Sendable, Equatable {
         if let kept = lists.withLock({ $0.outsideByAlbum }) { return kept }
         let made = make()
         lists.withLock { $0.outsideByAlbum = made }
+        return made
+    }
+    /// `albumsList`'s songs by album ID, in the list's order.
+    func libraryByAlbum(_ make: () -> [String: [Track]]) -> [String: [Track]] {
+        if let kept = lists.withLock({ $0.libraryByAlbum }) { return kept }
+        let made = make()
+        lists.withLock { $0.libraryByAlbum = made }
         return made
     }
     /// `albums`.

@@ -1505,7 +1505,7 @@ public struct AppState: Equatable, Sendable {
     /// The songs of album `id` in `albumsList`, in album order; CLA-250: for an album that only
     /// playlist songs have, with the Library setting All, its songs in the All list.
     func albumSongs(_ id: String) -> [Track] {
-        let songs = Album.songs(id, in: tracks(in: albumsList))
+        let songs = Album.songs(id, in: libraryByAlbum[id] ?? [])
         guard songs.isEmpty && albumsHaveAll else { return songs }
         return Album.songs(id, in: outsideByAlbum[id] ?? [])
     }
@@ -1515,7 +1515,7 @@ public struct AppState: Equatable, Sendable {
     /// as the playing one), so the title bar, the song panel and Now Playing keep its name.
     public func album(_ id: String) -> Album? {
         let read = Album.isID(id) ? library.first(where: { $0.id == id })?.tracks : nil
-        let track = tracks(in: albumsList).first { $0.album?.id == id }
+        let track = libraryByAlbum[id]?.first
             ?? (albumsHaveAll ? outsideByAlbum[id]?.first : nil)  // CLA-250
             ?? read?.first { $0.album?.id == id } ?? extraTracks.first { $0.album?.id == id }
         guard let track, var album = track.album else { return nil }
@@ -1560,6 +1560,10 @@ public struct AppState: Equatable, Sendable {
     /// of one of its library songs, so an album partly in the library is one row, with its
     /// library songs only. Empty until the All list is read.
     var outsideTracks: [Track] { albumLists.outside { makeOutsideTracks() } }
+    /// `albumsList`'s songs by album ID (CLA-250: one look-up, not a walk of the list).
+    var libraryByAlbum: [String: [Track]] {
+        albumLists.libraryByAlbum { Dictionary(grouping: tracks(in: albumsList).filter { $0.album != nil }) { $0.album?.id ?? "" } }
+    }
     /// `outsideTracks` by album ID.
     var outsideByAlbum: [String: [Track]] {
         albumLists.outsideByAlbum { Dictionary(grouping: outsideTracks.filter { $0.album != nil }) { $0.album?.id ?? "" } }

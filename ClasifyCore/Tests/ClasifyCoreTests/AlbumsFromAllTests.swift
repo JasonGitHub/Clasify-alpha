@@ -146,7 +146,7 @@ import Testing
         #expect(before.albums.count == 5 && before.tracks(in: aja).count == 2)  // the copy keeps its own lists
         // The Library setting.
         s.songsScope = .libraryOnly
-        #expect(s.albums.count == 3 && s.outsideTracks.isEmpty)
+        #expect(s.albums.count == 3 && s.album(aja) == nil && s.tracks(in: aja).isEmpty)
         s.songsScope = .all
         #expect(s.albums.count == 4)
         // The Cover Flow setting: the playlists join and leave.
@@ -156,7 +156,7 @@ import Testing
         #expect(s.coverFlowAlbums.count == 4)
         // Log out empties the library (`signOut`).
         s.library = []
-        #expect(s.albums.isEmpty && s.coverFlowAlbums.isEmpty && s.outsideTracks.isEmpty)
+        #expect(s.albums.isEmpty && s.coverFlowAlbums.isEmpty && s.outsideTracks.isEmpty && s.tracks(in: Self.blue.id).isEmpty)
     }
 
     /// Codex on #756: a playlist change makes the All list old; Albums reads it again on open.
