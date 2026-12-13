@@ -385,7 +385,7 @@ public final class Store {
         return .ok
     }
 
-    static func passes(_ result: LoginResult, _ state: AppState) -> Bool {
+    nonisolated static func passes(_ result: LoginResult, _ state: AppState) -> Bool {
         result == .notPremium && state.features.noSubscriptionLogin && state.service == .appleMusic
     }
 
