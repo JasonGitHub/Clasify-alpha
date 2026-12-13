@@ -76,6 +76,12 @@ struct PocketMeasures: Equatable, Sendable {
     /// (`coverPixels`), so each body gets covers that are sharp at the size it draws them.
     var pointsPerUnit: CGFloat = 1
 
+    /// CLA-251 (Jason 14:31 JST 12-13): the longest time between two drawings of a scrolling
+    /// name (the list rows' marquee, Now Playing's lines, the menu's Now Playing bar). The Mac
+    /// keeps 30 a second. The phone asks for 120, so the name moves at the display's own rate:
+    /// at 30 its steps showed next to the rest of the phone.
+    var scrollInterval: Double = 1.0 / 30
+
     /// The pixels across a cover of `side` units on a display of `displayScale`.
     func coverPixels(_ side: CGFloat, displayScale: CGFloat) -> CGFloat { side * pointsPerUnit * max(displayScale, 1) }
 
@@ -97,7 +103,8 @@ struct PocketMeasures: Equatable, Sendable {
         flowSide: 120 * 1.2, flowTop: 34, flowFirst: 68 * 1.2, flowStep: 27 * 1.2, flowPerspective: 86 * 1.2,
         flowSpread: 44 * 1.2, panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,
         sliderDrop: 284.5 - Pocket.screenHeight,
-        artSide: 284.5 + 25)
+        artSide: 284.5 + 25,
+        scrollInterval: 1.0 / 120)
 
     /// The room for Now Playing's text lines: from their left edge, right of the cover, to 8 points
     /// from the right. CLA-219: the cover always shows.
@@ -767,6 +774,7 @@ struct Marquee: View {
     let loop: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.pocketMeasures.scrollInterval) private var scrollInterval
     @State private var start = Date.timeIntervalSinceReferenceDate
 
     /// How far the copies have moved at time `t`, as a part of one copy's width.
@@ -776,7 +784,7 @@ struct Marquee: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || fixedTime != nil)) { context in
+        TimelineView(.animation(minimumInterval: scrollInterval, paused: reduceMotion || fixedTime != nil)) { context in
             let t = reduceMotion ? 0 : fixedTime ?? context.date.timeIntervalSinceReferenceDate - start
             Self.copies(text, shift: Self.shift(at: t, loop: loop))
         }
