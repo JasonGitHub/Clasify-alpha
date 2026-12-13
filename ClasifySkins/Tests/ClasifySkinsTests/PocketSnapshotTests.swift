@@ -1158,7 +1158,11 @@ import Testing
             return try render(s, "now-reflection-\(Int(fraction * 100))")
         }
         let (empty, third, full) = (shots[0], shots[1], shots[2])
-        #expect(third.isBlue(110, 233))  // the bar itself is unchanged
+        #expect(third.isBlue(110, 233))
+        // CLA-273 "Blue 1": the progress bar's own fill, greener in its lower half than in its upper half.
+        #expect(Pocket.progressFillStops.first?.1 == 0xa9bdd6 && Pocket.progressFillStops.last?.1 == 0x64b6cc)
+        let upperFill = third.rgb(110, 229), lowerFill = third.rgb(110, 237)
+        #expect(lowerFill.g > upperFill.g + 10, "fill upper \(upperFill), lower \(lowerFill)")
         #expect(blueness(third, 110, 241) > blueness(empty, 110, 241) + 20, "blue under the fill")
         #expect(blueness(full, 260, 241) > blueness(third, 260, 241) + 20, "white under the empty track")
         // It fades out: near its end it is much less blue than at its top.
@@ -1168,6 +1172,9 @@ import Testing
         s.volume = 60
         let volume = try render(s, "now-volume-no-reflection")
         #expect(volume.isBlue(110, 233))
+        // The volume bar keeps `Pocket.soft`: its lower half is not greener than its upper half.
+        let upperVolume = volume.rgb(110, 229), lowerVolume = volume.rgb(110, 237)
+        #expect(lowerVolume.g < upperVolume.g + 10, "volume upper \(upperVolume), lower \(lowerVolume)")
         #expect(blueness(third, 110, 241) > blueness(volume, 110, 241) + 20, "the volume bar has no reflection")
 
         var phone = phoneLibrary()
