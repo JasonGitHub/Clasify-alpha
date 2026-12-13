@@ -3,9 +3,9 @@ import Synchronization
 /// CLA-250 (CTO on #756): the album lists that Albums and Cover Flow build from the library and
 /// the All list, made at their first use and kept until an input changes. With a few hundred
 /// albums each list takes milliseconds, and the skins read them many times a frame. `AppState`
-/// puts in a new, empty box when `library`, `words`, `songsScope` or `coverFlowShows` changes
-/// (their `didSet`), so a list never outlives its inputs, and a copy of the state never sees
-/// another copy's lists. Memory only. A heap box, so the state stays small. Two boxes are
+/// puts in a new, empty box when `library`, `artists`, `artistsLoaded`, `words`, `songsScope` or
+/// `coverFlowShows` changes (their `didSet`), so a list never outlives its inputs, and a copy of
+/// the state never sees another copy's lists. Also the Artists rows (step E). Memory only. A heap box, so the state stays small. Two boxes are
 /// always equal: they hold nothing but lists made from the state's own fields.
 final class AlbumListCache: Sendable, Equatable {
     private struct Lists {
@@ -14,6 +14,7 @@ final class AlbumListCache: Sendable, Equatable {
         var libraryByAlbum: [String: [Track]]?
         var albums: [Album]?
         var coverFlow: [Album]?
+        var artistRows: [Playlist]?
     }
     private let lists = Mutex(Lists())
 
@@ -50,6 +51,14 @@ final class AlbumListCache: Sendable, Equatable {
         if let kept = lists.withLock({ $0.coverFlow }) { return kept }
         let made = make()
         lists.withLock { $0.coverFlow = made }
+        return made
+    }
+
+    /// `artistRows` (CLA-250 step E).
+    func artistRows(_ make: () -> [Playlist]) -> [Playlist] {
+        if let kept = lists.withLock({ $0.artistRows }) { return kept }
+        let made = make()
+        lists.withLock { $0.artistRows = made }
         return made
     }
 

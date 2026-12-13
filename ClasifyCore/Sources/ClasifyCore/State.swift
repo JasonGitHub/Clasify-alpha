@@ -943,8 +943,8 @@ public struct AppState: Equatable, Sendable {
     public var playlistsLoaded = false
     /// The library's artists in `Playlist.nameOrder`, with no tracks (card BN), and whether
     /// they were read in this session.
-    public var artists: [Playlist] = []
-    public var artistsLoaded = false
+    public var artists: [Playlist] = [] { didSet { albumLists = AlbumListCache() } }
+    public var artistsLoaded = false { didSet { albumLists = AlbumListCache() } }
     /// The `readAt` and `refreshing` key of the artists. No list ID starts with ":".
     public static let artistsKey = ":artists"
     /// The playlists (and `Playlist.likedSongsID`) whose tracks were read in this session.
@@ -1498,6 +1498,7 @@ public struct AppState: Equatable, Sendable {
     /// cover and a playing song from it can show.
     public func tracks(in playlist: String) -> [Track] {
         if let list = library.first(where: { $0.id == playlist }) { return list.tracks }
+        if Playlist.outsideArtistName(playlist) != nil { return outsideArtistSongs(playlist) }  // CLA-250 step E
         guard Album.isID(playlist) else { return [] }
         return albumSongs(playlist)
     }
@@ -1619,7 +1620,7 @@ public struct AppState: Equatable, Sendable {
         if id == Playlist.likedSongsID { return likedSongsName }
         if id == Playlist.songsID { return "Songs" }
         if id == Playlist.allSongsID { return "Songs" }  // CLA-223: the Songs setting All
-        if Playlist.isArtistID(id) { return artists.first { $0.id == id }?.name }
+        if Playlist.isArtistID(id) { return artistRows.first { $0.id == id }?.name ?? Playlist.outsideArtistName(id) }
         return library.first { $0.id == id }?.name
     }
 
@@ -1675,7 +1676,7 @@ public struct AppState: Equatable, Sendable {
             // Card BN: Favorite Songs first. Card CR: none On This Mac, whose read has no favorites.
             (words.libraryRows && service != .local ? [.playlist(Playlist.likedSongsID)] : [])
                 + library.filter { !Playlist.isHidden($0.id) }.map { .playlist($0.id) }
-        case .artists: artists.map { .artist($0.id) }
+        case .artists: artistRows.map { .artist($0.id) }  // CLA-250 step E
         case .albums: albums.map { .album($0.id) }
         case .coverFlow: coverFlowAlbums.map { .album($0.id) }  // CLA-220: a playlist's row has its ID
         case .tracks(let pl), .albumPanel(let pl): tracks(in: pl).map { .track($0.id) }
