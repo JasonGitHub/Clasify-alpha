@@ -50,6 +50,9 @@ public struct Features: Equatable, Sendable {
     /// while the app runs, and then reads the new account's library (`.accountChanged`). The
     /// Mac does nothing on that action.
     public var accountWatch: Bool
+    /// Card AX, change 175: "You’re in" for a beat after a login that worked. Not on the phone
+    /// (CLA-276, Jason 00:28 JST 12-14): it goes on at once, as after the beat.
+    public var youreInScreen: Bool
     /// CLA-275 (Jason 00:22 JST 12-14): the Settings "Log out" row. Not on the iPhone: there,
     /// a sign-in uses the phone's own Apple account, and an account change is read by itself
     /// (`accountWatch`). The log out itself stays (`.accountChanged`, No Songs' Pick Your Music).
@@ -74,6 +77,7 @@ public struct Features: Equatable, Sendable {
         readAhead = !mac
         noSubscriptionLogin = !mac
         accountWatch = !mac
+        youreInScreen = mac
         settingsLogOut = mac
     }
 

@@ -2101,6 +2101,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if !ok { s.activateHandOver = false; s.stack[s.stack.count - 1] = Frame(screen: .loginFailed); return }
             s.signedIn = true; s.sessionEnded = false
             fx.append(.prefetch)
+            guard s.features.youreInScreen else { return setupNext() }  // CLA-276: the phone goes on at once
             s.stack = [Frame(screen: .loggedIn)]
             s.beatUntil = now + AppState.beatTime
 
