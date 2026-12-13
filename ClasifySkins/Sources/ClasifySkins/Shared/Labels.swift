@@ -118,6 +118,7 @@ enum Labels {
         case .clicker: return RowText(label: "Clicker", value: onOff(state.clicker))
         case .lockScreen: return RowText(label: "Lock Screen", value: onOff(state.lockScreen))  // CLA-224
         case .coverFlowShows: return RowText(label: "Cover Flow", value: state.coverFlowShows.rawValue)  // CLA-220
+        case .artistShows: return RowText(label: "Artists", value: state.artistShows.rawValue)  // CLA-259
         case .menuBar: return RowText(label: "Menu Bar", value: onOff(state.menuBar))
         case .about: return RowText(label: "About", opens: true)
         case .logOut: return RowText(label: "Log out", opens: true)

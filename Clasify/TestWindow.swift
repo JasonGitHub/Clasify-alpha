@@ -185,6 +185,7 @@ private struct TestPanel: View {
         case .deviceColor: "Color: \(state.color.rawValue)"
         case .body: "Body: \(state.body.rawValue)"
         case .coverFlowShows: "Cover Flow: \(state.coverFlowShows.rawValue)"
+        case .artistShows: "Artists: \(state.artistShows.rawValue)"  // CLA-259
         case .clicker: "Clicker: \(state.clicker ? "On" : "Off")"
         case .lockScreen: "Lock Screen: \(state.lockScreen ? "On" : "Off")"
         case .menuBar: "Menu Bar: \(state.menuBar ? "On" : "Off")"

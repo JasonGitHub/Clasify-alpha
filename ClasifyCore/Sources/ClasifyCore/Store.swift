@@ -165,12 +165,16 @@ public struct LibraryWords: Equatable, Sendable {
     /// CLA-220: Cover Flow can show the playlists, with their own covers, and Settings has the
     /// Cover Flow row. On for Apple Music only ("Apple Music first").
     public var coverFlowPlaylists: Bool
+    /// CLA-259: Settings has the Artists row, whose Popular opens an artist as its popular songs
+    /// from the catalog (`AppState.artistList`). On for Apple Music only.
+    public var artistShowsRow: Bool
 
     public init(
         likedSongs: String, service: String, like: String,
         needPlan: String, needPlanLine: String, getPlan: String, noPlan: String,
         albumsList: String = Playlist.likedSongsID, oneSong: String = "liked song", manySongs: String = "liked songs",
-        libraryRows: Bool = false, songsScopeRow: Bool = false, coverFlowPlaylists: Bool = false
+        libraryRows: Bool = false, songsScopeRow: Bool = false, coverFlowPlaylists: Bool = false,
+        artistShowsRow: Bool = false
     ) {
         self.likedSongs = likedSongs; self.service = service; self.like = like
         self.needPlan = needPlan; self.needPlanLine = needPlanLine; self.getPlan = getPlan; self.noPlan = noPlan
@@ -178,6 +182,7 @@ public struct LibraryWords: Equatable, Sendable {
         self.libraryRows = libraryRows
         self.songsScopeRow = songsScopeRow
         self.coverFlowPlaylists = coverFlowPlaylists
+        self.artistShowsRow = artistShowsRow
     }
 
     public static let spotify = LibraryWords(
@@ -189,7 +194,7 @@ public struct LibraryWords: Equatable, Sendable {
         needPlan: "Not subscribed", needPlanLine: "To play music, we need Apple Music.",
         getPlan: "Get Apple Music", noPlan: "No plan",
         albumsList: Playlist.libraryID, oneSong: "song", manySongs: "songs", libraryRows: true, songsScopeRow: true,
-        coverFlowPlaylists: true)
+        coverFlowPlaylists: true, artistShowsRow: true)
 }
 
 /// Holds all app state. Only `send` changes it, and only through `reduce`.
@@ -367,7 +372,7 @@ public final class Store {
                 if page != nil { self?.send(.loginCarriesActivate(token: token)) }
             }
             guard let self else { return }
-            let result = self.passing(await library.logIn(page: page))
+            let result = self.passing(await library.logIn(page: page), token: token)
             switch result {
             case .notPremium: self.send(.notPremium(token: token))
             case .denied: self.send(.accessDenied(token: token))
@@ -379,8 +384,14 @@ public final class Store {
 
     /// CLA-253 (decided by Jason 17:02 JST 12-13): where `Features.noSubscriptionLogin` is on, an Apple Music login with no
     /// subscription counts as a login that worked, and the play log says so.
-    func passing(_ result: LoginResult) -> LoginResult {
-        guard Self.passes(result, state) else { return result }
+    /// CLA-259: it also says whether the account plays catalog songs, for the attempt `token`,
+    /// before that attempt's result, so the reducer drops it with a late attempt's (Codex on #770).
+    func passing(_ result: LoginResult, token: Int) -> LoginResult {
+        guard Self.passes(result, state) else {
+            if result == .ok { send(.catalogPlays(true, token: token)) }
+            return result
+        }
+        send(.catalogPlays(false, token: token))  // no Artists row, artists open as My songs
         playLog.add("sign in: no Apple Music subscription, signs in for its own songs (CLA-253)")
         return .ok
     }
@@ -585,7 +596,7 @@ public final class Store {
                 let library = self.library
                 Task { [weak self] in
                     guard let self else { return }
-                    let result = self.passing(await library.restoreSession(asking: ask))
+                    let result = self.passing(await library.restoreSession(asking: ask), token: token)
                     switch result {
                     case .notPremium: self.send(.notPremium(token: token))
                     case .denied: self.send(.accessDenied(token: token))
