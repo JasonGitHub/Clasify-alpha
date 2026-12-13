@@ -3,7 +3,7 @@ import SwiftUI
 /// The title bar battery (round 7, card Y; redrawn for CLA-256). It is drawn in a 111 x 53 view
 /// box and scaled to 11 points tall, 23.04 wide. Back to front: the edge light, the tip, the frame,
 /// the empty inside, the fill, the shading of the empty part, and the bolt or plug. The frame is
-/// grey in every state. What shows in which state (full while charging) is `Labels.battery`.
+/// grey in every state. What shows in which state is `Labels.battery`.
 struct BatteryView: View {
     let battery: Labels.BatteryText
 

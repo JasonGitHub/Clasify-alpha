@@ -442,14 +442,13 @@ enum Labels {
     }
 
     /// Nil when the Mac has no battery: the title bar shows none. The one place, for the Mac and
-    /// the iPhone, that says what the battery shows (CLA-256): charging, a full green battery with
-    /// the bolt, its level hidden; on power, the level with the plug; else the level, red when low.
+    /// the iPhone, that says what the battery shows: the real level, red when low, with the bolt
+    /// while charging or the plug on power and not charging (CLA-271: charging shows the real level).
     static func battery(in state: AppState) -> BatteryText? {
         guard let b = state.battery else { return nil }
         let mark: BatteryText.Mark? = b.charging ? .bolt : b.onPower ? .plug : nil
         let percent = Int((b.level * 100).rounded())
         let label = "Battery \(percent)%" + (mark == .bolt ? ", charging" : mark == .plug ? ", on power" : "")
-        if b.charging { return BatteryText(level: 1, red: false, mark: mark, label: label) }
         return BatteryText(level: b.level, red: b.low, mark: mark, label: label)
     }
 
