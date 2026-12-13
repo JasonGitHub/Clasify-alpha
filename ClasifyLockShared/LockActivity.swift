@@ -46,10 +46,21 @@ extension LockCard {
     static func live(_ content: LockCardContent) -> LockCard {
         LockCard(content: content) { key, label in
             switch key {
-            case .prev: return AnyView(Button(intent: LockPrevIntent()) { label }.buttonStyle(.plain))
-            case .playPause: return AnyView(Button(intent: LockPlayPauseIntent()) { label }.buttonStyle(.plain))
-            case .next: return AnyView(Button(intent: LockNextIntent()) { label }.buttonStyle(.plain))
+            case .prev: return AnyView(Button(intent: LockPrevIntent()) { label }.buttonStyle(LockKeyStyle(key: key)))
+            case .playPause: return AnyView(Button(intent: LockPlayPauseIntent()) { label }.buttonStyle(LockKeyStyle(key: key)))
+            case .next: return AnyView(Button(intent: LockNextIntent()) { label }.buttonStyle(LockKeyStyle(key: key)))
             }
         }
+    }
+}
+
+/// CLA-241: a lock card key shows the app's wheel press spot while it is held
+/// (`LockCard.keyLook`). `.plain` showed no press. Whether a Live Activity redraws a custom
+/// style while a finger is down is not in Apple's documentation: a hold on the phone is the proof.
+struct LockKeyStyle: ButtonStyle {
+    let key: LockCard.Key
+
+    func makeBody(configuration: Configuration) -> some View {
+        LockCard.keyLook(configuration.label, pressed: configuration.isPressed, at: key)
     }
 }

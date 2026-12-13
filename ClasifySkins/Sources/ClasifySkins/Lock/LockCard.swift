@@ -293,8 +293,7 @@ public struct LockCard: View {
     /// glyphs 0.07 of the wheel from the sides and the bottom; a plain black center of 0.396
     /// with no edge (as CLA-221).
     private var wheel: some View {
-        let size = Self.wheel, inset = size * 0.07
-        let glyph = CGSize(width: 16, height: 9)
+        let size = Self.wheel, glyph = Self.glyph
         return ZStack(alignment: .topLeading) {
             Circle().fill(LinearGradient.vertical(Color(hex: 0x242424), Color(hex: 0x181818)))
             Circle().strokeBorder(LinearGradient.vertical(Color.white.opacity(0.06), .clear), lineWidth: 1)
@@ -302,12 +301,9 @@ public struct LockCard: View {
                 .fixedSize()
                 .frame(width: size)
                 .offset(y: size * 0.08)
-            button(.prev, IconView(.prev, width: glyph.width, height: glyph.height),
-                   at: CGPoint(x: inset + glyph.width / 2, y: size / 2))
-            button(.next, IconView(.next, width: glyph.width, height: glyph.height),
-                   at: CGPoint(x: size - inset - glyph.width / 2, y: size / 2))
-            button(.playPause, IconView(.playPause, width: glyph.width, height: glyph.height),
-                   at: CGPoint(x: size / 2, y: size - inset - glyph.height / 2))
+            button(.prev, IconView(.prev, width: glyph.width, height: glyph.height))
+            button(.next, IconView(.next, width: glyph.width, height: glyph.height))
+            button(.playPause, IconView(.playPause, width: glyph.width, height: glyph.height))
             Circle().fill(LinearGradient.vertical(Color(hex: 0x030303), Color(hex: 0x0b0b0b)))
                 .frame(width: size * 0.396, height: size * 0.396)
                 .position(x: size / 2, y: size / 2)
@@ -316,13 +312,48 @@ public struct LockCard: View {
         .frame(width: size, height: size)
     }
 
+    static let glyph = CGSize(width: 16, height: 9)
+
+    /// A key's glyph center on the wheel.
+    static func center(of key: Key) -> CGPoint {
+        let size = wheel, inset = size * 0.07
+        switch key {
+        case .prev: return CGPoint(x: inset + glyph.width / 2, y: size / 2)
+        case .next: return CGPoint(x: size - inset - glyph.width / 2, y: size / 2)
+        case .playPause: return CGPoint(x: size / 2, y: size - inset - glyph.height / 2)
+        }
+    }
+
     /// A key: its glyph on a 40 point target, wrapped by `key` (the Live Activity's intent).
     /// CLA-263: with no title bar, the play/pause key tells VoiceOver the state as its value.
-    private func button(_ which: Key, _ glyph: some View, at spot: CGPoint) -> some View {
+    private func button(_ which: Key, _ glyph: some View) -> some View {
         key(which, AnyView(glyph.frame(width: 40, height: 40).contentShape(Rectangle())))
             .accessibilityLabel(which == .prev ? "Previous" : which == .next ? "Next" : "Play or pause")
             .accessibilityValue(which == .playPause ? (content.playing ? "Playing" : "Paused") : "")
-            .position(spot)
+            .position(Self.center(of: which))
+    }
+
+    /// CLA-241: a key's 40 point target, with the app's iPhone wheel press spot while it is held
+    /// (`ClickWheel.Flat`, CLA-229/249): black at 40 %, centred where the app puts it for a
+    /// finger on the glyph, fading out at 58 % of the way to the wheel's far corner, so it scales
+    /// with the wheel (122 here, 308 in the app). Down in 50 ms, back with the app's release
+    /// spring. No tilt and no glyph color change. The spot is clipped to the wheel's circle, and
+    /// the center, drawn after the keys, covers it.
+    public static func keyLook(_ label: some View, pressed: Bool, at key: Key) -> some View {
+        let glyph = center(of: key), spot = ClickWheel.Lean.press(at: glyph, size: wheel).pressSpot
+        let look = ClickWheel.Flat.pressSpot
+        let far = hypot(wheel * max(spot.x, 1 - spot.x), wheel * max(spot.y, 1 - spot.y))
+        return label.background {
+            Circle()
+                .fill(RadialGradient(colors: [.black.opacity(look.opacity), .black.opacity(0)],
+                                     center: spot, startRadius: 0, endRadius: look.end * far))
+                .frame(width: wheel, height: wheel)
+                // The 40 point target is centred on the glyph; this puts the wheel's box in place.
+                .offset(x: wheel / 2 - glyph.x, y: wheel / 2 - glyph.y)
+                .opacity(pressed ? 1 : 0)
+                .animation(pressed ? ClickWheel.Flat.down : ClickWheel.Flat.release, value: pressed)
+                .allowsHitTesting(false)
+        }
     }
 }
 
