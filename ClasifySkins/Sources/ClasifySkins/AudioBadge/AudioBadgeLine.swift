@@ -1,0 +1,151 @@
+import ClasifyCore
+import SwiftUI
+
+/// CLA-272 (Jason "ok" 23:44 JST 12-13): the audio quality mark under the count on the iPhone's
+/// Now Playing, from Designer 2's pictures (`design-review/iphone-cx/audio-badges/`): the wave
+/// mark (14.3 x 9.02) and "Lossless" or "Hi-Res Lossless" (semibold, #292929), or the Dolby
+/// Atmos or Dolby Audio logo (9 high, #1e2227). Its top is the count line's baseline; the places
+/// below it are the pictures': the wave's top 7.38 down, the words' baseline 15.38 down and
+/// 17.4 right, the logo's top 8.36 down.
+struct AudioBadgeLine: View {
+    let badge: AudioBadge
+
+    static let ink = Color(hex: 0x292929), dolbyInk = Color(hex: 0x1e2227)
+    static let waveTop: CGFloat = 7.38, wordsBaseline: CGFloat = 15.38, wordsLeft: CGFloat = 17.4
+    static let dolbyTop: CGFloat = 8.36, dolbyHeight: CGFloat = 9
+    /// The pictures' words have a cap height of 6.92; the system font's semibold has that at 9.82.
+    static let wordsSize: CGFloat = 9.82
+
+    /// A point with no size at the count's baseline; each part hangs from it. Overlays take no
+    /// room, so the words can sit by their baseline.
+    var body: some View {
+        Color.clear.frame(width: 0, height: 0)
+            .overlay(alignment: .topLeading) { mark }
+            .overlay(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) { words }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(badge.rawValue)
+    }
+
+    @ViewBuilder private var mark: some View {
+        switch badge {
+        case .lossless, .hiResLossless:
+            MarkShape(WaveMark.fill, viewBox: WaveMark.viewBox)
+                .fill(Self.ink, style: FillStyle(eoFill: true))
+                .frame(width: 14.3, height: 14.3 * WaveMark.viewBox.height / WaveMark.viewBox.width)
+                .fixedSize()
+                .offset(y: Self.waveTop)
+        case .dolbyAtmos:
+            dolby(DolbyAtmosMark.fill, viewBox: DolbyAtmosMark.viewBox)
+        case .dolbyAudio:
+            dolby(DolbyAudioMark.fill, viewBox: DolbyAudioMark.viewBox,
+                  strokes: DolbyAudioMark.strokes, width: DolbyAudioMark.strokeWidth, dots: DolbyAudioMark.dots)
+        }
+    }
+
+    /// "Lossless" or "Hi-Res Lossless"; the Dolby logos have their words in them.
+    @ViewBuilder private var words: some View {
+        if badge == .lossless || badge == .hiResLossless {
+            Text(badge.rawValue).font(.system(size: Self.wordsSize, weight: .semibold)).foregroundStyle(Self.ink)
+                .lineLimit(1).fixedSize()
+                .offset(x: Self.wordsLeft, y: Self.wordsBaseline)
+        }
+    }
+
+    private func dolby(_ fill: String, viewBox: CGRect, strokes: [String] = [], width: CGFloat = 0, dots: [CGRect] = []) -> some View {
+        ZStack {
+            MarkShape(fill, viewBox: viewBox).fill(Self.dolbyInk, style: FillStyle(eoFill: true))
+            if !strokes.isEmpty || !dots.isEmpty {
+                MarkShape(strokes, width: width, dots: dots, viewBox: viewBox).fill(Self.dolbyInk)
+            }
+        }
+        .frame(width: Self.dolbyHeight * viewBox.width / viewBox.height, height: Self.dolbyHeight)
+        .fixedSize()
+        .clipped()  // the logo's top is cut at its view box, as in the pictures
+        .offset(y: Self.dolbyTop)
+    }
+}
+
+/// A mark drawn in its SVG view box, scaled to the frame it gets.
+struct MarkShape: Shape {
+    let source: Path, viewBox: CGRect
+
+    init(_ fill: String, viewBox: CGRect) {
+        source = SVGPathText.path(fill)
+        self.viewBox = viewBox
+    }
+
+    /// Lines of `width` units, made into outlines, and round dots.
+    init(_ strokes: [String], width: CGFloat, dots: [CGRect], viewBox: CGRect) {
+        var path = Path()
+        for line in strokes { path.addPath(SVGPathText.path(line).strokedPath(StrokeStyle(lineWidth: width))) }
+        for dot in dots { path.addEllipse(in: dot) }
+        source = path
+        self.viewBox = viewBox
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let t = CGAffineTransform(translationX: rect.minX, y: rect.minY)
+            .scaledBy(x: rect.width / viewBox.width, y: rect.height / viewBox.height)
+            .translatedBy(x: -viewBox.minX, y: -viewBox.minY)
+        return source.applying(t)
+    }
+}
+
+/// The few SVG path commands the marks use, absolute only: M, L, H, V, C and Z.
+enum SVGPathText {
+    static func path(_ text: String) -> Path {
+        var path = Path()
+        var command: Character = " "
+        var numbers: [CGFloat] = []
+        var token = ""
+
+        func number() {
+            if let n = Double(token) { numbers.append(CGFloat(n)) }
+            token = ""
+        }
+        func run() {
+            var i = 0
+            func point() -> CGPoint { defer { i += 2 }; return CGPoint(x: numbers[i], y: numbers[i + 1]) }
+            switch command {
+            case "M":
+                guard numbers.count >= 2 else { break }
+                path.move(to: point())
+                while i + 1 < numbers.count { path.addLine(to: point()) }
+            case "L":
+                while i + 1 < numbers.count { path.addLine(to: point()) }
+            case "H":
+                for x in numbers { path.addLine(to: CGPoint(x: x, y: path.currentPoint?.y ?? 0)) }
+            case "V":
+                for y in numbers { path.addLine(to: CGPoint(x: path.currentPoint?.x ?? 0, y: y)) }
+            case "C":
+                while i + 5 < numbers.count {
+                    let (c1, c2, end) = (point(), point(), point())
+                    path.addCurve(to: end, control1: c1, control2: c2)
+                }
+            case "Z":
+                path.closeSubpath()
+            default:
+                break
+            }
+            numbers = []
+        }
+
+        for ch in text {
+            if ch.isLetter {
+                number()
+                run()
+                command = ch
+            } else if ch == "-" {
+                number()
+                token = "-"
+            } else if ch.isNumber || ch == "." {
+                token.append(ch)
+            } else {
+                number()
+            }
+        }
+        number()
+        run()
+        return path
+    }
+}
