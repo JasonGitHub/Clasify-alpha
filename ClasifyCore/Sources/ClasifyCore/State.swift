@@ -120,6 +120,13 @@ public struct Playlist: Equatable, Sendable {
     public var largeCoverID: String?
 
     public static let likedSongsID = "liked"
+
+    /// CLA-254: the cover of the first song that has one, small and large, for a playlist with
+    /// no own picture. Nil for no songs or no song with a cover.
+    public static func songCover(_ tracks: [Track]) -> (small: String, large: String?)? {
+        guard let song = tracks.first(where: { $0.coverID != nil }), let small = song.coverID else { return nil }
+        return (small, song.largeCoverID)
+    }
     /// The songs of the library's albums, each carrying its album (Apple Music only, where
     /// Albums and Cover Flow show the library's own albums, as the Music app's Library does). It is never a Playlists row, a play context or a playlist count.
     public static let libraryID = "library:all"
@@ -1788,9 +1795,16 @@ public struct AppState: Equatable, Sendable {
             seen.insert(album)
             if let id = large ? track.largeCoverID : cover { covers[album] = id }
         }
-        // CLA-220: a playlist in Cover Flow shows its own cover, never one of its songs'.
+        // CLA-220: a playlist in Cover Flow shows its own cover. CLA-254 (Jason 16:32 JST 12-13):
+        // a playlist with no own picture, such as "Purchased Music", takes the cover of its first
+        // song that has one, once its songs are read. One look-up per playlist, stopping at the
+        // first song with a cover.
         for playlist in coverFlowPlaylists {
-            if let id = large ? playlist.largeCoverID : playlist.coverID { covers[playlist.id] = id }
+            if playlist.coverID != nil {
+                if let id = large ? playlist.largeCoverID : playlist.coverID { covers[playlist.id] = id }
+            } else if let song = Playlist.songCover(playlist.tracks), let id = large ? song.large : song.small {
+                covers[playlist.id] = id
+            }
         }
         return covers
     }

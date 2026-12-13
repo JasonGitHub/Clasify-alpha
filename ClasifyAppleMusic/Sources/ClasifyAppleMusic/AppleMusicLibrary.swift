@@ -64,11 +64,61 @@ public final class AppleMusicLibrary: Library {
             let list = try await read.value
             failures[""] = nil
             askRereadForCovers()  // CLA-235: a playlist cover read that failed or ran late
-            return list
+            return await withSongCovers(list)
         } catch {
             if listRead == read { listRead = nil }
             failed("", error)
             return nil
+        }
+    }
+
+    /// CLA-254 (Jason 16:32 JST 12-13): for Cover Flow, the cover of the first song with one, by
+    /// playlist ID, for playlists with no own or catalog cover, such as "Purchased Music". Memory
+    /// only. A read for each, started after the playlist list, through the shared song read.
+    private var songCovers: [String: (small: String, large: String?)] = [:]
+    private var songCoverReads: [String: Task<Void, Never>] = [:]
+    /// At most this many playlists read their songs for a cover, and the list waits for them at
+    /// most `songCoverWait`, as for the catalog covers (CLA-235). A late read's cover shows from
+    /// the next list read.
+    static let songCoverMax = 20
+    static let songCoverWait = Duration.seconds(1)
+
+    /// CLA-254: `list` with each playlist that has no cover of its own taking its first song's.
+    private func withSongCovers(_ list: [ClasifyCore.Playlist]) async -> [ClasifyCore.Playlist] {
+        let missing = list.filter { $0.coverID == nil }.prefix(Self.songCoverMax)
+        guard !missing.isEmpty else { return list }
+        for playlist in missing where songCoverReads[playlist.id] == nil {
+            let id = playlist.id, name = playlist.name
+            songCoverReads[id] = Task { [weak self] in
+                guard let self else { return }
+                let tracks = try? await self.readShared(id)
+                guard !Task.isCancelled else { return }  // a log out
+                guard let tracks else {
+                    self.songCoverReads[id] = nil  // the next list read tries again
+                    return
+                }
+                self.songCovers[id] = ClasifyCore.Playlist.songCover(tracks)
+                PlayLog.shared.add("playlist \(name): " + (self.songCovers[id] == nil ? "no song with a cover" : "cover from its first song"))
+            }
+        }
+        await Self.wait(for: missing.compactMap { songCoverReads[$0.id] }, atMost: Self.songCoverWait)
+        return list.map { playlist in
+            guard playlist.coverID == nil, let cover = songCovers[playlist.id] else { return playlist }
+            var with = playlist
+            with.coverID = cover.small
+            with.largeCoverID = cover.large
+            return with
+        }
+    }
+
+    /// Waits until `reads` end or `limit` passes. The reads go on after it.
+    private static func wait(for reads: [Task<Void, Never>], atMost limit: Duration) async {
+        guard !reads.isEmpty else { return }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { for read in reads { await read.value } }
+            group.addTask { try? await Task.sleep(for: limit) }
+            await group.next()
+            group.cancelAll()
         }
     }
 
@@ -154,6 +204,7 @@ public final class AppleMusicLibrary: Library {
 
     public func rereadPlaylists() async -> [ClasifyCore.Playlist]? {
         listRead = nil
+        songCoverReads = [:]  // CLA-254: read the song covers again; the known ones stay until then
         AppleMusicReads.forgetPlaylists(songs: false)
         await covers.forget()
         return await playlists()
@@ -325,6 +376,9 @@ public final class AppleMusicLibrary: Library {
         coverReread?.cancel()
         coverReread = nil
         coverRereadAsked = false
+        songCoverReads.values.forEach { $0.cancel() }
+        songCoverReads = [:]
+        songCovers = [:]
         AppleMusicReads.missedCovers = false
         AppleMusicReads.forgetLibrary()
         AppleMusicReads.forgetPlaylists(songs: true)
