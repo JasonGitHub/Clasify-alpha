@@ -2285,6 +2285,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .accountChanged:
             guard s.features.accountWatch, s.signedIn, s.setupDone, s.service == .appleMusic, !s.restoring else { return }
             signOut(); fx.append(.logOut)  // the player stops; the library forgets its reads
+            // Codex on #779: the same service again, so the Store's `serviceGen` drops the old
+            // account's reads that still run (on the phone nothing else listens to it).
+            fx.append(.setService(s.service))
             // CLA-120: the main menu shows while the login is checked, and `.restored` reads
             // the new account's library (`.prefetch`). No access or no login: their screens.
             s.stack = [Frame(screen: .main)]

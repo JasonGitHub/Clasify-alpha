@@ -22,7 +22,7 @@ import Testing
         var s = playingAppleMusic(on: .phone)
         let attempt = s.authAttempt
         let fx = send(&s, .accountChanged)
-        #expect(fx == [.stop, .logOut, .restoreSession(token: attempt + 1, ask: false)])
+        #expect(fx == [.stop, .logOut, .setService(.appleMusic), .restoreSession(token: attempt + 1, ask: false)])  // setService: old reads are dropped
         #expect(s.current == nil && !s.isPlaying)
         #expect(s.library.isEmpty && !s.playlistsLoaded && s.loadedTracks.isEmpty)
         #expect(!s.signedIn && s.restoring && s.stack.map(\.screen) == [.main])
