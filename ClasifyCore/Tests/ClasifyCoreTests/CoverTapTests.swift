@@ -190,5 +190,6 @@ extension AppState {
     /// The state as `.nowCoverFly` leaves it when it drops: no tap waits.
     fileprivate func droppingTap() -> AppState { var s = self; s.coverTap = nil; return s }
     /// The state after an input that changed nothing but `touched`.
-    fileprivate func touchedOnly() -> AppState { var s = self; s.touched = true; return s }
+    /// The tap was input too (the idle time to Now Playing), at 151 in these tests.
+    fileprivate func touchedOnly() -> AppState { var s = self; s.touched = true; s.lastInputAt = 151; return s }
 }

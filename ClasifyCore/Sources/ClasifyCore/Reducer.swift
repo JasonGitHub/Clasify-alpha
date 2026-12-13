@@ -2443,6 +2443,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             }
         }
     }
+    // The iPhone's idle jump: Now Playing opens over the screen that shows. The slide below
+    // gives it the built way there (a push, or the built cover fly from Cover Flow).
+    if action.isUserInput { s.lastInputAt = now }
+    if case .tick = action, s.idleNowDue(at: now) {
+        s.stack.append(Frame(screen: .now)); s.nowMode = .volume
+        s.lastInputAt = now  // MENU back gives a new full wait
+    }
     if s.localEmpty && s.signedIn && s.stack.count == 1 && s.top.screen == .main { s.stack = [Frame(screen: .noSongs)] }
     if s.top.screen == .noSongs && !s.localEmpty { s.stack = [Frame(screen: .main)] }
     // A new screen slides in: from the right when it opens, from the left on a way back.
