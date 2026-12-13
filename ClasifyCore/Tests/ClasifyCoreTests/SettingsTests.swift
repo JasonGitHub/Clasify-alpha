@@ -45,6 +45,7 @@ final class FakeSettings: SettingsStore {
     saved.tourOn = true; saved.tourHides = [.tourPlay: 2, .tourNext: 1]
     saved.bodyOn = true  // the default with no `body.on` key
     saved.coverFlowShows = .albumsOnly  // CLA-220
+    saved.artistShows = .popular  // CLA-259
     saved.save(to: store)
     #expect(store.values == [
         "settings.shuffle": "true", "settings.repeat": "One",
@@ -54,6 +55,7 @@ final class FakeSettings: SettingsStore {
         "activate.done": "false", "settings.body": "Classic", "settings.nanoColor": "Black",
         "settings.songs": "Library only",
         "settings.coverFlow": "Albums only",
+        "settings.artists": "Popular",
     ])
     #expect(Settings(from: store) == saved)
     store.values = [
@@ -62,6 +64,7 @@ final class FakeSettings: SettingsStore {
         "settings.songs": "Everything",
         "hints.tour": "yes", "hints.hides": "later:2,tour.play:x", "arrive.done": "yes",
         "settings.coverFlow": "Some",
+        "settings.artists": "Hits",
     ]
     var defaults = Settings()
     defaults.arrived = false

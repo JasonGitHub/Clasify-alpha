@@ -118,6 +118,7 @@ enum Labels {
         case .clicker: return RowText(label: "Clicker", value: onOff(state.clicker))
         case .lockScreen: return RowText(label: "Lock Screen", value: onOff(state.lockScreen))  // CLA-224
         case .coverFlowShows: return RowText(label: "Cover Flow", value: state.coverFlowShows.rawValue)  // CLA-220
+        case .artistShows: return RowText(label: "Artists", value: state.artistShows.rawValue)  // CLA-259
         case .menuBar: return RowText(label: "Menu Bar", value: onOff(state.menuBar))
         case .about: return RowText(label: "About", opens: true)
         case .logOut: return RowText(label: "Log out", opens: true)
@@ -440,12 +441,15 @@ enum Labels {
         var label: String
     }
 
-    /// Nil when the Mac has no battery: the title bar shows none.
+    /// Nil when the Mac has no battery: the title bar shows none. The one place, for the Mac and
+    /// the iPhone, that says what the battery shows (CLA-256): charging, a full green battery with
+    /// the bolt, its level hidden; on power, the level with the plug; else the level, red when low.
     static func battery(in state: AppState) -> BatteryText? {
         guard let b = state.battery else { return nil }
         let mark: BatteryText.Mark? = b.charging ? .bolt : b.onPower ? .plug : nil
         let percent = Int((b.level * 100).rounded())
         let label = "Battery \(percent)%" + (mark == .bolt ? ", charging" : mark == .plug ? ", on power" : "")
+        if b.charging { return BatteryText(level: 1, red: false, mark: mark, label: label) }
         return BatteryText(level: b.level, red: b.low, mark: mark, label: label)
     }
 

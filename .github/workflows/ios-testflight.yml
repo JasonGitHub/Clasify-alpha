@@ -3,8 +3,8 @@ name: iPhone TestFlight
 # main, sign it in the cloud with the App Store Connect API key (Admin role) at export, and upload
 # it to TestFlight. The test app PhoneSpike/ is no longer uploaded.
 # Started by hand only, on main only. It is the only job here that uses environment "release".
-# The build can go to external testers: Jason adds it to the group "External" and sends it to
-# beta review by hand. The job does neither.
+# The build can go to external testers: the job ios-beta-review.yml adds it to the group
+# "External" and sends it to beta review. This job does neither.
 # Never add `set -x` here, and never print a secret.
 on:
   workflow_dispatch:

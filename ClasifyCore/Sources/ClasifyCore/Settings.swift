@@ -41,6 +41,8 @@ public struct Settings: Equatable, Sendable {
     public var lockScreen = true
     /// CLA-220: the Cover Flow setting (Apple Music).
     public var coverFlowShows = CoverFlowShows.all
+    /// CLA-259: what an artist opens as (Apple Music). My songs by default: an absent key.
+    public var artistShows = ArtistShows.mySongs
     public var nowPlayingBar = false
     /// Card AN.1 (CLA-43, change 346): the menu bar icon that shows and hides myPod. On by default.
     public var menuBar = true
@@ -95,6 +97,7 @@ public struct Settings: Equatable, Sendable {
         static let clicker = "settings.clicker"
         static let lockScreen = "settings.lockScreen"
         static let coverFlowShows = "settings.coverFlow"
+        static let artistShows = "settings.artists"
         static let nowPlayingBar = "settings.nowPlayingBar"
         static let menuBar = "settings.menuBar"
         static let service = "settings.service"
@@ -135,6 +138,7 @@ public struct Settings: Equatable, Sendable {
         if let v = store.string(forKey: Key.clicker).flatMap({ Bool($0) }) { clicker = v }
         if let v = store.string(forKey: Key.lockScreen).flatMap({ Bool($0) }) { lockScreen = v }
         if let v = store.string(forKey: Key.coverFlowShows).flatMap(CoverFlowShows.init(rawValue:)) { coverFlowShows = v }
+        if let v = store.string(forKey: Key.artistShows).flatMap(ArtistShows.init(rawValue:)) { artistShows = v }
         if let v = store.string(forKey: Key.nowPlayingBar).flatMap({ Bool($0) }) { nowPlayingBar = v }
         if let v = store.string(forKey: Key.menuBar).flatMap({ Bool($0) }) { menuBar = v }
         if let v = store.string(forKey: Key.service).flatMap(MusicService.init(rawValue:)) { service = v }
@@ -203,6 +207,7 @@ public struct Settings: Equatable, Sendable {
         store.set(String(clicker), forKey: Key.clicker)
         store.set(String(lockScreen), forKey: Key.lockScreen)
         store.set(coverFlowShows.rawValue, forKey: Key.coverFlowShows)
+        store.set(artistShows.rawValue, forKey: Key.artistShows)
         store.set(String(nowPlayingBar), forKey: Key.nowPlayingBar)
         store.set(String(menuBar), forKey: Key.menuBar)
         store.set(service.rawValue, forKey: Key.service)
@@ -246,6 +251,7 @@ extension AppState {
             (v.nowPlayingBar, v.menuBar) = (nowPlayingBar, menuBar)
             v.songsScope = songsScope
             v.coverFlowShows = coverFlowShows
+            v.artistShows = artistShows
             v.service = service
             v.searchOn = searchOn
             (v.bodyOn, v.body, v.nanoColor) = (bodyOn, body, nanoColor)
@@ -270,6 +276,7 @@ extension AppState {
             (nowPlayingBar, menuBar) = (newValue.nowPlayingBar, newValue.menuBar)
             songsScope = newValue.songsScope
             coverFlowShows = newValue.coverFlowShows
+            artistShows = newValue.artistShows
             service = newValue.service
             searchOn = newValue.searchOn
             // CLA-202: the phone has one body, always black. With `colorChoice` off, `body.on` (on

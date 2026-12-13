@@ -205,7 +205,9 @@ public enum Search {
         // CLA-195: a Spotify artist's list can hold its Popular songs, which are not in the
         // library, so Search finds songs in Liked Songs and the playlists only. CLA-223: not in
         // the merged Songs list (the Songs setting All), whose songs are all in the others.
-        for list in state.library where !list.id.hasPrefix("spotify:artist:") && list.id != Playlist.allSongsID {
+        // CLA-259: nor an Apple Music artist's popular songs, which come from the catalog.
+        for list in state.library where !list.id.hasPrefix("spotify:artist:") && list.id != Playlist.allSongsID
+            && Playlist.popularArtistBase(list.id) == nil {
             let rank = playRank(list.id)
             for track in list.tracks where !track.missing {
                 if let had = found[track.id] {

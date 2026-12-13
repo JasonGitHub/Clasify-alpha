@@ -172,6 +172,9 @@ extension PocketSnapshotTests {
         }
         try open([.settings, .about], "about")
         try open([.settings, .about], "about-status") { $0.top.off = AppState.aboutStatusStep }
+        // CLA-261: the end of About, the legal lines with no Spotify (as the store app).
+        try open([.settings, .about], "about-legal") { $0.top.off = AppState.aboutSteps }
+        #expect(!lib.features.services.contains(.spotify))
         try open([.settings, .about, .licenses], "licenses")
         try open([.settings, .about, .licenses, .license(0)], "license-text")
         try open([.settings, .about, .noMail], "no-mail")

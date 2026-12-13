@@ -129,7 +129,7 @@ struct PocketNowPlaying: View {
             barRow {
                 Text(Labels.time(state.t))
             } bar: {
-                if state.nowMode == .scrub { ScrubTrack(fraction: fraction) } else { SoftBar(fraction: fraction) }
+                if state.nowMode == .scrub { ScrubTrack(fraction: fraction) } else { SoftBar(fraction: fraction, reflection: true) }
             } trailing: {
                 Text("-" + Labels.time(now.duration - state.t))
             }
@@ -213,15 +213,34 @@ struct SliderView: View {
 /// The 13.2 point progress and volume bar: white, with no border, and a soft blue fill.
 struct SoftBar: View {
     let fraction: Double
+    /// CLA-264: the playing progress bar only (not volume) shows a soft reflection under it.
+    var reflection = false
 
     var body: some View {
         GeometryReader { geo in
+            let fill = geo.size.width * min(max(fraction, 0), 1)
             Pocket.barTrack
                 .overlay(alignment: .leading) {
-                    Pocket.soft.frame(width: geo.size.width * min(max(fraction, 0), 1))
+                    Pocket.soft.frame(width: fill)
+                }
+                .overlay(alignment: .topLeading) {
+                    if reflection { Self.reflection(fill: fill).offset(y: geo.size.height) }
                 }
         }
         .frame(height: Pocket.softBarHeight)
+    }
+
+    /// 9 tall from the bar's bottom edge, same left and width: light blue under the fill, white under the empty
+    /// track, then faded out top to bottom. An overlay, so the bar row's layout does not change.
+    private static func reflection(fill: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            LinearGradient.vertical(Color(hex: 0xa9c6e6), Color(hex: 0xc4dcf0)).frame(width: fill)
+            LinearGradient.vertical(.white.opacity(0.55), .white.opacity(0))
+        }
+        .frame(height: 9)
+        .mask(LinearGradient.vertical(.black, .clear))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
