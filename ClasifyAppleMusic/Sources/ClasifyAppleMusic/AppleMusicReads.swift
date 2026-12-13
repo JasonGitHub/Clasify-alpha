@@ -549,13 +549,14 @@ public enum AppleMusicReads {
     /// last read (`playlistCovers`) and sets `missedCovers`, so the next library read tries again;
     /// its late answer is kept for that read. Before, a slow read gave no covers and wiped them.
     static func catalogCovers(_ playlists: [MusicKit.Playlist], limit: Duration) async -> [MusicItemID: Cover] {
+        let generation = playlistCovers.generation  // a log out during the read drops its answer
         let answer = await withCheckedContinuation { (done: CheckedContinuation<[MusicItemID: Cover]?, Never>) in
-            let once = Once(done)
+            let once = Once(done, generation: generation)
             Task { once.finish(await catalogCovers(playlists)) }
             Task { try? await Task.sleep(for: limit); once.finish(nil) }
         }
         let byID = answer.map(byRawID)
-        if let byID { playlistCovers.keep(byID) }
+        if let byID { playlistCovers.keep(byID, from: generation) }
         let covers = playlistCovers.covers(for: playlists.map(\.id.rawValue), answer: byID)
         if answer == nil { PlayLog.shared.add("playlist covers: time limit hit, \(covers.count) kept from the last read") }
         return Dictionary(uniqueKeysWithValues: covers.map { (MusicItemID($0.key), $0.value) })
@@ -573,11 +574,17 @@ public enum AppleMusicReads {
     /// ends after the limit goes into `playlistCovers`. Main actor, so both tasks can hold it.
     @MainActor private final class Once {
         private let done: CheckedContinuation<[MusicItemID: Cover]?, Never>
+        private let generation: Int
         private var over = false
-        init(_ done: CheckedContinuation<[MusicItemID: Cover]?, Never>) { self.done = done }
+        init(_ done: CheckedContinuation<[MusicItemID: Cover]?, Never>, generation: Int) {
+            self.done = done
+            self.generation = generation
+        }
         func finish(_ covers: [MusicItemID: Cover]?) {
             guard !over else {
-                if let covers { PlayLog.shared.add("late answer kept: \(playlistCovers.keep(byRawID(covers)))") }
+                if let covers, let kept = playlistCovers.keep(byRawID(covers), from: generation) {
+                    PlayLog.shared.add("late answer kept: \(kept)")
+                }
                 return
             }
             over = true

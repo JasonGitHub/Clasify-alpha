@@ -4,6 +4,9 @@
 /// keeps it, and clears it at log out.
 public struct PlaylistCoverMemory<Cover: Sendable>: Sendable {
     public private(set) var known: [String: Cover] = [:]
+    /// Goes up at each `forget`. A read takes it when it starts, so an answer from before a log
+    /// out never comes back into the memory (`keep(_:from:)`).
+    public private(set) var generation = 0
 
     public init() {}
 
@@ -13,6 +16,14 @@ public struct PlaylistCoverMemory<Cover: Sendable>: Sendable {
     public mutating func keep(_ answer: [String: Cover]) -> Int {
         known.merge(answer) { _, new in new }
         return answer.count
+    }
+
+    /// `keep`, for a read that started at `generation`. An answer from before a `forget` is
+    /// dropped: nil.
+    @discardableResult
+    public mutating func keep(_ answer: [String: Cover], from generation: Int) -> Int? {
+        guard generation == self.generation else { return nil }
+        return keep(answer)
     }
 
     /// The covers for the playlists in `ids`: the answer's when it came in time, the known ones
@@ -25,5 +36,8 @@ public struct PlaylistCoverMemory<Cover: Sendable>: Sendable {
         return covers
     }
 
-    public mutating func forget() { known = [:] }
+    public mutating func forget() {
+        known = [:]
+        generation += 1
+    }
 }

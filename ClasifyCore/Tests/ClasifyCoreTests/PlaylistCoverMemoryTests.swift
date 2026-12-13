@@ -34,3 +34,14 @@ import Testing
     #expect(memory.known.isEmpty)
     #expect(memory.covers(for: ["a"], answer: nil).isEmpty)
 }
+
+/// An answer from a read that started before a log out does not come back after it.
+@Test func anAnswerFromBeforeLogOutIsDropped() {
+    var memory = PlaylistCoverMemory<String>()
+    let started = memory.generation
+    memory.forget()
+    #expect(memory.keep(["a": "Old"], from: started) == nil)
+    #expect(memory.known.isEmpty)
+    #expect(memory.keep(["a": "New"], from: memory.generation) == 1)
+    #expect(memory.known == ["a": "New"])
+}
