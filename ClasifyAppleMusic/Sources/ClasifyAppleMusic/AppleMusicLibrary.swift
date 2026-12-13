@@ -176,6 +176,16 @@ public final class AppleMusicLibrary: Library {
             AppleMusicReads.forgetPlaylists(songs: true)
             return await tracks(of: playlist)
         }
+        if ClasifyCore.Album.isID(playlist) && playlist.contains(AppleMusicID.nameKeySeparator) {
+            // CLA-250 (Codex on #756): an album that only playlist songs have comes from the All
+            // list, so the All list and the playlists under it are read again first.
+            guard await reread(ClasifyCore.Playlist.allSongsID) != nil else {
+                failures[playlist] = failures[ClasifyCore.Playlist.allSongsID]
+                return nil
+            }
+            trackReads[playlist] = nil
+            return await tracks(of: playlist)
+        }
         guard playlist == library || playlist == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(playlist) else {
             trackReads[playlist] = nil
             AppleMusicReads.forgetPlaylist(playlist)
