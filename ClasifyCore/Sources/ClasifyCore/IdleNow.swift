@@ -40,7 +40,7 @@ extension Action {
     /// a song that starts by itself.
     public var isUserInput: Bool {
         switch self {
-        case .wheel, .select, .menu, .play, .next, .prev, .transport, .toggleShuffle, .cycleRepeat, .nowCoverTap,
+        case .wheel, .select, .menu, .holdHome, .play, .next, .prev, .transport, .toggleShuffle, .cycleRepeat, .nowCoverTap,
             .searchType, .searchDelete, .menuBarClick, .closeWindow, .deviceTurned, .view3D, .openKey:
             return true
         case .nowCoverFly, .tick, .playlistsLoaded, .tracksLoaded, .artistsLoaded, .readFailed, .playlistsRefreshed,

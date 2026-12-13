@@ -55,6 +55,7 @@ import Testing
         send(&s, .volumeReported(40), .position(5, generation: s.playGen), .trackChanged("f3", playing: true, generation: s.playGen), now: 105)
         #expect(s.lastInputAt == 100 && s.idleNowDue(at: 110))
         #expect(!Action.tick.isUserInput && !Action.volumeReported(1).isUserInput && Action.transport(.next).isUserInput)
+        #expect(Action.holdHome.isUserInput)  // CLA-278: hold MENU
     }
 
     @Test func neverFromNowPlayingSetupSignInOrMessages() {
