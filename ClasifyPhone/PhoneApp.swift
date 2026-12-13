@@ -10,7 +10,7 @@ struct PhoneApp: App {
 
     var body: some Scene {
         WindowGroup {
-            PhoneDevice(store: model.store, artwork: model.artwork.artwork) { model.send($0) }
+            PhoneDevice(store: model.store, artwork: model.artwork.artwork, feel: model.wheelFeel) { model.send($0) }
                 .statusBarHidden(true)
         }
         // Back from the Settings app, Access is off checks again (as the Mac's didBecomeActive).
