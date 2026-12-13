@@ -121,8 +121,8 @@ final class PhoneModel {
         store.send(action)
     }
 
-    /// CLA-278: a held MENU. The press tap comes only when it really went to the main menu; a
-    /// hold that changes nothing (on the main menu already, or on a flow step) is silent.
+    /// CLA-278: a held MENU. The press tap comes only when it really went to the main menu. On a
+    /// flow step it is one MENU, with no tap here, as a slow press had only its lift tap before.
     private func holdHome() {
         let from = store.state.top.screen.eventName, before = store.state.stack.count
         store.send(.holdHome)

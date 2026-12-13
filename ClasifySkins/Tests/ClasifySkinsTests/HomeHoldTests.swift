@@ -55,7 +55,8 @@ import ClasifyCore
         }
     }
 
-    @Test func theHoldMakesNoClick() {
-        #expect(PocketSkin.silent(.holdHome) && !PocketSkin.silent(.menu))
+    /// The hold clicks as the MENU press it replaces (the lift after it sends nothing).
+    @Test func theHoldClicksAsAMenuPress() {
+        #expect(!PocketSkin.repeats(.holdHome) && !PocketSkin.followsTap(.holdHome) && !PocketSkin.counts(.holdHome))
     }
 }

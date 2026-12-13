@@ -2114,8 +2114,8 @@ struct PanelSong: Equatable, Sendable {
 let holdHomeSteps = 20
 
 extension AppState {
-    /// CLA-278: screens where a held MENU does nothing: their MENU cancels a step of a flow, or
-    /// does nothing at all: pay, the login steps (also a login after a service switch), Activate,
+    /// CLA-278: screens where a held MENU does not go to the main menu but is one MENU: their
+    /// MENU cancels a step of a flow, or does nothing at all: pay, the login steps (also a login after a service switch), Activate,
     /// Premium, the Spotify app card, the music pick, access off and the ended beta.
     static let holdStays: [Screen] = [
         .pay, .login, .auth, .loginFailed, .loggedIn, .yourMusic, .activate, .premium, .spotifyApp, .pickMusic, .accessOff, .betaEnded,

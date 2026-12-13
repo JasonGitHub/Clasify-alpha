@@ -22,8 +22,8 @@ public enum Action: Equatable, Sendable {
     case nowCoverFly(token: Int)
     /// CLA-278 (Jason 01:34 JST 12-14, a pilot): MENU held `ClickWheel.holdHomeTime` on the wheel.
     /// It is MENU again and again until the main menu shows (`holdsHome`). Where it cannot go
-    /// there, it does nothing. The skin sends it while the finger is still down; the lift after
-    /// it sends nothing.
+    /// there, it is one MENU, as a slow press was before. The skin sends it while the finger is
+    /// still down; the lift after it sends nothing.
     case holdHome
     /// CLA-183, card CS: a key typed on Search (a letter, a number or a space), and Delete
     /// there. On other screens they do nothing.
@@ -423,9 +423,10 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
         return reduce(&s, .menu, env)
     }
     // CLA-278: a held MENU is MENU until the main menu shows, so each step acts as a short press
-    // does (the Settings service switch, Cover Flow's clean-up, the MENU hint).
+    // does (the Settings service switch, Cover Flow's clean-up, the MENU hint). Where it cannot go
+    // to the main menu, it is one MENU, so a slow press still does what MENU did at its lift.
     if action == .holdHome {
-        guard s.holdsHome else { return [] }
+        guard s.holdsHome else { return reduce(&s, .menu, env) }
         var fx: [Effect] = []
         for _ in 0..<holdHomeSteps where s.stack.count > 1 {
             let was = (s.stack, s.nowMode)

@@ -38,21 +38,34 @@ import Testing
         #expect(s.top.screen == .login)  // the switch's login, as with a short MENU
     }
 
-    @Test func aHeldMenuDoesNothingWhereItCannotGoToTheMainMenu() {
-        // Setup is not done: the first-run screens.
+    /// Where it cannot go to the main menu, a held MENU is one MENU, as a slow press was before
+    /// (its lift sent MENU). On the main menu that is nothing, as before.
+    @Test func whereItCannotGoToTheMainMenuItIsOneMenu() {
+        func sameAsMenu(_ start: AppState, _ note: String) {
+            var held = start, short = start
+            let heldFx = send(&held, .holdHome), shortFx = send(&short, .menu)
+            #expect(heldFx == shortFx && held.stack == short.stack && held.payStep == short.payStep, "\(note)")
+        }
+        // Setup is not done: back to Hello, as MENU.
         var s = activatedMac()
         s.stack = [Frame(screen: .hello), Frame(screen: .color)]
-        #expect(!s.holdsHome && send(&s, .holdHome) == [] && screens(s) == [.hello, .color])
+        #expect(!s.holdsHome)
+        sameAsMenu(s, "setup")
         // The main menu is not at the bottom: a login screen.
         s = afterSetup()
         #expect(screens(s) == [.login] && !s.holdsHome)
+        sameAsMenu(s, "login")
         // Flow steps on top of the main menu.
         for stay in AppState.holdStays {
             var t = mainMenu()
             t.stack.append(Frame(screen: stay))
-            let before = t.stack
-            #expect(!t.holdsHome && send(&t, .holdHome) == [] && t.stack == before, "\(stay)")
+            #expect(!t.holdsHome, "\(stay)")
+            sameAsMenu(t, "\(stay)")
         }
+        // On the main menu: nothing, as MENU there.
+        s = mainMenu()
+        let before = s.stack
+        #expect(send(&s, .holdHome) == [] && s.stack == before)
     }
 
     @Test func aHeldMenuClosesANoticeAndAConfirmToo() {
