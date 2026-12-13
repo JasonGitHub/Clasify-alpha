@@ -134,6 +134,9 @@ public final class AppleMusicPlayer: Player {
         pendingSkips = []
         pendingSeek = nil
         dropSeek("a load")  // a jump in the old song
+        #if os(iOS)
+        lastBadge = nil  // CLA-272: the new load's song gets its report again
+        #endif
         let id = loadID
         log.add("player load \(id) track \(trackID) list \(context ?? "-") autoplay \(autoplay)")
         // CLA-243: the player as the new load finds it (error 6 came after a dead queue).
@@ -677,6 +680,9 @@ public final class AppleMusicPlayer: Player {
             lastPlaying = playing
             send(.trackChanged(track, playing: playing, generation: generation))
         }
+        #if os(iOS)
+        if let track { reportBadge(track) }  // CLA-272: after the song change, so the store has it as current
+        #endif
         if playing && lostControl {  // CLA-97
             lostControl = false
             send(.controlBack)
@@ -721,6 +727,29 @@ public final class AppleMusicPlayer: Player {
     }
     private var lastQualityEntry: String?
     private var lastQuality: QualityLine?
+
+    #if os(iOS)
+    /// CLA-272: reports the quality mark of the playing song (`.audioBadge`) when it or the song
+    /// changes, not at each poll. MusicKit's quality, mapped by its case to the four marks.
+    private func reportBadge(_ track: String) {
+        let report = AudioBadgeReport(Self.badge(player.state.audioVariant), track: track)
+        guard report != lastBadge else { return }
+        lastBadge = report
+        send(.audioBadge(report.badge, track: track))
+    }
+    private var lastBadge: AudioBadgeReport?
+
+    /// CLA-272: only these four show; lossy stereo, spatial audio and others show no mark.
+    static func badge(_ variant: AudioVariant?) -> AudioBadge? {
+        switch variant {
+        case .lossless?: .lossless
+        case .highResolutionLossless?: .hiResLossless
+        case .dolbyAtmos?: .dolbyAtmos
+        case .dolbyAudio?: .dolbyAudio
+        default: nil
+        }
+    }
+    #endif
 
     /// CLA-236: the jump at the scrub's end, with play log lines: the target and how long after
     /// the scrub's last and first steps, and how long setting `playbackTime` held the main actor.
