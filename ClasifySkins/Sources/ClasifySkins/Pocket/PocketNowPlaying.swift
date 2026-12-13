@@ -265,6 +265,12 @@ private struct CoverTapGesture: ViewModifier {
     func body(content: Content) -> some View {
         if on {
             content.contentShape(Rectangle()).onTapGesture(perform: tap)
+                // The cover itself is hidden from VoiceOver; the tap is a button there (Codex on #767).
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Album cover")
+                .accessibilityHint("Opens the album in Cover Flow")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(perform: tap)
         } else {
             content
         }
