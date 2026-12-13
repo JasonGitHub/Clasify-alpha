@@ -14,10 +14,11 @@ public enum Action: Equatable, Sendable {
     /// CLA-257: a tap (iPhone) or a click (Mac) on Now Playing's cover. Where the service has it
     /// (`LibraryWords.coverOpensAlbum`), the playing song's album opens in Cover Flow's song
     /// panel: the frames under Now Playing become Cover Flow and the panel, with no visible
-    /// change, and the Store sends `.nowCoverFly` on the next main-actor turn.
+    /// change. Offline, where no cover flies, MENU's slide comes at once.
     case nowCoverTap
-    /// CLA-257: the second step of `.nowCoverTap`, which the Store sends. It is MENU, so the
-    /// cover flies back into the panel (card AH), but only when nothing changed since the tap.
+    /// CLA-257: the second step of `.nowCoverTap`. The skin sends it with `coverTapToken` once
+    /// Cover Flow's view is under Now Playing. It is MENU, so the cover flies back into the panel
+    /// (card AH), but only when nothing changed since the tap.
     case nowCoverFly(token: Int)
     /// CLA-183, card CS: a key typed on Search (a letter, a number or a space), and Delete
     /// there. On other screens they do nothing.
@@ -255,9 +256,6 @@ public enum Effect: Equatable, Sendable {
     /// Card CX: open a new mail to feedback@getmypod.app, with no body. If it cannot, the app
     /// sends `.mailFailed`.
     case openMail
-    /// CLA-257: send `.nowCoverFly(token:)` on the next main-actor turn, after the skin has drawn
-    /// the panel under Now Playing.
-    case flyNextTurn(token: Int)
     /// Open the beta download page in the browser (card BI v2).
     case getNewBeta
     /// Quit the app, from the ended beta (card BI v2, change 234).
@@ -499,9 +497,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         if ok { s.top.failStatus = nil }  // CLA-190 (Codex on #481): a read that worked has no number
         if s.top.screen == .coverFlow && !s.top.error { placeCoverFlow() }
         // CLA-257: the panel that a cover tap opened selects the playing song when it is there.
-        if let song = s.panelSong, s.top.screen == .albumPanel(album: song.playlist) {
+        if let wait = s.panelSong, s.top.screen == .albumPanel(album: wait.album) {
             s.panelSong = nil
-            if !s.top.error, let row = s.tracks(in: song.playlist).firstIndex(where: { $0.id == song.track }) {
+            if !s.top.error, let row = s.panelRow(of: wait.song, in: wait.album) {
                 s.top.sel = row
                 s.top.off = max(row - s.shownRows + 1, 0)
             }
@@ -1274,10 +1272,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// CLA-257: the frames under Now Playing become Cover Flow on the playing song's album and
     /// that album's song panel, as if the person had opened the panel from Cover Flow and picked
-    /// the song. Nothing changes on screen: the Store's `.nowCoverFly` then flies the cover back.
+    /// the song. Nothing changes on screen: the skin's `.nowCoverFly` then flies the cover back.
     /// An album that Cover Flow does not show changes nothing.
     @inline(never) func applyCoverTap() {
-        guard let (album, index) = s.coverTapAlbum, let ref = s.current else { return }
+        guard let (album, index) = s.coverTapAlbum, let ref = s.current, let song = s.track(ref) else { return }
         let panel = Screen.albumPanel(album: album)
         s.letterUntil = 0; s.coverFlowSteps = []
         s.coverFlowAlbum = album
@@ -1287,7 +1285,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         var frames = [s.stack[0], coverFlow]
         if s.isLoaded(panel) {
             frames.append(Frame(screen: panel))
-            if let row = s.tracks(in: album).firstIndex(where: { $0.id == ref.track }) {
+            if let row = s.panelRow(of: song, in: album) {
                 frames[2].sel = row
                 frames[2].off = max(row - s.panelRowsShown + 1, 0)
             }
@@ -1297,14 +1295,18 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // Cover Flow, and selects the song when the read comes in (`finishLoad`).
             s.tok += 1
             frames.append(Frame(screen: panel, loading: true, token: s.tok))
-            s.panelSong = TrackRef(playlist: album, track: ref.track)
+            s.panelSong = PanelSong(album: album, song: song)
         }
         frames.append(s.top)
         s.stack = frames
         if s.isLoaded(panel) { refreshIfStale(panel) } else { fetch(panel) }
+        guard s.canFly else {
+            // Offline no cover flies, so no Cover Flow view comes under Now Playing: MENU's slide now.
+            s.stack.removeLast()
+            return
+        }
         s.tapTok += 1
         s.coverTap = CoverTap(token: s.tapTok, stack: s.stack, current: ref)
-        fx.append(.flyNextTurn(token: s.tapTok))
     }
     @inline(never) func applySelect() {
         switch action {
@@ -1948,8 +1950,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if underNow {
                 s.stack[n - 2].loading = false
                 s.stack[n - 2].error = s.offline || tracks == nil
-                if let song = s.panelSong, !s.stack[n - 2].error,
-                    let row = s.tracks(in: song.playlist).firstIndex(where: { $0.id == song.track }) {
+                if let wait = s.panelSong, !s.stack[n - 2].error, let row = s.panelRow(of: wait.song, in: wait.album) {
                     s.stack[n - 2].sel = row
                     s.stack[n - 2].off = max(row - s.panelRowsShown + 1, 0)
                 }
@@ -2372,7 +2373,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     // The screen after a login counts as opening. A reset and the first screen at launch do not slide.
     let slides = switch action {
     case .reset, .launch: false
-    case .nowCoverTap: false  // CLA-257: only the frames under Now Playing change
+    case .nowCoverTap: s.top.screen != .now  // CLA-257: only the frames under Now Playing change, except offline
     default: true
     }
     if slides && (s.stack.count, s.top.screen) != (before.0, before.1) {
@@ -2381,6 +2382,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         if s.top.screen == .hello { s.navForward = false }  // Hello is only ever gone back to (CLA-62)
         if s.top.screen == .premium { s.navForward = true }  // screen 135 opens after a login
         if before.1 == .premium && s.top.screen == .login { s.navForward = false }  // back from screen 135
+        if case .nowCoverTap = action { s.navForward = false }  // CLA-257 offline: a way back, as MENU
         // Between a half screen and a full one, the whole screen moves; otherwise only the content.
         // Hello has no title bar, so the whole screen moves to and from it too (CLA-62).
         let whole = s.isHalf(before.1) != s.isHalf(s.top.screen) || before.1 == .hello || s.top.screen == .hello

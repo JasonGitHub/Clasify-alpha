@@ -34,7 +34,7 @@ import Testing
         #expect(s.coverTapAlbum?.id == Self.clouds && s.coverTapAlbum?.index == 5)  // the cover takes the tap
         let nav = (s.navSeq, s.wholeSeq, s.navMove)
         let fx = send(&s, .nowCoverTap, now: 151)
-        #expect(fx == [.flyNextTurn(token: 1)])  // read 1 s ago: no read again
+        #expect(fx == [] && s.coverTapToken == 1)  // read 1 s ago: no read again; the fly waits for the view
         #expect(screens(s) == [.main, .coverFlow, .albumPanel(album: Self.clouds), .now])
         #expect(s.stack[1].sel == 5 && s.coverFlowAlbum == Self.clouds)  // Clouds in the middle
         #expect(s.stack[2].sel == 2)  // c3, the third song of Clouds
@@ -108,7 +108,7 @@ import Testing
         var s = nowPlayingC3(panelRead: false)
         let fx = send(&s, .nowCoverTap, now: 151)
         let token = s.stack[2].token
-        #expect(fx == [.fetchTracks(token: token, playlist: Self.clouds), .flyNextTurn(token: 1)])
+        #expect(fx == [.fetchTracks(token: token, playlist: Self.clouds)] && s.coverTapToken == 1)
         #expect(s.stack[2].loading && s.nowOverPanel)
         send(&s, .nowCoverFly(token: 1), now: 151)
         #expect(s.top.screen == .albumPanel(album: Self.clouds) && s.top.loading)
@@ -124,11 +124,34 @@ import Testing
         #expect(s.top.screen == .albumPanel(album: Self.clouds) && s.navMove == .fly)
     }
 
-    @Test func offlineTheTapOpensThePanelWithASlide() {
+    @Test func offlineTheTapOpensThePanelAtOnceWithASlideBack() {
+        // No cover flies offline, so no Cover Flow view comes to send the fly.
         var s = nowPlayingC3()
         s.offline = true
-        send(&s, .nowCoverTap, .nowCoverFly(token: 1), now: 151)
-        #expect(s.top.screen == .albumPanel(album: Self.clouds) && s.navMove == .push && !s.navForward)
+        let nav = s.navSeq
+        send(&s, .nowCoverTap, now: 151)
+        #expect(screens(s) == [.main, .coverFlow, .albumPanel(album: Self.clouds)] && s.stack[2].sel == 2)
+        #expect(s.navSeq == nav + 1 && s.navMove == .push && !s.navForward && s.coverTapToken == nil)
+    }
+
+    @Test func aSongFromAPlaylistFindsItsLibraryAlbumByNameAndArtist() {
+        // Apple Music gives a playlist's song an album ID made from the album's name and artist,
+        // not the library album's ID (CLA-250's join rule).
+        var s = nowPlayingC3()
+        let copy = Track(id: "p1", title: "c3", artist: "a", duration: 100, album: Album(id: "made:clouds", name: "clouds"))
+        s.library.append(Playlist(id: "spotify:playlist:p", name: "Mix", tracks: [copy]))
+        s.loadedTracks.insert("spotify:playlist:p")
+        s.current = TrackRef(playlist: "spotify:playlist:p", track: "p1")
+        #expect(s.coverTapAlbum?.id == Self.clouds && s.coverTapAlbum?.index == 5)
+        send(&s, .nowCoverTap, now: 151)
+        #expect(screens(s) == [.main, .coverFlow, .albumPanel(album: Self.clouds), .now])
+        #expect(s.stack[2].sel == 2 && s.nowOverPanel)  // c3 by its title and artist; the cover flies back
+        // Another artist's album with the same name is not that album.
+        s = nowPlayingC3()
+        let other = Track(id: "p2", title: "x", artist: "b", duration: 100, album: Album(id: "made:clouds:b", name: "Clouds"))
+        s.library.append(Playlist(id: "spotify:playlist:p", name: "Mix", tracks: [other]))
+        s.current = TrackRef(playlist: "spotify:playlist:p", track: "p2")
+        #expect(s.coverTapAlbum == nil)
     }
 
     @Test func nowOverPanelAlsoHoldsForASongOfThePanelsAlbumFromAnotherList() {

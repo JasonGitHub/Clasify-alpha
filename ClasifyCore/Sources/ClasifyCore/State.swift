@@ -85,6 +85,13 @@ public struct Album: Equatable, Hashable, Sendable {
 
 extension Album {
     /// Sorts names that start with a letter after the others, then by the name with no case or accents.
+    /// CLA-250: a song joins a library album when the album's name and the song's artist give
+    /// the same key as the library album's name with its artist or one of its songs' artists
+    /// (case and accents aside).
+    static func joinKey(_ name: String, _ artist: String) -> String {
+        SortKey(name).name + "\u{1F}" + SortKey(artist).name
+    }
+
     struct SortKey: Comparable {
         var letter: Bool, name: String
 
@@ -1154,7 +1161,7 @@ public struct AppState: Equatable, Sendable {
     var coverTap: CoverTap?
     var tapTok = 0
     /// CLA-257: the song that the panel of a cover tap selects when its read comes in.
-    var panelSong: TrackRef?
+    var panelSong: PanelSong?
     /// The times of the last Cover Flow wheel steps, at most `fastSpinSteps`.
     public var coverFlowSteps: [Double] = []
     /// While Cover Flow shows the big letter: each wheel step jumps to the next or previous
@@ -1368,7 +1375,7 @@ public struct AppState: Equatable, Sendable {
         else {
             return false
         }
-        return current.playlist == album || track(current)?.album?.id == album
+        return current.playlist == album || track(current).flatMap(coverFlowAlbumID) == album
     }
 
     /// CLA-257: the album that a tap on Now Playing's cover opens, and its place in Cover Flow:
@@ -1376,10 +1383,47 @@ public struct AppState: Equatable, Sendable {
     /// (`LibraryWords.coverOpensAlbum`). Nil: the cover takes no tap, so it does not click.
     public var coverTapAlbum: (id: String, index: Int)? {
         guard words.coverOpensAlbum, top.screen == .now, stack.first?.screen == .main,
-            let current, let album = track(current)?.album?.id,
-            let index = coverFlowAlbums.firstIndex(where: { $0.id == album })
+            let current, let song = track(current), let album = coverFlowAlbumID(of: song),
+            let index = coverFlowIndex[album]
         else { return nil }
         return (album, index)
+    }
+
+    /// CLA-257: the tap whose fly back waits: the skin sends `.nowCoverFly` with it once Cover
+    /// Flow's view is under Now Playing.
+    public var coverTapToken: Int? { coverTap?.token }
+
+    /// `coverFlowAlbums`' places by album ID.
+    var coverFlowIndex: [String: Int] {
+        albumLists.coverFlowIndex {
+            Dictionary(coverFlowAlbums.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+    }
+
+    /// CLA-257: the Cover Flow album of a song: its own album when Cover Flow shows it, else the
+    /// library album that it joins by CLA-250's rule. A song from a playlist or Favorite Songs
+    /// has an album ID made from its album's name and artist, not the library album's ID.
+    func coverFlowAlbumID(of song: Track) -> String? {
+        guard let album = song.album else { return nil }
+        if coverFlowIndex[album.id] != nil { return album.id }
+        let joins = albumLists.albumJoins {
+            var joins: [String: String] = [:]
+            for track in tracks(in: albumsList) {
+                guard let album = track.album else { continue }
+                joins[Album.joinKey(album.name, track.artist)] = joins[Album.joinKey(album.name, track.artist)] ?? album.id
+                if let artist = album.artist { joins[Album.joinKey(album.name, artist)] = joins[Album.joinKey(album.name, artist)] ?? album.id }
+            }
+            return joins
+        }
+        guard let joined = joins[Album.joinKey(album.name, song.artist)], coverFlowIndex[joined] != nil else { return nil }
+        return joined
+    }
+
+    /// CLA-257: the song's row in an album's song panel: by its ID, else by its title and artist
+    /// (a playlist's copy of a song can have another ID than the album's).
+    func panelRow(of song: Track, in album: String) -> Int? {
+        let songs = tracks(in: album)
+        return songs.firstIndex { $0.id == song.id } ?? songs.firstIndex { $0.title == song.title && $0.artist == song.artist }
     }
 
     /// CLA-257: the song panel's rows that show at once, as `shownRows` gives them with the panel on top.
@@ -1610,9 +1654,7 @@ public struct AppState: Equatable, Sendable {
         guard !all.isEmpty else { return [] }
         let library = tracks(in: albumsList)
         let ids = Set(library.compactMap { $0.album?.id })
-        func key(_ name: String, _ artist: String) -> String {
-            Album.SortKey(name).name + "\u{1F}" + Album.SortKey(artist).name
-        }
+        let key = Album.joinKey
         var joins: Set<String> = []
         for track in library {
             guard let album = track.album else { continue }
@@ -2021,4 +2063,10 @@ struct CoverTap: Equatable, Sendable {
     let token: Int
     var stack: [Frame]
     let current: TrackRef
+}
+
+/// CLA-257: the song that a cover tap's panel selects when the panel's read comes in.
+struct PanelSong: Equatable, Sendable {
+    let album: String
+    let song: Track
 }

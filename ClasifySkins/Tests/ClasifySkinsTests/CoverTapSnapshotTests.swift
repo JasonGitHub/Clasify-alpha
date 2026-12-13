@@ -32,9 +32,8 @@ extension PocketSnapshotTests {
     /// The first step of the tap, through the reducer.
     func tapped(_ s: AppState) -> AppState {
         var s = s
-        let fx = reduce(&s, .nowCoverTap, Dependencies(now: { 100 }, random: { _ in 0 }))
-        #expect(fx.contains(.flyNextTurn(token: 1)))
-        #expect(s.top.screen == .now && s.nowOverPanel)
+        reduce(&s, .nowCoverTap, Dependencies(now: { 100 }, random: { _ in 0 }))
+        #expect(s.top.screen == .now && s.nowOverPanel && s.coverTapToken == 1)
         return s
     }
 

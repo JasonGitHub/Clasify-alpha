@@ -84,6 +84,11 @@ struct PocketCoverFlow: View {
         .overlay(alignment: .topLeading) { LetterBox(letter: state.coverFlowLetter) }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onChange(of: panel, initial: true) { _, new in if let new { lastPanel = new } }
+        // CLA-257: a tap on Now Playing's cover put this view under Now Playing, with the cover
+        // on Now Playing's place. Now that the view is there, MENU flies it back into the panel.
+        .onChange(of: state.coverTapToken, initial: true) { _, token in
+            if let token, state.nowOverPanel { input(.nowCoverFly(token: token)) }
+        }
     }
 
     /// The cover's flight between the song panel and Now Playing: 0.4 s, ease-in-out (card AH).

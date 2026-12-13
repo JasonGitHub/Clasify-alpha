@@ -16,6 +16,8 @@ final class AlbumListCache: Sendable, Equatable {
         var coverFlow: [Album]?
         var artistRows: [Playlist]?
         var allByArtist: [String: [Track]]?
+        var coverFlowIndex: [String: Int]?
+        var albumJoins: [String: String]?
     }
     private let lists = Mutex(Lists())
 
@@ -68,6 +70,22 @@ final class AlbumListCache: Sendable, Equatable {
         if let kept = lists.withLock({ $0.allByArtist }) { return kept }
         let made = make()
         lists.withLock { $0.allByArtist = made }
+        return made
+    }
+
+    /// CLA-257: `coverFlowAlbums`' places by album ID.
+    func coverFlowIndex(_ make: () -> [String: Int]) -> [String: Int] {
+        if let kept = lists.withLock({ $0.coverFlowIndex }) { return kept }
+        let made = make()
+        lists.withLock { $0.coverFlowIndex = made }
+        return made
+    }
+
+    /// CLA-257: the library albums by their join key (`Album.joinKey`).
+    func albumJoins(_ make: () -> [String: String]) -> [String: String] {
+        if let kept = lists.withLock({ $0.albumJoins }) { return kept }
+        let made = make()
+        lists.withLock { $0.albumJoins = made }
         return made
     }
 

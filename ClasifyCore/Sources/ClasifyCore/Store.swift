@@ -527,9 +527,6 @@ public final class Store {
             case .openMail: onOpenMail?()
             case .buyApp(let flow): onBuyApp?(flow)
             case .restoreApp(let flow): onRestoreApp?(flow)
-            case .flyNextTurn(let token):
-                // CLA-257: on the next main-actor turn, after the skin drew the panel under Now Playing.
-                Task { @MainActor [weak self] in self?.send(.nowCoverFly(token: token)) }
             case .getNewBeta: onGetNewBeta?()
             case .quit: onQuit?()
             case .showWindow: onShowWindow?()
