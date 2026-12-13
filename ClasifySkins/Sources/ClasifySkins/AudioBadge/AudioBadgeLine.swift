@@ -5,16 +5,16 @@ import SwiftUI
 /// Now Playing, from Designer 2's pictures (`design-review/iphone-cx/audio-badges/`): the wave
 /// mark (14.3 x 9.02) and "Lossless" or "Hi-Res Lossless" (semibold, #292929), or the Dolby
 /// Atmos or Dolby Audio logo (9 high, #1e2227). Its top is the count line's baseline; the places
-/// below it are the pictures': the wave's top 7.38 down, the words' baseline 15.38 down and
-/// 17.4 right, the logo's top 8.36 down.
+/// below it are the pictures': the wave's top 7.18 down, the words' baseline 14.84 down and
+/// 17.9 right, the logo's top 8.31 down (set by an overlay of CI's picture on Designer 2's).
 struct AudioBadgeLine: View {
     let badge: AudioBadge
 
     static let ink = Color(hex: 0x292929), dolbyInk = Color(hex: 0x1e2227)
-    static let waveTop: CGFloat = 7.38, wordsBaseline: CGFloat = 15.38, wordsLeft: CGFloat = 17.4
-    static let dolbyTop: CGFloat = 8.36, dolbyHeight: CGFloat = 9
-    /// The pictures' words have a cap height of 6.92; the system font's semibold has that at 9.82.
-    static let wordsSize: CGFloat = 9.82
+    static let waveTop: CGFloat = 7.18, wordsBaseline: CGFloat = 14.84, wordsLeft: CGFloat = 17.9
+    static let dolbyTop: CGFloat = 8.31, dolbyHeight: CGFloat = 9
+    /// Designer 2's size: the system font's semibold at 9.52 has the pictures' cap height, 6.92.
+    static let wordsSize: CGFloat = 9.52
 
     /// A point with no size at the count's baseline; each part hangs from it. Overlays take no
     /// room, so the words can sit by their baseline.
