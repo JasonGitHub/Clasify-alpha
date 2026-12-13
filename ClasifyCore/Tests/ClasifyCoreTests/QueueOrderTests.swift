@@ -114,4 +114,20 @@ import Testing
         #expect(QueueOrder.topUpRows(count: 765, queued: 1) == 1..<26)
         #expect(QueueOrder.topUpRows(count: 765, queued: 765).isEmpty)
     }
+
+    // CLA-245 (Codex on #745): from row 50 of 100 with Repeat All, 25 queued: Prev on the first
+    // entry is row 49, the order's end, not row 74, the last queued one.
+    @Test func prevWithRepeatAllOnAPartQueueWrapsToTheOrdersEnd() {
+        var random = SystemRandomNumberGenerator()
+        let order = QueueOrder.order(count: 100, start: 50, shape: .init(shuffle: false, repeatMode: .all), using: &random)
+        #expect(QueueOrder.wrapRow(order: order, queued: 25, index: 0, repeatAll: true) == 49)
+        #expect(QueueOrder.wrapRow(order: [7, 3, 9], queued: 2, index: 0, repeatAll: true) == 9)  // Shuffle on
+    }
+
+    @Test func prevKeepsMusicKitsWrapWhenItIsRight() {
+        #expect(QueueOrder.wrapRow(order: [7, 3, 9], queued: 3, index: 0, repeatAll: true) == nil)  // all queued
+        #expect(QueueOrder.wrapRow(order: [7, 3, 9], queued: 2, index: 1, repeatAll: true) == nil)  // not the first entry
+        #expect(QueueOrder.wrapRow(order: [7, 3, 9], queued: 2, index: 0, repeatAll: false) == nil)
+        #expect(QueueOrder.wrapRow(order: [7, 3, 9], queued: 2, index: nil, repeatAll: true) == nil)
+    }
 }

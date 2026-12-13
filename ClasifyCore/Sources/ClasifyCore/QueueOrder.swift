@@ -80,4 +80,12 @@ public enum QueueOrder {
         let from = min(max(queued, 0), count)
         return from..<min(from + topUpStep, count)
     }
+
+    /// CLA-245: Prev on the queue's first entry with Repeat All (Shuffle on or off), while only
+    /// part of the order is queued: MusicKit would wrap to the last queued entry, but the song
+    /// before is the order's last row. That row, to queue again from; nil otherwise.
+    public static func wrapRow(order: [Int], queued: Int, index: Int?, repeatAll: Bool) -> Int? {
+        guard repeatAll, queued < order.count, index == 0 else { return nil }
+        return order.last
+    }
 }

@@ -234,10 +234,10 @@ public final class AppleMusicPlayer: Player {
         for (i, forward) in skips.enumerated() {
             // CLA-233: a Prev on the queue's first song goes up the list (`QueueOrder.prevRow`).
             // The skips and the seek after it go on in that new load (Codex on #736).
-            if !forward, let current = nowPlaying, let playing = queueIDs.firstIndex(of: current),
-               let row = QueueOrder.prevRow(playing: playing, first: queueFirst, shape: queueShape) {
+            if !forward, let row = ownPrevRow() {
                 return await requeue(id, from: row, at: nil, why: "prev", then: Array(skips[(i + 1)...]), seek: seek)
             }
+            if forward { topUp(id, why: "next") }  // CLA-245: many Nexts during the load (Codex on #745)
             if forward { _ = try? await player.skipToNextEntry() } else { _ = try? await player.skipToPreviousEntry() }
         }
         guard id == loadID else { return }
@@ -307,8 +307,7 @@ public final class AppleMusicPlayer: Player {
         if loading { pendingSkips.append(false); pendingSeek = nil; return }  // the load runs it
         guard hasQueue else { return }
         // CLA-233: the queue starts at the picked song, so Prev on it goes up the list here.
-        if let current = nowPlaying, let playing = queueIDs.firstIndex(of: current),
-           let row = QueueOrder.prevRow(playing: playing, first: queueFirst, shape: queueShape) {
+        if let row = ownPrevRow() {
             let id = loadID
             Task { await requeue(id, from: row, at: nil, why: "prev") }
             return
@@ -570,6 +569,19 @@ public final class AppleMusicPlayer: Player {
             + "current entry \(queue.currentEntry?.id == playing.id ? "kept" : "changed to \(queue.currentEntry?.id ?? "none")")")
     }
 
+    /// The row to queue again from for a Prev that MusicKit's own Prev gets wrong: CLA-233, Prev
+    /// on the queue's first song goes up the list (`QueueOrder.prevRow`); CLA-245, Repeat All on
+    /// the queue's first entry while only part of the order is queued wraps to the order's end,
+    /// not to the last queued entry (`QueueOrder.wrapRow`, Codex on #745). Nil: MusicKit's Prev.
+    private func ownPrevRow() -> Int? {
+        if let current = nowPlaying, let playing = queueIDs.firstIndex(of: current),
+           let row = QueueOrder.prevRow(playing: playing, first: queueFirst, shape: queueShape) {
+            return row
+        }
+        return QueueOrder.wrapRow(order: queueOrder, queued: queueQueued, index: currentIndex(player.queue),
+                                  repeatAll: repeatMode == .all)
+    }
+
     /// CLA-233: a new queue of the same list from row `row`, at `time` (nil: the song's start),
     /// for the own Prev on the queue's first song (`QueueOrder.prevRow`), run as a load of that song, so Pause, Stop, Next, Prev and a seek during it wait for it
     /// (Codex on #736). Its play log line says how long the music was silent.
@@ -800,10 +812,10 @@ public final class AppleMusicPlayer: Player {
                 lastTrack = nil  // the next poll reports the song that the skips reached
                 for (i, forward) in skips.enumerated() {
                     // CLA-233: a Prev on the queue's first song goes up the list, as in `start`.
-                    if !forward, let current = nowPlaying, let playing = queueIDs.firstIndex(of: current),
-                       let prev = QueueOrder.prevRow(playing: playing, first: queueFirst, shape: queueShape) {
+                    if !forward, let prev = ownPrevRow() {
                         return await requeue(id, from: prev, at: nil, why: "prev", then: Array(skips[(i + 1)...]), seek: seek)
                     }
+                    if forward { topUp(id, why: "next") }  // CLA-245 (Codex on #745)
                     if forward { _ = try? await player.skipToNextEntry() } else { _ = try? await player.skipToPreviousEntry() }
                 }
                 guard id == loadID else { return }
