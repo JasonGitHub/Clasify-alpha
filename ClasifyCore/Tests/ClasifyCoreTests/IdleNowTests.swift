@@ -56,6 +56,7 @@ import Testing
         #expect(s.lastInputAt == 100 && s.idleNowDue(at: 110))
         #expect(!Action.tick.isUserInput && !Action.volumeReported(1).isUserInput && Action.transport(.next).isUserInput)
         #expect(Action.holdHome.isUserInput)  // CLA-278: hold MENU
+        #expect(!Action.audioBadge(nil, track: "t").isUserInput)  // CLA-272: an engine report, not input
     }
 
     @Test func neverFromNowPlayingSetupSignInOrMessages() {

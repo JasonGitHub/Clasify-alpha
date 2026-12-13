@@ -50,7 +50,7 @@ extension Action {
             .playbackFailed, .loadFailed, .libraryWords, .catalogPlays, .accessDenied, .betaBuild, .latestBeta, .activation,
             .loginCarriesActivate, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .checkActivation, .arrived,
             .controlLost, .controlBack, .outsideMusic, .note, .used, .appStarted, .libraryCounted, .willQuit, .daySend,
-            .inputUsed, .window, .analyticsOn, .hintsTrial, .appProblems:
+            .inputUsed, .window, .analyticsOn, .hintsTrial, .appProblems, .audioBadge:
             return false
         }
     }
