@@ -42,6 +42,20 @@ import Testing
         #expect(s.audioBadge == .dolbyAudio)
     }
 
+    /// Codex on #784: A, then B, then A again shows no mark until A's new report.
+    @Test func aReturnToAnEarlierSongWaitsForItsNewReport() {
+        var s = phonePlaying()
+        send(&s, .audioBadge(.lossless, track: "a"))
+        send(&s, .trackChanged("b", playing: true, generation: s.playGen))
+        #expect(s.audioReport == nil)
+        send(&s, .trackChanged("a", playing: true, generation: s.playGen))
+        #expect(s.audioBadge == nil)
+        send(&s, .audioBadge(.dolbyAtmos, track: "a"))
+        #expect(s.audioBadge == .dolbyAtmos)
+        s.current = nil  // playback stopped
+        #expect(s.audioReport == nil)
+    }
+
     @Test func theMacKeepsNoReportAndHasNoRow() {
         var s = mainMenu()
         s.current = TrackRef(playlist: "p", track: "a")
