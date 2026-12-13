@@ -137,9 +137,6 @@ enum Pocket {
         let xHeight = PlatformFont(name: "HelveticaNeue-Bold", size: 10.5)?.xHeight ?? 5.5
         return (1 + 15.79) / 2 / 16 * 11 + xHeight / 2
     }()
-    /// The title bar's play and pause marks: glossy blue with a thin dark blue edge.
-    static var markGloss: LinearGradient { .vertical(Color(hex: 0x9fd0f5), Color(hex: 0x3f8fd8)) }
-    static let markEdge = Color(hex: 0x3a7ab8)
     static let ink = Color(hex: 0x1b1f24)
     static let gray = Color(hex: 0x3d454e)
     static let line = Color(hex: 0x8f99a3)
