@@ -2108,3 +2108,23 @@ struct PanelSong: Equatable, Sendable {
     let album: String
     let song: Track
 }
+
+/// CLA-278: at most this many MENU steps for one held MENU. A stack is never this deep; the cap
+/// only keeps a step that changes nothing from looping.
+let holdHomeSteps = 20
+
+extension AppState {
+    /// CLA-278: screens where a held MENU does nothing: their MENU cancels a step of a flow, or
+    /// does nothing at all: pay, the login steps (also a login after a service switch), Activate,
+    /// Premium, the Spotify app card, the music pick, access off and the ended beta.
+    static let holdStays: [Screen] = [
+        .pay, .login, .auth, .loginFailed, .loggedIn, .yourMusic, .activate, .premium, .spotifyApp, .pickMusic, .accessOff, .betaEnded,
+    ]
+
+    /// CLA-278: whether a held MENU goes back to the main menu now: setup is done, the main menu
+    /// is at the bottom of the stack and does not show yet, and the top screen is not one of
+    /// `holdStays`.
+    public var holdsHome: Bool {
+        setupDone && stack.count > 1 && stack.first?.screen == .main && !Self.holdStays.contains(top.screen)
+    }
+}

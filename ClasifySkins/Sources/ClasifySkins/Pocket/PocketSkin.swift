@@ -289,11 +289,15 @@ public struct PocketSkin: View {
         return false
     }
 
+    /// CLA-278: a held MENU makes no click: it may change nothing (on the main menu already). On
+    /// the iPhone, its haptic comes only when it goes to the main menu (`PhoneModel.send`).
+    static func silent(_ action: Action) -> Bool { action == .holdHome }
+
     /// A button press clicks when the Clicker setting is on. A wheel step clicks in the app,
     /// and only when it moved something. Then it sends the action.
     private func input(_ action: Action) {
         // CLA-97: `.inputUsed` only counts the step next to it, so it does not click.
-        if state.clicker, !Self.repeats(action), !Self.counts(action), !Self.followsTap(action) { Clicker.shared.click() }
+        if state.clicker, !Self.repeats(action), !Self.counts(action), !Self.followsTap(action), !Self.silent(action) { Clicker.shared.click() }
         send(action)
     }
 }

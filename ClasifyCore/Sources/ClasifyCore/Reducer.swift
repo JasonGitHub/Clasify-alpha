@@ -20,6 +20,11 @@ public enum Action: Equatable, Sendable {
     /// Cover Flow's view is under Now Playing. It is MENU, so the cover flies back into the panel
     /// (card AH), but only when nothing changed since the tap.
     case nowCoverFly(token: Int)
+    /// CLA-278 (Jason 01:34 JST 12-14, a pilot): MENU held `ClickWheel.holdHomeTime` on the wheel.
+    /// It is MENU again and again until the main menu shows (`holdsHome`). Where it cannot go
+    /// there, it does nothing. The skin sends it while the finger is still down; the lift after
+    /// it sends nothing.
+    case holdHome
     /// CLA-183, card CS: a key typed on Search (a letter, a number or a space), and Delete
     /// there. On other screens they do nothing.
     case searchType(Character), searchDelete
@@ -416,6 +421,18 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
         s.coverTap = nil
         guard s.stack == tap.stack, s.current == tap.current, s.top.screen == .now else { return [] }
         return reduce(&s, .menu, env)
+    }
+    // CLA-278: a held MENU is MENU until the main menu shows, so each step acts as a short press
+    // does (the Settings service switch, Cover Flow's clean-up, the MENU hint).
+    if action == .holdHome {
+        guard s.holdsHome else { return [] }
+        var fx: [Effect] = []
+        for _ in 0..<holdHomeSteps where s.stack.count > 1 {
+            let was = (s.stack, s.nowMode)
+            fx += reduce(&s, .menu, env)
+            if (s.stack, s.nowMode) == was || !s.holdsHome && s.stack.count > 1 { break }
+        }
+        return fx
     }
     let top = s.top.screen, handOver = s.activateHandOver
     // CLA-97: the first launch, for the setup times. A Mac set up before it has none.
@@ -1215,7 +1232,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .wheel: applyWheel()
         case .select: applySelect()
         case .nowCoverTap: applyCoverTap()
-        case .nowCoverFly: break  // `reduce` makes it MENU
+        case .nowCoverFly, .holdHome: break  // `reduce` makes it MENU
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
         case .tick, .position, .volumeReported, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
