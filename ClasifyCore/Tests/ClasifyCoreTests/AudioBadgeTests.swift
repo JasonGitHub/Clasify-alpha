@@ -1,0 +1,90 @@
+import Testing
+@testable import ClasifyCore
+
+/// CLA-272: the iPhone's audio quality mark on Now Playing, and its Settings row "Audio Quality".
+@Suite struct AudioBadgeTests {
+    func phonePlaying(_ track: String = "a") -> AppState {
+        var s = mainMenu()
+        s.platform = .phone
+        s.current = TrackRef(playlist: "p", track: track)
+        s.isPlaying = true
+        return s
+    }
+
+    @Test func theReportForTheCurrentSongShowsItsMark() {
+        var s = phonePlaying()
+        #expect(s.audioBadge == nil)  // nothing reported yet
+        send(&s, .audioBadge(.dolbyAtmos, track: "a"))
+        #expect(s.audioBadge == .dolbyAtmos)
+        send(&s, .audioBadge(nil, track: "a"))  // another quality: no mark
+        #expect(s.audioBadge == nil)
+        for badge in AudioBadge.allCases {
+            send(&s, .audioBadge(badge, track: "a"))
+            #expect(s.audioBadge == badge)
+        }
+    }
+
+    @Test func aLateReportForAnEarlierSongIsDropped() {
+        var s = phonePlaying("b")
+        send(&s, .audioBadge(.lossless, track: "b"))
+        send(&s, .audioBadge(.dolbyAtmos, track: "a"))  // late, from the song before
+        #expect(s.audioBadge == .lossless && s.audioReport == AudioBadgeReport(.lossless, track: "b"))
+    }
+
+    @Test func aPauseKeepsTheMarkAndAnotherSongHasNoneUntilItsReport() {
+        var s = phonePlaying()
+        send(&s, .audioBadge(.hiResLossless, track: "a"))
+        send(&s, .trackChanged("a", playing: false, generation: s.playGen))  // paused
+        #expect(s.audioBadge == .hiResLossless)
+        send(&s, .trackChanged("b", playing: true, generation: s.playGen))  // the next song
+        #expect(s.current?.track == "b" && s.audioBadge == nil)
+        send(&s, .audioBadge(.dolbyAudio, track: "b"))
+        #expect(s.audioBadge == .dolbyAudio)
+    }
+
+    /// Codex on #784: A, then B, then A again shows no mark until A's new report.
+    @Test func aReturnToAnEarlierSongWaitsForItsNewReport() {
+        var s = phonePlaying()
+        send(&s, .audioBadge(.lossless, track: "a"))
+        send(&s, .trackChanged("b", playing: true, generation: s.playGen))
+        #expect(s.audioReport == nil)
+        send(&s, .trackChanged("a", playing: true, generation: s.playGen))
+        #expect(s.audioBadge == nil)
+        send(&s, .audioBadge(.dolbyAtmos, track: "a"))
+        #expect(s.audioBadge == .dolbyAtmos)
+        s.current = nil  // playback stopped
+        #expect(s.audioReport == nil)
+    }
+
+    @Test func theMacKeepsNoReportAndHasNoRow() {
+        var s = mainMenu()
+        s.current = TrackRef(playlist: "p", track: "a")
+        send(&s, .audioBadge(.lossless, track: "a"))
+        #expect(s.audioReport == nil && s.audioBadge == nil)
+        #expect(!Features(.mac).audioBadge && !Features(.macStore).audioBadge && Features(.phone).audioBadge)
+        #expect(!s.rows(for: Frame(screen: .settings)).contains(.audioQuality))
+    }
+
+    /// After Lock Screen; Show by default; Select flips it; Hide hides the mark and is saved.
+    @Test func theAudioQualityRowHidesTheMarkAndIsSaved() {
+        var s = phonePlaying()
+        send(&s, .audioBadge(.lossless, track: "a"))
+        s.stack.append(Frame(screen: .settings))
+        let rows = s.rows(for: s.top)
+        #expect(rows.firstIndex(of: .audioQuality) == rows.firstIndex(of: .lockScreen).map { $0 + 1 })
+        #expect(s.audioQuality)
+        s.top.sel = rows.firstIndex(of: .audioQuality) ?? -1
+        send(&s, .select)
+        #expect(!s.audioQuality && s.top.screen == .settings && s.audioBadge == nil)
+        #expect(s.audioReport != nil)  // Show again shows the mark at once
+        let store = FakeSettings()
+        s.settings.save(to: store)
+        #expect(store.values["settings.audioQuality"] == "false")
+        #expect(!Settings(from: store).audioQuality)
+        send(&s, .select)
+        #expect(s.audioQuality && s.audioBadge == .lossless)
+        s.settings.save(to: store)
+        #expect(store.values["settings.audioQuality"] == nil)  // Show writes no key
+        #expect(Settings(from: FakeSettings()).audioQuality)
+    }
+}

@@ -279,6 +279,8 @@ public enum Row: Equatable, Sendable {
     case shuffle, repeatMode, skin, deviceColor, clicker, menuBar, about, logOut
     /// CLA-224: the iPhone's "Lock Screen" row, after Clicker.
     case lockScreen
+    /// CLA-272: the iPhone's "Audio Quality" row, after Lock Screen.
+    case audioQuality
     /// CLA-223: the Library setting (CLA-250: was "Songs"), "All" (the default) or "Library Only"
     /// (`AppState.songsScope`).
     case songsScope
@@ -990,7 +992,9 @@ public struct AppState: Equatable, Sendable {
     public static let artistsKey = ":artists"
     /// The playlists (and `Playlist.likedSongsID`) whose tracks were read in this session.
     public var loadedTracks: Set<String> = []
-    public var current: TrackRef?
+    /// CLA-272 (Codex on #784): another song, or none, drops the quality report, so a return to
+    /// an earlier song does not show its old report before a new one comes.
+    public var current: TrackRef? { didSet { if current?.track != oldValue?.track { audioReport = nil } } }
     /// What `current` showed before the newest load, so a load that fails can show it again.
     public var beforeLoad: BeforeLoad?
     /// A load started and the engine did not report it yet. A new load then keeps `beforeLoad`.
@@ -1089,6 +1093,11 @@ public struct AppState: Equatable, Sendable {
     public var clicker = true
     /// CLA-224: the lock screen card while music plays (iPhone only, `Features.lockScreen`). On by default.
     public var lockScreen = true
+    /// CLA-272: the Audio Quality setting: Now Playing shows the quality mark (iPhone only,
+    /// `Features.audioBadge`). Show by default.
+    public var audioQuality = true
+    /// CLA-272: the engine's last quality report (`AppState.audioBadge`). Memory only.
+    public var audioReport: AudioBadgeReport?
     /// CLA-220: the Cover Flow setting. It counts only where `words.coverFlowPlaylists` is on.
     public var coverFlowShows = CoverFlowShows.all { didSet { albumLists = AlbumListCache() } }
     /// CLA-259: the Artists setting, My songs by default. It counts only with `artistsOpenPopular`.
@@ -1775,6 +1784,7 @@ public struct AppState: Equatable, Sendable {
         if features.colorChoice { rows.append(.deviceColor) }  // the phone is always black
         rows.append(.clicker)
         if features.lockScreen { rows.append(.lockScreen) }  // CLA-224
+        if features.audioBadge { rows.append(.audioQuality) }  // CLA-272: after Lock Screen
         if features.menuBar { rows.append(.menuBar) }
         rows.append(.about)
         // Paid flow (Jason 17:25 JST 12-07): a launch build has Sign in / Sign out, no Log out.

@@ -50,6 +50,9 @@ public struct Features: Equatable, Sendable {
     /// while the app runs, and then reads the new account's library (`.accountChanged`). The
     /// Mac does nothing on that action.
     public var accountWatch: Bool
+    /// CLA-272: Now Playing's audio quality mark (`AudioBadge`) and its Settings row "Audio
+    /// Quality". The Mac shows neither, and its player reports no quality.
+    public var audioBadge: Bool
     /// Card AX, change 175: "You’re in" for a beat after a login that worked. Not on the phone
     /// (CLA-276, Jason 00:28 JST 12-14): it goes on at once, as after the beat.
     public var youreInScreen: Bool
@@ -80,6 +83,7 @@ public struct Features: Equatable, Sendable {
         readAhead = !mac
         noSubscriptionLogin = !mac
         accountWatch = !mac
+        audioBadge = !mac
         youreInScreen = mac
         settingsLogOut = mac
         twoLineRows = mac ? trackRows : 6
