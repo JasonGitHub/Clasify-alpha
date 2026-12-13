@@ -315,7 +315,8 @@ public struct Dependencies: Sendable {
 /// Rows of 22.5 points fill the list under the 22.5 point title bar, as in the mockup.
 public let visibleRows = 9
 /// Song lists show two lines a row (title and artist), so fewer rows fit. The count stays
-/// the same when the bar shows: the rows get shorter instead.
+/// the same when the bar shows: the rows get shorter instead. The Mac's count; the iPhone shows
+/// more (`Features.twoLineRows`). Activation's row keeps this count on both.
 public let trackRows = 5
 /// CLA-183, card CS: Search's result rows are 34 points: 4 fit between the search field and
 /// the letter strip. The Now Playing bar does not show on Search.
