@@ -1,0 +1,174 @@
+name: iPhone TestFlight beta review
+# CLA-202 (Jason's OK 19:17 JST 2026-12-13): put one uploaded iPhone build in the TestFlight group
+# "External" and send it to Apple's beta review, with the App Store Connect API key of
+# environment "release". It does what Jason did by hand in App Store Connect: set "What to Test",
+# add the build to the group, press "Submit for Review".
+# Started by hand only, on main only. It changes nothing else: no tester, no link, no limit.
+# Never add `set -x` here, and never print a secret. The job uses no action and no package:
+# openssl and Python's standard library only.
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: The build number of version 0.1 to send (for example 47)
+        required: true
+        type: string
+      notes:
+        description: What to Test (testers read this)
+        required: true
+        type: string
+        default: Play your Apple Music library with the click wheel.
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  review:
+    # Any other branch or tag is refused: the job does not start, so it never gets the secrets.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    env:
+      BUNDLE_ID: com.cappyai.mypod
+      APP_VERSION: "0.1"
+      GROUP_NAME: External
+      # Inputs reach the script as environment values, never as script text.
+      BUILD_NUMBER: ${{ inputs.build }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - name: Put the build in the group and send it to beta review
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          if [ -z "$ASC_KEY_P8" ] || [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ]; then
+            echo "::error::ASC_KEY_P8, ASC_KEY_ID or ASC_ISSUER_ID is not set in environment release."
+            exit 1
+          fi
+          umask 077
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
+          KEY_PATH="$RUNNER_TEMP/asc/AuthKey.p8" python3 - <<'PY'
+          import base64, json, os, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+
+          API = "https://api.appstoreconnect.apple.com"
+
+          def fail(text):
+              print(f"::error::{text}")
+              sys.exit(1)
+
+          def b64(data):
+              return base64.urlsafe_b64encode(data).rstrip(b"=")
+
+          def token():
+              # ES256: openssl signs, and its DER answer becomes the 64 bytes r + s of a JWT.
+              head = b64(json.dumps({"alg": "ES256", "kid": os.environ["ASC_KEY_ID"], "typ": "JWT"}).encode())
+              now = int(time.time())
+              body = b64(json.dumps({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 600,
+                                     "aud": "appstoreconnect-v1"}).encode())
+              signed = head + b"." + body
+              der = subprocess.run(["openssl", "dgst", "-sha256", "-sign", os.environ["KEY_PATH"]],
+                                   input=signed, capture_output=True, check=True).stdout
+              at = 2 if der[1] < 0x80 else 2 + (der[1] & 0x7F)
+              parts = []
+              for _ in range(2):
+                  size = der[at + 1]
+                  parts.append(int.from_bytes(der[at + 2:at + 2 + size], "big").to_bytes(32, "big"))
+                  at += 2 + size
+              return (signed + b"." + b64(parts[0] + parts[1])).decode()
+
+          TOKEN = token()
+
+          def call(method, path, query=None, body=None, allow=()):
+              url = API + path + ("?" + urllib.parse.urlencode(query) if query else "")
+              data = json.dumps(body).encode() if body is not None else None
+              request = urllib.request.Request(url, data=data, method=method)
+              request.add_header("Authorization", "Bearer " + TOKEN)
+              if data is not None:
+                  request.add_header("Content-Type", "application/json")
+              try:
+                  with urllib.request.urlopen(request, timeout=60) as answer:
+                      text = answer.read()
+                      return answer.status, (json.loads(text) if text else {})
+              except urllib.error.HTTPError as error:
+                  text = error.read().decode(errors="replace")
+                  try:
+                      errors = [f"{e.get('code')}: {e.get('detail')}" for e in json.loads(text).get("errors", [])]
+                  except ValueError:
+                      errors = [text[:300]]
+                  if error.code in allow:
+                      print(f"{method} {path}: HTTP {error.code}: {'; '.join(errors)}")
+                      return error.code, {}
+                  fail(f"{method} {path}: HTTP {error.code}: {'; '.join(errors)}")
+
+          number = os.environ["BUILD_NUMBER"].strip()
+          notes = os.environ["NOTES"].strip()
+          if not number.isdigit():
+              fail("The build number must be digits only.")
+          if not notes or len(notes) > 4000:
+              fail("What to Test must have 1 to 4000 characters.")
+
+          _, apps = call("GET", "/v1/apps", {"filter[bundleId]": os.environ["BUNDLE_ID"], "fields[apps]": "bundleId"})
+          if len(apps["data"]) != 1:
+              fail("The app was not found with this key.")
+          app = apps["data"][0]["id"]
+
+          def build_state():
+              _, builds = call("GET", "/v1/builds", {
+                  "filter[app]": app, "filter[version]": number,
+                  "filter[preReleaseVersion.version]": os.environ["APP_VERSION"],
+                  "filter[preReleaseVersion.platform]": "IOS",
+                  "fields[builds]": "version,processingState,expired,buildBetaDetail",
+                  "include": "buildBetaDetail",
+                  "fields[buildBetaDetails]": "externalBuildState,internalBuildState"})
+              if len(builds["data"]) != 1:
+                  fail(f"Build {number} of version {os.environ['APP_VERSION']} was not found.")
+              found = builds["data"][0]
+              detail = next((i for i in builds.get("included", []) if i["type"] == "buildBetaDetails"), None)
+              external = detail["attributes"]["externalBuildState"] if detail else None
+              return found["id"], found["attributes"], external
+
+          build, facts, external = build_state()
+          print(f"Build {number}: processing {facts['processingState']}, expired {facts['expired']}, external state {external}")
+          if facts["processingState"] != "VALID" or facts["expired"]:
+              fail("The build is not ready (still processing, failed or expired).")
+
+          _, groups = call("GET", "/v1/betaGroups", {"filter[app]": app, "filter[name]": os.environ["GROUP_NAME"],
+                                                     "fields[betaGroups]": "name,isInternalGroup"})
+          groups = [g for g in groups["data"] if g["attributes"]["name"] == os.environ["GROUP_NAME"]]
+          if len(groups) != 1 or groups[0]["attributes"]["isInternalGroup"]:
+              fail("The external group was not found.")
+          group = groups[0]["id"]
+
+          _, texts = call("GET", f"/v1/builds/{build}/betaBuildLocalizations", {"fields[betaBuildLocalizations]": "locale,whatsNew"})
+          mine = next((t for t in texts["data"] if t["attributes"]["locale"] == "en-US"), None)
+          if mine:
+              call("PATCH", f"/v1/betaBuildLocalizations/{mine['id']}",
+                   body={"data": {"type": "betaBuildLocalizations", "id": mine["id"], "attributes": {"whatsNew": notes}}})
+          else:
+              call("POST", "/v1/betaBuildLocalizations", body={"data": {
+                  "type": "betaBuildLocalizations", "attributes": {"locale": "en-US", "whatsNew": notes},
+                  "relationships": {"build": {"data": {"type": "builds", "id": build}}}}})
+          print("What to Test is set.")
+
+          call("POST", f"/v1/betaGroups/{group}/relationships/builds", body={"data": [{"type": "builds", "id": build}]})
+          print(f"Build {number} is in the group {os.environ['GROUP_NAME']}.")
+
+          _, _, external = build_state()
+          if external == "READY_FOR_BETA_SUBMISSION":
+              # 409 and 422: Apple says why (for example already sent); the state read below decides.
+              call("POST", "/v1/betaAppReviewSubmissions", body={"data": {
+                  "type": "betaAppReviewSubmissions",
+                  "relationships": {"build": {"data": {"type": "builds", "id": build}}}}}, allow=(409, 422))
+              _, _, external = build_state()
+          print(f"Build {number}: external state {external}")
+          sent = ("WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW", "BETA_APPROVED", "READY_FOR_BETA_TESTING", "IN_BETA_TESTING")
+          if external not in sent:
+              fail(f"The build is not in beta review: its state is {external}.")
+          print("Done: the build is with Apple's beta review, or already approved.")
+          PY
+      - name: Delete the API key file
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"
