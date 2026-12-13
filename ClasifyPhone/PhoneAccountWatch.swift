@@ -22,6 +22,13 @@ final class PhoneAccountWatch {
     /// Then the second read comes no earlier than this, whatever signal comes (Codex on #782).
     private var secondReadAt: ContinuousClock.Instant?
     private var check: Task<Void, Never>?
+    /// CLA-274: a media library change notice came since the last check.
+    private var libraryChanged = false
+    /// CLA-274: the playlists read again after a library change, at most once per 30 s.
+    private var reread = LibrarySyncReread()
+    private var rereadLater: Task<Void, Never>?
+    private let clock = ContinuousClock()
+    private let started = ContinuousClock.now
     private var updates: Task<Void, Never>?
     private var observer: (any NSObjectProtocol)?
     /// A library sync can send many notices at once: one check, this long after the last one.
@@ -52,7 +59,10 @@ final class PhoneAccountWatch {
         guard observer == nil else { return }
         MPMediaLibrary.default().beginGeneratingLibraryChangeNotifications()
         observer = NotificationCenter.default.addObserver(forName: .MPMediaLibraryDidChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.notice("media library changed") }
+            MainActor.assumeIsolated {
+                self?.libraryChanged = true  // CLA-274
+                self?.notice("media library changed")
+            }
         }
     }
 
@@ -85,6 +95,9 @@ final class PhoneAccountWatch {
             keys = nil
             emptyBefore = false
             secondReadAt = nil
+            libraryChanged = false
+            reread.reset()
+            rereadLater?.cancel()
             return
         }
         startLibraryNotices()
@@ -97,7 +110,45 @@ final class PhoneAccountWatch {
         secondReadAt = emptyBefore ? ContinuousClock.now + Self.emptyRecheck : nil
         if let new, !new.isEmpty { keys = new }  // an empty or failed read keeps the base
         if result == .emptyTwice { keys = nil }  // the empty library is the new base: its first keys are "first read"
-        if result.isNewAccount { store.send(.accountChanged) }
+        rereadAfterChange(result)  // CLA-274
+        if result.isNewAccount { reread.reset(); rereadLater?.cancel(); store.send(.accountChanged) }
         if emptyBefore { schedule(after: Self.emptyRecheck) }  // the second read
+    }
+
+    /// CLA-274: after a library change of the same account, the playlists read again: now, or
+    /// at the end of the 30 s gap when one ran just before (a later change is not dropped).
+    private func rereadAfterChange(_ result: AccountCheck) {
+        let changed = libraryChanged
+        libraryChanged = false
+        let now = seconds()
+        switch reread.step(result, libraryChanged: changed, at: now) {
+        case .none:
+            return
+        case .now:
+            rereadNow()
+        case .after(let wait):
+            guard rereadLater == nil else { return }  // one waits already; it reads the newest library
+            PlayLog.shared.add("library changed: playlists read again in \(Int(wait.rounded(.up))) s")
+            rereadLater = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                self?.rereadLater = nil
+                self?.rereadNow()
+            }
+        }
+    }
+
+    private func rereadNow() {
+        let state = store.state
+        guard state.signedIn, state.service == .appleMusic, !state.restoring else { return }
+        reread.ran(at: seconds())
+        PlayLog.shared.add("library changed: playlists read again")
+        library.libraryChanged()
+        store.send(.libraryStale)  // the open list and Playlists read again in place
+    }
+
+    private func seconds() -> Double {
+        let d = started.duration(to: clock.now).components
+        return Double(d.seconds) + Double(d.attoseconds) / 1e18
     }
 }
