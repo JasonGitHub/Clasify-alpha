@@ -27,7 +27,7 @@ import Testing
         var settings = Settings()
         settings.shuffle = true
         settings.songsScope = .libraryOnly
-        #expect(settings.playValues == "settings songs Library only, cover flow All, shuffle true, repeat Off")
+        #expect(settings.playValues == "settings library Library only, cover flow All, shuffle true, repeat Off")
     }
 
     /// The Store writes each effect to the player, the engine's reports and a settings change.

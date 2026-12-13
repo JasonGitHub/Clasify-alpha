@@ -259,7 +259,8 @@ public enum Row: Equatable, Sendable {
     case shuffle, repeatMode, skin, deviceColor, clicker, menuBar, about, logOut
     /// CLA-224: the iPhone's "Lock Screen" row, after Clicker.
     case lockScreen
-    /// CLA-223: the Songs setting, "All" (the default) or "Library only" (`AppState.songsScope`).
+    /// CLA-223: the Library setting (CLA-250: was "Songs"), "All" (the default) or "Library only"
+    /// (`AppState.songsScope`).
     case songsScope
     /// CLA-220: the Cover Flow setting, "Albums only" or "All" (`coverFlowShows`).
     case coverFlowShows
@@ -461,7 +462,9 @@ public enum RepeatMode: String, CaseIterable, Sendable {
 }
 /// CLA-223: the Songs setting, where the service has it (`LibraryWords.songsScopeRow`). It sets
 /// what the Songs list shows and Shuffle Songs plays: the library's songs only (as before), or
-/// those and the songs of all playlists, each once, in title order.
+/// those and the songs of all playlists, each once, in title order. CLA-250: its Settings row
+/// is "Library" (was "Songs"), as it is to decide Songs, Albums and Artists together. The name
+/// `songsScope` and the stored key `settings.songs` stay, so users keep their choice.
 public enum SongsScope: String, CaseIterable, Sendable { case libraryOnly = "Library only", all = "All" }
 
 /// The Pocket skin's body color (round 8, card Z). The Settings row goes Silver, Black, then Silver again.
