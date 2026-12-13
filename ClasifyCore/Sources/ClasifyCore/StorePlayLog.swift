@@ -31,8 +31,52 @@ extension Store {
             default: break
             }
         }
+        logReads(action, from: before, effects: effects, to: log)
         if !state.toast.isEmpty && state.toast != before.toast { log.add("toast \(state.toast)") }
         if state.settings.playValues != before.settings.playValues { log.add(state.settings.playValues) }
+    }
+}
+
+extension Store {
+    /// CLA-247: the quiet list reads (read-ahead, Search, covers) and Cover Flow's wait for the
+    /// playlist list, so the play log's times show which read came when. Names only: a list that
+    /// is not one of the main lists is "a playlist" or "an artist", never its ID.
+    func logReads(_ action: Action, from before: AppState, effects: [Effect], to log: PlayLog) {
+        for effect in effects {
+            switch effect {
+            case .readArtTracks(_, let id): log.add("quiet read start \(Self.listName(id))")
+            case .refreshPlaylists: log.add("quiet read start playlist list")
+            default: break
+            }
+        }
+        switch action {
+        case .artTracksRead(let token, let id, let tracks) where before.artReads[id] == token:
+            log.add("quiet read done \(Self.listName(id)): " + (tracks.map { "\($0.count) songs" } ?? "failed"))
+        case .playlistsRefreshed(let lists) where before.refreshing.contains(AppState.readKey(.playlists)):
+            log.add("playlist list in: " + (lists.map { "\($0.count) playlists" } ?? "failed"))
+        default: break
+        }
+        if state.coverFlowHoldAt != nil && before.coverFlowHoldAt == nil {
+            log.add("cover flow open waits for the playlist list")
+        } else if state.top.screen == .coverFlow && before.top.screen != .coverFlow {
+            let list = state.playlistsLoaded ? "read" : state.refreshing.contains(AppState.readKey(.playlists)) ? "reading" : "not read"
+            log.add("cover flow open: playlists \(list)")
+        }
+        if before.coverFlowHoldAt != nil && state.coverFlowHoldAt == nil {
+            let why = state.playlistsLoaded && !before.playlistsLoaded ? "playlists in" : action == .tick ? "time limit" : "read failed or left"
+            log.add("cover flow wait ended: \(why)")
+        }
+    }
+
+    /// A list's name for the play log: the main lists by name, any other by its kind only.
+    static func listName(_ id: String) -> String {
+        switch id {
+        case Playlist.libraryID: "Albums"
+        case Playlist.songsID: "Songs"
+        case Playlist.allSongsID: "Songs (All)"
+        case Playlist.likedSongsID: "Liked Songs"
+        default: Playlist.isArtistID(id) ? "an artist" : Album.isID(id) ? "an album" : "a playlist"
+        }
     }
 }
 

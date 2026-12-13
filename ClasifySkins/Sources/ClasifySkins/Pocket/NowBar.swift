@@ -39,6 +39,7 @@ struct OnceLine: View {
     let size: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.pocketMeasures.scrollInterval) private var scrollInterval
     @State private var start = Date.timeIntervalSinceReferenceDate
 
     var body: some View {
@@ -50,7 +51,7 @@ struct OnceLine: View {
                 GeometryReader { geo in
                     let room = Double(geo.size.width)
                     let long = width > room
-                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !long || reduceMotion || fixedTime != nil)) { context in
+                    TimelineView(.animation(minimumInterval: scrollInterval, paused: !long || reduceMotion || fixedTime != nil)) { context in
                         let t = reduceMotion ? 0 : fixedTime ?? context.date.timeIntervalSinceReferenceDate - start
                         let shift = long && !reduceMotion ? Labels.nowScroll(widths: [width], room: room, at: t)?.shift ?? 0 : 0
                         if long {

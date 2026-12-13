@@ -552,6 +552,12 @@ public struct AppState: Equatable, Sendable {
     /// The start waits on Cover Flow's covers, with no frame: the album reads behind them. Any
     /// other input cancels it. A failed read shows a toast and stays on the covers.
     public var startOnCovers = false
+    /// CLA-247: when Cover Flow, which shows the playlists, opened while the playlist list had
+    /// never been read and its read was running: the open holds in its loading look until the
+    /// list answers, or until `coverFlowHoldLimit` after this time. nil when no open holds.
+    public var coverFlowHoldAt: Double?
+    /// CLA-247: the longest that a Cover Flow open waits for the playlist list, in seconds.
+    public static let coverFlowHoldLimit = 1.5
     public var signedIn = false
     /// The first launch setup ended once. Saved with the settings, so later launches skip
     /// Hello, the color pick and the first library read.
