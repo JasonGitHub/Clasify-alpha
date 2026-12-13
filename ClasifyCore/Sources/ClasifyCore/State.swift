@@ -1015,6 +1015,9 @@ public struct AppState: Equatable, Sendable {
     public var readAt: [String: Double] = [:]
     /// The `readKey`s whose background re-read runs, so each runs once at a time.
     public var refreshing: Set<String> = []
+    /// CLA-274 (Codex on #794): the `refreshing` reads that ran when the library changed. Their
+    /// answer can be from before the change, so it does not count as fresh: the list reads again.
+    public var staleReads: Set<String> = []
     /// Playlists whose tracks are read for the covers, with the token of each read, so each is
     /// read once and a late result from before a logout or reset is ignored.
     public var artReads: [String: Int] = [:]

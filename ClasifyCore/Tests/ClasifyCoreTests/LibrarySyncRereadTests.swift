@@ -54,4 +54,28 @@ import Testing
         #expect(s.current == song)
         #expect(s.isPlaying)
     }
+
+    /// Codex on #794: a read that ran when the library changed can bring the old lists. It is
+    /// shown, but the list reads again once; a read that started after the change counts as fresh.
+    @Test func aReadThatRanDuringTheChangeReadsAgainOnce() {
+        var s = mainMenu()
+        send(&s, openFocus(1))
+        #expect(send(&s, .libraryStale, now: 101) == [.refreshTracks(playlist: "focus"), .refreshPlaylists])
+        #expect(send(&s, .libraryStale, now: 102) == [])  // both reads run: not started twice
+        #expect(s.staleReads == ["focus", AppState.readKey(.playlists)])
+        #expect(send(&s, .tracksRefreshed(playlist: "focus", tracks: focus.tracks), now: 103) == [.refreshTracks(playlist: "focus")])
+        #expect(send(&s, .playlistsRefreshed([focusInfo]), now: 104) == [.refreshPlaylists])
+        #expect(s.staleReads.isEmpty)
+        #expect(send(&s, .tracksRefreshed(playlist: "focus", tracks: focus.tracks), now: 105) == [])  // fresh now
+        #expect(send(&s, .playlistsRefreshed([focusInfo]), now: 106) == [])
+        #expect(s.readAt["focus"] == 105)
+    }
+
+    @Test func aFailedReadDuringTheChangeAlsoReadsAgain() {
+        var s = mainMenu()
+        send(&s, openFocus(1))
+        send(&s, .libraryStale, now: 101)
+        send(&s, .libraryStale, now: 102)
+        #expect(send(&s, .tracksRefreshed(playlist: "focus", tracks: nil), now: 103) == [.refreshTracks(playlist: "focus")])
+    }
 }
