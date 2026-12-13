@@ -1,7 +1,8 @@
 import ClasifyCore
 import Foundation
 #if os(iOS)
-import AVFoundation  // CLA-255: the audio route for the play log's quality line
+import AVFoundation  // CLA-255: the audio route for the play log's quality line. Its AudioToolbox has a C type
+// `MusicPlayer` too, so this file names MusicKit's as `MusicKit.MusicPlayer`.
 #endif
 // MusicKit's request and item types are not Sendable in the macOS 15 SDK. This file uses them
 // only on the main actor.
@@ -594,7 +595,7 @@ public final class AppleMusicPlayer: Player {
     private func setModes() {
         player.state.shuffleMode = .off  // CLA-233: our own order (`QueueOrder`)
         player.state.repeatMode = switch repeatMode {
-        case .off: MusicPlayer.RepeatMode.none
+        case .off: MusicKit.MusicPlayer.RepeatMode.none
         case .one: .one
         case .all: .all
         }
@@ -686,7 +687,7 @@ public final class AppleMusicPlayer: Player {
 
     /// CLA-230: one play log line for each change of the queue's entry or of the status, not
     /// one for each poll: the entry, its title, our store ID for it, the status and the time.
-    private func logChange(_ status: MusicPlayer.PlaybackStatus) {
+    private func logChange(_ status: MusicKit.MusicPlayer.PlaybackStatus) {
         guard log.isOn else { return }
         let entry = player.queue.currentEntry
         let seen = "\(entry?.id ?? "none") \(status)"
