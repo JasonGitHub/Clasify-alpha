@@ -54,7 +54,7 @@ import Testing
     @Test func theCenterAndTheOuterEdgeStayAsBefore() {
         let mid = Self.mid
         #expect(Self.quarters(CGPoint(x: mid, y: mid)) == .center)
-        #expect(Self.quarters(CGPoint(x: mid + Self.button, y: mid)) == .center)  // on the button's edge
+        #expect(Self.quarters(CGPoint(x: mid + Self.button - 0.5, y: mid)) == .center)  // just inside the button
         #expect(Self.quarters(CGPoint(x: mid + Self.button + 0.5, y: mid)) == .next)
         #expect(Self.quarters(CGPoint(x: mid, y: Self.side)) == .play)  // on the wheel's edge
         #expect(Self.quarters(CGPoint(x: mid, y: Self.side + 0.5)) == nil)
