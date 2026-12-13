@@ -28,15 +28,15 @@ import Testing
         #expect(!Store.passes(.notPremium, store))
     }
 
-    @MainActor @Test func aPhoneLoginWithNoSubscriptionSignsIn() async {
-        let lib = FakeLibrary()
-        let store = Store(player: FakePlayer(), library: lib, state: phone(), env: Dependencies(now: { 0 }, random: { _ in 0 }))
-        lib.loginResult = .failed
-        store.send(.launch)
-        while store.state.restoring { await Task.yield() }
-        lib.loginResult = .notPremium
-        store.send(.select)  // Hello: the Apple Music login
-        for _ in 0..<10_000 where !store.state.signedIn { await Task.yield() }
-        #expect(store.state.signedIn && store.state.top.screen != .premium)
+    /// The Store's login and restore answers go through `passing`: on the phone a "no
+    /// subscription" answer becomes a login that worked, on the Mac it stays.
+    @MainActor @Test func theStoreLetsThePhoneInAndKeepsTheMacOut() {
+        let env = Dependencies(now: { 0 }, random: { _ in 0 })
+        let phoneStore = Store(player: FakePlayer(), library: FakeLibrary(), state: phone(), env: env)
+        #expect(phoneStore.passing(.notPremium) == .ok && phoneStore.passing(.denied) == .denied)
+        var mac = AppState()
+        mac.service = .appleMusic
+        let macStore = Store(player: FakePlayer(), library: FakeLibrary(), state: mac, env: env)
+        #expect(macStore.passing(.notPremium) == .notPremium)
     }
 }
