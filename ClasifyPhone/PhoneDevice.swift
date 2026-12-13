@@ -7,12 +7,15 @@ import SwiftUI
 struct PhoneDevice: View {
     let store: Store
     let artwork: Artwork
+    /// CLA-249: the wheel's press taps.
+    let feel: WheelFeel
     /// The skin's inputs, by way of the model (the center button's haptic tap).
     let send: (Action) -> Void
 
     var body: some View {
         PocketSkin(phoneState: store.state) { send($0) }
             .environment(\.artwork, artwork)
+            .environment(\.wheelFeel, feel)
             .background(Color.black.ignoresSafeArea())
             .background(PhoneTouchProbe())  // CLA-239: log only
     }

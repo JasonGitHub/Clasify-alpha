@@ -57,16 +57,22 @@ struct ClickWheel: View {
         /// its side, with a dark spot there; a turn tips it toward the finger, with a dark dip
         /// under it. A center press presses the button in; the wheel does not tip.
         static let mockWheel: CGFloat = 308, perspective: CGFloat = 900
-        static let pressTilt = 2.6, pressScale: CGFloat = 0.996, turnTilt = 2.2
+        /// CLA-249 (Jason 14:00 JST 12-13, Designer 2's values): the tilt grows with the
+        /// finger's distance from the middle, k (0 in the middle, 1 at the rim): a press tips
+        /// 3.1 k degrees toward the finger, a turn 2.6 k degrees.
+        static let pressTilt = 3.1, pressScale: CGFloat = 0.996, turnTilt = 2.6
         /// The finger moves this far before a press becomes a turn.
         static let turnStart: CGFloat = 10
         /// The spots' centers: 42 % of the wheel's width out from its middle (the mock's 8 % in
         /// from the edge). Their fade ends at a share of the distance to the box's far corner,
         /// as CSS's `radial-gradient(circle at ...)` does.
         static let spotOut: CGFloat = 0.42
-        static let pressSpot: (opacity: Double, end: CGFloat) = (0.34, 0.62)
+        /// CLA-249: the press spot sits on the finger, 46 % of the wheel's width times k out
+        /// from the middle, at 40 %, its fade ending at 58 %.
+        static let pressOut: CGFloat = 0.46
+        static let pressSpot: (opacity: Double, end: CGFloat) = (0.40, 0.58)
         static let turnSpot: (opacity: Double, end: CGFloat) = (0.45, 0.44)
-        /// The pressed center: smaller, darker, a deeper inner shadow and a faint outer line.
+        /// The pressed center: smaller, darker, with a deeper inner shadow.
         static let centerScale: CGFloat = 0.965
         static let centerDown = [Color(hex: 0x000000), Color(hex: 0x060606)]
         /// Down in 50 ms; the release springs back in 160 ms with a small overshoot (the mock's
@@ -87,30 +93,42 @@ struct ClickWheel: View {
 
     /// CLA-229: how the iPhone's wheel leans: toward a unit direction (y down), by `degrees`,
     /// at `scale`, with the press spot and the turn dip at their strengths. View state only.
+    /// CLA-249: `reach` is k, the finger's distance from the middle over the wheel's radius.
     struct Lean: Equatable {
         var dx: CGFloat = 0, dy: CGFloat = 0
         var degrees = 0.0
         var scale: CGFloat = 1
         var press = 0.0, turn = 0.0
+        var reach: CGFloat = 0
 
-        /// A ring key pressed: the wheel tips toward the key's side.
-        static func press(_ zone: Zone) -> Lean {
-            let d: (CGFloat, CGFloat) = switch zone {
-            case .menu: (0, -1)
-            case .play: (0, 1)
-            case .prev: (-1, 0)
-            case .next: (1, 0)
-            case .center: (0, 0)
-            }
-            guard zone != .center else { return Lean() }
-            return Lean(dx: d.0, dy: d.1, degrees: Flat.pressTilt, scale: Flat.pressScale, press: 1)
+        /// CLA-249: the ring pressed at `point` on a wheel of `size` points: the wheel tips
+        /// toward the finger, more the nearer the rim. A center press does not tip (`ClickWheel`
+        /// does not call this for the center).
+        static func press(at point: CGPoint, size: CGFloat) -> Lean {
+            let (dx, dy, k) = toward(point, size: size)
+            return Lean(dx: dx, dy: dy, degrees: Flat.pressTilt * Double(k), scale: Flat.pressScale, press: 1, reach: k)
         }
 
         /// A turn with the finger at `point` on a wheel of `size` points: the wheel tips toward it.
         static func turn(at point: CGPoint, size: CGFloat) -> Lean {
-            let x = point.x - size / 2, y = point.y - size / 2, r = max(hypot(x, y), 0.001)
-            return Lean(dx: x / r, dy: y / r, degrees: Flat.turnTilt, turn: 1)
+            let (dx, dy, k) = toward(point, size: size)
+            return Lean(dx: dx, dy: dy, degrees: Flat.turnTilt * Double(k), turn: 1, reach: k)
         }
+
+        /// The unit direction from the wheel's middle to `point`, and k, at most 1.
+        static func toward(_ point: CGPoint, size: CGFloat) -> (CGFloat, CGFloat, CGFloat) {
+            let x = point.x - size / 2, y = point.y - size / 2, d = hypot(x, y)
+            guard d > 0.001, size > 0 else { return (0, 0, 0) }
+            return (x / d, y / d, min(d / (size / 2), 1))
+        }
+
+        /// The press spot's center, as a share of the wheel's box: on the finger.
+        var pressSpot: UnitPoint {
+            UnitPoint(x: 0.5 + Flat.pressOut * reach * dx, y: 0.5 + Flat.pressOut * reach * dy)
+        }
+
+        /// The turn dip's center: 42 % out toward the finger, as before.
+        var turnSpot: UnitPoint { UnitPoint(x: 0.5 + Flat.spotOut * dx, y: 0.5 + Flat.spotOut * dy) }
 
         /// Back at rest, toward the same side, so the release does not swing.
         var rest: Lean { Lean(dx: dx, dy: dy) }
@@ -278,6 +296,7 @@ struct ClickWheel: View {
     @State private var lifted = false
     @State private var touchedAt = 0.0
     @Environment(\.pocketPreview) private var preview
+    @Environment(\.wheelFeel) private var wheelFeel
 
     /// CLA-119: the app's own device, whose keys the 3D front's picture shows (`WheelLook.live`).
     private var live: Bool { catchesScroll && !preview }
@@ -363,8 +382,8 @@ struct ClickWheel: View {
             if flat != nil {
                 // CLA-239 (Jason 00:22 JST 12-13): over the labels, so MENU and the icons darken
                 // with the ring; under the finger dot and the center.
-                spot(Flat.pressSpot, strength: lean.press)
-                spot(Flat.turnSpot, strength: lean.turn)
+                spot(Flat.pressSpot, at: lean.pressSpot, strength: lean.press)
+                spot(Flat.turnSpot, at: lean.turnSpot, strength: lean.turn)
             }
             finger.scaleEffect(wheelSize / Self.size).frame(width: wheelSize, height: wheelSize)  // the dot's track scales with the wheel
             center
@@ -373,14 +392,12 @@ struct ClickWheel: View {
     }
 
     /// CLA-229: a dark spot on the ring toward the lean's side, over the labels (CLA-239).
-    private func spot(_ look: (opacity: Double, end: CGFloat), strength: Double) -> some View {
-        let out = Flat.spotOut * wheelSize
-        let far = hypot(wheelSize / 2 + out * abs(lean.dx), wheelSize / 2 + out * abs(lean.dy))
+    private func spot(_ look: (opacity: Double, end: CGFloat), at center: UnitPoint, strength: Double) -> some View {
+        let far = hypot(wheelSize * max(center.x, 1 - center.x), wheelSize * max(center.y, 1 - center.y))
         return Circle()
             .fill(RadialGradient(
                 colors: [.black.opacity(look.opacity), .black.opacity(0)],
-                center: UnitPoint(x: 0.5 + Flat.spotOut * lean.dx, y: 0.5 + Flat.spotOut * lean.dy),
-                startRadius: 0, endRadius: look.end * far))
+                center: center, startRadius: 0, endRadius: look.end * far))
             .opacity(strength)
             .frame(width: wheelSize, height: wheelSize)
             .allowsHitTesting(false)
@@ -460,6 +477,7 @@ struct ClickWheel: View {
         let start = zone(at: value.startLocation)
         guard start != .center else {  // the center button is a button only, as in the mockup
             if !touched { pressed = .center }
+            if !touched, turn == nil { wheelFeel?.down() }  // CLA-249: when UIKit's touch-down did not come
             if flat != nil, turn == nil {  // CLA-239: its time, for the play log's down and up lines
                 turn = Turn(last: 0, down: value.time)
                 PlayLog.shared.add("wheel down center, event \(Self.age(of: value)) ms old")
@@ -468,7 +486,8 @@ struct ClickWheel: View {
         }
         if turn == nil, !touched {
             pressed = start
-            if flat != nil, let start { withAnimation(Flat.down) { lean = .press(start) } }
+            if flat != nil, start != nil { withAnimation(Flat.down) { lean = .press(at: value.startLocation, size: wheelSize) } }
+            if start != nil { wheelFeel?.down() }  // CLA-249: when UIKit's touch-down did not come
             // CLA-239: does a press reach the tip on the phone, and how late does the first event
             // come? (The play log is off on the Mac.)
             if flat != nil {
@@ -506,7 +525,8 @@ struct ClickWheel: View {
         touchedAt = ProcessInfo.processInfo.systemUptime
         let zone = zone(at: point)
         pressed = zone
-        if let zone, zone != .center { withAnimation(Flat.down) { lean = .press(zone) } }
+        if let zone, zone != .center { withAnimation(Flat.down) { lean = .press(at: point, size: wheelSize) } }
+        if zone != nil { wheelFeel?.down() }  // CLA-249: the firm tap, center included
         PlayLog.shared.add("wheel touch down \(zone.map { "\($0)" } ?? "none")")
     }
 
@@ -530,7 +550,10 @@ struct ClickWheel: View {
         if flat != nil, let turn {  // CLA-239
             PlayLog.shared.add("wheel up \(start.map { "\($0)" } ?? "none") after \(Int(value.time.timeIntervalSince(turn.down) * 1000)) ms, moved \(Int(turn.moved)) deg")
         }
-        if let key = Self.press(start: start, end: zone(at: value.location), moved: turn?.moved ?? 0) { input(key.action) }
+        if let key = Self.press(start: start, end: zone(at: value.location), moved: turn?.moved ?? 0) {
+            wheelFeel?.lift()  // CLA-249: the lighter tap at the lift, for a press only
+            input(key.action)
+        }
         turn = nil
         pressed = nil
         touched = false
