@@ -127,9 +127,41 @@ import Testing
         s.refreshing.insert(Playlist.libraryID)
         send(&s, .tracksRefreshed(playlist: Playlist.libraryID, tracks: Self.library))
         #expect(s.tracks(in: aja).map(\.id) == ["applemusic:song:aja1", "applemusic:song:aja2"])
+        // Step D: its own read (the whole album from the catalog) stays while the album is there,
         s.refreshing.insert(Playlist.allSongsID)
         send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all.filter { $0.id != "applemusic:song:aja2" }))
-        #expect(s.tracks(in: aja).map(\.id) == ["applemusic:song:aja1"])
+        #expect(s.tracks(in: aja).map(\.id) == ["applemusic:song:aja1", "applemusic:song:aja2"])
+        // and an album that left the playlists has no songs.
+        s.refreshing.insert(Playlist.allSongsID)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all.filter { $0.artist != "Steely Dan" }))
+        #expect(s.tracks(in: aja).isEmpty && !s.albums.contains { $0.id == aja })
+        #expect(!s.loadedTracks.contains(aja) && s.readAt[aja] == nil)  // read again at its next open
+        // Codex on #757: when it comes back to the playlists, it opens with its songs again.
+        s.refreshing.insert(Playlist.allSongsID)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all))
+        #expect(s.tracks(in: aja).map(\.id) == ["applemusic:song:aja1", "applemusic:song:aja2"])
+        #expect(s.albums.contains { $0.id == aja })
+    }
+
+    /// Codex on #757: an outside album opened with its catalog read (more songs than the playlists
+    /// have) leaves the playlists and comes back. Its next open reads again, so the screen rows are
+    /// the read's songs, the same list in the same order that the player queues.
+    @Test func anOutsideAlbumThatComesBackShowsTheSameSongsAsTheQueue() {
+        var s = state()
+        let ajaAlbum = Self.own("Aja", "Steely Dan"), aja = ajaAlbum.id
+        let catalog = (1...3).map { (n: Int) in Self.song("aja\(n)", "Steely Dan", ajaAlbum, n) }  // aja3: catalog only
+        s.library.append(Playlist(id: aja, name: "", tracks: catalog))
+        s.loadedTracks.insert(aja); s.readAt[aja] = 100
+        s.refreshing.insert(Playlist.allSongsID)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all.filter { $0.artist != "Steely Dan" }))
+        #expect(s.tracks(in: aja).isEmpty && !s.isLoaded(.tracks(playlist: aja)))
+        s.refreshing.insert(Playlist.allSongsID)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all))
+        #expect(!s.isLoaded(.tracks(playlist: aja)))  // the open reads it again
+        s.tok += 1
+        s.stack.append(Frame(screen: .tracks(playlist: aja), loading: true, token: s.tok))
+        send(&s, .tracksLoaded(token: s.tok, playlist: aja, tracks: catalog))
+        #expect(s.tracks(in: aja).map(\.id) == catalog.map(\.id))
     }
 
     /// CTO on #756: the album lists are kept (`AlbumListCache`) and follow every input: a reread

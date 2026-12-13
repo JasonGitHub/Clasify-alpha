@@ -1806,7 +1806,18 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             for j in s.library.indices where albums.contains(s.library[j].id) {
                 // CLA-250 (Codex on #756): from the library or the All list, as `tracks(in:)` gives
                 // them, so a library reread never empties an album that only playlists have.
-                s.library[j].tracks = s.albumSongs(s.library[j].id); s.library[j].trackCount = s.library[j].tracks.count
+                let album = s.library[j].id
+                // CLA-250 step D: an album from outside the library that is still there keeps its
+                // own read, the whole album from the catalog; one that left has no songs, and gets
+                // its playlist songs again when it comes back (Codex on #757).
+                if Album.songs(album, in: s.tracks(in: s.albumsList)).isEmpty && !s.library[j].tracks.isEmpty
+                    && !s.albumSongs(album).isEmpty { continue }
+                s.library[j].tracks = s.albumSongs(album); s.library[j].trackCount = s.library[j].tracks.count
+                // Codex on #757: an outside album that left is read again at its next open, so
+                // its screen gets the same songs as the queue (the kept catalog read).
+                if s.library[j].tracks.isEmpty && Album.songs(album, in: s.tracks(in: s.albumsList)).isEmpty {
+                    s.loadedTracks.remove(album); s.readAt[album] = nil
+                }
             }
             if let ref = s.current, let playing, s.track(ref) == nil { keepExtra(playing) }
             s.readAt[id] = now
