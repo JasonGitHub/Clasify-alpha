@@ -78,7 +78,8 @@ import Testing
         return s
     }
 
-    @discardableResult func openCoverFlow(_ s: inout AppState, now: Double = 100) -> [Effect] {
+    /// At 1000 s, so the open's own read of the old playlist list starts (`staleAfter`).
+    @discardableResult func openCoverFlow(_ s: inout AppState, now: Double = 1000) -> [Effect] {
         s.top.sel = s.rows(for: s.top).firstIndex(of: .coverFlow) ?? -1
         return send(&s, .select, now: now)
     }
@@ -86,11 +87,11 @@ import Testing
     @Test func coverFlowWaitsForThePlaylistListThenOpensWithThem() {
         var s = albumsRead()
         #expect(openCoverFlow(&s).contains(.refreshPlaylists))
-        #expect(s.top.screen == .coverFlow && s.top.loading && s.coverFlowHoldAt == 100)  // the row's loading look
-        #expect(!s.tickDue(at: 101.4) && s.tickDue(at: 101.5))
-        send(&s, .tick, now: 101)
+        #expect(s.top.screen == .coverFlow && s.top.loading && s.coverFlowHoldAt == 1000)  // the row's loading look
+        #expect(!s.tickDue(at: 1001.4) && s.tickDue(at: 1001.5))
+        send(&s, .tick, now: 1001)
         #expect(s.top.loading)
-        send(&s, .playlistsRefreshed([Self.playlist]), now: 101.2)
+        send(&s, .playlistsRefreshed([Self.playlist]), now: 1001.2)
         #expect(!s.top.loading && s.coverFlowHoldAt == nil)
         #expect(s.coverFlowAlbums.map(\.name) == ["P", "Parcels"])  // the playlists are there at the first draw
     }
@@ -98,17 +99,17 @@ import Testing
     @Test func coverFlowWaitsNoLongerThanItsLimit() {
         var s = albumsRead()
         openCoverFlow(&s)
-        send(&s, .tick, now: 101.5)
+        send(&s, .tick, now: 1001.5)
         #expect(!s.top.loading && s.coverFlowHoldAt == nil && s.coverFlowAlbums.map(\.name) == ["Parcels"])
         let middle = s.coverFlowAlbums[s.top.sel].id
-        send(&s, .playlistsRefreshed([Self.playlist]), now: 102)  // late: joins with no jump
+        send(&s, .playlistsRefreshed([Self.playlist]), now: 1002)  // late: joins with no jump
         #expect(s.top.screen == .coverFlow && s.coverFlowAlbums[s.top.sel].id == middle)
     }
 
     @Test func aFailedPlaylistListOpensCoverFlowAtOnce() {
         var s = albumsRead()
         openCoverFlow(&s)
-        send(&s, .playlistsRefreshed(nil), now: 100.3)
+        send(&s, .playlistsRefreshed(nil), now: 1000.3)
         #expect(s.top.screen == .coverFlow && !s.top.loading && !s.top.error && s.coverFlowHoldAt == nil)
     }
 
@@ -117,9 +118,9 @@ import Testing
         openCoverFlow(&s)
         #expect(s.top.loading && s.coverFlowHoldAt != nil)
         let token = s.top.token
-        send(&s, .tracksLoaded(token: token, playlist: Playlist.libraryID, tracks: Self.albumSongs), now: 100.5)
+        send(&s, .tracksLoaded(token: token, playlist: Playlist.libraryID, tracks: Self.albumSongs), now: 1000.5)
         #expect(s.top.loading)  // the albums are in; the list is not
-        send(&s, .playlistsRefreshed([Self.playlist]), now: 100.8)
+        send(&s, .playlistsRefreshed([Self.playlist]), now: 1000.8)
         #expect(!s.top.loading && s.coverFlowAlbums.map(\.name) == ["P", "Parcels"])
     }
 
@@ -143,9 +144,9 @@ import Testing
     @Test func menuWhileCoverFlowWaitsGoesBackAndTheWaitEnds() {
         var s = albumsRead()
         openCoverFlow(&s)
-        send(&s, .menu, now: 100.2)
+        send(&s, .menu, now: 1000.2)
         #expect(s.top.screen == .main)
-        send(&s, .playlistsRefreshed([Self.playlist]), now: 100.5)
+        send(&s, .playlistsRefreshed([Self.playlist]), now: 1000.5)
         #expect(s.top.screen == .main && s.coverFlowHoldAt == nil)
     }
 
