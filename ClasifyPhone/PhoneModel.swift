@@ -2,6 +2,7 @@ import ClasifyAppleMusic
 import ClasifyCore
 import AVFAudio
 import ClasifyShell
+import ClasifySkins
 import Foundation
 import UIKit
 
@@ -90,6 +91,11 @@ final class PhoneModel {
         store.onWheelStep = { [weak haptics] in haptics?.step() }
         self.haptics = haptics
         battery = PhoneBattery(store: store)
+    }
+
+    /// CLA-249: the wheel's press taps: firm at the touch, lighter at the lift.
+    var wheelFeel: WheelFeel {
+        WheelFeel(down: { [weak self] in self?.haptics?.wheelDown() }, lift: { [weak self] in self?.haptics?.wheelLift() })
     }
 
     /// An input from the skin. A press of the center button or of the ring (MENU, play, next,
