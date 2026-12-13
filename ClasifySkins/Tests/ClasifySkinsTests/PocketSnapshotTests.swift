@@ -1172,9 +1172,9 @@ import Testing
         s.volume = 60
         let volume = try render(s, "now-volume-no-reflection")
         #expect(volume.isBlue(110, 233))
-        // The volume bar keeps `Pocket.soft`: its lower half is not greener than its upper half.
-        let upperVolume = volume.rgb(110, 229), lowerVolume = volume.rgb(110, 237)
-        #expect(lowerVolume.g < upperVolume.g + 10, "volume upper \(upperVolume), lower \(lowerVolume)")
+        // The volume bar keeps `Pocket.soft`, darker at the middle than the progress bar's brighter Blue 1 (#6fb0f4 at .5).
+        let volumeMiddle = volume.rgb(110, 231), progressMiddle = third.rgb(110, 231)
+        #expect(progressMiddle.b > volumeMiddle.b + 15, "progress \(progressMiddle), volume \(volumeMiddle)")
         #expect(blueness(third, 110, 241) > blueness(volume, 110, 241) + 20, "the volume bar has no reflection")
 
         var phone = phoneLibrary()
