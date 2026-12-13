@@ -30,6 +30,14 @@ struct ClickWheel: View {
     /// CLA-202: the iPhone's flat wheel: a ring and a center, each a soft top-to-bottom shade
     /// with thin edge lines, and one label color. Nil: card BL's look.
     var flat: Flat?
+    /// CLA-248: which part of the ring each key presses. The iPhone passes `.quarters`; the Mac
+    /// keeps the mockup's label rectangles.
+    var pressAreas = PressAreas.labels
+
+    /// CLA-248 (Jason 13:57 JST 12-13, iPhone only): the label rectangles of the mockup, or the
+    /// whole ring in 4 quarters around the labels. A value the phone sets, so the press math has
+    /// one switch and no device check, and a test reaches both.
+    enum PressAreas: Equatable, Sendable { case labels, quarters }
 
     /// CLA-202: a flat wheel's colors.
     struct Flat: Equatable {
@@ -143,9 +151,10 @@ struct ClickWheel: View {
         glowFrom: Double? = nil, fingerFrom: Double? = nil, label: LabelGlow? = nil,
         pressed: Zone? = nil, hovered: Zone? = nil, wheelSize: CGFloat = ClickWheel.size,
         buttonRadius: CGFloat = ClickWheel.centerRadius, labelSpots: [Zone: CGPoint] = [:], buttonTint: Color? = nil,
-        flat: Flat? = nil, lean: Lean = Lean()
+        flat: Flat? = nil, pressAreas: PressAreas = .labels, lean: Lean = Lean()
     ) {
         self.flat = flat
+        self.pressAreas = pressAreas
         _lean = State(initialValue: lean)  // a snapshot test draws a press or a turn
         self.input = input
         self.wheelSize = wheelSize
@@ -197,12 +206,46 @@ struct ClickWheel: View {
     }
 
     /// CLA-196: `size` and `centerRadius` are the wheel's; the button rectangles scale with `size`.
-    static func zone(at point: CGPoint, size: CGFloat = ClickWheel.size, centerRadius: CGFloat = ClickWheel.centerRadius) -> Zone? {
-        let r = hypot(point.x - size / 2, point.y - size / 2)
+    /// CLA-248: with `.quarters`, the whole ring between the center button and the edge presses.
+    static func zone(
+        at point: CGPoint, size: CGFloat = ClickWheel.size, centerRadius: CGFloat = ClickWheel.centerRadius,
+        areas: PressAreas = .labels
+    ) -> Zone? {
+        let dx = point.x - size / 2, dy = point.y - size / 2
+        let r = hypot(dx, dy)
         if r <= centerRadius { return .center }
         if r > size / 2 { return nil }
-        let s = size / ClickWheel.size
-        return zones.first { $0.1.applying(CGAffineTransform(scaleX: s, y: s)).contains(point) }?.0
+        switch areas {
+        case .quarters:
+            return quarter(dx: dx, dy: dy)
+        case .labels:
+            let s = size / ClickWheel.size
+            return zones.first { $0.1.applying(CGAffineTransform(scaleX: s, y: s)).contains(point) }?.0
+        }
+    }
+
+    /// CLA-248: the ring's quarter at an offset from the wheel's middle (y down, clockwise from
+    /// 3 o'clock): next from -45 to 45 degrees, play from 45 to 135, prev from 135 to 225, MENU
+    /// from 225 to 315. A diagonal belongs to the quarter that starts there, going clockwise:
+    /// 45 is play, 135 prev, 225 MENU, 315 next. The sides are compared, not the angle, so a
+    /// diagonal is exact.
+    static func quarter(dx: CGFloat, dy: CGFloat) -> Zone {
+        if abs(dx) > abs(dy) { return dx > 0 ? .next : .prev }
+        if abs(dy) > abs(dx) { return dy > 0 ? .play : .menu }
+        switch (dx > 0, dy > 0) {
+        case (true, true): return .play
+        case (false, true): return .prev
+        case (false, false): return .menu
+        case (true, false): return .next
+        }
+    }
+
+    /// The key that a lift presses: the one where the finger came down, if it lifts on the same
+    /// key and turned no more than `clickSlop` degrees. A turn that starts on a key (CLA-248: on
+    /// the iPhone, anywhere in its quarter) is a turn, not a press.
+    static func press(start: Zone?, end: Zone?, moved: Double) -> Zone? {
+        guard let start, moved <= clickSlop, end == start else { return nil }
+        return start
     }
 
     /// Clockwise is positive, as on the screen, where y grows downward.
@@ -210,7 +253,9 @@ struct ClickWheel: View {
         atan2(point.y - size / 2, point.x - size / 2) * 180 / .pi
     }
 
-    private func zone(at point: CGPoint) -> Zone? { Self.zone(at: point, size: wheelSize, centerRadius: buttonRadius) }
+    private func zone(at point: CGPoint) -> Zone? {
+        Self.zone(at: point, size: wheelSize, centerRadius: buttonRadius, areas: pressAreas)
+    }
     private func angle(of point: CGPoint) -> Double { Self.angle(of: point, size: wheelSize) }
 
     private struct Turn {
@@ -482,11 +527,10 @@ struct ClickWheel: View {
 
     private func ended(_ value: DragGesture.Value) {
         let start = zone(at: value.startLocation)
-        let turned = (turn?.moved ?? 0) > Self.clickSlop
         if flat != nil, let turn {  // CLA-239
             PlayLog.shared.add("wheel up \(start.map { "\($0)" } ?? "none") after \(Int(value.time.timeIntervalSince(turn.down) * 1000)) ms, moved \(Int(turn.moved)) deg")
         }
-        if let start, !turned, zone(at: value.location) == start { input(start.action) }
+        if let key = Self.press(start: start, end: zone(at: value.location), moved: turn?.moved ?? 0) { input(key.action) }
         turn = nil
         pressed = nil
         touched = false
