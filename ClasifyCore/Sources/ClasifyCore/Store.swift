@@ -165,12 +165,16 @@ public struct LibraryWords: Equatable, Sendable {
     /// CLA-220: Cover Flow can show the playlists, with their own covers, and Settings has the
     /// Cover Flow row. On for Apple Music only ("Apple Music first").
     public var coverFlowPlaylists: Bool
+    /// CLA-257: a tap on Now Playing's cover opens the playing song's album in Cover Flow. On
+    /// for Apple Music only.
+    public var coverOpensAlbum: Bool
 
     public init(
         likedSongs: String, service: String, like: String,
         needPlan: String, needPlanLine: String, getPlan: String, noPlan: String,
         albumsList: String = Playlist.likedSongsID, oneSong: String = "liked song", manySongs: String = "liked songs",
-        libraryRows: Bool = false, songsScopeRow: Bool = false, coverFlowPlaylists: Bool = false
+        libraryRows: Bool = false, songsScopeRow: Bool = false, coverFlowPlaylists: Bool = false,
+        coverOpensAlbum: Bool = false
     ) {
         self.likedSongs = likedSongs; self.service = service; self.like = like
         self.needPlan = needPlan; self.needPlanLine = needPlanLine; self.getPlan = getPlan; self.noPlan = noPlan
@@ -178,6 +182,7 @@ public struct LibraryWords: Equatable, Sendable {
         self.libraryRows = libraryRows
         self.songsScopeRow = songsScopeRow
         self.coverFlowPlaylists = coverFlowPlaylists
+        self.coverOpensAlbum = coverOpensAlbum
     }
 
     public static let spotify = LibraryWords(
@@ -189,7 +194,7 @@ public struct LibraryWords: Equatable, Sendable {
         needPlan: "Not subscribed", needPlanLine: "To play music, we need Apple Music.",
         getPlan: "Get Apple Music", noPlan: "No plan",
         albumsList: Playlist.libraryID, oneSong: "song", manySongs: "songs", libraryRows: true, songsScopeRow: true,
-        coverFlowPlaylists: true)
+        coverFlowPlaylists: true, coverOpensAlbum: true)
 }
 
 /// Holds all app state. Only `send` changes it, and only through `reduce`.
@@ -522,6 +527,9 @@ public final class Store {
             case .openMail: onOpenMail?()
             case .buyApp(let flow): onBuyApp?(flow)
             case .restoreApp(let flow): onRestoreApp?(flow)
+            case .flyNextTurn(let token):
+                // CLA-257: on the next main-actor turn, after the skin drew the panel under Now Playing.
+                Task { @MainActor [weak self] in self?.send(.nowCoverFly(token: token)) }
             case .getNewBeta: onGetNewBeta?()
             case .quit: onQuit?()
             case .showWindow: onShowWindow?()

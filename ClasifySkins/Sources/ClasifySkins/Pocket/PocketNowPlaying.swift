@@ -35,6 +35,7 @@ struct PocketNowPlaying: View {
             ZStack(alignment: .topLeading) {
                 // CLA-219: the cover always shows (the Album Art setting is gone).
                 cover(now).offset(x: m.nowCoverLeft, y: m.nowCoverTop).opacity(hidesCover ? 0 : 1)
+                    .modifier(CoverTapGesture(on: state.coverTapAlbum != nil) { input(.nowCoverTap) })
                 let left: CGFloat = m.nowTextLeft
                 Group {
                     // Keyed by the track, and by its text, which can arrive after the track starts.
@@ -250,6 +251,22 @@ struct Diamond: Shape {
                 CGPoint(x: rect.midX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.midY),
             ])
             p.closeSubpath()
+        }
+    }
+}
+
+/// CLA-257: a tap (iPhone) or a click (Mac) on Now Playing's cover opens its album in Cover
+/// Flow. Only where the state says the cover takes it (`coverTapAlbum`), so a cover that opens
+/// nothing does not click. The picture does not change.
+private struct CoverTapGesture: ViewModifier {
+    let on: Bool
+    let tap: () -> Void
+
+    func body(content: Content) -> some View {
+        if on {
+            content.contentShape(Rectangle()).onTapGesture(perform: tap)
+        } else {
+            content
         }
     }
 }

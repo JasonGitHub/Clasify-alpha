@@ -1150,6 +1150,11 @@ public struct AppState: Equatable, Sendable {
     public var wheelSpeed = WheelSpeed()
     /// The album that Cover Flow showed last, so it opens there again when nothing plays.
     public var coverFlowAlbum: String?
+    /// CLA-257: the cover tap that waits for its `.nowCoverFly`, and the counter of its tokens.
+    var coverTap: CoverTap?
+    var tapTok = 0
+    /// CLA-257: the song that the panel of a cover tap selects when its read comes in.
+    var panelSong: TrackRef?
     /// The times of the last Cover Flow wheel steps, at most `fastSpinSteps`.
     public var coverFlowSteps: [Double] = []
     /// While Cover Flow shows the big letter: each wheel step jumps to the next or previous
@@ -1354,13 +1359,31 @@ public struct AppState: Equatable, Sendable {
 
     /// Now Playing over Cover Flow's song panel, reached by the cover's flight (card AH). Only
     /// while the panel's album plays: after a failed load brings back another track, Now
-    /// Playing shows that track's cover, so no panel cover may fly back.
+    /// Playing shows that track's cover, so no panel cover may fly back. CLA-257: or while the
+    /// playing song is from the panel's album, as after a cover tap: Now Playing shows that
+    /// album's cover.
     public var nowOverPanel: Bool {
-        guard canFly, top.screen == .now, stack.count >= 2, case .albumPanel(let album) = stack[stack.count - 2].screen else {
+        guard canFly, top.screen == .now, stack.count >= 2, case .albumPanel(let album) = stack[stack.count - 2].screen,
+            let current
+        else {
             return false
         }
-        return current?.playlist == album
+        return current.playlist == album || track(current)?.album?.id == album
     }
+
+    /// CLA-257: the album that a tap on Now Playing's cover opens, and its place in Cover Flow:
+    /// the playing song's album, when Cover Flow shows it and the service has the tap
+    /// (`LibraryWords.coverOpensAlbum`). Nil: the cover takes no tap, so it does not click.
+    public var coverTapAlbum: (id: String, index: Int)? {
+        guard words.coverOpensAlbum, top.screen == .now, stack.first?.screen == .main,
+            let current, let album = track(current)?.album?.id,
+            let index = coverFlowAlbums.firstIndex(where: { $0.id == album })
+        else { return nil }
+        return (album, index)
+    }
+
+    /// CLA-257: the song panel's rows that show at once, as `shownRows` gives them with the panel on top.
+    var panelRowsShown: Int { showsPanelBar ? panelRows - 1 : panelRows }
 
     /// The list rows that show at once: `visibleRows`, or `trackRows` for the taller two-line
     /// song rows. With the bar, one-line lists show one row less (change 111), and the song
@@ -1369,7 +1392,7 @@ public struct AppState: Equatable, Sendable {
         switch top.screen {
         case .tracks, .albums, .activation: return trackRows  // two-line rows (card BF.2: Activation's row)
         case .search: return searchRows  // card CS
-        case .albumPanel: return showsPanelBar ? panelRows - 1 : panelRows
+        case .albumPanel: return panelRowsShown
         default: return showsBar ? visibleRows - 1 : visibleRows
         }
     }
@@ -1990,4 +2013,12 @@ public struct RememberedCover: Equatable, Sendable, Codable {
     var track: Track {
         Track(id: "remembered:" + coverID, title: "", artist: "", duration: 0, coverID: coverID, largeCoverID: largeCoverID)
     }
+}
+
+/// CLA-257: a cover tap's first step: its token, and the stack and song it left, so its
+/// `.nowCoverFly` acts only when nothing changed since.
+struct CoverTap: Equatable, Sendable {
+    let token: Int
+    var stack: [Frame]
+    let current: TrackRef
 }
