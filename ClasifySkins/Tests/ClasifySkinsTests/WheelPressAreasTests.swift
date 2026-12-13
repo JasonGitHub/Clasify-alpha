@@ -21,7 +21,7 @@ import Testing
     }
 
     @Test func eachQuarterPressesItsKey() {
-        let r = (button + mid) / 2
+        let r = (Self.button + Self.mid) / 2
         #expect(Self.quarters(Self.point(0, r)) == .next)
         #expect(Self.quarters(Self.point(90, r)) == .play)
         #expect(Self.quarters(Self.point(180, r)) == .prev)
