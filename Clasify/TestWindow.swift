@@ -189,6 +189,7 @@ private struct TestPanel: View {
         case .clicker: "Clicker: \(state.clicker ? "On" : "Off")"
         case .lockScreen: "Lock Screen: \(state.lockScreen ? "On" : "Off")"
         case .menuBar: "Menu Bar: \(state.menuBar ? "On" : "Off")"
+        case .audioQuality: "Audio Quality: \(state.audioQuality ? "Show" : "Hide")"  // CLA-272
         case .about: "About"
         case .logOut: "Log Out"
         case .cancel: "Cancel"

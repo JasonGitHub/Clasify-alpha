@@ -50,6 +50,9 @@ public struct Features: Equatable, Sendable {
     /// while the app runs, and then reads the new account's library (`.accountChanged`). The
     /// Mac does nothing on that action.
     public var accountWatch: Bool
+    /// CLA-272: Now Playing's audio quality mark (`AudioBadge`) and its Settings row "Audio
+    /// Quality". The Mac shows neither, and its player reports no quality.
+    public var audioBadge: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -70,6 +73,7 @@ public struct Features: Equatable, Sendable {
         readAhead = !mac
         noSubscriptionLogin = !mac
         accountWatch = !mac
+        audioBadge = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
