@@ -32,4 +32,17 @@ public enum QueueOrder {
         guard !shape.shuffle, !shape.repeatAll, playing == first, first > 0 else { return nil }
         return first - 1
     }
+
+    /// CLA-242: how many rows of the order the first queue holds. With the 765-song queue,
+    /// `prepareToPlay` timed out (MPMusicPlayerControllerErrorDomain 6, ~9 s after the queue was
+    /// set) in 2 of 4 loads of Jason's build 29 log. So the player starts with the picked song
+    /// and the next rows, and adds the rest while the song plays.
+    public static let startWindow = 25
+
+    /// CLA-242: the order split into the first queue (at most `window` rows, the picked song
+    /// first) and the rest, which the player adds to the queue after the start.
+    public static func split(_ order: [Int], window: Int = startWindow) -> (start: [Int], rest: [Int]) {
+        let size = max(1, window)
+        return (Array(order.prefix(size)), Array(order.dropFirst(size)))
+    }
 }
