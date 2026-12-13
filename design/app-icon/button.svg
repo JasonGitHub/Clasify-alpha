@@ -5,4 +5,4 @@
   <radialGradient id="frost" cx="512" cy="160" r="620" gradientUnits="userSpaceOnUse">
     <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/>
   </radialGradient>
-</defs><circle cx="512" cy="512" r="107.3" fill="url(#tile)"/></svg>
+</defs><circle cx="512" cy="512" r="112.7" fill="url(#tile)"/></svg>

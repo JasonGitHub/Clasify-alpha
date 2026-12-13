@@ -1462,12 +1462,13 @@ public struct AppState: Equatable, Sendable {
     /// CLA-257: the song panel's rows that show at once, as `shownRows` gives them with the panel on top.
     var panelRowsShown: Int { showsPanelBar ? panelRows - 1 : panelRows }
 
-    /// The list rows that show at once: `visibleRows`, or `trackRows` for the taller two-line
-    /// song rows. With the bar, one-line lists show one row less (change 111), and the song
+    /// The list rows that show at once: `visibleRows`, or `Features.twoLineRows` for the taller
+    /// two-line song and album rows (`trackRows` for Activation's). With the bar, one-line lists show one row less (change 111), and the song
     /// rows get shorter instead. The song panel's bar takes a row of the panel.
     public var shownRows: Int {
         switch top.screen {
-        case .tracks, .albums, .activation: return trackRows  // two-line rows (card BF.2: Activation's row)
+        case .tracks, .albums: return features.twoLineRows  // two-line rows: 5 on the Mac, 6 on the iPhone
+        case .activation: return trackRows  // card BF.2: Activation's row
         case .search: return searchRows  // card CS
         case .albumPanel: return panelRowsShown
         default: return showsBar ? visibleRows - 1 : visibleRows
@@ -2113,4 +2114,24 @@ struct CoverTap: Equatable, Sendable {
 struct PanelSong: Equatable, Sendable {
     let album: String
     let song: Track
+}
+
+/// CLA-278: at most this many MENU steps for one held MENU. A stack is never this deep; the cap
+/// only keeps a step that changes nothing from looping.
+let holdHomeSteps = 20
+
+extension AppState {
+    /// CLA-278: screens where a held MENU does not go to the main menu but is one MENU: their
+    /// MENU cancels a step of a flow, or does nothing at all: pay, the login steps (also a login after a service switch), Activate,
+    /// Premium, the Spotify app card, the music pick, access off and the ended beta.
+    static let holdStays: [Screen] = [
+        .pay, .login, .auth, .loginFailed, .loggedIn, .yourMusic, .activate, .premium, .spotifyApp, .pickMusic, .accessOff, .betaEnded,
+    ]
+
+    /// CLA-278: whether a held MENU goes back to the main menu now: setup is done, the main menu
+    /// is at the bottom of the stack and does not show yet, and the top screen is not one of
+    /// `holdStays`.
+    public var holdsHome: Bool {
+        setupDone && stack.count > 1 && stack.first?.screen == .main && !Self.holdStays.contains(top.screen)
+    }
 }

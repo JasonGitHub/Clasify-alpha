@@ -273,7 +273,7 @@ public enum HintHow: String, Sendable {
 
 extension Screen {
     /// CLA-186: the kind of screen, for `app_closed`. Never a list, song or artist name.
-    var eventName: String {
+    public var eventName: String {
         switch self {
         case .login: "login"
         case .auth: "auth"

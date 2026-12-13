@@ -115,9 +115,20 @@ final class PhoneModel {
     func send(_ action: Action) {
         switch action {
         case .select, .menu, .play, .next, .prev, .nowCoverTap: haptics?.press()  // CLA-257: the cover tap as a center press
+        case .holdHome: return holdHome()
         default: break
         }
         store.send(action)
+    }
+
+    /// CLA-278: a held MENU. The press tap comes only when it really went to the main menu. On a
+    /// flow step it is one MENU, with no tap here, as a slow press had only its lift tap before.
+    private func holdHome() {
+        let from = store.state.top.screen.eventName, before = store.state.stack.count
+        store.send(.holdHome)
+        guard store.state.stack.count < before, store.state.top.screen == .main else { return }
+        haptics?.press()
+        PlayLog.shared.add("hold MENU: main menu from \(from)")
     }
 
     private static var build: String {

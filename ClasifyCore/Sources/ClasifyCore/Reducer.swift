@@ -20,6 +20,11 @@ public enum Action: Equatable, Sendable {
     /// Cover Flow's view is under Now Playing. It is MENU, so the cover flies back into the panel
     /// (card AH), but only when nothing changed since the tap.
     case nowCoverFly(token: Int)
+    /// CLA-278 (Jason 01:34 JST 12-14, a pilot): MENU held `ClickWheel.holdHomeTime` on the wheel.
+    /// It is MENU again and again until the main menu shows (`holdsHome`). Where it cannot go
+    /// there, it is one MENU, as a slow press was before. The skin sends it while the finger is
+    /// still down; the lift after it sends nothing.
+    case holdHome
     /// CLA-183, card CS: a key typed on Search (a letter, a number or a space), and Delete
     /// there. On other screens they do nothing.
     case searchType(Character), searchDelete
@@ -315,7 +320,8 @@ public struct Dependencies: Sendable {
 /// Rows of 22.5 points fill the list under the 22.5 point title bar, as in the mockup.
 public let visibleRows = 9
 /// Song lists show two lines a row (title and artist), so fewer rows fit. The count stays
-/// the same when the bar shows: the rows get shorter instead.
+/// the same when the bar shows: the rows get shorter instead. The Mac's count; the iPhone shows
+/// more (`Features.twoLineRows`). Activation's row keeps this count on both.
 public let trackRows = 5
 /// CLA-183, card CS: Search's result rows are 34 points: 4 fit between the search field and
 /// the letter strip. The Now Playing bar does not show on Search.
@@ -416,6 +422,19 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
         s.coverTap = nil
         guard s.stack == tap.stack, s.current == tap.current, s.top.screen == .now else { return [] }
         return reduce(&s, .menu, env)
+    }
+    // CLA-278: a held MENU is MENU until the main menu shows, so each step acts as a short press
+    // does (the Settings service switch, Cover Flow's clean-up, the MENU hint). Where it cannot go
+    // to the main menu, it is one MENU, so a slow press still does what MENU did at its lift.
+    if action == .holdHome {
+        guard s.holdsHome else { return reduce(&s, .menu, env) }
+        var fx: [Effect] = []
+        for _ in 0..<holdHomeSteps where s.stack.count > 1 {
+            let was = (s.stack, s.nowMode)
+            fx += reduce(&s, .menu, env)
+            if (s.stack, s.nowMode) == was || !s.holdsHome && s.stack.count > 1 { break }
+        }
+        return fx
     }
     let top = s.top.screen, handOver = s.activateHandOver
     // CLA-97: the first launch, for the setup times. A Mac set up before it has none.
@@ -1223,7 +1242,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .wheel: applyWheel()
         case .select: applySelect()
         case .nowCoverTap: applyCoverTap()
-        case .nowCoverFly: break  // `reduce` makes it MENU
+        case .nowCoverFly, .holdHome: break  // `reduce` makes it MENU
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
         case .tick, .position, .volumeReported, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()

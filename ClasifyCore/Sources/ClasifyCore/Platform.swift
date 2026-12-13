@@ -60,6 +60,9 @@ public struct Features: Equatable, Sendable {
     /// a sign-in uses the phone's own Apple account, and an account change is read by itself
     /// (`accountWatch`). The log out itself stays (`.accountChanged`, No Songs' Pick Your Music).
     public var settingsLogOut: Bool
+    /// The song and album lists' two-line rows that show at once: `trackRows` (5) on the Mac, 6
+    /// on the iPhone (Jason's OK 01:48 JST 12-14, "iPhone lists 6 rows"). Activation keeps 5.
+    public var twoLineRows: Int
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -83,6 +86,7 @@ public struct Features: Equatable, Sendable {
         youreInScreen = mac
         idleToNowPlaying = !mac
         settingsLogOut = mac
+        twoLineRows = mac ? trackRows : 6
     }
 
     public var serviceChoice: Bool { services.count > 1 }

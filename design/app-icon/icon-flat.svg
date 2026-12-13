@@ -10,4 +10,4 @@
     <stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/>
   </radialGradient>
 </defs>
-<path d="M285,100 H739 A185,185 0 0 1 924,285 V739 A185,185 0 0 1 739,924 H285 A185,185 0 0 1 100,739 V285 A185,185 0 0 1 285,100 Z" fill="url(#tile)"/><path d="M285,100 H739 A185,185 0 0 1 924,285 V739 A185,185 0 0 1 739,924 H285 A185,185 0 0 1 100,739 V285 A185,185 0 0 1 285,100 Z" fill="url(#frost)"/><circle cx="512" cy="512" r="315.6" fill="#24262b"/><circle cx="512" cy="512" r="107.3" fill="url(#tile)"/></svg>
+<path d="M285,100 H739 A185,185 0 0 1 924,285 V739 A185,185 0 0 1 739,924 H285 A185,185 0 0 1 100,739 V285 A185,185 0 0 1 285,100 Z" fill="url(#tile)"/><path d="M285,100 H739 A185,185 0 0 1 924,285 V739 A185,185 0 0 1 739,924 H285 A185,185 0 0 1 100,739 V285 A185,185 0 0 1 285,100 Z" fill="url(#frost)"/><circle cx="512" cy="512" r="315.6" fill="#24262b"/><circle cx="512" cy="512" r="112.7" fill="url(#tile)"/></svg>

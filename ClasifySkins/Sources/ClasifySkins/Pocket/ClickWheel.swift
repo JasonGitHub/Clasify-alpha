@@ -206,7 +206,9 @@ struct ClickWheel: View {
     static let size: CGFloat = 225
     /// A turn of this many degrees sends one detent. A turn of more than `clickSlop` cancels the click.
     nonisolated static let detent = 24.0
-    static let clickSlop = 12.0
+    nonisolated static let clickSlop = 12.0
+    /// CLA-278 (Jason 01:34 JST 12-14): MENU held this many seconds goes to the main menu.
+    nonisolated static let holdHomeTime = 0.8
 
     /// The mockup's button rectangles, in the wheel's coordinates.
     private static let zones: [(Zone, CGRect)] = [
@@ -298,6 +300,9 @@ struct ClickWheel: View {
     /// CLA-252: the lighter tap was given at this touch's lift.
     @State private var upGiven = false
     @State private var lifted = false
+    /// CLA-278: a held MENU, and the timer that fires it.
+    @State private var hold = HomeHold()
+    @State private var holdTimer: Task<Void, Never>?
     @State private var touchedAt = 0.0
     @Environment(\.pocketPreview) private var preview
     @Environment(\.wheelFeel) private var wheelFeel
@@ -489,6 +494,7 @@ struct ClickWheel: View {
             return
         }
         if turn == nil, !touched {
+            startHold(on: start)  // CLA-278: the Mac's mouse press, or a touch with no UIKit down
             pressed = start
             if flat != nil, start != nil { withAnimation(Flat.down) { lean = .press(at: value.startLocation, size: wheelSize) } }
             feelDown(start)  // CLA-249: when UIKit's touch-down did not come
@@ -518,7 +524,21 @@ struct ClickWheel: View {
         while t.turned >= Self.detent { t.turned -= Self.detent; input(.wheel(1)); input(.inputUsed(.wheelDrag)) }
         while t.turned <= -Self.detent { t.turned += Self.detent; input(.wheel(-1)); input(.inputUsed(.wheelDrag)) }
         if t.moved > Self.clickSlop { pressed = nil }
+        hold.move(to: lean.turn > 0 ? nil : zone(at: value.location), moved: t.moved)  // CLA-278: a turn ends it
         turn = t
+    }
+
+    /// CLA-278: a touch on MENU starts the hold's timer. It fires `.holdHome` once, while the
+    /// finger is still down on MENU and has not turned.
+    private func startHold(on zone: ClickWheel.Zone?) {
+        holdTimer?.cancel()
+        hold.down(on: zone, at: ProcessInfo.processInfo.systemUptime)
+        guard zone == .menu else { holdTimer = nil; return }
+        holdTimer = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Self.holdHomeTime))
+            guard !Task.isCancelled, hold.due(at: ProcessInfo.processInfo.systemUptime) else { return }
+            input(.holdHome)
+        }
     }
 
     /// CLA-239 (Jason: the wheel tilts the moment the finger touches, and bounces back at the
@@ -556,6 +576,7 @@ struct ClickWheel: View {
         feltDown = false  // a new touch
         upGiven = false
         feelDown(zone)  // CLA-249: the firm tap, center included
+        startHold(on: zone)  // CLA-278
         PlayLog.shared.add("wheel touch down \(zone.map { "\($0)" } ?? "none")")
     }
 
@@ -563,6 +584,7 @@ struct ClickWheel: View {
     private func touchUp() {
         guard touched, !lifted else { return }
         lifted = true
+        hold.release()  // CLA-278: a lift before the time is a short press
         liftTap()  // CLA-252: at the real lift, press or turn
         pressed = nil
         withAnimation(Flat.release) { lean = lean.rest }
@@ -581,7 +603,10 @@ struct ClickWheel: View {
             PlayLog.shared.add("wheel up \(start.map { "\($0)" } ?? "none") after \(Int(value.time.timeIntervalSince(turn.down) * 1000)) ms, moved \(Int(turn.moved)) deg")
         }
         liftTap()  // CLA-252: here only when UIKit's lift did not come
-        if let key = Self.press(start: start, end: zone(at: value.location), moved: turn?.moved ?? 0) { input(key.action) }
+        holdTimer?.cancel()
+        holdTimer = nil
+        let held = hold.lift()  // CLA-278: the lift after a held MENU sends nothing
+        if !held, let key = Self.press(start: start, end: zone(at: value.location), moved: turn?.moved ?? 0) { input(key.action) }
         turn = nil
         pressed = nil
         touched = false
