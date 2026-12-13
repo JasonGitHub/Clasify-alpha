@@ -1786,8 +1786,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 // them, so a library reread never empties an album that only playlists have.
                 let album = s.library[j].id
                 // CLA-250 step D: an album from outside the library that is still there keeps its
-                // own read, the whole album from the catalog; one that left has no songs.
-                if Album.songs(album, in: s.tracks(in: s.albumsList)).isEmpty && !s.albumSongs(album).isEmpty { continue }
+                // own read, the whole album from the catalog; one that left has no songs, and gets
+                // its playlist songs again when it comes back (Codex on #757).
+                if Album.songs(album, in: s.tracks(in: s.albumsList)).isEmpty && !s.library[j].tracks.isEmpty
+                    && !s.albumSongs(album).isEmpty { continue }
                 s.library[j].tracks = s.albumSongs(album); s.library[j].trackCount = s.library[j].tracks.count
             }
             if let ref = s.current, let playing, s.track(ref) == nil { keepExtra(playing) }

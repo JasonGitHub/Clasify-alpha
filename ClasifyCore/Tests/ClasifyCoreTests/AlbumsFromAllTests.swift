@@ -124,6 +124,11 @@ import Testing
         s.refreshing.insert(Playlist.allSongsID)
         send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all.filter { $0.artist != "Steely Dan" }))
         #expect(s.tracks(in: aja).isEmpty && !s.albums.contains { $0.id == aja })
+        // Codex on #757: when it comes back to the playlists, it opens with its songs again.
+        s.refreshing.insert(Playlist.allSongsID)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all))
+        #expect(s.tracks(in: aja).map(\.id) == ["applemusic:song:aja1", "applemusic:song:aja2"])
+        #expect(s.albums.contains { $0.id == aja })
     }
 
     /// Codex on #756: a playlist change makes the All list old; Albums reads it again on open.
