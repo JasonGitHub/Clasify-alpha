@@ -840,6 +840,48 @@ import Testing
         }
     }
 
+    /// #805: MENU on Now Playing over the covers. While the middle cover flies back (not landed
+    /// yet), Now Playing's time row and text do not show: it hides at once. The control, Now
+    /// Playing over the covers once landed, shows the elapsed time at the same place.
+    @Test func menuOverTheCoversHidesNowPlayingAtOnce() throws {
+        var s = sampleState()
+        let album = Album(id: "spotify:album:h", name: "Hey", artist: "OutKast")
+        s.library[0].tracks[1].album = album
+        s.current = TrackRef(playlist: album.id, track: "spotify:track:2")
+        s.isPlaying = true
+        s.t = 61
+        let middle = try #require(s.coverFlowAlbums.firstIndex { $0.id == album.id })
+        s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
+        s.stack[1].sel = middle
+        func shot(_ state: AppState, landed: Bool) throws -> Snapshot {
+            let content = PocketCoverFlow(state: state, landed: landed)
+                .frame(width: Pocket.screenWidth, height: 206, alignment: .topLeading)
+                .background(Color.white)
+                .clipped()
+            let renderer = ImageRenderer(content: content)
+            renderer.scale = CGFloat(Snapshot.scale)
+            return Snapshot(bitmap: NSBitmapImageRep(cgImage: try #require(renderer.cgImage)))
+        }
+        // The elapsed time "1:01" in the time row: x 21 to 54, y 170.4 to 192.4 (`barRow`).
+        func timeShows(_ shot: Snapshot) -> Bool {
+            (21...50).contains { x in (174...189).contains { y in shot.isDark(x, y) } }
+        }
+        var now = s
+        now.stack.append(Frame(screen: .now))
+        now.navMove = .fly; now.navForward = true
+        #expect(now.nowOverCovers)
+        let over = try shot(now, landed: true)
+        #expect(timeShows(over))  // the control: the place is right
+        var back = s
+        back.navMove = .fly; back.navForward = false
+        let flight = try shot(back, landed: false)
+        #expect(!timeShows(flight))
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+           let png = flight.bitmap.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("pocket-cover-leap-back-mid.png"))
+        }
+    }
+
     @Test func nowPlayingOverTheSongPanelLooksLikeNowPlaying() throws {
         var s = sampleState()
         let album = Album(id: "spotify:album:h", name: "Hey", artist: "OutKast")
