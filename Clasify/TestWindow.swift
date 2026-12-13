@@ -181,11 +181,11 @@ private struct TestPanel: View {
         case .shuffle: "Shuffle: \(state.shuffle ? "On" : "Off")"
         case .repeatMode: "Repeat: \(state.repeatMode.rawValue)"
         case .skin: "Skin: \(state.skin.rawValue)"
-        case .songsScope: "Library: \(state.songsScope.rawValue)"  // CLA-250: was "Songs"
+        case .songsScope: "Library: \(state.songsScope.shown)"  // CLA-250: was "Songs"
         case .deviceColor: "Color: \(state.color.rawValue)"
         case .body: "Body: \(state.body.rawValue)"
-        case .coverFlowShows: "Cover Flow: \(state.coverFlowShows.rawValue)"
-        case .artistShows: "Artists: \(state.artistShows.rawValue)"  // CLA-259
+        case .coverFlowShows: "Cover Flow: \(state.coverFlowShows.shown)"
+        case .artistShows: "Artists: \(state.artistShows.shown)"  // CLA-259
         case .clicker: "Clicker: \(state.clicker ? "On" : "Off")"
         case .lockScreen: "Lock Screen: \(state.lockScreen ? "On" : "Off")"
         case .menuBar: "Menu Bar: \(state.menuBar ? "On" : "Off")"

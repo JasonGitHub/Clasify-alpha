@@ -279,12 +279,12 @@ public enum Row: Equatable, Sendable {
     case shuffle, repeatMode, skin, deviceColor, clicker, menuBar, about, logOut
     /// CLA-224: the iPhone's "Lock Screen" row, after Clicker.
     case lockScreen
-    /// CLA-223: the Library setting (CLA-250: was "Songs"), "All" (the default) or "Library only"
+    /// CLA-223: the Library setting (CLA-250: was "Songs"), "All" (the default) or "Library Only"
     /// (`AppState.songsScope`).
     case songsScope
-    /// CLA-220: the Cover Flow setting, "Albums only" or "All" (`coverFlowShows`).
+    /// CLA-220: the Cover Flow setting, "Albums Only" or "All" (`coverFlowShows`).
     case coverFlowShows
-    /// CLA-259: the Artists setting, "My songs" or "Popular" (`AppState.artistShows`).
+    /// CLA-259: the Artists setting, "My Songs" or "Popular" (`AppState.artistShows`).
     case artistShows
     /// CLA-196 (Jason 12-03): the Body row, above Color, only with `bodyOn`.
     case body
@@ -488,7 +488,12 @@ public enum RepeatMode: String, CaseIterable, Sendable {
 /// is "Library" (was "Songs"): it decides Songs, Albums and Artists together. With All, Albums
 /// and Cover Flow also show the albums of those playlist songs (`albumsHaveAll`). The name
 /// `songsScope` and the stored key `settings.songs` stay, so users keep their choice.
-public enum SongsScope: String, CaseIterable, Sendable { case libraryOnly = "Library only", all = "All" }
+public enum SongsScope: String, CaseIterable, Sendable {
+    case libraryOnly = "Library only", all = "All"
+    /// CLA-268 (Jason 22:20 JST 12-13): the word Settings shows. The raw value is what is saved,
+    /// so it stays as it was and a saved choice loads as before.
+    public var shown: String { self == .libraryOnly ? "Library Only" : rawValue }
+}
 
 /// The Pocket skin's body color (round 8, card Z). The Settings row goes Silver, Black, then Silver again.
 /// Black first: the top row on the Color step, and first in the Settings Color loop (Jason 16:54 JST
@@ -534,12 +539,21 @@ public enum Skin: String, CaseIterable, Sendable { case pocket = "Pocket", aqua 
 
 /// CLA-220: what Cover Flow shows, where the service has the playlists' covers
 /// (`LibraryWords.coverFlowPlaylists`): the albums only, or the albums and the playlists.
-public enum CoverFlowShows: String, CaseIterable, Sendable { case albumsOnly = "Albums only", all = "All" }
+public enum CoverFlowShows: String, CaseIterable, Sendable {
+    case albumsOnly = "Albums only", all = "All"
+    /// CLA-268: the word Settings shows; the saved raw value stays (`SongsScope.shown`).
+    public var shown: String { self == .albumsOnly ? "Albums Only" : rawValue }
+}
 
 /// CLA-259 (Jason 19:41 JST 12-13): what an artist opens as, where the service has the Artists
 /// setting (`LibraryWords.artistShowsRow`): the person's own songs of the artist (as before), or
 /// the artist's popular songs from the catalog (`Playlist.popularArtistID`).
-public enum ArtistShows: String, CaseIterable, Sendable { case mySongs = "My songs", popular = "Popular" }
+public enum ArtistShows: String, CaseIterable, Sendable {
+    case mySongs = "My songs", popular = "Popular"
+    /// CLA-268 (Jason 22:19 JST 12-13): the word Settings shows; the saved raw value stays
+    /// (`SongsScope.shown`).
+    public var shown: String { self == .mySongs ? "My Songs" : rawValue }
+}
 
 extension CaseIterable where Self: Equatable {
     var next: Self {

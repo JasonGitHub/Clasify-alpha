@@ -1,7 +1,7 @@
 import Testing
 @testable import ClasifyCore
 
-/// CLA-259 (Jason 19:41 JST 12-13): the Settings row Artists, "My songs" (the default, as
+/// CLA-259 (Jason 19:41 JST 12-13): the Settings row Artists, "My Songs" (the default, as
 /// before) or "Popular": an artist then opens and plays as its popular songs from the catalog
 /// (`Playlist.popularArtistID`). Apple Music only; hidden when the account can't play catalog songs.
 @Suite struct ArtistShowsTests {
