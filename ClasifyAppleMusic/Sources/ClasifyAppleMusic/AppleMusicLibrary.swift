@@ -121,14 +121,26 @@ public final class AppleMusicLibrary: Library {
         }
     }
 
-    /// Waits until `reads` end or `limit` passes. The reads go on after it.
+    /// Waits until `reads` end or `limit` passes, whichever is first. The reads go on after it.
+    /// (Not a task group: it would wait for its child that awaits a slow read, Codex on #761.)
     private static func wait(for reads: [Task<Void, Never>], atMost limit: Duration) async {
         guard !reads.isEmpty else { return }
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { for read in reads { await read.value } }
-            group.addTask { try? await Task.sleep(for: limit) }
-            await group.next()
-            group.cancelAll()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            let once = WaitOnce(done)
+            Task { for read in reads { await read.value }; once.finish() }
+            Task { try? await Task.sleep(for: limit); once.finish() }
+        }
+    }
+
+    /// Resumes `wait`'s continuation once: the first of the reads' end and the time limit.
+    @MainActor private final class WaitOnce {
+        private let done: CheckedContinuation<Void, Never>
+        private var over = false
+        init(_ done: CheckedContinuation<Void, Never>) { self.done = done }
+        func finish() {
+            guard !over else { return }
+            over = true
+            done.resume()
         }
     }
 
@@ -214,7 +226,13 @@ public final class AppleMusicLibrary: Library {
 
     public func rereadPlaylists() async -> [ClasifyCore.Playlist]? {
         listRead = nil
-        songCoverReads = [:]  // CLA-254: read the song covers again; the known ones stay until then
+        // CLA-254: read the song covers again, from new song reads (Codex on #761); the known
+        // covers stay until then.
+        for id in songCoverReads.keys {
+            trackReads[id] = nil
+            AppleMusicReads.forgetPlaylist(id)
+        }
+        songCoverReads = [:]
         songCoverEnded = []
         AppleMusicReads.forgetPlaylists(songs: false)
         await covers.forget()
