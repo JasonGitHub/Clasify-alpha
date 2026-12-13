@@ -20,11 +20,15 @@ public enum Action: Equatable, Sendable {
     /// Cover Flow's view is under Now Playing. It is MENU, so the cover flies back into the panel
     /// (card AH), but only when nothing changed since the tap.
     case nowCoverFly(token: Int)
-    /// CLA-278 (Jason 01:34 JST 12-14, a pilot): MENU held `ClickWheel.holdHomeTime` on the wheel.
+    /// CLA-278 (Jason 01:34 JST 12-14, a pilot): MENU held `ClickWheel.keyHoldTime` on the wheel.
     /// It is MENU again and again until the main menu shows (`holdsHome`). Where it cannot go
     /// there, it is one MENU, as a slow press was before. The skin sends it while the finger is
     /// still down; the lift after it sends nothing.
     case holdHome
+    /// #809 (Jason 08:17 JST 12-14): the center held `ClickWheel.keyHoldTime` on Now Playing
+    /// (`AppState.centerHoldAdds`, the only place the skin lets it hold). Where it cannot add,
+    /// such as a hold that arrives after the song or screen changed, it does nothing.
+    case holdCenter
     /// CLA-183, card CS: a key typed on Search (a letter, a number or a space), and Delete
     /// there. On other screens they do nothing.
     case searchType(Character), searchDelete
@@ -1242,7 +1246,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .wheel: applyWheel()
         case .select: applySelect()
         case .nowCoverTap: applyCoverTap()
-        case .nowCoverFly, .holdHome: break  // `reduce` makes it MENU
+        case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
+        case .holdCenter: break  // #809: it adds nothing yet; the library writer comes next
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
         case .tick, .position, .volumeReported, .audioBadge, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
