@@ -66,4 +66,32 @@ import Testing
         #expect(!ClickWheel.feelsDown(.center, felt: true))
         #expect(!ClickWheel.feelsDown(nil, felt: false))  // outside the wheel
     }
+
+    /// CLA-252: the taps of one touch, from the same rules the wheel uses: the firm tap at the
+    /// touch, the lighter tap at the real lift, press or turn. `lifts` counts the lift calls
+    /// (UIKit's lift and the drag's end both ask).
+    func taps(start: ClickWheel.Zone?, lifts: Int = 2) -> [String] {
+        var taps: [String] = [], given = false
+        let felt = ClickWheel.feelsDown(start, felt: false)
+        if felt { taps.append("down") }
+        for _ in 0..<lifts where ClickWheel.upAtLift(felt: felt, given: given) {
+            given = true
+            taps.append("up")
+        }
+        return taps
+    }
+
+    @Test func everyTouchWithAFirmTapGivesOneLighterTapAtTheLift() {
+        // A press only: down, then up at the lift.
+        #expect(taps(start: .next) == ["down", "up"])
+        #expect(taps(start: .center) == ["down", "up"])
+        // A press, then a turn: the same; nothing is decided by the turn (no tap at its start).
+        #expect(taps(start: .play) == ["down", "up"])
+        // Only the drag's end came (no UIKit lift): still one up.
+        #expect(taps(start: .menu, lifts: 1) == ["down", "up"])
+        // A touch with no firm tap (it started outside the wheel): no up.
+        #expect(taps(start: nil).isEmpty)
+        #expect(!ClickWheel.upAtLift(felt: false, given: false))
+        #expect(!ClickWheel.upAtLift(felt: true, given: true))  // once per touch
+    }
 }

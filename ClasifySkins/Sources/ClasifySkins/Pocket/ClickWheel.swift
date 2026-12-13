@@ -295,6 +295,8 @@ struct ClickWheel: View {
     @State private var touched = false
     /// CLA-249: the firm tap was given for this touch.
     @State private var feltDown = false
+    /// CLA-252: the lighter tap was given at this touch's lift.
+    @State private var upGiven = false
     @State private var lifted = false
     @State private var touchedAt = 0.0
     @Environment(\.pocketPreview) private var preview
@@ -532,6 +534,18 @@ struct ClickWheel: View {
     /// center, and not yet given for this touch.
     static func feelsDown(_ zone: Zone?, felt: Bool) -> Bool { zone != nil && !felt }
 
+    /// CLA-252 (Jason 16:02 JST 12-13): the lighter tap comes at the finger's real lift, for a
+    /// press and for a turn alike: once per touch, and only after a firm tap.
+    static func upAtLift(felt: Bool, given: Bool) -> Bool { felt && !given }
+
+    /// CLA-252: the lighter tap at the lift. UIKit's lift (`touchUp`) comes first; the drag's
+    /// end gives it when UIKit's did not come.
+    private func liftTap() {
+        guard Self.upAtLift(felt: feltDown, given: upGiven) else { return }
+        upGiven = true
+        wheelFeel?.lift()
+    }
+
     private func touchDown(at point: CGPoint) {
         touched = true
         lifted = false
@@ -540,6 +554,7 @@ struct ClickWheel: View {
         pressed = zone
         if let zone, zone != .center { withAnimation(Flat.down) { lean = .press(at: point, size: wheelSize) } }
         feltDown = false  // a new touch
+        upGiven = false
         feelDown(zone)  // CLA-249: the firm tap, center included
         PlayLog.shared.add("wheel touch down \(zone.map { "\($0)" } ?? "none")")
     }
@@ -548,7 +563,7 @@ struct ClickWheel: View {
     private func touchUp() {
         guard touched, !lifted else { return }
         lifted = true
-        feltDown = false
+        liftTap()  // CLA-252: at the real lift, press or turn
         pressed = nil
         withAnimation(Flat.release) { lean = lean.rest }
         PlayLog.shared.add("wheel touch up after \(Int((ProcessInfo.processInfo.systemUptime - touchedAt) * 1000)) ms")
@@ -565,15 +580,14 @@ struct ClickWheel: View {
         if flat != nil, let turn {  // CLA-239
             PlayLog.shared.add("wheel up \(start.map { "\($0)" } ?? "none") after \(Int(value.time.timeIntervalSince(turn.down) * 1000)) ms, moved \(Int(turn.moved)) deg")
         }
-        if let key = Self.press(start: start, end: zone(at: value.location), moved: turn?.moved ?? 0) {
-            wheelFeel?.lift()  // CLA-249: the lighter tap at the lift, for a press only
-            input(key.action)
-        }
+        liftTap()  // CLA-252: here only when UIKit's lift did not come
+        if let key = Self.press(start: start, end: zone(at: value.location), moved: turn?.moved ?? 0) { input(key.action) }
         turn = nil
         pressed = nil
         touched = false
         lifted = false
         feltDown = false
+        upGiven = false
         if flat != nil, lean != lean.rest { withAnimation(Flat.release) { lean = lean.rest } }
     }
 }
