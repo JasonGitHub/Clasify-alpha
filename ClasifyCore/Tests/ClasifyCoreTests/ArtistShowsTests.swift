@@ -12,7 +12,8 @@ import Testing
     /// Apple Music's Artists list with Queen selected, read with token `s.tok`.
     func onArtists(_ shows: ArtistShows = .popular, catalogPlays: Bool = true) -> AppState {
         var s = mainMenu()
-        send(&s, .libraryWords(.appleMusic), .catalogPlays(catalogPlays))
+        send(&s, .libraryWords(.appleMusic))
+        s.catalogPlays = catalogPlays
         s.artistShows = shows
         s.top.sel = s.rows(for: s.top).firstIndex(of: .artists) ?? -1
         send(&s, .select)
@@ -81,8 +82,20 @@ import Testing
         var s = onArtists(.popular, catalogPlays: false)
         #expect(!settingsRows(s).contains(.artistShows) && s.artistShows == .popular)  // the saved value stays
         #expect(send(&s, .select) == [.fetchTracks(token: s.tok, playlist: Self.queen)])
-        send(&s, .catalogPlays(true))  // a later login that plays catalog songs
+        s.catalogPlays = true  // a later login that plays catalog songs
         #expect(settingsRows(s).contains(.artistShows) && s.artistList(Self.queen) == Self.popular)
+    }
+
+    /// Codex on #770: only the login or restore that runs now sets it; a late one is dropped.
+    @Test func onlyTheRunningAttemptSetsCatalogPlays() {
+        var s = onArtists()
+        send(&s, .catalogPlays(false, token: s.authAttempt))  // no restore runs
+        #expect(s.catalogPlays)
+        s.restoring = true; s.authAttempt += 1
+        send(&s, .catalogPlays(false, token: s.authAttempt - 1))  // an older attempt
+        #expect(s.catalogPlays)
+        send(&s, .catalogPlays(false, token: s.authAttempt))
+        #expect(!s.catalogPlays)
     }
 
     @Test func theSettingIsSavedAndRestored() {

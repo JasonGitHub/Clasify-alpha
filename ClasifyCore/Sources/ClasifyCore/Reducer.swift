@@ -100,9 +100,10 @@ public enum Action: Equatable, Sendable {
     case loadFailed(String, generation: Int)
     /// The active service's library names its lists with these words (after `.setService`).
     case libraryWords(LibraryWords)
-    /// CLA-259: the login or restore found whether the account can play catalog songs. False
-    /// after a login with no subscription (CLA-253): the Artists row hides (`catalogPlays`).
-    case catalogPlays(Bool)
+    /// CLA-259: the login or restore with this token found whether the account can play catalog
+    /// songs, just before its result. False after a login with no subscription (CLA-253): the
+    /// Artists row hides (`catalogPlays`). A late one from an older attempt is dropped.
+    case catalogPlays(Bool, token: Int)
     /// The login or restore with this token found no access to the library: the user did
     /// not allow it in the macOS prompt (Apple Music, card BM, change 258).
     case accessDenied(token: Int)
@@ -2174,7 +2175,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .libraryWords(let words):
             s.words = words
 
-        case .catalogPlays(let plays):
+        case .catalogPlays(let plays, let token):
+            // The login or restore that runs now only, as for `.notPremium` (Codex on #770).
+            let login = (s.top.screen == .auth || s.top.screen == s.promptScreen) && s.top.token == token
+            guard login || (s.restoring && s.authAttempt == token) else { return }
             s.catalogPlays = plays
 
         case .accessDenied(let token):
