@@ -417,8 +417,8 @@ func sampleState(platform: Platform = .mac) -> AppState {
         s.battery = Battery(level: 0.45, charging: false, onPower: false)
         #expect(Labels.battery(in: s) == .init(level: 0.45, red: false, mark: nil, label: "Battery 45%"))
         s.battery = Battery(level: 0.1, charging: true, onPower: true)
-        // CLA-256: charging shows a full green battery; the label keeps the level.
-        #expect(Labels.battery(in: s) == .init(level: 1, red: false, mark: .bolt, label: "Battery 10%, charging"))
+        // CLA-271: charging shows the real level, red when low, with the bolt.
+        #expect(Labels.battery(in: s) == .init(level: 0.1, red: true, mark: .bolt, label: "Battery 10%, charging"))
         s.battery = Battery(level: 1, charging: false, onPower: true)
         #expect(Labels.battery(in: s) == .init(level: 1, red: false, mark: .plug, label: "Battery 100%, on power"))
         s.battery = Battery(level: 0.8, charging: false, onPower: true)  // macOS holds the charge

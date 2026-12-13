@@ -1617,16 +1617,20 @@ import Testing
 
     /// CLA-256 (Jason's build OK 19:06 JST 12-13): the redrawn battery in its six states, saved
     /// 8 times its size as `battery-8x-<state>.png` for the design check. The frame is grey in
-    /// every state, charging shows a full green battery, and the gradients are the spec's.
+    /// every state, charging shows the real level with the bolt (CLA-271), and the gradients are the spec's.
     @Test func theRedrawnBatteryInItsSixStates() throws {
-        var charging = sampleState()
-        charging.battery = Battery(level: 0.27, charging: true, onPower: true)
+        func charging(_ level: Double) throws -> Labels.BatteryText {
+            var s = sampleState()
+            s.battery = Battery(level: level, charging: true, onPower: true)
+            return try #require(Labels.battery(in: s))
+        }
         let states: [(String, Labels.BatteryText)] = [
             ("full", .init(level: 1, red: false, mark: nil, label: "Battery 100%")),
             ("60", .init(level: 0.6, red: false, mark: nil, label: "Battery 60%")),
             ("20", .init(level: 0.2, red: false, mark: nil, label: "Battery 20%")),
             ("low", .init(level: 0.12, red: true, mark: nil, label: "Battery 12%")),
-            ("charging", try #require(Labels.battery(in: charging))),  // full while charging
+            ("charging-60", try charging(0.6)), ("charging-20", try charging(0.2)),
+            ("charging-5", try charging(0.05)), ("charging-100", try charging(1)),
             ("charged", .init(level: 1, red: false, mark: .plug, label: "Battery 100%, on power")),
         ]
         var shots: [String: NSBitmapImageRep] = [:]
@@ -1651,13 +1655,20 @@ import Testing
             let frame = rgb(name, 0.8, 24.5)
             #expect(near(frame, want), "\(name): frame \(frame), want \(want)")
         }
-        // Charging at 27 %: green all along, as when full; the bolt in the middle is dark.
-        for name in ["charging", "full", "charged"] {
+        // Full: green all along. The bolt in the middle is dark.
+        for name in ["charging-100", "full", "charged"] {
             let end = rgb(name, 90, 30)
             #expect(end.g > end.r + 15 && end.g > end.b + 15, "\(name): green at the right end \(end)")
         }
-        let bolt = rgb("charging", 50, 30)
+        let bolt = rgb("charging-60", 50, 30)
         #expect(bolt.r < 60 && bolt.g < 60, "bolt \(bolt)")
+        // CLA-271: charging shows the real level, as on battery: the tube after it, red when low.
+        for name in ["charging-60", "charging-20", "charging-5"] {
+            let empty = rgb(name, 80, 30)
+            #expect(empty.b > empty.r + 15 && empty.b > empty.g, "\(name): empty after the level \(empty)")
+        }
+        let lowCharging = rgb("charging-5", 3, 30)
+        #expect(lowCharging.r > lowCharging.g + 15, "charging at 5 %: red \(lowCharging)")
         // At 60 %: green before the level, the blue-grey tube after it.
         let green = rgb("60", 30, 30), empty = rgb("60", 80, 30)
         #expect(green.g > green.r + 15, "green \(green)")
@@ -1689,6 +1700,17 @@ import Testing
         let low = try render(s, "battery-low")
         s.battery = Battery(level: 0.6, charging: true, onPower: true)
         _ = try render(s, "battery-charging")
+        // CLA-271: charging shows the real level. Mac and iPhone title bars at 20, 5 and 100 % (60 % above).
+        var phone = phoneLibrary()
+        phone.stack = [Frame(screen: .main), Frame(screen: .now)]
+        let proMax = try #require(Self.phones.last)
+        for level in [0.6, 0.2, 0.05, 1] {
+            let name = "battery-charging-\(Int((level * 100).rounded()))"
+            s.battery = Battery(level: level, charging: true, onPower: true)
+            if level != 0.6 { _ = try render(s, name) }
+            phone.battery = s.battery
+            try renderPhone(phone, proMax, name)
+        }
         s.battery = Battery(level: 1, charging: false, onPower: true)
         _ = try render(s, "battery-plugged")
         // The battery is 23 x 11 points, 8 in from the screen's right edge. Its fill starts 0.3
