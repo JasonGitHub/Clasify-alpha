@@ -456,6 +456,7 @@ func sampleState(platform: Platform = .mac) -> AppState {
     @Test func theInputCountDoesNotClick() {
         #expect(PocketSkin.counts(.inputUsed(.wheelKeys)) && PocketSkin.counts(.inputUsed(.turn3DDrag)))
         #expect(!PocketSkin.counts(.wheel(1)) && !PocketSkin.counts(.play) && !PocketSkin.repeats(.inputUsed(.wheelKeys)))
+        #expect(PocketSkin.followsTap(.nowCoverFly(token: 1)) && !PocketSkin.followsTap(.nowCoverTap))  // CLA-257: one click a tap
     }
 
     /// CLA-183, card CS: on Search, the keys type; ←/→, S, R and Space are no shortcuts there.

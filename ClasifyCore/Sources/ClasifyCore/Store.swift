@@ -165,6 +165,9 @@ public struct LibraryWords: Equatable, Sendable {
     /// CLA-220: Cover Flow can show the playlists, with their own covers, and Settings has the
     /// Cover Flow row. On for Apple Music only ("Apple Music first").
     public var coverFlowPlaylists: Bool
+    /// CLA-257: a tap on Now Playing's cover opens the playing song's album in Cover Flow. On
+    /// for Apple Music only.
+    public var coverOpensAlbum: Bool
     /// CLA-259: Settings has the Artists row, whose Popular opens an artist as its popular songs
     /// from the catalog (`AppState.artistList`). On for Apple Music only.
     public var artistShowsRow: Bool
@@ -174,7 +177,7 @@ public struct LibraryWords: Equatable, Sendable {
         needPlan: String, needPlanLine: String, getPlan: String, noPlan: String,
         albumsList: String = Playlist.likedSongsID, oneSong: String = "liked song", manySongs: String = "liked songs",
         libraryRows: Bool = false, songsScopeRow: Bool = false, coverFlowPlaylists: Bool = false,
-        artistShowsRow: Bool = false
+        coverOpensAlbum: Bool = false, artistShowsRow: Bool = false
     ) {
         self.likedSongs = likedSongs; self.service = service; self.like = like
         self.needPlan = needPlan; self.needPlanLine = needPlanLine; self.getPlan = getPlan; self.noPlan = noPlan
@@ -182,6 +185,7 @@ public struct LibraryWords: Equatable, Sendable {
         self.libraryRows = libraryRows
         self.songsScopeRow = songsScopeRow
         self.coverFlowPlaylists = coverFlowPlaylists
+        self.coverOpensAlbum = coverOpensAlbum
         self.artistShowsRow = artistShowsRow
     }
 
@@ -194,7 +198,7 @@ public struct LibraryWords: Equatable, Sendable {
         needPlan: "Not subscribed", needPlanLine: "To play music, we need Apple Music.",
         getPlan: "Get Apple Music", noPlan: "No plan",
         albumsList: Playlist.libraryID, oneSong: "song", manySongs: "songs", libraryRows: true, songsScopeRow: true,
-        coverFlowPlaylists: true, artistShowsRow: true)
+        coverFlowPlaylists: true, coverOpensAlbum: true, artistShowsRow: true)
 }
 
 /// Holds all app state. Only `send` changes it, and only through `reduce`.

@@ -99,10 +99,10 @@ final class PhoneModel {
     }
 
     /// An input from the skin. A press of the center button or of the ring (MENU, play, next,
-    /// previous) taps first, then the store gets the press.
+    /// previous), or a tap on Now Playing's cover, taps first, then the store gets the press.
     func send(_ action: Action) {
         switch action {
-        case .select, .menu, .play, .next, .prev: haptics?.press()
+        case .select, .menu, .play, .next, .prev, .nowCoverTap: haptics?.press()  // CLA-257: the cover tap as a center press
         default: break
         }
         store.send(action)
