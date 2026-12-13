@@ -113,6 +113,21 @@ import Testing
         #expect(s.top.screen == .coverFlow && !s.top.loading && !s.top.error && s.coverFlowHoldAt == nil)
     }
 
+    /// Codex on #753: the connection drops during the wait; the albums are read, so Cover Flow
+    /// opens with them, not with the offline look.
+    @Test func aConnectionLostDuringTheWaitStillOpensTheReadAlbums() {
+        var s = albumsRead()
+        openCoverFlow(&s)
+        s.offline = true
+        send(&s, .tick, now: 1001.5)
+        #expect(s.top.screen == .coverFlow && !s.top.loading && !s.top.error && s.coverFlowAlbums.map(\.name) == ["Parcels"])
+        var failed = albumsRead()
+        openCoverFlow(&failed)
+        failed.offline = true
+        send(&failed, .playlistsRefreshed(nil), now: 1000.4)
+        #expect(!failed.top.loading && !failed.top.error)
+    }
+
     @Test func coverFlowWaitsForTheAlbumsAndTheListWhenNeitherIsRead() {
         var s = launched()
         openCoverFlow(&s)

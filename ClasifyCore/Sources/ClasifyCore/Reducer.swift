@@ -446,12 +446,15 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         fetch(screen)
     }
     /// CLA-247: ends Cover Flow's wait for the playlist list. Its open goes on when its albums
-    /// are there; while their read still runs, that read's answer ends the load.
+    /// are there; while their read still runs, that read's answer ends the load. The albums are
+    /// read, so the open never shows the offline look, also when the connection dropped during
+    /// the wait (Codex on #753): only the playlist list, which is extra, did not come.
     func endCoverFlowHold() {
         guard s.coverFlowHoldAt != nil else { return }
         s.coverFlowHoldAt = nil
         guard s.top.screen == .coverFlow, s.top.loading, s.isLoaded(.coverFlow) else { return }
-        finishLoad(s.top.token, ok: true)
+        s.top.loading = false; s.top.error = false; s.top.failStatus = nil
+        placeCoverFlow()
     }
     /// Ends the top frame's load. A pending shuffle starts when the load worked.
     func finishLoad(_ token: Int, ok: Bool) {
