@@ -293,7 +293,7 @@ struct NowLines: View {
         let room = m.nowRoom()
         let widths = lines.map { Self.width($0.text, size: $0.size) }
         let still = Labels.nowScroll(widths: widths, room: room, at: 0) == nil
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still || reduceMotion || fixedTime != nil)) { context in
+        TimelineView(.animation(minimumInterval: m.scrollInterval, paused: still || reduceMotion || fixedTime != nil)) { context in
             let t = reduceMotion ? 0 : fixedTime ?? context.date.timeIntervalSinceReferenceDate - start
             let scroll = reduceMotion ? nil : Labels.nowScroll(widths: widths, room: room, at: t)
             ZStack(alignment: .topLeading) {
