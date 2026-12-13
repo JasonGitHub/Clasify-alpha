@@ -471,7 +471,7 @@ public enum AppleMusicReads {
         }
         if !byID.isEmpty {  // CLA-235
             let returned = Set(templates.keys)
-            PlayLog.shared.add("playlist covers: \(covers.count) of \(byID.values.joined().count) found, "
+            PlayLog.shared.add("playlist covers from catalog data: \(covers.count) of \(byID.values.joined().count) found, "
                 + "\(byID.keys.filter { !returned.contains($0) }.count) catalog playlists with no artwork")
         }
         return covers
