@@ -992,7 +992,9 @@ public struct AppState: Equatable, Sendable {
     public static let artistsKey = ":artists"
     /// The playlists (and `Playlist.likedSongsID`) whose tracks were read in this session.
     public var loadedTracks: Set<String> = []
-    public var current: TrackRef?
+    /// CLA-272 (Codex on #784): another song, or none, drops the quality report, so a return to
+    /// an earlier song does not show its old report before a new one comes.
+    public var current: TrackRef? { didSet { if current?.track != oldValue?.track { audioReport = nil } } }
     /// What `current` showed before the newest load, so a load that fails can show it again.
     public var beforeLoad: BeforeLoad?
     /// A load started and the engine did not report it yet. A new load then keeps `beforeLoad`.
