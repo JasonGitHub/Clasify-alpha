@@ -54,7 +54,6 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
-				Phone.entitlements,
 			);
 			target = C1A500000000000000000027 /* myPod iPhone */;
 		};
@@ -70,7 +69,6 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
-				Lock.entitlements,
 			);
 			target = C1A50000000000000000004A /* myPod Lock */;
 		};
@@ -347,7 +345,6 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				CODE_SIGN_ENTITLEMENTS = ClasifyPhone/Phone.entitlements;
 				INFOPLIST_FILE = ClasifyPhone/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = myPod;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
@@ -381,7 +378,6 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				CODE_SIGN_ENTITLEMENTS = ClasifyPhone/Phone.entitlements;
 				INFOPLIST_FILE = ClasifyPhone/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = myPod;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
@@ -528,7 +524,6 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				CODE_SIGN_ENTITLEMENTS = ClasifyPhone/Phone.entitlements;
 				INFOPLIST_FILE = ClasifyPhone/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = myPod;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
@@ -621,7 +616,6 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				CODE_SIGN_ENTITLEMENTS = ClasifyLock/Lock.entitlements;
 				INFOPLIST_FILE = ClasifyLock/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "myPod Lock";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -650,7 +644,6 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				CODE_SIGN_ENTITLEMENTS = ClasifyLock/Lock.entitlements;
 				INFOPLIST_FILE = ClasifyLock/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "myPod Lock";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -679,7 +672,6 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				CODE_SIGN_ENTITLEMENTS = ClasifyLock/Lock.entitlements;
 				INFOPLIST_FILE = ClasifyLock/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "myPod Lock";
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
