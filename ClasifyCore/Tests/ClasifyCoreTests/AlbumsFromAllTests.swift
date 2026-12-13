@@ -124,11 +124,33 @@ import Testing
         s.refreshing.insert(Playlist.allSongsID)
         send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all.filter { $0.artist != "Steely Dan" }))
         #expect(s.tracks(in: aja).isEmpty && !s.albums.contains { $0.id == aja })
+        #expect(!s.loadedTracks.contains(aja) && s.readAt[aja] == nil)  // read again at its next open
         // Codex on #757: when it comes back to the playlists, it opens with its songs again.
         s.refreshing.insert(Playlist.allSongsID)
         send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all))
         #expect(s.tracks(in: aja).map(\.id) == ["applemusic:song:aja1", "applemusic:song:aja2"])
         #expect(s.albums.contains { $0.id == aja })
+    }
+
+    /// Codex on #757: an outside album opened with its catalog read (more songs than the playlists
+    /// have) leaves the playlists and comes back. Its next open reads again, so the screen rows are
+    /// the read's songs, the same list in the same order that the player queues.
+    @Test func anOutsideAlbumThatComesBackShowsTheSameSongsAsTheQueue() {
+        var s = state()
+        let ajaAlbum = Self.own("Aja", "Steely Dan"), aja = ajaAlbum.id
+        let catalog = (1...3).map { Self.song("aja\($0)", "Steely Dan", ajaAlbum, $0) }  // aja3: catalog only
+        s.library.append(Playlist(id: aja, name: "", tracks: catalog))
+        s.loadedTracks.insert(aja); s.readAt[aja] = 100
+        s.refreshing.insert(Playlist.allSongsID)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all.filter { $0.artist != "Steely Dan" }))
+        #expect(s.tracks(in: aja).isEmpty && !s.isLoaded(.tracks(playlist: aja)))
+        s.refreshing.insert(Playlist.allSongsID)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all))
+        #expect(!s.isLoaded(.tracks(playlist: aja)))  // the open reads it again
+        s.tok += 1
+        s.stack.append(Frame(screen: .tracks(playlist: aja), loading: true, token: s.tok))
+        send(&s, .tracksLoaded(token: s.tok, playlist: aja, tracks: catalog))
+        #expect(s.tracks(in: aja).map(\.id) == catalog.map(\.id))
     }
 
     /// Codex on #756: a playlist change makes the All list old; Albums reads it again on open.

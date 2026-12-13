@@ -321,6 +321,7 @@ public final class AppleMusicLibrary: Library {
         AppleMusicReads.missedCovers = false
         AppleMusicReads.forgetLibrary()
         AppleMusicReads.forgetPlaylists(songs: true)
+        AppleMusicReads.forgetOutsideAlbums()  // CLA-250 (Codex on #757)
         AppleMusicReads.playlistCovers.forget()  // CLA-246
         Task { await covers.forget() }
     }
