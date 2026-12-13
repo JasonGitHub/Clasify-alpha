@@ -57,20 +57,21 @@ import Testing
         #expect(QueueOrder.order(count: 3, start: 3, shape: off, using: &random).isEmpty)
     }
 
-    // CLA-242: the first queue is the picked song and the next rows; the rest comes after.
-    @Test func aBigOrderStartsWithTheWindowAndKeepsTheRestInOrder() {
+    // CLA-242: the first queue is the picked song alone; the rest comes after, in order.
+    @Test func aBigOrderStartsWithThePickedSongAndKeepsTheRestInOrder() {
         let order = Array((0..<765).reversed())
         let (start, rest) = QueueOrder.split(order)
-        #expect(start == Array(order.prefix(25)))
-        #expect(rest == Array(order.dropFirst(25)))
-        #expect(start.first == 764)  // the picked song stays first
+        #expect(start == [764])  // the picked song
+        #expect(rest == Array(order.dropFirst()))
         #expect(start + rest == order)
+        #expect(QueueOrder.split([42]) == (start: [42], rest: []))  // a list of one song
     }
 
-    @Test func aSmallOrderStartsWhole() {
-        #expect(QueueOrder.split([4, 5, 6]) == (start: [4, 5, 6], rest: []))
-        #expect(QueueOrder.split(Array(0..<25)).rest.isEmpty)
-        #expect(QueueOrder.split(Array(0..<26)).rest == [25])
+    @Test func aWiderWindowStartsWithTheNextRowsToo() {
+        let order = Array((0..<765).reversed())
+        #expect(QueueOrder.split(order, window: 25).start == Array(order.prefix(25)))
+        #expect(QueueOrder.split([4, 5, 6], window: 25) == (start: [4, 5, 6], rest: []))
+        #expect(QueueOrder.split(Array(0..<26), window: 25).rest == [25])
         #expect(QueueOrder.split([]) == (start: [], rest: []))
     }
 
@@ -99,7 +100,7 @@ import Testing
         #expect(!QueueOrder.needsTopUp(count: 765, queued: 25, index: 18, entries: 25))  // 6 follow
         #expect(QueueOrder.needsTopUp(count: 765, queued: 25, index: 19, entries: 25))  // 5 follow
         #expect(QueueOrder.needsTopUp(count: 765, queued: 25, index: 24, entries: 25))  // the last one
-        #expect(QueueOrder.needsTopUp(count: 765, queued: 1, index: 0, entries: 1))  // the error-6 retry: 1 song
+        #expect(QueueOrder.needsTopUp(count: 765, queued: 1, index: 0, entries: 1))  // the one-song start
     }
 
     @Test func aFullQueueOrNoCurrentEntryAddsNothing() {
