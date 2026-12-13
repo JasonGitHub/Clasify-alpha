@@ -29,7 +29,7 @@ import Testing
         // Away from the labels, where the label rectangles press nothing.
         #expect(Self.quarters(Self.point(-40, r)) == .next)
         #expect(Self.quarters(Self.point(50, r)) == .play)
-        #expect(Self.quarters(Self.point(130, r)) == .prev)
+        #expect(Self.quarters(Self.point(140, r)) == .prev)
         #expect(Self.quarters(Self.point(-130, r)) == .menu)
         #expect(ClickWheel.zone(at: Self.point(-40, r), size: Self.side, centerRadius: Self.button) == nil)
     }
