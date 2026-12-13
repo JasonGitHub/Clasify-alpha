@@ -165,6 +165,12 @@ public final class AppleMusicLibrary: Library {
                 guard let songs = await AppleMusicReads.outsideAlbum(id) else { throw AppleMusicReadError.noList }
                 let album = AppleMusicID.outsideAlbum(id)
                 tracks = await AppleMusicReads.tracks(songs).map { var t = $0; t.album = album; return t }
+            } else if ClasifyCore.Playlist.outsideArtistName(id) != nil {
+                // CLA-250 step E: an artist that only playlist songs have: its songs in the All
+                // list, in the order the player queues them (`outsideArtist`). Not kept here: the
+                // All list's reads are, so each open sorts the newest of them.
+                guard let songs = await AppleMusicReads.outsideArtist(id) else { throw AppleMusicReadError.noList }
+                tracks = await AppleMusicReads.tracks(songs)
             } else {
                 tracks = try await readShared(id)
             }
@@ -257,7 +263,8 @@ public final class AppleMusicLibrary: Library {
             AppleMusicReads.forgetPlaylists(songs: true)
             return await tracks(of: playlist)
         }
-        if ClasifyCore.Album.isID(playlist) && playlist.contains(AppleMusicID.nameKeySeparator) {
+        let outsideArtist = ClasifyCore.Playlist.outsideArtistName(playlist) != nil  // CLA-250 step E
+        if outsideArtist || (ClasifyCore.Album.isID(playlist) && playlist.contains(AppleMusicID.nameKeySeparator)) {
             // CLA-250 (Codex on #756): an album that only playlist songs have comes from the All
             // list, so the All list and the playlists under it are read again first.
             guard await reread(ClasifyCore.Playlist.allSongsID) != nil else {
@@ -265,7 +272,7 @@ public final class AppleMusicLibrary: Library {
                 return nil
             }
             trackReads[playlist] = nil
-            AppleMusicReads.forgetOutsideAlbum(playlist)  // the catalog album too; the queue reads the same new one
+            if !outsideArtist { AppleMusicReads.forgetOutsideAlbum(playlist) }  // the catalog album too; the queue reads the same new one
             return await tracks(of: playlist)
         }
         guard playlist == library || playlist == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(playlist) else {

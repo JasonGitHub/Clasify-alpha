@@ -30,6 +30,8 @@ import Testing
         for p in 0..<50 {
             s.library.append(Playlist(id: "applemusic:playlist:p.\(p)", name: "Playlist \(p)", tracks: []))
         }
+        s.artists = (0..<80).map { Playlist(id: "applemusic:artist:\($0)", name: "Artist \($0)", tracks: []) }
+        s.artistsLoaded = true
         #expect(s.albums.count == 500)
 
         let runs = 20
@@ -47,5 +49,7 @@ import Testing
         ms("album(_:) library") { s.album("applemusic:album:l.200") == nil ? 0 : 1 }
         ms("tracks(in:) outside album") { s.tracks(in: middle).count }
         ms("outsideTracks") { s.outsideTracks.count }
+        ms("artistRows (step E)") { s.artistRows.count }
+        ms("tracks(in:) outside artist, not opened") { s.tracks(in: Playlist.outsideArtistID("Other 5")).count }
     }
 }

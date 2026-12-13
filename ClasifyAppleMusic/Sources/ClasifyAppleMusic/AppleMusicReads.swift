@@ -176,6 +176,7 @@ public enum AppleMusicReads {
     /// (`applemusic:album:`, its library songs: `album(_:)`). nil when the context can't be read.
     static func songs(for context: String) async -> [Song]? {
         if context == ClasifyCore.Playlist.allSongsID { return await allSongs() }
+        if ClasifyCore.Playlist.outsideArtistName(context) != nil { return await outsideArtist(context) }  // CLA-250 step E
         if context == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(context) {
             guard let albums = try? await libraryAlbums(), let order = try? await order(of: context, in: albums) else { return nil }
             let songs = albums.flatMap { $0.songs }
@@ -191,7 +192,21 @@ public enum AppleMusicReads {
         return try? await album(context)
     }
 
-    // MARK: Albums from outside the library (CLA-250)
+    // MARK: Albums and artists from outside the library (CLA-250)
+
+    /// Step E: the songs of an artist that only playlist songs have (`Playlist.outsideArtistID`):
+    /// the All list's songs whose artist or album artist has its name (`Playlist.isOutsideArtist`),
+    /// in `Track.artistOrder`,
+    /// as the core's `outsideArtistSongs` orders them. The list screen and the player's queue
+    /// both use this, so they match. nil when the All list can't be read.
+    static func outsideArtist(_ id: String) async -> [Song]? {
+        guard let name = ClasifyCore.Playlist.outsideArtistName(id), let all = await allSongs() else { return nil }
+        let keys = all.enumerated().map { i, song in var key = track(song); key.id = String(i); return key }
+        let mine = keys.filter {
+            ClasifyCore.Playlist.isOutsideArtist(name, $0.artist) || ClasifyCore.Playlist.isOutsideArtist(name, $0.album?.artist)
+        }
+        return ClasifyCore.Track.artistOrder(mine).compactMap { Int($0.id) }.map { all[$0] }
+    }
 
     /// The songs of an album that only playlist songs have (its ID is its title and artist,
     /// `track`): the whole album from the catalog, read once at its first open and kept for the

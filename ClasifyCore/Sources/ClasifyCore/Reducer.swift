@@ -446,7 +446,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         fetch(screen)
     }
     /// CLA-250: Albums and Cover Flow with the Library setting All also show the albums of the
-    /// playlist songs, which come from the All list. When it was never read (the Mac has no
+    /// playlist songs, and Artists their artists (step E), which come from the All list. When it was never read (the Mac has no
     /// read-ahead), it reads quietly now; the library's albums show first, and the others join
     /// when it answers, with the selection kept (`keepAlbums`).
     func readAllForAlbums() {
@@ -1350,7 +1350,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 }
                 if !s.top.loading { placeCoverFlow() }
             case .playlists: open(.playlists)
-            case .artists: open(.artists)
+            case .artists: open(.artists); readAllForAlbums()  // CLA-250 step E: the outside artists too
             case .songs: open(.tracks(playlist: s.shuffleTarget))  // CLA-223: the Songs setting
             case .artist(let id): open(.tracks(playlist: id))
             case .albums: open(.albums); readAllForAlbums()
@@ -1790,17 +1790,22 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // that only playlist songs have, so they change with it.
             let withAll = id == Playlist.allSongsID && s.albumsHaveAll
             let albums = id == Playlist.libraryID || withAll ? s.library.map(\.id).filter(Album.isID) : []
-            for f in s.stack where (s.readKey(f.screen) == id || albums.contains(s.readKey(f.screen))) && !screens.contains(f.screen) {
+            // CLA-250 step E: and the songs of the opened artists that only playlist songs have.
+            let artists = withAll ? s.library.map(\.id).filter { Playlist.outsideArtistName($0) != nil } : []
+            for f in s.stack where (s.readKey(f.screen) == id || albums.contains(s.readKey(f.screen)) || artists.contains(s.readKey(f.screen)))
+                && !screens.contains(f.screen) {
                 screens.append(f.screen)
             }
             let old = screens.map { s.rows(for: Frame(screen: $0)) }
             // CLA-250: the All list's albums show in Albums and Cover Flow too.
             let oldAlbums = id == Playlist.allSongsID && s.albumsHaveAll && !screens.contains(.albums)
                 ? s.rows(for: Frame(screen: .albums)) : nil
+            let oldArtists = withAll ? s.rows(for: Frame(screen: .artists)) : nil  // step E: and in Artists
             // The playing track left the list (or its album): keep its details for Now Playing.
             // An album that was not read shows its liked songs, so it changes with Liked Songs.
             let pl = s.current?.playlist ?? ""
-            let shows = pl == id || albums.contains(pl) || (id == s.albumsList && Album.isID(pl) && !s.loadedTracks.contains(pl))
+            let shows = pl == id || albums.contains(pl) || artists.contains(pl)  // step E: an opened outside artist (Codex on #763)
+                || (id == s.albumsList && Album.isID(pl) && !s.loadedTracks.contains(pl))
             let playing = shows ? s.current.flatMap { s.track($0) } : nil
             s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
             for j in s.library.indices where albums.contains(s.library[j].id) {
@@ -1819,10 +1824,18 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                     s.loadedTracks.remove(album); s.readAt[album] = nil
                 }
             }
+            // Step E: an opened artist from outside the library has the All list's songs, as the
+            // player queues them; one that left has none and is read again at its next open.
+            for j in s.library.indices where artists.contains(s.library[j].id) {
+                let artist = s.library[j].id
+                s.library[j].tracks = s.outsideArtistSongs(artist); s.library[j].trackCount = s.library[j].tracks.count
+                if s.library[j].tracks.isEmpty { s.loadedTracks.remove(artist); s.readAt[artist] = nil }
+            }
             if let ref = s.current, let playing, s.track(ref) == nil { keepExtra(playing) }
             s.readAt[id] = now
             for (screen, rows) in zip(screens, old) { keepSelection(on: screen, old: rows) }
             if let oldAlbums { keepAlbums(old: oldAlbums) }  // CLA-250
+            if let oldArtists { keepSelection(on: .artists, old: oldArtists) }
             // Cover Flow opens again on the album it shows now, also when its album left.
             if let flow = s.stack.last(where: { $0.screen == .coverFlow }) {
                 let albums = s.coverFlowAlbums
@@ -1834,6 +1847,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.artReads[id] = nil
             guard let tracks, !s.loadedTracks.contains(id) else { return }
             let oldAlbums = id == Playlist.allSongsID && s.albumsHaveAll ? s.rows(for: Frame(screen: .albums)) : nil  // CLA-250
+            let oldArtists = oldAlbums == nil ? nil : s.rows(for: Frame(screen: .artists))  // step E
             // Kept like an open's read, so opening the playlist later needs no read.
             if let i = s.library.firstIndex(where: { $0.id == id }) {
                 s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
@@ -1849,6 +1863,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.loadedTracks.insert(id)
             s.readAt[id] = now
             if let oldAlbums { keepAlbums(old: oldAlbums) }
+            if let oldArtists { keepSelection(on: .artists, old: oldArtists) }
 
         case .tracksLoaded(let token, let id, let tracks):
             // CLA-173: read behind the covers, while they still show.
@@ -1951,7 +1966,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             }
             // CLA-250 (Codex on #756): Albums or Cover Flow opened meanwhile: the All list's
             // albums read now too.
-            if s.top.screen == .albums || s.top.screen == .coverFlow { readAllForAlbums() }
+            if s.top.screen == .albums || s.top.screen == .coverFlow || s.top.screen == .artists { readAllForAlbums() }
             // During setup, Hello and the color pick stay. The login screen goes on, and so does
             // Access is off after access was turned on (card BM, 258).
             if s.top.screen == .login || s.top.screen == .accessOff { setupNext() }
