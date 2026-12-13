@@ -1515,24 +1515,64 @@ import Testing
         #expect(lower.r - upper.r > 40, "it fades out downward: \(upper) to \(lower)")
     }
 
-    /// Card Y as Jason chose it (22:17 JST, 11-07): the gray frame #636364 and the first shading,
-    /// not the gray-green Y.1 of CLA-30.
-    @Test func theBatteryHasTheGrayFrameAndFirstShading() throws {
-        let battery = Labels.BatteryText(level: 0.5, red: false, mark: nil, label: "Battery 50%")
-        let renderer = ImageRenderer(content: BatteryView(battery: battery).background(Color.white))
-        renderer.scale = 10
-        let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
-        let perUnit = BatteryView.width * 10 / 111  // pixels per view box unit
-        // The frame's left side, x 0 to 2 of the view box, halfway down.
-        let c = bitmap.colorAt(x: Int(1 * perUnit), y: Int(25 * perUnit))?.usingColorSpace(.sRGB) ?? .clear
-        let frame = (r: Int(c.redComponent * 255), g: Int(c.greenComponent * 255), b: Int(c.blueComponent * 255))
+    /// CLA-256 (Jason's build OK 19:06 JST 12-13): the redrawn battery in its six states, saved
+    /// 8 times its size as `battery-8x-<state>.png` for the design check. The frame is grey in
+    /// every state, charging shows a full green battery, and the gradients are the spec's.
+    @Test func theRedrawnBatteryInItsSixStates() throws {
+        var charging = sampleState()
+        charging.battery = Battery(level: 0.27, charging: true, onPower: true)
+        let states: [(String, Labels.BatteryText)] = [
+            ("full", .init(level: 1, red: false, mark: nil, label: "Battery 100%")),
+            ("60", .init(level: 0.6, red: false, mark: nil, label: "Battery 60%")),
+            ("20", .init(level: 0.2, red: false, mark: nil, label: "Battery 20%")),
+            ("low", .init(level: 0.12, red: true, mark: nil, label: "Battery 12%")),
+            ("charging", try #require(Labels.battery(in: charging))),  // full while charging
+            ("charged", .init(level: 1, red: false, mark: .plug, label: "Battery 100%, on power")),
+        ]
+        var shots: [String: NSBitmapImageRep] = [:]
+        for (name, battery) in states {
+            let renderer = ImageRenderer(content: BatteryView(battery: battery).background(Color.white))
+            renderer.scale = 8
+            let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+            if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+               let png = bitmap.representation(using: .png, properties: [:]) {
+                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("battery-8x-\(name).png"))
+            }
+            shots[name] = bitmap
+        }
+        let perUnit = BatteryView.width * 8 / 111  // pixels per view box unit
+        func rgb(_ name: String, _ x: Double, _ y: Double) -> (r: Int, g: Int, b: Int) {
+            let c = shots[name]?.colorAt(x: Int(x * perUnit), y: Int(y * perUnit))?.usingColorSpace(.sRGB) ?? .clear
+            return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+        }
+        // The frame's left side, halfway down: grey #636364 in every state, also when low.
         let want = try reference(0x636364)
-        #expect(near(frame, want), "frame \(frame), want \(want)")
-        // The gradients, as the first card Y lists them: 47 colors each, top to bottom.
-        #expect(BatteryView.fillAll.count == 47 && BatteryView.emptyAll.count == 47 && BatteryView.redAll.count == 47)
-        #expect(BatteryView.fillAll.first == 0x666866 && BatteryView.fillAll.last == 0x61695d)
-        #expect(BatteryView.emptyAll.first == 0x626263 && BatteryView.emptyAll.last == 0x686869)
-        #expect(BatteryView.redAll.first == 0x706866 && BatteryView.redAll.last == 0x66605f)
+        for (name, _) in states {
+            let frame = rgb(name, 0.8, 24.5)
+            #expect(near(frame, want), "\(name): frame \(frame), want \(want)")
+        }
+        // Charging at 27 %: green all along, as when full; the bolt in the middle is dark.
+        for name in ["charging", "full", "charged"] {
+            let end = rgb(name, 90, 30)
+            #expect(end.g > end.r + 15 && end.g > end.b + 15, "\(name): green at the right end \(end)")
+        }
+        let bolt = rgb("charging", 50, 30)
+        #expect(bolt.r < 60 && bolt.g < 60, "bolt \(bolt)")
+        // At 60 %: green before the level, the blue-grey tube after it.
+        let green = rgb("60", 30, 30), empty = rgb("60", 80, 30)
+        #expect(green.g > green.r + 15, "green \(green)")
+        #expect(empty.b > empty.r + 15 && empty.b > empty.g, "empty \(empty)")
+        // Low: red fill.
+        let red = rgb("low", 5, 30)
+        #expect(red.r > red.g + 15, "red \(red)")
+        // The gradients, as the spec lists them: offset and color, top to bottom.
+        #expect(BatteryView.fillAll.count == 18 && BatteryView.redAll.count == 18 && BatteryView.emptyAll.count == 9)
+        #expect(BatteryView.fillAll.map(\.1).first == 0xb3d368 && BatteryView.fillAll.map(\.1).last == 0x4a7a34)
+        #expect(BatteryView.redAll.map(\.1).first == 0xd38a70 && BatteryView.redAll.map(\.1).last == 0x7a3c30)
+        #expect(BatteryView.emptyAll.map(\.1).first == 0x555c6d && BatteryView.emptyAll.map(\.1).last == 0x6b7397)
+        for list in [BatteryView.fillAll, BatteryView.redAll, BatteryView.emptyAll] {
+            #expect(list.first?.0 == 0 && list.last?.0 == 1 && zip(list, list.dropFirst()).allSatisfy { $0.0 < $1.0 })
+        }
     }
 
     /// Round 7 card Y: the battery sits at the right of the title bar, 7 points after the play
@@ -1550,7 +1590,7 @@ import Testing
         _ = try render(s, "battery-charging")
         s.battery = Battery(level: 1, charging: false, onPower: true)
         _ = try render(s, "battery-plugged")
-        // The battery is 23 x 11 points, 8 in from the screen's right edge. Its fill starts 0.4
+        // The battery is 23 x 11 points, 8 in from the screen's right edge. Its fill starts 0.3
         // points into it: at 19% the fill ends 4.2 points in, at 50% 10.6 points in.
         let right: Int = Self.screenLeft + Self.screenWidth - 8, midY: Int = Self.screenTop + 9
         let fillX = right - 21  // 2 points into the battery: inside the fill at 19% and at 50%
