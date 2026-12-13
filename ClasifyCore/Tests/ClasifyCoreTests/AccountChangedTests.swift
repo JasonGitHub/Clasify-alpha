@@ -69,4 +69,28 @@ import Testing
         #expect(log.text.contains("account changed: lists and queue forgotten, reading again"))
         #expect(log.text.contains("account changed: nothing done"))
     }
+
+    /// Only the music, the lists and the reads go: no event (`.track`), the settings stay, and
+    /// the myPod sign in and the phone's lock card setting stay.
+    @Test func noEventAndTheSettingsStay() {
+        var s = playingAppleMusic(on: .phone)
+        s.settings.shuffle = !s.settings.shuffle
+        let before = s
+        let fx = reduce(&s, .accountChanged, Dependencies(now: { 100 }, random: { _ in 0 }))
+        #expect(!fx.contains { !$0.isNotTrack })
+        #expect(s.settings == before.settings && s.activated == before.activated)
+    }
+
+    /// CLA-253: a new account with no subscription gets in with its own songs, with no prompt
+    /// (the restore never asks) and no Not subscribed screen.
+    @MainActor @Test func aNewAccountWithNoSubscriptionGetsIn() async {
+        let lib = FakeLibrary()
+        lib.loginResult = .notPremium
+        let store = Store(player: FakePlayer(), library: lib, state: playingAppleMusic(on: .phone),
+                          env: Dependencies(now: { 0 }, random: { _ in 0 }), platform: .phone)
+        store.send(.accountChanged)
+        for _ in 0..<1000 where store.state.restoring { await Task.yield() }
+        #expect(lib.restoreAsks == [false])
+        #expect(store.state.signedIn && store.state.top.screen == .main && !store.state.catalogPlays)
+    }
 }
