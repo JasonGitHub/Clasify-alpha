@@ -176,6 +176,7 @@ public enum AppleMusicReads {
     /// (`applemusic:album:`, its library songs: `album(_:)`). nil when the context can't be read.
     static func songs(for context: String) async -> [Song]? {
         if context == ClasifyCore.Playlist.allSongsID { return await allSongs() }
+        if ClasifyCore.Playlist.popularArtistBase(context) != nil { return await popularArtist(context) }  // CLA-259
         if ClasifyCore.Playlist.outsideArtistName(context) != nil { return await outsideArtist(context) }  // CLA-250 step E
         if context == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(context) {
             guard let albums = try? await libraryAlbums(), let order = try? await order(of: context, in: albums) else { return nil }
@@ -190,6 +191,86 @@ public enum AppleMusicReads {
         // its ID is its title and artist (`track`), and its songs are those of the All list.
         if context.contains(AppleMusicID.nameKeySeparator) { return await outsideAlbum(context) }
         return try? await album(context)
+    }
+
+    // MARK: An artist's popular songs (CLA-259)
+
+    /// The popular songs of an artist (`Playlist.popularArtistID`) from the catalog: one of its
+    /// own songs' catalog ID (play parameters, or else an ISRC read), that catalog song's artist
+    /// with the same name (case and accents aside), then that artist's top songs that can play.
+    /// A catalog read only; nothing is added to the library. When a step fails, finds nothing or
+    /// no name matches: the artist's own songs, and the play log says which step. The result is
+    /// kept, so the list screen and the player's queue are the same songs. nil when the artist's
+    /// own songs can't be read.
+    static func popularArtist(_ id: String) async -> [Song]? {
+        guard let base = ClasifyCore.Playlist.popularArtistBase(id), let own = await songs(for: base) else { return nil }
+        let songs = try? await popularArtists.value(id) {
+            do {
+                return try await catalogTopSongs(of: own, name: artistName(base))
+            } catch {
+                if !(error is AppleMusicReadError) { PlayLog.shared.add("popular artist: catalog read failed, own songs") }
+                return own
+            }
+        }
+        popularOrder.removeAll { $0 == id }
+        popularOrder.append(id)
+        if popularOrder.count > popularLimit { popularArtists.forget(popularOrder.removeFirst()) }
+        return songs ?? own
+    }
+
+    /// The popular lists read, by ID. Memory only; at most `popularLimit` of them, the least
+    /// recently opened out first. `forgetLibrary` (a library read again, log out) clears them.
+    private static let popularArtists = SharedReads<String, [Song]>()
+    private static var popularOrder: [String] = []
+    static let popularLimit = 20
+
+    /// Forgets one popular list, so its next read asks the catalog again (a reread).
+    static func forgetPopularArtist(_ id: String) {
+        popularArtists.forget(id)
+        popularOrder.removeAll { $0 == id }
+    }
+
+    /// The name of artist row `id`: an outside artist's own, or a library artist's from `artists()`.
+    private static func artistName(_ id: String) async -> String? {
+        if let name = ClasifyCore.Playlist.outsideArtistName(id) { return name }
+        if artistNames[id] == nil { _ = try? await artists() }
+        return artistNames[id]
+    }
+
+    /// The catalog top songs of the artist `name`, found through `own`, its songs. Tries the
+    /// first three songs with a catalog ID, as one song can be a feature of another artist.
+    /// Throws when no step finds the artist or it has no playable top songs.
+    private static func catalogTopSongs(of own: [Song], name: String?) async throws -> [Song] {
+        let started = ContinuousClock.now
+        guard let name else {
+            PlayLog.shared.add("popular artist: no artist name, own songs")
+            throw AppleMusicReadError.missing
+        }
+        var how = "play parameters"
+        var ids = Array(own.lazy.compactMap { Self.catalogID($0) }.prefix(3))
+        if ids.isEmpty, let isrc = own.lazy.compactMap({ $0.isrc }).first(where: { !$0.isEmpty }) {
+            how = "ISRC"
+            let found = try await MusicCatalogResourceRequest<Song>(matching: \.isrc, equalTo: isrc).response().items
+            ids = found.prefix(1).map(\.id.rawValue)
+        }
+        guard !ids.isEmpty else {
+            PlayLog.shared.add("popular artist: no catalog song ID (\(own.count) songs), own songs")
+            throw AppleMusicReadError.missing
+        }
+        for id in ids {
+            var request = MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: MusicItemID(id))
+            request.properties = [.artists]
+            guard let artist = try await request.response().items.first?.artists?
+                .first(where: { ClasifyCore.Playlist.isOutsideArtist(name, $0.name) }) else { continue }  // same name compare
+            let top = try await artist.with([.topSongs]).topSongs.map(Array.init) ?? []
+            let playable = top.filter { $0.playParameters != nil }
+            PlayLog.shared.add("popular artist: catalog ID from \(how), \(playable.count) songs (\(top.count - playable.count) "
+                + "can't play), \(PlayLog.ms(since: started)) ms")
+            guard !playable.isEmpty else { throw AppleMusicReadError.noList }
+            return playable
+        }
+        PlayLog.shared.add("popular artist: catalog ID from \(how), no artist with the name, own songs")
+        throw AppleMusicReadError.missing
     }
 
     // MARK: Albums and artists from outside the library (CLA-250)
@@ -302,7 +383,12 @@ public enum AppleMusicReads {
     private static var libraryRead: Task<[LibraryAlbum], any Error>?
 
     /// Forgets the library read, so that the next read asks MusicKit again.
-    static func forgetLibrary() { libraryRead = nil; artistNames = [:] }
+    static func forgetLibrary() {
+        libraryRead = nil
+        artistNames = [:]
+        popularArtists.forgetAll()  // CLA-259
+        popularOrder = []
+    }
 
     // MARK: Artists and Songs (card BN)
 

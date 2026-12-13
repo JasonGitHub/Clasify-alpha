@@ -165,6 +165,11 @@ public final class AppleMusicLibrary: Library {
                 guard let songs = await AppleMusicReads.outsideAlbum(id) else { throw AppleMusicReadError.noList }
                 let album = AppleMusicID.outsideAlbum(id)
                 tracks = await AppleMusicReads.tracks(songs).map { var t = $0; t.album = album; return t }
+            } else if ClasifyCore.Playlist.popularArtistBase(id) != nil {
+                // CLA-259: an artist's popular songs from the catalog, or its own songs
+                // (`popularArtist`), kept there, so the list and the queue match.
+                guard let songs = await AppleMusicReads.popularArtist(id) else { throw AppleMusicReadError.noList }
+                tracks = await AppleMusicReads.tracks(songs)
             } else if ClasifyCore.Playlist.outsideArtistName(id) != nil {
                 // CLA-250 step E: an artist that only playlist songs have: its songs in the All
                 // list, in the order the player queues them (`outsideArtist`). Not kept here: the
@@ -261,6 +266,16 @@ public final class AppleMusicLibrary: Library {
             listRead = nil
             for id in trackReads.keys where id.hasPrefix(AppleMusicID.playlistPrefix) { trackReads[id] = nil }
             AppleMusicReads.forgetPlaylists(songs: true)
+            return await tracks(of: playlist)
+        }
+        if let base = ClasifyCore.Playlist.popularArtistBase(playlist) {
+            // CLA-259: the artist's own songs again first (they lead to the catalog artist and
+            // are the fallback), then the catalog again.
+            guard await reread(base) != nil else {
+                failures[playlist] = failures[base]
+                return nil
+            }
+            AppleMusicReads.forgetPopularArtist(playlist)
             return await tracks(of: playlist)
         }
         let outsideArtist = ClasifyCore.Playlist.outsideArtistName(playlist) != nil  // CLA-250 step E
