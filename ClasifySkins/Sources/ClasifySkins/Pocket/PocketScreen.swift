@@ -419,8 +419,8 @@ struct PocketScreen: View {
             }
             if Labels.betaTag(on: top.screen, in: state) { BetaTag() }
             switch Labels.playMark(in: state) {
-            case .playing: mark(.play, label: "Playing")
-            case .paused: mark(.pause, label: "Paused")
+            case .playing: TitleMark(icon: .play, label: "Playing")
+            case .paused: TitleMark(icon: .pause, label: "Paused")
             case nil: EmptyView()
             }
             // The battery, 7 points after the play mark. A Mac with no battery shows none, and
@@ -450,18 +450,6 @@ struct PocketScreen: View {
                 .fixedSize()
                 .accessibilityLabel("Beta")
         }
-    }
-
-    /// A 10 x 11 play or pause mark, glossy blue with a dark blue edge.
-    private func mark(_ icon: Icon, label: String) -> some View {
-        let shape = icon.fill.applying(CGAffineTransform(scaleX: 10 / icon.viewBox.width, y: 11 / icon.viewBox.height))
-        return ZStack {
-            shape.fill(Pocket.markGloss)
-            shape.stroke(Pocket.markEdge, lineWidth: 0.6)
-        }
-        .frame(width: 10, height: 11, alignment: .topLeading)
-        .accessibilityElement()
-        .accessibilityLabel(label)
     }
 
     /// The small device of a setup screen. Nil on other screens, and while a stored login is
