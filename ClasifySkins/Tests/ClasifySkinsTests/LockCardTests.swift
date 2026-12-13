@@ -95,9 +95,21 @@ extension PocketSnapshotTests {
            let png = bitmap.representation(using: .png, properties: [:]) {
             try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("lock-card-corners-8x.png"))
         }
+        // The pixels as 8-bit sRGB, as the PNG stores them: `NSBitmapImageRep.colorAt` reads the
+        // renderer's own color space, where #2a2a2a comes back near 55.
+        let w = image.width, h = image.height
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        try bytes.withUnsafeMutableBytes { buffer in
+            let context = try #require(CGContext(
+                data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        // Row 0 of the buffer is the picture's top row.
         func level(_ x: Int, _ y: Int) -> Int {
-            let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) ?? .clear
-            return Int(max(c.redComponent, c.greenComponent, c.blueComponent) * 255)
+            let i = (y * w + x) * 4
+            return Int(max(bytes[i], bytes[i + 1], bytes[i + 2]))
         }
         // The screen: 12 from the card's left, top and bottom, and 12 + 122 + 12 from its right.
         let screen = CGRect(x: 12, y: 12, width: CGFloat(width - 12 - 12 - 122 - 12), height: LockCard.screenHeight)
