@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The title bar battery (round 7, card Y; redrawn for CLA-256). It is drawn in a 111 x 53 view
-/// box and scaled to 11 points tall, 23.04 wide. Back to front: the shadow, the tip, the frame,
+/// box and scaled to 11 points tall, 23.04 wide. Back to front: the edge light, the tip, the frame,
 /// the empty inside, the fill, the shading of the empty part, and the bolt or plug. The frame is
 /// grey in every state. What shows in which state (full while charging) is `Labels.battery`.
 struct BatteryView: View {
@@ -20,10 +20,14 @@ struct BatteryView: View {
         let level = min(max(battery.level, 0), 1)
         let fillEnd = Self.insideRect.minX + Self.insideRect.width * level
         ZStack(alignment: .topLeading) {
-            // The shadow under the frame: #6e6e6f at 55 % fading out downward, y 49 to 53.
-            Path(roundedRect: CGRect(x: 2, y: 48, width: 97, height: 5), cornerRadius: 2).fill(LinearGradient(
-                colors: [Color(hex: 0x6e6e6f, opacity: 0.55), Color(hex: 0x6e6e6f, opacity: 0)],
-                startPoint: Self.at(y: 49), endPoint: Self.at(y: 53)))
+            // CLA-258: a soft light under the frame's lower edge, in place of the grey shadow: the
+            // frame's outline moved down, white from 45 % of y 0 to 51.
+            Path(roundedRect: CGRect(x: 0, y: 0, width: 101, height: 49), cornerRadius: 5).stroke(LinearGradient(
+                stops: [.init(color: .white.opacity(0), location: 0), .init(color: .white.opacity(0), location: 0.45),
+                        .init(color: .white.opacity(0.85), location: 1)],
+                startPoint: Self.at(y: 0), endPoint: Self.at(y: 51)), lineWidth: 2.45)
+                .offset(x: 0.35, y: 1.75)
+                .blur(radius: 0.6)
             Self.tip.fill(Self.vertical([(0, 0x8f9390), (0.35, 0xe4e6e3), (1, 0x7f837f)], from: 19, to: 32))
             Self.tip.stroke(Color(hex: 0x6d726d), lineWidth: 0.8)
             Path(roundedRect: CGRect(x: 0, y: 0, width: 101, height: 49), cornerRadius: 5)
