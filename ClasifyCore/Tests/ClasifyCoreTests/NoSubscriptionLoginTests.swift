@@ -1,9 +1,9 @@
 import Testing
 @testable import ClasifyCore
 
-/// CLA-253 TEST: on the iPhone, an Apple Music account with no subscription signs in, so that a
-/// real phone shows whether owned songs play. The Macs stop at Not subscribed, as before.
-@Suite struct NoSubscriptionTestLoginTests {
+/// CLA-253 (decided by Jason 17:02 JST 12-13): on the iPhone, an Apple Music account with no
+/// subscription signs in and sees its own songs. The Macs stop at Not subscribed, as before.
+@Suite struct NoSubscriptionLoginTests {
     func phone() -> AppState {
         var s = AppState(platform: .phone)
         s.service = .appleMusic

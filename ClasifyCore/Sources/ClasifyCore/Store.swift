@@ -377,11 +377,11 @@ public final class Store {
     }
     static let pageWait = 2.0
 
-    /// CLA-253 TEST: where `Features.noSubscriptionLogin` is on, an Apple Music login with no
+    /// CLA-253 (decided by Jason 17:02 JST 12-13): where `Features.noSubscriptionLogin` is on, an Apple Music login with no
     /// subscription counts as a login that worked, and the play log says so.
     func passing(_ result: LoginResult) -> LoginResult {
         guard Self.passes(result, state) else { return result }
-        playLog.add("sign in: no Apple Music subscription, let in for the owned songs test (CLA-253)")
+        playLog.add("sign in: no Apple Music subscription, signs in for its own songs (CLA-253)")
         return .ok
     }
 

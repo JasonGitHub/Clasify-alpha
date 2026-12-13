@@ -64,11 +64,84 @@ public final class AppleMusicLibrary: Library {
             let list = try await read.value
             failures[""] = nil
             askRereadForCovers()  // CLA-235: a playlist cover read that failed or ran late
-            return list
+            return await withSongCovers(list)
         } catch {
             if listRead == read { listRead = nil }
             failed("", error)
             return nil
+        }
+    }
+
+    /// CLA-254 (Jason 16:32 JST 12-13): for Cover Flow, the cover of the first song with one, by
+    /// playlist ID, for playlists with no own or catalog cover, such as "Purchased Music". Memory
+    /// only. A read for each, started after the playlist list, through the shared song read.
+    private var songCovers: [String: (small: String, large: String?)] = [:]
+    private var songCoverReads: [String: Task<Void, Never>] = [:]
+    /// The playlists whose song cover read has ended (with or without a cover).
+    private var songCoverEnded: Set<String> = []
+    /// A song cover that comes after the list stopped waiting asks for one reread (CLA-235's
+    /// `onRereadForCovers`), once per sign-in.
+    private var lateCovers = LateReadAsk()
+    /// At most this many playlists read their songs for a cover, all at once, and the list waits
+    /// for them at most `songCoverWait`.
+    static let songCoverMax = 20
+    static let songCoverWait = Duration.milliseconds(500)
+
+    /// CLA-254: `list` with each playlist that has no cover of its own taking its first song's.
+    private func withSongCovers(_ list: [ClasifyCore.Playlist]) async -> [ClasifyCore.Playlist] {
+        let missing = list.filter { $0.coverID == nil }.prefix(Self.songCoverMax)
+        guard !missing.isEmpty else { return list }
+        for playlist in missing where songCoverReads[playlist.id] == nil {
+            let id = playlist.id, name = playlist.name
+            songCoverReads[id] = Task { [weak self] in
+                guard let self else { return }
+                let tracks = try? await self.readShared(id)
+                guard !Task.isCancelled else { return }  // a log out
+                if let tracks {
+                    self.songCovers[id] = ClasifyCore.Playlist.songCover(tracks)
+                    self.songCoverEnded.insert(id)
+                    PlayLog.shared.add("playlist \(name): " + (self.songCovers[id] == nil ? "no song with a cover" : "cover from its first song"))
+                } else {
+                    self.songCoverReads[id] = nil  // the next list read tries again
+                }
+                if self.lateCovers.readEnded(id, found: tracks != nil && self.songCovers[id] != nil) {
+                    PlayLog.shared.add("playlist song covers came late: one reread")
+                    self.onRereadForCovers?()
+                }
+            }
+        }
+        await Self.wait(for: missing.compactMap { songCoverReads[$0.id] }, atMost: Self.songCoverWait)
+        lateCovers.waitEnded(stillReading: missing.map(\.id).filter { songCoverReads[$0] != nil && !songCoverEnded.contains($0) })
+        return list.map { playlist in
+            guard playlist.coverID == nil, let cover = songCovers[playlist.id] else { return playlist }
+            var with = playlist
+            with.coverID = cover.small
+            with.largeCoverID = cover.large
+            with.coverFromSong = true
+            return with
+        }
+    }
+
+    /// Waits until `reads` end or `limit` passes, whichever is first. The reads go on after it.
+    /// (Not a task group: it would wait for its child that awaits a slow read, Codex on #761.)
+    private static func wait(for reads: [Task<Void, Never>], atMost limit: Duration) async {
+        guard !reads.isEmpty else { return }
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            let once = WaitOnce(done)
+            Task { for read in reads { await read.value }; once.finish() }
+            Task { try? await Task.sleep(for: limit); once.finish() }
+        }
+    }
+
+    /// Resumes `wait`'s continuation once: the first of the reads' end and the time limit.
+    @MainActor private final class WaitOnce {
+        private let done: CheckedContinuation<Void, Never>
+        private var over = false
+        init(_ done: CheckedContinuation<Void, Never>) { self.done = done }
+        func finish() {
+            guard !over else { return }
+            over = true
+            done.resume()
         }
     }
 
@@ -163,6 +236,14 @@ public final class AppleMusicLibrary: Library {
 
     public func rereadPlaylists() async -> [ClasifyCore.Playlist]? {
         listRead = nil
+        // CLA-254: read the song covers again, from new song reads (Codex on #761); the known
+        // covers stay until then.
+        for id in songCoverReads.keys {
+            trackReads[id] = nil
+            AppleMusicReads.forgetPlaylist(id)
+        }
+        songCoverReads = [:]
+        songCoverEnded = []
         AppleMusicReads.forgetPlaylists(songs: false)
         await covers.forget()
         return await playlists()
@@ -340,6 +421,11 @@ public final class AppleMusicLibrary: Library {
         coverReread?.cancel()
         coverReread = nil
         coverRereadAsked = false
+        songCoverReads.values.forEach { $0.cancel() }
+        songCoverReads = [:]
+        songCovers = [:]
+        songCoverEnded = []
+        lateCovers.forget()
         AppleMusicReads.missedCovers = false
         AppleMusicReads.forgetLibrary()
         AppleMusicReads.forgetPlaylists(songs: true)

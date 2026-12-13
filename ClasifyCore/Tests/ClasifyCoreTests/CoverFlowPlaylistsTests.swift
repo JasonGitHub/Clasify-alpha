@@ -59,7 +59,7 @@ import Testing
         #expect(s.coverFlowShows == .all && names(s) == ["Abba Mix", "Aja", "Blue", "Chill"])
         #expect(s.coverFlowAlbums.map(\.artist) == [nil, "a", "a", nil])  // no artist: the label says "Playlist"
         #expect(s.albums.map(\.name) == ["Aja", "Blue"])  // the Albums screen keeps its albums
-        // A playlist shows its own cover, never one of its songs'; none given, none.
+        // A playlist shows its own cover; with none and its songs not read, none (CLA-254).
         #expect(s.albumCovers[Self.chill] == "pc" && s.albumLargeCovers[Self.chill] == "pl")
         #expect(s.albumCovers[Self.abba] == nil)
         #expect(s.rows(for: Frame(screen: .coverFlow)).count == 4)
@@ -138,6 +138,70 @@ import Testing
         ]), now: 151)
         #expect(names(s) == ["Aardvark", "Aja", "Blue", "Chill"] && names(s)[s.top.sel] == "Blue")
         #expect(s.albumCovers[Self.chill] == "pc2")
+    }
+
+    /// CLA-254 (Jason 16:32 JST 12-13, build 41: "Purchased Music" showed the notes): a
+    /// playlist with no own picture takes the cover of its first song that has one.
+    func abbaSongs(_ s: inout AppState, _ tracks: [Track]) {
+        let i = s.library.firstIndex { $0.id == Self.abba }!
+        s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
+        s.loadedTracks.insert(Self.abba)
+    }
+
+    func song(_ id: String, cover: String?, large: String? = nil) -> Track {
+        Track(id: id, title: id, artist: "b", duration: 100, coverID: cover, largeCoverID: large)
+    }
+
+    @Test func aPlaylistWithNoPictureTakesItsFirstSongsCover() {
+        var s = appleMusic()
+        abbaSongs(&s, [song("s0", cover: nil), song("s1", cover: "s1-small", large: "s1-large"), song("s2", cover: "s2-small")])
+        #expect(s.albumCovers[Self.abba] == "s1-small" && s.albumLargeCovers[Self.abba] == "s1-large")
+        s.stack.append(Frame(screen: .coverFlow))
+        s.top.sel = names(s).firstIndex(of: "Abba Mix")!
+        #expect(s.coverFlowCovers(large: true).isSuperset(of: ["s1-small", "s1-large"]))
+        #expect(s.library.first { $0.id == Self.abba }?.coverID == nil)  // the playlist's own cover stays unset
+    }
+
+    @Test func aPlaylistWithItsOwnPictureKeepsItWhenItsSongsHaveCovers() {
+        let s = appleMusic(playlistTracks: true)  // Chill's song has "song-cover"
+        #expect(s.albumCovers[Self.chill] == "pc" && s.albumLargeCovers[Self.chill] == "pl")
+    }
+
+    @Test func aPlaylistWithNoSongsOrNoSongCoverStaysOnTheNotes() {
+        var s = appleMusic()
+        abbaSongs(&s, [])
+        #expect(s.albumCovers[Self.abba] == nil && s.albumLargeCovers[Self.abba] == nil)
+        abbaSongs(&s, [song("s0", cover: nil), song("s1", cover: nil)])
+        #expect(s.albumCovers[Self.abba] == nil && s.albumLargeCovers[Self.abba] == nil)
+        #expect(Playlist.songCover([]) == nil)
+    }
+
+    @Test func theSongCoverFollowsAReread() {
+        var s = appleMusic()
+        abbaSongs(&s, [song("s1", cover: "s1-small")])
+        #expect(s.albumCovers[Self.abba] == "s1-small")
+        s.refreshing.insert(Self.abba)
+        send(&s, .tracksRefreshed(playlist: Self.abba, tracks: [song("s9", cover: "s9-small"), song("s1", cover: "s1-small")]))
+        #expect(s.albumCovers[Self.abba] == "s9-small")
+        // A song with only a small cover: the large look-up has none, as for an album.
+        #expect(s.albumLargeCovers[Self.abba] == nil)
+    }
+
+    /// Codex on #761: the library's song cover (`coverFromSong`) gives way to the songs read
+    /// later, so a reread of the songs moves it; an own picture never does.
+    @Test func theLibrarysSongCoverFollowsTheSongsReadLater() {
+        var s = appleMusic()
+        let i = s.library.firstIndex { $0.id == Self.abba }!
+        s.library[i].coverID = "old-small"; s.library[i].largeCoverID = "old-large"; s.library[i].coverFromSong = true
+        #expect(s.albumCovers[Self.abba] == "old-small" && s.albumLargeCovers[Self.abba] == "old-large")  // songs not read
+        s.refreshing.insert(Self.abba)
+        abbaSongs(&s, [song("s1", cover: "s1-small")])
+        send(&s, .tracksRefreshed(playlist: Self.abba, tracks: [song("s9", cover: "new-small", large: "new-large")]))
+        #expect(s.albumCovers[Self.abba] == "new-small" && s.albumLargeCovers[Self.abba] == "new-large")
+        // A song list with no cover keeps the library's song cover.
+        s.refreshing.insert(Self.abba)
+        send(&s, .tracksRefreshed(playlist: Self.abba, tracks: [song("s0", cover: nil)]))
+        #expect(s.albumCovers[Self.abba] == "old-small")
     }
 
     @Test func aPlaylistKeepsItsCoverWhenItsSongsAreRead() {
