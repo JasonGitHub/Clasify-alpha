@@ -1491,9 +1491,14 @@ public struct AppState: Equatable, Sendable {
     public func tracks(in playlist: String) -> [Track] {
         if let list = library.first(where: { $0.id == playlist }) { return list.tracks }
         guard Album.isID(playlist) else { return [] }
-        let songs = Album.songs(playlist, in: tracks(in: albumsList))
-        // CLA-250: an album that only playlist songs have: its songs in the All list.
-        return songs.isEmpty && albumsHaveAll ? Album.songs(playlist, in: outsideTracks) : songs
+        return albumSongs(playlist)
+    }
+
+    /// The songs of album `id` in `albumsList`, in album order; CLA-250: for an album that only
+    /// playlist songs have, with the Library setting All, its songs in the All list.
+    func albumSongs(_ id: String) -> [Track] {
+        let songs = Album.songs(id, in: tracks(in: albumsList))
+        return songs.isEmpty && albumsHaveAll ? Album.songs(id, in: outsideTracks) : songs
     }
 
     /// An album in Liked Songs, by its URI, with the artist as `albums` gives it. When its last

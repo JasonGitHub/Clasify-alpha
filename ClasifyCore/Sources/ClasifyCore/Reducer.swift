@@ -451,7 +451,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// when it answers, with the selection kept (`keepAlbums`).
     func readAllForAlbums() {
         let all = Playlist.allSongsID
-        guard s.albumsHaveAll, s.signedIn, !s.offline, !s.loadedTracks.contains(all), s.artReads[all] == nil else { return }
+        guard s.albumsHaveAll, s.signedIn, !s.offline, s.artReads[all] == nil else { return }
+        // Read before: read again when it is old, as a list on screen does (Codex on #756).
+        if s.loadedTracks.contains(all) { return refreshIfStale(.tracks(playlist: all)) }
         s.artTok += 1; s.artReads[all] = s.artTok
         fx.append(.readArtTracks(token: s.artTok, playlist: all))
     }
@@ -1762,7 +1764,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // The screens that show this list: the song list, and for Liked Songs, Albums and its albums.
             var screens = [Screen.tracks(playlist: id)]
             // The library's albums: each read album is its songs there, so it changes with them.
-            let albums = id == Playlist.libraryID ? s.library.map(\.id).filter(Album.isID) : []
+            // CLA-250: with the Library setting All, the All list holds the songs of the albums
+            // that only playlist songs have, so they change with it.
+            let withAll = id == Playlist.allSongsID && s.albumsHaveAll
+            let albums = id == Playlist.libraryID || withAll ? s.library.map(\.id).filter(Album.isID) : []
             for f in s.stack where (s.readKey(f.screen) == id || albums.contains(s.readKey(f.screen))) && !screens.contains(f.screen) {
                 screens.append(f.screen)
             }
@@ -1777,7 +1782,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             let playing = shows ? s.current.flatMap { s.track($0) } : nil
             s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
             for j in s.library.indices where albums.contains(s.library[j].id) {
-                s.library[j].tracks = Album.songs(s.library[j].id, in: tracks); s.library[j].trackCount = s.library[j].tracks.count
+                // CLA-250 (Codex on #756): from the library or the All list, as `tracks(in:)` gives
+                // them, so a library reread never empties an album that only playlists have.
+                s.library[j].tracks = s.albumSongs(s.library[j].id); s.library[j].trackCount = s.library[j].tracks.count
             }
             if let ref = s.current, let playing, s.track(ref) == nil { keepExtra(playing) }
             s.readAt[id] = now

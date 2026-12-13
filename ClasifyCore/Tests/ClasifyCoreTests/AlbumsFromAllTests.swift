@@ -105,4 +105,30 @@ import Testing
         send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: fewer))
         #expect(shown(s).count == 4 && s.rows(for: s.top)[s.top.sel] == .album(Self.queen.id))
     }
+
+    /// Codex on #756: an opened album that only playlists have keeps its songs when the library
+    /// is read again, and changes with the All list.
+    @Test func anOpenedOutsideAlbumKeepsItsSongsWhenTheLibraryIsReadAgain() {
+        var s = state()
+        let aja = Self.own("Aja", "Steely Dan").id
+        s.library.append(Playlist(id: aja, name: "", tracks: s.tracks(in: aja)))
+        s.loadedTracks.insert(aja)
+        s.refreshing.insert(Playlist.libraryID)
+        send(&s, .tracksRefreshed(playlist: Playlist.libraryID, tracks: Self.library))
+        #expect(s.tracks(in: aja).map(\.id) == ["applemusic:song:aja1", "applemusic:song:aja2"])
+        s.refreshing.insert(Playlist.allSongsID)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.all.filter { $0.id != "applemusic:song:aja2" }))
+        #expect(s.tracks(in: aja).map(\.id) == ["applemusic:song:aja1"])
+    }
+
+    /// Codex on #756: a playlist change makes the All list old; Albums reads it again on open.
+    @Test func albumsReadAnOldAllListAgain() {
+        var s = state()
+        s.readAt[Playlist.allSongsID] = -.infinity
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .albums) ?? -1
+        #expect(send(&s, .select).contains(.refreshTracks(playlist: Playlist.allSongsID)))
+        var fresh = state()
+        fresh.top.sel = fresh.rows(for: fresh.top).firstIndex(of: .albums) ?? -1
+        #expect(!send(&fresh, .select).contains(.refreshTracks(playlist: Playlist.allSongsID)))
+    }
 }
