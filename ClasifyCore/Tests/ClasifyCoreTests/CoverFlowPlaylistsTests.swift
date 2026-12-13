@@ -26,7 +26,7 @@ import Testing
         s.loadedTracks = [Playlist.libraryID, Playlist.allSongsID]
         if playlistTracks { s.loadedTracks.insert(Self.chill) }
         s.playlistsLoaded = true
-        s.readAt[Playlist.libraryID] = 100
+        s.readAt[Playlist.libraryID] = 100; s.readAt[Playlist.allSongsID] = 100
         s.readAt[AppState.readKey(.playlists)] = 100
         return s
     }
