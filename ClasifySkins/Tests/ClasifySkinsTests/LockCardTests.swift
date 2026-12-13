@@ -155,6 +155,34 @@ extension PocketSnapshotTests {
         #expect(wrapped == Set(LockCard.Key.allCases))
     }
 
+    /// CLA-241: each key held, with the app's wheel press spot (`lock-card-pressed-<key>.png`, for
+    /// Designer 2's MATCH). The ring beside the held key darkens; the center, the far key and the
+    /// screen stay as they are.
+    @Test func theLockCardShowsAHeldKey() throws {
+        let width = 361
+        // The wheel's top left on the card: 12 from the right, centred in the 126 point row.
+        let wheel = CGPoint(x: CGFloat(width - 12) - LockCard.wheel, y: 12 + (126 - LockCard.wheel) / 2)
+        func spot(_ x: CGFloat, _ y: CGFloat) -> (Int, Int) { (Int(wheel.x + x), Int(wheel.y + y)) }
+        let rest = try renderLock(lockContent(), "rest")
+        // A ring point beside each glyph, and a ring point past the spot's fade (69 points).
+        let beside: [LockCard.Key: (Int, Int)] = [.prev: spot(16.5, 71), .next: spot(105.5, 71), .playPause: spot(75, 105.5)]
+        let far: [LockCard.Key: (Int, Int)] = [.prev: spot(105.5, 71), .next: spot(16.5, 71), .playPause: spot(45, 30)]
+        for (held, name) in [(LockCard.Key.prev, "prev"), (.playPause, "play-pause"), (.next, "next")] {
+            let shot = try renderLock(lockContent(), "pressed-\(name)") { key, label in
+                key == held ? AnyView(LockCard.keyLook(label, pressed: true, at: key)) : label
+            }
+            let (x, y) = try #require(beside[held]), (fx, fy) = try #require(far[held])
+            #expect(shot.rgb(x, y).r < rest.rgb(x, y).r - 4, "\(name): the ring darkens beside the key")
+            #expect(shot.rgb(fx, fy) == rest.rgb(fx, fy), "\(name): far from the key")
+            let middle = spot(61, 61)
+            #expect(shot.rgb(middle.0, middle.1) == rest.rgb(middle.0, middle.1), "\(name): the center covers the spot")
+            #expect(shot.rgb(width - 151, 30) == rest.rgb(width - 151, 30), "\(name): the screen")
+            // Outside the wheel's circle, at its box's corner: the card, unchanged.
+            let corner = spot(4, 4)
+            #expect(shot.rgb(corner.0, corner.1) == rest.rgb(corner.0, corner.1), "\(name): outside the wheel")
+        }
+    }
+
     @Test func theLockThumbnailFitsItsBudgetAndDecodes() throws {
         let busy = try #require(Self.busyCover())
         let data = try #require(LockCardContent.thumbnail(of: busy))
