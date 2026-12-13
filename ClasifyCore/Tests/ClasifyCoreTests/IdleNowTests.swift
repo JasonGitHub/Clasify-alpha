@@ -62,7 +62,7 @@ import Testing
         var s = playing(2)
         s.platform = .phone
         #expect(!s.idleNowDue(at: 1000))  // Now Playing itself
-        for screen: Screen in [.hello, .yourMusic, .loggedIn, .loginFailed, .accessOff, .noSongs, .pickMusic, .login, .auth, .confirm, .noMail, .pay] {
+        for screen: Screen in [.hello, .yourMusic, .loggedIn, .loginFailed, .accessOff, .noSongs, .pickMusic, .login, .auth, .confirm, .pay] {
             var t = s
             t.stack = [Frame(screen: .main), Frame(screen: screen)]
             #expect(!t.idleNowDue(at: 1000), "\(screen)")
