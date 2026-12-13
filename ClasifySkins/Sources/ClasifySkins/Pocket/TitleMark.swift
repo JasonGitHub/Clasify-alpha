@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// The title bar's play or pause mark (CLA-258, version 1 "glass window"; brighter in CLA-265): the shape of
-/// `Icon.play` or `Icon.pause` in its 8 x 9 box, drawn 10 x 11 points. Back to front: a soft
-/// light under the lower edge, the blue fill, an inner light, a glass shine on top and a dark
-/// blue rim. The lock screen card has no mark (CLA-263).
+/// The title bar's play or pause mark (CLA-273, "tube bulging out of a hole"): a rounded play or
+/// pause shape in the 8 x 9 box of `Icon.play` / `Icon.pause`, drawn 10 x 11 points. The shared
+/// icons keep their sharp shapes; the rounded ones live here. Back to front: the hole ring under
+/// the mark, the blue fill, the tube light across it, a soft edge shade inside and a thin rim.
+/// The lock screen card has no mark (CLA-263).
 struct TitleMark: View {
     let icon: Icon
     let label: String
@@ -12,28 +13,26 @@ struct TitleMark: View {
 
     var body: some View {
         let box = icon.viewBox
-        let shape = icon.fill
-        let bounds = shape.boundingRect
+        let shape = Self.shape(icon)
+        let pause = icon == .pause
         ZStack(alignment: .topLeading) {
-            // 1. The edge light: the shape's outline, moved down, white from 45 % of y 0 to 9.6.
+            // 1. The hole ring under the mark: dark at the top, light at the bottom.
             shape.stroke(LinearGradient(
-                stops: [.init(color: .white.opacity(0), location: 0), .init(color: .white.opacity(0), location: 0.45),
-                        .init(color: .white.opacity(0.85), location: 1)],
-                startPoint: Self.at(y: 0, in: box), endPoint: Self.at(y: 9.6, in: box)), lineWidth: 0.42)
-                .offset(x: 0.06, y: 0.3)
+                stops: [.init(color: Color(hex: 0x3a4a66, opacity: 0.34), location: 0),
+                        .init(color: Color(hex: 0x3a4a66, opacity: 0.14), location: 0.5),
+                        .init(color: .white.opacity(0.5), location: 0.78), .init(color: .white.opacity(0.95), location: 1)],
+                startPoint: Self.at(y: 0, in: box), endPoint: Self.at(y: 9, in: box)), lineWidth: 0.8)
                 .blur(radius: 0.1)
-            // 2. The fill, over the shape's height.
-            shape.fill(LinearGradient(
-                stops: Self.fillStops.map { .init(color: Color(hex: $0.1), location: $0.0) },
-                startPoint: Self.at(y: bounds.minY, in: box), endPoint: Self.at(y: bounds.maxY, in: box)))
-            // 3. The inner light, inside the shape.
-            innerLight(in: box).clipShape(shape)
-            // 4. The glass shine over the top third.
-            shape.fill(LinearGradient(
-                stops: [.init(color: .white.opacity(0.3), location: 0), .init(color: .white.opacity(0), location: 0.3)],
-                startPoint: Self.at(y: bounds.minY, in: box), endPoint: Self.at(y: bounds.maxY, in: box)))
-            // 5. The rim: 0.48 units, 0.6 points as built.
-            shape.stroke(Color(hex: 0x0b4f9e), style: StrokeStyle(lineWidth: 0.48, lineJoin: .round))
+            // 2. The fill.
+            shape.fill(Self.vertical(Self.fillStops.map { .init(color: Color(hex: $0.1), location: $0.0) }, in: box))
+            // 3. The tube light across the fill.
+            shape.fill(Self.vertical(pause ? Self.pauseTube : Self.playTube, in: box))
+            // 4. The edge shade, inside the shape.
+            shape.stroke(Color(hex: 0x1a70c4, opacity: pause ? 0.08 : 0.36), lineWidth: pause ? 0.6 : 0.95)
+                .blur(radius: 0.3)
+                .clipShape(shape)
+            // 5. The rim.
+            shape.stroke(Color(hex: 0x0c468c, opacity: 0.75), style: StrokeStyle(lineWidth: 0.26, lineJoin: .round))
         }
         .frame(width: box.width, height: box.height, alignment: .topLeading)
         .scaleEffect(x: Self.size.width / box.width, y: Self.size.height / box.height, anchor: .topLeading)
@@ -42,39 +41,51 @@ struct TitleMark: View {
         .accessibilityLabel(label)
     }
 
-    /// Play: one round light left of the middle. Pause: one tall oval light in each bar.
-    @ViewBuilder private func innerLight(in box: CGSize) -> some View {
+    /// The rounded play triangle, or the two pause bars with corners of 0.5.
+    static func shape(_ icon: Icon) -> Path {
+        var p = Path()
         if icon == .pause {
-            ZStack(alignment: .topLeading) {
-                ForEach([2.0, 6.0], id: \.self) { x in
-                    Rectangle()
-                        .fill(EllipticalGradient(
-                            stops: [.init(color: Color(hex: 0xb8eeff, opacity: 0.9), location: 0),
-                                    .init(color: Color(hex: 0x5fd0ff, opacity: 0.55), location: 0.5),
-                                    .init(color: Color(hex: 0x2fbaff, opacity: 0), location: 1)],
-                            center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5))
-                        .frame(width: 4.4, height: 8.4)
-                        .offset(x: x - 2.2, y: 4.7 - 4.2)
-                }
+            for x in [0.75, 4.75] {
+                p.addRoundedRect(in: CGRect(x: x, y: 0.5, width: 2.5, height: 8), cornerSize: CGSize(width: 0.5, height: 0.5))
             }
-            .frame(width: box.width, height: box.height, alignment: .topLeading)
         } else {
-            Rectangle().fill(RadialGradient(
-                stops: [.init(color: Color(hex: 0xb8eeff, opacity: 0.9), location: 0),
-                        .init(color: Color(hex: 0x5fd0ff, opacity: 0.6), location: 0.4),
-                        .init(color: Color(hex: 0x2fbaff, opacity: 0.25), location: 0.75),
-                        .init(color: Color(hex: 0x2fbaff, opacity: 0), location: 1)],
-                center: Self.at(x: 2.9, y: 4.7, in: box), startRadius: 0, endRadius: 4.4))
+            p.move(to: CGPoint(x: 0.5, y: 1.25))
+            p.addQuadCurve(to: CGPoint(x: 1.151, y: 0.872), control: CGPoint(x: 0.5, y: 0.5))
+            p.addLine(to: CGPoint(x: 6.849, y: 4.128))
+            p.addQuadCurve(to: CGPoint(x: 6.849, y: 4.872), control: CGPoint(x: 7.5, y: 4.5))
+            p.addLine(to: CGPoint(x: 1.151, y: 8.128))
+            p.addQuadCurve(to: CGPoint(x: 0.5, y: 7.75), control: CGPoint(x: 0.5, y: 8.5))
+            p.closeSubpath()
         }
+        return p
+    }
+
+    /// A vertical gradient over y 0.5 to 8.5 of the box, the mark's height.
+    private static func vertical(_ stops: [Gradient.Stop], in box: CGSize) -> LinearGradient {
+        LinearGradient(stops: stops, startPoint: at(y: 0.5, in: box), endPoint: at(y: 8.5, in: box))
     }
 
     /// A point of the box as a unit point of the whole box (the frame of every layer).
-    private static func at(x: CGFloat = 0, y: CGFloat, in box: CGSize) -> UnitPoint {
-        UnitPoint(x: x / box.width, y: y / box.height)
+    private static func at(y: CGFloat, in box: CGSize) -> UnitPoint {
+        UnitPoint(x: 0, y: y / box.height)
     }
 
     /// The fill, top to bottom: (offset, color).
     static let fillStops: [(Double, UInt32)] = [
-        (0, 0x0b5cb6), (0.2, 0x0d7ed6), (0.42, 0x12a6f4), (0.58, 0x16aefa), (0.74, 0x0c98e8), (0.9, 0x0974d0), (1, 0x0b5aa8),
+        (0, 0x1879cf), (0.2, 0x1b8ee0), (0.42, 0x21a4ef), (0.58, 0x27aaf1), (0.74, 0x1c9ce9), (0.9, 0x1688dd), (1, 0x1777c7),
+    ]
+
+    private static let playTube: [Gradient.Stop] = [
+        .init(color: Color(hex: 0x1464b8, opacity: 0.15), location: 0), .init(color: Color(hex: 0x1464b8, opacity: 0.06), location: 0.18),
+        .init(color: Color(hex: 0x7fd4ff, opacity: 0.2), location: 0.34), .init(color: Color(hex: 0x8fdcff, opacity: 0.6), location: 0.5),
+        .init(color: Color(hex: 0x7fd4ff, opacity: 0.2), location: 0.64), .init(color: Color(hex: 0x1464b8, opacity: 0.06), location: 0.8),
+        .init(color: Color(hex: 0x1464b8, opacity: 0.15), location: 1),
+    ]
+
+    private static let pauseTube: [Gradient.Stop] = [
+        .init(color: Color(hex: 0x4aa8ee, opacity: 0.12), location: 0), .init(color: Color(hex: 0x4aa8ee, opacity: 0.1), location: 0.18),
+        .init(color: Color(hex: 0x8fdcff, opacity: 0.36), location: 0.34), .init(color: Color(hex: 0x9fe2ff, opacity: 0.72), location: 0.5),
+        .init(color: Color(hex: 0x8fdcff, opacity: 0.36), location: 0.64), .init(color: Color(hex: 0x4aa8ee, opacity: 0.1), location: 0.8),
+        .init(color: Color(hex: 0x4aa8ee, opacity: 0.12), location: 1),
     ]
 }
