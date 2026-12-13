@@ -85,6 +85,11 @@ public enum Action: Equatable, Sendable {
     /// token (it was revoked). Never send it when the hourly access token expires or the
     /// network is down: a restore handles those, and this would delete a working login.
     case expire
+    /// CLA-269 (Jason 22:50 JST 12-13): the iPhone's Apple account changed while the app ran.
+    /// The music stops, the old account's lists and queue are forgotten, and the new account's
+    /// library reads as after a sign in, under the main menu. The phone only
+    /// (`Features.accountWatch`): on the Mac it does nothing.
+    case accountChanged
     case reset
     /// Reported by the playback engine.
     /// Each carries the `generation` of the `.load` it is about, so a late callback from an earlier load is ignored.
@@ -1214,7 +1219,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
         case .tick, .position, .volumeReported, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
-        case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta, .libraryWords, .catalogPlays, .accessDenied, .expire, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .mailFailed, .outsideMusic, .note, .daySend, .inputUsed: applySession()
+        case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .mailFailed, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         }
     }
     @inline(never) func applyWheel() {
@@ -2276,6 +2281,18 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // Forget the stored login too, so that a later .launch does not restore it. The login
             // screen says "Log in again", and after the login the main menu opens (change 181).
             if s.signedIn { signOut(); s.sessionEnded = true; fx.append(.logOut) }
+
+        case .accountChanged:
+            guard s.features.accountWatch, s.signedIn, s.setupDone, s.service == .appleMusic, !s.restoring else { return }
+            signOut(); fx.append(.logOut)  // the player stops; the library forgets its reads
+            // Codex on #779: the same service again, so the Store's `serviceGen` drops the old
+            // account's reads that still run (on the phone nothing else listens to it).
+            fx.append(.setService(s.service))
+            // CLA-120: the main menu shows while the login is checked, and `.restored` reads
+            // the new account's library (`.prefetch`). No access or no login: their screens.
+            s.stack = [Frame(screen: .main)]
+            s.authAttempt += 1; s.restoring = true
+            fx.append(.restoreSession(token: s.authAttempt, ask: false))
 
         case .menuBarClick(let shown):
             // 348: the first setup always shows in the window, so the icon does not hide it.

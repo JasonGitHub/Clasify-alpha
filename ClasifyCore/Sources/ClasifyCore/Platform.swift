@@ -46,6 +46,10 @@ public struct Features: Equatable, Sendable {
     /// subscription signs in and sees its own songs (bought or synced); with no songs its lists
     /// are empty. "Not subscribed" does not show there. The Macs stop at Not subscribed.
     public var noSubscriptionLogin: Bool
+    /// CLA-269 (Jason 22:50 JST 12-13): the iPhone watches for a change of its Apple account
+    /// while the app runs, and then reads the new account's library (`.accountChanged`). The
+    /// Mac does nothing on that action.
+    public var accountWatch: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -65,6 +69,7 @@ public struct Features: Equatable, Sendable {
         lockScreen = !mac
         readAhead = !mac
         noSubscriptionLogin = !mac
+        accountWatch = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
