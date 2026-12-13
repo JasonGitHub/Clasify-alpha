@@ -1567,11 +1567,14 @@ import Testing
             let c = shots[icon]?.colorAt(x: px, y: py)?.usingColorSpace(.sRGB) ?? .clear
             return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
         }
-        let rim = rgb(.play, 0.5, 4.5), light = rgb(.play, 2.8, 5.2)
-        #expect(rim.b > rim.r + 40 && rim.b < 170, "dark blue rim \(rim)")
+        // CLA-265: the brighter fill and the larger inner light (centred at y 4.7).
+        let rim = rgb(.play, 0.5, 4.5), light = rgb(.play, 2.9, 4.7)
+        #expect(rim.b > rim.r + 40 && rim.b < 190, "dark blue rim \(rim)")
         #expect(light.b > 230 && light.g > 180, "light inside \(light)")
-        let bar = rgb(.pause, 2, 5.4), gap = rgb(.pause, 4, 4.5), under = rgb(.pause, 2, 8.9)
+        let bar = rgb(.pause, 2, 4.7), gap = rgb(.pause, 4, 4.5), under = rgb(.pause, 2, 8.9)
         #expect(bar.b > 230 && bar.g > 170, "light in the bar \(bar)")
+        let low = rgb(.pause, 2, 7.5)
+        #expect(low.b > 190 && low.b > low.r + 80, "bright blue fill low in the bar \(low)")
         #expect(abs(gap.r - 0xc9) < 12, "the gap shows the title bar \(gap)")
         #expect(under.r > 0xc9 + 12, "light under the bar \(under)")
     }

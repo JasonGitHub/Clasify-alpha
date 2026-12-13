@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The title bar's play or pause mark (CLA-258, version 1 "glass window"): the shape of
+/// The title bar's play or pause mark (CLA-258, version 1 "glass window"; brighter in CLA-265): the shape of
 /// `Icon.play` or `Icon.pause` in its 8 x 9 box, drawn 10 x 11 points. Back to front: a soft
 /// light under the lower edge, the blue fill, an inner light, a glass shine on top and a dark
 /// blue rim. The lock screen card has no mark (CLA-263).
@@ -30,10 +30,10 @@ struct TitleMark: View {
             innerLight(in: box).clipShape(shape)
             // 4. The glass shine over the top third.
             shape.fill(LinearGradient(
-                stops: [.init(color: .white.opacity(0.38), location: 0), .init(color: .white.opacity(0), location: 0.32)],
+                stops: [.init(color: .white.opacity(0.3), location: 0), .init(color: .white.opacity(0), location: 0.3)],
                 startPoint: Self.at(y: bounds.minY, in: box), endPoint: Self.at(y: bounds.maxY, in: box)))
             // 5. The rim: 0.48 units, 0.6 points as built.
-            shape.stroke(Color(hex: 0x1f4688), style: StrokeStyle(lineWidth: 0.48, lineJoin: .round))
+            shape.stroke(Color(hex: 0x0b4f9e), style: StrokeStyle(lineWidth: 0.48, lineJoin: .round))
         }
         .frame(width: box.width, height: box.height, alignment: .topLeading)
         .scaleEffect(x: Self.size.width / box.width, y: Self.size.height / box.height, anchor: .topLeading)
@@ -49,20 +49,22 @@ struct TitleMark: View {
                 ForEach([2.0, 6.0], id: \.self) { x in
                     Rectangle()
                         .fill(EllipticalGradient(
-                            stops: [.init(color: Color(hex: 0xc2f1ff, opacity: 0.9), location: 0),
-                                    .init(color: Color(hex: 0x7fd6ff, opacity: 0), location: 1)],
+                            stops: [.init(color: Color(hex: 0xb8eeff, opacity: 0.9), location: 0),
+                                    .init(color: Color(hex: 0x5fd0ff, opacity: 0.55), location: 0.5),
+                                    .init(color: Color(hex: 0x2fbaff, opacity: 0), location: 1)],
                             center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5))
-                        .frame(width: 3.2, height: 5.2)
-                        .offset(x: x - 1.6, y: 5.4 - 2.6)
+                        .frame(width: 4.4, height: 8.4)
+                        .offset(x: x - 2.2, y: 4.7 - 4.2)
                 }
             }
             .frame(width: box.width, height: box.height, alignment: .topLeading)
         } else {
             Rectangle().fill(RadialGradient(
-                stops: [.init(color: Color(hex: 0xc2f1ff, opacity: 0.95), location: 0),
-                        .init(color: Color(hex: 0x7fd6ff, opacity: 0.55), location: 0.45),
-                        .init(color: Color(hex: 0x7fd6ff, opacity: 0), location: 1)],
-                center: Self.at(x: 2.8, y: 5.2, in: box), startRadius: 0, endRadius: 3))
+                stops: [.init(color: Color(hex: 0xb8eeff, opacity: 0.9), location: 0),
+                        .init(color: Color(hex: 0x5fd0ff, opacity: 0.6), location: 0.4),
+                        .init(color: Color(hex: 0x2fbaff, opacity: 0.25), location: 0.75),
+                        .init(color: Color(hex: 0x2fbaff, opacity: 0), location: 1)],
+                center: Self.at(x: 2.9, y: 4.7, in: box), startRadius: 0, endRadius: 4.4))
         }
     }
 
@@ -73,6 +75,6 @@ struct TitleMark: View {
 
     /// The fill, top to bottom: (offset, color).
     static let fillStops: [(Double, UInt32)] = [
-        (0, 0x234f94), (0.3, 0x2b68b8), (0.55, 0x3a92d8), (0.7, 0x48a8e0), (0.88, 0x3074c2), (1, 0x2f5596),
+        (0, 0x0b5cb6), (0.2, 0x0d7ed6), (0.42, 0x12a6f4), (0.58, 0x16aefa), (0.74, 0x0c98e8), (0.9, 0x0974d0), (1, 0x0b5aa8),
     ]
 }
