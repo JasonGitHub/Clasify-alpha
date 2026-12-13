@@ -101,6 +101,7 @@ public struct PocketSkin: View {
             }
         }
         .environment(\.pocketMeasures, part.measures)
+        .environment(\.pocketPalette, part.palette)
     }
 
     #if os(macOS)
@@ -312,6 +313,14 @@ enum PocketBodyPart: Equatable {
         case .nano(let color):
             PocketMeasures(screenHeight: K3DTry.lcd(K3DBody.nano(color)).height, nowTextTops: PocketMeasures.nanoTextTops)
         #endif
+        }
+    }
+
+    /// CLA-202: the screen's colors: the phone's flat white, else the Mac's glass.
+    var palette: PocketPalette {
+        switch self {
+        case .phone: .phone
+        default: PocketPalette()
         }
     }
 }

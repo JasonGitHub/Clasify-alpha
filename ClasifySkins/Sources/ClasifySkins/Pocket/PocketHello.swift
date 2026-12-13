@@ -224,19 +224,18 @@ struct HelloGlass: View {
     let wobble: CGSize
     /// The drop of light along the path, after the word is written.
     let glint: ClosedRange<Double>?
+    @Environment(\.pocketPalette.helloInside) private var insideColors  // CLA-202
 
     /// A gradient across the word, from path x 20 to 282.
     static func across(_ colors: [Color]) -> LinearGradient {
         LinearGradient(colors: colors, startPoint: UnitPoint(x: 20 / 300, y: 0.5), endPoint: UnitPoint(x: 282 / 300, y: 0.5))
     }
 
-    /// The inside: light at the bottom, darker at the top, from path y 8 to 112.
-    static var inside: LinearGradient {
+    /// The inside: light at the bottom, darker at the top, from path y 8 to 112, in the drawn
+    /// body's colors (`PocketPalette.helloInside`, at 0, 0.55 and 1).
+    static func inside(_ colors: [Color]) -> LinearGradient {
         LinearGradient(
-            stops: [
-                .init(color: Color(hex: 0xc9d6e3), location: 0), .init(color: Color(hex: 0xeef3f8), location: 0.55),
-                .init(color: .white, location: 1),
-            ],
+            stops: zip(colors, [0, 0.55, 1] as [CGFloat]).map { Gradient.Stop(color: $0.0, location: $0.1) },
             startPoint: UnitPoint(x: 0.5, y: 8 / 120), endPoint: UnitPoint(x: 0.5, y: 112 / 120))
     }
 
@@ -246,7 +245,7 @@ struct HelloGlass: View {
                 layer(Self.across(PocketHello.nano), opacity: 0.42, width: 12, y: 6, blur: 3.2)
                 layer(Color(hex: 0x1b2a40), opacity: 0.10, width: 13, y: 4, blur: 3.2)
                 layer(Color(hex: 0x41566f), opacity: 0.5, width: 15, blur: 0.35)
-                layer(Self.inside, opacity: 0.96, width: 12.6, blur: 0.35)
+                layer(Self.inside(insideColors), opacity: 0.96, width: 12.6, blur: 0.35)
                 layer(Self.across(PocketHello.nano), opacity: 0.4, width: 7, blur: 1.1)
                 layer(Color(hex: 0x43c6ff), opacity: 0.6, width: 1.1, y: -6.3, blur: 0.35)
                 layer(Color(hex: 0xff7a59), opacity: 0.55, width: 1.1, y: 6.3, blur: 0.35)

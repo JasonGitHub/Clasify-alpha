@@ -107,6 +107,7 @@ struct SetupMessage: View {
 struct PreviewScreenContent: View {
     /// CLA-196: the drawn body's LCD height (`pocketMeasures`).
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
+    @Environment(\.pocketPalette) private var palette  // CLA-202: the glass
     let screen: PreviewScreen
     @Environment(\.animationTime) private var fixedTime
 
@@ -139,7 +140,7 @@ struct PreviewScreenContent: View {
         }
         .animation(.easeInOut(duration: 0.3), value: shown)
         .frame(width: Pocket.screenWidth, height: screenHeight)
-        .background(Pocket.glass)
+        .background(palette.glass)
     }
 
     private var rows: some View {

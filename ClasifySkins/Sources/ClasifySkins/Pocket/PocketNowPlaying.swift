@@ -187,7 +187,7 @@ struct SliderView: View {
                     .frame(width: 0, height: 11.7)  // centered on x
                     .offset(x: x, y: 159.3 + down)
             }
-            Pocket.barTrack
+            BarTrack()
                 .frame(width: width, height: Pocket.softBarHeight)
                 .overlay(alignment: .leading) {
                     Circle().fill(Pocket.soft)
@@ -215,7 +215,7 @@ struct SoftBar: View {
 
     var body: some View {
         GeometryReader { geo in
-            Pocket.barTrack
+            BarTrack()
                 .overlay(alignment: .leading) {
                     Pocket.soft.frame(width: geo.size.width * min(max(fraction, 0), 1))
                 }
@@ -230,7 +230,7 @@ struct ScrubTrack: View {
 
     var body: some View {
         GeometryReader { geo in
-            Pocket.barTrack
+            BarTrack()
                 .overlay(alignment: .leading) {
                     Diamond().fill(Pocket.soft).frame(width: 14, height: 18)
                         .frame(width: 0)
