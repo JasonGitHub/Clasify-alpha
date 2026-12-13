@@ -22,6 +22,8 @@ final class PhoneModel {
     @ObservationIgnored private var battery: PhoneBattery?
     @ObservationIgnored private let volume: PhoneVolume
     @ObservationIgnored private let lock = PhoneLockActivity()
+    /// CLA-269: notices a change of the iPhone's Apple account while the app runs.
+    @ObservationIgnored private let accountWatch: PhoneAccountWatch
 
     init() {
         // CLA-230: the play log, in memory only. Its first line says which app and iOS this is.
@@ -43,6 +45,7 @@ final class PhoneModel {
         // through the iOS share sheet, so a play fault on this iPhone can reach us.
         store.onOpenMail = { Self.shareLog() }
         self.store = store
+        accountWatch = PhoneAccountWatch(store: store, library: library)
         self.volume = volume
         PlayLog.shared.add(store.state.settings.playValues)
         // CLA-202: the last main menu covers, drawn from the disk cache before the library read.
@@ -52,6 +55,8 @@ final class PhoneModel {
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
         // CLA-224: the lock screen card's back, play/pause and next send the wheel's keys.
         LockKeys.press = { [weak store] key in
+            // CLA-269: a lock card press writes its own line (build 54 had 3 "send next" with no touch).
+            PlayLog.shared.add("lock card: " + (key == .prev ? "prev" : key == .next ? "next" : "play/pause"))
             switch key {
             // The song that plays, whatever screen is open (Codex on #731).
             case .prev: store?.send(.transport(.prev))
@@ -91,6 +96,13 @@ final class PhoneModel {
         store.onWheelStep = { [weak haptics] in haptics?.step() }
         self.haptics = haptics
         battery = PhoneBattery(store: store)
+        accountWatch.start()
+    }
+
+    /// CLA-269: back on the screen. The account may have changed while the app was away.
+    func appActive() {
+        guard haptics != nil else { return }  // the first start checks in `startDevice`
+        accountWatch.notice("app active")
     }
 
     /// CLA-249: the wheel's press taps: firm at the touch, lighter at the lift.
