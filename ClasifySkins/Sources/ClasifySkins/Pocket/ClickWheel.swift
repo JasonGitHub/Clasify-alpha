@@ -229,7 +229,8 @@ struct ClickWheel: View {
     /// CLA-239: the iPhone's press look came from UIKit's touch-down (`touchDown`), so the drag
     /// leaves it alone until it ends. `lifted`: UIKit's lift came first, so the drag's late
     /// events at the lift do not press the look again.
-    @State private var touched = false, lifted = false
+    @State private var touched = false
+    @State private var lifted = false
     @State private var touchedAt = 0.0
     @Environment(\.pocketPreview) private var preview
 
