@@ -138,7 +138,7 @@ import Testing
     @Test func anOutsideAlbumThatComesBackShowsTheSameSongsAsTheQueue() {
         var s = state()
         let ajaAlbum = Self.own("Aja", "Steely Dan"), aja = ajaAlbum.id
-        let catalog = (1...3).map { Self.song("aja\($0)", "Steely Dan", ajaAlbum, $0) }  // aja3: catalog only
+        let catalog = (1...3).map { (n: Int) in Self.song("aja\(n)", "Steely Dan", ajaAlbum, n) }  // aja3: catalog only
         s.library.append(Playlist(id: aja, name: "", tracks: catalog))
         s.loadedTracks.insert(aja); s.readAt[aja] = 100
         s.refreshing.insert(Playlist.allSongsID)
