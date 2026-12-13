@@ -46,4 +46,24 @@ public enum CatalogPlaylist {
         }
         return nil
     }
+
+    /// CLA-235: the cover templates in an Apple Music API answer for catalog playlists
+    /// (`GET /v1/catalog/{storefront}/playlists?ids=...`), by playlist ID: each item's
+    /// `attributes.artwork.url`, an https template on Apple's image server. MusicKit's own
+    /// `Playlist` gives the catalog playlists a `musicKit://artwork` URL that `CoverURL` rejects
+    /// (build 29). Items with no artwork, and an answer that does not decode, give nothing.
+    public static func artworkTemplates(fromResponse data: Data) -> [String: String] {
+        struct Answer: Decodable {
+            struct Item: Decodable { let id: String; let attributes: Attributes? }
+            struct Attributes: Decodable { let artwork: Art? }
+            struct Art: Decodable { let url: String? }
+            let data: [Item]
+        }
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return [:] }
+        var templates: [String: String] = [:]
+        for item in answer.data {
+            if let url = item.attributes?.artwork?.url, !url.isEmpty { templates[item.id] = url }
+        }
+        return templates
+    }
 }
