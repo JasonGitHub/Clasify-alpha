@@ -84,7 +84,6 @@ public struct Album: Equatable, Hashable, Sendable {
 }
 
 extension Album {
-    /// Sorts names that start with a letter after the others, then by the name with no case or accents.
     /// CLA-250: a song joins a library album when the album's name and the song's artist give
     /// the same key as the library album's name with its artist or one of its songs' artists
     /// (case and accents aside).
@@ -92,6 +91,7 @@ extension Album {
         SortKey(name).name + "\u{1F}" + SortKey(artist).name
     }
 
+    /// Sorts names that start with a letter after the others, then by the name with no case or accents.
     struct SortKey: Comparable {
         var letter: Bool, name: String
 

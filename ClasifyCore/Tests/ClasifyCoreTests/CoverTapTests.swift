@@ -81,6 +81,18 @@ import Testing
         #expect(screens(s) == [.login])
     }
 
+    @Test func anOldTokenFromALaterCoverFlowViewDoesNothing() {
+        // The view never sent the fly: MENU came first, then a song of the panel was picked.
+        var s = nowPlayingC3()
+        send(&s, .nowCoverTap, .menu, now: 151)
+        send(&s, .select, now: 152)  // c3 again, now from the panel: Now Playing over the panel
+        #expect(s.top.screen == .now && s.nowOverPanel && s.coverTapToken == 1)
+        let before = s
+        // A new Cover Flow view sends the old token on its first change.
+        send(&s, .nowCoverFly(token: 1), now: 153)
+        #expect(s.top.screen == .now && s.stack == before.stack && s.coverTapToken == nil)
+    }
+
     @Test func anAlbumThatCoverFlowDoesNotShowChangesNothing() {
         // The service has no cover tap (Spotify, On This Mac).
         var s = nowPlayingC3()
