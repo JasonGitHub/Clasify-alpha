@@ -370,7 +370,7 @@ public enum AppleMusicReads {
     }
 
     /// A cover's two addresses, for `Track.coverID` and `Track.largeCoverID`.
-    struct Cover { let small: String, large: String }
+    struct Cover: Sendable { let small: String, large: String }
 
     /// The cover addresses of an Artwork that `CoverURL` allows, or nil:
     /// - its own URL, when that is https on `*.mzstatic.com` (catalog songs);
@@ -545,33 +545,51 @@ public enum AppleMusicReads {
     }
 
     /// CLA-235 (CTO: "Loading…" is Jason's main pain): `catalogCovers`, but the playlist list waits
-    /// at most `limit`. A slow read gives no covers now and sets `missedCovers`, so the next library
-    /// read tries again; its late answer is dropped.
+    /// at most `limit`. CLA-246 (Jason OK 12:39 JST 12-13): a slow read keeps the covers of the
+    /// last read (`playlistCovers`) and sets `missedCovers`, so the next library read tries again;
+    /// its late answer is kept for that read. Before, a slow read gave no covers and wiped them.
     static func catalogCovers(_ playlists: [MusicKit.Playlist], limit: Duration) async -> [MusicItemID: Cover] {
-        await withCheckedContinuation { (done: CheckedContinuation<[MusicItemID: Cover], Never>) in
-            let once = Once(done)
+        let generation = playlistCovers.generation  // a log out during the read drops its answer
+        let answer = await withCheckedContinuation { (done: CheckedContinuation<[MusicItemID: Cover]?, Never>) in
+            let once = Once(done, generation: generation)
             Task { once.finish(await catalogCovers(playlists)) }
             Task { try? await Task.sleep(for: limit); once.finish(nil) }
         }
+        let byID = answer.map(byRawID)
+        if let byID { playlistCovers.keep(byID, from: generation) }
+        let covers = playlistCovers.covers(for: playlists.map(\.id.rawValue), answer: byID)
+        if answer == nil { PlayLog.shared.add("playlist covers: time limit hit, \(covers.count) kept from the last read") }
+        return Dictionary(uniqueKeysWithValues: covers.map { (MusicItemID($0.key), $0.value) })
     }
 
-    /// Whichever of the cover read and its time limit ends first answers; the other is dropped.
-    /// Main actor, so both tasks can hold it.
+    /// CLA-246: the library playlists' last known covers, by playlist ID. Memory only;
+    /// `AppleMusicLibrary.logOut` forgets them.
+    static var playlistCovers = PlaylistCoverMemory<Cover>()
+
+    private static func byRawID(_ covers: [MusicItemID: Cover]) -> [String: Cover] {
+        Dictionary(uniqueKeysWithValues: covers.map { ($0.key.rawValue, $0.value) })
+    }
+
+    /// Whichever of the cover read and its time limit ends first answers. CLA-246: a read that
+    /// ends after the limit goes into `playlistCovers`. Main actor, so both tasks can hold it.
     @MainActor private final class Once {
-        private let done: CheckedContinuation<[MusicItemID: Cover], Never>
+        private let done: CheckedContinuation<[MusicItemID: Cover]?, Never>
+        private let generation: Int
         private var over = false
-        init(_ done: CheckedContinuation<[MusicItemID: Cover], Never>) { self.done = done }
+        init(_ done: CheckedContinuation<[MusicItemID: Cover]?, Never>, generation: Int) {
+            self.done = done
+            self.generation = generation
+        }
         func finish(_ covers: [MusicItemID: Cover]?) {
-            guard !over else {  // CLA-235
-                if let covers { PlayLog.shared.add("playlist covers came after the time limit: \(covers.count), dropped") }
+            guard !over else {
+                if let covers, let kept = playlistCovers.keep(byRawID(covers), from: generation) {
+                    PlayLog.shared.add("late answer kept: \(kept)")
+                }
                 return
             }
             over = true
-            if covers == nil {
-                missedCovers = true
-                PlayLog.shared.add("playlist covers: time limit hit, none for now")  // CLA-235
-            }
-            done.resume(returning: covers ?? [:])
+            if covers == nil { missedCovers = true }
+            done.resume(returning: covers)
         }
     }
 

@@ -310,6 +310,7 @@ public final class AppleMusicLibrary: Library {
         AppleMusicReads.missedCovers = false
         AppleMusicReads.forgetLibrary()
         AppleMusicReads.forgetPlaylists(songs: true)
+        AppleMusicReads.playlistCovers.forget()  // CLA-246
         Task { await covers.forget() }
     }
 
