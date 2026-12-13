@@ -518,7 +518,7 @@ public enum AppleMusicReads {
         if let art = item.artwork {
             if let url = art.url(width: 300, height: 300) {
                 let place = [url.scheme, url.host].compactMap { $0 }.joined(separator: " ")
-                result = (CoverURL.artwork(url, size: 300) == nil ? "url rejected, " : "ok, ") + place
+                result = (CoverURL.artwork(url, size: 300) == nil ? "url rejected, " : "ok, ") + place + queryLog(url)
             } else {
                 result = "artwork with no url"
             }
@@ -526,6 +526,22 @@ public enum AppleMusicReads {
             result = "no artwork"
         }
         return "catalog playlist \(item.name): \(result)"
+    }
+
+    /// CLA-235: the names of a URL's query items, and for "aat" (the https template that
+    /// `CoverURL.artwork` reads) only its scheme and host. No other value.
+    static func queryLog(_ url: URL) -> String {
+        guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems, !items.isEmpty else {
+            return ", no query"
+        }
+        var line = ", query " + items.map(\.name).joined(separator: ",")
+        if let aat = items.first(where: { $0.name == "aat" })?.value {
+            // The template's braces ({w}) are not URL characters, so they go before it is parsed.
+            let parts = URLComponents(string: aat.replacingOccurrences(of: "{", with: "").replacingOccurrences(of: "}", with: ""))
+            let place = [parts?.scheme, parts?.host].compactMap { $0 }.joined(separator: " ")
+            line += ", aat " + (place.isEmpty ? "unreadable" : place)
+        }
+        return line
     }
 
     /// CLA-235 (CTO: "Loading…" is Jason's main pain): `catalogCovers`, but the playlist list waits
