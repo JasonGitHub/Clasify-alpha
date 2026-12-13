@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import ClasifyCore
 
@@ -24,4 +25,23 @@ import Testing
     #expect(CatalogPlaylist.id(playParameters: ["id": "p.abc", "kind": "playlist", "isLibrary": true]) == nil)  // made by the user
     #expect(CatalogPlaylist.id(playParameters: ["globalId": "1440818839"]) == nil)  // not a playlist ID
     #expect(CatalogPlaylist.id(playParameters: ["globalId": 5]) == nil)
+}
+
+/// CLA-235: the catalog playlists' cover templates come from the Apple Music API's answer, and
+/// fill to an address that `CoverURL` allows.
+@Test func catalogPlaylistCoversComeFromTheAPIAnswer() throws {
+    let answer = """
+    {"data": [
+      {"id": "pl.a1", "type": "playlists", "attributes": {"name": "Pure Focus",
+        "artwork": {"width": 1080, "height": 1080, "url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/ab/cd/x.jpg/{w}x{h}cc.jpg"}}},
+      {"id": "pl.b2", "type": "playlists", "attributes": {"name": "No Art"}},
+      {"id": "pl.c3", "type": "playlists"}
+    ]}
+    """
+    let templates = CatalogPlaylist.artworkTemplates(fromResponse: Data(answer.utf8))
+    #expect(templates.keys.sorted() == ["pl.a1"])
+    let template = try #require(templates["pl.a1"])
+    #expect(CoverURL.apple(template: template, size: 300) == "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/ab/cd/x.jpg/300x300cc.jpg")
+    #expect(CatalogPlaylist.artworkTemplates(fromResponse: Data("not json".utf8)).isEmpty)
+    #expect(CatalogPlaylist.artworkTemplates(fromResponse: Data(#"{"errors": []}"#.utf8)).isEmpty)
 }

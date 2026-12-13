@@ -458,21 +458,56 @@ public enum AppleMusicReads {
             byID[id, default: []].append(playlist.id)
         }
         // One try, no waits: the playlist list never waits for covers (CTO). A failed read gives no covers.
-        let found = await catalogRead(Array(byID.keys), waits: []) {
-            MusicCatalogResourceRequest<MusicKit.Playlist>(matching: \.id, memberOf: $0.map { MusicItemID($0) })
-        }
+        // CLA-235: the API answer's artwork URL, not MusicKit's `Playlist`, whose catalog
+        // artwork is a `musicKit://` URL that `CoverURL` rejects (build 29: 0 of 8).
+        let templates = await catalogPlaylistTemplates(Array(byID.keys))
         var covers: [MusicItemID: Cover] = [:]
-        for item in found {
-            PlayLog.shared.add(coverLogLine(item))  // CLA-235
-            guard let art = cover(item.artwork) else { continue }
-            for id in byID[item.id.rawValue] ?? [] { covers[id] = art }
+        for (id, template) in templates {
+            let small = CoverURL.apple(template: template, size: 300)
+            PlayLog.shared.add("catalog playlist cover: " + (small == nil ? "template rejected" : "ok"))  // no value
+            guard let small else { continue }
+            let art = Cover(small: small, large: CoverURL.apple(template: template, size: 640) ?? small)
+            for playlist in byID[id] ?? [] { covers[playlist] = art }
         }
         if !byID.isEmpty {  // CLA-235
-            let returned = Set(found.map(\.id.rawValue))
+            let returned = Set(templates.keys)
             PlayLog.shared.add("playlist covers: \(covers.count) of \(byID.values.joined().count) found, "
-                + "\(byID.keys.filter { !returned.contains($0) }.count) catalog playlists not returned")
+                + "\(byID.keys.filter { !returned.contains($0) }.count) catalog playlists with no artwork")
         }
         return covers
+    }
+
+    /// CLA-235: the cover templates of catalog playlists, by ID, from the Apple Music API
+    /// (`MusicDataRequest`, Apple's MusicKit, signed with the app's own MusicKit token), 100 IDs
+    /// per read, one try each. A failed read sets `missedCovers`, so a later library read tries
+    /// again. Read-only.
+    private static func catalogPlaylistTemplates(_ ids: [String]) async -> [String: String] {
+        guard !ids.isEmpty else { return [:] }
+        let started = ContinuousClock.now
+        guard let storefront = try? await MusicDataRequest.currentCountryCode else {
+            missedCovers = true
+            PlayLog.shared.add("catalog playlist covers: no storefront")
+            return [:]
+        }
+        var templates: [String: String] = [:], failed = 0
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            var parts = URLComponents()
+            parts.scheme = "https"
+            parts.host = "api.music.apple.com"
+            parts.path = "/v1/catalog/\(storefront)/playlists"
+            parts.queryItems = [URLQueryItem(name: "ids", value: ids[start..<min(start + 100, ids.count)].joined(separator: ","))]
+            guard let url = parts.url else { failed += 1; continue }
+            do {
+                let answer = try await MusicDataRequest(urlRequest: URLRequest(url: url)).response()
+                templates.merge(CatalogPlaylist.artworkTemplates(fromResponse: answer.data)) { a, _ in a }
+            } catch {
+                failed += 1
+            }
+        }
+        if failed > 0 { missedCovers = true }
+        PlayLog.shared.add("catalog playlist read \(ids.count) keys: \(templates.count) with artwork"
+            + (failed > 0 ? ", \(failed) reads failed" : "") + ", \(PlayLog.ms(since: started)) ms")
+        return templates
     }
 
     /// CLA-235: one play log line about a catalog playlist's artwork: its name, then whether the
