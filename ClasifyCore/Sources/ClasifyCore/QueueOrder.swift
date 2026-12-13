@@ -59,4 +59,33 @@ public enum QueueOrder {
         if seen == queued { return .write }
         return waitedMs >= settleLimitMs ? .giveUp : .wait
     }
+
+    /// CLA-245: the player's queue grows in steps. Build 32: Next 1.4 s after a 740-song add
+    /// changed no entry, and the song stopped 3 s later; Next after a 101-song add worked
+    /// (build 31). So the queue gets `topUpStep` more rows when the song that plays is within
+    /// `topUpNear` entries of the queue's end.
+    public static let topUpStep = 25
+    public static let topUpNear = 5
+
+    /// CLA-245: whether to add rows now: rows of the order are not queued yet, and at most
+    /// `topUpNear` entries follow the current one (`index` in a queue of `entries`). Nil `index`
+    /// (no current entry) adds nothing.
+    public static func needsTopUp(count: Int, queued: Int, index: Int?, entries: Int) -> Bool {
+        guard queued < count, let index, index >= 0 else { return false }
+        return entries - 1 - index <= topUpNear
+    }
+
+    /// CLA-245: the rows of the order that the next top-up adds.
+    public static func topUpRows(count: Int, queued: Int) -> Range<Int> {
+        let from = min(max(queued, 0), count)
+        return from..<min(from + topUpStep, count)
+    }
+
+    /// CLA-245: Prev on the queue's first entry with Repeat All (Shuffle on or off), while only
+    /// part of the order is queued: MusicKit would wrap to the last queued entry, but the song
+    /// before is the order's last row. That row, to queue again from; nil otherwise.
+    public static func wrapRow(order: [Int], queued: Int, index: Int?, repeatAll: Bool) -> Int? {
+        guard repeatAll, queued < order.count, index == 0 else { return nil }
+        return order.last
+    }
 }

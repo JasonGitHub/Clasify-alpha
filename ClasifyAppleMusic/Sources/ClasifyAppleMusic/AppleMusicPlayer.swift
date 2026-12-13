@@ -227,17 +227,17 @@ public final class AppleMusicPlayer: Player {
             return
         }
         if !wantsPlay && player.state.playbackStatus == .playing { player.pause() }  // paused during play()
-        addRest(id)  // CLA-242: before the skips, so Next reaches past the first queue
+        topUp(id, why: "start")  // CLA-245: the error-6 retry queues 1 song; before the skips
         let skips = pendingSkips, seek = pendingSeek
         pendingSkips = []
         pendingSeek = nil
         for (i, forward) in skips.enumerated() {
             // CLA-233: a Prev on the queue's first song goes up the list (`QueueOrder.prevRow`).
             // The skips and the seek after it go on in that new load (Codex on #736).
-            if !forward, let current = nowPlaying, let playing = queueIDs.firstIndex(of: current),
-               let row = QueueOrder.prevRow(playing: playing, first: queueFirst, shape: queueShape) {
+            if !forward, let row = ownPrevRow() {
                 return await requeue(id, from: row, at: nil, why: "prev", then: Array(skips[(i + 1)...]), seek: seek)
             }
+            if forward { topUp(id, why: "next") }  // CLA-245: many Nexts during the load (Codex on #745)
             if forward { _ = try? await player.skipToNextEntry() } else { _ = try? await player.skipToPreviousEntry() }
         }
         guard id == loadID else { return }
@@ -297,7 +297,8 @@ public final class AppleMusicPlayer: Player {
         dropSeek("a next")  // the jump was in the song that we leave
         if loading { pendingSkips.append(true); pendingSeek = nil; return }  // the load runs it
         guard hasQueue else { return }
-        Task { _ = try? await player.skipToNextEntry() }  // the next poll reports the new track
+        topUp(loadID, why: "next")  // CLA-245: before the skip, so it does not reach the queue's end
+        skip(forward: true)  // the next poll reports the new track
     }
 
     public func prev(generation: Int) {
@@ -306,13 +307,29 @@ public final class AppleMusicPlayer: Player {
         if loading { pendingSkips.append(false); pendingSeek = nil; return }  // the load runs it
         guard hasQueue else { return }
         // CLA-233: the queue starts at the picked song, so Prev on it goes up the list here.
-        if let current = nowPlaying, let playing = queueIDs.firstIndex(of: current),
-           let row = QueueOrder.prevRow(playing: playing, first: queueFirst, shape: queueShape) {
+        if let row = ownPrevRow() {
             let id = loadID
             Task { await requeue(id, from: row, at: nil, why: "prev") }
             return
         }
-        Task { _ = try? await player.skipToPreviousEntry() }
+        skip(forward: false)
+    }
+
+    /// CLA-245: a skip of the user's own, with a play log line: whether it worked, how long it
+    /// took, the player before and after, and how long after the last top-up it came.
+    private func skip(forward: Bool) {
+        lastSkipAt = .now
+        let name = forward ? "next" : "prev", before = playerNow(), added = lastAddAt.map { "\(PlayLog.ms(since: $0)) ms" } ?? "-"
+        Task {
+            let started = ContinuousClock.now
+            do {
+                if forward { try await player.skipToNextEntry() } else { try await player.skipToPreviousEntry() }
+                log.add("\(name): skip ok in \(PlayLog.ms(since: started)) ms, \(before) -> \(playerNow()), last add \(added) ago")
+            } catch {
+                log.add("\(name): skip failed \(Self.describe(error)) in \(PlayLog.ms(since: started)) ms, "
+                    + "\(before) -> \(playerNow()), last add \(added) ago")
+            }
+        }
     }
 
     public func setShuffle(_ on: Bool) {
@@ -396,8 +413,8 @@ public final class AppleMusicPlayer: Player {
     private var queueShape = QueueOrder.Shape(shuffle: false, repeatMode: .off)
     private var queueSetAt = ContinuousClock.now
     /// CLA-242: the queue's whole order, as rows of `queueSongs`, and how many of its rows are in
-    /// the player's queue. The first queue holds only `QueueOrder.startWindow` rows; `addRest`
-    /// adds the others once the song plays.
+    /// the player's queue. The first queue holds only `QueueOrder.startWindow` rows; CLA-245:
+    /// `topUp` adds `QueueOrder.topUpStep` more each time the song nears the queue's end.
     private var queueOrder: [Int] = []
     private var queueQueued = 0
     /// CLA-243: an add or a reorder waits for MusicKit to show the entries that we queued
@@ -408,6 +425,9 @@ public final class AppleMusicPlayer: Player {
     /// CLA-243: when the last add wrote the entries, until the next poll logs how long after it
     /// came: a poll late by seconds means the write held the main thread (build 31: 4 s).
     private var addedAt: ContinuousClock.Instant?
+    /// CLA-245: the last top-up and the last skip of the user's own, for the play log.
+    private var lastAddAt: ContinuousClock.Instant?
+    private var lastSkipAt: ContinuousClock.Instant?
 
     /// CLA-242: after a failed start, what tells a song that can't play from a big queue that
     /// failed: the queue's size, the time since it was set, and whether the first song has play
@@ -421,9 +441,17 @@ public final class AppleMusicPlayer: Player {
     }
 
     /// CLA-243: the player's status, its entry count and its current entry, for the play log.
+    /// CLA-245: and the current entry's index.
     private func playerNow() -> String {
         let queue = player.queue
-        return "status \(player.state.playbackStatus), entries \(queue.entries.count), current \(queue.currentEntry?.id ?? "none")"
+        return "status \(player.state.playbackStatus), entries \(queue.entries.count), current \(queue.currentEntry?.id ?? "none"), "
+            + "index \(currentIndex(queue).map(String.init) ?? "-")"
+    }
+
+    /// CLA-245: where the current entry is in the queue's entries.
+    private func currentIndex(_ queue: ApplicationMusicPlayer.Queue) -> Int? {
+        guard let current = queue.currentEntry else { return nil }
+        return queue.entries.firstIndex { $0.id == current.id }.map { queue.entries.distance(from: queue.entries.startIndex, to: $0) }
     }
 
     private var shape: QueueOrder.Shape { QueueOrder.Shape(shuffle: shuffle, repeatMode: repeatMode) }
@@ -432,7 +460,7 @@ public final class AppleMusicPlayer: Player {
     /// row `row` always the first entry: with a big queue, MusicKit played entry 0 (or its own
     /// shuffle) first and applied the start entry seconds later. MusicKit's shuffle stays off.
     /// Repeat is set before the queue. CLA-242: the queue holds only the first rows of the order
-    /// (`QueueOrder.split`); `addRest` adds the others once the song plays.
+    /// (`QueueOrder.split`); `topUp` adds the others in steps while it plays.
     private func setQueue(_ songs: [Song], ids: [String], from row: Int, load id: Int) {
         var random = SystemRandomNumberGenerator()
         let order = QueueOrder.order(count: songs.count, start: row, shape: shape, using: &random)
@@ -440,7 +468,7 @@ public final class AppleMusicPlayer: Player {
         guard let first = ordered.first else { return }
         (queueSongs, queueIDs, queueFirst, queueShape) = (songs, ids, row, shape)
         (queueOrder, queueQueued) = (order, ordered.count)
-        (addWait, reorderWait, addedAt) = (nil, nil, nil)
+        (addWait, reorderWait, addedAt, lastAddAt) = (nil, nil, nil, nil)
         queueSetAt = .now
         setModes()
         log.add("player load \(id) modes shuffle \(shuffle) (ours) repeat \(repeatMode.rawValue), "
@@ -449,43 +477,51 @@ public final class AppleMusicPlayer: Player {
         log.add("player load \(id) queue set: \(playerNow())")  // CLA-243
     }
 
-    /// CLA-242: adds the rows of the order that the first queue left out, after its last entry,
-    /// in place while the song plays: no new queue, no prepareToPlay. CLA-243: only when MusicKit
-    /// shows the entries that we queued (`QueueOrder.settle`); else the poll tries again, up to
-    /// `QueueOrder.settleLimitMs`, and then the queue stays as it is. The play log says the entry
-    /// count before and after, how long it took, and whether the current entry stayed. Nothing
-    /// after a newer load or a stop, or when `reorder` already wrote the whole order.
-    private func addRest(_ id: Int) {
+    /// CLA-245: adds the next `QueueOrder.topUpStep` rows of the order after the queue's last
+    /// entry, in place while the song plays (no new queue, no prepareToPlay), when the song is
+    /// within `QueueOrder.topUpNear` entries of the end. The poll checks it, and Next checks it
+    /// before its skip. Build 32: Next soon after one 740-song add stopped the song.
+    /// CLA-243: it writes only when MusicKit shows the entries that we queued
+    /// (`QueueOrder.settle`); else the poll tries again, up to `QueueOrder.settleLimitMs`, and
+    /// then the queue stays as it is. While one top-up waits, no second one starts: the wait
+    /// goes on. Nothing after a newer load or a stop, or when the whole order is in.
+    private func topUp(_ id: Int, why: String) {
         guard id == loadID, !stopped, queueQueued < queueOrder.count else { addWait = nil; return }
         let queue = player.queue
         let before = queue.entries.count
-        let since = addWait?.id == id ? addWait?.since ?? .now : .now
+        let waiting = addWait?.id == id
+        guard waiting || QueueOrder.needsTopUp(count: queueOrder.count, queued: queueQueued, index: currentIndex(queue), entries: before) else {
+            return
+        }
+        let since = waiting ? addWait?.since ?? .now : .now
         switch QueueOrder.settle(queued: queueQueued, seen: before, waitedMs: PlayLog.ms(since: since)) {
         case .wait:
             // One line when the wait starts and one at each new count, not one at each poll.
-            if addWait?.id != id || addWait?.seen != before {
-                log.add("player load \(id) add rest waits: \(queueQueued) queued, MusicKit shows \(before), \(playerNow())")
+            if !waiting || addWait?.seen != before {
+                log.add("player load \(id) top up (\(why)) waits: \(queueQueued) queued, MusicKit shows \(before), \(playerNow())")
             }
             addWait = (id, since, before)
             return
         case .giveUp:
             addWait = nil
-            queueOrder = Array(queueOrder.prefix(queueQueued))  // no more adds for this queue
-            return log.add("player load \(id) add rest gave up after \(PlayLog.ms(since: since)) ms: "
+            queueOrder = Array(queueOrder.prefix(queueQueued))  // no more top-ups for this queue
+            return log.add("player load \(id) top up gave up after \(PlayLog.ms(since: since)) ms: "
                 + "\(queueQueued) queued, MusicKit shows \(before); the queue ends after \(queueQueued) songs")
         case .write:
             addWait = nil
         }
-        let rows = queueOrder[queueQueued...]
+        let rows = QueueOrder.topUpRows(count: queueOrder.count, queued: queueQueued)
+        let index = currentIndex(queue)
         let playing = queue.currentEntry?.id
         let started = ContinuousClock.now
-        queue.entries.append(contentsOf: rows.map { ApplicationMusicPlayer.Queue.Entry(queueSongs[$0]) })
+        queue.entries.append(contentsOf: queueOrder[rows].map { ApplicationMusicPlayer.Queue.Entry(queueSongs[$0]) })
         let after = queue.entries.count
-        addedAt = .now
-        log.add("player load \(id) add rest: \(rows.count) songs, entries \(before) -> \(after) in \(PlayLog.ms(since: started)) ms, "
+        (addedAt, lastAddAt) = (.now, .now)
+        queueQueued = rows.upperBound
+        log.add("player load \(id) top up (\(why)): \(rows.count) songs, entries \(before) -> \(after) in \(PlayLog.ms(since: started)) ms, "
+            + "index \(index.map(String.init) ?? "-"), "
             + "current entry \(queue.currentEntry?.id == playing ? "kept" : "changed to \(queue.currentEntry?.id ?? "none")"), "
-            + "waited \(PlayLog.ms(since: since)) ms")
-        queueQueued = queueOrder.count
+            + "waited \(PlayLog.ms(since: since)) ms, \(queueQueued) of \(queueOrder.count) queued")
     }
 
     /// CLA-233: Shuffle or Repeat changed while a queue plays, so the order's shape changed. The
@@ -520,14 +556,30 @@ public final class AppleMusicPlayer: Player {
             return log.add("player reorder skipped: no current entry")  // the next pick uses the new shape
         }
         var random = SystemRandomNumberGenerator()
-        let rest = QueueOrder.order(count: queueSongs.count, start: row, shape: shape, using: &random).dropFirst()
-        let entries = rest.map { ApplicationMusicPlayer.Queue.Entry(queueSongs[$0]) }
+        let order = QueueOrder.order(count: queueSongs.count, start: row, shape: shape, using: &random)
+        // CLA-245: the song, then the next step of the new order; `topUp` adds the rest near the end.
+        let next = QueueOrder.topUpRows(count: order.count, queued: 1)
+        let entries = order[next].map { ApplicationMusicPlayer.Queue.Entry(queueSongs[$0]) }
         queue.entries.replaceSubrange(queue.entries.index(after: index)..<queue.entries.endIndex, with: entries)
         queue.entries.removeSubrange(queue.entries.startIndex..<index)
         (queueFirst, queueShape) = (row, shape)
-        (queueOrder, queueQueued) = ([row] + rest, rest.count + 1)  // CLA-242: the whole order is in now
+        (queueOrder, queueQueued, addWait) = (order, next.upperBound, nil)  // a top-up that waited is for the old order
         log.add("player reorder in place: shuffle \(shuffle) repeat \(repeatMode.rawValue), \(queue.entries.count) entries, "
+            + "\(queueQueued) of \(queueOrder.count) queued, "
             + "current entry \(queue.currentEntry?.id == playing.id ? "kept" : "changed to \(queue.currentEntry?.id ?? "none")")")
+    }
+
+    /// The row to queue again from for a Prev that MusicKit's own Prev gets wrong: CLA-233, Prev
+    /// on the queue's first song goes up the list (`QueueOrder.prevRow`); CLA-245, Repeat All on
+    /// the queue's first entry while only part of the order is queued wraps to the order's end,
+    /// not to the last queued entry (`QueueOrder.wrapRow`, Codex on #745). Nil: MusicKit's Prev.
+    private func ownPrevRow() -> Int? {
+        if let current = nowPlaying, let playing = queueIDs.firstIndex(of: current),
+           let row = QueueOrder.prevRow(playing: playing, first: queueFirst, shape: queueShape) {
+            return row
+        }
+        return QueueOrder.wrapRow(order: queueOrder, queued: queueQueued, index: currentIndex(player.queue),
+                                  repeatAll: repeatMode == .all)
     }
 
     /// CLA-233: a new queue of the same list from row `row`, at `time` (nil: the song's start),
@@ -602,17 +654,20 @@ public final class AppleMusicPlayer: Player {
             }
         }
         if lastPlaying && status == .stopped {  // the queue ran out; Repeat All and One never end
-            log.add("poll stopped at the queue's end")
+            // CLA-245: what the queue looked like, and how long after our own skip and top-up.
+            log.add("poll stopped at the queue's end: \(playerNow()), \(queueQueued) of \(queueOrder.count) queued, "
+                + "last skip \(lastSkipAt.map { "\(PlayLog.ms(since: $0)) ms" } ?? "-") ago, "
+                + "last add \(lastAddAt.map { "\(PlayLog.ms(since: $0)) ms" } ?? "-") ago")
             lastPlaying = false
             return send(.trackEnded(generation: generation))
         }
         // CLA-243: how long after the add this poll came (every 0.5 s when the main thread is free).
         if let addedAt {
             self.addedAt = nil
-            log.add("poll \(PlayLog.ms(since: addedAt)) ms after the add rest, \(playerNow())")
+            log.add("poll \(PlayLog.ms(since: addedAt)) ms after the top up, \(playerNow())")
         }
-        // CLA-243: an add or a reorder that waits for MusicKit's entries tries again.
-        if addWait?.id == loadID { addRest(loadID) }
+        // CLA-245: a top-up near the queue's end, or one that waits for MusicKit's entries.
+        topUp(loadID, why: "poll")
         if reorderWait?.id == loadID {
             let id = loadID
             Task { await reorder(id) }
@@ -748,7 +803,7 @@ public final class AppleMusicPlayer: Player {
             }
             guard id == loadID else { return }
             loading = false
-            addRest(id)  // CLA-242: the first queue holds only the first rows
+            topUp(id, why: "recover")  // CLA-245
             // Next, Prev and a seek pressed while the queue was built run now, as after a load.
             let skips = pendingSkips, seek = pendingSeek
             pendingSkips = []
@@ -757,10 +812,10 @@ public final class AppleMusicPlayer: Player {
                 lastTrack = nil  // the next poll reports the song that the skips reached
                 for (i, forward) in skips.enumerated() {
                     // CLA-233: a Prev on the queue's first song goes up the list, as in `start`.
-                    if !forward, let current = nowPlaying, let playing = queueIDs.firstIndex(of: current),
-                       let prev = QueueOrder.prevRow(playing: playing, first: queueFirst, shape: queueShape) {
+                    if !forward, let prev = ownPrevRow() {
                         return await requeue(id, from: prev, at: nil, why: "prev", then: Array(skips[(i + 1)...]), seek: seek)
                     }
+                    if forward { topUp(id, why: "next") }  // CLA-245 (Codex on #745)
                     if forward { _ = try? await player.skipToNextEntry() } else { _ = try? await player.skipToPreviousEntry() }
                 }
                 guard id == loadID else { return }
