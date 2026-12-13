@@ -164,6 +164,13 @@ extension PocketSnapshotTests {
         let wheel = CGPoint(x: CGFloat(width - 12) - LockCard.wheel, y: 12 + (126 - LockCard.wheel) / 2)
         func spot(_ x: CGFloat, _ y: CGFloat) -> (Int, Int) { (Int(wheel.x + x), Int(wheel.y + y)) }
         let rest = try renderLock(lockContent(), "rest")
+        // CLA-270: the center is the card's color; the ring is lighter (#3c3c3c to #303030).
+        let middle = spot(61, 61), ring = spot(61, 32)
+        #expect(rest.rgb(middle.0, middle.1) == rest.rgb(2, 2), "the center is the card's color")
+        #expect(rest.rgb(ring.0, ring.1).r > rest.rgb(2, 2).r + 12, "the ring is lighter than the card")
+        // The center is 0.357 of the wheel (radius 21.8): a point at radius 23 is on the ring.
+        let edge = spot(61 + 23, 61)
+        #expect(rest.rgb(edge.0, edge.1).r > rest.rgb(2, 2).r + 12, "the ring starts at radius 21.8")
         // A ring point beside each glyph, and a ring point past the spot's fade (69 points).
         let beside: [LockCard.Key: (Int, Int)] = [.prev: spot(16.5, 71), .next: spot(105.5, 71), .playPause: spot(75, 105.5)]
         let far: [LockCard.Key: (Int, Int)] = [.prev: spot(105.5, 71), .next: spot(16.5, 71), .playPause: spot(45, 30)]
@@ -174,7 +181,6 @@ extension PocketSnapshotTests {
             let (x, y) = try #require(beside[held]), (fx, fy) = try #require(far[held])
             #expect(shot.rgb(x, y).r < rest.rgb(x, y).r - 4, "\(name): the ring darkens beside the key")
             #expect(shot.rgb(fx, fy) == rest.rgb(fx, fy), "\(name): far from the key")
-            let middle = spot(61, 61)
             #expect(shot.rgb(middle.0, middle.1) == rest.rgb(middle.0, middle.1), "\(name): the center covers the spot")
             #expect(shot.rgb(width - 151, 30) == rest.rgb(width - 151, 30), "\(name): the screen")
             // Outside the wheel's circle, at its box's corner: the card, unchanged.

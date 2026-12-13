@@ -168,7 +168,7 @@ public struct LockCard: View {
         .padding(12)
         .frame(maxWidth: .infinity)
         .frame(height: Self.size.height)
-        .background(Color(hex: 0x1c1c1c))
+        .background(Self.body)
     }
 
     // MARK: The screen
@@ -289,13 +289,17 @@ public struct LockCard: View {
 
     // MARK: The wheel
 
+    /// The card's body, and (CLA-270) the wheel's center.
+    static let body = Color(hex: 0x1c1c1c)
+
     /// The wheel (Designer 2): MENU bold 10.4 at 0.08 of the wheel from the top; the 16 x 9
-    /// glyphs 0.07 of the wheel from the sides and the bottom; a plain black center of 0.396
-    /// with no edge (as CLA-221).
+    /// glyphs 0.07 of the wheel from the sides and the bottom. CLA-270 (Jason 22:48 JST 12-13):
+    /// the ring #3c3c3c to #303030; the center flat in the body's color, 0.357 of the wheel as
+    /// the app's iPhone wheel (`PhoneLook.buttonShare`), with no edge (as CLA-221).
     private var wheel: some View {
         let size = Self.wheel, glyph = Self.glyph
         return ZStack(alignment: .topLeading) {
-            Circle().fill(LinearGradient.vertical(Color(hex: 0x242424), Color(hex: 0x181818)))
+            Circle().fill(LinearGradient.vertical(Color(hex: 0x3c3c3c), Color(hex: 0x303030)))
             Circle().strokeBorder(LinearGradient.vertical(Color.white.opacity(0.06), .clear), lineWidth: 1)
             Text("MENU").font(.helvetica(10.4, bold: true))
                 .fixedSize()
@@ -304,8 +308,8 @@ public struct LockCard: View {
             button(.prev, IconView(.prev, width: glyph.width, height: glyph.height))
             button(.next, IconView(.next, width: glyph.width, height: glyph.height))
             button(.playPause, IconView(.playPause, width: glyph.width, height: glyph.height))
-            Circle().fill(LinearGradient.vertical(Color(hex: 0x030303), Color(hex: 0x0b0b0b)))
-                .frame(width: size * 0.396, height: size * 0.396)
+            Circle().fill(Self.body)
+                .frame(width: size * PhoneLook.buttonShare, height: size * PhoneLook.buttonShare)
                 .position(x: size / 2, y: size / 2)
         }
         .foregroundStyle(Color(hex: 0x999999))
