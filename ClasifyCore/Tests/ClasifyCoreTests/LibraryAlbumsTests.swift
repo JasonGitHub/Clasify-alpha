@@ -36,7 +36,9 @@ import Testing
 
     @Test func albumsOnAppleMusicReadTheWholeLibrary() {
         var s = appleMenu()
-        #expect(send(&s, .wheel(3), .select) == [.fetchTracks(token: 1, playlist: Playlist.libraryID)])
+        // CLA-250: with the Library setting All, the All list reads quietly too, for its albums.
+        #expect(send(&s, .wheel(3), .select) == [.fetchTracks(token: 1, playlist: Playlist.libraryID),
+                                                 .readArtTracks(token: 2, playlist: Playlist.allSongsID)])
         send(&s, .tracksLoaded(token: 1, playlist: Playlist.libraryID, tracks: Self.songs))
         #expect(!s.top.loading && s.rows(for: s.top) == [.album(Self.album.id)])
         #expect(s.albumCovers.isEmpty && s.album(Self.album.id)?.name == "A")
