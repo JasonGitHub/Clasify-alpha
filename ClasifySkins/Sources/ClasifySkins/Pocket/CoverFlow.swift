@@ -73,14 +73,19 @@ struct PocketCoverFlow: View {
                     .animation(nil) { $0.opacity(flyingBack || (flying && state.coverTapToken == nil) ? 1 : 0) }
                     .accessibilityHidden(true)
             }
-            if flying || leaping {
+            if flying || leaping || back {
                 // Now Playing's text and time bar fade in over 0.1 s when the cover lands, and go
                 // at once on MENU, leaving the cover. From the covers they fade in during the
                 // flight's last 0.3 s (card CI).
                 let fade: Animation = flying ? .linear(duration: 0.1).delay(Self.flyTime) : .linear(duration: 0.3).delay(Self.leapTime - 0.3)
                 // Its own cover shows when the flying cover lands on it, not as the text fades in.
-                PocketNowPlaying(state: state, input: input, hidesCover: leaping && !landed && !reduceMotion)
+                PocketNowPlaying(state: state, input: input, hidesCover: (leaping && !landed && !reduceMotion) || back)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)  // placed as on its own screen
+                    // #805: on MENU it stays, hidden at once, until the flight back lands. Removed
+                    // in the move's animated change, SwiftUI kept it, cover and all, at full
+                    // strength until that change's animations ended, and then it went in one frame.
+                    .animation(nil) { $0.opacity(back ? 0 : 1) }
+                    .accessibilityHidden(back)
                     .transition(reduceMotion ? .identity : .asymmetric(insertion: .opacity.animation(fade), removal: .identity))
             }
         }
