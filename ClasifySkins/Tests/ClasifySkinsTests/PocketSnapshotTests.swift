@@ -1145,6 +1145,41 @@ import Testing
         #expect(scrub.isLight(end - 10, 233))
     }
 
+    /// CLA-264: the playing progress bar has a soft reflection under it, 9 tall: light blue under the fill, white under the
+    /// empty track, fading out downward. The volume bar has none. Pictures at 0 %, 35 % and 100 %, Mac and iPhone.
+    @Test func theProgressBarHasAReflection() throws {
+        var s = sampleState()
+        s.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")  // 205 s
+        s.stack.append(Frame(screen: .now))
+        func blueness(_ shot: Snapshot, _ x: Int, _ y: Int) -> Int { let c = shot.rgb(x, y); return c.b - c.r }
+        // The bar centers at y 233 and is 13.2 tall, so the reflection runs from y 239.6 to 248.6. The bar starts at x 87.6.
+        let shots = try [0.0, 0.35, 1.0].map { fraction -> Snapshot in
+            s.t = 205 * fraction
+            return try render(s, "now-reflection-\(Int(fraction * 100))")
+        }
+        let (empty, third, full) = (shots[0], shots[1], shots[2])
+        #expect(third.isBlue(110, 233))  // the bar itself is unchanged
+        #expect(blueness(third, 110, 241) > blueness(empty, 110, 241) + 20, "blue under the fill")
+        #expect(blueness(full, 260, 241) > blueness(third, 260, 241) + 20, "white under the empty track")
+        // It fades out: near its end it is much less blue than at its top.
+        #expect(blueness(full, 110, 241) > blueness(full, 110, 247) + 10)
+        s.t = 0
+        s.overlayUntil = 1
+        s.volume = 60
+        let volume = try render(s, "now-volume-no-reflection")
+        #expect(volume.isBlue(110, 233))
+        #expect(blueness(third, 110, 241) > blueness(volume, 110, 241) + 20, "the volume bar has no reflection")
+
+        var phone = phoneLibrary()
+        phone.stack = [Frame(screen: .main), Frame(screen: .now)]
+        for size in Self.phones where size.name != "16" {
+            for fraction in [0.0, 0.35, 1.0] {
+                phone.t = 200 * fraction
+                try renderPhone(phone, size, "now-reflection-\(Int(fraction * 100))")
+            }
+        }
+    }
+
     @Test func nowPlayingSliders() throws {
         var s = sampleState()
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")
