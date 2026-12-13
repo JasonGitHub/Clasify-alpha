@@ -56,4 +56,14 @@ import Testing
         let rest = ClickWheel.Lean.press(at: CGPoint(x: side, y: r), size: side).rest
         #expect(rest.degrees == 0 && rest.press == 0 && rest.scale == 1 && near(Double(rest.dx), 1))
     }
+
+    /// CLA-249: one firm tap per touch. UIKit's touch-down and the drag's first event both ask;
+    /// the first that comes on the ring or the center gives it, the rest of the touch does not.
+    @Test func theFirmTapComesOncePerTouchAndOnlyOnTheWheel() {
+        #expect(ClickWheel.feelsDown(.next, felt: false))
+        #expect(ClickWheel.feelsDown(.center, felt: false))
+        #expect(!ClickWheel.feelsDown(.next, felt: true))  // given at touch-down already
+        #expect(!ClickWheel.feelsDown(.center, felt: true))
+        #expect(!ClickWheel.feelsDown(nil, felt: false))  // outside the wheel
+    }
 }

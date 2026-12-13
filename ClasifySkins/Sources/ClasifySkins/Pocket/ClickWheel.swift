@@ -293,6 +293,8 @@ struct ClickWheel: View {
     /// leaves it alone until it ends. `lifted`: UIKit's lift came first, so the drag's late
     /// events at the lift do not press the look again.
     @State private var touched = false
+    /// CLA-249: the firm tap was given for this touch.
+    @State private var feltDown = false
     @State private var lifted = false
     @State private var touchedAt = 0.0
     @Environment(\.pocketPreview) private var preview
@@ -477,7 +479,7 @@ struct ClickWheel: View {
         let start = zone(at: value.startLocation)
         guard start != .center else {  // the center button is a button only, as in the mockup
             if !touched { pressed = .center }
-            if !touched, turn == nil { wheelFeel?.down() }  // CLA-249: when UIKit's touch-down did not come
+            if !touched { feelDown(.center) }  // CLA-249: when UIKit's touch-down did not come
             if flat != nil, turn == nil {  // CLA-239: its time, for the play log's down and up lines
                 turn = Turn(last: 0, down: value.time)
                 PlayLog.shared.add("wheel down center, event \(Self.age(of: value)) ms old")
@@ -487,7 +489,7 @@ struct ClickWheel: View {
         if turn == nil, !touched {
             pressed = start
             if flat != nil, start != nil { withAnimation(Flat.down) { lean = .press(at: value.startLocation, size: wheelSize) } }
-            if start != nil { wheelFeel?.down() }  // CLA-249: when UIKit's touch-down did not come
+            feelDown(start)  // CLA-249: when UIKit's touch-down did not come
             // CLA-239: does a press reach the tip on the phone, and how late does the first event
             // come? (The play log is off on the Mac.)
             if flat != nil {
@@ -519,6 +521,17 @@ struct ClickWheel: View {
 
     /// CLA-239 (Jason: the wheel tilts the moment the finger touches, and bounces back at the
     /// lift): the iPhone's press look from UIKit's touch-down, before the drag's first event.
+    /// CLA-249: the firm tap, at most once per touch, and only for a touch on the wheel.
+    private func feelDown(_ zone: Zone?) {
+        guard Self.feelsDown(zone, felt: feltDown) else { return }
+        feltDown = true
+        wheelFeel?.down()
+    }
+
+    /// CLA-249: whether a touch that starts on `zone` gives the firm tap now: on the ring or the
+    /// center, and not yet given for this touch.
+    static func feelsDown(_ zone: Zone?, felt: Bool) -> Bool { zone != nil && !felt }
+
     private func touchDown(at point: CGPoint) {
         touched = true
         lifted = false
@@ -526,7 +539,8 @@ struct ClickWheel: View {
         let zone = zone(at: point)
         pressed = zone
         if let zone, zone != .center { withAnimation(Flat.down) { lean = .press(at: point, size: wheelSize) } }
-        if zone != nil { wheelFeel?.down() }  // CLA-249: the firm tap, center included
+        feltDown = false  // a new touch
+        feelDown(zone)  // CLA-249: the firm tap, center included
         PlayLog.shared.add("wheel touch down \(zone.map { "\($0)" } ?? "none")")
     }
 
@@ -534,6 +548,7 @@ struct ClickWheel: View {
     private func touchUp() {
         guard touched, !lifted else { return }
         lifted = true
+        feltDown = false
         pressed = nil
         withAnimation(Flat.release) { lean = lean.rest }
         PlayLog.shared.add("wheel touch up after \(Int((ProcessInfo.processInfo.systemUptime - touchedAt) * 1000)) ms")
@@ -558,6 +573,7 @@ struct ClickWheel: View {
         pressed = nil
         touched = false
         lifted = false
+        feltDown = false
         if flat != nil, lean != lean.rest { withAnimation(Flat.release) { lean = lean.rest } }
     }
 }
