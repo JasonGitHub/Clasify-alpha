@@ -5,7 +5,7 @@ import Synchronization
 /// albums each list takes milliseconds, and the skins read them many times a frame. `AppState`
 /// puts in a new, empty box when `library`, `artists`, `artistsLoaded`, `words`, `songsScope` or
 /// `coverFlowShows` changes (their `didSet`), so a list never outlives its inputs, and a copy of
-/// the state never sees another copy's lists. Also the Artists rows (step E). Memory only. A heap box, so the state stays small. Two boxes are
+/// the state never sees another copy's lists. Also the Artists rows and the All list by artist (step E). Memory only. A heap box, so the state stays small. Two boxes are
 /// always equal: they hold nothing but lists made from the state's own fields.
 final class AlbumListCache: Sendable, Equatable {
     private struct Lists {
@@ -15,6 +15,7 @@ final class AlbumListCache: Sendable, Equatable {
         var albums: [Album]?
         var coverFlow: [Album]?
         var artistRows: [Playlist]?
+        var allByArtist: [String: [Track]]?
     }
     private let lists = Mutex(Lists())
 
@@ -59,6 +60,14 @@ final class AlbumListCache: Sendable, Equatable {
         if let kept = lists.withLock({ $0.artistRows }) { return kept }
         let made = make()
         lists.withLock { $0.artistRows = made }
+        return made
+    }
+
+    /// The All list's songs by artist name key (CLA-250 step E, `outsideArtistSongs`).
+    func allByArtist(_ make: () -> [String: [Track]]) -> [String: [Track]] {
+        if let kept = lists.withLock({ $0.allByArtist }) { return kept }
+        let made = make()
+        lists.withLock { $0.allByArtist = made }
         return made
     }
 

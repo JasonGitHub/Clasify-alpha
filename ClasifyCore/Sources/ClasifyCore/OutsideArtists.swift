@@ -42,9 +42,20 @@ extension AppState {
     /// (`AppleMusicReads.outsideArtist`). Empty with "Library only" or for another ID.
     func outsideArtistSongs(_ id: String) -> [Track] {
         guard albumsHaveAll, let name = Playlist.outsideArtistName(id) else { return [] }
-        let mine = tracks(in: Playlist.allSongsID).filter {
-            Playlist.isOutsideArtist(name, $0.artist) || Playlist.isOutsideArtist(name, $0.album?.artist)
+        return Track.artistOrder(allByArtist[Album.SortKey(name).name] ?? [])
+    }
+
+    /// The All list's songs by the name key of their artist and of their album artist (a song is
+    /// under both when they differ), in the list's order. Kept in `albumLists`, so an outside
+    /// artist's screen does not scan the All list each frame before its songs are read.
+    private var allByArtist: [String: [Track]] {
+        albumLists.allByArtist {
+            var byName: [String: [Track]] = [:]
+            for track in tracks(in: Playlist.allSongsID) {
+                let names = [track.artist, track.album?.artist].compactMap { $0 }.map { Album.SortKey($0).name }
+                for name in Set(names) { byName[name, default: []].append(track) }
+            }
+            return byName
         }
-        return Track.artistOrder(mine)
     }
 }
