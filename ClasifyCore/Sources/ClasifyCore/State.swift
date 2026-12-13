@@ -1067,7 +1067,7 @@ public struct AppState: Equatable, Sendable {
     public var lockScreen = true
     /// CLA-220: the Cover Flow setting. It counts only where `words.coverFlowPlaylists` is on.
     public var coverFlowShows = CoverFlowShows.all { didSet { albumLists = AlbumListCache() } }
-    /// CLA-259: the Artists setting, My songs by default. It counts only with `popularArtists`.
+    /// CLA-259: the Artists setting, My songs by default. It counts only with `artistsOpenPopular`.
     public var artistShows = ArtistShows.mySongs
     /// CLA-259: the account can play catalog songs. False after a login with no subscription
     /// (the iPhone, CLA-253): then the Artists row hides and artists open as My songs, while the
@@ -1576,11 +1576,11 @@ public struct AppState: Equatable, Sendable {
 
     /// CLA-259: the Artists setting counts: the service has the row, the account plays catalog
     /// songs, and the setting is Popular.
-    public var popularArtists: Bool { words.artistShowsRow && catalogPlays && artistShows == .popular }
+    public var artistsOpenPopular: Bool { words.artistShowsRow && catalogPlays && artistShows == .popular }
 
     /// CLA-259: the list that the artist row `id` opens and plays: its popular songs with
-    /// `popularArtists`, else its own songs (`id`).
-    public func artistList(_ id: String) -> String { popularArtists ? Playlist.popularArtistID(id) : id }
+    /// `artistsOpenPopular`, else its own songs (`id`).
+    public func artistList(_ id: String) -> String { artistsOpenPopular ? Playlist.popularArtistID(id) : id }
 
     /// The songs that Albums and Cover Flow group into albums: `albumsList`'s, then with
     /// `albumsHaveAll` the `outsideTracks`.

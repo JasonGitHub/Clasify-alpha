@@ -28,6 +28,19 @@ import Testing
         #expect(!Store.passes(.notPremium, store))
     }
 
+    /// CLA-259: an app start with a saved login restores through `passing` too, so after a
+    /// relaunch of a no-subscription account the Artists row hides and artists open as My songs.
+    @MainActor @Test func aLaunchRestoreWithNoSubscriptionSetsNoCatalog() async {
+        let lib = FakeLibrary()
+        lib.loginResult = .notPremium
+        let store = Store(player: FakePlayer(), library: lib, state: phone(), env: Dependencies(now: { 0 }, random: { _ in 0 }),
+                          platform: .phone)
+        store.send(.launch)
+        for _ in 0..<1000 where store.state.restoring { await Task.yield() }
+        #expect(lib.restoreAsks == [false] && !store.state.restoring)
+        #expect(!store.state.catalogPlays && !store.state.artistsOpenPopular)
+    }
+
     /// The Store's login and restore answers go through `passing`: on the phone a "no
     /// subscription" answer becomes a login that worked, on the Mac it stays.
     @MainActor @Test func theStoreLetsThePhoneInAndKeepsTheMacOut() {
