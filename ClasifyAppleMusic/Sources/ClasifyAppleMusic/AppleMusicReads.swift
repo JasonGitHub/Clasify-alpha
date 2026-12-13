@@ -221,6 +221,9 @@ public enum AppleMusicReads {
     /// Forgets the outside albums read, so the next open reads the catalog again (log out).
     static func forgetOutsideAlbums() { catalogAlbums.forgetAll() }
 
+    /// Forgets one outside album's read, so its next read asks the catalog again (a reread).
+    static func forgetOutsideAlbum(_ id: String) { catalogAlbums.forget(id) }
+
     /// The catalog album of `known`, songs of one album: one song's catalog ID (its play
     /// parameters, or an ISRC read), that song's albums, then the album with its songs. Songs
     /// that can't play (no play parameters) are left out. Only a release with the same title

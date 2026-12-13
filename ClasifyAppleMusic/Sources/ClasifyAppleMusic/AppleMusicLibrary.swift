@@ -184,6 +184,7 @@ public final class AppleMusicLibrary: Library {
                 return nil
             }
             trackReads[playlist] = nil
+            AppleMusicReads.forgetOutsideAlbum(playlist)  // the catalog album too; the queue reads the same new one
             return await tracks(of: playlist)
         }
         guard playlist == library || playlist == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(playlist) else {
