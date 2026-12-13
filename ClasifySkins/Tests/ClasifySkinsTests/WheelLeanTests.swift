@@ -66,4 +66,31 @@ import Testing
         #expect(!ClickWheel.feelsDown(.center, felt: true))
         #expect(!ClickWheel.feelsDown(nil, felt: false))  // outside the wheel
     }
+
+    /// CLA-252: the taps of one touch, from the same rules the wheel uses: the firm tap at the
+    /// touch, the lighter tap when a press becomes a turn, the lighter tap at the lift for a press.
+    func taps(start: ClickWheel.Zone?, moves: [Double]) -> [String] {
+        var taps: [String] = [], tapped = false
+        let felt = ClickWheel.feelsDown(start, felt: false)
+        if felt { taps.append("down") }
+        for moved in moves where ClickWheel.upAtTurnStart(felt: felt, tapped: tapped, moved: moved) {
+            tapped = true
+            taps.append("up at turn")
+        }
+        if ClickWheel.press(start: start, end: start, moved: moves.last ?? 0) != nil { taps.append("up at lift") }
+        return taps
+    }
+
+    @Test func aPressThatBecomesATurnGivesItsLighterTapAtTheTurnStart() {
+        // A press only: down and up.
+        #expect(taps(start: .next, moves: [2, 4]) == ["down", "up at lift"])
+        #expect(taps(start: .center, moves: []) == ["down", "up at lift"])
+        // A press, then a turn: down, one up when the click is cancelled, none at the lift.
+        #expect(taps(start: .next, moves: [5, ClickWheel.clickSlop + 1, 40, 90]) == ["down", "up at turn"])
+        // A turn with no firm tap (it started outside the wheel): no up.
+        #expect(taps(start: nil, moves: [5, 40, 90]).isEmpty)
+        #expect(!ClickWheel.upAtTurnStart(felt: false, tapped: false, moved: 90))
+        #expect(!ClickWheel.upAtTurnStart(felt: true, tapped: true, moved: 90))  // once per touch
+        #expect(!ClickWheel.upAtTurnStart(felt: true, tapped: false, moved: ClickWheel.clickSlop))
+    }
 }

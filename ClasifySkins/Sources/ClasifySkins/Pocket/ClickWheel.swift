@@ -295,6 +295,8 @@ struct ClickWheel: View {
     @State private var touched = false
     /// CLA-249: the firm tap was given for this touch.
     @State private var feltDown = false
+    /// CLA-252: the lighter tap was given when this touch's press became a turn.
+    @State private var turnTapped = false
     @State private var lifted = false
     @State private var touchedAt = 0.0
     @Environment(\.pocketPreview) private var preview
@@ -516,6 +518,10 @@ struct ClickWheel: View {
         while t.turned >= Self.detent { t.turned -= Self.detent; input(.wheel(1)); input(.inputUsed(.wheelDrag)) }
         while t.turned <= -Self.detent { t.turned += Self.detent; input(.wheel(-1)); input(.inputUsed(.wheelDrag)) }
         if t.moved > Self.clickSlop { pressed = nil }
+        if Self.upAtTurnStart(felt: feltDown, tapped: turnTapped, moved: t.moved) {
+            turnTapped = true
+            wheelFeel?.lift()  // CLA-252: the press is over, so its lighter tap comes now
+        }
         turn = t
     }
 
@@ -532,6 +538,13 @@ struct ClickWheel: View {
     /// center, and not yet given for this touch.
     static func feelsDown(_ zone: Zone?, felt: Bool) -> Bool { zone != nil && !felt }
 
+    /// CLA-252 (Jason 16:01 JST 12-13): a press that becomes a turn gives its lighter tap once,
+    /// when the click is cancelled (`clickSlop`), and only after a firm tap. The lift after a
+    /// turn is silent: `press(start:end:moved:)` gives no key then.
+    static func upAtTurnStart(felt: Bool, tapped: Bool, moved: Double) -> Bool {
+        felt && !tapped && moved > clickSlop
+    }
+
     private func touchDown(at point: CGPoint) {
         touched = true
         lifted = false
@@ -540,6 +553,7 @@ struct ClickWheel: View {
         pressed = zone
         if let zone, zone != .center { withAnimation(Flat.down) { lean = .press(at: point, size: wheelSize) } }
         feltDown = false  // a new touch
+        turnTapped = false
         feelDown(zone)  // CLA-249: the firm tap, center included
         PlayLog.shared.add("wheel touch down \(zone.map { "\($0)" } ?? "none")")
     }
@@ -549,6 +563,7 @@ struct ClickWheel: View {
         guard touched, !lifted else { return }
         lifted = true
         feltDown = false
+        turnTapped = false
         pressed = nil
         withAnimation(Flat.release) { lean = lean.rest }
         PlayLog.shared.add("wheel touch up after \(Int((ProcessInfo.processInfo.systemUptime - touchedAt) * 1000)) ms")
@@ -574,6 +589,7 @@ struct ClickWheel: View {
         touched = false
         lifted = false
         feltDown = false
+        turnTapped = false
         if flat != nil, lean != lean.rest { withAnimation(Flat.release) { lean = lean.rest } }
     }
 }
