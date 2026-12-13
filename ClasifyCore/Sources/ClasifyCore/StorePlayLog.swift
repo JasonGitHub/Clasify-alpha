@@ -13,6 +13,8 @@ extension Store {
         case .loadFailed(let message, let gen): log.add("load failed gen \(gen): \(message)")
         case .playbackFailed(let message, let gen): log.add("play failed gen \(gen): \(message)")
         case .readFailed(let token, let status): log.add("read failed token \(token) status \(status.map(String.init) ?? "-")")
+        case .accountChanged:  // CLA-269: the decision the reducer took
+            log.add("account changed: " + (state.restoring && !before.restoring ? "lists and queue forgotten, reading again" : "nothing done"))
         default: break
         }
         for effect in effects {
