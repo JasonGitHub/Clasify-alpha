@@ -188,8 +188,7 @@ public final class AppleMusicPlayer: Player {
     /// Prepares and plays the queue that `setQueue` set, for load `id`, then runs what came
     /// during it: a stop, a pause, Next and Prev, a seek. CLA-233: a requeue starts its new
     /// queue here too, at `time`.
-    private func start(_ id: Int, trackID: String, at time: Double? = nil, silentSince: ContinuousClock.Instant? = nil,
-                       retried: Bool = false) async {
+    private func start(_ id: Int, trackID: String, at time: Double? = nil, silentSince: ContinuousClock.Instant? = nil) async {
         hasQueue = true  // `setQueue` set Repeat before the queue
         do {
             let preparing = ContinuousClock.now
@@ -203,18 +202,6 @@ public final class AppleMusicPlayer: Player {
         } catch {
             log.add("player load \(id) failed: \(Self.describe(error))")
             log.add(queueFacts())  // CLA-242
-            // CLA-242: prepareToPlay timed out (error 6) with a queue of many songs, and the same
-            // song played at the next try. One more try with the picked song alone, before the toast.
-            let e = error as NSError
-            if !retried, id == loadID, e.domain == "MPMusicPlayerControllerErrorDomain", e.code == 6, queueQueued > 1,
-               let first = queueOrder.first {
-                log.add("player load \(id) error 6 with \(queueQueued) entries: one more try with the picked song alone")
-                queueQueued = 1
-                queueSetAt = .now
-                let song = queueSongs[first]
-                player.queue = ApplicationMusicPlayer.Queue(for: [song], startingAt: song)
-                return await start(id, trackID: trackID, at: time, silentSince: silentSince, retried: true)
-            }
             // A requeue (the own Prev) is no pick: the reducer keeps the song on screen, as after
             // a failed Next (Codex on #736).
             if silentSince != nil, id == loadID { loading = false }
@@ -227,7 +214,7 @@ public final class AppleMusicPlayer: Player {
             return
         }
         if !wantsPlay && player.state.playbackStatus == .playing { player.pause() }  // paused during play()
-        topUp(id, why: "start")  // CLA-245: the first queue is 1 song; before the skips
+        topUp(id, why: "start")  // CLA-242, CLA-245: the first queue is the song alone; before the skips
         let skips = pendingSkips, seek = pendingSeek
         pendingSkips = []
         pendingSeek = nil
@@ -413,8 +400,9 @@ public final class AppleMusicPlayer: Player {
     private var queueShape = QueueOrder.Shape(shuffle: false, repeatMode: .off)
     private var queueSetAt = ContinuousClock.now
     /// CLA-242: the queue's whole order, as rows of `queueSongs`, and how many of its rows are in
-    /// the player's queue. The first queue holds only `QueueOrder.startWindow` rows; CLA-245:
-    /// `topUp` adds `QueueOrder.topUpStep` more each time the song nears the queue's end.
+    /// the player's queue. The first queue is the picked song alone (`QueueOrder.startWindow`);
+    /// CLA-245: `topUp` adds `QueueOrder.topUpStep` more right after it plays, and again each
+    /// time the song nears the queue's end.
     private var queueOrder: [Int] = []
     private var queueQueued = 0
     /// CLA-243: an add or a reorder waits for MusicKit to show the entries that we queued
@@ -429,9 +417,9 @@ public final class AppleMusicPlayer: Player {
     private var lastAddAt: ContinuousClock.Instant?
     private var lastSkipAt: ContinuousClock.Instant?
 
-    /// CLA-242: after a failed start, what tells a song that can't play from a big queue that
-    /// failed: the queue's size, the time since it was set, and whether the first song has play
-    /// parameters and a catalog ID. A song with both that plays at the next pick points to the queue.
+    /// CLA-242: after a failed start, the facts for the play log: the list's size, how many
+    /// songs are queued, the time since the queue was set, whether the first song has play
+    /// parameters and a catalog ID, and the player's state.
     private func queueFacts() -> String {
         let song = queueSongs.indices.contains(queueFirst) ? queueSongs[queueFirst] : nil
         return "player queue facts: \(queueSongs.count) songs, \(queueQueued) queued, row \(queueFirst), "
@@ -459,8 +447,8 @@ public final class AppleMusicPlayer: Player {
     /// CLA-233: queues `songs` (a list, in list order) in our own order (`QueueOrder`), with
     /// row `row` always the first entry: with a big queue, MusicKit played entry 0 (or its own
     /// shuffle) first and applied the start entry seconds later. MusicKit's shuffle stays off.
-    /// Repeat is set before the queue. CLA-242: the queue holds only the first rows of the order
-    /// (`QueueOrder.split`); `topUp` adds the others in steps while it plays.
+    /// Repeat is set before the queue. CLA-242: the queue holds only the picked song
+    /// (`QueueOrder.split`); `topUp` adds the others in steps of 25 while it plays.
     private func setQueue(_ songs: [Song], ids: [String], from row: Int, load id: Int) {
         var random = SystemRandomNumberGenerator()
         let order = QueueOrder.order(count: songs.count, start: row, shape: shape, using: &random)
