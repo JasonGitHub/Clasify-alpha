@@ -1,4 +1,4 @@
-import CoreGraphics
+import SwiftUI
 
 /// CLA-272: the wave mark before "Lossless" and "Hi-Res Lossless", traced by Designer 2 (`design-review/iphone-cx/audio-badges/wave-mark.svg`)
 /// and simplified to at most 0.06 of its units from the trace (under 0.04 pixel at 8x). Filled
@@ -95,4 +95,6 @@ enum WaveMark {
         L192.25 172.01L191.96 172.25L191.5 172.38L191.14 172.25L190.88 172L189.8 170.5L188.73 168.75L188.51 168.25
         L188.41 167.5L188.75 166.48L190.44 163.5L192.25 159.83L192.65 159.25Z
         """
+    /// Parsed once and kept (CTO on #786).
+    static let fillPath = SVGPathText.path(fill)
 }

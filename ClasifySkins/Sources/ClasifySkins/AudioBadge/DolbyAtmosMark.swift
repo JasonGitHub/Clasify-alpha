@@ -1,4 +1,4 @@
-import CoreGraphics
+import SwiftUI
 
 /// CLA-272: the Dolby Atmos logo, traced by Designer 2 (`design-review/iphone-cx/audio-badges/dolby-atmos.svg`)
 /// and simplified to at most 0.12 of its units from the trace (under 0.04 pixel at 8x). Filled
@@ -145,4 +145,6 @@ enum DolbyAtmosMark {
         L2414.3 683.3L2413.9 678L2414.2 670.7L2415.3 664L2415.8 662L2417.3 657.8L2419.3 653.4L2422.3 648.7L2426 644.1
         L2428 642.1L2431.3 639.3L2436 636L2440.9 633.3L2445.3 631.4L2451.2 629.3L2457.3 627.8Z
         """
+    /// Parsed once and kept (CTO on #786).
+    static let fillPath = SVGPathText.path(fill)
 }

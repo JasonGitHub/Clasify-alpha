@@ -29,16 +29,15 @@ struct AudioBadgeLine: View {
     @ViewBuilder private var mark: some View {
         switch badge {
         case .lossless, .hiResLossless:
-            MarkShape(WaveMark.fill, viewBox: WaveMark.viewBox)
+            MarkShape(WaveMark.fillPath, viewBox: WaveMark.viewBox)
                 .fill(Self.ink, style: FillStyle(eoFill: true))
                 .frame(width: 14.3, height: 14.3 * WaveMark.viewBox.height / WaveMark.viewBox.width)
                 .fixedSize()
                 .offset(y: Self.waveTop)
         case .dolbyAtmos:
-            dolby(DolbyAtmosMark.fill, viewBox: DolbyAtmosMark.viewBox)
+            dolby(DolbyAtmosMark.fillPath, viewBox: DolbyAtmosMark.viewBox)
         case .dolbyAudio:
-            dolby(DolbyAudioMark.fill, viewBox: DolbyAudioMark.viewBox,
-                  strokes: DolbyAudioMark.strokes, width: DolbyAudioMark.strokeWidth, dots: DolbyAudioMark.dots)
+            dolby(DolbyAudioMark.fillPath, viewBox: DolbyAudioMark.viewBox, lines: DolbyAudioMark.linePath)
         }
     }
 
@@ -51,12 +50,10 @@ struct AudioBadgeLine: View {
         }
     }
 
-    private func dolby(_ fill: String, viewBox: CGRect, strokes: [String] = [], width: CGFloat = 0, dots: [CGRect] = []) -> some View {
+    private func dolby(_ fill: Path, viewBox: CGRect, lines: Path? = nil) -> some View {
         ZStack {
             MarkShape(fill, viewBox: viewBox).fill(Self.dolbyInk, style: FillStyle(eoFill: true))
-            if !strokes.isEmpty || !dots.isEmpty {
-                MarkShape(strokes, width: width, dots: dots, viewBox: viewBox).fill(Self.dolbyInk)
-            }
+            if let lines { MarkShape(lines, viewBox: viewBox).fill(Self.dolbyInk) }  // nonzero: strokes and dot
         }
         .frame(width: Self.dolbyHeight * viewBox.width / viewBox.height, height: Self.dolbyHeight)
         .fixedSize()
@@ -65,21 +62,13 @@ struct AudioBadgeLine: View {
     }
 }
 
-/// A mark drawn in its SVG view box, scaled to the frame it gets.
+/// A mark drawn in its SVG view box, scaled to the frame it gets. The path is parsed once, in
+/// the mark's file.
 struct MarkShape: Shape {
     let source: Path, viewBox: CGRect
 
-    init(_ fill: String, viewBox: CGRect) {
-        source = SVGPathText.path(fill)
-        self.viewBox = viewBox
-    }
-
-    /// Lines of `width` units, made into outlines, and round dots.
-    init(_ strokes: [String], width: CGFloat, dots: [CGRect], viewBox: CGRect) {
-        var path = Path()
-        for line in strokes { path.addPath(SVGPathText.path(line).strokedPath(StrokeStyle(lineWidth: width))) }
-        for dot in dots { path.addEllipse(in: dot) }
-        source = path
+    init(_ source: Path, viewBox: CGRect) {
+        self.source = source
         self.viewBox = viewBox
     }
 
@@ -105,25 +94,31 @@ enum SVGPathText {
         }
         func run() {
             var i = 0
+            // Each use checks first that two (or six) numbers are left, so short data draws less
+            // and never reads past the list.
             func point() -> CGPoint { defer { i += 2 }; return CGPoint(x: numbers[i], y: numbers[i + 1]) }
             switch command {
             case "M":
-                guard numbers.count >= 2 else { break }
+                guard i + 1 < numbers.count else { break }
                 path.move(to: point())
                 while i + 1 < numbers.count { path.addLine(to: point()) }
             case "L":
+                guard path.currentPoint != nil else { break }
                 while i + 1 < numbers.count { path.addLine(to: point()) }
             case "H":
+                guard path.currentPoint != nil else { break }
                 for x in numbers { path.addLine(to: CGPoint(x: x, y: path.currentPoint?.y ?? 0)) }
             case "V":
+                guard path.currentPoint != nil else { break }
                 for y in numbers { path.addLine(to: CGPoint(x: path.currentPoint?.x ?? 0, y: y)) }
             case "C":
+                guard path.currentPoint != nil else { break }
                 while i + 5 < numbers.count {
                     let (c1, c2, end) = (point(), point(), point())
                     path.addCurve(to: end, control1: c1, control2: c2)
                 }
             case "Z":
-                path.closeSubpath()
+                if path.currentPoint != nil { path.closeSubpath() }
             default:
                 break
             }
@@ -146,6 +141,16 @@ enum SVGPathText {
         }
         number()
         run()
+        return path
+    }
+}
+
+extension SVGPathText {
+    /// Lines of `width` units, made into outlines, and round dots: filled with the nonzero rule.
+    static func lines(_ strokes: [String], width: CGFloat, dots: [CGRect]) -> Path {
+        var path = Path()
+        for line in strokes { path.addPath(Self.path(line).strokedPath(StrokeStyle(lineWidth: width))) }
+        for dot in dots { path.addEllipse(in: dot) }
         return path
     }
 }

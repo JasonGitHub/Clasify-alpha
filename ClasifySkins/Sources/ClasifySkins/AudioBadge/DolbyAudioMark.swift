@@ -1,4 +1,4 @@
-import CoreGraphics
+import SwiftUI
 
 /// CLA-272: the Dolby Audio logo, traced by Designer 2 (`design-review/iphone-cx/audio-badges/dolby-audio.svg`)
 /// and simplified to at most 0.12 of its units from the trace (under 0.04 pixel at 8x). Filled
@@ -122,4 +122,7 @@ enum DolbyAudioMark {
     static let strokeWidth: CGFloat = 20
     static let strokes = ["M1811 630V745C1811 790 1836 812 1873 812C1911 812 1936 790 1936 745M1936 630V822", "M2162 545V822", "M2228 630V822"]
     static let dots = [CGRect(x: 2213, y: 555, width: 30, height: 30)]
+    /// Parsed once and kept (CTO on #786).
+    static let fillPath = SVGPathText.path(fill)
+    static let linePath = SVGPathText.lines(strokes, width: strokeWidth, dots: dots)
 }
