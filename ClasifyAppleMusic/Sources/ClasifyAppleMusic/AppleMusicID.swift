@@ -11,6 +11,9 @@ enum AppleMusicID {
     /// A library album has its MusicKit ID after this prefix. A song's own album (in a playlist
     /// or "Favorite Songs") has its title and artist instead (`AppleMusicReads.track`).
     static let albumPrefix = "applemusic:album:"
+    /// Between the title and the artist in a song's own album ID, which is not a library album
+    /// (`AppleMusicReads.track`). A MusicKit album ID never has it.
+    static let nameKeySeparator = "\u{1F}"
     /// A library artist (card BN), with its MusicKit ID after the prefix (`Playlist.isArtistID`).
     static let artistPrefix = "applemusic:artist:"
 

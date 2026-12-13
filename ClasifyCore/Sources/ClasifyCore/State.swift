@@ -463,7 +463,8 @@ public enum RepeatMode: String, CaseIterable, Sendable {
 /// CLA-223: the Songs setting, where the service has it (`LibraryWords.songsScopeRow`). It sets
 /// what the Songs list shows and Shuffle Songs plays: the library's songs only (as before), or
 /// those and the songs of all playlists, each once, in title order. CLA-250: its Settings row
-/// is "Library" (was "Songs"), as it is to decide Songs, Albums and Artists together. The name
+/// is "Library" (was "Songs"): it decides Songs, Albums and Artists together. With All, Albums
+/// and Cover Flow also show the albums of those playlist songs (`albumsHaveAll`). The name
 /// `songsScope` and the stored key `settings.songs` stay, so users keep their choice.
 public enum SongsScope: String, CaseIterable, Sendable { case libraryOnly = "Library only", all = "All" }
 

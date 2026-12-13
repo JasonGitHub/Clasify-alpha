@@ -83,7 +83,15 @@ public final class AppleMusicLibrary: Library {
     private func read(_ id: String) async -> [ClasifyCore.Track]? {
         do {
             let tracks: [ClasifyCore.Track]
-            if id == ClasifyCore.Playlist.allSongsID { tracks = try await readAllSongs() } else { tracks = try await readShared(id) }
+            if id == ClasifyCore.Playlist.allSongsID {
+                tracks = try await readAllSongs()
+            } else if ClasifyCore.Album.isID(id) && id.contains(AppleMusicID.nameKeySeparator) {
+                // CLA-250: an album that only playlist songs have: its songs in the All list, in
+                // disc and track order, as Albums shows them with the Library setting All.
+                tracks = ClasifyCore.Album.songs(id, in: try await readAllSongs())
+            } else {
+                tracks = try await readShared(id)
+            }
             failures[id] = nil
             return tracks
         } catch {
