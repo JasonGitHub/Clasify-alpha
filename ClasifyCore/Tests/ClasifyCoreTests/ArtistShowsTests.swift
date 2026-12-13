@@ -54,6 +54,14 @@ import Testing
         #expect(start.contains(.load(trackID: Self.hits[0].id, context: Self.popular, autoplay: true, generation: 1)))
     }
 
+    /// Codex on #770: Search finds library songs only, never the catalog's popular songs.
+    @Test func searchLeavesThePopularSongsOut() {
+        var s = onArtists()
+        send(&s, .select)
+        send(&s, .tracksLoaded(token: s.tok, playlist: Self.popular, tracks: Self.hits))
+        #expect(Search.songs(in: s).isEmpty)
+    }
+
     @Test func anOldPopularListIsReadAgainAtTheNextOpen() {
         var s = onArtists()
         send(&s, .select)
