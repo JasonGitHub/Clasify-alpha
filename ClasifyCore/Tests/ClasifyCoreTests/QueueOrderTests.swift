@@ -92,4 +92,26 @@ import Testing
         #expect(QueueOrder.settle(queued: 25, seen: 1, waitedMs: QueueOrder.settleLimitMs) == .giveUp)
         #expect(QueueOrder.settle(queued: 25, seen: 1, waitedMs: 60_000) == .giveUp)
     }
+
+    // CLA-245: 25 more when the song is within 5 of the queue's end.
+    @Test func theQueueGrowsOnlyNearItsEnd() {
+        #expect(!QueueOrder.needsTopUp(count: 765, queued: 25, index: 0, entries: 25))  // a new start
+        #expect(!QueueOrder.needsTopUp(count: 765, queued: 25, index: 18, entries: 25))  // 6 follow
+        #expect(QueueOrder.needsTopUp(count: 765, queued: 25, index: 19, entries: 25))  // 5 follow
+        #expect(QueueOrder.needsTopUp(count: 765, queued: 25, index: 24, entries: 25))  // the last one
+        #expect(QueueOrder.needsTopUp(count: 765, queued: 1, index: 0, entries: 1))  // the error-6 retry: 1 song
+    }
+
+    @Test func aFullQueueOrNoCurrentEntryAddsNothing() {
+        #expect(!QueueOrder.needsTopUp(count: 765, queued: 765, index: 764, entries: 765))
+        #expect(!QueueOrder.needsTopUp(count: 20, queued: 20, index: 19, entries: 20))
+        #expect(!QueueOrder.needsTopUp(count: 765, queued: 25, index: nil, entries: 25))
+    }
+
+    @Test func aTopUpAddsTheNextStepOfTheOrder() {
+        #expect(QueueOrder.topUpRows(count: 765, queued: 25) == 25..<50)
+        #expect(QueueOrder.topUpRows(count: 765, queued: 750) == 750..<765)  // the last, short step
+        #expect(QueueOrder.topUpRows(count: 765, queued: 1) == 1..<26)
+        #expect(QueueOrder.topUpRows(count: 765, queued: 765).isEmpty)
+    }
 }
