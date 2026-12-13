@@ -42,9 +42,9 @@ public struct Features: Equatable, Sendable {
     /// Artists) are read quietly, so their first open shows rows at once. The phone only: iOS
     /// often ends the paused app, and each fresh start would show Loading on each first open.
     public var readAhead: Bool
-    /// CLA-253 TEST (Jason's OK 16:14 JST 12-13, a test build only; no public release without
-    /// his decision): an Apple Music account with no subscription signs in, so that a real
-    /// iPhone shows whether owned songs (bought or synced) play. The Macs stop at Not subscribed.
+    /// CLA-253 (decided by Jason 17:02 JST 12-13): on the iPhone, an Apple Music account with no
+    /// subscription signs in and sees its own songs (bought or synced); with no songs its lists
+    /// are empty. "Not subscribed" does not show there. The Macs stop at Not subscribed.
     public var noSubscriptionLogin: Bool
 
     public init(_ platform: Platform) {
