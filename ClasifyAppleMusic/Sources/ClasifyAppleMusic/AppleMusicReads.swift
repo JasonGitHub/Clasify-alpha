@@ -110,6 +110,11 @@ public enum AppleMusicReads {
                 lists += next
                 batch = next
             }
+            // CLA-274: a list with a playlist that has no name is not ready yet: used, not kept.
+            if !PlaylistReadCheck.keep(names: lists.map(\.name)) {
+                PlayLog.shared.add("playlist list not kept: \(lists.filter { $0.name.isEmpty }.count) of \(lists.count) with no name")
+                playlistList.forget("")
+            }
             return lists
         }
     }
@@ -129,6 +134,8 @@ public enum AppleMusicReads {
             if found.name.isEmpty || songs.isEmpty {
                 PlayLog.shared.add("playlist read with no name or no songs: \(found.name.isEmpty ? "no name" : "has name"), \(songs.count) songs")
             }
+            // CLA-274: a playlist with no name is not ready yet; this read is used, not kept.
+            if !PlaylistReadCheck.keep(name: found.name) { playlistSongs.forget(id) }
             return songs
         }
     }
