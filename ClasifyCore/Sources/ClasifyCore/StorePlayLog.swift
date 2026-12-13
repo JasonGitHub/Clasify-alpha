@@ -39,7 +39,7 @@ extension Store {
 extension Settings {
     /// CLA-230: the settings that change what plays, as one log line.
     public var playValues: String {
-        "settings songs \(songsScope.rawValue), cover flow \(coverFlowShows.rawValue), "
+        "settings library \(songsScope.rawValue), cover flow \(coverFlowShows.rawValue), "
             + "shuffle \(shuffle), repeat \(repeatMode.rawValue)"
     }
 }
