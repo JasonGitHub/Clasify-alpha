@@ -148,4 +148,25 @@ import Testing
         #expect(s.albumCovers[Self.chill] == "pc" && s.albumLargeCovers[Self.chill] == "pl")
         #expect(s.library.first { $0.id == Self.chill }?.coverID == "pc")
     }
+
+    /// CLA-247 (Jason, build 35): Cover Flow opened before the playlist list was read (the phone
+    /// reads it after Albums and Songs at launch) shows only the albums. When the list comes, the
+    /// middle cover stays the same album, but its place in the list moves, so the strip, which
+    /// glides on every change of the selected place, slid by itself over the new covers.
+    @Test func playlistsThatComeAfterCoverFlowOpensMoveTheSelectedPlace() {
+        var s = appleMusic()
+        s.library.removeAll { !Playlist.isHidden($0.id) }  // the playlist list is not read yet
+        s.playlistsLoaded = false
+        s.readAt[AppState.readKey(.playlists)] = nil
+        #expect(send(&s, .select, now: 150) == [.refreshPlaylists])  // Cover Flow; the list reads
+        #expect(s.top.screen == .coverFlow && names(s) == ["Aja", "Blue"])
+        #expect(s.top.sel == 1 && names(s)[s.top.sel] == "Blue")
+        send(&s, .playlistsRefreshed([
+            Playlist(id: Self.chill, name: "Chill", tracks: []),
+            Playlist(id: Self.abba, name: "Abba Mix", tracks: []),
+        ]), now: 152)
+        // The same album in the middle, at another place: the strip must not glide for this.
+        #expect(names(s) == ["Abba Mix", "Aja", "Blue", "Chill"])
+        #expect(names(s)[s.top.sel] == "Blue" && s.top.sel == 2)
+    }
 }

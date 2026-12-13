@@ -38,11 +38,15 @@ struct PocketCoverFlow: View {
         let flyingBack = back && !leapingBack
         let inFlight = flying || flyingBack
         let covers = state.albumCovers, largeCovers = state.albumLargeCovers
+        let middle = albums.indices.contains(frame.sel) ? albums[frame.sel].id : nil
         ZStack(alignment: .topLeading) {
             CoverFlowTurn(turn: panel == nil ? 0 : 1, panel: panel ?? lastPanel, state: state) {
                 CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers, pos: Double(frame.sel), spread: $0, hidesMiddle: $0 > 0 || leapingBack, hidesMiddleCover: leaping)
                     // Fast steps retarget the glide, so the covers stream and then ease to a stop.
-                    .animation(reduceMotion ? nil : CoverFlowStrip.glide, value: frame.sel)
+                    // CLA-247: it glides when the middle cover changes, not on every change of its
+                    // place: when the playlist list comes in under an open Cover Flow, the same
+                    // cover stays in the middle at a new place, and the strip moves there at once.
+                    .animation(reduceMotion ? nil : CoverFlowStrip.glide, value: middle)
             }
             .animation(nil) { $0.opacity(inFlight ? 0 : 1) }
             // The strip fades out in the flight's first 0.25 s, and back in during its last 0.25 s.
