@@ -1180,6 +1180,42 @@ import Testing
         }
     }
 
+    /// CLA-266: the four Now Playing bars share one glass-tube track: grey lines at the top and bottom, near white above
+    /// the middle, a little darker below it. Pictures of the volume bar, the scrub bar and the shuffle slider, Mac and iPhone.
+    @Test func theBarTrackIsAGlassTube() throws {
+        #expect(Pocket.barTrackStops.first?.1 == 0xd9dadc && Pocket.barTrackStops.last?.1 == 0xd8d9db)
+        var s = sampleState()
+        s.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")
+        s.stack.append(Frame(screen: .now))
+        s.t = 205 * 0.35
+        let shot = try render(s, "now-track-35")
+        // The bar is 13.2 tall, centred at y 233: y 229 is in its upper half, y 237 in its lower half. x 260 is past the fill.
+        let upper = shot.rgb(260, 229), lower = shot.rgb(260, 237)
+        #expect(upper.r > 235 && upper.r > lower.r + 3, "light upper half \(upper), darker lower half \(lower)")
+        s.overlayUntil = 1
+        s.volume = 60
+        _ = try render(s, "now-track-volume")
+        s.overlayUntil = 0
+        s.nowMode = .scrub
+        _ = try render(s, "now-track-scrub")
+        s.nowMode = .shuffle
+        _ = try render(s, "now-track-shuffle")
+
+        var phone = phoneLibrary()
+        phone.stack = [Frame(screen: .main), Frame(screen: .now)]
+        phone.overlayUntil = 1
+        phone.volume = 60
+        for size in Self.phones where size.name != "16" {
+            var p = phone
+            try renderPhone(p, size, "now-track-volume")
+            p.overlayUntil = 0
+            p.nowMode = .scrub
+            try renderPhone(p, size, "now-track-scrub")
+            p.nowMode = .shuffle
+            try renderPhone(p, size, "now-track-shuffle")
+        }
+    }
+
     @Test func nowPlayingSliders() throws {
         var s = sampleState()
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")
