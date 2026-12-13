@@ -1938,6 +1938,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 s.top.token = s.tok
                 fetch(s.top.screen)
             }
+            // CLA-250 (Codex on #756): Albums or Cover Flow opened meanwhile: the All list's
+            // albums read now too.
+            if s.top.screen == .albums || s.top.screen == .coverFlow { readAllForAlbums() }
             // During setup, Hello and the color pick stay. The login screen goes on, and so does
             // Access is off after access was turned on (card BM, 258).
             if s.top.screen == .login || s.top.screen == .accessOff { setupNext() }

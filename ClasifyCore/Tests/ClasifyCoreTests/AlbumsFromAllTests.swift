@@ -85,6 +85,17 @@ import Testing
         #expect(!send(&s, .select).contains { if case .readArtTracks = $0 { true } else { false } })
     }
 
+    /// Codex on #756: Albums opened while the stored login comes back reads the All list
+    /// when the login is back.
+    @Test func albumsOpenedDuringTheLoginCheckReadTheAllListAfterIt() {
+        var s = state(allRead: false)
+        s.signedIn = false; s.restoring = true; s.authAttempt = 1
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .albums) ?? -1
+        #expect(!send(&s, .select).contains { if case .readArtTracks = $0 { true } else { false } })
+        #expect(s.top.screen == .albums)
+        #expect(send(&s, .restored(token: 1, ok: true)).contains(.readArtTracks(token: s.artTok, playlist: Playlist.allSongsID)))
+    }
+
     @Test func coverFlowKeepsItsMiddleAlbumWhenTheAllListComes() {
         var s = state(allRead: false)
         s.coverFlowShows = .albumsOnly
