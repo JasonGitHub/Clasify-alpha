@@ -463,7 +463,8 @@ public enum RepeatMode: String, CaseIterable, Sendable {
 /// CLA-223: the Songs setting, where the service has it (`LibraryWords.songsScopeRow`). It sets
 /// what the Songs list shows and Shuffle Songs plays: the library's songs only (as before), or
 /// those and the songs of all playlists, each once, in title order. CLA-250: its Settings row
-/// is "Library" (was "Songs"), as it is to decide Songs, Albums and Artists together. The name
+/// is "Library" (was "Songs"): it decides Songs, Albums and Artists together. With All, Albums
+/// and Cover Flow also show the albums of those playlist songs (`albumsHaveAll`). The name
 /// `songsScope` and the stored key `settings.songs` stay, so users keep their choice.
 public enum SongsScope: String, CaseIterable, Sendable { case libraryOnly = "Library only", all = "All" }
 
@@ -904,9 +905,11 @@ public struct AppState: Equatable, Sendable {
     /// so a browser login cannot race it. Skins show "Signing in…".
     public var restoring = false
     /// Liked Songs (once read) first, then the playlists. Each part loads when its screen opens.
-    public var library: [Playlist] = []
+    public var library: [Playlist] = [] { didSet { albumLists = AlbumListCache() } }
     /// The words of the active service's library ("Liked Songs" on Spotify), from the `Library`.
-    public var words = LibraryWords.spotify
+    public var words = LibraryWords.spotify { didSet { albumLists = AlbumListCache() } }
+    /// CLA-250: `albums`, `coverFlowAlbums` and `outsideTracks`, kept until an input changes.
+    var albumLists = AlbumListCache()
     /// The list that Albums and Cover Flow group into albums, from the `Library`.
     public var albumsList: String { words.albumsList }
     /// The list Shuffle Songs plays. With the library rows (Apple Music), all library songs,
@@ -984,7 +987,7 @@ public struct AppState: Equatable, Sendable {
     public var shuffle = false
     public var repeatMode = RepeatMode.off
     /// CLA-223: the Songs setting, All by default. It counts only where `words.songsScopeRow` is on.
-    public var songsScope = SongsScope.all
+    public var songsScope = SongsScope.all { didSet { albumLists = AlbumListCache() } }
     public var skin = Skin.pocket
     /// The classic's color: Black by default (Jason 15:33 JST 11-22). `Settings` keeps Silver
     /// for a Mac set up before. Only Black or Silver (`DeviceBody.classic.colors`).
@@ -1043,7 +1046,7 @@ public struct AppState: Equatable, Sendable {
     /// CLA-224: the lock screen card while music plays (iPhone only, `Features.lockScreen`). On by default.
     public var lockScreen = true
     /// CLA-220: the Cover Flow setting. It counts only where `words.coverFlowPlaylists` is on.
-    public var coverFlowShows = CoverFlowShows.all
+    public var coverFlowShows = CoverFlowShows.all { didSet { albumLists = AlbumListCache() } }
     /// The Now Playing Bar setting (Round 11 card AK, change 109): the bar for the playing song
     /// on every list. Off by default.
     public var nowPlayingBar = false
@@ -1496,7 +1499,15 @@ public struct AppState: Equatable, Sendable {
     public func tracks(in playlist: String) -> [Track] {
         if let list = library.first(where: { $0.id == playlist }) { return list.tracks }
         guard Album.isID(playlist) else { return [] }
-        return Album.songs(playlist, in: tracks(in: albumsList))
+        return albumSongs(playlist)
+    }
+
+    /// The songs of album `id` in `albumsList`, in album order; CLA-250: for an album that only
+    /// playlist songs have, with the Library setting All, its songs in the All list.
+    func albumSongs(_ id: String) -> [Track] {
+        let songs = Album.songs(id, in: libraryByAlbum[id] ?? [])
+        guard songs.isEmpty && albumsHaveAll else { return songs }
+        return Album.songs(id, in: outsideByAlbum[id] ?? [])
     }
 
     /// An album in Liked Songs, by its URI, with the artist as `albums` gives it. When its last
@@ -1504,7 +1515,8 @@ public struct AppState: Equatable, Sendable {
     /// as the playing one), so the title bar, the song panel and Now Playing keep its name.
     public func album(_ id: String) -> Album? {
         let read = Album.isID(id) ? library.first(where: { $0.id == id })?.tracks : nil
-        let track = tracks(in: albumsList).first { $0.album?.id == id }
+        let track = libraryByAlbum[id]?.first
+            ?? (albumsHaveAll ? outsideByAlbum[id]?.first : nil)  // CLA-250
             ?? read?.first { $0.album?.id == id } ?? extraTracks.first { $0.album?.id == id }
         guard let track, var album = track.album else { return nil }
         if album.artist == nil { album.artist = track.artist.isEmpty ? nil : track.artist }
@@ -1514,10 +1526,11 @@ public struct AppState: Equatable, Sendable {
     /// The albums in Liked Songs, each once: names that start with a number or a symbol first,
     /// then A to Z, with no regard to case or accents. An album with no album artist from
     /// Spotify takes the artist of its first song.
-    public var albums: [Album] {
+    public var albums: [Album] { albumLists.albums { makeAlbums() } }
+    private func makeAlbums() -> [Album] {
         var found: [String: Album] = [:]
         var order: [String] = []
-        for track in tracks(in: albumsList) {
+        for track in albumTracks {
             guard var album = track.album, found[album.id] == nil else { continue }
             if album.artist == nil { album.artist = track.artist.isEmpty ? nil : track.artist }
             found[album.id] = album
@@ -1529,11 +1542,58 @@ public struct AppState: Equatable, Sendable {
         return keyed.sorted { ($0.key, $0.album.id) < ($1.key, $1.album.id) }.map(\.album)
     }
 
+    /// CLA-250: Albums and Cover Flow also show the albums of the playlist songs that are not in
+    /// the library, where the service has the Library setting (`LibraryWords.songsScopeRow`) and
+    /// it is All. With "Library only", or before the All list is read, only the library's albums.
+    public var albumsHaveAll: Bool { words.songsScopeRow && songsScope == .all }
+
+    /// The songs that Albums and Cover Flow group into albums: `albumsList`'s, then with
+    /// `albumsHaveAll` the `outsideTracks`.
+    var albumTracks: [Track] {
+        let library = tracks(in: albumsList)
+        return albumsHaveAll ? library + outsideTracks : library
+    }
+
+    /// CLA-250: the songs of the All list (`Playlist.allSongsID`) whose album is not a library
+    /// album. A song joins a library album, and is left out here, when the album has the same
+    /// name (case and accents aside) and the song's artist is the album's artist or the artist
+    /// of one of its library songs, so an album partly in the library is one row, with its
+    /// library songs only. Empty until the All list is read.
+    var outsideTracks: [Track] { albumLists.outside { makeOutsideTracks() } }
+    /// `albumsList`'s songs by album ID (CLA-250: one look-up, not a walk of the list).
+    var libraryByAlbum: [String: [Track]] {
+        albumLists.libraryByAlbum { Dictionary(grouping: tracks(in: albumsList).filter { $0.album != nil }) { $0.album?.id ?? "" } }
+    }
+    /// `outsideTracks` by album ID.
+    var outsideByAlbum: [String: [Track]] {
+        albumLists.outsideByAlbum { Dictionary(grouping: outsideTracks.filter { $0.album != nil }) { $0.album?.id ?? "" } }
+    }
+    private func makeOutsideTracks() -> [Track] {
+        let all = tracks(in: Playlist.allSongsID)
+        guard !all.isEmpty else { return [] }
+        let library = tracks(in: albumsList)
+        let ids = Set(library.compactMap { $0.album?.id })
+        func key(_ name: String, _ artist: String) -> String {
+            Album.SortKey(name).name + "\u{1F}" + Album.SortKey(artist).name
+        }
+        var joins: Set<String> = []
+        for track in library {
+            guard let album = track.album else { continue }
+            joins.insert(key(album.name, track.artist))
+            if let artist = album.artist { joins.insert(key(album.name, artist)) }
+        }
+        return all.filter { track in
+            guard let album = track.album, !ids.contains(album.id) else { return false }
+            return !joins.contains(key(album.name, track.artist))
+        }
+    }
+
     /// CLA-220: Cover Flow's covers: the albums, and with the setting All (where the service has
     /// it) the playlists too, mixed in the same order by name. A playlist is an `Album` with the
     /// playlist's ID and name and no artist; its songs, Play and the song panel go by that ID,
     /// as for an album. Only Cover Flow reads this list; the skins' labels say "Playlist".
-    public var coverFlowAlbums: [Album] {
+    public var coverFlowAlbums: [Album] { albumLists.coverFlow { makeCoverFlowAlbums() } }
+    private func makeCoverFlowAlbums() -> [Album] {
         let playlists = coverFlowPlaylists.map { Album(id: $0.id, name: $0.name) }
         guard !playlists.isEmpty else { return albums }
         let keyed = (albums + playlists).map { (key: Album.SortKey($0.name), album: $0) }
@@ -1723,7 +1783,7 @@ public struct AppState: Equatable, Sendable {
     private func albumCoverIDs(large: Bool) -> [String: String] {
         var covers: [String: String] = [:]
         var seen: Set<String> = []
-        for track in tracks(in: albumsList) {
+        for track in albumTracks {
             guard let album = track.album?.id, !seen.contains(album), let cover = track.coverID else { continue }
             seen.insert(album)
             if let id = large ? track.largeCoverID : cover { covers[album] = id }

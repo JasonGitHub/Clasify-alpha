@@ -185,6 +185,12 @@ public enum AppleMusicReads {
             guard let playlist = try? await Self.playlist(context) else { return nil }
             return try? await Self.songs(of: playlist)
         }
+        // CLA-250: an album that only playlist songs have (Albums with the Library setting All):
+        // its ID is its title and artist (`track`), and its songs are those of the All list.
+        if context.contains(AppleMusicID.nameKeySeparator) {
+            guard let all = await allSongs() else { return nil }
+            return inOrder(all.filter { track($0).album?.id == context })
+        }
         return try? await album(context)
     }
 
@@ -621,7 +627,7 @@ public enum AppleMusicReads {
     static func track(_ song: Song, cover catalog: Cover? = nil) -> ClasifyCore.Track {
         let art = Self.cover(song.artwork) ?? catalog
         let album = song.albumTitle.map {
-            ClasifyCore.Album(id: AppleMusicID.albumPrefix + $0 + "\u{1F}" + song.artistName, name: $0, artist: song.artistName)
+            ClasifyCore.Album(id: AppleMusicID.albumPrefix + $0 + AppleMusicID.nameKeySeparator + song.artistName, name: $0, artist: song.artistName)
         }
         return ClasifyCore.Track(
             id: AppleMusicID.song(song.id), title: song.title, artist: song.artistName,

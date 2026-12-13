@@ -21,10 +21,12 @@ import Testing
             Playlist(id: Self.chill, name: "Chill", tracks: playlistTracks ? chill : [], trackCount: 1, coverID: "pc", largeCoverID: "pl"),
             Playlist(id: Self.abba, name: "Abba Mix", tracks: [], trackCount: 3),
         ]
-        s.loadedTracks = [Playlist.libraryID]
+        // CLA-250: the All list is read and has no song that only a playlist has, so Cover
+        // Flow shows the library's albums and opens with no quiet read of it.
+        s.loadedTracks = [Playlist.libraryID, Playlist.allSongsID]
         if playlistTracks { s.loadedTracks.insert(Self.chill) }
         s.playlistsLoaded = true
-        s.readAt[Playlist.libraryID] = 100
+        s.readAt[Playlist.libraryID] = 100; s.readAt[Playlist.allSongsID] = 100
         s.readAt[AppState.readKey(.playlists)] = 100
         return s
     }

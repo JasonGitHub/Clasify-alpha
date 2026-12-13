@@ -83,7 +83,15 @@ public final class AppleMusicLibrary: Library {
     private func read(_ id: String) async -> [ClasifyCore.Track]? {
         do {
             let tracks: [ClasifyCore.Track]
-            if id == ClasifyCore.Playlist.allSongsID { tracks = try await readAllSongs() } else { tracks = try await readShared(id) }
+            if id == ClasifyCore.Playlist.allSongsID {
+                tracks = try await readAllSongs()
+            } else if ClasifyCore.Album.isID(id) && id.contains(AppleMusicID.nameKeySeparator) {
+                // CLA-250: an album that only playlist songs have: its songs in the All list, in
+                // disc and track order, as Albums shows them with the Library setting All.
+                tracks = ClasifyCore.Album.songs(id, in: try await readAllSongs())
+            } else {
+                tracks = try await readShared(id)
+            }
             failures[id] = nil
             return tracks
         } catch {
@@ -163,6 +171,16 @@ public final class AppleMusicLibrary: Library {
             listRead = nil
             for id in trackReads.keys where id.hasPrefix(AppleMusicID.playlistPrefix) { trackReads[id] = nil }
             AppleMusicReads.forgetPlaylists(songs: true)
+            return await tracks(of: playlist)
+        }
+        if ClasifyCore.Album.isID(playlist) && playlist.contains(AppleMusicID.nameKeySeparator) {
+            // CLA-250 (Codex on #756): an album that only playlist songs have comes from the All
+            // list, so the All list and the playlists under it are read again first.
+            guard await reread(ClasifyCore.Playlist.allSongsID) != nil else {
+                failures[playlist] = failures[ClasifyCore.Playlist.allSongsID]
+                return nil
+            }
+            trackReads[playlist] = nil
             return await tracks(of: playlist)
         }
         guard playlist == library || playlist == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(playlist) else {
