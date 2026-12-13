@@ -117,6 +117,7 @@ public final class AppleMusicLibrary: Library {
             var with = playlist
             with.coverID = cover.small
             with.largeCoverID = cover.large
+            with.coverFromSong = true
             return with
         }
     }

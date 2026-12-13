@@ -187,6 +187,23 @@ import Testing
         #expect(s.albumLargeCovers[Self.abba] == nil)
     }
 
+    /// Codex on #761: the library's song cover (`coverFromSong`) gives way to the songs read
+    /// later, so a reread of the songs moves it; an own picture never does.
+    @Test func theLibrarysSongCoverFollowsTheSongsReadLater() {
+        var s = appleMusic()
+        let i = s.library.firstIndex { $0.id == Self.abba }!
+        s.library[i].coverID = "old-small"; s.library[i].largeCoverID = "old-large"; s.library[i].coverFromSong = true
+        #expect(s.albumCovers[Self.abba] == "old-small" && s.albumLargeCovers[Self.abba] == "old-large")  // songs not read
+        s.refreshing.insert(Self.abba)
+        abbaSongs(&s, [song("s1", cover: "s1-small")])
+        send(&s, .tracksRefreshed(playlist: Self.abba, tracks: [song("s9", cover: "new-small", large: "new-large")]))
+        #expect(s.albumCovers[Self.abba] == "new-small" && s.albumLargeCovers[Self.abba] == "new-large")
+        // A song list with no cover keeps the library's song cover.
+        s.refreshing.insert(Self.abba)
+        send(&s, .tracksRefreshed(playlist: Self.abba, tracks: [song("s0", cover: nil)]))
+        #expect(s.albumCovers[Self.abba] == "old-small")
+    }
+
     @Test func aPlaylistKeepsItsCoverWhenItsSongsAreRead() {
         var s = appleMusic()
         send(&s, .select, .wheel(1), now: 150)
