@@ -99,6 +99,16 @@ import Testing
         #expect(s.artistRows.isEmpty)
     }
 
+    /// Codex on #763: one row for two spellings (case, accents), and its songs have both.
+    @Test func anOutsideArtistHasTheSongsOfEverySpelling() {
+        var s = state()
+        let album = A.own("Lemonade", "Beyoncé")
+        let songs = [A.song("bey1", "Beyoncé", album, 1), A.song("bey2", "beyonce", album, 2)]
+        s.library[s.library.firstIndex { $0.id == Playlist.allSongsID }!].tracks = A.all + songs
+        #expect(names(s).filter { $0.lowercased().hasPrefix("beyonc") } == ["Beyoncé"])
+        #expect(s.tracks(in: Playlist.outsideArtistID("Beyoncé")).map(\.id) == ["applemusic:song:bey1", "applemusic:song:bey2"])
+    }
+
     @Test func outsideArtistIDsRoundTrip() {
         #expect(Playlist.outsideArtistName(Self.abba) == "ABBA")
         #expect(Playlist.isArtistID(Self.abba) && Playlist.isHidden(Self.abba))

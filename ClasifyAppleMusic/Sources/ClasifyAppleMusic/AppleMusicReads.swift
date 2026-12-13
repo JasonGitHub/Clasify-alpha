@@ -195,13 +195,16 @@ public enum AppleMusicReads {
     // MARK: Albums and artists from outside the library (CLA-250)
 
     /// Step E: the songs of an artist that only playlist songs have (`Playlist.outsideArtistID`):
-    /// the All list's songs whose artist or album artist has its name, in `Track.artistOrder`,
+    /// the All list's songs whose artist or album artist has its name (`Playlist.isOutsideArtist`),
+    /// in `Track.artistOrder`,
     /// as the core's `outsideArtistSongs` orders them. The list screen and the player's queue
     /// both use this, so they match. nil when the All list can't be read.
     static func outsideArtist(_ id: String) async -> [Song]? {
         guard let name = ClasifyCore.Playlist.outsideArtistName(id), let all = await allSongs() else { return nil }
         let keys = all.enumerated().map { i, song in var key = track(song); key.id = String(i); return key }
-        let mine = keys.filter { $0.artist == name || $0.album?.artist == name }
+        let mine = keys.filter {
+            ClasifyCore.Playlist.isOutsideArtist(name, $0.artist) || ClasifyCore.Playlist.isOutsideArtist(name, $0.album?.artist)
+        }
         return ClasifyCore.Track.artistOrder(mine).compactMap { Int($0.id) }.map { all[$0] }
     }
 

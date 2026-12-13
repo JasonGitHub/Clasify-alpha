@@ -9,6 +9,12 @@ extension Playlist {
     public static func outsideArtistName(_ id: String) -> String? {
         id.hasPrefix(outsideArtistPrefix) ? String(id.dropFirst(outsideArtistPrefix.count)) : nil
     }
+    /// Whether a song of `artist` (its artist or album artist) belongs to the outside artist
+    /// `name`: the same name, case and accents aside, as the Artists rows join them (Codex on #763).
+    public static func isOutsideArtist(_ name: String, _ artist: String?) -> Bool {
+        guard let artist else { return false }
+        return Album.SortKey(artist).name == Album.SortKey(name).name
+    }
 }
 
 extension AppState {
@@ -36,6 +42,9 @@ extension AppState {
     /// (`AppleMusicReads.outsideArtist`). Empty with "Library only" or for another ID.
     func outsideArtistSongs(_ id: String) -> [Track] {
         guard albumsHaveAll, let name = Playlist.outsideArtistName(id) else { return [] }
-        return Track.artistOrder(tracks(in: Playlist.allSongsID).filter { $0.artist == name || $0.album?.artist == name })
+        let mine = tracks(in: Playlist.allSongsID).filter {
+            Playlist.isOutsideArtist(name, $0.artist) || Playlist.isOutsideArtist(name, $0.album?.artist)
+        }
+        return Track.artistOrder(mine)
     }
 }
