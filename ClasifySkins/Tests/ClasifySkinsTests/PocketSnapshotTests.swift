@@ -1565,9 +1565,10 @@ import Testing
         // Low: red fill.
         let red = rgb("low", 5, 30)
         #expect(red.r > red.g + 15, "red \(red)")
-        // The gradients, as the spec lists them: offset and color, top to bottom.
+        // The gradients, as the spec lists them: offset and color, top to bottom. The green is
+        // CLA-260's softer one.
         #expect(BatteryView.fillAll.count == 18 && BatteryView.redAll.count == 18 && BatteryView.emptyAll.count == 9)
-        #expect(BatteryView.fillAll.map(\.1).first == 0xb3d368 && BatteryView.fillAll.map(\.1).last == 0x4a7a34)
+        #expect(BatteryView.fillAll.map(\.1).first == 0xa7d25b && BatteryView.fillAll.map(\.1).last == 0x5d9436)
         #expect(BatteryView.redAll.map(\.1).first == 0xd38a70 && BatteryView.redAll.map(\.1).last == 0x7a3c30)
         #expect(BatteryView.emptyAll.map(\.1).first == 0x555c6d && BatteryView.emptyAll.map(\.1).last == 0x6b7397)
         for list in [BatteryView.fillAll, BatteryView.redAll, BatteryView.emptyAll] {

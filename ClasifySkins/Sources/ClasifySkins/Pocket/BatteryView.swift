@@ -126,10 +126,11 @@ struct BatteryView: View {
     }
 
     // The gradients, top to bottom over y 2 to 47 of the view box: (offset, color).
+    /// The green, softer in contrast (CLA-260).
     static let fillAll: [(Double, UInt32)] = [
-        (0, 0xb3d368), (0.06, 0xe5fa9b), (0.12, 0xf8f9ab), (0.2, 0xf4f99f), (0.27, 0xe4f885), (0.33, 0xcdf368),
-        (0.4, 0xabe449), (0.47, 0x94da3b), (0.53, 0x81d037), (0.6, 0x78cc39), (0.66, 0x62b823), (0.72, 0x53af28),
-        (0.78, 0x409422), (0.84, 0x3c8418), (0.88, 0x3c8a12), (0.93, 0x5ab93b), (0.97, 0x529e3c), (1, 0x4a7a34),
+        (0, 0xa7d25b), (0.06, 0xcaed7e), (0.12, 0xd7ed8a), (0.2, 0xd4ed81), (0.27, 0xc9ec6f), (0.33, 0xb9e85b),
+        (0.4, 0xa1de45), (0.47, 0x91d73b), (0.53, 0x84d038), (0.6, 0x7dcd3a), (0.66, 0x6ebf2a), (0.72, 0x64b92e),
+        (0.78, 0x56a62a), (0.84, 0x539b23), (0.88, 0x539f1f), (0.93, 0x68c03b), (0.97, 0x63ad3c), (1, 0x5d9436),
     ]
     static let redAll: [(Double, UInt32)] = [
         (0, 0xd38a70), (0.06, 0xf5b79f), (0.12, 0xf9c4ad), (0.2, 0xf5b9a0), (0.27, 0xf0a488), (0.33, 0xea8f70),
