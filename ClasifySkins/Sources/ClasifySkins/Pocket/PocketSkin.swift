@@ -288,7 +288,6 @@ public struct PocketSkin: View {
         if case .nowCoverFly = action { return true }
         return false
     }
-
     /// A button press clicks when the Clicker setting is on. A wheel step clicks in the app,
     /// and only when it moved something. Then it sends the action.
     private func input(_ action: Action) {
