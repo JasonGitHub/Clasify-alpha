@@ -1,5 +1,9 @@
 import ClasifyCore
 import Foundation
+#if os(iOS)
+import AVFoundation  // CLA-255: the audio route for the play log's quality line. Its AudioToolbox has a C type
+// `MusicPlayer` too, so this file names MusicKit's as `MusicKit.MusicPlayer`.
+#endif
 // MusicKit's request and item types are not Sendable in the macOS 15 SDK. This file uses them
 // only on the main actor.
 @preconcurrency import MusicKit
@@ -591,7 +595,7 @@ public final class AppleMusicPlayer: Player {
     private func setModes() {
         player.state.shuffleMode = .off  // CLA-233: our own order (`QueueOrder`)
         player.state.repeatMode = switch repeatMode {
-        case .off: MusicPlayer.RepeatMode.none
+        case .off: MusicKit.MusicPlayer.RepeatMode.none
         case .one: .one
         case .all: .all
         }
@@ -665,6 +669,7 @@ public final class AppleMusicPlayer: Player {
         // ID that the library did not give.
         let track = player.queue.currentEntry.flatMap(storeID) ?? lastTrack
         logChange(status)
+        logQuality()
         logJump()
         if let track, track != lastTrack || playing != lastPlaying {
             if track != lastTrack { dropSeek("another song") }  // the song changed: drop the old song's jump
@@ -682,7 +687,7 @@ public final class AppleMusicPlayer: Player {
 
     /// CLA-230: one play log line for each change of the queue's entry or of the status, not
     /// one for each poll: the entry, its title, our store ID for it, the status and the time.
-    private func logChange(_ status: MusicPlayer.PlaybackStatus) {
+    private func logChange(_ status: MusicKit.MusicPlayer.PlaybackStatus) {
         guard log.isOn else { return }
         let entry = player.queue.currentEntry
         let seen = "\(entry?.id ?? "none") \(status)"
@@ -692,6 +697,30 @@ public final class AppleMusicPlayer: Player {
         log.add("poll entry \(entry?.id ?? "none") \(entry?.title ?? "-") as \(entry.flatMap(storeID) ?? "not ours"), "
             + "status \(status), \(Int(player.playbackTime)) s")
     }
+
+    /// CLA-255: one play log line with the audio quality that MusicKit reports, at each new
+    /// entry and each change of the line, not at each poll. Off on the Mac, where the log is off.
+    private func logQuality() {
+        guard log.isOn else { return }
+        let entry = player.queue.currentEntry
+        var offers: [String]?
+        if case .song(let song) = entry?.item { offers = song.audioVariants?.map { String(describing: $0) } }
+        var line = QualityLine(now: player.state.audioVariant.map { String(describing: $0) }, offers: offers)
+        #if os(iOS)
+        // The port's type only, never its name (a name can hold the owner's name).
+        if let output = AVAudioSession.sharedInstance().currentRoute.outputs.first {
+            line.port = output.portType.rawValue
+            line.spatial = output.isSpatialAudioEnabled
+            line.channels = output.channels?.count
+        }
+        #endif
+        guard entry?.id != lastQualityEntry || line != lastQuality else { return }
+        lastQualityEntry = entry?.id
+        lastQuality = line
+        log.add(line.text)
+    }
+    private var lastQualityEntry: String?
+    private var lastQuality: QualityLine?
 
     /// CLA-236: the jump at the scrub's end, with play log lines: the target and how long after
     /// the scrub's last and first steps, and how long setting `playbackTime` held the main actor.
