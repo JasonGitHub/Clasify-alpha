@@ -380,12 +380,12 @@ struct ClickWheel: View {
     @ViewBuilder private var center: some View {
         if let flat {
             // Idea 3: an inner shadow at the top. No outer edge (Jason 17:21 JST 12-12).
-            // CLA-229: a press makes it smaller and darker, with a deeper inner shadow and a faint line.
+            // CLA-229: a press makes it smaller and darker, with a deeper inner shadow. No line around it
+            // (Jason 11:10 JST 12-13, as CLA-221).
             let down = pressed == .center, u = wheelSize / Flat.mockWheel
             Circle()
                 .fill(LinearGradient(colors: down ? Flat.centerDown : flat.center, startPoint: .top, endPoint: .bottom)
                     .shadow(.inner(color: .black.opacity(down ? 0.9 : 0.8), radius: down ? 3.5 * u : 2, y: down ? 3 * u : 1)))
-                .background { Circle().stroke(Color.white.opacity(down ? 0.05 : 0), lineWidth: 2 * u) }
                 .scaleEffect(down ? Flat.centerScale : 1)
                 .animation(down ? Flat.down : Flat.release, value: down)
                 .frame(width: buttonRadius * 2, height: buttonRadius * 2)
