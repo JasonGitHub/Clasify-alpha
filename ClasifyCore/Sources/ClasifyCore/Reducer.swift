@@ -1804,7 +1804,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // The playing track left the list (or its album): keep its details for Now Playing.
             // An album that was not read shows its liked songs, so it changes with Liked Songs.
             let pl = s.current?.playlist ?? ""
-            let shows = pl == id || albums.contains(pl) || (id == s.albumsList && Album.isID(pl) && !s.loadedTracks.contains(pl))
+            let shows = pl == id || albums.contains(pl) || artists.contains(pl)  // step E: an opened outside artist (Codex on #763)
+                || (id == s.albumsList && Album.isID(pl) && !s.loadedTracks.contains(pl))
             let playing = shows ? s.current.flatMap { s.track($0) } : nil
             s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
             for j in s.library.indices where albums.contains(s.library[j].id) {

@@ -76,6 +76,19 @@ import Testing
         #expect(names(s).contains("Steely Dan") && s.tracks(in: Self.steelyDan).count == 2)
     }
 
+    /// Codex on #763: a playing song of an opened outside artist that leaves the All list keeps
+    /// its details for Now Playing.
+    @Test func aPlayingSongThatLeavesAnOutsideArtistKeepsItsDetails() {
+        var s = state()
+        s.library.append(Playlist(id: Self.steelyDan, name: "", tracks: s.tracks(in: Self.steelyDan)))
+        s.loadedTracks.insert(Self.steelyDan); s.readAt[Self.steelyDan] = 100
+        s.current = TrackRef(playlist: Self.steelyDan, track: "applemusic:song:aja2")
+        s.refreshing.insert(Playlist.allSongsID)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: A.all.filter { $0.id != "applemusic:song:aja2" }))
+        #expect(s.tracks(in: Self.steelyDan).map(\.id) == ["applemusic:song:aja1"])
+        #expect(s.current.flatMap { s.track($0) }?.title == "aja2")
+    }
+
     @Test func theKeptArtistRowsFollowTheArtistsRead() {
         var s = state()
         #expect(names(s).count == 5)
