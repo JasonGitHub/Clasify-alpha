@@ -56,4 +56,26 @@ import Testing
         #expect(QueueOrder.order(count: 0, start: 0, shape: on, using: &random).isEmpty)
         #expect(QueueOrder.order(count: 3, start: 3, shape: off, using: &random).isEmpty)
     }
+
+    // CLA-242: the first queue is the picked song and the next rows; the rest comes after.
+    @Test func aBigOrderStartsWithTheWindowAndKeepsTheRestInOrder() {
+        let order = Array((0..<765).reversed())
+        let (start, rest) = QueueOrder.split(order)
+        #expect(start == Array(order.prefix(25)))
+        #expect(rest == Array(order.dropFirst(25)))
+        #expect(start.first == 764)  // the picked song stays first
+        #expect(start + rest == order)
+    }
+
+    @Test func aSmallOrderStartsWhole() {
+        #expect(QueueOrder.split([4, 5, 6]) == (start: [4, 5, 6], rest: []))
+        #expect(QueueOrder.split(Array(0..<25)).rest.isEmpty)
+        #expect(QueueOrder.split(Array(0..<26)).rest == [25])
+        #expect(QueueOrder.split([]) == (start: [], rest: []))
+    }
+
+    @Test func aWindowOfOneOrLessStartsWithThePickedSongAlone() {
+        #expect(QueueOrder.split([7, 1, 2], window: 1) == (start: [7], rest: [1, 2]))
+        #expect(QueueOrder.split([7, 1, 2], window: 0) == (start: [7], rest: [1, 2]))
+    }
 }

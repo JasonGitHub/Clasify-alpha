@@ -52,4 +52,15 @@ extension View {
         return self
         #endif
     }
+
+    /// CLA-239: a finger's touch-down and lift in this view's circle, straight from UIKit
+    /// (`TouchCatcher`), with the down point in the view's own points. iOS only; on the Mac it
+    /// does nothing.
+    func catchesTouches(_ on: Bool, down: @escaping @MainActor (CGPoint) -> Void, up: @escaping @MainActor () -> Void) -> some View {
+        #if os(iOS)
+        return background { if on { TouchCatcher(down: down, up: up) } }
+        #else
+        return self
+        #endif
+    }
 }
