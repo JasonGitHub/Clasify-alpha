@@ -112,7 +112,7 @@ enum Labels {
         case .shuffle: return RowText(label: "Shuffle", value: state.shuffle ? "Songs" : "Off")
         case .repeatMode: return RowText(label: "Repeat", value: state.repeatMode.rawValue)
         case .skin: return RowText(label: "Skin", value: state.skin.rawValue)
-        case .songsScope: return RowText(label: "Songs", value: state.songsScope.rawValue)  // CLA-223
+        case .songsScope: return RowText(label: "Library", value: state.songsScope.rawValue)  // CLA-223; CLA-250: was "Songs"
         case .deviceColor: return RowText(label: "Color", value: state.color.rawValue)  // change 169; CLA-196: the body's
         case .body: return RowText(label: "Body", value: state.body.rawValue)  // CLA-196
         case .clicker: return RowText(label: "Clicker", value: onOff(state.clicker))

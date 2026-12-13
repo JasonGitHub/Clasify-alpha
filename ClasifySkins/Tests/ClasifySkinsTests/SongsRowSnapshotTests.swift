@@ -3,7 +3,7 @@ import Testing
 
 @testable import ClasifySkins
 
-/// CLA-223: the Settings row "Songs", after Repeat, on Apple Music: "All" (the default) or
+/// CLA-223: the Settings row "Library" (CLA-250: was "Songs"), after Repeat, on Apple Music: "All" (the default) or
 /// "Library only"; and the Songs list with All, which also has the playlists' songs. Pictures
 /// for the design review: `settings-songs-row*.png` and `songs-row-list.png` (Mac), and
 /// `phone-<phone>-settings-songs-row.png` and `phone-<phone>-songs-row-list.png`.
@@ -33,11 +33,11 @@ extension PocketSnapshotTests {
         let rows = s.rows(for: s.top)
         let row = try #require(rows.firstIndex(of: .songsScope))
         #expect(rows[row - 1] == .repeatMode)
-        #expect(Labels.row(.songsScope, on: .settings, in: s) == Labels.RowText(label: "Songs", value: "All"))
+        #expect(Labels.row(.songsScope, on: .settings, in: s) == Labels.RowText(label: "Library", value: "All"))
         s.top.sel = row
         _ = try render(s, "settings-songs-row")
         s.songsScope = .libraryOnly
-        #expect(Labels.row(.songsScope, on: .settings, in: s) == Labels.RowText(label: "Songs", value: "Library only"))
+        #expect(Labels.row(.songsScope, on: .settings, in: s) == Labels.RowText(label: "Library", value: "Library only"))
         _ = try render(s, "settings-songs-row-library-only")
         s.songsScope = .all
         Self.mergedSongsOpen(&s)
