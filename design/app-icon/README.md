@@ -5,7 +5,7 @@ the tile is the 824 px square at 100,100 with a 185 px corner radius, as the ico
 
 - `tile.svg`: the silver tile, soft white at the top to light cool silver at the bottom.
 - `ring.svg`: the flat click wheel, r 315.6 (77% of the tile width), one flat color #24262b.
-- `button.svg`: the flat center, r 107.3 (34% of the wheel width), filled with the tile's gradient
+- `button.svg`: the flat center, r 112.7 (35.7% of the wheel width; was 107.3, 34%, before CLA-277), filled with the tile's gradient
   so it reads as a hole.
 - `icon-flat.svg`: the three layers with the tile's drop shadow. The wheel has no shadow (card CO.1,
   to match the site favicon).
