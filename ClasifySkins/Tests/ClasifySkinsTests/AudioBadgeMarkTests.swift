@@ -1,3 +1,4 @@
+import ClasifyCore
 import CoreGraphics
 import SwiftUI
 import Testing
@@ -31,4 +32,14 @@ import Testing
         let curve = SVGPathText.path("M0 0C0 10 10 10 10 0V-5H0Z")
         #expect(curve.boundingRect.minY == -5 && curve.boundingRect.maxX == 10)
     }
+}
+
+/// #806: the mark fades in as a late cover does; it goes at once, and Reduce Motion has no fade.
+@MainActor @Test func audioBadgeFadesInOnlyWhenAMarkArrives() {
+    #expect(PocketNowPlaying.coverFade == .easeInOut(duration: 0.2))
+    for badge in AudioBadge.allCases {
+        #expect(PocketNowPlaying.badgeFade(badge, reduceMotion: false) == PocketNowPlaying.coverFade)
+        #expect(PocketNowPlaying.badgeFade(badge, reduceMotion: true) == nil)
+    }
+    #expect(PocketNowPlaying.badgeFade(nil, reduceMotion: false) == nil)
 }

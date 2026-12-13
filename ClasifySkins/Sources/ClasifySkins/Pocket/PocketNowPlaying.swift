@@ -29,6 +29,14 @@ struct PocketNowPlaying: View {
     /// four bars and their width.
     static let coverSide: CGFloat = PocketMeasures().nowCoverSide
     static let barLeft: CGFloat = 54.6, barWidth: CGFloat = 191.4
+    /// A cover that loads late fades in over 0.2 s; the audio quality mark does the same (#806).
+    static let coverFade = Animation.easeInOut(duration: 0.2)
+
+    /// #806: how the audio quality mark changes. A new mark fades in (`coverFade`); none fades
+    /// with Reduce Motion on, as the time bar's tip fade, and a mark that goes away goes at once.
+    static func badgeFade(_ badge: AudioBadge?, reduceMotion: Bool) -> Animation? {
+        badge == nil || reduceMotion ? nil : coverFade
+    }
 
     var body: some View {
         if let now = Labels.now(in: state) {
@@ -45,7 +53,16 @@ struct PocketNowPlaying: View {
                 }
                 .frame(width: Pocket.screenWidth - left - 8, alignment: .leading)
                 .offset(x: left)
-                if let badge = state.audioBadge { badgeLine(badge, count: now.count).offset(x: left) }  // CLA-272: the iPhone only
+                // CLA-272: the iPhone only. #806: the player reports the quality about 1 s after
+                // the song starts, so the mark fades in then, as a late cover does. A mark that is
+                // known when the screen opens comes with the screen; one that goes away goes at once.
+                ZStack(alignment: .topLeading) {
+                    if let badge = state.audioBadge {
+                        badgeLine(badge, count: now.count).id(badge).transition(.opacity)
+                    }
+                }
+                .offset(x: left)
+                .animation(Self.badgeFade(state.audioBadge, reduceMotion: reduceMotion), value: state.audioBadge)
                 icons
                 bottom(now)
             }
@@ -111,7 +128,7 @@ struct PocketNowPlaying: View {
             art.frame(width: side, height: side).clipped()
             art.reflection(side: side, height: m.nowReflection, fade: m.nowReflectionFade)
         }
-        .animation(.easeInOut(duration: 0.2), value: shown.map(ObjectIdentifier.init))
+        .animation(Self.coverFade, value: shown.map(ObjectIdentifier.init))
         .modifier(Tilt(perspective: m.nowTilt))
         .accessibilityHidden(true)
         .onChange(of: fresh.map(ObjectIdentifier.init), initial: true) {
