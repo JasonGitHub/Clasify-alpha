@@ -14,6 +14,14 @@ import Testing
         }
     }
 
+    @Test func aChangeWaitsThroughAnEmptyOrFailedCheck() {
+        #expect(LibrarySyncReread.keepsChange(.emptyNow))
+        #expect(LibrarySyncReread.keepsChange(.unread))
+        for used in [AccountCheck.same, .first, .changed, .emptyTwice] {
+            #expect(!LibrarySyncReread.keepsChange(used), "\(used)")
+        }
+    }
+
     @Test func atMostOnceIn30SecondsAndALaterChangeWaitsForTheGap() {
         var gate = LibrarySyncReread()
         #expect(LibrarySyncReread.gap == 30)

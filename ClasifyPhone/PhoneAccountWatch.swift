@@ -125,7 +125,7 @@ final class PhoneAccountWatch {
     /// at the end of the 30 s gap when one ran just before (a later change is not dropped).
     private func rereadAfterChange(_ result: AccountCheck) {
         let changed = libraryChanged
-        libraryChanged = false
+        libraryChanged = changed && LibrarySyncReread.keepsChange(result)  // an unsure check keeps it
         let now = seconds()
         switch reread.step(result, libraryChanged: changed, at: now) {
         case .none:

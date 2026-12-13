@@ -27,6 +27,10 @@ public struct LibrarySyncReread: Equatable, Sendable {
         return .after(lastAt + Self.gap - now)
     }
 
+    /// A check that could not tell the account (an empty read during a sync, a failed read) keeps
+    /// a library change waiting for the next check (Codex on #794); any other result uses it up.
+    public static func keepsChange(_ result: AccountCheck) -> Bool { result == .emptyNow || result == .unread }
+
     public mutating func ran(at now: Double) { lastAt = now }
 
     /// A sign out or a new account: the next change rereads at once.
