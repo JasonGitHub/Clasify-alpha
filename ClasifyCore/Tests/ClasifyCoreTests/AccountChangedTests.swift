@@ -93,4 +93,22 @@ import Testing
         #expect(lib.restoreAsks == [false])
         #expect(store.state.signedIn && store.state.top.screen == .main && !store.state.catalogPlays)
     }
+
+    /// CTO on #779: the `.setService` of the same service on the phone resets nothing else: the
+    /// settings and the library words stay, and only the main menu covers of the old account go
+    /// (as at any sign out). The lock card ends because nothing plays.
+    @MainActor @Test func theSameServiceAgainResetsNothingElse() async {
+        let lib = FakeLibrary()
+        let start = playingAppleMusic(on: .phone)
+        let store = Store(player: FakePlayer(), library: lib, state: start,
+                          env: Dependencies(now: { 0 }, random: { _ in 0 }), platform: .phone)
+        var set: [MusicService] = []
+        store.onSetService = { set.append($0) }  // the phone sets none; this only counts the calls
+        store.send(.accountChanged)
+        for _ in 0..<1000 where store.state.restoring { await Task.yield() }
+        #expect(set == [.appleMusic])
+        #expect(store.state.service == .appleMusic && store.state.words == start.words)
+        #expect(store.state.settings == start.settings)
+        #expect(store.state.current == nil)
+    }
 }
