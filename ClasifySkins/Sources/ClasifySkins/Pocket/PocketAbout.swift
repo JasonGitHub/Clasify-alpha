@@ -225,7 +225,8 @@ struct PocketAbout: View {
 
     /// 10 pt lines, 14 pt apart, each line in its own steel. Card CC (change 369): the web page's
     /// 4 lines, so Apple Music is named next to Spotify.
-    /// The Mac App Store version has no Spotify, so its lines do not name Spotify (CTO 12-09).
+    /// The Mac App Store version and the iPhone have no Spotify, so their lines do not name Spotify
+    /// (CTO 12-09; CLA-261).
     static func legalLines(spotify: Bool) -> [String] {
         spotify
             ? ["© 2026 CappyAI Ltd. All rights reserved.", "Spotify is a trademark of Spotify AB.",
@@ -236,8 +237,9 @@ struct PocketAbout: View {
 
     private var legal: some View {
         VStack(spacing: 0) {
-            // The iPhone keeps all 4 lines, as built; only the store app drops Spotify.
-            ForEach(Self.legalLines(spotify: state.platform != .macStore), id: \.self) { line in
+            // Only the website's Mac app has Spotify, so only it names Spotify. The store app and
+            // the iPhone (CLA-261, Jason OK 19:55 JST 12-13) show the 3 lines with no Spotify.
+            ForEach(Self.legalLines(spotify: state.features.services.contains(.spotify)), id: \.self) { line in
                 Self.engraved(Text(line).font(.helvetica(10)), height: 14, Self.lineSteel)
             }
         }
