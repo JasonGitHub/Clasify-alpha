@@ -164,7 +164,7 @@ jobs:
                   "relationships": {"build": {"data": {"type": "builds", "id": build}}}}}, allow=(409, 422))
               _, _, external = build_state()
           print(f"Build {number}: external state {external}")
-          sent = ("WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW", "BETA_APPROVED", "IN_BETA_TESTING")
+          sent = ("WAITING_FOR_BETA_REVIEW", "IN_BETA_REVIEW", "BETA_APPROVED", "READY_FOR_BETA_TESTING", "IN_BETA_TESTING")
           if external not in sent:
               fail(f"The build is not in beta review: its state is {external}.")
           print("Done: the build is with Apple's beta review, or already approved.")
