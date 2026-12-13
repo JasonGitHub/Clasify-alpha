@@ -3,18 +3,58 @@ import Testing
 
 /// #809: the center held on Now Playing adds the playing song to the library, on the iPhone.
 @Suite struct HoldCenterTests {
-    @Test func theCenterHoldsNowhereUntilTheIPhonesWriterIsBuilt() {
-        var mac = playing(2)
-        #expect(mac.top.screen == .now && !mac.features.libraryAdd && !mac.centerHoldAdds)
-        mac.platform = .phone
-        mac.service = .appleMusic
-        #expect(!Features(.phone).libraryAdd && !Features(.macStore).libraryAdd && !mac.centerHoldAdds)
+    /// The iPhone, on Now Playing, playing an Apple Music song, with a library writer.
+    func phoneAdding() -> AppState {
+        var s = playing(2)
+        s.platform = .phone
+        s.service = .appleMusic
+        s.hasLibraryWriter = true
+        s.toast = ""
+        return s
+    }
+
+    @Test func onlyTheIPhoneWithAWriterHoldsTheCenter() {
+        #expect(Features(.phone).libraryAdd && !Features(.mac).libraryAdd && !Features(.macStore).libraryAdd)
+        let s = phoneAdding()
+        #expect(s.top.screen == .now && s.centerHoldAdds)
+        var noWriter = s
+        noWriter.hasLibraryWriter = false  // the app gave no writer
+        var mac = s
+        mac.platform = .mac
+        var store = s
+        store.platform = .macStore
+        var spotify = s
+        spotify.service = .spotify
+        var noSong = s
+        noSong.current = nil
+        var menu = s
+        send(&menu, .menu)  // off Now Playing
+        for other in [noWriter, mac, store, spotify, noSong, menu] { #expect(!other.centerHoldAdds) }
+    }
+
+    @Test func theHoldAsksTheWriterToAddThePlayingSong() {
+        var s = phoneAdding()
+        let id = s.current?.track ?? ""
+        let before = (s.stack, s.nowMode, s.isPlaying)
+        #expect(send(&s, .holdCenter) == [.addToLibrary(track: id)])
+        #expect(s.stack == before.0 && s.nowMode == before.1 && s.isPlaying == before.2 && s.toast.isEmpty)
+    }
+
+    @Test func offlineTheHoldSaysSoAndAddsNothing() {
+        var s = phoneAdding()
+        s.offline = true
+        #expect(send(&s, .holdCenter) == [])
+        #expect(s.toast == "You’re offline right now")
     }
 
     /// A hold that comes where it cannot add (a race: the song or the screen changed) does
     /// nothing: no Select, no toast, no effect.
     @Test func aHoldCenterThatCannotAddDoesNothing() {
-        for start in [playing(2), mainMenu()] {
+        var noWriter = phoneAdding()
+        noWriter.hasLibraryWriter = false
+        var noSong = phoneAdding()
+        noSong.current = nil
+        for start in [playing(2), mainMenu(), noWriter, noSong] {
             var s = start
             let before = (s.stack, s.nowMode, s.toast, s.isPlaying)
             #expect(send(&s, .holdCenter) == [])
@@ -22,7 +62,60 @@ import Testing
         }
     }
 
-    @Test func theHoldIsThePersonsInput() {
+    @Test func eachEndShowsItsToast() {
+        let words: [(LibraryAdd, String)] = [
+            (.added, "Added to Library"), (.alreadyIn, "Already in Library"),
+            (.offline, "You’re offline right now"), (.failed, "Can’t add this song"),
+        ]
+        for (result, toast) in words {
+            var s = phoneAdding()
+            let id = s.current?.track ?? ""
+            #expect(send(&s, .libraryAddEnded(result, track: id)) == [])
+            #expect(result.toast == toast && s.toast == toast)
+        }
+    }
+
+    @Test func aLateEndForAnEarlierSongShowsNothing() {
+        var s = phoneAdding()
+        let id = s.current?.track ?? ""
+        send(&s, .libraryAddEnded(.added, track: id + "-before"))
+        #expect(s.toast.isEmpty)
+    }
+
+    @Test func aResetKeepsTheWriter() {
+        var s = phoneAdding()
+        send(&s, .reset)
+        #expect(s.hasLibraryWriter && s.platform == .phone)
+    }
+
+    @Test func theHoldIsThePersonsInputAndTheEndIsNot() {
         #expect(Action.holdCenter.isUserInput)
+        #expect(!Action.libraryAddEnded(.added, track: "a").isUserInput)
+    }
+
+    /// The store runs the add with its writer, and answers with how it ended.
+    @MainActor @Test func theStoreAddsWithItsWriter() async {
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: phoneAdding(),
+                          env: Dependencies(now: { 0 }, random: { _ in 0 }), platform: .phone)
+        #expect(!store.state.hasLibraryWriter)  // a new store has none until the app gives one
+        let writer = FakeWriter(answer: .alreadyIn)
+        store.libraryWriter = writer
+        #expect(store.state.hasLibraryWriter && store.state.centerHoldAdds)
+        let id = store.state.current?.track ?? ""
+        store.send(.holdCenter)
+        await waitFor(store) { !$0.toast.isEmpty }
+        #expect(writer.added == [id] && store.state.toast == "Already in Library")
+        store.libraryWriter = nil
+        #expect(!store.state.hasLibraryWriter && !store.state.centerHoldAdds)
+    }
+}
+
+@MainActor final class FakeWriter: LibraryWriter {
+    let answer: LibraryAdd
+    var added: [String] = []
+    init(answer: LibraryAdd) { self.answer = answer }
+    func add(_ track: String) async -> LibraryAdd {
+        added.append(track)
+        return answer
     }
 }
