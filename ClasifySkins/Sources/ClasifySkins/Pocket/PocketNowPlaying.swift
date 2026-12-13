@@ -45,6 +45,7 @@ struct PocketNowPlaying: View {
                 }
                 .frame(width: Pocket.screenWidth - left - 8, alignment: .leading)
                 .offset(x: left)
+                if let badge = state.audioBadge { badgeLine(badge, count: now.count).offset(x: left) }  // CLA-272: the iPhone only
                 icons
                 bottom(now)
             }
@@ -57,6 +58,16 @@ struct PocketNowPlaying: View {
         FadeLine(Text(text)).font(.helvetica(size, bold: true)).foregroundStyle(color)
             .frame(height: size)
             .offset(y: top)
+    }
+
+    /// CLA-272: the audio quality mark hangs from the count line's baseline. A hidden copy of
+    /// the count, set as `line` sets it, gives that baseline; the count line itself is unchanged.
+    private func badgeLine(_ badge: AudioBadge, count: String) -> some View {
+        Text(count).font(.helvetica(11.7, bold: true)).lineLimit(1).fixedSize()
+            .frame(height: 11.7)
+            .hidden()
+            .overlay(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) { AudioBadgeLine(badge: badge) }
+            .offset(y: m.nowTextTops[3])
     }
 
     /// Shuffle and repeat, dark when on and dimmed when off, 12 points from the right and 7 under
