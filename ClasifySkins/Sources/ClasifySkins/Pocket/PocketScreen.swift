@@ -162,8 +162,16 @@ enum Pocket {
             ],
             startPoint: .top, endPoint: .bottom)
     }
-    /// The empty part of the four Now Playing bars: white, with no border.
-    static var barTrack: LinearGradient { .vertical(.white, Color(hex: 0xeef2f5)) }
+    /// The empty part of the four Now Playing bars, with no border. CLA-266: shaded like a glass tube, with a thin grey
+    /// line at the top and bottom, a light upper half, a step at the middle and a slightly darker lower half.
+    static var barTrack: LinearGradient {
+        LinearGradient(
+            stops: barTrackStops.map { .init(color: Color(hex: $0.1), location: $0.0) }, startPoint: .top, endPoint: .bottom)
+    }
+    static let barTrackStops: [(Double, UInt32)] = [
+        (0, 0xd9dadc), (0.04, 0xd9dadc), (0.09, 0xfefefe), (0.28, 0xf4f4f5), (0.5, 0xf0f0f1), (0.54, 0xe5e5e7),
+        (0.74, 0xe8e8ea), (0.88, 0xededef), (0.94, 0xe9e9eb), (0.97, 0xd8d9db), (1, 0xd8d9db),
+    ]
     /// The four Now Playing bars are 13.2 points tall.
     static let softBarHeight: CGFloat = 13.2
     static let offline = Color(hex: 0xa3261c)
