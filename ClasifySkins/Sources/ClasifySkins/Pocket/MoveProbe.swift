@@ -6,6 +6,9 @@ extension EnvironmentValues {
     /// CLA-304 (log only): the iPhone app gets each screen move's name and frame times here
     /// (`MoveFrames`). Nil on the Mac and in the tests: then no probe is drawn.
     @Entry public var moveFrames: (@MainActor @Sendable (_ name: String, _ times: [Double]) -> Void)? = nil
+    /// CLA-304 120 Hz try (Jason "Ok" 20:54 JST 12-14): told true when a screen move starts and
+    /// false when it ends, so the iPhone app asks the display for 120 Hz only while a move runs.
+    @Entry public var moveRuns: (@MainActor @Sendable (_ running: Bool) -> Void)? = nil
 }
 
 /// CLA-304: measures one screen move. On each `seq` (`AppState.navSeq`) it animates a hidden
@@ -19,6 +22,7 @@ struct MoveProbe: View {
     let name: String
     let animation: Animation?
     let report: @MainActor @Sendable (_ name: String, _ times: [Double]) -> Void
+    @Environment(\.moveRuns) private var runs
     @State private var value = 0.0
     @State private var recorder = Recorder()
 
@@ -29,17 +33,18 @@ struct MoveProbe: View {
             .onChange(of: seq) {
                 // A move that has not ended yet ends here, with the frames it has: two moves
                 // never share a line.
-                recorder.finish(report)
+                if recorder.finish(report) { runs?(false) }
                 guard let animation else {
                     value = Double(seq)  // no move (Reduce Motion): no line
                     return
                 }
                 recorder.start(name, seq: seq)
+                runs?(true)
                 let seq = seq
                 withAnimation(animation, completionCriteria: .logicallyComplete) {
                     value = Double(seq)
-                } completion: { [recorder, report] in
-                    recorder.finish(report, seq: seq)
+                } completion: { [recorder, report, runs] in
+                    if recorder.finish(report, seq: seq) { runs?(false) }
                 }
             }
     }
@@ -79,11 +84,14 @@ struct MoveProbe: View {
             times.append(CACurrentMediaTime())
         }
 
-        /// Ends the move and reports it. With `seq`, only if that move still runs.
-        func finish(_ report: @MainActor (_ name: String, _ times: [Double]) -> Void, seq: Int? = nil) {
-            guard on, seq == nil || seq == self.seq else { return }
+        /// Ends the move and reports it. With `seq`, only if that move still runs. True when a
+        /// move ended here.
+        @discardableResult
+        func finish(_ report: @MainActor (_ name: String, _ times: [Double]) -> Void, seq: Int? = nil) -> Bool {
+            guard on, seq == nil || seq == self.seq else { return false }
             on = false
             report(name, times)
+            return true
         }
     }
 }
