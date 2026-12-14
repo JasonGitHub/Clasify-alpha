@@ -35,8 +35,9 @@ extension PocketSnapshotTests {
 
     @discardableResult
     func renderLock(_ content: LockCardContent, _ name: String, width: Int = 361, scheme: ColorScheme = .light,
+                    sharpCover: CGImage? = nil,
                     key: @escaping (LockCard.Key, AnyView) -> AnyView = { $1 }) throws -> Snapshot {
-        let card = LockCard(content: content, still: Self.lockAt, key: key)
+        let card = LockCard(content: content, sharpCover: sharpCover, still: Self.lockAt, key: key)
             .frame(width: CGFloat(width), height: LockCard.size.height)
             .environment(\.colorScheme, scheme)
         let renderer = ImageRenderer(content: card)
@@ -134,6 +135,56 @@ extension PocketSnapshotTests {
         }
         #expect(checked > 1000)
         #expect(edge > 200, "the edge shows at the corners: \(edge) pixels")
+    }
+
+    /// CLA-240 step B: the card draws the sharp cover from the App Group file, here with no
+    /// thumbnail at all (`lock-card-sharp-cover.png`), and the thumbnail when there is no file.
+    @Test func theLockCardDrawsTheSharpCover() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let busy = try #require(Self.busyCover())
+        let written = try #require(LockCoverFile.write(busy, coverID: "large-1", in: folder))
+        let sharp = try #require(LockCoverFile.read(written.name, in: folder))
+        #expect(sharp.width == LockCoverFile.side && sharp.height == LockCoverFile.side)
+        let shot = try renderLock(lockContent(), "sharp-cover", sharpCover: sharp)
+        let c = shot.rgb(45, 60)  // inside the tilted cover: the cover, not the notes placeholder
+        #expect(c.r > 170 && c.g < 150 && c.b < 120, "sharp cover \(c)")
+    }
+
+    /// CLA-240 step B: one cover file at a time, named by its cover ID, read back by that name.
+    @Test func theLockCoverFileKeepsOneFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = { try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() }
+        let busy = try #require(Self.busyCover())
+        #expect(LockCoverFile.name(for: "a") == LockCoverFile.name(for: "a"))
+        #expect(LockCoverFile.name(for: "a") != LockCoverFile.name(for: "b"))
+        let first = try #require(LockCoverFile.write(busy, coverID: "a", in: folder))
+        #expect(first.name == LockCoverFile.name(for: "a") && first.bytes > 0)
+        try "other".write(to: folder.appendingPathComponent("keep.txt"), atomically: true, encoding: .utf8)
+        let second = try #require(LockCoverFile.write(busy, coverID: "b", in: folder))
+        #expect(try files() == [second.name, "keep.txt"].sorted())  // the last song's file went
+        #expect(LockCoverFile.read(first.name, in: folder) == nil)
+        #expect(LockCoverFile.read(second.name, in: folder) != nil)
+        #expect(LockCoverFile.read("../keep.txt", in: folder) == nil)
+        LockCoverFile.clear(in: folder)
+        #expect(try files() == ["keep.txt"])  // only cover files go
+    }
+
+    @Test func theLockStateWithACoverFileStaysUnderFourKilobytes() throws {
+        let busy = try #require(Self.busyCover())
+        let real = try #require(LockCardContent.thumbnail(of: busy))
+        let long = String(repeating: "👨‍👩‍👧‍👦", count: 300)
+        let card = LockCardContent(title: long, artist: long, album: long, position: 999, count: 9999, playing: true,
+                                   elapsed: 1, duration: 2, at: Self.lockAt, cover: real,
+                                   coverFile: LockCoverFile.name(for: String(repeating: "x", count: 500)))
+        #expect(try JSONEncoder().encode(card).count < 4096)
+        // A card from before step B (no coverFile) still decodes.
+        let old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(lockContent())) as? [String: Any]
+        let decoded = try JSONDecoder().decode(LockCardContent.self, from: JSONSerialization.data(withJSONObject: try #require(old)))
+        #expect(decoded.coverFile == nil)
     }
 
     @Test func theLockCardPausedWithNoCover() throws {

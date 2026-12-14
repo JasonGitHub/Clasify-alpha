@@ -5,7 +5,7 @@ import SwiftUI
 
 /// CLA-224: what the iPhone's lock screen card shows. The app sends it to the Live Activity, so
 /// it stays small: ActivityKit refuses a state over 4 KB. The cover is a small JPEG thumbnail,
-/// held in memory only, never written to disk.
+/// held in memory only; CLA-240 step B: the sharp cover is a file (`LockCoverFile`), by name.
 public struct LockCardContent: Codable, Hashable, Sendable {
     public var title: String
     public var artist: String
@@ -20,6 +20,9 @@ public struct LockCardContent: Codable, Hashable, Sendable {
     public var at: Date
     /// A JPEG that fits the budget (`coverFits`), or nil for the notes placeholder.
     public var cover: Data?
+    /// CLA-240 step B: the name of the playing song's sharp cover in the App Group
+    /// (`LockCoverFile`), or nil. The card draws `cover` when the file is missing.
+    public var coverFile: String?
 
     /// The cover's budget: at most 2000 bytes, and at most 2800 bytes as JSON writes it
     /// (`coverFits`). The three texts take at most 480, and the rest of the state about 150.
@@ -59,7 +62,7 @@ public struct LockCardContent: Codable, Hashable, Sendable {
     }
 
     public init(title: String, artist: String, album: String, position: Int, count: Int, playing: Bool,
-                elapsed: Double, duration: Double, at: Date, cover: Data?) {
+                elapsed: Double, duration: Double, at: Date, cover: Data?, coverFile: String? = nil) {
         self.title = Self.cut(title)
         self.artist = Self.cut(artist)
         self.album = Self.cut(album)
@@ -70,6 +73,7 @@ public struct LockCardContent: Codable, Hashable, Sendable {
         self.duration = max(0, duration.isFinite ? duration : 0)
         self.at = at
         self.cover = cover.flatMap { Self.coverFits($0) ? $0 : nil }
+        self.coverFile = coverFile
     }
 
     /// When the song started and when it ends, for the live timer (`Text(timerInterval:)`).
@@ -101,7 +105,7 @@ public struct LockCardContent: Codable, Hashable, Sendable {
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
-    private static func scaled(_ image: CGImage, side: Int) -> CGImage? {
+    static func scaled(_ image: CGImage, side: Int) -> CGImage? {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
                   data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
@@ -115,7 +119,7 @@ public struct LockCardContent: Codable, Hashable, Sendable {
         return context.makeImage()
     }
 
-    private static func jpeg(_ image: CGImage, quality: Double) -> Data? {
+    static func jpeg(_ image: CGImage, quality: Double) -> Data? {
         let data = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
@@ -132,15 +136,18 @@ public struct LockCard: View {
     public enum Key: Sendable, CaseIterable { case prev, playPause, next }
 
     let content: LockCardContent
+    /// CLA-240 step B: the sharp cover from the App Group file, drawn in place of the thumbnail.
+    let sharpCover: CGImage?
     /// Nil on the phone: the time and the bar run on their own (the system's timer views).
     /// A date draws them still, at that time, with the built bar: for the pictures, because
     /// `ImageRenderer` cannot draw the system's bar on the Mac.
     let still: Date?
     let key: (Key, AnyView) -> AnyView
 
-    public init(content: LockCardContent, still: Date? = nil,
+    public init(content: LockCardContent, sharpCover: CGImage? = nil, still: Date? = nil,
                 key: @escaping (Key, AnyView) -> AnyView = { $1 }) {
         self.content = content
+        self.sharpCover = sharpCover
         self.still = still
         self.key = key
     }
@@ -192,7 +199,7 @@ public struct LockCard: View {
 
     /// The built tilted cover and its reflection, at 84 points.
     private var art: some View {
-        let art = CoverArt(image: content.coverImage, notesSize: Self.cover * 80 / 150)
+        let art = CoverArt(image: sharpCover ?? content.coverImage, notesSize: Self.cover * 80 / 150)
         return VStack(spacing: 0) {
             art.frame(width: Self.cover, height: Self.cover).clipped()
             art.reflection(side: Self.cover, height: Self.cover * 0.17, strength: 0.4)
@@ -364,11 +371,15 @@ public struct LockCard: View {
 /// CLA-224: the Dynamic Island's plain view, the cover only (its designed look is a later feature).
 public struct LockIslandCover: View {
     let content: LockCardContent
+    let sharpCover: CGImage?
 
-    public init(content: LockCardContent) { self.content = content }
+    public init(content: LockCardContent, sharpCover: CGImage? = nil) {
+        self.content = content
+        self.sharpCover = sharpCover
+    }
 
     public var body: some View {
-        CoverArt(image: content.coverImage, notesSize: 14)
+        CoverArt(image: sharpCover ?? content.coverImage, notesSize: 14)
             .clipShape(RoundedRectangle(cornerRadius: 4))
             .accessibilityHidden(true)
     }
