@@ -1822,9 +1822,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             readIfUnknown(id)
 
         case .audioBadge(let badge, let id):
-            // The phone only; a late report for an earlier song is dropped.
-            guard s.features.audioBadge, s.current?.track == id else { return }
-            s.audioReport = AudioBadgeReport(badge, track: id)
+            // The phone only. A late report for an earlier song does not change the mark.
+            guard s.features.audioBadge else { return }
+            // CLA-318: a report before its song is kept for it (`audioReportAhead`).
+            if s.current?.track == id { s.audioReport = AudioBadgeReport(badge, track: id) } else { s.audioReportAhead = AudioBadgeReport(badge, track: id) }
 
         case .libraryAddEnded(let result, let id):
             // #809: a late answer for an earlier song is dropped.
