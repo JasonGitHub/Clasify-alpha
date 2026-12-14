@@ -219,7 +219,8 @@ public final class ArtworkLoader {
         var ids: Set<String> = []
         // The large covers too, which load in the background when the menu opens.
         if state.isHalf(state.top.screen) {
-            ids.formUnion(state.mainArt.flatMap { [$0.coverID, $0.largeCoverID] }.compactMap { $0 })
+            // CLA-303: and the next set, so its covers are loaded and kept when it takes over.
+            ids.formUnion((state.mainArt + state.nextArt).flatMap { [$0.coverID, $0.largeCoverID] }.compactMap { $0 })
         }
         // Cover Flow: the middle album and the 7 on each side that `CoverFlowStrip` draws, also
         // behind the song panel.

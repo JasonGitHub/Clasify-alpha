@@ -36,7 +36,14 @@ final class PhoneModel {
         let volume = PhoneVolume()
         let player = AppleMusicPlayer(volume: volume)
         let library = AppleMusicLibrary(covers: NoLibraryCovers())
-        let store = Store(player: player, library: library, settings: UserDefaults.standard, platform: .phone)
+        // CLA-303: the main menu's covers move only with Reduce Motion off and the app in front.
+        var env = Dependencies.live
+        env.artMoves = {
+            MainActor.assumeIsolated {  // the Store runs the reducer on the main actor
+                !UIAccessibility.isReduceMotionEnabled && UIApplication.shared.applicationState == .active
+            }
+        }
+        let store = Store(player: player, library: library, env: env, settings: UserDefaults.standard, platform: .phone)
         player.send = { [weak store] action in store?.send(action) }
         // CLA-202: one reread after a catalog cover read that still failed, so covers fill.
         library.onRereadForCovers = { [weak store] in store?.send(.libraryStale) }
