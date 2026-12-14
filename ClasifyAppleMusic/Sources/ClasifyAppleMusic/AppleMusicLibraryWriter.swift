@@ -53,7 +53,7 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
                     log.add("library add: digit id in catalog \(catalog == nil ? "no" : "yes")")
                 } catch {
                     log.add("library add: digit id read error \(Self.describe(error)), go on")
-                    softError = softError ?? error
+                    if softError == nil || Self.offline(error) { softError = error }  // an offline error wins (Codex P3 on #847)
                 }
             }
             step = "Songs read"
@@ -67,6 +67,30 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
                 return .alreadyIn
             }
             log.add("library add: not in Songs, catalog id \(catalog == nil ? "no" : "yes")")
+            var fromSearch = false
+            if catalog == nil, let song {
+                // CLA-302 round 3 (build 86): a playlist-only song can carry no catalog ID and no
+                // ISRC, and its digit ID is a library ID (404). The last step: the catalog search
+                // by title and artist, with the album title when the song has one, and only the
+                // same song (`CatalogSearchMatch`, as #846).
+                step = "search"
+                let album = !(song.albumTitle ?? "").isEmpty
+                do {
+                    let search = try await AppleMusicReads.searchSame(for: song, album: album)
+                    log.add("library add: search \(search.found) found, \(search.sameTitleArtist) same title+artist"
+                        + (album ? ", \(search.same.count) same album" : ", no album title"))
+                    found = search.same.first
+                    catalog = found?.id.rawValue
+                } catch {
+                    log.add("library add: search error \(Self.describe(error))")
+                    return Self.offline(error) ? .offline : .failed
+                }
+                if let catalog, songs.contains(where: { AppleMusicReads.catalogID($0) == catalog }) {
+                    log.add("library add: in Songs by catalog id (from search)")
+                    return .alreadyIn
+                }
+                fromSearch = catalog != nil
+            }
             // A read that failed offline, with no other way to the catalog ID, is offline.
             guard let catalog else { return Self.offline(softError) ? .offline : .failed }
             if found == nil {
@@ -79,7 +103,7 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
             }
             step = "add"
             try await MusicLibrary.shared.add(catalogSong)
-            log.add("library add: added")
+            log.add("library add: added\(fromSearch ? " (from search)" : "")")
             return .added
         } catch let error as MusicLibrary.Error {
             log.add("library add: \(step) error \(error), \(Self.describe(error))")
