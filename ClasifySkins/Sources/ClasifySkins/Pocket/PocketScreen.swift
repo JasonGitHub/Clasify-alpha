@@ -24,6 +24,19 @@ extension EnvironmentValues {
 struct FadeStop: Equatable, Sendable {
     var opacity: Double, location: CGFloat
     init(_ opacity: Double, at location: CGFloat) { self.opacity = opacity; self.location = location }
+
+    /// #828: the opacity of a fade of `stops` (in order) at `location`, on the straight line
+    /// between the two stops around it.
+    static func opacity(of stops: [FadeStop], at location: CGFloat) -> Double {
+        guard let first = stops.first, let last = stops.last else { return 0 }
+        if location <= first.location { return first.opacity }
+        for (lo, hi) in zip(stops, stops.dropFirst()) where location <= hi.location {
+            guard hi.location > lo.location else { return hi.opacity }
+            let t = Double((location - lo.location) / (hi.location - lo.location))
+            return lo.opacity * (1 - t) + hi.opacity * t
+        }
+        return last.opacity
+    }
 }
 
 /// CLA-202: the screen's sizes in one value, so one set of screens fits each body. The defaults
@@ -58,6 +71,15 @@ struct PocketMeasures: Equatable, Sendable {
     var flowFirst: Double = 68, flowStep: Double = 27
     var flowPerspective: CGFloat = 86
     var flowSpread: Double = 44
+    /// #828: the side that picks a Cover Flow cover's pixels (`coverPixels`): the large or the
+    /// default cover, and whether the default one may stand in (`CoverSize.smallStandsIn`, at
+    /// most 600 px). The phone keeps its old 144 here, so on a Pro Max (563 px, not 631) the
+    /// default cover still stands in while the large one loads.
+    var flowPixelSide: CGFloat = 120
+    /// #828: the strip's reflection: its height as a part of the cover's side, and its fade.
+    /// The Mac's 1/4 and 0.35 to 0 (card AE.1); the phone takes Now Playing's.
+    var flowReflectionRatio: CGFloat = 0.25
+    var flowReflectionFade: [FadeStop] = [FadeStop(0.35, at: 0), FadeStop(0, at: 1)]
     /// The song panel's height: 41 + 23 a song (+ the bar), at least `panelMin`, at most `panelMax`.
     var panelMin: CGFloat = 188, panelMax: CGFloat = 197
     /// The song panel's cover turns about this line on its flight to Now Playing (`FlyEffect`):
@@ -91,7 +113,8 @@ struct PocketMeasures: Equatable, Sendable {
     /// - Main menu and Playlists covers: the pane's height + 25, so -79.75, -12.5 in the pane.
     /// - Now Playing: a 150 point cover at (9, 18), the same tilt (its perspective term over
     ///   1.185, the cover's growth), a 26 point reflection, text at 176.8.
-    /// - Cover Flow: the strip x 1.2: 144 point covers at 34, 81.6 then 32.4 apart, depth 103.2.
+    /// - Cover Flow (#828, Jason 11:31 JST 12-14): 161.3 point covers at 24.3, 89 then 28.6
+    ///   apart, depth 115.6, with Now Playing's reflection (54.5 / 150 of the side, its fade).
     /// - The song panel: 247.5 high at all lengths; the side covers move 52.8 out.
     /// - The shuffle and repeat slider moves down with the progress bar, under the bigger cover.
     static let phone = PocketMeasures(
@@ -100,8 +123,11 @@ struct PocketMeasures: Equatable, Sendable {
         nowReflectionFade: [FadeStop(0.48, at: 0), FadeStop(0.16, at: 0.83), FadeStop(0, at: 1)],
         nowTilt: 0.001259 / 1.185,
         nowTextLeft: 176.8, nowTextTops: [51.3, 70.3, 86.6, 121.7],  // CLA-228: -7.1, -9.4, -9.9, +7.8
-        flowSide: 120 * 1.2, flowTop: 34, flowFirst: 68 * 1.2, flowStep: 27 * 1.2, flowPerspective: 86 * 1.2,
-        flowSpread: 44 * 1.2, panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,
+        flowSide: 161.3, flowTop: 24.3, flowFirst: 89, flowStep: 28.6, flowPerspective: 115.6,
+        flowSpread: 44 * 1.2, flowPixelSide: 120 * 1.2,
+        flowReflectionRatio: 54.5 / 150,
+        flowReflectionFade: [FadeStop(0.48, at: 0), FadeStop(0.16, at: 0.83), FadeStop(0, at: 1)],
+        panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,
         sliderDrop: 284.5 - Pocket.screenHeight,
         artSide: 284.5 + 25,
         scrollInterval: 1.0 / 120)

@@ -26,7 +26,7 @@ enum CoverSize {
     }
 
     /// CLA-202: an album's cover in Cover Flow, its song panel and its flights, drawn from a
-    /// cover of `pixels` (`PocketMeasures.flowSide`): the large cover on the phone, with the
+    /// cover of `pixels` (`PocketMeasures.flowPixelSide`): the large cover on the phone, with the
     /// default one standing in while it loads. On the Mac (240 pixels) the default one, as before.
     @MainActor static func album(_ album: String, small: [String: String], large: [String: String],
                                  pixels: CGFloat, in artwork: Artwork) -> CGImage? {

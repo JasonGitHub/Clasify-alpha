@@ -43,7 +43,7 @@ struct AlbumPanelCard: View {
     /// The album's cover as Cover Flow's middle cover draws it (`CoverSize.album`).
     private var albumCover: CGImage? {
         CoverSize.album(panel.album, small: state.albumCovers, large: state.albumLargeCovers,
-                        pixels: m.coverPixels(m.flowSide, displayScale: displayScale), in: artwork)
+                        pixels: m.coverPixels(m.flowPixelSide, displayScale: displayScale), in: artwork)
     }
 
     var body: some View {
@@ -290,7 +290,7 @@ struct CoverFly: View, Animatable {
     /// The album's cover as Cover Flow's middle cover draws it (`CoverSize.album`).
     private var albumCover: CGImage? {
         CoverSize.album(panel.album, small: state.albumCovers, large: state.albumLargeCovers,
-                        pixels: m.coverPixels(m.flowSide, displayScale: displayScale), in: artwork)
+                        pixels: m.coverPixels(m.flowPixelSide, displayScale: displayScale), in: artwork)
     }
 
     // `Animatable` is nonisolated while `View` is on the main actor. `fly` is a plain Double
