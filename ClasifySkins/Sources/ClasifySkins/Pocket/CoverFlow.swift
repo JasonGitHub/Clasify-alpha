@@ -91,6 +91,9 @@ struct PocketCoverFlow: View {
         }
         .overlay(alignment: .topLeading) { LetterBox(letter: state.coverFlowLetter) }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // #814: the strip draws side covers past the screen's right edge. At rest the screen's
+        // own clip hides them, but in a slide to or from another screen they showed over it.
+        .clipped()
         .onChange(of: panel, initial: true) { _, new in if let new { lastPanel = new } }
         // CLA-257: a tap on Now Playing's cover put this view under Now Playing, with the cover
         // on Now Playing's place. Now that the view is there, MENU flies it back into the panel.
