@@ -104,6 +104,10 @@ struct PocketMeasures: Equatable, Sendable {
     /// keeps 30 a second. The phone asks for 120, so the name moves at the display's own rate:
     /// at 30 its steps showed next to the rest of the phone.
     var scrollInterval: Double = 1.0 / 30
+    /// #822 (Jason 10:38 JST 12-14): the longest time between two drawings of the skin's timed
+    /// effects (glows, hints, the setup and About animations). nil on the Mac, where each keeps
+    /// its own rate (30 or 60 a second). The phone asks for 120, as for `scrollInterval`.
+    var effectInterval: Double? = nil
 
     /// The pixels across a cover of `side` units on a display of `displayScale`.
     func coverPixels(_ side: CGFloat, displayScale: CGFloat) -> CGFloat { side * pointsPerUnit * max(displayScale, 1) }
@@ -136,7 +140,7 @@ struct PocketMeasures: Equatable, Sendable {
         panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,
         sliderDrop: 284.5 - Pocket.screenHeight,
         artSide: 284.5 + 25,
-        scrollInterval: 1.0 / 120)
+        scrollInterval: 1.0 / 120, effectInterval: 1.0 / 120)
 
     /// The room for Now Playing's text lines: from their left edge, right of the cover, to 8 points
     /// from the right. CLA-219: the cover always shows.
@@ -594,9 +598,10 @@ struct HintTip: View {
     var onNow = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || fixedTime != nil)) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: reduceMotion || fixedTime != nil)) { context in
             let t = (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from
             let words = Labels.hintTip(hint)
             PocketScreen.toastBox(bottom: Self.bottom(hint, onNow: onNow)) {

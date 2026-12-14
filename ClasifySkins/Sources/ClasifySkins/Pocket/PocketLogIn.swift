@@ -109,6 +109,7 @@ struct PreviewScreenContent: View {
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
     let screen: PreviewScreen
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 
     /// The faint rows' widths, as parts of the row width.
     static let rowWidths: [CGFloat] = [0.78, 0.62, 0.70, 0.54, 0.66, 0.48]
@@ -143,7 +144,7 @@ struct PreviewScreenContent: View {
     }
 
     private var rows: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: fixedTime != nil || screen != .rows(breathe: true))) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: fixedTime != nil || screen != .rows(breathe: true))) { context in
             let t = fixedTime ?? context.date.timeIntervalSinceReferenceDate
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(Self.rowWidths.indices, id: \.self) { i in
@@ -160,7 +161,7 @@ struct PreviewScreenContent: View {
 
     /// The playlist names: bold 17 point rows, 27 points tall, from 20 points down.
     private func names(_ list: [String], from: Double, songs: Int?, late: Double?) -> some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: fixedTime != nil)) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: fixedTime != nil)) { context in
             let t = (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(list.indices, id: \.self) { i in
@@ -309,6 +310,7 @@ struct SyncCable: View {
 
     let plug: Plug
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 
     nonisolated static let lightRound = 2.4
 
@@ -385,7 +387,7 @@ struct SyncCable: View {
 
     /// The light: a 14 point dash with a soft glow, the blue of the old wheel comet (card AW).
     private func flow(_ at: @escaping (Double) -> (distance: Double, opacity: Double)) -> some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: fixedTime != nil)) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 60, paused: fixedTime != nil)) { context in
             let light = at(fixedTime ?? context.date.timeIntervalSinceReferenceDate)
             let dash: [CGFloat] = [14, 200]
             ZStack(alignment: .topLeading) {
@@ -424,6 +426,7 @@ struct SetupProgress: View {
     /// The song count's noun, one and many, from `LibraryWords` ("liked songs" on Spotify).
     var songWords = (one: "liked song", many: "liked songs")
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 
     /// Change 197: how far the bar and the counts may be, `t` seconds after the names came:
     /// 0 to 1 at a steady speed until the last of `names` names has shown. 1 with no names.
@@ -482,7 +485,7 @@ struct SetupProgress: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: fixedTime != nil || namesFrom == nil)) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: fixedTime != nil || namesFrom == nil)) { context in
             let now = fixedTime ?? context.date.timeIntervalSinceReferenceDate
             let grow = Self.grow(now: now, namesFrom: namesFrom, names: names, songs: songs, late: late, waiting: waitsForNames)
             content(Self.shown(done: done, total: total, playlists: playlists, albums: albums, grow: grow),
@@ -543,7 +546,7 @@ struct SetupProgress: View {
 
     /// Before the total is known: a part of the blue moves to and fro.
     private var sweep: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: fixedTime != nil)) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: fixedTime != nil)) { context in
             let x = Self.position(at: fixedTime ?? context.date.timeIntervalSinceReferenceDate)
             GeometryReader { geo in
                 let part = geo.size.width * 0.35

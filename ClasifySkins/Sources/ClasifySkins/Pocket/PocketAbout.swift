@@ -22,6 +22,7 @@ struct PocketAbout: View {
     @State private var barReady = false
     /// A fixed clock for snapshot tests, in the same time as `AppState.aboutAt`.
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 
     static let page: CGFloat = 327.5
     /// Card BS: the page's offset at each wheel step, so each stop ends on a whole row in the
@@ -93,7 +94,7 @@ struct PocketAbout: View {
     /// stacked: the new one fades in over the old one in 0.3 s (CSS ease), so the body never
     /// dims; the old one fades out after. A cut (the wave in and out) shows at once.
     private var capybara: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: fixedTime != nil)) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 60, paused: fixedTime != nil)) { context in
             let t = fixedTime ?? context.date.timeIntervalSinceReferenceDate
             let now = state.aboutPose(at: t), into = t - now.since
             ZStack {
@@ -193,7 +194,7 @@ struct PocketAbout: View {
     /// `line` in the line steel, with a bright band that sweeps left to right in 1.8 s
     /// (ease-in-out) from `after` seconds after the start of each wave.
     private func glinting(_ line: some View, after delay: Double) -> some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: fixedTime != nil)) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 60, paused: fixedTime != nil)) { context in
             let t = fixedTime ?? context.date.timeIntervalSinceReferenceDate
             line.hidden().overlay {
                 ZStack { Self.lineSteel; Self.glint(Self.bezier(0.42, 0, 0.58, 1, (t - state.aboutWaveAt - delay) / 1.8)) }

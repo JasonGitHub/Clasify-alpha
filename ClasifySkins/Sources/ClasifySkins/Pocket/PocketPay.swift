@@ -12,6 +12,7 @@ struct PocketPay: View {
     let input: (Action) -> Void
 
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.artwork) private var artwork
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
@@ -270,7 +271,7 @@ struct PocketPay: View {
     /// The hint, 11 points, 8 from the bottom: "One payment. Yours to keep." at once; the
     /// refund line's "Press center button to join" fades in once, as built.
     private func hint(_ text: String) -> some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: fixedTime != nil || !state.payRejoin)) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: fixedTime != nil || !state.payRejoin)) { context in
             let t = (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - state.payOpenedAt
             Text(text)
                 .font(.helvetica(11))
