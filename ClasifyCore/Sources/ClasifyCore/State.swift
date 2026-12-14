@@ -280,6 +280,8 @@ public enum Row: Equatable, Sendable {
     case audioQuality
     /// CLA-227: the iPhone's "Screen" row, before Clicker: Blue or White (`ScreenGlass`).
     case screenGlass
+    /// CLA-226: the iPhone's "Keep Screen On" row, after Screen, before Clicker. Off or On.
+    case keepScreenOn
     /// CLA-223: the Library setting (CLA-250: was "Songs"), "All" (the default) or "Library Only"
     /// (`AppState.songsScope`).
     case songsScope
@@ -1120,6 +1122,18 @@ public struct AppState: Equatable, Sendable {
     /// CLA-227: the Screen setting (iPhone only, `Features.screenGlassChoice`). The phone loads
     /// White when no choice is saved (`AppState.settings`); the Mac stays Blue.
     public var screenGlass = ScreenGlass.blue
+    /// CLA-226: the Keep Screen On setting (iPhone only, `Features.keepScreenOn`). Off by default.
+    public var keepScreenOn = false
+    /// CLA-226: when playback last stopped (nil while a song plays). Two minutes after it, the
+    /// phone may lock again (`keepAwake(at:)`). Memory only.
+    public var playStoppedAt: Double?
+    /// CLA-226: the myPod screen is dark (`darkDue`). Memory only.
+    public var backlightDark = false
+    /// CLA-226: the last touch (an input, a wake, the app's return or start), for the dark clock.
+    /// Not `lastInputAt`, which the idle jump to Now Playing starts again.
+    public var lastTouchAt = 0.0
+    /// CLA-226: the app is in front (`.appInactive`, `.appActive`).
+    public var appFront = true
     /// CLA-272: the engine's last quality report (`AppState.audioBadge`). Memory only.
     public var audioReport: AudioBadgeReport?
     /// CLA-220: the Cover Flow setting. It counts only where `words.coverFlowPlaylists` is on.
@@ -1904,6 +1918,7 @@ public struct AppState: Equatable, Sendable {
         if bodyOn { rows.append(.body) }
         if features.colorChoice { rows.append(.deviceColor) }  // the phone is always black
         if features.screenGlassChoice { rows.append(.screenGlass) }  // CLA-227: before Clicker
+        if features.keepScreenOn { rows.append(.keepScreenOn) }  // CLA-226: after Screen
         rows.append(.clicker)
         if features.lockScreen { rows.append(.lockScreen) }  // CLA-224
         if features.audioBadge { rows.append(.audioQuality) }  // CLA-272: after Lock Screen

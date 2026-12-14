@@ -35,7 +35,9 @@ extension AppState {
         let holdDone = coverFlowHoldAt.map { now >= $0 + Self.coverFlowHoldLimit } ?? false
         // The iPhone's idle jump to Now Playing.
         let idleDone = idleNowDue(at: now)
-        return idleDone || holdDone || toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
+        // CLA-226: Keep Screen On goes dark, or lights when it may no longer stay dark.
+        let darkDone = darkDue(at: now) || litDue(at: now)
+        return idleDone || darkDone || holdDone || toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
             || betaDone || activateDone || readDone || searchDone || firstStepDone || lockDone
     }
 }

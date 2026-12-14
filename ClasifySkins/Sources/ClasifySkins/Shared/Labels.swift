@@ -121,6 +121,7 @@ enum Labels {
         case .menuBar: return RowText(label: "Menu Bar", value: onOff(state.menuBar))
         case .audioQuality: return RowText(label: "Audio Quality", value: state.audioQuality ? "Show" : "Hide")  // CLA-272
         case .screenGlass: return RowText(label: "Screen", value: state.screenGlass.rawValue)  // CLA-227
+        case .keepScreenOn: return RowText(label: "Keep Screen On", value: onOff(state.keepScreenOn))  // CLA-226
         case .about: return RowText(label: "About", opens: true)
         case .logOut: return RowText(label: "Log out", opens: true)
         case .cancel: return RowText(label: "Cancel")
