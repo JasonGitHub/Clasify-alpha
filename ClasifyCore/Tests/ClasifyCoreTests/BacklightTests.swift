@@ -88,8 +88,14 @@ import Testing
     @Test func aLaunchStartsTheDarkClock() {
         var s = mainMenu()
         s.platform = .phone
+        s.keepScreenOn = true  // the saved setting is read before the launch
         send(&s, .launch, now: 1_000)
         #expect(s.lastTouchAt == 1_000)
+        var off = mainMenu()
+        off.platform = .phone
+        send(&off, .launch, now: 1_000)
+        send(&off, .select, now: 1_001)
+        #expect(off.lastTouchAt == 0)  // Off: no dark clock, the state is as before
         #expect(!Action.wake.isUserInput && !Action.appInactive.isUserInput && !Action.appActive.isUserInput)
     }
 }

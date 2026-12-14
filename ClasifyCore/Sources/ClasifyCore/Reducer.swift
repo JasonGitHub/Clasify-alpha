@@ -2495,7 +2495,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     // The iPhone's idle jump: Now Playing opens over the screen that shows. The slide below
     // gives it the built way there (a push, or the built cover fly from Cover Flow).
-    if action.isUserInput || action == .launch { s.lastTouchAt = now }  // CLA-226: the dark clock
+    // CLA-226: the dark clock runs only while Keep Screen On is on, so the state is as before when it is Off.
+    if s.keepScreenOn && (action.isUserInput || action == .launch) { s.lastTouchAt = now }
     if action.isUserInput { s.lastInputAt = now }
     // CLA-226: the clock of the 2 minute rule. It starts at the first action with no song playing.
     // CLA-226: the stop clock runs only while Keep Screen On is on, so the state is as before when it is Off.
