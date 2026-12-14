@@ -183,7 +183,7 @@ struct PocketNowPlaying: View {
     }
 
     /// The bottom row: a 33.6 point slot, the 191.4 point bar and a 38.4 point slot, 21 points
-    /// from the left, 22 points tall and 13.6 above the bottom.
+    /// from the left, 22 points tall and 13.6 above the bottom (+ `nowRowLift`, CLA-305).
     private func barRow<L: View, B: View, T: View>(
         @ViewBuilder leading: () -> L, @ViewBuilder bar: () -> B, @ViewBuilder trailing: () -> T
     ) -> some View {
@@ -195,7 +195,7 @@ struct PocketNowPlaying: View {
         .padding(.leading, 21)
         .frame(height: 22)
         .frame(maxHeight: .infinity, alignment: .bottom)
-        .padding(.bottom, 13.6)
+        .padding(.bottom, 13.6 + m.nowRowLift)
     }
 }
 
@@ -206,7 +206,10 @@ struct SliderView: View {
     /// `Features.barsMatch`: the knob takes the progress bar's fill, and the track its white reflection.
     var matched = false
     /// CLA-202: on the iPhone's taller screen, down with the progress bar.
-    @Environment(\.pocketMeasures.sliderDrop) private var down
+    @Environment(\.pocketMeasures.sliderDrop) private var drop
+    /// CLA-305: and up with the bottom row.
+    @Environment(\.pocketMeasures.nowRowLift) private var lift
+    private var down: CGFloat { drop - lift }
 
     var body: some View {
         let count = slider.stops.count
