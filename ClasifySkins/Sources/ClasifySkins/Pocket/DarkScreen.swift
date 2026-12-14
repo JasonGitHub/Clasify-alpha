@@ -45,7 +45,10 @@ struct DarkScreen<Content: View>: View {
         guard size.width > 0, size.height > 0 else { return nil }
         // `pocketSnapshot`: views that the platform draws (the main menu's panning covers, a
         // UIKit view) draw the same frame in SwiftUI, which `ImageRenderer` can draw (Codex on #857).
-        let renderer = ImageRenderer(content: content.environment(\.self, environment).environment(\.pocketSnapshot, true)
+        // Set in the copied environment: an outer `.environment` would lose to `\.self`.
+        var environment = environment
+        environment.pocketSnapshot = true
+        let renderer = ImageRenderer(content: content.environment(\.self, environment)
             .frame(width: size.width, height: size.height)
             .offset(x: phase.x, y: phase.y)
             .frame(width: size.width + phase.x, height: size.height + phase.y, alignment: .topLeading))
