@@ -107,4 +107,20 @@ import Testing
         s.refreshArt()
         #expect(covers(s.mainArt) == shown)
     }
+
+    /// Codex on #869: the next set, picked before the pool grew, is picked again from the whole
+    /// pool, so the covers that loaded late can come in the next loop.
+    @Test func theNextSetIsPickedAgainWhenThePoolGrows() {
+        var s = appleMenu()
+        s.armArtLoop(now: 1000, restarted: true, seed: { 4242 })
+        #expect(s.nextArtPool == 12 && s.nextArt.count == mainArtCount)
+        s.library += playlists()
+        s.refreshArt()
+        s.armArtLoop(now: 1001, restarted: false, seed: { 1 })
+        #expect(s.nextArtSeed == 4242 && s.nextArtPool == s.artPool.count)
+        let expected = AppState.artSet(
+            s.artPool, skip: Set(covers(s.mainArt)), avoid: s.mainArt.last?.coverID, seed: 4242, count: mainArtCount)
+        #expect(covers(s.nextArt) == covers(expected))
+        #expect(covers(s.nextArt).contains { $0.hasPrefix("p") })
+    }
 }
