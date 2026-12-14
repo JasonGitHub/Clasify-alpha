@@ -63,10 +63,11 @@ enum ColorPick {
 struct ColorPickWords: View {
     let state: AppState
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: fixedTime != nil)) { context in
+            TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: fixedTime != nil)) { context in
                 let now = fixedTime ?? context.date.timeIntervalSinceReferenceDate
                 let hint = ColorPick.hint(openedAt: state.colorAt, turnedAt: state.colorTurnAt, now: now)
                 Text(hint.text)
@@ -176,10 +177,11 @@ struct SetupPreview: View {
 struct FingerDot: View {
     let from: Double
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
     static let size: CGFloat = 33, radius: CGFloat = 83
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: fixedTime != nil)) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 60, paused: fixedTime != nil)) { context in
             let finger = ColorPick.finger(at: (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from)
             // A CSS radial gradient with no size is an ellipse to the farthest corner: on a
             // square, a circle of half the diagonal.
