@@ -44,6 +44,8 @@ final class PhoneModel {
         // CLA-230: About's Report a Problem shares the play log (memory only) as plain text
         // through the iOS share sheet, so a play fault on this iPhone can reach us.
         store.onOpenMail = { Self.shareLog() }
+        // #809: a hold of the center on Now Playing adds the playing song to the library.
+        store.libraryWriter = AppleMusicLibraryWriter()
         self.store = store
         accountWatch = PhoneAccountWatch(store: store, library: library)
         self.volume = volume
@@ -116,6 +118,7 @@ final class PhoneModel {
         switch action {
         case .select, .menu, .play, .next, .prev, .nowCoverTap: haptics?.press()  // CLA-257: the cover tap as a center press
         case .holdHome: return holdHome()
+        case .holdCenter: return holdCenter()
         default: break
         }
         store.send(action)
@@ -129,6 +132,15 @@ final class PhoneModel {
         guard store.state.stack.count < before, store.state.top.screen == .main else { return }
         haptics?.press()
         PlayLog.shared.add("hold MENU: main menu from \(from)")
+    }
+
+    /// #809: a held center on Now Playing. One press tap when the add starts, as a held MENU
+    /// has. A late hold (the song or screen changed) gets no tap and adds nothing.
+    private func holdCenter() {
+        guard store.state.centerHoldAdds else { return }
+        haptics?.press()
+        PlayLog.shared.add("hold center: add to library")
+        store.send(.holdCenter)
     }
 
     private static var build: String {
