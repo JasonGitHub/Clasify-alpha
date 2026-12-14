@@ -52,12 +52,14 @@ jobs:
         # device (run 46104020623). CLA-240: an unsigned archive drops the App Group entitlement
         # (ClasifyPhone/Phone.entitlements, ClasifyLock/Lock.entitlements), so the archive is
         # ad-hoc signed ("-", no profile, no key). The export step below signs for distribution
-        # in the cloud and keeps the entitlements that the archive carries.
+        # in the cloud and keeps the entitlements that the archive carries. The style stays
+        # Automatic: a Manual archive makes the export ignore signingStyle automatic, so cloud
+        # signing never made the profiles (runs 49077126231: "No profiles ... were found").
         # The scheme archives the Release configuration, which also makes the dSYM.
         run: |
           xcodebuild archive -project Clasify.xcodeproj -scheme "myPod iPhone" \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/$ARCHIVE" \
-            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY=- \
             AD_HOC_CODE_SIGNING_ALLOWED=YES PROVISIONING_PROFILE_SPECIFIER= \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$APP_VERSION"
       - name: Show the App Group in the archive (CLA-240)
