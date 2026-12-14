@@ -20,22 +20,58 @@ extension PocketSnapshotTests {
         return s
     }
 
-    /// As `renderPhone`, with no check that the screen is lit: here it is dark.
-    func renderDark(_ state: AppState, _ phone: Phone, _ name: String, artwork: Artwork) throws -> Snapshot {
+    /// As `renderPhone`, with no check that the screen is lit: here it is dark. `time` nil: no
+    /// fixed time, the path the phone takes (the main menu's covers are platform views there).
+    func renderDark(_ state: AppState, _ phone: Phone, _ name: String, artwork: Artwork, time: Double? = 1,
+                    scale: Int = Snapshot.scale) throws -> Snapshot {
         let skin = PocketSkin(state: state, interactive: false, phone: true)
             .environment(\.phoneSafeArea, phone.safe)
             .environment(\.artwork, artwork)
-            .environment(\.animationTime, 1)
+            .environment(\.animationTime, time)
             .frame(width: phone.size.width, height: phone.size.height)
         let renderer = ImageRenderer(content: skin)
-        renderer.scale = CGFloat(Snapshot.scale)
+        renderer.scale = CGFloat(scale)
         let image = try #require(renderer.cgImage)
         let bitmap = NSBitmapImageRep(cgImage: image)
         if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
            let png = bitmap.representation(using: .png, properties: [:]) {
-            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("phone-\(phone.name)-\(name).png"))
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("phone-\(phone.name)-\(name)\(scale == 1 ? "-1x" : "").png"))
         }
         return Snapshot(bitmap: bitmap)
+    }
+
+    /// Codex on #857: on the phone the main menu's covers are platform views (`PanningCover`),
+    /// which `ImageRenderer` cannot draw. With no fixed time (the phone's path), the dark copy
+    /// still shows the covers, through the formula: the cover's red (217, 89, 51) is (59, 27, 26).
+    @Test func theDarkCopyDrawsTheCoversOnThePhonesPath() throws {
+        let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
+        let art = Artwork { _ in cover }
+        let want = (Int(LockDim.table[217]), Int(LockDim.table[89]), Int(LockDim.table[51]))
+        for phone in Self.phones where phone.name != "16" {
+            let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
+            for (name, screens) in [("main", [Screen]()), ("playlists", [.playlists])] {
+                var s = darkLibrary(.white)
+                s.stack = [Frame(screen: .main)] + screens.map { Frame(screen: $0) }
+                s.backlightDark = true
+                let tag = "cla226-dark-live-\(name)"
+                let shot = try renderDark(s, phone, tag, artwork: art, time: nil)
+                _ = try renderDark(s, phone, tag, artwork: art, time: nil, scale: 1)
+                let s2 = Snapshot.scale
+                let (w, h) = (Int(phone.size.width) * s2, Int(phone.size.height) * s2)
+                let bytes = try #require(shot.bitmap.cgImage.flatMap { K3DRimTests.rgba($0, w, h) })
+                // The right half of the screen, where the covers are.
+                var checked = 0, red = 0
+                let half = look.screen.insetBy(dx: 4, dy: 4)
+                for y in stride(from: Int(half.minY) * s2, to: Int(half.maxY) * s2, by: 6) {
+                    for x in stride(from: Int(half.midX) * s2, to: Int(half.maxX) * s2, by: 6) {
+                        let i = (y * w + x) * 4
+                        checked += 1
+                        if abs(Int(bytes[i]) - want.0) <= 6, abs(Int(bytes[i + 1]) - want.1) <= 6, abs(Int(bytes[i + 2]) - want.2) <= 6 { red += 1 }
+                    }
+                }
+                #expect(Double(red) / Double(checked) > 0.2, "\(phone.name) \(name): \(red) of \(checked) samples are the dimmed cover")
+            }
+        }
     }
 
     /// The screens Jason asked about: Now Playing, a menu, a list, Cover Flow and its song panel.

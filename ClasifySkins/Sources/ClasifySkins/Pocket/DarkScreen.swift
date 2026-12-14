@@ -7,12 +7,11 @@ import SwiftUI
 /// How: the screen is drawn again with `ImageRenderer` and each pixel goes through the formula,
 /// shown over the live screen; it fades in over 0.7 s and out over 0.3 s. While dark it is drawn
 /// again once a second and on each change of the state, so moving parts move once a second.
+/// Scrolling text (titles) holds at its start while dark: each copy is new, so its own clock
+/// starts again.
 struct DarkScreen<Content: View>: View {
     let dark: Bool
     @ViewBuilder let content: Content
-    /// The screen's own environment, so the copy draws the same covers, measures and time.
-    @Environment(\.self) private var environment
-    @Environment(\.displayScale) private var scale
 
     static var fadeIn: Double { 0.7 }
     static var fadeOut: Double { 0.3 }
@@ -21,18 +20,7 @@ struct DarkScreen<Content: View>: View {
         content.overlay {
             ZStack {
                 if dark {
-                    GeometryReader { geo in
-                        let (pixels, phase) = Self.grid(geo.frame(in: .global), size: geo.size, scale: scale)
-                        TimelineView(.periodic(from: .now, by: 1)) { _ in
-                            if let image = Self.dimmed(content, environment, size: geo.size, scale: pixels, phase: phase) {
-                                // The copy's pixels on the display's pixels: no resampling.
-                                Image(decorative: image, scale: pixels).offset(x: -phase.x, y: -phase.y)
-                            } else {
-                                Color.black
-                            }
-                        }
-                    }
-                    .transition(.opacity)
+                    DarkCopy(content: content).transition(.opacity)
                 }
             }
             .animation(.easeInOut(duration: dark ? Self.fadeIn : Self.fadeOut), value: dark)
@@ -55,11 +43,35 @@ struct DarkScreen<Content: View>: View {
     @MainActor static func dimmed(_ content: Content, _ environment: EnvironmentValues, size: CGSize, scale: CGFloat,
                                   phase: CGPoint = .zero) -> CGImage? {
         guard size.width > 0, size.height > 0 else { return nil }
-        let renderer = ImageRenderer(content: content.environment(\.self, environment)
+        // `pocketSnapshot`: views that the platform draws (the main menu's panning covers, a
+        // UIKit view) draw the same frame in SwiftUI, which `ImageRenderer` can draw (Codex on #857).
+        let renderer = ImageRenderer(content: content.environment(\.self, environment).environment(\.pocketSnapshot, true)
             .frame(width: size.width, height: size.height)
             .offset(x: phase.x, y: phase.y)
             .frame(width: size.width + phase.x, height: size.height + phase.y, alignment: .topLeading))
         renderer.scale = scale
         return renderer.cgImage.flatMap(LockDim.image)
+    }
+}
+
+/// The dark copy over the screen. Only while dark does it read the screen's environment.
+private struct DarkCopy<Content: View>: View {
+    let content: Content
+    /// The screen's own environment, so the copy draws the same covers, measures and time.
+    @Environment(\.self) private var environment
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        GeometryReader { geo in
+            let (pixels, phase) = DarkScreen<Content>.grid(geo.frame(in: .global), size: geo.size, scale: scale)
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                if let image = DarkScreen<Content>.dimmed(content, environment, size: geo.size, scale: pixels, phase: phase) {
+                    // The copy's pixels on the display's pixels: no resampling.
+                    Image(decorative: image, scale: pixels).offset(x: -phase.x, y: -phase.y)
+                } else {
+                    Color.black
+                }
+            }
+        }
     }
 }
