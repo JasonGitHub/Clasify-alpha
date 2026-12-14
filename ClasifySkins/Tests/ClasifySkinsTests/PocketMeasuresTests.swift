@@ -62,7 +62,7 @@ import Testing
         #expect(abs(m.flowPixelSide - 144) < 1e-9)
         #expect(m.flowReflectionRatio == 54.5 / 150 && m.flowReflectionFade == m.nowReflectionFade)
         #expect(abs(CoverFlowStrip.pose(1, measures: m).x - 89) < 1e-9 && abs(CoverFlowStrip.pose(2, measures: m).x - 117.6) < 1e-9)
-        #expect(abs(CoverFlowStrip.pose(1, spread: 1, measures: m).x - (81.6 + 52.8)) < 1e-9)
+        #expect(abs(CoverFlowStrip.pose(1, spread: 1, measures: m).x - (89 + 52.8)) < 1e-9)
         // The song panel: 247.5 high at every length.
         #expect(AlbumPanel.height(songs: 1, m: m) == 247.5 && AlbumPanel.height(songs: 40, bar: true, m: m) == 247.5)
         // The flights land on the phone's Now Playing cover.
