@@ -147,4 +147,18 @@ struct CoverDiskTests {
         try await Task.sleep(for: .milliseconds(1_000))
         #expect(lines.all.count == count)
     }
+
+    @Test func aRefusedFirstCoverLogsTheCoversAlreadyOnDisk() async throws {
+        let folder = Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        await DiskCoverStore(folder: folder, limit: 2_000).store(Data(count: 10), for: Self.apple)
+        final class Lines: @unchecked Sendable {  // only the store's actor appends, one call at a time
+            var all: [String] = []
+        }
+        let lines = Lines()
+        let store = DiskCoverStore(folder: folder, limit: 2_000, log: { lines.all.append($0) }, logInterval: .milliseconds(100))
+        await store.store(Data(count: 2_001), for: Self.apple + "?big")  // the first call: refused
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(lines.all.last == "covers on disk: 0.0 MB of 0 MB, 1 files, 0 removed, 1 refused; since start 0 from disk, 0 from network")
+    }
 }

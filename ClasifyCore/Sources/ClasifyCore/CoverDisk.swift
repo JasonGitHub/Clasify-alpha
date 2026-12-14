@@ -98,6 +98,7 @@ public actor DiskCoverStore: CoverStore {
 
     public func store(_ data: Data, for coverID: String) async {
         guard data.count <= limit else {
+            loadIndex()
             refused += 1
             changed()
             return
