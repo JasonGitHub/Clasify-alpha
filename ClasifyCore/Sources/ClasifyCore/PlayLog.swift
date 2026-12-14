@@ -51,14 +51,24 @@ public final class PlayLog: Sendable {
     }
 
     /// #836: the lines that carry a song title or a playlist name, which the Mac's system log
-    /// keeps private: the player's one-song queue and poll entry lines, and the playlist cover
-    /// lines. Every other line has only counts, IDs, times and step names.
+    /// keeps private: the player's one-song queue and poll entry lines, and every "playlist …"
+    /// line except the fixed-word ones in `playlistWords` (a "playlist <name>: art …, params …"
+    /// line is private even when the name starts like one). Every other line has only counts,
+    /// IDs, times and step names.
     public static func carriesNames(_ event: String) -> Bool {
-        event.hasPrefix("poll entry ")
-            || (event.hasPrefix("player load ") && event.contains(" queue the one song "))
-            || event.hasPrefix("playlist cover ")
-            || (event.hasPrefix("playlist ") && (event.hasSuffix(": no song with a cover") || event.hasSuffix(": cover from its first song")))
+        if event.hasPrefix("poll entry ") { return true }
+        if event.hasPrefix("player load ") && event.contains(" queue the one song ") { return true }
+        guard event.hasPrefix("playlist ") else { return false }
+        if event.contains(": art ") && event.contains(", params ") { return true }
+        return !playlistWords.contains { event.hasPrefix($0) }
     }
+
+    /// The "playlist …" lines with no name in them.
+    static let playlistWords = [
+        "playlist list in: ", "playlist list not kept: ", "playlist covers from catalog data: ",
+        "playlist covers: time limit hit, ", "playlist read with no name or no songs: ",
+        "playlist song covers came late: one reread",
+    ]
 
     /// The lines, oldest first, one per line.
     public var text: String {

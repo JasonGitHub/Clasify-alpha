@@ -44,12 +44,19 @@ import Testing
             "playlist cover Road Trip: loaded, catalog",
             "playlist Road Trip: no song with a cover",
             "playlist Road Trip: cover from its first song",
+            "playlist Road Trip: art is1-ssl.mzstatic.com, params catalogId=pl.,id",
+            "playlist list in: 20 playlists: art x, params y",  // a name that starts like a fixed line
         ] { #expect(PlayLog.carriesNames(line), "\(line)") }
         for line in [
             "popular artist: no catalog song ID (3 songs), own songs",
             "outside album: catalog ID from ISRC, 10 songs (2 not playable)",
             "player load 4 queue 12 songs from row 3",
             "playlist list in: 20 playlists",
+            "playlist list not kept: 1 of 20 with no name",
+            "playlist covers from catalog data: 3 of 20 found, 2 ms",
+            "playlist read with no name or no songs: has name, 0 songs",
+            "playlist song covers came late: one reread",
+            "playlists to the store: 3 of 20 with a cover",
             "catalog playlist cover: ok",
             "send load track 1 list - row 2 on songs autoplay true gen 3",
         ] { #expect(!PlayLog.carriesNames(line), "\(line)") }
