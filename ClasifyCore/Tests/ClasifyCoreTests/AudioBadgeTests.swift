@@ -54,6 +54,17 @@ import Testing
         #expect(s.audioBadge == nil)
     }
 
+    /// Codex on #865: a late report for the song before is not kept for a later pick of that song.
+    @Test func aLateReportIsNotShownForAPickOfItsSong() {
+        var s = playing(0)  // Focus track 0
+        s.platform = .phone
+        send(&s, .trackChanged("f1", playing: true, generation: s.playGen))
+        send(&s, .audioBadge(.lossless, track: "f0"))  // late, from the song before
+        send(&s, .menu, .wheel(-99), .select)  // Focus track 0 again
+        #expect(s.current?.track == "f0" && s.loadPending)
+        #expect(s.audioBadge == nil && s.audioReportAhead == nil)  // waits for the new report
+    }
+
     /// Codex on #784: A, then B, then A again shows no mark until A's new report.
     @Test func aReturnToAnEarlierSongWaitsForItsNewReport() {
         var s = phonePlaying()

@@ -611,13 +611,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         (s.seekTarget, s.seekAt, s.seekGen, s.seekTrack) = (t, now, s.playGen, s.current?.track)
         fx.append(.seek(t, generation: s.playGen))
     }
-    func skip(_ forward: Bool) { s.failedPick = nil; s.playGen += 1; fx.append(forward ? .next(generation: s.playGen) : .prev(generation: s.playGen)) }  // and from before the skip
+    func skip(_ forward: Bool) { s.failedPick = nil; s.audioReportAhead = nil; s.playGen += 1; fx.append(forward ? .next(generation: s.playGen) : .prev(generation: s.playGen)) }  // and from before the skip
     func play(_ pl: String, _ id: String) {
         if s.payGated { return payWall(resume: TrackRef(playlist: pl, track: id)) }  // paid flow: a new pick after the free songs
         s.failedPick = nil
         if !s.loadPending { s.beforeLoad = s.current.map { BeforeLoad(current: $0, t: s.t, isPlaying: s.isPlaying) } }
         s.loadPending = true
         if s.current == nil { shiftMainSelection(by: 1) }
+        s.audioReportAhead = nil  // CLA-318, Codex on #865: a kept report is for the next song only, not for a pick
         s.current = TrackRef(playlist: pl, track: id)
         s.t = 0; s.isPlaying = true; s.nowMode = .volume
         s.stack.append(Frame(screen: .now))
@@ -631,6 +632,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.failedPick = nil
         s.beforeLoad = s.current.map { BeforeLoad(current: $0, t: s.t, isPlaying: s.isPlaying) }
         s.loadPending = true
+        s.audioReportAhead = nil  // CLA-318: as in `play`
         s.current = pick
         s.t = 0; s.isPlaying = true
         loadTrack(pick.track, autoplay: true)
