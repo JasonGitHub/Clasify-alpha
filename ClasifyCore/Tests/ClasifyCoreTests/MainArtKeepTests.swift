@@ -123,4 +123,23 @@ import Testing
         #expect(covers(s.nextArt) == covers(expected))
         #expect(covers(s.nextArt).contains { $0.hasPrefix("p") })
     }
+
+    /// Codex on #869: a reread that replaces a cover but keeps the pool's size also picks the
+    /// next set again, so a removed cover does not come back.
+    @Test func theNextSetIsPickedAgainWhenACoverIsReplaced() {
+        var s = appleMenu()
+        s.library += playlists()
+        s.refreshArt()
+        s.armArtLoop(now: 1000, restarted: true, seed: { 4242 })
+        let count = s.artPool.count
+        guard let gone = covers(s.nextArt).first(where: { $0.hasPrefix("p") }),
+              let i = s.library.firstIndex(where: { $0.coverID == gone }) else {
+            Issue.record("the next set should have a playlist cover"); return
+        }
+        s.library[i].coverID = "new"
+        s.refreshArt()
+        s.armArtLoop(now: 1001, restarted: false, seed: { 1 })
+        #expect(s.artPool.count == count && s.nextArtSeed == 4242)
+        #expect(!covers(s.nextArt).contains(gone))
+    }
 }

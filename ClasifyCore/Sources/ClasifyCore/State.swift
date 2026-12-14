@@ -1009,8 +1009,9 @@ public struct AppState: Equatable, Sendable {
     /// CLA-303: the next set and its seed, picked when a set starts, so its covers load early.
     public var nextArt: [Track] = []
     public var nextArtSeed = 0
-    /// CLA-315 (Codex on #869): the size of `artPool` that `nextArt` was picked from. When the
-    /// pool grows while a set stays, the next set is picked again from the whole pool.
+    /// CLA-315 (Codex on #869): the size of `artPool` that `nextArt` was picked from, or -1 when
+    /// the pool may have changed while a set stays (`refreshArt`). Then `armArtLoop` picks the
+    /// next set again, with the same seed, from the whole pool.
     public var nextArtPool = 0
     /// The playlist list was read in this session.
     public var playlistsLoaded = false
@@ -1588,7 +1589,10 @@ public struct AppState: Equatable, Sendable {
             // A full set that shows stays while all its covers are still in the pool; the new ones
             // join at the next set (`renewArt`).
             if artPicked == artSeed, mainArt.count == mainArtCount,
-               Set(mainArt.compactMap(\.coverID)).isSubset(of: Set(pool.compactMap(\.coverID))) { return }
+               Set(mainArt.compactMap(\.coverID)).isSubset(of: Set(pool.compactMap(\.coverID))) {
+                nextArtPool = -1  // the pool may have changed: `armArtLoop` picks the next set again (Codex on #869)
+                return
+            }
         }
         // CLA-303: after a loop, the set that `renewArt` took (the same seed, skip and avoid).
         let skip = artRow.map(Self.renews) ?? true ? artSkip : []
