@@ -24,12 +24,22 @@ public enum CoverDisk {
     @MainActor
     public static func load<Image>(
         _ coverID: String, disk: (any CoverStore)?,
-        decode: @MainActor (Data) -> Image?, network: @MainActor () async -> Data?
+        decode: @MainActor (Data) async -> Image?, network: @MainActor () async -> Data?
     ) async -> (image: Image?, store: Data?) {
         let disk = keeps(coverID) ? disk : nil
-        if let disk, let data = await disk.data(for: coverID), let image = decode(data) { return (image, nil) }
-        guard let data = await network(), let image = decode(data) else { return (nil, nil) }
+        if let disk, let data = await disk.data(for: coverID), let image = await decode(data) { return (image, nil) }
+        guard let data = await network(), let image = await decode(data) else { return (nil, nil) }
         return (image, disk == nil ? nil : data)
+    }
+
+    /// CLA-307 (log only): "covers on disk: 82.4 MB of 100 MB, 1234 files, 0 removed, 0 refused;
+    /// since start 340 from disk, 25 from network". Removed: files the limit pushed out.
+    /// Refused: covers bigger than the limit, never written. No names or URLs.
+    public static func line(bytes: Int, limit: Int, files: Int, removed: Int, refused: Int,
+                            fromDisk: Int, fromNetwork: Int) -> String {
+        func mb(_ n: Int) -> String { String(format: "%.1f", Double(n) / 1_000_000) }
+        return "covers on disk: \(mb(bytes)) MB of \(limit / 1_000_000) MB, \(files) files, \(removed) removed, "
+            + "\(refused) refused; since start \(fromDisk) from disk, \(fromNetwork) from network"
     }
 }
 
@@ -47,24 +57,33 @@ public actor DiskCoverStore: CoverStore {
     /// Each file's size and last use, read from the folder on the first call.
     private var files: [String: (size: Int, used: Date)]?
     private var total = 0
+    /// CLA-307: the play log line (`CoverDisk.line`), nil for none. Counts since app start.
+    private let log: (@Sendable (String) -> Void)?
+    private var fromDisk = 0, fromNetwork = 0, removed = 0, refused = 0
+    /// A line at every 50th network write, so the log shows the store fill up.
+    static let logEvery = 50
 
-    public init(folder: URL, limit: Int = defaultLimit, now: @escaping @Sendable () -> Date = { Date() }) {
+    public init(folder: URL, limit: Int = defaultLimit, now: @escaping @Sendable () -> Date = { Date() },
+                log: (@Sendable (String) -> Void)? = nil) {
         self.folder = folder
         self.limit = limit
         self.now = now
+        self.log = log
     }
 
     /// The store in the app's Caches folder (iOS can empty it when space runs low, and it is
     /// not backed up), or nil when there is none.
     public static func inCaches(limit: Int = defaultLimit) -> DiskCoverStore? {
         guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
-        return DiskCoverStore(folder: caches.appendingPathComponent("Covers", isDirectory: true), limit: limit)
+        return DiskCoverStore(folder: caches.appendingPathComponent("Covers", isDirectory: true), limit: limit,
+                              log: { PlayLog.shared.add($0) })
     }
 
     public func data(for coverID: String) async -> Data? {
         let name = Self.fileName(coverID)
         loadIndex()
         guard files?[name] != nil, let data = try? Data(contentsOf: url(name)) else { return nil }
+        fromDisk += 1
         let used = now()
         files?[name]?.used = used
         try? FileManager.default.setAttributes([.modificationDate: used], ofItemAtPath: url(name).path)
@@ -72,7 +91,7 @@ public actor DiskCoverStore: CoverStore {
     }
 
     public func store(_ data: Data, for coverID: String) async {
-        guard data.count <= limit else { return }
+        guard data.count <= limit else { refused += 1; return }
         let name = Self.fileName(coverID)
         loadIndex()
         do {
@@ -84,7 +103,16 @@ public actor DiskCoverStore: CoverStore {
         total -= files?[name]?.size ?? 0
         files?[name] = (data.count, used)
         total += data.count
+        fromNetwork += 1
+        let before = removed
         trim()
+        if removed > before || fromNetwork % Self.logEvery == 0 { report() }
+    }
+
+    /// Writes the play log line from the index the store keeps: no folder walk.
+    private func report() {
+        log?(CoverDisk.line(bytes: total, limit: limit, files: files?.count ?? 0, removed: removed, refused: refused,
+                            fromDisk: fromDisk, fromNetwork: fromNetwork))
     }
 
     /// The bytes on disk, for the tests.
@@ -98,6 +126,7 @@ public actor DiskCoverStore: CoverStore {
             try? FileManager.default.removeItem(at: url(name))
             files?[name] = nil
             total -= file.size
+            removed += 1
         }
     }
 
@@ -112,6 +141,7 @@ public actor DiskCoverStore: CoverStore {
         }
         files = found
         total = found.values.reduce(0) { $0 + $1.size }
+        report()  // the first read: what the last runs left
     }
 
     private func url(_ name: String) -> URL { folder.appendingPathComponent(name, isDirectory: false) }

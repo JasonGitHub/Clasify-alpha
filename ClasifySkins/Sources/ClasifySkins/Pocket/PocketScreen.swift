@@ -269,6 +269,7 @@ struct PocketScreen: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.spinColor) private var spinColor  // a color spin sets the color (289, 290)
+    @Environment(\.moveFrames) private var moveFrames  // CLA-304: nil on the Mac
     /// The last `navSeq` whose cover flight to Now Playing has landed.
     @State private var landedSeq = -1
     /// The last `wholeSeq` whose doors have opened.
@@ -459,6 +460,13 @@ struct PocketScreen: View {
             if !Task.isCancelled { openedSeq = seq }
         }
         .animation(moveAnimation, value: state.navSeq)
+        .background {
+            // CLA-304 (iPhone, log only): the frames of each screen move. Draws nothing.
+            if let moveFrames {
+                MoveProbe(seq: state.navSeq, name: MoveFrames.name(state.navMove, forward: state.navForward),
+                          animation: moveAnimation, report: moveFrames)
+            }
+        }
         .overlay(alignment: .bottom) {
             if top.screen == .pay {
                 EmptyView()  // spec D: no toast or tip over the pay screens
