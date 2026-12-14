@@ -85,7 +85,8 @@ import Testing
         s.loadedTracks = [Playlist.libraryID]
         s.readAt[Playlist.libraryID] = 100
         s.artRow = .likedSongs; s.refreshArt()
-        #expect(s.mainArt.count == 4 && Set(s.mainArt.map(\.id)) == ["a1", "a2", "a3", "lone"])
+        // CLA-303: one cover per album, its first song's with one, as Cover Flow shows it.
+        #expect(s.mainArt.count == 2 && Set(s.mainArt.map(\.id)) == ["a2", "lone"])
         // Shuffle Songs reads all library songs (Songs), then plays from them (change 278).
         let fx = send(&s, .wheel(5), .select)
         #expect(s.top.screen == .tracks(playlist: Playlist.songsID) && s.top.loading)
