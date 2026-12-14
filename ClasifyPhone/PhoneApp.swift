@@ -11,6 +11,7 @@ struct PhoneApp: App {
     var body: some Scene {
         WindowGroup {
             PhoneDevice(store: model.store, artwork: model.artwork.artwork, feel: model.wheelFeel) { model.send($0) }
+                .background(PhoneWakeTouch(began: { model.touchBegan() }, ended: { model.touchesEnded() }))  // CLA-226
                 .statusBarHidden(true)
         }
         // Back from the Settings app, Access is off checks again (as the Mac's didBecomeActive).
@@ -27,6 +28,7 @@ struct PhoneApp: App {
         // The haptic tick and the battery start when the first scene is active.
         .onChange(of: phase, initial: true) { _, new in
             if new == .active { model.startDevice() }
+            model.sceneActive(new == .active)  // CLA-226: Keep Screen On's dark state
         }
     }
 }
