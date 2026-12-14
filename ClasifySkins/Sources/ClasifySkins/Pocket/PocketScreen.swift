@@ -10,7 +10,19 @@ private struct PocketMeasuresKey: EnvironmentKey {
     static let defaultValue = PocketMeasures()
 }
 
+/// CLA-227, open point for Jason: the half screens' list pane (main menu, Playlists, Artists,
+/// Albums) turns White with the Screen setting too; its shadow does not change. This default
+/// decides it: false keeps the pane Blue. The tests draw both.
+private struct PaneGlassKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
 extension EnvironmentValues {
+    var paneFollowsScreenGlass: Bool {
+        get { self[PaneGlassKey.self] }
+        set { self[PaneGlassKey.self] = newValue }
+    }
+
     /// CLA-196, CLA-202: the measures of the screen that `PocketSkin` draws: the classic's by
     /// default, the nano's 224 point height, and later the phone's taller screen.
     var pocketMeasures: PocketMeasures {
@@ -152,6 +164,11 @@ enum Pocket {
     static let divider = Color.black.opacity(0.02)
     /// The LCD's glass, behind the lists.
     static var glass: LinearGradient { .vertical(Color(hex: 0xf4f8fb), Color(hex: 0xd6e2ec)) }
+    /// CLA-227: the screens' background with the iPhone's Screen setting: Blue is `glass`, White
+    /// is #ffffff to #f0f1f3. The Mac has no Screen row, so it stays Blue.
+    static func glass(_ screenGlass: ScreenGlass) -> LinearGradient {
+        screenGlass == .white ? .vertical(Color(hex: 0xffffff), Color(hex: 0xf0f1f3)) : glass
+    }
     static var selection: LinearGradient { .vertical(Color(hex: 0x5aa3f0), Color(hex: 0x1f6fd1)) }
     /// The photo's soft blue: the fill of the progress and volume bars, the scrub diamond and the slider knob.
     static var soft: LinearGradient {
@@ -196,6 +213,8 @@ enum Pocket {
 struct PocketScreen: View {
     /// CLA-196: the drawn body's LCD height (`pocketMeasures`).
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
+    /// CLA-227: the list pane's fill follows the Screen setting (`PaneGlassKey`).
+    @Environment(\.paneFollowsScreenGlass) private var paneFollowsScreenGlass
     let state: AppState
     var input: @MainActor (Action) -> Void = { _ in }
     /// Draws only the screen's parts, with no glass, bezel or toast: the main menu's doors
@@ -327,7 +346,7 @@ struct PocketScreen: View {
             .background {
                 if split {
                     // Like the covers, the pane's glass stays while it widens over them.
-                    Pocket.glass.shadow(color: .black.opacity(0.4), radius: 5, x: 4, y: 0)
+                    Pocket.glass(paneFollowsScreenGlass ? state.screenGlass : .blue).shadow(color: .black.opacity(0.4), radius: 5, x: 4, y: 0)
                         .transition(stay)
                 }
             }
@@ -369,7 +388,7 @@ struct PocketScreen: View {
             // Flow (`doorsMenu`) and close over it. Cover Flow has its own glass, so the old main
             // menu under it does not show.
             parts.frame(width: Pocket.screenWidth, height: screenHeight, alignment: .leading)
-                .background { if top.screen == .coverFlow { Pocket.glass } }
+                .background { if top.screen == .coverFlow { Pocket.glass(state.screenGlass) } }
                 .id(state.wholeSeq)
                 .transition(whole)
                 .zIndex(Double(state.wholeSeq))
@@ -406,7 +425,7 @@ struct PocketScreen: View {
             }
         }
         .frame(width: Pocket.screenWidth, height: screenHeight)
-        .background(Pocket.glass)  // the photo's glass has no inner shadow
+        .background(Pocket.glass(state.screenGlass))  // the photo's glass has no inner shadow
         .clipShape(RoundedRectangle(cornerRadius: 2))
         // The bezel: 6.6 points at the sides and the top, 7.8 at the bottom, with a thin white
         // highlight under it.

@@ -34,7 +34,7 @@ import Testing
     @Test func thePhoneHasNoServiceMenuBarOrSearchRow() {
         var s = on(.phone, mainMenu())
         s.searchOn = true
-        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .clicker, .lockScreen, .audioQuality, .about])  // CLA-275: no Log out
+        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .screenGlass, .clicker, .lockScreen, .audioQuality, .about])  // CLA-275: no Log out; CLA-227: Screen
         #expect(!s.rows(for: Frame(screen: .main)).contains(.search))
     }
 
