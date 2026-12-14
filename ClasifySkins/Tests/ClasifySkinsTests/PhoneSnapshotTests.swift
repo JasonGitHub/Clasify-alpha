@@ -22,8 +22,10 @@ extension PocketSnapshotTests {
 
     /// The whole phone: the black body, the screen and the wheel, at `phone`'s size.
     @discardableResult
-    func renderPhone(_ state: AppState, _ phone: Phone, _ name: String, artwork: Artwork = .none, time: Double = 1) throws -> Snapshot {
+    func renderPhone(_ state: AppState, _ phone: Phone, _ name: String, artwork: Artwork = .none, time: Double = 1,
+                     paneFollowsScreenGlass: Bool = true) throws -> Snapshot {
         let skin = PocketSkin(state: state, interactive: false, phone: true)
+            .environment(\.paneFollowsScreenGlass, paneFollowsScreenGlass)  // CLA-227: the open point's two forms
             .environment(\.phoneSafeArea, phone.safe)
             .environment(\.artwork, artwork)
             .environment(\.animationTime, time)
