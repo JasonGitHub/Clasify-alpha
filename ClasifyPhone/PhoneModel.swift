@@ -26,6 +26,8 @@ final class PhoneModel {
     @ObservationIgnored private var wakeTouch = false
     /// CLA-226: the phone's real brightness while the screen is dark.
     @ObservationIgnored private let backlight = PhoneBacklight()
+    /// CLA-226: a finger is down. While it stays down the screen does not go dark (Codex on #856).
+    @ObservationIgnored private var fingerDown = false
     /// CLA-308: the memory warning observer, which turns off Cover Flow's read-ahead.
     @ObservationIgnored private var memoryWatch: (any NSObjectProtocol)?
     @ObservationIgnored private var haptics: PhoneHaptics?
@@ -89,13 +91,15 @@ final class PhoneModel {
         ) { [artwork] _ in
             MainActor.assumeIsolated { artwork.memoryWarning() }
         }
-        ticker = Task { [weak store, artwork, covers, lock, backlight] in
+        ticker = Task { [weak self, weak store, artwork, covers, lock, backlight] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let state = store?.state else { return }
                 artwork.prefetchNext(in: state)
                 covers.update(from: state)
                 lock.update(from: state, artwork: artwork)
+                // CLA-226: a finger held still is a touch too: the 20 s to dark start again.
+                if self?.fingerDown == true, state.keepScreenOn, !state.backlightDark { store?.send(.touchDown) }
                 if state.tickDue(at: Dependencies.live.now()) { store?.send(.tick) }
                 // CLA-226: the brightness first, then auto-lock: at the 2 minute rule the level
                 // is back before the phone may lock (the lock waits while it comes back).
@@ -156,6 +160,7 @@ final class PhoneModel {
     /// 20 s to dark again, also where no control is (Codex on #856). On the dark screen it
     /// lights the screen and nothing else.
     func touchBegan() {
+        fingerDown = true
         guard store.state.backlightDark else {
             if store.state.keepScreenOn { store.send(.touchDown) }
             return
@@ -173,6 +178,8 @@ final class PhoneModel {
     /// CLA-226: the last finger lifted. The wake touch ends after the views had this lift, so
     /// its lift's press and tap are dropped too.
     func touchesEnded() {
+        fingerDown = false
+        if store.state.keepScreenOn && !store.state.backlightDark { store.send(.touchDown) }  // the 20 s count from the lift
         guard wakeTouch else { return }
         Task { @MainActor [weak self] in self?.wakeTouch = false }
     }
