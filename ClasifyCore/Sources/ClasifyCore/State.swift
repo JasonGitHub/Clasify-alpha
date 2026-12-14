@@ -489,18 +489,18 @@ public enum RepeatMode: String, CaseIterable, Sendable {
 /// is "Library" (was "Songs"): it decides Songs, Albums and Artists together. With All, Albums
 /// and Cover Flow also show the albums of those playlist songs (`albumsHaveAll`). The name
 /// `songsScope` and the stored key `settings.songs` stay, so users keep their choice.
-/// CLA-227 (Jason 09:19 JST 12-14): the iPhone's Screen setting, the screens' background:
-/// Blue (as built) or White. Only the background gradient changes.
-public enum ScreenGlass: String, CaseIterable, Sendable {
-    case blue = "Blue", white = "White"
-    public var next: ScreenGlass { self == .blue ? .white : .blue }
-}
-
 public enum SongsScope: String, CaseIterable, Sendable {
     case libraryOnly = "Library only", all = "All"
     /// CLA-268 (Jason 22:20 JST 12-13): the word Settings shows. The raw value is what is saved,
     /// so it stays as it was and a saved choice loads as before.
     public var shown: String { self == .libraryOnly ? "Library Only" : rawValue }
+}
+
+/// CLA-227 (Jason 09:19 JST 12-14): the iPhone's Screen setting, the screens' background:
+/// Blue (as built) or White. Only the background gradient changes.
+public enum ScreenGlass: String, CaseIterable, Sendable {
+    case blue = "Blue", white = "White"
+    public var next: ScreenGlass { self == .blue ? .white : .blue }
 }
 
 /// The Pocket skin's body color (round 8, card Z). The Settings row goes Silver, Black, then Silver again.
