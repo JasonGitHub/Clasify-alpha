@@ -46,4 +46,65 @@ import Testing
         s.refreshArt()
         #expect(covers(s.mainArt) == shown)
     }
+
+    /// A new seed (the menu opens again, or the next loop) picks from the whole pool.
+    @Test func aNewSeedPicksFromTheGrownPool() {
+        var s = appleMenu()
+        s.library += playlists()
+        s.artSeed = 777
+        s.refreshArt()
+        #expect(covers(s.mainArt) == covers(AppState.albums(s.artPool, seed: 777, count: mainArtCount)))
+        #expect(s.artPicked == 777)
+    }
+
+    /// The menu opens: the reducer forgets the picked seed, so the set is picked again.
+    @Test func openingTheMenuForgetsThePick() {
+        var s = appleMenu()
+        s.stack.append(Frame(screen: .settings))
+        s.library += playlists()
+        _ = reduce(&s, .menu, Dependencies(now: { 1000 }, random: { _ in 12345 }))
+        #expect(s.top.screen == .main && s.artSeed == 12345)
+        #expect(covers(s.mainArt) == covers(AppState.albums(s.artPool, seed: 12345, count: mainArtCount)))
+    }
+
+    /// A playlist row's covers are not a picked set: back on a default row, the set is picked again.
+    @Test func anotherRowsCoversAreNotKept() {
+        var s = appleMenu()
+        s.library += [Playlist(id: "applemusic:playlist:x", name: "X", tracks: (0..<8).map { i in
+            Track(id: "x\(i)", title: "x", artist: "a", duration: 100, coverID: "c\(i)")
+        })]
+        s.loadedTracks.insert("applemusic:playlist:x")
+        s.artRow = .playlist("applemusic:playlist:x")
+        s.refreshArt()
+        #expect(s.artPicked == nil)
+        s.artRow = s.mainRow
+        s.refreshArt()
+        #expect(s.artPicked == s.artSeed)
+        #expect(covers(s.mainArt) == covers(AppState.albums(s.artPool, seed: s.artSeed, count: mainArtCount)))
+    }
+
+    /// A set with fewer than 8 covers still changes when more load.
+    @Test func aSmallSetStillGrows() {
+        var s = appleMenu()
+        s.library[0].tracks = Array(s.library[0].tracks.prefix(3))
+        s.refreshArt()
+        #expect(s.mainArt.count == 3)
+        s.library += playlists()
+        s.refreshArt()
+        #expect(s.mainArt.count == mainArtCount)
+    }
+
+    /// The set that the next loop takes stays too.
+    @Test func theNextLoopsSetIsKept() {
+        var s = appleMenu()
+        s.library += playlists()
+        s.nextArtSeed = 99
+        s.nextArt = AppState.artSet(s.artPool, skip: Set(covers(s.mainArt)), avoid: s.mainArt.last?.coverID, seed: 99, count: mainArtCount)
+        s.renewArt()
+        let shown = covers(s.mainArt)
+        #expect(s.artPicked == 99 && shown.count == mainArtCount)
+        s.library += [Playlist(id: "applemusic:playlist:late", name: "Late", tracks: [], trackCount: 1, coverID: "late")]
+        s.refreshArt()
+        #expect(covers(s.mainArt) == shown)
+    }
 }
