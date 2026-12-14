@@ -31,8 +31,9 @@ public struct WakeGate: Sendable, Equatable {
 
     /// The last finger of a touch lifted.
     public mutating func lifted(at now: Double) {
-        // Today's rule (before CLA-316): the gate opens at the lift.
-        waking = false
+        // CLA-316: the gate stays shut after the lift. The wheel sends its press from SwiftUI's
+        // drag end, which can come after UIKit's lift. It opens at the next touch, when the
+        // app leaves, or `fallback` seconds after the lift.
         liftedAt = now
     }
 
