@@ -4,7 +4,11 @@ import ClasifyCore
 import ClasifyShell
 import ClasifySkins
 import QuartzCore
+import os
 import SwiftUI
+
+/// #836: the Mac's copy of the play log lines in the system log.
+private let playLogEcho = Logger(subsystem: AppID.bundle, category: "playlog")
 
 /// The app: only the device shows. The window has no frame and a clear background, and it
 /// moves when you drag the device. Minimum macOS is 15 for this plain window style (CLA-81).
@@ -551,6 +555,13 @@ final class AppModel {
         let library = LibrespotLibrary(client: client, popularArtists: popularArtists)
         let player = SpotifyConnectPlayer(client: client, library: library)
         #endif
+        // #836 (Jason "ok" 13:03 JST 12-14): the play log runs on the Mac too, and each line goes
+        // to the system log at the info level (memory only, not kept on disk), for `log stream
+        // --level info --predicate 'subsystem == "com.cappyai.mypod" AND category == "playlog"'`.
+        // A line with a song or playlist name stays private there. Nothing is shown or sent.
+        PlayLog.shared.start { line, names in
+            if names { playLogEcho.info("\(line, privacy: .private)") } else { playLogEcho.info("\(line, privacy: .public)") }
+        }
         // CLA-202: the shared Apple Music code gets the Mac's library covers and volume. Set
         // before the store exists, so before any Apple Music read.
         AppleMusicReads.covers = AppleMusicArt.shared

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import ClasifyCore
 
@@ -21,6 +22,37 @@ import Testing
         #expect(lines.count == 3)
         #expect(lines.map { $0.split(separator: " ", maxSplits: 1).last.map(String.init) } == ["line 3", "line 4", "line 5"])
         #expect(PlayLog.time(day, in: TimeZone(identifier: "UTC")!) == "05:07:09.042")
+    }
+
+    /// #836: the Mac copies each line to the system log, and the lines with a name say so.
+    @Test func theEchoGetsEachLineAndWhetherItCarriesNames() {
+        let log = PlayLog(capacity: 3)
+        let got = EchoLines()
+        log.start { line, names in got.lines.withLock { $0.append((line, names)) } }
+        log.add("popular artist: no catalog song ID (3 songs), own songs", at: day)
+        log.add("player load 4 read by ID, queue the one song Hey Jude", at: day)
+        let lines = got.lines.withLock { $0 }
+        #expect(lines.map(\.1) == [false, true])
+        #expect(lines.first?.0.hasSuffix(" popular artist: no catalog song ID (3 songs), own songs") == true)
+        #expect(log.text.split(separator: "\n").count == 2)  // the ring keeps them too
+    }
+
+    @Test func onlyTheLinesWithNamesCarryNames() {
+        for line in [
+            "poll entry abc Hey Jude as 12, status playing",
+            "player load 4 read by ID, queue the one song Hey Jude",
+            "playlist cover Road Trip: loaded, catalog",
+            "playlist Road Trip: no song with a cover",
+            "playlist Road Trip: cover from its first song",
+        ] { #expect(PlayLog.carriesNames(line), "\(line)") }
+        for line in [
+            "popular artist: no catalog song ID (3 songs), own songs",
+            "outside album: catalog ID from ISRC, 10 songs (2 not playable)",
+            "player load 4 queue 12 songs from row 3",
+            "playlist list in: 20 playlists",
+            "catalog playlist cover: ok",
+            "send load track 1 list - row 2 on songs autoplay true gen 3",
+        ] { #expect(!PlayLog.carriesNames(line), "\(line)") }
     }
 
     @Test func thePlaySettingsAreOneLine() {
@@ -46,4 +78,9 @@ import Testing
         #expect(text.contains("send load track") && text.contains(" row 2 on "), "\(text)")
         #expect(text.contains("engine ended gen 1"))
     }
+}
+
+/// The lines that the echo got, with their names flag.
+private final class EchoLines: Sendable {
+    let lines = Mutex<[(String, Bool)]>([])
 }
