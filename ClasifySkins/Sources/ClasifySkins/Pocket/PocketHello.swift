@@ -150,13 +150,14 @@ struct PocketHello: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// A fixed clock for snapshot tests, in the same time as `helloAt`.
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
     /// In the small device of the setup screens, Hello is a still T4 Nano Rainbow (card AW).
     @Environment(\.pocketPreview) private var preview
 
     static let nano: [Color] = ([0x8e5cc6, 0x2d8be0, 0x3fb6c9, 0x5cc24a, 0xf2c230, 0xf28a30, 0xe65c9c] as [UInt32]).map { Color(hex: $0) }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: fixedTime != nil || preview || waiting)) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 60, paused: fixedTime != nil || preview || waiting)) { context in
             let t = Hello.elapsed(at: fixedTime ?? context.date.timeIntervalSinceReferenceDate, since: helloAt, waiting: waiting)
             if preview { still } else { screen(at: t) }
         }
@@ -281,9 +282,10 @@ struct CenterGlow: View {
     let from: Double
     let radius: CGFloat
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: fixedTime != nil)) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: fixedTime != nil)) { context in
             let t = (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from
             ZStack {
                 // box-shadow 0 0 16px 4px rgba(90,163,240,0.7): a circle 4 points wider, blurred.

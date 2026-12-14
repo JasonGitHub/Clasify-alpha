@@ -24,7 +24,7 @@ import Testing
         #expect(s.payTrack?.id == "f2" && s.payTrack == s.track(TrackRef(playlist: "focus", track: "f2")))
     }
 
-    /// The 10 minutes end during a song: that song, which plays from 0:00 after the unlock.
+    /// The 30 free minutes end during a song: that song, which plays from 0:00 after the unlock.
     @Test func theTimeLockKeepsTheSong() {
         var s = free(playing(0))
         s.t = 161
@@ -34,7 +34,7 @@ import Testing
         #expect(s.top.screen == .pay && s.payTrack?.id == "f0" && s.t == 0)
     }
 
-    /// The 10 minutes end during a Settings sign-in over a song: the same.
+    /// The 30 free minutes end during a Settings sign-in over a song: the same.
     @Test func theTimeLockDuringASignInKeepsTheSong() {
         var s = free(playing(0))
         s.t = 42
@@ -48,7 +48,7 @@ import Testing
         #expect(s.payTrack?.id == "f0")
     }
 
-    /// No song (a launch while locked, 10 minutes with nothing played): the box.
+    /// No song (a launch while locked, 30 minutes with nothing played): the box.
     @Test func noSongShowsTheBox() {
         var s = free()
         s.freeSeconds = freeTimeLimit

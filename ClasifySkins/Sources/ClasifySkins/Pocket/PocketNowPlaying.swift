@@ -143,13 +143,13 @@ struct PocketNowPlaying: View {
     /// The slider, the volume bar after a volume turn, or the progress bar.
     @ViewBuilder private func bottom(_ now: Labels.NowText) -> some View {
         if let slider = Labels.slider(in: state) {
-            SliderView(slider: slider)
+            SliderView(slider: slider, matched: state.features.barsMatch)
         } else if state.nowMode == .volume && state.overlayUntil > 0 {
             // The reducer sets overlayUntil when the wheel changes the volume and clears it on a later tick.
             barRow {
                 IconView(.speaker, width: 13, height: 13)
             } bar: {
-                SoftBar(fraction: Double(state.volume) / 100)
+                SoftBar(fraction: Double(state.volume) / 100, reflection: state.features.barsMatch)
             } trailing: {
                 IconView(.speakerLoud, width: 16, height: 14)
             }
@@ -161,7 +161,7 @@ struct PocketNowPlaying: View {
             barRow {
                 Text(Labels.time(state.t))
             } bar: {
-                if state.nowMode == .scrub { ScrubTrack(fraction: fraction) } else { SoftBar(fraction: fraction, reflection: true) }
+                if state.nowMode == .scrub { ScrubTrack(fraction: fraction, matched: state.features.barsMatch) } else { SoftBar(fraction: fraction, reflection: true) }
             } trailing: {
                 Text("-" + Labels.time(now.duration - state.t))
             }
@@ -203,6 +203,8 @@ struct PocketNowPlaying: View {
 /// centered on its place and black when chosen, a round knob, and the name under the bar.
 struct SliderView: View {
     let slider: Labels.Slider
+    /// `Features.barsMatch`: the knob takes the progress bar's fill, and the track its white reflection.
+    var matched = false
     /// CLA-202: on the iPhone's taller screen, down with the progress bar.
     @Environment(\.pocketMeasures.sliderDrop) private var down
 
@@ -223,11 +225,14 @@ struct SliderView: View {
             Pocket.barTrack
                 .frame(width: width, height: Pocket.softBarHeight)
                 .overlay(alignment: .leading) {
-                    Circle().fill(Pocket.soft)
+                    Circle().fill(matched ? Pocket.progressFill : Pocket.soft)
                         .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
                         .frame(width: 16, height: 16)
                         .frame(width: 0)
                         .offset(x: width * fraction)
+                }
+                .background(alignment: .topLeading) {
+                    if matched { SoftBar.reflection(fill: 0).offset(y: Pocket.softBarHeight) }
                 }
                 .offset(x: left, y: 174.8 + down)
             Text(slider.name)
@@ -245,7 +250,8 @@ struct SliderView: View {
 /// The 13.2 point progress and volume bar: white, with no border, and a soft blue fill.
 struct SoftBar: View {
     let fraction: Double
-    /// CLA-264: the playing progress bar only (not volume) shows a soft reflection under it, and (CLA-273) its own fill.
+    /// CLA-264: the playing progress bar shows a soft reflection under it, and (CLA-273) its own
+    /// fill. The volume bar too with `Features.barsMatch`.
     var reflection = false
 
     var body: some View {
@@ -264,7 +270,7 @@ struct SoftBar: View {
 
     /// 9 tall from the bar's bottom edge, same left and width: light blue under the fill, white under the empty
     /// track, then faded out top to bottom. An overlay, so the bar row's layout does not change.
-    private static func reflection(fill: CGFloat) -> some View {
+    static func reflection(fill: CGFloat) -> some View {
         HStack(spacing: 0) {
             LinearGradient(  // CLA-273: under the "Blue 1" fill
                 stops: [.init(color: Color(hex: 0xb4ecf8), location: 0), .init(color: Color(hex: 0xc9f5ff), location: 0.18),
@@ -283,12 +289,17 @@ struct SoftBar: View {
 /// The scrub bar: a soft blue 14 x 18 diamond on the empty bar.
 struct ScrubTrack: View {
     let fraction: Double
+    /// `Features.barsMatch`: the diamond takes the progress bar's fill, and the track its white reflection.
+    var matched = false
 
     var body: some View {
         GeometryReader { geo in
             Pocket.barTrack
+                .background(alignment: .topLeading) {
+                    if matched { SoftBar.reflection(fill: 0).offset(y: geo.size.height) }
+                }
                 .overlay(alignment: .leading) {
-                    Diamond().fill(Pocket.soft).frame(width: 14, height: 18)
+                    Diamond().fill(matched ? Pocket.progressFill : Pocket.soft).frame(width: 14, height: 18)
                         .frame(width: 0)
                         .offset(x: geo.size.width * min(max(fraction, 0), 1))
                 }
