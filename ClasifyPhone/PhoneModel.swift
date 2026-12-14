@@ -15,7 +15,7 @@ final class PhoneModel {
     /// The album covers that the skin draws. No library covers on the phone: MusicKit Artwork
     /// URLs only. The phone draws the main menu and Now Playing covers large (CLA-202), so the
     /// loader keeps their large covers. They also stay on disk in the Caches folder, at most
-    /// 100 MB, so they show at launch before the network answers (Jason 17:34 JST 12-12).
+    /// 300 MB (CLA-307), so they show at launch before the network answers (Jason 17:34 JST 12-12).
     /// CLA-308: Cover Flow's small covers load 30 places ahead on each side, so a fast spin
     /// finds them in memory.
     let artwork = ArtworkLoader(
@@ -25,6 +25,8 @@ final class PhoneModel {
     @ObservationIgnored private var memoryWatch: (any NSObjectProtocol)?
     @ObservationIgnored private var haptics: PhoneHaptics?
     @ObservationIgnored private var battery: PhoneBattery?
+    /// CLA-226: play log lines for battery use per screen state.
+    @ObservationIgnored private let batteryLog: PhoneBatteryLog
     @ObservationIgnored private let volume: PhoneVolume
     @ObservationIgnored private let lock = PhoneLockActivity()
     /// CLA-269: notices a change of the iPhone's Apple account while the app runs.
@@ -59,6 +61,8 @@ final class PhoneModel {
         // #809: a hold of the center on Now Playing adds the playing song to the library.
         store.libraryWriter = AppleMusicLibraryWriter()
         self.store = store
+        let batteryLog = PhoneBatteryLog(store: store)
+        self.batteryLog = batteryLog
         accountWatch = PhoneAccountWatch(store: store, library: library)
         self.volume = volume
         PlayLog.shared.add(store.state.settings.playValues)
@@ -84,7 +88,7 @@ final class PhoneModel {
         ) { [artwork] _ in
             MainActor.assumeIsolated { artwork.memoryWarning() }
         }
-        ticker = Task { [weak store, artwork, covers, lock] in
+        ticker = Task { [weak store, artwork, covers, lock, batteryLog] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let state = store?.state else { return }
@@ -93,6 +97,7 @@ final class PhoneModel {
                 lock.update(from: state, artwork: artwork)
                 Self.keepAwake(state.keepAwake(at: Dependencies.live.now()))
                 if state.tickDue(at: Dependencies.live.now()) { store?.send(.tick) }
+                batteryLog.tick()  // CLA-226: a line every 5 minutes
             }
         }
     }
@@ -125,8 +130,12 @@ final class PhoneModel {
         store.onWheelStep = { [weak haptics] in haptics?.step() }
         self.haptics = haptics
         battery = PhoneBattery(store: store)
+        batteryLog.start()  // after PhoneBattery turns the battery reading on
         accountWatch.start()
     }
+
+    /// CLA-226: the app's state changed: a battery line.
+    func appPhase(_ name: String) { batteryLog.appState(name) }
 
     /// CLA-269: back on the screen. The account may have changed while the app was away.
     func appActive() {
