@@ -502,6 +502,18 @@ struct DebugCommands: Commands {
 @MainActor @Observable
 final class AppModel {
     let store: Store?
+    /// CLA-303: the reducer's clock and dice, and whether the main menu's covers move: Reduce
+    /// Motion is off and a window of the app shows (not hidden, not fully covered).
+    static let env: Dependencies = {
+        var env = Dependencies.live
+        env.artMoves = {
+            MainActor.assumeIsolated {  // the Store runs the reducer on the main actor
+                !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !NSApp.isHidden
+                    && NSApp.windows.contains { $0.isVisible && $0.occlusionState.contains(.visible) }
+            }
+        }
+        return env
+    }()
     /// CLA-191: the test switch for the test window, UserDefaults `testwindow.on`, off by
     /// default. Read once at launch, like `search.on`. Clasify never writes it.
     let testWindowOn = UserDefaults.standard.bool(forKey: "testwindow.on")
@@ -586,7 +598,7 @@ final class AppModel {
         let libraries = ServiceLibrary(spotify: appleMusicLibrary, appleMusic: appleMusicLibrary, local: localLibrary, service: service)
         let store = Store(
             player: services, library: libraries, state: FrameTest.on ? FrameTest.state() : AppState(),
-            settings: UserDefaults.standard, platform: platform)
+            env: Self.env, settings: UserDefaults.standard, platform: platform)
         #else
         let services = ServicePlayer(spotify: player, appleMusic: appleMusic, local: local, service: service)
         let libraries = ServiceLibrary(spotify: library, appleMusic: appleMusicLibrary, local: localLibrary, service: service)
@@ -599,15 +611,15 @@ final class AppModel {
         let feed = BetaFeedLive(link: betaLink, latest: E2EConfig.feed)
         let e2ePlayer = E2EPlayer()
         let store = Store(
-            player: e2ePlayer, library: E2ELibrary(), state: AppState(), settings: UserDefaults.standard,
+            player: e2ePlayer, library: E2ELibrary(), state: AppState(), env: Self.env, settings: UserDefaults.standard,
             betaFeed: feed, activator: activator)
         e2ePlayer.send = { [weak store] action in store?.send(action) }
         #else
         let feed = BetaFeedLive(link: betaLink, latest: launchBuild ? BetaFeedLive.launch : BetaFeedLive.beta)
         // CLA-196: the window frame test opens on Settings (`FrameTest`).
         let store = Store(
-            player: services, library: libraries, state: FrameTest.on ? FrameTest.state() : AppState(), settings: UserDefaults.standard,
-            betaFeed: feed, activator: activator)
+            player: services, library: libraries, state: FrameTest.on ? FrameTest.state() : AppState(), env: Self.env,
+            settings: UserDefaults.standard, betaFeed: feed, activator: activator)
         #endif
         #endif
         // CLA-202: one reread after a catalog cover read that still failed, so covers fill.
