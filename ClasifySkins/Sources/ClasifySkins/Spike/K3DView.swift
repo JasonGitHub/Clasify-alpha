@@ -375,9 +375,11 @@ struct K3DHandover<Flat: View, Body3D: View>: View {
             // CLA-299 step 2: the 3D body's renderer draws the one shadow, also at rest: the 2D
             // device's own is off once the Metal view has shown a frame.
             .environment(\.pocketDropShadow, !metalShadows)
-            // The shadow's black copy under the opaque 2D device, so its edge pixels are as with
-            // its own shadow (#875 rest pictures: the edge ring was up to 48 levels lighter).
-            .environment(\.pocketShadowCopy, metalShadows && flatShown >= 1)
+            // The shadow's black copy under the 2D device, always, so its edge pixels are as with
+            // its own shadow (#875 rest pictures: the edge ring was up to 48 levels lighter). It
+            // lies inside the device's compositing group, so it fades and hides with the device:
+            // nothing switches at a hand-over.
+            .environment(\.pocketShadowCopy, true)
             .compositingGroup()
             .opacity(keepsInput ? max(flatShown, 0.001) : flatShown)
             .allowsHitTesting(flatShown >= 1 || keepsInput)
