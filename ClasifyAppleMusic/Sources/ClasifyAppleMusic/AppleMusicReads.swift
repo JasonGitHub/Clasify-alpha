@@ -160,6 +160,12 @@ public enum AppleMusicReads {
         return nil
     }
 
+    /// CLA-302: how many playlists' songs the kept reads hold now (for the play log).
+    static func playlistReadCount() async -> Int { await playlistSongs.values().count }
+
+    /// CLA-302: the song that the player's current entry plays, with its store ID (`storeID`).
+    static var playing = PlayingEntry<Song>()
+
     /// Forgets the songs of playlist `id`, so the next read asks MusicKit again.
     static func forgetPlaylist(_ id: String) { playlistSongs.forget(id) }
 

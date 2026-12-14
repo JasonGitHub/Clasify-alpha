@@ -115,7 +115,13 @@ public final class AppleMusicPlayer: Player {
     /// ended before the poll saw it has a new entry, so the jump does not match it.
     private var seekTrack: String?
     /// The song in the player now, by our store ID.
-    private var nowPlaying: String? { player.queue.currentEntry.flatMap(storeID) ?? lastTrack }
+    private var nowPlaying: String? {
+        guard let entry = player.queue.currentEntry else {
+            AppleMusicReads.playing.see(entry: nil, item: nil, track: nil)  // CLA-302: no entry, no song
+            return lastTrack
+        }
+        return storeID(entry) ?? lastTrack
+    }
 
     public init(volume: (any OutputVolume)?) { self.volume = volume }
 
@@ -670,7 +676,7 @@ public final class AppleMusicPlayer: Player {
         }
         // A song that we did not queue (none should come) keeps the last one: never report an
         // ID that the library did not give.
-        let track = player.queue.currentEntry.flatMap(storeID) ?? lastTrack
+        let track = nowPlaying  // CLA-302: also keeps or clears the playing entry's song
         logChange(status)
         logQuality()
         logJump()
@@ -920,8 +926,14 @@ public final class AppleMusicPlayer: Player {
     }
 
     /// The store ID of the song that a queue entry plays, or nil if it is not one that we queued.
+    /// CLA-302: it keeps the entry's song with that store ID for the library add
+    /// (`AppleMusicReads.playing`); an entry with no song or no match clears it.
     private func storeID(_ entry: ApplicationMusicPlayer.Queue.Entry) -> String? {
-        if case .song(let song) = entry.item, let id = queued.id(for: Self.keys(song)) { return id }
+        if case .song(let song) = entry.item, let id = queued.id(for: Self.keys(song)) {
+            AppleMusicReads.playing.see(entry: entry.id, item: song, track: id)
+            return id
+        }
+        AppleMusicReads.playing.see(entry: entry.id, item: nil, track: nil)
         // Not resolved yet, or no known key: the title and artist that the entry shows.
         return entry.subtitle.flatMap { queued.id(title: entry.title, artist: $0) }
     }

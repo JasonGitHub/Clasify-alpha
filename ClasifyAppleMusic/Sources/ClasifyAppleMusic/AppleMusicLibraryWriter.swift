@@ -27,7 +27,7 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
         log.add("library add: \(digits ? "digit" : "other") id")
         var step = "song"
         do {
-            let (song, readError) = await self.song(track, itemID: itemID)
+            let (song, readError) = await self.song(track)
             step = "catalog id"
             var found: Song?
             var catalog = song.flatMap { AppleMusicReads.catalogID($0) }
@@ -43,11 +43,18 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
                 catalog = found?.id.rawValue
                 log.add("library add: catalog id by ISRC \(catalog == nil ? "no" : same == nil ? "yes, other album" : "yes")")
             }
+            var softError = readError
             if catalog == nil, digits {
-                step = "digit id read"
-                found = try await MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: itemID).response().items.first
-                catalog = found?.id.rawValue
-                log.add("library add: digit id in catalog \(catalog == nil ? "no" : "yes")")
+                // CLA-302 (build 81): this read failed for a short iPhone ID. A failure here no
+                // longer ends the add: the Songs check still runs.
+                do {
+                    found = try await MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: itemID).response().items.first
+                    catalog = found?.id.rawValue
+                    log.add("library add: digit id in catalog \(catalog == nil ? "no" : "yes")")
+                } catch {
+                    log.add("library add: digit id read error \(Self.describe(error)), go on")
+                    softError = softError ?? error
+                }
             }
             step = "Songs read"
             let songs = try await AppleMusicReads.libraryAlbums().flatMap(\.songs)
@@ -60,8 +67,8 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
                 return .alreadyIn
             }
             log.add("library add: not in Songs, catalog id \(catalog == nil ? "no" : "yes")")
-            // A song read that failed offline, with no other way to the catalog ID, is offline.
-            guard let catalog else { return Self.offline(readError) ? .offline : .failed }
+            // A read that failed offline, with no other way to the catalog ID, is offline.
+            guard let catalog else { return Self.offline(softError) ? .offline : .failed }
             if found == nil {
                 step = "catalog read"
                 found = try await MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: MusicItemID(catalog)).response().items.first
@@ -85,22 +92,27 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
     }
 
     /// CLA-302: the song to add, from where it is most likely found. First the song that the
-    /// player's queue plays now, then the playlist reads that playback uses (a playlist-only
-    /// song's ID may not be found by a song request, Codex on #812), last a song read. A failed
-    /// song read is logged and gives no song and its error: the add goes on with the ID alone.
-    private func song(_ track: String, itemID: MusicItemID) async -> (Song?, (any Error)?) {
+    /// player's current entry plays (`AppleMusicReads.playing`), then the playlist reads that
+    /// playback uses (a playlist-only song's ID may not be found by a song request, Codex on
+    /// #812), last a song read. A failed song read is logged and gives no song and its error:
+    /// the add goes on with the ID alone.
+    private func song(_ track: String) async -> (Song?, (any Error)?) {
         let log = PlayLog.shared
-        if let entry = ApplicationMusicPlayer.shared.queue.currentEntry, case .song(let song) = entry.item, song.id == itemID {
-            log.add("library add: song from the queue")
+        // CLA-302 (build 81): the entry's song can carry another ID than our track ID, so it is
+        // taken by the poll's own match (`AppleMusicPlayer.storeID`), not by its ID.
+        if let song = AppleMusicReads.playing.item(for: track) {
+            log.add("library add: song from the playing entry, \(Self.facts(song))")
             return (song, nil)
         }
+        log.add("library add: no playing entry song for this track")
         if let song = await AppleMusicReads.playlistSong(track) {
-            log.add("library add: song from playlist reads")
+            log.add("library add: song from playlist reads, \(Self.facts(song))")
             return (song, nil)
         }
+        log.add("library add: not in playlist reads (\(await AppleMusicReads.playlistReadCount()) playlists kept)")
         do {
             let song = try await AppleMusicReads.song(track)
-            log.add("library add: song read \(song == nil ? "none" : "yes")")
+            log.add("library add: song read \(song.map(Self.facts) ?? "none")")
             return (song, nil)
         } catch {
             log.add("library add: song read error \(Self.describe(error))")
@@ -114,10 +126,22 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
         return (error as? URLError).map { lost.contains($0.code) } == true
     }
 
-    /// One log line for an error: its full type, NSError domain and code.
+    /// One log line for an error: the error itself (`String(reflecting:)`, its case and its
+    /// fields), its text, and its NSError domain and code. MusicKit's texts hold no token or email.
     private static func describe(_ error: any Error) -> String {
         let ns = error as NSError
-        return "\(String(reflecting: type(of: error))) \(ns.domain) \(ns.code)"
+        return "\(String(reflecting: error)) | \(ns.localizedDescription) | \(ns.domain) \(ns.code)"
+    }
+
+    /// CLA-302: what a song carries for the add, never its name: its ID's kind (digits, i., l.
+    /// or other), whether it has a catalog ID, and whether it has an ISRC.
+    private static func facts(_ song: Song) -> String {
+        let id = song.id.rawValue
+        let kind = id.allSatisfy(\.isNumber) ? "digits" : id.hasPrefix("i.") ? "i." : id.hasPrefix("l.") ? "l." : "other"
+        let catalog = AppleMusicReads.catalogID(song) != nil
+        let isrc = song.isrc.map { !$0.isEmpty } ?? false
+        let neither = !catalog && !isrc ? ", NEITHER catalog id NOR ISRC" : ""
+        return "id \(kind), catalog id \(catalog ? "yes" : "no"), ISRC \(isrc ? "yes" : "no")\(neither)"
     }
 }
 #endif
