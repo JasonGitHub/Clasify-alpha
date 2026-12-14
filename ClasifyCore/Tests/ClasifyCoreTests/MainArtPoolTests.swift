@@ -80,12 +80,23 @@ import Testing
     @Test func spotifyKeepsItsLikedSongsCovers() {
         var s = mainMenu()
         s.artRow = nil
-        let liked = s.tracks(in: s.albumsList)
-        #expect(!liked.isEmpty && s.service == .spotify)
-        #expect(covers(s) == Set(liked.compactMap(\.coverID)))
-        var seen: Set<String> = []
-        let firsts = liked.filter { $0.coverID.map { seen.insert($0).inserted } ?? false }
-        #expect(s.artPool.map(\.id) == firsts.map(\.id))
+        let liked = (0..<4).map { i in
+            Track(id: "l\(i)", title: "l\(i)", artist: "a", duration: 100, coverID: "lc\(i / 2)",
+                  album: Album(id: "spotify:album:\(i / 2)", name: "Album \(i / 2)"))
+        }
+        s.library = [Playlist(id: Playlist.likedSongsID, name: "Liked Songs", tracks: liked)]
+        #expect(s.service == .spotify && s.albumsList == Playlist.likedSongsID)
+        #expect(s.artPool.map(\.id) == ["l0", "l2"])
+        s.refreshArt()
+        #expect(Set(s.mainArt.compactMap(\.coverID)) == ["lc0", "lc1"])
+    }
+
+    /// An album whose songs have different covers shows its first song's, as in Cover Flow.
+    @Test func anAlbumGivesTheCoverThatCoverFlowShows() {
+        var s = appleMusic()
+        let album = Album(id: "applemusic:album:0", name: "Blue")
+        s.library[0].tracks.append(Track(id: "t9", title: "t9", artist: "a", duration: 100, coverID: "c9", album: album))
+        #expect(s.albumCovers[album.id] == "c0" && !covers(s).contains("c9"))
     }
 
     /// The pool is kept until an input changes, so `refreshArt` does not build it each time.
