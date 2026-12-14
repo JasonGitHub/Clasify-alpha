@@ -25,7 +25,10 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
         let isCatalog = itemID.rawValue.allSatisfy(\.isNumber)
         log.add("library add: \(isCatalog ? "catalog" : "library") id")
         do {
-            let song = try await AppleMusicReads.song(track)
+            // First the playlist reads that playback uses (as `AppleMusicLibrary.track`): a
+            // playlist-only song's library ID may not be found by a song request (Codex on #812).
+            var song = await AppleMusicReads.playlistSong(track)
+            if song == nil { song = try await AppleMusicReads.song(track) }
             let catalog = song.flatMap { AppleMusicReads.catalogID($0) } ?? (isCatalog ? itemID.rawValue : nil)
             let songs = try await AppleMusicReads.libraryAlbums().flatMap(\.songs)
             if songs.contains(where: { $0.id == itemID }) {
@@ -52,7 +55,8 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
             return .failed
         } catch {
             log.add("library add: error \(type(of: error)) \((error as NSError).code)")
-            return (error as? URLError)?.code == .notConnectedToInternet ? .offline : .failed
+            let lost: Set<URLError.Code> = [.notConnectedToInternet, .networkConnectionLost, .timedOut, .dataNotAllowed]
+            return (error as? URLError).map { lost.contains($0.code) } == true ? .offline : .failed
         }
     }
 }
