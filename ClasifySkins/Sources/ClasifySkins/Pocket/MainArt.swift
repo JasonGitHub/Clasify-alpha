@@ -18,6 +18,8 @@ struct MainArt: View {
     /// front's picture (`K3DSpike.snapshot`) cannot draw an AppKit view, so it draws the covers
     /// in SwiftUI, at the time of the menu that shows (`liveStart`).
     @Environment(\.pocketSnapshot) private var snapshot
+    /// CLA-226: Keep Screen On's dark copy draws the covers at this time, so they hold still while dark.
+    @Environment(\.mainArtHeldAt) private var heldAt
     /// CLA-202: the cover's side (`PocketMeasures.artSide`), and its pixels with the display scale.
     @Environment(\.pocketMeasures) private var measures
     @Environment(\.displayScale) private var displayScale
@@ -150,9 +152,9 @@ struct MainArt: View {
         // 30 frames a second, for the fades. The pan moves only `panSpeed` points a second, and
         // SwiftUI snapped it to whole pixels, so it stepped.
         // Core Animation draws the pan instead (`PanningCover`).
-        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: reduceMotion || fixedTime != nil)) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: reduceMotion || fixedTime != nil || heldAt != nil)) { context in
             let base = snapshot ? Self.liveStart ?? start : start
-            let t = fixedTime ?? context.date.timeIntervalSinceReferenceDate - base
+            let t = fixedTime ?? (heldAt ?? context.date.timeIntervalSinceReferenceDate) - base
             // Asking for each large cover also starts its load, in the background.
             let images = tracks.indices.map { i in
                 let turnStart = base + Self.motion(at: t, index: i, count: tracks.count).start
@@ -285,11 +287,23 @@ private struct AnimationTimeKey: EnvironmentKey {
     static let defaultValue: Double? = nil
 }
 
+private struct MainArtHeldAtKey: EnvironmentKey {
+    static let defaultValue: Double? = nil
+}
+
 extension EnvironmentValues {
     /// A fixed time for the skin's loops, so snapshots draw one known frame. Nil runs them live.
     var animationTime: Double? {
         get { self[AnimationTimeKey.self] }
         set { self[AnimationTimeKey.self] = newValue }
+    }
+
+    /// CLA-226 (Jason 01:23 JST 12-15): the time (seconds since 2001) at which the main menu's
+    /// covers (`MainArt`: pan, fades, turns) are drawn, so Keep Screen On's dark copy holds them
+    /// still, as the scrolling titles. Nil: they move with the clock.
+    var mainArtHeldAt: Double? {
+        get { self[MainArtHeldAtKey.self] }
+        set { self[MainArtHeldAtKey.self] = newValue }
     }
 
     /// The skin draws the 3D front's picture (`K3DSpike.snapshot`), with no AppKit views.
