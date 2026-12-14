@@ -5,9 +5,9 @@ import Testing
 
 @testable import ClasifySkins
 
-/// #828 (Jason 11:31 JST 12-14): the iPhone's bigger Cover Flow, 161.3 unit covers at 24.3 with
-/// Now Playing's reflection. Pictures for Designer 2's MATCH at the SE and the Pro Max:
-/// `phone-<phone>-big-flow-<screen>.png` (the strip, the big letter, the song panel) and
+/// #828 (Jason 11:31 and 11:37 JST 12-14): the iPhone's bigger Cover Flow, 161.3 unit covers at
+/// 24.3, and one reflection for it and Now Playing: 54.5 / 150 of the side, 0.35 to 0. Pictures for Designer 2's MATCH at the SE and the Pro Max:
+/// `phone-<phone>-big-flow-<screen>.png` (the strip, the big letter, the song panel, Now Playing) and
 /// `phone-big-flow-leap-frames.png` (the flight to Now Playing at 0, 0.5 and 1).
 extension PocketSnapshotTests {
     /// The point of the phone's picture at `x`, `y` units in the list, under the 19 unit title bar.
@@ -40,7 +40,7 @@ extension PocketSnapshotTests {
             // Its edges: red just inside the new 161.3 side, which the old 144 side did not reach.
             let edge = listPoint(phone, x: 150 + 161.3 / 2 - 2, y: m.flowTop + m.flowSide / 2)
             #expect(strip.rgb(edge.x, edge.y).r > 200, "\(phone.name) edge \(strip.rgb(edge.x, edge.y))")
-            // The reflection under it: Now Playing's strong 0.48 top, red over the glass.
+            // The reflection under it: 0.35 at its top, red over the glass.
             let under = listPoint(phone, x: 150, y: m.flowTop + m.flowSide + 4)
             let reflection = strip.rgb(under.x, under.y)
             #expect(reflection.r - reflection.b > 40, "\(phone.name) reflection \(reflection)")
@@ -57,6 +57,12 @@ extension PocketSnapshotTests {
             panel.stack.append(Frame(screen: .albumPanel(album: "applemusic:album:2")))
             panel.top.sel = 1
             try renderPhone(panel, phone, "big-flow-panel", artwork: art)
+
+            // Now Playing with the red cover: the same 0.35 to 0 reflection (Jason 11:37 JST 12-14).
+            var now = s
+            now.stack = [Frame(screen: .main), Frame(screen: .now)]
+            now.t = 60
+            try renderPhone(now, phone, "big-flow-now", artwork: art)
         }
 
         // The flight to Now Playing, at the phone's measures, in screen units: the strip's middle

@@ -77,7 +77,8 @@ struct PocketMeasures: Equatable, Sendable {
     /// default cover still stands in while the large one loads.
     var flowPixelSide: CGFloat = 120
     /// #828: the strip's reflection: its height as a part of the cover's side, and its fade.
-    /// The Mac's 1/4 and 0.35 to 0 (card AE.1); the phone takes Now Playing's.
+    /// The Mac's 1/4 and 0.35 to 0 (card AE.1); the phone takes Now Playing's height, and both
+    /// its screens share one fade (`phoneReflectionFade`).
     var flowReflectionRatio: CGFloat = 0.25
     var flowReflectionFade: [FadeStop] = [FadeStop(0.35, at: 0), FadeStop(0, at: 1)]
     /// The song panel's height: 41 + 23 a song (+ the bar), at least `panelMin`, at most `panelMax`.
@@ -114,19 +115,24 @@ struct PocketMeasures: Equatable, Sendable {
     /// - Now Playing: a 150 point cover at (9, 18), the same tilt (its perspective term over
     ///   1.185, the cover's growth), a 26 point reflection, text at 176.8.
     /// - Cover Flow (#828, Jason 11:31 JST 12-14): 161.3 point covers at 24.3, 89 then 28.6
-    ///   apart, depth 115.6, with Now Playing's reflection (54.5 / 150 of the side, its fade).
+    ///   apart, depth 115.6, with Now Playing's reflection: 54.5 / 150 of the side, and one fade
+    ///   for both, 0.35 to 0 (`phoneReflectionFade`, Jason 11:37 JST 12-14).
     /// - The song panel: 247.5 high at all lengths; the side covers move 52.8 out.
     /// - The shuffle and repeat slider moves down with the progress bar, under the bigger cover.
+    /// #828 (Jason 11:37 JST 12-14): the phone's one reflection fade, for Now Playing's cover and
+    /// Cover Flow's: 0.35 at the cover's edge to 0 at its end, in a straight line.
+    static let phoneReflectionFade = [FadeStop(0.35, at: 0), FadeStop(0, at: 1)]
+
     static let phone = PocketMeasures(
         screenHeight: 284.5,
-        nowCoverSide: 150, nowCoverLeft: 9, nowCoverTop: 18, nowReflection: 54.5,  // CLA-228 (Jason 20:51 JST 12-12): the Mac's fade, longer
-        nowReflectionFade: [FadeStop(0.48, at: 0), FadeStop(0.16, at: 0.83), FadeStop(0, at: 1)],
+        nowCoverSide: 150, nowCoverLeft: 9, nowCoverTop: 18, nowReflection: 54.5,  // CLA-228 (Jason 20:51 JST 12-12): longer
+        nowReflectionFade: phoneReflectionFade,  // #828 (Jason 11:37 JST 12-14): one reflection with Cover Flow's
         nowTilt: 0.001259 / 1.185,
         nowTextLeft: 176.8, nowTextTops: [51.3, 70.3, 86.6, 121.7],  // CLA-228: -7.1, -9.4, -9.9, +7.8
         flowSide: 161.3, flowTop: 24.3, flowFirst: 89, flowStep: 28.6, flowPerspective: 115.6,
         flowSpread: 44 * 1.2, flowPixelSide: 120 * 1.2,
         flowReflectionRatio: 54.5 / 150,
-        flowReflectionFade: [FadeStop(0.48, at: 0), FadeStop(0.16, at: 0.83), FadeStop(0, at: 1)],
+        flowReflectionFade: phoneReflectionFade,
         panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,
         sliderDrop: 284.5 - Pocket.screenHeight,
         artSide: 284.5 + 25,
