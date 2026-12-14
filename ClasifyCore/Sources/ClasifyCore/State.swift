@@ -1914,6 +1914,39 @@ public struct AppState: Equatable, Sendable {
         return ids
     }
 
+    /// CLA-308: how many places on each side of the middle the phone's cover loader reads
+    /// Cover Flow's small covers ahead, so a fast spin finds them in memory. Only the
+    /// `coverFlowSmallNear` nearest are drawn.
+    public static let coverFlowPreloadNear = 30
+
+    /// CLA-308: the small cover IDs within `near` places of Cover Flow's middle, in the order
+    /// to load them: the middle, then outward. `ahead` is the way the spin goes (> 0: later
+    /// albums, < 0: earlier ones, 0: no spin yet). With a spin, a place behind counts as twice
+    /// as far, so the covers ahead come first. With none, both sides take turns, later first.
+    /// Empty when Cover Flow does not show or `near` is 0.
+    public func coverFlowPreload(near: Int, ahead: Int) -> [String] {
+        guard near > 0, let frame = coverFlowFrame else { return [] }
+        let list = coverFlowAlbums, covers = albumCovers
+        guard !list.isEmpty else { return [] }
+        let sel = min(max(frame.sel, 0), list.count - 1)
+        var ids: [String] = [], seen: Set<String> = []
+        func add(_ index: Int) {
+            guard list.indices.contains(index), let id = covers[list[index].id], seen.insert(id).inserted else { return }
+            ids.append(id)
+        }
+        add(sel)
+        if ahead == 0 {
+            for d in 1...near { add(sel + d); add(sel - d) }
+        } else {
+            let way = ahead > 0 ? 1 : -1
+            for k in 1...(2 * near) {
+                if k <= near { add(sel + way * k) }
+                if k % 2 == 0 { add(sel - way * k / 2) }
+            }
+        }
+        return ids
+    }
+
     private func albumCoverIDs(large: Bool) -> [String: String] {
         var covers: [String: String] = [:]
         var seen: Set<String> = []
