@@ -34,6 +34,14 @@ public enum Action: Equatable, Sendable {
     /// there. On other screens they do nothing.
     case searchType(Character), searchDelete
     case tick  // drives toast and overlay timers
+    /// CLA-226: Keep Screen On. The first touch on the dark screen: it only lights the screen.
+    case wake
+    /// CLA-226: a finger came down anywhere on the lit phone screen, on a control or not. It
+    /// starts the 20 s to dark again and does nothing else.
+    case touchDown
+    /// CLA-226: the app left the front (Control Center, a call, the app switcher, the lock) and
+    /// came back. Leaving lights the screen; coming back starts the 20 s again.
+    case appInactive, appActive
     /// The playlist list was read: names and track counts, no tracks. nil when the read failed.
     case playlistsLoaded(token: Int, playlists: [Playlist]?)
     /// The tracks of one playlist (or Liked Songs) were read. nil when the read failed.
@@ -435,6 +443,28 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     case .menuBarClick where !s.features.menuBar: return []
     case .view3D where !s.features.views3D, .deviceTurned where !s.features.views3D: return []
     default: break
+    }
+    // CLA-226: a dark screen takes no input but the light. The first touch only lights it: the
+    // phone shell sends `.wake` and drops the rest of that touch; an input that still comes is
+    // taken as the same wake. Both clocks start again, so Now Playing and dark come as after any touch.
+    if action == .wake || (s.backlightDark && action.isUserInput) {
+        s.backlightDark = false
+        (s.lastTouchAt, s.lastInputAt) = (env.now(), env.now())
+        return []
+    }
+    if action == .touchDown {
+        if s.keepScreenOn { s.lastTouchAt = env.now() }
+        return []
+    }
+    if action == .appInactive {
+        s.appFront = false
+        s.backlightDark = false
+        return []
+    }
+    if action == .appActive {
+        s.appFront = true
+        s.lastTouchAt = env.now()
+        return []
     }
     // CLA-257: the cover tap's second step is MENU, when nothing changed since the tap.
     if case .nowCoverFly(let token) = action {
@@ -1263,6 +1293,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .select: applySelect()
         case .nowCoverTap: applyCoverTap()
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
+        case .wake, .touchDown, .appInactive, .appActive: break  // CLA-226: `reduce` takes them
         case .holdCenter:
             // #809: only where the skin lets the center hold. A late hold does nothing.
             guard s.centerHoldAdds, let id = s.current?.track else { break }
@@ -2471,6 +2502,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     // The iPhone's idle jump: Now Playing opens over the screen that shows. The slide below
     // gives it the built way there (a push, or the built cover fly from Cover Flow).
+    // CLA-226: the dark clock runs only while Keep Screen On is on, so the state is as before when it is Off.
+    if s.keepScreenOn && (action.isUserInput || action == .launch) { s.lastTouchAt = now }
     if action.isUserInput { s.lastInputAt = now }
     // CLA-226: the clock of the 2 minute rule. It starts at the first action with no song playing.
     // CLA-226: the stop clock runs only while Keep Screen On is on, so the state is as before when it is Off.
@@ -2478,6 +2511,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     if case .tick = action, s.idleNowDue(at: now) {
         s.stack.append(Frame(screen: .now)); s.nowMode = .volume
         s.lastInputAt = now  // MENU back gives a new full wait
+    }
+    // CLA-226: 20 s with no touch, the screen goes dark; it lights when it may no longer stay dark.
+    if case .tick = action {
+        if s.darkDue(at: now) { s.backlightDark = true } else if s.litDue(at: now) { s.backlightDark = false }
     }
     if s.localEmpty && s.signedIn && s.stack.count == 1 && s.top.screen == .main { s.stack = [Frame(screen: .noSongs)] }
     if s.top.screen == .noSongs && !s.localEmpty { s.stack = [Frame(screen: .main)] }
