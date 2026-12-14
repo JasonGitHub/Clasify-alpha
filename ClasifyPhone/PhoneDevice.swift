@@ -20,6 +20,7 @@ struct PhoneDevice: View {
             .background(Color.black.ignoresSafeArea())
             .background(PhoneTouchProbe())  // CLA-239: log only
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
+            .environment(\.moveRuns) { MoveBoost.shared.set($0) }  // CLA-304: 120 Hz while a move runs
     }
 
     /// CLA-304: one play log line per screen move, with the screen's highest rate.

@@ -15,7 +15,7 @@ import Testing
     @Test func onlyThePhoneHasTheScreenRowBeforeClicker() {
         #expect(Features(.phone).screenGlassChoice && !Features(.mac).screenGlassChoice && !Features(.macStore).screenGlassChoice)
         let rows = phone().rows(for: Frame(screen: .settings))
-        #expect(rows.firstIndex(of: .screenGlass).map { rows[$0 + 1] } == .clicker)
+        #expect(rows.firstIndex(of: .screenGlass).map { rows[$0 + 2] } == .clicker)  // CLA-226: Keep Screen On between
         #expect(!mainMenu().rows(for: Frame(screen: .settings)).contains(.screenGlass))
         var store = mainMenu()
         store.platform = .macStore
