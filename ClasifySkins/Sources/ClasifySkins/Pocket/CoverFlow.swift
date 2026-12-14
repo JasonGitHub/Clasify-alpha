@@ -302,6 +302,7 @@ struct CoverFlowStrip: View, Animatable {
             art.reflection(side: side, height: side / 4)
         }
         .frame(width: side, height: side * 1.25, alignment: .top)
+        .drawingGroup()  // #824: one layer for `TurnY`, so no seam shows between cover and reflection
     }
 
     /// A cover's 1 point thick edge on the `side` of it (1 right, -1 left): the art's outer
