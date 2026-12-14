@@ -21,9 +21,6 @@ final class PhoneModel {
     let artwork = ArtworkLoader(
         largeCovers: true, disk: DiskCoverStore.inCaches(), preload: AppState.coverFlowPreloadNear)
     @ObservationIgnored private var ticker: Task<Void, Never>?
-    /// CLA-226: the touch that lit the dark screen. Until its last finger lifts, its inputs,
-    /// taps and holds do nothing.
-    @ObservationIgnored private var wakeTouch = false
     /// CLA-308: the memory warning observer, which turns off Cover Flow's read-ahead.
     @ObservationIgnored private var memoryWatch: (any NSObjectProtocol)?
     @ObservationIgnored private var haptics: PhoneHaptics?
@@ -98,19 +95,10 @@ final class PhoneModel {
                 artwork.prefetchNext(in: state)
                 covers.update(from: state)
                 lock.update(from: state, artwork: artwork)
-                Self.keepAwake(state.keepAwake(at: Dependencies.live.now()))
                 if state.tickDue(at: Dependencies.live.now()) { store?.send(.tick) }
                 batteryLog.tick()  // CLA-226: a line every 5 minutes
             }
         }
-    }
-
-    /// CLA-226: Keep Screen On. iOS does not lock the phone by itself while the idle timer is
-    /// off, and only while this app is in front. One play-log line when it changes.
-    private static func keepAwake(_ awake: Bool) {
-        guard UIApplication.shared.isIdleTimerDisabled != awake else { return }
-        UIApplication.shared.isIdleTimerDisabled = awake
-        PlayLog.shared.add("keep screen on: " + (awake ? "auto-lock off" : "auto-lock on"))
     }
 
     /// Starts the haptic tick and the battery reading, once, when the first scene is active.
@@ -146,49 +134,15 @@ final class PhoneModel {
         accountWatch.notice("app active")
     }
 
-    /// CLA-249: the wheel's press taps: firm at the touch, lighter at the lift. CLA-226: none
-    /// for the touch that lights the dark screen.
+    /// CLA-249: the wheel's press taps: firm at the touch, lighter at the lift.
     var wheelFeel: WheelFeel {
-        WheelFeel(down: { [weak self] in if self?.quiet == false { self?.haptics?.wheelDown() } },
-                  lift: { [weak self] in if self?.quiet == false { self?.haptics?.wheelLift() } })
-    }
-
-    /// CLA-226: the screen is dark, or the touch that lit it is still down.
-    private var quiet: Bool { wakeTouch || store.state.backlightDark }
-
-    /// CLA-226: a finger came down anywhere (`PhoneWakeTouch`). On the lit screen it starts the
-    /// 20 s to dark again, also where no control is (Codex on #856). On the dark screen it
-    /// lights the screen and nothing else.
-    func touchBegan() {
-        guard store.state.backlightDark else {
-            if store.state.keepScreenOn { store.send(.touchDown) }
-            return
-        }
-        wakeTouch = true
-        store.send(.wake)
-    }
-
-    /// CLA-226: the last finger lifted. The wake touch ends after the views had this lift, so
-    /// its lift's press and tap are dropped too.
-    func touchesEnded() {
-        guard wakeTouch else { return }
-        Task { @MainActor [weak self] in self?.wakeTouch = false }
-    }
-
-    /// CLA-226: the app left the front or came back. The dark screen lights at once.
-    func sceneActive(_ active: Bool) {
-        if !active { wakeTouch = false }
-        store.send(active ? .appActive : .appInactive)
+        WheelFeel(down: { [weak self] in self?.haptics?.wheelDown() }, lift: { [weak self] in self?.haptics?.wheelLift() })
     }
 
     /// An input from the skin. A press of the center button or of the ring (MENU, play, next,
     /// previous), or a tap on Now Playing's cover, shuffle icon or repeat icon, taps first, then
     /// the store gets the press.
     func send(_ action: Action) {
-        // CLA-226: the touch that lit the dark screen does nothing else; an input on the dark
-        // screen with no touch seen first lights it the same way.
-        if wakeTouch { return }
-        if store.state.backlightDark && action.isUserInput { return store.send(.wake) }
         switch action {
         case .select, .menu, .play, .next, .prev, .nowCoverTap: haptics?.press()  // CLA-257: the cover tap as a center press
         // CLA-311: on the iPhone only Now Playing's two icons send these (no keys on iOS). The

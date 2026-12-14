@@ -55,8 +55,6 @@ public struct Features: Equatable, Sendable {
     public var audioBadge: Bool
     /// CLA-227 (Jason 09:19 JST 12-14): the Settings "Screen" row, Blue or White. The phone only.
     public var screenGlassChoice: Bool
-    /// CLA-226 (Jason 21:31 JST 12-14): the Settings "Keep Screen On" row. The phone only.
-    public var keepScreenOn: Bool
     /// Card AX, change 175: "You’re in" for a beat after a login that worked. Not on the phone
     /// (CLA-276, Jason 00:28 JST 12-14): it goes on at once, as after the beat.
     public var youreInScreen: Bool
@@ -100,7 +98,6 @@ public struct Features: Equatable, Sendable {
         accountWatch = !mac
         audioBadge = !mac
         screenGlassChoice = !mac
-        keepScreenOn = !mac
         youreInScreen = mac
         idleToNowPlaying = !mac
         settingsLogOut = mac
