@@ -1,0 +1,40 @@
+import Testing
+@testable import ClasifyCore
+
+/// CLA-301: the catalog search step takes only the same song.
+@Suite struct CatalogSearchMatchTests {
+    typealias Found = CatalogSearchMatch.Found
+
+    let found = [
+        Found(title: "Song 2", artist: "Blur", album: "Blur"),
+        Found(title: "Song 2", artist: "Blur", album: "Best Of"),
+        Found(title: "song 2", artist: "BLUR", album: "blur"),
+        Found(title: "Song 2 (Live)", artist: "Blur", album: "Blur"),
+        Found(title: "Song 2", artist: "Cover Band", album: "Blur"),
+    ]
+
+    @Test func theSameTitleAndArtistMatchCaseAside() {
+        #expect(CatalogSearchMatch.same(title: "Song 2", artist: "blur", in: found) == [0, 1, 2])
+    }
+
+    @Test func anAlbumMustHaveTheSameTitleToo() {
+        #expect(CatalogSearchMatch.same(title: "Song 2", artist: "Blur", album: "Blur", in: found) == [0, 2])
+    }
+
+    @Test func noSameSongGivesNothingNotTheFirstResult() {
+        #expect(CatalogSearchMatch.same(title: "Girls & Boys", artist: "Blur", in: found).isEmpty)
+        #expect(CatalogSearchMatch.same(title: "Song 2", artist: "Oasis", in: found).isEmpty)
+        #expect(CatalogSearchMatch.same(title: "Song 2", artist: "Blur", album: "Parklife", in: found).isEmpty)
+        #expect(CatalogSearchMatch.same(title: "Song 2", artist: "Blur", in: []).isEmpty)
+    }
+
+    @Test func theArtistComparesAccentsAside() {
+        let beyonce = [Found(title: "Halo", artist: "Beyoncé", album: nil)]
+        #expect(CatalogSearchMatch.same(title: "Halo", artist: "Beyonce", in: beyonce) == [0])
+    }
+
+    @Test func theTermIsTheTitleAndTheArtist() {
+        #expect(CatalogSearchMatch.term(title: "Song 2", artist: "Blur") == "Song 2 Blur")
+        #expect(CatalogSearchMatch.term(title: "Song 2", artist: "") == "Song 2")
+    }
+}
