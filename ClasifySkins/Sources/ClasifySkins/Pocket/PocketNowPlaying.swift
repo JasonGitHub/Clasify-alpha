@@ -129,6 +129,10 @@ struct PocketNowPlaying: View {
             art.reflection(side: side, height: m.nowReflection, fade: m.nowReflectionFade)
         }
         .animation(Self.coverFade, value: shown.map(ObjectIdentifier.init))
+        // #824: flat into one layer first, then tilted once. Tilted on their own, the cover's
+        // bottom edge and the reflection's top edge were two anti-aliased edges on one slanted
+        // line, and the background showed through at each pixel step (light dashes on the iPhone).
+        .drawingGroup()
         .modifier(Tilt(perspective: m.nowTilt))
         .accessibilityHidden(true)
         .onChange(of: fresh.map(ObjectIdentifier.init), initial: true) {
