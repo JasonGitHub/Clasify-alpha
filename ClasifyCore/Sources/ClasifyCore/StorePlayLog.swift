@@ -1,7 +1,7 @@
 import Foundation
 
 /// CLA-230: what the Store writes to the play log (`playLog`): the iPhone's log, and on the Mac the
-/// system log copy (#836).
+/// system log copy when the test flag `playlog.on` is set (#836).
 extension Store {
     /// One line for each effect sent to the player, for the engine's reports, for a load that
     /// failed, for a new toast and for a change of the play settings.

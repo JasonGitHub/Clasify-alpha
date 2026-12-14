@@ -555,12 +555,17 @@ final class AppModel {
         let library = LibrespotLibrary(client: client, popularArtists: popularArtists)
         let player = SpotifyConnectPlayer(client: client, library: library)
         #endif
-        // #836 (Jason "ok" 13:03 JST 12-14): the play log runs on the Mac too, and each line goes
-        // to the system log at the info level (memory only, not kept on disk), for `log stream
-        // --level info --predicate 'subsystem == "com.cappyai.mypod" AND category == "playlog"'`.
-        // A line with a song or playlist name stays private there. Nothing is shown or sent.
-        PlayLog.shared.start { line, names in
-            if names { playLogEcho.info("\(line, privacy: .private)") } else { playLogEcho.info("\(line, privacy: .public)") }
+        // #836 (Jason "ok" 13:03 JST 12-14): with the test flag `playlog.on` (read only, never
+        // written; `defaults write com.cappyai.mypod playlog.on -bool true`), the play log runs
+        // on the Mac too, and each line goes to the system log at the info level (memory only,
+        // not kept on disk), for `log stream --level info --predicate 'subsystem ==
+        // "com.cappyai.mypod" AND category == "playlog"'`. A line with a song or playlist name
+        // stays private there. Nothing is shown or sent. Off by default: the log lines cost
+        // enough to move a frame in the frame test. Remove the flag before 1.0.
+        if UserDefaults.standard.bool(forKey: "playlog.on") {
+            PlayLog.shared.start { line, names in
+                if names { playLogEcho.info("\(line, privacy: .private)") } else { playLogEcho.info("\(line, privacy: .public)") }
+            }
         }
         // CLA-202: the shared Apple Music code gets the Mac's library covers and volume. Set
         // before the store exists, so before any Apple Music read.
