@@ -49,6 +49,8 @@ public final class ArtworkLoader {
     @ObservationIgnored private var ringLoading: Set<String> = []
     /// After a memory warning, until Cover Flow closes: no ring (CLA-308).
     @ObservationIgnored private var ringPaused = false
+    /// The wanted covers other than the ring (playing, next, menu, drawn), which a memory warning keeps.
+    @ObservationIgnored private var baseWanted: Set<String> = []
     /// Cover Flow's middle when the loader last looked, and the way the spin went (+1 or -1, 0 at the start).
     @ObservationIgnored private var flowSel: Int?
     @ObservationIgnored private var flowWay = 0
@@ -133,6 +135,7 @@ public final class ArtworkLoader {
         }
         ids.formUnion(heldMainCovers(in: state))
         let ring = preload > 0 ? flowRing(in: state) : []
+        baseWanted = ids
         let all = ids.union(ring)
         if all != wanted {
             wanted = all
@@ -331,7 +334,8 @@ public final class ArtworkLoader {
     public func memoryWarning() {
         guard preload > 0 else { return }
         ringPaused = true
-        let ring = Set(self.ring).subtracting(flowDrawn)
+        // Codex on #843: a ring cover that is also the playing or next song's stays.
+        let ring = Set(self.ring).subtracting(baseWanted)
         self.ring = []
         wanted.subtract(ring)
         kept = kept.filter { !ring.contains($0.key) }
