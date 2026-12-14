@@ -1504,6 +1504,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .clicker: s.clicker.toggle()
             case .lockScreen: s.lockScreen.toggle()  // CLA-224: the phone shell ends or starts the card
             case .audioQuality: s.audioQuality.toggle()  // CLA-272: Now Playing shows or hides the mark
+            case .screenGlass: s.screenGlass = s.screenGlass.next  // CLA-227: the skin redraws the background
             case .coverFlowShows: s.coverFlowShows = s.coverFlowShows.next  // CLA-220
             case .artistShows: s.artistShows = s.artistShows.next  // CLA-259: the next artist open uses it
             case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
