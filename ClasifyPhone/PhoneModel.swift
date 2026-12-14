@@ -105,10 +105,11 @@ final class PhoneModel {
                 // CLA-226: a finger held still is a touch too: the 20 s to dark start again.
                 if self?.fingerDown == true, state.keepScreenOn, !state.backlightDark { store?.send(.touchDown) }
                 if state.tickDue(at: Dependencies.live.now()) { store?.send(.tick) }
-                // CLA-226: the brightness first, then auto-lock: at the 2 minute rule the level
-                // is back before the phone may lock (the lock waits while it comes back).
+                // CLA-226: the brightness follows the dark state. CLA-317: auto-lock follows
+                // `keepAwake` alone, so after 2 minutes stopped the phone may lock from dark;
+                // the lock makes the app inactive, and `PhoneBacklight.leave` sets the level back.
                 backlight.follow(dark: store?.state.backlightDark ?? false)
-                Self.keepAwake((store?.state ?? state).keepAwake(at: Dependencies.live.now()) || backlight.busy)
+                Self.keepAwake((store?.state ?? state).keepAwake(at: Dependencies.live.now()))
                 batteryLog.tick()  // CLA-226: a line every 5 minutes
             }
         }

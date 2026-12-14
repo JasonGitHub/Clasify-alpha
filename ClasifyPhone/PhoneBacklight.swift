@@ -30,8 +30,6 @@ import UIKit
     private var checkedStart = false
     /// One log line for a change not ours, each time dark.
     private var movedLogged = false
-    /// The screen is dark, or its light is still coming back.
-    private(set) var busy = false
     private var dark = false
 
     init(defaults: UserDefaults = .standard) {
@@ -86,7 +84,6 @@ import UIKit
         let level = saved ?? screen.brightness
         saved = level
         defaults.set(Double(level), forKey: Self.savedKey)
-        busy = true
         movedLogged = false
         PlayLog.shared.add("keep screen on: dark")
         fade(to: Self.darkLevel, over: Self.fadeIn, then: nil)
@@ -96,7 +93,7 @@ import UIKit
         ramp?.cancel()
         // Nothing saved (never dark, or the person's change won): nothing to set back, and
         // a level left from a stop while dark stays for `enter`.
-        guard let level = saved else { busy = dark; return }
+        guard let level = saved else { return }
         guard let screen else { return end() }
         PlayLog.shared.add("keep screen on: lit")
         if once {
@@ -110,7 +107,6 @@ import UIKit
     private func end() {
         ramp = nil
         saved = nil
-        busy = dark
         defaults.removeObject(forKey: Self.savedKey)
     }
 
