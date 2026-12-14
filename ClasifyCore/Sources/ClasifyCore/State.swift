@@ -280,7 +280,7 @@ public enum Row: Equatable, Sendable {
     case audioQuality
     /// CLA-227: the iPhone's "Screen" row, before Clicker: Blue or White (`ScreenGlass`).
     case screenGlass
-    /// CLA-226: the iPhone's "Keep Screen On" row, after Screen, before Clicker. Off or On.
+    /// CLA-226: the iPhone's "Screen On" row (was "Keep Screen On"), after Screen, before Clicker. Off or While Playing.
     case keepScreenOn
     /// CLA-223: the Library setting (CLA-250: was "Songs"), "All" (the default) or "Library Only"
     /// (`AppState.songsScope`).
