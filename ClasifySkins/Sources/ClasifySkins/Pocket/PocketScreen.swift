@@ -101,6 +101,10 @@ struct PocketMeasures: Equatable, Sendable {
     /// Now Playing's shuffle and repeat slider drops this far, to stay on the progress bar,
     /// which keeps its place from the screen's bottom. 0 on the Mac and the nano.
     var sliderDrop: CGFloat = 0
+    /// CLA-305: how far Now Playing's bottom row (time, volume and scrub bars, the shuffle and
+    /// repeat slider) sits above its built place, with the toast and the hint tip over it. 0 on
+    /// the Mac and the nano.
+    var nowRowLift: CGFloat = 0
 
     /// The main menu's and Playlists' covers: the side of each, centered in the 150 point pane.
     var artSide: Double = 250
@@ -128,8 +132,8 @@ struct PocketMeasures: Equatable, Sendable {
     /// (284.5 - 19) / 9 = 29.5 by the list's own rule. The four redrawn layouts (Designer 2's
     /// "Redraws for the taller screen"):
     /// - Main menu and Playlists covers: the pane's height + 25, so -79.75, -12.5 in the pane.
-    /// - Now Playing: a 150 point cover at (9, 18), the same tilt (its perspective term over
-    ///   1.185, the cover's growth), a 26 point reflection, text at 176.8.
+    /// - Now Playing: a 150 point cover at (9, 24) (CLA-305; 18 before), the same tilt (its
+    ///   perspective term over 1.185, the cover's growth), a 26 point reflection, text at 176.8.
     /// - Cover Flow (#828, Jason 11:31 JST 12-14): 161.3 point covers at 24.3, 89 then 28.6
     ///   apart, depth 115.6, with Now Playing's reflection: 54.5 / 150 of the side, and one fade
     ///   for both, 0.35 to 0 (`phoneReflectionFade`, Jason 11:37 JST 12-14).
@@ -141,16 +145,18 @@ struct PocketMeasures: Equatable, Sendable {
 
     static let phone = PocketMeasures(
         screenHeight: 284.5,
-        nowCoverSide: 150, nowCoverLeft: 9, nowCoverTop: 18, nowReflection: 54.5,  // CLA-228 (Jason 20:51 JST 12-12): longer
+        // CLA-305 (Jason 14:19 JST 12-14, "12 together"): the cover and text 6 down (top 18 and
+        // tops [51.3, 70.3, 86.6, 121.7] before), the bottom row 6 up (`nowRowLift`).
+        nowCoverSide: 150, nowCoverLeft: 9, nowCoverTop: 24, nowReflection: 54.5,  // CLA-228 (Jason 20:51 JST 12-12): longer
         nowReflectionFade: phoneReflectionFade,  // #828 (Jason 11:37 JST 12-14): one reflection with Cover Flow's
         nowTilt: 0.001259 / 1.185,
-        nowTextLeft: 176.8, nowTextTops: [51.3, 70.3, 86.6, 121.7],  // CLA-228: -7.1, -9.4, -9.9, +7.8
+        nowTextLeft: 176.8, nowTextTops: [57.3, 76.3, 92.6, 127.7],  // CLA-228: -7.1, -9.4, -9.9, +7.8; CLA-305: +6
         flowSide: 161.3, flowTop: 24.3, flowFirst: 89, flowStep: 28.6, flowPerspective: 115.6,
         flowSpread: 44 * 1.2, flowPixelSide: 120 * 1.2,
         flowReflectionRatio: 54.5 / 150,
         flowReflectionFade: phoneReflectionFade,
         panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,
-        sliderDrop: 284.5 - Pocket.screenHeight,
+        sliderDrop: 284.5 - Pocket.screenHeight, nowRowLift: 6,
         artSide: 284.5 + 25,
         scrollInterval: 1.0 / 120, effectInterval: 1.0 / 120)
 
@@ -247,6 +253,8 @@ enum Pocket {
 
 /// The LCD: the header, then a list, a message or Now Playing, then the bar and the toast.
 struct PocketScreen: View {
+    /// CLA-305: Now Playing's toast rides with its bottom row.
+    @Environment(\.pocketMeasures.nowRowLift) private var nowRowLift
     /// CLA-196: the drawn body's LCD height (`pocketMeasures`).
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
     /// CLA-227: the list pane's fill follows the Screen setting (`PaneGlassKey`).
@@ -455,7 +463,7 @@ struct PocketScreen: View {
             if top.screen == .pay {
                 EmptyView()  // spec D: no toast or tip over the pay screens
             } else if !state.toast.isEmpty {
-                Self.toast(state.toast, bottom: top.screen == .now ? 44 : 16)
+                Self.toast(state.toast, bottom: top.screen == .now ? 44 + nowRowLift : 16)
             } else if state.hintTip, let hint = state.hint, state.hintOnDevice {
                 HintTip(hint: hint, from: state.hintTipAt, onNow: top.screen == .now)
             }
@@ -618,12 +626,14 @@ struct HintTip: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
+    /// CLA-305: on Now Playing the tip rides with the bottom row.
+    @Environment(\.pocketMeasures.nowRowLift) private var nowRowLift
 
     var body: some View {
         TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: reduceMotion || fixedTime != nil)) { context in
             let t = (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from
             let words = Labels.hintTip(hint)
-            PocketScreen.toastBox(bottom: Self.bottom(hint, onNow: onNow)) {
+            PocketScreen.toastBox(bottom: Self.bottom(hint, onNow: onNow) + (onNow ? nowRowLift : 0)) {
                 HStack(spacing: 4) {
                     Text(words.lead)
                     if let mark = words.mark {
