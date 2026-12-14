@@ -28,6 +28,13 @@ import Testing
         #expect(CatalogSearchMatch.same(title: "Song 2", artist: "Blur", in: []).isEmpty)
     }
 
+    /// CLA-302 round 3: the library add logs both counts, so a log shows when only the album
+    /// title stops the match. Same title and artist, but no same album: nothing to add.
+    @Test func theAlbumCompareCanLeaveNoneWhereTitleAndArtistHaveSome() {
+        #expect(CatalogSearchMatch.same(title: "Song 2", artist: "Blur", in: found).count == 3)
+        #expect(CatalogSearchMatch.same(title: "Song 2", artist: "Blur", album: "Parklife", in: found).isEmpty)
+    }
+
     @Test func theArtistComparesAccentsAside() {
         let beyonce = [Found(title: "Halo", artist: "Beyoncé", album: nil)]
         #expect(CatalogSearchMatch.same(title: "Halo", artist: "Beyonce", in: beyonce) == [0])
