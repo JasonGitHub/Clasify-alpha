@@ -261,15 +261,19 @@ public enum AppleMusicReads {
         }
         var how = "play parameters"
         var ids = Array(own.lazy.compactMap { Self.catalogID($0) }.prefix(3))
+        var isrcFound: Int?
         if ids.isEmpty, let isrc = own.lazy.compactMap({ $0.isrc }).first(where: { !$0.isEmpty }) {
             how = "ISRC"
             let found = try await MusicCatalogResourceRequest<Song>(matching: \.isrc, equalTo: isrc).response().items
+            isrcFound = found.count
             ids = found.prefix(1).map(\.id.rawValue)
         }
-        guard !ids.isEmpty else {
-            PlayLog.shared.add("popular artist: no catalog song ID (\(own.count) songs), own songs")
-            throw AppleMusicReadError.missing
+        if ids.isEmpty {  // CLA-301: why, then the catalog search
+            PlayLog.shared.add("popular artist: no catalog song ID (\(own.count) songs): " + missingReason(own, isrcFound: isrcFound))
+            how = "search"
+            if let first = own.first { ids = Array(await searchIDs(for: first, album: false, line: "popular artist").prefix(3)) }
         }
+        guard !ids.isEmpty else { throw AppleMusicReadError.missing }
         for id in ids {
             var request = MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: MusicItemID(id))
             request.properties = [.artists]
@@ -343,15 +347,21 @@ public enum AppleMusicReads {
         let title = known[0].albumTitle?.lowercased()
         var how = "play parameters"
         var id = known.lazy.compactMap { Self.catalogID($0) }.first
+        var isrcFound: Int?, isrcSame: Int?
         if id == nil, let isrc = known.lazy.compactMap({ $0.isrc }).first(where: { !$0.isEmpty }) {
             how = "ISRC"
             let found = try await MusicCatalogResourceRequest<Song>(matching: \.isrc, equalTo: isrc).response().items
-            id = found.first { $0.albumTitle?.lowercased() == title }?.id.rawValue
+            let same = found.filter { $0.albumTitle?.lowercased() == title }
+            isrcFound = found.count; isrcSame = same.count
+            id = same.first?.id.rawValue
         }
-        guard let id else {
-            PlayLog.shared.add("outside album: no catalog song ID (\(known.count) songs)")
-            throw AppleMusicReadError.missing
+        if id == nil {  // CLA-301: why, then the catalog search
+            PlayLog.shared.add("outside album: no catalog song ID (\(known.count) songs): "
+                + missingReason(known, isrcFound: isrcFound, isrcSameTitle: isrcSame))
+            how = "search"
+            id = await searchIDs(for: known[0], album: true, line: "outside album").first
         }
+        guard let id else { throw AppleMusicReadError.missing }
         var request = MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: MusicItemID(id))
         request.properties = [.albums]
         guard let song = try await request.response().items.first,
@@ -365,6 +375,45 @@ public enum AppleMusicReads {
             + "can't play), \(known.count) known, \(PlayLog.ms(since: started)) ms")
         guard !playable.isEmpty else { throw AppleMusicReadError.noList }
         return playable
+    }
+
+    // MARK: The catalog search step (CLA-301)
+
+    /// CLA-301: why the play parameters and the ISRC gave no catalog ID, for the play log: the
+    /// key names of the first song's play parameters (no values), how many songs have an ISRC,
+    /// and what the ISRC read found. No names, no IDs.
+    private static func missingReason(_ songs: [Song], isrcFound: Int?, isrcSameTitle: Int? = nil) -> String {
+        var keys = "none"
+        if let params = songs.first?.playParameters, let data = try? JSONEncoder().encode(params),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            keys = json.keys.sorted().joined(separator: ",")
+        }
+        let isrcs = songs.filter { !($0.isrc ?? "").isEmpty }.count
+        var line = "params keys \(keys); isrc \(isrcs) of \(songs.count); "
+        line += isrcFound.map { "ISRC read \($0) found" } ?? "no ISRC read"
+        if let isrcSameTitle { line += ", \(isrcSameTitle) same album title" }
+        return line
+    }
+
+    /// CLA-301: the last step: one catalog search for `song` by its title and artist, and the
+    /// catalog IDs of the results that are the same song (`CatalogSearchMatch`), with `album`
+    /// also the same album title. Empty when none is: never the first result as is. A failed
+    /// search logs its error type and gives nothing, so the caller keeps the own songs.
+    private static func searchIDs(for song: Song, album: Bool, line: String) async -> [String] {
+        var request = MusicCatalogSearchRequest(term: CatalogSearchMatch.term(title: song.title, artist: song.artistName), types: [Song.self])
+        request.limit = 10
+        let found: [Song]
+        do {
+            found = Array(try await request.response().songs)
+        } catch {
+            PlayLog.shared.add("\(line): catalog search failed (\(type(of: error))), own songs")
+            return []
+        }
+        let same = CatalogSearchMatch.same(
+            title: song.title, artist: song.artistName, album: album ? song.albumTitle ?? "" : nil,
+            in: found.map { CatalogSearchMatch.Found(title: $0.title, artist: $0.artistName, album: $0.albumTitle) })
+        if same.isEmpty { PlayLog.shared.add("\(line): catalog ID from search, no same song (\(found.count) found), own songs") }
+        return same.map { found[$0].id.rawValue }
     }
 
     /// The library songs of album `albumID` (`applemusic:album:<MusicKit album ID>`), in disc
