@@ -498,7 +498,8 @@ public enum SongsScope: String, CaseIterable, Sendable {
 
 /// CLA-227 (Jason 09:19 JST 12-14): the iPhone's Screen setting, the screens' background:
 /// Blue (as built) or White. Only the background gradient changes.
-public enum ScreenGlass: String, CaseIterable, Sendable {
+/// Codable: CLA-310, the lock card's content carries it.
+public enum ScreenGlass: String, CaseIterable, Codable, Sendable {
     case blue = "Blue", white = "White"
     public var next: ScreenGlass { self == .blue ? .white : .blue }
 }
