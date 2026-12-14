@@ -331,7 +331,7 @@ struct PocketScreen: View {
                     } else if let logo {
                         ServiceLogo(service: logo).frame(width: Pocket.screenWidth - Pocket.paneWidth)
                     } else {
-                        MainArtPanel(tracks: state.mainArt)
+                        MainArtPanel(tracks: state.mainArt, next: state.nextArt)
                     }
                 }
                 .padding(.leading, Pocket.paneWidth).transition(stay)

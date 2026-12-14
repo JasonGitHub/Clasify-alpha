@@ -30,7 +30,7 @@ struct MainArt: View {
     @State private var start = Date.timeIntervalSinceReferenceDate
 
     /// Seconds that each cover shows, and seconds of the fade to the next (as on the device).
-    static let slot = 6.8, fade = 0.6
+    static let slot = mainArtSlot, fade = mainArtFade  // CLA-303: in the core, for the loop timing
     /// The side of each cover in points, centered in the 150 x 225 panel, with no zoom
     /// (card AL: 250, so people on a cover are not cut off). This is the Mac's; each body gives
     /// its own (`PocketMeasures.artSide`).
@@ -229,6 +229,9 @@ struct MainArt: View {
 /// replaces covers that show.
 struct MainArtPanel: View {
     let tracks: [ClasifyCore.Track]
+    /// CLA-303: the set that comes after this one's loop (`AppState.nextArt`). Its first
+    /// covers are asked for early, so they are loaded when it takes over.
+    var next: [ClasifyCore.Track] = []
     @Environment(\.artwork) private var artwork
     /// The phone waits for the large covers (`MainArt.coverID`), so the panel does too.
     @Environment(\.pocketMeasures) private var measures
@@ -237,8 +240,9 @@ struct MainArtPanel: View {
     @State private var shown: [ClasifyCore.Track]
     @State private var generation = 0
 
-    init(tracks: [ClasifyCore.Track]) {
+    init(tracks: [ClasifyCore.Track], next: [ClasifyCore.Track] = []) {
         self.tracks = tracks
+        self.next = next
         _shown = State(initialValue: tracks)
     }
 
@@ -259,6 +263,12 @@ struct MainArtPanel: View {
                 .id(generation)
                 .zIndex(Double(generation))
                 .transition(MainArt.crossfade)
+        }
+        // CLA-303: asking for a cover starts its load, as `MainArt` does for its own.
+        .task(id: next.map { MainArt.firstCoverID(for: $0, smallStandsIn: standsIn) }) {
+            for track in next {
+                if let id = MainArt.firstCoverID(for: track, smallStandsIn: standsIn) { _ = artwork.lookup(id) }
+            }
         }
         .onChange(of: ready ? tracks.map(\.coverID) : nil) { _, ids in
             guard ids != nil else { return }

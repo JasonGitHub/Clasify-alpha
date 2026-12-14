@@ -318,6 +318,9 @@ public struct Dependencies: Sendable {
     public var random: @Sendable (Int) -> Int  // uniform in 0..<n
     /// CLA-97: the Mac's time zone, for the day and time bands of `day_active`.
     public var timeZone = TimeZone.current
+    /// CLA-303: the main menu's covers move: Reduce Motion is off and the app shows. When false,
+    /// the covers keep their set (`AppState.artLoopUntil`). The app sets it; tests leave it on.
+    public var artMoves: @Sendable () -> Bool = { true }
 
     public init(now: @escaping @Sendable () -> Double, random: @escaping @Sendable (Int) -> Int) {
         self.now = now; self.random = random
@@ -348,6 +351,9 @@ let seekSlack = 2.0
 
 /// The most covers that take turns on the main menu.
 public let mainArtCount = 8
+/// Seconds that each main menu cover shows, and seconds of the fade to the next (as on the
+/// device). `MainArt` draws with them; CLA-303's new set after each loop times with them.
+public let mainArtSlot = 6.8, mainArtFade = 0.6
 /// Seconds after the main menu selection changes before its covers change.
 public let artDelay = 0.3
 
@@ -1721,6 +1727,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 s.artUntil = 0
                 if let row = s.halfRow { s.artRow = row }
             }
+            if s.artLoopUntil > 0 && now > s.artLoopUntil {  // CLA-303: the next set, after a loop
+                if env.artMoves() { s.renewArt() } else { s.artLoopUntil = s.nextArtLoop(after: now) }
+            }
             // The volume bar hides, and a slider goes back to the progress bar.
             if s.overlayUntil > 0 && now > s.overlayUntil { s.overlayUntil = 0; s.nowMode = .volume }
             if s.scrollUntil > 0 && now > s.scrollUntil { s.scrollUntil = 0 }
@@ -2428,7 +2437,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     let wasSignedIn = s.signedIn
     let rowBefore = s.halfRow
     let wasOffline = s.offline
-    let artBefore = (s.artRow, s.library, s.current, s.loadedTracks, s.extraTracks)  // copies share storage, so this is cheap
+    let artBefore = (s.artRow, s.library, s.current, s.loadedTracks, s.extraTracks, s.mainArt)  // copies share storage, so this is cheap
     let searchBefore = SearchInputs(s)
     apply()
     searchAfter(&s, searchBefore, now: now)
@@ -2503,6 +2512,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         let opened = before.1 != s.top.screen || before.0 != s.stack.count
         if opened && s.top.screen == .main {
             s.artSeed = env.random(1 << 30); s.artRow = s.mainRow; s.artUntil = 0
+            s.artSkip = []; s.artAvoid = nil  // CLA-303: a fresh set, as before
         } else if s.halfRow != rowBefore || opened {
             s.artUntil = now + artDelay
         }
@@ -2525,6 +2535,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.artTok += 1; s.artReads[id] = s.artTok
             fx.append(.readArtTracks(token: s.artTok, playlist: id))
         }
+    }
+    // CLA-303: the main menu's covers change set after each loop of `MainArt`.
+    if case .reset = action {} else {
+        let opened = before.1 != s.top.screen || before.0 != s.stack.count
+        s.armArtLoop(now: now, restarted: (opened && s.top.screen == .main) || s.mainArt != artBefore.5, seed: { env.random(1 << 30) })
     }
     // The bar for the playing track comes and goes, so keep the selection in the rows that show.
     if s.top.screen.isList { s.top.off = clamp(s.top.off, s.top.sel - s.shownRows + 1, s.top.sel) }
