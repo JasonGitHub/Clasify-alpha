@@ -876,13 +876,23 @@ public enum AppleMusicReads {
     ) async -> [Item] {
         let batches = stride(from: 0, to: values.count, by: 100).map { Array(values[$0..<min($0 + 100, values.count)]) }
         let started = ContinuousClock.now
-        let read = await Retry.batches(batches, waits: waits) { try await request($0).response().items }
+        let read = await Retry.batches(batches, waits: waits, tried: { index, tries in  // CLA-314
+            if let line = Retry.batchLine(index: index, count: batches.count, tries: tries, kind: errorKind) {
+                PlayLog.shared.add(line)
+            }
+        }) { try await request($0).response().items }
         if read.failed { missedCovers = true }
         if !batches.isEmpty {  // CLA-230
             PlayLog.shared.add("catalog read \(values.count) keys in \(batches.count) batches: \(read.values.count) read"
                 + (read.failed ? ", some failed" : "") + ", \(PlayLog.ms(since: started)) ms")
         }
         return read.values.flatMap { Array($0) }
+    }
+
+    /// CLA-314: an error's kind for the play log: its NSError domain and code only, never its text.
+    private static func errorKind(_ error: any Error) -> String {
+        let ns = error as NSError
+        return "\(ns.domain) \(ns.code)"
     }
 
     /// A catalog read failed after its tries, so some songs have no cover. The library reads

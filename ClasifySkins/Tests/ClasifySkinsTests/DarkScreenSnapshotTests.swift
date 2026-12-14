@@ -74,6 +74,59 @@ extension PocketSnapshotTests {
         }
     }
 
+    /// A cover of red and blue stripes, 8 pixels wide, so a pan of a few points changes pixels.
+    static func stripedImage() -> CGImage? {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let context = CGContext(
+            data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        for x in stride(from: 0, to: 64, by: 8) {
+            context?.setFillColor(x % 16 == 0 ? CGColor(srgbRed: 0.85, green: 0.35, blue: 0.2, alpha: 1)
+                                              : CGColor(srgbRed: 0.2, green: 0.35, blue: 0.85, alpha: 1))
+            context?.fill(CGRect(x: x, y: 0, width: 8, height: 64))
+        }
+        return context?.makeImage()
+    }
+
+    /// The main menu panel's dark copy, drawn now, held at `held` or moving with the clock (nil).
+    func darkPanel(_ tracks: [ClasifyCore.Track], art: Artwork, held: Double?, scale: CGFloat, name: String?) throws -> [UInt8] {
+        var environment = EnvironmentValues()
+        environment.artwork = art
+        environment.pocketMeasures = .phone
+        let size = CGSize(width: 150, height: 225)
+        let image = try #require(DarkScreen<MainArt>.dimmed(MainArt(tracks: tracks), environment, size: size, scale: scale, held: held))
+        if let name, let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+           let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("phone-\(name)\(scale == 1 ? "-1x" : "").png"))
+        }
+        return try #require(K3DRimTests.rgba(image, Int(size.width * scale), Int(size.height * scale)))
+    }
+
+    /// CLA-226 (Jason 01:23 JST 12-15: "should split view panning also stop when dark? i see it
+    /// jumping at 1hz"): while dark, the main menu's cover holds still. Two dark copies drawn one
+    /// second apart are the same, pixel for pixel; without the hold the cover has moved.
+    /// Pictures: `phone-cla226-dark-cover-held-0s` and `-1s`, at 2x and 1x.
+    /// It waits with `Thread.sleep`, not `Task.sleep`: an await would let other tests on the main
+    /// actor draw a live main menu, which sets `MainArt.liveStart` in the middle of this test.
+    @Test func theDarkMainMenuCoverHoldsStill() throws {
+        let stripes = try #require(Self.stripedImage())
+        let art = Artwork { _ in stripes }
+        let tracks = Array(phoneLibrary().library[0].tracks.prefix(3))
+        let before = MainArt.liveStart
+        defer { MainArt.liveStart = before }
+        let darkAt = Date.timeIntervalSinceReferenceDate
+        MainArt.liveStart = darkAt - 3  // the main menu showed for 3 s, its first cover is panning
+        let held0 = try darkPanel(tracks, art: art, held: darkAt, scale: 2, name: "cla226-dark-cover-held-0s")
+        _ = try darkPanel(tracks, art: art, held: darkAt, scale: 1, name: "cla226-dark-cover-held-0s")
+        let free0 = try darkPanel(tracks, art: art, held: nil, scale: 2, name: nil)
+        Thread.sleep(forTimeInterval: 1)
+        let held1 = try darkPanel(tracks, art: art, held: darkAt, scale: 2, name: "cla226-dark-cover-held-1s")
+        _ = try darkPanel(tracks, art: art, held: darkAt, scale: 1, name: "cla226-dark-cover-held-1s")
+        let free1 = try darkPanel(tracks, art: art, held: nil, scale: 2, name: nil)
+        #expect(held0 == held1, "the held cover moved")
+        #expect(free0 != free1, "with no hold the cover should pan in 1 s, so the test would prove nothing")
+    }
+
     /// The screens Jason asked about: Now Playing, a menu, a list, Cover Flow and its song panel.
     func darkScreens(_ s: AppState) -> [(String, [Screen], Int)] {
         [("now", [.now], 0), ("main", [], 1), ("list", [.playlists, .tracks(playlist: s.library[0].id)], 1),

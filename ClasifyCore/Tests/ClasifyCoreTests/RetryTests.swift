@@ -78,6 +78,36 @@ struct RetryTests {
         #expect(waits.isEmpty)
     }
 
+    // CLA-314: each batch's tries reach the log line, with their errors in order.
+    @Test func eachBatchReportsItsTriesAndErrors() async {
+        var reports: [Int: [Retry.Try]] = [:], calls: [Int: Int] = [:]
+        _ = await Retry.batches([1, 2], sleep: { _ in }, tried: { reports[$0] = $1 }) { (batch: Int) -> Int in
+            calls[batch, default: 0] += 1
+            if batch == 1 && calls[1]! < 3 { throw Failed() }
+            return batch
+        }
+        #expect(reports[0]?.count == 3)
+        #expect(reports[0]?.map { $0.error != nil } == [true, true, false])
+        #expect(reports[1]?.count == 1)
+        #expect(reports[1]?.first?.error == nil)
+    }
+
+    @Test func aQuickBatchWithOneTryGivesNoLine() {
+        let line = Retry.batchLine(index: 0, count: 2, tries: [.init(ms: 1000, error: nil)], kind: { _ in "x" })
+        #expect(line == nil)
+    }
+
+    @Test func aSlowBatchGivesItsTimeWithNoError() {
+        let line = Retry.batchLine(index: 1, count: 2, tries: [.init(ms: 6001, error: nil)], kind: { _ in "x" })
+        #expect(line == "catalog batch 2 of 2: tries 1, ms per try 6001, no error")
+    }
+
+    @Test func aRetriedBatchGivesEachTryAndEachErrorKind() {
+        let tries: [Retry.Try] = [.init(ms: 900, error: Failed()), .init(ms: 120, error: Failed()), .init(ms: 300, error: nil)]
+        let line = Retry.batchLine(index: 0, count: 1, tries: tries, kind: { _ in "Domain 7" })
+        #expect(line == "catalog batch 1 of 1: tries 3, ms per try 900/120/300, errors Domain 7; Domain 7")
+    }
+
     @Test func theLibraryAsksForOneRereadAfter30s() {
         #expect(Retry.rereadAfter == .seconds(30))
     }

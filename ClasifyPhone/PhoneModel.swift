@@ -21,9 +21,9 @@ final class PhoneModel {
     let artwork = ArtworkLoader(
         largeCovers: true, disk: DiskCoverStore.inCaches(), preload: AppState.coverFlowPreloadNear)
     @ObservationIgnored private var ticker: Task<Void, Never>?
-    /// CLA-226: the touch that lit the dark screen. Until its last finger lifts, its inputs,
-    /// taps and holds do nothing.
-    @ObservationIgnored private var wakeTouch = false
+    /// CLA-226, CLA-316: the touch that lit the dark screen. Its inputs, taps and holds do
+    /// nothing, also a press that SwiftUI sends after the lift (`WakeGate`).
+    @ObservationIgnored private var wakeGate = WakeGate()
     /// CLA-226: the phone's real brightness while the screen is dark.
     @ObservationIgnored private let backlight = PhoneBacklight()
     /// CLA-226: a finger is down. While it stays down the screen does not go dark (Codex on #856).
@@ -34,6 +34,7 @@ final class PhoneModel {
     @ObservationIgnored private var battery: PhoneBattery?
     /// CLA-226: play log lines for battery use per screen state.
     @ObservationIgnored private let batteryLog: PhoneBatteryLog
+    @ObservationIgnored private let badgeLog = PhoneBadgeLog()  // CLA-318: log only
     @ObservationIgnored private let volume: PhoneVolume
     @ObservationIgnored private let lock = PhoneLockActivity()
     /// CLA-269: notices a change of the iPhone's Apple account while the app runs.
@@ -95,7 +96,7 @@ final class PhoneModel {
         ) { [artwork] _ in
             MainActor.assumeIsolated { artwork.memoryWarning() }
         }
-        ticker = Task { [weak self, weak store, artwork, covers, lock, backlight, batteryLog] in
+        ticker = Task { [weak self, weak store, artwork, covers, lock, backlight, batteryLog, badgeLog] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let state = store?.state else { return }
@@ -105,11 +106,13 @@ final class PhoneModel {
                 // CLA-226: a finger held still is a touch too: the 20 s to dark start again.
                 if self?.fingerDown == true, state.keepScreenOn, !state.backlightDark { store?.send(.touchDown) }
                 if state.tickDue(at: Dependencies.live.now()) { store?.send(.tick) }
-                // CLA-226: the brightness first, then auto-lock: at the 2 minute rule the level
-                // is back before the phone may lock (the lock waits while it comes back).
+                // CLA-226: the brightness follows the dark state. CLA-317: auto-lock follows
+                // `keepAwake` alone, so after 2 minutes stopped the phone may lock from dark;
+                // the lock makes the app inactive, and `PhoneBacklight.leave` sets the level back.
                 backlight.follow(dark: store?.state.backlightDark ?? false)
-                Self.keepAwake((store?.state ?? state).keepAwake(at: Dependencies.live.now()) || backlight.busy)
+                Self.keepAwake((store?.state ?? state).keepAwake(at: Dependencies.live.now()))
                 batteryLog.tick()  // CLA-226: a line every 5 minutes
+                badgeLog.tick(state)  // CLA-318: when the quality mark first shows
             }
         }
     }
@@ -163,18 +166,17 @@ final class PhoneModel {
     }
 
     /// CLA-226: the screen is dark, or the touch that lit it is still down.
-    private var quiet: Bool { wakeTouch || store.state.backlightDark }
+    private var quiet: Bool { wakeGate.holds(at: Dependencies.live.now()) || store.state.backlightDark }
 
     /// CLA-226: a finger came down anywhere (`PhoneWakeTouch`). On the lit screen it starts the
     /// 20 s to dark again, also where no control is (Codex on #856). On the dark screen it
     /// lights the screen and nothing else.
     func touchBegan() {
         fingerDown = true
-        guard store.state.backlightDark else {
+        guard wakeGate.touchBegan(dark: store.state.backlightDark) else {
             if store.state.keepScreenOn { store.send(.touchDown) }
             return
         }
-        wakeTouch = true
         wake()
     }
 
@@ -184,18 +186,17 @@ final class PhoneModel {
         backlight.follow(dark: store.state.backlightDark)
     }
 
-    /// CLA-226: the last finger lifted. The wake touch ends after the views had this lift, so
-    /// its lift's press and tap are dropped too.
+    /// CLA-226: the last finger lifted. CLA-316: the wake touch's gate stays shut until the next
+    /// touch (or 1 s), so a press that SwiftUI sends after this lift is dropped too.
     func touchesEnded() {
         fingerDown = false
         if store.state.keepScreenOn && !store.state.backlightDark { store.send(.touchDown) }  // the 20 s count from the lift
-        guard wakeTouch else { return }
-        Task { @MainActor [weak self] in self?.wakeTouch = false }
+        wakeGate.lifted(at: Dependencies.live.now())
     }
 
     /// CLA-226: the app left the front or came back. The dark screen lights at once.
     func sceneActive(_ active: Bool) {
-        if !active { wakeTouch = false }
+        if !active { wakeGate.left() }
         // The person's level comes back before anything else when the app leaves the front.
         if active { backlight.enter() } else { backlight.leave() }
         store.send(active ? .appActive : .appInactive)
@@ -207,8 +208,11 @@ final class PhoneModel {
     func send(_ action: Action) {
         // CLA-226: the touch that lit the dark screen does nothing else; an input on the dark
         // screen with no touch seen first lights it the same way.
-        if wakeTouch { return }
-        if store.state.backlightDark && action.isUserInput { return wake() }
+        switch wakeGate.verdict(userInput: action.isUserInput, dark: store.state.backlightDark, at: Dependencies.live.now()) {
+        case .drop: return
+        case .wake: return wake()
+        case .pass: break
+        }
         switch action {
         case .select, .menu, .play, .next, .prev, .nowCoverTap: haptics?.press()  // CLA-257: the cover tap as a center press
         // CLA-311: on the iPhone only Now Playing's two icons send these (no keys on iOS). The

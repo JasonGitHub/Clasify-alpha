@@ -35,16 +35,62 @@ import Testing
         mac.keepScreenOn = true  // no row on the Mac; even so
         send(&mac, .tick, now: 500)
         #expect(!mac.backlightDark)
-        // Stopped for 2 minutes: the phone may lock as normal, so the dark screen lights.
+        // A lit screen stopped for 2 minutes does not go dark (as before CLA-317).
+        var lit = phoneOn()
+        lit.isPlaying = false
+        send(&lit, .tick, now: 101)  // the stop clock starts
+        send(&lit, .touchDown, now: 230)  // a touch: the screen was not left 20 s quiet before the 2 minutes
+        #expect(!lit.keepAwake(at: 300) && !lit.darkDue(at: 300))
+        send(&lit, .tick, now: 300)
+        #expect(!lit.backlightDark)
+    }
+
+    /// CLA-317 (Jason 01:26 JST 12-15, "stay dark and give it back to ios to lock"): stopped for
+    /// 2 minutes, auto-lock is on again but the dark screen stays dark, so the phone locks from
+    /// dark. A touch lights it as always.
+    @Test func afterTwoMinutesStoppedTheDarkScreenStaysDarkAndThePhoneMayLock() {
         var s = phoneOn()
         send(&s, .tick, now: 120)
         #expect(s.backlightDark)
         s.isPlaying = false
         send(&s, .tick, now: 130)
-        #expect(s.playStoppedAt == 130 && s.backlightDark)
-        #expect(!s.litDue(at: 249.9) && s.litDue(at: 250) && s.tickDue(at: 250))
+        #expect(s.playStoppedAt == 130 && s.keepAwake(at: 249.9) && !s.keepAwake(at: 250))
+        #expect(!s.litDue(at: 250) && !s.litDue(at: 10_000))
         send(&s, .tick, now: 250)
-        #expect(!s.backlightDark && !s.darkDue(at: 300))
+        send(&s, .tick, now: 10_000)  // Auto-Lock "Never": dark until a touch
+        #expect(s.backlightDark && !s.keepAwake(at: 10_000))
+        send(&s, .wake, now: 10_001)
+        #expect(!s.backlightDark && !s.keepAwake(at: 10_001) && !s.darkDue(at: 20_000))
+    }
+
+    /// CLA-317: the music plays again while dark past the 2 minutes (the lock card, headphones):
+    /// the screen stays dark and the phone stays awake again.
+    @Test func playingAgainWhileDarkStaysDarkAndAwake() {
+        var s = phoneOn()
+        send(&s, .tick, now: 120)
+        s.isPlaying = false
+        send(&s, .tick, now: 130)
+        send(&s, .tick, now: 300)
+        #expect(s.backlightDark && !s.keepAwake(at: 300))
+        s.isPlaying = true
+        send(&s, .tick, now: 301)
+        #expect(s.playStoppedAt == nil && s.keepAwake(at: 301) && s.backlightDark && !s.litDue(at: 301))
+    }
+
+    /// CLA-317: the setting Off, or leaving the app, still lights the dark screen past the 2 minutes.
+    @Test func theSettingOffStillLightsTheDarkScreen() {
+        var s = phoneOn()
+        send(&s, .tick, now: 120)
+        s.isPlaying = false
+        send(&s, .tick, now: 130)
+        send(&s, .tick, now: 300)
+        #expect(s.backlightDark)
+        s.keepScreenOn = false
+        #expect(s.litDue(at: 301))
+        var away = s
+        away.keepScreenOn = true
+        send(&away, .appInactive, now: 302)
+        #expect(!away.backlightDark)
     }
 
     @Test func theWakeOnlyLightsAndStartsBothClocksAgain() {

@@ -283,6 +283,7 @@ public final class AppleMusicPlayer: Player {
         stopped = true
         loading = false
         wantsPlay = false
+        heldSince = nil  // CLA-318 log: no polls run while stopped (Codex on #865)
         dropSeek("a stop")
         guard hasQueue else { return }
         player.stop()
@@ -628,6 +629,12 @@ public final class AppleMusicPlayer: Player {
         }
     }
 
+    /// CLA-318 (log only): when polls started to be skipped, and why.
+    private var heldSince: (at: ContinuousClock.Instant, why: String)?
+    private func held(_ why: String) {
+        if heldSince == nil { heldSince = (.now, why) }
+    }
+
     private func startPolling() {
         guard poller == nil else { return }
         poller = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
@@ -636,8 +643,13 @@ public final class AppleMusicPlayer: Player {
     }
 
     private func poll() {
-        guard !stopped, !loading else { return }  // stop() also ends the timer; this is a second guard
-        guard !seekOwner.busy else { return }  // CLA-238: reads wait for the set; the bar keeps the wheel's place
+        guard !stopped else { return }  // stop() also ends the timer; this is a second guard
+        guard !loading else { return held("loading") }
+        guard !seekOwner.busy else { return held("seek") }  // CLA-238: reads wait for the set; the bar keeps the wheel's place
+        if let heldSince {  // CLA-318 (log only): polls were skipped for more than 2 s
+            if PlayLog.ms(since: heldSince.at) > 2000 { log.add("poll was held \(PlayLog.ms(since: heldSince.at)) ms (\(heldSince.why))") }
+            self.heldSince = nil
+        }
         let status = player.state.playbackStatus
         let playing = status == .playing
         if let watch = jumpWatch {  // CLA-238: before the queue's end, which a lost song also looks like
@@ -741,6 +753,9 @@ public final class AppleMusicPlayer: Player {
         let report = AudioBadgeReport(Self.badge(player.state.audioVariant), track: track)
         guard report != lastBadge else { return }
         lastBadge = report
+        // CLA-318 (log only): the mark, and how long after the poll first saw the entry. No IDs.
+        log.add("badge sent: \(report.badge.map { "\($0)" } ?? "none"), "
+            + "\(entryStarted.map { "\(PlayLog.ms(since: $0)) ms" } ?? "-") after the entry started")
         send(.audioBadge(report.badge, track: track))
     }
     private var lastBadge: AudioBadgeReport?
