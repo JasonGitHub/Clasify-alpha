@@ -163,6 +163,9 @@ public enum AppleMusicReads {
     /// CLA-302: how many playlists' songs the kept reads hold now (for the play log).
     static func playlistReadCount() async -> Int { await playlistSongs.values().count }
 
+    /// CLA-313: the songs that the iPhone's library add added in this session. Log out clears it.
+    static var added = AddedThisSession()
+
     /// CLA-302: the song that the player's current entry plays, with its store ID (`storeID`).
     static var playing = PlayingEntry<Song>()
 

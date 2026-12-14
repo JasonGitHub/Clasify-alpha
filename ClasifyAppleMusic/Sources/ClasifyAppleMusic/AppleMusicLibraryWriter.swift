@@ -66,6 +66,12 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
                 log.add("library add: in Songs by catalog id")
                 return .alreadyIn
             }
+            // CLA-313 (build 87): the Songs list is read once a session, so a song added seconds
+            // before is not in it yet. One added in this session is already in.
+            if AppleMusicReads.added.contains(track: track, catalog: catalog) {
+                log.add("library add: added in this session")
+                return .alreadyIn
+            }
             log.add("library add: not in Songs, catalog id \(catalog == nil ? "no" : "yes")")
             var fromSearch = false
             if catalog == nil, let song {
@@ -89,6 +95,10 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
                     log.add("library add: in Songs by catalog id (from search)")
                     return .alreadyIn
                 }
+                if let catalog, AppleMusicReads.added.contains(track: track, catalog: catalog) {
+                    log.add("library add: added in this session (from search)")
+                    return .alreadyIn
+                }
                 fromSearch = catalog != nil
             }
             // A read that failed offline, with no other way to the catalog ID, is offline.
@@ -103,6 +113,7 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
             }
             step = "add"
             try await MusicLibrary.shared.add(catalogSong)
+            AppleMusicReads.added.add(track: track, catalog: catalog)  // CLA-313: after the add returned
             log.add("library add: added\(fromSearch ? " (from search)" : "")")
             return .added
         } catch let error as MusicLibrary.Error {
