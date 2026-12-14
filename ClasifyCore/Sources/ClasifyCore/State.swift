@@ -1558,7 +1558,7 @@ public struct AppState: Equatable, Sendable {
     }
 
     /// CLA-303 (Jason "ok" 14:26 JST 12-14): the covers of the main menu's default rows: those
-    /// of Cover Flow. One track for each cover of `albumTracks` (the library's albums, and with
+    /// of Cover Flow. One track for each album of `albumTracks` (the library's albums, and with
     /// `albumsHaveAll` the outside albums, CLA-250), then a cover-only track for each playlist
     /// that Cover Flow shows (`coverFlowPlaylists`, CLA-220) with its Cover Flow cover (CLA-254).
     /// A cover that two of them share is in once. On Spotify the same covers as `albumsList`'s.
@@ -1566,9 +1566,13 @@ public struct AppState: Equatable, Sendable {
     var artPool: [Track] { albumLists.artPool { makeArtPool() } }
     private func makeArtPool() -> [Track] {
         var seen: Set<String> = []
+        var albums: Set<String> = []
         var pool: [Track] = []
         for track in albumTracks {
-            guard let id = track.coverID, seen.insert(id).inserted else { continue }
+            // An album's cover is its first song's with one, as in Cover Flow (`albumCoverIDs`).
+            guard let id = track.coverID else { continue }
+            if let album = track.album?.id, !albums.insert(album).inserted { continue }
+            guard seen.insert(id).inserted else { continue }
             pool.append(track)
         }
         for playlist in coverFlowPlaylists {
