@@ -1,0 +1,98 @@
+import Testing
+@testable import ClasifyCore
+
+/// CLA-303 (Jason "ok" 14:26 JST 12-14): the main menu's default covers come from the albums and
+/// playlists that Cover Flow shows, not only from the library's albums.
+@Suite struct MainArtPoolTests {
+    static let chill = "applemusic:playlist:chill", abba = "applemusic:playlist:abba", same = "applemusic:playlist:same"
+
+    /// The main menu on Apple Music: the albums Blue (c0) and Aja (c1) in the library, an
+    /// outside album (o1) from a playlist song, and the playlists Chill (own cover pc), Abba
+    /// Mix (no cover) and Same (its own cover is Blue's, c0). All lists read.
+    func appleMusic() -> AppState {
+        var s = mainMenu()
+        s.service = .appleMusic; s.words = .appleMusic
+        let songs = ["Blue", "Aja"].enumerated().map { i, name in
+            Track(id: "t\(i)", title: "t\(i)", artist: "a", duration: 100, coverID: "c\(i)",
+                  album: Album(id: "applemusic:album:\(i)", name: name))
+        }
+        let outside = Track(id: "o", title: "o", artist: "z", duration: 100, coverID: "o1",
+                            album: Album(id: "applemusic:album:o", name: "Elsewhere"))
+        s.library = [
+            Playlist(id: Playlist.libraryID, name: "", tracks: songs),
+            Playlist(id: Playlist.allSongsID, name: "", tracks: songs + [outside]),
+            Playlist(id: Self.chill, name: "Chill", tracks: [], trackCount: 1, coverID: "pc", largeCoverID: "pl"),
+            Playlist(id: Self.abba, name: "Abba Mix", tracks: [], trackCount: 3),
+            Playlist(id: Self.same, name: "Same", tracks: [], trackCount: 1, coverID: "c0"),
+        ]
+        s.loadedTracks = [Playlist.libraryID, Playlist.allSongsID]
+        s.playlistsLoaded = true
+        s.artRow = nil  // a default row
+        return s
+    }
+
+    func covers(_ s: AppState) -> Set<String> { Set(s.artPool.compactMap(\.coverID)) }
+
+    @Test func theDefaultCoversAreCoverFlowsAlbumsAndPlaylists() {
+        var s = appleMusic()
+        #expect(s.coverFlowShows == .all && s.songsScope == .all)
+        #expect(covers(s) == ["c0", "c1", "o1", "pc"])
+        s.refreshArt()
+        #expect(Set(s.mainArt.compactMap(\.coverID)) == ["c0", "c1", "o1", "pc"])
+        // The playlist comes as a cover-only track with its Cover Flow covers, small and large.
+        let chill = s.artPool.first { $0.id == Self.chill }
+        #expect(chill?.coverID == "pc" && chill?.largeCoverID == "pl")
+    }
+
+    /// The CTO's ask: an album that is in the library and also comes as a playlist's cover is in
+    /// the pool once.
+    @Test func aCoverThatTwoShareIsInOnce() {
+        let s = appleMusic()
+        #expect(s.artPool.filter { $0.coverID == "c0" }.count == 1)
+        #expect(s.artPool.count == 4)
+        #expect(!s.artPool.contains { $0.id == Self.same } && !s.artPool.contains { $0.id == Self.abba })
+    }
+
+    @Test func albumsOnlyLeavesThePlaylistsOut() {
+        var s = appleMusic()
+        s.coverFlowShows = .albumsOnly
+        #expect(covers(s) == ["c0", "c1", "o1"])
+    }
+
+    @Test func libraryOnlyLeavesTheOutsideAlbumsOut() {
+        var s = appleMusic()
+        s.songsScope = .libraryOnly
+        #expect(covers(s) == ["c0", "c1", "pc"])
+    }
+
+    /// A playlist with no own picture takes its first song's cover, as in Cover Flow (CLA-254).
+    @Test func aPlaylistWithNoPictureTakesItsFirstSongsCover() {
+        var s = appleMusic()
+        let song = Track(id: "p", title: "p", artist: "b", duration: 100, coverID: "song-cover", largeCoverID: "song-large")
+        s.library[3] = Playlist(id: Self.abba, name: "Abba Mix", tracks: [song], trackCount: 1)
+        let abba = s.artPool.first { $0.id == Self.abba }
+        #expect(abba?.coverID == "song-cover" && abba?.largeCoverID == "song-large")
+        #expect(abba?.coverID == s.albumCovers[Self.abba])
+    }
+
+    /// Spotify has no outside albums and no playlist covers in Cover Flow: the covers of its
+    /// Liked Songs, as before.
+    @Test func spotifyKeepsItsLikedSongsCovers() {
+        var s = mainMenu()
+        s.artRow = nil
+        let liked = s.tracks(in: s.albumsList)
+        #expect(!liked.isEmpty && s.service == .spotify)
+        #expect(covers(s) == Set(liked.compactMap(\.coverID)))
+        var seen: Set<String> = []
+        let firsts = liked.filter { $0.coverID.map { seen.insert($0).inserted } ?? false }
+        #expect(s.artPool.map(\.id) == firsts.map(\.id))
+    }
+
+    /// The pool is kept until an input changes, so `refreshArt` does not build it each time.
+    @Test func thePoolIsKeptUntilTheLibraryChanges() {
+        var s = appleMusic()
+        #expect(covers(s).contains("pc"))
+        s.library[2].coverID = "pc2"
+        #expect(covers(s).contains("pc2") && !covers(s).contains("pc"))
+    }
+}
