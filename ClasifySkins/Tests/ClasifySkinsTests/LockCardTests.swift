@@ -179,7 +179,7 @@ extension PocketSnapshotTests {
         let long = String(repeating: "👨‍👩‍👧‍👦", count: 300)
         let card = LockCardContent(title: long, artist: long, album: long, position: 999, count: 9999, playing: true,
                                    elapsed: 1, duration: 2, at: Self.lockAt, cover: real,
-                                   coverFile: LockCoverFile.name(for: String(repeating: "x", count: 500)))
+                                   coverFile: LockCoverFile.name(for: String(repeating: "x", count: 500)), screen: .white)
         #expect(try JSONEncoder().encode(card).count < 4096)
         // A card from before step B (no coverFile) still decodes.
         let old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(lockContent())) as? [String: Any]

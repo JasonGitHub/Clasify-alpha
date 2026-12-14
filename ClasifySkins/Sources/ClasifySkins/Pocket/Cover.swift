@@ -41,6 +41,8 @@ struct CoverArt: View {
     let image: CGImage?
     /// The size of the joined notes.
     var notesSize: CGFloat = 54
+    /// CLA-310: the lock card's Off look: the placeholder's colors through `LockDim`'s formula.
+    var dim = false
 
     /// A cover that showed, with the cover ID it belongs to.
     struct Shown {
@@ -65,10 +67,12 @@ struct CoverArt: View {
                 .id(ObjectIdentifier(image))
                 .transition(.opacity)
         } else {
-            LinearGradient.vertical(Color(hex: 0xd5dee8), Color(hex: 0xa9b8c8))
-                .overlay { IconView(.notes, width: notesSize, height: notesSize).foregroundStyle(.white) }
+            LinearGradient.vertical(tone(0xd5dee8), tone(0xa9b8c8))
+                .overlay { IconView(.notes, width: notesSize, height: notesSize).foregroundStyle(tone(0xffffff)) }
         }
     }
+
+    private func tone(_ hex: UInt32) -> Color { dim ? LockDim.color(hex) : Color(hex: hex) }
 
     /// The reflection under a cover of `side` points: the cover's lower part mirrored, fading out downward.
     func reflection(side: CGFloat, height: CGFloat, strength: Double = 0.35) -> some View {
@@ -85,7 +89,7 @@ struct CoverArt: View {
                     .frame(width: side, height: height, alignment: .top)
                     .clipped()
             } else {  // the mockup turns the placeholder's gradient over, without the notes
-                LinearGradient.vertical(Color(hex: 0xa9b8c8), Color(hex: 0xd5dee8))
+                LinearGradient.vertical(tone(0xa9b8c8), tone(0xd5dee8))
             }
         }
         .frame(width: side, height: height)

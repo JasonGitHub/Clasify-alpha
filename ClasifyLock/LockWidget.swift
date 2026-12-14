@@ -13,14 +13,14 @@ struct LockWidgets: WidgetBundle {
 }
 
 struct LockActivityWidget: Widget {
-    /// The card's background, #1c1c1c (spec); the system rounds the corners.
+    /// The card's background, #1c1c1c (spec), and #101010 when the lock screen is dim
+    /// (CLA-310); the system rounds the corners.
     static let background = Color(red: 0x1c / 255, green: 0x1c / 255, blue: 0x1c / 255)
+    static let dimBackground = Color(red: 0x10 / 255, green: 0x10 / 255, blue: 0x10 / 255)
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LockActivityAttributes.self) { context in
-            LockCard.live(context.state)
-                .activityBackgroundTint(Self.background)
-                .activitySystemActionForegroundColor(.white)
+            LockCardActivity(content: context.state)
         } dynamicIsland: { context in
             // A plain view for now, the cover only (spec): the designed Island is a later feature.
             DynamicIsland {
@@ -35,5 +35,17 @@ struct LockActivityWidget: Widget {
                 LockIslandCover(content: context.state, sharpCover: LockCoverFile.image(for: context.state)).frame(width: 22, height: 22)
             }
         }
+    }
+}
+
+/// The card, with the activity's background in the card body's color, On or Off (CLA-310).
+struct LockCardActivity: View {
+    let content: LockCardContent
+    @Environment(\.isLuminanceReduced) private var off
+
+    var body: some View {
+        LockCard.live(content)
+            .activityBackgroundTint(off ? LockActivityWidget.dimBackground : LockActivityWidget.background)
+            .activitySystemActionForegroundColor(.white)
     }
 }

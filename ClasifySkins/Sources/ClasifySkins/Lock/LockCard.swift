@@ -23,6 +23,9 @@ public struct LockCardContent: Codable, Hashable, Sendable {
     /// CLA-240 step B: the name of the playing song's sharp cover in the App Group
     /// (`LockCoverFile`), or nil. The card draws `cover` when the file is missing.
     public var coverFile: String?
+    /// CLA-310: the Screen setting, for the card's background; nil = White. Optional, so a
+    /// state sent before this field decodes (it shows White until the next update).
+    public var screen: ScreenGlass?
 
     /// The cover's budget: at most 2000 bytes, and at most 2800 bytes as JSON writes it
     /// (`coverFits`). The three texts take at most 480, and the rest of the state about 150.
@@ -62,7 +65,8 @@ public struct LockCardContent: Codable, Hashable, Sendable {
     }
 
     public init(title: String, artist: String, album: String, position: Int, count: Int, playing: Bool,
-                elapsed: Double, duration: Double, at: Date, cover: Data?, coverFile: String? = nil) {
+                elapsed: Double, duration: Double, at: Date, cover: Data?, coverFile: String? = nil,
+                screen: ScreenGlass? = nil) {
         self.title = Self.cut(title)
         self.artist = Self.cut(artist)
         self.album = Self.cut(album)
@@ -74,6 +78,7 @@ public struct LockCardContent: Codable, Hashable, Sendable {
         self.at = at
         self.cover = cover.flatMap { Self.coverFits($0) ? $0 : nil }
         self.coverFile = coverFile
+        self.screen = screen
     }
 
     /// When the song started and when it ends, for the live timer (`Text(timerInterval:)`).
@@ -143,6 +148,9 @@ public struct LockCard: View {
     /// `ImageRenderer` cannot draw the system's bar on the Mac.
     let still: Date?
     let key: (Key, AnyView) -> AnyView
+    /// CLA-310: the lock screen is dim (always-on): the card draws its Off look.
+    @Environment(\.isLuminanceReduced) private var off
+    private var look: LockLook { LockLook(off: off, screen: content.screen ?? .white) }
 
     public init(content: LockCardContent, sharpCover: CGImage? = nil, still: Date? = nil,
                 key: @escaping (Key, AnyView) -> AnyView = { $1 }) {
@@ -175,7 +183,7 @@ public struct LockCard: View {
         .padding(12)
         .frame(maxWidth: .infinity)
         .frame(height: Self.size.height)
-        .background(Self.body)
+        .background(look.body)
     }
 
     // MARK: The screen
@@ -185,21 +193,23 @@ public struct LockCard: View {
         // filled rounded rect with the glass inside it, clipped on its own, so no light pixel
         // shows through the edge's anti-aliased rim (a stroke over a clipped glass lets it).
         ZStack(alignment: .topLeading) {
-            Pocket.glass
+            look.glass
             art.offset(x: Self.margin, y: Self.margin)
             lines.padding(.leading, Self.textLeft).padding(.trailing, 7)
             timeBar
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .mask { RoundedRectangle(cornerRadius: Self.corner - Self.edge).padding(Self.edge) }
-        .background(RoundedRectangle(cornerRadius: Self.corner).fill(Color(hex: 0x2a2a2a)))
+        .background(RoundedRectangle(cornerRadius: Self.corner).fill(look.edge))
         .frame(maxWidth: .infinity)
         .frame(height: Self.screenHeight)
     }
 
     /// The built tilted cover and its reflection, at 84 points.
     private var art: some View {
-        let art = CoverArt(image: sharpCover ?? content.coverImage, notesSize: Self.cover * 80 / 150)
+        // CLA-310: Off, the cover (or the notes placeholder) goes through the formula.
+        let image = sharpCover ?? content.coverImage
+        let art = CoverArt(image: off ? image.flatMap(LockDim.image) : image, notesSize: Self.cover * 80 / 150, dim: off)
         return VStack(spacing: 0) {
             art.frame(width: Self.cover, height: Self.cover).clipped()
             art.reflection(side: Self.cover, height: Self.cover * 0.17, strength: 0.4)
@@ -213,11 +223,11 @@ public struct LockCard: View {
     /// the screen's top): each top is 53 + (old top - 45) x 1.12.
     private var lines: some View {
         ZStack(alignment: .topLeading) {
-            line(content.title, size: 13.4, color: .black, top: 21.6)
-            line(content.artist, size: 11.2, color: Color(hex: 0x1e1e1e), top: 40.7)
-            line(content.album, size: 11.2, color: Color(hex: 0x1e1e1e), top: 56.4)
+            line(content.title, size: 13.4, color: look.title, top: 21.6)
+            line(content.artist, size: 11.2, color: look.artist, top: 40.7)
+            line(content.album, size: 11.2, color: look.artist, top: 56.4)
             if content.count > 0 {
-                line("\(content.position) of \(content.count)", size: 11.2, color: Color(hex: 0x292929), top: 72.0)
+                line("\(content.position) of \(content.count)", size: 11.2, color: look.position, top: 72.0)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -238,7 +248,7 @@ public struct LockCard: View {
             leftLabel.frame(width: 24, alignment: .trailing)
         }
         .font(.helvetica(8.2, bold: true))
-        .foregroundStyle(.black)
+        .foregroundStyle(look.time)
         .monospacedDigit()
         .lineLimit(1)
         .frame(height: 10)
@@ -275,21 +285,22 @@ public struct LockCard: View {
 
     @ViewBuilder private var bar: some View {
         if live {
-            // The system's timer bar, 4 points tall, tinted the built blue.
+            // The system's timer bar, 4 points tall, tinted the built blue. CLA-310: Off takes
+            // the Off fill; the system draws its track, which SwiftUI cannot color.
             ProgressView(timerInterval: content.playRange, countsDown: false) {
                 EmptyView()
             } currentValueLabel: {
                 EmptyView()
             }
             .progressViewStyle(.linear)
-            .tint(Self.barTint)
+            .tint(look.barFill)
         } else {
             // The same bar drawn still: its track and its blue fill.
             let at = content.elapsed(at: still ?? content.at)
             let fraction = content.duration > 0 ? min(max(at / content.duration, 0), 1) : 0
             GeometryReader { geo in
-                Capsule().fill(Self.barTrack)
-                    .overlay(alignment: .leading) { Capsule().fill(Self.barTint).frame(width: geo.size.width * fraction) }
+                Capsule().fill(look.barTrack)
+                    .overlay(alignment: .leading) { Capsule().fill(look.barFill).frame(width: geo.size.width * fraction) }
             }
         }
     }
@@ -306,8 +317,8 @@ public struct LockCard: View {
     private var wheel: some View {
         let size = Self.wheel, glyph = Self.glyph
         return ZStack(alignment: .topLeading) {
-            Circle().fill(LinearGradient.vertical(Color(hex: 0x3c3c3c), Color(hex: 0x303030)))
-            Circle().strokeBorder(LinearGradient.vertical(Color.white.opacity(0.06), .clear), lineWidth: 1)
+            Circle().fill(LinearGradient.vertical(look.ringTop, look.ringBottom))
+            Circle().strokeBorder(LinearGradient.vertical(look.ringLine, .clear), lineWidth: 1)
             Text("MENU").font(.helvetica(10.4, bold: true))
                 .fixedSize()
                 .frame(width: size)
@@ -315,11 +326,11 @@ public struct LockCard: View {
             button(.prev, IconView(.prev, width: glyph.width, height: glyph.height))
             button(.next, IconView(.next, width: glyph.width, height: glyph.height))
             button(.playPause, IconView(.playPause, width: glyph.width, height: glyph.height))
-            Circle().fill(Self.body)
+            Circle().fill(look.body)
                 .frame(width: size * PhoneLook.buttonShare, height: size * PhoneLook.buttonShare)
                 .position(x: size / 2, y: size / 2)
         }
-        .foregroundStyle(Color(hex: 0x999999))
+        .foregroundStyle(look.keys)
         .frame(width: size, height: size)
     }
 
@@ -396,7 +407,7 @@ extension LockCardContent {
         return LockCardContent(
             title: track.title, artist: track.artist, album: track.album?.name ?? "",
             position: index.map { $0 + 1 } ?? 0, count: index == nil ? 0 : tracks.count, playing: state.isPlaying,
-            elapsed: state.t, duration: track.duration, at: date, cover: cover)
+            elapsed: state.t, duration: track.duration, at: date, cover: cover, screen: state.screenGlass)
     }
 
     /// The small cover of the song that plays now, for `thumbnail(of:)`.

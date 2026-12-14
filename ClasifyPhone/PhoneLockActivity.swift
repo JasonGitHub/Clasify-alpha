@@ -49,7 +49,8 @@ final class PhoneLockActivity {
         // CTO on #731: the content looks the song up in its list (a scan of up to thousands of
         // songs), so it is built again only when the song, play or pause, the list or the
         // cover changed, or the time is more than 2 s from where it should be (a seek).
-        let key = Built(ref: ref, playing: state.isPlaying, list: state.tracks(in: ref.playlist), t: state.t, at: now)
+        let key = Built(ref: ref, playing: state.isPlaying, list: state.tracks(in: ref.playlist), t: state.t, at: now,
+                        screen: state.screenGlass)
         // With no card, the build runs again only to start one: after a change, or when a
         // refused start may try again (`retryAt`).
         if let built, built.same(as: key), activity != nil || cleared || now < retryAt { return }
@@ -91,17 +92,19 @@ final class PhoneLockActivity {
 
     private struct Built {
         let ref: TrackRef, playing: Bool, t: Double, at: Date
+        /// CLA-310: the card's background follows the Screen setting.
+        let screen: ScreenGlass
         /// The song's list. Kept, so its storage stays alive and a list that was read again
         /// (a new array, even with the same size) never looks the same (Codex on #731).
         let list: [Track]
-        init(ref: TrackRef, playing: Bool, list: [Track], t: Double, at: Date) {
-            (self.ref, self.playing, self.list, self.t, self.at) = (ref, playing, list, t, at)
+        init(ref: TrackRef, playing: Bool, list: [Track], t: Double, at: Date, screen: ScreenGlass) {
+            (self.ref, self.playing, self.list, self.t, self.at, self.screen) = (ref, playing, list, t, at, screen)
         }
         /// Nothing the card shows changed: the same list (the same storage, an O(1) check), and
         /// the time ran on as expected (within 2 s).
         func same(as new: Built) -> Bool {
             let expected = t + (playing ? new.at.timeIntervalSince(at) : 0)
-            return ref == new.ref && playing == new.playing && Self.storage(list) == Self.storage(new.list)
+            return ref == new.ref && playing == new.playing && screen == new.screen && Self.storage(list) == Self.storage(new.list)
                 && list.count == new.list.count && abs(new.t - expected) <= 2
         }
         private static func storage(_ list: [Track]) -> UnsafeRawPointer? {
@@ -143,6 +146,7 @@ final class PhoneLockActivity {
         old.title != new.title || old.artist != new.artist || old.album != new.album
             || old.position != new.position || old.count != new.count || old.playing != new.playing
             || old.duration != new.duration || old.cover != new.cover || old.coverFile != new.coverFile
+            || old.screen != new.screen  // CLA-310
             || abs(old.elapsed(at: now) - new.elapsed(at: now)) > 2
     }
 
