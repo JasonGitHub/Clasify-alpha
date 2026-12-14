@@ -61,6 +61,12 @@ public final class ArtworkLoader {
     @ObservationIgnored private var flowMoves = 0
     @ObservationIgnored private var flowEmpty: Set<String> = []
     @ObservationIgnored private var flowEmptyCount = 0
+    /// CLA-308 (log only): why drawn covers were empty in this Cover Flow visit
+    /// (`CoverFlowVisitLog`), the covers that were in memory in it, and when each empty one was
+    /// first drawn empty.
+    @ObservationIgnored private var visit = CoverFlowVisitLog()
+    @ObservationIgnored private var visitSeen: Set<String> = []
+    @ObservationIgnored private var missAt: [String: ContinuousClock.Instant] = [:]
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -88,6 +94,9 @@ public final class ArtworkLoader {
     /// The phone passes `AppState.coverFlowPreloadNear`; 0 (the Mac) loads only the drawn ones.
     private let preload: Int
 
+    /// CLA-308 (log only): a fixed start for the visit log's move times.
+    private static let clockStart = ContinuousClock.now
+
     /// At most this many ring covers load at a time (CLA-308).
     static let ringInFlight = 6
 
@@ -110,9 +119,19 @@ public final class ArtworkLoader {
     /// The cover if it is in memory. Else it starts the load and returns nil.
     public func image(for coverID: String) -> CGImage? {
         _ = arrived
-        if let image = cached(coverID) { return image }
+        if let image = cached(coverID) {
+            if inVisit { visitSeen.insert(coverID) }
+            return image
+        }
+        let wasLoading = loading.contains(coverID)
         load(coverID)
-        if flowDrawn.contains(coverID), flowEmpty.insert(coverID).inserted { flowEmptyCount += 1 }
+        if flowDrawn.contains(coverID), flowEmpty.insert(coverID).inserted {
+            flowEmptyCount += 1
+            if inVisit {
+                visit.miss(wasLoading ? .loading : visitSeen.contains(coverID) ? .dropped : .notStarted)
+                missAt[coverID] = missAt[coverID] ?? .now
+            }
+        }
         return nil
     }
 
@@ -146,6 +165,14 @@ public final class ArtworkLoader {
         startRing()
     }
 
+    /// CLA-308 (log only): Cover Flow shows on the phone, so `visit` counts.
+    private var inVisit: Bool { preload > 0 && flowSel != nil }
+
+    /// CLA-308: seconds of a duration, for the visit log.
+    private static func seconds(_ d: Duration) -> Double {
+        Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
+    }
+
     /// CLA-308 (the phone): Cover Flow opened or its middle moved. Starts the loads at once,
     /// not on the next 250 ms tick. The Mac (no ring) does nothing here.
     public func coverFlowMoved(in state: AppState) {
@@ -158,7 +185,11 @@ public final class ArtworkLoader {
         guard let sel = state.coverFlowFrame?.sel else {
             if flowSel != nil {
                 PlayLog.shared.add("cover flow: \(flowMoves) moves, \(flowEmptyCount) covers drawn empty")
+                PlayLog.shared.add(visit.line())
             }
+            visit = CoverFlowVisitLog()
+            visitSeen = []
+            missAt = [:]
             flowSel = nil
             flowWay = 0
             flowMoves = 0
@@ -168,9 +199,11 @@ public final class ArtworkLoader {
             ringPaused = false
             return []
         }
+        if flowSel == nil { visit.waiting(loading.count) }  // loads that run as the visit starts (Codex on #867)
         if let last = flowSel, last != sel {
             flowWay = sel > last ? 1 : -1
             flowMoves += 1
+            visit.moved(at: Self.seconds(ContinuousClock.now - Self.clockStart))
         }
         flowSel = sel
         let drawn = state.coverFlowCovers(large: false)
@@ -267,6 +300,8 @@ public final class ArtworkLoader {
             return false
         }
         loading.insert(coverID)
+        if inVisit { visit.waiting(loading.count) }
+        let started = ContinuousClock.now
         Task {
             defer {
                 loading.remove(coverID)
@@ -283,7 +318,9 @@ public final class ArtworkLoader {
                 // CLA-308: the phone decodes off the main thread, so a Cover Flow spin does not
                 // decode JPEGs in its draw. The Mac keeps the lazy decode of before.
                 let offMain = preload > 0
+                var diskDone: ContinuousClock.Instant?  // CLA-308 log: the first decode follows the disk read
                 let decode: @MainActor (Data) async -> CGImage? = { data in
+                    if diskDone == nil { diskDone = .now }
                     if offMain { return await Self.decodeOffMain(data)?.image }
                     return Self.decode(data)
                 }
@@ -293,6 +330,9 @@ public final class ArtworkLoader {
                     return fetched.data
                 }
                 image = got.image
+                if inVisit, image != nil, how == "from disk", disk != nil, CoverDisk.keeps(coverID), let diskDone {
+                    visit.diskLoad(coverID, total: Self.seconds(.now - started), disk: Self.seconds(diskDone - started))
+                }
                 // Written to disk after the image shows, on the store's own actor.
                 if let bytes = got.store, let disk { Task { await disk.store(bytes, for: coverID) } }
             }
@@ -304,6 +344,10 @@ public final class ArtworkLoader {
                 arrivedAt[coverID] = Date.timeIntervalSinceReferenceDate
                 if wanted.contains(coverID) { kept[coverID] = image }
                 failedAt[coverID] = nil
+                if inVisit {
+                    visitSeen.insert(coverID)
+                    if let at = missAt.removeValue(forKey: coverID) { visit.emptyEnded(after: Self.seconds(.now - at)) }
+                }
             } else {
                 failedAt[coverID] = (.now, (failedAt[coverID]?.count ?? 0) + 1)
             }
