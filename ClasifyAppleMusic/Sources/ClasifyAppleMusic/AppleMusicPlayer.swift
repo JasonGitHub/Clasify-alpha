@@ -705,7 +705,7 @@ public final class AppleMusicPlayer: Player {
     }
 
     /// CLA-255: one play log line with the audio quality that MusicKit reports, at each new
-    /// entry and each change of the line, not at each poll. Off on the Mac, where the log is off.
+    /// entry and each change of the line, not at each poll.
     private func logQuality() {
         guard log.isOn else { return }
         let entry = player.queue.currentEntry

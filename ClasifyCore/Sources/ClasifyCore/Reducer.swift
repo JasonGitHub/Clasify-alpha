@@ -381,7 +381,9 @@ public let freeSongLimit = 3
 public let freeSongSeconds = 30.0
 /// Paid flow (Jason 23:50 JST 12-07): a launch build also locks after this many seconds of use
 /// (the window shows, from the end of setup), if the free songs did not lock it first.
-public let freeTimeLimit = 600.0
+/// Jason OK 11:08 JST 12-14: 10 -> 30 min, for the Mac only (the iPhone never counts free time:
+/// `AppState.freeCounts` needs `Features.activation` or `Features.storePurchase`).
+public let freeTimeLimit = 1800.0
 /// Paid flow, spec D: "It's yours." holds this long, then the stopped song plays.
 public let payJoinedBeat = 2.4
 /// Paid flow (CTO, Jason OK 17:25 JST 12-07): seconds from one check to the next while the
@@ -1501,6 +1503,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .clicker: s.clicker.toggle()
             case .lockScreen: s.lockScreen.toggle()  // CLA-224: the phone shell ends or starts the card
             case .audioQuality: s.audioQuality.toggle()  // CLA-272: Now Playing shows or hides the mark
+            case .screenGlass: s.screenGlass = s.screenGlass.next  // CLA-227: the skin redraws the background
             case .coverFlowShows: s.coverFlowShows = s.coverFlowShows.next  // CLA-220
             case .artistShows: s.artistShows = s.artistShows.next  // CLA-259: the next artist open uses it
             case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
