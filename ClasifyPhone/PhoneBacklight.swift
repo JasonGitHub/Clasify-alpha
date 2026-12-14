@@ -110,11 +110,15 @@ import UIKit
     private func fade(to target: CGFloat, over seconds: Double, then done: (@MainActor () -> Void)?) {
         guard let screen else { return }
         let start = screen.brightness
+        set = start  // the fade starts from the level now, whoever set it
         let steps = max(1, Int(seconds * 60))
         ramp = Task { [weak self] in
             for step in 1...steps {
                 try? await Task.sleep(for: .seconds(seconds / Double(steps)))
                 guard !Task.isCancelled, let self, let screen = self.screen else { return }
+                // A level that is not our last step: the person or Auto-Brightness moved it
+                // during the fade. Theirs wins (Codex on #859).
+                if let set = self.set, abs(screen.brightness - set) > Self.ours { return self.theirs() }
                 let t = Double(step) / Double(steps)
                 self.apply(start + (target - start) * CGFloat(t), on: screen)
             }
@@ -130,10 +134,15 @@ import UIKit
     }
 
     /// A change that is not ours, while dark: the person's or Auto-Brightness. Theirs wins: no
-    /// level is set back. Not during a fade, whose own steps come here a step late.
+    /// level is set back. During a fade its own steps come here a step late, so the fade
+    /// checks the level itself before each step.
     private func brightnessChanged() {
         guard saved != nil, ramp == nil, let screen, let set else { return }
         guard abs(screen.brightness - set) > Self.ours else { return }
+        theirs()
+    }
+
+    private func theirs() {
         ramp?.cancel()
         PlayLog.shared.add("keep screen on: brightness changed by the person, saved level dropped")
         end()
