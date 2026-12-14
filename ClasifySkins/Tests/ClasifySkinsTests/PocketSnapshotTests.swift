@@ -1875,6 +1875,52 @@ import Testing
         #expect(!half.isBlue(right - 8, midY))
     }
 
+    /// #834: the plug mark is one solid shape. The cord runs into the round body and the prongs
+    /// start inside it, with no gap where they meet (before, the overlaps were holes). Saved at
+    /// real size (1x, 2x) and 8x as `battery-plug-<level>-<scale>x.png` on the title bar grey, and
+    /// in the Mac and iPhone title bars at 100 % and 70 %.
+    @Test func thePlugIsOneSolidShape() throws {
+        for level in [1.0, 0.7] {
+            let percent = Int((level * 100).rounded())
+            let battery = Labels.BatteryText(level: level, red: false, mark: .plug, label: "Battery \(percent)%, on power")
+            for scale in [1, 2, 8] {
+                let renderer = ImageRenderer(content: BatteryView(battery: battery).background(Color(hex: 0xc9d2db)))
+                renderer.scale = CGFloat(scale)
+                let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+                if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+                   let png = bitmap.representation(using: .png, properties: [:]) {
+                    try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("battery-plug-\(percent)-\(scale)x.png"))
+                }
+                guard scale == 8 else { continue }
+                let perUnit = BatteryView.width * 8 / 111  // pixels per view box unit
+                func dark(_ x: Double, _ y: Double) -> Bool {
+                    let c = bitmap.colorAt(x: Int(x * perUnit), y: Int(y * perUnit))?.usingColorSpace(.sRGB) ?? .clear
+                    return c.redComponent < 0.25 && c.greenComponent < 0.25
+                }
+                // Where the parts meet (the old holes): the cord inside the body's left edge, and
+                // each prong just inside the body's right edge. Then the cord's free end, the
+                // prongs' tips, and the fill between the prongs.
+                #expect(dark(40, 24.8), "\(percent) %: cord into the body")
+                #expect(dark(59.5, 19.05) && dark(59.5, 30.55), "\(percent) %: prongs from the body")
+                #expect(dark(31, 24.8) && dark(71, 19.05) && dark(71, 30.55), "\(percent) %: cord end and prong tips")
+                #expect(!dark(66, 24.8), "\(percent) %: the fill shows between the prongs")
+            }
+        }
+        var s = sampleState()
+        s.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")
+        s.stack.append(Frame(screen: .settings))  // a full-width header
+        var phone = phoneLibrary()
+        phone.stack = [Frame(screen: .main), Frame(screen: .now)]
+        let proMax = try #require(Self.phones.last)
+        for level in [1.0, 0.7] {
+            s.battery = Battery(level: level, charging: false, onPower: true)
+            phone.battery = s.battery
+            let name = "battery-plug-\(Int((level * 100).rounded()))"
+            _ = try render(s, name)
+            try renderPhone(phone, proMax, name)
+        }
+    }
+
     @Test func pausedMarkIsTwoBars() throws {
         var s = sampleState()
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")
