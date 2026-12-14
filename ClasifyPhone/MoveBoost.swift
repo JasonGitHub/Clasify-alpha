@@ -1,3 +1,4 @@
+import ClasifyCore
 import QuartzCore
 import UIKit
 
@@ -11,6 +12,9 @@ import UIKit
     static let shared = MoveBoost()
 
     private var link: CADisplayLink?
+    /// CLA-304 (log only): the running link's counts, and when it started.
+    private var tick: Tick?
+    private var startedAt = 0.0
     private var generation = 0
     /// The longest a link may run, in case a move's end never comes.
     static let limit: Duration = .seconds(1)
@@ -27,15 +31,26 @@ import UIKit
     func set(_ running: Bool) {
         generation += 1
         guard running else {
-            link?.invalidate()
-            link = nil
+            guard let link else { return }
+            link.invalidate()
+            self.link = nil
+            // One line per link: the display's frame length while it ran. 8.3 ms = 120 Hz.
+            if let tick {
+                let ms = Int(((CACurrentMediaTime() - startedAt) * 1000).rounded())
+                PlayLog.shared.add("boost: \(ms) ms, \(tick.count) ticks, frame \(Self.ms(tick.shortest))-\(Self.ms(tick.longest)) ms")
+            }
+            tick = nil
             return
         }
         if link == nil {
-            let link = CADisplayLink(target: Tick(), selector: #selector(Tick.tick))
+            let tick = Tick()
+            let link = CADisplayLink(target: tick, selector: #selector(Tick.tick(_:)))
             link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
             link.add(to: .main, forMode: .common)
             self.link = link
+            self.tick = tick
+            startedAt = CACurrentMediaTime()
+            PlayLog.shared.add("boost: asked 80-120 Hz")
         }
         let started = generation
         Task { @MainActor in
@@ -44,8 +59,22 @@ import UIKit
         }
     }
 
-    /// The link's target (the link keeps it): it does nothing.
-    final class Tick: NSObject {
-        @objc func tick() {}
+    private static func ms(_ seconds: Double) -> String {
+        seconds.isFinite ? String(format: "%.1f", seconds * 1000) : "-"
+    }
+
+    /// The link's target (the link keeps it). CLA-304 (log only): it counts the ticks and keeps
+    /// the shortest and longest frame the display gave (`targetTimestamp - timestamp`).
+    @MainActor final class Tick: NSObject {
+        private(set) var count = 0
+        private(set) var shortest = Double.infinity
+        private(set) var longest = 0.0
+
+        @objc func tick(_ link: CADisplayLink) {
+            count += 1
+            let frame = link.targetTimestamp - link.timestamp
+            shortest = min(shortest, frame)
+            longest = max(longest, frame)
+        }
     }
 }
