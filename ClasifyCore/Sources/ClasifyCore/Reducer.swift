@@ -1511,6 +1511,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .lockScreen: s.lockScreen.toggle()  // CLA-224: the phone shell ends or starts the card
             case .audioQuality: s.audioQuality.toggle()  // CLA-272: Now Playing shows or hides the mark
             case .screenGlass: s.screenGlass = s.screenGlass.next  // CLA-227: the skin redraws the background
+            case .keepScreenOn: s.keepScreenOn.toggle()  // CLA-226: the phone shell sets the idle timer
             case .coverFlowShows: s.coverFlowShows = s.coverFlowShows.next  // CLA-220
             case .artistShows: s.artistShows = s.artistShows.next  // CLA-259: the next artist open uses it
             case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
@@ -2471,6 +2472,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     // The iPhone's idle jump: Now Playing opens over the screen that shows. The slide below
     // gives it the built way there (a push, or the built cover fly from Cover Flow).
     if action.isUserInput { s.lastInputAt = now }
+    // CLA-226: the clock of the 2 minute rule. It starts at the first action with no song playing.
+    // CLA-226: the stop clock runs only while Keep Screen On is on, so the state is as before when it is Off.
+    if s.isPlaying || !s.keepScreenOn { s.playStoppedAt = nil } else if s.playStoppedAt == nil { s.playStoppedAt = now }
     if case .tick = action, s.idleNowDue(at: now) {
         s.stack.append(Frame(screen: .now)); s.nowMode = .volume
         s.lastInputAt = now  // MENU back gives a new full wait

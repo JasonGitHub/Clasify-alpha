@@ -190,6 +190,7 @@ private struct TestPanel: View {
         case .menuBar: "Menu Bar: \(state.menuBar ? "On" : "Off")"
         case .audioQuality: "Audio Quality: \(state.audioQuality ? "Show" : "Hide")"  // CLA-272
         case .screenGlass: "Screen: \(state.screenGlass.rawValue)"  // CLA-227
+        case .keepScreenOn: "Keep Screen On: \(state.keepScreenOn ? "On" : "Off")"  // CLA-226
         case .about: "About"
         case .logOut: "Log Out"
         case .cancel: "Cancel"
