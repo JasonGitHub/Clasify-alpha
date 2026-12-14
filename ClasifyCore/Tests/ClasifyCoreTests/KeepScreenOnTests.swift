@@ -67,6 +67,12 @@ import Testing
         #expect(s.playStoppedAt == nil && s.keepAwake(at: 400))  // playing again: awake again
         s.keepScreenOn = false
         #expect(!s.keepAwake(at: 400))  // Off: as today
+        s.isPlaying = false
+        send(&s, .tick, now: 500)
+        #expect(s.playStoppedAt == nil)  // Off: no stop clock, the state is as before
+        s.keepScreenOn = true
+        send(&s, .tick, now: 600)
+        #expect(s.playStoppedAt == 600 && s.keepAwake(at: 719.9) && !s.keepAwake(at: 720))  // turned On while stopped
         #expect(AppState.keepAwakeAfterStop == 120)
     }
 }
