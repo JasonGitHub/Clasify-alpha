@@ -27,6 +27,21 @@ extension PocketSnapshotTests {
         return context.makeImage()
     }
 
+    /// A pixel as 8-bit sRGB, as the PNG stores it: `NSBitmapImageRep.colorAt` reads the
+    /// renderer's own color space (#505050 came back as 99 there).
+    func srgbPixel(_ image: CGImage, _ x: Int, _ y: Int) throws -> (r: Int, g: Int, b: Int) {
+        var bytes = [UInt8](repeating: 0, count: 4)
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        try bytes.withUnsafeMutableBytes { buffer in
+            let context = try #require(CGContext(
+                data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            // Moves the picture so its pixel (x, y), counted from the top, lands on the one pixel.
+            context.draw(image, in: CGRect(x: -x, y: y - image.height + 1, width: image.width, height: image.height))
+        }
+        return (Int(bytes[0]), Int(bytes[1]), Int(bytes[2]))
+    }
+
     func srgb(_ color: Color) -> (r: Int, g: Int, b: Int) {
         let c = NSColor(color).usingColorSpace(.sRGB) ?? .clear
         return (Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
@@ -50,8 +65,7 @@ extension PocketSnapshotTests {
         // The cover: each pixel through the same table.
         let white = try #require(Self.plainCover(0xffffff, stripes: 0xffffff))
         let dim = try #require(LockDim.image(white))
-        let c = try #require(NSBitmapImageRep(cgImage: dim).colorAt(x: 5, y: 5)?.usingColorSpace(.sRGB))
-        #expect(Int((c.redComponent * 255).rounded()) == 0x50)
+        #expect(try srgbPixel(dim, 5, 5) == (0x50, 0x50, 0x50))
     }
 
     /// A card sent before CLA-310 has no `screen`: it still decodes, and shows White.
@@ -91,8 +105,7 @@ extension PocketSnapshotTests {
                                     try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("lock-310-\(name).png"))
                                 }
                                 // The screen above the title: lit On, dim Off.
-                                let glass = bitmap.colorAt(x: (width - 151) * scale, y: 30 * scale)?.usingColorSpace(.sRGB)
-                                let level = Int(((glass?.greenComponent ?? 0) * 255).rounded())
+                                let level = try srgbPixel(image, (width - 151) * scale, 30 * scale).g
                                 #expect(off ? (50...90).contains(level) : level > 200, "\(name): screen \(level)")
                             }
                         }
