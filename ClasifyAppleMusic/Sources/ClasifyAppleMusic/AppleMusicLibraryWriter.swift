@@ -27,16 +27,21 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
         log.add("library add: \(digits ? "digit" : "other") id")
         var step = "song"
         do {
-            let song = await self.song(track, itemID: itemID)
+            let (song, readError) = await self.song(track, itemID: itemID)
             step = "catalog id"
             var found: Song?
             var catalog = song.flatMap { AppleMusicReads.catalogID($0) }
             log.add("library add: catalog id from song \(catalog == nil ? "no" : "yes")")
             if catalog == nil, let isrc = song?.isrc, !isrc.isEmpty {
                 step = "ISRC read"
-                found = try await MusicCatalogResourceRequest<Song>(matching: \.isrc, equalTo: isrc).response().items.first
+                // One recording can be on several albums: the one with the song's album title
+                // first, as `AppleMusicReads.catalogCovers`, else the first.
+                let items = try await MusicCatalogResourceRequest<Song>(matching: \.isrc, equalTo: isrc).response().items
+                let album = song?.albumTitle?.lowercased()
+                let same = items.first { $0.albumTitle?.lowercased() == album }
+                found = same ?? items.first
                 catalog = found?.id.rawValue
-                log.add("library add: catalog id by ISRC \(catalog == nil ? "no" : "yes")")
+                log.add("library add: catalog id by ISRC \(catalog == nil ? "no" : same == nil ? "yes, other album" : "yes")")
             }
             if catalog == nil, digits {
                 step = "digit id read"
@@ -55,7 +60,8 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
                 return .alreadyIn
             }
             log.add("library add: not in Songs, catalog id \(catalog == nil ? "no" : "yes")")
-            guard let catalog else { return .failed }
+            // A song read that failed offline, with no other way to the catalog ID, is offline.
+            guard let catalog else { return Self.offline(readError) ? .offline : .failed }
             if found == nil {
                 step = "catalog read"
                 found = try await MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: MusicItemID(catalog)).response().items.first
@@ -74,33 +80,38 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
             return .failed
         } catch {
             log.add("library add: \(step) error \(Self.describe(error))")
-            let lost: Set<URLError.Code> = [.notConnectedToInternet, .networkConnectionLost, .timedOut, .dataNotAllowed]
-            return (error as? URLError).map { lost.contains($0.code) } == true ? .offline : .failed
+            return Self.offline(error) ? .offline : .failed
         }
     }
 
     /// CLA-302: the song to add, from where it is most likely found. First the song that the
     /// player's queue plays now, then the playlist reads that playback uses (a playlist-only
     /// song's ID may not be found by a song request, Codex on #812), last a song read. A failed
-    /// song read is logged and gives nil: the add goes on with the ID alone.
-    private func song(_ track: String, itemID: MusicItemID) async -> Song? {
+    /// song read is logged and gives no song and its error: the add goes on with the ID alone.
+    private func song(_ track: String, itemID: MusicItemID) async -> (Song?, (any Error)?) {
         let log = PlayLog.shared
         if let entry = ApplicationMusicPlayer.shared.queue.currentEntry, case .song(let song) = entry.item, song.id == itemID {
             log.add("library add: song from the queue")
-            return song
+            return (song, nil)
         }
         if let song = await AppleMusicReads.playlistSong(track) {
             log.add("library add: song from playlist reads")
-            return song
+            return (song, nil)
         }
         do {
             let song = try await AppleMusicReads.song(track)
             log.add("library add: song read \(song == nil ? "none" : "yes")")
-            return song
+            return (song, nil)
         } catch {
             log.add("library add: song read error \(Self.describe(error))")
-            return nil
+            return (nil, error)
         }
+    }
+
+    /// True for an error that means the network is not there.
+    private static func offline(_ error: (any Error)?) -> Bool {
+        let lost: Set<URLError.Code> = [.notConnectedToInternet, .networkConnectionLost, .timedOut, .dataNotAllowed]
+        return (error as? URLError).map { lost.contains($0.code) } == true
     }
 
     /// One log line for an error: its full type, NSError domain and code.
