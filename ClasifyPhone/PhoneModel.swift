@@ -34,6 +34,7 @@ final class PhoneModel {
     @ObservationIgnored private var battery: PhoneBattery?
     /// CLA-226: play log lines for battery use per screen state.
     @ObservationIgnored private let batteryLog: PhoneBatteryLog
+    @ObservationIgnored private let badgeLog = PhoneBadgeLog()  // CLA-318: log only
     @ObservationIgnored private let volume: PhoneVolume
     @ObservationIgnored private let lock = PhoneLockActivity()
     /// CLA-269: notices a change of the iPhone's Apple account while the app runs.
@@ -95,7 +96,7 @@ final class PhoneModel {
         ) { [artwork] _ in
             MainActor.assumeIsolated { artwork.memoryWarning() }
         }
-        ticker = Task { [weak self, weak store, artwork, covers, lock, backlight, batteryLog] in
+        ticker = Task { [weak self, weak store, artwork, covers, lock, backlight, batteryLog, badgeLog] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let state = store?.state else { return }
@@ -111,6 +112,7 @@ final class PhoneModel {
                 backlight.follow(dark: store?.state.backlightDark ?? false)
                 Self.keepAwake((store?.state ?? state).keepAwake(at: Dependencies.live.now()))
                 batteryLog.tick()  // CLA-226: a line every 5 minutes
+                badgeLog.tick(state)  // CLA-318: when the quality mark first shows
             }
         }
     }

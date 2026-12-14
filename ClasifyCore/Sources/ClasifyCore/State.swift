@@ -1025,7 +1025,14 @@ public struct AppState: Equatable, Sendable {
     public var loadedTracks: Set<String> = []
     /// CLA-272 (Codex on #784): another song, or none, drops the quality report, so a return to
     /// an earlier song does not show its old report before a new one comes.
-    public var current: TrackRef? { didSet { if current?.track != oldValue?.track { audioReport = nil } } }
+    public var current: TrackRef? {
+        didSet {
+            guard current?.track != oldValue?.track else { return }
+            // CLA-318: a report that came before its song shows now; any other report goes.
+            audioReport = current != nil && audioReportAhead?.track == current?.track ? audioReportAhead : nil
+            audioReportAhead = nil
+        }
+    }
     /// What `current` showed before the newest load, so a load that fails can show it again.
     public var beforeLoad: BeforeLoad?
     /// A load started and the engine did not report it yet. A new load then keeps `beforeLoad`.
@@ -1144,6 +1151,10 @@ public struct AppState: Equatable, Sendable {
     public var appFront = true
     /// CLA-272: the engine's last quality report (`AppState.audioBadge`). Memory only.
     public var audioReport: AudioBadgeReport?
+    /// CLA-318: a report for a song that is not current yet (the engine reports each quality
+    /// once, and it can come before the song change). It shows if that song is the next current
+    /// one. Memory only.
+    public var audioReportAhead: AudioBadgeReport?
     /// CLA-220: the Cover Flow setting. It counts only where `words.coverFlowPlaylists` is on.
     public var coverFlowShows = CoverFlowShows.all { didSet { albumLists = AlbumListCache() } }
     /// CLA-259: the Artists setting, My songs by default. It counts only with `artistsOpenPopular`.

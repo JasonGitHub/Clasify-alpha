@@ -42,6 +42,18 @@ import Testing
         #expect(s.audioBadge == .dolbyAudio)
     }
 
+    /// CLA-318: the player sends each report once. When it comes before the store has its song
+    /// as current, the mark must show when the song becomes current, not wait for a new report.
+    @Test func aReportThatComesBeforeItsSongShowsWhenTheSongIsCurrent() {
+        var s = phonePlaying("a")
+        send(&s, .audioBadge(.lossless, track: "b"))  // the report first
+        #expect(s.audioBadge == nil)  // "a" is still current
+        send(&s, .trackChanged("b", playing: true, generation: s.playGen))
+        #expect(s.audioBadge == .lossless)
+        send(&s, .trackChanged("c", playing: true, generation: s.playGen))  // the next song has none yet
+        #expect(s.audioBadge == nil)
+    }
+
     /// Codex on #784: A, then B, then A again shows no mark until A's new report.
     @Test func aReturnToAnEarlierSongWaitsForItsNewReport() {
         var s = phonePlaying()
