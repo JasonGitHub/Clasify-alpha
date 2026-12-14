@@ -20,7 +20,16 @@
 //     nor across a capture gap over 100 ms while the app drew (it prints how many it skipped);
 //   - SHADOW_DOUBLE: the shadow's mean strength more than 1.6 times the one at rest before the
 //     switch: two shadows on top of each other (the 2D device's and the 3D body's).
-// It writes one CSV row per frame and prints each failure. Exit 1 on any failure.
+// Two shadow lines are notes, not failures (CLA-299, Jason 01:01 JST 12-15 "C + quieter test";
+// CTO ruling of 12-14). The Metal frame can land after the SwiftUI change (frametest-metal-lag):
+//   - known line: on a "body" or "top" switch, one frame whose only marks are shadow marks with
+//     SHADOW_MISSING, then a next frame whose only mark (if any) is SHADOW_JUMP, both within 400 ms
+//     of the switch, once per switch. On a chain or double, a second time, or MISSING on two frames,
+//     it stays a failure;
+//   - late frame: a frame whose only mark is SHADOW_JUMP, with a step of at most 0.05, where the
+//     device's box is 2 times as wide as the frame before or more (or half as wide): a capture
+//     that skipped part of the turn. Steps in 7 runs: at most 0.021 below 2 times, 0.031 above.
+// It writes one CSV row per frame and prints each failure and note. Exit 1 on any failure.
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -258,6 +267,7 @@ print("stalls: \(stalls.count), hand-over waits capped at 50 ms: \(appLines.filt
       + " body-drawn timeouts: \(appLines.filter { $0.hasSuffix("body drawn timeout") }.count)")
 
 var failures: [String] = []
+var notes: [String] = []  // CLA-299: the known lines above, printed and not counted
 var slowPairs = 0  // frame pairs SHADOW_JUMP could not judge (see below)
 var csv = "switch,ms,frame,pixels,left,top,width,height,cx,cy,window_left,window_top,window_width,window_height,"
     + "shadow_pixels,shadow_per_column,shadow_width_ratio,shadow_strength,shadow_far,fail\n"
@@ -272,6 +282,9 @@ for (n, at) in switches.enumerated() {
     let (rest, center) = found
     if during.isEmpty { failures.append("switch \(n + 1): no frame captured in the 1.2 s after it") }
     var strengthBefore: Double? = rest.shadow.strength, timeBefore = rest.time
+    var widthBefore = rest.box.isNull ? 0 : Double(rest.box.width)
+    // CLA-299: each frame's marks and line, judged for the known line once the switch is done.
+    var judged: [(ms: Double, name: String, fail: [String], line: String, row: String)] = []
     // The "top" switch (Jason's recording 23:15 JST 12-04): macOS pushes the Classic's window down
     // (the menu bar), so the device ends lower than the Nano's center at rest: `final`, the last
     // frame of the switch. CTO 12-04: the first frame is at the center at rest, the center then
@@ -287,6 +300,7 @@ for (n, at) in switches.enumerated() {
     var centerBefore: (t: Double, y: Double)? = nil
     for shot in during {
         var fail: [String] = []
+        var late = false  // CLA-299: a jump that a skipped part of the turn explains
         let box = shot.box
         if shot.pixels < 2000 || box.isNull { fail.append("EMPTY") }
         if !box.isNull && box.height > 300 {
@@ -325,24 +339,53 @@ for (n, at) in switches.enumerated() {
             let drawnBetween = draws.filter { $0.t > timeBefore && $0.t < shot.time }
             let tooSlow = shot.time - timeBefore > 0.1 && (drawnBetween.last.map { $0.t } ?? 0) - (drawnBetween.first.map { $0.t } ?? 0) > 0.1
             if tooSlow && strengthBefore != nil { slowPairs += 1 }
-            if let before = strengthBefore, !acrossStall, !tooSlow, abs(shadow.strength - before) > 0.03 { fail.append("SHADOW_JUMP") }
+            if let before = strengthBefore, !acrossStall, !tooSlow, abs(shadow.strength - before) > 0.03 {
+                fail.append("SHADOW_JUMP")
+                let width = Double(box.width)
+                late = widthBefore > 0 && max(width, widthBefore) >= 2 * min(width, widthBefore) && abs(shadow.strength - before) <= 0.05
+            }
             if shadow.strength > 1.6 * rest.shadow.strength { fail.append("SHADOW_DOUBLE") }
             strengthBefore = shadow.strength
             timeBefore = shot.time
+            widthBefore = Double(box.width)
         }
         let ms = (shot.time - at) * 1000
+        if fail == ["SHADOW_JUMP"] && late {
+            notes.append(String(format: "switch %d at +%.0f ms (%@): late frame, SHADOW_JUMP after a skipped part of the turn",
+                                n + 1, ms, shot.name))
+            fail = []
+        }
+        var line = ""
         if !fail.isEmpty {
-            failures.append(String(format: "switch %d at +%.0f ms (%@): %@ box %.0f,%.0f %.0fx%.0f, center at rest %.0f,%.0f,"
+            line = (String(format: "switch %d at +%.0f ms (%@): %@ box %.0f,%.0f %.0fx%.0f, center at rest %.0f,%.0f,"
                                    + " shadow %.0f per column, %.2f wide, strength %.3f, %.0f pt out",
                                    n + 1, ms, shot.name, fail.joined(separator: "+"), box.minX, box.minY, box.width, box.height,
                                    center.x, center.y, perColumn, ratio, shadow.strength, shadow.far))
         }
-        csv += String(format: "%d,%.1f,%@,%d,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%.0f,%.0f,%.0f,%.0f,%d,%.1f,%.2f,%.3f,%.0f,%@\n",
+        let row = String(format: "%d,%.1f,%@,%d,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%.0f,%.0f,%.0f,%.0f,%d,%.1f,%.2f,%.3f,%.0f,%@\n",
                       n + 1, ms, shot.name, shot.pixels, box.isNull ? -1 : box.minX, box.isNull ? -1 : box.minY,
                       box.isNull ? 0 : box.width, box.isNull ? 0 : box.height, box.isNull ? -1 : box.midX, box.isNull ? -1 : box.midY,
                       winBox.isNull ? -1 : winBox.minX, winBox.isNull ? -1 : winBox.minY,
                       winBox.isNull ? 0 : winBox.width, winBox.isNull ? 0 : winBox.height,
                       shadow.pixels, perColumn, ratio, shadow.strength, shadow.far, fail.joined(separator: "+"))
+        judged.append((ms, shot.name, fail, line, row))
+    }
+    // CLA-299: the known line, once per Body switch.
+    let shadowMarks: Set<String> = ["SHADOW_MISSING", "SHADOW_NARROW", "SHADOW_DOUBLE", "SHADOW_JUMP"]
+    var known: Int? = nil
+    if kinds[n] == "body" || kinds[n] == "top",
+       let k = judged.firstIndex(where: { !$0.fail.isEmpty }), k + 1 < judged.count,
+       judged[k].fail.contains("SHADOW_MISSING"), Set(judged[k].fail).isSubset(of: shadowMarks),
+       judged[k + 1].fail.allSatisfy({ $0 == "SHADOW_JUMP" }), judged[k + 1].ms <= 400 {
+        known = k
+        notes.append(String(format: "switch %d at +%.0f ms (%@): known line (CLA-299), %@, then %@ on the next frame",
+                            n + 1, judged[k].ms, judged[k].name, judged[k].fail.joined(separator: "+"),
+                            judged[k + 1].fail.isEmpty ? "nothing" : "SHADOW_JUMP"))
+    }
+    for (i, frame) in judged.enumerated() {
+        let noted = known.map { i == $0 || i == $0 + 1 } ?? false
+        if !frame.fail.isEmpty && !noted { failures.append(frame.line) }
+        csv += noted ? frame.row.replacingOccurrences(of: ",\(frame.fail.joined(separator: "+"))\n", with: ",NOTE_CLA299\n") : frame.row
     }
 }
 print("frame pairs too far apart for SHADOW_JUMP (over 100 ms, with frames drawn between): \(slowPairs)")
@@ -608,6 +651,7 @@ for (n, at) in switches.enumerated() where ["body", "top"].contains(kinds[n]) {
 }
 try csv.write(toFile: arguments[4], atomically: true, encoding: .utf8)
 for failure in failures { print("FAIL \(failure)") }
+for note in notes { print("NOTE \(note)") }
 // On a failure: the frames it names (two per switch) and the frame at rest before the switch, at
 // a quarter of their size as JPEG in base64 ("IMAGE <name> <w>x<h> <data>"), for readers who
 // cannot download the artifact.
@@ -635,4 +679,5 @@ if !failures.isEmpty {
     }
 }
 print(failures.isEmpty ? "PASS: \(switches.count) switches, no empty frame, no center jump, no cut, the shadow round the body in every frame" : "\(failures.count) failures")
+print("\(failures.count) failures, \(notes.count) notes")
 exit(failures.isEmpty ? 0 : 1)
