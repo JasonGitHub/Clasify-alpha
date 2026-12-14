@@ -93,10 +93,11 @@ import Testing
         #expect(s.backlightDark)
         #expect(send(&s, .appInactive, now: 121).isEmpty)
         #expect(!s.backlightDark && !s.appFront && !s.darkDue(at: 500))
+        #expect(!s.keepAwake(at: 121))  // away: auto-lock is on again (Codex on #860)
         send(&s, .tick, now: 500)
         #expect(!s.backlightDark)  // not while away
         #expect(send(&s, .appActive, now: 600).isEmpty)
-        #expect(s.appFront && s.lastTouchAt == 600 && !s.darkDue(at: 619.9) && s.darkDue(at: 620))
+        #expect(s.appFront && s.keepAwake(at: 600) && s.lastTouchAt == 600 && !s.darkDue(at: 619.9) && s.darkDue(at: 620))
         send(&s, .tick, now: 620)
         #expect(s.backlightDark)
     }
