@@ -26,7 +26,7 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
         log.add("library add: \(isCatalog ? "catalog" : "library") id")
         do {
             let song = try await AppleMusicReads.song(track)
-            let catalog = song.flatMap(AppleMusicReads.catalogID) ?? (isCatalog ? itemID.rawValue : nil)
+            let catalog = song.flatMap { AppleMusicReads.catalogID($0) } ?? (isCatalog ? itemID.rawValue : nil)
             let songs = try await AppleMusicReads.libraryAlbums().flatMap(\.songs)
             if songs.contains(where: { $0.id == itemID }) {
                 log.add("library add: in Songs by id")
@@ -48,7 +48,8 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
             return .added
         } catch let error as MusicLibrary.Error {
             log.add("library add: error \(error)")
-            return error == .itemAlreadyAdded ? .alreadyIn : .failed
+            if case .itemAlreadyAdded = error { return .alreadyIn }
+            return .failed
         } catch {
             log.add("library add: error \(type(of: error)) \((error as NSError).code)")
             return (error as? URLError)?.code == .notConnectedToInternet ? .offline : .failed
