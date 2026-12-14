@@ -996,6 +996,10 @@ public struct AppState: Equatable, Sendable {
     /// cover fades to itself). Empty and nil for the first set after the menu opens.
     public var artSkip: Set<String> = []
     public var artAvoid: String?
+    /// CLA-315: the `artSeed` the set that shows was picked with from `artPool` (a default row).
+    /// Nil when it came from another row, the playing song or the remembered covers, and when
+    /// the menu opens. While it is the seed, a full set stays as the pool grows (`refreshArt`).
+    public var artPicked: Int?
     /// CLA-303: when `MainArt` started the set that shows (the menu opened or the set changed).
     public var artSetAt: Double = 0
     /// CLA-303: when the set that shows gives way to `nextArt`: a moment before its first cover
@@ -1005,6 +1009,10 @@ public struct AppState: Equatable, Sendable {
     /// CLA-303: the next set and its seed, picked when a set starts, so its covers load early.
     public var nextArt: [Track] = []
     public var nextArtSeed = 0
+    /// CLA-315 (Codex on #869): the size of `artPool` that `nextArt` was picked from, or -1 when
+    /// the pool may have changed while a set stays (`refreshArt`). Then `armArtLoop` picks the
+    /// next set again, with the same seed, from the whole pool.
+    public var nextArtPool = 0
     /// The playlist list was read in this session.
     public var playlistsLoaded = false
     /// The library's artists in `Playlist.nameOrder`, with no tracks (card BN), and whether
@@ -1566,7 +1574,7 @@ public struct AppState: Equatable, Sendable {
         case .playlist(let id)?, .artist(let id)?, .album(let id)?:
             let known = Album.isID(id) || isLoaded(.tracks(playlist: id))  // an album has its liked songs before a read
             let picks = Self.albums(known ? tracks(in: id) : [], seed: artSeed, count: mainArtCount)
-            if !picks.isEmpty { mainArt = picks }
+            if !picks.isEmpty { mainArt = picks; artPicked = nil }
             return
         case .nowPlaying?:
             pool = []
@@ -1576,12 +1584,23 @@ public struct AppState: Equatable, Sendable {
             if !pool.contains(where: { $0.coverID != nil }) { pool = liked }
         default:
             pool = artPool  // CLA-303: Cover Flow's albums and playlists
+            // CLA-315 (Jason 01:11 JST 12-15: the cover changed several times on the first load):
+            // the pool grows with each library read, and a bigger pool gave another set each time.
+            // A full set that shows stays while all its covers are still in the pool; the new ones
+            // join at the next set (`renewArt`).
+            if artPicked == artSeed, mainArt.count == mainArtCount,
+               Set(mainArt.compactMap(\.coverID)).isSubset(of: Set(pool.compactMap(\.coverID))) {
+                nextArtPool = -1  // the pool may have changed: `armArtLoop` picks the next set again (Codex on #869)
+                return
+            }
         }
         // CLA-303: after a loop, the set that `renewArt` took (the same seed, skip and avoid).
         let skip = artRow.map(Self.renews) ?? true ? artSkip : []
         var picks = Self.artSet(pool, skip: skip, avoid: artAvoid, seed: artSeed, count: mainArtCount)
+        let fromPool = !picks.isEmpty && !(artRow.map { $0 == .nowPlaying || $0 == .playlists } ?? false)
         if picks.isEmpty, let playing { picks = [playing] }
         mainArt = takeOverRemembered(picks)
+        artPicked = fromPool ? artSeed : nil
     }
 
     /// CLA-303 (Jason "ok" 14:26 JST 12-14): the covers of the main menu's default rows: those
@@ -1654,9 +1673,11 @@ public struct AppState: Equatable, Sendable {
     mutating func armArtLoop(now: Double, restarted: Bool, seed: () -> Int) {
         if restarted || artSetAt == 0 { artSetAt = now }
         guard artRenews else { artLoopUntil = 0; nextArt = []; return }
-        if restarted || nextArt.isEmpty {
-            nextArtSeed = seed()
-            nextArt = Self.artSet(artPool, skip: Set(mainArt.compactMap(\.coverID)), avoid: mainArt.last?.coverID, seed: nextArtSeed, count: mainArtCount)
+        let pool = artPool
+        if restarted || nextArt.isEmpty || pool.count != nextArtPool {
+            if restarted || nextArt.isEmpty { nextArtSeed = seed() }  // a grown pool keeps the seed
+            nextArt = Self.artSet(pool, skip: Set(mainArt.compactMap(\.coverID)), avoid: mainArt.last?.coverID, seed: nextArtSeed, count: mainArtCount)
+            nextArtPool = pool.count
         }
         if restarted || artLoopUntil == 0 { artLoopUntil = nextArtLoop(after: now) }
     }
@@ -1667,6 +1688,7 @@ public struct AppState: Equatable, Sendable {
         artSkip = Set(mainArt.compactMap(\.coverID))
         artAvoid = mainArt.last?.coverID
         artSeed = nextArtSeed
+        artPicked = nextArtSeed  // CLA-315: this set stays as the pool grows, as a picked one
         mainArt = nextArt
         nextArt = []
         artLoopUntil = 0

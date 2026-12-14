@@ -2556,6 +2556,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         if opened && s.top.screen == .main {
             s.artSeed = env.random(1 << 30); s.artRow = s.mainRow; s.artUntil = 0
             s.artSkip = []; s.artAvoid = nil  // CLA-303: a fresh set, as before
+            s.artPicked = nil  // CLA-315: and picked again
         } else if s.halfRow != rowBefore || opened {
             s.artUntil = now + artDelay
         }
