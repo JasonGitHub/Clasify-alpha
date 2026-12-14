@@ -25,14 +25,14 @@ struct LockActivityWidget: Widget {
             // A plain view for now, the cover only (spec): the designed Island is a later feature.
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    LockIslandCover(content: context.state).frame(width: 44, height: 44)
+                    LockIslandCover(content: context.state, sharpCover: LockCoverFile.image(for: context.state)).frame(width: 44, height: 44)
                 }
             } compactLeading: {
-                LockIslandCover(content: context.state).frame(width: 22, height: 22)
+                LockIslandCover(content: context.state, sharpCover: LockCoverFile.image(for: context.state)).frame(width: 22, height: 22)
             } compactTrailing: {
                 EmptyView()
             } minimal: {
-                LockIslandCover(content: context.state).frame(width: 22, height: 22)
+                LockIslandCover(content: context.state, sharpCover: LockCoverFile.image(for: context.state)).frame(width: 22, height: 22)
             }
         }
     }

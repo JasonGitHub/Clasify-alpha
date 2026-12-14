@@ -43,8 +43,9 @@ struct LockNextIntent: LiveActivityIntent {
 extension LockCard {
     /// The card with back, play/pause and next as intent buttons. MENU, the center and the
     /// screen are not buttons: a tap there opens myPod, as a tap on any Live Activity does.
+    /// CLA-240 step B: the sharp cover from the App Group file when it is there, else the thumbnail.
     static func live(_ content: LockCardContent) -> LockCard {
-        LockCard(content: content) { key, label in
+        LockCard(content: content, sharpCover: LockCoverFile.image(for: content)) { key, label in
             switch key {
             case .prev: return AnyView(Button(intent: LockPrevIntent()) { label }.buttonStyle(LockKeyStyle(key: key)))
             case .playPause: return AnyView(Button(intent: LockPlayPauseIntent()) { label }.buttonStyle(LockKeyStyle(key: key)))

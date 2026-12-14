@@ -1,0 +1,32 @@
+/// CLA-304 (Jason's OK 14:06 JST 12-14, log only): one play log line per screen move on the
+/// iPhone, to see if the moves draw at 120 Hz. The times are the frames that SwiftUI makes for the
+/// move (the skin's probe), not the frames the screen showed: a frame the render server drops
+/// later is still counted. The line has no song, album or artist names.
+public enum MoveFrames {
+    /// The move's name in the line.
+    public static func name(_ move: NavMove, forward: Bool) -> String {
+        switch move {
+        case .push: forward ? "push" : "pop"
+        case .doors: forward ? "doors open" : "doors close"
+        case .flip: "flip"
+        case .fly: forward ? "fly" : "fly back"
+        }
+    }
+
+    /// "move push: 221 ms, 27 frames, 118 fps, longest gap 9 ms, screen max 120". `times` are
+    /// the frame times in seconds, oldest first. The length runs from the first frame to the last,
+    /// and the rate is the frame steps in that length. With fewer than 2 frames there is no rate
+    /// and no gap ("-").
+    public static func line(_ name: String, times: [Double], screenMax: Int) -> String {
+        let count = "\(times.count) frame\(times.count == 1 ? "" : "s")"
+        guard let first = times.first, let last = times.last, times.count > 1, last > first else {
+            return "move \(name): 0 ms, \(count), - fps, longest gap - ms, screen max \(screenMax)"
+        }
+        let length = last - first
+        let gap = zip(times, times.dropFirst()).map { $1 - $0 }.max() ?? 0
+        let fps = Int((Double(times.count - 1) / length).rounded())
+        return "move \(name): \(ms(length)) ms, \(count), \(fps) fps, longest gap \(ms(gap)) ms, screen max \(screenMax)"
+    }
+
+    private static func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
+}

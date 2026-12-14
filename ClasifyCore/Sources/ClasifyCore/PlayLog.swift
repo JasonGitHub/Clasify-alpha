@@ -4,7 +4,8 @@ import Synchronization
 /// CLA-230 (Jason's OK 23:00 JST 12-12): the iPhone app's play log, for play faults that CI
 /// cannot show. It keeps the last `capacity` lines in memory only: no file, nothing is sent on
 /// its own, no analytics. About's Report a Problem shares `text` through the iOS share sheet.
-/// It is off until the app calls `start`, so on the Mac every `add` does nothing. Never log a
+/// It is off until the app calls `start`. #836: the Mac app starts it too, with a copy of each
+/// line to the system log (`start(echo:)`); it shows nothing there either. Never log a
 /// token, the music user token or an email; titles and playlist names are fine.
 public final class PlayLog: Sendable {
     /// The one log of the app. The Store, the player and the library write here.
@@ -13,6 +14,8 @@ public final class PlayLog: Sendable {
     public let capacity: Int
     private struct Lines {
         var on = false
+        /// #836: the Mac's copy of each line to the system log (`start(echo:)`), or nil.
+        var echo: (@Sendable (_ line: String, _ names: Bool) -> Void)?
         var ring: [String] = []
         var next = 0  // where the next line goes once the ring is full
     }
@@ -20,8 +23,12 @@ public final class PlayLog: Sendable {
 
     public init(capacity: Int = 500) { self.capacity = max(capacity, 1) }
 
-    /// Turns the log on. The iPhone app calls it once, at start.
-    public func start() { lines.withLock { $0.on = true } }
+    /// Turns the log on. The iPhone app calls it once, at start. #836: the Mac app calls it with
+    /// `echo`, which gets each line and whether it carries a song, artist or playlist name
+    /// (`carriesNames`), so the Mac's `log stream` shows the lines.
+    public func start(echo: (@Sendable (_ line: String, _ names: Bool) -> Void)? = nil) {
+        lines.withLock { $0.on = true; $0.echo = echo }
+    }
 
     public var isOn: Bool { lines.withLock { $0.on } }
 
@@ -29,16 +36,43 @@ public final class PlayLog: Sendable {
     /// log is on. When full, the oldest line goes.
     public func add(_ event: @autoclosure () -> String, at date: Date = Date()) {
         guard isOn else { return }
-        let line = Self.time(date) + " " + event()
-        lines.withLock { l in
+        let text = event()
+        let line = Self.time(date) + " " + text
+        let echo = lines.withLock { l in
             if l.ring.count < capacity {
                 l.ring.append(line)
             } else {
                 l.ring[l.next] = line
                 l.next = (l.next + 1) % capacity
             }
+            return l.echo
         }
+        echo?(line, Self.carriesNames(text))
     }
+
+    /// #836: the lines that carry a song title or a playlist name, which the Mac's system log
+    /// keeps private: the player's one-song queue and poll entry lines, and every "playlist …"
+    /// line except the fixed-word ones in `playlistWords` (a line in one of the name forms is
+    /// private even when the name starts like a fixed line). Every other line has only counts,
+    /// IDs, times and step names.
+    public static func carriesNames(_ event: String) -> Bool {
+        if event.hasPrefix("poll entry ") { return true }
+        if event.hasPrefix("player load ") && event.contains(" queue the one song ") { return true }
+        guard event.hasPrefix("playlist ") else { return false }
+        // The three forms with a name win over the fixed words, so a name that starts like a
+        // fixed line stays private.
+        if event.hasPrefix("playlist cover ") { return true }  // ArtworkLoader: "playlist cover <name>: …"
+        if event.contains(": art ") && event.contains(", params ") { return true }
+        if event.hasSuffix(": no song with a cover") || event.hasSuffix(": cover from its first song") { return true }
+        return !playlistWords.contains { event.hasPrefix($0) }
+    }
+
+    /// The "playlist …" lines with no name in them.
+    static let playlistWords = [
+        "playlist list in: ", "playlist list not kept: ", "playlist covers from catalog data: ",
+        "playlist covers: time limit hit, ", "playlist read with no name or no songs: ",
+        "playlist song covers came late: one reread",
+    ]
 
     /// The lines, oldest first, one per line.
     public var text: String {

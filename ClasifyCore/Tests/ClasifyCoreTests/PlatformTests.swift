@@ -35,7 +35,7 @@ import Testing
     @Test func thePhoneHasNoServiceMenuBarOrSearchRow() {
         var s = on(.phone, mainMenu())
         s.searchOn = true
-        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .clicker, .lockScreen, .audioQuality, .about])  // CLA-275: no Log out
+        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .screenGlass, .clicker, .lockScreen, .audioQuality, .about])  // CLA-275: no Log out; CLA-227: Screen
         #expect(!s.rows(for: Frame(screen: .main)).contains(.search))
     }
 
@@ -64,7 +64,9 @@ import Testing
         send(&s, .select)
         #expect(s.top.screen == .settings)
         let color = s.color, clicker = s.clicker
-        send(&s, .wheel(2))  // Shuffle, Repeat, then Clicker where Color was
+        send(&s, .wheel(2))  // Shuffle, Repeat, then Screen (CLA-227) where Color was
+        #expect(s.rows(for: s.top)[s.top.sel] == .screenGlass)
+        send(&s, .wheel(1), now: 102)  // then Clicker
         #expect(s.rows(for: s.top)[s.top.sel] == .clicker)
         send(&s, .select)
         #expect(s.clicker != clicker && s.color == color)

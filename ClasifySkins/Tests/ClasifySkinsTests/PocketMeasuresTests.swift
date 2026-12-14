@@ -51,11 +51,11 @@ import Testing
         // Main menu covers: the pane's height + 25, centered in the 150 point pane.
         #expect(m.artSide == 309.5 && (150 - m.artSide) / 2 == -79.75 && (m.screenHeight - m.artSide) / 2 == -12.5)
         // Now Playing.
-        #expect(m.nowCoverSide == 150 && m.nowCoverLeft == 9 && m.nowCoverTop == 18 && m.nowReflection == 54.5)
+        #expect(m.nowCoverSide == 150 && m.nowCoverLeft == 9 && m.nowCoverTop == 24 && m.nowReflection == 54.5)
         // #828 (Jason 11:37 JST 12-14): one fade for Now Playing and Cover Flow, 0.35 to 0.
         #expect(m.nowReflectionFade == [FadeStop(0.35, at: 0), FadeStop(0, at: 1)])
         #expect(PocketMeasures().nowReflectionFade != m.nowReflectionFade)  // the Mac keeps CLA-228's
-        #expect(abs(m.nowTilt - 0.001259 / 1.185) < 1e-12 && m.nowTextLeft == 176.8 && m.nowTextTops == [51.3, 70.3, 86.6, 121.7])
+        #expect(abs(m.nowTilt - 0.001259 / 1.185) < 1e-12 && m.nowTextLeft == 176.8 && m.nowTextTops == [57.3, 76.3, 92.6, 127.7])
         // Cover Flow (#828): 161.3 covers at 24.3, 89 then 28.6 apart, depth 115.6, with Now
         // Playing's reflection; covers are still picked by the old 144 side.
         #expect(m.flowSide == 161.3 && m.flowTop == 24.3 && m.flowFirst == 89 && m.flowStep == 28.6 && m.flowPerspective == 115.6)
@@ -67,9 +67,9 @@ import Testing
         #expect(AlbumPanel.height(songs: 1, m: m) == 247.5 && AlbumPanel.height(songs: 40, bar: true, m: m) == 247.5)
         // The flights land on the phone's Now Playing cover.
         let landed = CGPoint.zero.applying(FlyEffect(fly: 1, m: m).effectValue(size: CGSize(width: 244, height: 247.5)))
-        #expect(abs(landed.x - (9 - 28)) < 0.01 && abs(landed.y - (18 - 9)) < 0.01)
+        #expect(abs(landed.x - (9 - 28)) < 0.01 && abs(landed.y - (24 - 9)) < 0.01)
         let leapt = CGPoint.zero.applying(LeapEffect(leap: 1, m: m).effectValue(size: CGSize(width: 161.3, height: 161.3)))
-        #expect(abs(leapt.x - 9) < 0.01 && abs(leapt.y - 18) < 0.01)
+        #expect(abs(leapt.x - 9) < 0.01 && abs(leapt.y - 24) < 0.01)
         // #828: the leap starts on the new middle cover; its reflection is the same all the way.
         let start = CGPoint.zero.applying(LeapEffect(leap: 0, m: m).effectValue(size: CGSize(width: 161.3, height: 161.3)))
         #expect(abs(start.x - (150 - 161.3 / 2)) < 0.01 && abs(start.y - 24.3) < 0.01)
@@ -77,9 +77,10 @@ import Testing
         #expect(abs(r0.height - 161.3 * 54.5 / 150) < 1e-9 && abs(r1.height - r0.height) < 1e-9)
         #expect(r0.fade == m.nowReflectionFade && r1.fade == m.nowReflectionFade)
         // The shuffle and repeat slider drops with the progress bar, so its first label (159.3)
-        // clears the cover (18 + 150). CLA-228: the longer reflection runs on behind the slider,
+        // clears the cover (24 + 150, CLA-305). CLA-228: the longer reflection runs on behind the slider,
         // which draws over it, as on the Mac.
         #expect(PocketMeasures().sliderDrop == 0 && m.sliderDrop == 284.5 - Pocket.screenHeight)
-        #expect(159.3 + m.sliderDrop > m.nowCoverTop + m.nowCoverSide)
+        #expect(PocketMeasures().nowRowLift == 0 && m.nowRowLift == 6)  // CLA-305
+        #expect(159.3 + m.sliderDrop - m.nowRowLift > m.nowCoverTop + m.nowCoverSide)
     }
 }
