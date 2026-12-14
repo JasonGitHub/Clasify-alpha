@@ -7,8 +7,11 @@ import UIKit
 /// a call, the app switcher, the side button) brings it back at once.
 ///
 /// The person's level is kept in memory, and in UserDefaults (`savedKey`) only while dark, so
-/// a start after a kill or a crash while dark can set it back. The person's own change while
-/// dark (Control Center slider, Auto-Brightness) wins: the saved level is dropped.
+/// a start after a kill or a crash while dark can set it back. The person's slider is in Control
+/// Center, which makes the app inactive first, so their level is back before they move it and
+/// their change stays. A change while the app stays in front can only be Auto-Brightness or the
+/// system: it is logged, and the saved level still comes back on the touch (CTO on #859), so
+/// the phone never stays dim.
 @MainActor final class PhoneBacklight {
     /// The saved level, only while dark. The settings store; removed when the level is back.
     static let savedKey = "backlight.saved"
@@ -25,6 +28,8 @@ import UIKit
     private var ramp: Task<Void, Never>?
     private var watch: (any NSObjectProtocol)?
     private var checkedStart = false
+    /// One log line for a change not ours, each time dark.
+    private var movedLogged = false
     /// The screen is dark, or its light is still coming back.
     private(set) var busy = false
     private var dark = false
@@ -80,6 +85,7 @@ import UIKit
         saved = level
         defaults.set(Double(level), forKey: Self.savedKey)
         busy = true
+        movedLogged = false
         PlayLog.shared.add("keep screen on: dark")
         fade(to: Self.darkLevel, over: Self.fadeIn, then: nil)
     }
@@ -106,21 +112,19 @@ import UIKit
         defaults.removeObject(forKey: Self.savedKey)
     }
 
-    /// From the level now to `target` in steps of a 60th of a second.
+    /// To `target` in steps of a 60th of a second. Each step goes from the level now, so a
+    /// change not ours during the fade (Auto-Brightness) only moves where the rest starts from.
     private func fade(to target: CGFloat, over seconds: Double, then done: (@MainActor () -> Void)?) {
         guard let screen else { return }
-        let start = screen.brightness
-        set = start  // the fade starts from the level now, whoever set it
+        set = screen.brightness  // the fade starts from the level now, whoever set it
         let steps = max(1, Int(seconds * 60))
         ramp = Task { [weak self] in
             for step in 1...steps {
                 try? await Task.sleep(for: .seconds(seconds / Double(steps)))
                 guard !Task.isCancelled, let self, let screen = self.screen else { return }
-                // A level that is not our last step: the person or Auto-Brightness moved it
-                // during the fade. Theirs wins (Codex on #859).
-                if let set = self.set, abs(screen.brightness - set) > Self.ours { return self.theirs() }
-                let t = Double(step) / Double(steps)
-                self.apply(start + (target - start) * CGFloat(t), on: screen)
+                let now = screen.brightness
+                if let set = self.set, abs(now - set) > Self.ours { self.moved(from: set, to: now) }
+                self.apply(now + (target - now) / CGFloat(steps - step + 1), on: screen)
             }
             guard !Task.isCancelled else { return }
             self?.ramp = nil
@@ -133,18 +137,19 @@ import UIKit
         screen.brightness = level
     }
 
-    /// A change that is not ours, while dark: the person's or Auto-Brightness. Theirs wins: no
-    /// level is set back. During a fade its own steps come here a step late, so the fade
-    /// checks the level itself before each step.
+    /// A change that is not ours while dark, with the app in front: Auto-Brightness or the
+    /// system. The saved level stays. During a fade its own steps come here a step late, so the
+    /// fade checks the level itself before each step.
     private func brightnessChanged() {
         guard saved != nil, ramp == nil, let screen, let set else { return }
         guard abs(screen.brightness - set) > Self.ours else { return }
-        theirs()
+        moved(from: set, to: screen.brightness)
     }
 
-    private func theirs() {
-        ramp?.cancel()
-        PlayLog.shared.add("keep screen on: brightness changed by the person, saved level dropped")
-        end()
+    private func moved(from old: CGFloat, to new: CGFloat) {
+        set = new
+        guard !movedLogged else { return }
+        movedLogged = true
+        PlayLog.shared.add(String(format: "keep screen on: brightness moved while dark, from %.2f to %.2f, kept the saved level", old, new))
     }
 }
