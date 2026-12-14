@@ -52,14 +52,18 @@ public final class PlayLog: Sendable {
 
     /// #836: the lines that carry a song title or a playlist name, which the Mac's system log
     /// keeps private: the player's one-song queue and poll entry lines, and every "playlist …"
-    /// line except the fixed-word ones in `playlistWords` (a "playlist <name>: art …, params …"
-    /// line is private even when the name starts like one). Every other line has only counts,
+    /// line except the fixed-word ones in `playlistWords` (a line in one of the name forms is
+    /// private even when the name starts like a fixed line). Every other line has only counts,
     /// IDs, times and step names.
     public static func carriesNames(_ event: String) -> Bool {
         if event.hasPrefix("poll entry ") { return true }
         if event.hasPrefix("player load ") && event.contains(" queue the one song ") { return true }
         guard event.hasPrefix("playlist ") else { return false }
+        // The three forms with a name win over the fixed words, so a name that starts like a
+        // fixed line stays private.
+        if event.hasPrefix("playlist cover ") { return true }  // ArtworkLoader: "playlist cover <name>: …"
         if event.contains(": art ") && event.contains(", params ") { return true }
+        if event.hasSuffix(": no song with a cover") || event.hasSuffix(": cover from its first song") { return true }
         return !playlistWords.contains { event.hasPrefix($0) }
     }
 

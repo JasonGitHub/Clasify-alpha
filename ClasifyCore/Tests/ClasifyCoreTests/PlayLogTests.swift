@@ -46,6 +46,9 @@ import Testing
             "playlist Road Trip: cover from its first song",
             "playlist Road Trip: art is1-ssl.mzstatic.com, params catalogId=pl.,id",
             "playlist list in: 20 playlists: art x, params y",  // a name that starts like a fixed line
+            "playlist list in: 20 playlists: no song with a cover",
+            "playlist song covers came late: one reread: cover from its first song",
+            "playlist cover list in: 2: loaded, catalog",
         ] { #expect(PlayLog.carriesNames(line), "\(line)") }
         for line in [
             "popular artist: no catalog song ID (3 songs), own songs",
