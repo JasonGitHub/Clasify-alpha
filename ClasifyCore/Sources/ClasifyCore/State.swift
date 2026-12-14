@@ -1102,7 +1102,8 @@ public struct AppState: Equatable, Sendable {
     /// CLA-272: the Audio Quality setting: Now Playing shows the quality mark (iPhone only,
     /// `Features.audioBadge`). Show by default.
     public var audioQuality = true
-    /// CLA-227: the Screen setting (iPhone only, `Features.screenGlassChoice`). Blue by default.
+    /// CLA-227: the Screen setting (iPhone only, `Features.screenGlassChoice`). The phone loads
+    /// White when no choice is saved (`AppState.settings`); the Mac stays Blue.
     public var screenGlass = ScreenGlass.blue
     /// CLA-272: the engine's last quality report (`AppState.audioBadge`). Memory only.
     public var audioReport: AudioBadgeReport?

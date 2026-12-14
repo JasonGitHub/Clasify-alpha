@@ -2,8 +2,9 @@ import Testing
 @testable import ClasifyCore
 
 /// CLA-227 (Jason 09:19 JST 12-14): the iPhone's Settings "Screen" row, before Clicker, picks
-/// the screens' background: Blue (the default, as built) or White. It is saved. The Mac and the
-/// store app have no such row and save nothing new.
+/// the screens' background: Blue or White. It is saved. White is the default when nothing is
+/// saved (Jason 17:34 JST 12-14). The Mac and the store app have no such row, stay Blue and save
+/// nothing new.
 @Suite struct ScreenGlassTests {
     func phone() -> AppState {
         var s = mainMenu()
@@ -32,7 +33,7 @@ import Testing
         #expect(s.screenGlass == .blue && s.settings.screenGlass == .blue)
     }
 
-    @Test func whiteIsSavedAndBlueWritesNothing() {
+    @Test func blueAndWhiteAreBothSaved() {
         let store = FakeSettings()
         var saved = Settings()
         saved.screenGlass = .white
@@ -41,13 +42,38 @@ import Testing
         #expect(Settings(from: store).screenGlass == .white)
         saved.screenGlass = .blue
         saved.save(to: store)
-        #expect(store.values["settings.screenGlass"] == nil)
+        #expect(store.values["settings.screenGlass"] == "Blue")
         #expect(Settings(from: store).screenGlass == .blue)
-        store.values["settings.screenGlass"] = "Pink"
-        #expect(Settings(from: store).screenGlass == .blue)  // an unknown value gives the default
-        store.values["settings.screenGlass"] = "White"
         var s = phone()
         s.settings = Settings(from: store)
-        #expect(s.screenGlass == .white)  // the state takes the loaded value
+        #expect(s.screenGlass == .blue)  // a saved Blue stays Blue
+        #expect(s.settings.screenGlass == .blue)
+    }
+
+    @Test func thePhoneIsWhiteUntilAChoiceIsSaved() {
+        let store = FakeSettings()
+        var s = phone()
+        s.settings = Settings(from: store)
+        #expect(Settings(from: store).screenGlass == nil)  // never chosen
+        #expect(s.screenGlass == .white)
+        store.values["settings.screenGlass"] = "Pink"
+        s.settings = Settings(from: store)
+        #expect(s.screenGlass == .white)  // an unknown value gives the default
+        // The first save writes the White it shows.
+        s.settings.save(to: store)
+        #expect(store.values["settings.screenGlass"] == "White")
+    }
+
+    @Test func theMacStaysBlueAndSavesNothing() {
+        let store = FakeSettings()
+        var mac = mainMenu()
+        mac.settings = Settings(from: store)
+        #expect(mac.screenGlass == .blue)
+        store.values["settings.screenGlass"] = "White"  // not written by a Mac, but even so
+        mac.settings = Settings(from: store)
+        #expect(mac.screenGlass == .blue)
+        let empty = FakeSettings()
+        mac.settings.save(to: empty)
+        #expect(empty.values["settings.screenGlass"] == nil)
     }
 }
