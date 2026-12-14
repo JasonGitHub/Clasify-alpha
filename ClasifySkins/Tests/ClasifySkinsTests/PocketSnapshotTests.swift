@@ -568,6 +568,41 @@ import Testing
         #expect(pane > 0.3 && pane < 0.7, "pane \(pane)")
     }
 
+    /// #814: in a slide, Cover Flow's side covers past its right edge do not show over the
+    /// screen next to it. Cover Flow one screen to the left, as a slide back starts (`Push`):
+    /// nothing of it shows in the screen.
+    @Test func coverFlowSideCoversStayInsideTheirScreenInASlide() throws {
+        let blue = try #require(Self.solidImage(red: 0, green: 0, blue: 1))
+        var s = sampleState()
+        s.library[0].tracks = (0..<10).map { i in
+            Track(id: "t\(i)", title: "t\(i)", artist: "a", duration: 100, coverID: "c\(i)",
+                  album: Album(id: "spotify:album:\(i)", name: "Album \(i)", artist: "Artist \(i)"))
+        }
+        s.stack.append(Frame(screen: .coverFlow))
+        s.top.sel = 0  // the side covers all on the right
+        func shot(offset: CGFloat) throws -> Snapshot {
+            let content = PocketCoverFlow(state: s)
+                .frame(width: Pocket.screenWidth, height: 206, alignment: .topLeading)
+                .offset(x: offset)
+                .frame(width: Pocket.screenWidth, height: 206, alignment: .topLeading)
+                .background(Color.white)
+                .clipped()
+                .environment(\.artwork, Artwork { _ in blue })
+            let renderer = ImageRenderer(content: content)
+            renderer.scale = CGFloat(Snapshot.scale)
+            return Snapshot(bitmap: NSBitmapImageRep(cgImage: try #require(renderer.cgImage)))
+        }
+        let rest = try shot(offset: 0)
+        #expect(rest.isBlue(150 + 72, 82))  // the control: a side cover is blue
+        let away = try shot(offset: -Pocket.screenWidth)
+        let shows = (0..<Int(Pocket.screenWidth)).filter { x in (40...130).contains { away.isBlue(x, $0) } }
+        #expect(shows.isEmpty, "covers at x \(shows.first ?? -1)...\(shows.last ?? -1)")
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+           let png = away.bitmap.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("pocket-cover-flow-slide-away.png"))
+        }
+    }
+
     @Test func coverFlowShowsTheMiddleAlbumAndTheLetter() throws {
         let red = try #require(Self.solidImage(red: 1, green: 0, blue: 0))
         let blue = try #require(Self.solidImage(red: 0, green: 0, blue: 1))
