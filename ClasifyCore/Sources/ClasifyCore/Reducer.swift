@@ -381,7 +381,9 @@ public let freeSongLimit = 3
 public let freeSongSeconds = 30.0
 /// Paid flow (Jason 23:50 JST 12-07): a launch build also locks after this many seconds of use
 /// (the window shows, from the end of setup), if the free songs did not lock it first.
-public let freeTimeLimit = 600.0
+/// Jason OK 11:08 JST 12-14: 10 -> 30 min, for the Mac only (the iPhone never counts free time:
+/// `AppState.freeCounts` needs `Features.activation` or `Features.storePurchase`).
+public let freeTimeLimit = 1800.0
 /// Paid flow, spec D: "It's yours." holds this long, then the stopped song plays.
 public let payJoinedBeat = 2.4
 /// Paid flow (CTO, Jason OK 17:25 JST 12-07): seconds from one check to the next while the

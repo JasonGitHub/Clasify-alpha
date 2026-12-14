@@ -13,6 +13,7 @@ struct MainArt: View {
     @Environment(\.artwork) private var artwork
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
     /// Build 308 (the 3D front showed a yellow box with a red "no" sign for the cover): the 3D
     /// front's picture (`K3DSpike.snapshot`) cannot draw an AppKit view, so it draws the covers
     /// in SwiftUI, at the time of the menu that shows (`liveStart`).
@@ -149,7 +150,7 @@ struct MainArt: View {
         // 30 frames a second, for the fades. The pan moves only `panSpeed` points a second, and
         // SwiftUI snapped it to whole pixels, so it stepped.
         // Core Animation draws the pan instead (`PanningCover`).
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || fixedTime != nil)) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: reduceMotion || fixedTime != nil)) { context in
             let base = snapshot ? Self.liveStart ?? start : start
             let t = fixedTime ?? context.date.timeIntervalSinceReferenceDate - base
             // Asking for each large cover also starts its load, in the background.
