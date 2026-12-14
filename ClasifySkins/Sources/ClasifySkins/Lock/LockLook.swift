@@ -26,8 +26,9 @@ struct LockLook {
         } else {
             glass = Pocket.glass(screen)
             (title, artist, position, time) = (.black, Color(hex: 0x1e1e1e), Color(hex: 0x292929), .black)
-            (barFill, barTrack) = (LockCard.barTint, LockCard.barTrack)
-            (body, edge) = (LockCard.body, Color(hex: 0x2a2a2a))
+            // `LockCard.barTint`, `.barTrack` and `.body` (main actor; the same values).
+            (barFill, barTrack) = (Color(hex: 0x6993c5), Color(.sRGB, red: 120 / 255, green: 120 / 255, blue: 128 / 255, opacity: 0.24))
+            (body, edge) = (Color(hex: 0x1c1c1c), Color(hex: 0x2a2a2a))
             (ringTop, ringBottom, ringLine, keys) = (Color(hex: 0x3c3c3c), Color(hex: 0x303030), .white.opacity(0.06), Color(hex: 0x999999))
         }
     }
