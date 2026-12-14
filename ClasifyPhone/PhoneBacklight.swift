@@ -62,14 +62,16 @@ import UIKit
     }
 
     /// The app is in front. The first time: a level left from a kill or a crash while dark
-    /// is set back, if the screen is still at our dark level.
+    /// (or in a fade) is set back, if the screen is still below the saved level.
     func enter() {
         guard !checkedStart else { return }
         checkedStart = true
         guard defaults.object(forKey: Self.savedKey) != nil else { return }
         let level = CGFloat(defaults.double(forKey: Self.savedKey))
         defaults.removeObject(forKey: Self.savedKey)
-        guard let screen, abs(screen.brightness - Self.darkLevel) <= Self.ours else {
+        // Dark, or killed in a fade (Codex on #861): the level now is below the saved one.
+        // At or above it, the person or iOS set a level since; that one stays.
+        guard let screen, screen.brightness < level - Self.ours else {
             PlayLog.shared.add("keep screen on: saved brightness not used, the level changed")
             return
         }
