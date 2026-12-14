@@ -22,9 +22,11 @@ struct DarkScreen<Content: View>: View {
             ZStack {
                 if dark {
                     GeometryReader { geo in
+                        let phase = Self.phase(of: geo.frame(in: .global).origin, scale: scale)
                         TimelineView(.periodic(from: .now, by: 1)) { _ in
-                            if let image = Self.dimmed(content, environment, size: geo.size, scale: scale) {
-                                Image(decorative: image, scale: scale)
+                            if let image = Self.dimmed(content, environment, size: geo.size, scale: scale, phase: phase) {
+                                // The copy's pixels on the display's pixels: no resampling.
+                                Image(decorative: image, scale: scale).offset(x: -phase.x, y: -phase.y)
                             } else {
                                 Color.black
                             }
@@ -38,10 +40,21 @@ struct DarkScreen<Content: View>: View {
         }
     }
 
-    /// `content` at `size` points and `scale`, each pixel through `LockDim`.
-    @MainActor static func dimmed(_ content: Content, _ environment: EnvironmentValues, size: CGSize, scale: CGFloat) -> CGImage? {
+    /// How far the screen's top left lies past a whole pixel, in points (SE: 20.8 points at 2x
+    /// is 41.6 pixels, so 0.3 points). The copy is drawn that far in, then laid that far back.
+    static func phase(of origin: CGPoint, scale: CGFloat) -> CGPoint {
+        func part(_ v: CGFloat) -> CGFloat { (v * scale - (v * scale).rounded(.down)) / scale }
+        return scale > 0 ? CGPoint(x: part(origin.x), y: part(origin.y)) : .zero
+    }
+
+    /// `content` at `size` points and `scale`, moved in by `phase`, each pixel through `LockDim`.
+    @MainActor static func dimmed(_ content: Content, _ environment: EnvironmentValues, size: CGSize, scale: CGFloat,
+                                  phase: CGPoint = .zero) -> CGImage? {
         guard size.width > 0, size.height > 0 else { return nil }
-        let renderer = ImageRenderer(content: content.environment(\.self, environment).frame(width: size.width, height: size.height))
+        let renderer = ImageRenderer(content: content.environment(\.self, environment)
+            .frame(width: size.width, height: size.height)
+            .offset(x: phase.x, y: phase.y)
+            .frame(width: size.width + phase.x, height: size.height + phase.y, alignment: .topLeading))
         renderer.scale = scale
         return renderer.cgImage.flatMap(LockDim.image)
     }
