@@ -122,7 +122,7 @@ struct CoverDiskTests {
     @Test func theLogLineHasTheSizeAndTheCounts() {
         #expect(CoverDisk.line(bytes: 82_449_000, limit: DiskCoverStore.defaultLimit, files: 1234, removed: 3, refused: 1,
                                fromDisk: 340, fromNetwork: 25)
-            == "covers on disk: 82.4 MB of 100 MB, 1234 files, 3 removed, 1 refused; since start 340 from disk, 25 from network")
+            == "covers on disk: 82.4 MB of 300 MB, 1234 files, 3 removed, 1 refused; since start 340 from disk, 25 from network")
     }
 
     @Test func theStoreLogsAtStartAtATrimAndAtEvery50thWrite() async {

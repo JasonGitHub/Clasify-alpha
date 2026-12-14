@@ -48,8 +48,8 @@ public enum CoverDisk {
 /// off the main actor. Read and write failures count as "not on disk": a cover then loads from
 /// the network, as before.
 public actor DiskCoverStore: CoverStore {
-    /// 100 MB (Jason 17:35 JST 12-12).
-    public static let defaultLimit = 100 * 1_000_000
+    /// 300 MB (Jason 20:55 JST 12-14, CLA-307; 100 MB from 17:35 JST 12-12 was full and trimmed on each new cover).
+    public static let defaultLimit = 300 * 1_000_000
 
     private let folder: URL
     private let limit: Int
