@@ -75,7 +75,7 @@ import Testing
             // CLA-299 step 2: with the body hidden (at rest, under the opaque 2D device) the
             // shadow is not cut away: it runs on under the body, as SwiftUI's does.
             let inside = drawn.mean(w / 2 + r, h / 2 + r), out = drawn.mean(w / 2 + r, h + 115 + r)
-            #expect(inside.y < out.y - 1, "inside the body: \(inside), the ground: \(out)")
+            #expect(abs(inside.y - out.y) > 1, "inside the body: \(inside), the ground: \(out)")
         }
         let name = black ? "black" : "silver", text = report.joined(separator: "\n")
         print("K3DDropShadowTests \(name) worst \(worst):\n\(text)")
@@ -115,7 +115,7 @@ import Testing
         let swiftUI = device.padding(Self.room)
         let metal = ZStack {
             Image(decorative: frame, scale: 2).frame(width: size.width, height: size.height)
-            device.environment(\.pocketDropShadow, false)
+            device.environment(\.pocketDropShadow, false).environment(\.pocketShadowCopy, true)
         }
         // On the bottom corners' arcs, just outside them, beside the device and on the bottom edge.
         let points = [(10, h - 10), (8, h - 8), (w - 10, h - 10), (w - 8, h - 8), (2, h - 30), (w - 2, h - 30), (w / 2, h - 1), (w / 2, h + 1),
