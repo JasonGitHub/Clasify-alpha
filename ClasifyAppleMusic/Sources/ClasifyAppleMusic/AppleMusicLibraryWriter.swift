@@ -109,7 +109,8 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
             log.add("library add: song from playlist reads, \(Self.facts(song))")
             return (song, nil)
         }
-        log.add("library add: not in playlist reads (\(await AppleMusicReads.playlistReadCount()) playlists kept)")
+        let kept = await AppleMusicReads.playlistReadCount()
+        log.add("library add: not in playlist reads (\(kept) playlists kept)")
         do {
             let song = try await AppleMusicReads.song(track)
             log.add("library add: song read \(song.map(Self.facts) ?? "none")")
