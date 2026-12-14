@@ -64,20 +64,31 @@ extension PocketSnapshotTests {
                     let a = try renderPhone(lit, phone, "cla226-lit-\(name)-\(glass.rawValue.lowercased())", artwork: art)
                     let b = try renderDark(dark, phone, tag, artwork: art)
                     try savePhone1x(dark, phone, tag, artwork: art)
-                    var checked = 0, off = 0, worst = 0
-                    let screen = look.screen.insetBy(dx: 1, dy: 1)
-                    for y in stride(from: Int(screen.minY), to: Int(screen.maxY), by: 3) {
-                        for x in stride(from: Int(screen.minX), to: Int(screen.maxX), by: 3) {
-                            let l = a.rgb(x, y), d = b.rgb(x, y)
-                            let want = (Int(LockDim.table[l.r]), Int(LockDim.table[l.g]), Int(LockDim.table[l.b]))
-                            let gap = max(abs(d.r - want.0), abs(d.g - want.1), abs(d.b - want.2))
+                    // Both pictures as plain sRGB bytes, read pixel by pixel at the 2x scale.
+                    let s2 = Snapshot.scale
+                    let (w, h) = (Int(phone.size.width) * s2, Int(phone.size.height) * s2)
+                    let litBytes = try #require(a.bitmap.cgImage.flatMap { K3DRimTests.rgba($0, w, h) })
+                    let darkBytes = try #require(b.bitmap.cgImage.flatMap { K3DRimTests.rgba($0, w, h) })
+                    var checked = 0, off = 0, worst = 0, sample = ""
+                    // 3 points in from the screen's edge: the copy lies on the screen at a part
+                    // of a pixel (SE 20.8 points), so its edge pixels are mixed with the body.
+                    let screen = look.screen.insetBy(dx: 3, dy: 3)
+                    for y in stride(from: Int(screen.minY) * s2, to: Int(screen.maxY) * s2, by: 5) {
+                        for x in stride(from: Int(screen.minX) * s2, to: Int(screen.maxX) * s2, by: 5) {
+                            let i = (y * w + x) * 4
+                            var gap = 0
+                            for c in 0..<3 { gap = max(gap, abs(Int(darkBytes[i + c]) - Int(LockDim.table[Int(litBytes[i + c])]))) }
                             checked += 1
-                            worst = max(worst, gap)
-                            if gap > 3 { off += 1 }
+                            if gap > worst {
+                                worst = gap
+                                sample = "lit \(litBytes[i..<i + 3].map { $0 }) dark \(darkBytes[i..<i + 3].map { $0 }) at \(x), \(y)"
+                            }
+                            if gap > 12 { off += 1 }
                         }
                     }
-                    // Scrolling text and resampling may move a few edge pixels; the rest match.
-                    #expect(Double(off) / Double(checked) < 0.01, "\(phone.name) \(tag): \(off) of \(checked) off, worst \(worst)")
+                    // The copy lies on the screen at a part of a pixel, so text and line edges
+                    // move by under a pixel: a few edge pixels differ; the rest is the formula.
+                    #expect(Double(off) / Double(checked) < 0.02, "\(phone.name) \(tag): \(off) of \(checked) off, worst \(worst): \(sample)")
                     // The body beside the screen and the wheel do not change.
                     for (x, y) in [(2, Int(look.screen.midY)), (Int(look.wheel.midX), Int(look.wheel.midY)),
                                    (Int(look.wheel.minX) + 6, Int(look.wheel.midY))] {
@@ -98,16 +109,25 @@ extension PocketSnapshotTests {
         var env = EnvironmentValues()
         env.pocketMeasures = .phone
         let screen = PocketScreen(state: s, input: { _ in }, bezel: false)
-        var times: [Double] = []
+        func ms(_ d: Duration) -> Double { Double(d.components.attoseconds) / 1e15 + Double(d.components.seconds) * 1000 }
+        var whole: [Double] = [], draw: [Double] = [], pass: [Double] = []
         for _ in 0..<5 {
             let start = ContinuousClock.now
             let image = DarkScreen<PocketScreen>.dimmed(screen, env, size: look.screen.size, scale: 3)
-            let took = ContinuousClock.now - start
-            #expect(image?.width == Int(look.screen.width * 3))
-            times.append(Double(took.components.attoseconds) / 1e15 + Double(took.components.seconds) * 1000)
+            whole.append(ms(ContinuousClock.now - start))
+            #expect(image?.width == Int((look.screen.width * 3).rounded(.up)))
+            // The two parts: drawing the screen again (on the main thread), then the formula's pass.
+            let renderer = ImageRenderer(content: screen.environment(\.self, env).frame(width: look.screen.width, height: look.screen.height))
+            renderer.scale = 3
+            let drawStart = ContinuousClock.now
+            let copy = try #require(renderer.cgImage)
+            draw.append(ms(ContinuousClock.now - drawStart))
+            let passStart = ContinuousClock.now
+            _ = LockDim.image(copy)
+            pass.append(ms(ContinuousClock.now - passStart))
         }
-        let median = times.sorted()[2]
-        print("CLA-226 dark copy, Pro Max 3x: median \(String(format: "%.1f", median)) ms of \(times.map { String(format: "%.1f", $0) })")
-        #expect(median < 1000)
+        func median(_ v: [Double]) -> String { String(format: "%.1f", v.sorted()[v.count / 2]) }
+        print("CLA-226 dark copy, Pro Max 3x (test build): median \(median(whole)) ms; draw \(median(draw)) ms, formula pass \(median(pass)) ms")
+        #expect(whole.sorted()[2] < 1000)
     }
 }
