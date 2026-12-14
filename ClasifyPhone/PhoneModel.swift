@@ -15,7 +15,7 @@ final class PhoneModel {
     /// The album covers that the skin draws. No library covers on the phone: MusicKit Artwork
     /// URLs only. The phone draws the main menu and Now Playing covers large (CLA-202), so the
     /// loader keeps their large covers. They also stay on disk in the Caches folder, at most
-    /// 100 MB, so they show at launch before the network answers (Jason 17:34 JST 12-12).
+    /// 300 MB (CLA-307), so they show at launch before the network answers (Jason 17:34 JST 12-12).
     /// CLA-308: Cover Flow's small covers load 30 places ahead on each side, so a fast spin
     /// finds them in memory.
     let artwork = ArtworkLoader(
