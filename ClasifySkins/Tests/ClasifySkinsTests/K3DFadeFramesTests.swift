@@ -110,10 +110,10 @@ import Testing
         let body = try #require(Self.image(bytes, Int(room.width) * 2, Int(room.height) * 2))
         let view = ZStack {
             Color(hex: 0x9b5fd0)
-            if shown < 1 { K3DShadow(angle: angle, lift: lift, black: black) }
+            K3DShadow(angle: angle, lift: lift, black: black)  // CLA-299 step 2: always the 3D shadow
             Image(decorative: body, scale: 2)
             PocketSkin(state: state, interactive: false)
-                .environment(\.pocketDropShadow, shown >= 1)
+                .environment(\.pocketDropShadow, false)
                 .compositingGroup()
                 .opacity(shown)
         }

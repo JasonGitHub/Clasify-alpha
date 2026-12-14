@@ -236,7 +236,7 @@ public struct K3DFlipView<Content: View>: View {
             // Designer 2 on #577 (af3d0c0): it also stands in until the Metal view has drawn the
             // old body (`bodyDrawn`). Without it, the new body's 2D picture showed for up to 125 ms
             // over the turning old body: two bodies, two shadows. The Metal view draws under it
-            // (`visible`), so the report comes; the stand-in keeps the one shadow.
+            // (`visible`), so the report comes; its shadow is the one shadow (CLA-299 step 2).
             // Jason's recording 23:15 JST 12-04 (a Body pick in a spin's end fade): and while the
             // 2D device, the new body, would show at all (`flat` above 0), so it never shows
             // before 90°, not even faded.
@@ -244,7 +244,7 @@ public struct K3DFlipView<Content: View>: View {
             let standIn = waitsOld ? flip.oldScreen.flatMap { image in flip.fromBody.map { (image: image, body: $0, black: black) } } : nil
             K3DHandover(
                 flat: flat, ready: ready && (bodyDrawn || waitsOld), hidesUntilReady: flip.arriving, keepsInput: flip.takesInput(at: date),
-                standIn: standIn, content: flatDevice
+                standIn: standIn, metalShadows: ready, content: flatDevice
             ) { shown in
                 // Never 0, as for `body3D`'s own opacity: a hidden Metal view does not draw.
                 body3D(
@@ -275,7 +275,8 @@ public struct K3DFlipView<Content: View>: View {
         tints: (now: SIMD3<Double>, screen: SIMD3<Double>, old: SIMD3<Double>), shown: Double, visible: Bool, standsIn: Bool,
         drawn: K3DBody, screen: CGImage?, oldScreen: CGImage?
     ) -> some View {
-        // CLA-196: while the stand-in shows, it has its own shadow (`K3DHandover`).
+        // The 3D body takes clicks only while it shows: not at rest behind the 2D device, and not
+        // under the stand-in. CLA-299 step 2: its shadow shows always, also then.
         let shows = shown < 1 && !standsIn
         // CLA-196 (card DB.1 A): the frame and the center are the live body's. In a Body spin the
         // drawn body (`drawn`) is the old body to 90°, then the new one, about the same center.
@@ -286,10 +287,10 @@ public struct K3DFlipView<Content: View>: View {
         let metal = K3DRoom.metal(maxMargin)
         let dx = (K3DRoom.largest.width - size.width) / 2, dy = (K3DRoom.largest.height - size.height) / 2
         return ZStack {
-            // The 2D device's drop shadow, from the 3D body's outline, only while the 3D body shows
-            // (`shows`). Then the 2D device's own shadow is off (`K3DHandover`), so one shadow
-            // shows at any time, with no step where they hand over (shadow option 1, Jason 17:30
-            // JST 11-14). At rest on the front, the 2D device draws its own.
+            // The device's drop shadow, from the 3D body's outline. CLA-299 step 2: the renderer
+            // draws it at all times, also at rest (body hidden) and under the stand-in, and the
+            // 2D device never draws its own (`K3DHandover`). So one shadow shows at any time,
+            // and nothing hands it over (shadow option 1, Jason 17:30 JST 11-14).
             // CLA-105 (Jason OK 17:54 JST 11-16): the shadow is the closed body's, so it fades out
             // as the device opens and back in as it closes. Open, there is none, as in the mock.
             // CLA-196 (frame test, Jason OK 12:44 JST 12-04): the renderer draws it in the body's
@@ -298,7 +299,7 @@ public struct K3DFlipView<Content: View>: View {
                 angle: angle, lift: lift, tilt: tilt, ex: ex, scale: scale, black: black, shape: drawn, tint: tints.now,
                 screen: screen, oldScreen: oldScreen, screenTint: tints.screen, oldTint: tints.old,
                 center: metal.center, viewSize: metal.size,
-                shadow: shows, shadowBlack: shadowBlack, visible: visible,
+                shadow: true, shadowBlack: shadowBlack, visible: visible,
                 onFirstFrame: { ready.wrappedValue = true },
                 onBody: { bodyDrawn.wrappedValue = $0 })
                 // CLA-196 (frame test run 8): the live body's size, whatever the ZStack's size.
@@ -345,10 +346,12 @@ struct K3DHandover<Flat: View, Body3D: View>: View {
     /// device still takes the wheel's clicks and drags. 0.001, not 0: a view at opacity 0 takes no clicks.
     var keepsInput = false
     /// CLA-196: a picture shown opaque over the 3D body, at its size about the device's center,
-    /// while the 3D body has no frame of its new size on screen. Nil: none. It is the old body
-    /// at rest, so it has that body's 2D shadow (`K3DShadow` at 0°), and the 3D body's is off:
-    /// the Metal view's last frame may show moved while the view waits for its new size.
+    /// while the 3D body has not drawn yet. Nil: none. CLA-299 step 2: it has no shadow; the
+    /// Metal view's frame (one fixed size since step 1) draws it under the stand-in.
     var standIn: (image: CGImage, body: K3DBody, black: Bool)?
+    /// CLA-299 step 2: the Metal view has shown a frame, so its shadow shows. Until then (a
+    /// start with no arrival, or no Metal device) the 2D device keeps its own shadow.
+    var metalShadows = true
     let content: Flat
     @ViewBuilder let body3D: (Double) -> Body3D
 
@@ -366,18 +369,17 @@ struct K3DHandover<Flat: View, Body3D: View>: View {
         // (the Classic round the Nano's stand-in), so it does not show under it at all.
         let flatShown = standIn == nil ? shown : 0
         content
-            // While the 3D body shows, it draws the one shadow: the 2D device's own is off.
-            .environment(\.pocketDropShadow, flatShown >= 1)
+            // CLA-299 step 2: the 3D body's renderer draws the one shadow, also at rest: the 2D
+            // device's own is off once the Metal view has shown a frame.
+            .environment(\.pocketDropShadow, !metalShadows)
             .compositingGroup()
             .opacity(keepsInput ? max(flatShown, 0.001) : flatShown)
             .allowsHitTesting(flatShown >= 1 || keepsInput)
             .background { body3D(shown) }
             .overlay {
                 if let standIn {
-                    ZStack {
-                        K3DShadow(angle: 0, lift: 0, black: standIn.black, shape: standIn.body)
-                        Image(decorative: standIn.image, scale: 2).resizable()
-                    }
+                    // CLA-299 step 2: no shadow of its own; the Metal view's shows under it.
+                    Image(decorative: standIn.image, scale: 2).resizable()
                     .frame(width: standIn.body.size.width, height: standIn.body.size.height)
                     .allowsHitTesting(false)
                 }
