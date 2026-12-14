@@ -283,6 +283,7 @@ public final class AppleMusicPlayer: Player {
         stopped = true
         loading = false
         wantsPlay = false
+        heldSince = nil  // CLA-318 log: no polls run while stopped (Codex on #865)
         dropSeek("a stop")
         guard hasQueue else { return }
         player.stop()
@@ -642,7 +643,8 @@ public final class AppleMusicPlayer: Player {
     }
 
     private func poll() {
-        guard !stopped, !loading else { return held("loading") }  // stop() also ends the timer; this is a second guard
+        guard !stopped else { return }  // stop() also ends the timer; this is a second guard
+        guard !loading else { return held("loading") }
         guard !seekOwner.busy else { return held("seek") }  // CLA-238: reads wait for the set; the bar keeps the wheel's place
         if let heldSince {  // CLA-318 (log only): polls were skipped for more than 2 s
             if PlayLog.ms(since: heldSince.at) > 2000 { log.add("poll was held \(PlayLog.ms(since: heldSince.at)) ms (\(heldSince.why))") }
