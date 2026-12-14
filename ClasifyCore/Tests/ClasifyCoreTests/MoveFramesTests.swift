@@ -17,23 +17,23 @@ import Testing
     @Test func aMoveAt120HzCountsItsFramesAndRate() {
         // 27 frames, 1/120 s apart: 26 steps in 216.7 ms.
         let times = (0..<27).map { 10 + Double($0) / 120 }
-        #expect(MoveFrames.line("push", times: times, screenMax: 120)
-            == "move push: 217 ms, 27 frames, 120 fps, longest gap 8 ms, screen max 120")
+        #expect(MoveFrames.line("push", times: times, screenMax: 120, lowPower: false)
+            == "move push: 217 ms, 27 frames, 120 fps, longest gap 8 ms, screen max 120, low power no")
     }
 
     @Test func theLongestGapShowsADroppedFrame() {
         // 60 Hz steps with one 50 ms hold: 5 steps in 116.7 ms.
         let times = [0, 1.0 / 60, 2.0 / 60, 2.0 / 60 + 0.05, 3.0 / 60 + 0.05, 4.0 / 60 + 0.05]
-        #expect(MoveFrames.line("fly back", times: times, screenMax: 120)
-            == "move fly back: 117 ms, 6 frames, 43 fps, longest gap 50 ms, screen max 120")
+        #expect(MoveFrames.line("fly back", times: times, screenMax: 120, lowPower: false)
+            == "move fly back: 117 ms, 6 frames, 43 fps, longest gap 50 ms, screen max 120, low power no")
     }
 
     @Test func noFrameOrOneFrameHasNoRate() {
-        #expect(MoveFrames.line("flip", times: [], screenMax: 60)
-            == "move flip: 0 ms, 0 frames, - fps, longest gap - ms, screen max 60")
-        #expect(MoveFrames.line("doors open", times: [3.5], screenMax: 120)
-            == "move doors open: 0 ms, 1 frame, - fps, longest gap - ms, screen max 120")
-        #expect(MoveFrames.line("pop", times: [2, 2], screenMax: 120)
-            == "move pop: 0 ms, 2 frames, - fps, longest gap - ms, screen max 120")
+        #expect(MoveFrames.line("flip", times: [], screenMax: 60, lowPower: false)
+            == "move flip: 0 ms, 0 frames, - fps, longest gap - ms, screen max 60, low power no")
+        #expect(MoveFrames.line("doors open", times: [3.5], screenMax: 120, lowPower: false)
+            == "move doors open: 0 ms, 1 frame, - fps, longest gap - ms, screen max 120, low power no")
+        #expect(MoveFrames.line("pop", times: [2, 2], screenMax: 120, lowPower: true)
+            == "move pop: 0 ms, 2 frames, - fps, longest gap - ms, screen max 120, low power yes")
     }
 }
