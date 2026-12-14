@@ -24,11 +24,11 @@ public enum CoverDisk {
     @MainActor
     public static func load<Image>(
         _ coverID: String, disk: (any CoverStore)?,
-        decode: @MainActor (Data) -> Image?, network: @MainActor () async -> Data?
+        decode: @MainActor (Data) async -> Image?, network: @MainActor () async -> Data?
     ) async -> (image: Image?, store: Data?) {
         let disk = keeps(coverID) ? disk : nil
-        if let disk, let data = await disk.data(for: coverID), let image = decode(data) { return (image, nil) }
-        guard let data = await network(), let image = decode(data) else { return (nil, nil) }
+        if let disk, let data = await disk.data(for: coverID), let image = await decode(data) { return (image, nil) }
+        guard let data = await network(), let image = await decode(data) else { return (nil, nil) }
         return (image, disk == nil ? nil : data)
     }
 

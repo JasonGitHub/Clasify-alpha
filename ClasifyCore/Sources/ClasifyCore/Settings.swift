@@ -42,9 +42,10 @@ public struct Settings: Equatable, Sendable {
     /// CLA-272: the iPhone's Audio Quality setting. Show by default. Saved only as "false"
     /// (Hide): Show removes the key, so a Mac, which has no such row, writes nothing new.
     public var audioQuality = true
-    /// CLA-227: the iPhone's Screen setting. Blue by default. Saved only as "White": Blue
-    /// removes the key, so a Mac, which has no such row, writes nothing new.
-    public var screenGlass = ScreenGlass.blue
+    /// CLA-227: the iPhone's Screen setting, saved as "Blue" or "White". Nil: never chosen
+    /// (no key, or an unknown value), which the phone shows as White (Jason 17:34 JST 12-14).
+    /// The Mac, which has no such row, keeps nil, so it writes nothing new.
+    public var screenGlass: ScreenGlass?
     /// CLA-220: the Cover Flow setting (Apple Music).
     public var coverFlowShows = CoverFlowShows.all
     /// CLA-259: what an artist opens as (Apple Music). My songs by default: an absent key.
@@ -146,7 +147,7 @@ public struct Settings: Equatable, Sendable {
         if let v = store.string(forKey: Key.clicker).flatMap({ Bool($0) }) { clicker = v }
         if let v = store.string(forKey: Key.lockScreen).flatMap({ Bool($0) }) { lockScreen = v }
         if let v = store.string(forKey: Key.audioQuality).flatMap({ Bool($0) }) { audioQuality = v }
-        if let v = store.string(forKey: Key.screenGlass).flatMap(ScreenGlass.init(rawValue:)) { screenGlass = v }
+        screenGlass = store.string(forKey: Key.screenGlass).flatMap(ScreenGlass.init(rawValue:))
         if let v = store.string(forKey: Key.coverFlowShows).flatMap(CoverFlowShows.init(rawValue:)) { coverFlowShows = v }
         if let v = store.string(forKey: Key.artistShows).flatMap(ArtistShows.init(rawValue:)) { artistShows = v }
         if let v = store.string(forKey: Key.nowPlayingBar).flatMap({ Bool($0) }) { nowPlayingBar = v }
@@ -217,7 +218,7 @@ public struct Settings: Equatable, Sendable {
         store.set(String(clicker), forKey: Key.clicker)
         store.set(String(lockScreen), forKey: Key.lockScreen)
         store.set(audioQuality ? nil : "false", forKey: Key.audioQuality)  // CLA-272
-        store.set(screenGlass == .blue ? nil : screenGlass.rawValue, forKey: Key.screenGlass)  // CLA-227
+        store.set(screenGlass?.rawValue, forKey: Key.screenGlass)  // CLA-227: Blue is saved too
         store.set(coverFlowShows.rawValue, forKey: Key.coverFlowShows)
         store.set(artistShows.rawValue, forKey: Key.artistShows)
         store.set(String(nowPlayingBar), forKey: Key.nowPlayingBar)
@@ -262,7 +263,7 @@ extension AppState {
             (v.shuffle, v.repeatMode, v.deviceColor, v.clicker, v.lockScreen) = (shuffle, repeatMode, deviceColor, clicker, lockScreen)
             (v.nowPlayingBar, v.menuBar) = (nowPlayingBar, menuBar)
             v.audioQuality = audioQuality
-            v.screenGlass = screenGlass
+            v.screenGlass = features.screenGlassChoice ? screenGlass : nil  // CLA-227: the Mac saves nothing
             v.songsScope = songsScope
             v.coverFlowShows = coverFlowShows
             v.artistShows = artistShows
@@ -289,7 +290,8 @@ extension AppState {
                 (newValue.shuffle, newValue.repeatMode, newValue.deviceColor, newValue.clicker, newValue.lockScreen)
             (nowPlayingBar, menuBar) = (newValue.nowPlayingBar, newValue.menuBar)
             audioQuality = newValue.audioQuality
-            screenGlass = newValue.screenGlass
+            // CLA-227: the phone shows White until a choice is saved; the Mac is always Blue.
+            screenGlass = features.screenGlassChoice ? newValue.screenGlass ?? .white : .blue
             songsScope = newValue.songsScope
             coverFlowShows = newValue.coverFlowShows
             artistShows = newValue.artistShows

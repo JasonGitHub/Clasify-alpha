@@ -18,6 +18,7 @@ final class AlbumListCache: Sendable, Equatable {
         var allByArtist: [String: [Track]]?
         var coverFlowIndex: [String: Int]?
         var albumJoins: [String: String]?
+        var artPool: [Track]?
     }
     private let lists = Mutex(Lists())
 
@@ -86,6 +87,14 @@ final class AlbumListCache: Sendable, Equatable {
         if let kept = lists.withLock({ $0.albumJoins }) { return kept }
         let made = make()
         lists.withLock { $0.albumJoins = made }
+        return made
+    }
+
+    /// CLA-303: the main menu's default covers (`artPool`).
+    func artPool(_ make: () -> [Track]) -> [Track] {
+        if let kept = lists.withLock({ $0.artPool }) { return kept }
+        let made = make()
+        lists.withLock { $0.artPool = made }
         return made
     }
 
