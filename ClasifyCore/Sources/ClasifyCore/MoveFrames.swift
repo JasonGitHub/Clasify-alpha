@@ -13,19 +13,21 @@ public enum MoveFrames {
         }
     }
 
-    /// "move push: 221 ms, 27 frames, 118 fps, longest gap 9 ms, screen max 120". `times` are
+    /// "move push: 221 ms, 27 frames, 118 fps, longest gap 9 ms, screen max 120, low power no".
+    /// Low Power Mode holds the screen at 60 Hz (CLA-304 study). `times` are
     /// the frame times in seconds, oldest first. The length runs from the first frame to the last,
     /// and the rate is the frame steps in that length. With fewer than 2 frames there is no rate
     /// and no gap ("-").
-    public static func line(_ name: String, times: [Double], screenMax: Int) -> String {
+    public static func line(_ name: String, times: [Double], screenMax: Int, lowPower: Bool) -> String {
+        let end = "screen max \(screenMax), low power \(lowPower ? "yes" : "no")"
         let count = "\(times.count) frame\(times.count == 1 ? "" : "s")"
         guard let first = times.first, let last = times.last, times.count > 1, last > first else {
-            return "move \(name): 0 ms, \(count), - fps, longest gap - ms, screen max \(screenMax)"
+            return "move \(name): 0 ms, \(count), - fps, longest gap - ms, \(end)"
         }
         let length = last - first
         let gap = zip(times, times.dropFirst()).map { $1 - $0 }.max() ?? 0
         let fps = Int((Double(times.count - 1) / length).rounded())
-        return "move \(name): \(ms(length)) ms, \(count), \(fps) fps, longest gap \(ms(gap)) ms, screen max \(screenMax)"
+        return "move \(name): \(ms(length)) ms, \(count), \(fps) fps, longest gap \(ms(gap)) ms, \(end)"
     }
 
     private static func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
