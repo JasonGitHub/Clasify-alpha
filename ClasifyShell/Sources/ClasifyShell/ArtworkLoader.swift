@@ -42,6 +42,21 @@ public final class ArtworkLoader {
     /// CLA-235 (log only): the playlists' cover IDs with each playlist's name, so the play log
     /// tells how each playlist cover load ended. Set by `prefetchNext`.
     @ObservationIgnored private var playlistCovers: [String: String] = [:]
+    /// CLA-308 (the phone): Cover Flow's small covers read ahead around the middle, in load
+    /// order (`AppState.coverFlowPreload`). Empty when the ring is off or Cover Flow is closed.
+    @ObservationIgnored private var ring: [String] = []
+    /// The ring covers loading now: at most `ringInFlight`, so a fast spin never queues 100 loads.
+    @ObservationIgnored private var ringLoading: Set<String> = []
+    /// Cover Flow's middle when the loader last looked, and the way the spin went (+1 or -1, 0 at the start).
+    @ObservationIgnored private var flowSel: Int?
+    @ObservationIgnored private var flowWay = 0
+    /// CLA-308 play log: Cover Flow's drawn small covers, the moves of its middle, and the
+    /// covers drawn empty, each counted once per stay in the drawn set. Never observed: the
+    /// draw writes them.
+    @ObservationIgnored private var flowDrawn: Set<String> = []
+    @ObservationIgnored private var flowMoves = 0
+    @ObservationIgnored private var flowEmpty: Set<String> = []
+    @ObservationIgnored private var flowEmptyCount = 0
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -65,13 +80,21 @@ public final class ArtworkLoader {
     /// (`CoverDisk.keeps`).
     private let disk: (any CoverStore)?
 
+    /// CLA-308: how many places on each side of Cover Flow's middle the small covers load ahead.
+    /// The phone passes `AppState.coverFlowPreloadNear`; 0 (the Mac) loads only the drawn ones.
+    private let preload: Int
+
+    /// At most this many ring covers load at a time (CLA-308).
+    static let ringInFlight = 6
+
     public init(
         libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)? = nil, largeCovers: Bool = false,
-        disk: (any CoverStore)? = nil
+        disk: (any CoverStore)? = nil, preload: Int = 0
     ) {
         self.libraryImage = libraryImage
         self.largeCovers = largeCovers
         self.disk = disk
+        self.preload = preload
         cache.countLimit = 50
     }
 
@@ -85,6 +108,7 @@ public final class ArtworkLoader {
         _ = arrived
         if let image = cached(coverID) { return image }
         load(coverID)
+        if flowDrawn.contains(coverID), flowEmpty.insert(coverID).inserted { flowEmptyCount += 1 }
         return nil
     }
 
@@ -106,11 +130,57 @@ public final class ArtworkLoader {
             if names != playlistCovers { playlistCovers = names }
         }
         ids.formUnion(heldMainCovers(in: state))
-        if ids != wanted {
-            wanted = ids
-            kept = kept.filter { ids.contains($0.key) }
+        let ring = preload > 0 ? flowRing(in: state) : []
+        let all = ids.union(ring)
+        if all != wanted {
+            wanted = all
+            kept = kept.filter { all.contains($0.key) }
         }
         for id in ids where cached(id) == nil { load(id) }
+        self.ring = ring
+        startRing()
+    }
+
+    /// CLA-308 (the phone): Cover Flow opened or its middle moved. Starts the loads at once,
+    /// not on the next 250 ms tick. The Mac (no ring) does nothing here.
+    public func coverFlowMoved(in state: AppState) {
+        guard preload > 0 else { return }
+        prefetchNext(in: state)
+    }
+
+    /// The ring for this state, and the play log's Cover Flow counts. Writes one line when Cover Flow closes.
+    private func flowRing(in state: AppState) -> [String] {
+        guard let sel = state.coverFlowFrame?.sel else {
+            if flowSel != nil {
+                PlayLog.shared.add("cover flow: \(flowMoves) moves, \(flowEmptyCount) covers drawn empty")
+            }
+            flowSel = nil
+            flowWay = 0
+            flowMoves = 0
+            flowDrawn = []
+            flowEmpty = []
+            flowEmptyCount = 0
+            return []
+        }
+        if let last = flowSel, last != sel {
+            flowWay = sel > last ? 1 : -1
+            flowMoves += 1
+        }
+        flowSel = sel
+        let drawn = state.coverFlowCovers(large: false)
+        if drawn != flowDrawn {
+            flowDrawn = drawn
+            flowEmpty.formIntersection(drawn)  // a cover that leaves and comes back counts again
+        }
+        return state.coverFlowPreload(near: preload, ahead: flowWay)
+    }
+
+    /// Starts ring loads in ring order, nearest first, until `ringInFlight` load.
+    private func startRing() {
+        for id in ring where ringLoading.count < Self.ringInFlight {
+            guard !ringLoading.contains(id), !loading.contains(id), cached(id) == nil else { continue }
+            if load(id) { ringLoading.insert(id) }
+        }
     }
 
     /// The covers that the half-screen panel (main menu, Playlists) still shows or fades from, as `MainArtPanel` does:
@@ -177,17 +247,27 @@ public final class ArtworkLoader {
         return image
     }
 
-    private func load(_ coverID: String) {
+    /// Starts the cover's load. False when it does not start: already loading, an ID that
+    /// never loads, or a failure too recent to try again.
+    @discardableResult
+    private func load(_ coverID: String) -> Bool {
         // A Spotify cover ID, an https mzstatic.com Artwork URL, or an Apple Music library
         // cover (`LibraryCover`, read in memory by `AppleMusicArt`). Anything else never loads.
-        guard !loading.contains(coverID) else { return }
+        guard !loading.contains(coverID) else { return false }
         let library = libraryImage == nil ? nil : LibraryCover.parse(coverID)
         let url = library == nil ? CoverURL.url(for: coverID) : nil
-        guard library != nil || url != nil else { return }
-        if let failed = failedAt[coverID], ContinuousClock.now - failed.at < Retry.coverWait(failures: failed.count) { return }
+        guard library != nil || url != nil else { return false }
+        if let failed = failedAt[coverID], ContinuousClock.now - failed.at < Retry.coverWait(failures: failed.count) {
+            return false
+        }
         loading.insert(coverID)
         Task {
-            defer { loading.remove(coverID); arrived += 1 }
+            defer {
+                loading.remove(coverID)
+                arrived += 1
+                // CLA-308: a ring load ended, so the next ring cover can start.
+                if ringLoading.remove(coverID) != nil { startRing() }
+            }
             var image: CGImage?
             var how = "from disk"  // CLA-235: for the play log
             if let library, let libraryImage {
@@ -215,6 +295,7 @@ public final class ArtworkLoader {
                 failedAt[coverID] = (.now, (failedAt[coverID]?.count ?? 0) + 1)
             }
         }
+        return true
     }
 
     /// The first image in `data`, or nil when it does not decode.
