@@ -14,6 +14,11 @@ final class PhoneLockActivity {
     private var sent: LockCardContent?
     /// The cover's thumbnail, made once for each cover (memory only).
     private var thumb: (coverID: String, data: Data)?
+    /// CLA-240 step B: the large cover written to the App Group for the card (`LockCoverFile`),
+    /// by its cover ID, and a cover ID whose write failed, so it is not tried each tick.
+    private var sharp: (coverID: String, name: String)?
+    private var sharpFailed: String?
+    private let coverFolder = LockCoverFile.folder()
     private var oldEnded = false
     /// What the last content was built from (`Built.same`).
     private var built: Built?
@@ -31,6 +36,7 @@ final class PhoneLockActivity {
                 let id = old.id
                 Task { await Self.end(id: id) }
             }
+            if let coverFolder { LockCoverFile.clear(in: coverFolder) }  // and its cover file
         }
         guard state.features.lockScreen, state.lockScreen, let ref = state.current else { return end() }
         // iOS ends a card after 8 hours, and the person can swipe it away. An ended card takes
@@ -47,12 +53,15 @@ final class PhoneLockActivity {
         // With no card, the build runs again only to start one: after a change, or when a
         // refused start may try again (`retryAt`).
         if let built, built.same(as: key), activity != nil || cleared || now < retryAt { return }
-        guard let next = LockCardContent.now(in: state, at: now, cover: cover(in: state, artwork)) else {
+        guard var next = LockCardContent.now(in: state, at: now, cover: cover(in: state, artwork)) else {
             built = nil
             return end()
         }
-        // A song with no cover yet is built again each tick, so its cover shows when it comes.
-        built = next.cover == nil ? nil : key
+        let file = sharpFile(in: state, artwork)
+        next.coverFile = file.name
+        // A song with no cover yet, or whose large cover still loads, is built again each tick,
+        // so its cover shows when it comes.
+        built = next.cover == nil || file.waits ? nil : key
         // `sent` is set only by a good start or update, so a refused start still tries again.
         if let sent, !Self.differs(sent, next, at: now) { return }
         let content = ActivityContent(state: next, staleDate: nil)
@@ -102,6 +111,11 @@ final class PhoneLockActivity {
 
     private func end() {
         built = nil
+        if sharp != nil || sharpFailed != nil, let coverFolder {
+            LockCoverFile.clear(in: coverFolder)  // CLA-240 step B: no song, no cover file
+        }
+        sharp = nil
+        sharpFailed = nil
         cleared = false
         sent = nil
         guard let activity else { return }
@@ -128,8 +142,28 @@ final class PhoneLockActivity {
     static func differs(_ old: LockCardContent, _ new: LockCardContent, at now: Date) -> Bool {
         old.title != new.title || old.artist != new.artist || old.album != new.album
             || old.position != new.position || old.count != new.count || old.playing != new.playing
-            || old.duration != new.duration || old.cover != new.cover
+            || old.duration != new.duration || old.cover != new.cover || old.coverFile != new.coverFile
             || abs(old.elapsed(at: now) - new.elapsed(at: now)) > 2
+    }
+
+    /// CLA-240 step B: the file of the playing song's large cover in the App Group, written once
+    /// for each cover (Apple Music only: a Spotify cover never goes to disk). `waits`: the large
+    /// cover is not loaded yet.
+    private func sharpFile(in state: AppState, _ artwork: ArtworkLoader) -> (name: String?, waits: Bool) {
+        guard state.service == .appleMusic, let coverFolder, let ref = state.current,
+              let id = state.track(ref)?.largeCoverID
+        else { return (nil, false) }
+        if let sharp, sharp.coverID == id { return (sharp.name, false) }
+        if sharpFailed == id { return (nil, false) }
+        guard let image = artwork.image(for: id) else { return (nil, true) }
+        guard let written = LockCoverFile.write(image, coverID: id, in: coverFolder) else {
+            sharpFailed = id
+            PlayLog.shared.add("lock cover file not written")
+            return (nil, false)
+        }
+        sharp = (id, written.name)
+        PlayLog.shared.add("lock cover file written (\(max(1, written.bytes / 1024)) KB)")
+        return (written.name, false)
     }
 
     private func cover(in state: AppState, _ artwork: ArtworkLoader) -> Data? {
