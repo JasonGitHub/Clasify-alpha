@@ -30,6 +30,8 @@ final class PhoneLockActivity {
     /// CLA-312 (log only): the last tick, to see a suspended app, and whether the app was in front.
     private var lastTick: Date?
     private var wasActive = false
+    /// CLA-312 (log only): reads what iOS delivers to the card (`contentUpdates`).
+    private var watcher: Task<Void, Never>?
 
     /// The ticker calls it every 250 ms.
     func update(from state: AppState, artwork: ArtworkLoader, now: Date = .now) {
@@ -49,6 +51,7 @@ final class PhoneLockActivity {
         // seek) starts a new card. Codex on #731.
         if let activity, activity.activityState == .ended || activity.activityState == .dismissed {
             self.activity = nil
+            watcher?.cancel()  // CLA-312 log
             cleared = true
         }
         // CTO on #731: the content looks the song up in its list (a scan of up to thousands of
@@ -76,7 +79,7 @@ final class PhoneLockActivity {
             PlayLog.shared.add("lock card send: update, song \(Self.place(next)), \(bytes) bytes, state \(Self.name(activity.activityState)), app \(Self.app())")
             sent = next
             let id = activity.id
-            Task { await Self.update(id: id, content, bytes: bytes) }
+            Task { await Self.update(id: id, content) }
             return
         }
         // No card yet: start one. Live Activities off, or a refused start (too many
@@ -92,6 +95,8 @@ final class PhoneLockActivity {
         do {
             activity = try Activity.request(attributes: LockActivityAttributes(), content: content)
             PlayLog.shared.add("lock card send: start, song \(Self.place(next)), \(bytes) bytes, state \(activity.map { Self.name($0.activityState) } ?? "none"), app \(Self.app())")
+            watcher?.cancel()
+            watcher = activity.map { Self.watch(id: $0.id) }
             sent = next
         } catch {
             retryAt = now.addingTimeInterval(5)
@@ -131,6 +136,7 @@ final class PhoneLockActivity {
         sent = nil
         guard let activity else { return }
         self.activity = nil
+        watcher?.cancel()  // CLA-312 log
         let id = activity.id
         Task { await Self.end(id: id) }
     }
@@ -145,14 +151,24 @@ final class PhoneLockActivity {
         await live(id)?.end(nil, dismissalPolicy: .immediate)
     }
 
-    private nonisolated static func update(id: String, _ content: ActivityContent<LockCardContent>, bytes: Int) async {
+    private nonisolated static func update(id: String, _ content: ActivityContent<LockCardContent>) async {
         guard let activity = live(id) else {
             PlayLog.shared.add("lock card update: no activity")
             return
         }
         await activity.update(content)
-        // CLA-312: what iOS holds after the update, to see a dropped or late (out of order) one.
-        PlayLog.shared.add("lock card now: song \(place(activity.content.state)), \(bytes) bytes, state \(name(activity.activityState))")
+    }
+
+    /// CLA-312 (log only): one line for each content iOS delivers to the card, to see a dropped or
+    /// late (out of order) update. It ends when the card ends or a new card replaces it.
+    private nonisolated static func watch(id: String) -> Task<Void, Never> {
+        Task.detached {
+            guard let activity = live(id) else { return }
+            for await content in activity.contentUpdates {
+                PlayLog.shared.add("lock card took: song \(place(content.state)), state \(name(activity.activityState))")
+                if Task.isCancelled { return }
+            }
+        }
     }
 
     // MARK: CLA-312 log (log only)
