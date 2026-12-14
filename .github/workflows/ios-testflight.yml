@@ -47,16 +47,33 @@ jobs:
           umask 077
           mkdir -p "$RUNNER_TEMP/asc"
           printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/$KEY_FILE"
-      - name: Archive for iOS, not signed
-        # Signing at archive time needs a development profile, and the team has no registered
-        # device (run 46104020623). The export step below signs for distribution in the cloud.
-        # The app has no entitlements file, so the unsigned archive loses nothing.
+      - name: Archive for iOS, ad-hoc signed
+        # Signing at archive time with a development profile fails: the team has no registered
+        # device (run 46104020623). CLA-240: an unsigned archive drops the App Group entitlement
+        # (ClasifyPhone/Phone.entitlements, ClasifyLock/Lock.entitlements), so the archive is
+        # ad-hoc signed ("-", no profile, no key). The export step below signs for distribution
+        # in the cloud and keeps the entitlements that the archive carries. The style stays
+        # Automatic: a Manual archive makes the export ignore signingStyle automatic, so cloud
+        # signing never made the profiles (runs 49077126231: "No profiles ... were found").
         # The scheme archives the Release configuration, which also makes the dSYM.
         run: |
           xcodebuild archive -project Clasify.xcodeproj -scheme "myPod iPhone" \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/$ARCHIVE" \
-            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY=- \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES PROVISIONING_PROFILE_SPECIFIER= \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$APP_VERSION"
+      - name: Show the App Group in the archive (CLA-240)
+        run: |
+          app="$RUNNER_TEMP/$ARCHIVE/Products/Applications/myPod.app"
+          for bin in "$app" "$app/PlugIns/myPod Lock.appex"; do
+            if [ ! -d "$bin" ]; then
+              echo "::warning::Not found in the archive: $bin"
+            elif codesign -d --entitlements - --xml "$bin" 2>/dev/null | grep -q 'group.com.cappyai.mypod'; then
+              echo "App Group in the archive: $(basename "$bin")"
+            else
+              echo "::warning::No App Group in the archive: $(basename "$bin")"
+            fi
+          done
       - name: Export and upload to App Store Connect
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
