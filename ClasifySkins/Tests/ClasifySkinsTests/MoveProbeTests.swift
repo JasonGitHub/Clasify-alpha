@@ -12,7 +12,8 @@ extension PocketSnapshotTests {
         state.stack = [Frame(screen: .main), Frame(screen: .now)]
         let phone = try #require(Self.phones.last)
         func pixels(probe: Bool) throws -> Data {
-            let report: (@MainActor @Sendable (String, [Double]) -> Void)? = probe ? { _, _ in } : nil
+            var report: (@MainActor @Sendable (String, [Double]) -> Void)?
+            if probe { report = { _, _ in } }
             let skin = PocketSkin(state: state, interactive: false, phone: true)
                 .environment(\.phoneSafeArea, phone.safe)
                 .environment(\.animationTime, 1)
@@ -20,7 +21,9 @@ extension PocketSnapshotTests {
                 .frame(width: phone.size.width, height: phone.size.height)
             let renderer = ImageRenderer(content: skin)
             renderer.scale = 3
-            return try #require(NSBitmapImageRep(cgImage: try #require(renderer.cgImage)).representation(using: .png, properties: [:]))
+            let image = try #require(renderer.cgImage)
+            let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+            return try #require(png)
         }
         #expect(try pixels(probe: true) == pixels(probe: false))
     }
