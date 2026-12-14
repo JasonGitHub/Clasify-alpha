@@ -57,7 +57,7 @@ struct PocketCoverFlow: View {
             if albums.indices.contains(frame.sel) {
                 let album = albums[frame.sel].id
                 let image = CoverSize.album(album, small: covers, large: largeCovers,
-                                            pixels: m.coverPixels(m.flowSide, displayScale: displayScale), in: artwork)
+                                            pixels: m.coverPixels(m.flowPixelSide, displayScale: displayScale), in: artwork)
                 CoverLeap(leap: leaping ? 1 : 0, image: image)
                     // Until it lands: then Now Playing's own cover and reflection take its place,
                     // and two reflections over each other would be darker.
@@ -126,20 +126,22 @@ struct CoverLeap: View, Animatable {
         set { leap = newValue }
     }
 
-    /// The reflection's height before `LeapEffect` scales it: the strip's `side / 4` at 0, Now
-    /// Playing's `nowReflection` at 1 (scaled from its cover). Its fade goes from the strip's
-    /// 0.35-to-0 to Now Playing's fade (`nowReflectionFade`, CLA-228), stop by stop, so the
-    /// landing matches Now Playing's reflection; the strip's thin border fades out.
+    /// The reflection's height before `LeapEffect` scales it: the strip's (`flowReflectionRatio`
+    /// of the side, #828) at 0, Now Playing's `nowReflection` at 1 (scaled from its cover). Its
+    /// fade goes from the strip's (`flowReflectionFade`) to Now Playing's (`nowReflectionFade`,
+    /// CLA-228), stop by stop, so the landing matches Now Playing's reflection; the strip's thin
+    /// border fades out.
     static func reflection(_ leap: Double, m: PocketMeasures = PocketMeasures()) -> (height: CGFloat, fade: [FadeStop], border: Double) {
         let f = min(max(leap, 0), 1)
         let side = m.flowSide
         let end = m.nowReflection * side / m.nowCoverSide
-        // The strip's own fade at each of Now Playing's stops: 0.35 at the top, 0 at the end.
+        let start = side * m.flowReflectionRatio
+        // The strip's own fade at each of Now Playing's stops (the Mac: 0.35 at the top, 0 at the end).
         let fade = m.nowReflectionFade.map { stop in
-            let strip = 0.35 * Double(1 - stop.location)
+            let strip = FadeStop.opacity(of: m.flowReflectionFade, at: stop.location)
             return FadeStop(strip + (stop.opacity - strip) * f, at: stop.location)
         }
-        return (side / 4 + (end - side / 4) * f, fade, 0.12 * (1 - f))
+        return (start + (end - start) * f, fade, 0.12 * (1 - f))
     }
 
     var body: some View {
@@ -244,7 +246,7 @@ struct CoverFlowStrip: View, Animatable {
 
     var body: some View {
         let shown = albums.isEmpty ? nil : albums[max(0, min(albums.count - 1, Int(pos.rounded())))]
-        let pixels = m.coverPixels(m.flowSide, displayScale: displayScale)
+        let pixels = m.coverPixels(m.flowPixelSide, displayScale: displayScale)
         let low = max(0, Int(pos.rounded(.down)) - Self.perSide - 1)
         let high = min(albums.count - 1, Int(pos.rounded(.up)) + Self.perSide + 1)
         ZStack(alignment: .topLeading) {
@@ -299,9 +301,9 @@ struct CoverFlowStrip: View, Animatable {
         return VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
                 .overlay { Rectangle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5) }
-            art.reflection(side: side, height: side / 4)
+            art.reflection(side: side, height: side * m.flowReflectionRatio, fade: m.flowReflectionFade)  // #828
         }
-        .frame(width: side, height: side * 1.25, alignment: .top)
+        .frame(width: side, height: side + side * m.flowReflectionRatio, alignment: .top)
         .drawingGroup()  // #824: one layer for `TurnY`, so no seam shows between cover and reflection
     }
 

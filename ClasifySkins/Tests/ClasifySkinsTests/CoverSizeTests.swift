@@ -40,6 +40,18 @@ import Testing
     /// Build 13 (Jason 17:36 JST 12-12): Cover Flow's covers looked soft on a Pro Max. Its
     /// 144 unit cover is 563 px there, so it takes the large cover; the default one stands in
     /// while it loads. The Mac's 120 point cover at 2x is 240 px: the default one, as before.
+    /// #828: Cover Flow's cover grew to 161.3 units on the phone, which is 631 px on a Pro Max,
+    /// over the 600 px limit. Covers are still picked by the old 144 side (563 px), so the
+    /// default cover still stands in there while the large one loads.
+    @Test func theBiggerCoverFlowStillLetsTheDefaultCoverStandInOnAProMax() {
+        let phone = PocketMeasures.phone
+        #expect(phone.flowSide == 161.3)
+        #expect(!CoverSize.smallStandsIn(Self.proMax.coverPixels(phone.flowSide, displayScale: 3)))
+        let pixels = Self.proMax.coverPixels(phone.flowPixelSide, displayScale: 3)
+        #expect(pixels > 300 && CoverSize.smallStandsIn(pixels))
+        #expect(CoverSize.ids(small: "s", large: "l", pixels: pixels) == ["l", "s"])
+    }
+
     @Test func coverFlowTakesTheLargeCoverOnThePhoneOnly() {
         let small = PocketSnapshotTests.solidImage(red: 1, green: 0, blue: 0)!
         let large = PocketSnapshotTests.solidImage(red: 0, green: 0, blue: 1)!
@@ -47,7 +59,7 @@ import Testing
             Artwork { id in loaded.contains(id) ? (id == "l" ? large : small) : nil }
         }
         let covers = ["a": "s"], larges = ["a": "l"]
-        let phone = Self.proMax.coverPixels(PocketMeasures.phone.flowSide, displayScale: 3)
+        let phone = Self.proMax.coverPixels(PocketMeasures.phone.flowPixelSide, displayScale: 3)  // #828
         #expect(phone > 300 && CoverSize.smallStandsIn(phone))
         #expect(CoverSize.album("a", small: covers, large: larges, pixels: phone, in: artwork(loaded: ["s", "l"])) === large)
         #expect(CoverSize.album("a", small: covers, large: larges, pixels: phone, in: artwork(loaded: ["s"])) === small)
