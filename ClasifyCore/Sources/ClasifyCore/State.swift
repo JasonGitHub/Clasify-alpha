@@ -1519,8 +1519,9 @@ public struct AppState: Equatable, Sendable {
     /// Picks the covers of the main menu's right side for `artRow`, into `mainArt`:
     /// - Now Playing: the playing track's cover only.
     /// - Playlists: albums from the playlists already read, or `albumsList` until one is read.
-    /// - Liked Songs, Shuffle Songs and Settings: albums from `albumsList` (Liked Songs on
-    ///   Spotify, the library on Apple Music), which setup reads.
+    /// - Liked Songs, Shuffle Songs and Settings: `artPool`, the covers that Cover Flow shows
+    ///   (CLA-303): albums from `albumsList` (Liked Songs on Spotify, the library on Apple
+    ///   Music), which setup reads, and on Apple Music its outside albums and playlists too.
     /// - A playlist on the Playlists screen, or an artist on the Artists screen (CLA-222): albums
     ///   from its songs. Until they are read, or when the read failed or has no covers, the covers
     ///   that show stay.
@@ -1544,11 +1545,36 @@ public struct AppState: Equatable, Sendable {
                 .flatMap(\.tracks)
             if !pool.contains(where: { $0.coverID != nil }) { pool = liked }
         default:
-            pool = liked
+            pool = artPool  // CLA-303: Cover Flow's albums and playlists
         }
         var picks = Self.albums(pool, seed: artSeed, count: mainArtCount)
         if picks.isEmpty, let playing { picks = [playing] }
         mainArt = takeOverRemembered(picks)
+    }
+
+    /// CLA-303 (Jason "ok" 14:26 JST 12-14): the covers of the main menu's default rows: those
+    /// of Cover Flow. One track for each album of `albumTracks` (the library's albums, and with
+    /// `albumsHaveAll` the outside albums, CLA-250), then a cover-only track for each playlist
+    /// that Cover Flow shows (`coverFlowPlaylists`, CLA-220) with its Cover Flow cover (CLA-254).
+    /// A cover that two of them share is in once. On Spotify the same covers as `albumsList`'s.
+    /// Kept in `albumLists` until an input changes, as `albums` is: `refreshArt` runs often.
+    var artPool: [Track] { albumLists.artPool { makeArtPool() } }
+    private func makeArtPool() -> [Track] {
+        var seen: Set<String> = []
+        var albums: Set<String> = []
+        var pool: [Track] = []
+        for track in albumTracks {
+            // An album's cover is its first song's with one, as in Cover Flow (`albumCoverIDs`).
+            guard let id = track.coverID else { continue }
+            if let album = track.album?.id, !albums.insert(album).inserted { continue }
+            guard seen.insert(id).inserted else { continue }
+            pool.append(track)
+        }
+        for playlist in coverFlowPlaylists {
+            guard let cover = Self.coverFlowCover(playlist), seen.insert(cover.small).inserted else { continue }
+            pool.append(Track(id: playlist.id, title: playlist.name, artist: "", duration: 0, coverID: cover.small, largeCoverID: cover.large))
+        }
+        return pool
     }
 
     /// CLA-202: with no covers of its own yet, the main menu keeps the remembered ones. Once it
@@ -1940,15 +1966,17 @@ public struct AppState: Equatable, Sendable {
         // reread), else the one the library found with the list (`coverFromSong`). One look-up
         // per playlist, stopping at the first song with a cover.
         for playlist in coverFlowPlaylists {
-            let own = playlist.coverID != nil && !playlist.coverFromSong
-            let song = own ? nil : Playlist.songCover(playlist.tracks)
-            if let song {
-                if let id = large ? song.large : song.small { covers[playlist.id] = id }
-            } else if let id = large ? playlist.largeCoverID : playlist.coverID {
-                covers[playlist.id] = id
-            }
+            if let cover = Self.coverFlowCover(playlist), let id = large ? cover.large : cover.small { covers[playlist.id] = id }
         }
         return covers
+    }
+
+    /// The small and large cover that Cover Flow shows for a playlist (CLA-220, CLA-254, see
+    /// `albumCoverIDs`). Nil: no cover.
+    static func coverFlowCover(_ playlist: Playlist) -> (small: String, large: String?)? {
+        let own = playlist.coverID != nil && !playlist.coverFromSong
+        if !own, let song = Playlist.songCover(playlist.tracks) { return song }
+        return playlist.coverID.map { ($0, playlist.largeCoverID) }
     }
 
     /// The big letter that Cover Flow shows during a fast spin: the letter of the album in the
