@@ -1264,6 +1264,68 @@ import Testing
         }
     }
 
+    /// `Features.barsMatch` (Jason's build OK 10:31 JST 12-14): on the iPhone, the volume bar, the
+    /// scrub diamond and the Shuffle and Repeat knobs take the progress bar's fill and reflection.
+    /// The Mac keeps the old look (`theProgressBarHasAReflection` checks its volume bar). Pro Max
+    /// pictures of each bar, whole at 1x and the bar row at 8x, for Designer 2's MATCH.
+    @Test func thePhoneBarsMatchTheProgressBar() throws {
+        #expect(Features(.phone).barsMatch && !Features(.mac).barsMatch && !Features(.macStore).barsMatch)
+        let size = try #require(Self.phones.first { $0.name == "pro-max" })
+        let look = PhoneLook(size: size.size, safe: size.safe, screenHeight: PocketMeasures.phone.screenHeight)
+        // The bar row with its reflection: units x 40 to 260, the screen's last 66 units.
+        let crop = CGRect(x: look.screen.minX + 40 * look.scale, y: look.screen.maxY - 66 * look.scale,
+                          width: 220 * look.scale, height: 66 * look.scale)
+        func zoom(_ shot: Snapshot, _ name: String) throws {
+            let s = CGFloat(Snapshot.scale)
+            let part = try #require(shot.bitmap.cgImage?.cropping(to: CGRect(x: crop.minX * s, y: crop.minY * s, width: crop.width * s, height: crop.height * s)))
+            let w = Int(crop.width * 8), h = Int(crop.height * 8)
+            let context = try #require(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.interpolationQuality = .none
+            context.draw(part, in: CGRect(x: 0, y: 0, width: w, height: h))
+            let image = try #require(context.makeImage())
+            if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+               let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("phone-pro-max-\(name)-8x.png"))
+            }
+        }
+        /// The points of the bar row where the new look and the old one differ.
+        func changed(_ a: Snapshot, _ b: Snapshot) -> Int {
+            var n = 0
+            for x in stride(from: Int(crop.minX), to: Int(crop.maxX), by: 1) {
+                for y in stride(from: Int(crop.minY), to: Int(crop.maxY), by: 1) {
+                    let p = a.rgb(x, y), q = b.rgb(x, y)
+                    if abs(p.r - q.r) + abs(p.g - q.g) + abs(p.b - q.b) > 24 { n += 1 }
+                }
+            }
+            return n
+        }
+        /// Now Playing in each bar's mode, on `platform`'s look.
+        func modes(_ platform: Platform) -> [(String, AppState)] {
+            var phone = phoneLibrary(platform: platform)
+            phone.stack = [Frame(screen: .main), Frame(screen: .now)]
+            phone.t = 200 * 0.35
+            var volume = phone
+            volume.overlayUntil = 1
+            volume.volume = 60
+            var scrub = phone, shuffle = phone, repeatMode = phone
+            scrub.nowMode = .scrub
+            shuffle.nowMode = .shuffle
+            repeatMode.nowMode = .repeatMode
+            return [("now-bars-volume", volume), ("now-bars-scrub", scrub), ("now-bars-shuffle", shuffle), ("now-bars-repeat", repeatMode)]
+        }
+        for ((name, state), (_, old)) in zip(modes(.phone), modes(.mac)) {
+            #expect(state.features.barsMatch && !old.features.barsMatch)
+            let shot = try renderPhone(state, size, name)
+            try zoom(shot, name)
+            // The Mac's switch is off: the old look, in the same phone body.
+            let before = try renderPhone(old, size, name + "-old")
+            try zoom(before, name + "-old")
+            // The fill and the reflection under the track: a clear change, in the bar row only.
+            #expect(changed(shot, before) > 40, "\(name): \(changed(shot, before)) points changed")
+        }
+    }
+
     /// CLA-266: the four Now Playing bars share one glass-tube track: grey lines at the top and bottom, near white above
     /// the middle, a little darker below it. Pictures of the volume bar, the scrub bar and the shuffle slider, Mac and iPhone.
     @Test func theBarTrackIsAGlassTube() throws {

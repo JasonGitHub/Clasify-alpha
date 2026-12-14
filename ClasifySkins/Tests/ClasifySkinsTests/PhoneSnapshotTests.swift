@@ -48,8 +48,9 @@ extension PocketSnapshotTests {
     }
 
     /// The phone's library: Apple Music, with albums so Cover Flow and Albums have covers.
-    func phoneLibrary() -> AppState {
-        var s = sampleState(platform: .phone)
+    /// `platform`: `.mac` for a look the Mac keeps, drawn in the phone body.
+    func phoneLibrary(platform: Platform = .phone) -> AppState {
+        var s = sampleState(platform: platform)
         s.service = .appleMusic; s.words = .appleMusic
         let albums = ["Aja", "Blue", "Clouds", "Dark Side", "Eno"]
         s.library[0].tracks = albums.enumerated().map { i, name in
