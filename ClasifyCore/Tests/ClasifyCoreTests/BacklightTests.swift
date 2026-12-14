@@ -71,6 +71,22 @@ import Testing
         }
     }
 
+    @Test func aTouchAnywhereOnTheLitScreenStartsTheTwentySecondsAgain() {
+        var s = phoneOn()
+        let before = s
+        #expect(send(&s, .touchDown, now: 115).isEmpty)
+        var expected = before
+        expected.lastTouchAt = 115
+        #expect(s == expected)  // only the dark clock moves: no screen change, no Now Playing clock
+        #expect(!s.darkDue(at: 134.9) && s.darkDue(at: 135))
+        #expect(!Action.touchDown.isUserInput)
+        var off = phoneOn()
+        off.keepScreenOn = false
+        let offBefore = off
+        send(&off, .touchDown, now: 115)
+        #expect(off == offBefore)  // Off: nothing changes
+    }
+
     @Test func leavingTheAppLightsAtOnceAndComingBackStartsTheTwentySeconds() {
         var s = phoneOn()
         send(&s, .tick, now: 120)

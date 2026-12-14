@@ -147,10 +147,14 @@ final class PhoneModel {
     /// CLA-226: the screen is dark, or the touch that lit it is still down.
     private var quiet: Bool { wakeTouch || store.state.backlightDark }
 
-    /// CLA-226: a finger came down anywhere (`PhoneWakeTouch`). On the dark screen it lights the
-    /// screen and nothing else.
+    /// CLA-226: a finger came down anywhere (`PhoneWakeTouch`). On the lit screen it starts the
+    /// 20 s to dark again, also where no control is (Codex on #856). On the dark screen it
+    /// lights the screen and nothing else.
     func touchBegan() {
-        guard store.state.backlightDark else { return }
+        guard store.state.backlightDark else {
+            if store.state.keepScreenOn { store.send(.touchDown) }
+            return
+        }
         wakeTouch = true
         store.send(.wake)
     }
