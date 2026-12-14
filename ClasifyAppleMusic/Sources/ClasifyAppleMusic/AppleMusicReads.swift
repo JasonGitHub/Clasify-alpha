@@ -264,9 +264,10 @@ public enum AppleMusicReads {
         var isrcFound: Int?
         if ids.isEmpty, let isrc = own.lazy.compactMap({ $0.isrc }).first(where: { !$0.isEmpty }) {
             how = "ISRC"
-            let found = try await MusicCatalogResourceRequest<Song>(matching: \.isrc, equalTo: isrc).response().items
-            isrcFound = found.count
-            ids = found.prefix(1).map(\.id.rawValue)
+            // CLA-301 (Codex on #846): a failed ISRC read is a miss, so the search still runs.
+            let found = await isrcRead(isrc)
+            isrcFound = found?.count
+            ids = (found ?? []).prefix(1).map(\.id.rawValue)
         }
         if ids.isEmpty {  // CLA-301: why, then the catalog search
             PlayLog.shared.add("popular artist: no catalog song ID (\(own.count) songs): " + missingReason(own, isrcFound: isrcFound))
@@ -350,9 +351,10 @@ public enum AppleMusicReads {
         var isrcFound: Int?, isrcSame: Int?
         if id == nil, let isrc = known.lazy.compactMap({ $0.isrc }).first(where: { !$0.isEmpty }) {
             how = "ISRC"
-            let found = try await MusicCatalogResourceRequest<Song>(matching: \.isrc, equalTo: isrc).response().items
-            let same = found.filter { $0.albumTitle?.lowercased() == title }
-            isrcFound = found.count; isrcSame = same.count
+            // CLA-301 (Codex on #846): a failed ISRC read is a miss, so the search still runs.
+            let found = await isrcRead(isrc)
+            let same = (found ?? []).filter { $0.albumTitle?.lowercased() == title }
+            isrcFound = found?.count; isrcSame = found == nil ? nil : same.count
             id = same.first?.id.rawValue
         }
         if id == nil {  // CLA-301: why, then the catalog search
@@ -390,9 +392,20 @@ public enum AppleMusicReads {
         }
         let isrcs = songs.filter { !($0.isrc ?? "").isEmpty }.count
         var line = "params keys \(keys); isrc \(isrcs) of \(songs.count); "
-        line += isrcFound.map { "ISRC read \($0) found" } ?? "no ISRC read"
+        line += isrcFound.map { "ISRC read \($0) found" } ?? (isrcs > 0 ? "ISRC read failed" : "no ISRC read")
         if let isrcSameTitle { line += ", \(isrcSameTitle) same album title" }
         return line
+    }
+
+    /// CLA-301: the catalog songs with ISRC `isrc`, or nil when the read fails (its error type
+    /// goes to the play log).
+    private static func isrcRead(_ isrc: String) async -> [Song]? {
+        do {
+            return Array(try await MusicCatalogResourceRequest<Song>(matching: \.isrc, equalTo: isrc).response().items)
+        } catch {
+            PlayLog.shared.add("ISRC read failed (\(type(of: error)))")
+            return nil
+        }
     }
 
     /// CLA-301: the last step: one catalog search for `song` by its title and artist, and the
