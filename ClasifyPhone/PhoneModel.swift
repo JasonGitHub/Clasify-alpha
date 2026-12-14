@@ -16,7 +16,10 @@ final class PhoneModel {
     /// URLs only. The phone draws the main menu and Now Playing covers large (CLA-202), so the
     /// loader keeps their large covers. They also stay on disk in the Caches folder, at most
     /// 100 MB, so they show at launch before the network answers (Jason 17:34 JST 12-12).
-    let artwork = ArtworkLoader(largeCovers: true, disk: DiskCoverStore.inCaches())
+    /// CLA-308: Cover Flow's small covers load 30 places ahead on each side, so a fast spin
+    /// finds them in memory.
+    let artwork = ArtworkLoader(
+        largeCovers: true, disk: DiskCoverStore.inCaches(), preload: AppState.coverFlowPreloadNear)
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var haptics: PhoneHaptics?
     @ObservationIgnored private var battery: PhoneBattery?
@@ -122,6 +125,9 @@ final class PhoneModel {
         default: break
         }
         store.send(action)
+        // CLA-308: Cover Flow opened or its middle moved: its covers start loading now, not on
+        // the next 250 ms tick.
+        if store.state.coverFlowFrame != nil { artwork.coverFlowMoved(in: store.state) }
     }
 
     /// CLA-278: a held MENU. The press tap comes only when it really went to the main menu. On a
