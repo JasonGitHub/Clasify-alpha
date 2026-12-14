@@ -8,7 +8,8 @@ struct WakeGateTests {
     /// The waking touch: down on the dark screen at 10.0, up at 10.2.
     func woken() -> WakeGate {
         var gate = WakeGate()
-        #expect(gate.touchBegan(dark: true))
+        let lights = gate.touchBegan(dark: true)
+        #expect(lights)
         gate.lifted(at: 10.2)
         return gate
     }
@@ -27,7 +28,8 @@ struct WakeGateTests {
 
     @Test func theNextTouchAfterAWakeWorks() {
         var gate = woken()
-        #expect(!gate.touchBegan(dark: false))  // a quick second tap, 100 ms after the lift
+        let lights = gate.touchBegan(dark: false)  // a quick second tap, 100 ms after the lift
+        #expect(!lights)
         #expect(gate.verdict(userInput: true, dark: false, at: 10.3) == .pass)
     }
 
@@ -52,7 +54,8 @@ struct WakeGateTests {
 
     @Test func aTouchOnTheLitScreenIsNeverHeld() {
         var gate = WakeGate()
-        #expect(!gate.touchBegan(dark: false))
+        let lights = gate.touchBegan(dark: false)
+        #expect(!lights)
         #expect(gate.verdict(userInput: true, dark: false, at: 1) == .pass)
         gate.lifted(at: 1.1)
         #expect(gate.verdict(userInput: true, dark: false, at: 1.12) == .pass)
