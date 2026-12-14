@@ -2498,7 +2498,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     if action.isUserInput || action == .launch { s.lastTouchAt = now }  // CLA-226: the dark clock
     if action.isUserInput { s.lastInputAt = now }
     // CLA-226: the clock of the 2 minute rule. It starts at the first action with no song playing.
-    if s.isPlaying { s.playStoppedAt = nil } else if s.playStoppedAt == nil { s.playStoppedAt = now }
+    // CLA-226: the stop clock runs only while Keep Screen On is on, so the state is as before when it is Off.
+    if s.isPlaying || !s.keepScreenOn { s.playStoppedAt = nil } else if s.playStoppedAt == nil { s.playStoppedAt = now }
     if case .tick = action, s.idleNowDue(at: now) {
         s.stack.append(Frame(screen: .now)); s.nowMode = .volume
         s.lastInputAt = now  // MENU back gives a new full wait
