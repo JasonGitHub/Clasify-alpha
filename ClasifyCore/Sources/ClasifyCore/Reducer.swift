@@ -36,6 +36,9 @@ public enum Action: Equatable, Sendable {
     case tick  // drives toast and overlay timers
     /// CLA-226: Keep Screen On. The first touch on the dark screen: it only lights the screen.
     case wake
+    /// CLA-226: a finger came down anywhere on the lit phone screen, on a control or not. It
+    /// starts the 20 s to dark again and does nothing else.
+    case touchDown
     /// CLA-226: the app left the front (Control Center, a call, the app switcher, the lock) and
     /// came back. Leaving lights the screen; coming back starts the 20 s again.
     case appInactive, appActive
@@ -447,6 +450,10 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     if action == .wake || (s.backlightDark && action.isUserInput) {
         s.backlightDark = false
         (s.lastTouchAt, s.lastInputAt) = (env.now(), env.now())
+        return []
+    }
+    if action == .touchDown {
+        if s.keepScreenOn { s.lastTouchAt = env.now() }
         return []
     }
     if action == .appInactive {
@@ -1286,7 +1293,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .select: applySelect()
         case .nowCoverTap: applyCoverTap()
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
-        case .wake, .appInactive, .appActive: break  // CLA-226: `reduce` takes them
+        case .wake, .touchDown, .appInactive, .appActive: break  // CLA-226: `reduce` takes them
         case .holdCenter:
             // #809: only where the skin lets the center hold. A late hold does nothing.
             guard s.centerHoldAdds, let id = s.current?.track else { break }
