@@ -5,10 +5,11 @@ extension AppState {
     /// Seconds with no song playing before the phone may lock again.
     public static let keepAwakeAfterStop = 120.0
 
-    /// The phone stays awake now: the setting is On, and a song plays or stopped less than
+    /// The phone stays awake now: the setting is On, the app is in front (not under Control
+    /// Center, a call or the app switcher; Codex on #860), and a song plays or stopped less than
     /// `keepAwakeAfterStop` seconds ago.
     public func keepAwake(at now: Double) -> Bool {
-        guard features.keepScreenOn, keepScreenOn else { return false }
+        guard features.keepScreenOn, keepScreenOn, appFront else { return false }
         guard let stopped = playStoppedAt else { return true }
         return now < stopped + Self.keepAwakeAfterStop
     }

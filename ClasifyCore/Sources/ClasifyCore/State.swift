@@ -1127,6 +1127,13 @@ public struct AppState: Equatable, Sendable {
     /// CLA-226: when playback last stopped (nil while a song plays). Two minutes after it, the
     /// phone may lock again (`keepAwake(at:)`). Memory only.
     public var playStoppedAt: Double?
+    /// CLA-226: the myPod screen is dark (`darkDue`). Memory only.
+    public var backlightDark = false
+    /// CLA-226: the last touch (an input, a wake, the app's return or start), for the dark clock.
+    /// Not `lastInputAt`, which the idle jump to Now Playing starts again.
+    public var lastTouchAt = 0.0
+    /// CLA-226: the app is in front (`.appInactive`, `.appActive`).
+    public var appFront = true
     /// CLA-272: the engine's last quality report (`AppState.audioBadge`). Memory only.
     public var audioReport: AudioBadgeReport?
     /// CLA-220: the Cover Flow setting. It counts only where `words.coverFlowPlaylists` is on.

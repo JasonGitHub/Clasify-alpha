@@ -1,3 +1,4 @@
+import Accelerate
 import ClasifyCore
 import CoreGraphics
 import SwiftUI
@@ -52,7 +53,8 @@ enum LockDim {
     }
 
     /// Each pixel of `image` through the formula, in an sRGB copy. The card's covers are at
-    /// most 252 x 252 (`LockCoverFile.side`), so this is about 64 000 pixels.
+    /// most 252 x 252 (`LockCoverFile.side`), about 64 000 pixels; Keep Screen On's dark screen
+    /// (CLA-226) is about 1.3 million at the Pro Max's 3x, so the table runs in vImage.
     static func image(_ image: CGImage) -> CGImage? {
         let w = image.width, h = image.height
         guard w > 0, h > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -61,13 +63,15 @@ enum LockDim {
         else { return nil }
         context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         guard let data = context.data else { return nil }
-        let bytes = data.bindMemory(to: UInt8.self, capacity: w * h * 4)
-        let table = Self.table
-        for i in stride(from: 0, to: w * h * 4, by: 4) {
-            bytes[i] = table[Int(bytes[i])]
-            bytes[i + 1] = table[Int(bytes[i + 1])]
-            bytes[i + 2] = table[Int(bytes[i + 2])]
+        // In place, bytes R, G, B, X: the same table for the first three, the fourth as it is.
+        let buffer = vImage_Buffer(data: data, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: context.bytesPerRow)
+        let error = Self.table.withUnsafeBufferPointer { table in
+            withUnsafePointer(to: buffer) { pixels in
+                vImageTableLookUp_ARGB8888(pixels, pixels, table.baseAddress, table.baseAddress, table.baseAddress, nil,
+                                           vImage_Flags(kvImageNoFlags))
+            }
         }
+        guard error == kvImageNoError else { return nil }
         return context.makeImage()
     }
 }

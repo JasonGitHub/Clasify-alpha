@@ -129,7 +129,8 @@ public struct PocketSkin: View {
     /// CLA-202: the iPhone body: the screen with no bezel and the flat wheel on black.
     private var phoneBody: some View {
         PhoneBody(screenHeight: part.measures.screenHeight) {
-            PocketScreen(state: state, input: input, bezel: false)
+            // CLA-226: Keep Screen On's dark state, over the screen only.
+            DarkScreen(dark: state.backlightDark) { PocketScreen(state: state, input: input, bezel: false) }
         } wheel: { side, button in
             ClickWheel(
                 input: input, color: .black, catchesScroll: interactive,
