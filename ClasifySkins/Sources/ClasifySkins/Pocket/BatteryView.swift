@@ -112,21 +112,25 @@ struct BatteryView: View {
         return p
     }
 
-    /// The plug: a cord, a round body and two prongs, scaled 0.76 about (50, 24.8).
+    /// The plug (#834, Designer 2's shape): the round body, scaled 0.76 about (50, 24.8), and a
+    /// cord and two prongs at full size that run into it. It is ONE solid shape: the parts are
+    /// joined with `union`. Before, they were subpaths of one path, the body wound against the
+    /// rounded rects, and the non-zero fill left holes where they overlapped (the cord cut off,
+    /// the prongs' inner ends missing).
     static var plug: Path {
-        var p = Path()
-        p.addRoundedRect(in: CGRect(x: 22.4, y: 21.1, width: 15, height: 8), cornerSize: CGSize(width: 1, height: 1))
-        p.move(to: CGPoint(x: 62.9, y: 8.7))
-        p.addLine(to: CGPoint(x: 55, y: 8.7))
-        p.addQuadCurve(to: CGPoint(x: 36.3, y: 24.8), control: CGPoint(x: 36.3, y: 10))
-        p.addQuadCurve(to: CGPoint(x: 55, y: 40.9), control: CGPoint(x: 36.3, y: 39.6))
-        p.addLine(to: CGPoint(x: 62.9, y: 40.9))
-        p.closeSubpath()
-        for y in [16.5, 31.6] {
-            p.addRoundedRect(in: CGRect(x: 62, y: y, width: 15.4, height: 3.6), cornerSize: CGSize(width: 1.2, height: 1.2))
-        }
+        var body = Path()
+        body.move(to: CGPoint(x: 62.9, y: 8.7))
+        body.addLine(to: CGPoint(x: 55, y: 8.7))
+        body.addQuadCurve(to: CGPoint(x: 36.3, y: 24.8), control: CGPoint(x: 36.3, y: 10))
+        body.addQuadCurve(to: CGPoint(x: 55, y: 40.9), control: CGPoint(x: 36.3, y: 39.6))
+        body.addLine(to: CGPoint(x: 62.9, y: 40.9))
+        body.closeSubpath()
         let about = CGAffineTransform(translationX: 50, y: 24.8).scaledBy(x: 0.76, y: 0.76).translatedBy(x: -50, y: -24.8)
-        return p.applying(about)
+        var parts = Path(roundedRect: CGRect(x: 29.02, y: 21.76, width: 17, height: 6.08), cornerRadius: 1)
+        for y in [24.8 - 5.75, 24.8 + 5.75] {
+            parts.addRoundedRect(in: CGRect(x: 57, y: y - 2.6, width: 15.5, height: 5.2), cornerSize: CGSize(width: 1.4, height: 1.4))
+        }
+        return body.applying(about).union(parts)
     }
 
     // The gradients, top to bottom over y 2 to 47 of the view box: (offset, color).
