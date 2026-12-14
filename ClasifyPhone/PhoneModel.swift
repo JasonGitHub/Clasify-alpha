@@ -91,9 +91,18 @@ final class PhoneModel {
                 artwork.prefetchNext(in: state)
                 covers.update(from: state)
                 lock.update(from: state, artwork: artwork)
+                Self.keepAwake(state.keepAwake(at: Dependencies.live.now()))
                 if state.tickDue(at: Dependencies.live.now()) { store?.send(.tick) }
             }
         }
+    }
+
+    /// CLA-226: Keep Screen On. iOS does not lock the phone by itself while the idle timer is
+    /// off, and only while this app is in front. One play-log line when it changes.
+    private static func keepAwake(_ awake: Bool) {
+        guard UIApplication.shared.isIdleTimerDisabled != awake else { return }
+        UIApplication.shared.isIdleTimerDisabled = awake
+        PlayLog.shared.add("keep screen on: " + (awake ? "auto-lock off" : "auto-lock on"))
     }
 
     /// Starts the haptic tick and the battery reading, once, when the first scene is active.
