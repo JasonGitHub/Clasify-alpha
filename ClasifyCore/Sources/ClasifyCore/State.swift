@@ -1296,6 +1296,9 @@ public struct AppState: Equatable, Sendable {
     public var offline = false
     /// CLA-202: the device (`Platform`). Not in `settings`; `.reset` keeps it.
     public internal(set) var platform = Platform.mac
+    /// #809: the store has a `LibraryWriter` (only the iPhone gives one). The store sets it;
+    /// `.reset` keeps it.
+    public internal(set) var hasLibraryWriter = false
 
     public init() {}
 
@@ -2145,9 +2148,9 @@ extension AppState {
 
 extension AppState {
     /// #809: whether the center key holds now (`ClickWheel.holdsCenter`): on the iPhone
-    /// (`Features.libraryAdd`), on Now Playing, on Apple Music, with a song. Everywhere else the
-    /// center is a button only, as before.
+    /// (`Features.libraryAdd`) with its library writer, on Now Playing, on Apple Music, with a
+    /// song. Everywhere else the center is a button only, as before.
     public var centerHoldAdds: Bool {
-        features.libraryAdd && top.screen == .now && service == .appleMusic && current != nil
+        features.libraryAdd && hasLibraryWriter && top.screen == .now && service == .appleMusic && current != nil
     }
 }

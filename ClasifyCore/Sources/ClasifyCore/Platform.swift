@@ -64,8 +64,8 @@ public struct Features: Equatable, Sendable {
     /// (`accountWatch`). The log out itself stays (`.accountChanged`, No Songs' Pick Your Music).
     public var settingsLogOut: Bool
     /// #809 (Jason 08:17 JST 12-14): on the iPhone, the center held on Now Playing adds the
-    /// playing Apple Music song to the library (`AppState.centerHoldAdds`). The Mac never writes
-    /// to the library. Off everywhere until the iPhone's library writer is built.
+    /// playing Apple Music song to the library (`AppState.centerHoldAdds`), when the app gives
+    /// the store a `LibraryWriter`. The Mac never writes to the library.
     public var libraryAdd: Bool
     /// The song and album lists' two-line rows that show at once: `trackRows` (5) on the Mac, 6
     /// on the iPhone (Jason's OK 01:48 JST 12-14, "iPhone lists 6 rows"). Activation keeps 5.
@@ -94,7 +94,7 @@ public struct Features: Equatable, Sendable {
         youreInScreen = mac
         idleToNowPlaying = !mac
         settingsLogOut = mac
-        libraryAdd = false  // #809: the iPhone turns it on with its library writer
+        libraryAdd = !mac
         twoLineRows = mac ? trackRows : 6
     }
 

@@ -27,7 +27,8 @@ public enum Action: Equatable, Sendable {
     case holdHome
     /// #809 (Jason 08:17 JST 12-14): the center held `ClickWheel.keyHoldTime` on Now Playing
     /// (`AppState.centerHoldAdds`, the only place the skin lets it hold). Where it cannot add,
-    /// such as a hold that arrives after the song or screen changed, it does nothing.
+    /// such as a hold that arrives after the song or screen changed, it does nothing. Where it
+    /// can: offline, a toast; else `.addToLibrary`, which answers with `.libraryAddEnded`.
     case holdCenter
     /// CLA-183, card CS: a key typed on Search (a letter, a number or a space), and Delete
     /// there. On other screens they do nothing.
@@ -110,6 +111,9 @@ public enum Action: Equatable, Sendable {
     /// CLA-272: the engine reports the audio quality of the song with this ID (nil: none of the
     /// four marks). A report for another song than the current one is late and is dropped.
     case audioBadge(AudioBadge?, track: String)
+    /// #809: how the add of the song with this ID ended. Its toast shows only while that song
+    /// is still the current one; a late answer for an earlier song shows nothing.
+    case libraryAddEnded(LibraryAdd, track: String)
     /// The details of one track that `.readTrack` asked for. nil when the read failed.
     case trackRead(String, Track?)
     /// The engine found a track that Spotify already plays on this Mac, with no load from
@@ -266,6 +270,9 @@ public enum Effect: Equatable, Sendable {
     /// Read one track's details, for a track that Spotify plays from outside the library.
     /// The result comes back as `.trackRead`.
     case readTrack(String)
+    /// #809: add the song with this ID to the library with the store's `LibraryWriter`. The
+    /// result comes back as `.libraryAddEnded`.
+    case addToLibrary(track: String)
     /// Make this music service the active one in the player and the library (CLA-103). The
     /// store runs it before the effects after it, and answers with `.libraryWords`.
     case setService(MusicService)
@@ -1247,9 +1254,12 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .select: applySelect()
         case .nowCoverTap: applyCoverTap()
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
-        case .holdCenter: break  // #809: it adds nothing yet; the library writer comes next
+        case .holdCenter:
+            // #809: only where the skin lets the center hold. A late hold does nothing.
+            guard s.centerHoldAdds, let id = s.current?.track else { break }
+            if s.offline { toast(offlineStart) } else { fx.append(.addToLibrary(track: id)) }
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
-        case .tick, .position, .volumeReported, .audioBadge, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
+        case .tick, .position, .volumeReported, .audioBadge, .libraryAddEnded, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         }
@@ -1770,6 +1780,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // The phone only; a late report for an earlier song is dropped.
             guard s.features.audioBadge, s.current?.track == id else { return }
             s.audioReport = AudioBadgeReport(badge, track: id)
+
+        case .libraryAddEnded(let result, let id):
+            // #809: a late answer for an earlier song is dropped.
+            guard s.current?.track == id else { return }
+            toast(result.toast)
 
         case .trackRead(let id, let track):
             // Not asked for in this session, for example a read from before a sign-out.
@@ -2388,8 +2403,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             let (battery, spotifyApp, beta) = (s.battery, s.spotifyApp, s.beta)  // the Mac and the build, which a reset does not change
             let words = s.words  // the active service's library, which a reset does not change
             let use = s.launchUse  // CLA-203: this launch's counts go on (Codex on #531)
+            let writer = s.hasLibraryWriter  // #809: the app's library writer stays
             s = AppState(platform: s.platform)  // CLA-202: the device stays
-            s.launchUse = use
+            s.launchUse = use; s.hasLibraryWriter = writer
             s.tok = tok; s.playGen = gen; s.authAttempt = auth; s.artTok = art; (s.navSeq, s.wholeSeq) = nav; s.settings = settings
             s.battery = battery; s.spotifyApp = spotifyApp; s.beta = beta; s.words = words
         default: break

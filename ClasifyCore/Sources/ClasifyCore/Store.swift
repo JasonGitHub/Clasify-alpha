@@ -217,6 +217,12 @@ public final class Store {
     @ObservationIgnored public var onWheelStep: (@MainActor () -> Void)?
     /// CLA-230: the play log. Off unless the app starts it (the iPhone does); tests give their own.
     @ObservationIgnored public var playLog = PlayLog.shared
+    /// #809: adds the playing song to the library. Only the iPhone sets it; nil on the Mac,
+    /// where the library stays read-only. With none, the center does not hold
+    /// (`AppState.hasLibraryWriter`), and an add that still comes ends as `.failed`.
+    @ObservationIgnored public var libraryWriter: (any LibraryWriter)? {
+        didSet { state.hasLibraryWriter = libraryWriter != nil }
+    }
     /// Opens the Spotify app's download page in the browser (card BB). The app sets it.
     @ObservationIgnored public var onGetSpotifyApp: (@MainActor () -> Void)?
     /// Opens Spotify's Premium page in the browser (card AX, screen 135). The app sets it.
@@ -278,6 +284,7 @@ public final class Store {
         self.betaFeed = betaFeed
         self.activator = activator
         self.state.platform = platform  // CLA-202
+        self.state.hasLibraryWriter = false  // #809: none until the app sets `libraryWriter`
         self.state.words = library.words
         library.onProgress = { [weak self] playlist, done, total, albums in
             self?.send(.readProgress(playlist, done: done, total: total, albums: albums))
@@ -520,6 +527,13 @@ public final class Store {
                     let track = await library.track(id)
                     guard let self, self.serviceGen == gen else { return }
                     self.send(.trackRead(id, track))
+                }
+            case .addToLibrary(let id):
+                let (writer, gen) = (libraryWriter, serviceGen)
+                Task { [weak self] in
+                    let result = await writer?.add(id) ?? .failed
+                    guard let self, self.serviceGen == gen else { return }  // the service changed
+                    self.send(.libraryAddEnded(result, track: id))
                 }
             case .prefetch:
                 playLog.add("prefetch, from \(Self.caseName(action))")  // CLA-235
