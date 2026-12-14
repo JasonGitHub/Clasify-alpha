@@ -48,7 +48,7 @@ import Testing
         #expect(s.payTrack?.id == "f0")
     }
 
-    /// No song (a launch while locked, 30 minutes with nothing played): the box.
+    /// No song (a launch while locked, 10 minutes with nothing played): the box.
     @Test func noSongShowsTheBox() {
         var s = free()
         s.freeSeconds = freeTimeLimit

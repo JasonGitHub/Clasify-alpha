@@ -10,7 +10,19 @@ private struct PocketMeasuresKey: EnvironmentKey {
     static let defaultValue = PocketMeasures()
 }
 
+/// CLA-227, open point for Jason: the half screens' list pane (main menu, Playlists, Artists,
+/// Albums) turns White with the Screen setting too; its shadow does not change. This default
+/// decides it: false keeps the pane Blue. The tests draw both.
+private struct PaneGlassKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
 extension EnvironmentValues {
+    var paneFollowsScreenGlass: Bool {
+        get { self[PaneGlassKey.self] }
+        set { self[PaneGlassKey.self] = newValue }
+    }
+
     /// CLA-196, CLA-202: the measures of the screen that `PocketSkin` draws: the classic's by
     /// default, the nano's 224 point height, and later the phone's taller screen.
     var pocketMeasures: PocketMeasures {
@@ -89,6 +101,10 @@ struct PocketMeasures: Equatable, Sendable {
     /// Now Playing's shuffle and repeat slider drops this far, to stay on the progress bar,
     /// which keeps its place from the screen's bottom. 0 on the Mac and the nano.
     var sliderDrop: CGFloat = 0
+    /// CLA-305: how far Now Playing's bottom row (time, volume and scrub bars, the shuffle and
+    /// repeat slider) sits above its built place, with the toast and the hint tip over it. 0 on
+    /// the Mac and the nano.
+    var nowRowLift: CGFloat = 0
 
     /// The main menu's and Playlists' covers: the side of each, centered in the 150 point pane.
     var artSide: Double = 250
@@ -116,8 +132,8 @@ struct PocketMeasures: Equatable, Sendable {
     /// (284.5 - 19) / 9 = 29.5 by the list's own rule. The four redrawn layouts (Designer 2's
     /// "Redraws for the taller screen"):
     /// - Main menu and Playlists covers: the pane's height + 25, so -79.75, -12.5 in the pane.
-    /// - Now Playing: a 150 point cover at (9, 18), the same tilt (its perspective term over
-    ///   1.185, the cover's growth), a 26 point reflection, text at 176.8.
+    /// - Now Playing: a 150 point cover at (9, 24) (CLA-305; 18 before), the same tilt (its
+    ///   perspective term over 1.185, the cover's growth), a 26 point reflection, text at 176.8.
     /// - Cover Flow (#828, Jason 11:31 JST 12-14): 161.3 point covers at 24.3, 89 then 28.6
     ///   apart, depth 115.6, with Now Playing's reflection: 54.5 / 150 of the side, and one fade
     ///   for both, 0.35 to 0 (`phoneReflectionFade`, Jason 11:37 JST 12-14).
@@ -129,16 +145,18 @@ struct PocketMeasures: Equatable, Sendable {
 
     static let phone = PocketMeasures(
         screenHeight: 284.5,
-        nowCoverSide: 150, nowCoverLeft: 9, nowCoverTop: 18, nowReflection: 54.5,  // CLA-228 (Jason 20:51 JST 12-12): longer
+        // CLA-305 (Jason 14:19 JST 12-14, "12 together"): the cover and text 6 down (top 18 and
+        // tops [51.3, 70.3, 86.6, 121.7] before), the bottom row 6 up (`nowRowLift`).
+        nowCoverSide: 150, nowCoverLeft: 9, nowCoverTop: 24, nowReflection: 54.5,  // CLA-228 (Jason 20:51 JST 12-12): longer
         nowReflectionFade: phoneReflectionFade,  // #828 (Jason 11:37 JST 12-14): one reflection with Cover Flow's
         nowTilt: 0.001259 / 1.185,
-        nowTextLeft: 176.8, nowTextTops: [51.3, 70.3, 86.6, 121.7],  // CLA-228: -7.1, -9.4, -9.9, +7.8
+        nowTextLeft: 176.8, nowTextTops: [57.3, 76.3, 92.6, 127.7],  // CLA-228: -7.1, -9.4, -9.9, +7.8; CLA-305: +6
         flowSide: 161.3, flowTop: 24.3, flowFirst: 89, flowStep: 28.6, flowPerspective: 115.6,
         flowSpread: 44 * 1.2, flowPixelSide: 120 * 1.2,
         flowReflectionRatio: 54.5 / 150,
         flowReflectionFade: phoneReflectionFade,
         panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,
-        sliderDrop: 284.5 - Pocket.screenHeight,
+        sliderDrop: 284.5 - Pocket.screenHeight, nowRowLift: 6,
         artSide: 284.5 + 25,
         scrollInterval: 1.0 / 120, effectInterval: 1.0 / 120)
 
@@ -188,6 +206,11 @@ enum Pocket {
     static let divider = Color.black.opacity(0.02)
     /// The LCD's glass, behind the lists.
     static var glass: LinearGradient { .vertical(Color(hex: 0xf4f8fb), Color(hex: 0xd6e2ec)) }
+    /// CLA-227: the screens' background with the iPhone's Screen setting: Blue is `glass`, White
+    /// is #ffffff to #f0f1f3. The Mac has no Screen row, so it stays Blue.
+    static func glass(_ screenGlass: ScreenGlass) -> LinearGradient {
+        screenGlass == .white ? .vertical(Color(hex: 0xffffff), Color(hex: 0xf0f1f3)) : glass
+    }
     static var selection: LinearGradient { .vertical(Color(hex: 0x5aa3f0), Color(hex: 0x1f6fd1)) }
     /// The photo's soft blue: the fill of the progress and volume bars, the scrub diamond and the slider knob.
     static var soft: LinearGradient {
@@ -230,8 +253,12 @@ enum Pocket {
 
 /// The LCD: the header, then a list, a message or Now Playing, then the bar and the toast.
 struct PocketScreen: View {
+    /// CLA-305: Now Playing's toast rides with its bottom row.
+    @Environment(\.pocketMeasures.nowRowLift) private var nowRowLift
     /// CLA-196: the drawn body's LCD height (`pocketMeasures`).
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
+    /// CLA-227: the list pane's fill follows the Screen setting (`PaneGlassKey`).
+    @Environment(\.paneFollowsScreenGlass) private var paneFollowsScreenGlass
     let state: AppState
     var input: @MainActor (Action) -> Void = { _ in }
     /// Draws only the screen's parts, with no glass, bezel or toast: the main menu's doors
@@ -242,6 +269,7 @@ struct PocketScreen: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.spinColor) private var spinColor  // a color spin sets the color (289, 290)
+    @Environment(\.moveFrames) private var moveFrames  // CLA-304: nil on the Mac
     /// The last `navSeq` whose cover flight to Now Playing has landed.
     @State private var landedSeq = -1
     /// The last `wholeSeq` whose doors have opened.
@@ -363,7 +391,7 @@ struct PocketScreen: View {
             .background {
                 if split {
                     // Like the covers, the pane's glass stays while it widens over them.
-                    Pocket.glass.shadow(color: .black.opacity(0.4), radius: 5, x: 4, y: 0)
+                    Pocket.glass(paneFollowsScreenGlass ? state.screenGlass : .blue).shadow(color: .black.opacity(0.4), radius: 5, x: 4, y: 0)
                         .transition(stay)
                 }
             }
@@ -405,7 +433,7 @@ struct PocketScreen: View {
             // Flow (`doorsMenu`) and close over it. Cover Flow has its own glass, so the old main
             // menu under it does not show.
             parts.frame(width: Pocket.screenWidth, height: screenHeight, alignment: .leading)
-                .background { if top.screen == .coverFlow { Pocket.glass } }
+                .background { if top.screen == .coverFlow { Pocket.glass(state.screenGlass) } }
                 .id(state.wholeSeq)
                 .transition(whole)
                 .zIndex(Double(state.wholeSeq))
@@ -432,17 +460,24 @@ struct PocketScreen: View {
             if !Task.isCancelled { openedSeq = seq }
         }
         .animation(moveAnimation, value: state.navSeq)
+        .background {
+            // CLA-304 (iPhone, log only): the frames of each screen move. Draws nothing.
+            if let moveFrames {
+                MoveProbe(seq: state.navSeq, name: MoveFrames.name(state.navMove, forward: state.navForward),
+                          animation: moveAnimation, report: moveFrames)
+            }
+        }
         .overlay(alignment: .bottom) {
             if top.screen == .pay {
                 EmptyView()  // spec D: no toast or tip over the pay screens
             } else if !state.toast.isEmpty {
-                Self.toast(state.toast, bottom: top.screen == .now ? 44 : 16)
+                Self.toast(state.toast, bottom: top.screen == .now ? 44 + nowRowLift : 16)
             } else if state.hintTip, let hint = state.hint, state.hintOnDevice {
                 HintTip(hint: hint, from: state.hintTipAt, onNow: top.screen == .now)
             }
         }
         .frame(width: Pocket.screenWidth, height: screenHeight)
-        .background(Pocket.glass)  // the photo's glass has no inner shadow
+        .background(Pocket.glass(state.screenGlass))  // the photo's glass has no inner shadow
         .clipShape(RoundedRectangle(cornerRadius: 2))
         // The bezel: 6.6 points at the sides and the top, 7.8 at the bottom, with a thin white
         // highlight under it.
@@ -599,12 +634,14 @@ struct HintTip: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
+    /// CLA-305: on Now Playing the tip rides with the bottom row.
+    @Environment(\.pocketMeasures.nowRowLift) private var nowRowLift
 
     var body: some View {
         TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: reduceMotion || fixedTime != nil)) { context in
             let t = (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from
             let words = Labels.hintTip(hint)
-            PocketScreen.toastBox(bottom: Self.bottom(hint, onNow: onNow)) {
+            PocketScreen.toastBox(bottom: Self.bottom(hint, onNow: onNow) + (onNow ? nowRowLift : 0)) {
                 HStack(spacing: 4) {
                     Text(words.lead)
                     if let mark = words.mark {
