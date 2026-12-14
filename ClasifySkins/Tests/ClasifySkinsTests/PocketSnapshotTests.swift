@@ -1223,7 +1223,7 @@ import Testing
     }
 
     /// CLA-264: the playing progress bar has a soft reflection under it, 9 tall: light blue under the fill, white under the
-    /// empty track, fading out downward. The volume bar has none. Pictures at 0 %, 35 % and 100 %, Mac and iPhone.
+    /// empty track, fading out downward. #820: the volume bar too. Pictures at 0 %, 35 % and 100 %, Mac and iPhone.
     @Test func theProgressBarHasAReflection() throws {
         var s = sampleState()
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")  // 205 s
@@ -1247,12 +1247,13 @@ import Testing
         s.t = 0
         s.overlayUntil = 1
         s.volume = 60
-        let volume = try render(s, "now-volume-no-reflection")
+        let volume = try render(s, "now-volume-reflection")
         #expect(volume.isBlue(110, 233))
-        // The volume bar keeps `Pocket.soft`, darker at the middle than the progress bar's brighter Blue 1 (#6fb0f4 at .5).
+        // #820 (`Features.barsMatch`, Mac and iPhone): the volume bar has the progress bar's fill and reflection.
         let volumeMiddle = volume.rgb(110, 231), progressMiddle = third.rgb(110, 231)
-        #expect(progressMiddle.b > volumeMiddle.b + 15, "progress \(progressMiddle), volume \(volumeMiddle)")
-        #expect(blueness(third, 110, 241) > blueness(volume, 110, 241) + 20, "the volume bar has no reflection")
+        #expect(abs(progressMiddle.b - volumeMiddle.b) < 12 && abs(progressMiddle.g - volumeMiddle.g) < 12,
+                "progress \(progressMiddle), volume \(volumeMiddle)")
+        #expect(blueness(volume, 110, 241) > blueness(empty, 110, 241) + 20, "blue under the volume fill")
 
         var phone = phoneLibrary()
         phone.stack = [Frame(screen: .main), Frame(screen: .now)]
@@ -1264,65 +1265,74 @@ import Testing
         }
     }
 
-    /// `Features.barsMatch` (Jason's build OK 10:31 JST 12-14): on the iPhone, the volume bar, the
-    /// scrub diamond and the Shuffle and Repeat knobs take the progress bar's fill and reflection.
-    /// The Mac keeps the old look (`theProgressBarHasAReflection` checks its volume bar). Pro Max
-    /// pictures of each bar, whole at 1x and the bar row at 8x, for Designer 2's MATCH.
-    @Test func thePhoneBarsMatchTheProgressBar() throws {
-        #expect(Features(.phone).barsMatch && !Features(.mac).barsMatch && !Features(.macStore).barsMatch)
-        let size = try #require(Self.phones.first { $0.name == "pro-max" })
-        let look = PhoneLook(size: size.size, safe: size.safe, screenHeight: PocketMeasures.phone.screenHeight)
-        // The bar row with its reflection: units x 40 to 260, the screen's last 66 units.
-        let crop = CGRect(x: look.screen.minX + 40 * look.scale, y: look.screen.maxY - 66 * look.scale,
-                          width: 220 * look.scale, height: 66 * look.scale)
-        func zoom(_ shot: Snapshot, _ name: String) throws {
+    /// `Features.barsMatch` (#820; Jason's build OK 10:31 JST 12-14, the Mac too 10:43 JST): the
+    /// volume bar, the scrub diamond and the Shuffle and Repeat knobs take the progress bar's fill,
+    /// and each track the progress bar's reflection. Pictures of each bar, whole at 1x and the bar
+    /// row at 8x, on the Mac and the Pro Max, for Designer 2's MATCH.
+    @Test func theOtherBarsMatchTheProgressBar() throws {
+        #expect(Features(.phone).barsMatch && Features(.mac).barsMatch && Features(.macStore).barsMatch)
+        /// Saves the bar row (`crop`, in points) at 8x, with no smoothing.
+        func zoom(_ shot: Snapshot, _ crop: CGRect, _ name: String) throws {
             let s = CGFloat(Snapshot.scale)
             let part = try #require(shot.bitmap.cgImage?.cropping(to: CGRect(x: crop.minX * s, y: crop.minY * s, width: crop.width * s, height: crop.height * s)))
             let w = Int(crop.width * 8), h = Int(crop.height * 8)
+            let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
             let context = try #require(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                                                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                                                 space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
             context.interpolationQuality = .none
             context.draw(part, in: CGRect(x: 0, y: 0, width: w, height: h))
             let image = try #require(context.makeImage())
             if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
                let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
-                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("phone-pro-max-\(name)-8x.png"))
+                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)-8x.png"))
             }
         }
-        /// The points of the bar row where the new look and the old one differ.
-        func changed(_ a: Snapshot, _ b: Snapshot) -> Int {
-            var n = 0
-            for x in stride(from: Int(crop.minX), to: Int(crop.maxX), by: 1) {
-                for y in stride(from: Int(crop.minY), to: Int(crop.maxY), by: 1) {
-                    let p = a.rgb(x, y), q = b.rgb(x, y)
-                    if abs(p.r - q.r) + abs(p.g - q.g) + abs(p.b - q.b) > 24 { n += 1 }
-                }
-            }
-            return n
-        }
-        /// Now Playing in each bar's mode, on `platform`'s look.
-        func modes(_ platform: Platform) -> [(String, AppState)] {
-            var phone = phoneLibrary(platform: platform)
-            phone.stack = [Frame(screen: .main), Frame(screen: .now)]
-            phone.t = 200 * 0.35
-            var volume = phone
+        /// Now Playing in each bar's mode, at 35 % of the song and 60 % volume.
+        func modes(_ base: AppState) -> [(String, AppState)] {
+            var volume = base
             volume.overlayUntil = 1
             volume.volume = 60
-            var scrub = phone, shuffle = phone, repeatMode = phone
+            var scrub = base, shuffle = base, repeatMode = base
             scrub.nowMode = .scrub
             shuffle.nowMode = .shuffle
             repeatMode.nowMode = .repeatMode
-            return [("now-bars-volume", volume), ("now-bars-scrub", scrub), ("now-bars-shuffle", shuffle), ("now-bars-repeat", repeatMode)]
+            return [("volume", volume), ("scrub", scrub), ("shuffle", shuffle), ("repeat", repeatMode)]
         }
-        for ((name, state), (_, old)) in zip(modes(.phone), modes(.mac)) {
-            #expect(state.features.barsMatch && !old.features.barsMatch)
-            let shot = try renderPhone(state, size, name)
-            try zoom(shot, name)
-            // The Mac's switch is off: the old look, in the same phone body.
-            let before = try renderPhone(old, size, name + "-old")
-            try zoom(before, name + "-old")
-            // The fill and the reflection under the track: a clear change, in the bar row only.
-            #expect(changed(shot, before) > 40, "\(name): \(changed(shot, before)) points changed")
+        func light(_ c: (r: Int, g: Int, b: Int)) -> Int { c.r + c.g + c.b }
+
+        // The Mac: the bars center at y 233 and run from x 87.6 to 279; the reflection is under them, from y 239.6.
+        var mac = sampleState()
+        mac.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")  // 205 s
+        mac.stack.append(Frame(screen: .now))
+        mac.t = 205 * 0.35
+        let progress = try render(mac, "now-bars-progress")
+        let macCrop = CGRect(x: Self.screenLeft + 40, y: 215, width: 250, height: 42)
+        for (name, state) in modes(mac) {
+            let shot = try render(state, "now-bars-\(name)")
+            try zoom(shot, macCrop, "pocket-now-bars-\(name)")
+            // The white reflection under the empty track, lighter than the screen beside the bar.
+            #expect(light(shot.rgb(260, 241)) > light(shot.rgb(40, 241)) + 6, "\(name): reflection \(shot.rgb(260, 241)) vs \(shot.rgb(40, 241))")
+            // The fill (volume), the diamond (scrub) or the knob (shuffle, repeat): the progress bar's Blue 1.
+            let x: Int = switch name {
+            case "volume": 110
+            case "scrub": 88 + Int(191.4 * 0.35)
+            default: 88 + Int(191.4 * (Labels.slider(in: state).map { Double($0.index) / Double(max($0.stops.count - 1, 1)) } ?? 0))
+            }
+            let fill = shot.rgb(x, 231), blue1 = progress.rgb(110, 231)
+            #expect(abs(fill.r - blue1.r) < 16 && abs(fill.g - blue1.g) < 16 && abs(fill.b - blue1.b) < 16, "\(name): fill \(fill) vs Blue 1 \(blue1)")
+        }
+
+        // The Pro Max: the same bars, for the MATCH.
+        let size = try #require(Self.phones.first { $0.name == "pro-max" })
+        let look = PhoneLook(size: size.size, safe: size.safe, screenHeight: PocketMeasures.phone.screenHeight)
+        let phoneCrop = CGRect(x: look.screen.minX + 40 * look.scale, y: look.screen.maxY - 66 * look.scale,
+                               width: 220 * look.scale, height: 66 * look.scale)
+        var phone = phoneLibrary()
+        phone.stack = [Frame(screen: .main), Frame(screen: .now)]
+        phone.t = 200 * 0.35
+        for (name, state) in modes(phone) {
+            let shot = try renderPhone(state, size, "now-bars-\(name)")
+            try zoom(shot, phoneCrop, "phone-pro-max-now-bars-\(name)")
         }
     }
 

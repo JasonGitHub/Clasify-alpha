@@ -68,8 +68,8 @@ public struct Features: Equatable, Sendable {
     /// the store a `LibraryWriter`. The Mac never writes to the library.
     public var libraryAdd: Bool
     /// Now Playing's volume bar, scrub diamond and Shuffle and Repeat knobs take the progress
-    /// bar's fill and reflection (Jason's build OK 10:31 JST 12-14). The iPhone; the Mac keeps
-    /// the old look until Jason decides.
+    /// bar's fill and reflection (#820: Jason's build OK 10:31 JST 12-14; the Mac too, 10:43 JST).
+    /// On every platform: one switch, so the look can go back in one line.
     public var barsMatch: Bool
     /// The song and album lists' two-line rows that show at once: `trackRows` (5) on the Mac, 6
     /// on the iPhone (Jason's OK 01:48 JST 12-14, "iPhone lists 6 rows"). Activation keeps 5.
@@ -99,7 +99,7 @@ public struct Features: Equatable, Sendable {
         idleToNowPlaying = !mac
         settingsLogOut = mac
         libraryAdd = !mac
-        barsMatch = !mac
+        barsMatch = true
         twoLineRows = mac ? trackRows : 6
     }
 
