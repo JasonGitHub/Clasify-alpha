@@ -60,15 +60,20 @@ public actor DiskCoverStore: CoverStore {
     /// CLA-307: the play log line (`CoverDisk.line`), nil for none. Counts since app start.
     private let log: (@Sendable (String) -> Void)?
     private var fromDisk = 0, fromNetwork = 0, removed = 0, refused = 0
-    /// A line at every 50th network write, so the log shows the store fill up.
-    static let logEvery = 50
+    /// One line at start. After that, a change waits for a line at most `logInterval` later,
+    /// so a full store that trims on each new cover writes one line per interval, not one per
+    /// cover. A line that says the same as the last one is not written.
+    private let logInterval: Duration
+    private var linePending = false
+    private var lastLine: String?
 
     public init(folder: URL, limit: Int = defaultLimit, now: @escaping @Sendable () -> Date = { Date() },
-                log: (@Sendable (String) -> Void)? = nil) {
+                log: (@Sendable (String) -> Void)? = nil, logInterval: Duration = .seconds(5)) {
         self.folder = folder
         self.limit = limit
         self.now = now
         self.log = log
+        self.logInterval = logInterval
     }
 
     /// The store in the app's Caches folder (iOS can empty it when space runs low, and it is
@@ -84,6 +89,7 @@ public actor DiskCoverStore: CoverStore {
         loadIndex()
         guard files?[name] != nil, let data = try? Data(contentsOf: url(name)) else { return nil }
         fromDisk += 1
+        changed()
         let used = now()
         files?[name]?.used = used
         try? FileManager.default.setAttributes([.modificationDate: used], ofItemAtPath: url(name).path)
@@ -91,7 +97,11 @@ public actor DiskCoverStore: CoverStore {
     }
 
     public func store(_ data: Data, for coverID: String) async {
-        guard data.count <= limit else { refused += 1; return }
+        guard data.count <= limit else {
+            refused += 1
+            changed()
+            return
+        }
         let name = Self.fileName(coverID)
         loadIndex()
         do {
@@ -104,15 +114,33 @@ public actor DiskCoverStore: CoverStore {
         files?[name] = (data.count, used)
         total += data.count
         fromNetwork += 1
-        let before = removed
         trim()
-        if removed > before || fromNetwork % Self.logEvery == 0 { report() }
+        changed()
+    }
+
+    /// The counts changed: one line follows `logInterval` later, with the counts then.
+    private func changed() {
+        guard log != nil, !linePending else { return }
+        linePending = true
+        let interval = logInterval
+        Task.detached { [self] in
+            try? await Task.sleep(for: interval)
+            await self.flush()
+        }
+    }
+
+    private func flush() {
+        linePending = false
+        report()
     }
 
     /// Writes the play log line from the index the store keeps: no folder walk.
     private func report() {
-        log?(CoverDisk.line(bytes: total, limit: limit, files: files?.count ?? 0, removed: removed, refused: refused,
-                            fromDisk: fromDisk, fromNetwork: fromNetwork))
+        let line = CoverDisk.line(bytes: total, limit: limit, files: files?.count ?? 0, removed: removed, refused: refused,
+                                  fromDisk: fromDisk, fromNetwork: fromNetwork)
+        guard line != lastLine else { return }
+        lastLine = line
+        log?(line)
     }
 
     /// The bytes on disk, for the tests.

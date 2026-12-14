@@ -125,26 +125,26 @@ struct CoverDiskTests {
             == "covers on disk: 82.4 MB of 100 MB, 1234 files, 3 removed, 1 refused; since start 340 from disk, 25 from network")
     }
 
-    @Test func theStoreLogsAtStartAtATrimAndAtEvery50thWrite() async {
+    @Test func theStoreLogsAtStartThenAtMostOneLinePerInterval() async throws {
         let folder = Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         final class Lines: @unchecked Sendable {  // only the store's actor appends, one call at a time
             var all: [String] = []
         }
         let lines = Lines()
-        let store = DiskCoverStore(folder: folder, limit: 2_000_000, log: { lines.all.append($0) })
+        let store = DiskCoverStore(folder: folder, limit: 2_000, log: { lines.all.append($0) }, logInterval: .milliseconds(600))
         _ = await store.data(for: Self.apple)  // the first read of the folder
-        #expect(lines.all == ["covers on disk: 0.0 MB of 2 MB, 0 files, 0 removed, 0 refused; since start 0 from disk, 0 from network"])
-        await store.store(Data(count: 2_000_001), for: Self.apple)  // over the limit: refused
-        for i in 1...49 { await store.store(Data(count: 10), for: Self.apple + "?\(i)") }
-        _ = await store.data(for: Self.apple + "?1")
-        #expect(lines.all.count == 1)  // no line per cover
-        await store.store(Data(count: 10), for: Self.apple + "?50")
-        #expect(lines.all.last == "covers on disk: 0.0 MB of 2 MB, 50 files, 0 removed, 1 refused; since start 1 from disk, 50 from network")
-        await store.store(Data(count: 1_999_600), for: Self.appleLarge)  // past the limit: old files go
-        #expect(lines.all.count == 3)
-        #expect(lines.all.last?.hasPrefix("covers on disk: 2.0 MB of 2 MB, ") == true)
-        #expect(lines.all.last?.contains(" removed, 1 refused; since start 1 from disk, 51 from network") == true)
-        #expect(lines.all.last?.contains(" 0 removed") == false)
+        #expect(lines.all == ["covers on disk: 0.0 MB of 0 MB, 0 files, 0 removed, 0 refused; since start 0 from disk, 0 from network"])
+        // A full store: each of 300 covers trims an old one. No line per cover.
+        await store.store(Data(count: 2_001), for: Self.apple)  // over the limit: refused
+        for i in 1...300 { await store.store(Data(count: 10), for: Self.apple + "?\(i)") }
+        _ = await store.data(for: Self.apple + "?300")
+        try await Task.sleep(for: .milliseconds(1_500))
+        #expect(lines.all.count >= 2 && lines.all.count <= 4)  // the start, then one line per 600 ms at most
+        #expect(lines.all.last == "covers on disk: 0.0 MB of 0 MB, 200 files, 100 removed, 1 refused; since start 1 from disk, 300 from network")
+        // No change: no new line.
+        let count = lines.all.count
+        try await Task.sleep(for: .milliseconds(1_000))
+        #expect(lines.all.count == count)
     }
 }
