@@ -246,10 +246,13 @@ public struct K3DFlipView<Content: View>: View {
                 flat: flat, ready: ready && (bodyDrawn || waitsOld), hidesUntilReady: flip.arriving, keepsInput: flip.takesInput(at: date),
                 standIn: standIn, metalShadows: ready, content: flatDevice
             ) { shown in
+                // CLA-299 step 2 (#875 frame test, switch 14 chain): at rest the shadow is the
+                // Metal view's, so it takes the color the 2D device shows: `held` between a
+                // chain's spins (Silver shown, Black already picked), else the live color.
                 // Never 0, as for `body3D`'s own opacity: a hidden Metal view does not draw.
                 body3D(
                     angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale * fit, black: black,
-                    shadowBlack: flip.shadowBlack(at: date, live: live), tints: tints, shown: shown,
+                    shadowBlack: flip.shadowBlack(at: date, live: held ?? live), tints: tints, shown: shown,
                     visible: flip.bodyShows(shown: flat, at: date), standsIn: standIn != nil,
                     drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
                     .opacity(max(look.opacity, 0.001))
