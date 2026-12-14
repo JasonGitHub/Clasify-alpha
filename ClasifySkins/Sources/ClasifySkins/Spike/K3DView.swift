@@ -651,6 +651,10 @@ final class K3DLayerView: MTKView {
     private var drewLast = false
     /// CLA-196: what the last frame drawn showed: the body, and the drop shadow.
     var drawnShows = (body: false, shadow: false)
+    /// #832 (frame test): how many frames with the shadow, after frames without it, still get
+    /// their presented time logged. Reset to `K3DMetalView.shadowPresentLogs` when a frame
+    /// without the shadow is drawn.
+    var shadowPresentsLeft = 0
 
     /// Draws and presents one frame now, in the current transaction, through MTKView's own
     /// `draw()`: it gives the frame a new drawable and lets go of it after the draw, as in a
@@ -1245,10 +1249,17 @@ final class K3DLayerView: MTKView {
             let body = shows.body
             DispatchQueue.main.async { [weak view] in view?.bodyFrameDrawn(body) }
         }
-        if K3DFrameLog.sink != nil, shows.shadow, !view.drawnShows.shadow {
-            // #832 (frame test): when the first frame with the shadow, after frames without it,
-            // reaches the screen. Before the commit, so the handler cannot miss it. Log only.
-            drawable.addPresentedHandler(Self.shadowPresentedLog(angle: pose.angle))
+        if K3DFrameLog.sink != nil, center != nil {
+            // #832 (frame test): when the first frames with the shadow, after frames without it,
+            // reach the screen. Several, so a dropped one (presented time 0) does not hide the
+            // next. Before the commit, so the handler cannot miss it. Log only.
+            if !shows.shadow {
+                view.shadowPresentsLeft = Self.shadowPresentLogs
+            } else if view.shadowPresentsLeft > 0 {
+                let n = Self.shadowPresentLogs - view.shadowPresentsLeft + 1
+                view.shadowPresentsLeft -= 1
+                drawable.addPresentedHandler(Self.shadowPresentedLog(n: n, angle: pose.angle))
+            }
         }
         let done = shows != view.drawnShows ? DispatchSemaphore(value: 0) : nil
         view.drawnShows = shows
@@ -1294,14 +1305,19 @@ final class K3DLayerView: MTKView {
         }
     }
 
-    /// #832 (frame test): the time the first frame with the shadow was presented, on the same
+    /// #832 (frame test): how many frames with the shadow get their presented time logged.
+    static let shadowPresentLogs = 3
+
+    /// #832 (frame test): the time the `n`th frame with the shadow was presented, on the same
     /// clock as the log's `t=` (`CACurrentMediaTime`), so it can be set next to the
-    /// `handover standIn=false` line. 0 means the frame was never shown. Only with
+    /// `handover standIn=false` line. 0 means the frame was dropped. Only with
     /// `frametest.on`. Made outside the main actor, as `presentedHandler`.
-    nonisolated static func shadowPresentedLog(angle: Double) -> @Sendable (any MTLDrawable) -> Void {
+    nonisolated static func shadowPresentedLog(n: Int, angle: Double) -> @Sendable (any MTLDrawable) -> Void {
         { drawable in
             let at = drawable.presentedTime
-            Task { @MainActor in K3DFrameLog.sink?(String(format: "present shadow=true angle=%.1f presentedTime=%.4f", angle, at)) }
+            Task { @MainActor in
+                K3DFrameLog.sink?(String(format: "present shadow=true n=%d angle=%.1f presentedTime=%.4f", n, angle, at))
+            }
         }
     }
 
