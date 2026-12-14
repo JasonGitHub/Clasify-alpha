@@ -24,6 +24,8 @@ final class PhoneModel {
     /// CLA-226: the touch that lit the dark screen. Until its last finger lifts, its inputs,
     /// taps and holds do nothing.
     @ObservationIgnored private var wakeTouch = false
+    /// CLA-226: the phone's real brightness while the screen is dark.
+    @ObservationIgnored private let backlight = PhoneBacklight()
     /// CLA-308: the memory warning observer, which turns off Cover Flow's read-ahead.
     @ObservationIgnored private var memoryWatch: (any NSObjectProtocol)?
     @ObservationIgnored private var haptics: PhoneHaptics?
@@ -87,15 +89,18 @@ final class PhoneModel {
         ) { [artwork] _ in
             MainActor.assumeIsolated { artwork.memoryWarning() }
         }
-        ticker = Task { [weak store, artwork, covers, lock] in
+        ticker = Task { [weak store, artwork, covers, lock, backlight] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let state = store?.state else { return }
                 artwork.prefetchNext(in: state)
                 covers.update(from: state)
                 lock.update(from: state, artwork: artwork)
-                Self.keepAwake(state.keepAwake(at: Dependencies.live.now()))
                 if state.tickDue(at: Dependencies.live.now()) { store?.send(.tick) }
+                // CLA-226: the brightness first, then auto-lock: at the 2 minute rule the level
+                // is back before the phone may lock (the lock waits while it comes back).
+                backlight.follow(dark: store?.state.backlightDark ?? false)
+                Self.keepAwake((store?.state ?? state).keepAwake(at: Dependencies.live.now()) || backlight.busy)
             }
         }
     }
@@ -156,7 +161,13 @@ final class PhoneModel {
             return
         }
         wakeTouch = true
+        wake()
+    }
+
+    /// CLA-226: the dark screen lights, and the brightness comes back at once, not on the next tick.
+    private func wake() {
         store.send(.wake)
+        backlight.follow(dark: store.state.backlightDark)
     }
 
     /// CLA-226: the last finger lifted. The wake touch ends after the views had this lift, so
@@ -169,6 +180,8 @@ final class PhoneModel {
     /// CLA-226: the app left the front or came back. The dark screen lights at once.
     func sceneActive(_ active: Bool) {
         if !active { wakeTouch = false }
+        // The person's level comes back before anything else when the app leaves the front.
+        if active { backlight.enter() } else { backlight.leave() }
         store.send(active ? .appActive : .appInactive)
     }
 
@@ -179,7 +192,7 @@ final class PhoneModel {
         // CLA-226: the touch that lit the dark screen does nothing else; an input on the dark
         // screen with no touch seen first lights it the same way.
         if wakeTouch { return }
-        if store.state.backlightDark && action.isUserInput { return store.send(.wake) }
+        if store.state.backlightDark && action.isUserInput { return wake() }
         switch action {
         case .select, .menu, .play, .next, .prev, .nowCoverTap: haptics?.press()  // CLA-257: the cover tap as a center press
         // CLA-311: on the iPhone only Now Playing's two icons send these (no keys on iOS). The
