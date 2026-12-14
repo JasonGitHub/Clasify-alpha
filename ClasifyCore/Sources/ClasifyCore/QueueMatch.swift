@@ -59,3 +59,27 @@ public struct QueueMatch: Sendable {
         return (i, false)
     }
 }
+
+/// CLA-302: the song that the player's current queue entry plays, kept with the store ID that
+/// the poll's match (`QueueMatch`) gave it, so the iPhone's library add takes the song that
+/// plays. Each look at the current entry replaces it; an entry with no match clears it, so a
+/// hold never gets the song before. `Item` is MusicKit's song in the app; the core has no MusicKit.
+public struct PlayingEntry<Item> {
+    private var track: String?
+    private var item: Item?
+
+    public init() {}
+
+    /// The current entry `entry` plays `item`, which the match gave the store ID `track`. nil
+    /// for any of them: no song is kept.
+    public mutating func see(entry: String?, item: Item?, track: String?) {
+        guard let entry, let item, let track else { self = Self(); return }
+        _ = entry  // each entry replaces the last
+        self.item = item; self.track = track
+    }
+
+    /// The kept song when it is the one with store ID `track`, else nil.
+    public func item(for track: String) -> Item? { self.track == track ? item : nil }
+}
+
+extension PlayingEntry: Sendable where Item: Sendable {}
