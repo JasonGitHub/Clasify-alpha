@@ -47,6 +47,8 @@ public final class ArtworkLoader {
     @ObservationIgnored private var ring: [String] = []
     /// The ring covers loading now: at most `ringInFlight`, so a fast spin never queues 100 loads.
     @ObservationIgnored private var ringLoading: Set<String> = []
+    /// After a memory warning, until Cover Flow closes: no ring (CLA-308).
+    @ObservationIgnored private var ringPaused = false
     /// Cover Flow's middle when the loader last looked, and the way the spin went (+1 or -1, 0 at the start).
     @ObservationIgnored private var flowSel: Int?
     @ObservationIgnored private var flowWay = 0
@@ -160,6 +162,7 @@ public final class ArtworkLoader {
             flowDrawn = []
             flowEmpty = []
             flowEmptyCount = 0
+            ringPaused = false
             return []
         }
         if let last = flowSel, last != sel {
@@ -172,7 +175,7 @@ public final class ArtworkLoader {
             flowDrawn = drawn
             flowEmpty.formIntersection(drawn)  // a cover that leaves and comes back counts again
         }
-        return state.coverFlowPreload(near: preload, ahead: flowWay)
+        return ringPaused ? [] : state.coverFlowPreload(near: preload, ahead: flowWay)
     }
 
     /// Starts ring loads in ring order, nearest first, until `ringInFlight` load.
@@ -273,7 +276,14 @@ public final class ArtworkLoader {
                 image = await libraryImage(library.persistentID, library.side)
             } else if let url {
                 // Memory, then disk (the phone only), then the network.
-                let got = await CoverDisk.load(coverID, disk: disk, decode: Self.decode) { [session] in
+                // CLA-308: the phone decodes off the main thread, so a Cover Flow spin does not
+                // decode JPEGs in its draw. The Mac keeps the lazy decode of before.
+                let offMain = preload > 0
+                let decode: @MainActor (Data) async -> CGImage? = { data in
+                    if offMain { return await Self.decodeOffMain(data)?.image }
+                    return Self.decode(data)
+                }
+                let got = await CoverDisk.load(coverID, disk: disk, decode: decode) { [session] in
                     let fetched = await Self.fetch(url, with: session)
                     how = fetched.how
                     return fetched.data
@@ -301,6 +311,31 @@ public final class ArtworkLoader {
     private static func decode(_ data: Data) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+
+    /// CLA-308: a decoded image. CGImage is immutable, so it is safe to hand to the main actor;
+    /// the wrapper only says so to the compiler (as `AppleMusicArt.Image`).
+    struct Decoded: @unchecked Sendable { let image: CGImage }
+
+    /// CLA-308 (the phone): the first image in `data`, decoded now and off the main actor
+    /// (`kCGImageSourceShouldCacheImmediately`), so its first draw does not decode it on the
+    /// main thread. Nil when it does not decode.
+    private nonisolated static func decodeOffMain(_ data: Data) async -> Decoded? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        return CGImageSourceCreateImageAtIndex(source, 0, options).map(Decoded.init)
+    }
+
+    /// CLA-308 (the phone): iOS warned that memory runs low. The Cover Flow ring leaves `kept`
+    /// and stays off until Cover Flow closes; the drawn covers stay. The NSCache drops what it must.
+    public func memoryWarning() {
+        guard preload > 0 else { return }
+        ringPaused = true
+        let ring = Set(self.ring).subtracting(flowDrawn)
+        self.ring = []
+        wanted.subtract(ring)
+        kept = kept.filter { !ring.contains($0.key) }
+        PlayLog.shared.add("cover flow: memory warning, read-ahead off until Cover Flow closes")
     }
 
     /// The image bytes, or nil on any failure, and how the load went for the play log (CLA-235:

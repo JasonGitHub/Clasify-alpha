@@ -21,6 +21,8 @@ final class PhoneModel {
     let artwork = ArtworkLoader(
         largeCovers: true, disk: DiskCoverStore.inCaches(), preload: AppState.coverFlowPreloadNear)
     @ObservationIgnored private var ticker: Task<Void, Never>?
+    /// CLA-308: the memory warning observer, which turns off Cover Flow's read-ahead.
+    @ObservationIgnored private var memoryWatch: (any NSObjectProtocol)?
     @ObservationIgnored private var haptics: PhoneHaptics?
     @ObservationIgnored private var battery: PhoneBattery?
     @ObservationIgnored private let volume: PhoneVolume
@@ -68,6 +70,12 @@ final class PhoneModel {
             case .playPause: store?.send(.transport(.playPause))
             case .next: store?.send(.transport(.next))
             }
+        }
+        // CLA-308: on a memory warning the read-ahead covers leave memory; the drawn ones stay.
+        memoryWatch = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
+        ) { [artwork] _ in
+            MainActor.assumeIsolated { artwork.memoryWarning() }
         }
         ticker = Task { [weak store, artwork, covers, lock] in
             while !Task.isCancelled {
