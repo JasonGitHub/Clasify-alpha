@@ -15,7 +15,7 @@ final class PhoneModel {
     /// The album covers that the skin draws. No library covers on the phone: MusicKit Artwork
     /// URLs only. The phone draws the main menu and Now Playing covers large (CLA-202), so the
     /// loader keeps their large covers. They also stay on disk in the Caches folder, at most
-    /// 100 MB, so they show at launch before the network answers (Jason 17:34 JST 12-12).
+    /// 300 MB (CLA-307), so they show at launch before the network answers (Jason 17:34 JST 12-12).
     /// CLA-308: Cover Flow's small covers load 30 places ahead on each side, so a fast spin
     /// finds them in memory.
     let artwork = ArtworkLoader(
@@ -131,10 +131,14 @@ final class PhoneModel {
     }
 
     /// An input from the skin. A press of the center button or of the ring (MENU, play, next,
-    /// previous), or a tap on Now Playing's cover, taps first, then the store gets the press.
+    /// previous), or a tap on Now Playing's cover, shuffle icon or repeat icon, taps first, then
+    /// the store gets the press.
     func send(_ action: Action) {
         switch action {
         case .select, .menu, .play, .next, .prev, .nowCoverTap: haptics?.press()  // CLA-257: the cover tap as a center press
+        // CLA-311: on the iPhone only Now Playing's two icons send these (no keys on iOS). The
+        // wheel's shuffle and repeat sliders and the Settings rows change them in the reducer.
+        case .toggleShuffle, .cycleRepeat: haptics?.press()
         case .holdHome: return holdHome()
         case .holdCenter: return holdCenter()
         default: break

@@ -419,20 +419,39 @@ public enum AppleMusicReads {
     /// also the same album title. Empty when none is: never the first result as is. A failed
     /// search logs its error type and gives nothing, so the caller keeps the own songs.
     private static func searchIDs(for song: Song, album: Bool, line: String) async -> [String] {
-        var request = MusicCatalogSearchRequest(term: CatalogSearchMatch.term(title: song.title, artist: song.artistName), types: [Song.self])
-        request.limit = 10
-        let found: [Song]
+        let search: CatalogSearch
         do {
-            found = Array(try await request.response().songs)
+            search = try await searchSame(for: song, album: album)
         } catch {
             PlayLog.shared.add("\(line): catalog search failed (\(type(of: error))), own songs")
             return []
         }
-        let same = CatalogSearchMatch.same(
-            title: song.title, artist: song.artistName, album: album ? song.albumTitle ?? "" : nil,
-            in: found.map { CatalogSearchMatch.Found(title: $0.title, artist: $0.artistName, album: $0.albumTitle) })
-        if same.isEmpty { PlayLog.shared.add("\(line): catalog ID from search, no same song (\(found.count) found), own songs") }
-        return same.map { found[$0].id.rawValue }
+        if search.same.isEmpty { PlayLog.shared.add("\(line): catalog ID from search, no same song (\(search.found) found), own songs") }
+        return search.same.map(\.id.rawValue)
+    }
+
+    /// One catalog search's result: how many songs it found, how many of them have the same
+    /// title and artist, and the same songs (with `album`, also the same album title), in order.
+    struct CatalogSearch {
+        let found: Int
+        let sameTitleArtist: Int
+        let same: [Song]
+    }
+
+    /// CLA-302 round 3 (and the core of `searchIDs`, CLA-301): one catalog search for `song` by
+    /// its title and artist (`CatalogSearchMatch.term`), at most 10 songs, and the results that
+    /// are the same song (`CatalogSearchMatch.same`), never the first result as is. With
+    /// `album`, also the same album title. Throws when the search fails.
+    static func searchSame(for song: Song, album: Bool) async throws -> CatalogSearch {
+        var request = MusicCatalogSearchRequest(term: CatalogSearchMatch.term(title: song.title, artist: song.artistName), types: [Song.self])
+        request.limit = 10
+        let found = Array(try await request.response().songs)
+        let plain = found.map { CatalogSearchMatch.Found(title: $0.title, artist: $0.artistName, album: $0.albumTitle) }
+        let byName = CatalogSearchMatch.same(title: song.title, artist: song.artistName, in: plain)
+        let same = album
+            ? CatalogSearchMatch.same(title: song.title, artist: song.artistName, album: song.albumTitle ?? "", in: plain)
+            : byName
+        return CatalogSearch(found: found.count, sameTitleArtist: byName.count, same: same.map { found[$0] })
     }
 
     /// The library songs of album `albumID` (`applemusic:album:<MusicKit album ID>`), in disc
