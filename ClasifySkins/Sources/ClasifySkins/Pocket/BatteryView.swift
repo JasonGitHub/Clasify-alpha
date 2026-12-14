@@ -127,8 +127,11 @@ struct BatteryView: View {
         body.closeSubpath()
         let about = CGAffineTransform(translationX: 50, y: 24.8).scaledBy(x: 0.76, y: 0.76).translatedBy(x: -50, y: -24.8)
         var parts = Path(roundedRect: CGRect(x: 29.02, y: 21.76, width: 17, height: 6.08), cornerRadius: 1)
-        for y in [24.8 - 5.75, 24.8 + 5.75] {
-            parts.addRoundedRect(in: CGRect(x: 57, y: y - 2.6, width: 15.5, height: 5.2), cornerSize: CGSize(width: 1.4, height: 1.4))
+        // The prongs' centers and height are picked so both prongs cover the same pixel rows (to
+        // 0.08 pixel) in the real title bars: the Mac's at 2x (battery top on a whole pixel) and
+        // the iPhone Pro Max's at 3x (1.304 points per unit, battery top 0.65 pixel into a row).
+        for y in [18.92, 31.15] {
+            parts.addRoundedRect(in: CGRect(x: 57, y: y - 2.41, width: 15.5, height: 4.82), cornerSize: CGSize(width: 1.4, height: 1.4))
         }
         return body.applying(about).union(parts)
     }

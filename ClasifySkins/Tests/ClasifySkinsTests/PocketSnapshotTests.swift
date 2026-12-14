@@ -1901,8 +1901,8 @@ import Testing
                 // each prong just inside the body's right edge. Then the cord's free end, the
                 // prongs' tips, and the fill between the prongs.
                 #expect(dark(40, 24.8), "\(percent) %: cord into the body")
-                #expect(dark(59.5, 19.05) && dark(59.5, 30.55), "\(percent) %: prongs from the body")
-                #expect(dark(31, 24.8) && dark(71, 19.05) && dark(71, 30.55), "\(percent) %: cord end and prong tips")
+                #expect(dark(59.5, 18.92) && dark(59.5, 31.15), "\(percent) %: prongs from the body")
+                #expect(dark(31, 24.8) && dark(71, 18.92) && dark(71, 31.15), "\(percent) %: cord end and prong tips")
                 #expect(!dark(66, 24.8), "\(percent) %: the fill shows between the prongs")
             }
         }
@@ -1918,6 +1918,21 @@ import Testing
             let name = "battery-plug-\(Int((level * 100).rounded()))"
             _ = try render(s, name)
             try renderPhone(phone, proMax, name)
+            // The real sizes: the Mac title bar at 1x too, and the iPhone at its own 3x.
+            try save(PocketSkin(state: s, interactive: false), scale: 1, "pocket-\(name)-1x")
+            try save(PocketSkin(state: phone, interactive: false, phone: true).environment(\.phoneSafeArea, proMax.safe)
+                .frame(width: proMax.size.width, height: proMax.size.height), scale: 3, "phone-pro-max-\(name)-3x")
+        }
+    }
+
+    /// Saves `view` at `scale` pixels per point, for the real-size pictures.
+    private func save(_ view: some View, scale: CGFloat, _ name: String) throws {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = scale
+        let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+           let png = bitmap.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
         }
     }
 
