@@ -1245,6 +1245,11 @@ final class K3DLayerView: MTKView {
             let body = shows.body
             DispatchQueue.main.async { [weak view] in view?.bodyFrameDrawn(body) }
         }
+        if K3DFrameLog.sink != nil, shows.shadow, !view.drawnShows.shadow {
+            // #832 (frame test): when the first frame with the shadow, after frames without it,
+            // reaches the screen. Before the commit, so the handler cannot miss it. Log only.
+            drawable.addPresentedHandler(Self.shadowPresentedLog(angle: pose.angle))
+        }
         let done = shows != view.drawnShows ? DispatchSemaphore(value: 0) : nil
         view.drawnShows = shows
         if let done { buffer.addCompletedHandler(Self.handoverDone(done, logs: K3DFrameLog.sink != nil)) }
@@ -1286,6 +1291,17 @@ final class K3DLayerView: MTKView {
             guard logs else { return }
             let gpu = (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
             Task { @MainActor in K3DFrameLog.sink?(String(format: "handover frame gpu %.1f ms", gpu)) }
+        }
+    }
+
+    /// #832 (frame test): the time the first frame with the shadow was presented, on the same
+    /// clock as the log's `t=` (`CACurrentMediaTime`), so it can be set next to the
+    /// `handover standIn=false` line. 0 means the frame was never shown. Only with
+    /// `frametest.on`. Made outside the main actor, as `presentedHandler`.
+    nonisolated static func shadowPresentedLog(angle: Double) -> @Sendable (any MTLDrawable) -> Void {
+        { drawable in
+            let at = drawable.presentedTime
+            Task { @MainActor in K3DFrameLog.sink?(String(format: "present shadow=true angle=%.1f presentedTime=%.4f", angle, at)) }
         }
     }
 
