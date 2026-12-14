@@ -3,6 +3,7 @@ import ClasifyCore
 import ClasifyShell
 import ClasifySkins
 import Foundation
+import UIKit
 
 /// CLA-224: the lock screen card while a song is current: started when one is, updated when
 /// the song, its place, play or pause, or the cover changes, or the time jumps (a seek), and
@@ -26,9 +27,13 @@ final class PhoneLockActivity {
     private var cleared = false
     /// After a refused start, the next try waits until then.
     private var retryAt = Date.distantPast
+    /// CLA-312 (log only): the last tick, to see a suspended app, and whether the app was in front.
+    private var lastTick: Date?
+    private var wasActive = false
 
     /// The ticker calls it every 250 ms.
     func update(from state: AppState, artwork: ArtworkLoader, now: Date = .now) {
+        watch(state, now: now)
         if !oldEnded {
             // A card left from an earlier run of the app goes: this run starts its own.
             oldEnded = true
@@ -66,10 +71,12 @@ final class PhoneLockActivity {
         // `sent` is set only by a good start or update, so a refused start still tries again.
         if let sent, !Self.differs(sent, next, at: now) { return }
         let content = ActivityContent(state: next, staleDate: nil)
+        let bytes = Self.bytes(next)
         if let activity {
+            PlayLog.shared.add("lock card send: update, song \(Self.place(next)), \(bytes) bytes, state \(Self.name(activity.activityState)), app \(Self.app())")
             sent = next
             let id = activity.id
-            Task { await Self.update(id: id, content) }
+            Task { await Self.update(id: id, content, bytes: bytes) }
             return
         }
         // No card yet: start one. Live Activities off, or a refused start (too many
@@ -84,6 +91,7 @@ final class PhoneLockActivity {
         }
         do {
             activity = try Activity.request(attributes: LockActivityAttributes(), content: content)
+            PlayLog.shared.add("lock card send: start, song \(Self.place(next)), \(bytes) bytes, state \(activity.map { Self.name($0.activityState) } ?? "none"), app \(Self.app())")
             sent = next
         } catch {
             retryAt = now.addingTimeInterval(5)
@@ -137,8 +145,49 @@ final class PhoneLockActivity {
         await live(id)?.end(nil, dismissalPolicy: .immediate)
     }
 
-    private nonisolated static func update(id: String, _ content: ActivityContent<LockCardContent>) async {
-        await live(id)?.update(content)
+    private nonisolated static func update(id: String, _ content: ActivityContent<LockCardContent>, bytes: Int) async {
+        guard let activity = live(id) else {
+            PlayLog.shared.add("lock card update: no activity")
+            return
+        }
+        await activity.update(content)
+        // CLA-312: what iOS holds after the update, to see a dropped or late (out of order) one.
+        PlayLog.shared.add("lock card now: song \(place(activity.content.state)), \(bytes) bytes, state \(name(activity.activityState))")
+    }
+
+    // MARK: CLA-312 log (log only)
+
+    /// A late tick (the app was suspended), and the card's song against the app's when the app
+    /// comes to the front. The song's place is built only then, not on each tick.
+    private func watch(_ state: AppState, now: Date) {
+        if let lastTick, now.timeIntervalSince(lastTick) > 2 {
+            PlayLog.shared.add("ticker gap \(Int(now.timeIntervalSince(lastTick).rounded())) s")
+        }
+        lastTick = now
+        let active = UIApplication.shared.applicationState == .active
+        defer { wasActive = active }
+        guard active, !wasActive else { return }
+        let card = activity.map { Self.place($0.content.state) } ?? "none"
+        let app = LockCardContent.now(in: state, at: now, cover: nil).map(Self.place) ?? "none"
+        PlayLog.shared.add("lock card on front: card \(card), app \(app)")
+    }
+
+    /// The content's size as JSON, as near as the app can tell what ActivityKit sends.
+    private nonisolated static func bytes(_ content: LockCardContent) -> Int {
+        (try? JSONEncoder().encode(content))?.count ?? 0
+    }
+
+    private nonisolated static func place(_ content: LockCardContent) -> String {
+        "\(content.position) of \(content.count)"
+    }
+
+    /// "active", "stale", "ended", "dismissed" (and any state a later iOS adds).
+    private nonisolated static func name(_ state: ActivityState) -> String {
+        String(describing: state)
+    }
+
+    private static func app() -> String {
+        UIApplication.shared.applicationState == .active ? "active" : "background"
     }
 
     /// The card shows something new, or its time is more than 2 s from the song's.
