@@ -1,6 +1,7 @@
 import ClasifyCore
 import ClasifySkins
 import SwiftUI
+import UIKit
 
 /// CLA-202 (E5): the iPhone body fills the phone: all black, with the screen and the flat wheel
 /// at `PhoneLook`'s places, worked out from the phone's size and safe area.
@@ -18,5 +19,12 @@ struct PhoneDevice: View {
             .environment(\.wheelFeel, feel)
             .background(Color.black.ignoresSafeArea())
             .background(PhoneTouchProbe())  // CLA-239: log only
+            .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
+    }
+
+    /// CLA-304: one play log line per screen move, with the screen's highest rate.
+    @MainActor static func logMove(_ name: String, _ times: [Double]) {
+        let screen = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
+        PlayLog.shared.add(MoveFrames.line(name, times: times, screenMax: screen?.maximumFramesPerSecond ?? 0))
     }
 }
