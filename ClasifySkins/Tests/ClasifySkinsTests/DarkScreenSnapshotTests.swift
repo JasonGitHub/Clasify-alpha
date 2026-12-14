@@ -106,7 +106,9 @@ extension PocketSnapshotTests {
     /// jumping at 1hz"): while dark, the main menu's cover holds still. Two dark copies drawn one
     /// second apart are the same, pixel for pixel; without the hold the cover has moved.
     /// Pictures: `phone-cla226-dark-cover-held-0s` and `-1s`, at 2x and 1x.
-    @Test func theDarkMainMenuCoverHoldsStill() async throws {
+    /// It waits with `Thread.sleep`, not `Task.sleep`: an await would let other tests on the main
+    /// actor draw a live main menu, which sets `MainArt.liveStart` in the middle of this test.
+    @Test func theDarkMainMenuCoverHoldsStill() throws {
         let stripes = try #require(Self.stripedImage())
         let art = Artwork { _ in stripes }
         let tracks = Array(phoneLibrary().library[0].tracks.prefix(3))
@@ -117,7 +119,7 @@ extension PocketSnapshotTests {
         let held0 = try darkPanel(tracks, art: art, held: darkAt, scale: 2, name: "cla226-dark-cover-held-0s")
         _ = try darkPanel(tracks, art: art, held: darkAt, scale: 1, name: "cla226-dark-cover-held-0s")
         let free0 = try darkPanel(tracks, art: art, held: nil, scale: 2, name: nil)
-        try await Task.sleep(for: .seconds(1))
+        Thread.sleep(forTimeInterval: 1)
         let held1 = try darkPanel(tracks, art: art, held: darkAt, scale: 2, name: "cla226-dark-cover-held-1s")
         _ = try darkPanel(tracks, art: art, held: darkAt, scale: 1, name: "cla226-dark-cover-held-1s")
         let free1 = try darkPanel(tracks, art: art, held: nil, scale: 2, name: nil)
