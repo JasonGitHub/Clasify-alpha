@@ -685,9 +685,10 @@ private struct GlowingLabel<Label: View>: View {
     let label: Label
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || fixedTime != nil)) { context in
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: reduceMotion || fixedTime != nil)) { context in
             let t = (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from
             let p = reduceMotion ? 1 : ClickWheel.LabelGlow.strength(at: t)
             label
