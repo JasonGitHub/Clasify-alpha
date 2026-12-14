@@ -199,6 +199,7 @@ public final class ArtworkLoader {
             ringPaused = false
             return []
         }
+        if flowSel == nil { visit.waiting(loading.count) }  // loads that run as the visit starts (Codex on #867)
         if let last = flowSel, last != sel {
             flowWay = sel > last ? 1 : -1
             flowMoves += 1
