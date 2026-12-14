@@ -1,4 +1,5 @@
 import AppKit
+import ClasifyCore
 import Metal
 import SwiftUI
 import Testing
@@ -71,12 +72,43 @@ import Testing
                 worst = max(worst, d)
                 report.append("ground \(ground) at \(x),\(y): SwiftUI \(Int(a.y.rounded())) Metal \(Int(b.y.rounded()))")
             }
-            // Inside the body's outline the shadow is cut away: the ground, as far out.
+            // CLA-299 step 2: with the body hidden (at rest, under the opaque 2D device) the
+            // shadow is not cut away: it runs on under the body, as SwiftUI's does.
             let inside = drawn.mean(w / 2 + r, h / 2 + r), out = drawn.mean(w / 2 + r, h + 115 + r)
-            #expect(abs(inside.y - out.y) < 1, "inside the body: \(inside), the ground: \(out)")
+            #expect(inside.y < out.y - 1, "inside the body: \(inside), the ground: \(out)")
         }
         let name = black ? "black" : "silver", text = report.joined(separator: "\n")
         print("K3DDropShadowTests \(name) worst \(worst):\n\(text)")
         #expect(worst <= 3, "\(name): worst \(worst)\n\(text)")
+    }
+
+    /// CLA-299 step 2 (#875 rest pictures from the frame test: at the bottom corners the 2D
+    /// device's edge showed the ground, with no dark line): at rest the 2D device, its own shadow
+    /// off, over the renderer's frame (body hidden) is the 2D device with its own shadow, also in
+    /// the edge pixels round the corners, where the 2D outline is not the mesh's.
+    @Test(.enabled(if: Self.hasMetal, "no Metal device"), arguments: [false, true])
+    func theRestEdgeIsTheSwiftUIOne(_ black: Bool) throws {
+        let renderer = try #require(K3DRenderer.shared)
+        var state = AppState.silver
+        state.deviceColor = black ? .black : .silver
+        let r = Int(Self.room), w = Int(PocketSkin.size.width), h = Int(PocketSkin.size.height)
+        let device = PocketSkin(state: state, interactive: false)
+        // On the bottom corners' arcs (radius 34), just outside them, and on the bottom edge.
+        let points = [(10, h - 10), (8, h - 8), (w - 10, h - 10), (w - 8, h - 8), (2, h - 30), (w - 2, h - 30), (w / 2, h - 1), (w / 2, h + 1)]
+        var report: [String] = [], worst = 0.0
+        for ground in [0.9, 0.1] {
+            let own = try picture(device.padding(Self.room), ground: ground)
+            let frame = try metal(renderer, black: black)
+            let over = try picture(ZStack { frame; device.environment(\.pocketDropShadow, false) }, ground: ground)
+            for (x, y) in points {
+                let a = own.mean(x + r, y + r), b = over.mean(x + r, y + r)
+                let d = max(abs(a.x - b.x), abs(a.y - b.y), abs(a.z - b.z))
+                worst = max(worst, d)
+                report.append("ground \(ground) at \(x),\(y): own \(Int(a.y.rounded())) over the frame \(Int(b.y.rounded()))")
+            }
+        }
+        let text = report.joined(separator: "\n")
+        print("K3DDropShadowTests rest edge \(black ? "black" : "silver") worst \(worst):\n\(text)")
+        #expect(worst <= 3, "worst \(worst)\n\(text)")
     }
 }
