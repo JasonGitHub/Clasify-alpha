@@ -20,6 +20,10 @@ struct PhoneApp: App {
                 model.appActive()  // CLA-269
             }
         }
+        // CLA-226: a battery play log line at each change of the app's state.
+        .onChange(of: phase) { _, new in
+            model.appPhase(new == .active ? "active" : new == .inactive ? "inactive" : "background")
+        }
         // The haptic tick and the battery start when the first scene is active.
         .onChange(of: phase, initial: true) { _, new in
             if new == .active { model.startDevice() }
