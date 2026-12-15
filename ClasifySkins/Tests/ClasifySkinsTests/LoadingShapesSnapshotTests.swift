@@ -169,9 +169,11 @@ extension PocketSnapshotTests {
 
     /// CLA-349: Cover Flow loads with two line shapes at the names' place and no "Loading…".
     /// Pictures for the MATCH: SE and Pro Max, White and Blue, 2x and 1x, loading, mid and
-    /// read, as `phone-<phone>-cla349-coverflow-<glass>-<state>[-1x].png`. The loading and read
-    /// pictures show the same album, so they overlay. At 2x the album shape's middle has the
-    /// first shape color, and no dark text pixel lies in the name block while loading.
+    /// read, as `phone-<phone>-cla349-coverflow-<glass>-<state>[-1x].png`; the read pictures
+    /// show "Dark Side / Artist 3" (no letter below the baseline). At 2x, in the rendered
+    /// pixels, each shape's top and bottom lie within 1 pixel of its real line's capital
+    /// letters' top and baseline, and no dark text pixel lies in the name block while loading.
+    /// The overlay of the two pictures is `cla349-overlay-<phone>-<glass>.txt`.
     @Test func coverFlowLoadsWithNameShapes() throws {
         let m = PocketMeasures.phone
         for name in ["se", "pro-max"] {
@@ -179,32 +181,59 @@ extension PocketSnapshotTests {
             let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: m.screenHeight)
             let flow = try #require(loadingPlaces().first { $0.name == "coverflow" })
             for glass in [ScreenGlass.white, .blue] {
+                let glassName = glass == .white ? "white" : "blue"
+                var shots: [String: NSBitmapImageRep] = [:]
                 for scale in [2, 1] {
                     for state in ["loading", "mid", "loaded"] {
                         var s = flow.state(state == "loading")
                         s.screenGlass = glass
-                        let file = "phone-\(name)-cla349-coverflow-\(glass == .white ? "white" : "blue")-\(state)\(scale == 1 ? "-1x" : "").png"
+                        if state != "loading" { s.top.sel = 3 }  // "Dark Side / Artist 3"
+                        let file = "phone-\(name)-cla349-coverflow-\(glassName)-\(state)\(scale == 1 ? "-1x" : "").png"
                         let time = state == "loading" ? 0.0 : state == "mid" ? 0.12 : 1
                         let bitmap = try renderLoading(s, phone, file, time: time, age: state == "mid" ? 0.12 : nil, scale: scale)
-                        guard state == "loading", scale == 2 else { continue }
-                        // Screen units from the content's top (under the 19 unit title bar) to pixels.
-                        func px(_ x: CGFloat, _ y: CGFloat) -> (Int, Int, Int) {
-                            let c = bitmap.colorAt(x: Int(((look.screen.minX + x * look.scale) * 2).rounded()),
-                                                   y: Int(((look.screen.minY + (19 + y) * look.scale) * 2).rounded()))?
-                                .usingColorSpace(.sRGB) ?? .clear
-                            return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
-                        }
-                        let top = m.flowTop + m.flowSide + 20
-                        let mid = px(Pocket.screenWidth / 2, top + LoadingNames.album.top + LoadingNames.height / 2)
-                        #expect(abs(mid.0 - 0xcf) <= 12 && abs(mid.1 - 0xd8) <= 12 && abs(mid.2 - 0xe2) <= 12, "\(name): album shape \(mid)")
-                        for y in stride(from: top, to: top + 34, by: 0.5) {
-                            for x in stride(from: CGFloat(20), to: Pocket.screenWidth - 20, by: 1) {
-                                let c = px(x, y)
-                                #expect(c.0 + c.1 + c.2 > 300, "\(name): dark pixel at \(x), \(y) while loading")
-                                if c.0 + c.1 + c.2 <= 300 { return }
-                            }
-                        }
+                        if scale == 2 { shots[state] = bitmap }
                     }
+                }
+                let loading = try #require(shots["loading"]), read = try #require(shots["loaded"])
+                // Pixel rows (2x) of the name block: from the block's top, two 17 unit lines.
+                let k = look.scale * 2
+                let block = (look.screen.minY + (19 + m.flowTop + m.flowSide + 20) * look.scale) * 2
+                let cx = Int(look.screen.midX * 2)
+                func rgb(_ b: NSBitmapImageRep, _ x: Int, _ y: Int) -> (Int, Int, Int) {
+                    let c = b.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) ?? .clear
+                    return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+                }
+                func sum(_ b: NSBitmapImageRep, _ x: Int, _ y: Int) -> Int { let c = rgb(b, x, y); return c.0 + c.1 + c.2 }
+                func dist(_ a: (Int, Int, Int), _ b: (Int, Int, Int)) -> Int {
+                    (a.0 - b.0) * (a.0 - b.0) + (a.1 - b.1) * (a.1 - b.1) + (a.2 - b.2) * (a.2 - b.2)
+                }
+                var lines: [String] = ["line | shape top, bottom (px) | capitals top, baseline (px)"]
+                let first = (0xcf, 0xd8, 0xe2), second = (0xe1, 0xe7, 0xee)
+                for (i, color, width) in [(0, first, LoadingNames.albumWidth), (1, second, LoadingNames.artistWidth)] {
+                    let y0 = Int(block + CGFloat(i) * 17 * k), y1 = Int(block + CGFloat(i + 1) * 17 * k)
+                    // A shape row: the middle pixel is nearer the shape's color than the glass just
+                    // left of the shape (8 units out) is.
+                    let outside = cx - Int((width / 2 + 8) * k)
+                    let shapeRows = (y0..<y1).filter { y in
+                        dist(rgb(loading, cx, y), color) < dist(rgb(loading, cx, y), rgb(loading, outside, y))
+                    }
+                    // A text row: a pixel darker than half way to black, across the middle.
+                    let textRows = (y0..<y1).filter { y in
+                        stride(from: cx - Int(100 * k), to: cx + Int(100 * k), by: 1).contains { sum(read, $0, y) < 383 }
+                    }
+                    let shape = try #require(shapeRows.first.flatMap { a in shapeRows.last.map { (a, $0) } }, "\(name) \(glassName) line \(i): no shape")
+                    let text = try #require(textRows.first.flatMap { a in textRows.last.map { (a, $0) } }, "\(name) \(glassName) line \(i): no text")
+                    lines.append("\(i == 0 ? "album" : "artist") | \(shape.0), \(shape.1) | \(text.0), \(text.1)")
+                    #expect(abs(shape.0 - text.0) <= 1 && abs(shape.1 - text.1) <= 1,
+                            "\(name) \(glassName) line \(i): shape rows \(shape), capital rows \(text)")
+                    // No "Loading…": no dark pixel in the line while loading.
+                    #expect(!(y0..<y1).contains { y in
+                        stride(from: cx - Int(100 * k), to: cx + Int(100 * k), by: 1).contains { sum(loading, $0, y) < 383 }
+                    }, "\(name) \(glassName) line \(i): text while loading")
+                }
+                if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
+                    try lines.joined(separator: "\n").write(to: URL(fileURLWithPath: dir).appendingPathComponent(
+                        "cla349-overlay-\(name)-\(glassName).txt"), atomically: true, encoding: .utf8)
                 }
             }
         }

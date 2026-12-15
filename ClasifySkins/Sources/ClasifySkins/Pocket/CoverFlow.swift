@@ -600,31 +600,32 @@ struct EmptyCoverStrip: View {
 
 /// CLA-349 (Jason 22:42 / 22:48 JST 12-15): Cover Flow's loading look shows no "Loading…": two
 /// line shapes stand for the album and artist lines, centered, radius 2, each on its line's
-/// capital-letter box (0.70 x the 14 point font = 9.8 high; tops 3.4 and 20.4 under the name
-/// block's top, which `CoverFlowStrip` puts 20 under the covers; line pitch 17). Album line 84
-/// wide in the first shape color, artist line 58 wide in the second (`ShapeRow`). VoiceOver
-/// still reads "Loading…".
+/// capital letters (`TextLineShape`: in the same 17 point line frame and font as
+/// `CoverFlowStrip.name`, bold Helvetica Neue 14 for both lines). Album line 84 wide in the
+/// first shape color, artist line 58 wide in the second (`ShapeRow`). VoiceOver still reads
+/// "Loading…".
 struct LoadingNames: View {
-    static let album = (width: 84.0, top: 3.4), artist = (width: 58.0, top: 20.4)
-    static let height = 9.8
+    static let albumWidth: CGFloat = 84, artistWidth: CGFloat = 58
     @Environment(\.doorsStage) private var doors
     @Environment(\.pocketMeasures) private var m
 
     var body: some View {
-        let top = m.flowTop + m.flowSide + 22 - 2  // the name block's top, as `CoverFlowStrip`
-        ZStack(alignment: .top) {
-            bar(Self.album.width, ShapeRow.firstColor).offset(y: Self.album.top)
-            bar(Self.artist.width, ShapeRow.secondColor).offset(y: Self.artist.top)
+        VStack(spacing: 0) {
+            line(Self.albumWidth, ShapeRow.firstColor)
+            line(Self.artistWidth, ShapeRow.secondColor)
         }
-        .frame(width: Pocket.screenWidth, alignment: .top)
-        .offset(y: top)
+        .offset(y: m.flowTop + m.flowSide + 22 - 2)  // as `CoverFlowStrip`'s name lines
         .opacity(doors.names)
         .frame(width: Pocket.screenWidth, alignment: .topLeading)
         .accessibilityElement()
         .accessibilityLabel("Loading…")
     }
 
-    private func bar(_ width: Double, _ color: Color) -> some View {
-        RoundedRectangle(cornerRadius: 2).fill(color).frame(width: width, height: Self.height)
+    /// As `CoverFlowStrip.name`: a 17 point line, 10 in from each side.
+    private func line(_ width: CGFloat, _ color: Color) -> some View {
+        TextLineShape(size: 14, bold: true, width: width, color: color)
+            .frame(height: 17)
+            .frame(width: Pocket.screenWidth - 20)
+            .padding(.horizontal, 10)
     }
 }
