@@ -114,6 +114,8 @@ func resumeStep(_ s: inout AppState, _ action: Action) -> [Effect] {
     // The restored song left the screen, or plays: Play acts as before.
     if let pick = r.pick, s.current != pick || s.isPlaying { r.pick = nil }
     if let started = r.started, s.current != started || !s.loadPending { r.started = nil }  // the load ended
+    // Signed out (an expired session, a log out): a read still on its way is from that session.
+    if !s.signedIn { r.reading = false }
     var fx: [Effect] = []
     if let spot = r.waiting {
         if s.current != nil || spot.service != s.service {
