@@ -473,3 +473,30 @@ struct PReadModify {
         h("acc AppState hoisted let top x10") { var s = base; _ = readHoisted(&s) }
     }
 }
+
+extension ReducerRun {
+    var probeTop: Frame {
+        mutating get { s.stack[s.stack.count - 1] }
+        set { s.stack[s.stack.count - 1] = newValue }
+    }
+    @inline(never) mutating func probeRunTopRead() -> Int {
+        var n = 0
+        n += probeTop.sel; n += probeTop.sel; n += probeTop.sel; n += probeTop.sel; n += probeTop.sel
+        n += probeTop.sel; n += probeTop.sel; n += probeTop.sel; n += probeTop.sel; n += probeTop.sel
+        return n
+    }
+    @inline(never) mutating func probeRunTopWrite() {
+        probeTop.sel += 1; probeTop.sel += 1; probeTop.sel += 1; probeTop.sel += 1; probeTop.sel += 1
+        probeTop.sel += 1; probeTop.sel += 1; probeTop.sel += 1; probeTop.sel += 1; probeTop.sel += 1
+    }
+    @inline(never) mutating func probeRunNone() -> Int { s.tok }
+}
+@Suite struct ZZRunTopProbes {
+    @Test func probes() {
+        let base = playing()
+        ZZStackDiagTests.hw("acc run none") { var r = ReducerRun(base, .tick, ZZStackDiagTests.e); _ = r.probeRunNone() }
+        ZZStackDiagTests.hw("acc run s.top x10") { var r = ReducerRun(base, .tick, ZZStackDiagTests.e); _ = r.probeMethod() }
+        ZZStackDiagTests.hw("acc run mutating-get top read x10") { var r = ReducerRun(base, .tick, ZZStackDiagTests.e); _ = r.probeRunTopRead() }
+        ZZStackDiagTests.hw("acc run mutating-get top write x10") { var r = ReducerRun(base, .tick, ZZStackDiagTests.e); r.probeRunTopWrite() }
+    }
+}
