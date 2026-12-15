@@ -208,18 +208,17 @@ extension PocketSnapshotTests {
                     (a.0 - b.0) * (a.0 - b.0) + (a.1 - b.1) * (a.1 - b.1) + (a.2 - b.2) * (a.2 - b.2)
                 }
                 var lines: [String] = ["line | shape top, bottom (px) | capitals top, baseline (px)"]
-                let first = (0xcf, 0xd8, 0xe2), second = (0xe1, 0xe7, 0xee)
-                for (i, color, width) in [(0, first, LoadingNames.albumWidth), (1, second, LoadingNames.artistWidth)] {
+                for (i, width) in [(0, LoadingNames.albumWidth), (1, LoadingNames.artistWidth)] {
                     let y0 = Int(block + CGFloat(i) * 17 * k), y1 = Int(block + CGFloat(i + 1) * 17 * k)
-                    // A shape row: the middle pixel is nearer the shape's color than the glass just
-                    // left of the shape (8 units out) is.
+                    // A shape row: the middle pixel differs from the glass just left of the shape
+                    // (8 units out) by more than a few levels. (On Blue the artist shape is only
+                    // about 10 levels off the glass; an edge row half covered stays under this.)
                     let outside = cx - Int((width / 2 + 8) * k)
-                    let shapeRows = (y0..<y1).filter { y in
-                        dist(rgb(loading, cx, y), color) < dist(rgb(loading, cx, y), rgb(loading, outside, y))
-                    }
-                    // A text row: a pixel darker than half way to black, across the middle.
+                    let shapeRows = (y0..<y1).filter { y in dist(rgb(loading, cx, y), rgb(loading, outside, y)) > 40 }
+                    // A text row: a pixel mostly covered by the dark text (under 100 of 255), across
+                    // the middle; a row only touched by the letters' soft edge does not count.
                     let textRows = (y0..<y1).filter { y in
-                        stride(from: cx - Int(100 * k), to: cx + Int(100 * k), by: 1).contains { sum(read, $0, y) < 383 }
+                        stride(from: cx - Int(100 * k), to: cx + Int(100 * k), by: 1).contains { sum(read, $0, y) < 300 }
                     }
                     let shape = try #require(shapeRows.first.flatMap { a in shapeRows.last.map { (a, $0) } }, "\(name) \(glassName) line \(i): no shape")
                     let text = try #require(textRows.first.flatMap { a in textRows.last.map { (a, $0) } }, "\(name) \(glassName) line \(i): no text")
