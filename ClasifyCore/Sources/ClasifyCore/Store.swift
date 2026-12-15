@@ -230,6 +230,8 @@ public final class Store {
     static let flowTickGap = 0.025
     /// CLA-230: the play log. Off unless the app starts it (the iPhone does); tests give their own.
     @ObservationIgnored public var playLog = PlayLog.shared
+    /// CLA-334: the main menu cover sets' play log lines.
+    @ObservationIgnored var artLog = MainArtLog()
     /// #809: adds the playing song to the library. Only the iPhone sets it; nil on the Mac,
     /// where the library stays read-only. With none, the center does not hold
     /// (`AppState.hasLibraryWriter`), and an add that still comes ends as `.failed`.
@@ -499,7 +501,7 @@ public final class Store {
                 onFlowTick?()
             }
         }
-        logPlay(action, from: before, effects: effects)
+        logPlay(action, from: before, effects: effects, now: now)
         for effect in effects {
             switch effect {
             case .load(let id, let context, let autoplay, let gen):
