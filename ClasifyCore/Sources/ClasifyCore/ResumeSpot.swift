@@ -109,6 +109,8 @@ struct ResumeState: Equatable, Sendable {
 extension AppState {
     /// CLA-338: how long an early Play waits for the last run's song before Shuffle Songs plays.
     static let resumePlayWait = 2.0
+    /// CLA-338: an early Play waited `resumePlayWait`: the tick loop sends a `.tick` (`tickDue`).
+    public func resumePlayDue(at now: Double) -> Bool { false }
     /// CLA-331: the spot from the last run that waits to show. The Store sets it at launch.
     public var resumeWaiting: ResumeSpot? {
         get { resumeBox.value.waiting }

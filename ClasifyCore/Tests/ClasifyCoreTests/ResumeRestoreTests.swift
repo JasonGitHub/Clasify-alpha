@@ -398,4 +398,42 @@ import Testing
         send(&o, .tick, .play, .expire)
         #expect(!o.resumeBox.value.playOnRestore)
     }
+
+    /// CTO on #904: the app's tick loop sends a `.tick` when an early Play has waited its 2 s,
+    /// also when no other timer is due.
+    @Test func theTickLoopWakesForTheEarlyPlaysLimit() {
+        var s = waiting()
+        send(&s, .tick, .play)
+        #expect(!s.resumePlayDue(at: 101.9) && s.resumePlayDue(at: 102.0) && s.tickDue(at: 102.0))
+        var quiet = waiting()
+        send(&quiet, .tick)
+        #expect(!quiet.resumePlayDue(at: 200))
+    }
+
+    /// CTO on #904: Play after a failed read (no read runs now) starts Shuffle Songs at once.
+    @Test func aPlayAfterAFailedReadShufflesAtOnce() {
+        var s = waiting()
+        send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: nil))
+        let depth = s.stack.count
+        send(&s, .play)
+        #expect(s.stack.count > depth && !s.resumeBox.value.playOnRestore && s.resumeWaiting == nil)
+    }
+
+    /// CTO on #904: the one-song read finds a song that left its list. It shows with that list;
+    /// Play loads it with the list, and the engine plays it alone (`QueueMatch.start` has no row:
+    /// AppleMusicPlayer queues the one song). The screen follows the engine as for any song.
+    @Test func aSongThatLeftItsListShowsAndPlaysAlone() {
+        var s = waiting()
+        let alone = Track(id: "f9", title: "f9", artist: "y", duration: 100)
+        s.resumeWaiting = ResumeSpot(service: .spotify, list: "focus", track: "f9", t: 20)
+        send(&s, .tick, .resumeRead(list: "focus", track: "f9", tracks: [alone]))
+        #expect(s.current == TrackRef(playlist: "focus", track: "f9") && s.resumePick != nil)
+        #expect(s.track(TrackRef(playlist: "focus", track: "f9"))?.title == "f9")  // its words show
+        let fx = send(&s, .transport(.playPause))
+        #expect(moves(fx) == [.loadAt(trackID: "f9", context: "focus", at: 20, generation: s.playGen)])
+        let keys = focus.tracks.map { (id: $0.id, keys: SongKeys(ids: [$0.id], title: $0.title, artist: $0.artist)) }
+        #expect(QueueMatch.start(of: "f9", keys: SongKeys(ids: ["f9"], title: "f9", artist: "y"), in: keys) == nil)
+        send(&s, .trackChanged("f9", playing: true, generation: s.playGen))
+        #expect(s.isPlaying && s.current?.track == "f9" && s.t == 20 && !s.loadPending)
+    }
 }
