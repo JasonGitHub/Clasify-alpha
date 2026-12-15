@@ -2002,6 +2002,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // does not play it as shown, the engine's next report corrects it.
             if let before = s.beforeLoad {
                 s.current = before.current; s.t = before.t; s.isPlaying = before.isPlaying
+                // CLA-331 (Codex on #895): the restored song comes back as it was, not loaded.
+                if before.current == s.resumeBox.value.parked { s.resumeBox.value.pick = before.current; s.failedPick = nil }
             } else {
                 s.current = nil; s.t = 0; s.isPlaying = false
                 shiftMainSelection(by: -1)

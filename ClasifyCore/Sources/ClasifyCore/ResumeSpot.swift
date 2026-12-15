@@ -93,6 +93,9 @@ struct ResumeState: Equatable, Sendable {
     /// Play loaded the restored song and the engine has not reported it yet: a failed load
     /// gives it back as `pick`, so Play tries again.
     var started: TrackRef?
+    /// Another song is loading over the restored one: a failed load rolls back to it, and it
+    /// comes back as `pick`, still not loaded (Codex on #895).
+    var parked: TrackRef?
 }
 
 extension AppState {
@@ -112,7 +115,11 @@ extension AppState {
 func resumeStep(_ s: inout AppState, _ action: Action) -> [Effect] {
     var r = s.resumeBox.value
     // The restored song left the screen, or plays: Play acts as before.
-    if let pick = r.pick, s.current != pick || s.isPlaying { r.pick = nil }
+    if let pick = r.pick, s.current != pick || s.isPlaying {
+        r.pick = nil
+        if s.loadPending, s.beforeLoad?.current == pick { r.parked = pick }
+    }
+    if let parked = r.parked, !s.loadPending || s.beforeLoad?.current != parked { r.parked = nil }  // the load ended
     if let started = r.started, s.current != started || !s.loadPending { r.started = nil }  // the load ended
     // Signed out (an expired session, a log out): a read still on its way is from that session.
     if !s.signedIn { r.reading = false }
