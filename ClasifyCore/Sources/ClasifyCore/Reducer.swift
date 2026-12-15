@@ -585,9 +585,18 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// are there; while their read still runs, that read's answer ends the load. The albums are
     /// read, so the open never shows the offline look, also when the connection dropped during
     /// the wait (Codex on #753): only the playlist list, which is extra, did not come.
-    func endCoverFlowHold() {
+    /// CLA-335: the open waits for the playlist list and the All list; the first answer does not
+    /// end it while the other read still runs. `atLimit`: the wait's time is up.
+    func endCoverFlowHold(atLimit: Bool = false) {
         guard s.coverFlowHoldAt != nil else { return }
-        s.coverFlowHoldAt = nil
+        if !atLimit, s.top.screen == .coverFlow {
+            let all = Playlist.allSongsID
+            let forList = s.words.coverFlowPlaylists && s.coverFlowShows == .all
+                && !s.playlistsLoaded && s.refreshing.contains(AppState.readKey(.playlists))
+            let forAll = s.coverFlowHoldForAll && !s.loadedTracks.contains(all) && s.artReads[all] != nil
+            if forList || forAll { return }
+        }
+        s.coverFlowHoldAt = nil; s.coverFlowHoldForAll = false
         guard s.top.screen == .coverFlow, s.top.loading, s.isLoaded(.coverFlow) else { return }
         s.top.loading = false; s.top.error = false; s.top.failStatus = nil
         placeCoverFlow()
@@ -1581,6 +1590,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                         s.coverFlowHoldAt = now
                     }
                 }
+                // CLA-335 (Jason "Ok" 12-15, A): the All list never read, with its read running (the
+                // launch read, or the one just started): the open holds too, so its covers show once,
+                // complete. At most `coverFlowAllHoldLimit`; a later answer still joins (`keepAlbums`).
+                let all = Playlist.allSongsID
+                if s.albumsHaveAll && !s.loadedTracks.contains(all) && s.artReads[all] != nil {
+                    if !s.top.loading { s.tok += 1; s.top.loading = true; s.top.token = s.tok }
+                    s.coverFlowHoldAt = now; s.coverFlowHoldForAll = true
+                }
                 if !s.top.loading { placeCoverFlow() }
             case .playlists: open(.playlists)
             case .artists: open(.artists); readAllForAlbums()  // CLA-250 step E: the outside artists too
@@ -1798,7 +1815,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         switch action {
         case .tick:
             // CLA-247: Cover Flow waited its longest for the playlist list: it opens with the albums.
-            if let at = s.coverFlowHoldAt, now >= at + AppState.coverFlowHoldLimit { endCoverFlowHold() }
+            if let end = s.coverFlowHoldEnd, now >= end { endCoverFlowHold(atLimit: true) }
             // Paid flow (Jason 23:50 JST 12-07): the free time ends; a locked Mac gets the pay
             // screen, which stays. A song that plays stops; it plays again after "It's yours.".
             if s.freeTimeDue(at: now) {
@@ -2165,6 +2182,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .artTracksRead(let token, let id, let tracks):
             guard s.artReads[id] == token else { return }  // a read from before a logout or reset
             s.artReads[id] = nil
+            // CLA-335: Cover Flow waited for the All list: it shows its covers now (also on a failed read).
+            defer { if id == Playlist.allSongsID { endCoverFlowHold() } }
             guard let tracks, !s.loadedTracks.contains(id) else { return }
             let oldAlbums = id == Playlist.allSongsID && s.albumsHaveAll ? s.rows(for: Frame(screen: .albums)) : nil  // CLA-250
             let oldArtists = oldAlbums == nil ? nil : s.rows(for: Frame(screen: .artists))  // step E
@@ -2852,7 +2871,8 @@ private func searchAfter(_ s: inout AppState, _ before: SearchInputs, now: Doubl
 /// CLA-202 (Jason 19:46 JST 12-12, `Features.readAhead`, the phone): after launch, the main
 /// lists are read quietly, one at a time (CLA-247: Albums and the playlist list together when
 /// Cover Flow shows the playlists), so their first open shows rows at once: Albums, Songs
-/// (the merged list with the Songs setting All), the playlist list, the artists. Not each
+/// (the merged list with the Songs setting All; CLA-335: it reads together with Albums), the
+/// playlist list, the artists. Not each
 /// playlist's songs. Each read uses the quiet read path that Search uses (`refreshPlaylists`,
 /// `refreshArtists`, `readArtTracks`), with no loading look and no toast; its answer goes in like
 /// that path's answer. It waits for setup, the sign-in, the main menu's first screen and the
@@ -2876,6 +2896,10 @@ private func readAheads(_ s: inout AppState) -> [Effect] {
         s.readAheadBox.value.reading = nil
         if !isRead(key) { s.readAheadBox.value.skipped.insert(key) }
     }
+    if let key = s.readAheadBox.value.alongside, !inFlight(key) {  // CLA-335: the launch All read
+        s.readAheadBox.value.alongside = nil
+        if !isRead(key) { s.readAheadBox.value.skipped.insert(key) }
+    }
     guard s.readAheadBox.value.reading == nil, s.setupDone, s.signedIn, !s.offline, s.words.libraryRows,
         s.stack.first?.screen == .main, s.searchBox.value.reading == nil, s.artReads.isEmpty, s.refreshing.isEmpty,
         !s.stack.contains(where: \.loading) else { return [] }
@@ -2894,13 +2918,24 @@ private func readAheads(_ s: inout AppState) -> [Effect] {
         return [.refreshArtists]
     default:
         s.artTok += 1; s.artReads[key] = s.artTok
+        var fx: [Effect] = [.readArtTracks(token: s.artTok, playlist: key)]
+        // CLA-335 (Jason "Ok" 12-15, D): with the Library setting All, the All list reads together
+        // with Albums at launch, not after it, so a Cover Flow opened soon after launch gets its
+        // outside albums (CLA-250) before it shows. Its own turn later finds it read.
+        let all = Playlist.allSongsID
+        if key == s.albumsList, s.albumsHaveAll, !isRead(all), !inFlight(all), !s.readAheadBox.value.skipped.contains(all) {
+            s.artTok += 1; s.artReads[all] = s.artTok
+            s.readAheadBox.value.alongside = all
+            fx.append(.readArtTracks(token: s.artTok, playlist: all))
+        }
         // CLA-247 (build 36): when Cover Flow shows the playlists, their list reads together with
         // Albums, not after it: the Albums read is one read per album and can take seconds. It is
         // not the read-ahead's `reading` key, so a failed list is tried once more in its turn.
         guard early, key == s.albumsList, !isRead(playlists), !inFlight(playlists),
-            !s.readAheadBox.value.skipped.contains(playlists) else { return [.readArtTracks(token: s.artTok, playlist: key)] }
+            !s.readAheadBox.value.skipped.contains(playlists) else { return fx }
         s.refreshing.insert(playlists)
-        return [.readArtTracks(token: s.artTok, playlist: key), .refreshPlaylists]
+        fx.insert(.refreshPlaylists, at: 1)
+        return fx
     }
 }
 

@@ -36,17 +36,18 @@ extension AlbumsFromAllTests {
 
     /// The play log says when a read changed the list under the open Cover Flow (counts only).
     @MainActor @Test func thePlayLogSaysWhenTheListChangesWhileCoverFlowShows() {
-        let s = coverFlowBeforeTheAllList().state
+        // CLA-335: the open waits for the All list at most 3 s; here it comes after that.
+        var s = coverFlowBeforeTheAllList().state
+        send(&s, .tick, now: 150 + AppState.coverFlowAllHoldLimit)
+        #expect(s.top.screen == .coverFlow && !s.top.loading)
         let library = FakeLibrary()
         library.words = .appleMusic  // the Store takes the library's words
         let store = Store(player: FakePlayer(), library: library, state: s,
-                          env: Dependencies(now: { 151 }, random: { _ in 0 }), platform: .mac)
+                          env: Dependencies(now: { 154 }, random: { _ in 0 }), platform: .mac)
         let log = PlayLog()
         log.start()
         store.playLog = log
         store.send(.artTracksRead(token: s.artTok, playlist: Playlist.allSongsID, tracks: Self.all))
-        if !s.top.loading {
-            #expect(log.text.contains("cover flow list: 3 -> 5 covers while open, middle kept, from all"))
-        }
+        #expect(log.text.contains("cover flow list: 3 -> 5 covers while open, middle kept, from all"))
     }
 }

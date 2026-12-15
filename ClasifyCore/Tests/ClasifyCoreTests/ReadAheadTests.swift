@@ -32,10 +32,12 @@ import Testing
         var s = launched()
         s.coverFlowShows = .albumsOnly  // Cover Flow without the playlists: today's order (CLA-247)
         #expect(s.features.readAhead && !Features(.mac).readAhead && !Features(.macStore).readAhead)
-        #expect(quietRead(send(&s, .tick)) == Playlist.libraryID)  // Albums
-        #expect(quietRead(send(&s, .tick)) == nil)  // one at a time
-        #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: Self.songs)))
-            == Playlist.allSongsID)  // Songs, with the Songs setting All
+        let start = send(&s, .tick)
+        #expect(quietRead(start) == Playlist.libraryID)  // Albums
+        #expect(start.contains(.readArtTracks(token: s.artTok, playlist: Playlist.allSongsID)))  // CLA-335: and Songs (All)
+        #expect(quietRead(send(&s, .tick)) == nil)  // no more
+        #expect(quietRead(send(&s, .artTracksRead(token: s.artTok - 1, playlist: Playlist.libraryID, tracks: Self.songs)))
+            == nil)  // waits for Songs
         #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.allSongsID, tracks: Self.songs)))
             == AppState.readKey(.playlists))
         #expect(quietRead(send(&s, .playlistsRefreshed([Self.playlist]))) == AppState.artistsKey)
@@ -58,8 +60,9 @@ import Testing
         #expect(s.words.coverFlowPlaylists && s.coverFlowShows == .all)
         let start = send(&s, .tick)
         #expect(start.contains(.refreshPlaylists) && quietRead(start) == Playlist.libraryID)  // Albums and the list
-        #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: Self.songs))) == nil)
-        #expect(quietRead(send(&s, .playlistsRefreshed([Self.playlist]))) == Playlist.allSongsID)  // Songs
+        #expect(start.contains(.readArtTracks(token: s.artTok, playlist: Playlist.allSongsID)))  // CLA-335: and Songs (All)
+        #expect(quietRead(send(&s, .artTracksRead(token: s.artTok - 1, playlist: Playlist.libraryID, tracks: Self.songs))) == nil)
+        #expect(quietRead(send(&s, .playlistsRefreshed([Self.playlist]))) == nil)  // Songs still reads
         #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.allSongsID, tracks: Self.songs)))
             == AppState.artistsKey)
         #expect(quietRead(send(&s, .artistsRefreshed([]))) == nil)
@@ -184,12 +187,13 @@ import Testing
     @Test func aFailedReadIsSilentAndSkipped() {
         var s = launched()
         s.coverFlowShows = .albumsOnly  // today's order: Songs right after Albums (CLA-247)
-        send(&s, .tick)
+        send(&s, .tick)  // Albums and Songs (All, CLA-335)
         // Albums fails: no toast, no error look, the next list reads, Albums is not tried again.
-        #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: nil)))
-            == Playlist.allSongsID)
+        #expect(quietRead(send(&s, .artTracksRead(token: s.artTok - 1, playlist: Playlist.libraryID, tracks: nil)))
+            == nil)  // Songs still reads
         #expect(s.toast.isEmpty && !s.top.error && !s.top.loading && s.top.screen == .main)
-        send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.allSongsID, tracks: nil))
+        #expect(quietRead(send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.allSongsID, tracks: nil)))
+            == AppState.readKey(.playlists))
         send(&s, .playlistsRefreshed(nil), .artistsRefreshed(nil))
         #expect(quietRead(send(&s, .tick)) == nil && s.toast.isEmpty)
         // The normal first open still loads Albums.
@@ -217,7 +221,7 @@ import Testing
     @Test func aSignOutStartsItAgainForTheNextAccount() {
         var s = launched()
         send(&s, .tick)
-        send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: nil))  // skipped
+        send(&s, .artTracksRead(token: s.artTok - 1, playlist: Playlist.libraryID, tracks: nil))  // skipped (the All read: artTok)
         #expect(s.readAheadBox.value.skipped.contains(Playlist.libraryID))
         send(&s, .expire)  // the session ended: signed out
         #expect(!s.signedIn && s.readAheadBox.value.skipped.isEmpty)

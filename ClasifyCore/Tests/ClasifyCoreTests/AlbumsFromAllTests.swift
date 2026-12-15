@@ -101,9 +101,12 @@ import Testing
         s.coverFlowShows = .albumsOnly
         s.top.sel = s.rows(for: s.top).firstIndex(of: .coverFlow) ?? -1
         send(&s, .select)
-        #expect(s.top.screen == .coverFlow)
+        // CLA-335: the open waits for the All list, at most 3 s; this answer comes after that.
+        #expect(s.top.screen == .coverFlow && s.top.loading)
+        send(&s, .tick, now: 100 + AppState.coverFlowAllHoldLimit)
+        #expect(!s.top.loading)
         let middle = s.coverFlowAlbums[s.top.sel].id
-        send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.allSongsID, tracks: Self.all))
+        send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.allSongsID, tracks: Self.all), now: 104)
         #expect(s.coverFlowAlbums.count == 5 && s.coverFlowAlbums[s.top.sel].id == middle)
     }
 

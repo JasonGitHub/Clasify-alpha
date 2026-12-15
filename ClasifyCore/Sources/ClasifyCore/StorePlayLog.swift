@@ -63,13 +63,16 @@ extension Store {
         default: break
         }
         if state.coverFlowHoldAt != nil && before.coverFlowHoldAt == nil {
-            log.add("cover flow open waits for the playlist list")
+            let lists = state.coverFlowHoldForAll ? (state.playlistsLoaded ? "the All list" : "the playlist list and the All list") : "the playlist list"
+            log.add("cover flow open waits for \(lists)")  // CLA-335: the All list too
         } else if state.top.screen == .coverFlow && before.top.screen != .coverFlow {
             let list = state.playlistsLoaded ? "read" : state.refreshing.contains(AppState.readKey(.playlists)) ? "reading" : "not read"
             log.add("cover flow open: playlists \(list)")
         }
         if before.coverFlowHoldAt != nil && state.coverFlowHoldAt == nil {
-            let why = state.playlistsLoaded && !before.playlistsLoaded ? "playlists in" : action == .tick ? "time limit" : "read failed or left"
+            let allIn = state.loadedTracks.contains(Playlist.allSongsID) && !before.loadedTracks.contains(Playlist.allSongsID)
+            let why = allIn ? "all list in" : state.playlistsLoaded && !before.playlistsLoaded ? "playlists in"
+                : action == .tick ? "time limit" : "read failed or left"
             log.add("cover flow wait ended: \(why)")
         }
         logCoverFlowList(action, from: before, to: log)
