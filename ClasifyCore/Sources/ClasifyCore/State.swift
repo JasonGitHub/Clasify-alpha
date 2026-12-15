@@ -2115,6 +2115,17 @@ public struct AppState: Equatable, Sendable {
         return rows
     }
 
+    /// PROBE: the number of rows `rows(for:)` gives, without building them.
+    public func rowCount(for frame: Frame) -> Int {
+        switch frame.screen {
+        case .tracks(let pl), .albumPanel(let pl): tracks(in: pl).count
+        case .albums: albums.count
+        case .coverFlow: coverFlowAlbums.count
+        case .artists: artistRows.count
+        default: rows(for: frame).count
+        }
+    }
+
     public func rows(for frame: Frame) -> [Row] {
         switch frame.screen {
         case .login: restoring ? [] : [.logIn]

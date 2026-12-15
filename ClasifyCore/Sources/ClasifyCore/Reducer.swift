@@ -1440,7 +1440,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 return
             }
             guard s.top.screen.isList, !s.top.loading, !s.top.error else { return }
-            let n = s.rows(for: s.top).count
+            let n = ProbeFlag.count ? s.rowCount(for: s.top) : s.rows(for: s.top).count
             guard n > 0 else { return }
             // CLA-183: on Search, the first turn selects the first row.
             if s.top.screen == .search && !s.searchPicked { s.searchPicked = true; s.top.sel = 0; s.top.off = 0; return }
@@ -3177,3 +3177,6 @@ private func searchReads(_ s: inout AppState) -> [Effect] {
         return [.readArtTracks(token: s.artTok, playlist: key)]
     }
 }
+
+/// PROBE only.
+enum ProbeFlag { nonisolated(unsafe) static var count = false }  // PROBE: one test thread sets it
