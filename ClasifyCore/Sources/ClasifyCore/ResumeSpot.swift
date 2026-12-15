@@ -60,7 +60,11 @@ public struct ResumeSpot: Equatable, Sendable {
     /// Before the first song of a run both are nil, so a spot from the last run stays.
     public static func write(before: ResumeSpot?, after: ResumeSpot?, written: ResumeSpot?, playing: Bool,
                              now: Bool = false) -> Write? {
-        nil  // CLA-331: test first, the rule follows
+        guard let after else { return before == nil ? nil : .remove }
+        guard after.sameSong(written) else { return .spot(after) }
+        guard let written, after.t != written.t else { return nil }
+        if now || !playing || abs(after.t - written.t) >= step { return .spot(after) }
+        return nil
     }
 
     public enum Write: Equatable, Sendable {
