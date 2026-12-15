@@ -1944,7 +1944,19 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.trackReads.remove(id)
             keepExtra(track)
 
-        case .resumeRead: break  // CLA-331: test first, the restore follows
+        case .resumeRead(let list, let id, let tracks):
+            // CLA-331: only the read that the restore waits on (not one from before a sign-out).
+            guard s.resumeBox.value.reading, let spot = s.resumeBox.value.waiting, spot.list == list, spot.track == id else { return }
+            s.resumeBox.value.reading = false
+            guard let tracks else { s.resumeBox.value.failed = true; return }  // tried again later
+            s.resumeBox.value.waiting = nil
+            // The song is gone from its list: nothing shows, as at a first start.
+            guard let song = tracks.first(where: { $0.id == id }), s.current == nil, spot.service == s.service else { return }
+            keepExtra(song)  // its words and cover, with no change to the lists
+            s.current = TrackRef(playlist: list, track: id)
+            s.t = song.duration > 0 && spot.t >= song.duration ? 0 : spot.t
+            s.isPlaying = false; s.heldWords = nil
+            s.resumeBox.value.pick = s.current  // paused: Play loads it (`playResumePick`)
 
         case .adopted(let id, let pl, let playing, let t, let gen):
             guard s.current == nil, gen == s.playGen else { return }  // a load or a newer one came first
