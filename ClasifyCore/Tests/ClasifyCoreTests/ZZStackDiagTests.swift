@@ -184,3 +184,17 @@ struct ProbeBigAddr {
         print("DIAG probe sizes \(MemoryLayout<ProbeBig>.size) \(MemoryLayout<ProbeBigAddr>.size)")
     }
 }
+
+func probeSize<T>(_ x: T) -> Int { MemoryLayout<T>.size }
+func probeName<T>(_ x: T) -> String { String(describing: T.self) }
+@Suite struct ZZFieldSizes {
+    @Test func sizes() {
+        let s = playing()
+        var rows: [(String, Int, String)] = []
+        for c in Mirror(reflecting: s).children { rows.append((c.label ?? "?", probeSize(c.value), probeName(c.value))) }
+        print("DIAG fields \(rows.count), sum \(rows.map(\.1).reduce(0, +))")
+        for r in rows.sorted(by: { $0.1 > $1.1 }).prefix(40) { print("DIAG field \(r.1) \(r.0): \(r.2)") }
+        let small = rows.filter { $0.1 <= 9 }.count, mid = rows.filter { $0.1 > 9 && $0.1 <= 17 }.count
+        print("DIAG fields <=9 B: \(small), 10-17 B: \(mid), >17 B: \(rows.count - small - mid)")
+    }
+}
