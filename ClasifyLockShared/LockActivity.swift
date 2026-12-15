@@ -55,27 +55,6 @@ extension LockCard {
     }
 }
 
-extension LockWatchCard {
-    /// CLA-339: the watch card, its mark the play / pause intent (the lock card's ⏯ path). A
-    /// double tap presses it; a slow watch tap shows the mark as pending until the next update.
-    /// The thumbnail only: the App Group's sharp cover file is not documented on the watch.
-    static func live(_ content: LockCardContent) -> LockWatchCard {
-        LockWatchCard(content: content) { label in
-            AnyView(Button(intent: LockPlayPauseIntent()) { label }
-                .buttonStyle(LockMarkStyle())
-                .handGestureShortcut(.primaryAction)
-                .invalidatableContent())
-        }
-    }
-}
-
-/// CLA-339: the watch card's mark shows a black 12 % circle while it is held.
-struct LockMarkStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        LockWatchCard.markLook(configuration.label, pressed: configuration.isPressed)
-    }
-}
-
 /// CLA-241: a lock card key shows the app's wheel press spot while it is held
 /// (`LockCard.keyLook`). `.plain` showed no press. Whether a Live Activity redraws a custom
 /// style while a finger is down is not in Apple's documentation: a hold on the phone is the proof.
