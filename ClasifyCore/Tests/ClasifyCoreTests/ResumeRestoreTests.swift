@@ -222,4 +222,30 @@ import Testing
         #expect(!s.signedIn && s.current == nil && s.resumePick == nil && s.resumeWaiting == spot)
         #expect(!s.resumeBox.value.reading)
     }
+
+    /// Codex on #895: a song that Spotify already plays at launch takes the place of a restored
+    /// song that was not loaded yet; the Now Playing row is already there, so the pick stays.
+    @Test func aSongSpotifyPlaysAtLaunchReplacesTheUnloadedRestoredSong() {
+        var s = waiting()
+        send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
+        let sel = s.stack[0].sel
+        send(&s, .adopted(track: "x9", playlist: nil, playing: true, position: 30, generation: s.playGen))
+        #expect(s.current == TrackRef(playlist: "", track: "x9") && s.isPlaying && s.t == 30)
+        #expect(s.resumePick == nil && s.stack[0].sel == sel)
+        #expect(moves(send(&s, .tick)).isEmpty)
+    }
+
+    /// Codex on #895: a row the person picked on the main menu before the read ends stays picked
+    /// when the Now Playing row comes on top. An untouched menu stays on the top row (Q3).
+    @Test func theRestoredRowKeepsThePickedMenuRow() {
+        var s = waiting()
+        send(&s, .tick, .wheel(1))
+        let sel = s.stack[0].sel
+        #expect(sel > 0)
+        send(&s, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
+        #expect(s.stack[0].sel == sel + 1)
+        var t = waiting()
+        send(&t, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
+        #expect(t.stack[0].sel == 0)
+    }
 }
