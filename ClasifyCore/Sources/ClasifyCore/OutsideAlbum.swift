@@ -39,6 +39,31 @@ public enum OutsideAlbum {
         return parts.isEmpty ? nil : parts.joined(separator: "/")
     }
 
+    /// CLA-333 proof for the play log, counts only (no names, no IDs): of the songs in `tracks`
+    /// whose album is keyed here, how many albums are keyed by a picture and how many by an
+    /// artist line; how many titles have more than one picture (a release whose songs would
+    /// carry different pictures splits; small is good); and how many pictures carry more than
+    /// one artist line (the albums CLA-333 joins).
+    public static func countLine(_ tracks: [Track]) -> String {
+        var byPicture = Set<String>(), byArtist = Set<String>()
+        var pictures: [String: Set<String>] = [:], lines: [String: Set<String>] = [:]
+        for track in tracks {
+            guard let album = track.album, let cut = album.id.range(of: separator) else { continue }
+            let title = String(album.id[..<cut.lowerBound])
+            guard hasPicture(album.id) else {
+                byArtist.insert(album.id)
+                continue
+            }
+            byPicture.insert(album.id)
+            pictures[title, default: []].insert(album.id)
+            lines[album.id, default: []].insert(album.artist ?? track.artist)
+        }
+        let titles = pictures.values.filter { $0.count > 1 }.count
+        let joined = lines.values.filter { $0.count > 1 }.count
+        return "outside albums: \(byPicture.count) by picture, \(byArtist.count) by artist line, "
+            + "\(titles) titles with more than one picture, \(joined) pictures with more than one artist line"
+    }
+
     /// The artist line of an album whose songs carry `lines`, in album order: the line when all
     /// songs carry the same one; else the names at the start of every line ("A & B", "A, C & D",
     /// "A, B, E" give "A"), names being the parts between ", " and " & ", compared with no regard

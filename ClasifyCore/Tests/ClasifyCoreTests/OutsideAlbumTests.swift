@@ -38,6 +38,26 @@ import Testing
         #expect(OutsideAlbum.picture(Self.cover300) == OutsideAlbum.picture(Self.cover640))
     }
 
+    /// The play log line that shows on Jason's library whether one release keeps one picture.
+    @Test func theCountLineCountsAlbumsByPictureAndByArtistLine() {
+        let song = { (i: Int, title: String, artist: String, cover: String?) in
+            Track(id: "applemusic:song:n\(i)", title: "n\(i)", artist: artist, duration: 100,
+                  album: Album(id: "applemusic:album:" + OutsideAlbum.key(title: title, artist: artist, cover: cover), name: title, artist: artist))
+        }
+        let library = Track(id: "applemusic:song:l1", title: "l1", artist: "Joni Mitchell", duration: 100,
+                            album: Album(id: "applemusic:album:l.blue", name: "Blue", artist: "Joni Mitchell"))
+        let tracks = Self.lines.enumerated().map { song($0.offset, "Colors of Bach", $0.element, Self.cover300) }
+            + [song(3, "Colors of Bach", Self.lines[0], Self.cover640),  // the same picture at another size
+               song(4, "Greatest Hits", "ABBA", Self.cover300),
+               song(5, "Greatest Hits", "ABBA", Self.otherCover),       // one title, two pictures
+               song(6, "Aja", "Steely Dan", nil), song(7, "Aja", "Steely Dan", nil),
+               library, Track(id: "applemusic:song:x", title: "x", artist: "Y", duration: 100)]
+        #expect(OutsideAlbum.countLine(tracks)
+            == "outside albums: 3 by picture, 1 by artist line, 1 titles with more than one picture, 1 pictures with more than one artist line")
+        #expect(OutsideAlbum.countLine([])
+            == "outside albums: 0 by picture, 0 by artist line, 0 titles with more than one picture, 0 pictures with more than one artist line")
+    }
+
     @Test func theArtistLineIsThePartAllSongsShare() {
         #expect(OutsideAlbum.artist(Self.lines) == "Eldbjørg Hemsing")
         #expect(OutsideAlbum.artist(["A & B", "A, C & D", "A, B, E"]) == "A")

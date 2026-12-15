@@ -220,6 +220,7 @@ public final class AppleMusicLibrary: Library {
             for track in tracks where seen.insert(track.id).inserted { all.append(track) }
         }
         PlayLog.shared.add("merged Songs list: \(seen.count) songs, \(reads.compactMap { $0 }.count) of \(lists.count) playlists read")  // CLA-230
+        PlayLog.shared.add(ClasifyCore.OutsideAlbum.countLine(all))  // CLA-333: counts only
         return ClasifyCore.Track.titleOrder(all)
     }
 

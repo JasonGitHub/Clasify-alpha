@@ -1851,7 +1851,11 @@ public struct AppState: Equatable, Sendable {
             found[album.id] = album
             order.append(album.id)
         }
-        for (id, songs) in lines { found[id]?.artist = OutsideAlbum.artist(songs) ?? found[id]?.artist }
+        for (id, songs) in lines {
+            guard var album = found[id] else { continue }
+            album.artist = OutsideAlbum.artist(songs) ?? album.artist
+            found[id] = album
+        }
         let keyed = order.compactMap { found[$0] }.map { album -> (key: Album.SortKey, album: Album) in
             (Album.SortKey(album.name), album)
         }
