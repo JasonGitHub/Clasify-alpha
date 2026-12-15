@@ -1,0 +1,96 @@
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
+import Testing
+@testable import ClasifyCore
+
+/// CLA-350: how much stack `reduce` uses, as a number. The reducer's debug stack frame came
+/// near the 512 KB of a macOS test thread three times (CLA-187, CLA-306, #923). This test runs
+/// a fixed list of actions on a thread whose 1 MB stack it owns and has filled with one byte,
+/// then finds the deepest byte that changed: the high-water mark. Debug build, as the tests run.
+/// On Linux the thread's own data (TLS) sits at the top of that stack too, so the number there
+/// is a little higher.
+@Suite struct ReducerStackTests {
+    /// The actions: each main menu row opened, a playlist read and a song started, the buttons
+    /// on Now Playing, a held MENU (`reduce` calls itself), Shuffle Songs with its read, Cover
+    /// Flow with a drag and a tap, a launch and ticks.
+    static func script() {
+        let main = mainMenu()
+        for row in 0..<main.rows(for: main.top).count {
+            var s = main
+            send(&s, .wheel(row), .select, .menu)
+        }
+        var s = playing()
+        send(&s, .play, .next, .prev, .wheel(2), .select, .menu, .select, .tick)
+        send(&s, .holdHome)
+        var shuffle = mainMenu()
+        let row = shuffle.rows(for: shuffle.top).firstIndex(of: .shuffleSongs) ?? 0
+        send(&shuffle, .wheel(row), .select, .tracksLoaded(token: 1, playlist: Playlist.likedSongsID, tracks: liked.tracks))
+        var flow = mainMenu()
+        send(&flow, .select, .flowDrag(travel: 40), .flowLift(velocity: 0), .flowTap(index: 0), .menu)
+        var launch = afterSetup()
+        send(&launch, .launch, .tick, .tick)
+    }
+
+    /// The bytes of stack that `body` used on a thread of its own, from a 1 MB stack filled with
+    /// 0xA5 before it starts.
+    static func highWater(_ body: @escaping () -> Void) -> Int {
+        let size = 1 << 20
+        var raw: UnsafeMutableRawPointer?
+        guard posix_memalign(&raw, 16_384, size) == 0, let base = raw else { return -1 }
+        defer { free(base) }
+        memset(base, 0xA5, size)
+        var attr = pthread_attr_t()
+        pthread_attr_init(&attr)
+        defer { pthread_attr_destroy(&attr) }
+        guard pthread_attr_setstack(&attr, base, size) == 0 else { return -1 }
+        let arg = Unmanaged.passRetained(Work(body)).toOpaque()
+        #if canImport(Darwin)
+        var thread: pthread_t?
+        guard pthread_create(&thread, &attr, { Work.run($0) }, arg) == 0, let thread else { return -1 }
+        pthread_join(thread, nil)
+        #else
+        var thread = pthread_t()
+        guard pthread_create(&thread, &attr, { Work.run($0) }, arg) == 0 else { return -1 }
+        pthread_join(thread, nil)
+        #endif
+        let bytes = base.assumingMemoryBound(to: UInt8.self)
+        var low = 0
+        while low < size && bytes[low] == 0xA5 { low += 1 }
+        return size - low
+    }
+
+    /// The work for the thread, passed through its one pointer argument.
+    final class Work {
+        let body: () -> Void
+        init(_ body: @escaping () -> Void) { self.body = body }
+
+        static func run(_ arg: UnsafeMutableRawPointer?) -> UnsafeMutableRawPointer? {
+            guard let arg else { return nil }
+            Unmanaged<Work>.fromOpaque(arg).takeRetainedValue().body()
+            return nil
+        }
+    }
+
+    @Test func reduceUsesLessStackThanATestThreadHas() {
+        let used = Self.highWater { Self.script() }
+        print("CLA-350 reduce stack high-water: \(used / 1024) KB (\(used) bytes)")
+        #expect(used > 0)
+        #expect(used < 512 * 1024, "reduce used \(used / 1024) KB of stack; a macOS test thread has 512 KB")
+    }
+
+    /// The time of 10,000 ticks on Now Playing, printed to compare before and after the split.
+    /// No limit: a time depends on the machine.
+    @Test func tenThousandTicks() {
+        var s = playing()
+        let e = Dependencies(now: { 100 }, random: { _ in 0 })
+        let clock = ContinuousClock()
+        let time = clock.measure {
+            for _ in 0..<10_000 { _ = reduce(&s, .tick, e) }
+        }
+        print("CLA-350 10,000 ticks: \(time)")
+        #expect(s.current != nil)
+    }
+}
