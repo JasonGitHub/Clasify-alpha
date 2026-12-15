@@ -526,9 +526,15 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     // CLA-97, `app_speed`: not on a launch in setup, as that time holds the person's own login steps.
     if action == .launch && s.setupDone && s.launchedAt == nil { s.launchedAt = env.now() }
     let before = BeforeEvents(s, action), steps = BeforeFirstSteps(s, action)
-    var run = ReducerRun(s, action, env)
-    var fx = run.run()
-    s = run.s
+    // CLA-350: the state moves into the run and back, so no second owner holds its arrays while
+    // the run writes them (a write to a shared array copies the whole array). `run` ends with
+    // the `do`, before the steps below write `s` again.
+    var fx: [Effect]
+    do {
+        var run = ReducerRun(consume s, action, env)
+        fx = run.run()
+        s = run.s
+    }
     fx += searchReads(&s)
     fx += resumeListRead(&s, action)  // CLA-348: before the read-ahead's later keys
     fx += readAheads(&s)
