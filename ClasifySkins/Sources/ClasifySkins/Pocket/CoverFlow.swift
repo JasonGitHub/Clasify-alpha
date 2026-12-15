@@ -159,6 +159,12 @@ struct PocketCoverFlow: View {
 
     /// CLA-337: Cover Flow draws empty covers in place of "Loading…": on the iPhone, while its
     /// albums load (also while it holds for the playlist list, CLA-247).
+    /// CLA-343: the strip's identity. It changes when the load ends, so the strip is built new
+    /// on its album then, with no glide from the loading frame's first album.
+    static func stripKey(_ frame: Frame, in state: AppState) -> Bool {
+        false  // test first: the rule comes in the next commit
+    }
+
     static func drawsEmptyCovers(_ frame: Frame, in state: AppState) -> Bool {
         state.features.loadingShapes && frame.screen == .coverFlow && frame.loading && !frame.error
     }

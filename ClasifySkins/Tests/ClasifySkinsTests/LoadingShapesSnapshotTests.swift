@@ -91,6 +91,25 @@ extension PocketSnapshotTests {
         #expect(!PocketCoverFlow.drawsEmptyCovers(loading, in: mac))
     }
 
+    /// CLA-343: on the phone the strip's key changes when Cover Flow's load ends (so the strip
+    /// is built new on its album, with no run from the first album), and with nothing else: not
+    /// with the selected album, not with the list (a list change that keeps the middle). The
+    /// Mac's key never changes.
+    @Test func theStripIsBuiltNewWhenTheLoadEnds() {
+        let phone = phoneLibrary()
+        let loading = Frame(screen: .coverFlow, loading: true)
+        var read = Frame(screen: .coverFlow)
+        #expect(PocketCoverFlow.stripKey(loading, in: phone) != PocketCoverFlow.stripKey(read, in: phone))
+        let before = PocketCoverFlow.stripKey(read, in: phone)
+        read.sel = 5
+        var kept = phone
+        kept.coverFlowAlbum = "applemusic:album:2"  // the middle kept across a list change
+        #expect(PocketCoverFlow.stripKey(read, in: phone) == before)
+        #expect(PocketCoverFlow.stripKey(read, in: kept) == before)
+        let mac = sampleState()
+        #expect(PocketCoverFlow.stripKey(loading, in: mac) == PocketCoverFlow.stripKey(Frame(screen: .coverFlow), in: mac))
+    }
+
     @Test func theRowsArriveTopToBottom() {
         #expect(LoadArrival.row(0, since: nil) == 1)  // no arrival: the rows show at once
         #expect(LoadArrival.row(0, since: 0) == 0 && abs(LoadArrival.row(0, since: 0.1) - 0.5) < 1e-9)
