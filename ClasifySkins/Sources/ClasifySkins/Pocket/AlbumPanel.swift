@@ -213,7 +213,7 @@ struct AlbumPanel: View {
                     LoadingRows(loading: loading, rows: slots) { arrived in
                         VStack(spacing: 0) {
                             ForEach(0..<slots, id: \.self) { i in
-                                Self.shape(i).opacity(1 - arrived(i))
+                                Self.shape(i, arrived: arrived(i), keepsSelection: sel == off)
                             }
                         }
                     } real: { arrived in
@@ -261,10 +261,10 @@ struct AlbumPanel: View {
 
     /// Row `i`'s shape: the title's bar at 11 points in, the length's 24 point bar 11 points
     /// from the right, and the row's faint bottom line, as a song row.
-    static func shape(_ i: Int) -> some View {
+    static func shape(_ i: Int, arrived: Double = 0, keepsSelection: Bool = false) -> some View {
         ShapeRow(first: ShapeWidths.panel(i), trailing: ShapeWidths.panelTime, selected: i == 0,
-                 height: rowHeight, leading: 11, trailingInset: 11)
-            .overlay(alignment: .bottom) { Color.black.opacity(0.06).frame(height: 1) }
+                 height: rowHeight, leading: 11, trailingInset: 11, arrived: arrived, keepsSelection: keepsSelection)
+            .overlay(alignment: .bottom) { Color.black.opacity(0.06 * (1 - arrived)).frame(height: 1) }
     }
 
     /// A song row: bold 13, the title on the left and the length on the right, 11 points in

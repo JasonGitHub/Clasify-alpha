@@ -76,6 +76,11 @@ struct ShapeRow: View {
     let height: CGFloat
     var leading: CGFloat = 9
     var trailingInset: CGFloat = 10
+    /// How far the real row has arrived: the bars fade out by it.
+    var arrived: Double = 0
+    /// The selection bar stays at full while the bars fade: the real row that arrives over it is
+    /// selected too, so the blue never thins in the crossfade. Else it fades with the bars.
+    var keepsSelection = false
 
     static let firstColor = Color(hex: 0xcfd8e2), secondColor = Color(hex: 0xe1e7ee)
     static let firstHeight: CGFloat = 9, secondHeight: CGFloat = 7, gap: CGFloat = 7, radius: CGFloat = 2
@@ -92,7 +97,8 @@ struct ShapeRow: View {
         .padding(.leading, leading)
         .padding(.trailing, trailingInset)
         .frame(height: height)
-        .background { if selected { Pocket.selection } }
+        .opacity(1 - arrived)
+        .background { if selected { Pocket.selection.opacity(keepsSelection ? 1 : 1 - arrived) } }
     }
 
     private func bar(_ width: CGFloat, _ height: CGFloat, _ color: Color) -> some View {
@@ -161,7 +167,7 @@ struct LoadingRows<Shapes: View, Real: View>: View {
     let loading: Bool
     /// The rows on screen, for the arrival's length.
     let rows: Int
-    /// The shapes, with each row's arrival (0 = the shape shows fully).
+    /// The shapes, with each row's arrival (0 = the shape shows fully), under the real rows.
     @ViewBuilder let shapes: (_ arrived: @escaping (Int) -> Double) -> Shapes
     /// The real rows, with each row's arrival (1 = the row shows fully).
     @ViewBuilder let real: (_ arrived: @escaping (Int) -> Double) -> Real
@@ -187,13 +193,14 @@ struct LoadingRows<Shapes: View, Real: View>: View {
                     let now = context.date.timeIntervalSinceReferenceDate
                     let age: Double? = loading || reduceMotion ? nil : fixedAge ?? endedAt.map { max(0, now - $0) } ?? 0
                     let arrived: (Int) -> Double = { i in loading ? 0 : LoadArrival.row(i, since: age) }
+                    // The shapes under the rows: a kept selection bar lies under the real one.
                     ZStack(alignment: .topLeading) {
-                        real(arrived)
                         shapes(arrived)
                             // VoiceOver reads "Loading…" as before; the shapes that fade out say nothing.
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel("Loading…")
                             .accessibilityHidden(!loading)
+                        real(arrived)
                     }
                     // Over the rows' room only (an overlay takes the stack's size).
                     .overlay {

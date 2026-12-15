@@ -708,8 +708,8 @@ struct PocketList: View {
                 LoadingRows(loading: Self.drawsShapes(top, in: state), rows: state.shownRows) { arrived in
                     VStack(spacing: 0) {
                         ForEach(0..<state.shownRows, id: \.self) { i in
-                            Self.shape(i, two: Self.twoLine(top.screen), height: height)
-                                .opacity(1 - arrived(i))
+                            Self.shape(i, two: Self.twoLine(top.screen), height: height, arrived: arrived(i),
+                                       keepsSelection: top.sel == first)
                         }
                     }
                 } real: { arrived in
@@ -767,9 +767,11 @@ struct PocketList: View {
     }
 
     /// Row `i`'s shape (0 = the top row, which has the selection bar), at the rows' text inset.
-    static func shape(_ i: Int, two: Bool, height: CGFloat) -> ShapeRow {
-        two ? ShapeRow(first: ShapeWidths.twoLine(i).0, second: ShapeWidths.twoLine(i).1, selected: i == 0, height: height)
-            : ShapeRow(first: ShapeWidths.oneLine(i), selected: i == 0, height: height)
+    /// `keepsSelection`: the real selection is on row 0 too (`ShapeRow.keepsSelection`).
+    static func shape(_ i: Int, two: Bool, height: CGFloat, arrived: Double = 0, keepsSelection: Bool = false) -> ShapeRow {
+        two ? ShapeRow(first: ShapeWidths.twoLine(i).0, second: ShapeWidths.twoLine(i).1, selected: i == 0, height: height,
+                       arrived: arrived, keepsSelection: keepsSelection)
+            : ShapeRow(first: ShapeWidths.oneLine(i), selected: i == 0, height: height, arrived: arrived, keepsSelection: keepsSelection)
     }
 
     /// The shortest thumb, so a long list does not shrink it to a thin line.
