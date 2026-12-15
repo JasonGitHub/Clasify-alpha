@@ -73,4 +73,21 @@ struct CoverFlowSwipeTests {
         }
         #expect(coast.crossings.map(\.cover) == Array((coast.target...39).reversed()))
     }
+
+    /// CTO on #878: a flick from between two covers, past the far side of its start cover.
+    @Test func aFlickFromBetweenTwoCoversCrossesInOrder() {
+        for v in [-7.0, 7.0, -15.0, 15.0] {
+            guard case .coast(let coast) = CoverFlowSwipe.release(pos: 3.4, velocity: v, count: 40) else {
+                Issue.record("a flick coasts"); return
+            }
+            let crossings = coast.crossings
+            let way = v > 0 ? 1 : -1
+            #expect(crossings.first?.cover == 3 + way)
+            #expect(crossings.map(\.cover) == Array(stride(from: 3 + way, through: coast.target, by: way)))
+            #expect(zip(crossings, crossings.dropFirst()).allSatisfy { $0.time <= $1.time })
+            for c in crossings {
+                #expect(abs(coast.pos(at: c.time) - (Double(c.cover) - 0.5 * Double(way))) < 0.01)
+            }
+        }
+    }
 }

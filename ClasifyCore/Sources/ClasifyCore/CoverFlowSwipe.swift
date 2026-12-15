@@ -87,8 +87,9 @@ public struct Coast: Equatable, Sendable {
     /// The time when the coast part reaches `place`, or nil when it never does.
     static func time(to place: Double, from: Double, velocity: Double) -> Double? {
         let k = log(CoverFlowSwipe.decay)
+        guard velocity != 0 else { return nil }
         let left = 1 + (place - from) * k / velocity  // = decay^t
-        guard velocity != 0, left > 0, left <= 1 else { return nil }
+        guard left > 0, left <= 1 else { return nil }
         return log(left) / k
     }
 
