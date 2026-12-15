@@ -199,7 +199,9 @@ final class SpotifyConnectPlayer: Player {
         load(trackID: trackID, context: context, autoplay: autoplay, at: nil, generation: generation)
     }
 
-    /// CLA-331: the Connect load starts at `at`, so no sound comes from before it.
+    /// CLA-331: the load at a place. The Connect play command has no start offset, so `play`
+    /// seeks to `at` once Spotify took it: the song's start can sound for a moment first, as
+    /// Play after a quit does (CLA-93).
     func load(trackID: String, context: String?, autoplay: Bool, at: Double?, generation: Int) {
         appOff = false
         self.generation = generation
