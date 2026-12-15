@@ -325,7 +325,9 @@ public enum AppleMusicReads {
     /// list can't be read.
     static func outsideAlbum(_ id: String) async -> [Song]? {
         guard let all = await allSongs() else { return nil }
-        let known = inOrder(all.filter { track($0).album?.id == id })
+        // CLA-333: an ID of the form before it (title and artist line), saved before the update,
+        // still finds the songs with that line.
+        let known = inOrder(all.filter { track($0).album?.id == id || legacyAlbumID(of: $0) == id })
         guard !known.isEmpty else { return [] }
         let songs = try? await catalogAlbums.value(id) {
             do {
@@ -906,13 +908,22 @@ public enum AppleMusicReads {
     /// it and sets it back to false (`AppleMusicLibrary.askRereadForCovers`).
     static var missedCovers = false
 
+    /// CLA-333: the album ID a playlist song had before CLA-333: its album title and artist line.
+    static func legacyAlbumID(of song: Song) -> String? {
+        song.albumTitle.map { AppleMusicID.albumPrefix + $0 + AppleMusicID.nameKeySeparator + song.artistName }
+    }
+
     /// A store `Track` from a MusicKit song. The cover is the song's own (`cover(_:)`), or else
-    /// `cover`, found in the catalog. The album ID is made from its title and artist, because a
-    /// song has no album ID without one more read per song.
+    /// `cover`, found in the catalog. The album ID is made from its title and its own cover's
+    /// picture (CLA-333, `OutsideAlbum.key`), or its title and artist when it has none, because
+    /// a song has no album ID without one more read per song. Only the song's own cover counts:
+    /// one found later in the catalog would change the ID between two reads.
     static func track(_ song: Song, cover catalog: Cover? = nil) -> ClasifyCore.Track {
-        let art = Self.cover(song.artwork) ?? catalog
+        let own = Self.cover(song.artwork)
+        let art = own ?? catalog
         let album = song.albumTitle.map {
-            ClasifyCore.Album(id: AppleMusicID.albumPrefix + $0 + AppleMusicID.nameKeySeparator + song.artistName, name: $0, artist: song.artistName)
+            ClasifyCore.Album(id: AppleMusicID.albumPrefix + ClasifyCore.OutsideAlbum.key(title: $0, artist: song.artistName, cover: own?.small),
+                              name: $0, artist: song.artistName)
         }
         return ClasifyCore.Track(
             id: AppleMusicID.song(song.id), title: song.title, artist: song.artistName,

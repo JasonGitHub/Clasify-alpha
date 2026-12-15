@@ -5,7 +5,7 @@ import Foundation
 extension Store {
     /// One line for each effect sent to the player, for the engine's reports, for a load that
     /// failed, for a new toast and for a change of the play settings.
-    func logPlay(_ action: Action, from before: AppState, effects: [Effect]) {
+    func logPlay(_ action: Action, from before: AppState, effects: [Effect], now: Double) {
         let log = playLog
         guard log.isOn else { return }
         switch action {
@@ -39,6 +39,7 @@ extension Store {
         logReads(action, from: before, effects: effects, to: log)
         if !state.toast.isEmpty && state.toast != before.toast { log.add("toast \(state.toast)") }
         if state.settings.playValues != before.settings.playValues { log.add(state.settings.playValues) }
+        for line in artLog.lines(from: before, to: state, now: now) { log.add(line) }  // CLA-334
     }
 }
 
