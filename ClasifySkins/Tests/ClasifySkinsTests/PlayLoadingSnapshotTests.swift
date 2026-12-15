@@ -75,6 +75,7 @@ extension PocketSnapshotTests {
                     let file = { (state: String) in "phone-\(name)-cla347-\(glassName)-\(state)\(scale == 1 ? "-1x" : "").png" }
                     var menu = helloState()
                     menu.current = nil; menu.isPlaying = false
+                    menu.top.sel = 5  // Shuffle Songs
                     try shot(menu, file("menu"), time: 0.75, age: nil, scale: scale)
                     // The sweep at the middle of its pass (0.75 s of 1.5 s).
                     try shot(emptyNow(older: false), file("empty"), time: 0.75, age: nil, scale: scale)
