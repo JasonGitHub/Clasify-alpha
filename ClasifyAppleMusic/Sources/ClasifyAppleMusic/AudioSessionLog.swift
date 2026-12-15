@@ -21,12 +21,35 @@ import AVFoundation
             let kinds: [(NWInterface.InterfaceType, String)] = [(.wifi, "wifi"), (.cellular, "cellular"), (.wiredEthernet, "wired")]
             let interface = kinds.first { path.usesInterfaceType($0.0) }?.1 ?? (path.availableInterfaces.isEmpty ? "none" : "other")
             let text = AudioLogLines.network(satisfied: path.status == .satisfied, interface: interface,
-                                             constrained: path.isConstrained, expensive: path.isExpensive)
-            Task { @MainActor in NetworkPathLog.shared.line = text }
+                                             constrained: path.isConstrained, expensive: path.isExpensive,
+                                             ipv4: path.supportsIPv4, ipv6: path.supportsIPv6, dns: path.supportsDNS)
+            Task { @MainActor in NetworkPathLog.shared.seen(text) }
         }
         monitor.start(queue: DispatchQueue(label: "clasify.network-path"))
         self.monitor = monitor
     }
+
+    /// CLA-321 study 2: a line when the path differs from the last one (not for the first).
+    private func seen(_ text: String) {
+        if let line, line != text { PlayLog.shared.add(AudioLogLines.networkChanged(text)) }
+        line = text
+    }
+}
+
+/// CLA-321 study 2 (log only): whether the app is on the screen and when it last came back,
+/// for the player's "prepare start" line. The phone app tells it each scene phase.
+@MainActor public final class AppActiveLog {
+    public static let shared = AppActiveLog()
+    private var active: Bool?
+    private var lastReturn: ContinuousClock.Instant?
+
+    public func phase(active now: Bool) {
+        if now && active == false { lastReturn = .now }
+        active = now
+    }
+
+    /// `AudioLogLines.app`.
+    var line: String { AudioLogLines.app(active: active, sinceReturnMs: lastReturn.map { PlayLog.ms(since: $0) }) }
 }
 
 #if os(iOS)

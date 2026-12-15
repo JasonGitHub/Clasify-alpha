@@ -201,6 +201,7 @@ final class PhoneModel {
 
     /// CLA-226: the app left the front or came back. The dark screen lights at once.
     func sceneActive(_ active: Bool) {
+        AppActiveLog.shared.phase(active: active)  // CLA-321 (log only)
         if !active { wakeGate.left() }
         // The person's level comes back before anything else when the app leaves the front.
         if active { backlight.enter() } else { backlight.leave() }
