@@ -280,9 +280,9 @@ import Testing
         s.resumeWaiting = station
         #expect(!send(&s, .tick).contains(.readResumeSong(list: "", track: "spotify:track:x")))
         #expect(s.resumeWaiting == nil)
-        var p = playing()
+        var p = mainMenu()  // nothing plays, so Spotify's song is taken over
         send(&p, .adopted(track: "spotify:track:x", playlist: nil, playing: true, position: 3, generation: p.playGen))
-        #expect(p.resumeSpot == nil)  // a quit then removes the last spot: nothing shows
+        #expect(p.current?.track == "spotify:track:x" && p.resumeSpot == nil)  // a quit then removes the last spot: nothing shows
         p.service = .appleMusic
         #expect(p.resumeSpot != nil)  // Apple Music loads a song alone
     }

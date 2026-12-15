@@ -15,6 +15,10 @@ public struct ResumeSpot: Equatable, Sendable {
         self.t = max(0, t.rounded(.down))
     }
 
+    /// Spotify plays a song only in a list (its Connect play needs a context), so a Spotify song
+    /// with no list of ours is not kept: Play could not load it (Codex on #900).
+    public var canPlayBack: Bool { !(service == .spotify && list.isEmpty) }
+
     /// While a song plays, its place is written at most once per `step` seconds, never on each tick.
     public static let step = 15.0
 
@@ -76,7 +80,7 @@ public struct ResumeSpot: Equatable, Sendable {
 extension AppState {
     /// CLA-331: the spot of the song on screen, or nil when there is none.
     public var resumeSpot: ResumeSpot? {
-        current.map { ResumeSpot(service: service, list: $0.playlist, track: $0.track, t: t) }
+        current.map { ResumeSpot(service: service, list: $0.playlist, track: $0.track, t: t) }.flatMap { $0.canPlayBack ? $0 : nil }
     }
 }
 
@@ -125,7 +129,7 @@ func resumeStep(_ s: inout AppState, _ action: Action) -> [Effect] {
     if !s.signedIn { r.reading = false }
     var fx: [Effect] = []
     if let spot = r.waiting {
-        if s.current != nil || spot.service != s.service {
+        if s.current != nil || spot.service != s.service || !spot.canPlayBack {
             r.waiting = nil; r.reading = false; r.failed = false
         } else {
             if action == .activated || action == .offline(false) { r.failed = false }
