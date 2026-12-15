@@ -99,7 +99,12 @@ import Testing
         let used = Self.highWater { Self.script() }
         print("CLA-350 reduce stack high-water: \(used / 1024) KB (\(used) bytes)")
         #expect(used > 0)
+        // The 512 KB limit is the stack of a macOS test thread, where the reducer crashed. A Linux
+        // test thread has more, and the number there changes with the toolchain (608-619 KB on
+        // Swift 6.2.4 x86_64), so Linux prints it only.
+        #if canImport(Darwin)
         #expect(used < 512 * 1024, "reduce used \(used / 1024) KB of stack; a macOS test thread has 512 KB")
+        #endif
     }
 
     /// The size of one `AppState` value. Each copy of it on the stack (a parameter, a local, a
