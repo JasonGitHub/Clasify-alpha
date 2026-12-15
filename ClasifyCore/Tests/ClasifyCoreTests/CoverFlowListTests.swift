@@ -37,7 +37,9 @@ extension AlbumsFromAllTests {
     /// The play log says when a read changed the list under the open Cover Flow (counts only).
     @MainActor @Test func thePlayLogSaysWhenTheListChangesWhileCoverFlowShows() {
         let s = coverFlowBeforeTheAllList().state
-        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: s,
+        let library = FakeLibrary()
+        library.words = .appleMusic  // the Store takes the library's words
+        let store = Store(player: FakePlayer(), library: library, state: s,
                           env: Dependencies(now: { 151 }, random: { _ in 0 }), platform: .mac)
         let log = PlayLog()
         log.start()
