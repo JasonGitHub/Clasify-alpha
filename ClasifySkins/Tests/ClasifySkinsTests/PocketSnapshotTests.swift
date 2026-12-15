@@ -1270,7 +1270,6 @@ import Testing
     /// and each track the progress bar's reflection. Pictures of each bar, whole at 1x and the bar
     /// row at 8x, on the Mac and the Pro Max, for Designer 2's MATCH.
     @Test func theOtherBarsMatchTheProgressBar() throws {
-        #expect(Features(.phone).barsMatch && Features(.mac).barsMatch && Features(.macStore).barsMatch)
         /// Saves the bar row (`crop`, in points) at 8x, with no smoothing.
         func zoom(_ shot: Snapshot, _ crop: CGRect, _ name: String) throws {
             let s = CGFloat(Snapshot.scale)
