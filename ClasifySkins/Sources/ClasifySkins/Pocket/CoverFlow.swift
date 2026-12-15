@@ -17,6 +17,8 @@ struct PocketCoverFlow: View {
     /// CLA-202: the covers' pixels pick the default or the large cover (`CoverSize.album`).
     @Environment(\.pocketMeasures) private var m
     @Environment(\.displayScale) private var displayScale
+    /// Snapshots only: the arrival's age (`LoadClock`), for the top screen's load alone.
+    @Environment(\.loadEndAge) private var loadEndAge
     /// The song panel that showed last, so it can turn back into the cover after MENU.
     @State private var lastPanel: AlbumPanel.Shown?
 
@@ -75,6 +77,8 @@ struct PocketCoverFlow: View {
                         }
                     }
                 }
+                // A snapshot's arrival is the top screen's: under the song panel, Cover Flow is read.
+                .environment(\.loadEndAge, state.top.screen == .coverFlow ? loadEndAge : nil)
             }
             .animation(nil) { $0.opacity(inFlight ? 0 : 1) }
             // The strip fades out in the flight's first 0.25 s, and back in during its last 0.25 s.
