@@ -23,8 +23,11 @@ public enum BeatStep: Equatable, Sendable {
     /// iPhone, CLA-226/317: the idle timer is off while this is true (one log line per change,
     /// written by the app).
     case keepAwake(Bool)
-    /// iPhone: the battery line (every 5 minutes) and the quality mark line (CLA-226, CLA-318).
-    case deviceLogs
+    /// iPhone, CLA-226: the battery line (every 5 minutes).
+    case batteryLog
+    /// iPhone, CLA-318: the quality mark line, from the state read at the top of the beat (today's
+    /// `badgeLog.tick(state)` reads that copy, not the state after the sends).
+    case badgeLog
 }
 
 public struct Beat: Sendable {
@@ -65,20 +68,23 @@ public struct Beat: Sendable {
         return steps
     }
 
-    /// The iPhone's beat, before its sends. Today's order: cover prefetch, remembered covers,
-    /// the lock card, `.touchDown` for a finger held still, `.tick`. No `.daySend`: the phone
-    /// has no analytics.
+    /// The iPhone's beat from the state read at the top of the beat. Today's order: cover prefetch,
+    /// remembered covers, the lock card, `.touchDown` for a finger held still, `.tick`, then the
+    /// quality mark line: it reads this same copy and comes after the sends, as today (it only
+    /// reads the state and its own clock, so its place among the later steps does not change its
+    /// line). No `.daySend`: the phone has no analytics.
     public func phone(_ s: AppState, now: Double, fingerDown: Bool) -> [BeatStep] {
         var steps: [BeatStep] = [.prefetchCovers, .rememberCovers, .updateLockCard]
         // CLA-226: a finger held still is a touch too: the 20 s to dark start again.
         if fingerDown, s.keepScreenOn, !s.backlightDark { steps.append(.send(.touchDown)) }
         if s.tickDue(at: now) { steps.append(.send(.tick)) }
+        steps.append(.badgeLog)
         return steps
     }
 
     /// The iPhone's beat after its sends, from the state they made: the brightness, the idle
-    /// timer, then the device log lines.
+    /// timer, then the battery line. `now` is read again after the sends, as today.
     public func phoneAfterSends(_ s: AppState, now: Double) -> [BeatStep] {
-        [.backlight(dark: s.backlightDark), .keepAwake(s.keepAwake(at: now)), .deviceLogs]
+        [.backlight(dark: s.backlightDark), .keepAwake(s.keepAwake(at: now)), .batteryLog]
     }
 }

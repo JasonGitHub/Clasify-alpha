@@ -94,15 +94,15 @@ import Testing
     }
 
     /// The phone: today's order, no day part (no analytics), no Mac steps.
-    @Test func thePhoneOrderIsPrefetchCoversLockTouchTick() {
+    @Test func thePhoneOrderIsPrefetchCoversLockTouchTickBadge() {
         let beat = Beat()
         var s = calm(.phone)
         s.daySendAt = 0  // due, but the phone never sends it
         s.keepScreenOn = true
         s.toastUntil = 50
         #expect(beat.phone(s, now: 100, fingerDown: true)
-            == [.prefetchCovers, .rememberCovers, .updateLockCard, .send(.touchDown), .send(.tick)])
-        #expect(beat.phone(calm(.phone), now: 100, fingerDown: false) == [.prefetchCovers, .rememberCovers, .updateLockCard])
+            == [.prefetchCovers, .rememberCovers, .updateLockCard, .send(.touchDown), .send(.tick), .badgeLog])
+        #expect(beat.phone(calm(.phone), now: 100, fingerDown: false) == [.prefetchCovers, .rememberCovers, .updateLockCard, .badgeLog])
     }
 
     /// CLA-226: a held finger counts as a touch only with Keep Screen On, and not while dark (the
@@ -118,14 +118,25 @@ import Testing
         #expect(!sends(beat.phone(s, now: 1, fingerDown: true)).contains(.touchDown))
     }
 
-    /// After the sends: brightness, idle timer, then the device log lines, from the new state.
+    /// After the sends: brightness, idle timer, then the battery line, from the new state.
     @Test func afterTheSendsThePhoneFollowsDarkAndKeepAwake() {
         let beat = Beat()
         var s = calm(.phone)
         s.backlightDark = true
-        #expect(beat.phoneAfterSends(s, now: 100) == [.backlight(dark: true), .keepAwake(s.keepAwake(at: 100)), .deviceLogs])
+        #expect(beat.phoneAfterSends(s, now: 100) == [.backlight(dark: true), .keepAwake(s.keepAwake(at: 100)), .batteryLog])
         s.backlightDark = false
         #expect(beat.phoneAfterSends(s, now: 100).first == .backlight(dark: false))
+    }
+
+    /// CLA-318: the quality mark line reads the copy from the top of the beat, so it is in the
+    /// first list, after the sends; it is never in the after list.
+    @Test func theBadgeLineUsesTheStateBeforeTheSends() {
+        let beat = Beat()
+        var s = calm(.phone)
+        #expect(beat.phone(s, now: 100, fingerDown: false).last == .badgeLog)
+        s.backlightDark = true
+        #expect(!beat.phoneAfterSends(s, now: 100).contains(.badgeLog))
+        #expect(beat.phoneAfterSends(s, now: 100).last == .batteryLog)
     }
 
     @Test func theBeatIsAQuarterSecond() {
