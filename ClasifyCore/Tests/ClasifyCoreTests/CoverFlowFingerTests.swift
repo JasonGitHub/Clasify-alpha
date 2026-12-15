@@ -177,3 +177,32 @@ import Testing
         #expect(abs(start - coast.pos(at: 0.05)) < 1e-9 && store?.state.top.sel == Int(start.rounded()))
     }
 }
+
+/// CLA-306 + CLA-226 (CTO on #878): on the dark screen, a finger that comes down on the Cover
+/// Flow strip, drags, lifts and taps only lights the screen: `WakeGate` drops the rest of that
+/// touch, as the phone shell (`PhoneModel.send`) asks it for each input.
+@Suite struct CoverFlowFingerDarkTests {
+    @Test func aWakingTouchOnTheStripOnlyLightsTheScreen() {
+        var s = withCoverFlow(tenAlbums)
+        s.platform = .phone
+        send(&s, .select, now: 150)
+        s.keepScreenOn = true
+        s.backlightDark = true
+        var gate = WakeGate()
+        /// What the phone shell does with one input at `now`.
+        func input(_ action: Action, at now: Double) {
+            switch gate.verdict(userInput: action.isUserInput, dark: s.backlightDark, at: now) {
+            case .drop: return
+            case .wake: send(&s, .wake, now: now)
+            case .pass: send(&s, action, now: now)
+            }
+        }
+        if gate.touchBegan(dark: s.backlightDark) { send(&s, .wake, now: 160) }  // the finger comes down
+        #expect(!s.backlightDark)
+        for (i, travel) in [0, 0.4, 1.2, 2.5].enumerated() { input(.flowDrag(travel: travel), at: 160 + Double(i) * 0.02) }
+        input(.flowLift(velocity: 9), at: 160.1)
+        gate.lifted(at: 160.1)
+        input(.flowTap(index: 7), at: 160.12)  // SwiftUI's tap, after the lift
+        #expect(s.top.screen == .coverFlow && s.top.sel == 5 && s.flowGesture == nil)
+    }
+}

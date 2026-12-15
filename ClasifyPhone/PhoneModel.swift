@@ -228,8 +228,9 @@ final class PhoneModel {
         // CLA-308: Cover Flow opened or its middle moved: its covers start loading now, not on
         // the next 250 ms tick.
         // CLA-306: not on each finger move (up to 120 a second): the store's `onFlowMoved` starts
-        // them when the middle cover changes.
-        if store.state.coverFlowFrame != nil && !action.isFlow { artwork.coverFlowMoved(in: store.state) }
+        // them when the middle cover changes. A tap still does (on the middle cover it opens the panel).
+        let fingerMove = if case .flowDrag = action { true } else if case .flowLift = action { true } else { false }
+        if store.state.coverFlowFrame != nil && !fingerMove { artwork.coverFlowMoved(in: store.state) }
     }
 
     /// CLA-278: a held MENU. The press tap comes only when it really went to the main menu. On a

@@ -433,7 +433,9 @@ private struct FlowFinger: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .contentShape(Rectangle())
+            // The whole strip takes the finger, also between the covers; only while it is on, so
+            // with it off (the Mac, the song panel, a flight) nothing new is hit or caught.
+            .background { if on { Color.clear.contentShape(Rectangle()) } }
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { input(.flowDrag(travel: Double($0.translation.width) / m.flowFirst)) }
