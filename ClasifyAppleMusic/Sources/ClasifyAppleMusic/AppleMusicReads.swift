@@ -64,6 +64,14 @@ public enum AppleMusicReads {
         return try await request.response().items.first
     }
 
+    /// CLA-352 (log only): the songs of the last merged Songs list that only a playlist has (not
+    /// in the library's Songs list), for the play log's queue kinds (`QueueKinds`). Safe under
+    /// strict concurrency: `AppleMusicReads` is `@MainActor`, so this is main-actor state; only
+    /// `allSongs()` writes it and only `AppleMusicPlayer` (also `@MainActor`) reads it. It keeps
+    /// the last merged read, so a later queue of another list (Liked, an album) is checked against
+    /// it too: a song of that list that only a playlist has still shows lower case.
+    static var playlistOnly: Set<MusicItemID> = []
+
     /// CLA-223: the Songs setting All: the Songs list's songs, then each library playlist's songs
     /// (not Favorite Songs, as the playlist list), each song once, by its store ID, then put in
     /// `Track.titleOrder`. The same list and order as `AppleMusicLibrary`'s, so Next and Prev
@@ -88,6 +96,7 @@ public enum AppleMusicReads {
             guard let songs = reads.songs[i] else { continue }
             for song in songs where seen.insert(AppleMusicID.song(song.id)).inserted { all.append(song) }
         }
+        playlistOnly = Set(all[library...].map(\.id))  // CLA-352 (log only)
         PlayLog.shared.add("merged songs for play: \(library) library + \(all.count - library) from playlists, "  // CLA-230
             + "\(reads.songs.count) of \(reads.lists.count) playlists read")
         let keys = all.enumerated().map { index, song in
