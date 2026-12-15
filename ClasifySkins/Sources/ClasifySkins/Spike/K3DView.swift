@@ -704,18 +704,17 @@ final class K3DLayerView: MTKView {
     /// `K3DPresentGate.safety` later, opens the gate again.
     func presentedInTransaction() {
         let number = presentGate.presented()
-        // Right after the commit of the transaction the frame is presented in (macOS 14). If
-        // that cannot be added, the completion block of a nested transaction (after the commit).
+        // Right after Core Animation commits the main thread's transaction: a one-shot run loop
+        // observer ordered just after Core Animation's own commit observer (order 2000000).
         let handler = Self.commitHandler(for: self, number: number)
-        if !CATransaction.addCommitHandler(handler, forPhase: .postCommit) {
-            CATransaction.begin()
-            CATransaction.setCompletionBlock(handler)
-            CATransaction.commit()
-        }
+        let observer = CFRunLoopObserverCreateWithHandler(
+            nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, false, 2_000_001
+        ) { _, _ in handler() }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
         DispatchQueue.main.asyncAfter(deadline: .now() + K3DPresentGate.safety) { [weak self] in self?.presentCommitted(number) }
     }
 
-    /// Made outside the main actor, as `K3DRenderer.presentedHandler`: Core Animation calls it.
+    /// Made outside the main actor, as `K3DRenderer.presentedHandler`: the run loop observer calls it.
     nonisolated static func commitHandler(for view: K3DLayerView, number: Int) -> @Sendable () -> Void {
         { [weak view] in
             // Core Animation commits the main thread's transaction on the main thread: open the
