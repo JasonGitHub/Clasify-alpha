@@ -138,8 +138,10 @@ func resumeStep(_ s: inout AppState, _ action: Action) -> [Effect] {
     // screen is up, or another song or nothing is waiting any more. The app leaving the front
     // forgets it in `reduce` (`.appInactive` ends there).
     // A newer start that waits for its songs (a list, Shuffle Songs, a Cover Flow album) wins too
-    // (Codex on #905).
-    let newerStart = s.startToken != nil || s.shuffleToken != nil || s.startOnCovers
+    // (Codex on #905). Only a live one: MENU back from the waiting list leaves its token behind,
+    // and that read can no longer start anything (Codex on #907).
+    let waitingTop = s.top.loading && (s.startToken == s.top.token || s.shuffleToken == s.top.token)
+    let newerStart = waitingTop || s.startOnCovers
     if r.playOnRestore, !s.signedIn || s.payGated || r.waiting == nil || s.current != nil || newerStart {
         r.playOnRestore = false
     }
