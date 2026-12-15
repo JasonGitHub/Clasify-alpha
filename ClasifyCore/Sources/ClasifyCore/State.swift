@@ -610,6 +610,18 @@ public struct AppState: Equatable, Sendable {
     public var coverFlowHoldAt: Double?
     /// CLA-247: the longest that a Cover Flow open waits for the playlist list, in seconds.
     public static let coverFlowHoldLimit = 1.5
+    /// CLA-335 (Jason "Ok" 12-15, A): the open also waits for the All list (CLA-250), which was
+    /// never read and whose read runs; then it waits at most `coverFlowAllHoldLimit`.
+    public var coverFlowHoldForAll = false
+    /// CLA-335 (CTO on #898): the All read (its `artReads` token) that already held an open. One
+    /// wait per read: a slow read holds the first open only; a later open shows at once.
+    public var coverFlowAllHoldRead: Int?
+    /// CLA-335: the longest that a Cover Flow open waits for the All list, in seconds.
+    public static let coverFlowAllHoldLimit = 3.0
+    /// The time at which the Cover Flow hold ends with no answer; nil when no open holds.
+    public var coverFlowHoldEnd: Double? {
+        coverFlowHoldAt.map { $0 + (coverFlowHoldForAll ? Self.coverFlowAllHoldLimit : Self.coverFlowHoldLimit) }
+    }
     public var signedIn = false
     /// The first launch setup ended once. Saved with the settings, so later launches skip
     /// Hello, the color pick and the first library read.
@@ -2306,6 +2318,9 @@ struct ReadAheadState: Equatable, Sendable {
     var reading: String?
     /// The lists whose read-ahead failed. Not tried again until the next sign-in or launch.
     var skipped: Set<String> = []
+    /// CLA-335: the All list, read at launch together with Albums (not the `reading` key).
+    /// When its read ends with no list, it is skipped too.
+    var alongside: String?
 }
 
 /// CLA-183: Search's part of AppState.

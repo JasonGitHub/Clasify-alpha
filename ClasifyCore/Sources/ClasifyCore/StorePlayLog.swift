@@ -70,15 +70,38 @@ extension Store {
         default: break
         }
         if state.coverFlowHoldAt != nil && before.coverFlowHoldAt == nil {
-            log.add("cover flow open waits for the playlist list")
+            let lists = state.coverFlowHoldForAll ? (state.playlistsLoaded ? "the All list" : "the playlist list and the All list") : "the playlist list"
+            log.add("cover flow open waits for \(lists)")  // CLA-335: the All list too
         } else if state.top.screen == .coverFlow && before.top.screen != .coverFlow {
             let list = state.playlistsLoaded ? "read" : state.refreshing.contains(AppState.readKey(.playlists)) ? "reading" : "not read"
             log.add("cover flow open: playlists \(list)")
         }
         if before.coverFlowHoldAt != nil && state.coverFlowHoldAt == nil {
-            let why = state.playlistsLoaded && !before.playlistsLoaded ? "playlists in" : action == .tick ? "time limit" : "read failed or left"
+            let allIn = state.loadedTracks.contains(Playlist.allSongsID) && !before.loadedTracks.contains(Playlist.allSongsID)
+            let why = allIn ? "all list in" : state.playlistsLoaded && !before.playlistsLoaded ? "playlists in"
+                : action == .tick ? "time limit" : "read failed or left"
             log.add("cover flow wait ended: \(why)")
         }
+        logCoverFlowList(action, from: before, to: log)
+    }
+
+    /// CLA-335: a read changed Cover Flow's list while it showed its covers, so the covers next to
+    /// the middle can change with no touch. Counts only, no names.
+    func logCoverFlowList(_ action: Action, from before: AppState, to log: PlayLog) {
+        let from: String
+        switch action {
+        case .artTracksRead(_, let id, _): from = id == Playlist.allSongsID ? "all" : "reread"
+        case .tracksRefreshed: from = "reread"
+        case .playlistsRefreshed, .playlistsLoaded: from = "playlists"
+        default: return
+        }
+        guard before.top.screen == .coverFlow, !before.top.loading, state.top.screen == .coverFlow, !state.top.loading
+        else { return }
+        let old = before.coverFlowAlbums, new = state.coverFlowAlbums
+        guard old.map(\.id) != new.map(\.id) else { return }
+        let middle = { (sel: Int, list: [Album]) in list.indices.contains(sel) ? list[sel].id : nil }
+        let kept = middle(before.top.sel, old) == middle(state.top.sel, new)
+        log.add("cover flow list: \(old.count) -> \(new.count) covers while open, middle \(kept ? "kept" : "moved"), from \(from)")
     }
 
     /// A list's name for the play log: the main lists by name, any other by its kind only.

@@ -93,6 +93,9 @@ public protocol Library: AnyObject {
     func reread(_ playlist: String) async -> [Track]?
     /// The details of one track ("spotify:track:<id>"). Returns nil when the read fails.
     func track(_ id: String) async -> Track?
+    /// CLA-338: the last run's song, for the restore: `[song]` when found, `[]` when it is gone
+    /// from `list`, nil when a read failed. The default reads the whole list (as CLA-331 did).
+    func resumeSong(_ id: String, in list: String) async -> [Track]?
     /// Reads Liked Songs and the playlist list in the background, at most two reads at a time,
     /// so that a later `playlists()` or `tracks(of:)` can answer at once. CLA-194: answers the
     /// size of what it read, for `app_speed` (no extra read).
@@ -131,6 +134,9 @@ extension Library {
     public func rereadArtists() async -> [Playlist]? { await artists() }
     public func failureStatus(of key: String) -> Int? { nil }
     public func restoreSession(asking: Bool) async -> LoginResult { await restoreSession() }
+    public func resumeSong(_ id: String, in list: String) async -> [Track]? {
+        list.isEmpty ? await track(id).map { [$0] } : await tracks(of: list)
+    }
 }
 
 /// CLA-194, `app_speed`: how many playlists and songs the start's prefetch read, each nil when
@@ -624,7 +630,7 @@ public final class Store {
                 let (library, gen) = (self.library, serviceGen)
                 Task { [weak self] in
                     let tracks: [Track]?
-                    if list.isEmpty { tracks = await library.track(id).map { [$0] } } else { tracks = await library.tracks(of: list) }
+                    tracks = await library.resumeSong(id, in: list)  // CLA-338: the one song, not its whole list
                     guard let self, self.serviceGen == gen else { return }  // another service's read
                     self.send(.resumeRead(list: list, track: id, tracks: tracks))
                 }

@@ -100,9 +100,19 @@ struct ResumeState: Equatable, Sendable {
     /// Another song is loading over the restored one: a failed load rolls back to it, and it
     /// comes back as `pick`, still not loaded (Codex on #895).
     var parked: TrackRef?
+    /// CLA-338: Play came while the spot waited: the song plays once it is found.
+    var playOnRestore = false
+    /// When that Play came (`AppState.resumePlayWait` later, Shuffle Songs plays instead).
+    var playAskedAt = 0.0
 }
 
 extension AppState {
+    /// CLA-338: how long an early Play waits for the last run's song before Shuffle Songs plays.
+    static let resumePlayWait = 2.0
+    /// CLA-338: an early Play waited `resumePlayWait`: the tick loop sends a `.tick` (`tickDue`).
+    public func resumePlayDue(at now: Double) -> Bool {
+        resumeBox.value.playOnRestore && now >= resumeBox.value.playAskedAt + Self.resumePlayWait
+    }
     /// CLA-331: the spot from the last run that waits to show. The Store sets it at launch.
     public var resumeWaiting: ResumeSpot? {
         get { resumeBox.value.waiting }
@@ -124,6 +134,12 @@ func resumeStep(_ s: inout AppState, _ action: Action) -> [Effect] {
         if s.loadPending, s.beforeLoad?.current == pick { r.parked = pick }
     }
     if let parked = r.parked, !s.loadPending || s.beforeLoad?.current != parked { r.parked = nil }  // the load ended
+    // CLA-338: an early Play is forgotten when no music may start by itself: signed out, the pay
+    // screen is up, or another song or nothing is waiting any more. The app leaving the front
+    // forgets it in `reduce` (`.appInactive` ends there).
+    if r.playOnRestore, !s.signedIn || s.payGated || r.waiting == nil || s.current != nil {
+        r.playOnRestore = false
+    }
     if let started = r.started, s.current != started || !s.loadPending { r.started = nil }  // the load ended
     // Signed out (an expired session, a log out): a read still on its way is from that session.
     if !s.signedIn { r.reading = false }
