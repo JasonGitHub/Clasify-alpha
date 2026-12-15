@@ -186,12 +186,15 @@ struct AlbumPanel: View {
             // bottom color. The bar throws a soft even shadow on the list, from the bar's shape
             // only (no text), over the rows (`zIndex`); the panel's clip cuts it at the sides.
             .background(alignment: .top) {
-                VStack(spacing: 0) {
+                // The bottom color fills the whole bar and the gradient lies on it, so no seam
+                // pixel lets the shadow show through where the two meet.
+                ZStack(alignment: .top) {
+                    Color(hex: 0x6d84a2)
                     Self.bar.frame(height: Self.barHeight - 1)
-                    Color(hex: 0x6d84a2).frame(height: 1)
                 }
-                // One layer first: `.shadow` on a stack shadows each part, so the 1 pt line's
-                // shadow fell up onto the bar's last 3 points and made them darker.
+                .frame(height: Self.barHeight)
+                // One layer first: `.shadow` on a stack shadows each part, so one part's shadow
+                // fell onto the other and made the bar's last 3 points darker.
                 .compositingGroup()
                 .shadow(color: .black.opacity(Self.barShadowOpacity), radius: Self.shadowRadius)
             }
