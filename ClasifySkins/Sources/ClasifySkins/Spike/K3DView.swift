@@ -705,13 +705,19 @@ final class K3DLayerView: MTKView {
     func presentedInTransaction() {
         let number = presentGate.presented()
         // Right after Core Animation commits the main thread's transaction: a one-shot run loop
-        // observer ordered just after Core Animation's own commit observer (order 2000000).
+        // observer ordered just after Core Animation's own commit observer. That order (2000000)
+        // is what macOS does today; Apple does not document it as a contract. If it ran after ours on some macOS, the gate would open one
+        // turn early, before the commit: a draw then could wait for a drawable as before this
+        // gate (logged as "draw wait currentDrawable"), but never show a mismatched frame, as a
+        // hand-over frame is never skipped. If the observer never ran, the timer opens the gate
+        // up to `K3DPresentGate.safety` late: the skipped frame (same kind) comes that much later.
+        // The frame test logs which one opened the gate ("gate open via").
         let handler = Self.commitHandler(for: self, number: number)
         let observer = CFRunLoopObserverCreateWithHandler(
             nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue, false, 2_000_001
         ) { _, _ in handler() }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
-        DispatchQueue.main.asyncAfter(deadline: .now() + K3DPresentGate.safety) { [weak self] in self?.presentCommitted(number) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + K3DPresentGate.safety) { [weak self] in self?.presentCommitted(number, via: "timer") }
     }
 
     /// Made outside the main actor, as `K3DRenderer.presentedHandler`: the run loop observer calls it.
@@ -720,15 +726,19 @@ final class K3DLayerView: MTKView {
             // Core Animation commits the main thread's transaction on the main thread: open the
             // gate at once there, so the skipped frame comes in the next display pass.
             if Thread.isMainThread {
-                MainActor.assumeIsolated { view?.presentCommitted(number) }
+                MainActor.assumeIsolated { view?.presentCommitted(number, via: "observer") }
             } else {
-                Task { @MainActor in view?.presentCommitted(number) }
+                Task { @MainActor in view?.presentCommitted(number, via: "observer off main") }
             }
         }
     }
 
-    func presentCommitted(_ number: Int) {
-        if presentGate.committed(number) { needsDisplay = true }
+    func presentCommitted(_ number: Int, via: String) {
+        let opens = presentGate.pending == number
+        let redraw = presentGate.committed(number)
+        if redraw { needsDisplay = true }
+        // Frame test: every opening by the timer, and each one by the observer that ends a skip.
+        if opens, via != "observer" || redraw, let sink = K3DFrameLog.sink { sink("gate open via \(via) redraw=\(redraw)") }
     }
 
     /// Draws and presents one frame now, in the current transaction, through MTKView's own
