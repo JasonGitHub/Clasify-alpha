@@ -43,6 +43,9 @@ extension PocketSnapshotTests {
         let title = LockWatchCard.Metrics.lineHeight(16), small = LockWatchCard.Metrics.lineHeight(13)
         #expect((17.5...20.5).contains(title), "title box \(title)")
         #expect((14.5...17).contains(small), "artist / album box \(small)")
+        // For Designer 2 (CLA-351): the measured boxes and the Ultra's tops, in the CI log.
+        let ultra = LockWatchCard.Metrics(canvas: CGSize(width: 191, height: 81.5))
+        print("CLA-351 watch card: line box 16 = \(title), 13 = \(small); Ultra tops 3 lines \(ultra.tops(album: true)), 2 lines \(ultra.tops(album: false))")
         let font = NSFont(name: "HelveticaNeue-Bold", size: 16)
         #expect(font != nil, "Helvetica Neue Bold is on the Mac")
         for (name, canvas) in Self.watchCanvases {
