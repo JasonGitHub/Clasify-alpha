@@ -36,17 +36,53 @@ import Testing
     }
 
     @Test func prepareLines() {
-        let network = AudioLogLines.network(satisfied: true, interface: "wifi", constrained: false, expensive: false)
-        #expect(network == "network satisfied wifi, constrained no, expensive no")
+        let network = AudioLogLines.network(satisfied: true, interface: "wifi", constrained: false, expensive: false,
+                                            ipv4: true, ipv6: false, dns: true)
+        #expect(network == "network satisfied wifi, constrained no, expensive no, ipv4 yes, ipv6 no, dns yes")
+        #expect(AudioLogLines.networkChanged(network) == "network satisfied wifi, constrained no, expensive no, ipv4 yes, ipv6 no, dns yes (changed)")
         #expect(AudioLogLines.prepareStart(load: 7, readsInFlight: 3, rereadMs: 4200, network: network)
-            == "player load 7 prepare start: catalog reads in flight 3, last library reread started 4200 ms ago, network satisfied wifi, constrained no, expensive no")
+            == "player load 7 prepare start: catalog reads in flight 3, last library reread started 4200 ms ago, network satisfied wifi, constrained no, expensive no, ipv4 yes, ipv6 no, dns yes")
+        #expect(AudioLogLines.prepareStart(load: 3, readsInFlight: 0, rereadMs: nil, network: nil,
+                                           app: AudioLogLines.app(active: true, sinceReturnMs: 12000))
+            == "player load 3 prepare start: catalog reads in flight 0, no library reread yet, network unknown, app active yes, back 12000 ms ago")
+        #expect(AudioLogLines.app(active: nil, sinceReturnMs: nil) == "app active -, no return yet")
         #expect(AudioLogLines.prepareStart(load: 1, readsInFlight: 0, rereadMs: nil, network: nil)
             == "player load 1 prepare start: catalog reads in flight 0, no library reread yet, network unknown")
         #expect(AudioLogLines.startFailed(load: 7, ms: 6512, domain: "MPMusicPlayerControllerErrorDomain", code: 6,
-                                          keys: ["NSUnderlyingError", "NSLocalizedDescription"], underlying: ("NSURLErrorDomain", -1001))
-            == "player load 7 start failed after 6512 ms: MPMusicPlayerControllerErrorDomain 6, info keys NSLocalizedDescription,NSUnderlyingError, underlying NSURLErrorDomain -1001")
-        #expect(AudioLogLines.startFailed(load: 2, ms: 10, domain: "D", code: 1, keys: [], underlying: nil)
-            == "player load 2 start failed after 10 ms: D 1, info keys none, underlying none")
+                                          keys: ["NSUnderlyingError", "NSLocalizedDescription"], underlying: ("NSURLErrorDomain", -1001), kind: .timedOut)
+            == "player load 7 start failed after 6512 ms: MPMusicPlayerControllerErrorDomain 6, info keys NSLocalizedDescription,NSUnderlyingError, underlying NSURLErrorDomain -1001, kind timedOut")
+        #expect(AudioLogLines.startFailed(load: 2, ms: 10, domain: "D", code: 1, keys: [], underlying: nil, kind: .other)
+            == "player load 2 start failed after 10 ms: D 1, info keys none, underlying none, kind other")
+        #expect(AudioLogLines.probe(load: 2, ms: 830, outcome: .found) == "player load 2 check after the failed start: catalog read found, 830 ms")
+        #expect(AudioLogLines.probe(load: 2, ms: 9001, outcome: .error(domain: "NSURLErrorDomain", code: -1001))
+            == "player load 2 check after the failed start: catalog read error NSURLErrorDomain -1001, 9001 ms")
+        #expect(AudioLogLines.probe(load: 2, ms: 0, outcome: .noCatalogID) == "player load 2 check after the failed start: catalog read not run, no catalog ID, 0 ms")
+        #expect(AudioLogLines.song(load: 4, library: true, downloaded: false) == "player load 4 song: library yes, downloaded no")
+        #expect(AudioLogLines.song(load: 4, library: false, downloaded: nil) == "player load 4 song: library no, downloaded -")
+    }
+
+    /// The kind comes from the texts developers report; any other text is "other", and the
+    /// underlying error's text wins over the top error's.
+    @Test func startFailKinds() {
+        #expect(StartFailKind.of(["Remote call timed out", "Prepare to play failed"]) == .timedOut)
+        #expect(StartFailKind.of(["Preparing queue timed out"]) == .timedOut)
+        #expect(StartFailKind.of([nil, "Failed to prepare to play"]) == .failedToPrepare)
+        #expect(StartFailKind.of(["Prepare queue failed with unexpected start item"]) == .failedToPrepare)
+        #expect(StartFailKind.of(["Queue was interrupted by another queue"]) == .interruptedByQueue)
+        #expect(StartFailKind.of(["prepareToPlay failed [no target descriptor]"]) == .noQueue)
+        #expect(StartFailKind.of(["Failed to obtain remoteObject [nil server]"]) == .noServer)
+        #expect(StartFailKind.of(["something new"]) == .other)
+        #expect(StartFailKind.of([]) == .other)
+        #expect(StartFailKind.of([nil, nil]) == .other)
+    }
+
+    /// The check after a failed start runs once per failed load.
+    @Test func theCheckRunsOncePerFailure() {
+        var once = OncePerLoad()
+        let first = once.first(5)
+        let again = once.first(5)
+        let next = once.first(6)
+        #expect(first && !again && next)
     }
 
     @Test func libraryChangedLine() {
