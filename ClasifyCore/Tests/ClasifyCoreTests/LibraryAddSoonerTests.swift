@@ -72,6 +72,19 @@ extension HoldCenterTests {
         #expect(send(&s, .holdCenter) == [.addToLibrary(track: id)])  // ended: a new hold asks again
     }
 
+    /// CTO on #908: an add whose answer the Store drops (`serviceGen`) or that a session end
+    /// forgets leaves no entry, so a later hold of that song adds again. Service switch:
+    /// `.libraryWords`; reset: a new state; every session end: `signOut()`.
+    @Test func noAddStaysRunningAfterTheSessionOrServiceChanges() {
+        let ends: [Action] = [.libraryWords(.appleMusic), .reset, .expire, .accountChanged]
+        for end in ends {
+            var s = holding().state
+            #expect(!s.addsRunning.isEmpty)
+            send(&s, end)
+            #expect(s.addsRunning.isEmpty, "after \(end)")
+        }
+    }
+
     @Test func theStartIsNotThePersonsInput() {
         #expect(!Action.libraryAddStarted(track: "a").isUserInput)
     }
