@@ -190,6 +190,9 @@ struct AlbumPanel: View {
                     Self.bar.frame(height: Self.barHeight - 1)
                     Color(hex: 0x6d84a2).frame(height: 1)
                 }
+                // One layer first: `.shadow` on a stack shadows each part, so the 1 pt line's
+                // shadow fell up onto the bar's last 3 points and made them darker.
+                .compositingGroup()
                 .shadow(color: .black.opacity(Self.barShadowOpacity), radius: Self.shadowRadius)
             }
             .zIndex(1)
