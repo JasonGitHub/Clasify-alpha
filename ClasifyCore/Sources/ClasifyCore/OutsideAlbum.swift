@@ -75,6 +75,13 @@ public enum OutsideAlbum {
         }
     }
 
+    /// CLA-333 (Codex on #916): after the songs of `sameTitle` got their catalog covers, the
+    /// songs of album `id`: those with its ID, else the songs with its title that still have no
+    /// picture (their read failed). A song that got another picture is another release.
+    public static func afterCoverRead(_ id: String, in tracks: [Track]) -> [Int] {
+        songs(of: id, in: tracks)
+    }
+
     /// CLA-333 proof for the play log, counts only (no names, no IDs): of the songs in `tracks`
     /// whose album is keyed here, how many albums are keyed by a picture and how many by an
     /// artist line; how many titles have more than one picture (a release whose songs would
