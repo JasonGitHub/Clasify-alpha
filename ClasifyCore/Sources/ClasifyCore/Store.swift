@@ -94,7 +94,8 @@ public protocol Library: AnyObject {
     /// The details of one track ("spotify:track:<id>"). Returns nil when the read fails.
     func track(_ id: String) async -> Track?
     /// CLA-338: the last run's song, for the restore: `[song]` when found, `[]` when it is gone
-    /// from `list`, nil when a read failed. The default reads the whole list (as CLA-331 did).
+    /// from `list`, nil when a read failed. The default reads the whole list (as CLA-331 did)
+    /// and keeps only that song.
     func resumeSong(_ id: String, in list: String) async -> [Track]?
     /// Reads Liked Songs and the playlist list in the background, at most two reads at a time,
     /// so that a later `playlists()` or `tracks(of:)` can answer at once. CLA-194: answers the
@@ -135,7 +136,9 @@ extension Library {
     public func failureStatus(of key: String) -> Int? { nil }
     public func restoreSession(asking: Bool) async -> LoginResult { await restoreSession() }
     public func resumeSong(_ id: String, in list: String) async -> [Track]? {
-        list.isEmpty ? await track(id).map { [$0] } : await tracks(of: list)
+        // Only the saved song, as the contract says (Codex on #919): the Store gives a one-song
+        // answer the saved ID, so a list left with one other song must not count as found.
+        list.isEmpty ? await track(id).map { [$0] } : await tracks(of: list)?.filter { $0.id == id }
     }
 }
 
@@ -467,7 +470,6 @@ public final class Store {
         }
     }
 
-    /// CLA-306: a finger action moved Cover Flow's middle cover (the panel did not open).
     /// CLA-338: the restore's one song under the saved ID.
     nonisolated static func keyed(_ track: Track, as id: String) -> Track {
         var track = track
@@ -475,6 +477,7 @@ public final class Store {
         return track
     }
 
+    /// CLA-306: a finger action moved Cover Flow's middle cover (the panel did not open).
     nonisolated static func flowMoved(from old: AppState, to new: AppState) -> Bool {
         old.top.screen == .coverFlow && new.top.screen == .coverFlow && old.stack.count == new.stack.count
             && old.top.sel != new.top.sel
