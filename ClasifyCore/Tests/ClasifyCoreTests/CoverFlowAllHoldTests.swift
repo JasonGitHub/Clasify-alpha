@@ -116,6 +116,19 @@ extension ReadAheadTests {
         #expect(s.top.screen == .coverFlow && !s.top.loading && s.coverFlowHoldAt == nil)
     }
 
+    /// CTO on #898: one wait per All read. A slow read (7-10 s) holds the first open 3 s only;
+    /// an open again while the same read still runs shows at once, and the list joins later.
+    @Test func coverFlowWaitsForTheAllListOncePerRead() {
+        var s = allRunning()
+        openCoverFlow(&s)
+        send(&s, .tick, now: 1003)
+        #expect(!s.top.loading)
+        send(&s, .menu, now: 1004)
+        #expect(s.top.screen == .main)
+        openCoverFlow(&s, now: 1005)
+        #expect(s.top.screen == .coverFlow && !s.top.loading && s.coverFlowHoldAt == nil)
+    }
+
     @Test func menuWhileCoverFlowWaitsForTheAllListEndsTheWait() {
         var s = allRunning()
         openCoverFlow(&s)
