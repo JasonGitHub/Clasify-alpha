@@ -345,15 +345,18 @@ public enum AppleMusicReads {
         }
         let known = inOrder(places.map { all[$0] })
         guard !known.isEmpty else { return [] }
+        // CLA-340 (Codex on #917): the known songs with the owned songs that join them by artist
+        // line (no usable picture), as the album's entry shows them, for when the catalog fails.
+        let withJoined = inOrder(known + ClasifyCore.OutsideAlbum.joinedByLine(places, in: keys).map { all[$0] })
         let songs = try? await catalogAlbums.value(id) {
             do {
                 return try await catalogAlbum(of: known)
             } catch {
                 PlayLog.shared.add("outside album: the \(known.count) known songs, no catalog album")
-                return known
+                return withJoined
             }
         }
-        return songs ?? known
+        return songs ?? withJoined
     }
 
     /// The catalog albums read for `outsideAlbum`, by album ID. Memory only.

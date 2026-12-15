@@ -88,7 +88,19 @@ public enum OutsideAlbum {
     /// picture: the same album title, a key with no picture, and the artist line of one of its
     /// songs (the album such an ID moved to, `moved`). Each song once: not the same song as one
     /// at `places`. Their places, in `tracks` order; empty when the album has no picture.
-    public static func joinedByLine(_ places: [Int], in tracks: [Track]) -> [Int] { [] }  // red: the fix follows
+    public static func joinedByLine(_ places: [Int], in tracks: [Track]) -> [Int] {
+        guard let id = places.first.flatMap({ tracks[$0].album?.id }), hasPicture(id),
+              let cut = id.range(of: separator) else { return [] }
+        let head = id[..<cut.upperBound]
+        let known = places.map { tracks[$0] }
+        let lines = Set(known.map { $0.album?.artist ?? $0.artist })
+        return tracks.indices.filter { i in
+            let track = tracks[i]
+            guard let album = track.album, album.id.hasPrefix(head), !hasPicture(album.id),
+                  lines.contains(album.artist ?? track.artist) else { return false }
+            return !known.contains { LibraryJoin.sameSong($0, track) }
+        }
+    }
 
     /// CLA-333 proof for the play log, counts only (no names, no IDs): of the songs in `tracks`
     /// whose album is keyed here, how many albums are keyed by a picture and how many by an

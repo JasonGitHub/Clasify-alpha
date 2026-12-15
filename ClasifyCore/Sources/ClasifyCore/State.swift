@@ -1545,6 +1545,9 @@ public struct AppState: Equatable, Sendable {
         if coverFlowIndex[album.id] != nil { return album.id }
         // CLA-340: a library song of a library album shown as its outside album.
         if let joined = libraryJoins[album.id]?.outside, coverFlowIndex[joined] != nil { return joined }
+        // Codex on #917: an outside ID that moved (artist line to picture, CLA-333) or whose
+        // playlist songs left (shown as its library album) finds the entry Cover Flow shows.
+        if let index = coverFlowIndex(of: album.id, in: coverFlowAlbums) { return coverFlowAlbums[index].id }
         let joins = albumLists.albumJoins {
             var joins: [String: String] = [:]
             for track in tracks(in: albumsList) {
@@ -1850,7 +1853,18 @@ public struct AppState: Equatable, Sendable {
         if albumsHaveAll, OutsideAlbum.hasPicture(id), let songs = outsideByAlbum[id], !songs.isEmpty {
             album.artist = OutsideAlbum.artist(songs.map { $0.album?.artist ?? $0.artist }) ?? album.artist
         }
+        if let look = joinedLook(id) { album.name = look.name; album.artist = look.artist ?? album.artist }  // CLA-340
         return album
+    }
+
+    /// CLA-340: for an outside album that a library album joins, that library album's name and
+    /// album artist (nil artist when it has none), which the joined entry shows.
+    func joinedLook(_ id: String) -> (name: String, artist: String?)? {
+        guard albumsHaveAll else { return nil }
+        let joins = libraryJoins
+        guard !joins.isEmpty, let own = joins.filter({ $0.value.outside == id }).keys.min(),
+              let album = libraryByAlbum[own]?.first?.album else { return nil }
+        return (album.name, album.artist.flatMap { $0.isEmpty ? nil : $0 })
     }
 
     /// The albums in Liked Songs, each once: names that start with a number or a symbol first,
@@ -1874,6 +1888,19 @@ public struct AppState: Equatable, Sendable {
             guard var album = found[id] else { continue }
             album.artist = OutsideAlbum.artist(songs) ?? album.artist
             found[id] = album
+        }
+        // CLA-340 (CTO on #917): a joined entry keeps the outside album's ID and all its songs, and
+        // shows the library album's name and album artist (Apple's own, as the library entry
+        // showed before), else the outside line. The join needs the same title (`SortKey`), and
+        // the order sorts by the title's `SortKey` and the ID only, so the entry does not move
+        // when a hold-Center add joins it.
+        if albumsHaveAll {
+            for (own, join) in libraryJoins.sorted(by: { $0.key > $1.key }) {  // the lowest library ID wins, as in `joinedLook`
+                guard var album = found[join.outside], let look = libraryByAlbum[own]?.first?.album else { continue }
+                album.name = look.name
+                if let artist = look.artist, !artist.isEmpty { album.artist = artist }
+                found[join.outside] = album
+            }
         }
         let keyed = order.compactMap { found[$0] }.map { album -> (key: Album.SortKey, album: Album) in
             (Album.SortKey(album.name), album)
