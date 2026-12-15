@@ -770,33 +770,20 @@ final class AppModel {
         let spotifyWarm: @MainActor @Sendable (Bool) -> Void = { [weak player] on in if on { player?.prewarm() } else { player?.reset() } }
         #endif
         ticker = Task { [weak store, artwork] in
-            var spotifySignedIn = false
-            var spotifyCheck = 0.0  // when the Spotify App screen last looked for the app
-            var beat = false
+            var beat = Beat()  // tech debt step 2: the beat's rules and order are in the core
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(for: Beat.every)
                 guard let state = store?.state else { return }
-                // Only Spotify needs the pre-warm: it starts the hidden Spotify app.
-                let spotify = state.signedIn && state.service == .spotify
-                if spotify && !spotifySignedIn { spotifyWarm(true) }
-                if !spotify && spotifySignedIn { spotifyWarm(false) }
-                spotifySignedIn = spotify
-                artwork.prefetchNext(in: state)
-                let now = Dependencies.live.now()
-                // While the Spotify App screen shows, look for the app every 3 s, quietly (change 174).
-                if state.top.screen == .spotifyApp, now - spotifyCheck >= 3 {
-                    spotifyCheck = now
-                    store?.send(.spotifyAppFound(Self.spotifyAppInstalled))
+                for step in beat.mac(state, now: Dependencies.live.now()) {
+                    switch step {
+                    case .send(let action): store?.send(action)
+                    case .spotifyWarm(let on): spotifyWarm(on)
+                    case .lookForSpotifyApp: store?.send(.spotifyAppFound(Self.spotifyAppInstalled))
+                    case .raiseWindow: DeviceWindow.raise()
+                    case .prefetchCovers: artwork.prefetchNext(in: state)
+                    case .rememberCovers, .updateLockCard, .backlight, .keepAwake, .batteryLog, .badgeLog: break  // the phone's
+                    }
                 }
-                if state.tickDue(at: now) { store?.send(.tick) }  // CLA-202: the timer rules are in the core
-                if state.daySendDue(at: now) { store?.send(.daySend) }  // CLA-205: a part of the day goes out
-                // When the browser login works (change 170) or the Spotify app is found (174),
-                // Clasify comes to the front.
-                // Not for "You’re all set": the library read may take long, and the person may work elsewhere.
-                // CLA-153: not when the login took the tab on to the activate page.
-                let raises = state.beatUntil > 0 && state.top.screen != .yourMusic && !state.browserLeads
-                if raises && !beat { DeviceWindow.raise() }
-                beat = raises
             }
         }
     }
