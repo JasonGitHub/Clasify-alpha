@@ -146,3 +146,56 @@ extension PocketSnapshotTests {
         }
     }
 }
+
+extension PocketSnapshotTests {
+    /// CLA-347: on the iPhone every Now Playing draws inside `LoadClock`, also when no load ran.
+    /// That must not change the built screen: in each state (playing, a long title while it
+    /// scrolls, paused, the volume bar, scrubbing, the shuffle slider, the audio quality mark),
+    /// the iPhone's Now Playing is pixel-equal to the built drawing (its cover part under its
+    /// other part, the two parts Cover Flow's flight draws, which do not use `LoadClock`).
+    @Test func theBuiltNowPlayingIsUnchangedOnThePhone() throws {
+        let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
+        let m = PocketMeasures.phone
+        func render(_ view: some View, time: Double) throws -> NSBitmapImageRep {
+            let sized = view
+                .environment(\.pocketMeasures, m)
+                .environment(\.artwork, Artwork { _ in cover })
+                .environment(\.animationTime, time)
+                .frame(width: Pocket.screenWidth, height: m.screenHeight - 19)
+                .background(Color.white)
+            let renderer = ImageRenderer(content: sized)
+            renderer.scale = 2
+            return NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+        }
+        var base = filledNow()
+        base.isPlaying = true
+        var cases: [(String, AppState, Double)] = [("playing", base, 1)]
+        var long = base
+        long.library[long.library.count - 1].tracks[0].title = "Hello, a very long title that is wider than its room"
+        cases.append(("long title, scrolling", long, 4))
+        var paused = base
+        paused.isPlaying = false
+        cases.append(("paused", paused, 1))
+        var volume = base
+        volume.nowMode = .volume; volume.overlayUntil = 10
+        cases.append(("volume", volume, 1))
+        var scrub = base
+        scrub.nowMode = .scrub
+        cases.append(("scrub", scrub, 1))
+        var slider = base
+        slider.nowMode = .shuffle; slider.overlayUntil = 10
+        cases.append(("shuffle slider", slider, 1))
+        var badge = base
+        badge.audioQuality = true; badge.audioReport = AudioBadgeReport(.lossless, track: "h0")
+        cases.append(("audio badge", badge, 1))
+        for (name, state, time) in cases {
+            #expect(state.features.playOpensNow)
+            let phone = try render(PocketNowPlaying(state: state, input: { _ in }), time: time)
+            let built = try render(ZStack {
+                PocketNowPlaying(state: state, input: { _ in }, part: .cover)
+                PocketNowPlaying(state: state, input: { _ in }, part: .extras)
+            }, time: time)
+            #expect(phone.tiffRepresentation == built.tiffRepresentation, "\(name): the phone's Now Playing differs from the built one")
+        }
+    }
+}
