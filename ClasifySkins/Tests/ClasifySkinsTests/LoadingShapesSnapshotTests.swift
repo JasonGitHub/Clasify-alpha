@@ -167,6 +167,77 @@ extension PocketSnapshotTests {
         }
     }
 
+    /// CLA-349: Cover Flow loads with two line shapes at the names' place and no "Loading…".
+    /// Pictures for the MATCH: SE and Pro Max, White and Blue, 2x and 1x, loading, mid and
+    /// read, as `phone-<phone>-cla349-coverflow-<glass>-<state>[-1x].png`; the read pictures
+    /// show "Dark Side / Artist 3" (no letter below the baseline). At 2x, in the rendered
+    /// pixels, each shape's top and bottom lie within 1 pixel of its real line's capital
+    /// letters' top and baseline, and no dark text pixel lies in the name block while loading.
+    /// The overlay of the two pictures is `cla349-overlay-<phone>-<glass>.txt`.
+    @Test func coverFlowLoadsWithNameShapes() throws {
+        let m = PocketMeasures.phone
+        for name in ["se", "pro-max"] {
+            let phone = try #require(Self.phones.first { $0.name == name })
+            let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: m.screenHeight)
+            let flow = try #require(loadingPlaces().first { $0.name == "coverflow" })
+            for glass in [ScreenGlass.white, .blue] {
+                let glassName = glass == .white ? "white" : "blue"
+                var shots: [String: NSBitmapImageRep] = [:]
+                for scale in [2, 1] {
+                    for state in ["loading", "mid", "loaded"] {
+                        var s = flow.state(state == "loading")
+                        s.screenGlass = glass
+                        if state != "loading" { s.top.sel = 3 }  // "Dark Side / Artist 3"
+                        let file = "phone-\(name)-cla349-coverflow-\(glassName)-\(state)\(scale == 1 ? "-1x" : "").png"
+                        let time = state == "loading" ? 0.0 : state == "mid" ? 0.12 : 1
+                        let bitmap = try renderLoading(s, phone, file, time: time, age: state == "mid" ? 0.12 : nil, scale: scale)
+                        if scale == 2 { shots[state] = bitmap }
+                    }
+                }
+                let loading = try #require(shots["loading"]), read = try #require(shots["loaded"])
+                // Pixel rows (2x) of the name block: from the block's top, two 17 unit lines.
+                let k = look.scale * 2
+                let block = (look.screen.minY + (19 + m.flowTop + m.flowSide + 20) * look.scale) * 2
+                let cx = Int(look.screen.midX * 2)
+                func rgb(_ b: NSBitmapImageRep, _ x: Int, _ y: Int) -> (Int, Int, Int) {
+                    let c = b.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) ?? .clear
+                    return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+                }
+                func sum(_ b: NSBitmapImageRep, _ x: Int, _ y: Int) -> Int { let c = rgb(b, x, y); return c.0 + c.1 + c.2 }
+                func dist(_ a: (Int, Int, Int), _ b: (Int, Int, Int)) -> Int {
+                    (a.0 - b.0) * (a.0 - b.0) + (a.1 - b.1) * (a.1 - b.1) + (a.2 - b.2) * (a.2 - b.2)
+                }
+                var lines: [String] = ["line | shape top, bottom (px) | capitals top, baseline (px)"]
+                for (i, width) in [(0, LoadingNames.albumWidth), (1, LoadingNames.artistWidth)] {
+                    let y0 = Int(block + CGFloat(i) * 17 * k), y1 = Int(block + CGFloat(i + 1) * 17 * k)
+                    // A shape row: the middle pixel differs from the glass just left of the shape
+                    // (8 units out) by more than a few levels. (On Blue the artist shape is only
+                    // about 10 levels off the glass; an edge row half covered stays under this.)
+                    let outside = cx - Int((width / 2 + 8) * k)
+                    let shapeRows = (y0..<y1).filter { y in dist(rgb(loading, cx, y), rgb(loading, outside, y)) > 40 }
+                    // A text row: a pixel mostly covered by the dark text (under 100 of 255), across
+                    // the middle; a row only touched by the letters' soft edge does not count.
+                    let textRows = (y0..<y1).filter { y in
+                        stride(from: cx - Int(100 * k), to: cx + Int(100 * k), by: 1).contains { sum(read, $0, y) < 300 }
+                    }
+                    let shape = try #require(shapeRows.first.flatMap { a in shapeRows.last.map { (a, $0) } }, "\(name) \(glassName) line \(i): no shape")
+                    let text = try #require(textRows.first.flatMap { a in textRows.last.map { (a, $0) } }, "\(name) \(glassName) line \(i): no text")
+                    lines.append("\(i == 0 ? "album" : "artist") | \(shape.0), \(shape.1) | \(text.0), \(text.1)")
+                    #expect(abs(shape.0 - text.0) <= 1 && abs(shape.1 - text.1) <= 1,
+                            "\(name) \(glassName) line \(i): shape rows \(shape), capital rows \(text)")
+                    // No "Loading…": no dark pixel in the line while loading.
+                    #expect(!(y0..<y1).contains { y in
+                        stride(from: cx - Int(100 * k), to: cx + Int(100 * k), by: 1).contains { sum(loading, $0, y) < 383 }
+                    }, "\(name) \(glassName) line \(i): text while loading")
+                }
+                if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
+                    try lines.joined(separator: "\n").write(to: URL(fileURLWithPath: dir).appendingPathComponent(
+                        "cla349-overlay-\(name)-\(glassName).txt"), atomically: true, encoding: .utf8)
+                }
+            }
+        }
+    }
+
     /// The White screen (the phone's default, Jason's): Pro Max, 2x and 1x, Songs loading and
     /// mid, the song panel loading, and Cover Flow loading, mid and read, as
     /// `phone-pro-max-cla337-white-<place>-<state>[-1x].png`.

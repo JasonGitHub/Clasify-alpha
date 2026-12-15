@@ -634,10 +634,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.shuffleToken = nil
             // Now Playing takes the loading frame Shuffle Songs opened, as a list start does, so
             // MENU goes back to the main menu. An empty list, or one with only missing songs, stays.
-            let list = s.top.screen.songList ?? s.shuffleTarget  // the list this frame read (CLA-223)
+            let list = s.top.screen.songList ?? s.top.screen.nowLoadingList ?? s.shuffleTarget  // the list this frame read (CLA-223)
             if s.shuffleTakesFrame && s.tracks(in: list).contains(where: { !$0.missing }) { s.stack.removeLast() }
             shuffle(list)
         }
+        // CLA-347: the empty Now Playing whose read failed, or had no song to play, goes back
+        // to where Play was pressed, with a built toast. Nothing plays.
+        if let msg = leaveNowLoading(&s, token, ok: ok, offline: offlineStart, missing: missingFile) { toast(msg) }
         if s.startToken == token && !s.top.error {  // CLA-173: a list start waited for this read
             s.startToken = nil
             // Now Playing takes the loading frame's place, so MENU goes back to the row. An
@@ -1209,7 +1212,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         if s.loadedTracks.contains(list) {
             shuffle(list)
         } else {  // not read yet: load, then shuffle
-            open(.tracks(playlist: list)); s.shuffleToken = s.tok; s.startToken = nil; s.shuffleTakesFrame = true
+            // CLA-347: on the iPhone, Now Playing opens at once in its empty form while it reads.
+            open(s.playOpensNow ? .nowLoading(list: list) : .tracks(playlist: list))
+            s.shuffleToken = s.tok; s.startToken = nil; s.shuffleTakesFrame = true
         }
     }
     /// CLA-173: Play on a playlist or album row starts it on Now Playing, like the iPod. Now
@@ -1357,6 +1362,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.startOnCovers = false; s.startToken = nil
         default: break
         }
+        // CLA-347: while the empty Now Playing waits for its song, only MENU acts (and hold
+        // MENU, which goes home). The lock card's keys act on the song that plays, as built.
+        if nowLoadingIgnores(s, action) { return }
         // CLA-187: each group of actions has its own function, so its own debug stack frame. One
         // frame for all of them came near the 512 KB of macOS test threads (reducer stack limit).
         switch action {
@@ -2707,6 +2715,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         }
     }
     let before = (s.stack.count, s.top.screen, s.top.loading)
+    // CLA-347: the read of the empty Now Playing that is on top (its token).
+    let arriving = nowLoadingToken(s)
     let playHintDone = s.hintsDone.contains(.playPause)
     let tourShown = s.hint?.isTour == true && s.hintTip ? s.hint : nil  // its words showed
     // Change 288: while the device arrives, the wheel, the buttons and the keys do nothing,
@@ -2774,7 +2784,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     let slides = switch action {
     case .reset, .launch: false
     case .nowCoverTap: s.top.screen != .now  // CLA-257: only the frames under Now Playing change, except offline
-    default: true
+    // CLA-347: the song of the empty Now Playing came: the same screen fills in, with no slide.
+    default: !nowPlayingFilledIn(s, action, arriving, before.0)
     }
     if slides && (s.stack.count, s.top.screen) != (before.0, before.1) {
         s.navSeq += 1
@@ -2928,6 +2939,47 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         }
     }
     return fx
+}
+
+// CLA-347: the empty Now Playing's parts of the reducer, in their own functions. With them
+// inline, `reduceAction`'s debug stack frame passed the 512 KB of a macOS test thread (signal 10
+// on #923, as CLA-187 and CLA-306).
+
+/// CLA-347: Play or Shuffle Songs found no song in the list. The words are Designer 2's and
+/// Jason's call; "No songs" for now (the empty list's built title).
+private let emptyStart = "No songs"
+
+/// CLA-347: the read of the empty Now Playing ended. When no song started (the read failed, or
+/// the list has no song to play), it goes back to where Play was pressed. Returns the built toast.
+@inline(never) private func leaveNowLoading(_ s: inout AppState, _ token: Int, ok: Bool, offline: String, missing: String) -> String? {
+    guard let list = s.top.screen.nowLoadingList, s.top.token == token else { return nil }
+    s.shuffleToken = nil
+    s.stack.removeLast()
+    if s.offline { return offline }
+    if !ok { return "Can’t reach \(s.words.service)" }
+    return s.tracks(in: list).isEmpty ? emptyStart : missing
+}
+
+/// CLA-347: while the empty Now Playing waits for its song, only MENU acts (and hold MENU, which
+/// goes home). The lock card's keys act on the song that plays, as built.
+@inline(never) private func nowLoadingIgnores(_ s: AppState, _ action: Action) -> Bool {
+    guard s.top.screen.nowLoadingList != nil else { return false }
+    switch action {
+    case .wheel, .select, .play, .next, .prev, .holdCenter, .toggleShuffle, .cycleRepeat: return true
+    default: return false
+    }
+}
+
+/// CLA-347: the token of the read of the empty Now Playing on top, or nil.
+@inline(never) private func nowLoadingToken(_ s: AppState) -> Int? {
+    s.top.screen.nowLoadingList != nil && s.top.loading ? s.top.token : nil
+}
+
+/// CLA-347: the song of the empty Now Playing came, and Now Playing took its place: the same
+/// screen fills in, with no slide.
+@inline(never) private func nowPlayingFilledIn(_ s: AppState, _ action: Action, _ arriving: Int?, _ count: Int) -> Bool {
+    guard case .tracksLoaded(let token, _, _) = action, token == arriving else { return false }
+    return s.top.screen == .now && s.stack.count == count
 }
 
 /// CLA-306: a tap on the middle Cover Flow cover becomes `.select`: it opens the song panel.

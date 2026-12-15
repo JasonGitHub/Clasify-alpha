@@ -1,3 +1,4 @@
+import CoreText
 import SwiftUI
 
 /// CLA-337 (Jason 17:01 JST 12-15, "Let's build it"; spec design-review/iphone-cx/loading/
@@ -269,5 +270,35 @@ struct LoadingRows<Shapes: View, Real: View>: View {
                 }
             }
         }
+    }
+}
+
+/// CLA-349 (Jason 22:40-22:48 JST 12-15: each shape sits exactly on the real line it stands
+/// for): a line shape on a text line, placed by the font, with no measured numbers. It lays
+/// out a hidden "H" in the line's own font, so it takes the line's height and baseline in any
+/// frame the real line uses; the shape's bottom sits on that baseline and its height is the
+/// font's cap height, so it covers the capital letters' box. `alignment` places it as the
+/// text: `.center` for a centered line, `.leading` for a line that starts at the left.
+/// Fonts: `Font.helvetica` (Helvetica Neue, regular or bold).
+struct TextLineShape: View {
+    let size: CGFloat
+    var bold = false
+    let width: CGFloat
+    let color: Color
+    var alignment = HorizontalAlignment.center
+
+    /// The cap height of `Font.helvetica(size, bold:)`, from the font itself.
+    static func capHeight(_ size: CGFloat, bold: Bool) -> CGFloat {
+        CTFontGetCapHeight(CTFontCreateWithName((bold ? "HelveticaNeue-Bold" : "HelveticaNeue") as CFString, size, nil))
+    }
+
+    var body: some View {
+        // A shape's `.firstTextBaseline` is its bottom, so it stands on the hidden line's baseline.
+        ZStack(alignment: Alignment(horizontal: alignment, vertical: .firstTextBaseline)) {
+            Text("H").font(.helvetica(size, bold: bold)).hidden()
+            RoundedRectangle(cornerRadius: 2).fill(color)
+                .frame(width: width, height: Self.capHeight(size, bold: bold))
+        }
+        .accessibilityHidden(true)
     }
 }
