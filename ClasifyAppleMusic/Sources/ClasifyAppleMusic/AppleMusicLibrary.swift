@@ -384,8 +384,17 @@ public final class AppleMusicLibrary: Library {
         var failed = false
         var song: Song?
         do { song = try await AppleMusicReads.song(id) } catch { failed = true }
-        if let song { done("found by ID"); return await AppleMusicReads.tracks([song]) }
-        if let found = await AppleMusicReads.playlistSong(id) { done("found in a playlist read"); return await AppleMusicReads.tracks([found]) }
+        // CLA-338: a song that answers under another ID (the Store keeps the saved ID). "Library
+        // copy" = no https cover of its own, as library songs (a catalog song has one).
+        func other(_ song: Song) {
+            guard AppleMusicID.song(song.id) != id else { return }
+            let copy = AppleMusicReads.cover(song.artwork) == nil ? "yes" : "no"
+            PlayLog.shared.add("resume spot: the read answered under another ID, library copy \(copy)")  // no IDs
+        }
+        if let song { done("found by ID"); other(song); return await AppleMusicReads.tracks([song]) }
+        if let found = await AppleMusicReads.playlistSong(id) {
+            done("found in a playlist read"); other(found); return await AppleMusicReads.tracks([found])
+        }
         guard !list.isEmpty else { done(failed ? "read by ID failed" : "not found by ID"); return failed ? nil : [] }
         guard let all = await self.tracks(of: list) else { done("list read failed"); return nil }
         let found = all.filter { $0.id == id }

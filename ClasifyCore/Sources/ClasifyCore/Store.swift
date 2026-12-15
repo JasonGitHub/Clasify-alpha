@@ -468,6 +468,13 @@ public final class Store {
     }
 
     /// CLA-306: a finger action moved Cover Flow's middle cover (the panel did not open).
+    /// CLA-338: the restore's one song under the saved ID.
+    nonisolated static func keyed(_ track: Track, as id: String) -> Track {
+        var track = track
+        track.id = id
+        return track
+    }
+
     nonisolated static func flowMoved(from old: AppState, to new: AppState) -> Bool {
         old.top.screen == .coverFlow && new.top.screen == .coverFlow && old.stack.count == new.stack.count
             && old.top.sel != new.top.sel
@@ -629,8 +636,11 @@ public final class Store {
             case .readResumeSong(let list, let id):  // CLA-331
                 let (library, gen) = (self.library, serviceGen)
                 Task { [weak self] in
-                    let tracks: [Track]?
-                    tracks = await library.resumeSong(id, in: list)  // CLA-338: the one song, not its whole list
+                    var tracks = await library.resumeSong(id, in: list)  // CLA-338: the one song, not its whole list
+                    // CLA-338 (build 101): a one-song answer is the saved song, even under another
+                    // ID (after a hold-Center add, the library copy answers under its library ID).
+                    // It keeps the saved ID, so Play loads it as before the add.
+                    if let only = tracks, only.count == 1, only[0].id != id { tracks = [Self.keyed(only[0], as: id)] }
                     guard let self, self.serviceGen == gen else { return }  // another service's read
                     self.send(.resumeRead(list: list, track: id, tracks: tracks))
                 }
