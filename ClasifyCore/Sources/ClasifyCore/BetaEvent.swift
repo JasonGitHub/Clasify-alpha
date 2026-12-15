@@ -284,7 +284,7 @@ extension Screen {
         case .settings: "settings"
         case .confirm: "confirm"
         case .about: "about"
-        case .now: "now_playing"
+        case .now, .nowLoading: "now_playing"  // CLA-347: the empty Now Playing too
         case .coverFlow: "cover_flow"
         case .albumPanel: "album_panel"
         case .hello: "hello"

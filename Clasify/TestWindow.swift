@@ -145,7 +145,7 @@ private struct TestPanel: View {
         case .about: "About"
         case .licenses: "Licenses"
         case .license(let i): License.all.indices.contains(i) ? License.all[i].name : "License"
-        case .now: "Now Playing"
+        case .now, .nowLoading: "Now Playing"
         case .hello: "Hello"
         case .color: "Pick Your Color"
         case .pickBody: "Pick Your myPod"  // CLA-196

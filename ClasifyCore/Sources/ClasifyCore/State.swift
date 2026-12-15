@@ -221,6 +221,11 @@ public enum Screen: Equatable, Sendable {
     /// (`AppState.payGated`) and a song was to start. It opens over the screen that shows;
     /// MENU closes it. Its state is `AppState.payStep`.
     case pay
+    /// CLA-347 (Jason "ok" 22:48 JST 12-15): Play or Shuffle Songs with list `list` not read yet
+    /// (`AppState.playOpensNow`, the iPhone): Now Playing at once, in its empty form, while the
+    /// list reads. A loading frame like `tracks`: `readKey` is the list. When the read ends,
+    /// Now Playing (`now`) takes its place with no slide; a failed or empty read goes back.
+    case nowLoading(list: String)
 
     /// Screens that show a scrollable list the wheel moves through.
     public var isList: Bool {
@@ -228,7 +233,7 @@ public enum Screen: Equatable, Sendable {
         case .login, .auth, .loginFailed, .main, .playlists, .albums, .tracks, .settings, .confirm, .albumPanel, .color, .pickBody,
             .spotifyApp, .premium, .licenses, .pickMusic, .accessOff, .artists, .betaSoon, .betaEnded, .betaNew, .activate, .activation, .noSongs, .search:
             true
-        case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .pay: false
+        case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading: false
         }
     }
 
@@ -1388,6 +1393,8 @@ public struct AppState: Equatable, Sendable {
     public var offline = false
     /// CLA-202: the device (`Platform`). Not in `settings`; `.reset` keeps it.
     public internal(set) var platform = Platform.mac
+    /// CLA-347: nil = `Features.playOpensNow` (`AppState.playOpensNow`).
+    var playOpensNowOn: Bool?
     /// #809: the store has a `LibraryWriter` (only the iPhone gives one). The store sets it;
     /// `.reset` keeps it.
     public internal(set) var hasLibraryWriter = false
@@ -1807,7 +1814,7 @@ public struct AppState: Equatable, Sendable {
         switch screen {
         case .playlists: playlistsLoaded
         case .artists: artistsLoaded
-        case .tracks(let id), .albumPanel(let id): loadedTracks.contains(id)
+        case .tracks(let id), .albumPanel(let id), .nowLoading(let id): loadedTracks.contains(id)
         case .albums, .coverFlow, .yourMusic: loadedTracks.contains(albumsList)
         default: true
         }
@@ -1817,7 +1824,7 @@ public struct AppState: Equatable, Sendable {
     /// `albums` is the list that Albums, Cover Flow and setup read (`albumsList`).
     public static func readKey(_ screen: Screen, albums: String = Playlist.likedSongsID) -> String {
         switch screen {
-        case .tracks(let id), .albumPanel(let id): id  // an album reads all its songs (CLA-46)
+        case .tracks(let id), .albumPanel(let id), .nowLoading(let id): id  // an album reads all its songs (CLA-46)
         case .albums, .coverFlow, .yourMusic: albums  // setup reads it first
         default: ""
         }
@@ -2156,7 +2163,7 @@ public struct AppState: Equatable, Sendable {
         case .betaEnded: [.getNewBeta, .quit]
         case .licenses: License.all.indices.map { .license($0) }
         case .activation: [.activatedAs]
-        case .about, .now, .hello, .yourMusic, .loggedIn, .license, .pay: []
+        case .about, .now, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading: []
         }
     }
 

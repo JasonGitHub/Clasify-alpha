@@ -85,6 +85,10 @@ public struct Features: Equatable, Sendable {
     /// show grey row shapes (and empty covers) with a light sweep while they load, in place of
     /// "Loading…" with a spinner. The phone only; the Mac keeps the message.
     public var loadingShapes: Bool
+    /// CLA-347 (Jason "ok" 22:48 JST 12-15): Play or Shuffle Songs with the list not read opens
+    /// Now Playing at once in its empty form (`Screen.nowLoading`), not the loading song list.
+    /// Off until the skin draws that form (the phone only then); the Mac keeps the song list.
+    public var playOpensNow: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -116,6 +120,7 @@ public struct Features: Equatable, Sendable {
         twoLineRows = mac ? trackRows : 6
         coverFlowSwipe = !mac
         loadingShapes = !mac
+        playOpensNow = false
     }
 
     public var serviceChoice: Bool { services.count > 1 }
@@ -136,6 +141,10 @@ extension AppState {
     }
 
     public var features: Features { Features(platform) }
+
+    /// CLA-347: Play and Shuffle Songs open `Screen.nowLoading` for a list not read yet.
+    /// `playOpensNowOn` overrides `Features.playOpensNow` (tests, until the skin turns it on).
+    var playOpensNow: Bool { playOpensNowOn ?? features.playOpensNow }
 
     /// The screen that the music service's login prompt shows over: Pick Your Music, or with one
     /// service (no pick) the color pick, whose press starts the login. On the phone, with no
