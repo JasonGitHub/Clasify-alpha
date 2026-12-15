@@ -61,9 +61,21 @@ final class PhoneAccountWatch {
         observer = NotificationCenter.default.addObserver(forName: .MPMediaLibraryDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.libraryChanged = true  // CLA-274
-                self?.notice("media library changed")
+                self?.noticeLibraryChange()
             }
         }
+    }
+
+    /// CLA-321 (log only): when the last library change notice came.
+    private var lastLibraryChange: ContinuousClock.Instant?
+
+    /// CLA-321 (log only): the notice's line says how long after the last one it came, and when
+    /// the library itself last changed.
+    private func noticeLibraryChange() {
+        let since = lastLibraryChange.map { PlayLog.ms(since: $0) }
+        lastLibraryChange = .now
+        let modified = Int((Date.now.timeIntervalSince(MPMediaLibrary.default().lastModifiedDate) * 1000).rounded())
+        notice(AudioLogLines.libraryChanged(sinceLastMs: since, modifiedAgoMs: modified))
     }
 
     /// A signal: one log line, then a check after `settle`.

@@ -203,10 +203,18 @@ public final class AppleMusicPlayer: Player {
     /// queue here too, at `time`.
     private func start(_ id: Int, trackID: String, at time: Double? = nil, silentSince: ContinuousClock.Instant? = nil) async {
         hasQueue = true  // `setQueue` set Repeat before the queue
+        let preparing = ContinuousClock.now
+        // CLA-321 (log only): what ran beside the prepare.
+        log.add(AudioLogLines.prepareStart(load: id, readsInFlight: AppleMusicReads.catalogReadsInFlight,
+                                           rereadMs: AppleMusicReads.lastReread.map { PlayLog.ms(since: $0) },
+                                           network: NetworkPathLog.shared.line))
         do {
-            let preparing = ContinuousClock.now
             try await player.prepareToPlay()
             log.add("player load \(id) prepareToPlay \(PlayLog.ms(since: preparing)) ms, \(playerNow())")
+            if player.queue.currentEntry == nil {  // CLA-326 (log only)
+                log.add("player load \(id) no current entry after the prepare: status \(player.state.playbackStatus), "
+                    + "entries \(player.queue.entries.count)")
+            }
             guard id == loadID else { return }
             if let time { player.playbackTime = time }
             if wantsPlay { try await player.play() }
@@ -215,6 +223,7 @@ public final class AppleMusicPlayer: Player {
         } catch {
             log.add("player load \(id) failed: \(Self.describe(error))")
             log.add(queueFacts())  // CLA-242
+            log.add(Self.startFailed(id, ms: PlayLog.ms(since: preparing), error))  // CLA-321
             // A requeue (the own Prev) is no pick: the reducer keeps the song on screen, as after
             // a failed Next (Codex on #736).
             if silentSince != nil, id == loadID { loading = false }
@@ -269,7 +278,10 @@ public final class AppleMusicPlayer: Player {
         let id = loadID
         Task {
             guard id == loadID, wantsPlay else { return }  // a pause or stop came first
-            do { try await player.play() } catch {
+            do {
+                try await player.play()
+                checkInterrupted = "play()"  // CLA-325 (log only)
+            } catch {
                 log.add("player play() failed: \(Self.describe(error))")
                 fail("Apple Music can’t play now", id: id, load: false, note: .musicKitError((error as NSError).code))
             }
@@ -325,6 +337,7 @@ public final class AppleMusicPlayer: Player {
             let started = ContinuousClock.now
             do {
                 if forward { try await player.skipToNextEntry() } else { try await player.skipToPreviousEntry() }
+                checkInterrupted = name  // CLA-325 (log only)
                 log.add("\(name): skip ok in \(PlayLog.ms(since: started)) ms, \(before) -> \(playerNow()), last add \(added) ago")
             } catch {
                 log.add("\(name): skip failed \(Self.describe(error)) in \(PlayLog.ms(since: started)) ms, "
@@ -442,6 +455,15 @@ public final class AppleMusicPlayer: Player {
             + "catalog ID \(song.flatMap(AppleMusicReads.catalogID) == nil ? "no" : "yes"), \(playerNow())"
     }
 
+    /// CLA-321 (log only): a failed start's time and the error's kind: domain, code, the
+    /// `userInfo` keys and the underlying error's domain and code. No text.
+    private static func startFailed(_ id: Int, ms: Int, _ error: any Error) -> String {
+        let ns = error as NSError
+        let under = ns.userInfo[NSUnderlyingErrorKey] as? NSError
+        return AudioLogLines.startFailed(load: id, ms: ms, domain: ns.domain, code: ns.code, keys: ns.userInfo.keys.map { $0 },
+                                         underlying: under.map { (domain: $0.domain, code: $0.code) })
+    }
+
     /// CLA-243: the player's status, its entry count and its current entry, for the play log.
     /// CLA-245: and the current entry's index.
     private func playerNow() -> String {
@@ -487,13 +509,21 @@ public final class AppleMusicPlayer: Player {
     /// (`QueueOrder.settle`); else the poll tries again, up to `QueueOrder.settleLimitMs`, and
     /// then the queue stays as it is. While one top-up waits, no second one starts: the wait
     /// goes on. Nothing after a newer load or a stop, or when the whole order is in.
+    /// CLA-326 (log only): the load whose "no current entry" top-up line is written.
+    private var noEntryLogged: Int?
     private func topUp(_ id: Int, why: String) {
         guard id == loadID, !stopped, queueQueued < queueOrder.count else { addWait = nil; return }
         let queue = player.queue
         let before = queue.entries.count
         let waiting = addWait?.id == id
         // The entries that we queued, not the count MusicKit shows: that can lag (CLA-243).
-        guard waiting || QueueOrder.needsTopUp(count: queueOrder.count, queued: queueQueued, index: currentIndex(queue), entries: queueQueued) else {
+        let index = currentIndex(queue)
+        if index == nil, noEntryLogged != id {  // CLA-326 (log only): once per load
+            noEntryLogged = id
+            log.add("player load \(id) top up (\(why)) with no current entry: entries \(before), "
+                + "\(queueQueued) of \(queueOrder.count) queued, " + (queueQueued == 1 ? "the one picked song counts as playing" : "skipped"))
+        }
+        guard waiting || QueueOrder.needsTopUp(count: queueOrder.count, queued: queueQueued, index: index, entries: queueQueued) else {
             return
         }
         let since = waiting ? addWait?.since ?? .now : .now
@@ -514,7 +544,6 @@ public final class AppleMusicPlayer: Player {
             addWait = nil
         }
         let rows = QueueOrder.topUpRows(count: queueOrder.count, queued: queueQueued)
-        let index = currentIndex(queue)
         let playing = queue.currentEntry?.id
         let started = ContinuousClock.now
         queue.entries.append(contentsOf: queueOrder[rows].map { ApplicationMusicPlayer.Queue.Entry(queueSongs[$0]) })
@@ -652,6 +681,7 @@ public final class AppleMusicPlayer: Player {
         }
         let status = player.state.playbackStatus
         let playing = status == .playing
+        logInterrupted(status)  // CLA-325 (log only)
         if let watch = jumpWatch {  // CLA-238: before the queue's end, which a lost song also looks like
             let entry = player.queue.currentEntry
             let verdict = watch.check(lost: entry == nil || status == .stopped, now: entry.flatMap(storeID),
@@ -720,6 +750,32 @@ public final class AppleMusicPlayer: Player {
         lastLogged = seen
         log.add("poll entry \(entry?.id ?? "none") \(entry?.title ?? "-") as \(entry.flatMap(storeID) ?? "not ours"), "
             + "status \(status), \(Int(player.playbackTime)) s")
+    }
+
+    /// CLA-325 (log only): a call that returned with no error, for the next poll to check.
+    private var checkInterrupted: String?
+    private var wasInterrupted = false
+
+    /// CLA-325 (log only): one line when the status goes to or leaves `.interrupted`, with the
+    /// audio session's facts, and one when a `play()` or skip returned ok but the status is
+    /// still `.interrupted` at the next poll. Never a line per poll.
+    private func logInterrupted(_ status: MusicKit.MusicPlayer.PlaybackStatus) {
+        let call = checkInterrupted
+        checkInterrupted = nil
+        let now = status == .interrupted
+        let changed = now != wasInterrupted
+        wasInterrupted = now
+        guard log.isOn, changed || (now && call != nil) else { return }
+        #if os(iOS)
+        let facts = AudioSessionLog.facts()
+        #else
+        let facts = "no session facts"
+        #endif
+        if changed {
+            log.add(AudioLogLines.interrupted(now, status: "\(status)", session: facts))
+        } else if let call {
+            log.add(AudioLogLines.stillInterrupted(after: call, session: facts))
+        }
     }
 
     /// CLA-255: one play log line with the audio quality that MusicKit reports, at each new
