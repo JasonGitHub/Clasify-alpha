@@ -132,6 +132,11 @@ public final class AppleMusicPlayer: Player {
     private var entryStarted: ContinuousClock.Instant?
 
     public func load(trackID: String, context: String?, autoplay: Bool, generation: Int) {
+        load(trackID: trackID, context: context, autoplay: autoplay, at: nil, generation: generation)
+    }
+
+    /// CLA-331: `at` is set as the player's place before `play()`, so no sound comes from before it.
+    public func load(trackID: String, context: String?, autoplay: Bool, at: Double?, generation: Int) {
         self.generation = generation
         loadID += 1
         stopped = false
@@ -144,7 +149,7 @@ public final class AppleMusicPlayer: Player {
         lastBadge = nil  // CLA-272: the new load's song gets its report again
         #endif
         let id = loadID
-        log.add("player load \(id) track \(trackID) list \(context ?? "-") autoplay \(autoplay)")
+        log.add("player load \(id) track \(trackID) list \(context ?? "-") autoplay \(autoplay)" + (at.map { " at \(Int($0)) s" } ?? ""))
         // CLA-243: the player as the new load finds it (error 6 came after a dead queue).
         if hasQueue { log.add("player load \(id) before the new queue: \(playerNow())") }
         Task {
@@ -194,7 +199,7 @@ public final class AppleMusicPlayer: Player {
                     log.add("player load \(id) read by ID, queue the one song \(song.title)")
                 }
             }
-            await start(id, trackID: trackID)
+            await start(id, trackID: trackID, at: at)
         }
     }
 

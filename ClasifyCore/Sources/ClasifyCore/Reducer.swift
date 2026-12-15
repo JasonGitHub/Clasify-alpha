@@ -680,8 +680,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.isPlaying = true
         fx.append(.setShuffle(s.shuffle)); fx.append(.setRepeat(s.repeatMode))
         s.playGen += 1
-        fx.append(.load(trackID: pick.track, context: pick.playlist.isEmpty ? nil : pick.playlist, autoplay: true, generation: s.playGen))
-        if s.t > 0 { seek(s.t) }  // the engine runs a seek that comes during its load at the load's end
+        // At the place in the load itself: a seek after it would let the song's start sound first.
+        fx.append(.loadAt(trackID: pick.track, context: pick.playlist.isEmpty ? nil : pick.playlist,
+                          at: s.t > 0 ? s.t : nil, generation: s.playGen))
     }
     /// Reads a list again in the background when its read is older than `staleAfter`.
     /// Only a screen opening, `.activated` and `.libraryStale` call this, so a wheel turn never starts a read.
