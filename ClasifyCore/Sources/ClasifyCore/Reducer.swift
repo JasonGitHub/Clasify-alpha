@@ -1154,6 +1154,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.library = []; s.playlistsLoaded = false; s.loadedTracks = []; s.artists = []; s.artistsLoaded = false
         s.extraTracks = []; s.trackReads = []; s.readsPending = [:]; s.heldWords = nil; s.readAt = [:]; s.refreshing = []; s.staleReads = []; s.artReads = [:]
         s.readAheadBox.value = ReadAheadState()  // the next account reads ahead again
+        s.addsRunning = [:]  // CLA-320: an add of that account's session ends with no hold waiting on it
         s.coverFlowAlbum = nil; s.letterUntil = 0; s.coverFlowSteps = []
         s.toast = ""; s.toastUntil = 0  // an older toast must not cover the login words
         s.hint = nil; s.hintAt = 0; s.hintTip = false; s.heldToast = ""  // nor a toast that waited for a hint
