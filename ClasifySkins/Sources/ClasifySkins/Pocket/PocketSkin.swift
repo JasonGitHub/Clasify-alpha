@@ -289,8 +289,8 @@ public struct PocketSkin: View {
         if case .nowCoverFly = action { return true }
         return false
     }
-    /// CLA-306 (Jason 11:16 JST 12-15): a Cover Flow finger move or lift. It makes no click
-    /// sound; the small haptic tap per cover comes from the store (`onFlowTick`).
+    /// CLA-306 (Jason 11:16 and 12:08 JST 12-15): a Cover Flow finger move or lift. It makes no
+    /// click sound; the click and tap per cover come from the store (`onFlowTick`).
     static func fingerMoves(_ action: Action) -> Bool {
         switch action {
         case .flowDrag, .flowLift: true

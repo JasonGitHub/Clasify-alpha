@@ -459,8 +459,9 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(PocketSkin.followsTap(.nowCoverFly(token: 1)) && !PocketSkin.followsTap(.nowCoverTap))  // CLA-257: one click a tap
     }
 
-    /// CLA-306 (Jason 11:16 JST 12-15): the Cover Flow finger swipe makes no click sound; its
-    /// small haptic tap per cover stays (`onFlowTick`). A tap on a cover is a press and clicks.
+    /// CLA-306 (Jason 11:16 and 12:08 JST 12-15): the Cover Flow finger's moves make no click
+    /// sound; the click and tap per cover come from the store (`onFlowTick`). A tap on a cover
+    /// is a press and clicks.
     @Test func theCoverFlowSwipeDoesNotClick() {
         #expect(!PocketSkin.clicks(.flowDrag(travel: 0.5)))
         #expect(!PocketSkin.clicks(.flowLift(velocity: 3)))

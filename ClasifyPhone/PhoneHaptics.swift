@@ -75,10 +75,13 @@ final class PhoneHaptics {
         tick()
     }
 
-    /// CLA-306: a cover that the finger or a coast brings to the middle: the step's tap with no
-    /// click sound (Jason 11:15 JST 12-15: "It's not click wheel"). The Clicker setting turns it off.
+    /// CLA-306: a cover that the finger or a coast brings to the middle: one click and the
+    /// step's tap, as a wheel step (Jason 12:08 JST 12-15: the click per cover stays; only the
+    /// click on every finger move went, `PocketSkin.fingerMoves`). The store sends at most one
+    /// per `Store.flowTickGap`. The Clicker setting turns both off.
     func flowTick() {
         guard store?.state.clicker == true else { return }
+        Clicker.shared.click()
         tick()
     }
 

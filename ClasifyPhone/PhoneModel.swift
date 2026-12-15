@@ -145,7 +145,7 @@ final class PhoneModel {
         volume.install(in: window)
         let haptics = PhoneHaptics(store: store)
         store.onWheelStep = { [weak haptics] in haptics?.step() }
-        store.onFlowTick = { [weak haptics] in haptics?.flowTick() }  // CLA-306: no click sound
+        store.onFlowTick = { [weak haptics] in haptics?.flowTick() }  // CLA-306: a click and a tap per cover
         // CLA-306: a coast's steps come from the store, not through `send`: their covers load now too.
         store.onFlowMoved = { [weak store = self.store, artwork = self.artwork] in if let store { artwork.coverFlowMoved(in: store.state) } }
         self.haptics = haptics
