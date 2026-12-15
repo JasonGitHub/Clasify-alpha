@@ -3,7 +3,8 @@
 /// shows it paused after a restart; the music never starts by itself.
 public struct ResumeSpot: Equatable, Sendable {
     public var service: MusicService
-    /// The list ID: a playlist, an album, `Playlist.likedSongsID` or an artist.
+    /// The list ID: a playlist, an album, `Playlist.likedSongsID` or an artist. "" is no list
+    /// of ours (a song Spotify played from a station, `.adopted` with no list), as in `TrackRef`.
     public var list: String
     public var track: String
     /// The place in whole seconds.
@@ -28,7 +29,7 @@ public struct ResumeSpot: Equatable, Sendable {
     /// The saved spot, or nil when none is saved or a part is missing or unknown.
     public init?(from store: some SettingsStore) {
         guard let service = store.string(forKey: Key.service).flatMap(MusicService.init(rawValue:)),
-              let list = store.string(forKey: Key.list), !list.isEmpty,
+              let list = store.string(forKey: Key.list),  // "" is a song with no list (Codex on #892)
               let track = store.string(forKey: Key.track), !track.isEmpty,
               let t = store.string(forKey: Key.t).flatMap(Double.init), t.isFinite
         else { return nil }

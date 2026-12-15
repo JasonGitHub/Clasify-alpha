@@ -28,6 +28,14 @@ import Testing
     #expect(ResumeSpot(from: store) == nil)
 }
 
+/// Codex on #892: a song with no list of ours (`.adopted` with no list keeps "") comes back too.
+@Test func aResumeSpotWithNoListLoadsBack() {
+    let store = FakeSettings()
+    let spot = ResumeSpot(service: .spotify, list: "", track: "spotify:track:x", t: 7)
+    ResumeSpot.save(spot, to: store)
+    #expect(ResumeSpot(from: store) == spot)
+}
+
 /// The write rule: another song at once, the place of a playing song at most once per 15 s,
 /// a paused place at once, and a quit or the app leaving the front at once.
 @Test func theResumeSpotIsWrittenOnASongChangeAPauseAndEvery15SecondsOfPlay() {
