@@ -152,4 +152,30 @@ extension PocketSnapshotTests {
         }
         #expect(lines.count == 38)
     }
+
+    /// The song panel opened on the playing song before its album was read (CLA-257): the
+    /// shapes' bar is on row 0 while it loads, and the read selects the song's row (4 here), so
+    /// the bar crossfades there as the rows arrive. Frames on the Pro Max (1x), as above.
+    @Test func loadingShapesPanelOnThePlayingSongFrameList() throws {
+        let phone = try #require(Self.phones.first { $0.name == "pro-max" })
+        let panel = try #require(loadingPlaces().first { $0.name == "panel" })
+        var lines = ["t (s after the load ended) | sweep | real rows 0...8 | selected row"]
+        for k in 0...36 {
+            let t = -0.1 + Double(k) / 60
+            let loading = t < 0
+            var s = panel.state(loading)
+            if !loading { s.top.sel = 4 }  // as `finishLoad` selects the playing song
+            try renderLoading(s, phone, String(format: "cla337-frames/panel-song-%02d.png", k),
+                              time: 10 + t, age: loading ? nil : t, scale: 1)
+            let age: Double? = loading ? nil : t
+            let real = (0..<9).map { loading ? 0 : LoadArrival.row($0, since: age) }
+            lines.append(String(format: "%+.3f | %.2f | ", t, LoadArrival.sweep(loading: loading, since: age))
+                + real.map { String(format: "%.2f", $0) }.joined(separator: " ") + " | \(s.top.sel)")
+        }
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
+            try lines.joined(separator: "\n").write(
+                to: URL(fileURLWithPath: dir).appendingPathComponent("cla337-frames/panel-song.txt"), atomically: true, encoding: .utf8)
+        }
+        #expect(lines.count == 38)
+    }
 }
