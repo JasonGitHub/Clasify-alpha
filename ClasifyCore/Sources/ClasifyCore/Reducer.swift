@@ -1804,6 +1804,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 // CLA-338: the last run's song is on its way: it plays once found (`.resumeRead`),
                 // or Shuffle Songs after `resumePlayWait`.
                 if s.resumeWaiting != nil, !s.payGated, !s.offline {
+                    // A read that failed runs no more until the network or the front comes back:
+                    // Shuffle Songs at once, and the spot goes (CTO on #904).
+                    guard !s.resumeBox.value.failed else { s.resumeBox.value.waiting = nil; return shuffleSongs() }
                     if !s.resumeBox.value.playOnRestore { s.resumeBox.value.playOnRestore = true; s.resumeBox.value.playAskedAt = now }
                     return
                 }
@@ -1837,7 +1840,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         switch action {
         case .tick:
             // CLA-338: an early Play waited its longest for the last run's song: Shuffle Songs.
-            if s.resumeBox.value.playOnRestore, now >= s.resumeBox.value.playAskedAt + AppState.resumePlayWait {
+            if s.resumePlayDue(at: now) {
                 s.resumeBox.value.playOnRestore = false
                 s.resumeBox.value.waiting = nil; s.resumeBox.value.reading = false
                 shuffleSongs()
