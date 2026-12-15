@@ -213,15 +213,6 @@ enum Pocket {
         screenGlass == .white ? .vertical(Color(hex: 0xffffff), Color(hex: 0xf0f1f3)) : glass
     }
     static var selection: LinearGradient { .vertical(Color(hex: 0x5aa3f0), Color(hex: 0x1f6fd1)) }
-    /// The photo's soft blue: the fill of the progress and volume bars, the scrub diamond and the slider knob.
-    static var soft: LinearGradient {
-        LinearGradient(
-            stops: [
-                .init(color: Color(hex: 0x8ea6d6), location: 0), .init(color: Color(hex: 0x6993c5), location: 0.55),
-                .init(color: Color(hex: 0x7eb6e7), location: 0.85), .init(color: Color(hex: 0x82adcd), location: 1),
-            ],
-            startPoint: .top, endPoint: .bottom)
-    }
     /// The empty part of the four Now Playing bars, with no border. CLA-266: shaded like a glass tube, with a thin grey
     /// line at the top and bottom, a light upper half, a step at the middle and a slightly darker lower half.
     static var barTrack: LinearGradient {
@@ -232,8 +223,8 @@ enum Pocket {
         (0, 0xd9dadc), (0.04, 0xd9dadc), (0.09, 0xfefefe), (0.28, 0xf4f4f5), (0.5, 0xf0f0f1), (0.54, 0xe5e5e7),
         (0.74, 0xe8e8ea), (0.88, 0xededef), (0.94, 0xe9e9eb), (0.97, 0xd8d9db), (1, 0xd8d9db),
     ]
-    /// CLA-273 "Blue 1": the fill of the playing progress bar only, with a hard step at the middle. The volume bar,
-    /// the slider knob and the scrub diamond keep `soft`.
+    /// CLA-273 "Blue 1": the fill of the playing progress bar, with a hard step at the middle. #820: the volume bar,
+    /// the slider knob and the scrub diamond take it too.
     static var progressFill: LinearGradient {
         LinearGradient(
             stops: progressFillStops.map { .init(color: Color(hex: $0.1), location: $0.0) }, startPoint: .top, endPoint: .bottom)

@@ -19,7 +19,6 @@ import Testing
         #expect(!phone.menuBar && !phone.views3D && phone.buttonVolumeBar && !phone.search)
         #expect(f.colorChoice && Features(.macStore).colorChoice && !phone.colorChoice)  // the phone is always black
         #expect(f.settingsLogOut && Features(.macStore).settingsLogOut && !phone.settingsLogOut)  // CLA-275
-        #expect(f.barsMatch && Features(.macStore).barsMatch && phone.barsMatch)  // #820: Mac and iPhone
     }
 
     @Test func theMacKeepsTodaysRows() {
