@@ -32,9 +32,9 @@ import Testing
     static let alleyOutside = "applemusic:album:Up Your Alley" + sep + "Joan Jett & the Blackhearts"
     static let alleyOwned = Track(id: "applemusic:song:i.j1", title: "I Hate Myself for Loving You", artist: "Joan Jett & the Blackhearts",
                                   duration: 100, album: alley, number: 1)
-    static let alleyPlaylist = [2, 3].map {
-        Track(id: "applemusic:song:j\($0)", title: "Song \($0)", artist: "Joan Jett & the Blackhearts", duration: 100,
-              album: Album(id: alleyOutside, name: "Up Your Alley", artist: "Joan Jett & the Blackhearts"), number: $0)
+    static let alleyPlaylist = [2, 3].map { (n: Int) -> Track in
+        Track(id: "applemusic:song:j\(n)", title: "Song \(n)", artist: "Joan Jett & the Blackhearts", duration: 100,
+              album: Album(id: alleyOutside, name: "Up Your Alley", artist: "Joan Jett & the Blackhearts"), number: n)
     }
 
     // A library album that no playlist song has.
