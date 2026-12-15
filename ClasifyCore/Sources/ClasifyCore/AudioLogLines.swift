@@ -193,11 +193,17 @@ public enum QueueKinds {
 
     /// The letter for one entry; `id` is nil for an entry with no song.
     public static func kind(_ id: String?, playlistOnly: Bool = false) -> Character {
-        "?"  // CLA-352: test first
+        guard let id else { return "-" }
+        if playlistOnly { return "P" }
+        if id.hasPrefix("i.") { return "L" }
+        return !id.isEmpty && id.allSatisfy(\.isASCII) && id.allSatisfy(\.isNumber) ? "C" : "O"
     }
 
     /// For example "PLCO- (playlist only 1, library 1, catalog 1, other 1, no song 1)".
     public static func line(_ kinds: [Character]) -> String {
-        ""  // CLA-352: test first
+        func count(_ letter: Character) -> Int { kinds.filter { $0 == letter }.count }
+        let letters = kinds.isEmpty ? "none" : String(kinds.prefix(shown)) + (kinds.count > shown ? "+\(kinds.count - shown)" : "")
+        return "\(letters) (playlist only \(count("P")), library \(count("L")), catalog \(count("C")), "
+            + "other \(count("O")), no song \(count("-")))"
     }
 }
