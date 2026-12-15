@@ -134,26 +134,22 @@ struct AlbumPanel: View {
         height - barHeight - (bar ? nowBarHeight : 0)
     }
 
-    /// CLA-327 (Jason 12:03 JST 12-15): the whole rows that fit in the rows' room. The list ends
-    /// clean there, inside the round bottom, with no slice of a next row.
-    static func listHeight(_ height: CGFloat, bar: Bool = false) -> CGFloat {
-        (rowsHeight(height, bar: bar) / rowHeight).rounded(.down) * rowHeight
-    }
-
     /// CLA-327: the panel's corners (all four) and its shadow: plain black, even all around.
     static let radius: CGFloat = 5
     static let shadowOpacity = 0.34, shadowRadius: CGFloat = 2
+    /// The panel's light grey.
+    static let color = Color(hex: 0xf4f6f8)
 
     /// How far the rows move up: `off` rows, but never past the last row's bottom at the
-    /// bottom of the list (`listHeight`).
+    /// bottom of the rows' room.
     static func scroll(off: Int, songs: Int, height: CGFloat, bar: Bool = false) -> CGFloat {
-        min(CGFloat(max(off, 0)) * rowHeight, max(0, rowHeight * CGFloat(songs) - listHeight(height, bar: bar)))
+        min(CGFloat(max(off, 0)) * rowHeight, max(0, rowHeight * CGFloat(songs) - rowsHeight(height, bar: bar)))
     }
 
     /// The scroll bar's thumb in a track `track` points long: its length shows the part of the
     /// list on screen, at least `PocketList.minThumb`. Nil when all rows fit.
     static func thumb(track: CGFloat, songs: Int, scroll: CGFloat, height: CGFloat, bar: Bool = false) -> (length: CGFloat, offset: CGFloat)? {
-        let view = listHeight(height, bar: bar), all = rowHeight * CGFloat(songs)
+        let view = rowsHeight(height, bar: bar), all = rowHeight * CGFloat(songs)
         guard all > view else { return nil }
         let length = max(PocketList.minThumb, track * view / all)
         return (length, (track - length) * scroll / (all - view))
@@ -191,9 +187,6 @@ struct AlbumPanel: View {
                         ForEach(text.songs.indices, id: \.self) { i in row(text.songs[i], selected: i == sel) }
                     }
                     .offset(y: -scroll)
-                    // CLA-327: whole rows only; under them the panel's own color.
-                    .frame(width: Self.width, height: Self.listHeight(height, bar: now != nil), alignment: .top)
-                    .clipped()
                 }
             }
             .frame(width: Self.width, height: Self.rowsHeight(height, bar: now != nil), alignment: .top)
@@ -205,11 +198,16 @@ struct AlbumPanel: View {
         }
         .overlay(alignment: .topTrailing) { scrollBarView(scroll: scroll) }
         .frame(width: Self.width, height: height)
-        .background(Color(hex: 0xf4f6f8))
-        // CLA-327 (Jason 12:03 JST 12-15): round on all four corners, no outline, and a soft
-        // even shadow, as his iPod's panel (was: top corners 3, a black 25 % line, 35 % y 4).
+        .background(Self.color)
+        // CLA-327 (Jason 12:03 JST 12-15): round on all four corners (the last row is cut by the
+        // round bottom), no outline, and a soft even shadow, as his iPod's panel (was: top
+        // corners 3, a black 25 % line, 35 % y 4). The shadow comes from a shape behind the
+        // panel, so the rows' text gets none.
         .clipShape(RoundedRectangle(cornerRadius: Self.radius))
-        .shadow(color: .black.opacity(Self.shadowOpacity), radius: Self.shadowRadius)
+        .background {
+            RoundedRectangle(cornerRadius: Self.radius).fill(Self.color)
+                .shadow(color: .black.opacity(Self.shadowOpacity), radius: Self.shadowRadius)
+        }
         .accessibilityElement(children: .contain)
     }
 
@@ -242,7 +240,7 @@ struct AlbumPanel: View {
     /// Our song list's scroll bar: 3 points, #5d6772, 2 points under the top bar and 2 from
     /// the right. It shows on open and while the wheel moves, then fades out over 0.4 s.
     @ViewBuilder private func scrollBarView(scroll: CGFloat) -> some View {
-        let track = Self.listHeight(height, bar: now != nil) - 4
+        let track = Self.rowsHeight(height, bar: now != nil) - 4
         if let thumb = Self.thumb(track: track, songs: text.songs.count, scroll: scroll, height: height, bar: now != nil) {
             Capsule().fill(Color(hex: 0x5d6772))
                 .frame(width: 3, height: thumb.length)

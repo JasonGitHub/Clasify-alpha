@@ -19,7 +19,7 @@ import Testing
             #expect(PocketBodyPart.nano(color).measures.nowTextTops == [36.3, 57.2, 74, 91.4])
         }
         #expect(m.flowSide == 120 && m.flowTop == 22 && m.flowFirst == 68 && m.flowStep == 27)
-        #expect(m.flowPerspective == 86 && m.flowSpread == 38 && m.panelMin == 188 && m.panelMax == 197)
+        #expect(m.flowPerspective == 86 && m.flowSpread == 44 && m.panelMin == 188 && m.panelMax == 197)
         // #828: the Mac's strip keeps its 1/4 reflection, 0.35 to 0, and picks covers by its side.
         #expect(m.flowPixelSide == m.flowSide && m.flowReflectionRatio == 0.25)
         #expect(m.flowReflectionFade == [FadeStop(0.35, at: 0), FadeStop(0, at: 1)])

@@ -6,13 +6,13 @@ import Testing
 @testable import ClasifySkins
 
 /// CLA-327 (CTO on #885): the turn frame at 0.75 showed a seam. This draws the panel's turn at
-/// 0.75 four ways, side by side, with a copy of `AlbumPanel`'s body: the edge of main 834140e
-/// (top corners 3, the 25 % line, shadow 35 % radius 7 y 4) or CLA-327's (radius 5, shadow 34 %
-/// radius 2), each with and without the whole-rows clip (`cla327-turn-probe-<phone|mac>.png`).
+/// 0.75 two ways, side by side, with a copy of `AlbumPanel`'s body: on the left the edge of main
+/// 834140e (top corners 3, the 25 % line, shadow 35 % radius 7 y 4), on the right CLA-327's
+/// (radius 5, shadow 34 % radius 2 from a shape behind the panel) (`cla327-turn-probe-<phone|mac>.png`).
 struct ProbePanel: View {
     let text: Labels.PanelText
     let height: CGFloat
-    let newEdge: Bool, listClip: Bool
+    let newEdge: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -26,7 +26,7 @@ struct ProbePanel: View {
             .background(AlbumPanel.bar)
             Color(hex: 0x2d3642).frame(height: 1)
             Group {
-                let rows = VStack(spacing: 0) {
+                VStack(spacing: 0) {
                     ForEach(text.songs.indices, id: \.self) { i in
                         HStack(spacing: 12) {
                             FadeLine(Text(text.songs[i].title))
@@ -41,17 +41,12 @@ struct ProbePanel: View {
                         .overlay(alignment: .bottom) { Color.black.opacity(0.06).frame(height: 1) }
                     }
                 }
-                if listClip {
-                    rows.frame(width: AlbumPanel.width, height: AlbumPanel.listHeight(height), alignment: .top).clipped()
-                } else {
-                    rows
-                }
             }
             .frame(width: AlbumPanel.width, height: AlbumPanel.rowsHeight(height), alignment: .top)
             .clipped()
         }
         .frame(width: AlbumPanel.width, height: height)
-        .background(Color(hex: 0xf4f6f8))
+        .background(AlbumPanel.color)
         .modifier(ProbeEdge(new: newEdge))
     }
 }
@@ -60,7 +55,8 @@ struct ProbeEdge: ViewModifier {
     let new: Bool
     func body(content: Content) -> some View {
         if new {
-            content.clipShape(RoundedRectangle(cornerRadius: 5)).shadow(color: .black.opacity(0.34), radius: 2)
+            content.clipShape(RoundedRectangle(cornerRadius: 5))
+                .background { RoundedRectangle(cornerRadius: 5).fill(AlbumPanel.color).shadow(color: .black.opacity(0.34), radius: 2) }
         } else {
             content.clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3))
                 .overlay {
@@ -82,13 +78,10 @@ extension PocketSnapshotTests {
             let height = AlbumPanel.height(songs: text.songs.count, bar: false, m: m)
             let albums = s.coverFlowAlbums
             let frames = HStack(spacing: 8) {
-                // main 834140e, CLA-327, CLA-327 with no list clip, main's edge with the list clip.
-                let variants = [(false, false), (true, true), (true, false), (false, true)]
-                ForEach(0..<4, id: \.self) { k in
-                    let v = variants[k]
+                ForEach([false, true], id: \.self) { new in
                     ZStack(alignment: .topLeading) {
                         CoverFlowStrip(albums: albums, covers: s.albumCovers, pos: 3, spread: 0.75, hidesMiddle: true)
-                        ProbePanel(text: text, height: height, newEdge: v.0, listClip: v.1)
+                        ProbePanel(text: text, height: height, newEdge: new)
                             .scaleEffect(x: -1, y: 1)
                             .frame(width: AlbumPanel.width, height: height)
                             .modifier(CoverTurn(turn: 0.75, m: m))

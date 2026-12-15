@@ -72,7 +72,7 @@ extension PocketSnapshotTests {
     }
 
     @Test func theSongPanelHasRoundCornersASoftShadowAndCloserCovers() throws {
-        #expect(PocketMeasures().flowSpread == 38 && abs(PocketMeasures.phone.flowSpread - 46.8) < 1e-9)
+        #expect(PocketMeasures().flowSpread == 44 && abs(PocketMeasures.phone.flowSpread - 46.8) < 1e-9)
         #expect(AlbumPanel.radius == 5 && AlbumPanel.shadowOpacity == 0.34)
         for c in Self.panelCases {
             for phone in Self.phones where phone.name != "16" {

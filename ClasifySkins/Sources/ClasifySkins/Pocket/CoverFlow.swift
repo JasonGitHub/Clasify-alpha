@@ -207,7 +207,7 @@ struct CoverFlowStrip: View, Animatable {
     /// CLA-202: the large cover ID of each album that has one (`AppState.albumLargeCovers`).
     var largeCovers: [String: String] = [:]
     var pos: Double
-    /// How far the side covers have moved out for the song panel, 0 to 1 (card AF): `PocketMeasures.flowSpread` (38 on the Mac, 46.8 on the phone, CLA-327).
+    /// How far the side covers have moved out for the song panel, 0 to 1 (card AF): `PocketMeasures.flowSpread` (44 on the Mac, 46.8 on the phone, CLA-327).
     var spread = 0.0
     /// The song panel shows: the middle cover and the names hide (card AF).
     var hidesMiddle = false

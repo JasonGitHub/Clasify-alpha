@@ -82,8 +82,7 @@ struct PocketMeasures: Equatable, Sendable {
     var flowSide: CGFloat = 120, flowTop: CGFloat = 22
     var flowFirst: Double = 68, flowStep: Double = 27
     var flowPerspective: CGFloat = 86
-    /// CLA-327 (Jason 12:03 JST 12-15): 6 closer than card AF's 44, as on the phone.
-    var flowSpread: Double = 38
+    var flowSpread: Double = 44
     /// #828: the side that picks a Cover Flow cover's pixels (`coverPixels`): the large or the
     /// default cover, and whether the default one may stand in (`CoverSize.smallStandsIn`, at
     /// most 600 px). The phone keeps its old 144 here, so on a Pro Max (563 px, not 631) the
@@ -153,7 +152,7 @@ struct PocketMeasures: Equatable, Sendable {
         nowTilt: 0.001259 / 1.185,
         nowTextLeft: 176.8, nowTextTops: [57.3, 76.3, 92.6, 127.7],  // CLA-228: -7.1, -9.4, -9.9, +7.8; CLA-305: +6
         flowSide: 161.3, flowTop: 24.3, flowFirst: 89, flowStep: 28.6, flowPerspective: 115.6,
-        flowSpread: 44 * 1.2 - 6,  // CLA-327: 46.8, each side cover's inner edge under the panel
+        flowSpread: 44 * 1.2 - 6,  // CLA-327: 46.8, each side cover's inner edge under the panel (the Mac's 44 has no gap)
         flowPixelSide: 120 * 1.2,
         flowReflectionRatio: 54.5 / 150,
         flowReflectionFade: phoneReflectionFade,
