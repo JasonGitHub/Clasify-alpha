@@ -289,11 +289,27 @@ public struct PocketSkin: View {
         if case .nowCoverFly = action { return true }
         return false
     }
+    /// CLA-306 (Jason 11:16 and 12:08 JST 12-15): a Cover Flow finger move or lift. It makes no
+    /// click sound; the click and tap per cover come from the store (`onFlowTick`).
+    static func fingerMoves(_ action: Action) -> Bool {
+        switch action {
+        case .flowDrag, .flowLift: true
+        default: false
+        }
+    }
+
+    /// Whether the action clicks here (with the Clicker setting on): a button press does. A key
+    /// that repeats, an input count (CLA-97), a cover tap's second step (CLA-257) and a Cover
+    /// Flow finger move (CLA-306) do not. A tap on a cover (`.flowTap`) is a press and clicks.
+    static func clicks(_ action: Action) -> Bool {
+        !repeats(action) && !counts(action) && !followsTap(action) && !fingerMoves(action)
+    }
+
     /// A button press clicks when the Clicker setting is on. A wheel step clicks in the app,
     /// and only when it moved something. Then it sends the action.
     private func input(_ action: Action) {
         // CLA-97: `.inputUsed` only counts the step next to it, so it does not click.
-        if state.clicker, !Self.repeats(action), !Self.counts(action), !Self.followsTap(action) { Clicker.shared.click() }
+        if state.clicker, Self.clicks(action) { Clicker.shared.click() }
         send(action)
     }
 }
