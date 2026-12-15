@@ -72,7 +72,8 @@ import Testing
     /// A song with no list of ours (a Spotify station) loads alone.
     @Test func aSongWithNoListLoadsAlone() {
         var s = mainMenu()
-        s.resumeWaiting = ResumeSpot(service: .spotify, list: "", track: "spotify:track:x", t: 0)
+        s.service = .appleMusic  // Spotify plays no song with no list: such a spot is not kept
+        s.resumeWaiting = ResumeSpot(service: .appleMusic, list: "", track: "spotify:track:x", t: 0)
         #expect(send(&s, .tick).contains(.readResumeSong(list: "", track: "spotify:track:x")))
         let song = Track(id: "spotify:track:x", title: "x", artist: "y", duration: 100)
         send(&s, .resumeRead(list: "", track: "spotify:track:x", tracks: [song]))
@@ -264,5 +265,56 @@ import Testing
         #expect(s.resumePick == TrackRef(playlist: "focus", track: "f2"))
         let fx = send(&s, .transport(.playPause))
         #expect(moves(fx) == [.loadAt(trackID: "f2", context: "focus", at: 20, generation: s.playGen)])
+    }
+
+    /// Codex on set 10 (#900): Spotify plays no song without a list (`contextURI(for: nil)`), so
+    /// a Spotify song with no list of ours (a station that Spotify played) is not kept: a saved
+    /// one is removed at launch and shows nothing, and showing one removes the last spot.
+    @MainActor @Test func aSpotifySongWithNoListIsNotKept() {
+        let station = ResumeSpot(service: .spotify, list: "", track: "spotify:track:x", t: 7)
+        let saved = FakeSettings()
+        ResumeSpot.save(station, to: saved)
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: AppState(), env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: saved)
+        #expect(store.state.resumeWaiting == nil && ResumeSpot(from: saved) == nil)
+        var s = mainMenu()
+        s.resumeWaiting = station
+        #expect(!send(&s, .tick).contains(.readResumeSong(list: "", track: "spotify:track:x")))
+        #expect(s.resumeWaiting == nil)
+        var p = mainMenu()  // nothing plays, so Spotify's song is taken over
+        send(&p, .adopted(track: "spotify:track:x", playlist: nil, playing: true, position: 3, generation: p.playGen))
+        #expect(p.current?.track == "spotify:track:x" && p.resumeSpot == nil)  // a quit then removes the last spot: nothing shows
+        p.service = .appleMusic
+        #expect(p.resumeSpot != nil)  // Apple Music loads a song alone
+    }
+
+    /// Codex on set 10 (#900), checked against `SpotifyConnectPlayer.fail`: a failed load of
+    /// the restored song sends `.loadFailed` alone the first time (no snapshot: nothing played
+    /// before it), and `.loadFailed` then `.trackChanged` of the same song on a second try (the
+    /// snapshot of the first try). Both keep the song paused, and Play tries again.
+    @Test func aFailedSpotifyLoadOfTheRestoredSongKeepsItAsSpotifySendsIt() {
+        var s = waiting()
+        send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks), .transport(.playPause))
+        send(&s, .loadFailed("That song can’t play here", generation: s.playGen))
+        #expect(s.resumePick == TrackRef(playlist: "focus", track: "f2"))
+        send(&s, .transport(.playPause))
+        send(&s, .loadFailed("That song can’t play here", generation: s.playGen),
+             .trackChanged("f2", playing: false, generation: s.playGen))
+        #expect(s.current == TrackRef(playlist: "focus", track: "f2") && s.t == 20 && !s.isPlaying)
+        #expect(s.resumePick == TrackRef(playlist: "focus", track: "f2"))
+        let fx = send(&s, .transport(.playPause))
+        #expect(moves(fx) == [.loadAt(trackID: "f2", context: "focus", at: 20, generation: s.playGen)])
+    }
+
+    /// Codex on #901: a Spotify song with no list taken over at launch, before the last run's
+    /// song shows, removes the last spot too: it would come back at the next start instead.
+    @MainActor @Test func aSpotifySongWithNoListAtLaunchRemovesTheLastSpot() {
+        let saved = FakeSettings()
+        saved.values = ["setup.done": "true", "activate.done": "true"]  // the Store loads these over the state
+        ResumeSpot.save(spot, to: saved)
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: mainMenu(), env: Dependencies(now: { 100 }, random: { _ in 0 }), settings: saved)
+        #expect(store.state.resumeWaiting == spot)
+        store.send(.adopted(track: "spotify:track:x", playlist: nil, playing: true, position: 3, generation: store.state.playGen))
+        #expect(store.state.current?.track == "spotify:track:x" && store.state.resumeWaiting == nil)
+        #expect(ResumeSpot(from: saved) == nil)
     }
 }

@@ -239,6 +239,12 @@ public final class Store {
     @ObservationIgnored public var playLog = PlayLog.shared
     /// CLA-334: the main menu cover sets' play log lines.
     @ObservationIgnored var artLog = MainArtLog()
+    /// CLA-336: the play log line per Cover Flow finger gesture.
+    @ObservationIgnored var flowLog = FlowGestureLog()
+
+    /// CLA-336: the phone asked the Taptic Engine for a flow step's tap (in `onFlowTick`), for
+    /// the play log's "taps" count.
+    public func flowTapped() { flowLog.tapped() }
     /// #809: adds the playing song to the library. Only the iPhone sets it; nil on the Mac,
     /// where the library stays read-only. With none, the center does not hold
     /// (`AppState.hasLibraryWriter`), and an add that still comes ends as `.failed`.
@@ -324,9 +330,9 @@ public final class Store {
         if !self.state.features.services.contains(self.state.service) { self.state.service = self.state.features.services[0] }
         // CLA-331: the last run's song, shown paused once its list is read (`resumeStep`).
         if let settings, let spot = ResumeSpot(from: settings) {
-            if spot.service == self.state.service {
+            if spot.service == self.state.service, spot.canPlayBack {
                 self.state.resumeWaiting = spot
-            } else {  // another service's spot would never show: it goes (CTO on #895)
+            } else {  // another service's spot, or one Spotify cannot load, would never show: it goes (CTO on #895)
                 ResumeSpot.save(nil, to: settings); resumeWritten = nil
             }
         }
@@ -488,9 +494,10 @@ public final class Store {
         case .remove?: ResumeSpot.save(nil, to: store); resumeWritten = nil
         case nil: break
         }
-        // CLA-331 (CTO on #895): the last run's spot left with no song on screen (its song is
-        // gone, or another service is on): it is removed, so it is not read at each start.
-        if before.resumeWaiting != nil, state.resumeWaiting == nil, state.current == nil, resumeWritten != nil {
+        // CLA-331 (CTO on #895): the last run's spot left with no song on screen that is kept
+        // (its song is gone, another service is on, or Spotify took over a song with no list,
+        // Codex on #901): it is removed, so it does not come back at the next start.
+        if before.resumeWaiting != nil, state.resumeWaiting == nil, state.resumeSpot == nil, resumeWritten != nil {
             ResumeSpot.save(nil, to: store); resumeWritten = nil
         }
     }
@@ -514,11 +521,19 @@ public final class Store {
         if let settingsStore { saveResumeSpot(action, from: before, to: settingsStore) }
         if case .wheel = action, wheelMoved(from: before, to: state) { onWheelStep?() }
         // CLA-306: a cover that the finger or a coast brings to the middle taps (no click sound).
+        var flowMoved = false, flowTicked = false
         if action.isFlow, Self.flowMoved(from: before, to: state) {
+            flowMoved = true
             onFlowMoved?()
             if now - lastFlowTick >= Self.flowTickGap {
                 lastFlowTick = now
+                flowTicked = true
                 onFlowTick?()
+            }
+        }
+        if playLog.isOn {  // CLA-336: the line per Cover Flow finger gesture
+            for line in flowLog.record(action, from: before, to: state, moved: flowMoved, ticked: flowTicked, now: now) {
+                playLog.add(line)
             }
         }
         logPlay(action, from: before, effects: effects, now: now)

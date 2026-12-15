@@ -466,6 +466,8 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(!PocketSkin.clicks(.flowDrag(travel: 0.5)))
         #expect(!PocketSkin.clicks(.flowLift(velocity: 3)))
         #expect(PocketSkin.clicks(.flowTap(index: 2)))
+        // CLA-336: a side cover's tap clicks through the store's step only; the middle one here.
+        #expect(!PocketSkin.clicks(.flowTap(index: 2), sel: 1) && PocketSkin.clicks(.flowTap(index: 2), sel: 2))
         #expect(PocketSkin.clicks(.select) && PocketSkin.clicks(.menu) && PocketSkin.clicks(.play))
         #expect(!PocketSkin.clicks(.wheel(1)) && !PocketSkin.clicks(.inputUsed(.wheelKeys)))
     }
