@@ -1154,7 +1154,7 @@ import Testing
     /// Shuffle shows both arrowheads on the right.
     @Test func modeIconsDrawTheirShapes() throws {
         func shot(_ kind: ModeIcon.Kind) throws -> Snapshot {
-            let view = ModeIcon(kind: kind).foregroundStyle(Color(hex: 0x4f5965)).background(ModeIcon.cut)
+            let view = ModeIcon(kind: kind).foregroundStyle(Color(hex: 0x4f5965)).background(Color(hex: 0xedf2f6))
             let renderer = ImageRenderer(content: view)
             renderer.scale = CGFloat(Snapshot.scale)
             return Snapshot(bitmap: NSBitmapImageRep(cgImage: try #require(renderer.cgImage)))

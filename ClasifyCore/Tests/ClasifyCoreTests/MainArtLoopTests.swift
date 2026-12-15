@@ -91,6 +91,26 @@ import Testing
         #expect(abs(s.artLoopUntil - (due + Self.period)) < 1e-6)  // one wake-up a loop, on the same clock
     }
 
+    /// CLA-226 (Codex on #873): while the phone's screen is dark, the dark copy holds the main
+    /// menu's covers still at the time it went dark. A new set would give it other covers at
+    /// another time origin, so the held cover jumped once a loop. The set stays while dark (the
+    /// pan goes on underneath), and the next set comes a loop after the screen lights.
+    @Test func theSetStaysWhileTheScreenIsDark() {
+        var s = appleMenu(albums: 12)
+        s.platform = .phone
+        s.keepScreenOn = true
+        s.backlightDark = true
+        let first = covers(s.mainArt), start = s.artSetAt, due = s.artLoopUntil
+        tick(&s, at: due + 0.1)
+        #expect(s.backlightDark)  // still dark: the setting is On and the app in front
+        #expect(covers(s.mainArt) == first && s.artSetAt == start)
+        #expect(abs(s.artLoopUntil - (due + Self.period)) < 1e-6)  // checked again a loop later
+        s.backlightDark = false  // lit
+        let next = covers(s.nextArt), later = s.artLoopUntil
+        tick(&s, at: later + 0.1)
+        #expect(covers(s.mainArt) == next)
+    }
+
     /// A row with its own covers has no loop; back on a default row, the loop counts from when
     /// the set started, as the panel's own clock does.
     @Test func aRowWithItsOwnCoversStopsTheLoop() {
