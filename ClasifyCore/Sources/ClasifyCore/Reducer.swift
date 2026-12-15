@@ -526,9 +526,13 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     // CLA-97, `app_speed`: not on a launch in setup, as that time holds the person's own login steps.
     if action == .launch && s.setupDone && s.launchedAt == nil { s.launchedAt = env.now() }
     let before = BeforeEvents(s, action), steps = BeforeFirstSteps(s, action)
-    var run = ReducerRun(s, action, env)
+    // CLA-350: the state swaps into the run and back, so no second owner holds its arrays while
+    // the run writes them (a write to a shared array copies the whole array). The run starts
+    // with `runStart`, a state made once, so the swap allocates nothing.
+    var run = ReducerRun(runStart, action, env)
+    swap(&s, &run.s)
     var fx = run.run()
-    s = run.s
+    swap(&s, &run.s)
     fx += searchReads(&s)
     fx += resumeListRead(&s, action)  // CLA-348: before the read-ahead's later keys
     fx += readAheads(&s)
@@ -551,6 +555,9 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
 /// were nested functions in one 2,394-line `reduceAction` are its `mutating` methods, with the
 /// same text: each has its own stack frame, and Swift checks every access to `s` at compile
 /// time. `reduce` gives it the state and takes the state back.
+/// CLA-350: the state a `ReducerRun` holds before `reduce` swaps the real state in.
+private let runStart = AppState()
+
 struct ReducerRun {
     var s: AppState
     let action: Action
