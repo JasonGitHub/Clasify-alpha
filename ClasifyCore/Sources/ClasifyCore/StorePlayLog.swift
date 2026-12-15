@@ -20,6 +20,8 @@ extension Store {
             let found = tracks?.contains { $0.id == id } ?? false
             log.add("resume spot: " + (state.resumePick != nil ? "found" : tracks == nil ? "read failed"
                 : found ? "another song showed first" : "song gone"))
+        case .libraryAddEnded(let result, let id) where before.addsRunning[id] == true && state.current?.track != id:
+            log.add("library add: ended \(result) after the song changed, no toast")  // CLA-320 (d), no IDs
         case .accountChanged:  // CLA-269: the decision the reducer took
             log.add("account changed: " + (state.restoring && !before.restoring ? "lists and queue forgotten, reading again" : "nothing done"))
         default: break

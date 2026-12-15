@@ -436,4 +436,34 @@ import Testing
         send(&s, .trackChanged("f9", playing: true, generation: s.playGen))
         #expect(s.isPlaying && s.current?.track == "f9" && s.t == 20 && !s.loadPending)
     }
+
+    /// Codex on #905: a list start that waits for its read, made after an early Play, wins: the
+    /// restore answer then plays nothing and the list starts once read.
+    @Test func aListStartThatWaitsForItsReadWinsOverAnEarlyPlay() {
+        var s = waiting()
+        send(&s, .tick, .play)
+        #expect(s.resumeBox.value.playOnRestore)
+        send(&s, .wheel(1), .select, .playlistsLoaded(token: 1, playlists: [focusInfo]))
+        send(&s, .play)  // Play on the Focus row: not read yet, so it waits for its songs
+        #expect(s.top.loading && s.startToken != nil && !s.resumeBox.value.playOnRestore)
+        let fx = send(&s, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
+        #expect(moves(fx).isEmpty && s.top.screen == .tracks(playlist: "focus"))
+        send(&s, .tracksLoaded(token: s.top.token, playlist: "focus", tracks: focus.tracks))
+        #expect(s.current?.playlist == "focus" && s.top.screen == .now && s.resumePick == nil)
+    }
+
+    /// Codex on #907: MENU back from a list that waits for its songs leaves its start behind.
+    /// A later early Play on the main menu still waits for the restore, and the answer plays it.
+    @Test func anEarlyPlayAfterLeavingAWaitingListStillPlays() {
+        var s = waiting()
+        send(&s, .wheel(1), .select, .playlistsLoaded(token: 1, playlists: [focusInfo]))
+        send(&s, .play)  // Play on the Focus row: not read yet, so it waits for its songs
+        #expect(s.top.loading && s.startToken != nil)
+        send(&s, .menu, .menu)  // back to the main menu, the list never read
+        #expect(s.top.screen == .main)
+        send(&s, .tick, .play)
+        #expect(s.resumeBox.value.playOnRestore)
+        send(&s, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
+        #expect(s.current == TrackRef(playlist: "focus", track: "f2") && s.isPlaying)
+    }
 }
