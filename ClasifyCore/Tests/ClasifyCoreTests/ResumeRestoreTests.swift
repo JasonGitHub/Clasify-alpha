@@ -248,4 +248,21 @@ import Testing
         send(&t, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
         #expect(t.stack[0].sel == 0)
     }
+
+    /// Codex on #895: another song picked before Play that fails to load gives back the restored
+    /// song as it was: paused, not loaded, so Play loads it at its place.
+    @Test func aFailedOtherSongGivesBackTheUnloadedRestoredSong() {
+        var s = waiting()
+        send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
+        // Row 0 is Now Playing now, so Playlists is two rows down.
+        send(&s, .wheel(2), .select, .playlistsLoaded(token: 1, playlists: [focusInfo]),
+             .select, .tracksLoaded(token: 2, playlist: "focus", tracks: focus.tracks))
+        send(&s, .select)  // the first Focus song
+        #expect(s.current?.playlist == "focus" && s.current?.track != "f2" && s.loadPending)
+        send(&s, .loadFailed("That song can’t play here", generation: s.playGen))
+        #expect(s.current == TrackRef(playlist: "focus", track: "f2") && s.t == 20 && !s.isPlaying)
+        #expect(s.resumePick == TrackRef(playlist: "focus", track: "f2"))
+        let fx = send(&s, .transport(.playPause))
+        #expect(moves(fx) == [.loadAt(trackID: "f2", context: "focus", at: 20, generation: s.playGen)])
+    }
 }
