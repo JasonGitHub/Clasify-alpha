@@ -492,6 +492,49 @@ struct K3DPose: Equatable {
     var shadowBlack: Double?
 }
 
+/// CLA-299 (frame test on #875: a Body spin never seen, the main thread 0.86 s in
+/// `currentDrawable`): with `presentsWithTransaction` a drawable comes back only after a committed
+/// transaction has shown the frame after it. A second draw in the same, not yet committed
+/// transaction could find all 3 drawables in use and wait for `nextDrawable`'s 1 s timeout, as the
+/// commit that frees one cannot run meanwhile. So while a presented frame waits for its commit, a
+/// draw of the same kind is skipped and drawn once the commit is done. A hand-over frame (it shows
+/// or stops showing the body or the shadow, or draws at a new place or size) is always drawn: it
+/// must come in the same transaction as the SwiftUI change it goes with (CLA-196, CLA-138).
+struct K3DPresentGate: Equatable {
+    /// A presented frame waits for its transaction's commit: the number of that present.
+    private(set) var pending: Int?
+    /// A draw was skipped: draw again once the commit is done.
+    private(set) var redraw = false
+    private var count = 0
+
+    /// Whether a frame may take a drawable now.
+    mutating func mayDraw(handover: Bool) -> Bool {
+        guard pending != nil, !handover else { return true }
+        redraw = true
+        return false
+    }
+
+    /// A frame was presented in the current transaction. Returns its number for `committed(_:)`.
+    mutating func presented() -> Int {
+        count += 1
+        pending = count
+        return count
+    }
+
+    /// The transaction of present `number` committed, or its safety timer ran. A later present's
+    /// number keeps its own wait. Returns true when a skipped frame must be drawn now.
+    mutating func committed(_ number: Int) -> Bool {
+        guard pending == number else { return false }
+        pending = nil
+        defer { redraw = false }
+        return redraw
+    }
+
+    /// The longest a present keeps the gate shut if no commit is reported (the view left its
+    /// window, or Core Animation ran no completion): a stuck gate would freeze the device.
+    static let safety = 0.1
+}
+
 final class K3DLayerView: MTKView {
     var pose = K3DPose()
     /// CLA-196: the body drawn; its shape picks the renderer.
@@ -617,6 +660,36 @@ final class K3DLayerView: MTKView {
     private var drewLast = false
     /// CLA-196: what the last frame drawn showed: the body, and the drop shadow.
     var drawnShows = (body: false, shadow: false)
+    /// CLA-299: the center and size of the last frame drawn (a new one is a hand-over frame).
+    var drawnPlace: (center: CGPoint?, size: CGSize) = (nil, .zero)
+    /// CLA-299: skips a draw while a presented frame waits for its commit (`K3DPresentGate`).
+    private(set) var presentGate = K3DPresentGate()
+
+    /// CLA-299: whether a frame may take a drawable now; a skipped one is drawn after the commit.
+    func mayTakeDrawable(handover: Bool) -> Bool {
+        let may = presentGate.mayDraw(handover: handover)
+        if !may, let sink = K3DFrameLog.sink { sink(String(format: "draw skipped angle=%.1f (a frame waits for its commit)", pose.angle)) }
+        return may
+    }
+
+    /// CLA-299: a frame was presented in the current transaction. Its commit, or at the latest
+    /// `K3DPresentGate.safety` later, opens the gate again.
+    func presentedInTransaction() {
+        let number = presentGate.presented()
+        CATransaction.begin()
+        CATransaction.setCompletionBlock(Self.commitHandler(for: self, number: number))
+        CATransaction.commit()
+        DispatchQueue.main.asyncAfter(deadline: .now() + K3DPresentGate.safety) { [weak self] in self?.presentCommitted(number) }
+    }
+
+    /// Made outside the main actor, as `K3DRenderer.presentedHandler`: Core Animation calls it.
+    nonisolated static func commitHandler(for view: K3DLayerView, number: Int) -> @Sendable () -> Void {
+        { [weak view] in Task { @MainActor in view?.presentCommitted(number) } }
+    }
+
+    func presentCommitted(_ number: Int) {
+        if presentGate.committed(number) { needsDisplay = true }
+    }
 
     /// Draws and presents one frame now, in the current transaction, through MTKView's own
     /// `draw()`: it gives the frame a new drawable and lets go of it after the draw, as in a
@@ -1174,6 +1247,10 @@ final class K3DLayerView: MTKView {
         show(screen: view.screen, tint: view.screenTint)
         show(old: view.oldScreen, tint: view.oldTint)
         waited("textures")
+        // CLA-299: a frame that changes what shows, or where, is always drawn (`K3DPresentGate`).
+        let shows = (body: center != nil && !pose.hidden, shadow: center != nil && pose.shadow)
+        let handover = shows != view.drawnShows || center != view.drawnPlace.center || view.bounds.size != view.drawnPlace.size
+        guard view.mayTakeDrawable(handover: handover) else { return false }
         let current = view.currentDrawable
         waited("currentDrawable")
         guard let drawable = current, let buffer = queue.makeCommandBuffer(), view.bounds.width > 0,
@@ -1196,7 +1273,6 @@ final class K3DLayerView: MTKView {
         // turn's end) two shadows. So for such a frame only, the commit waits until the GPU
         // has finished it, for at most `handoverWait` (CTO 12-04: a GPU stall on CI held the main
         // thread 168 ms; a late picture is the smaller fault). Past that, it presents anyway.
-        let shows = (body: center != nil && !pose.hidden, shadow: center != nil && pose.shadow)
         if center != nil, K3DLayerView.fits(view.bounds.size, view.expectedSize), shows.body != view.reportedBody {
             // Codex on #577: a pixel-rounded size fits too; else the gate waits 0.3 s.
             // In the transaction this frame is presented in, or the next one: never before it. Not
@@ -1207,6 +1283,7 @@ final class K3DLayerView: MTKView {
         }
         let done = shows != view.drawnShows ? DispatchSemaphore(value: 0) : nil
         view.drawnShows = shows
+        view.drawnPlace = (center, view.bounds.size)
         if let done { buffer.addCompletedHandler(Self.handoverDone(done, logs: K3DFrameLog.sink != nil)) }
         waited("encode")
         buffer.commit()
@@ -1222,6 +1299,7 @@ final class K3DLayerView: MTKView {
         }
         waited(done != nil ? "handover+schedule" : "schedule")
         drawable.present()
+        view.presentedInTransaction()
         waited("present")
         return true
     }
