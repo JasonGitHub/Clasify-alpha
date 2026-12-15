@@ -209,10 +209,12 @@ public final class AppleMusicPlayer: Player {
     private func start(_ id: Int, trackID: String, at time: Double? = nil, silentSince: ContinuousClock.Instant? = nil) async {
         hasQueue = true  // `setQueue` set Repeat before the queue
         let preparing = ContinuousClock.now
+        let song = queueSongs.indices.contains(queueFirst) ? queueSongs[queueFirst] : nil  // CLA-321 (log only)
         // CLA-321 (log only): what ran beside the prepare.
         log.add(AudioLogLines.prepareStart(load: id, readsInFlight: AppleMusicReads.catalogReadsInFlight,
                                            rereadMs: AppleMusicReads.lastReread.map { PlayLog.ms(since: $0) },
-                                           network: NetworkPathLog.shared.line))
+                                           network: NetworkPathLog.shared.line, app: AppActiveLog.shared.line,
+                                           checkInFlight: checksInFlight > 0))
         do {
             try await player.prepareToPlay()
             log.add("player load \(id) prepareToPlay \(PlayLog.ms(since: preparing)) ms, \(playerNow())")
@@ -225,10 +227,12 @@ public final class AppleMusicPlayer: Player {
             if wantsPlay { try await player.play() }
             log.add("player load \(id) play() " + (wantsPlay ? "ok" : "not asked") + ", \(playerNow())")
             if let silentSince { log.add("player load \(id) new queue: silent \(PlayLog.ms(since: silentSince)) ms") }
+            if let song { Task { await self.afterStart(id, song, failed: false) } }  // CLA-321 (log only), after the start
         } catch {
             log.add("player load \(id) failed: \(Self.describe(error))")
             log.add(queueFacts())  // CLA-242
             log.add(Self.startFailed(id, ms: PlayLog.ms(since: preparing), error))  // CLA-321
+            if let song { Task { await self.afterStart(id, song, failed: true) } }  // CLA-321 (log only), after the failure
             // A requeue (the own Prev) is no pick: the reducer keeps the song on screen, as after
             // a failed Next (Codex on #736).
             if silentSince != nil, id == loadID { loading = false }
@@ -461,12 +465,58 @@ public final class AppleMusicPlayer: Player {
     }
 
     /// CLA-321 (log only): a failed start's time and the error's kind: domain, code, the
-    /// `userInfo` keys and the underlying error's domain and code. No text.
+    /// `userInfo` keys and the underlying error's domain and code. No text: study 2 adds the
+    /// kind (`StartFailKind`) from the debug texts, which stay out of the log.
     private static func startFailed(_ id: Int, ms: Int, _ error: any Error) -> String {
         let ns = error as NSError
         let under = ns.userInfo[NSUnderlyingErrorKey] as? NSError
+        let kind = StartFailKind.of([under?.userInfo[NSDebugDescriptionErrorKey] as? String,
+                                     ns.userInfo[NSDebugDescriptionErrorKey] as? String])
         return AudioLogLines.startFailed(load: id, ms: ms, domain: ns.domain, code: ns.code, keys: ns.userInfo.keys.map { $0 },
-                                         underlying: under.map { (domain: $0.domain, code: $0.code) })
+                                         underlying: under.map { (domain: $0.domain, code: $0.code) }, kind: kind)
+    }
+
+    /// CLA-321 study 2 (log only): the started song's facts once its start ended, and after a
+    /// failed start (once per failed load, `checked`) one timed catalog read of the same song, to
+    /// see if Apple's servers answer then. Its answer goes to the log line only.
+    private var checked = OncePerLoad()
+    /// The checks still running, for the next "prepare start" line: a check that runs beside a
+    /// new start is no cause of it.
+    private var checksInFlight = 0
+    private func afterStart(_ id: Int, _ song: Song, failed: Bool) async {
+        guard log.isOn else { return }
+        // After a good start, the two library reads wait until the song plays, never beside the start.
+        if !failed { try? await Task.sleep(for: .seconds(2)) }
+        var library = MusicLibraryRequest<Song>()
+        library.filter(matching: \.id, equalTo: song.id)
+        let inLibrary = (try? await library.response()).map { !$0.items.isEmpty }
+        var downloaded: Bool?
+        #if os(iOS)
+        if inLibrary == true {
+            library.includeOnlyDownloadedContent = true
+            downloaded = (try? await library.response()).map { !$0.items.isEmpty }
+        }
+        #endif
+        log.add(AudioLogLines.song(load: id, library: inLibrary, downloaded: downloaded))
+        guard failed, checked.first(id) else { return }
+        // A song not in the library came from the catalog: its ID is the catalog ID.
+        let catalogID = inLibrary == false ? song.id.rawValue : AppleMusicReads.catalogID(song)
+        let started = ContinuousClock.now
+        let outcome: ProbeOutcome
+        checksInFlight += 1
+        defer { checksInFlight -= 1 }
+        if let catalogID {
+            do {
+                let items = try await MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: MusicItemID(catalogID)).response().items
+                outcome = items.isEmpty ? .notFound : .found
+            } catch {
+                let ns = error as NSError
+                outcome = .error(domain: ns.domain, code: ns.code)
+            }
+        } else {
+            outcome = .noCatalogID
+        }
+        log.add(AudioLogLines.probe(load: id, ms: PlayLog.ms(since: started), outcome: outcome))
     }
 
     /// CLA-243: the player's status, its entry count and its current entry, for the play log.

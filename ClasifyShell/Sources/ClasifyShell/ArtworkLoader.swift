@@ -435,7 +435,11 @@ public final class ArtworkLoader {
     private nonisolated static func fetch(_ url: URL, with session: URLSession) async -> (data: Data?, how: String) {
         let result: (Data, URLResponse)
         do {
+            #if os(iOS)
+            result = try await session.data(from: url, delegate: CoverNetMetrics.shared)  // CLA-321 (log only)
+            #else
             result = try await session.data(from: url)
+            #endif
         } catch {
             return (nil, "network error \((error as? URLError)?.code.rawValue ?? -1)")
         }
@@ -444,3 +448,33 @@ public final class ArtworkLoader {
         return (result.0, "from network, \(result.0.count) bytes")
     }
 }
+
+#if os(iOS)
+/// CLA-321 study 2 (log only): the network times of each cover load, into one play log line a
+/// minute at most (`CoverNetLog`). Times and counts only: no host, no URL, no address.
+private final class CoverNetMetrics: NSObject, URLSessionTaskDelegate, Sendable {
+    static let shared = CoverNetMetrics()
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        guard let t = metrics.transactionMetrics.last else { return }
+        func ms(_ start: Date?, _ end: Date?) -> Int? {
+            guard let start, let end else { return nil }
+            return Int(end.timeIntervalSince(start) * 1000)
+        }
+        let sample = CoverNetSample(
+            dns: ms(t.domainLookupStartDate, t.domainLookupEndDate),
+            connect: ms(t.connectStartDate, t.secureConnectionStartDate ?? t.connectEndDate),  // TCP or QUIC, before TLS
+            tls: ms(t.secureConnectionStartDate, t.secureConnectionEndDate),
+            firstByte: ms(t.requestStartDate, t.responseStartDate), reused: t.isReusedConnection,
+            ipv6: t.remoteAddress.map { $0.contains(":") }, protocolName: t.networkProtocolName)
+        Task { @MainActor in CoverNetMetrics.add(sample) }
+    }
+
+    @MainActor private static var log = CoverNetLog()
+    @MainActor private static let since = ContinuousClock.now
+    @MainActor private static func add(_ sample: CoverNetSample) {
+        let now = Double(PlayLog.ms(since: since)) / 1000
+        if let line = log.add(sample, now: now) { PlayLog.shared.add(line) }
+    }
+}
+#endif
