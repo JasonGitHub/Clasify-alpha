@@ -21,6 +21,9 @@ public struct CoverFlowVisitLog: Sendable {
     private var readFromDisk: Set<String> = []
     private(set) var readAgain = 0
     private(set) var mostWaiting = 0
+    /// Covers drawn empty that left Cover Flow's load line before their load started, so they
+    /// were never loaded (plan 2, step 2).
+    private(set) var takenOff = 0
     private var moveTimes: [Double] = []
     private(set) var fastest = 0
 
@@ -47,6 +50,9 @@ public struct CoverFlowVisitLog: Sendable {
     /// Loads in flight now (all covers, not only Cover Flow's).
     public mutating func waiting(_ count: Int) { mostWaiting = max(mostWaiting, count) }
 
+    /// `count` covers drawn empty left the load line before their load started.
+    public mutating func tookOff(_ count: Int) { takenOff += max(0, count) }
+
     /// The middle moved at `time` (seconds, any clock that only goes forward).
     public mutating func moved(at time: Double) {
         moveTimes.append(time)
@@ -56,13 +62,13 @@ public struct CoverFlowVisitLog: Sendable {
 
     /// "cover flow: empty draws: 12 loading, 20 not started, 6 dropped before, longest empty 340 ms;
     /// loads from disk: 820, median 45 ms, max 900 ms, disk part median 30 ms; read again 610;
-    /// most waiting 24; fastest 1 s 18 moves"
+    /// most waiting 24; taken off the line 5; fastest 1 s 18 moves"
     public func line() -> String {
         func ms(_ seconds: Double) -> String { "\(Int((seconds * 1000).rounded())) ms" }
         return "cover flow: empty draws: \(loading) loading, \(notStarted) not started, \(dropped) dropped before, "
             + "longest empty \(ms(longestEmpty)); loads from disk: \(diskLoads.count), median \(ms(Self.median(diskLoads))), "
             + "max \(ms(diskLoads.max() ?? 0)), disk part median \(ms(Self.median(diskParts))); read again \(readAgain); "
-            + "most waiting \(mostWaiting); fastest 1 s \(fastest) moves"
+            + "most waiting \(mostWaiting); taken off the line \(takenOff); fastest 1 s \(fastest) moves"
     }
 
     static func median(_ values: [Double]) -> Double {

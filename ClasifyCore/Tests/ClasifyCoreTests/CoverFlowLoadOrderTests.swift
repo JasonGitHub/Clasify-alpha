@@ -1,0 +1,62 @@
+import Testing
+@testable import ClasifyCore
+
+/// CLA-308 (plan 2, step 2): the order of the phone's Cover Flow loads (`coverFlowLoadOrder`).
+@Suite struct CoverFlowLoadOrderTests {
+    /// Cover Flow open on 100 albums, "A000" to "A099" in that order; album i has the small
+    /// cover "c<i>" and the large cover "L<i>".
+    func hundred() -> AppState {
+        var s = withCoverFlow((0..<100).map { "A" + ($0 < 10 ? "00" : "0") + "\($0)" })
+        s.library[0].tracks = s.library[0].tracks.enumerated().map { i, t in
+            var t = t
+            t.coverID = "c\(i)"
+            t.largeCoverID = "L\(i)"
+            return t
+        }
+        send(&s, .select, now: 150)
+        return s
+    }
+
+    @Test func theDrawnSmallCoversComeFirstThenTheLargeOnesThenTheRing() {
+        var s = hundred()
+        #expect(s.top.screen == .coverFlow)
+        s.top.sel = 50
+        let order = s.coverFlowLoadOrder(near: 30, ahead: 1)
+        let drawn = s.coverFlowPreload(near: AppState.coverFlowSmallNear, ahead: 1)
+        #expect(Array(order.prefix(15)) == drawn)
+        #expect(Set(drawn) == s.coverFlowCovers(large: false))
+        #expect(Array(order[15..<20]) == ["L50", "L51", "L49", "L52", "L48"])
+        let ring = s.coverFlowPreload(near: 30, ahead: 1)
+        #expect(Array(order.dropFirst(20)) == ring.filter { !drawn.contains($0) })
+        #expect(order.count == 66 && Set(order).count == 66)  // each cover once
+    }
+
+    @Test func theLargeCoversFollowTheWayOfTheSpin() {
+        var s = hundred()
+        s.top.sel = 50
+        #expect(Array(s.coverFlowLoadOrder(near: 30, ahead: -1)[15..<20]) == ["L50", "L49", "L51", "L48", "L52"])
+        #expect(s.coverFlowLoadOrder(near: 30, ahead: -1).first == "c50")
+    }
+
+    @Test func withNoRingOnlyTheDrawnCoversLoad() {
+        var s = hundred()
+        s.top.sel = 50
+        let order = s.coverFlowLoadOrder(near: 0, ahead: 1)  // after a memory warning
+        #expect(order.count == 20)
+        #expect(Set(order) == s.coverFlowCovers(large: true))
+    }
+
+    @Test func theEndsGiveOnlyTheAlbumsThatExist() {
+        var s = hundred()
+        s.top.sel = 0
+        let order = s.coverFlowLoadOrder(near: 30, ahead: -1)
+        #expect(Array(order[8..<11]) == ["L0", "L1", "L2"])  // 8 drawn small covers at the start
+        #expect(order.count == 8 + 3 + 23)
+    }
+
+    @Test func nothingWhenCoverFlowIsClosed() {
+        var s = hundred()
+        send(&s, .menu, now: 151)
+        #expect(s.coverFlowLoadOrder(near: 30, ahead: 1).isEmpty)
+    }
+}
