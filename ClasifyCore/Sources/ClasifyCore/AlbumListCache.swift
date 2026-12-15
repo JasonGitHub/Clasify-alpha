@@ -20,6 +20,7 @@ final class AlbumListCache: Sendable, Equatable {
         var albumJoins: [String: String]?
         var artPool: [Track]?
         var libraryJoins: [String: LibraryJoin.Join]?
+        var movedEntries: [String: String?] = [:]
     }
     private let lists = Mutex(Lists())
 
@@ -104,6 +105,15 @@ final class AlbumListCache: Sendable, Equatable {
         if let kept = lists.withLock({ $0.artPool }) { return kept }
         let made = make()
         lists.withLock { $0.artPool = made }
+        return made
+    }
+
+    /// CLA-340 (CTO on #917): the Cover Flow entry that an album ID not in Cover Flow moved to
+    /// (`coverFlowAlbumID`), by that ID; nil when none. Now Playing reads it at each render.
+    func movedEntry(_ id: String, _ make: () -> String?) -> String? {
+        if let kept = lists.withLock({ $0.movedEntries[id] }) { return kept }
+        let made = make()
+        lists.withLock { $0.movedEntries[id] = .some(made) }
         return made
     }
 

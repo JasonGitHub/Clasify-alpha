@@ -1547,7 +1547,11 @@ public struct AppState: Equatable, Sendable {
         if let joined = libraryJoins[album.id]?.outside, coverFlowIndex[joined] != nil { return joined }
         // Codex on #917: an outside ID that moved (artist line to picture, CLA-333) or whose
         // playlist songs left (shown as its library album) finds the entry Cover Flow shows.
-        if let index = coverFlowIndex(of: album.id, in: coverFlowAlbums) { return coverFlowAlbums[index].id }
+        // Kept per ID: Now Playing reads this at each render (`coverTapAlbum`, `nowOverPanel`).
+        let moved = albumLists.movedEntry(album.id) {
+            coverFlowIndex(of: album.id, in: coverFlowAlbums).map { coverFlowAlbums[$0].id }
+        }
+        if let moved { return moved }
         let joins = albumLists.albumJoins {
             var joins: [String: String] = [:]
             for track in tracks(in: albumsList) {
