@@ -56,10 +56,12 @@ public enum AudioLogLines {
     }
 
     /// When the player starts to prepare a new queue.
-    public static func prepareStart(load: Int, readsInFlight: Int, rereadMs: Int?, network: String?, app: String? = nil) -> String {
+    public static func prepareStart(load: Int, readsInFlight: Int, rereadMs: Int?, network: String?, app: String? = nil,
+                                    checkInFlight: Bool? = nil) -> String {
         "player load \(load) prepare start: catalog reads in flight \(readsInFlight), "
             + (rereadMs.map { "last library reread started \($0) ms ago" } ?? "no library reread yet") + ", \(network ?? "network unknown")"
             + (app.map { ", \($0)" } ?? "")
+            + (checkInFlight.map { ", check after a failed start in flight \(yesNo($0))" } ?? "")
     }
 
     /// A failed start: how long the prepare ran, and the error's kind only (no text).

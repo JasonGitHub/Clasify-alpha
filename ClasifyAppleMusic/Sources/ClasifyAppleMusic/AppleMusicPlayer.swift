@@ -213,7 +213,8 @@ public final class AppleMusicPlayer: Player {
         // CLA-321 (log only): what ran beside the prepare.
         log.add(AudioLogLines.prepareStart(load: id, readsInFlight: AppleMusicReads.catalogReadsInFlight,
                                            rereadMs: AppleMusicReads.lastReread.map { PlayLog.ms(since: $0) },
-                                           network: NetworkPathLog.shared.line, app: AppActiveLog.shared.line))
+                                           network: NetworkPathLog.shared.line, app: AppActiveLog.shared.line,
+                                           checkInFlight: checksInFlight > 0))
         do {
             try await player.prepareToPlay()
             log.add("player load \(id) prepareToPlay \(PlayLog.ms(since: preparing)) ms, \(playerNow())")
@@ -479,7 +480,13 @@ public final class AppleMusicPlayer: Player {
     /// failed start (once per failed load, `checked`) one timed catalog read of the same song, to
     /// see if Apple's servers answer then. Its answer goes to the log line only.
     private var checked = OncePerLoad()
+    /// The checks still running, for the next "prepare start" line: a check that runs beside a
+    /// new start is no cause of it.
+    private var checksInFlight = 0
     private func afterStart(_ id: Int, _ song: Song, failed: Bool) async {
+        guard log.isOn else { return }
+        // After a good start, the two library reads wait until the song plays, never beside the start.
+        if !failed { try? await Task.sleep(for: .seconds(2)) }
         var library = MusicLibraryRequest<Song>()
         library.filter(matching: \.id, equalTo: song.id)
         let inLibrary = (try? await library.response()).map { !$0.items.isEmpty }
@@ -496,6 +503,8 @@ public final class AppleMusicPlayer: Player {
         let catalogID = inLibrary == false ? song.id.rawValue : AppleMusicReads.catalogID(song)
         let started = ContinuousClock.now
         let outcome: ProbeOutcome
+        checksInFlight += 1
+        defer { checksInFlight -= 1 }
         if let catalogID {
             do {
                 let items = try await MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: MusicItemID(catalogID)).response().items

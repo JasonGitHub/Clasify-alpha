@@ -46,6 +46,10 @@ import Testing
                                            app: AudioLogLines.app(active: true, sinceReturnMs: 12000))
             == "player load 3 prepare start: catalog reads in flight 0, no library reread yet, network unknown, app active yes, back 12000 ms ago")
         #expect(AudioLogLines.app(active: nil, sinceReturnMs: nil) == "app active -, no return yet")
+        #expect(AudioLogLines.prepareStart(load: 4, readsInFlight: 1, rereadMs: nil, network: nil, app: nil, checkInFlight: true)
+            == "player load 4 prepare start: catalog reads in flight 1, no library reread yet, network unknown, check after a failed start in flight yes")
+        #expect(AudioLogLines.prepareStart(load: 4, readsInFlight: 1, rereadMs: nil, network: nil, app: nil, checkInFlight: false)
+            == "player load 4 prepare start: catalog reads in flight 1, no library reread yet, network unknown, check after a failed start in flight no")
         #expect(AudioLogLines.prepareStart(load: 1, readsInFlight: 0, rereadMs: nil, network: nil)
             == "player load 1 prepare start: catalog reads in flight 0, no library reread yet, network unknown")
         #expect(AudioLogLines.startFailed(load: 7, ms: 6512, domain: "MPMusicPlayerControllerErrorDomain", code: 6,
