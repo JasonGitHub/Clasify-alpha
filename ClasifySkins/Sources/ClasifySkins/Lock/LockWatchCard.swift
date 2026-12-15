@@ -37,7 +37,7 @@ public struct LockWatchCard: View {
 
         public init(canvas: CGSize) {
             self.canvas = canvas
-            scale = 1  // Stub (test first): the size rule comes in the next commit.
+            scale = canvas.height < Self.scaleBelow ? canvas.height / Self.designHeight : 1
         }
 
         /// The edge's inset from the card, and the glass's inset in the edge.
@@ -76,11 +76,11 @@ public struct LockWatchCard: View {
 
     /// "2 of 13", or nil when the song is not in its list (`count` 0).
     static func place(_ content: LockCardContent) -> String? {
-        "\(content.position) of \(content.count)"  // Stub (test first).
+        content.count > 0 ? "\(content.position) of \(content.count)" : nil
     }
 
     /// The mark shows the state, as the iPhone's title bar: play while playing.
-    static func markIcon(playing: Bool) -> Icon { .play  // Stub (test first). }
+    static func markIcon(playing: Bool) -> Icon { playing ? .play : .pause }
 
     private var look: LockLook { LockLook(off: off, screen: content.screen ?? .white) }
 
