@@ -70,24 +70,24 @@ import AVFoundation
     private nonisolated static func interruptionReason(_ raw: UInt) -> String {
         guard let reason = AVAudioSession.InterruptionReason(rawValue: raw) else { return "raw \(raw)" }
         switch reason {
-        case .default: "default"
-        case .builtInMicMuted: "builtInMicMuted"
-        case .routeDisconnected: "routeDisconnected"
-        default: "raw \(raw)"  // the other cases are deprecated or newer than iOS 18
+        case .default: return "default"
+        case .builtInMicMuted: return "builtInMicMuted"
+        case .routeDisconnected: return "routeDisconnected"
+        default: return "raw \(raw)"  // the other cases are deprecated or newer than iOS 18
         }
     }
 
     private nonisolated static func routeReason(_ raw: UInt) -> String {
         guard let reason = AVAudioSession.RouteChangeReason(rawValue: raw) else { return "raw \(raw)" }
         switch reason {
-        case .newDeviceAvailable: "newDeviceAvailable"
-        case .oldDeviceUnavailable: "oldDeviceUnavailable"
-        case .categoryChange: "categoryChange"
-        case .override: "override"
-        case .wakeFromSleep: "wakeFromSleep"
-        case .noSuitableRouteForCategory: "noSuitableRouteForCategory"
-        case .routeConfigurationChange: "routeConfigurationChange"
-        default: "raw \(raw)"
+        case .newDeviceAvailable: return "newDeviceAvailable"
+        case .oldDeviceUnavailable: return "oldDeviceUnavailable"
+        case .categoryChange: return "categoryChange"
+        case .override: return "override"
+        case .wakeFromSleep: return "wakeFromSleep"
+        case .noSuitableRouteForCategory: return "noSuitableRouteForCategory"
+        case .routeConfigurationChange: return "routeConfigurationChange"
+        default: return "raw \(raw)"
         }
     }
 }

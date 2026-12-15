@@ -46,8 +46,8 @@ public enum AudioLogLines {
 
     /// When the player starts to prepare a new queue.
     public static func prepareStart(load: Int, readsInFlight: Int, rereadMs: Int?, network: String?) -> String {
-        "player load \(load) prepare start: catalog reads in flight \(readsInFlight), last library reread "
-            + (rereadMs.map { "\($0) ms ago" } ?? "none") + ", \(network ?? "network unknown")"
+        "player load \(load) prepare start: catalog reads in flight \(readsInFlight), "
+            + (rereadMs.map { "last library reread started \($0) ms ago" } ?? "no library reread yet") + ", \(network ?? "network unknown")"
     }
 
     /// A failed start: how long the prepare ran, and the error's kind only (no text).

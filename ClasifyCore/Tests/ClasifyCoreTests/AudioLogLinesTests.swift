@@ -39,9 +39,9 @@ import Testing
         let network = AudioLogLines.network(satisfied: true, interface: "wifi", constrained: false, expensive: false)
         #expect(network == "network satisfied wifi, constrained no, expensive no")
         #expect(AudioLogLines.prepareStart(load: 7, readsInFlight: 3, rereadMs: 4200, network: network)
-            == "player load 7 prepare start: catalog reads in flight 3, last library reread 4200 ms ago, network satisfied wifi, constrained no, expensive no")
+            == "player load 7 prepare start: catalog reads in flight 3, last library reread started 4200 ms ago, network satisfied wifi, constrained no, expensive no")
         #expect(AudioLogLines.prepareStart(load: 1, readsInFlight: 0, rereadMs: nil, network: nil)
-            == "player load 1 prepare start: catalog reads in flight 0, last library reread none, network unknown")
+            == "player load 1 prepare start: catalog reads in flight 0, no library reread yet, network unknown")
         #expect(AudioLogLines.startFailed(load: 7, ms: 6512, domain: "MPMusicPlayerControllerErrorDomain", code: 6,
                                           keys: ["NSUnderlyingError", "NSLocalizedDescription"], underlying: ("NSURLErrorDomain", -1001))
             == "player load 7 start failed after 6512 ms: MPMusicPlayerControllerErrorDomain 6, info keys NSLocalizedDescription,NSUnderlyingError, underlying NSURLErrorDomain -1001")
