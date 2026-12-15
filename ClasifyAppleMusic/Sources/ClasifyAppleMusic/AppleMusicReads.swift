@@ -583,7 +583,19 @@ public enum AppleMusicReads {
         }
         PlayLog.shared.add("library read \(albums.count) of \(reads.albums.count) albums, "
             + "\(albums.reduce(0) { $0 + $1.songs.count }) songs, \(PlayLog.ms(since: started)) ms")  // CLA-230
+        logAlbumYears(reads.albums)
         return albums
+    }
+
+    /// CLA-341: once per app run, on the iPhone only, the library albums counted by the year
+    /// they were added. Uses the albums this read already holds: no extra request.
+    private static var albumYearsLogged = false
+    private static func logAlbumYears(_ albums: [MusicKit.Album]) {
+        #if os(iOS)
+        guard !albumYearsLogged, PlayLog.shared.isOn else { return }
+        albumYearsLogged = true
+        PlayLog.shared.add(AlbumYears.line(albums.map(\.libraryAddedDate)))
+        #endif
     }
 
     /// The album reads of one library read, kept on the main actor while they run.
