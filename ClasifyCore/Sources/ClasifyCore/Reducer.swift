@@ -134,6 +134,9 @@ public enum Action: Equatable, Sendable {
     /// #809: how the add of the song with this ID ended. Its toast shows only while that song
     /// is still the current one; a late answer for an earlier song shows nothing.
     case libraryAddEnded(LibraryAdd, track: String)
+    /// CLA-320: the writer did its checks for the song with this ID and starts Apple's add now
+    /// (`LibraryWriter.add(_:willAdd:)`). Its "Added to Library" shows at once, not after the add.
+    case libraryAddStarted(track: String)
     /// The details of one track that `.readTrack` asked for. nil when the read failed.
     case trackRead(String, Track?)
     /// CLA-331: the read that `.readResumeSong` asked for: the songs of the saved spot's list
@@ -1356,6 +1359,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .nowCoverTap: applyCoverTap()
         case .flowDrag, .flowLift, .flowTap, .flowStep: applyFlowFinger()
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
+        case .libraryAddStarted: break
         case .wake, .touchDown, .appInactive, .appActive: break  // CLA-226: `reduce` takes them
         case .holdCenter:
             // #809: only where the skin lets the center hold. A late hold does nothing.

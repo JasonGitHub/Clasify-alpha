@@ -15,7 +15,7 @@ import Foundation
 public final class AppleMusicLibraryWriter: LibraryWriter {
     public init() {}
 
-    public func add(_ track: String) async -> LibraryAdd {
+    public func add(_ track: String, willAdd: @escaping @MainActor () -> Void) async -> LibraryAdd {
         let log = PlayLog.shared
         guard let itemID = AppleMusicID.itemID(track, prefix: AppleMusicID.songPrefix) else {
             log.add("library add: not an Apple Music song")

@@ -644,7 +644,7 @@ public final class Store {
             case .addToLibrary(let id):
                 let (writer, gen) = (libraryWriter, serviceGen)
                 Task { [weak self] in
-                    let result = await writer?.add(id) ?? .failed
+                    let result = await writer?.add(id, willAdd: {}) ?? .failed
                     guard let self, self.serviceGen == gen else { return }  // the service changed
                     self.send(.libraryAddEnded(result, track: id))
                 }
