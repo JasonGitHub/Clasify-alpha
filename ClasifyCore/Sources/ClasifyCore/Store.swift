@@ -630,7 +630,7 @@ public final class Store {
                 let (library, gen) = (self.library, serviceGen)
                 Task { [weak self] in
                     let tracks: [Track]?
-                    if list.isEmpty { tracks = await library.track(id).map { [$0] } } else { tracks = await library.tracks(of: list) }
+                    tracks = await library.resumeSong(id, in: list)  // CLA-338: the one song, not its whole list
                     guard let self, self.serviceGen == gen else { return }  // another service's read
                     self.send(.resumeRead(list: list, track: id, tracks: tracks))
                 }

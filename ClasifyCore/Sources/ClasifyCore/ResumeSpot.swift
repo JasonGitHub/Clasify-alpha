@@ -107,6 +107,8 @@ struct ResumeState: Equatable, Sendable {
 }
 
 extension AppState {
+    /// CLA-338: how long an early Play waits for the last run's song before Shuffle Songs plays.
+    static let resumePlayWait = 2.0
     /// CLA-331: the spot from the last run that waits to show. The Store sets it at launch.
     public var resumeWaiting: ResumeSpot? {
         get { resumeBox.value.waiting }
@@ -128,6 +130,11 @@ func resumeStep(_ s: inout AppState, _ action: Action) -> [Effect] {
         if s.loadPending, s.beforeLoad?.current == pick { r.parked = pick }
     }
     if let parked = r.parked, !s.loadPending || s.beforeLoad?.current != parked { r.parked = nil }  // the load ended
+    // CLA-338: an early Play is forgotten when no music may start by itself: signed out, the app
+    // left the front, the pay screen is up, or another song or nothing is waiting any more.
+    if r.playOnRestore, !s.signedIn || action == .appInactive || s.payGated || r.waiting == nil || s.current != nil {
+        r.playOnRestore = false
+    }
     if let started = r.started, s.current != started || !s.loadPending { r.started = nil }  // the load ended
     // Signed out (an expired session, a log out): a read still on its way is from that session.
     if !s.signedIn { r.reading = false }

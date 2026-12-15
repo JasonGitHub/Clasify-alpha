@@ -375,6 +375,24 @@ public final class AppleMusicLibrary: Library {
         return await artists()
     }
 
+    /// CLA-338: the last run's song, read alone: the library or the catalog by its ID, then the
+    /// kept playlist reads (a playlist song that no read by ID knows, CLA-202), and only then its
+    /// whole list, which also tells that it is gone. A cover read runs only for a song with none.
+    public func resumeSong(_ id: String, in list: String) async -> [ClasifyCore.Track]? {
+        let start = ContinuousClock.now
+        func done(_ how: String) { PlayLog.shared.add("resume spot: \(how) in \(PlayLog.ms(since: start)) ms") }  // no IDs
+        var failed = false
+        var song: Song?
+        do { song = try await AppleMusicReads.song(id) } catch { failed = true }
+        if let song { done("found by ID"); return await AppleMusicReads.tracks([song]) }
+        if let found = await AppleMusicReads.playlistSong(id) { done("found in a playlist read"); return await AppleMusicReads.tracks([found]) }
+        guard !list.isEmpty else { done(failed ? "read by ID failed" : "not found by ID"); return failed ? nil : [] }
+        guard let all = await self.tracks(of: list) else { done("list read failed"); return nil }
+        let found = all.filter { $0.id == id }
+        done(found.isEmpty ? "not in its list" : "found in its list")
+        return found
+    }
+
     public func track(_ id: String) async -> ClasifyCore.Track? {
         // CLA-223: first the playlist reads that the merged Songs queue came from.
         var found = await AppleMusicReads.playlistSong(id)
