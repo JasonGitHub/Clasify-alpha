@@ -118,11 +118,12 @@ extension PocketSnapshotTests {
                     try renderLoading(place.state(false), phone, file("mid"), time: 0.87, age: 0.12, scale: scale)
                     let read = try renderLoading(place.state(false), phone, file("loaded"), time: 1, age: nil, scale: scale)
                     guard place.name == "songs", scale == 2 else { continue }
-                    // Row 2's first bar (84 wide, from 9) at 70 units in: the shape while loading,
-                    // the glass when the list was read before.
+                    // Row 2's first bar (84 wide, from 9): the shape while loading, and at 70 units in
+                    // (past the song's title) the glass when the list was read before.
                     let row = (m.screenHeight - 19) / CGFloat(phoneLibrary().features.twoLineRows)
                     let y = 19 + row * 2 + (row - 23) / 2 + 4.5
-                    #expect(isShape(px(loading, 70, y, scale: 2)), "\(name): row 2's shape \(px(loading, 70, y, scale: 2))")
+                    // (At 20 units in, away from the sweep's band, which is in the middle now.)
+                    #expect(isShape(px(loading, 20, y, scale: 2)), "\(name): row 2's shape \(px(loading, 20, y, scale: 2))")
                     #expect(!isShape(px(read, 70, y, scale: 2)), "\(name): a list read before shows no shape")
                 }
             }
