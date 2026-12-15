@@ -31,8 +31,8 @@ extension AppState {
         // Paid flow: the free time ends, or a locked Mac shows another screen than the pay screen.
         // Codex on #621: a Mac that joined under the new-version notice shows "It's yours.".
         let lockDone = freeTimeDue(at: now) || payLockDue || (top.screen == .pay && activated && payStep != .joined)
-        // CLA-247: a Cover Flow open waits for the playlist list no longer than its limit.
-        let holdDone = coverFlowHoldAt.map { now >= $0 + Self.coverFlowHoldLimit } ?? false
+        // CLA-247: a Cover Flow open waits for the playlist list (and the All list) no longer than its limit.
+        let holdDone = coverFlowHoldEnd.map { now >= $0 } ?? false  // CLA-335: 3 s for the All list
         // The iPhone's idle jump to Now Playing.
         let idleDone = idleNowDue(at: now)
         // CLA-226: Keep Screen On goes dark, or lights when it may no longer stay dark.
