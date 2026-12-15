@@ -29,6 +29,8 @@ extension Store {
             case .load(let id, let context, let autoplay, let gen):
                 // The row picked on the screen before the action: a select opens Now Playing first.
                 log.add("send load track \(id) list \(context ?? "-") row \(before.top.sel) on \(before.top.screen) autoplay \(autoplay) gen \(gen)")
+            case .loadAt(let id, let context, let at, let gen):  // CLA-331
+                log.add("send load track \(id) list \(context ?? "-") at \(at.map { "\(Int($0)) s" } ?? "0") autoplay true gen \(gen)")
             case .pause: log.add("send pause")
             case .resume: log.add("send play")
             case .stop: log.add("send stop")

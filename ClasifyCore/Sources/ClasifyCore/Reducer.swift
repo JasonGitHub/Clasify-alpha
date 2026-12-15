@@ -300,6 +300,9 @@ public enum Effect: Equatable, Sendable {
     /// CLA-331: read the songs of `list` (the song `track` alone when `list` is ""), to show
     /// the last run's song. The result comes back as `.resumeRead`.
     case readResumeSong(list: String, track: String)
+    /// CLA-331: load and play `trackID` from `at` seconds (nil: its start), for the last run's
+    /// song. As `.load` with autoplay, and no sound from before that place.
+    case loadAt(trackID: String, context: String?, at: Double?, generation: Int)
     /// #809: add the song with this ID to the library with the store's `LibraryWriter`. The
     /// result comes back as `.libraryAddEnded`.
     case addToLibrary(track: String)

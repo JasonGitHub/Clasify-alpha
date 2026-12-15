@@ -9,6 +9,9 @@ public protocol Player: AnyObject {
     /// Report `.position` and `.trackEnded` for this load with the same `generation`.
     /// `context` is the playlist ID (a Spotify URI, or `Playlist.likedSongsID`), or nil.
     func load(trackID: String, context: String?, autoplay: Bool, generation: Int)
+    /// CLA-331: the same load, starting at `at` seconds (nil: the start), so no sound comes from
+    /// before that place. The default loads, then seeks.
+    func load(trackID: String, context: String?, autoplay: Bool, at: Double?, generation: Int)
     func pause()
     func resume()
     func stop()
@@ -31,6 +34,10 @@ public protocol Player: AnyObject {
 }
 
 extension Player {
+    public func load(trackID: String, context: String?, autoplay: Bool, at: Double?, generation: Int) {
+        load(trackID: trackID, context: context, autoplay: autoplay, generation: generation)
+        if let at, at > 0 { seek(to: at, generation: generation) }
+    }
     public func setActive(_ on: Bool) {}
     public func quit() {}
 }
@@ -506,6 +513,8 @@ public final class Store {
             switch effect {
             case .load(let id, let context, let autoplay, let gen):
                 player.load(trackID: id, context: context, autoplay: autoplay, generation: gen)
+            case .loadAt(let id, let context, let at, let gen):  // CLA-331
+                player.load(trackID: id, context: context, autoplay: true, at: at, generation: gen)
             case .pause: player.pause()
             case .resume: player.resume()
             case .stop: player.stop()

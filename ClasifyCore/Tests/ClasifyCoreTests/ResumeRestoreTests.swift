@@ -17,7 +17,7 @@ import Testing
     func moves(_ fx: [Effect]) -> [Effect] {
         fx.filter {
             switch $0 {
-            case .load, .resume, .next, .prev, .seek: true
+            case .load, .loadAt, .resume, .next, .prev, .seek: true
             default: false
             }
         }
@@ -54,8 +54,8 @@ import Testing
         send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
         let gen = s.playGen
         let fx = send(&s, .transport(.playPause))
-        #expect(fx.contains(.load(trackID: "f2", context: "focus", autoplay: true, generation: gen + 1)))
-        #expect(fx.contains(.seek(40, generation: gen + 2)))
+        // One load at the place (CLA-331 part C): no seek after it, so no sound from 0:00.
+        #expect(moves(fx) == [.loadAt(trackID: "f2", context: "focus", at: 40, generation: gen + 1)])
         #expect(s.isPlaying && s.resumePick == nil && s.current == TrackRef(playlist: "focus", track: "f2"))
         // A second press pauses as for any song.
         #expect(send(&s, .transport(.playPause)).contains(.pause) && !s.isPlaying)
@@ -69,8 +69,7 @@ import Testing
         let song = Track(id: "spotify:track:x", title: "x", artist: "y", duration: 100)
         send(&s, .resumeRead(list: "", track: "spotify:track:x", tracks: [song]))
         let fx = send(&s, .transport(.playPause))
-        #expect(fx.contains(.load(trackID: "spotify:track:x", context: nil, autoplay: true, generation: s.playGen)))
-        #expect(!fx.contains { if case .seek = $0 { true } else { false } })  // at 0: no seek
+        #expect(moves(fx) == [.loadAt(trackID: "spotify:track:x", context: nil, at: nil, generation: s.playGen)])
     }
 
     @Test func aSongGoneFromItsListDropsTheSpot() {
@@ -128,5 +127,23 @@ import Testing
         ResumeSpot.save(ResumeSpot(service: .appleMusic, list: "p", track: "i.1", t: 3), to: saved)
         let other = Store(player: FakePlayer(), library: FakeLibrary(), state: AppState(), env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: saved)
         #expect(other.state.resumeWaiting == nil)
+    }
+
+    /// CLA-331: an engine with no load at a place loads, then seeks (the default).
+    @MainActor @Test func theDefaultLoadAtAPlaceLoadsThenSeeks() {
+        let player = FakePlayer()
+        player.load(trackID: "a", context: "L", autoplay: true, at: 12, generation: 3)
+        player.load(trackID: "b", context: nil, autoplay: true, at: nil, generation: 4)
+        #expect(player.calls == ["load a L true", "seek 12.0", "load b - true"])
+    }
+
+    /// The Store sends `.loadAt` to the engine's load at a place.
+    @MainActor @Test func theStoreSendsTheLoadAtItsPlace() {
+        var s = waiting()
+        send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
+        let player = FakePlayer()
+        let store = Store(player: player, library: FakeLibrary(), state: s, env: Dependencies(now: { 100 }, random: { _ in 0 }))
+        store.send(.transport(.playPause))
+        #expect(player.calls.contains("load f2 focus true") && player.calls.contains("seek 40.0"))
     }
 }
