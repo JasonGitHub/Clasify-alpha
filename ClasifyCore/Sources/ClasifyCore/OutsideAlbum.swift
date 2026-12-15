@@ -2,22 +2,79 @@ import Foundation
 
 /// CLA-250, CLA-333: the album key of an Apple Music playlist song that is not in the library
 /// (`AppleMusicReads.track`), and the artist line of such an album.
+///
+/// Such a song has no album ID without one more read per song, so its album is keyed by the
+/// album title and the song's cover picture: the songs of one release share it. Keyed by the
+/// song's artist line (before CLA-333), a classical release whose songs credit different players
+/// ("Eldbjørg Hemsing & Norwegian String Quintet", "Eldbjørg Hemsing, Louisa Tuck & Tim
+/// Allhoff") showed as one album for each line.
 public enum OutsideAlbum {
     /// Between the album title and the rest of the key (`AppleMusicID.nameKeySeparator`).
     public static let separator = "\u{1F}"
+    /// Before the picture in a key, so it can never be read as an artist line.
+    public static let pictureMark = "picture:"
 
-    /// The key after `applemusic:album:`: the album title and the song's artist line.
+    /// The key after `applemusic:album:`: the album title and the song's cover picture
+    /// (`picture`), or, for a song with no picture there, the title and the song's artist line,
+    /// as before CLA-333.
     public static func key(title: String, artist: String, cover: String?) -> String {
-        title + separator + artist
+        title + separator + (picture(cover).map { pictureMark + $0 } ?? artist)
     }
 
-    /// The cover picture's place on Apple's image server, without the host and the size.
+    /// True for a key with a picture: its rest is not an artist line.
+    public static func hasPicture(_ key: String) -> Bool {
+        key.contains(separator + pictureMark)
+    }
+
+    /// The cover picture's place on Apple's image server, without the host and the size. The
+    /// cover addresses come from `CoverURL.artwork`, which fills the template's last part with the
+    /// size: "https://is1-ssl.mzstatic.com/image/thumb/<place>/300x300bb.jpg", and the same picture
+    /// on another server ("is4-ssl") or at another size ("640x640bb.jpg"). Nil for any other
+    /// address, or one whose last part is not a size: then the key stays as before.
     public static func picture(_ cover: String?) -> String? {
-        nil
+        guard let cover, let url = URL(string: cover), let host = url.host, host.hasSuffix(".mzstatic.com") else { return nil }
+        var parts = url.path.split(separator: "/").map(String.init)
+        guard let last = parts.last, last.range(of: #"^[0-9]+x[0-9]+[a-z]*\.[a-z]+$"#, options: .regularExpression) != nil else { return nil }
+        parts.removeLast()
+        return parts.isEmpty ? nil : parts.joined(separator: "/")
     }
 
-    /// The artist line of an album whose songs carry `lines`, in album order.
+    /// The artist line of an album whose songs carry `lines`, in album order: the line when all
+    /// songs carry the same one; else the names at the start of every line ("A & B", "A, C & D",
+    /// "A, B, E" give "A"), names being the parts between ", " and " & ", compared with no regard
+    /// to case or accents, as the first song writes them; else (no shared name) the first song's
+    /// line. So a name that every song carries whole ("Simon & Garfunkel") is never cut.
     public static func artist(_ lines: [String]) -> String? {
-        lines.first
+        guard let first = lines.first else { return nil }
+        if lines.allSatisfy({ $0 == first }) { return first }
+        let split = lines.map(names)
+        let lead = split[0]
+        var shared = 0
+        while shared < lead.count, split.allSatisfy({ $0.count > shared && same($0[shared].name, lead[shared].name) }) { shared += 1 }
+        guard shared > 0 else { return first }
+        return String(first[..<lead[shared - 1].end])
+    }
+
+    /// The names in an artist line, each with where it ends in the line.
+    private static func names(_ line: String) -> [(name: String, end: String.Index)] {
+        var found: [(name: String, end: String.Index)] = []
+        var start = line.startIndex, i = line.startIndex
+        while i < line.endIndex {
+            let rest = line[i...]
+            let cut = rest.hasPrefix(", ") ? 2 : rest.hasPrefix(" & ") ? 3 : 0
+            if cut > 0 {
+                found.append((line[start..<i].trimmingCharacters(in: .whitespaces), i))
+                i = line.index(i, offsetBy: cut)
+                start = i
+            } else {
+                i = line.index(after: i)
+            }
+        }
+        found.append((line[start...].trimmingCharacters(in: .whitespaces), line.endIndex))
+        return found
+    }
+
+    private static func same(_ a: String, _ b: String) -> Bool {
+        a.compare(b, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
     }
 }

@@ -1827,6 +1827,10 @@ public struct AppState: Equatable, Sendable {
             ?? read?.first { $0.album?.id == id } ?? extraTracks.first { $0.album?.id == id }
         guard let track, var album = track.album else { return nil }
         if album.artist == nil { album.artist = track.artist.isEmpty ? nil : track.artist }
+        // CLA-333: an outside album keyed by its picture: the artist line its songs share.
+        if albumsHaveAll, OutsideAlbum.hasPicture(id), let songs = outsideByAlbum[id], !songs.isEmpty {
+            album.artist = OutsideAlbum.artist(songs.map { $0.album?.artist ?? $0.artist }) ?? album.artist
+        }
         return album
     }
 
@@ -1837,12 +1841,17 @@ public struct AppState: Equatable, Sendable {
     private func makeAlbums() -> [Album] {
         var found: [String: Album] = [:]
         var order: [String] = []
+        // CLA-333: the artist lines of the songs of each outside album keyed by its picture.
+        var lines: [String: [String]] = [:]
         for track in albumTracks {
-            guard var album = track.album, found[album.id] == nil else { continue }
+            guard var album = track.album else { continue }
+            if OutsideAlbum.hasPicture(album.id) { lines[album.id, default: []].append(album.artist ?? track.artist) }
+            guard found[album.id] == nil else { continue }
             if album.artist == nil { album.artist = track.artist.isEmpty ? nil : track.artist }
             found[album.id] = album
             order.append(album.id)
         }
+        for (id, songs) in lines { found[id]?.artist = OutsideAlbum.artist(songs) ?? found[id]?.artist }
         let keyed = order.compactMap { found[$0] }.map { album -> (key: Album.SortKey, album: Album) in
             (Album.SortKey(album.name), album)
         }
