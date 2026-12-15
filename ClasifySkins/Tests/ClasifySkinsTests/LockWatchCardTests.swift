@@ -111,7 +111,9 @@ extension PocketSnapshotTests {
             let name = "wrist-down-\(screen == .white ? "white" : "blue")"
             let shot = try renderWatch(content, "ultra", name, off: true)
             // Wrist down the glass is dim, and the mark is the flat #1c2232.
-            let glass = shot.rgb(112, 9)
+            // Read in sRGB, as the lock card's Off test does: the bitmap's own colour space reads
+            // these dim greys about 17 levels lighter.
+            let glass = try srgbPixel(try #require(shot.bitmap.cgImage), 112 * 2, 9 * 2)
             #expect((50...90).contains(glass.g), "\(name): glass \(glass)")
             let mark = at(shot, markX, markY)
             #expect(mark.b > mark.r + 8 && mark.b < 70, "\(name): mark \(mark)")
