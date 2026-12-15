@@ -19,11 +19,22 @@ final class PhoneHaptics {
     // light selection tick again (Jason 16:14 JST 12-12: the stronger tick was too much).
     private let generator = UISelectionFeedbackGenerator()
     private let pressGenerator = UIImpactFeedbackGenerator(style: .medium)
+    /// CLA-311 (Jason 09:34 JST 12-15): the Now Playing icons' tap is light.
+    private let iconGenerator = UIImpactFeedbackGenerator(style: .light)
 
     init(store: Store) {
         self.store = store
         generator.prepare()
         pressGenerator.prepare()
+        iconGenerator.prepare()
+    }
+
+    /// CLA-311: the tap of Now Playing's shuffle and repeat icons, lighter than a press (Jason
+    /// 09:34 JST 12-15). The Clicker setting turns it off too.
+    func iconTap() {
+        guard store?.state.clicker == true else { return }
+        iconGenerator.impactOccurred()
+        iconGenerator.prepare()
     }
 
     /// The tap of the center button and of the ring's four presses (Jason 14:41 and 15:16 JST

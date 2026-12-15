@@ -219,7 +219,7 @@ final class PhoneModel {
         case .select, .menu, .play, .next, .prev, .nowCoverTap: haptics?.press()  // CLA-257: the cover tap as a center press
         // CLA-311: on the iPhone only Now Playing's two icons send these (no keys on iOS). The
         // wheel's shuffle and repeat sliders and the Settings rows change them in the reducer.
-        case .toggleShuffle, .cycleRepeat: haptics?.press()
+        case .toggleShuffle, .cycleRepeat: haptics?.iconTap()  // light (Jason 09:34 JST 12-15)
         case .holdHome: return holdHome()
         case .holdCenter: return holdCenter()
         default: break
