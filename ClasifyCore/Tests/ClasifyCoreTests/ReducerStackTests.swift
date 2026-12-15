@@ -15,7 +15,8 @@ import Testing
 @Suite struct ReducerStackTests {
     /// The actions: each main menu row opened, a playlist read and a song started, the buttons
     /// on Now Playing, a held MENU (`reduce` calls itself), Shuffle Songs with its read, Cover
-    /// Flow with a drag and a tap, a launch and ticks.
+    /// Flow on the phone with covers (a drag, a flick, a tap on the center cover), a launch and
+    /// ticks.
     static func script() {
         let main = mainMenu()
         for row in 0..<main.rows(for: main.top).count {
@@ -28,10 +29,28 @@ import Testing
         var shuffle = mainMenu()
         let row = shuffle.rows(for: shuffle.top).firstIndex(of: .shuffleSongs) ?? 0
         send(&shuffle, .wheel(row), .select, .tracksLoaded(token: 1, playlist: Playlist.likedSongsID, tracks: liked.tracks))
-        var flow = mainMenu()
-        send(&flow, .select, .flowDrag(travel: 40), .flowLift(velocity: 0), .flowTap(index: 0), .menu)
+        _ = coverFlow()
         var launch = afterSetup()
         send(&launch, .launch, .tick, .tick)
+    }
+
+    /// Cover Flow on the phone with covers loaded, so the finger paths run: a drag, a tap on the
+    /// center cover (`flowFirst` makes it a select), a flick. Returns whether the tap opened the
+    /// album panel, which `coverFlowRunsTheFingerPaths` checks.
+    static func coverFlow() -> Bool {
+        var flow = withCoverFlow(tenAlbums)
+        flow.platform = .phone
+        send(&flow, .select, now: 150)
+        send(&flow, .flowDrag(travel: 0), .flowDrag(travel: 2.3), .flowLift(velocity: -1), now: 160)
+        send(&flow, .flowTap(index: flow.top.sel), now: 161)
+        let panel = if case .albumPanel = flow.top.screen { true } else { false }
+        send(&flow, .menu, now: 162)
+        send(&flow, .flowDrag(travel: 0), .flowDrag(travel: -0.5), .flowLift(velocity: 12), .menu, now: 170)  // a flick
+        return panel
+    }
+
+    @Test func coverFlowRunsTheFingerPaths() {
+        #expect(Self.coverFlow())
     }
 
     /// The bytes of stack that `body` used on a thread of its own, from a 1 MB stack filled with
