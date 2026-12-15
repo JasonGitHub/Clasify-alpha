@@ -237,6 +237,11 @@ public enum Screen: Equatable, Sendable {
         }
     }
 
+    /// CLA-347: the list that the empty Now Playing reads (`nowLoading`), else nil.
+    public var nowLoadingList: String? {
+        if case .nowLoading(let list) = self { list } else { nil }
+    }
+
     /// The list that this screen's song rows play from: a playlist, Liked Songs or an album.
     /// Nil on screens with no song rows.
     public var songList: String? {
