@@ -535,12 +535,15 @@ struct K3DPresentGate: Equatable {
     private(set) var redraw = false
     private var count = 0
 
-    /// The presents still in the uncommitted transaction (stub, test first).
-    var waiting: Int { 0 }
+    /// The presents still in the uncommitted transaction: each holds one of the view's 3
+    /// drawables until the commit.
+    private(set) var waiting = 0
 
-    /// Whether a frame may take a drawable now.
+    /// Whether a frame may take a drawable now. A hand-over frame always may. Fix-series run 6
+    /// (TURN_LATE): a spin's first turned frame (`spinStart`) may while fewer than 2 presents
+    /// wait, so it takes at most the second drawable and the block on the third cannot come back.
     mutating func mayDraw(handover: Bool, spinStart: Bool = false) -> Bool {
-        guard pending != nil, !handover else { return true }
+        guard pending != nil, !handover, !(spinStart && waiting < 2) else { return true }
         redraw = true
         return false
     }
@@ -548,6 +551,7 @@ struct K3DPresentGate: Equatable {
     /// A frame was presented in the current transaction. Returns its number for `committed(_:)`.
     mutating func presented() -> Int {
         count += 1
+        waiting += 1
         pending = count
         return count
     }
@@ -557,6 +561,7 @@ struct K3DPresentGate: Equatable {
     mutating func committed(_ number: Int) -> Bool {
         guard pending == number else { return false }
         pending = nil
+        waiting = 0  // one commit ends every present of its transaction
         defer { redraw = false }
         return redraw
     }
@@ -693,13 +698,18 @@ final class K3DLayerView: MTKView {
     var drawnShows = (body: false, shadow: false)
     /// CLA-299: the center and size of the last frame drawn (a new one is a hand-over frame).
     var drawnPlace: (center: CGPoint?, size: CGSize) = (nil, .zero)
+    /// CLA-299 (fix-series run 6): the angle of the last frame drawn; a frame that leaves angle 0
+    /// starts a spin.
+    var drawnAngle = 0.0
     /// CLA-299: skips a draw while a presented frame waits for its commit (`K3DPresentGate`).
     private(set) var presentGate = K3DPresentGate()
 
     /// CLA-299: whether a frame may take a drawable now; a skipped one is drawn after the commit.
-    func mayTakeDrawable(handover: Bool) -> Bool {
-        let may = presentGate.mayDraw(handover: handover)
-        if !may, let sink = K3DFrameLog.sink { sink(String(format: "draw skipped angle=%.1f (a frame waits for its commit)", pose.angle)) }
+    func mayTakeDrawable(handover: Bool, spinStart: Bool = false) -> Bool {
+        let may = presentGate.mayDraw(handover: handover, spinStart: spinStart)
+        if !may, let sink = K3DFrameLog.sink {
+            sink(String(format: "draw skipped angle=%.1f%@ (a frame waits for its commit)", pose.angle, spinStart ? " spin start, 2 wait" : ""))
+        }
         return may
     }
 
@@ -1279,6 +1289,9 @@ final class K3DLayerView: MTKView {
         return nil
     }
 
+    /// An angle at or under this is the device at rest (as the frame test's TURN_LATE rule).
+    static let restAngle = 0.05
+
     nonisolated static func smooth(_ x: Double) -> Double {
         let t = min(1, max(0, x))
         return t * t * (3 - 2 * t)
@@ -1303,7 +1316,9 @@ final class K3DLayerView: MTKView {
         // CLA-299: a frame that changes what shows, or where, is always drawn (`K3DPresentGate`).
         let shows = (body: center != nil && !pose.hidden, shadow: center != nil && pose.shadow)
         let handover = shows != view.drawnShows || center != view.drawnPlace.center || view.bounds.size != view.drawnPlace.size
-        guard view.mayTakeDrawable(handover: handover) else { return false }
+        // Fix-series run 6 (TURN_LATE): the first frame that leaves angle 0 is a spin's start.
+        let spinStart = abs(pose.angle) > Self.restAngle && abs(view.drawnAngle) <= Self.restAngle
+        guard view.mayTakeDrawable(handover: handover, spinStart: spinStart) else { return false }
         let current = view.currentDrawable
         waited("currentDrawable")
         guard let drawable = current, let buffer = queue.makeCommandBuffer(), view.bounds.width > 0,
@@ -1337,6 +1352,7 @@ final class K3DLayerView: MTKView {
         let done = shows != view.drawnShows ? DispatchSemaphore(value: 0) : nil
         view.drawnShows = shows
         view.drawnPlace = (center, view.bounds.size)
+        view.drawnAngle = pose.angle
         if let done { buffer.addCompletedHandler(Self.handoverDone(done, logs: K3DFrameLog.sink != nil)) }
         waited("encode")
         buffer.commit()
