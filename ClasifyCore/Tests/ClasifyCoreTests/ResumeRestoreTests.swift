@@ -4,7 +4,7 @@ import Testing
 /// CLA-331 (Jason 13:25 JST 12-15): after a restart the last song shows paused, at its place,
 /// and plays only on Play.
 @Suite struct ResumeRestoreTests {
-    let spot = ResumeSpot(service: .spotify, list: "focus", track: "f2", t: 40)
+    let spot = ResumeSpot(service: .spotify, list: "focus", track: "f2", t: 20)  // Focus songs are 30 s long
 
     /// Signed in on the main menu, with the last run's spot waiting.
     func waiting() -> AppState {
@@ -30,10 +30,18 @@ import Testing
         #expect(s.current == nil)  // nothing shows before the read
         #expect(!send(&s, .tick).contains(.readResumeSong(list: "focus", track: "f2")))  // one read at a time
         let after = send(&s, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
-        #expect(s.current == TrackRef(playlist: "focus", track: "f2") && s.t == 40 && !s.isPlaying)
+        #expect(s.current == TrackRef(playlist: "focus", track: "f2") && s.t == 20 && !s.isPlaying)
         #expect(s.resumePick == TrackRef(playlist: "focus", track: "f2") && s.resumeWaiting == nil)
         #expect(s.track(TrackRef(playlist: "focus", track: "f2"))?.title == "f2")  // its words show
         #expect(moves(after).isEmpty)
+    }
+
+    /// A place at or past the song's end (the list changed its length) starts the song at 0:00.
+    @Test func aPlacePastTheSongsEndStartsAtZero() {
+        var s = mainMenu()
+        s.resumeWaiting = ResumeSpot(service: .spotify, list: "focus", track: "f2", t: 45)
+        send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
+        #expect(s.current?.track == "f2" && s.t == 0)
     }
 
     /// CTO point d: a restored song never loads or plays without a Play input.
@@ -44,7 +52,7 @@ import Testing
         fx += send(&s, .select)  // the top row: Now Playing
         fx += send(&s, .wheel(3), .menu, .tick)
         #expect(moves(fx).isEmpty)
-        #expect(s.t == 40 && !s.isPlaying && s.resumePick != nil)
+        #expect(s.t == 20 && !s.isPlaying && s.resumePick != nil)
         // ⏮ goes back to the start of the song, with nothing sent.
         #expect(moves(send(&s, .prev)).isEmpty && s.t == 0 && s.resumePick != nil)
     }
@@ -55,7 +63,7 @@ import Testing
         let gen = s.playGen
         let fx = send(&s, .transport(.playPause))
         // One load at the place (CLA-331 part C): no seek after it, so no sound from 0:00.
-        #expect(moves(fx) == [.loadAt(trackID: "f2", context: "focus", at: 40, generation: gen + 1)])
+        #expect(moves(fx) == [.loadAt(trackID: "f2", context: "focus", at: 20, generation: gen + 1)])
         #expect(s.isPlaying && s.resumePick == nil && s.current == TrackRef(playlist: "focus", track: "f2"))
         // A second press pauses as for any song.
         #expect(send(&s, .transport(.playPause)).contains(.pause) && !s.isPlaying)
@@ -144,6 +152,6 @@ import Testing
         let player = FakePlayer()
         let store = Store(player: player, library: FakeLibrary(), state: s, env: Dependencies(now: { 100 }, random: { _ in 0 }))
         store.send(.transport(.playPause))
-        #expect(player.calls.contains("load f2 focus true") && player.calls.contains("seek 40.0"))
+        #expect(player.calls.contains("load f2 focus true") && player.calls.contains("seek 20.0"))
     }
 }
