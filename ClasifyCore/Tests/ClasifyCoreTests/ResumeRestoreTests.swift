@@ -154,4 +154,61 @@ import Testing
         store.send(.transport(.playPause))
         #expect(player.calls.contains("load f2 focus true") && player.calls.contains("seek 20.0"))
     }
+
+    /// The Play button (main menu or Now Playing) and the lock card's ⏯ take the same path.
+    @Test func thePlayButtonAndTheLockCardKeyLoadTheRestoredSong() {
+        for press in [Action.play, .transport(.playPause)] {
+            var s = waiting()
+            send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
+            let fx = send(&s, press)
+            #expect(moves(fx) == [.loadAt(trackID: "f2", context: "focus", at: 20, generation: s.playGen)])
+        }
+    }
+
+    /// After the load, the song is like any other: the engine's reports drive it, and the
+    /// free-song count and the analytics come from its positions, as for a normal Play.
+    @Test func afterItsLoadTheRestoredSongIsLikeAnyOther() {
+        var s = waiting()
+        send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks), .transport(.playPause))
+        let gen = s.playGen
+        send(&s, .trackChanged("f2", playing: true, generation: gen), .position(21, generation: gen))
+        #expect(s.isPlaying && !s.loadPending && s.beforeLoad == nil && s.resumePick == nil && s.t == 21)
+        #expect(send(&s, .next).contains(.next(generation: gen + 1)))  // Next goes to the engine now
+    }
+
+    /// CTO on #895: a load that fails keeps the song on screen, paused at its place, and Play
+    /// tries it again (any service), as after a failed Apple Music pick.
+    @Test func aFailedLoadKeepsTheSongAndPlayTriesAgain() {
+        var s = waiting()
+        send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks), .transport(.playPause))
+        send(&s, .loadFailed("That song can’t play here", generation: s.playGen))
+        #expect(s.current == TrackRef(playlist: "focus", track: "f2") && s.t == 20 && !s.isPlaying)
+        #expect(s.resumePick == TrackRef(playlist: "focus", track: "f2") && s.failedPick == nil)
+        #expect(s.toast == "That song can’t play here")
+        let fx = send(&s, .transport(.playPause))
+        #expect(moves(fx) == [.loadAt(trackID: "f2", context: "focus", at: 20, generation: s.playGen)])
+    }
+
+    /// CTO on #895: a spot whose song is gone is removed from the settings store, so it is not
+    /// read again at each start.
+    @MainActor @Test func theStoreRemovesASpotWhoseSongIsGone() {
+        let saved = FakeSettings()
+        ResumeSpot.save(spot, to: saved)
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: mainMenu(), env: Dependencies(now: { 100 }, random: { _ in 0 }), settings: saved)
+        store.send(.tick)
+        #expect(store.state.resumeBox.value.reading && ResumeSpot(from: saved) == spot)
+        store.send(.resumeRead(list: "focus", track: "f2", tracks: nil))  // a failed read: kept
+        #expect(ResumeSpot(from: saved) == spot)
+        store.send(.offline(false))
+        store.send(.resumeRead(list: "focus", track: "f2", tracks: Array(focus.tracks.prefix(2))))  // gone
+        #expect(store.state.resumeWaiting == nil && ResumeSpot(from: saved) == nil)
+    }
+
+    /// A saved spot of another service is removed at launch.
+    @MainActor @Test func theStoreRemovesASpotOfAnotherService() {
+        let saved = FakeSettings()
+        ResumeSpot.save(ResumeSpot(service: .appleMusic, list: "p", track: "i.1", t: 3), to: saved)
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: AppState(), env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: saved)
+        #expect(store.state.resumeWaiting == nil && ResumeSpot(from: saved) == nil)
+    }
 }
