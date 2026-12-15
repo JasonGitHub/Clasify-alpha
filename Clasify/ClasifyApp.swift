@@ -772,7 +772,14 @@ final class AppModel {
         ticker = Task { [weak store, artwork] in
             var beat = Beat()  // tech debt step 2: the beat's rules and order are in the core
             while !Task.isCancelled {
+                let asleep = FrameTest.on ? CACurrentMediaTime() : 0
                 try? await Task.sleep(for: Beat.every)
+                // CLA-299, log only with `frametest.on`: a beat more than 100 ms later than due.
+                if FrameTest.on {
+                    let (whole, atto) = Beat.every.components
+                    let due = asleep + Double(whole) + Double(atto) / 1e18, late = CACurrentMediaTime() - due
+                    if late > 0.1 { FrameTest.log("beatLate due=\(String(format: "%.4f", due)) ms=\(String(format: "%.0f", late * 1000))") }
+                }
                 guard let state = store?.state else { return }
                 let started = FrameTest.on ? CACurrentMediaTime() : 0  // #941 frametest: is a beat in a switch start?
                 let steps = beat.mac(state, now: Dependencies.live.now())

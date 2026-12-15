@@ -54,7 +54,7 @@ struct WindowRoom: NSViewRepresentable {
            frame.maxY > max(top, before.maxY) {
             frame.origin.y -= frame.maxY - max(top, before.maxY)
         }
-        window.setFrame(frame, display: false)
+        FrameTest.timed("WindowRoom.updateNSView") { window.setFrame(frame, display: false) }
         FrameTest.log(
             "windowRoom room=\(FrameTest.text(old))->\(FrameTest.text(room)) device=\(FrameTest.text(oldDevice))->\(FrameTest.text(device))"
                 + " frame=\(FrameTest.text(before))->\(FrameTest.text(window.frame))")
