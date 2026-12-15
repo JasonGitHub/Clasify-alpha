@@ -227,6 +227,7 @@ public final class AppleMusicPlayer: Player {
             if wantsPlay { try await player.play() }
             log.add("player load \(id) play() " + (wantsPlay ? "ok" : "not asked") + ", \(playerNow())")
             if let silentSince { log.add("player load \(id) new queue: silent \(PlayLog.ms(since: silentSince)) ms") }
+            if let song, log.isOn { log.add("player load \(id) first song kind \(Self.kind(song))") }  // CLA-352 (log only)
             if let song { Task { await self.afterStart(id, song, failed: false) } }  // CLA-321 (log only), after the start
         } catch {
             log.add("player load \(id) failed: \(Self.describe(error))")
