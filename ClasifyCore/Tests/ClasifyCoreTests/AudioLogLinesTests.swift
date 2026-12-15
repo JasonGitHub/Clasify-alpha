@@ -89,6 +89,32 @@ import Testing
         #expect(first && !again && next)
     }
 
+    /// CLA-344: the Play lines.
+    @Test func playLines() {
+        #expect(AudioLogLines.resume(prepared: false, status: "paused", interruptionEndedMs: 400, shouldResume: false,
+                                     readsInFlight: 1, network: "network satisfied wifi")
+            == "player play: prepared no, status paused, interruption ended 400 ms ago, should resume no, catalog reads in flight 1, network satisfied wifi")
+        #expect(AudioLogLines.resume(prepared: true, status: "paused", interruptionEndedMs: nil, shouldResume: nil, readsInFlight: 0, network: nil)
+            == "player play: prepared yes, status paused, no interruption yet, catalog reads in flight 0, network unknown")
+        #expect(AudioLogLines.playReturned(ms: 1796, status: "playing") == "player play() returned after 1796 ms, status playing")
+        #expect(AudioLogLines.playMove(.moved(ms: 2400), status: "playing") == "player play: time moved after 2400 ms")
+        #expect(AudioLogLines.playMove(.noMove, status: "playing") == "player play: no time move within 5000 ms, status playing")
+    }
+
+    /// CLA-344: the watch only reads: it waits while the time stands still, reports the first
+    /// move or no move after 5 s, and a pause, a new load or a stop end it.
+    @Test func playMoveWatch() {
+        let watch = PlayMoveWatch(load: 3, time: 71, at: 100)
+        #expect(watch.check(time: 71, at: 101) == nil)
+        #expect(watch.check(time: 71.1, at: 102) == nil)  // under the step: the same place
+        #expect(watch.check(time: 71.5, at: 102.4) == .moved(ms: 2400))
+        #expect(watch.check(time: 71, at: 105) == .noMove)
+        #expect(watch.holds(load: 3, wantsPlay: true, stopped: false))
+        #expect(!watch.holds(load: 3, wantsPlay: false, stopped: false))  // a pause
+        #expect(!watch.holds(load: 4, wantsPlay: true, stopped: false))   // a new load
+        #expect(!watch.holds(load: 3, wantsPlay: true, stopped: true))    // a stop (sign out stops the player)
+    }
+
     @Test func libraryChangedLine() {
         #expect(AudioLogLines.libraryChanged(sinceLastMs: nil, modifiedAgoMs: 120) == "media library changed, first, library modified 120 ms ago")
         #expect(AudioLogLines.libraryChanged(sinceLastMs: 4000, modifiedAgoMs: nil)

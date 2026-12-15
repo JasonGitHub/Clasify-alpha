@@ -466,4 +466,23 @@ import Testing
         send(&s, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
         #expect(s.current == TrackRef(playlist: "focus", track: "f2") && s.isPlaying)
     }
+
+    /// CLA-338 (build 101 log 21:02): after a hold-Center add, the read by ID answered with the
+    /// library copy, under its library ID. A one-song answer is the saved song: it shows paused
+    /// under the saved ID, and an early Play plays it.
+    @MainActor @Test func aOneSongAnswerUnderAnotherIDIsTheSavedSong() async {
+        for early in [false, true] {
+            let lib = FakeLibrary()
+            var copy = focus.tracks[2]  // f2
+            copy.id = "f2-library-copy"
+            lib.resumeAnswer = [copy]
+            let store = Store(player: FakePlayer(), library: lib, state: waiting(),
+                              env: Dependencies(now: { 100 }, random: { _ in 0 }))
+            store.send(.tick)
+            if early { store.send(.play) }  // before the answer comes
+            for _ in 0..<1000 where store.state.resumeBox.value.reading { await Task.yield() }
+            #expect(store.state.current == TrackRef(playlist: "focus", track: "f2"), "early \(early)")
+            #expect(store.state.isPlaying == early, "early \(early)")
+        }
+    }
 }

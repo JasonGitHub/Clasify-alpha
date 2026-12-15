@@ -6,7 +6,7 @@ name: Phone
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ["PhoneSpike/**", "ClasifyPhone/**", "Clasify.xcodeproj/**", "ClasifyCore/**", "ClasifyAppleMusic/**", "ClasifyShell/**", "ClasifySkins/**", ".github/workflows/phone.yml"]
+    paths: ["PhoneSpike/**", "ClasifyPhone/**", "Clasify.xcodeproj/**", "ClasifyCore/**", "ClasifyAppleMusic/**", "ClasifyShell/**", "ClasifySkins/**", "ClasifyLock/**", "ClasifyLockShared/**", ".github/workflows/phone.yml"]
 permissions:
   contents: read
 concurrency:

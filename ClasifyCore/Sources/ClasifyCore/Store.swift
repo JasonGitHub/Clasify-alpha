@@ -94,7 +94,8 @@ public protocol Library: AnyObject {
     /// The details of one track ("spotify:track:<id>"). Returns nil when the read fails.
     func track(_ id: String) async -> Track?
     /// CLA-338: the last run's song, for the restore: `[song]` when found, `[]` when it is gone
-    /// from `list`, nil when a read failed. The default reads the whole list (as CLA-331 did).
+    /// from `list`, nil when a read failed. The default reads the whole list (as CLA-331 did)
+    /// and keeps only that song.
     func resumeSong(_ id: String, in list: String) async -> [Track]?
     /// Reads Liked Songs and the playlist list in the background, at most two reads at a time,
     /// so that a later `playlists()` or `tracks(of:)` can answer at once. CLA-194: answers the
@@ -135,7 +136,9 @@ extension Library {
     public func failureStatus(of key: String) -> Int? { nil }
     public func restoreSession(asking: Bool) async -> LoginResult { await restoreSession() }
     public func resumeSong(_ id: String, in list: String) async -> [Track]? {
-        list.isEmpty ? await track(id).map { [$0] } : await tracks(of: list)
+        // Only the saved song, as the contract says (Codex on #919): the Store gives a one-song
+        // answer the saved ID, so a list left with one other song must not count as found.
+        list.isEmpty ? await track(id).map { [$0] } : await tracks(of: list)?.filter { $0.id == id }
     }
 }
 
@@ -467,6 +470,13 @@ public final class Store {
         }
     }
 
+    /// CLA-338: the restore's one song under the saved ID.
+    nonisolated static func keyed(_ track: Track, as id: String) -> Track {
+        var track = track
+        track.id = id
+        return track
+    }
+
     /// CLA-306: a finger action moved Cover Flow's middle cover (the panel did not open).
     nonisolated static func flowMoved(from old: AppState, to new: AppState) -> Bool {
         old.top.screen == .coverFlow && new.top.screen == .coverFlow && old.stack.count == new.stack.count
@@ -629,8 +639,11 @@ public final class Store {
             case .readResumeSong(let list, let id):  // CLA-331
                 let (library, gen) = (self.library, serviceGen)
                 Task { [weak self] in
-                    let tracks: [Track]?
-                    tracks = await library.resumeSong(id, in: list)  // CLA-338: the one song, not its whole list
+                    var tracks = await library.resumeSong(id, in: list)  // CLA-338: the one song, not its whole list
+                    // CLA-338 (build 101): a one-song answer is the saved song, even under another
+                    // ID (after a hold-Center add, the library copy answers under its library ID).
+                    // It keeps the saved ID, so Play loads it as before the add.
+                    if let only = tracks, only.count == 1, only[0].id != id { tracks = [Self.keyed(only[0], as: id)] }
                     guard let self, self.serviceGen == gen else { return }  // another service's read
                     self.send(.resumeRead(list: list, track: id, tracks: tracks))
                 }

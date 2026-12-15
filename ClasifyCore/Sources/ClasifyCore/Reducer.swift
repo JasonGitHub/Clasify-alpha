@@ -1235,8 +1235,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     func keepCoverFlow() {
         guard let i = s.stack.lastIndex(where: { $0.screen == .coverFlow }) else { return }
         let albums = s.coverFlowAlbums
-        if let id = s.coverFlowAlbum, let sel = albums.firstIndex(where: { $0.id == id }) {
+        if let id = s.coverFlowAlbum, let sel = s.coverFlowIndex(of: id, in: albums) {
             s.stack[i].sel = sel
+            s.coverFlowAlbum = albums[sel].id  // CLA-333: an ID that moved
         } else {
             s.stack[i].sel = min(s.stack[i].sel, max(albums.count - 1, 0))
         }
@@ -1246,7 +1247,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     func placeCoverFlow() {
         let albums = s.coverFlowAlbums
         let playing = s.current.flatMap { s.track($0)?.album?.id }
-        let index = { (id: String?) in id.flatMap { id in albums.firstIndex { $0.id == id } } }
+        func index(_ id: String?) -> Int? {
+            guard let id else { return nil }
+            return s.coverFlowIndex(of: id, in: albums)
+        }
         // CLA-220: a playing playlist that Cover Flow shows comes first, as a playing album does.
         let list = s.current.map(\.playlist).flatMap { Album.isID($0) ? nil : $0 }
         s.top.sel = index(list) ?? index(playing) ?? index(s.coverFlowAlbum) ?? albums.count / 2
