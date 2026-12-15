@@ -1261,11 +1261,24 @@ public struct AppState: Equatable, Sendable {
     var tapTok = 0
     /// CLA-257: the song that the panel of a cover tap selects when its read comes in.
     var panelSong: PanelSong?
+    /// CLA-306: the finger on the iPhone's Cover Flow strip, on the heap as Search's: a coast is
+    /// about 70 bytes, and each byte of AppState adds to the reducer's debug stack frame (macOS
+    /// test threads crashed with signal 10 when these were inline).
+    var flowBox = Heap(FlowState())
     /// CLA-306: a finger's drag or a flick's coast on the iPhone's Cover Flow strip.
-    public var flowGesture: FlowGesture?
-    var flowTok = 0
+    public var flowGesture: FlowGesture? {
+        get { flowBox.value.gesture }
+        set { flowBox.value.gesture = newValue }
+    }
+    var flowTok: Int {
+        get { flowBox.value.token }
+        set { flowBox.value.token = newValue }
+    }
     /// CLA-306: the finger that is down came down on a coast and stopped it: its tap does nothing more.
-    var flowCaught = false
+    var flowCaught: Bool {
+        get { flowBox.value.caught }
+        set { flowBox.value.caught = newValue }
+    }
     /// The times of the last Cover Flow wheel steps, at most `fastSpinSteps`.
     public var coverFlowSteps: [Double] = []
     /// While Cover Flow shows the big letter: each wheel step jumps to the next or previous
@@ -2268,6 +2281,13 @@ struct SearchState: Equatable, Sendable {
     var skipped: Set<String> = []
     /// When `index` was made, and whether library data arrived after that.
     var builtAt: Double = 0, stale = false
+}
+
+/// CLA-306: the Cover Flow finger's state (`AppState.flowGesture`), kept on the heap.
+struct FlowState: Equatable, Sendable {
+    var gesture: FlowGesture?
+    var token = 0
+    var caught = false
 }
 
 /// A value kept on the heap, so the struct that holds it stays one pointer bigger only.
