@@ -159,6 +159,12 @@ extension PocketSnapshotTests {
             let notes = try renderWatch(lockContent(), watch, "no-cover")
             let n = try srgbPixel(notes, Int(m.coverOrigin.x + 6) * 2, Int(m.coverOrigin.y + 6) * 2)
             #expect(n.b > n.r && n.b > 150, "\(watch) no cover: placeholder \(n)")
+            if watch == "ultra" {
+                // Wrist down the notes placeholder dims to 42 % too (#d5dee8 -> about 90).
+                let dimNotes = try renderWatch(lockContent(), watch, "wrist-down-no-cover", off: true)
+                let dn = try srgbPixel(dimNotes, Int(m.coverOrigin.x + 6) * 2, Int(m.coverOrigin.y + 6) * 2)
+                #expect(dn.b < 120 && dn.b > 60, "wrist down no cover: placeholder at 42 % \(dn)")
+            }
             try renderWatch(long, watch, "long")
             try renderWatch(noAlbum, watch, "no-album")
             // Paused draws the same card as playing.
