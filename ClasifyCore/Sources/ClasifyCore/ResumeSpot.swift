@@ -79,3 +79,49 @@ extension AppState {
         current.map { ResumeSpot(service: service, list: $0.playlist, track: $0.track, t: t) }
     }
 }
+
+/// CLA-331: the restore's part of AppState, on the heap (`Heap`), as Search's.
+struct ResumeState: Equatable, Sendable {
+    /// The spot from the last run, until its song is known (it then shows) or gone.
+    var waiting: ResumeSpot?
+    /// The restored song on screen, paused and not loaded: Play loads it at `AppState.t`.
+    var pick: TrackRef?
+    /// The read of the waiting spot's list (or song) runs.
+    var reading = false
+    /// That read failed: tried again when the network comes back or the app comes to the front.
+    var failed = false
+}
+
+extension AppState {
+    /// CLA-331: the spot from the last run that waits to show. The Store sets it at launch.
+    public var resumeWaiting: ResumeSpot? {
+        get { resumeBox.value.waiting }
+        set { resumeBox.value.waiting = newValue }
+    }
+    /// CLA-331: the song on screen came back from the last run and is not loaded yet. Play
+    /// loads it at its place; nothing else starts it (no lock card, no analytics until then).
+    public var resumePick: TrackRef? { resumeBox.value.pick }
+}
+
+/// CLA-331: the spot from the last run comes back paused, once its song is known. Runs after
+/// each action. It waits for the sign-in, the main menu and the network; one read at a time. A
+/// song on screen first (Spotify's own, a pick) or another service drops it.
+func resumeStep(_ s: inout AppState, _ action: Action) -> [Effect] {
+    var r = s.resumeBox.value
+    // The restored song left the screen, or plays: Play acts as before.
+    if let pick = r.pick, s.current != pick || s.isPlaying { r.pick = nil }
+    var fx: [Effect] = []
+    if let spot = r.waiting {
+        if s.current != nil || spot.service != s.service {
+            r.waiting = nil; r.reading = false; r.failed = false
+        } else {
+            if action == .activated || action == .offline(false) { r.failed = false }
+            if !r.reading, !r.failed, s.signedIn, s.setupDone, !s.offline, s.stack.first?.screen == .main {
+                r.reading = true
+                fx.append(.readResumeSong(list: spot.list, track: spot.track))
+            }
+        }
+    }
+    if r != s.resumeBox.value { s.resumeBox.value = r }
+    return fx
+}

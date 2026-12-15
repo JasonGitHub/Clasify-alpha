@@ -1178,6 +1178,8 @@ public struct AppState: Equatable, Sendable {
     var searchBox = Heap(SearchState())
     /// CLA-202: the launch read-ahead (`Features.readAhead`, `readAheads`), on the heap as Search's.
     var readAheadBox = Heap(ReadAheadState())
+    /// CLA-331: the last run's song coming back (`ResumeState`), on the heap as Search's.
+    var resumeBox = Heap(ResumeState())
     /// What is typed on Search. `searchResults` follows it and the library (the reducer computes
     /// it in one place). `searchPicked`: a row is selected; until the wheel or Return, none is,
     /// and `Frame.sel` stays 0.

@@ -313,6 +313,8 @@ public final class Store {
         }
         // CLA-202: a saved service that this platform does not have reads as its first one.
         if !self.state.features.services.contains(self.state.service) { self.state.service = self.state.features.services[0] }
+        // CLA-331: the last run's song, shown paused once its list is read (`resumeStep`).
+        if let settings, let spot = ResumeSpot(from: settings), spot.service == self.state.service { self.state.resumeWaiting = spot }
     }
 
     /// CLA-203: sends an event; a problem gets the 2 minutes before it, within the caps, and
@@ -580,6 +582,14 @@ public final class Store {
                 Task(priority: .utility) { [weak self] in
                     let result = await library.tracks(of: id)
                     self?.send(.artTracksRead(token: token, playlist: id, tracks: result))
+                }
+            case .readResumeSong(let list, let id):  // CLA-331
+                let (library, gen) = (self.library, serviceGen)
+                Task { [weak self] in
+                    let tracks: [Track]?
+                    if list.isEmpty { tracks = await library.track(id).map { [$0] } } else { tracks = await library.tracks(of: list) }
+                    guard let self, self.serviceGen == gen else { return }  // another service's read
+                    self.send(.resumeRead(list: list, track: id, tracks: tracks))
                 }
             case .readTrack(let id):
                 let (library, gen) = (self.library, serviceGen)
