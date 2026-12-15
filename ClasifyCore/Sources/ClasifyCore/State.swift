@@ -1261,6 +1261,24 @@ public struct AppState: Equatable, Sendable {
     var tapTok = 0
     /// CLA-257: the song that the panel of a cover tap selects when its read comes in.
     var panelSong: PanelSong?
+    /// CLA-306: the finger on the iPhone's Cover Flow strip, on the heap as Search's: a coast is
+    /// about 70 bytes, and each byte of AppState adds to the reducer's debug stack frame (macOS
+    /// test threads crashed with signal 10 when these were inline).
+    var flowBox = Heap(FlowState())
+    /// CLA-306: a finger's drag or a flick's coast on the iPhone's Cover Flow strip.
+    public var flowGesture: FlowGesture? {
+        get { flowBox.value.gesture }
+        set { flowBox.value.gesture = newValue }
+    }
+    var flowTok: Int {
+        get { flowBox.value.token }
+        set { flowBox.value.token = newValue }
+    }
+    /// CLA-306: the finger that is down came down on a coast and stopped it: its tap does nothing more.
+    var flowCaught: Bool {
+        get { flowBox.value.caught }
+        set { flowBox.value.caught = newValue }
+    }
     /// The times of the last Cover Flow wheel steps, at most `fastSpinSteps`.
     public var coverFlowSteps: [Double] = []
     /// While Cover Flow shows the big letter: each wheel step jumps to the next or previous
@@ -2114,6 +2132,31 @@ public struct AppState: Equatable, Sendable {
         return ids
     }
 
+    /// CLA-308 (plan 2, step 2): the order in which the phone's cover loader starts Cover Flow's
+    /// loads, at most `ArtworkLoader.flowInFlight` at a time: first the drawn small covers
+    /// (nearest first, the way of the spin first), then the large covers (`coverFlowLargeNear`
+    /// places, nearest first), then the rest of the ring (`coverFlowPreload` with `near`; 0
+    /// after a memory warning: no ring). Each cover once. A cover that leaves this list before
+    /// its load starts is never loaded. Empty when Cover Flow does not show.
+    public func coverFlowLoadOrder(near: Int, ahead: Int) -> [String] {
+        guard let frame = coverFlowFrame else { return [] }
+        let list = coverFlowAlbums
+        guard !list.isEmpty else { return [] }
+        var ids: [String] = [], seen: Set<String> = []
+        func add(_ id: String?) {
+            guard let id, seen.insert(id).inserted else { return }
+            ids.append(id)
+        }
+        coverFlowPreload(near: Self.coverFlowSmallNear, ahead: ahead).forEach(add)
+        let large = albumLargeCovers, sel = min(max(frame.sel, 0), list.count - 1), way = ahead < 0 ? -1 : 1
+        for i in [sel] + (1...Self.coverFlowLargeNear).flatMap({ [sel + way * $0, sel - way * $0] })
+        where list.indices.contains(i) {
+            add(large[list[i].id])
+        }
+        if near > 0 { coverFlowPreload(near: max(near, Self.coverFlowSmallNear), ahead: ahead).forEach(add) }
+        return ids
+    }
+
     private func albumCoverIDs(large: Bool) -> [String: String] {
         var covers: [String: String] = [:]
         var seen: Set<String> = []
@@ -2263,6 +2306,13 @@ struct SearchState: Equatable, Sendable {
     var skipped: Set<String> = []
     /// When `index` was made, and whether library data arrived after that.
     var builtAt: Double = 0, stale = false
+}
+
+/// CLA-306: the Cover Flow finger's state (`AppState.flowGesture`), kept on the heap.
+struct FlowState: Equatable, Sendable {
+    var gesture: FlowGesture?
+    var token = 0
+    var caught = false
 }
 
 /// A value kept on the heap, so the struct that holds it stays one pointer bigger only.
