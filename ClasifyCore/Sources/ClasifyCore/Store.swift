@@ -232,6 +232,12 @@ public final class Store {
     @ObservationIgnored public var playLog = PlayLog.shared
     /// CLA-334: the main menu cover sets' play log lines.
     @ObservationIgnored var artLog = MainArtLog()
+    /// CLA-336: the play log line per Cover Flow finger gesture.
+    @ObservationIgnored var flowLog = FlowGestureLog()
+
+    /// CLA-336: the phone asked the Taptic Engine for a flow step's tap (in `onFlowTick`), for
+    /// the play log's "taps" count.
+    public func flowTapped() { flowLog.tapped() }
     /// #809: adds the playing song to the library. Only the iPhone sets it; nil on the Mac,
     /// where the library stays read-only. With none, the center does not hold
     /// (`AppState.hasLibraryWriter`), and an add that still comes ends as `.failed`.
@@ -494,11 +500,19 @@ public final class Store {
         if let settingsStore { saveResumeSpot(action, from: before, to: settingsStore) }
         if case .wheel = action, wheelMoved(from: before, to: state) { onWheelStep?() }
         // CLA-306: a cover that the finger or a coast brings to the middle taps (no click sound).
+        var flowMoved = false, flowTicked = false
         if action.isFlow, Self.flowMoved(from: before, to: state) {
+            flowMoved = true
             onFlowMoved?()
             if now - lastFlowTick >= Self.flowTickGap {
                 lastFlowTick = now
+                flowTicked = true
                 onFlowTick?()
+            }
+        }
+        if playLog.isOn {  // CLA-336: the line per Cover Flow finger gesture
+            for line in flowLog.record(action, from: before, to: state, moved: flowMoved, ticked: flowTicked, now: now) {
+                playLog.add(line)
             }
         }
         logPlay(action, from: before, effects: effects, now: now)

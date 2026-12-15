@@ -82,15 +82,16 @@ final class PhoneHaptics {
     func flowTick() {
         guard store?.state.clicker == true else { return }
         Clicker.shared.click()
-        tick()
+        if tick() { store?.flowTapped() }  // CLA-336: counted in the play log's gesture line
     }
 
-    /// The selection tap, at most once per `minGap`.
-    private func tick() {
+    /// The selection tap, at most once per `minGap`. True when it asked for one.
+    @discardableResult private func tick() -> Bool {
         let now = ContinuousClock.now
-        if let lastTick, now - lastTick < Self.minGap { return }
+        if let lastTick, now - lastTick < Self.minGap { return false }
         lastTick = now
         generator.selectionChanged()
         generator.prepare()  // keeps the Taptic Engine ready for the next step
+        return true
     }
 }
