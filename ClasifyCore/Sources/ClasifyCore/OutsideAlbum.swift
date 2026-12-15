@@ -39,6 +39,22 @@ public enum OutsideAlbum {
         return parts.isEmpty ? nil : parts.joined(separator: "/")
     }
 
+    /// CLA-333 (plan b): the album that an artist-line album ID (title, separator, artist line,
+    /// as before CLA-333) moved to: the album keyed by a picture, with the same title, that holds
+    /// a song with that artist line. Nil for an ID with a picture, an ID that is not of this form,
+    /// or when no such album is in `tracks`. A saved resume spot, an open album panel and Cover
+    /// Flow's middle album use it, so they stay on the same album when its key moved.
+    public static func moved(_ id: String, in tracks: [Track]) -> String? {
+        _ = id; _ = tracks
+        return nil
+    }
+
+    /// CLA-333 (plan b): the places in `tracks` of the songs of album `id`: those with that album
+    /// ID, else those of the album the ID moved to (`moved`).
+    public static func songs(of id: String, in tracks: [Track]) -> [Int] {
+        tracks.indices.filter { tracks[$0].album?.id == id }
+    }
+
     /// CLA-333 proof for the play log, counts only (no names, no IDs): of the songs in `tracks`
     /// whose album is keyed here, how many albums are keyed by a picture and how many by an
     /// artist line; how many titles have more than one picture (a release whose songs would

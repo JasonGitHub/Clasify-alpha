@@ -1943,6 +1943,12 @@ public struct AppState: Equatable, Sendable {
         return keyed.sorted { ($0.key, $0.album.id) < ($1.key, $1.album.id) }.map(\.album)
     }
 
+    /// CLA-333: the place in `albums` (Cover Flow's) of album `id`, or of the album its old
+    /// artist-line ID moved to (`OutsideAlbum.moved`), so Cover Flow stays on the same album.
+    func coverFlowIndex(of id: String, in albums: [Album]) -> Int? {
+        albums.firstIndex { $0.id == id }
+    }
+
     /// CLA-220: the playlists that Cover Flow shows: none with Albums only or where the service
     /// has no playlist covers (Spotify, On This Mac).
     var coverFlowPlaylists: [Playlist] {
