@@ -674,6 +674,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     func playResumePick(_ pick: TrackRef) {
         if s.payGated { return payWall(resume: pick) }
         s.resumeBox.value.pick = nil
+        s.resumeBox.value.started = pick  // a failed load gives it back (`.loadFailed`)
         s.failedPick = nil
         s.beforeLoad = nil
         s.loadPending = true
@@ -1981,6 +1982,15 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .loadFailed(let msg, let gen):
             guard s.current != nil, gen == s.playGen else { return }
+            // CLA-331 (CTO on #895): the last run's song stays on screen, paused at its place, and
+            // Play loads it again, on any service.
+            if let started = s.resumeBox.value.started, started == s.current {
+                s.resumeBox.value.started = nil
+                s.resumeBox.value.pick = started
+                s.isPlaying = false; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil
+                if s.top.screen != .spotifyApp { toast(msg) }
+                return
+            }
             s.failedPick = s.service == .appleMusic && s.beforeLoad != nil ? s.current : nil
             // Show what really plays: the track from before the load, or nothing. If Spotify
             // does not play it as shown, the engine's next report corrects it.

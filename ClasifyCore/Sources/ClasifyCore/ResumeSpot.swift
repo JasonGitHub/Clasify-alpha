@@ -90,6 +90,9 @@ struct ResumeState: Equatable, Sendable {
     var reading = false
     /// That read failed: tried again when the network comes back or the app comes to the front.
     var failed = false
+    /// Play loaded the restored song and the engine has not reported it yet: a failed load
+    /// gives it back as `pick`, so Play tries again.
+    var started: TrackRef?
 }
 
 extension AppState {
@@ -110,6 +113,7 @@ func resumeStep(_ s: inout AppState, _ action: Action) -> [Effect] {
     var r = s.resumeBox.value
     // The restored song left the screen, or plays: Play acts as before.
     if let pick = r.pick, s.current != pick || s.isPlaying { r.pick = nil }
+    if let started = r.started, s.current != started || !s.loadPending { r.started = nil }  // the load ended
     var fx: [Effect] = []
     if let spot = r.waiting {
         if s.current != nil || spot.service != s.service {

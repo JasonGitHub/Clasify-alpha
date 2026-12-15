@@ -321,7 +321,13 @@ public final class Store {
         // CLA-202: a saved service that this platform does not have reads as its first one.
         if !self.state.features.services.contains(self.state.service) { self.state.service = self.state.features.services[0] }
         // CLA-331: the last run's song, shown paused once its list is read (`resumeStep`).
-        if let settings, let spot = ResumeSpot(from: settings), spot.service == self.state.service { self.state.resumeWaiting = spot }
+        if let settings, let spot = ResumeSpot(from: settings) {
+            if spot.service == self.state.service {
+                self.state.resumeWaiting = spot
+            } else {  // another service's spot would never show: it goes (CTO on #895)
+                ResumeSpot.save(nil, to: settings); resumeWritten = nil
+            }
+        }
     }
 
     /// CLA-203: sends an event; a problem gets the 2 minutes before it, within the caps, and
@@ -479,6 +485,11 @@ public final class Store {
         case .spot(let spot)?: ResumeSpot.save(spot, to: store); resumeWritten = spot
         case .remove?: ResumeSpot.save(nil, to: store); resumeWritten = nil
         case nil: break
+        }
+        // CLA-331 (CTO on #895): the last run's spot left with no song on screen (its song is
+        // gone, or another service is on): it is removed, so it is not read at each start.
+        if before.resumeWaiting != nil, state.resumeWaiting == nil, state.current == nil, resumeWritten != nil {
+            ResumeSpot.save(nil, to: store); resumeWritten = nil
         }
     }
 
