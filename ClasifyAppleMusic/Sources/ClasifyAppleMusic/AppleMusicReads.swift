@@ -363,6 +363,7 @@ public enum AppleMusicReads {
     static func forgetOutsideAlbums() {
         catalogAlbums.forgetAll()
         catalogSongs.forgetAll()
+        outsideKeys.forgetAll()  // CLA-333: the picture keys fixed for the last account
     }
 
     /// CLA-320: the catalog songs that the outside album reads gave in this session, for the
