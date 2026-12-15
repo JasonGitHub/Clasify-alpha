@@ -150,6 +150,20 @@ import Testing
         #expect(OutsideAlbum.joinedByLine(OutsideAlbum.songs(of: Self.alleyOutside, in: Self.alleyPlaylist), in: Self.alleyPlaylist).isEmpty)
     }
 
+    /// Codex on #917: when the playlist copy of an owned song has no cover and the owned song has
+    /// one, the kept copy takes the owned song's cover, so the joined entry keeps its cover.
+    @Test func theKeptPlaylistCopyTakesTheOwnedSongsCoverWhenItHasNone() {
+        var owned = Self.alleyOwned
+        owned.coverID = "applemusic-library:alley-small"
+        owned.largeCoverID = "applemusic-library:alley-large"
+        let copy = Track(id: "applemusic:song:j1", title: owned.title, artist: owned.artist, duration: 100,
+                         album: Album(id: Self.alleyOutside, name: "Up Your Alley", artist: owned.artist), number: 1)
+        let s = state(library: [owned], playlist: [copy] + Self.alleyPlaylist)
+        let songs = s.tracks(in: Self.alleyOutside)
+        #expect(songs.map(\.id) == ["applemusic:song:j1", "applemusic:song:j2", "applemusic:song:j3"])
+        #expect(songs.first?.coverID == "applemusic-library:alley-small" && songs.first?.largeCoverID == "applemusic-library:alley-large")
+    }
+
     /// A saved library album ID (resume spot, Cover Flow's last album) finds the joined entry.
     @Test func aSavedLibraryAlbumIDFindsTheJoinedEntry() {
         let s = state()
