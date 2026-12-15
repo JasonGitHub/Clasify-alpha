@@ -97,22 +97,38 @@ final class PhoneModel {
             MainActor.assumeIsolated { artwork.memoryWarning() }
         }
         ticker = Task { [weak self, weak store, artwork, covers, lock, backlight, batteryLog, badgeLog] in
+            let beat = Beat()  // tech debt step 2: the beat's rules and order are in the core
+            // One step; `state` is the copy read at the top of the beat.
+            @MainActor func run(_ step: BeatStep, _ state: AppState) {
+                switch step {
+                case .send(let action): store?.send(action)
+                case .prefetchCovers: artwork.prefetchNext(in: state)
+                case .rememberCovers: covers.update(from: state)
+                case .updateLockCard: lock.update(from: state, artwork: artwork)
+                case .badgeLog: badgeLog.tick(state)  // CLA-318
+                case .backlight(let dark): backlight.follow(dark: dark)  // CLA-226
+                case .keepAwake(let awake): Self.keepAwake(awake)  // CLA-226, CLA-317
+                case .batteryLog: batteryLog.tick()  // CLA-226: a line every 5 minutes
+                case .spotifyWarm, .lookForSpotifyApp, .raiseWindow: break  // the Mac's
+                }
+            }
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(for: Beat.every)
                 guard let state = store?.state else { return }
-                artwork.prefetchNext(in: state)
-                covers.update(from: state)
-                lock.update(from: state, artwork: artwork)
-                // CLA-226: a finger held still is a touch too: the 20 s to dark start again.
-                if self?.fingerDown == true, state.keepScreenOn, !state.backlightDark { store?.send(.touchDown) }
-                if state.tickDue(at: Dependencies.live.now()) { store?.send(.tick) }
-                // CLA-226: the brightness follows the dark state. CLA-317: auto-lock follows
-                // `keepAwake` alone, so after 2 minutes stopped the phone may lock from dark;
-                // the lock makes the app inactive, and `PhoneBacklight.leave` sets the level back.
-                backlight.follow(dark: store?.state.backlightDark ?? false)
-                Self.keepAwake((store?.state ?? state).keepAwake(at: Dependencies.live.now()))
-                batteryLog.tick()  // CLA-226: a line every 5 minutes
-                badgeLog.tick(state)  // CLA-318: when the quality mark first shows
+                // From the copy read above: covers, lock card, a held finger, `.tick`, the badge line.
+                for step in beat.phone(state, now: Dependencies.live.now(), fingerDown: self?.fingerDown == true) {
+                    run(step, state)
+                }
+                // From the state after the sends, with `now` read again. CLA-226: the brightness
+                // follows the dark state. CLA-317: auto-lock follows `keepAwake` alone, so after 2
+                // minutes stopped the phone may lock from dark; the lock makes the app inactive,
+                // and `PhoneBacklight.leave` sets the level back. A store gone after the sends
+                // gives what today's loop gave: light, and the copy read above.
+                let after = store?.state
+                for step in beat.phoneAfterSends(after ?? state, now: Dependencies.live.now()) {
+                    if case .backlight = step, after == nil { backlight.follow(dark: false); continue }
+                    run(step, state)
+                }
             }
         }
     }
