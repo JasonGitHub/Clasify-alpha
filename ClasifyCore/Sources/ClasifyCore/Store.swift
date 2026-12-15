@@ -330,9 +330,9 @@ public final class Store {
         if !self.state.features.services.contains(self.state.service) { self.state.service = self.state.features.services[0] }
         // CLA-331: the last run's song, shown paused once its list is read (`resumeStep`).
         if let settings, let spot = ResumeSpot(from: settings) {
-            if spot.service == self.state.service {
+            if spot.service == self.state.service, spot.canPlayBack {
                 self.state.resumeWaiting = spot
-            } else {  // another service's spot would never show: it goes (CTO on #895)
+            } else {  // another service's spot, or one Spotify cannot load, would never show: it goes (CTO on #895)
                 ResumeSpot.save(nil, to: settings); resumeWritten = nil
             }
         }
