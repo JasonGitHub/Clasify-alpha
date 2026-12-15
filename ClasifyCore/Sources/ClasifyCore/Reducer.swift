@@ -486,6 +486,7 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     if action == .appInactive {
         s.appFront = false
         s.backlightDark = false
+        s.resumeBox.value.playOnRestore = false  // CLA-338: no music starts by itself when the app is back
         return []
     }
     if action == .appActive {
@@ -1819,6 +1820,15 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 // CLA-61, CLA-161: nothing to resume, so Play does what Shuffle Songs does. Only on
                 // the main screens: never during setup, at login, or on the Spotify App screen.
                 guard s.signedIn, s.stack.first?.screen == .main, s.top.screen != .spotifyApp else { return }
+                // CLA-338: the last run's song is on its way: it plays once found (`.resumeRead`),
+                // or Shuffle Songs after `resumePlayWait`.
+                if s.resumeWaiting != nil, !s.payGated, !s.offline {
+                    // A read that failed runs no more until the network or the front comes back:
+                    // Shuffle Songs at once, and the spot goes (CTO on #904).
+                    guard !s.resumeBox.value.failed else { s.resumeBox.value.waiting = nil; return shuffleSongs() }
+                    if !s.resumeBox.value.playOnRestore { s.resumeBox.value.playOnRestore = true; s.resumeBox.value.playAskedAt = now }
+                    return
+                }
                 return shuffleSongs()
             }
             playPause()
@@ -1848,6 +1858,12 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     @inline(never) func applyPlayback() {
         switch action {
         case .tick:
+            // CLA-338: an early Play waited its longest for the last run's song: Shuffle Songs.
+            if s.resumePlayDue(at: now) {
+                s.resumeBox.value.playOnRestore = false
+                s.resumeBox.value.waiting = nil; s.resumeBox.value.reading = false
+                shuffleSongs()
+            }
             // CLA-247: Cover Flow waited its longest for the playlist list: it opens with the albums.
             if let end = s.coverFlowHoldEnd, now >= end { endCoverFlowHold(atLimit: true) }
             // Paid flow (Jason 23:50 JST 12-07): the free time ends; a locked Mac gets the pay
@@ -1972,10 +1988,20 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // CLA-331: only the read that the restore waits on (not one from before a sign-out).
             guard s.resumeBox.value.reading, let spot = s.resumeBox.value.waiting, spot.list == list, spot.track == id else { return }
             s.resumeBox.value.reading = false
-            guard let tracks else { s.resumeBox.value.failed = true; return }  // tried again later
+            // CLA-338: an early Play: the song plays if it is found, else Shuffle Songs, as before.
+            let play = s.resumeBox.value.playOnRestore
+            s.resumeBox.value.playOnRestore = false
+            guard let tracks else {
+                s.resumeBox.value.failed = true  // tried again later
+                if play { s.resumeBox.value.waiting = nil; shuffleSongs() }
+                return
+            }
             s.resumeBox.value.waiting = nil
             // The song is gone from its list: nothing shows, as at a first start.
-            guard let song = tracks.first(where: { $0.id == id }), s.current == nil, spot.service == s.service else { return }
+            guard let song = tracks.first(where: { $0.id == id }), s.current == nil, spot.service == s.service else {
+                if play && s.current == nil { shuffleSongs() }
+                return
+            }
             keepExtra(song)  // its words and cover, with no change to the lists
             s.current = TrackRef(playlist: list, track: id)
             s.t = song.duration > 0 && spot.t >= song.duration ? 0 : spot.t
@@ -1984,6 +2010,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // Codex on #895: the new Now Playing row goes on top. A row the person picked stays
             // picked; an untouched menu stays on the top row (CTO Q3).
             for f in s.stack.indices where s.stack[f].screen == .main && s.stack[f].sel > 0 { s.stack[f].sel += 1 }
+            if play, let pick = s.resumeBox.value.pick {  // CLA-338: Now Playing opens, as for Play on a list
+                s.nowMode = .volume
+                s.stack.append(Frame(screen: .now))
+                playResumePick(pick)
+            }
 
         case .adopted(let id, let pl, let playing, let t, let gen):
             // CLA-331 (Codex on #895): a restored song that was not loaded yet gives way to the
