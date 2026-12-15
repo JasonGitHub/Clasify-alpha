@@ -21,13 +21,16 @@ extension PocketSnapshotTests {
 
     func swipeLibrary() -> (AppState, Artwork) {
         var s = phoneLibrary()
+        // Names A to L, so the name sort keeps this order ("Album 10" sorts before "Album 2").
         let tracks = (0..<12).map { i in
-            Track(id: "f\(i)", title: "Song \(i + 1)", artist: "Artist \(i)", duration: 200, coverID: "f\(i)",
-                  album: Album(id: "applemusic:album:f\(i)", name: "Album \(i + 1)", artist: "Artist \(i)"))
+            let letter = String(UnicodeScalar(UInt8(65 + i)))
+            return Track(id: "f\(i)", title: "Song \(letter)", artist: "Artist \(letter)", duration: 200, coverID: "f\(i)",
+                         album: Album(id: "applemusic:album:f\(i)", name: "Album \(letter)", artist: "Artist \(letter)"))
         }
         s.library[0].tracks = tracks
         if let i = s.library.firstIndex(where: { $0.id == Playlist.libraryID }) { s.library[i].tracks = tracks }
         s.current = nil; s.isPlaying = false
+        s.coverFlowShows = .albumsOnly  // the albums only: no playlist covers between them
         s.refreshArt()
         s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
         s.top.sel = 5
