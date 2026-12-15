@@ -182,3 +182,22 @@ public struct PlayMoveWatch: Sendable {
         return now - at >= Self.limit ? .noMove : nil
     }
 }
+
+/// CLA-352 (log only): the kind of song that each queue entry plays: "P" a song that only a
+/// playlist has (not in the library's Songs list), else by the shape of its MusicKit ID: "L" a
+/// library ID ("i." first), "C" a catalog ID (digits only), "O" another ID; "-" an entry with no
+/// song yet. Kinds and counts only: no IDs, no names.
+public enum QueueKinds {
+    /// At most this many letters in a line; the counts cover all entries.
+    public static let shown = 40
+
+    /// The letter for one entry; `id` is nil for an entry with no song.
+    public static func kind(_ id: String?, playlistOnly: Bool = false) -> Character {
+        "?"  // CLA-352: test first
+    }
+
+    /// For example "PLCO- (playlist only 1, library 1, catalog 1, other 1, no song 1)".
+    public static func line(_ kinds: [Character]) -> String {
+        ""  // CLA-352: test first
+    }
+}
