@@ -82,7 +82,8 @@ struct PocketMeasures: Equatable, Sendable {
     var flowSide: CGFloat = 120, flowTop: CGFloat = 22
     var flowFirst: Double = 68, flowStep: Double = 27
     var flowPerspective: CGFloat = 86
-    var flowSpread: Double = 44
+    /// CLA-327 (Jason 12:03 JST 12-15): 6 closer than card AF's 44, as on the phone.
+    var flowSpread: Double = 38
     /// #828: the side that picks a Cover Flow cover's pixels (`coverPixels`): the large or the
     /// default cover, and whether the default one may stand in (`CoverSize.smallStandsIn`, at
     /// most 600 px). The phone keeps its old 144 here, so on a Pro Max (563 px, not 631) the
@@ -137,7 +138,7 @@ struct PocketMeasures: Equatable, Sendable {
     /// - Cover Flow (#828, Jason 11:31 JST 12-14): 161.3 point covers at 24.3, 89 then 28.6
     ///   apart, depth 115.6, with Now Playing's reflection: 54.5 / 150 of the side, and one fade
     ///   for both, 0.35 to 0 (`phoneReflectionFade`, Jason 11:37 JST 12-14).
-    /// - The song panel: 247.5 high at all lengths; the side covers move 52.8 out.
+    /// - The song panel: 247.5 high at all lengths; the side covers move 46.8 out (CLA-327).
     /// - The shuffle and repeat slider moves down with the progress bar, under the bigger cover.
     /// #828 (Jason 11:37 JST 12-14): the phone's one reflection fade, for Now Playing's cover and
     /// Cover Flow's: 0.35 at the cover's edge to 0 at its end, in a straight line.
@@ -152,7 +153,8 @@ struct PocketMeasures: Equatable, Sendable {
         nowTilt: 0.001259 / 1.185,
         nowTextLeft: 176.8, nowTextTops: [57.3, 76.3, 92.6, 127.7],  // CLA-228: -7.1, -9.4, -9.9, +7.8; CLA-305: +6
         flowSide: 161.3, flowTop: 24.3, flowFirst: 89, flowStep: 28.6, flowPerspective: 115.6,
-        flowSpread: 44 * 1.2, flowPixelSide: 120 * 1.2,
+        flowSpread: 44 * 1.2 - 6,  // CLA-327: 46.8, each side cover's inner edge under the panel
+        flowPixelSide: 120 * 1.2,
         flowReflectionRatio: 54.5 / 150,
         flowReflectionFade: phoneReflectionFade,
         panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,

@@ -19,7 +19,7 @@ import Testing
             #expect(PocketBodyPart.nano(color).measures.nowTextTops == [36.3, 57.2, 74, 91.4])
         }
         #expect(m.flowSide == 120 && m.flowTop == 22 && m.flowFirst == 68 && m.flowStep == 27)
-        #expect(m.flowPerspective == 86 && m.flowSpread == 44 && m.panelMin == 188 && m.panelMax == 197)
+        #expect(m.flowPerspective == 86 && m.flowSpread == 38 && m.panelMin == 188 && m.panelMax == 197)
         // #828: the Mac's strip keeps its 1/4 reflection, 0.35 to 0, and picks covers by its side.
         #expect(m.flowPixelSide == m.flowSide && m.flowReflectionRatio == 0.25)
         #expect(m.flowReflectionFade == [FadeStop(0.35, at: 0), FadeStop(0, at: 1)])
@@ -62,7 +62,7 @@ import Testing
         #expect(abs(m.flowPixelSide - 144) < 1e-9)
         #expect(m.flowReflectionRatio == 54.5 / 150 && m.flowReflectionFade == m.nowReflectionFade)
         #expect(abs(CoverFlowStrip.pose(1, measures: m).x - 89) < 1e-9 && abs(CoverFlowStrip.pose(2, measures: m).x - 117.6) < 1e-9)
-        #expect(abs(CoverFlowStrip.pose(1, spread: 1, measures: m).x - (89 + 52.8)) < 1e-9)
+        #expect(abs(CoverFlowStrip.pose(1, spread: 1, measures: m).x - (89 + 46.8)) < 1e-9)  // CLA-327: 6 closer
         // The song panel: 247.5 high at every length.
         #expect(AlbumPanel.height(songs: 1, m: m) == 247.5 && AlbumPanel.height(songs: 40, bar: true, m: m) == 247.5)
         // The flights land on the phone's Now Playing cover.

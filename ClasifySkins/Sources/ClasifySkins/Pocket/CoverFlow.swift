@@ -207,7 +207,7 @@ struct CoverFlowStrip: View, Animatable {
     /// CLA-202: the large cover ID of each album that has one (`AppState.albumLargeCovers`).
     var largeCovers: [String: String] = [:]
     var pos: Double
-    /// How far the side covers have moved out for the song panel, 0 to 1 (card AF): 44 points.
+    /// How far the side covers have moved out for the song panel, 0 to 1 (card AF): `PocketMeasures.flowSpread` (38 on the Mac, 46.8 on the phone, CLA-327).
     var spread = 0.0
     /// The song panel shows: the middle cover and the names hide (card AF).
     var hidesMiddle = false
@@ -248,7 +248,7 @@ struct CoverFlowStrip: View, Animatable {
         var x: Double, angle: Double, scale: Double, opacity: Double
     }
 
-    /// The side covers move out by `spread` x 44 points for the song panel (card AF).
+    /// The side covers move out by `spread` x `flowSpread` for the song panel (card AF, CLA-327).
     static func pose(_ d: Double, spread: Double = 0, measures: PocketMeasures = PocketMeasures()) -> Pose {
         let m = abs(d), sign: Double = d > 0 ? 1 : -1
         let first = measures.flowFirst, step = measures.flowStep

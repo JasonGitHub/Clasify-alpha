@@ -691,15 +691,19 @@ import Testing
     @Test func theSongPanelFollowsTheMockup() {
         #expect(AlbumPanel.height(songs: 1) == 188 && AlbumPanel.height(songs: 6) == 188)  // the smallest panel
         #expect(AlbumPanel.height(songs: 7) == 197 && AlbumPanel.height(songs: 14) == 197)  // then it scrolls
-        // The rows move up by whole rows, but the last row stops at the panel's bottom.
+        // CLA-327: the list shows whole rows only: 6 (138) of the rows' room 147 or 156, and 5
+        // with the bar; under them the round bottom has no slice of a next row.
+        #expect(AlbumPanel.listHeight(188) == 138 && AlbumPanel.listHeight(197) == 138 && AlbumPanel.listHeight(197, bar: true) == 115)
+        #expect(AlbumPanel.listHeight(247.5) == 184 && AlbumPanel.listHeight(247.5, bar: true) == 161)
+        // The rows move up by whole rows, but the last row stops at the list's bottom.
         #expect(AlbumPanel.scroll(off: 1, songs: 9, height: 197) == 23)
-        #expect(AlbumPanel.scroll(off: 3, songs: 9, height: 197) == 51)  // 9 x 23 - 156
+        #expect(AlbumPanel.scroll(off: 3, songs: 9, height: 197) == 69)  // 9 x 23 - 138
         #expect(AlbumPanel.scroll(off: 0, songs: 3, height: 188) == 0)
         #expect(AlbumPanel.thumb(track: 152, songs: 6, scroll: 0, height: 188) == nil)  // all rows fit
-        let thumb = AlbumPanel.thumb(track: 152, songs: 9, scroll: 51, height: 197)
+        let thumb = AlbumPanel.thumb(track: 152, songs: 9, scroll: 69, height: 197)
         #expect(thumb.map { abs($0.length + $0.offset - 152) < 1e-9 } == true)  // at the end of the track
-        // The side covers move 44 points out; the middle one stays.
-        #expect(CoverFlowStrip.pose(1, spread: 1).x == 112 && CoverFlowStrip.pose(-2, spread: 0.5).x == -117)
+        // The side covers move 38 points out (CLA-327: 44 before); the middle one stays.
+        #expect(CoverFlowStrip.pose(1, spread: 1).x == 106 && CoverFlowStrip.pose(-2, spread: 0.5).x == -114)
         #expect(CoverFlowStrip.pose(0, spread: 1).x == 0)
     }
 
