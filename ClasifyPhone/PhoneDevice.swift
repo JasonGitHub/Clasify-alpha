@@ -18,7 +18,6 @@ struct PhoneDevice: View {
             .environment(\.artwork, artwork)
             .environment(\.wheelFeel, feel)
             .background(Color.black.ignoresSafeArea())
-            .background(PhoneTouchProbe())  // CLA-239: log only
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
     }
 

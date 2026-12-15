@@ -4,8 +4,8 @@ import UIKit.UIGestureRecognizerSubclass
 
 /// CLA-226: Keep Screen On. Tells the model when a finger comes down anywhere in the window and
 /// when the last one lifts, before the wheel and the screen get the touch, so the touch that
-/// lights the dark screen can do nothing else. A passive recognizer on the window, as
-/// `PhoneTouchProbe`: it never recognizes, so it holds, delays and cancels nothing.
+/// lights the dark screen can do nothing else. A passive recognizer on the window: it never
+/// recognizes, so it holds, delays and cancels nothing.
 struct PhoneWakeTouch: UIViewRepresentable {
     let began: @MainActor () -> Void
     let ended: @MainActor () -> Void
