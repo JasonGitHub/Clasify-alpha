@@ -98,19 +98,24 @@ extension PocketSnapshotTests {
                 func py(y: CGFloat) -> Int { Int(((look.screen.minY + y * look.scale) * 2).rounded()) }
                 let left = m.nowTextLeft
                 // The bottom row's places (`barRow`): the elapsed time from 21, the remaining time's right end.
-                let timeRight = 21 + (PocketNowPlaying.barLeft - 21) + PocketNowPlaying.barWidth + 38.4
-                let rowBottom = m.screenHeight - 13.6 - m.nowRowLift
-                let bottomRows = (rowBottom - 22 - 3, rowBottom + 3)
+                let timeRight: CGFloat = PocketNowPlaying.barLeft + PocketNowPlaying.barWidth + 38.4
+                let rowBottom: CGFloat = m.screenHeight - 13.6 - m.nowRowLift
+                let bottomRows: (CGFloat, CGFloat) = (rowBottom - 25, rowBottom + 3)
                 // name, the rows (units), the shape's middle, a place on the glass beside it, the
                 // first (or last) letter's columns.
-                let places: [(String, (CGFloat, CGFloat), CGFloat, CGFloat, (CGFloat, CGFloat))] = (0..<4).map { i in
-                    let size: CGFloat = i == 0 ? 15.1 : 11.7, top = 19 + m.nowTextTops[i]
-                    return (["title", "artist", "album", "count"][i], (top - 3, top + size + 3), left + 1 + 10,
-                            left + 1 + PocketNowPlaying.lineShapes[i] + 6, (left, left + 5))
-                } + [
-                    ("elapsed", bottomRows, 21 + 11, 21 + PocketNowPlaying.timeShapes.0 + 6, (21, 26)),
-                    ("remaining", bottomRows, timeRight - 13, timeRight + 6, (timeRight - 5, timeRight)),
-                ]
+                typealias Place = (name: String, rows: (CGFloat, CGFloat), middle: CGFloat, beside: CGFloat, letter: (CGFloat, CGFloat))
+                var places: [Place] = []
+                let names = ["title", "artist", "album", "count"]
+                for i in 0..<4 {
+                    let size: CGFloat = i == 0 ? 15.1 : 11.7
+                    let top: CGFloat = 19 + m.nowTextTops[i]
+                    let rows: (CGFloat, CGFloat) = (top - 3, top + size + 3)
+                    let beside: CGFloat = left + 1 + PocketNowPlaying.lineShapes[i] + 6
+                    places.append((names[i], rows, left + 11, beside, (left, left + 5)))
+                }
+                let elapsedBeside: CGFloat = 21 + PocketNowPlaying.timeShapes.0 + 6
+                places.append(("elapsed", bottomRows, 32, elapsedBeside, (21, 26)))
+                places.append(("remaining", bottomRows, timeRight - 13, timeRight + 6, (timeRight - 5, timeRight)))
                 var lines = ["line | shape top, bottom (px) | capitals top, baseline (px)"]
                 for (line, rows, middle, beside, letter) in places {
                     let ys = py(y: rows.0)..<py(y: rows.1)
