@@ -136,6 +136,9 @@ public enum Action: Equatable, Sendable {
     case libraryAddEnded(LibraryAdd, track: String)
     /// The details of one track that `.readTrack` asked for. nil when the read failed.
     case trackRead(String, Track?)
+    /// CLA-331: the read that `.readResumeSong` asked for: the songs of the saved spot's list
+    /// (or the song alone, for no list). nil when the read failed.
+    case resumeRead(list: String, track: String, tracks: [Track]?)
     /// The engine found a track that Spotify already plays on this Mac, with no load from
     /// Clasify, for example at launch. It becomes `current`, and Now Playing does not open.
     /// `playlist` is nil when the context is not a playlist or Liked Songs. A load wins.
@@ -294,6 +297,12 @@ public enum Effect: Equatable, Sendable {
     /// Read one track's details, for a track that Spotify plays from outside the library.
     /// The result comes back as `.trackRead`.
     case readTrack(String)
+    /// CLA-331: read the songs of `list` (the song `track` alone when `list` is ""), to show
+    /// the last run's song. The result comes back as `.resumeRead`.
+    case readResumeSong(list: String, track: String)
+    /// CLA-331: load and play `trackID` from `at` seconds (nil: its start), for the last run's
+    /// song. As `.load` with autoplay, and no sound from before that place.
+    case loadAt(trackID: String, context: String?, at: Double?, generation: Int)
     /// #809: add the song with this ID to the library with the store's `LibraryWriter`. The
     /// result comes back as `.libraryAddEnded`.
     case addToLibrary(track: String)
@@ -516,6 +525,7 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     var fx = reduceAction(&s, action, env)
     fx += searchReads(&s)
     fx += readAheads(&s)
+    fx += resumeStep(&s, action)  // CLA-331
     fx += betaEvents(&s, before, fx, now: env.now())
     fx += firstStepEvents(&s, steps, action, fx, now: env.now())
     fx += dayEvents(&s, action, before, now: env.now(), in: env.timeZone)
@@ -627,6 +637,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         fx.append(.load(trackID: id, context: s.current?.playlist, autoplay: autoplay, generation: s.playGen))
     }
     func seek(_ t: Double) {  // callbacks from before the seek go stale
+        if s.resumePick != nil { return }  // CLA-331: not loaded; Play starts it at `s.t`
         s.failedPick = nil  // a seek (or Prev's restart) acts on the song on screen
         s.playGen += 1
         (s.seekTarget, s.seekAt, s.seekGen, s.seekTrack) = (t, now, s.playGen, s.current?.track)
@@ -657,6 +668,22 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.current = pick
         s.t = 0; s.isPlaying = true
         loadTrack(pick.track, autoplay: true)
+    }
+    /// CLA-331: Play on the last run's song: it loads now, with its list, at its place. The
+    /// pay gate comes first, as for any Play.
+    func playResumePick(_ pick: TrackRef) {
+        if s.payGated { return payWall(resume: pick) }
+        s.resumeBox.value.pick = nil
+        s.resumeBox.value.started = pick  // a failed load gives it back (`.loadFailed`)
+        s.failedPick = nil
+        s.beforeLoad = nil
+        s.loadPending = true
+        s.isPlaying = true
+        fx.append(.setShuffle(s.shuffle)); fx.append(.setRepeat(s.repeatMode))
+        s.playGen += 1
+        // At the place in the load itself: a seek after it would let the song's start sound first.
+        fx.append(.loadAt(trackID: pick.track, context: pick.playlist.isEmpty ? nil : pick.playlist,
+                          at: s.t > 0 ? s.t : nil, generation: s.playGen))
     }
     /// Reads a list again in the background when its read is older than `staleAfter`.
     /// Only a screen opening, `.activated` and `.libraryStale` call this, so a wheel turn never starts a read.
@@ -745,6 +772,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     func stop() {
         if s.current != nil { fx.append(.stop) }
         s.isPlaying = false; s.current = nil; s.t = 0; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil
+        s.resumeBox.value.pick = nil  // CLA-331
     }
     /// The first library read ended setup. Card AY, change 140: "You’re all set" for a beat,
     /// then the main menu.
@@ -1324,7 +1352,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             guard s.centerHoldAdds, let id = s.current?.track else { break }
             if s.offline { toast(offlineStart) } else { fx.append(.addToLibrary(track: id)) }
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
-        case .tick, .position, .volumeReported, .audioBadge, .libraryAddEnded, .trackEnded, .trackChanged, .trackRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
+        case .tick, .position, .volumeReported, .audioBadge, .libraryAddEnded, .trackEnded, .trackChanged, .trackRead, .resumeRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         case .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta: applyAccount()
@@ -1682,6 +1710,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         /// Play/pause of the song that plays (Now Playing's ⏯, and the lock card's).
         func playPause() {
             if !s.isPlaying && s.offline { return toast("You’re offline right now") }
+            if !s.isPlaying, let pick = s.resumePick { return playResumePick(pick) }  // CLA-331
             if !s.isPlaying, let pick = s.failedPick { return playFailedPick(pick) }
             s.failedPick = nil  // Pause: the user stays with the song on screen
             s.isPlaying.toggle()
@@ -1690,6 +1719,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         /// ⏭ or ⏮ on the song that plays.
         func skipKey(_ forward: Bool) {
             guard s.current != nil else { return }
+            // CLA-331: the last run's song is not loaded: ⏮ goes back to its start, ⏭ does nothing,
+            // and neither starts it. Play does.
+            if s.resumePick != nil { if !forward { s.t = 0 }; return }
             // Paid flow: the stopped song plays again after the unlock (⏮ too, as a Repeat One loop).
             if s.payGated { return payWall(resume: s.current) }
             if forward {
@@ -1917,8 +1949,28 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.trackReads.remove(id)
             keepExtra(track)
 
+        case .resumeRead(let list, let id, let tracks):
+            // CLA-331: only the read that the restore waits on (not one from before a sign-out).
+            guard s.resumeBox.value.reading, let spot = s.resumeBox.value.waiting, spot.list == list, spot.track == id else { return }
+            s.resumeBox.value.reading = false
+            guard let tracks else { s.resumeBox.value.failed = true; return }  // tried again later
+            s.resumeBox.value.waiting = nil
+            // The song is gone from its list: nothing shows, as at a first start.
+            guard let song = tracks.first(where: { $0.id == id }), s.current == nil, spot.service == s.service else { return }
+            keepExtra(song)  // its words and cover, with no change to the lists
+            s.current = TrackRef(playlist: list, track: id)
+            s.t = song.duration > 0 && spot.t >= song.duration ? 0 : spot.t
+            s.isPlaying = false; s.heldWords = nil
+            s.resumeBox.value.pick = s.current  // paused: Play loads it (`playResumePick`)
+            // Codex on #895: the new Now Playing row goes on top. A row the person picked stays
+            // picked; an untouched menu stays on the top row (CTO Q3).
+            for f in s.stack.indices where s.stack[f].screen == .main && s.stack[f].sel > 0 { s.stack[f].sel += 1 }
+
         case .adopted(let id, let pl, let playing, let t, let gen):
-            guard s.current == nil, gen == s.playGen else { return }  // a load or a newer one came first
+            // CLA-331 (Codex on #895): a restored song that was not loaded yet gives way to the
+            // song Spotify really plays; its Now Playing row is already on top.
+            let restored = s.current != nil && s.current == s.resumeBox.value.pick
+            guard s.current == nil || restored, gen == s.playGen else { return }  // a load or a newer one came first
             if s.activateGated && s.stack.first?.screen == .activate { return }  // CLA-140: nothing plays behind Activate
             // Codex on #599: after the free songs, a launch takes over only a counted song, so
             // Play cannot resume another one that Spotify holds.
@@ -1926,7 +1978,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.current = TrackRef(playlist: pl ?? "", track: id)  // "" is no playlist of ours
             s.heldWords = nil  // CLA-170: no earlier song
             s.isPlaying = playing; s.t = t
-            shiftMainSelection(by: 1)  // the new Now Playing row goes on top: keep the pick
+            if restored { s.resumeBox.value.pick = nil } else { shiftMainSelection(by: 1) }  // the new Now Playing row goes on top: keep the pick
             readIfUnknown(id)
 
         case .playbackFailed(let msg, let gen):
@@ -1936,11 +1988,22 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .loadFailed(let msg, let gen):
             guard s.current != nil, gen == s.playGen else { return }
+            // CLA-331 (CTO on #895): the last run's song stays on screen, paused at its place, and
+            // Play loads it again, on any service.
+            if let started = s.resumeBox.value.started, started == s.current {
+                s.resumeBox.value.started = nil
+                s.resumeBox.value.pick = started
+                s.isPlaying = false; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil
+                if s.top.screen != .spotifyApp { toast(msg) }
+                return
+            }
             s.failedPick = s.service == .appleMusic && s.beforeLoad != nil ? s.current : nil
             // Show what really plays: the track from before the load, or nothing. If Spotify
             // does not play it as shown, the engine's next report corrects it.
             if let before = s.beforeLoad {
                 s.current = before.current; s.t = before.t; s.isPlaying = before.isPlaying
+                // CLA-331 (Codex on #895): the restored song comes back as it was, not loaded.
+                if before.current == s.resumeBox.value.parked { s.resumeBox.value.pick = before.current; s.failedPick = nil }
             } else {
                 s.current = nil; s.t = 0; s.isPlaying = false
                 shiftMainSelection(by: -1)

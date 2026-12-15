@@ -9,6 +9,9 @@ public protocol Player: AnyObject {
     /// Report `.position` and `.trackEnded` for this load with the same `generation`.
     /// `context` is the playlist ID (a Spotify URI, or `Playlist.likedSongsID`), or nil.
     func load(trackID: String, context: String?, autoplay: Bool, generation: Int)
+    /// CLA-331: the same load, starting at `at` seconds (nil: the start), so no sound comes from
+    /// before that place. The default loads, then seeks.
+    func load(trackID: String, context: String?, autoplay: Bool, at: Double?, generation: Int)
     func pause()
     func resume()
     func stop()
@@ -31,6 +34,10 @@ public protocol Player: AnyObject {
 }
 
 extension Player {
+    public func load(trackID: String, context: String?, autoplay: Bool, at: Double?, generation: Int) {
+        load(trackID: trackID, context: context, autoplay: autoplay, generation: generation)
+        if let at, at > 0 { seek(to: at, generation: generation) }
+    }
     public func setActive(_ on: Bool) {}
     public func quit() {}
 }
@@ -315,6 +322,14 @@ public final class Store {
         }
         // CLA-202: a saved service that this platform does not have reads as its first one.
         if !self.state.features.services.contains(self.state.service) { self.state.service = self.state.features.services[0] }
+        // CLA-331: the last run's song, shown paused once its list is read (`resumeStep`).
+        if let settings, let spot = ResumeSpot(from: settings) {
+            if spot.service == self.state.service {
+                self.state.resumeWaiting = spot
+            } else {  // another service's spot would never show: it goes (CTO on #895)
+                ResumeSpot.save(nil, to: settings); resumeWritten = nil
+            }
+        }
     }
 
     /// CLA-203: sends an event; a problem gets the 2 minutes before it, within the caps, and
@@ -473,6 +488,11 @@ public final class Store {
         case .remove?: ResumeSpot.save(nil, to: store); resumeWritten = nil
         case nil: break
         }
+        // CLA-331 (CTO on #895): the last run's spot left with no song on screen (its song is
+        // gone, or another service is on): it is removed, so it is not read at each start.
+        if before.resumeWaiting != nil, state.resumeWaiting == nil, state.current == nil, resumeWritten != nil {
+            ResumeSpot.save(nil, to: store); resumeWritten = nil
+        }
     }
 
     /// The action's case name only, never its values (a song list can be long).
@@ -506,6 +526,8 @@ public final class Store {
             switch effect {
             case .load(let id, let context, let autoplay, let gen):
                 player.load(trackID: id, context: context, autoplay: autoplay, generation: gen)
+            case .loadAt(let id, let context, let at, let gen):  // CLA-331
+                player.load(trackID: id, context: context, autoplay: true, at: at, generation: gen)
             case .pause: player.pause()
             case .resume: player.resume()
             case .stop: player.stop()
@@ -582,6 +604,14 @@ public final class Store {
                 Task(priority: .utility) { [weak self] in
                     let result = await library.tracks(of: id)
                     self?.send(.artTracksRead(token: token, playlist: id, tracks: result))
+                }
+            case .readResumeSong(let list, let id):  // CLA-331
+                let (library, gen) = (self.library, serviceGen)
+                Task { [weak self] in
+                    let tracks: [Track]?
+                    if list.isEmpty { tracks = await library.track(id).map { [$0] } } else { tracks = await library.tracks(of: list) }
+                    guard let self, self.serviceGen == gen else { return }  // another service's read
+                    self.send(.resumeRead(list: list, track: id, tracks: tracks))
                 }
             case .readTrack(let id):
                 let (library, gen) = (self.library, serviceGen)

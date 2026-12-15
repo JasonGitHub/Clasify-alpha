@@ -45,7 +45,8 @@ final class PhoneLockActivity {
             }
             if let coverFolder { LockCoverFile.clear(in: coverFolder) }  // and its cover file
         }
-        guard state.features.lockScreen, state.lockScreen, let ref = state.current else { return end() }
+        // CLA-331: the last run's song shows paused in the app only; the card comes with the first Play.
+        guard state.features.lockScreen, state.lockScreen, let ref = state.current, state.resumePick == nil else { return end() }
         // iOS ends a card after 8 hours, and the person can swipe it away. An ended card takes
         // no updates, so it goes; `sent` stays, and the next change (a song, play or pause, a
         // seek) starts a new card. Codex on #731.
