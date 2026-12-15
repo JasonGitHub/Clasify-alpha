@@ -104,6 +104,13 @@ struct ResumeState: Equatable, Sendable {
     var playOnRestore = false
     /// When that Play came (`AppState.resumePlayWait` later, Shuffle Songs plays instead).
     var playAskedAt = 0.0
+    /// CLA-348: the restored song's list, read quietly after the song shows so "N of M" fills
+    /// in (`resumeListRead`). Nil once it answered (songs or none) or the song left the screen.
+    var list: String?
+    /// That read's token while it runs.
+    var listToken: Int?
+    /// That read failed: tried again when the network comes back or the app comes to the front.
+    var listFailed = false
 }
 
 extension AppState {
@@ -162,4 +169,44 @@ func resumeStep(_ s: inout AppState, _ action: Action) -> [Effect] {
     }
     if r != s.resumeBox.value { s.resumeBox.value = r }
     return fx
+}
+
+/// CLA-348 (Jason 22:32 JST 12-15): the restored song shows from a one-song read (CLA-338), so
+/// its list is not known and "N of M" has no count. Runs after each action: once the song
+/// shows, its list reads quietly with the read-ahead's path (`.readArtTracks`), one read at a
+/// time, never while a song loads. On the phone it waits for the albums list, the All list and
+/// the playlist list, then goes before the read-ahead's later keys. A failed read is tried
+/// again when the network comes back or the app comes to the front.
+func resumeListRead(_ s: inout AppState, _ action: Action) -> [Effect] {
+    var r = s.resumeBox.value
+    // The song left the screen, or its list came in another way (an open, a reread).
+    if let list = r.list, s.current?.playlist != list || s.loadedTracks.contains(list) {
+        r.list = nil; r.listToken = nil; r.listFailed = false
+    }
+    if let token = r.listToken, let list = r.list, s.artReads[list] != token { r.listToken = nil }  // dropped by a reset
+    if action == .activated || action == .offline(false) { r.listFailed = false }
+    var fx: [Effect] = []
+    if let list = r.list, r.listToken == nil, !r.listFailed, listReadMayStart(s, list) {
+        s.artTok += 1; s.artReads[list] = s.artTok
+        r.listToken = s.artTok
+        fx.append(.readArtTracks(token: s.artTok, playlist: list))
+    }
+    if r != s.resumeBox.value { s.resumeBox.value = r }
+    return fx
+}
+
+private func listReadMayStart(_ s: AppState, _ list: String) -> Bool {
+    // One read at a time: none runs (a cover read, the read-ahead's, Search's, a reread), no
+    // list opens, and no song loads.
+    guard s.signedIn, s.setupDone, !s.offline, s.stack.first?.screen == .main, !s.loadPending,
+        s.artReads.isEmpty, s.refreshing.isEmpty, !s.stack.contains(where: \.loading) else { return false }
+    // A list the `.artTracksRead` answer can keep: a known playlist row, Liked Songs, the
+    // library lists, an artist or an album.
+    guard s.library.contains(where: { $0.id == list }) || Playlist.isHidden(list) else { return false }
+    guard s.features.readAhead && s.words.libraryRows else { return true }
+    let ahead = s.readAheadBox.value
+    func done(_ key: String) -> Bool { s.loadedTracks.contains(key) || ahead.skipped.contains(key) }
+    let playlists = AppState.readKey(.playlists)
+    return done(s.albumsList) && (!s.albumsHaveAll || done(Playlist.allSongsID))
+        && (s.playlistsLoaded || ahead.skipped.contains(playlists))
 }

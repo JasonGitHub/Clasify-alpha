@@ -528,6 +528,7 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     let before = BeforeEvents(s, action), steps = BeforeFirstSteps(s, action)
     var fx = reduceAction(&s, action, env)
     fx += searchReads(&s)
+    fx += resumeListRead(&s, action)  // CLA-348: before the read-ahead's later keys
     fx += readAheads(&s)
     fx += resumeStep(&s, action)  // CLA-331
     fx += betaEvents(&s, before, fx, now: env.now())
@@ -2031,6 +2032,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.t = song.duration > 0 && spot.t >= song.duration ? 0 : spot.t
             s.isPlaying = false; s.heldWords = nil
             s.resumeBox.value.pick = s.current  // paused: Play loads it (`playResumePick`)
+            // CLA-348: its list reads quietly later (`resumeListRead`), so the count fills in.
+            if !list.isEmpty, !s.loadedTracks.contains(list) { s.resumeBox.value.list = list }
             // Codex on #895: the new Now Playing row goes on top. A row the person picked stays
             // picked; an untouched menu stays on the top row (CTO Q3).
             for f in s.stack.indices where s.stack[f].screen == .main && s.stack[f].sel > 0 { s.stack[f].sel += 1 }
@@ -2299,12 +2302,25 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 if albums.indices.contains(flow.sel) { s.coverFlowAlbum = albums[flow.sel].id }
             }
 
-        case .artTracksRead(let token, let id, let tracks):
+        case .artTracksRead(let token, let id, let answer):
             guard s.artReads[id] == token else { return }  // a read from before a logout or reset
             s.artReads[id] = nil
             // CLA-335: Cover Flow waited for the All list: it shows its covers now (also on a failed read).
             defer { if id == Playlist.allSongsID { endCoverFlowHold() } }
-            guard let tracks, !s.loadedTracks.contains(id) else { return }
+            // CLA-348: the restored song's list. It goes in as any quiet read's list, with three
+            // changes: an empty answer keeps nothing, the song on screen keeps its own copy, and
+            // an album's list is kept hidden, as an opened album keeps it.
+            let mine = s.resumeBox.value.listToken == token && s.resumeBox.value.list == id
+            var kept = answer
+            if mine {
+                s.resumeBox.value.listToken = nil
+                guard let read = answer else { s.resumeBox.value.listFailed = true; return }  // tried again later
+                s.resumeBox.value.list = nil  // answered: not read again
+                guard !read.isEmpty else { return }
+                if let ref = s.current, ref.playlist == id, let shown = s.extraTracks.last(where: { $0.id == ref.track }),
+                    let i = read.firstIndex(where: { $0.id == ref.track }) { kept?[i] = shown }
+            }
+            guard let tracks = kept, !s.loadedTracks.contains(id) else { return }
             let oldAlbums = id == Playlist.allSongsID && s.albumsHaveAll ? s.rows(for: Frame(screen: .albums)) : nil  // CLA-250
             let oldArtists = oldAlbums == nil ? nil : s.rows(for: Frame(screen: .artists))  // step E
             // Kept like an open's read, so opening the playlist later needs no read.
@@ -2315,6 +2331,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             } else if id == Playlist.libraryID || id == Playlist.songsID || id == Playlist.allSongsID || Playlist.isArtistID(id) {
                 // The main menu's covers on Apple Music, the read-ahead of Songs, or an artist's covers on
                 // Artists (CLA-222), kept as an open's read keeps them; not a Playlists row.
+                s.library.append(Playlist(id: id, name: "", tracks: tracks))
+            } else if mine && Album.isID(id) {  // CLA-348: hidden, kept once by `setPlaylists`
                 s.library.append(Playlist(id: id, name: "", tracks: tracks))
             } else {
                 return  // the playlist is gone
