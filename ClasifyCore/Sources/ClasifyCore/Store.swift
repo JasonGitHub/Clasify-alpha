@@ -644,7 +644,11 @@ public final class Store {
             case .addToLibrary(let id):
                 let (writer, gen) = (libraryWriter, serviceGen)
                 Task { [weak self] in
-                    let result = await writer?.add(id) ?? .failed
+                    // CLA-320: the writer's start comes before its end, from the same task.
+                    let result = await writer?.add(id, willAdd: { [weak self] in
+                        guard let self, self.serviceGen == gen else { return }
+                        self.send(.libraryAddStarted(track: id))
+                    }) ?? .failed
                     guard let self, self.serviceGen == gen else { return }  // the service changed
                     self.send(.libraryAddEnded(result, track: id))
                 }

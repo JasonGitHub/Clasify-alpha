@@ -134,6 +134,9 @@ public enum Action: Equatable, Sendable {
     /// #809: how the add of the song with this ID ended. Its toast shows only while that song
     /// is still the current one; a late answer for an earlier song shows nothing.
     case libraryAddEnded(LibraryAdd, track: String)
+    /// CLA-320: the writer did its checks for the song with this ID and starts Apple's add now
+    /// (`LibraryWriter.add(_:willAdd:)`). Its "Added to Library" shows at once, not after the add.
+    case libraryAddStarted(track: String)
     /// The details of one track that `.readTrack` asked for. nil when the read failed.
     case trackRead(String, Track?)
     /// CLA-331: the read that `.readResumeSong` asked for: the songs of the saved spot's list
@@ -1151,6 +1154,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         s.library = []; s.playlistsLoaded = false; s.loadedTracks = []; s.artists = []; s.artistsLoaded = false
         s.extraTracks = []; s.trackReads = []; s.readsPending = [:]; s.heldWords = nil; s.readAt = [:]; s.refreshing = []; s.staleReads = []; s.artReads = [:]
         s.readAheadBox.value = ReadAheadState()  // the next account reads ahead again
+        s.addsRunning = [:]  // CLA-320: an add of that account's session ends with no hold waiting on it
         s.coverFlowAlbum = nil; s.letterUntil = 0; s.coverFlowSteps = []
         s.toast = ""; s.toastUntil = 0  // an older toast must not cover the login words
         s.hint = nil; s.hintAt = 0; s.hintTip = false; s.heldToast = ""  // nor a toast that waited for a hint
@@ -1360,9 +1364,16 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .holdCenter:
             // #809: only where the skin lets the center hold. A late hold does nothing.
             guard s.centerHoldAdds, let id = s.current?.track else { break }
-            if s.offline { toast(offlineStart) } else { fx.append(.addToLibrary(track: id)) }
+            if s.offline { toast(offlineStart); break }
+            // CLA-320: the song's add runs: no second add; its "Added to Library" again if it showed.
+            if let shown = s.addsRunning[id] {
+                if shown { toast(LibraryAdd.added.toast) }
+                break
+            }
+            s.addsRunning[id] = false
+            fx.append(.addToLibrary(track: id))
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
-        case .tick, .position, .volumeReported, .audioBadge, .libraryAddEnded, .trackEnded, .trackChanged, .trackRead, .resumeRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
+        case .tick, .position, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackEnded, .trackChanged, .trackRead, .resumeRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         case .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta: applyAccount()
@@ -1972,9 +1983,18 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if s.current?.track == id { s.audioReport = AudioBadgeReport(badge, track: id) } else { s.audioReportAhead = AudioBadgeReport(badge, track: id) }
 
         case .libraryAddEnded(let result, let id):
-            // #809: a late answer for an earlier song is dropped.
+            let shown = s.addsRunning.removeValue(forKey: id) == true
+            // #809: a late answer for an earlier song is dropped (CLA-320: also a failure after "Added").
             guard s.current?.track == id else { return }
-            toast(result.toast)
+            // CLA-320: "Added to Library" showed at the start; only a failure says more.
+            guard shown else { return toast(result.toast) }
+            if result == .failed || result == .offline { toast(LibraryAdd.failed.toast) }
+
+        case .libraryAddStarted(let id):
+            // CLA-320: Apple's add starts: "Added to Library" now, while that song still plays.
+            guard s.addsRunning[id] != nil, s.current?.track == id else { return }
+            s.addsRunning[id] = true
+            toast(LibraryAdd.added.toast)
 
         case .trackRead(let id, let track):
             // Not asked for in this session, for example a read from before a sign-out.
@@ -2432,6 +2452,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .libraryWords(let words):
             s.words = words
+            s.addsRunning = [:]  // CLA-320: a service switch drops the answers of adds that ran (`serviceGen`)
 
         case .catalogPlays(let plays, let token):
             // The login or restore that runs now only, as for `.notPremium` (Codex on #770).
