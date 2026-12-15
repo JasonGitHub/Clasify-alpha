@@ -6,8 +6,9 @@ import Testing
 @testable import ClasifySkins
 
 /// CLA-327 (Jason 12:03 JST 12-15): Cover Flow's song panel with no outline, a soft even
-/// shadow, round corners, a list that ends clean in the round bottom, and the side covers 6
-/// closer. Real-size pictures for Designer 2's MATCH (spec song-panel-edge-build-spec.md):
+/// shadow, round corners (the last row cut by the round bottom), and the phone's side covers 6
+/// closer. CLA-329 (Jason 12:40 JST 12-15): its top bar with a soft blend, softer text shadows,
+/// no dark line, and a soft shadow on the list (cases first-selected and end). Real-size pictures for Designer 2's MATCH (spec song-panel-edge-build-spec.md):
 /// the SE and the Pro Max (White and Blue screen) and the Mac, 2x and 1x, with the panel over
 /// light covers, dark covers, a short list, a long list scrolled to the middle and the Now
 /// Playing bar row (`phone-<phone>-cla327-<glass>-<case>.png`, `pocket-cla327-<case>.png`,
@@ -16,6 +17,8 @@ extension PocketSnapshotTests {
     /// The cases of the MATCH list: the covers' brightness, the songs, the scroll and the bar.
     struct PanelCase {
         let name: String, dark: Bool, songs: Int, scrolled: Bool, bar: Bool
+        /// CLA-329: the selected row and the first row on screen, when not the defaults.
+        var sel: Int? = nil, off: Int? = nil
     }
 
     static let panelCases = [
@@ -24,6 +27,10 @@ extension PocketSnapshotTests {
         PanelCase(name: "short", dark: false, songs: 3, scrolled: false, bar: false),
         PanelCase(name: "long-middle", dark: false, songs: 24, scrolled: true, bar: false),
         PanelCase(name: "bar", dark: false, songs: 24, scrolled: true, bar: true),
+        // CLA-329: the bar's shadow over the blue first row, and a row partly under the bar (the
+        // list at its end).
+        PanelCase(name: "first-selected", dark: false, songs: 9, scrolled: false, bar: false, sel: 0),
+        PanelCase(name: "end", dark: true, songs: 24, scrolled: true, bar: false, sel: 23, off: 23),
     ]
 
     static let lightCovers: [(CGFloat, CGFloat, CGFloat)] = [
@@ -60,6 +67,8 @@ extension PocketSnapshotTests {
         s.refreshArt()
         var panel = Frame(screen: .albumPanel(album: prefix + "e3"))
         if c.scrolled { panel.sel = 12; panel.off = 9 } else { panel.sel = 1 }
+        if let sel = c.sel { panel.sel = sel }
+        if let off = c.off { panel.off = off }
         s.stack = [Frame(screen: .main), Frame(screen: .coverFlow), panel]
         s.stack[1].sel = 3
         let colors = c.dark ? Self.darkCovers : Self.lightCovers

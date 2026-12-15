@@ -137,6 +137,8 @@ struct AlbumPanel: View {
     /// CLA-327: the panel's corners (all four) and its shadow: plain black, even all around.
     static let radius: CGFloat = 5
     static let shadowOpacity = 0.34, shadowRadius: CGFloat = 2
+    /// CLA-329: the top bar's shadow on the list, the same kind as the edge's (blur 4).
+    static let barShadowOpacity = 0.68
     /// The panel's light grey.
     static let color = Color(hex: 0xf4f6f8)
 
@@ -155,12 +157,13 @@ struct AlbumPanel: View {
         return (length, (track - length) * scroll / (all - view))
     }
 
-    /// The top bar: iPhone 4 blue, light over dark with a hard line in the middle.
+    /// The top bar: iPhone 4 blue, light over dark. CLA-329 (Jason 12:40 JST 12-15): a soft
+    /// blend in the middle, no hard line (was a step at 0.5).
     static var bar: LinearGradient {
         LinearGradient(
             stops: [
-                .init(color: Color(hex: 0xb0bccd), location: 0), .init(color: Color(hex: 0x8a9db6), location: 0.5),
-                .init(color: Color(hex: 0x7d92ae), location: 0.5), .init(color: Color(hex: 0x6d84a2), location: 1),
+                .init(color: Color(hex: 0xb0bccd), location: 0), .init(color: Color(hex: 0x8a9db6), location: 0.44),
+                .init(color: Color(hex: 0x7d92ae), location: 0.56), .init(color: Color(hex: 0x6d84a2), location: 1),
             ],
             startPoint: .top, endPoint: .bottom)
     }
@@ -168,17 +171,28 @@ struct AlbumPanel: View {
     var body: some View {
         let scroll = Self.scroll(off: off, songs: text.songs.count, height: height, bar: now != nil)
         VStack(spacing: 0) {
+            // CLA-329 (Jason 12:40 JST 12-15): softer text shadows (were 45 % and 40 %, no blur).
             VStack(alignment: .leading, spacing: 0) {
                 FadeLine(Text(text.album)).font(.helvetica(15, bold: true)).foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.45), radius: 0, y: -1)
+                    .shadow(color: .black.opacity(0.25), radius: 0.5, y: -1)
                 FadeLine(Text(text.artist)).font(.helvetica(12, bold: true)).foregroundStyle(.white.opacity(0.88))
-                    .shadow(color: .black.opacity(0.4), radius: 0, y: -1)
+                    .shadow(color: .black.opacity(0.22), radius: 0.5, y: -1)
             }
             .padding(.horizontal, 11)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .frame(height: Self.barHeight - 1)
-            .background(Self.bar)
-            Color(hex: 0x2d3642).frame(height: 1)
+            .frame(height: Self.barHeight, alignment: .top)
+            // CLA-329: no dark line under the bar (was 1 pt #2d3642): its last point is the bar's
+            // bottom color. The bar throws a soft even shadow on the list, from the bar's shape
+            // only (no text), over the rows (`zIndex`); the panel's clip cuts it at the sides.
+            .background(alignment: .top) {
+                VStack(spacing: 0) {
+                    Self.bar.frame(height: Self.barHeight - 1)
+                    Color(hex: 0x6d84a2).frame(height: 1)
+                }
+                .shadow(color: .black.opacity(Self.barShadowOpacity), radius: Self.shadowRadius)
+            }
+            .zIndex(1)
             Group {
                 if let message {
                     MessageView(message: message).frame(maxWidth: .infinity, maxHeight: .infinity)
