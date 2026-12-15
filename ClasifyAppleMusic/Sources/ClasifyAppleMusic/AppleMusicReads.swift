@@ -360,7 +360,14 @@ public enum AppleMusicReads {
     private static let catalogAlbums = SharedReads<String, [Song]>()
 
     /// Forgets the outside albums read, so the next open reads the catalog again (log out).
-    static func forgetOutsideAlbums() { catalogAlbums.forgetAll() }
+    static func forgetOutsideAlbums() {
+        catalogAlbums.forgetAll()
+        catalogSongs.forgetAll()
+    }
+
+    /// CLA-320: the catalog songs that the outside album reads gave in this session, for the
+    /// library add (`AppleMusicLibraryWriter`). Memory only.
+    static var catalogSongs = KnownCatalogSongs<Song>()
 
     /// Forgets one outside album's read, so its next read asks the catalog again (a reread).
     static func forgetOutsideAlbum(_ id: String) { catalogAlbums.forget(id) }
@@ -403,6 +410,7 @@ public enum AppleMusicReads {
         PlayLog.shared.add("outside album: catalog ID from \(how), \(playable.count) songs (\(songs.count - playable.count) "
             + "can't play), \(known.count) known, \(PlayLog.ms(since: started)) ms")
         guard !playable.isEmpty else { throw AppleMusicReadError.noList }
+        catalogSongs.keep(playable) { $0.id.rawValue }  // CLA-320
         return playable
     }
 
@@ -599,7 +607,19 @@ public enum AppleMusicReads {
         }
         PlayLog.shared.add("library read \(albums.count) of \(reads.albums.count) albums, "
             + "\(albums.reduce(0) { $0 + $1.songs.count }) songs, \(PlayLog.ms(since: started)) ms")  // CLA-230
+        logAlbumYears(reads.albums)
         return albums
+    }
+
+    /// CLA-341: once per app run, on the iPhone only, the library albums counted by the year
+    /// they were added. Uses the albums this read already holds: no extra request.
+    private static var albumYearsLogged = false
+    private static func logAlbumYears(_ albums: [MusicKit.Album]) {
+        #if os(iOS)
+        guard !albumYearsLogged, PlayLog.shared.isOn else { return }
+        albumYearsLogged = true
+        PlayLog.shared.add(AlbumYears.line(albums.map(\.libraryAddedDate)))
+        #endif
     }
 
     /// The album reads of one library read, kept on the main actor while they run.
