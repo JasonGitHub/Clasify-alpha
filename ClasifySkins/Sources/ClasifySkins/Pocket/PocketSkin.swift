@@ -305,11 +305,20 @@ public struct PocketSkin: View {
         !repeats(action) && !counts(action) && !followsTap(action) && !fingerMoves(action)
     }
 
+    /// CLA-336 (Jason "Ok" 15:43 JST 12-15): a tap on a side Cover Flow cover does not click
+    /// here: it moves the strip, and the store's step gives its one click and tap
+    /// (`Store.onFlowTick`); it clicked twice before. A tap on the middle cover (`sel`) is a
+    /// press and still clicks here.
+    static func clicks(_ action: Action, sel: Int) -> Bool {
+        if case .flowTap(let index) = action, index != sel { return false }
+        return clicks(action)
+    }
+
     /// A button press clicks when the Clicker setting is on. A wheel step clicks in the app,
     /// and only when it moved something. Then it sends the action.
     private func input(_ action: Action) {
         // CLA-97: `.inputUsed` only counts the step next to it, so it does not click.
-        if state.clicker, Self.clicks(action) { Clicker.shared.click() }
+        if state.clicker, Self.clicks(action, sel: state.top.sel) { Clicker.shared.click() }
         send(action)
     }
 }

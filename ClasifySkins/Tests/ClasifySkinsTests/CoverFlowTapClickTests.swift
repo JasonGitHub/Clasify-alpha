@@ -9,8 +9,9 @@ import Testing
 /// on Cover Flow). His recording: every tap on a side cover gave two clicks, 45-75 ms apart.
 extension PocketSnapshotTests {
     /// The clicks one finger tap makes, as the phone runs it, through a real `Store`: the drag's
-    /// down and lift (no move), then the tap. The skin's click (`PocketSkin.clicks`) plus each
-    /// `onFlowTick` the store sends (Codex on #899: count the store's ticks, do not infer them).
+    /// down and lift (no move), then the tap. The skin's click (`PocketSkin.clicks(_:sel:)`, as
+    /// `input` asks it) plus each `onFlowTick` the store sends (Codex on #899: count the store's
+    /// ticks, do not infer them).
     func clicksOfTap(on index: Int, _ state: AppState) -> (clicks: Int, state: AppState) {
         let store = Store(player: TapFakePlayer(), library: TapFakeLibrary(), state: state,
                           env: Dependencies(now: { 100 }, random: { _ in 0 }), platform: .phone)
@@ -19,7 +20,7 @@ extension PocketSnapshotTests {
         store.send(.flowDrag(travel: 0))
         store.send(.flowLift(velocity: 0))
         let tap = Action.flowTap(index: index)
-        let skin = PocketSkin.clicks(tap) ? 1 : 0
+        let skin = PocketSkin.clicks(tap, sel: store.state.top.sel) ? 1 : 0
         store.send(tap)
         return (skin + ticks, store.state)
     }
