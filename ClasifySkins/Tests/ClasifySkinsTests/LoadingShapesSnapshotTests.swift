@@ -121,8 +121,10 @@ extension PocketSnapshotTests {
                     .usingColorSpace(.sRGB) ?? .clear
                 return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
             }
+            // The screen's gloss lies over the bars and lightens them a little (about 8 levels
+            // here); the glass is about 25 levels lighter (233, 240, 245), so 12 tells them apart.
             func isShape(_ c: (Int, Int, Int)) -> Bool {
-                abs(c.0 - shape.r) <= 6 && abs(c.1 - shape.g) <= 6 && abs(c.2 - shape.b) <= 6
+                abs(c.0 - shape.r) <= 12 && abs(c.1 - shape.g) <= 12 && abs(c.2 - shape.b) <= 12
             }
             for place in loadingPlaces() {
                 for scale in [2, 1] {
@@ -144,6 +146,29 @@ extension PocketSnapshotTests {
                 }
             }
         }
+    }
+
+    /// The White screen (the phone's default, Jason's): Pro Max, 2x and 1x, Songs loading and
+    /// mid, the song panel loading, and Cover Flow loading, mid and read, as
+    /// `phone-pro-max-cla337-white-<place>-<state>[-1x].png`.
+    @Test func loadingShapesOnTheWhiteScreen() throws {
+        let phone = try #require(Self.phones.first { $0.name == "pro-max" })
+        let wanted = ["songs": ["loading", "mid"], "panel": ["loading"], "coverflow": ["loading", "mid", "loaded"]]
+        var count = 0
+        for place in loadingPlaces() {
+            for state in wanted[place.name] ?? [] {
+                for scale in [2, 1] {
+                    var s = place.state(state == "loading")
+                    s.screenGlass = .white
+                    let time = state == "loading" ? 0.75 : state == "mid" ? 0.87 : 1
+                    let age: Double? = state == "mid" ? 0.12 : nil
+                    try renderLoading(s, phone, "phone-pro-max-cla337-white-\(place.name)-\(state)\(scale == 1 ? "-1x" : "").png",
+                                      time: time, age: age, scale: scale)
+                    count += 1
+                }
+            }
+        }
+        #expect(count == 12)
     }
 
     /// The Songs arrival frame by frame on the Pro Max (1x): from 0.1 s before the load ends to
@@ -196,7 +221,7 @@ extension PocketSnapshotTests {
         #expect(lines.count == 38)
     }
 
-    /// Cover Flow's arrival frame by frame on the Pro Max (1x), as above: the empty covers fade
+    /// Cover Flow's arrival frame by frame on the Pro Max (1x), on the White screen, as above: the empty covers fade
     /// out over the real ones in 0.3 s, with the sweep. Opacities in `coverflow.txt`.
     @Test func loadingCoverFlowFrameList() throws {
         let phone = try #require(Self.phones.first { $0.name == "pro-max" })
@@ -205,7 +230,9 @@ extension PocketSnapshotTests {
         for k in 0...30 {
             let t = -0.1 + Double(k) / 60
             let loading = t < 0
-            try renderLoading(flow.state(loading), phone, String(format: "cla337-frames/coverflow-%02d.png", k),
+            var s = flow.state(loading)
+            s.screenGlass = .white  // Jason's screen (the phone's default)
+            try renderLoading(s, phone, String(format: "cla337-frames/coverflow-%02d.png", k),
                               time: 10 + t, age: loading ? nil : t, scale: 1)
             let age: Double? = loading ? nil : t
             let real = loading ? 0 : LoadArrival.covers(since: age)
