@@ -2864,6 +2864,7 @@ extension ReducerRun {
         // CLA-303: the main menu's covers change set after each loop of `MainArt`.
         if case .reset = action {} else {
             let opened = before.1 != s.top.screen || before.0 != s.stack.count
+            let env = self.env  // CLA-350: the seed closure reads this copy, not `self` while `s` changes
             s.armArtLoop(now: now, restarted: (opened && s.top.screen == .main) || s.mainArt != artBefore.5, seed: { env.random(1 << 30) })
         }
         // The bar for the playing track comes and goes, so keep the selection in the rows that show.
