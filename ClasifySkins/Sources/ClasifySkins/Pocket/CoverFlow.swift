@@ -47,38 +47,43 @@ struct PocketCoverFlow: View {
         let glide = reduceMotion || !resting ? nil : CoverFlowStrip.glide
         ZStack(alignment: .topLeading) {
             CoverFlowTurn(turn: panel == nil ? 0 : 1, panel: panel ?? lastPanel, state: state) { spread in
-                // CLA-337: on the iPhone, empty covers and a sweep while the albums load.
-                LoadClock(loading: Self.drawsEmptyCovers(frame, in: state), length: LoadArrival.coverTime) { phase, now in
-                    let strip = TimelineView(.animation(paused: !state.flowCoasting)) { time in
-                        CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers,
-                                       pos: state.flowShownPos(at: time.date.timeIntervalSinceReferenceDate) ?? Double(frame.sel),
-                                       spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping)
-                    }
-                    // Fast steps retarget the glide, so the covers stream and then ease to a stop.
-                    // CLA-247: it glides when the middle cover changes, not on every change of its
-                    // place: when the playlist list comes in under an open Cover Flow, the same
-                    // cover stays in the middle at a new place, and the strip moves there at once.
-                    .animation(glide, value: middle)
-                    .animation(glide, value: resting)  // CLA-306: a lift glides from the finger's place
-                    // One structure in every phase, so the strip keeps its identity (and a glide
-                    // in flight) when the arrival ends. The real covers come in under the empty
-                    // ones (none while loading).
-                    let shown = phase.loading ? 0 : LoadArrival.covers(since: phase.age)
-                    ZStack(alignment: .topLeading) {
-                        strip.opacity(phase.loading ? 0 : 1)
-                        if phase != .over {
-                            EmptyCoverStrip(words: phase.loading).opacity(1 - shown)
-                        }
-                    }
-                    .overlay {
-                        if phase != .over && !reduceMotion {
-                            LoadingSweep(phase: LoadArrival.phase(at: now))
-                                .opacity(LoadArrival.sweep(loading: phase.loading, since: phase.age))
-                        }
-                    }
+                let strip = TimelineView(.animation(paused: !state.flowCoasting)) { time in
+                    CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers,
+                                   pos: state.flowShownPos(at: time.date.timeIntervalSinceReferenceDate) ?? Double(frame.sel),
+                                   spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping)
                 }
-                // A snapshot's arrival is the top screen's: under the song panel, Cover Flow is read.
-                .environment(\.loadEndAge, state.top.screen == .coverFlow ? loadEndAge : nil)
+                // Fast steps retarget the glide, so the covers stream and then ease to a stop.
+                // CLA-247: it glides when the middle cover changes, not on every change of its
+                // place: when the playlist list comes in under an open Cover Flow, the same
+                // cover stays in the middle at a new place, and the strip moves there at once.
+                .animation(glide, value: middle)
+                .animation(glide, value: resting)  // CLA-306: a lift glides from the finger's place
+                // CLA-337: on the iPhone, empty covers and a sweep while the albums load. The
+                // switch is fixed per platform, so the Mac keeps the strip as it was.
+                if state.features.loadingShapes {
+                    LoadClock(loading: Self.drawsEmptyCovers(frame, in: state), length: LoadArrival.coverTime) { phase, now in
+                        // One structure in every phase, so the strip keeps its identity (and a glide
+                        // in flight) when the arrival ends. The real covers come in under the empty
+                        // ones (none while loading).
+                        let shown = phase.loading ? 0 : LoadArrival.covers(since: phase.age)
+                        ZStack(alignment: .topLeading) {
+                            strip.opacity(phase.loading ? 0 : 1)
+                            if phase != .over {
+                                EmptyCoverStrip(words: phase.loading).opacity(1 - shown)
+                            }
+                        }
+                        .overlay {
+                            if phase != .over && !reduceMotion {
+                                LoadingSweep(phase: LoadArrival.phase(at: now))
+                                    .opacity(LoadArrival.sweep(loading: phase.loading, since: phase.age))
+                            }
+                        }
+                    }
+                    // A snapshot's arrival is the top screen's: under the song panel, Cover Flow is read.
+                    .environment(\.loadEndAge, state.top.screen == .coverFlow ? loadEndAge : nil)
+                } else {
+                    strip
+                }
             }
             .animation(nil) { $0.opacity(inFlight ? 0 : 1) }
             // The strip fades out in the flight's first 0.25 s, and back in during its last 0.25 s.
