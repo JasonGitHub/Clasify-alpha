@@ -167,6 +167,49 @@ extension PocketSnapshotTests {
         }
     }
 
+    /// CLA-349: Cover Flow loads with two line shapes at the names' place and no "Loading…".
+    /// Pictures for the MATCH: SE and Pro Max, White and Blue, 2x and 1x, loading, mid and
+    /// read, as `phone-<phone>-cla349-coverflow-<glass>-<state>[-1x].png`. The loading and read
+    /// pictures show the same album, so they overlay. At 2x the album shape's middle has the
+    /// first shape color, and no dark text pixel lies in the name block while loading.
+    @Test func coverFlowLoadsWithNameShapes() throws {
+        let m = PocketMeasures.phone
+        for name in ["se", "pro-max"] {
+            let phone = try #require(Self.phones.first { $0.name == name })
+            let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: m.screenHeight)
+            let flow = try #require(loadingPlaces().first { $0.name == "coverflow" })
+            for glass in [ScreenGlass.white, .blue] {
+                for scale in [2, 1] {
+                    for state in ["loading", "mid", "loaded"] {
+                        var s = flow.state(state == "loading")
+                        s.screenGlass = glass
+                        let file = "phone-\(name)-cla349-coverflow-\(glass == .white ? "white" : "blue")-\(state)\(scale == 1 ? "-1x" : "").png"
+                        let time = state == "loading" ? 0.0 : state == "mid" ? 0.12 : 1
+                        let bitmap = try renderLoading(s, phone, file, time: time, age: state == "mid" ? 0.12 : nil, scale: scale)
+                        guard state == "loading", scale == 2 else { continue }
+                        // Screen units from the content's top (under the 19 unit title bar) to pixels.
+                        func px(_ x: CGFloat, _ y: CGFloat) -> (Int, Int, Int) {
+                            let c = bitmap.colorAt(x: Int(((look.screen.minX + x * look.scale) * 2).rounded()),
+                                                   y: Int(((look.screen.minY + (19 + y) * look.scale) * 2).rounded()))?
+                                .usingColorSpace(.sRGB) ?? .clear
+                            return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+                        }
+                        let top = m.flowTop + m.flowSide + 20
+                        let mid = px(Pocket.screenWidth / 2, top + LoadingNames.album.top + LoadingNames.height / 2)
+                        #expect(abs(mid.0 - 0xcf) <= 12 && abs(mid.1 - 0xd8) <= 12 && abs(mid.2 - 0xe2) <= 12, "\(name): album shape \(mid)")
+                        for y in stride(from: top, to: top + 34, by: 0.5) {
+                            for x in stride(from: CGFloat(20), to: Pocket.screenWidth - 20, by: 1) {
+                                let c = px(x, y)
+                                #expect(c.0 + c.1 + c.2 > 300, "\(name): dark pixel at \(x), \(y) while loading")
+                                if c.0 + c.1 + c.2 <= 300 { return }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// The White screen (the phone's default, Jason's): Pro Max, 2x and 1x, Songs loading and
     /// mid, the song panel loading, and Cover Flow loading, mid and read, as
     /// `phone-pro-max-cla337-white-<place>-<state>[-1x].png`.

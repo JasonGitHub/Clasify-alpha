@@ -70,7 +70,7 @@ struct PocketCoverFlow: View {
                         // One structure in every phase, so the strip keeps its identity (and a glide
                         // in flight) when the arrival ends. The real covers come in under the empty
                         // ones (none while loading). The sweep lies on the covers and the floor,
-                        // under the names and "Loading…".
+                        // under the names and the name shapes (CLA-349).
                         let shown = phase.loading ? 0 : LoadArrival.covers(since: phase.age)
                         ZStack(alignment: .topLeading) {
                             ZStack(alignment: .topLeading) {
@@ -565,8 +565,8 @@ extension CoverFlowStrip {
 
 /// CLA-337 (iPhone, `Features.loadingShapes`): Cover Flow while its albums load: a strip of
 /// empty covers, the middle one and `CoverFlowStrip.perSide` on each side, in the built empty
-/// cover look (no edge), and `words` ("Loading…") at the album name's place, over the sweep.
-/// When the load ends the words go at once, and the strip fades out over the real covers in
+/// cover look (no edge), and `words` (two line shapes, CLA-349) at the album names' place, over the sweep.
+/// When the load ends the shapes go at once, and the strip fades out over the real covers in
 /// 0.3 s, so they all fade in together.
 struct EmptyCoverStrip: View {
     @Environment(\.pocketMeasures) private var m
@@ -594,23 +594,37 @@ struct EmptyCoverStrip: View {
         .accessibilityHidden(true)
     }
 
-    /// "Loading…" at the album name's place, as `CoverFlowStrip`'s first name line.
-    static var words: some View { LoadingWords() }
+    /// CLA-349: two line shapes at the album name's place, as `CoverFlowStrip`'s two name lines.
+    static var words: some View { LoadingNames() }
 }
 
-private struct LoadingWords: View {
+/// CLA-349 (Jason 22:42 / 22:48 JST 12-15): Cover Flow's loading look shows no "Loading…": two
+/// line shapes stand for the album and artist lines, centered, radius 2, each on its line's
+/// capital-letter box (0.70 x the 14 point font = 9.8 high; tops 3.4 and 20.4 under the name
+/// block's top, which `CoverFlowStrip` puts 20 under the covers; line pitch 17). Album line 84
+/// wide in the first shape color, artist line 58 wide in the second (`ShapeRow`). VoiceOver
+/// still reads "Loading…".
+struct LoadingNames: View {
+    static let album = (width: 84.0, top: 3.4), artist = (width: 58.0, top: 20.4)
+    static let height = 9.8
     @Environment(\.doorsStage) private var doors
     @Environment(\.pocketMeasures) private var m
 
     var body: some View {
-        FadeLine(Text("Loading…")).font(.helvetica(14, bold: true)).foregroundStyle(.black)
-            .frame(height: 17)
-            .frame(width: Pocket.screenWidth - 20)
-            .padding(.horizontal, 10)
-            .offset(y: m.flowTop + m.flowSide + 22 - 2)  // as `CoverFlowStrip`'s first name line
-            .opacity(doors.names)
-            .frame(width: Pocket.screenWidth, alignment: .topLeading)
-            .accessibilityElement()
-            .accessibilityLabel("Loading…")
+        let top = m.flowTop + m.flowSide + 22 - 2  // the name block's top, as `CoverFlowStrip`
+        ZStack(alignment: .top) {
+            bar(Self.album.width, ShapeRow.firstColor).offset(y: Self.album.top)
+            bar(Self.artist.width, ShapeRow.secondColor).offset(y: Self.artist.top)
+        }
+        .frame(width: Pocket.screenWidth, alignment: .top)
+        .offset(y: top)
+        .opacity(doors.names)
+        .frame(width: Pocket.screenWidth, alignment: .topLeading)
+        .accessibilityElement()
+        .accessibilityLabel("Loading…")
+    }
+
+    private func bar(_ width: Double, _ color: Color) -> some View {
+        RoundedRectangle(cornerRadius: 2).fill(color).frame(width: width, height: Self.height)
     }
 }
