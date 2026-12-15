@@ -6,8 +6,9 @@ import Testing
 /// stood at the sides. The All list (CLA-250) came in while Cover Flow showed.
 extension AlbumsFromAllTests {
     /// Cover Flow opened on the main menu with the playlist list read and the All list not yet in.
-    func coverFlowBeforeTheAllList() -> (state: AppState, fx: [Effect]) {
-        var s = state(allRead: false)
+    /// The phone (CLA-335 A is phone only); the Mac test below shows the Mac unchanged.
+    func coverFlowBeforeTheAllList(_ platform: Platform = .phone) -> (state: AppState, fx: [Effect]) {
+        var s = state(allRead: false, platform: platform)
         s.playlistsLoaded = true
         s.readAt[AppState.readKey(.playlists)] = 100
         s.top.sel = s.rows(for: s.top).firstIndex(of: .coverFlow) ?? -1
@@ -34,6 +35,15 @@ extension AlbumsFromAllTests {
                 "the covers next to the middle changed with no touch: \(shown ?? []) -> \(sides(s))")
     }
 
+    /// The Mac is not changed (A is phone only; the Mac needs Jason's word): its open shows the
+    /// library's albums at once, with no wait, and the All list joins when it comes.
+    @Test func theMacOpenDoesNotWaitForTheAllList() {
+        let start = coverFlowBeforeTheAllList(.mac)
+        let s = start.state
+        #expect(s.top.screen == .coverFlow && !s.top.loading && s.coverFlowHoldAt == nil && !s.coverFlowHoldForAll)
+        #expect(start.fx.contains(.readArtTracks(token: s.artTok, playlist: Playlist.allSongsID)))
+    }
+
     /// The play log says when a read changed the list under the open Cover Flow (counts only).
     @MainActor @Test func thePlayLogSaysWhenTheListChangesWhileCoverFlowShows() {
         // CLA-335: the open waits for the All list at most 3 s; here it comes after that.
@@ -43,7 +53,7 @@ extension AlbumsFromAllTests {
         let library = FakeLibrary()
         library.words = .appleMusic  // the Store takes the library's words
         let store = Store(player: FakePlayer(), library: library, state: s,
-                          env: Dependencies(now: { 154 }, random: { _ in 0 }), platform: .mac)
+                          env: Dependencies(now: { 154 }, random: { _ in 0 }), platform: .phone)
         let log = PlayLog()
         log.start()
         store.playLog = log

@@ -29,8 +29,8 @@ import Testing
     ]
 
     /// Signed in on the Mac's main menu with Apple Music, the library read, the All list `allRead`.
-    func state(allRead: Bool = true) -> AppState {
-        var s = AppState(platform: .mac)
+    func state(allRead: Bool = true, platform: Platform = .mac) -> AppState {
+        var s = AppState(platform: platform)
         s.setupDone = true; s.signedIn = true
         s.service = .appleMusic; s.words = .appleMusic
         s.stack = [Frame(screen: .main)]
@@ -101,12 +101,9 @@ import Testing
         s.coverFlowShows = .albumsOnly
         s.top.sel = s.rows(for: s.top).firstIndex(of: .coverFlow) ?? -1
         send(&s, .select)
-        // CLA-335: the open waits for the All list, at most 3 s; this answer comes after that.
-        #expect(s.top.screen == .coverFlow && s.top.loading)
-        send(&s, .tick, now: 100 + AppState.coverFlowAllHoldLimit)
-        #expect(!s.top.loading)
+        #expect(s.top.screen == .coverFlow)
         let middle = s.coverFlowAlbums[s.top.sel].id
-        send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.allSongsID, tracks: Self.all), now: 104)
+        send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.allSongsID, tracks: Self.all))
         #expect(s.coverFlowAlbums.count == 5 && s.coverFlowAlbums[s.top.sel].id == middle)
     }
 

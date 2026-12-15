@@ -1590,11 +1590,12 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                         s.coverFlowHoldAt = now
                     }
                 }
-                // CLA-335 (Jason "Ok" 12-15, A): the All list never read, with its read running (the
-                // launch read, or the one just started): the open holds too, so its covers show once,
-                // complete. At most `coverFlowAllHoldLimit`; a later answer still joins (`keepAlbums`).
+                // CLA-335 (Jason "Ok" 12-15, A, the phone): the All list never read, with its read
+                // running (the launch read, or the one just started): the open holds too, so its covers
+                // show once, complete. At most `coverFlowAllHoldLimit`; a later answer still joins
+                // (`keepAlbums`). The Mac is unchanged (not approved there).
                 let all = Playlist.allSongsID
-                if s.albumsHaveAll && !s.loadedTracks.contains(all) && s.artReads[all] != nil {
+                if s.features.readAhead && s.albumsHaveAll && !s.loadedTracks.contains(all) && s.artReads[all] != nil {
                     if !s.top.loading { s.tok += 1; s.top.loading = true; s.top.token = s.tok }
                     s.coverFlowHoldAt = now; s.coverFlowHoldForAll = true
                 }
