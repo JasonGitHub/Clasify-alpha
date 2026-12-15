@@ -413,6 +413,7 @@ public final class AppleMusicLibrary: Library {
     /// read, the `.libraryStale` reread or the next play start, asks MusicKit again. Running
     /// reads end for those that wait; the player's queue is not touched.
     public func libraryChanged() {
+        AppleMusicReads.lastReread = .now  // CLA-321 (log only)
         listRead = nil
         for id in trackReads.keys where id.hasPrefix(AppleMusicID.playlistPrefix) { trackReads[id] = nil }
         trackReads[ClasifyCore.Playlist.allSongsID] = nil

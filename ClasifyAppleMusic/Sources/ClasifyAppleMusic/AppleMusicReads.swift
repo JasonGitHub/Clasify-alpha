@@ -876,6 +876,8 @@ public enum AppleMusicReads {
     ) async -> [Item] {
         let batches = stride(from: 0, to: values.count, by: 100).map { Array(values[$0..<min($0 + 100, values.count)]) }
         let started = ContinuousClock.now
+        catalogReadsInFlight += 1  // CLA-321 (log only)
+        defer { catalogReadsInFlight -= 1 }
         let read = await Retry.batches(batches, waits: waits, tried: { index, tries in  // CLA-314
             if let line = Retry.batchLine(index: index, count: batches.count, tries: tries, kind: errorKind) {
                 PlayLog.shared.add(line)
@@ -894,6 +896,11 @@ public enum AppleMusicReads {
         let ns = error as NSError
         return "\(ns.domain) \(ns.code)"
     }
+
+    /// CLA-321 (log only): the catalog song reads (`catalogRead`) that run now, and when the
+    /// library was last read again after a change (`AppleMusicLibrary.libraryChanged`).
+    static var catalogReadsInFlight = 0
+    static var lastReread: ContinuousClock.Instant?
 
     /// A catalog read failed after its tries, so some songs have no cover. The library reads
     /// it and sets it back to false (`AppleMusicLibrary.askRereadForCovers`).

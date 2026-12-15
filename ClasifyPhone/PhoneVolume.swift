@@ -1,5 +1,6 @@
 import AVFAudio
 import ClasifyAppleMusic
+import ClasifyCore
 import MediaPlayer
 import UIKit
 
@@ -32,7 +33,7 @@ import UIKit
     /// active. Before this, writes do nothing and reads give the last known volume.
     func install(in window: UIWindow?) {
         if let window, view.superview !== window { window.addSubview(view) }
-        try? session.setActive(true)  // a failure leaves only the button changes unheard
+        activate("start")  // a failure leaves only the button changes unheard
         if foreground == nil {
             // Back from the background: the session may have stopped, and the buttons may
             // have changed the volume while it was off.
@@ -42,12 +43,19 @@ import UIKit
                 // The queue is .main, so this runs on the main actor.
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    try? self.session.setActive(true)
+                    self.activate("app active")
                     self.report()
                 }
             }
         }
         report()
+    }
+
+    /// The session on, as before; CLA-325 (log only): one play log line with the result.
+    private func activate(_ why: String) {
+        var failure: String?
+        do { try session.setActive(true) } catch { let ns = error as NSError; failure = "\(ns.domain) \(ns.code)" }
+        PlayLog.shared.add(AudioLogLines.setActive(why: why, error: failure, session: AudioSessionLog.facts()))
     }
 
     // MARK: OutputVolume

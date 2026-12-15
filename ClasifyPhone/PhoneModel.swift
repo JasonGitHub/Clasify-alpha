@@ -140,6 +140,8 @@ final class PhoneModel {
         let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows).first { $0.isKeyWindow } ?? UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }.first?.windows.first
+        AudioSessionLog.start()  // CLA-325 (log only): interruptions and route changes, before the session starts
+        NetworkPathLog.shared.start()  // CLA-321 (log only): the network for the player's prepare line
         volume.install(in: window)
         let haptics = PhoneHaptics(store: store)
         store.onWheelStep = { [weak haptics] in haptics?.step() }

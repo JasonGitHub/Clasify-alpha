@@ -1,0 +1,94 @@
+import ClasifyCore
+import Foundation
+import Network
+#if os(iOS)
+import AVFoundation
+#endif
+
+/// CLA-321 (log only, Jason OK 11:13 JST 12-15): the last network path that `NWPathMonitor`
+/// saw, for the player's "prepare start" line. It only reads; started once, never stopped.
+@MainActor public final class NetworkPathLog {
+    public static let shared = NetworkPathLog()
+    /// `AudioLogLines.network`, or nil before the first path.
+    public private(set) var line: String?
+    private var monitor: NWPathMonitor?
+
+    public func start() {
+        guard monitor == nil else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { path in
+            // Only plain values leave the monitor's queue.
+            let kinds: [(NWInterface.InterfaceType, String)] = [(.wifi, "wifi"), (.cellular, "cellular"), (.wiredEthernet, "wired")]
+            let interface = kinds.first { path.usesInterfaceType($0.0) }?.1 ?? (path.availableInterfaces.isEmpty ? "none" : "other")
+            let text = AudioLogLines.network(satisfied: path.status == .satisfied, interface: interface,
+                                             constrained: path.isConstrained, expensive: path.isExpensive)
+            Task { @MainActor in NetworkPathLog.shared.line = text }
+        }
+        monitor.start(queue: DispatchQueue(label: "clasify.network-path"))
+        self.monitor = monitor
+    }
+}
+
+#if os(iOS)
+/// CLA-325 (log only, Jason OK 11:13 JST 12-15): the app's audio session in the play log. The
+/// observers only read: no `setActive`, no category change, no resume.
+@MainActor public enum AudioSessionLog {
+    private static var observers: [any NSObjectProtocol] = []
+
+    /// The session facts for a line: category and whether other audio plays.
+    public nonisolated static func facts() -> String {
+        let session = AVAudioSession.sharedInstance()
+        return AudioLogLines.session(category: session.category.rawValue, otherAudio: session.isOtherAudioPlaying)
+    }
+
+    /// Starts the interruption and route change lines, once.
+    public static func start() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { note in
+            PlayLog.shared.add(interruptionLine(note.userInfo ?? [:]))
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { note in
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue)  // types only, no names
+            PlayLog.shared.add(AudioLogLines.routeChanged(reason: raw.map(routeReason) ?? "-", outputs: outputs))
+        })
+    }
+
+    private nonisolated static func interruptionLine(_ info: [AnyHashable: Any]) -> String {
+        let type = (info[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap { AVAudioSession.InterruptionType(rawValue: $0) }
+        if type == .ended {
+            let options = AVAudioSession.InterruptionOptions(rawValue: info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+            return AudioLogLines.interruptionEnded(shouldResume: options.contains(.shouldResume))
+        }
+        let reason = (info[AVAudioSessionInterruptionReasonKey] as? UInt).map(interruptionReason)
+        // The key's constant is deprecated (iOS 14.5); its value still comes. Read by its name.
+        let suspended = info["AVAudioSessionInterruptionWasSuspendedKey"] as? Bool
+        return AudioLogLines.interruptionBegan(reason: reason, wasSuspended: suspended)
+    }
+
+    private nonisolated static func interruptionReason(_ raw: UInt) -> String {
+        guard let reason = AVAudioSession.InterruptionReason(rawValue: raw) else { return "raw \(raw)" }
+        switch reason {
+        case .default: "default"
+        case .builtInMicMuted: "builtInMicMuted"
+        case .routeDisconnected: "routeDisconnected"
+        default: "raw \(raw)"  // the other cases are deprecated or newer than iOS 18
+        }
+    }
+
+    private nonisolated static func routeReason(_ raw: UInt) -> String {
+        guard let reason = AVAudioSession.RouteChangeReason(rawValue: raw) else { return "raw \(raw)" }
+        switch reason {
+        case .newDeviceAvailable: "newDeviceAvailable"
+        case .oldDeviceUnavailable: "oldDeviceUnavailable"
+        case .categoryChange: "categoryChange"
+        case .override: "override"
+        case .wakeFromSleep: "wakeFromSleep"
+        case .noSuitableRouteForCategory: "noSuitableRouteForCategory"
+        case .routeConfigurationChange: "routeConfigurationChange"
+        default: "raw \(raw)"
+        }
+    }
+}
+#endif
