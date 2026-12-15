@@ -43,13 +43,13 @@ enum TestTiming {
     }
 
     /// While the main queue does not answer, `/usr/bin/sample` takes the process's stacks for
-    /// 3 s, at most 4 times, 60 s apart. The text goes to SNAPSHOT_DIR (the run's picture pack).
+    /// 1 s, at most 60 times, 8 s apart. The text goes to SNAPSHOT_DIR (the run's picture pack).
     static let samples = Mutex<(count: Int, last: Date?)>((0, nil))
 
     static func sampleIfDue(_ waited: Double) {
-        guard waited > 10, let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
+        guard waited > 4, let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
         let n: Int? = samples.withLock { s in
-            guard s.count < 4, s.last.map({ Date().timeIntervalSince($0) > 60 }) ?? true else { return nil }
+            guard s.count < 60, s.last.map({ Date().timeIntervalSince($0) > 8 }) ?? true else { return nil }
             s.count += 1
             s.last = Date()
             return s.count
@@ -58,7 +58,7 @@ enum TestTiming {
         let out = "\(dir)/timing-sample-\(n).txt"
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
-        task.arguments = [String(ProcessInfo.processInfo.processIdentifier), "3", "-file", out]
+        task.arguments = [String(ProcessInfo.processInfo.processIdentifier), "1", "-file", out]
         do {
             try task.run()
             task.waitUntilExit()
