@@ -81,6 +81,17 @@ import Testing
         #expect(used < 512 * 1024, "reduce used \(used / 1024) KB of stack; a macOS test thread has 512 KB")
     }
 
+    /// The size of one `AppState` value. Each copy of it on the stack (a parameter, a local, a
+    /// temporary) costs this much in a debug frame, so a bigger state brings the reducer nearer
+    /// the stack limit (CLA-306, #923).
+    static let stateLimit = 64 * 1024  // set from the first measured number in this PR
+
+    @Test func appStateStaysSmall() {
+        let size = MemoryLayout<AppState>.size, stride = MemoryLayout<AppState>.stride
+        print("CLA-350 AppState size: \(size) bytes, stride \(stride) bytes")
+        #expect(stride < Self.stateLimit, "AppState is \(stride) bytes: move new parts to a `Heap` box, see CLA-350")
+    }
+
     /// The time of 10,000 ticks on Now Playing, printed to compare before and after the split.
     /// No limit: a time depends on the machine.
     @Test func tenThousandTicks() {
