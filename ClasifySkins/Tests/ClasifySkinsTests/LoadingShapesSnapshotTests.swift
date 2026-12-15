@@ -15,7 +15,7 @@ extension PocketSnapshotTests {
     /// the arrival `age` seconds after its end. Saves it when `SNAPSHOT_DIR` is set.
     @discardableResult
     func renderLoading(_ state: AppState, _ phone: Phone, _ file: String, time: Double, age: Double?,
-                       scale: Int) throws -> NSBitmapImageRep {
+                       scale: Int, save: Bool = true) throws -> NSBitmapImageRep {
         let skin = PocketSkin(state: state, interactive: false, phone: true)
             .environment(\.phoneSafeArea, phone.safe)
             .environment(\.animationTime, time)
@@ -25,7 +25,7 @@ extension PocketSnapshotTests {
         renderer.scale = CGFloat(scale)
         let image = try #require(renderer.cgImage)
         let bitmap = NSBitmapImageRep(cgImage: image)
-        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+        if save, let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
            let png = bitmap.representation(using: .png, properties: [:]) {
             let url = URL(fileURLWithPath: dir).appendingPathComponent(file)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -129,7 +129,7 @@ extension PocketSnapshotTests {
                     let suffix = scale == 1 ? "-1x" : ""
                     let file = { (state: String) in "phone-\(name)-cla337-\(place.name)-\(state)\(suffix).png" }
                     // The sweep at the middle of its pass (0.75 s of 1.5 s).
-                    let loading = try renderLoading(place.state(true), phone, file("loading"), time: 0.75, age: nil, scale: scale)
+                    try renderLoading(place.state(true), phone, file("loading"), time: 0.75, age: nil, scale: scale)
                     try renderLoading(place.state(false), phone, file("mid"), time: 0.87, age: 0.12, scale: scale)
                     let read = try renderLoading(place.state(false), phone, file("loaded"), time: 1, age: nil, scale: scale)
                     guard place.name == "songs", scale == 2 else { continue }
@@ -137,7 +137,8 @@ extension PocketSnapshotTests {
                     // (past the song's title) the glass when the list was read before.
                     let row = (m.screenHeight - 19) / CGFloat(phoneLibrary().features.twoLineRows)
                     let y = 19 + row * 2 + (row - 23) / 2 + 4.5
-                    // (At 20 units in, away from the sweep's band, which is in the middle now.)
+                    // (Checked at the pass's start, when the sweep's band is off the screen.)
+                    let loading = try renderLoading(place.state(true), phone, "", time: 0, age: nil, scale: scale, save: false)
                     #expect(isShape(px(loading, 20, y, scale: 2)), "\(name): row 2's shape \(px(loading, 20, y, scale: 2))")
                     #expect(!isShape(px(read, 70, y, scale: 2)), "\(name): a list read before shows no shape")
                 }
