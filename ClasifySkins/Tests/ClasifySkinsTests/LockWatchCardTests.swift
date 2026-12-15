@@ -120,8 +120,10 @@ extension PocketSnapshotTests {
     /// The MATCH pictures (spec "States to picture"), with spot checks: the background's top,
     /// the cover's middle, and the title's brightest pixel, awake and wrist down.
     @Test func theWatchCardInEveryState() throws {
-        let busy = try #require(LockCardContent.thumbnail(of: try #require(Self.busyCover())))
-        let dark = try #require(LockCardContent.thumbnail(of: try #require(Self.darkCover())))
+        let busyImage = try #require(Self.busyCover())
+        let darkImage = try #require(Self.darkCover())
+        let busy = try #require(LockCardContent.thumbnail(of: busyImage))
+        let dark = try #require(LockCardContent.thumbnail(of: darkImage))
         var long = lockContent(title: "A Very Long Song Title That Does Not Fit On One Line", cover: busy)
         long.artist = "An Artist With A Name Far Too Long For The Watch"
         var noAlbum = lockContent(cover: busy)
