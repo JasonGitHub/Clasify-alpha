@@ -81,6 +81,10 @@ public struct Features: Equatable, Sendable {
     /// CLA-306 (Jason 09:20 JST 12-15): a finger drags, flicks and taps the Cover Flow strip
     /// (`.flowDrag`, `.flowLift`, `.flowTap`). The phone only.
     public var coverFlowSwipe: Bool
+    /// CLA-337 (Jason 17:01 JST 12-15, "Let's build it"): a list, the song panel and Cover Flow
+    /// show grey row shapes (and empty covers) with a light sweep while they load, in place of
+    /// "Loading…" with a spinner. The phone only; the Mac keeps the message.
+    public var loadingShapes: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -111,6 +115,7 @@ public struct Features: Equatable, Sendable {
         barsMatch = true
         twoLineRows = mac ? trackRows : 6
         coverFlowSwipe = !mac
+        loadingShapes = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

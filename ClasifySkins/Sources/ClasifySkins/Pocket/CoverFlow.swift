@@ -17,6 +17,8 @@ struct PocketCoverFlow: View {
     /// CLA-202: the covers' pixels pick the default or the large cover (`CoverSize.album`).
     @Environment(\.pocketMeasures) private var m
     @Environment(\.displayScale) private var displayScale
+    /// Snapshots only: the arrival's age (`LoadClock`), for the top screen's load alone.
+    @Environment(\.loadEndAge) private var loadEndAge
     /// The song panel that showed last, so it can turn back into the cover after MENU.
     @State private var lastPanel: AlbumPanel.Shown?
 
@@ -45,17 +47,54 @@ struct PocketCoverFlow: View {
         let glide = reduceMotion || !resting ? nil : CoverFlowStrip.glide
         ZStack(alignment: .topLeading) {
             CoverFlowTurn(turn: panel == nil ? 0 : 1, panel: panel ?? lastPanel, state: state) { spread in
-                TimelineView(.animation(paused: !state.flowCoasting)) { time in
-                    CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers,
-                                   pos: state.flowShownPos(at: time.date.timeIntervalSinceReferenceDate) ?? Double(frame.sel),
-                                   spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping)
-                }
                 // Fast steps retarget the glide, so the covers stream and then ease to a stop.
                 // CLA-247: it glides when the middle cover changes, not on every change of its
                 // place: when the playlist list comes in under an open Cover Flow, the same
                 // cover stays in the middle at a new place, and the strip moves there at once.
-                .animation(glide, value: middle)
-                .animation(glide, value: resting)  // CLA-306: a lift glides from the finger's place
+                // CLA-306: a lift glides from the finger's place.
+                let strip = { (part: CoverFlowStrip.Part) in
+                    TimelineView(.animation(paused: !state.flowCoasting)) { time in
+                        CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers,
+                                       pos: state.flowShownPos(at: time.date.timeIntervalSinceReferenceDate) ?? Double(frame.sel),
+                                       spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping, part: part)
+                    }
+                    .animation(glide, value: middle)
+                    .animation(glide, value: resting)
+                }
+                // CLA-337: on the iPhone, empty covers and a sweep while the albums load. The
+                // switch is fixed per platform, so the Mac keeps one strip as before.
+                if state.features.loadingShapes {
+                    LoadClock(loading: Self.drawsEmptyCovers(frame, in: state), length: LoadArrival.coverTime) { phase, now in
+                        // One structure in every phase, so the strip keeps its identity (and a glide
+                        // in flight) when the arrival ends. The real covers come in under the empty
+                        // ones (none while loading). The sweep lies on the covers and the floor,
+                        // under the names and "Loading…".
+                        let shown = phase.loading ? 0 : LoadArrival.covers(since: phase.age)
+                        ZStack(alignment: .topLeading) {
+                            ZStack(alignment: .topLeading) {
+                                strip(.covers).opacity(phase.loading ? 0 : 1)
+                                if phase != .over {
+                                    // One flattened layer, so empty covers behind others do not show through.
+                                    EmptyCoverStrip().compositingGroup().opacity(1 - shown)
+                                }
+                            }
+                            .overlay {
+                                if phase != .over && !reduceMotion {
+                                    LoadingSweep(phase: LoadArrival.phase(at: now))
+                                        .opacity(LoadArrival.sweep(loading: phase.loading, since: phase.age))
+                                }
+                            }
+                            strip(.names).opacity(phase.loading ? 0 : 1)
+                            if phase.loading {
+                                EmptyCoverStrip.words
+                            }
+                        }
+                    }
+                    // A snapshot's arrival is the top screen's: under the song panel, Cover Flow is read.
+                    .environment(\.loadEndAge, state.top.screen == .coverFlow ? loadEndAge : nil)
+                } else {
+                    strip(.all)
+                }
             }
             .animation(nil) { $0.opacity(inFlight ? 0 : 1) }
             // The strip fades out in the flight's first 0.25 s, and back in during its last 0.25 s.
@@ -116,6 +155,12 @@ struct PocketCoverFlow: View {
         .onChange(of: state.coverTapToken, initial: true) { _, token in
             if let token, state.nowOverPanel { input(.nowCoverFly(token: token)) }
         }
+    }
+
+    /// CLA-337: Cover Flow draws empty covers in place of "Loading…": on the iPhone, while its
+    /// albums load (also while it holds for the playlist list, CLA-247).
+    static func drawsEmptyCovers(_ frame: Frame, in state: AppState) -> Bool {
+        state.features.loadingShapes && frame.screen == .coverFlow && frame.loading && !frame.error
     }
 
     /// CLA-306: the strip takes a finger: the phone, on Cover Flow itself (not its song panel),
@@ -228,6 +273,10 @@ struct CoverFlowStrip: View, Animatable {
     /// The middle cover itself flies to Now Playing (card CI): only it hides, at once, and the
     /// names fade with the strip.
     var hidesMiddleCover = false
+    /// CLA-337: which part draws: all (the default), the covers alone, or the names alone (the
+    /// iPhone's loading look puts its sweep between the two).
+    var part = Part.all
+    enum Part { case all, covers, names }
     @Environment(\.artwork) private var artwork
     /// The doors move hides the names until they fade in (card AE, change 82).
     @Environment(\.doorsStage) private var doors
@@ -280,7 +329,7 @@ struct CoverFlowStrip: View, Animatable {
         let low = max(0, Int(pos.rounded(.down)) - Self.perSide - 1)
         let high = min(albums.count - 1, Int(pos.rounded(.up)) + Self.perSide + 1)
         ZStack(alignment: .topLeading) {
-            if low <= high {
+            if low <= high && part != .names {
                 ForEach(low...high, id: \.self) { k in
                     let d = Double(k) - pos
                     let p = Self.pose(d, spread: spread, measures: m)
@@ -300,7 +349,7 @@ struct CoverFlowStrip: View, Animatable {
                 }
             }
             // The names change when a cover passes the middle.
-            if let shown {
+            if let shown, part != .covers {
                 VStack(spacing: 0) {
                     name(shown.name, color: .black)
                     name(Labels.coverFlowLine(shown), color: Pocket.ink)  // CLA-220: "Playlist" for a playlist
@@ -313,6 +362,7 @@ struct CoverFlowStrip: View, Animatable {
         .frame(width: Pocket.screenWidth, alignment: .topLeading)
         .accessibilityElement()
         .accessibilityLabel(shown.map { "\($0.name), \(Labels.coverFlowLine($0))" } ?? "")
+        .accessibilityHidden(part == .covers)
     }
 
     /// One line under the covers: bold 14, centered, 10 points in from each side.
@@ -502,5 +552,57 @@ extension CoverFlowStrip {
         }
         let left = p.x - side / 2, a = x(0), b = x(side)
         return (left + min(a, b))...(left + max(a, b))
+    }
+}
+
+/// CLA-337 (iPhone, `Features.loadingShapes`): Cover Flow while its albums load: a strip of
+/// empty covers, the middle one and `CoverFlowStrip.perSide` on each side, in the built empty
+/// cover look (no edge), and `words` ("Loading…") at the album name's place, over the sweep.
+/// When the load ends the words go at once, and the strip fades out over the real covers in
+/// 0.3 s, so they all fade in together.
+struct EmptyCoverStrip: View {
+    @Environment(\.pocketMeasures) private var m
+
+    var body: some View {
+        let side = m.flowSide
+        ZStack(alignment: .topLeading) {
+            ForEach(-CoverFlowStrip.perSide...CoverFlowStrip.perSide, id: \.self) { k in
+                let p = CoverFlowStrip.pose(Double(k), measures: m)
+                let art = CoverArt(image: nil, notesSize: 51)
+                VStack(spacing: 0) {
+                    art.frame(width: side, height: side).clipped()
+                        .overlay { Rectangle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5) }
+                    art.reflection(side: side, height: side * m.flowReflectionRatio, fade: m.flowReflectionFade)
+                }
+                .frame(width: side, height: side + side * m.flowReflectionRatio, alignment: .top)
+                .drawingGroup()
+                .modifier(TurnY(angle: p.angle, scale: p.scale, side: side, perspective: m.flowPerspective))
+                .opacity(p.opacity)
+                .offset(x: Pocket.screenWidth / 2 + p.x - side / 2, y: m.flowTop)
+                .zIndex(100 - Double(abs(k)) * 10)
+            }
+        }
+        .frame(width: Pocket.screenWidth, alignment: .topLeading)
+        .accessibilityHidden(true)
+    }
+
+    /// "Loading…" at the album name's place, as `CoverFlowStrip`'s first name line.
+    static var words: some View { LoadingWords() }
+}
+
+private struct LoadingWords: View {
+    @Environment(\.doorsStage) private var doors
+    @Environment(\.pocketMeasures) private var m
+
+    var body: some View {
+        FadeLine(Text("Loading…")).font(.helvetica(14, bold: true)).foregroundStyle(.black)
+            .frame(height: 17)
+            .frame(width: Pocket.screenWidth - 20)
+            .padding(.horizontal, 10)
+            .offset(y: m.flowTop + m.flowSide + 22 - 2)  // as `CoverFlowStrip`'s first name line
+            .opacity(doors.names)
+            .frame(width: Pocket.screenWidth, alignment: .topLeading)
+            .accessibilityElement()
+            .accessibilityLabel("Loading…")
     }
 }
