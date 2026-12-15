@@ -1480,6 +1480,11 @@ func playing(_ i: Int = 0) -> AppState {
         fetches.append("reread \(playlist)"); return library.first { $0.id == playlist }?.tracks
     }
     func track(_ id: String) async -> Track? { fetches.append(id); return extra[id] }
+    /// CLA-338: the one song, from its list's songs: [] when it is not there, nil for an unknown list.
+    func resumeSong(_ id: String, in list: String) async -> [Track]? {
+        fetches.append("resume \(id)")
+        return library.first { $0.id == list }?.tracks.filter { $0.id == id }
+    }
     func artists() async -> [Playlist]? { fetches.append("artists"); return [] }
     /// What each prefetch answers, in turn (the last one repeats). `holdFirst` keeps the first
     /// one running until it turns off.

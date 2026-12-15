@@ -100,6 +100,10 @@ struct ResumeState: Equatable, Sendable {
     /// Another song is loading over the restored one: a failed load rolls back to it, and it
     /// comes back as `pick`, still not loaded (Codex on #895).
     var parked: TrackRef?
+    /// CLA-338: Play came while the spot waited: the song plays once it is found.
+    var playOnRestore = false
+    /// When that Play came (`AppState.resumePlayWait` later, Shuffle Songs plays instead).
+    var playAskedAt = 0.0
 }
 
 extension AppState {
