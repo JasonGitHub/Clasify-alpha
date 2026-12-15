@@ -7,7 +7,7 @@ let package = Package(
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [.library(name: "ClasifyCore", targets: ["ClasifyCore"])],
     targets: [
-        .target(name: "ClasifyCore"),
+        .target(name: "ClasifyCore", swiftSettings: [.unsafeFlags(["-O"])]),  // TEMPORARY probe: optimized core
         .testTarget(name: "ClasifyCoreTests", dependencies: ["ClasifyCore"]),
     ]
 )
