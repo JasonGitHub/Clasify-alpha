@@ -148,6 +148,11 @@ extension AppState {
         features.coverFlowSwipe && top.screen == .coverFlow && !top.loading && !top.error
     }
 
+    /// CLA-306: a flick coasts: the skin draws the strip frame by frame.
+    public var flowCoasting: Bool {
+        if case .coast? = flowGesture { true } else { false }
+    }
+
     /// CLA-306: where the strip shows at `now` while a finger drags it or it coasts; nil when
     /// it rests on the middle cover (`sel`).
     public func flowShownPos(at now: Double) -> Double? {
@@ -161,7 +166,7 @@ extension AppState {
 
 extension Action {
     /// CLA-306: the finger's own actions on the Cover Flow strip.
-    var isFlow: Bool {
+    public var isFlow: Bool {
         switch self {
         case .flowDrag, .flowLift, .flowTap, .flowStep: true
         default: false
