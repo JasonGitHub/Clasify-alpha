@@ -106,6 +106,50 @@ import Testing
         #expect(songs.count == 4)
     }
 
+    /// CTO on #917: the joined entry shows the library album's name and album artist (F1: "Various
+    /// Artists", once, with all its songs). A hold-Center add that joins it changes that line but
+    /// not its ID or its place in Albums and Cover Flow (the order sorts by the title only).
+    @Test func theJoinedEntryShowsTheLibraryAlbumsNameAndArtistAndDoesNotMoveAtAnAdd() {
+        // The playlist's title in other case, so the name changes at the add too.
+        let lower = Self.f1Playlist.map { song -> Track in
+            var song = song
+            song.album?.name = "f1 the album"
+            return song
+        }
+        var s = state(library: [Self.alleyOwned, Self.blue], playlist: lower + Self.alleyPlaylist)
+        s.stack.append(Frame(screen: .coverFlow))
+        let index = s.albums.firstIndex { $0.id == Self.f1 }
+        let flow = s.coverFlowAlbums.firstIndex { $0.id == Self.f1 }
+        #expect(index != nil && flow != nil && s.album(Self.f1)?.name == "f1 the album")
+        s.library[0].tracks = Self.library  // the library reread after the add
+        s.refreshing.insert(Playlist.allSongsID)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.library + lower + Self.alleyPlaylist))
+        #expect(s.albums.firstIndex { $0.id == Self.f1 } == index)
+        #expect(s.coverFlowAlbums.firstIndex { $0.id == Self.f1 } == flow)
+        let shown = s.albums.filter { Album.SortKey($0.name).name == Album.SortKey("F1 The Album").name }
+        #expect(shown.map { "\($0.name) / \($0.artist ?? "")" } == ["F1 The Album / Various Artists"])
+        #expect(s.tracks(in: Self.f1).count == 4)
+    }
+
+    /// Codex on #917: when the catalog album read fails, the outside album's known songs keep
+    /// the owned song that joins them by artist line (it had no usable picture), each song once.
+    @Test func theKnownSongsKeepTheOwnedSongThatJoinsByArtistLine() {
+        let line = "applemusic:album:F1 The Album" + Self.sep
+        let owned = Track(id: "applemusic:song:i.lib2", title: "Just Keep Watching", artist: "Tate McRae", duration: 100,
+                          album: Album(id: line + "Tate McRae", name: "F1 The Album", artist: "Tate McRae"), number: 5)
+        let copy = Track(id: "applemusic:song:i.lib3", title: "Drive", artist: "Ed Sheeran", duration: 100,
+                         album: Album(id: line + "Ed Sheeran", name: "F1 The Album", artist: "Ed Sheeran"), number: 2)
+        let stranger = Track(id: "applemusic:song:z1", title: "Other", artist: "Someone Else", duration: 100,
+                             album: Album(id: line + "Someone Else", name: "F1 The Album", artist: "Someone Else"), number: 9)
+        let all = Self.f1Playlist + [owned, copy, stranger]
+        let places = OutsideAlbum.songs(of: Self.f1, in: all)
+        #expect(places == [0, 1, 2, 3])
+        // Tate McRae's line is on the album: joins; Drive is the same song as a playlist copy;
+        // a line that no song of the album carries stays out.
+        #expect(OutsideAlbum.joinedByLine(places, in: all) == [4])
+        #expect(OutsideAlbum.joinedByLine(OutsideAlbum.songs(of: Self.alleyOutside, in: Self.alleyPlaylist), in: Self.alleyPlaylist).isEmpty)
+    }
+
     /// A saved library album ID (resume spot, Cover Flow's last album) finds the joined entry.
     @Test func aSavedLibraryAlbumIDFindsTheJoinedEntry() {
         let s = state()
@@ -156,8 +200,26 @@ import Testing
         send(&s, .nowCoverTap, now: 151)
         #expect(s.stack.map(\.screen) == [.main, .coverFlow, .albumPanel(album: Self.f1), .now])
         #expect(s.stack[1].sel == place && s.coverFlowAlbum == Self.f1)
-        #expect(s.album(Self.f1)?.name == "F1 The Album" && s.album(Self.f1)?.artist == "Don Toliver & Doja Cat")
+        // CTO on #917: the library album's name and album artist.
+        #expect(s.album(Self.f1)?.name == "F1 The Album" && s.album(Self.f1)?.artist == "Various Artists")
         #expect(s.tracks(in: Self.f1).count == 4)
+    }
+
+    /// Codex on #917: a playing playlist song that keeps its album's old artist-line ID (CLA-333:
+    /// the album moved to its picture ID) still opens the entry that Cover Flow shows.
+    @Test func theNowPlayingCoverTapOnAnOldArtistLineIDOpensTheMovedEntry() {
+        var s = state()
+        s.words.coverOpensAlbum = true
+        let old = "applemusic:album:F1 The Album" + Self.sep + "Ed Sheeran"
+        let song = Track(id: "applemusic:song:x1", title: "Drive", artist: "Ed Sheeran", duration: 100,
+                         album: Album(id: old, name: "F1 The Album", artist: "Ed Sheeran"), number: 2)
+        s.library.append(Playlist(id: "applemusic:playlist:p.mix", name: "Mix", tracks: [song]))
+        s.loadedTracks.insert("applemusic:playlist:p.mix")
+        s.current = TrackRef(playlist: "applemusic:playlist:p.mix", track: song.id)
+        s.isPlaying = true
+        s.stack = [Frame(screen: .main), Frame(screen: .now)]
+        let place = s.coverFlowAlbums.firstIndex { $0.id == Self.f1 }
+        #expect(place != nil && s.coverTapAlbum?.id == Self.f1 && s.coverTapAlbum?.index == place)
     }
 
     /// CTO (3): the proof line on his phone, counts only.

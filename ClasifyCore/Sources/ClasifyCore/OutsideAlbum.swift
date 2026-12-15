@@ -83,6 +83,13 @@ public enum OutsideAlbum {
         return own.isEmpty ? sameTitle(id, in: tracks) : own
     }
 
+    /// CLA-340 (Codex on #917): the songs that join the picture-key album whose songs are at
+    /// `places` in `tracks` by artist line, as `LibraryJoin` joins an owned song with no usable
+    /// picture: the same album title, a key with no picture, and the artist line of one of its
+    /// songs (the album such an ID moved to, `moved`). Each song once: not the same song as one
+    /// at `places`. Their places, in `tracks` order; empty when the album has no picture.
+    public static func joinedByLine(_ places: [Int], in tracks: [Track]) -> [Int] { [] }  // red: the fix follows
+
     /// CLA-333 proof for the play log, counts only (no names, no IDs): of the songs in `tracks`
     /// whose album is keyed here, how many albums are keyed by a picture and how many by an
     /// artist line; how many titles have more than one picture (a release whose songs would
