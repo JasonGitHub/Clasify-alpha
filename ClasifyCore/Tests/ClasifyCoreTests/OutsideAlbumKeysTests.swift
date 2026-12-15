@@ -115,6 +115,19 @@ import Testing
         #expect(OutsideAlbum.sameTitle(Self.old(Self.lines[0]), in: start).isEmpty)  // not a picture ID
     }
 
+    /// Codex on #916: two releases with one title; the cover read worked for the other one only.
+    /// The saved album's songs, still with no picture, stand in for it.
+    @Test func afterAPartialCoverReadTheSongsWithNoPictureStandIn() {
+        let after = Self.lines.enumerated().map { i, line in
+            Track(id: "applemusic:song:\(i)", title: "\(i)", artist: line, duration: 100,
+                  album: Album(id: Self.old(line), name: "Colors of Bach", artist: line))
+        } + [Track(id: "applemusic:song:x", title: "x", artist: "Other", duration: 100,
+                   album: Album(id: Self.prefix + "Colors of Bach" + Self.sep + OutsideAlbum.pictureMark + "Music/zz/other.jpg",
+                                name: "Colors of Bach", artist: "Other"))]
+        #expect(OutsideAlbum.afterCoverRead(Self.joined, in: after) == [0, 1, 2])
+        #expect(OutsideAlbum.afterCoverRead(Self.joined, in: Self.tracks) == [0, 1, 2])  // found by its ID
+    }
+
     @Test func anIDThatStillHasSongsKeepsThem() {
         let line = Self.old(Self.lines[0])
         let mixed = Self.tracks + [Track(id: "applemusic:song:y", title: "y", artist: Self.lines[0], duration: 100,

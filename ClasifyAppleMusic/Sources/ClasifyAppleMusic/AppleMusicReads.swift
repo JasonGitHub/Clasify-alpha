@@ -334,14 +334,14 @@ public enum AppleMusicReads {
             // CTO on #916: a picture-key ID saved in an earlier run (a resume spot), read before
             // this run knows any catalog cover. Only the songs with its title get their catalog
             // covers (one small read), which fixes their keys; then the ID is looked up again.
-            // When none of them got a picture (the read failed), they stand in for the album.
+            // The songs that still have no picture (their read failed) stand in for the album;
+            // one that got another picture is another release (Codex on #916).
             _ = await tracks(titled.map { all[$0] })
             keys = all.map { track($0) }
-            places = ClasifyCore.OutsideAlbum.songs(of: id, in: keys)
-            let noPicture = ClasifyCore.OutsideAlbum.sameTitle(id, in: keys).count == titled.count
-            if places.isEmpty && noPicture { places = titled }
+            let found = ClasifyCore.OutsideAlbum.songs(of: id, in: keys).count
+            places = ClasifyCore.OutsideAlbum.afterCoverRead(id, in: keys)
             PlayLog.shared.add("outside album: picture ID not known yet, \(titled.count) songs with its title, "
-                + (noPicture ? "no catalog picture, title only" : "\(places.count) songs found"))
+                + (found > 0 ? "\(found) songs found" : "\(places.count) with no picture stand in"))
         }
         let known = inOrder(places.map { all[$0] })
         guard !known.isEmpty else { return [] }
