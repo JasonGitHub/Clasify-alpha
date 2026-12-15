@@ -7,12 +7,12 @@ import Testing
 
 /// CLA-196 (CTO 12-03): the Body setting switches the 3D body live. The tint is a uniform, so one
 /// nano renderer draws all 6 colors, and the picture is the one the constant tint drew.
-@Suite(.timed) @MainActor struct K3DBodySwitchTests {
+@Suite @MainActor struct K3DBodySwitchTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
 
     /// The largest difference of any channel between two frames.
     func worst(_ a: [UInt8], _ b: [UInt8]) -> Int {
-        zip(a, b).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) }
+        PixelDiff.worst(a, b)
     }
 
     /// The tint as a uniform draws what the tint as a constant in the source drew: every nano
@@ -75,7 +75,7 @@ import Testing
 /// CLA-196 (CTO 12-03): a color spin on the nano shows the old color, its tint and its picture,
 /// to 90°, then the new color, as the classic's spin does. Pink to blue, Black to Red and
 /// Silver to Black on the nano, and the classic's Silver to Black.
-@Suite(.timed) @MainActor struct K3DNanoSpinTests {
+@Suite @MainActor struct K3DNanoSpinTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
 
     /// The 2D device in a color, at 2x: the classic, or the nano with the Body setting.
@@ -113,7 +113,7 @@ import Testing
             let own = try #require(K3DRenderer(body: shape.colored(color)))
             let expected = try #require(own.image(
                 K3DPose(angle: angle, black: color == .black), screen: before ? oldShot : newShot, size: canvas, scale: 2))
-            let worst = zip(frame, expected).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) }
+            let worst = PixelDiff.worst(frame, expected)
             #expect(worst <= 1, "\(spin) at \(target)°: \(worst)")
         }
     }

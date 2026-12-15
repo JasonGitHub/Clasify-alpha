@@ -6,7 +6,7 @@ import Testing
 /// CLA-138 (build 330: at Cmd up from a big angle the device jumped about 25° toward the front
 /// in one frame): `K3DFlipView`'s timeline must already run while the device is held, so the
 /// turn that starts at the release draws its first frames with no wait.
-@Suite(.timed) @MainActor struct K3DReleaseTimelineTests {
+@MainActor struct K3DReleaseTimelineTests {
     let t0 = Date(timeIntervalSinceReferenceDate: 1000)
 
     /// Held by a Cmd turn or an About drag: the timeline is not paused, at any time.

@@ -7,7 +7,7 @@ import Testing
 /// sends its `holdAction` once, while the finger is down; the lift after it sends nothing. MENU
 /// always holds (CLA-278); the center only where `AppState.centerHoldAdds` (#809). The same
 /// value runs the iPhone's touch and the Mac's mouse press.
-@Suite(.timed) struct KeyHoldTests {
+@Suite struct KeyHoldTests {
     static let menuOnly = ClickWheel.holdKeys(center: false), both = ClickWheel.holdKeys(center: true)
 
     /// `due` at each time in turn (mutating calls stay out of `#expect`).

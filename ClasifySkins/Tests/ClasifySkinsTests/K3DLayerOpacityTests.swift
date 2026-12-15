@@ -5,7 +5,7 @@ import Testing
 /// CLA-196 (frame test on #715: a copy of the device 31 pt up for one frame as the window shrank):
 /// the Metal layer is visible only for a frame that shows the body or its shadow, so a late or
 /// old frame at rest can never show.
-@Suite(.timed) struct K3DLayerOpacityTests {
+struct K3DLayerOpacityTests {
     @Test func atRestBehindThe2DDeviceTheLayerStaysHidden() {
         #expect(K3DLayerView.opacity(for: K3DPose(hidden: true)) == 0.001)
     }

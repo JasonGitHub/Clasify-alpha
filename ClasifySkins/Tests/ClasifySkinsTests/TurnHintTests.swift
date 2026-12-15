@@ -6,7 +6,7 @@ import Testing
 @testable import ClasifySkins
 
 /// CLA-163, card CE.1 (from BZ D): the turn hint's timeline and its look.
-@Suite(.timed) @MainActor struct TurnHintTests {
+@Suite @MainActor struct TurnHintTests {
     @Test func theKeyRisesInAndWaits() {
         let start = TurnHint.frame(at: 0)
         #expect(start.opacity == 0 && start.down == 0)
@@ -89,7 +89,7 @@ import Testing
 
 /// CTO rule (21:06 JST 11-20): a new window gets snapshots of the real window. The turn hint's
 /// window is clear, so each PNG comes twice: as the window draws (clear), and on a dark desktop.
-@Suite(.timed) @MainActor struct TurnHintWindowTests {
+@Suite @MainActor struct TurnHintWindowTests {
     private func check(at t: Double, press: TurnHint.Press? = nil, _ name: String) throws -> NSBitmapImageRep {
         let (panel, _) = TurnHintPanel.make(TurnHint(start: .now, press: press, fixed: t), frame: NSRect(origin: .zero, size: TurnHint.size))
         defer { panel.close() }
@@ -143,7 +143,7 @@ import Testing
 /// at 2x, and drawn by the real hint window (`TurnHintPanel`) into a 2x bitmap. Each frame of
 /// the sink and the rise must move the key on: no step, no repeat. They also save the frames as
 /// a GIF and the measures as a CSV for the designer.
-@Suite(.timed) @MainActor struct TurnHintMotionTests {
+@Suite @MainActor struct TurnHintMotionTests {
     /// One whole press: 1.4 s to 5.4 s (sink 0.7 s, down until 3.0 s, rise 0.7 s, rest).
     private let times = (0...240).map { 1.4 + Double($0) / 60 }
 

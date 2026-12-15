@@ -8,7 +8,7 @@ import Testing
 /// 2D device shows the old color, exactly, though the state already has the new one. Both ways.
 /// (The fix itself is that the spin starts in the same update as the color step, in the app's
 /// `K3DSpikeSkin`; this checks the frame that update draws.)
-@Suite(.timed) @MainActor struct K3DSpinColorTests {
+@Suite @MainActor struct K3DSpinColorTests {
     func picture(_ color: DeviceColor, spinOld: Bool?) throws -> [UInt8] {
         var state = AppState.silver
         state.deviceColor = color

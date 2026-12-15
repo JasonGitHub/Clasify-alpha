@@ -4,7 +4,7 @@ import Testing
 @testable import ClasifySkins
 
 /// The Hello screen's times (Round 13, card AT, changes 161 to 168 and 178).
-@Suite(.timed) struct HelloTests {
+@Suite struct HelloTests {
     func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.001 }
 
     @Test func theWordIsOnePathOf22Curves() {

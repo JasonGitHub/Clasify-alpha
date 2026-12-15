@@ -6,7 +6,7 @@ import Testing
 
 /// CLA-105 B3: the take-apart parts' printed textures, drawn in code as the mock's canvases.
 /// PNGs for the design check: `pocket-k3d-print-label.png`, `-board.png`, `-parts.png`.
-@Suite(.timed) struct K3DPrintsTests {
+@Suite struct K3DPrintsTests {
     /// Pixels where `test` holds, counted on every 4th pixel of every 4th row.
     func count(_ bytes: [UInt8], _ w: Int, _ h: Int, _ test: (UInt8, UInt8, UInt8) -> Bool) -> Int {
         var n = 0

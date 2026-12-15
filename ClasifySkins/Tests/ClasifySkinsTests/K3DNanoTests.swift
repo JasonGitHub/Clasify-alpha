@@ -6,7 +6,7 @@ import Testing
 @testable import ClasifySkins
 
 /// CLA-196: the nano (N.3D.1) is a second body of the same 3D engine. Only these tests draw it.
-@Suite(.timed) @MainActor struct K3DNanoTests {
+@Suite @MainActor struct K3DNanoTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
 
     /// The classic's shader is the source as it was, byte for byte; each number piece is in it.

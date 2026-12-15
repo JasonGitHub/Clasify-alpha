@@ -7,7 +7,7 @@ import Testing
 /// CLA-119 (build 258: the top of the turned device cut off): with `K3DRoom.extra` round the
 /// app's margins, the body's frame rect is never clamped at the window's edge, at any pose the
 /// app can show: every turn (tilt ±35°, lift up to 70) and the take-apart (any angle, tilt ±35°).
-@Suite(.timed) @MainActor struct K3DRoomTests {
+@MainActor struct K3DRoomTests {
     /// The app's `DeviceWindow.margin` (Clasify/ClasifyApp.swift).
     static let margin = EdgeInsets(top: 5, leading: 60, bottom: 90, trailing: 60)
 

@@ -10,7 +10,7 @@ import Testing
 /// CLA-196 (card DB.1 A, Jason 23:28 JST 12-03): the Body spin. A half turn as the color spin,
 /// with smoothstep in time: the old body turns 0 to 90° and goes to `bodyMiddle` tall, then the
 /// new body turns −90° to 0 from `bodyMiddle` tall to its own size. No crossfade at 90°.
-@Suite(.timed) @MainActor struct K3DBodySpinTests {
+@Suite @MainActor struct K3DBodySpinTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
 
     static let start = Date(timeIntervalSinceReferenceDate: 1_000)

@@ -26,7 +26,7 @@ func sampleState(platform: Platform = .mac) -> AppState {
     return s
 }
 
-@Suite(.timed) struct LabelsTests {
+@Suite struct LabelsTests {
     @Test func titlesFollowTheMockup() {
         let s = sampleState()
         #expect(Labels.title(.login, in: s) == "Log In")  // card AX
@@ -435,7 +435,7 @@ func sampleState(platform: Platform = .mac) -> AppState {
     }
 }
 
-@Suite(.timed) @MainActor struct InputTests {
+@Suite @MainActor struct InputTests {
     @Test func keysMapToTheMockupActions() {
         #expect(PocketSkin.action(for: .upArrow) == .wheel(-1))
         #expect(PocketSkin.action(for: .downArrow) == .wheel(1))

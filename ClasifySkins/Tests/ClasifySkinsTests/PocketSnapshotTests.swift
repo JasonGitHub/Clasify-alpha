@@ -9,7 +9,7 @@ import Testing
 /// Snapshot tests of the Pocket skin's main screens, drawn with ImageRenderer. They check
 /// colors at known points of the mockup layout. When SNAPSHOT_DIR is set, they also save
 /// each screen as a PNG there, so a person can compare it with the mockup. CI uploads them.
-@Suite(.timed) @MainActor struct PocketSnapshotTests {
+@Suite @MainActor struct PocketSnapshotTests {
     /// The rendered device and its pixels, read in points from the top left.
     struct Snapshot {
         let bitmap: NSBitmapImageRep

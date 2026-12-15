@@ -8,7 +8,7 @@ import Testing
 
 /// CLA-119: the 3D front has the mock's 2D layer (k3d_src3.js `t2`): the 2D device's picture plus
 /// only the change of the 3D light from rest. So at 0° the 3D front is the 2D device.
-@Suite(.timed) @MainActor struct K3DFlatLayerTests {
+@Suite @MainActor struct K3DFlatLayerTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
 
     /// At 0°, at 2x, every pixel 3 pt or more inside the device's outline is the 2D picture's

@@ -5,7 +5,7 @@ import Testing
 
 /// CLA-105 PR C: the take-apart script, as the showroom trial Jason approved
 /// (design-review/round20/bt/show/index.html `open` and `close`, with mock K.3D.8 `explode`).
-@Suite(.timed) struct K3DApartScriptTests {
+struct K3DApartScriptTests {
     let t0 = Date(timeIntervalSinceReferenceDate: 1000)
     func at(_ s: Double) -> Date { t0.addingTimeInterval(s) }
     /// Dates round: `at(2.3)` is 2.2999999999999545 s after `t0`. Values are compared within

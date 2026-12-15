@@ -5,7 +5,7 @@ import Testing
 @testable import ClasifySkins
 
 /// Paid flow: the pay screen's steps (pay screen 2b). The PNGs go to `SNAPSHOT_DIR` as `pocket-pay-*`.
-@Suite(.timed) @MainActor struct PocketPayTests {
+@Suite @MainActor struct PocketPayTests {
     let shots = PocketSnapshotTests()
     let x = PocketSnapshotTests.screenLeft + 150  // the screen's middle
     let top = PocketSnapshotTests.screenTop

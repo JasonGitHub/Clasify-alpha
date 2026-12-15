@@ -5,7 +5,7 @@ import Testing
 
 /// CLA-105 (Jason's take-apart picture, 17:45 JST 11-16): the closed body's shadow fades out
 /// as the device opens, and back in as it closes. Closed, it is exactly today's shadow.
-@Suite(.timed) @MainActor struct K3DApartShadowTests {
+@MainActor struct K3DApartShadowTests {
     func bytes<V: View>(_ view: V) throws -> [UInt8] {
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2

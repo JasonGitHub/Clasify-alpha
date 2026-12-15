@@ -11,7 +11,7 @@ import Testing
 /// all of the `D11` path; CLA-150: about/k3d12-frozen, the `D12` path) run in Node. The mesh
 /// puts the parts after the closed device, so the order differs from the mock's; the counts and
 /// the sums of the positions do not.
-@Suite(.timed) struct K3DPartsTests {
+struct K3DPartsTests {
     let mesh = K3DMesh()
 
     func value(_ i: Int, _ k: Int) -> Double { Double(mesh.vertices[i * K3DMesh.stride + k]) }
@@ -101,7 +101,7 @@ import Testing
 }
 
 /// CLA-105 PR B: the renderer draws the parts apart, and the closed device as before.
-@Suite(.timed) @MainActor struct K3DApartRenderTests {
+@Suite @MainActor struct K3DApartRenderTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
     /// The device's size with 100 points round it, so a part that comes toward the eye is not
     /// cut off at the frame's edge.
@@ -152,7 +152,7 @@ import Testing
     @Test(.enabled(if: Self.hasMetal, "no Metal device")) func theStartLooksClosed() throws {
         let closed = try frame(K3DPose(), "k3d-apart-0")
         let hair = try frame(K3DPose(ex: 1e-9), "k3d-apart-hair")
-        let worst = zip(closed, hair).map { abs(Int($0) - Int($1)) }.max() ?? 0
+        let worst = PixelDiff.worst(closed, hair)
         #expect(worst <= 1, "largest difference \(worst)")
     }
 
@@ -165,7 +165,7 @@ import Testing
             let name = "k3d-closed-\(Int(angle))-\(Int(tilt))"
             let closed = try frame(K3DPose(angle: angle, tilt: tilt), name)
             let hair = try frame(K3DPose(angle: angle, tilt: tilt, ex: 1e-9), name + "-hair")
-            let worst = zip(closed, hair).map { abs(Int($0) - Int($1)) }.max() ?? 0
+            let worst = PixelDiff.worst(closed, hair)
             #expect(worst <= 1, "\(name): largest difference \(worst)")
         }
     }
@@ -303,7 +303,7 @@ import Testing
             #expect(renderer.hasShadowMap)
             save(bytes, i < 3 ? "k3d12-shadow-ref-\(i)" : "k3d12-shadow-\(Int(angle))-\(Int(tilt))")
             #expect(width(bytes, row: 300) > 100)
-            let changed = zip(bytes, off[i]).filter { abs(Int($0) - Int($1)) > 8 }.count
+            let changed = PixelDiff.count(bytes, off[i], over: 8)
             if i != 2 { #expect(changed > 2000, "\(angle), \(tilt): \(changed) bytes changed") }
         }
         // The CTO's ask (20:11 JST 11-19): the face of the U foam on the drive lid, seen from

@@ -11,7 +11,7 @@ import Testing
 /// 2D nano is the classic's drawing (card BL) on the nano's shape, and the 3D nano shows it as its
 /// 2D layer, as the classic does. PNGs: Silver classic and Silver nano, 2D and 3D at 0, 0.5, 1,
 /// 1.5, 2, 10 and 30 degrees, and every nano color at rest.
-@Suite(.timed) @MainActor struct K3DNanoMatchTests {
+@Suite @MainActor struct K3DNanoMatchTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
     static let angles = [0, 0.5, 1, 1.5, 2, 10, 30]
     /// Room round the body on the 3D canvas, so a turned body is not cut.

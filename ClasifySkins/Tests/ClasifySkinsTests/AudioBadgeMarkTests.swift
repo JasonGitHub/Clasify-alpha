@@ -7,7 +7,7 @@ import Testing
 
 /// CLA-272: the three marks parse to paths inside their view boxes, and the parser draws less,
 /// with no crash, on short or bad data.
-@Suite(.timed) struct AudioBadgeMarkTests {
+@Suite struct AudioBadgeMarkTests {
     @Test(arguments: [
         ("wave", WaveMark.fillPath, WaveMark.viewBox),
         ("dolby atmos", DolbyAtmosMark.fillPath, DolbyAtmosMark.viewBox),

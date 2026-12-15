@@ -5,7 +5,7 @@ import Testing
 
 /// CLA-202 step 1: the screen's sizes are one value. Its defaults are the Mac's, so the Mac's
 /// look does not change; the picture tests guard the look itself.
-@Suite(.timed) @MainActor struct PocketMeasuresTests {
+@Suite @MainActor struct PocketMeasuresTests {
     @Test func theDefaultsAreTheMacsValues() {
         let m = PocketMeasures()
         #expect(m.screenHeight == Pocket.screenHeight)

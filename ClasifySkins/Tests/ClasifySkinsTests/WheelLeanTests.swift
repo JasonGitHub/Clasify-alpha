@@ -6,7 +6,7 @@ import Testing
 
 /// CLA-249: the iPhone wheel's tilt and press spot grow with k, the finger's distance from the
 /// middle over the wheel's radius.
-@Suite(.timed) @MainActor struct WheelLeanTests {
+@Suite @MainActor struct WheelLeanTests {
     let side: CGFloat = 308
     var r: CGFloat { side / 2 }
 

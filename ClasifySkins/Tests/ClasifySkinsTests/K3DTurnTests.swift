@@ -4,7 +4,7 @@ import Testing
 @testable import ClasifySkins
 
 /// CLA-130 (card BT row 4, changes 351-354): Cmd + a two-finger swipe turns the 3D device.
-@Suite(.timed) @MainActor struct K3DTurnTests {
+@MainActor struct K3DTurnTests {
     let t0 = Date(timeIntervalSinceReferenceDate: 1000)
 
     /// Change 351: 0.5° per point across, 0.3° tilt per point up and down, at most 35°.
@@ -122,7 +122,7 @@ import Testing
 }
 
 /// CLA-130: which events turn the device, and when Cmd up ends the turn.
-@Suite(.timed) struct K3DTurnGestureTests {
+struct K3DTurnGestureTests {
     @Test func cmdAloneOrASwipeOffTheDeviceDoesNothing() {
         var g = K3DTurnGesture()
         let a1 = g.command(down: true)
