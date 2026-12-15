@@ -1543,6 +1543,8 @@ public struct AppState: Equatable, Sendable {
     func coverFlowAlbumID(of song: Track) -> String? {
         guard let album = song.album else { return nil }
         if coverFlowIndex[album.id] != nil { return album.id }
+        // CLA-340: a library song of a library album shown as its outside album.
+        if let joined = libraryJoins[album.id]?.outside, coverFlowIndex[joined] != nil { return joined }
         let joins = albumLists.albumJoins {
             var joins: [String: String] = [:]
             for track in tracks(in: albumsList) {
@@ -1896,7 +1898,25 @@ public struct AppState: Equatable, Sendable {
     /// `albumsHaveAll` the `outsideTracks`.
     var albumTracks: [Track] {
         let library = tracks(in: albumsList)
-        return albumsHaveAll ? library + outsideTracks : library
+        guard albumsHaveAll else { return library }
+        // CLA-340: a joined library album's songs show under the outside album (`outsideTracks`).
+        let joins = libraryJoins
+        return (joins.isEmpty ? library : library.filter { joins[$0.album?.id ?? ""] == nil }) + outsideTracks
+    }
+
+    /// CLA-340: the library albums that show as an outside album, by library album ID. Empty
+    /// unless Albums and Cover Flow show the playlist songs' albums (`albumsHaveAll`).
+    var libraryJoins: [String: LibraryJoin.Join] {
+        albumLists.libraryJoins {
+            guard albumsHaveAll else { return [:] }
+            return LibraryJoin.joins(library: tracks(in: albumsList), outside: playlistOnlyTracks)
+        }
+    }
+
+    /// The All list's songs whose album is not a library album (before any join).
+    private var playlistOnlyTracks: [Track] {
+        let ids = Set(tracks(in: albumsList).compactMap { $0.album?.id })
+        return tracks(in: Playlist.allSongsID).filter { $0.album.map { !ids.contains($0.id) } ?? false }
     }
 
     /// CLA-250: the songs of the All list (`Playlist.allSongsID`) whose album is not a library
@@ -1925,10 +1945,29 @@ public struct AppState: Equatable, Sendable {
             joins.insert(key(album.name, track.artist))
             if let artist = album.artist { joins.insert(key(album.name, artist)) }
         }
-        return all.filter { track in
+        // CLA-340: the outside albums that a library album joins keep all their songs.
+        let joined = libraryJoins
+        let shown = Set(joined.values.map(\.outside))
+        var outside = all.filter { track in
             guard let album = track.album, !ids.contains(album.id) else { return false }
-            return !joins.contains(key(album.name, track.artist))
+            return shown.contains(album.id) || !joins.contains(key(album.name, track.artist))
         }
+        guard !joined.isEmpty else { return outside }
+        // The joined library album's own songs join them, each song once: a song that the
+        // playlist has too (a hold-Center add keeps the playlist's copy) shows as that copy, the
+        // one that was on screen and may be playing (CLA-338: the resume spot plays by its ID).
+        var had: [String: [Track]] = [:]
+        for track in outside { if let id = track.album?.id, shown.contains(id) { had[id, default: []].append(track) } }
+        for track in library {
+            guard let album = track.album, let join = joined[album.id] else { continue }
+            let same = had[join.outside, default: []]
+            if same.contains(where: { LibraryJoin.sameSong($0, track) }) { continue }
+            var song = track
+            song.album = Album(id: join.outside, name: same.first?.album?.name ?? album.name, artist: track.artist)
+            outside.append(song)
+            had[join.outside, default: []].append(song)
+        }
+        return outside
     }
 
     /// CLA-220: Cover Flow's covers: the albums, and with the setting All (where the service has
@@ -1947,7 +1986,11 @@ public struct AppState: Equatable, Sendable {
     /// artist-line ID moved to (`OutsideAlbum.moved`), so Cover Flow stays on the same album.
     func coverFlowIndex(of id: String, in albums: [Album]) -> Int? {
         if let index = albums.firstIndex(where: { $0.id == id }) { return index }
-        guard let moved = OutsideAlbum.moved(id, in: albumTracks) else { return nil }
+        // CLA-340: a library album shown as its outside album; an outside album whose playlist
+        // songs left, shown as its library album.
+        let moved = libraryJoins[id]?.outside ?? OutsideAlbum.moved(id, in: albumTracks)
+            ?? (OutsideAlbum.hasPicture(id) ? LibraryJoin.libraryAlbum(forOutside: id, in: tracks(in: albumsList)) : nil)
+        guard let moved else { return nil }
         return albums.firstIndex { $0.id == moved }
     }
 

@@ -19,6 +19,7 @@ final class AlbumListCache: Sendable, Equatable {
         var coverFlowIndex: [String: Int]?
         var albumJoins: [String: String]?
         var artPool: [Track]?
+        var libraryJoins: [String: LibraryJoin.Join]?
     }
     private let lists = Mutex(Lists())
 
@@ -87,6 +88,14 @@ final class AlbumListCache: Sendable, Equatable {
         if let kept = lists.withLock({ $0.albumJoins }) { return kept }
         let made = make()
         lists.withLock { $0.albumJoins = made }
+        return made
+    }
+
+    /// CLA-340: the library albums that show as an outside album (`libraryJoins`).
+    func libraryJoins(_ make: () -> [String: LibraryJoin.Join]) -> [String: LibraryJoin.Join] {
+        if let kept = lists.withLock({ $0.libraryJoins }) { return kept }
+        let made = make()
+        lists.withLock { $0.libraryJoins = made }
         return made
     }
 

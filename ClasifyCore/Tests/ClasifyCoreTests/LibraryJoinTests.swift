@@ -1,0 +1,141 @@
+import Testing
+@testable import ClasifyCore
+
+/// CLA-340 / CLA-322 (Jason 21:17 JST 12-15: keep the whole album): a library album that is also
+/// an album of playlist songs shows once, as the outside album, with all its songs.
+@Suite struct LibraryJoinTests {
+    static let sep = "\u{1F}"
+    static func cover(_ place: String) -> String { "https://is1-ssl.mzstatic.com/image/thumb/Music/\(place)/300x300bb.jpg" }
+    static func picture(_ title: String, _ place: String) -> String {
+        "applemusic:album:" + title + sep + OutsideAlbum.pictureMark + "image/thumb/Music/\(place)"
+    }
+
+    // F1 (build 101): one library song; the playlist songs credit other artists.
+    static let f1Cover = cover("f1/f1.jpg")
+    static let f1Library = Album(id: "applemusic:album:1001", name: "F1 The Album", artist: "Various Artists")
+    static let f1 = picture("F1 The Album", "f1/f1.jpg")
+    static func f1Song(_ id: String, _ title: String, _ artist: String, _ number: Int) -> Track {
+        Track(id: "applemusic:song:" + id, title: title, artist: artist, duration: 100, coverID: f1Cover,
+              album: Album(id: f1, name: "F1 The Album", artist: artist), number: number)
+    }
+    static let f1Owned = Track(id: "applemusic:song:i.lib1", title: "Lose My Mind", artist: "Don Toliver & Doja Cat", duration: 100,
+                               coverID: f1Cover, album: f1Library, number: 1)
+    static let f1Playlist = [
+        f1Song("p1", "Lose My Mind", "Don Toliver & Doja Cat", 1),  // the playlist's copy of the owned song
+        f1Song("p2", "Drive", "Ed Sheeran", 2),
+        f1Song("p3", "Underdog", "Tate McRae", 3),
+        f1Song("p4", "Bad As I Used To Be", "Chris Stapleton", 4),
+    ]
+
+    // CLA-322 (Up Your Alley): same title and artist, no picture of its own.
+    static let alley = Album(id: "applemusic:album:2002", name: "Up Your Alley", artist: "Joan Jett & the Blackhearts")
+    static let alleyOutside = "applemusic:album:Up Your Alley" + sep + "Joan Jett & the Blackhearts"
+    static let alleyOwned = Track(id: "applemusic:song:i.j1", title: "I Hate Myself for Loving You", artist: "Joan Jett & the Blackhearts",
+                                  duration: 100, album: alley, number: 1)
+    static let alleyPlaylist = [2, 3].map {
+        Track(id: "applemusic:song:j\($0)", title: "Song \($0)", artist: "Joan Jett & the Blackhearts", duration: 100,
+              album: Album(id: alleyOutside, name: "Up Your Alley", artist: "Joan Jett & the Blackhearts"), number: $0)
+    }
+
+    // A library album that no playlist song has.
+    static let blue = Track(id: "applemusic:song:i.b1", title: "Blue", artist: "Joni Mitchell", duration: 100, coverID: cover("bl/blue.jpg"),
+                            album: Album(id: "applemusic:album:3003", name: "Blue", artist: "Joni Mitchell"), number: 1)
+
+    static let library = [f1Owned, alleyOwned, blue]
+    static let playlist = f1Playlist + alleyPlaylist
+
+    /// Signed in on the iPhone with Apple Music, the library and the All list read.
+    func state(library: [Track] = Self.library, playlist: [Track] = Self.playlist) -> AppState {
+        var s = AppState(platform: .phone)
+        s.setupDone = true; s.signedIn = true
+        s.service = .appleMusic; s.words = .appleMusic
+        s.coverFlowShows = .albumsOnly
+        s.stack = [Frame(screen: .main)]
+        s.library.append(Playlist(id: Playlist.libraryID, name: "", tracks: library))
+        s.loadedTracks.insert(Playlist.libraryID); s.readAt[Playlist.libraryID] = 100
+        s.library.append(Playlist(id: Playlist.allSongsID, name: "", tracks: library + playlist))
+        s.loadedTracks.insert(Playlist.allSongsID); s.readAt[Playlist.allSongsID] = 100
+        return s
+    }
+
+    func ids(_ s: AppState, _ name: String) -> [String] { s.albums.filter { $0.name == name }.map(\.id) }
+
+    @Test func f1ShowsOnceAsTheOutsideAlbumWithAllItsSongs() {
+        let s = state()
+        #expect(ids(s, "F1 The Album") == [Self.f1])
+        #expect(s.tracks(in: Self.f1).map(\.title) == ["Lose My Mind", "Drive", "Underdog", "Bad As I Used To Be"])
+    }
+
+    @Test func anAlbumWithTheSameTitleAndArtistDoesNotShrink() {  // CLA-322
+        let s = state()
+        #expect(ids(s, "Up Your Alley") == [Self.alleyOutside])
+        #expect(s.tracks(in: Self.alleyOutside).map(\.id) == ["applemusic:song:i.j1", "applemusic:song:j2", "applemusic:song:j3"])
+    }
+
+    @Test func twoAlbumsWithOneTitleAndTwoPicturesStayTwo() {
+        let live = Track(id: "applemusic:song:i.l1", title: "Intro", artist: "Band A", duration: 100, coverID: Self.cover("a/live.jpg"),
+                         album: Album(id: "applemusic:album:4004", name: "Live", artist: "Band A"), number: 1)
+        let other = Track(id: "applemusic:song:o1", title: "Intro", artist: "Band B", duration: 100, coverID: Self.cover("b/live.jpg"),
+                          album: Album(id: Self.picture("Live", "b/live.jpg"), name: "Live", artist: "Band B"), number: 1)
+        let s = state(library: [live], playlist: [other])
+        #expect(ids(s, "Live").sorted() == ["applemusic:album:4004", Self.picture("Live", "b/live.jpg")].sorted())
+    }
+
+    @Test func aLibraryAlbumWithNoPlaylistSongStaysAsToday() {
+        let s = state()
+        #expect(ids(s, "Blue") == ["applemusic:album:3003"])
+        #expect(s.tracks(in: "applemusic:album:3003").map(\.id) == ["applemusic:song:i.b1"])
+    }
+
+    /// CTO (1): after a hold-Center add the library has the song and the playlist keeps its copy:
+    /// the song shows once, as the playlist's copy (the one on screen before, and the ID that a
+    /// resume spot saved); the entry keeps its ID and its Cover Flow place.
+    @Test func afterAHoldCenterAddTheSongShowsOnceAndCoverFlowStays() {
+        var s = state(library: [Self.alleyOwned, Self.blue])
+        s.stack.append(Frame(screen: .coverFlow))
+        s.top.sel = s.coverFlowAlbums.firstIndex { $0.id == Self.f1 } ?? -1
+        s.coverFlowAlbum = Self.f1
+        let before = s.top.sel
+        #expect(before >= 0 && s.tracks(in: Self.f1).count == 4)
+        s.library[0].tracks = Self.library  // the library reread after the add
+        s.refreshing.insert(Playlist.allSongsID)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: Self.library + Self.playlist))
+        #expect(s.top.sel == before && s.coverFlowAlbums[s.top.sel].id == Self.f1 && s.coverFlowAlbum == Self.f1)
+        let songs = s.tracks(in: Self.f1)
+        #expect(songs.filter { $0.title == "Lose My Mind" }.map(\.id) == ["applemusic:song:p1"])
+        #expect(songs.count == 4)
+    }
+
+    /// A saved library album ID (resume spot, Cover Flow's last album) finds the joined entry.
+    @Test func aSavedLibraryAlbumIDFindsTheJoinedEntry() {
+        let s = state()
+        let albums = s.coverFlowAlbums
+        #expect(s.coverFlowIndex(of: Self.f1Library.id, in: albums) == albums.firstIndex { $0.id == Self.f1 })
+        #expect(s.coverFlowAlbumID(of: Self.f1Owned) == Self.f1)  // Now Playing's cover tap
+        #expect(s.tracks(in: Self.f1Library.id).map(\.id) == ["applemusic:song:i.lib1"])  // its owned songs still play
+    }
+
+    /// CTO (2): with the Library setting "Library only" no playlist album shows: as today.
+    @Test func withLibraryOnlyTheLibraryAlbumStaysAsToday() {
+        var s = state()
+        s.songsScope = .libraryOnly
+        #expect(ids(s, "F1 The Album") == [Self.f1Library.id])
+        #expect(ids(s, "Up Your Alley") == [Self.alley.id])
+        #expect(s.tracks(in: Self.alley.id).map(\.id) == ["applemusic:song:i.j1"])
+    }
+
+    /// CTO (4): the playlist songs left the playlists: a saved outside ID finds the library album
+    /// with the same title and picture (owned songs only, today's rule).
+    @Test func aSavedOutsideIDFindsTheLibraryAlbumWhenThePlaylistSongsLeft() {
+        let s = state(playlist: Self.alleyPlaylist)
+        let albums = s.coverFlowAlbums
+        #expect(ids(s, "F1 The Album") == [Self.f1Library.id])
+        #expect(s.coverFlowIndex(of: Self.f1, in: albums) == albums.firstIndex { $0.id == Self.f1Library.id })
+    }
+
+    /// CTO (3): the proof line on his phone, counts only.
+    @Test func theCountLineSaysHowLibraryAlbumsJoin() {
+        #expect(LibraryJoin.countLine(Self.library + Self.playlist)
+            == "library albums: 1 joined by picture, 1 by artist line, 1 not joined")
+    }
+}
