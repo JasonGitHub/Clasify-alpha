@@ -15,10 +15,11 @@ import Testing
         hw("\(name) run") { var r = ReducerRun(state, action, e); _ = r.run() }
         hw("\(name) apply") { var r = ReducerRun(state, action, e); r.apply() }
         hw("\(name) group") { var r = ReducerRun(state, action, e); group(&r) }
-        hw("\(name) empty") { var r = ReducerRun(state, action, e); _ = r.now }
+        hw("\(name) empty") { let r = ReducerRun(state, action, e); _ = r.now }
     }
 
-    @Test func diag() {
+    @Test func diag() { Self.all() }
+    static func all() {
         hw("whole script") { ReducerStackTests.script() }
         hw("main rows") {
             let main = mainMenu()
