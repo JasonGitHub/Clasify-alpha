@@ -137,7 +137,12 @@ func resumeStep(_ s: inout AppState, _ action: Action) -> [Effect] {
     // CLA-338: an early Play is forgotten when no music may start by itself: signed out, the pay
     // screen is up, or another song or nothing is waiting any more. The app leaving the front
     // forgets it in `reduce` (`.appInactive` ends there).
-    if r.playOnRestore, !s.signedIn || s.payGated || r.waiting == nil || s.current != nil {
+    // A newer start that waits for its songs (a list, Shuffle Songs, a Cover Flow album) wins too
+    // (Codex on #905). Only a live one: MENU back from the waiting list leaves its token behind,
+    // and that read can no longer start anything (Codex on #907).
+    let waitingTop = s.top.loading && (s.startToken == s.top.token || s.shuffleToken == s.top.token)
+    let newerStart = waitingTop || s.startOnCovers
+    if r.playOnRestore, !s.signedIn || s.payGated || r.waiting == nil || s.current != nil || newerStart {
         r.playOnRestore = false
     }
     if let started = r.started, s.current != started || !s.loadPending { r.started = nil }  // the load ended
