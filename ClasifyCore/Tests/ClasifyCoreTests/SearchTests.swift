@@ -271,13 +271,16 @@ import Testing
         var index: Search.Index?
         let build = clock.measure { index = Search.Index(s) }
         var found: [Search.Result] = [], two: [Search.Result] = []
-        let key = clock.measure { found = index?.results("e") ?? [] }
-        let words2 = clock.measure { two = index?.results("artist 7") ?? [] }
-        print("Search on 20,000 songs: index \(build), key \"e\" \(key), key \"artist 7\" \(words2)")
+        // Each key 3 times; the best of the 3 meets the limit. One slow moment on a shared CI
+        // runner cannot fail the test (main 29e8ac4: 174 ms once, median 49 ms), a real slowdown still does.
+        let keys = (0..<3).map { _ in clock.measure { found = index?.results("e") ?? [] } }
+        let words2s = (0..<3).map { _ in clock.measure { two = index?.results("artist 7") ?? [] } }
+        let key = keys.min()!, words2 = words2s.min()!
+        print("Search on 20,000 songs: index \(build), key \"e\" \(key), key \"artist 7\" \(words2) (best of \(keys) and \(words2s))")
         #expect(found.filter { $0.kind == .song }.count == Search.limit)
         #expect(two.filter { $0.kind == .song }.count == Search.limit)
-        #expect(key < .milliseconds(150), "one key took \(key)")
-        #expect(words2 < .milliseconds(150), "one key took \(words2)")
+        #expect(key < .milliseconds(150), "one key took \(keys)")
+        #expect(words2 < .milliseconds(150), "one key took \(words2s)")
         #expect(build < .seconds(10), "the index took \(build)")
     }
 }
