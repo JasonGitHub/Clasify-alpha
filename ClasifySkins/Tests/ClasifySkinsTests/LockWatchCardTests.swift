@@ -6,9 +6,10 @@ import Testing
 
 @testable import ClasifySkins
 
-/// CLA-339: the lock card on the Apple Watch (`.small`). Its size rule for every watch, the
-/// place line, the mark's state, and real-size pictures (1x and 2x) of every spec state for
-/// Designer 2's MATCH: `watch-card-<watch>-<state>[-1x].png` in `SNAPSHOT_DIR`.
+/// CLA-351: the lock card on the Apple Watch (`.small`), a plain dark card. Its size rule for
+/// every watch, the text block centered on the cover in real font boxes, and real-size pictures
+/// (1x and 2x) of every spec state for Designer 2's MATCH: `watch-card-<watch>-<state>[-1x].png`
+/// in `SNAPSHOT_DIR`.
 extension PocketSnapshotTests {
     /// Apple's Smart Stack canvases (points), smallest first.
     static let watchCanvases: [(String, CGSize)] = [
@@ -18,118 +19,146 @@ extension PocketSnapshotTests {
         ("ultra", CGSize(width: 191, height: 81.5)), ("ultra3", CGSize(width: 198, height: 81.5)),
     ]
 
-    /// Under 78 high, the cover, the text, the mark and their tops scale by height / 81.5; the
-    /// width always stretches the glass (the edge 5 and the glass 1.5 in from each side).
+    /// Under 78 high, everything scales by height / 81.5; the text gets the extra width.
     @Test func theWatchCardsSizesForEveryWatch() {
         for (name, canvas) in Self.watchCanvases {
             let m = LockWatchCard.Metrics(canvas: canvas)
             let want: CGFloat = canvas.height < 78 ? canvas.height / 81.5 : 1
             #expect(abs(m.scale - want) < 0.0001, "\(name): scale \(m.scale)")
-            #expect(m.glass == CGSize(width: canvas.width - 13, height: canvas.height - 13), "\(name): glass")
-            #expect(abs(m.cover - 42 * want) < 0.0001, "\(name): cover")
-            #expect(abs(m.textLeft - 66 * want) < 0.0001, "\(name): text left")
-            #expect(abs(m.titleTop - 8 * want) < 0.0001 && abs(m.artistTop - 26 * want) < 0.0001
-                    && abs(m.placeTop - 41 * want) < 0.0001, "\(name): tops")
-            #expect(abs(m.markSize.width - 12 * want) < 0.0001 && abs(m.markSize.height - 13.2 * want) < 0.0001,
-                    "\(name): mark")
-            // The mark stays 9 (scaled) from the glass's right, at the place line's top.
-            #expect(abs(m.markCenter.x - (m.glass.width - 9 * want - 6 * want)) < 0.0001, "\(name): mark x")
+            #expect(abs(m.cover - 50 * want) < 0.0001, "\(name): cover")
+            #expect(abs(m.coverOrigin.x - 9 * want) < 0.0001 && abs(m.coverOrigin.y - 9 * want) < 0.0001, "\(name): cover origin")
+            #expect(abs(m.reflection - 18 * want) < 0.0001, "\(name): reflection")
+            #expect(abs(m.textLeft - 77 * want) < 0.0001 && abs(m.textRight - 7 * want) < 0.0001, "\(name): text sides")
+            #expect(abs(m.titleSize - 16 * want) < 0.0001 && abs(m.artistSize - 13 * want) < 0.0001
+                    && abs(m.albumSize - 13 * want) < 0.0001, "\(name): sizes")
         }
-        // The Ultra is the spec's own canvas.
-        let ultra = LockWatchCard.Metrics(canvas: CGSize(width: 191, height: 81.5))
-        #expect(ultra.scale == 1 && ultra.glass == CGSize(width: 178, height: 68.5))
+        #expect(LockWatchCard.Metrics(canvas: CGSize(width: 191, height: 81.5)).scale == 1)
+        #expect(LockWatchCard.Metrics.reflectionStrength == 0.35)
     }
 
-    @Test func theWatchCardHidesThePlaceLineOutsideItsList() {
-        var content = lockContent()
-        #expect(LockWatchCard.place(content) == "3 of 12")
-        content.count = 0
-        #expect(LockWatchCard.place(content) == nil)
+    /// The lines stack in real bold Helvetica Neue boxes, and the block's middle is the cover's
+    /// middle, with 3 lines and with 2 (no album), on every watch.
+    @Test func theWatchCardsTextIsCenteredOnTheCover() {
+        // Real boxes: about 1.2 x the size (the mock drew 19 and 16.5).
+        let title = LockWatchCard.Metrics.lineHeight(16), small = LockWatchCard.Metrics.lineHeight(13)
+        #expect((17.5...20.5).contains(title), "title box \(title)")
+        #expect((14.5...17).contains(small), "artist / album box \(small)")
+        let font = NSFont(name: "HelveticaNeue-Bold", size: 16)
+        #expect(font != nil, "Helvetica Neue Bold is on the Mac")
+        for (name, canvas) in Self.watchCanvases {
+            let m = LockWatchCard.Metrics(canvas: canvas)
+            let middle = m.coverOrigin.y + m.cover / 2
+            for album in [true, false] {
+                let tops = m.tops(album: album)
+                let heights = m.sizes(album: album).map(LockWatchCard.Metrics.lineHeight)
+                #expect(tops.count == (album ? 3 : 2), "\(name): lines")
+                for i in 1..<tops.count {
+                    #expect(abs(tops[i] - (tops[i - 1] + heights[i - 1])) < 0.0001, "\(name): line \(i) stacks")
+                }
+                let blockMiddle = tops[0] + heights.reduce(0, +) / 2
+                #expect(abs(blockMiddle - middle) < 0.25, "\(name) album \(album): block \(blockMiddle) vs cover \(middle)")
+            }
+        }
     }
 
-    @Test func theWatchCardsMarkShowsTheState() {
-        #expect(LockWatchCard.markIcon(playing: true) == .play)
-        #expect(LockWatchCard.markIcon(playing: false) == .pause)
+    /// The tint behind the card is the gradient's bottom, awake and wrist down.
+    @Test func theWatchCardsTintIsItsBottomColor() {
+        #expect(LockWatchCard.tint(off: false) == Color(hex: 0x121213))
+        #expect(LockWatchCard.tint(off: true) == Color(hex: 0x070708))
+    }
+
+    /// A dark cover (#303030 with a lighter band), for the wrist-down picture.
+    static func darkCover() -> CGImage? {
+        let side = 600
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.setFillColor(CGColor(srgbRed: 0.19, green: 0.19, blue: 0.19, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+        context.setFillColor(CGColor(srgbRed: 0.35, green: 0.3, blue: 0.45, alpha: 1))
+        context.fill(CGRect(x: 0, y: side / 3, width: side, height: side / 6))
+        return context.makeImage()
     }
 
     @discardableResult
-    func renderWatch(_ content: LockCardContent, _ watch: String, _ name: String, off: Bool = false) throws -> Snapshot {
+    func renderWatch(_ content: LockCardContent, _ watch: String, _ name: String, off: Bool = false) throws -> CGImage {
         let canvas = try #require(Self.watchCanvases.first { $0.0 == watch }?.1)
-        var shot: Snapshot?
+        var shot: CGImage?
         for scale in [2, 1] {
-            let card = LockWatchCard(content: content, still: Self.lockAt)
+            let card = LockWatchCard(content: content)
                 .frame(width: canvas.width, height: canvas.height)
                 .environment(\.isLuminanceReduced, off)
             let renderer = ImageRenderer(content: card)
             renderer.scale = CGFloat(scale)
             let image = try #require(renderer.cgImage)
             #expect(image.width == Int(canvas.width) * scale, "\(name): width")
-            let bitmap = NSBitmapImageRep(cgImage: image)
             if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
-               let png = bitmap.representation(using: .png, properties: [:]) {
+               let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
                 let file = "watch-card-\(watch)-\(name)\(scale == 1 ? "-1x" : "").png"
                 try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent(file))
             }
-            if scale == Snapshot.scale { shot = Snapshot(bitmap: bitmap) }
+            if scale == 2 { shot = image }
         }
         return try #require(shot)
     }
 
-    /// The 2x pixel just left of and above a point that falls on a half point: the mark sits on
-    /// half points, and its pause bars leave a gap of only about 1 point.
-    func at(_ shot: Snapshot, _ x: Double, _ y: Double) -> (r: Int, g: Int, b: Int) {
-        let color = shot.bitmap.colorAt(x: Int(x * 2) - 1, y: Int(y * 2) - 1)?.usingColorSpace(.sRGB) ?? .clear
-        return (Int(color.redComponent * 255), Int(color.greenComponent * 255), Int(color.blueComponent * 255))
+    /// The brightest green level in a 2x box (points), read in sRGB.
+    func brightest(_ image: CGImage, x: ClosedRange<Int>, y: ClosedRange<Int>) throws -> Int {
+        var top = 0
+        for px in stride(from: x.lowerBound * 2, through: x.upperBound * 2, by: 1) {
+            for py in stride(from: y.lowerBound * 2, through: y.upperBound * 2, by: 2) {
+                top = max(top, try srgbPixel(image, px, py).g)
+            }
+        }
+        return top
     }
 
-    func isBlue(_ c: (r: Int, g: Int, b: Int)) -> Bool { c.b > c.r + 60 && c.b > 150 }
-
-    /// The MATCH pictures (spec "MATCH pictures needed"), with spot checks on the Ultra: the
-    /// body at the corner, the lit glass above the title, the cover, the bar's fill and track,
-    /// and the mark: the play triangle covers its center, the pause bars leave it open.
+    /// The MATCH pictures (spec "States to picture"), with spot checks: the background's top,
+    /// the cover's middle, and the title's brightest pixel, awake and wrist down.
     @Test func theWatchCardInEveryState() throws {
-        let busy = try #require(Self.busyCover())
-        let cover = try #require(LockCardContent.thumbnail(of: busy))
-        // The Ultra's glass starts 6.5 in; the mark's center is 178 - 9 - 6 = 163 in the glass.
-        let markX = 6.5 + 163.0, markY = 6.5 + 41 + 6.6
-        for playing in [true, false] {
-            let name = playing ? "playing" : "paused"
-            let shot = try renderWatch(lockContent(playing: playing, cover: cover), "ultra", name)
-            #expect(shot.isDark(1, 1), "\(name): body")
-            #expect(shot.isLight(112, 9), "\(name): glass")
-            let c = shot.rgb(30, 34)
-            #expect(c.r > 170 && c.g < 150 && c.b < 120, "\(name): cover \(c)")
-            // The bar: 14.5 to 176.5, its middle 6.5 + 68.5 - 6 - 2 = 67; 67 of 222 s is 30 %.
-            #expect(shot.isBlue(30, 67), "\(name): bar fill")
-            #expect(shot.isLight(150, 67), "\(name): bar track")
-            #expect(isBlue(at(shot, markX, markY)) == playing, "\(name): mark center")
-            if !playing { #expect(isBlue(at(shot, markX - 3, markY)), "\(name): pause bar") }
-        }
-        for screen in [ScreenGlass.white, .blue] {
-            var content = lockContent(cover: cover)
-            content.screen = screen
-            let name = "wrist-down-\(screen == .white ? "white" : "blue")"
-            let shot = try renderWatch(content, "ultra", name, off: true)
-            // Wrist down the glass is dim, and the mark is the flat #1c2232.
-            // Read in sRGB, as the lock card's Off test does: the bitmap's own colour space reads
-            // these dim greys about 17 levels lighter.
-            let glass = try srgbPixel(try #require(shot.bitmap.cgImage), 112 * 2, 9 * 2)
-            #expect((50...90).contains(glass.g), "\(name): glass \(glass)")
-            let mark = at(shot, markX, markY)
-            #expect(mark.b > mark.r + 8 && mark.b < 70, "\(name): mark \(mark)")
-        }
-        // No cover: the notes placeholder's light blue-grey.
-        let notes = try renderWatch(lockContent(), "ultra", "no-cover")
-        let n = notes.rgb(18, 20)
-        #expect(n.b > n.r && n.b > 150, "no cover: placeholder \(n)")
-        try renderWatch(lockContent(title: "A Very Long Song Title That Does Not Fit On One Line", cover: cover), "ultra", "long-title")
-        var outside = lockContent(cover: cover)
-        outside.count = 0
-        try renderWatch(outside, "ultra", "count-0")
-        for watch in ["40mm", "45mm"] {
-            let shot = try renderWatch(lockContent(cover: cover), watch, "playing")
-            #expect(shot.isDark(1, 1), "\(watch): body")
-            #expect(shot.isLight(Int(Self.watchCanvases.first { $0.0 == watch }!.1.width) - 40, 9), "\(watch): glass")
+        let busy = try #require(LockCardContent.thumbnail(of: try #require(Self.busyCover())))
+        let dark = try #require(LockCardContent.thumbnail(of: try #require(Self.darkCover())))
+        var long = lockContent(title: "A Very Long Song Title That Does Not Fit On One Line", cover: busy)
+        long.artist = "An Artist With A Name Far Too Long For The Watch"
+        var noAlbum = lockContent(cover: busy)
+        noAlbum.album = ""
+        for watch in ["ultra", "40mm", "45mm"] {
+            let canvas = try #require(Self.watchCanvases.first { $0.0 == watch }?.1)
+            let m = LockWatchCard.Metrics(canvas: canvas)
+            let titleTop = Int(m.tops(album: true)[0].rounded(.up))
+            let titleRows = titleTop...(titleTop + Int(m.titleSize * 0.6))
+            let textCols = Int(m.textLeft)...Int(m.textLeft + 40 * m.scale)
+            let coverMid = (Int(m.coverOrigin.x + m.cover / 2), Int(m.coverOrigin.y + m.cover / 2))
+
+            let awake = try renderWatch(lockContent(cover: busy), watch, "awake")
+            let bg = try srgbPixel(awake, 4, 4)
+            #expect((28...40).contains(bg.g) && bg.b >= bg.g, "\(watch) awake: background \(bg)")
+            let c = try srgbPixel(awake, coverMid.0 * 2, coverMid.1 * 2)
+            #expect(c.r > 170 && c.b < 120, "\(watch) awake: cover \(c)")
+            #expect(try brightest(awake, x: textCols, y: titleRows) > 235, "\(watch) awake: white title")
+
+            let down = try renderWatch(lockContent(cover: busy), watch, "wrist-down", off: true)
+            let dbg = try srgbPixel(down, 4, 4)
+            #expect(dbg.g <= 16, "\(watch) wrist down: background \(dbg)")
+            let dc = try srgbPixel(down, coverMid.0 * 2, coverMid.1 * 2)
+            #expect((60...110).contains(dc.r), "\(watch) wrist down: cover at 42 % \(dc)")
+            let dt = try brightest(down, x: textCols, y: titleRows)
+            #expect((110...150).contains(dt), "\(watch) wrist down: title #8e8e93 \(dt)")
+
+            let darkDown = try renderWatch(lockContent(cover: dark), watch, "wrist-down-dark-cover", off: true)
+            let ddc = try srgbPixel(darkDown, coverMid.0 * 2, Int(m.coverOrigin.y + m.cover * 0.2) * 2)
+            #expect(ddc.g < 40, "\(watch) wrist down, dark cover: \(ddc)")
+            try renderWatch(lockContent(cover: dark), watch, "awake-dark-cover")
+
+            let notes = try renderWatch(lockContent(), watch, "no-cover")
+            let n = try srgbPixel(notes, Int(m.coverOrigin.x + 6) * 2, Int(m.coverOrigin.y + 6) * 2)
+            #expect(n.b > n.r && n.b > 150, "\(watch) no cover: placeholder \(n)")
+            try renderWatch(long, watch, "long")
+            try renderWatch(noAlbum, watch, "no-album")
+            // Paused draws the same card as playing.
+            let paused = try renderWatch(lockContent(playing: false, cover: busy), watch, "paused")
+            #expect((paused.dataProvider?.data as Data?) == (awake.dataProvider?.data as Data?), "\(watch): paused = playing")
         }
     }
 }
