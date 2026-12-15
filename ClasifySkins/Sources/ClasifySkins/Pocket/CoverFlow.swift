@@ -39,14 +39,23 @@ struct PocketCoverFlow: View {
         let inFlight = flying || flyingBack
         let covers = state.albumCovers, largeCovers = state.albumLargeCovers
         let middle = albums.indices.contains(frame.sel) ? albums[frame.sel].id : nil
+        // CLA-306: while a finger drags the strip or a flick coasts, the strip shows where the
+        // store says (`flowShownPos`), frame by frame, with no glide; at the lift it glides on.
+        let resting = state.flowGesture == nil
+        let glide = reduceMotion || !resting ? nil : CoverFlowStrip.glide
         ZStack(alignment: .topLeading) {
-            CoverFlowTurn(turn: panel == nil ? 0 : 1, panel: panel ?? lastPanel, state: state) {
-                CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers, pos: Double(frame.sel), spread: $0, hidesMiddle: $0 > 0 || leapingBack, hidesMiddleCover: leaping)
-                    // Fast steps retarget the glide, so the covers stream and then ease to a stop.
-                    // CLA-247: it glides when the middle cover changes, not on every change of its
-                    // place: when the playlist list comes in under an open Cover Flow, the same
-                    // cover stays in the middle at a new place, and the strip moves there at once.
-                    .animation(reduceMotion ? nil : CoverFlowStrip.glide, value: middle)
+            CoverFlowTurn(turn: panel == nil ? 0 : 1, panel: panel ?? lastPanel, state: state) { spread in
+                TimelineView(.animation(paused: !state.flowCoasting)) { time in
+                    CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers,
+                                   pos: state.flowShownPos(at: time.date.timeIntervalSinceReferenceDate) ?? Double(frame.sel),
+                                   spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping)
+                }
+                // Fast steps retarget the glide, so the covers stream and then ease to a stop.
+                // CLA-247: it glides when the middle cover changes, not on every change of its
+                // place: when the playlist list comes in under an open Cover Flow, the same
+                // cover stays in the middle at a new place, and the strip moves there at once.
+                .animation(glide, value: middle)
+                .animation(glide, value: resting)  // CLA-306: a lift glides from the finger's place
             }
             .animation(nil) { $0.opacity(inFlight ? 0 : 1) }
             // The strip fades out in the flight's first 0.25 s, and back in during its last 0.25 s.
@@ -94,12 +103,19 @@ struct PocketCoverFlow: View {
         // #814: the strip draws side covers past the screen's right edge. At rest the screen's
         // own clip hides them, but in a slide to or from another screen they showed over it.
         .clipped()
+        .modifier(FlowFinger(state: state, input: input, on: fingerOn))  // CLA-306
         .onChange(of: panel, initial: true) { _, new in if let new { lastPanel = new } }
         // CLA-257: a tap on Now Playing's cover put this view under Now Playing, with the cover
         // on Now Playing's place. Now that the view is there, MENU flies it back into the panel.
         .onChange(of: state.coverTapToken, initial: true) { _, token in
             if let token, state.nowOverPanel { input(.nowCoverFly(token: token)) }
         }
+    }
+
+    /// CLA-306: the strip takes a finger: the phone, on Cover Flow itself (not its song panel),
+    /// once the doors or the cover's flight have landed.
+    private var fingerOn: Bool {
+        state.features.coverFlowSwipe && state.top.screen == .coverFlow && landed && !state.nowOverCovers
     }
 
     /// The cover's flight between the song panel and Now Playing: 0.4 s, ease-in-out (card AH).
@@ -403,5 +419,46 @@ struct LetterBox: View {
             .onChange(of: letter) { _, new in if let new { last = new } }
             .accessibilityHidden(letter == nil)
             .allowsHitTesting(false)
+    }
+}
+
+/// CLA-306: a finger on the iPhone's Cover Flow strip. It sends the finger's moves in covers
+/// (`.flowDrag`, from the finger down; `.flowLift` with its speed) and a tap with the cover
+/// under it (`.flowTap`). The store decides what they do (`CoverFlowSwipe`).
+private struct FlowFinger: ViewModifier {
+    let state: AppState
+    let input: @MainActor (Action) -> Void
+    let on: Bool
+    @Environment(\.pocketMeasures) private var m
+
+    func body(content: Content) -> some View {
+        content
+            // The whole strip takes the finger, also between the covers; only while it is on, so
+            // with it off (the Mac, the song panel, a flight) nothing new is hit or caught.
+            .background { if on { Color.clear.contentShape(Rectangle()) } }
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { input(.flowDrag(travel: Double($0.translation.width) / m.flowFirst)) }
+                    .onEnded { input(.flowLift(velocity: -Double($0.velocity.width) / m.flowFirst)) },
+                including: on ? .all : .subviews)
+            .simultaneousGesture(
+                SpatialTapGesture().onEnded { tap in
+                    if let index = cover(at: Double(tap.location.x)) { input(.flowTap(index: index)) }
+                },
+                including: on ? .all : .subviews)
+    }
+
+    /// The cover under `x` (screen units from the strip's left): the middle one within its own
+    /// width, else the side cover whose center is nearest, as the strip draws them now.
+    private func cover(at x: Double) -> Int? {
+        let count = state.coverFlowAlbums.count
+        guard count > 0, let frame = state.coverFlowFrame else { return nil }
+        let pos = state.flowShownPos(at: Date().timeIntervalSinceReferenceDate) ?? Double(frame.sel)
+        let mid = Int(pos.rounded())
+        let dx = x - Double(Pocket.screenWidth) / 2
+        if abs(dx - CoverFlowStrip.pose(Double(mid) - pos, measures: m).x) <= Double(m.flowSide) / 2 { return mid }
+        let side = dx > 0 ? 1 : -1
+        let near = stride(from: mid + side, through: mid + side * (CoverFlowStrip.perSide + 1), by: side).filter { (0..<count).contains($0) }
+        return near.min { abs(CoverFlowStrip.pose(Double($0) - pos, measures: m).x - dx) < abs(CoverFlowStrip.pose(Double($1) - pos, measures: m).x - dx) }
     }
 }
