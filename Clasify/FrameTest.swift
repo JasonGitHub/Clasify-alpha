@@ -40,6 +40,7 @@ import SwiftUI
     /// Starts the log and the switches.
     static func start() {
         K3DFrameLog.sink = { log($0) }
+        startHeartbeat()
         // Reduce Motion or no Metal makes a Body switch plain (no spin): the log says which.
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         log("start body.on=\(UserDefaults.standard.string(forKey: "body.on") ?? "-") reduceMotion=\(reduce) canDraw=\(K3DFlip.canDraw)")
@@ -135,7 +136,7 @@ import SwiftUI
         frame.origin.y -= 40
         // Logged before the move: the capture's first frame after it must come after this time.
         log("moveWindow window=\(text(frame))")
-        window.setFrame(frame, display: true)
+        timed("FrameTest.lowerWindow") { window.setFrame(frame, display: true) }
     }
 
     /// The Nano's window up to 37.5 pt under the top of the screen's visible area, as in Jason's
@@ -147,7 +148,40 @@ import SwiftUI
         var frame = window.frame
         frame.origin.y = top - 37.5 - frame.height
         log("moveWindow window=\(text(frame))")
-        window.setFrame(frame, display: true)
+        timed("FrameTest.raiseWindow") { window.setFrame(frame, display: true) }
+    }
+
+    // CLA-299 (log only, CTO 07:26 JST 12-16): lines that say where the main thread was during a
+    // stall (frametest run 4 of the fix series: nothing logged for ~460 ms after a window grew).
+    // The analyzer reads none of them: their words avoid every word it looks for.
+
+    /// Runs a window size or place change and logs when it started, how long it took, and the
+    /// call it is in. With the flag off it only runs the change.
+    static func timed(_ call: String, _ change: () -> Void) {
+        guard on else { return change() }
+        let start = CACurrentMediaTime()
+        change()
+        log("setFrameTime call=\(call) start=\(String(format: "%.4f", start)) ms=\(String(format: "%.1f", (CACurrentMediaTime() - start) * 1000))")
+    }
+
+    /// The main thread's heartbeat: a 50 ms timer that logs only a gap over 150 ms (the main
+    /// thread was busy or blocked), with when the gap started and how long it was.
+    static let heartbeat = 0.05, heartbeatLate = 0.15
+    private static var lastHeart = 0.0
+
+    private static func startHeartbeat() {
+        lastHeart = CACurrentMediaTime()
+        let timer = Timer(timeInterval: heartbeat, repeats: true) { _ in
+            MainActor.assumeIsolated { FrameTest.heartbeatFired() }
+        }
+        RunLoop.main.add(timer, forMode: .common)  // also while a window resizes or a menu tracks
+    }
+
+    private static func heartbeatFired() {
+        let now = CACurrentMediaTime()
+        defer { lastHeart = now }
+        guard now - lastHeart > heartbeatLate else { return }
+        log("mainGap from=\(String(format: "%.4f", lastHeart)) ms=\(String(format: "%.0f", (now - lastHeart) * 1000))")
     }
 
     /// One line on stdout, only with the flag on.
