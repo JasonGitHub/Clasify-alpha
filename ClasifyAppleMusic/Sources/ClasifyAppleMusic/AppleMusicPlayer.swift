@@ -211,6 +211,10 @@ public final class AppleMusicPlayer: Player {
         do {
             try await player.prepareToPlay()
             log.add("player load \(id) prepareToPlay \(PlayLog.ms(since: preparing)) ms, \(playerNow())")
+            if player.queue.currentEntry == nil {  // CLA-326 (log only)
+                log.add("player load \(id) no current entry after the prepare: status \(player.state.playbackStatus), "
+                    + "entries \(player.queue.entries.count)")
+            }
             guard id == loadID else { return }
             if let time { player.playbackTime = time }
             if wantsPlay { try await player.play() }
@@ -505,13 +509,21 @@ public final class AppleMusicPlayer: Player {
     /// (`QueueOrder.settle`); else the poll tries again, up to `QueueOrder.settleLimitMs`, and
     /// then the queue stays as it is. While one top-up waits, no second one starts: the wait
     /// goes on. Nothing after a newer load or a stop, or when the whole order is in.
+    /// CLA-326 (log only): the load whose "no current entry" top-up line is written.
+    private var noEntryLogged: Int?
     private func topUp(_ id: Int, why: String) {
         guard id == loadID, !stopped, queueQueued < queueOrder.count else { addWait = nil; return }
         let queue = player.queue
         let before = queue.entries.count
         let waiting = addWait?.id == id
         // The entries that we queued, not the count MusicKit shows: that can lag (CLA-243).
-        guard waiting || QueueOrder.needsTopUp(count: queueOrder.count, queued: queueQueued, index: currentIndex(queue), entries: queueQueued) else {
+        let index = currentIndex(queue)
+        if index == nil, noEntryLogged != id {  // CLA-326 (log only): once per load
+            noEntryLogged = id
+            log.add("player load \(id) top up (\(why)) with no current entry: entries \(before), "
+                + "\(queueQueued) of \(queueOrder.count) queued, " + (queueQueued == 1 ? "the one picked song counts as playing" : "skipped"))
+        }
+        guard waiting || QueueOrder.needsTopUp(count: queueOrder.count, queued: queueQueued, index: index, entries: queueQueued) else {
             return
         }
         let since = waiting ? addWait?.since ?? .now : .now
@@ -532,7 +544,6 @@ public final class AppleMusicPlayer: Player {
             addWait = nil
         }
         let rows = QueueOrder.topUpRows(count: queueOrder.count, queued: queueQueued)
-        let index = currentIndex(queue)
         let playing = queue.currentEntry?.id
         let started = ContinuousClock.now
         queue.entries.append(contentsOf: queueOrder[rows].map { ApplicationMusicPlayer.Queue.Entry(queueSongs[$0]) })

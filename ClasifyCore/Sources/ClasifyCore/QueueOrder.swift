@@ -70,8 +70,11 @@ public enum QueueOrder {
 
     /// CLA-245: whether to add rows now: rows of the order are not queued yet, and at most
     /// `topUpNear` entries follow the current one (`index` in a queue of `entries`). Nil `index`
-    /// (no current entry) adds nothing.
+    /// (no current entry) adds nothing, with one exception (CLA-326, build 92: MusicKit played
+    /// the one picked song and showed no current entry): when only our one picked song is
+    /// queued, that song plays, so it counts as index 0.
     public static func needsTopUp(count: Int, queued: Int, index: Int?, entries: Int) -> Bool {
+        let index = index ?? (queued == 1 && entries == 1 ? 0 : nil)
         guard queued < count, let index, index >= 0 else { return false }
         return entries - 1 - index <= topUpNear
     }
