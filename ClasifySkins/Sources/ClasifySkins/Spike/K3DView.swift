@@ -1161,9 +1161,22 @@ final class K3DLayerView: MTKView {
     /// Draws one frame of `pose` in the view. Returns false when it drew nothing.
     /// `center`: the body's center in the view, or nil for a clear frame (CLA-138).
     @discardableResult func draw(in view: K3DLayerView, pose: K3DPose, center: CGPoint?) -> Bool {
+        // CLA-299 step 2 (frame test only): a main-thread wait over 30 ms in this draw is logged
+        // ("draw wait"), to find the 0.9 s block at a Body pick (switch 9 stalls on #875).
+        let logs = K3DFrameLog.sink != nil
+        var mark = logs ? Date.now : .distantPast
+        func waited(_ what: String) {
+            guard logs else { return }
+            let ms = Date.now.timeIntervalSince(mark) * 1000
+            if ms > 30, let sink = K3DFrameLog.sink { sink(String(format: "draw wait %@ %.1f ms angle=%.1f hidden=%@", what, ms, pose.angle, pose.hidden ? "true" : "false")) }
+            mark = Date.now
+        }
         show(screen: view.screen, tint: view.screenTint)
         show(old: view.oldScreen, tint: view.oldTint)
-        guard let drawable = view.currentDrawable, let buffer = queue.makeCommandBuffer(), view.bounds.width > 0,
+        waited("textures")
+        let current = view.currentDrawable
+        waited("currentDrawable")
+        guard let drawable = current, let buffer = queue.makeCommandBuffer(), view.bounds.width > 0,
               render(buffer, pose: pose, size: view.bounds.size, center: center,
                      pixelScale: Double(view.drawableSize.width / view.bounds.width), into: drawable.texture)
         else { return false }
@@ -1195,6 +1208,7 @@ final class K3DLayerView: MTKView {
         let done = shows != view.drawnShows ? DispatchSemaphore(value: 0) : nil
         view.drawnShows = shows
         if let done { buffer.addCompletedHandler(Self.handoverDone(done, logs: K3DFrameLog.sink != nil)) }
+        waited("encode")
         buffer.commit()
         if let done {
             let start = Date.now
@@ -1206,7 +1220,9 @@ final class K3DLayerView: MTKView {
         } else {
             buffer.waitUntilScheduled()
         }
+        waited(done != nil ? "handover+schedule" : "schedule")
         drawable.present()
+        waited("present")
         return true
     }
 
