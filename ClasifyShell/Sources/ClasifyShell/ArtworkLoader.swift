@@ -6,8 +6,8 @@ import ImageIO
 
 /// Loads album covers from Spotify's image CDN and Apple's image server (`CoverURL`), and Apple
 /// Music library covers from iTunesLibrary (`AppleMusicArt`, in the Mac app, through `libraryImage`),
-/// for the skins. It keeps them in memory only: an NSCache of about 50 images, and a URLSession
-/// with no URL cache, so nothing goes to disk.
+/// for the skins. It keeps them in memory only: an NSCache (`CoverMemory`: 50 images on the Mac,
+/// 80 MB on the phone), and a URLSession with no URL cache, so nothing goes to disk.
 @MainActor @Observable
 public final class ArtworkLoader {
     /// Bumped when a cover arrives. `image(for:)` reads it, so a skin that asked redraws.
@@ -108,7 +108,10 @@ public final class ArtworkLoader {
         self.largeCovers = largeCovers
         self.disk = disk
         self.preload = preload
-        cache.countLimit = 50
+        // CLA-308: the phone (the one with a Cover Flow ring) counts bytes, the Mac 50 covers.
+        let limits = CoverMemory.limits(phone: preload > 0)
+        cache.countLimit = limits.count
+        cache.totalCostLimit = limits.bytes
     }
 
     /// For the skins: `.environment(\.artwork, loader.artwork)`.
@@ -340,7 +343,8 @@ public final class ArtworkLoader {
                 PlayLog.shared.add("playlist cover \(name): " + (image == nil ? "failed, \(how)" : "loaded, \(how)"))
             }
             if let image {
-                cache.setObject(image, forKey: coverID as NSString)
+                cache.setObject(image, forKey: coverID as NSString,
+                                cost: CoverMemory.cost(bytesPerRow: image.bytesPerRow, height: image.height))
                 arrivedAt[coverID] = Date.timeIntervalSinceReferenceDate
                 if wanted.contains(coverID) { kept[coverID] = image }
                 failedAt[coverID] = nil
