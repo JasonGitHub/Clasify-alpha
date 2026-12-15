@@ -506,11 +506,17 @@ struct PocketScreen: View {
                 Text("OFF").font(.helvetica(9, bold: true)).foregroundStyle(Pocket.offline)
             }
             if Labels.betaTag(on: top.screen, in: state) { BetaTag() }
-            switch Labels.playMark(in: state) {
-            case .playing: TitleMark(icon: .play, label: "Playing")
-            case .paused: TitleMark(icon: .pause, label: "Paused")
-            case nil: EmptyView()
+            Group {
+                switch Labels.playMark(in: state) {
+                case .playing: TitleMark(icon: .play, label: "Playing")
+                case .paused: TitleMark(icon: .pause, label: "Paused")
+                case nil: EmptyView()
+                }
             }
+            // CLA-347: the play mark follows the player, as built. With no older song playing,
+            // it fades in (0.2 s) when the song fills the empty Now Playing.
+            .transition(.opacity)
+            .animation(reduceMotion ? nil : PocketNowPlaying.arrivalFade, value: top.screen.nowLoadingList != nil)
             // The battery, 7 points after the play mark. A Mac with no battery shows none, and
             // the setup screens show none (Round 13).
             if setupPreview == nil, let battery = Labels.battery(in: state) {
@@ -561,6 +567,8 @@ struct PocketScreen: View {
     /// the panel, so its cover still turns over while the album loads (CLA-46).
     private var message: Labels.Message? {
         if case .albumPanel = top.screen { return nil }
+        // CLA-347: the empty Now Playing draws its own shapes, with no "Loading…".
+        if top.screen.nowLoadingList != nil { return nil }
         // CLA-337: on the iPhone, a list that loads draws its row shapes (`PocketList`).
         if PocketList.drawsShapes(top, in: state) || PocketCoverFlow.drawsEmptyCovers(top, in: state) { return nil }
         return Labels.message(for: top, in: state)
@@ -572,7 +580,9 @@ struct PocketScreen: View {
         } else if state.coverFlowFrame != nil || state.nowOverPanel || state.nowOverCovers {
             // Cover Flow, its song panel over it, and Now Playing when the cover flew there.
             PocketCoverFlow(state: state, input: input, landed: landedSeq == state.navSeq)
-        } else if top.screen == .now {
+        } else if top.screen == .now || top.screen.nowLoadingList != nil {
+            // CLA-347: one view for the empty Now Playing and the song that fills it, so the
+            // song arrives in place (`PocketNowPlaying.arrival`).
             PocketNowPlaying(state: state, input: input)
         } else if top.screen == .about {
             PocketAbout(state: state)

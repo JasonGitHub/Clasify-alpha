@@ -87,7 +87,7 @@ public struct Features: Equatable, Sendable {
     public var loadingShapes: Bool
     /// CLA-347 (Jason "ok" 22:48 JST 12-15): Play or Shuffle Songs with the list not read opens
     /// Now Playing at once in its empty form (`Screen.nowLoading`), not the loading song list.
-    /// Off until the skin draws that form (the phone only then); the Mac keeps the song list.
+    /// The phone only; the Mac keeps the loading song list.
     public var playOpensNow: Bool
 
     public init(_ platform: Platform) {
@@ -120,7 +120,7 @@ public struct Features: Equatable, Sendable {
         twoLineRows = mac ? trackRows : 6
         coverFlowSwipe = !mac
         loadingShapes = !mac
-        playOpensNow = false
+        playOpensNow = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
@@ -141,14 +141,6 @@ extension AppState {
     }
 
     public var features: Features { Features(platform) }
-
-    /// CLA-347: Play and Shuffle Songs open `Screen.nowLoading` for a list not read yet.
-    /// `playOpensNowOn` overrides `Features.playOpensNow` (tests, until the skin turns it on).
-    var playOpensNow: Bool { Self.playOpensNowOn ?? features.playOpensNow }
-    /// CLA-347: a test's override of `Features.playOpensNow`, for its own task only. A task
-    /// local, not a state field: a bigger `AppState` overflows the macOS test threads' stack
-    /// (CLA-306). PR B takes it out when the phone has the feature.
-    @TaskLocal static var playOpensNowOn: Bool?
 
     /// The screen that the music service's login prompt shows over: Pick Your Music, or with one
     /// service (no pick) the color pick, whose press starts the login. On the phone, with no

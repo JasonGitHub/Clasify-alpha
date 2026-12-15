@@ -1213,7 +1213,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             shuffle(list)
         } else {  // not read yet: load, then shuffle
             // CLA-347: on the iPhone, Now Playing opens at once in its empty form while it reads.
-            open(s.playOpensNow ? .nowLoading(list: list) : .tracks(playlist: list))
+            open(s.features.playOpensNow ? .nowLoading(list: list) : .tracks(playlist: list))
             s.shuffleToken = s.tok; s.startToken = nil; s.shuffleTakesFrame = true
         }
     }
