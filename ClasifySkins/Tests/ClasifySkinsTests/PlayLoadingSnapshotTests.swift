@@ -56,7 +56,8 @@ extension PocketSnapshotTests {
 
     /// The pictures for the MATCH, and the pixel check: at 2x, on the SE and the Pro Max, White
     /// and Blue, each of the four line shapes and the two time shapes has its top and bottom
-    /// within 1 pixel of its real line's capital letters' top and baseline; no dark text pixel
+    /// within 1 pixel of its real line's capital letters' top and baseline (each edge taken
+    /// where its row is half covered); no dark text pixel
     /// shows on the empty form (no "Loading…", no "0:00"); the older song's words do not show.
     @Test func playOpensTheEmptyNowPlayingPicturesForTheMatch() throws {
         let m = PocketMeasures.phone
@@ -90,9 +91,6 @@ extension PocketSnapshotTests {
                     return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
                 }
                 func sum(_ b: NSBitmapImageRep, _ x: Int, _ y: Int) -> Int { let c = rgb(b, x, y); return c.0 + c.1 + c.2 }
-                func dist(_ a: (Int, Int, Int), _ b: (Int, Int, Int)) -> Int {
-                    (a.0 - b.0) * (a.0 - b.0) + (a.1 - b.1) * (a.1 - b.1) + (a.2 - b.2) * (a.2 - b.2)
-                }
                 // Screen units (from the screen's top left) to 2x pixels.
                 func px(x: CGFloat) -> Int { Int(((look.screen.minX + x * look.scale) * 2).rounded()) }
                 func py(y: CGFloat) -> Int { Int(((look.screen.minY + y * look.scale) * 2).rounded()) }
@@ -119,8 +117,16 @@ extension PocketSnapshotTests {
                 var lines = ["line | shape top, bottom (px) | capitals top, baseline (px)"]
                 for (line, rows, middle, beside, letter) in places {
                     let ys = py(y: rows.0)..<py(y: rows.1)
-                    let shapeRows = ys.filter { y in dist(rgb(empty, px(x: middle), y), rgb(empty, px(x: beside), y)) > 40 }
-                    let textRows = ys.filter { y in (px(x: letter.0)...px(x: letter.1)).contains { sum(read, $0, y) < 300 } }
+                    // An edge is where a row is half covered, for the shape and the text alike: a
+                    // shape row differs from the glass beside it by at least half its fullest row;
+                    // a text row is at least half as dark as its darkest row.
+                    let shapeOff = ys.map { y in abs(sum(empty, px(x: middle), y) - sum(empty, px(x: beside), y)) }
+                    let shapeFull = shapeOff.max() ?? 0
+                    let shapeRows = ys.filter { y in 2 * shapeOff[y - ys.lowerBound] >= shapeFull && shapeFull > 6 }
+                    let columns = px(x: letter.0)...px(x: letter.1)
+                    let ink = ys.map { y in sum(read, px(x: beside), y) - (columns.map { sum(read, $0, y) }.min() ?? 0) }
+                    let inkFull = ink.max() ?? 0
+                    let textRows = ys.filter { y in 2 * ink[y - ys.lowerBound] >= inkFull && inkFull > 300 }
                     let shape = try #require(shapeRows.first.flatMap { a in shapeRows.last.map { (a, $0) } }, "\(name) \(glassName) \(line): no shape")
                     let text = try #require(textRows.first.flatMap { a in textRows.last.map { (a, $0) } }, "\(name) \(glassName) \(line): no text")
                     lines.append("\(line) | \(shape.0), \(shape.1) | \(text.0), \(text.1)")
