@@ -864,10 +864,10 @@ extension ReducerRun {
     mutating func pageIsOpen() {
         s.activateRequest += 1; s.activateAsked = 0  // an answer to the flow before is dropped
         s.activateFlow += 1
-        showActivateStep {
-            if case .waiting(_, let mail) = s.activation { s.activateOpenMail = mail } else { s.activateOpenMail = 0 }
-            startActivateChecks()
-        }
+        let step = s.activateStep
+        if case .waiting(_, let mail) = s.activation { s.activateOpenMail = mail } else { s.activateOpenMail = 0 }
+        startActivateChecks()
+        showActivateStep(since: step)
     }
     /// The browser login with the current `authAttempt`. CLA-143: on a Mac that still has to
     /// activate, a Spotify login carries the activate page.
@@ -877,7 +877,9 @@ extension ReducerRun {
     }
     /// Card BW, 320 and 321: "Cancel" and MENU go back to 319 and stop the checks.
     mutating func cancelActivate() {
-        showActivateStep { s.activateOpenMail = nil; s.activation = .locked; s.activateStopAt = 0 }
+        let step = s.activateStep
+        s.activateOpenMail = nil; s.activation = .locked; s.activateStopAt = 0
+        showActivateStep(since: step)
         s.activateRequest += 1; s.activateAsked = 0  // an answer still on its way is dropped
         s.activateFlow += 1  // and a page URL still on its way
     }
@@ -886,15 +888,15 @@ extension ReducerRun {
         if s.activatedAt > 0 {
             if now >= s.activatedAt + activateBeat { s.activatedAt = 0; setupNext() }
         } else if s.activateStopAt > 0 && now >= s.activateStopAt {
-            showActivateStep { s.activateStopAt = 0 }
+            let step = s.activateStep
+            s.activateStopAt = 0
+            showActivateStep(since: step)
         } else if s.activateStopAt > 0 && now >= s.activateCheckAt {
             askActivation(Effect.checkActivation, pressed: false)
         }
     }
     /// Card BW: a new Activate screen starts on its first row.
-    mutating func showActivateStep(_ change: () -> Void) {
-        let before = s.activateStep
-        change()
+    mutating func showActivateStep(since before: ActivateStep) {
         if s.top.screen == .activate && s.activateStep != before { s.stack[s.stack.count - 1].sel = 0; s.stack[s.stack.count - 1].off = 0 }
     }
     /// The next setup step after the login: the Spotify app screen if Spotify needs the app and
@@ -1738,9 +1740,9 @@ extension ReducerRun {
             case .openActivate, .openActivateAgain, .useAnotherEmail: openActivatePage()
             case .tryActivateAgain:  // 324 (mail busy) opens the page again, because the email is typed there; 327 asks
                 if s.activation == .offline { startActivateChecks(); askActivation(Effect.checkActivation, pressed: true) } else { openActivatePage() }
-            case .sendAgain: showActivateStep { startActivateChecks() }; askActivation(Effect.sendActivationAgain, pressed: true, check: false)
+            case .sendAgain: let step = s.activateStep; startActivateChecks(); showActivateStep(since: step); askActivation(Effect.sendActivationAgain, pressed: true, check: false)
             case .checkMail:  // 322, 325, 326: the checks start again
-                showActivateStep { startActivateChecks() }; askActivation(Effect.checkActivation, pressed: true)
+                let step = s.activateStep; startActivateChecks(); showActivateStep(since: step); askActivation(Effect.checkActivation, pressed: true)
             case .cancelActivate: cancelActivate()
             case .quit: fx.append(.quit)
             case .useSpotify: switchService(to: .spotify)  // change 262
@@ -2616,19 +2618,19 @@ extension ReducerRun {
             case .locked, .waiting, .off: s.activated = false
             case .full, .mailBusy, .offline: break
             }
-            showActivateStep {
-                s.activation = activation
-                s.activateFailure = activation == .offline ? failure : nil
-                switch activation {
-                case .waiting(_, let mail): if let open = s.activateOpenMail, mail > open { s.activateOpenMail = nil }  // a new mail: 321
-                case .locked: break  // no mail yet: 320 stays
-                case .active, .full, .off, .mailBusy, .offline: s.activateOpenMail = nil; s.activateStopAt = 0
-                }
-                if activation.isActive && s.top.screen == .activate {  // 323, then Your Music
-                    s.activatedAt = now
-                    if !fx.contains(.showWindow) { fx.append(.showWindow) }  // CLA-153: myPod comes back from the browser
-                }
+            let step = s.activateStep
+            s.activation = activation
+            s.activateFailure = activation == .offline ? failure : nil
+            switch activation {
+            case .waiting(_, let mail): if let open = s.activateOpenMail, mail > open { s.activateOpenMail = nil }  // a new mail: 321
+            case .locked: break  // no mail yet: 320 stays
+            case .active, .full, .off, .mailBusy, .offline: s.activateOpenMail = nil; s.activateStopAt = 0
             }
+            if activation.isActive && s.top.screen == .activate {  // 323, then Your Music
+                s.activatedAt = now
+                if !fx.contains(.showWindow) { fx.append(.showWindow) }  // CLA-153: myPod comes back from the browser
+            }
+            showActivateStep(since: step)
             // Paid flow: a launch build has no Activate step. A locked paid Mac (a refund) has no
             // free songs left, so the pay screen comes at every song start.
             if lock && !s.activated {
