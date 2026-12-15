@@ -45,17 +45,36 @@ struct PocketCoverFlow: View {
         let glide = reduceMotion || !resting ? nil : CoverFlowStrip.glide
         ZStack(alignment: .topLeading) {
             CoverFlowTurn(turn: panel == nil ? 0 : 1, panel: panel ?? lastPanel, state: state) { spread in
-                TimelineView(.animation(paused: !state.flowCoasting)) { time in
-                    CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers,
-                                   pos: state.flowShownPos(at: time.date.timeIntervalSinceReferenceDate) ?? Double(frame.sel),
-                                   spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping)
+                // CLA-337: on the iPhone, empty covers and a sweep while the albums load.
+                LoadClock(loading: Self.drawsEmptyCovers(frame, in: state), length: LoadArrival.coverTime) { phase, now in
+                    let strip = TimelineView(.animation(paused: !state.flowCoasting)) { time in
+                        CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers,
+                                       pos: state.flowShownPos(at: time.date.timeIntervalSinceReferenceDate) ?? Double(frame.sel),
+                                       spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping)
+                    }
+                    // Fast steps retarget the glide, so the covers stream and then ease to a stop.
+                    // CLA-247: it glides when the middle cover changes, not on every change of its
+                    // place: when the playlist list comes in under an open Cover Flow, the same
+                    // cover stays in the middle at a new place, and the strip moves there at once.
+                    .animation(glide, value: middle)
+                    .animation(glide, value: resting)  // CLA-306: a lift glides from the finger's place
+                    // One structure in every phase, so the strip keeps its identity (and a glide
+                    // in flight) when the arrival ends. The real covers come in under the empty
+                    // ones (none while loading).
+                    let shown = phase.loading ? 0 : LoadArrival.covers(since: phase.age)
+                    ZStack(alignment: .topLeading) {
+                        strip.opacity(phase.loading ? 0 : 1)
+                        if phase != .over {
+                            EmptyCoverStrip(words: phase.loading).opacity(1 - shown)
+                        }
+                    }
+                    .overlay {
+                        if phase != .over && !reduceMotion {
+                            LoadingSweep(phase: LoadArrival.phase(at: now))
+                                .opacity(LoadArrival.sweep(loading: phase.loading, since: phase.age))
+                        }
+                    }
                 }
-                // Fast steps retarget the glide, so the covers stream and then ease to a stop.
-                // CLA-247: it glides when the middle cover changes, not on every change of its
-                // place: when the playlist list comes in under an open Cover Flow, the same
-                // cover stays in the middle at a new place, and the strip moves there at once.
-                .animation(glide, value: middle)
-                .animation(glide, value: resting)  // CLA-306: a lift glides from the finger's place
             }
             .animation(nil) { $0.opacity(inFlight ? 0 : 1) }
             // The strip fades out in the flight's first 0.25 s, and back in during its last 0.25 s.
@@ -116,6 +135,12 @@ struct PocketCoverFlow: View {
         .onChange(of: state.coverTapToken, initial: true) { _, token in
             if let token, state.nowOverPanel { input(.nowCoverFly(token: token)) }
         }
+    }
+
+    /// CLA-337: Cover Flow draws empty covers in place of "Loading…": on the iPhone, while its
+    /// albums load (also while it holds for the playlist list, CLA-247).
+    static func drawsEmptyCovers(_ frame: Frame, in state: AppState) -> Bool {
+        state.features.loadingShapes && frame.screen == .coverFlow && frame.loading && !frame.error
     }
 
     /// CLA-306: the strip takes a finger: the phone, on Cover Flow itself (not its song panel),
@@ -502,5 +527,51 @@ extension CoverFlowStrip {
         }
         let left = p.x - side / 2, a = x(0), b = x(side)
         return (left + min(a, b))...(left + max(a, b))
+    }
+}
+
+/// CLA-337 (iPhone, `Features.loadingShapes`): Cover Flow while its albums load: a strip of
+/// empty covers, the middle one and `CoverFlowStrip.perSide` on each side, in the built empty
+/// cover look (no edge), with "Loading…" at the album name's place. When the load ends the
+/// words go at once, and the strip fades out over the real covers in 0.3 s, so they all fade
+/// in together.
+struct EmptyCoverStrip: View {
+    /// "Loading…" shows (while loading; not in the fade).
+    let words: Bool
+    @Environment(\.doorsStage) private var doors
+    @Environment(\.pocketMeasures) private var m
+
+    var body: some View {
+        let side = m.flowSide
+        ZStack(alignment: .topLeading) {
+            ForEach(-CoverFlowStrip.perSide...CoverFlowStrip.perSide, id: \.self) { k in
+                let p = CoverFlowStrip.pose(Double(k), measures: m)
+                let art = CoverArt(image: nil, notesSize: 51)
+                VStack(spacing: 0) {
+                    art.frame(width: side, height: side).clipped()
+                        .overlay { Rectangle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5) }
+                    art.reflection(side: side, height: side * m.flowReflectionRatio, fade: m.flowReflectionFade)
+                }
+                .frame(width: side, height: side + side * m.flowReflectionRatio, alignment: .top)
+                .drawingGroup()
+                .modifier(TurnY(angle: p.angle, scale: p.scale, side: side, perspective: m.flowPerspective))
+                .opacity(p.opacity)
+                .offset(x: Pocket.screenWidth / 2 + p.x - side / 2, y: m.flowTop)
+                .zIndex(100 - Double(abs(k)) * 10)
+            }
+            if words {
+                FadeLine(Text("Loading…")).font(.helvetica(14, bold: true)).foregroundStyle(.black)
+                    .frame(height: 17)
+                    .frame(width: Pocket.screenWidth - 20)
+                    .padding(.horizontal, 10)
+                    .offset(y: m.flowTop + m.flowSide + 22 - 2)  // as `CoverFlowStrip`'s first name line
+                    .opacity(doors.names)
+                    .zIndex(200)
+            }
+        }
+        .frame(width: Pocket.screenWidth, alignment: .topLeading)
+        .accessibilityElement()
+        .accessibilityLabel(words ? "Loading…" : "")
+        .accessibilityHidden(!words)
     }
 }

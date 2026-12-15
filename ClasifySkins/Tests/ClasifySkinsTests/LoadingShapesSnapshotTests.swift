@@ -49,6 +49,7 @@ extension PocketSnapshotTests {
             ("songs", on([.tracks(playlist: Playlist.likedSongsID)])),
             ("playlists", on([.playlists])),
             ("panel", on([.coverFlow, .albumPanel(album: "applemusic:album:2")])),
+            ("coverflow", on([.coverFlow])),
         ]
     }
 
@@ -74,6 +75,20 @@ extension PocketSnapshotTests {
         var mac = sampleState()
         mac.stack = [Frame(screen: .main), Frame(screen: .coverFlow), Frame(screen: .albumPanel(album: "spotify:album:c"), loading: true)]
         #expect(AlbumPanel.Shown(mac)?.loading == nil && AlbumPanel.Shown(mac)?.message?.title == "Loading…")
+    }
+
+    /// CLA-337 part B: Cover Flow draws empty covers in place of "Loading…" on the phone only.
+    @Test func aLoadingCoverFlowDrawsEmptyCoversOnlyOnThePhone() {
+        let phone = phoneLibrary()
+        let loading = Frame(screen: .coverFlow, loading: true)
+        #expect(PocketCoverFlow.drawsEmptyCovers(loading, in: phone))
+        var error = loading
+        error.error = true
+        #expect(!PocketCoverFlow.drawsEmptyCovers(error, in: phone))
+        #expect(!PocketCoverFlow.drawsEmptyCovers(Frame(screen: .coverFlow), in: phone))
+        #expect(!PocketCoverFlow.drawsEmptyCovers(Frame(screen: .albums, loading: true), in: phone))
+        let mac = sampleState()
+        #expect(!PocketCoverFlow.drawsEmptyCovers(loading, in: mac))
     }
 
     @Test func theRowsArriveTopToBottom() {
@@ -178,5 +193,27 @@ extension PocketSnapshotTests {
                 to: URL(fileURLWithPath: dir).appendingPathComponent("cla337-frames/panel-song.txt"), atomically: true, encoding: .utf8)
         }
         #expect(lines.count == 38)
+    }
+
+    /// Cover Flow's arrival frame by frame on the Pro Max (1x), as above: the empty covers fade
+    /// out over the real ones in 0.3 s, with the sweep. Opacities in `coverflow.txt`.
+    @Test func loadingCoverFlowFrameList() throws {
+        let phone = try #require(Self.phones.first { $0.name == "pro-max" })
+        let flow = try #require(loadingPlaces().first { $0.name == "coverflow" })
+        var lines = ["t (s after the load ended) | sweep | real covers | empty covers"]
+        for k in 0...30 {
+            let t = -0.1 + Double(k) / 60
+            let loading = t < 0
+            try renderLoading(flow.state(loading), phone, String(format: "cla337-frames/coverflow-%02d.png", k),
+                              time: 10 + t, age: loading ? nil : t, scale: 1)
+            let age: Double? = loading ? nil : t
+            let real = loading ? 0 : LoadArrival.covers(since: age)
+            lines.append(String(format: "%+.3f | %.2f | %.2f | %.2f", t, LoadArrival.sweep(loading: loading, since: age), real, 1 - real))
+        }
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
+            try lines.joined(separator: "\n").write(
+                to: URL(fileURLWithPath: dir).appendingPathComponent("cla337-frames/coverflow.txt"), atomically: true, encoding: .utf8)
+        }
+        #expect(lines.count == 32)
     }
 }

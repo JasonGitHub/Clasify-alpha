@@ -158,11 +158,77 @@ extension EnvironmentValues {
     }
 }
 
-/// The rows of a list or the song panel while they load and arrive: the real rows, and over
-/// them the shapes and the sweep. While loading, `real` gets 0 for every row; when the load
-/// ends, each row's arrival (`LoadArrival.row`), and the shapes fade out the other way. When
-/// the arrival is over, or when the rows were there at once (a list read before), only the
-/// real rows draw, with no clock.
+/// Where a load is, for its drawing: loading, the arrival `age` seconds after its end, or over
+/// (also: no load was seen, as for a list read before).
+enum LoadPhase: Equatable {
+    case loading
+    case arriving(age: Double)
+    case over
+
+    var loading: Bool { self == .loading }
+    /// The seconds since the load ended, for `LoadArrival`: nil while loading and when over.
+    var age: Double? { if case .arriving(let age) = self { age } else { nil } }
+}
+
+/// The clock of a load's look (CLA-337): it runs while the load runs and while its arrival
+/// (`length` seconds) plays, and stops then. It holds the loading look on the frame where the
+/// load ends, before the end's time is known, so the real content never flashes in at full for
+/// one frame. With Reduce Motion the arrival is over at once. `time` is the clock's seconds
+/// since the view appeared, for the sweep.
+struct LoadClock<Content: View>: View {
+    let loading: Bool
+    /// How long the arrival plays.
+    let length: Double
+    @ViewBuilder let content: (_ phase: LoadPhase, _ time: Double) -> Content
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.animationTime) private var fixedTime
+    @Environment(\.loadEndAge) private var fixedAge
+    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
+    /// When this view saw the load end (seconds since 2001). Nil: it never saw a load, or the
+    /// arrival is over.
+    @State private var endedAt: Double?
+    /// This view saw the load run.
+    @State private var sawLoading = false
+    @State private var start = Date.timeIntervalSinceReferenceDate
+
+    var body: some View {
+        // One TimelineView in every phase (paused when over), so the content keeps its
+        // identity when the arrival ends.
+        let over = !loading && !arriving
+        let still = over || reduceMotion || fixedTime != nil || (fixedAge != nil && !loading)
+        TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: still)) { context in
+            let now = context.date.timeIntervalSinceReferenceDate
+            let age = fixedAge ?? endedAt.map { max(0, now - $0) } ?? 0
+            let phase: LoadPhase = over ? .over : loading ? .loading : reduceMotion ? .over : .arriving(age: age)
+            content(phase, over ? 0 : fixedTime ?? now - start)
+        }
+        .onAppear { if loading { sawLoading = true } }
+        .onChange(of: loading) { was, isLoading in
+            if was && !isLoading { endedAt = Date.timeIntervalSinceReferenceDate }
+            if isLoading { endedAt = nil }
+            sawLoading = isLoading
+        }
+        .task(id: endedAt) {
+            // Ends the clock once the arrival is over.
+            guard let ended = endedAt else { return }
+            try? await Task.sleep(for: .seconds(length + 0.05))
+            if endedAt == ended { endedAt = nil }
+        }
+    }
+
+    /// The arrival still plays (or a snapshot shows one frame of it).
+    private var arriving: Bool {
+        if let fixedAge { return fixedAge < length }
+        return sawLoading || endedAt != nil
+    }
+}
+
+/// The rows of a list or the song panel while they load and arrive: the shapes, over them the
+/// real rows, and over both the sweep. While loading, `real` gets 0 for every row; when the
+/// load ends, each row's arrival (`LoadArrival.row`), and the shapes fade out the other way.
+/// When the arrival is over, or when the rows were there at once (a list read before), only
+/// the real rows draw, with no clock.
 struct LoadingRows<Shapes: View, Real: View>: View {
     let loading: Bool
     /// The rows on screen, for the arrival's length.
@@ -173,65 +239,35 @@ struct LoadingRows<Shapes: View, Real: View>: View {
     @ViewBuilder let real: (_ arrived: @escaping (Int) -> Double) -> Real
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.animationTime) private var fixedTime
-    @Environment(\.loadEndAge) private var fixedAge
-    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
-    /// When this view saw the load end (seconds since 2001). Nil: it never saw a load, or the
-    /// arrival is over.
-    @State private var endedAt: Double?
-    /// This view saw the rows load. It holds the shapes on the frame where the load ends,
-    /// before `endedAt` is set, so the real rows never flash in at full for one frame.
-    @State private var sawLoading = false
-    @State private var start = Date.timeIntervalSinceReferenceDate
 
-    var body: some View {
-        Group {
-            if loading || arriving {
-                // Reduce Motion: no sweep, and nothing fades (the rows show at once).
-                let still = reduceMotion || fixedTime != nil || (fixedAge != nil && !loading)
-                TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: still)) { context in
-                    let now = context.date.timeIntervalSinceReferenceDate
-                    let age: Double? = loading || reduceMotion ? nil : fixedAge ?? endedAt.map { max(0, now - $0) } ?? 0
-                    let arrived: (Int) -> Double = { i in loading ? 0 : LoadArrival.row(i, since: age) }
-                    // The shapes under the rows: a kept selection bar lies under the real one.
-                    ZStack(alignment: .topLeading) {
-                        shapes(arrived)
-                            // VoiceOver reads "Loading…" as before; the shapes that fade out say nothing.
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Loading…")
-                            .accessibilityHidden(!loading)
-                        real(arrived)
-                    }
-                    // Over the rows' room only (an overlay takes the stack's size).
-                    .overlay {
-                        if !reduceMotion {
-                            LoadingSweep(phase: LoadArrival.phase(at: fixedTime ?? now - start))
-                                .opacity(LoadArrival.sweep(loading: loading, since: age))
-                        }
-                    }
-                }
-            } else {
-                real { _ in 1 }
-            }
-        }
-        .onAppear { if loading { sawLoading = true } }
-        .onChange(of: loading) { was, isLoading in
-            if was && !isLoading { endedAt = Date.timeIntervalSinceReferenceDate }
-            if isLoading { endedAt = nil }
-            sawLoading = isLoading
-        }
-        .task(id: endedAt) {
-            // Ends the clock once every row is in.
-            guard let ended = endedAt else { return }
-            let left = max(LoadArrival.rowStep * Double(max(rows - 1, 0)) + LoadArrival.rowTime, LoadArrival.sweepFade)
-            try? await Task.sleep(for: .seconds(left + 0.05))
-            if endedAt == ended { endedAt = nil }
-        }
+    /// The arrival of `rows` rows, and the sweep's fade.
+    static func length(rows: Int) -> Double {
+        max(LoadArrival.rowStep * Double(max(rows - 1, 0)) + LoadArrival.rowTime, LoadArrival.sweepFade)
     }
 
-    /// The rows are still arriving (or a snapshot shows one frame of it).
-    private var arriving: Bool {
-        if let fixedAge { return !LoadArrival.done(since: fixedAge, rows: rows) }
-        return sawLoading || endedAt != nil
+    var body: some View {
+        LoadClock(loading: loading, length: Self.length(rows: rows)) { phase, time in
+            if phase == .over {
+                real { _ in 1 }
+            } else {
+                let arrived: (Int) -> Double = { i in phase.loading ? 0 : LoadArrival.row(i, since: phase.age) }
+                // The shapes under the rows: a kept selection bar lies under the real one.
+                ZStack(alignment: .topLeading) {
+                    shapes(arrived)
+                        // VoiceOver reads "Loading…" as before; the shapes that fade out say nothing.
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Loading…")
+                        .accessibilityHidden(!phase.loading)
+                    real(arrived)
+                }
+                // Over the rows' room only (an overlay takes the stack's size). Reduce Motion: none.
+                .overlay {
+                    if !reduceMotion {
+                        LoadingSweep(phase: LoadArrival.phase(at: time))
+                            .opacity(LoadArrival.sweep(loading: phase.loading, since: phase.age))
+                    }
+                }
+            }
+        }
     }
 }

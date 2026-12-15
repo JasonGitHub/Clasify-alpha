@@ -562,7 +562,7 @@ struct PocketScreen: View {
     private var message: Labels.Message? {
         if case .albumPanel = top.screen { return nil }
         // CLA-337: on the iPhone, a list that loads draws its row shapes (`PocketList`).
-        if PocketList.drawsShapes(top, in: state) { return nil }
+        if PocketList.drawsShapes(top, in: state) || PocketCoverFlow.drawsEmptyCovers(top, in: state) { return nil }
         return Labels.message(for: top, in: state)
     }
 
