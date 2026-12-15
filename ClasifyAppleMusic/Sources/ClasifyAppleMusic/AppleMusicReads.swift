@@ -327,8 +327,23 @@ public enum AppleMusicReads {
         guard let all = await allSongs() else { return nil }
         // CLA-333: an ID of the form before it (title and artist line), saved in a resume spot
         // or open on screen, finds the songs of the album it moved to (`OutsideAlbum.songs`).
-        let keys = all.map { track($0) }
-        let known = inOrder(ClasifyCore.OutsideAlbum.songs(of: id, in: keys).map { all[$0] })
+        var keys = all.map { track($0) }
+        var places = ClasifyCore.OutsideAlbum.songs(of: id, in: keys)
+        let titled = places.isEmpty ? ClasifyCore.OutsideAlbum.sameTitle(id, in: keys) : []
+        if !titled.isEmpty {
+            // CTO on #916: a picture-key ID saved in an earlier run (a resume spot), read before
+            // this run knows any catalog cover. Only the songs with its title get their catalog
+            // covers (one small read), which fixes their keys; then the ID is looked up again.
+            // When none of them got a picture (the read failed), they stand in for the album.
+            _ = await tracks(titled.map { all[$0] })
+            keys = all.map { track($0) }
+            places = ClasifyCore.OutsideAlbum.songs(of: id, in: keys)
+            let noPicture = ClasifyCore.OutsideAlbum.sameTitle(id, in: keys).count == titled.count
+            if places.isEmpty && noPicture { places = titled }
+            PlayLog.shared.add("outside album: picture ID not known yet, \(titled.count) songs with its title, "
+                + (noPicture ? "no catalog picture, title only" : "\(places.count) songs found"))
+        }
+        let known = inOrder(places.map { all[$0] })
         guard !known.isEmpty else { return [] }
         let songs = try? await catalogAlbums.value(id) {
             do {
@@ -915,8 +930,11 @@ public enum AppleMusicReads {
     /// A store `Track` from a MusicKit song. The cover is the song's own (`cover(_:)`), or else
     /// `cover`, found in the catalog. The album ID is made from its title and a cover picture
     /// (CLA-333, `OutsideAlbumKeys`): its own, else its catalog cover's when that came from its
-    /// own catalog entry (a catalog ID), else the one it got before in this run, else its title
-    /// and artist. A song has no album ID without one more read per song.
+    /// own catalog entry, else the one it got before in this run, else its title and artist. A
+    /// song has no album ID without one more read per song. "Its own catalog entry" is
+    /// `catalogID(song) != nil`: the catalog ID in its play parameters, or the one an ISRC read
+    /// matched by the same album title (`foundCatalogIDs`, set by `catalogCovers` before the
+    /// keys are made). An ISRC read of another release gives a cover but no catalog ID.
     static func track(_ song: Song, cover catalog: Cover? = nil) -> ClasifyCore.Track {
         let own = Self.cover(song.artwork)
         let art = own ?? catalog

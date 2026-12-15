@@ -67,8 +67,12 @@ public enum OutsideAlbum {
     /// known this run), the places of the songs that may be its songs: the same album title, with
     /// a key that has no picture. Empty for an ID with no picture.
     public static func sameTitle(_ id: String, in tracks: [Track]) -> [Int] {
-        _ = id; _ = tracks
-        return []
+        guard hasPicture(id), let cut = id.range(of: separator) else { return [] }
+        let head = id[..<cut.upperBound]
+        return tracks.indices.filter { i in
+            guard let album = tracks[i].album else { return false }
+            return album.id.hasPrefix(head) && !hasPicture(album.id)
+        }
     }
 
     /// CLA-333 proof for the play log, counts only (no names, no IDs): of the songs in `tracks`
