@@ -30,4 +30,26 @@ import Testing
             #expect(tap(-140) == 8)
         }
     }
+
+    /// While the strip moves (a drag, a coast) its place is not whole: the covers are where they
+    /// are drawn then.
+    @Test func aTapMidMoveTakesTheCoverDrawnThen() {
+        for m in Self.phones {
+            func tap(_ dx: Double) -> Int? { CoverFlowStrip.cover(at: dx, pos: 10.4, count: 30, measures: m) }
+            #expect(tap(-60) == 10)
+            #expect(tap(60) == 11)
+            #expect(tap(120) == 11)
+            #expect(tap(140) == 12)
+        }
+    }
+
+    /// At the list's ends, a tap where no cover is takes none, never a place outside the list.
+    @Test func aTapPastTheEndsTakesNoCover() {
+        for m in Self.phones {
+            #expect(CoverFlowStrip.cover(at: -60, pos: 0, count: 30, measures: m) == 0)
+            #expect(CoverFlowStrip.cover(at: -120, pos: 0, count: 30, measures: m) == nil)
+            #expect(CoverFlowStrip.cover(at: 120, pos: 29, count: 30, measures: m) == nil)
+            #expect(CoverFlowStrip.cover(at: 120, pos: 0, count: 1, measures: m) == nil)
+        }
+    }
 }
