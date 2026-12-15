@@ -1595,9 +1595,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 // show once, complete. At most `coverFlowAllHoldLimit`; a later answer still joins
                 // (`keepAlbums`). The Mac is unchanged (not approved there).
                 let all = Playlist.allSongsID
-                if s.features.readAhead && s.albumsHaveAll && !s.loadedTracks.contains(all) && s.artReads[all] != nil {
+                if s.features.readAhead && s.albumsHaveAll && !s.loadedTracks.contains(all),
+                    let read = s.artReads[all], read != s.coverFlowAllHoldRead {  // once per read
                     if !s.top.loading { s.tok += 1; s.top.loading = true; s.top.token = s.tok }
-                    s.coverFlowHoldAt = now; s.coverFlowHoldForAll = true
+                    s.coverFlowHoldAt = now; s.coverFlowHoldForAll = true; s.coverFlowAllHoldRead = read
                 }
                 if !s.top.loading { placeCoverFlow() }
             case .playlists: open(.playlists)

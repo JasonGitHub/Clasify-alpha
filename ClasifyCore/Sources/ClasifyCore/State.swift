@@ -613,6 +613,9 @@ public struct AppState: Equatable, Sendable {
     /// CLA-335 (Jason "Ok" 12-15, A): the open also waits for the All list (CLA-250), which was
     /// never read and whose read runs; then it waits at most `coverFlowAllHoldLimit`.
     public var coverFlowHoldForAll = false
+    /// CLA-335 (CTO on #898): the All read (its `artReads` token) that already held an open. One
+    /// wait per read: a slow read holds the first open only; a later open shows at once.
+    public var coverFlowAllHoldRead: Int?
     /// CLA-335: the longest that a Cover Flow open waits for the All list, in seconds.
     public static let coverFlowAllHoldLimit = 3.0
     /// The time at which the Cover Flow hold ends with no answer; nil when no open holds.
