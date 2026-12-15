@@ -1987,12 +1987,24 @@ public struct AppState: Equatable, Sendable {
         // The joined library album's own songs join them, each song once: a song that the
         // playlist has too (a hold-Center add keeps the playlist's copy) shows as that copy, the
         // one that was on screen and may be playing (CLA-338: the resume spot plays by its ID).
-        var had: [String: [Track]] = [:]
-        for track in outside { if let id = track.album?.id, shown.contains(id) { had[id, default: []].append(track) } }
+        // Codex on #917: a kept copy with no cover takes the owned song's cover.
+        var had: [String: [Track]] = [:], at: [String: [Int]] = [:]
+        for (i, track) in outside.enumerated() {
+            guard let id = track.album?.id, shown.contains(id) else { continue }
+            had[id, default: []].append(track); at[id, default: []].append(i)
+        }
         for track in library {
             guard let album = track.album, let join = joined[album.id] else { continue }
             let same = had[join.outside, default: []]
-            if same.contains(where: { LibraryJoin.sameSong($0, track) }) { continue }
+            if let k = same.firstIndex(where: { LibraryJoin.sameSong($0, track) }) {
+                let places = at[join.outside, default: []]  // the copies from `outside`, then the songs added here
+                if k < places.count, outside[places[k]].coverID == nil {
+                    let i = places[k]
+                    outside[i].coverID = track.coverID
+                    outside[i].largeCoverID = outside[i].largeCoverID ?? track.largeCoverID
+                }
+                continue
+            }
             var song = track
             song.album = Album(id: join.outside, name: same.first?.album?.name ?? album.name, artist: track.artist)
             outside.append(song)
