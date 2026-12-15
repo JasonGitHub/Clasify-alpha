@@ -188,6 +188,10 @@ public struct K3DFlipView<Content: View>: View {
     @State private var ready = false
     /// CLA-196 (#577): the Metal view's last frame of `viewSize` showed the body (`K3DLayerView.onBody`).
     @State private var bodyDrawn = false
+    /// CLA-299 step 2 (Codex on #875): a color change with no spin (Reduce Motion, or the device
+    /// not on its front) crossfades the 2D device in `ColorPick.colorFade`; the Metal shadow, the
+    /// one shadow now, fades with it from this value and time, instead of switching at once.
+    @State private var shadowFade: (from: Double, start: Date)?
 
     public init(
         flip: K3DFlip, black: Bool, shape: K3DBody? = nil, color: DeviceColor? = nil, held: DeviceColor? = nil, margin: EdgeInsets, maxMargin: EdgeInsets,
@@ -209,7 +213,8 @@ public struct K3DFlipView<Content: View>: View {
         // The timeline runs only while the device turns. At rest on either side it pauses, and
         // the pose is the side it rests on. A new turn changes `flip`, which starts it again.
         // Reading `settled` makes the body run again when a turn ends.
-        let resting = settled >= 0 && flip.pausesTimeline(at: .now)  // CLA-138: runs while held
+        let resting = settled >= 0 && flip.pausesTimeline(at: .now) && shadowFade == nil  // CLA-138: runs while held
+        let shadowTarget = (held ?? color ?? (self.black ? .black : .silver)) == .black
         // CTO 12-05 (frame test on #587: a re-pick in a Body spin's end fade, its next spin set a
         // frame late): while the next spin waits (`nextSpinComes`), the window keeps its room, so
         // it does not shrink to the rest size for the frames between the two spins.
@@ -252,7 +257,8 @@ public struct K3DFlipView<Content: View>: View {
                 // Never 0, as for `body3D`'s own opacity: a hidden Metal view does not draw.
                 body3D(
                     angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale * fit, black: black,
-                    shadowBlack: flip.shadowBlack(at: date, live: held ?? live), tints: tints, shown: shown,
+                    shadowBlack: Self.shadowBlack(flip.shadowBlack(at: date, live: held ?? live), fade: flip.isSpinning(at: date) ? nil : shadowFade, at: date),
+                    tints: tints, shown: shown,
                     visible: flip.bodyShows(shown: flat, at: date), standsIn: standIn != nil,
                     drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
                     .opacity(max(look.opacity, 0.001))
@@ -262,6 +268,18 @@ public struct K3DFlipView<Content: View>: View {
         // CLA-119: the window grows as a turn starts (the 2D device still covers the first 2°)
         // and shrinks once the 2D device rests on the front again.
         .onChange(of: needsRoom, initial: true) { _, needs in onRoom(needs) }
+        .onChange(of: shadowTarget) { old, _ in
+            // A spin colors its own shadow (`K3DFlip.shadowBlack`); with none, fade it as the device.
+            guard !flip.isSpinning(at: .now), !flip.nextSpinComes else { return }
+            let now = Date.now
+            // From the color shown now: a change in a running fade goes on from where it is.
+            shadowFade = (Self.shadowBlack(old ? 1 : 0, fade: shadowFade, at: now), now)
+        }
+        .task(id: shadowFade?.start) {
+            guard shadowFade != nil else { return }
+            try? await Task.sleep(for: .seconds(ColorPick.colorFade + 0.05))
+            if !Task.isCancelled { shadowFade = nil }
+        }
         .task(id: flip.ends) {
             // When the turn ends, run the body again so the timeline pauses. A hurried short
             // arrival (change 303) ends sooner, so its end starts a new wait.
@@ -270,6 +288,16 @@ public struct K3DFlipView<Content: View>: View {
             try? await Task.sleep(for: .seconds(left + 0.05))
             settled += 1
         }
+    }
+
+    /// CLA-299 step 2: the Metal shadow's color, 0 Silver to 1 Black: `target`, or during a
+    /// color change with no spin, from `fade.from` to `target` over `ColorPick.colorFade`, with the
+    /// 2D device's own curve (ease in and out).
+    nonisolated static func shadowBlack(_ target: Double, fade: (from: Double, start: Date)?, at now: Date) -> Double {
+        guard let fade else { return target }
+        let t = min(1, max(0, now.timeIntervalSince(fade.start) / ColorPick.colorFade))
+        let eased = t * t * (3 - 2 * t)
+        return fade.from + (target - fade.from) * eased
     }
 
     /// The 3D body and its shadow, under the 2D device that shows with opacity `shown`.
@@ -676,15 +704,28 @@ final class K3DLayerView: MTKView {
     /// `K3DPresentGate.safety` later, opens the gate again.
     func presentedInTransaction() {
         let number = presentGate.presented()
-        CATransaction.begin()
-        CATransaction.setCompletionBlock(Self.commitHandler(for: self, number: number))
-        CATransaction.commit()
+        // Right after the commit of the transaction the frame is presented in (macOS 14). If
+        // that cannot be added, the completion block of a nested transaction (after the commit).
+        let handler = Self.commitHandler(for: self, number: number)
+        if !CATransaction.addCommitHandler(handler, forPhase: .postCommit) {
+            CATransaction.begin()
+            CATransaction.setCompletionBlock(handler)
+            CATransaction.commit()
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + K3DPresentGate.safety) { [weak self] in self?.presentCommitted(number) }
     }
 
     /// Made outside the main actor, as `K3DRenderer.presentedHandler`: Core Animation calls it.
     nonisolated static func commitHandler(for view: K3DLayerView, number: Int) -> @Sendable () -> Void {
-        { [weak view] in Task { @MainActor in view?.presentCommitted(number) } }
+        { [weak view] in
+            // Core Animation commits the main thread's transaction on the main thread: open the
+            // gate at once there, so the skipped frame comes in the next display pass.
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { view?.presentCommitted(number) }
+            } else {
+                Task { @MainActor in view?.presentCommitted(number) }
+            }
+        }
     }
 
     func presentCommitted(_ number: Int) {

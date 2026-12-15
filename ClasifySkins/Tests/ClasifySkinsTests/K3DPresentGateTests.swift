@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import ClasifySkins
@@ -10,27 +11,34 @@ import Testing
 struct K3DPresentGateTests {
     @Test func aDrawAfterTheCommitTakesADrawable() {
         var gate = K3DPresentGate()
-        #expect(gate.mayDraw(handover: false))
+        let r1 = gate.mayDraw(handover: false)
+        #expect(r1)
         let first = gate.presented()
-        #expect(!gate.committed(first))  // nothing was skipped
+        let r2 = gate.committed(first)
+        #expect(!r2)  // nothing was skipped
         #expect(gate.pending == nil)
-        #expect(gate.mayDraw(handover: false))
+        let r3 = gate.mayDraw(handover: false)
+        #expect(r3)
     }
 
     @Test func aSecondDrawInTheSameTransactionWaitsForTheCommit() {
         var gate = K3DPresentGate()
         let first = gate.presented()
-        #expect(!gate.mayDraw(handover: false))
+        let r4 = gate.mayDraw(handover: false)
+        #expect(!r4)
         #expect(gate.redraw)
-        #expect(gate.committed(first))  // the skipped frame is drawn now
+        let r5 = gate.committed(first)
+        #expect(r5)  // the skipped frame is drawn now
         #expect(!gate.redraw && gate.pending == nil)
-        #expect(gate.mayDraw(handover: false))
+        let r6 = gate.mayDraw(handover: false)
+        #expect(r6)
     }
 
     @Test func aHandOverFrameIsAlwaysDrawn() {
         var gate = K3DPresentGate()
         _ = gate.presented()
-        #expect(gate.mayDraw(handover: true))
+        let r7 = gate.mayDraw(handover: true)
+        #expect(r7)
         #expect(!gate.redraw)
     }
 
@@ -38,10 +46,13 @@ struct K3DPresentGateTests {
         var gate = K3DPresentGate()
         let first = gate.presented()
         let second = gate.presented()  // a hand-over frame, drawn while the first waited
-        #expect(!gate.committed(first))
+        let r8 = gate.committed(first)
+        #expect(!r8)
         #expect(gate.pending == second)
-        #expect(!gate.mayDraw(handover: false))
-        #expect(gate.committed(second))
+        let r9 = gate.mayDraw(handover: false)
+        #expect(!r9)
+        let r10 = gate.committed(second)
+        #expect(r10)
     }
 
     /// The commit may never be reported (the view left its window): the safety timer opens the
@@ -54,5 +65,35 @@ struct K3DPresentGateTests {
         try await Task.sleep(for: .seconds(K3DPresentGate.safety + 0.15))
         #expect(view.presentGate.pending == nil)
         #expect(view.mayTakeDrawable(handover: false))
+    }
+}
+
+/// CLA-299 step 2 (Codex on #875): with Reduce Motion on (no spin), a Silver/Black change
+/// crossfades the 2D device in `ColorPick.colorFade`. The Metal shadow, the one shadow now, fades
+/// with it instead of switching at once.
+struct K3DShadowFadeTests {
+    typealias Flip = K3DFlipView<EmptyView>
+
+    @Test func withNoFadeTheShadowIsTheTarget() {
+        #expect(Flip.shadowBlack(1, fade: nil, at: .now) == 1)
+    }
+
+    @Test func aColorChangeWithNoSpinFadesTheShadowWithTheDevice() {
+        let start = Date(timeIntervalSinceReferenceDate: 1000)
+        let fade = (from: 0.0, start: start)
+        #expect(Flip.shadowBlack(1, fade: fade, at: start) == 0)  // still Silver's at the change
+        let half = Flip.shadowBlack(1, fade: fade, at: start.addingTimeInterval(ColorPick.colorFade / 2))
+        #expect(abs(half - 0.5) < 0.01)
+        #expect(Flip.shadowBlack(1, fade: fade, at: start.addingTimeInterval(ColorPick.colorFade)) == 1)
+        #expect(Flip.shadowBlack(1, fade: fade, at: start.addingTimeInterval(5)) == 1)
+    }
+
+    @Test func aChangeBackInAFadeGoesOnFromWhereItIs() {
+        let start = Date(timeIntervalSinceReferenceDate: 1000)
+        let now = start.addingTimeInterval(ColorPick.colorFade / 2)
+        let shown = Flip.shadowBlack(1, fade: (from: 0, start: start), at: now)
+        let back = (from: shown, start: now)
+        #expect(abs(Flip.shadowBlack(0, fade: back, at: now) - shown) < 0.001)
+        #expect(Flip.shadowBlack(0, fade: back, at: now.addingTimeInterval(ColorPick.colorFade)) == 0)
     }
 }
