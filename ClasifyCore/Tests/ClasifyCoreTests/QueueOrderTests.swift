@@ -109,6 +109,15 @@ import Testing
         #expect(!QueueOrder.needsTopUp(count: 765, queued: 25, index: nil, entries: 25))
     }
 
+    /// CLA-326 (build 92): MusicKit played the one picked song but showed no current entry, so
+    /// no top-up ran and Next ended the queue. With only our one picked song queued, that song
+    /// is the one that plays: the next rows join.
+    @Test func theOneSongStartGrowsWithNoCurrentEntry() {
+        #expect(QueueOrder.needsTopUp(count: 767, queued: 1, index: nil, entries: 1))
+        #expect(!QueueOrder.needsTopUp(count: 767, queued: 26, index: nil, entries: 26))  // after it: as before
+        #expect(!QueueOrder.needsTopUp(count: 1, queued: 1, index: nil, entries: 1))  // a one-song list has no more
+    }
+
     @Test func aTopUpAddsTheNextStepOfTheOrder() {
         #expect(QueueOrder.topUpRows(count: 765, queued: 25) == 25..<50)
         #expect(QueueOrder.topUpRows(count: 765, queued: 750) == 750..<765)  // the last, short step

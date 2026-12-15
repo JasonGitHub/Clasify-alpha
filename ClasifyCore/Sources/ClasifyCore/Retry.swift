@@ -23,35 +23,73 @@ public enum Retry {
 
     /// `read`'s value: it tries once, then once more after each of `waits`, until one try works.
     /// nil when every try throws, or when the task is cancelled before the next try.
+    /// CLA-314: `tried` gets each try's time and error (nil when it worked), in order.
     @MainActor
     public static func value<T>(
         waits: [Duration] = catalogWaits,
         sleep: @MainActor (Duration) async -> Void = Retry.sleep,
+        tried: @MainActor (Try) -> Void = { _ in },
         _ read: @MainActor () async throws -> T
     ) async -> T? {
-        if let value = try? await read() { return value }
+        func once() async -> T? {
+            let started = ContinuousClock.now
+            do {
+                let value = try await read()
+                tried(Try(ms: PlayLog.ms(since: started), error: nil))
+                return value
+            } catch {
+                tried(Try(ms: PlayLog.ms(since: started), error: error))
+                return nil
+            }
+        }
+        if let value = await once() { return value }
         for wait in waits {
             await sleep(wait)
             if Task.isCancelled { return nil }
-            if let value = try? await read() { return value }
+            if let value = await once() { return value }
         }
         return nil
+    }
+
+    /// CLA-314: one try of a read: how long it took, and its error, nil when it worked.
+    public struct Try: Sendable {
+        public let ms: Int
+        public let error: (any Error)?
+        public init(ms: Int, error: (any Error)?) {
+            self.ms = ms
+            self.error = error
+        }
+    }
+
+    /// CLA-314: the play log line for batch `index` (from 0) of `count`, or nil when it needed one
+    /// try of at most 1 s. Times and error kinds only (`kind` gives an error's domain and code),
+    /// never an ID or a name.
+    public static func batchLine(index: Int, count: Int, tries: [Try], kind: (any Error) -> String) -> String? {
+        guard tries.count > 1 || tries.contains(where: { $0.ms > 1000 }) else { return nil }
+        let times = tries.map { String($0.ms) }.joined(separator: "/")
+        let errors = tries.compactMap { $0.error.map(kind) }
+        return "catalog batch \(index + 1) of \(count): tries \(tries.count), ms per try \(times)"
+            + (errors.isEmpty ? ", no error" : ", errors " + errors.joined(separator: "; "))
     }
 
     /// `read` for each batch, in order, each with `value`'s tries. After the first batch that
     /// still fails, the later batches try once only, with no wait, so a catalog that can't be
     /// reached at all costs the waits once per call, not once per batch (CTO, #698). `failed`
-    /// is true when any batch gave nothing.
+    /// is true when any batch gave nothing. CLA-314: `tried` gets each batch's tries when it ends.
     @MainActor
     public static func batches<Batch, T>(
         _ batches: [Batch],
         waits: [Duration] = catalogWaits,
         sleep: @MainActor (Duration) async -> Void = Retry.sleep,
+        tried: @MainActor (_ index: Int, _ tries: [Try]) -> Void = { _, _ in },
         _ read: @MainActor (Batch) async throws -> T
     ) async -> (values: [T], failed: Bool) {
         var values: [T] = [], failed = false
-        for batch in batches {
-            if let value = await value(waits: failed ? [] : waits, sleep: sleep, { try await read(batch) }) {
+        for (index, batch) in batches.enumerated() {
+            var tries: [Try] = []
+            let value = await value(waits: failed ? [] : waits, sleep: sleep, tried: { tries.append($0) }) { try await read(batch) }
+            tried(index, tries)
+            if let value {
                 values.append(value)
             } else {
                 failed = true

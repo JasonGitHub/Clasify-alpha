@@ -137,7 +137,7 @@ struct PocketMeasures: Equatable, Sendable {
     /// - Cover Flow (#828, Jason 11:31 JST 12-14): 161.3 point covers at 24.3, 89 then 28.6
     ///   apart, depth 115.6, with Now Playing's reflection: 54.5 / 150 of the side, and one fade
     ///   for both, 0.35 to 0 (`phoneReflectionFade`, Jason 11:37 JST 12-14).
-    /// - The song panel: 247.5 high at all lengths; the side covers move 52.8 out.
+    /// - The song panel: 247.5 high at all lengths; the side covers move 46.8 out (CLA-327).
     /// - The shuffle and repeat slider moves down with the progress bar, under the bigger cover.
     /// #828 (Jason 11:37 JST 12-14): the phone's one reflection fade, for Now Playing's cover and
     /// Cover Flow's: 0.35 at the cover's edge to 0 at its end, in a straight line.
@@ -152,7 +152,8 @@ struct PocketMeasures: Equatable, Sendable {
         nowTilt: 0.001259 / 1.185,
         nowTextLeft: 176.8, nowTextTops: [57.3, 76.3, 92.6, 127.7],  // CLA-228: -7.1, -9.4, -9.9, +7.8; CLA-305: +6
         flowSide: 161.3, flowTop: 24.3, flowFirst: 89, flowStep: 28.6, flowPerspective: 115.6,
-        flowSpread: 44 * 1.2, flowPixelSide: 120 * 1.2,
+        flowSpread: 44 * 1.2 - 6,  // CLA-327: 46.8, each side cover's inner edge under the panel (the Mac's 44 has no gap)
+        flowPixelSide: 120 * 1.2,
         flowReflectionRatio: 54.5 / 150,
         flowReflectionFade: phoneReflectionFade,
         panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,
@@ -212,15 +213,6 @@ enum Pocket {
         screenGlass == .white ? .vertical(Color(hex: 0xffffff), Color(hex: 0xf0f1f3)) : glass
     }
     static var selection: LinearGradient { .vertical(Color(hex: 0x5aa3f0), Color(hex: 0x1f6fd1)) }
-    /// The photo's soft blue: the fill of the progress and volume bars, the scrub diamond and the slider knob.
-    static var soft: LinearGradient {
-        LinearGradient(
-            stops: [
-                .init(color: Color(hex: 0x8ea6d6), location: 0), .init(color: Color(hex: 0x6993c5), location: 0.55),
-                .init(color: Color(hex: 0x7eb6e7), location: 0.85), .init(color: Color(hex: 0x82adcd), location: 1),
-            ],
-            startPoint: .top, endPoint: .bottom)
-    }
     /// The empty part of the four Now Playing bars, with no border. CLA-266: shaded like a glass tube, with a thin grey
     /// line at the top and bottom, a light upper half, a step at the middle and a slightly darker lower half.
     static var barTrack: LinearGradient {
@@ -231,8 +223,8 @@ enum Pocket {
         (0, 0xd9dadc), (0.04, 0xd9dadc), (0.09, 0xfefefe), (0.28, 0xf4f4f5), (0.5, 0xf0f0f1), (0.54, 0xe5e5e7),
         (0.74, 0xe8e8ea), (0.88, 0xededef), (0.94, 0xe9e9eb), (0.97, 0xd8d9db), (1, 0xd8d9db),
     ]
-    /// CLA-273 "Blue 1": the fill of the playing progress bar only, with a hard step at the middle. The volume bar,
-    /// the slider knob and the scrub diamond keep `soft`.
+    /// CLA-273 "Blue 1": the fill of the playing progress bar, with a hard step at the middle. #820: the volume bar,
+    /// the slider knob and the scrub diamond take it too.
     static var progressFill: LinearGradient {
         LinearGradient(
             stops: progressFillStops.map { .init(color: Color(hex: $0.1), location: $0.0) }, startPoint: .top, endPoint: .bottom)
@@ -505,11 +497,17 @@ struct PocketScreen: View {
                 Text("OFF").font(.helvetica(9, bold: true)).foregroundStyle(Pocket.offline)
             }
             if Labels.betaTag(on: top.screen, in: state) { BetaTag() }
-            switch Labels.playMark(in: state) {
-            case .playing: TitleMark(icon: .play, label: "Playing")
-            case .paused: TitleMark(icon: .pause, label: "Paused")
-            case nil: EmptyView()
+            Group {
+                switch Labels.playMark(in: state) {
+                case .playing: TitleMark(icon: .play, label: "Playing")
+                case .paused: TitleMark(icon: .pause, label: "Paused")
+                case nil: EmptyView()
+                }
             }
+            // CLA-347: the play mark follows the player, as built. With no older song playing,
+            // it fades in (0.2 s) when the song fills the empty Now Playing.
+            .transition(.opacity)
+            .animation(reduceMotion ? nil : PocketNowPlaying.arrivalFade, value: top.screen.nowLoadingList != nil)
             // The battery, 7 points after the play mark. A Mac with no battery shows none, and
             // the setup screens show none (Round 13).
             if setupPreview == nil, let battery = Labels.battery(in: state) {
@@ -560,6 +558,10 @@ struct PocketScreen: View {
     /// the panel, so its cover still turns over while the album loads (CLA-46).
     private var message: Labels.Message? {
         if case .albumPanel = top.screen { return nil }
+        // CLA-347: the empty Now Playing draws its own shapes, with no "Loading…".
+        if top.screen.nowLoadingList != nil { return nil }
+        // CLA-337: on the iPhone, a list that loads draws its row shapes (`PocketList`).
+        if PocketList.drawsShapes(top, in: state) || PocketCoverFlow.drawsEmptyCovers(top, in: state) { return nil }
         return Labels.message(for: top, in: state)
     }
 
@@ -569,7 +571,9 @@ struct PocketScreen: View {
         } else if state.coverFlowFrame != nil || state.nowOverPanel || state.nowOverCovers {
             // Cover Flow, its song panel over it, and Now Playing when the cover flew there.
             PocketCoverFlow(state: state, input: input, landed: landedSeq == state.navSeq)
-        } else if top.screen == .now {
+        } else if top.screen == .now || top.screen.nowLoadingList != nil {
+            // CLA-347: one view for the empty Now Playing and the song that fills it, so the
+            // song arrives in place (`PocketNowPlaying.arrival`).
             PocketNowPlaying(state: state, input: input)
         } else if top.screen == .about {
             PocketAbout(state: state)
@@ -700,9 +704,29 @@ struct PocketList: View {
                               waitsForNames: state.refreshing.contains(AppState.readKey(.playlists)),
                               songWords: (state.words.oneSong, state.words.manySongs))
             }
-            ForEach(shown, id: \.self) { index in
-                PocketRow(text: Labels.row(rows[index], on: top.screen, in: state),
-                          selected: index == top.sel, scrolls: scrolls, height: height)
+            if Self.shapeScreen(top.screen) && state.features.loadingShapes {
+                // CLA-337: the row shapes while the list loads, then the rows arrive.
+                LoadingRows(loading: Self.drawsShapes(top, in: state), rows: state.shownRows) { arrived in
+                    VStack(spacing: 0) {
+                        ForEach(0..<state.shownRows, id: \.self) { i in
+                            Self.shape(i, two: Self.twoLine(top.screen), height: height, arrived: arrived(i),
+                                       keepsSelection: top.sel == first)
+                        }
+                    }
+                } real: { arrived in
+                    VStack(spacing: 0) {
+                        ForEach(shown, id: \.self) { index in
+                            PocketRow(text: Labels.row(rows[index], on: top.screen, in: state),
+                                      selected: index == top.sel, scrolls: scrolls, height: height)
+                                .opacity(arrived(index - first))
+                        }
+                    }
+                }
+            } else {
+                ForEach(shown, id: \.self) { index in
+                    PocketRow(text: Labels.row(rows[index], on: top.screen, in: state),
+                              selected: index == top.sel, scrolls: scrolls, height: height)
+                }
             }
             // Its line sits at the bottom. CLA-196: Pick Your myPod has the color step's words.
             if top.screen == .color || top.screen == .pickBody { ColorPickWords(state: state).layoutPriority(1) }
@@ -720,6 +744,35 @@ struct PocketList: View {
         .overlay(alignment: .topTrailing) {
             if scrolls { scrollBar(first: first, count: rows.count) }
         }
+    }
+
+    /// CLA-337: the lists that show row shapes while they load: songs and albums (two lines),
+    /// playlists and artists (one line). Cover Flow and the song panel draw their own.
+    static func shapeScreen(_ screen: Screen) -> Bool {
+        switch screen {
+        case .tracks, .albums, .playlists, .artists: true
+        default: false
+        }
+    }
+
+    static func twoLine(_ screen: Screen) -> Bool {
+        switch screen {
+        case .tracks, .albums: true
+        default: false
+        }
+    }
+
+    /// The list draws its row shapes in place of "Loading…": on the iPhone, while it loads.
+    static func drawsShapes(_ frame: Frame, in state: AppState) -> Bool {
+        state.features.loadingShapes && frame.loading && !frame.error && shapeScreen(frame.screen)
+    }
+
+    /// Row `i`'s shape (0 = the top row, which has the selection bar), at the rows' text inset.
+    /// `keepsSelection`: the real selection is on row 0 too (`ShapeRow.keepsSelection`).
+    static func shape(_ i: Int, two: Bool, height: CGFloat, arrived: Double = 0, keepsSelection: Bool = false) -> ShapeRow {
+        two ? ShapeRow(first: ShapeWidths.twoLine(i).0, second: ShapeWidths.twoLine(i).1, selected: i == 0, height: height,
+                       arrived: arrived, keepsSelection: keepsSelection)
+            : ShapeRow(first: ShapeWidths.oneLine(i), selected: i == 0, height: height, arrived: arrived, keepsSelection: keepsSelection)
     }
 
     /// The shortest thumb, so a long list does not shrink it to a thin line.

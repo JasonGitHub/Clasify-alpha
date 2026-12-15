@@ -19,11 +19,22 @@ final class PhoneHaptics {
     // light selection tick again (Jason 16:14 JST 12-12: the stronger tick was too much).
     private let generator = UISelectionFeedbackGenerator()
     private let pressGenerator = UIImpactFeedbackGenerator(style: .medium)
+    /// CLA-311 (Jason 09:34 JST 12-15): the Now Playing icons' tap is light.
+    private let iconGenerator = UIImpactFeedbackGenerator(style: .light)
 
     init(store: Store) {
         self.store = store
         generator.prepare()
         pressGenerator.prepare()
+        iconGenerator.prepare()
+    }
+
+    /// CLA-311: the tap of Now Playing's shuffle and repeat icons, lighter than a press (Jason
+    /// 09:34 JST 12-15). The Clicker setting turns it off too.
+    func iconTap() {
+        guard store?.state.clicker == true else { return }
+        iconGenerator.impactOccurred()
+        iconGenerator.prepare()
     }
 
     /// The tap of the center button and of the ring's four presses (Jason 14:41 and 15:16 JST
@@ -61,10 +72,26 @@ final class PhoneHaptics {
     func step() {
         guard store?.state.clicker == true else { return }
         Clicker.shared.click()
+        tick()
+    }
+
+    /// CLA-306: a cover that the finger or a coast brings to the middle: one click and the
+    /// step's tap, as a wheel step (Jason 12:08 JST 12-15: the click per cover stays; only the
+    /// click on every finger move went, `PocketSkin.fingerMoves`). The store sends at most one
+    /// per `Store.flowTickGap`. The Clicker setting turns both off.
+    func flowTick() {
+        guard store?.state.clicker == true else { return }
+        Clicker.shared.click()
+        if tick() { store?.flowTapped() }  // CLA-336: counted in the play log's gesture line
+    }
+
+    /// The selection tap, at most once per `minGap`. True when it asked for one.
+    @discardableResult private func tick() -> Bool {
         let now = ContinuousClock.now
-        if let lastTick, now - lastTick < Self.minGap { return }
+        if let lastTick, now - lastTick < Self.minGap { return false }
         lastTick = now
         generator.selectionChanged()
         generator.prepare()  // keeps the Taptic Engine ready for the next step
+        return true
     }
 }

@@ -26,5 +26,7 @@ public enum LibraryAdd: Equatable, Sendable {
 @MainActor
 public protocol LibraryWriter: AnyObject {
     /// Adds the song with this ID (`AppState.current.track`, the playing song) to the library.
-    func add(_ track: String) async -> LibraryAdd
+    /// CLA-320: calls `willAdd` once, after its checks, right before the add itself, so the
+    /// store can say "Added to Library" at once; not when it ends before an add.
+    func add(_ track: String, willAdd: @escaping @MainActor () -> Void) async -> LibraryAdd
 }

@@ -36,7 +36,7 @@ enum Labels {
         case .confirm: state.launchBuild ? "Sign out?" : "Log out?"  // paid flow: the launch build signs out of myPod
         case .about: "About"
         case .licenses, .license: "Licenses"  // card BF, change 213: the text screen shows its name under the bar
-        case .now: "Now Playing"
+        case .now, .nowLoading: "Now Playing"  // CLA-347: also while the song comes
         // Setup (Round 13). Hello shows no title bar text.
         case .hello: ""
         case .color: "Pick Your Color"
@@ -121,7 +121,8 @@ enum Labels {
         case .menuBar: return RowText(label: "Menu Bar", value: onOff(state.menuBar))
         case .audioQuality: return RowText(label: "Audio Quality", value: state.audioQuality ? "Show" : "Hide")  // CLA-272
         case .screenGlass: return RowText(label: "Screen", value: state.screenGlass.rawValue)  // CLA-227
-        case .keepScreenOn: return RowText(label: "Keep Screen On", value: onOff(state.keepScreenOn))  // CLA-226
+        // CLA-226; Jason 01:33 JST 12-15: was "Keep Screen On" with On / Off.
+        case .keepScreenOn: return RowText(label: "Screen On", value: state.keepScreenOn ? "While Playing" : "Off")
         case .about: return RowText(label: "About", opens: true)
         case .logOut: return RowText(label: "Log out", opens: true)
         case .cancel: return RowText(label: "Cancel")

@@ -5,7 +5,7 @@ import Foundation
 extension Store {
     /// One line for each effect sent to the player, for the engine's reports, for a load that
     /// failed, for a new toast and for a change of the play settings.
-    func logPlay(_ action: Action, from before: AppState, effects: [Effect]) {
+    func logPlay(_ action: Action, from before: AppState, effects: [Effect], now: Double) {
         let log = playLog
         guard log.isOn else { return }
         switch action {
@@ -16,6 +16,12 @@ extension Store {
         case .readFailed(let token, let status): log.add("read failed token \(token) status \(status.map(String.init) ?? "-")")
         case .tick where state.top.screen == .now && before.top.screen != .now && state.stack.count == before.stack.count + 1:
             log.add("idle: Now Playing from \(before.top.screen.eventName)")
+        case .resumeRead(_, let id, let tracks) where before.resumeBox.value.reading:  // CLA-331, no IDs
+            let found = tracks?.contains { $0.id == id } ?? false
+            log.add("resume spot: " + (state.resumePick != nil ? "found" : tracks == nil ? "read failed"
+                : found ? "another song showed first" : "song gone"))
+        case .libraryAddEnded(let result, let id) where before.addsRunning[id] == true && state.current?.track != id:
+            log.add("library add: ended \(result) after the song changed, no toast")  // CLA-320 (d), no IDs
         case .accountChanged:  // CLA-269: the decision the reducer took
             log.add("account changed: " + (state.restoring && !before.restoring ? "lists and queue forgotten, reading again" : "nothing done"))
         default: break
@@ -25,12 +31,15 @@ extension Store {
             case .load(let id, let context, let autoplay, let gen):
                 // The row picked on the screen before the action: a select opens Now Playing first.
                 log.add("send load track \(id) list \(context ?? "-") row \(before.top.sel) on \(before.top.screen) autoplay \(autoplay) gen \(gen)")
+            case .loadAt(let id, let context, let at, let gen):  // CLA-331
+                log.add("send load track \(id) list \(context ?? "-") at \(at.map { "\(Int($0)) s" } ?? "0") autoplay true gen \(gen)")
             case .pause: log.add("send pause")
             case .resume: log.add("send play")
             case .stop: log.add("send stop")
             case .next(let gen): log.add("send next gen \(gen)")
             case .prev(let gen): log.add("send prev gen \(gen)")
             // A scrub seeks on each wheel step: the player logs the scrub's start and end (CLA-236).
+            case .readResumeSong: log.add("resume spot: read start")  // CLA-331, no IDs
             case .setShuffle(let on): log.add("send shuffle \(on)")
             case .setRepeat(let mode): log.add("send repeat \(mode.rawValue)")
             default: break
@@ -39,6 +48,7 @@ extension Store {
         logReads(action, from: before, effects: effects, to: log)
         if !state.toast.isEmpty && state.toast != before.toast { log.add("toast \(state.toast)") }
         if state.settings.playValues != before.settings.playValues { log.add(state.settings.playValues) }
+        for line in artLog.lines(from: before, to: state, now: now) { log.add(line) }  // CLA-334
     }
 }
 
@@ -62,15 +72,38 @@ extension Store {
         default: break
         }
         if state.coverFlowHoldAt != nil && before.coverFlowHoldAt == nil {
-            log.add("cover flow open waits for the playlist list")
+            let lists = state.coverFlowHoldForAll ? (state.playlistsLoaded ? "the All list" : "the playlist list and the All list") : "the playlist list"
+            log.add("cover flow open waits for \(lists)")  // CLA-335: the All list too
         } else if state.top.screen == .coverFlow && before.top.screen != .coverFlow {
             let list = state.playlistsLoaded ? "read" : state.refreshing.contains(AppState.readKey(.playlists)) ? "reading" : "not read"
             log.add("cover flow open: playlists \(list)")
         }
         if before.coverFlowHoldAt != nil && state.coverFlowHoldAt == nil {
-            let why = state.playlistsLoaded && !before.playlistsLoaded ? "playlists in" : action == .tick ? "time limit" : "read failed or left"
+            let allIn = state.loadedTracks.contains(Playlist.allSongsID) && !before.loadedTracks.contains(Playlist.allSongsID)
+            let why = allIn ? "all list in" : state.playlistsLoaded && !before.playlistsLoaded ? "playlists in"
+                : action == .tick ? "time limit" : "read failed or left"
             log.add("cover flow wait ended: \(why)")
         }
+        logCoverFlowList(action, from: before, to: log)
+    }
+
+    /// CLA-335: a read changed Cover Flow's list while it showed its covers, so the covers next to
+    /// the middle can change with no touch. Counts only, no names.
+    func logCoverFlowList(_ action: Action, from before: AppState, to log: PlayLog) {
+        let from: String
+        switch action {
+        case .artTracksRead(_, let id, _): from = id == Playlist.allSongsID ? "all" : "reread"
+        case .tracksRefreshed: from = "reread"
+        case .playlistsRefreshed, .playlistsLoaded: from = "playlists"
+        default: return
+        }
+        guard before.top.screen == .coverFlow, !before.top.loading, state.top.screen == .coverFlow, !state.top.loading
+        else { return }
+        let old = before.coverFlowAlbums, new = state.coverFlowAlbums
+        guard old.map(\.id) != new.map(\.id) else { return }
+        let middle = { (sel: Int, list: [Album]) in list.indices.contains(sel) ? list[sel].id : nil }
+        let kept = middle(before.top.sel, old) == middle(state.top.sel, new)
+        log.add("cover flow list: \(old.count) -> \(new.count) covers while open, middle \(kept ? "kept" : "moved"), from \(from)")
     }
 
     /// A list's name for the play log: the main lists by name, any other by its kind only.

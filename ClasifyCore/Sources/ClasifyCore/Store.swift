@@ -9,6 +9,9 @@ public protocol Player: AnyObject {
     /// Report `.position` and `.trackEnded` for this load with the same `generation`.
     /// `context` is the playlist ID (a Spotify URI, or `Playlist.likedSongsID`), or nil.
     func load(trackID: String, context: String?, autoplay: Bool, generation: Int)
+    /// CLA-331: the same load, starting at `at` seconds (nil: the start), so no sound comes from
+    /// before that place. The default loads, then seeks.
+    func load(trackID: String, context: String?, autoplay: Bool, at: Double?, generation: Int)
     func pause()
     func resume()
     func stop()
@@ -31,6 +34,10 @@ public protocol Player: AnyObject {
 }
 
 extension Player {
+    public func load(trackID: String, context: String?, autoplay: Bool, at: Double?, generation: Int) {
+        load(trackID: trackID, context: context, autoplay: autoplay, generation: generation)
+        if let at, at > 0 { seek(to: at, generation: generation) }
+    }
     public func setActive(_ on: Bool) {}
     public func quit() {}
 }
@@ -86,6 +93,10 @@ public protocol Library: AnyObject {
     func reread(_ playlist: String) async -> [Track]?
     /// The details of one track ("spotify:track:<id>"). Returns nil when the read fails.
     func track(_ id: String) async -> Track?
+    /// CLA-338: the last run's song, for the restore: `[song]` when found, `[]` when it is gone
+    /// from `list`, nil when a read failed. The default reads the whole list (as CLA-331 did)
+    /// and keeps only that song.
+    func resumeSong(_ id: String, in list: String) async -> [Track]?
     /// Reads Liked Songs and the playlist list in the background, at most two reads at a time,
     /// so that a later `playlists()` or `tracks(of:)` can answer at once. CLA-194: answers the
     /// size of what it read, for `app_speed` (no extra read).
@@ -124,6 +135,11 @@ extension Library {
     public func rereadArtists() async -> [Playlist]? { await artists() }
     public func failureStatus(of key: String) -> Int? { nil }
     public func restoreSession(asking: Bool) async -> LoginResult { await restoreSession() }
+    public func resumeSong(_ id: String, in list: String) async -> [Track]? {
+        // Only the saved song, as the contract says (Codex on #919): the Store gives a one-song
+        // answer the saved ID, so a list left with one other song must not count as found.
+        list.isEmpty ? await track(id).map { [$0] } : await tracks(of: list)?.filter { $0.id == id }
+    }
 }
 
 /// CLA-194, `app_speed`: how many playlists and songs the start's prefetch read, each nil when
@@ -215,8 +231,29 @@ public final class Store {
     /// Called after each `.wheel` step that moved something (see `wheelMoved`). The app clicks
     /// and ticks the trackpad here.
     @ObservationIgnored public var onWheelStep: (@MainActor () -> Void)?
+    /// CLA-306: the running coast's steps (`.flowSteps`), and when the last finger step ticked.
+    /// CLA-306: called on each move of the middle cover by a finger or a coast step (no cap),
+    /// so the phone starts the cover loads there (`ArtworkLoader.coverFlowMoved`).
+    @ObservationIgnored public var onFlowMoved: (@MainActor () -> Void)?
+    /// CLA-306: a cover that a finger or a coast brings to the middle, at most once per
+    /// `flowTickGap`. The phone clicks and taps here, once per cover (Jason 12:08 JST 12-15);
+    /// the finger's moves themselves never click. `onWheelStep` stays the wheel's own step.
+    @ObservationIgnored public var onFlowTick: (@MainActor () -> Void)?
+    @ObservationIgnored var flowStepper: Task<Void, Never>?
+    @ObservationIgnored private var lastFlowTick = -Double.infinity
+    /// CLA-306: finger steps tick at most once in this many seconds; a long flick passes more
+    /// covers than that, and the extra ones are silent.
+    static let flowTickGap = 0.025
     /// CLA-230: the play log. Off unless the app starts it (the iPhone does); tests give their own.
     @ObservationIgnored public var playLog = PlayLog.shared
+    /// CLA-334: the main menu cover sets' play log lines.
+    @ObservationIgnored var artLog = MainArtLog()
+    /// CLA-336: the play log line per Cover Flow finger gesture.
+    @ObservationIgnored var flowLog = FlowGestureLog()
+
+    /// CLA-336: the phone asked the Taptic Engine for a flow step's tap (in `onFlowTick`), for
+    /// the play log's "taps" count.
+    public func flowTapped() { flowLog.tapped() }
     /// #809: adds the playing song to the library. Only the iPhone sets it; nil on the Mac,
     /// where the library stays read-only. With none, the center does not hold
     /// (`AppState.hasLibraryWriter`), and an add that still comes ends as `.failed`.
@@ -269,6 +306,8 @@ public final class Store {
     @ObservationIgnored private var after: (problem: String, at: Double, back: Bool, service: MusicService)?
     /// Where the settings are saved. When set, `init` loads them into the state.
     @ObservationIgnored private let settingsStore: (any SettingsStore)?
+    /// CLA-331: the last spot written to (or loaded from) `settingsStore`.
+    @ObservationIgnored private var resumeWritten: ResumeSpot?
     /// Card BV: the launch check's source. With none, the check finds nothing.
     @ObservationIgnored private let betaFeed: (any BetaFeed)?
     /// CLA-128: the activation server. With none, the requests get no answer.
@@ -291,12 +330,21 @@ public final class Store {
         }
         if let settings {
             self.state.settings = Settings(from: settings)
+            resumeWritten = ResumeSpot(from: settings)
             // The player keeps its own shuffle and repeat for when it takes over playback later.
             player.setShuffle(self.state.shuffle)
             player.setRepeat(self.state.repeatMode)
         }
         // CLA-202: a saved service that this platform does not have reads as its first one.
         if !self.state.features.services.contains(self.state.service) { self.state.service = self.state.features.services[0] }
+        // CLA-331: the last run's song, shown paused once its list is read (`resumeStep`).
+        if let settings, let spot = ResumeSpot(from: settings) {
+            if spot.service == self.state.service, spot.canPlayBack {
+                self.state.resumeWaiting = spot
+            } else {  // another service's spot, or one Spotify cannot load, would never show: it goes (CTO on #895)
+                ResumeSpot.save(nil, to: settings); resumeWritten = nil
+            }
+        }
     }
 
     /// CLA-203: sends an event; a problem gets the 2 minutes before it, within the caps, and
@@ -422,6 +470,54 @@ public final class Store {
         }
     }
 
+    /// CLA-338: the restore's one song under the saved ID.
+    nonisolated static func keyed(_ track: Track, as id: String) -> Track {
+        var track = track
+        track.id = id
+        return track
+    }
+
+    /// CLA-306: a finger action moved Cover Flow's middle cover (the panel did not open).
+    nonisolated static func flowMoved(from old: AppState, to new: AppState) -> Bool {
+        old.top.screen == .coverFlow && new.top.screen == .coverFlow && old.stack.count == new.stack.count
+            && old.top.sel != new.top.sel
+    }
+
+    /// CLA-306: sends `.flowStep` at each of `times` (seconds from now), one per crossing, and
+    /// stops as soon as that coast no longer runs (a finger, another input, its end).
+    private func stepFlow(token: Int, times: [Double]) {
+        flowStepper?.cancel()
+        let sleep = env.sleep
+        flowStepper = Task { [weak self] in
+            var waited = 0.0
+            for (i, time) in times.enumerated() {
+                await sleep(max(0, time - waited))
+                waited = max(waited, time)
+                guard !Task.isCancelled, let self, case .coast(_, _, let running)? = self.state.flowGesture, running == token else { return }
+                self.send(.flowStep(token: token, last: i == times.count - 1))
+            }
+        }
+    }
+
+    /// CLA-331: writes the song on screen and its place, in this `send`, so a kill or an update
+    /// right after a quit or the app leaving the front finds it saved.
+    private func saveResumeSpot(_ action: Action, from before: AppState, to store: any SettingsStore) {
+        var now = action == .appInactive
+        if case .willQuit = action { now = true }
+        switch ResumeSpot.write(before: before.resumeSpot, after: state.resumeSpot, written: resumeWritten,
+                                playing: state.isPlaying, now: now) {
+        case .spot(let spot)?: ResumeSpot.save(spot, to: store); resumeWritten = spot
+        case .remove?: ResumeSpot.save(nil, to: store); resumeWritten = nil
+        case nil: break
+        }
+        // CLA-331 (CTO on #895): the last run's spot left with no song on screen that is kept
+        // (its song is gone, another service is on, or Spotify took over a song with no list,
+        // Codex on #901): it is removed, so it does not come back at the next start.
+        if before.resumeWaiting != nil, state.resumeWaiting == nil, state.resumeSpot == nil, resumeWritten != nil {
+            ResumeSpot.save(nil, to: store); resumeWritten = nil
+        }
+    }
+
     /// The action's case name only, never its values (a song list can be long).
     nonisolated static func caseName(_ action: Action) -> String {
         Mirror(reflecting: action).children.first?.label ?? "\(action)"
@@ -438,12 +534,31 @@ public final class Store {
         if case .controlBack = action, before.controlLostAt != nil { after?.back = true }
         if case .willQuit = action { finishAfter(at: now, quit: true) } else { finishAfter(at: now, quit: false) }
         if let settingsStore, state.settings != before.settings { state.settings.save(to: settingsStore) }
+        if let settingsStore { saveResumeSpot(action, from: before, to: settingsStore) }
         if case .wheel = action, wheelMoved(from: before, to: state) { onWheelStep?() }
-        logPlay(action, from: before, effects: effects)
+        // CLA-306: a cover that the finger or a coast brings to the middle taps (no click sound).
+        var flowMoved = false, flowTicked = false
+        if action.isFlow, Self.flowMoved(from: before, to: state) {
+            flowMoved = true
+            onFlowMoved?()
+            if now - lastFlowTick >= Self.flowTickGap {
+                lastFlowTick = now
+                flowTicked = true
+                onFlowTick?()
+            }
+        }
+        if playLog.isOn {  // CLA-336: the line per Cover Flow finger gesture
+            for line in flowLog.record(action, from: before, to: state, moved: flowMoved, ticked: flowTicked, now: now) {
+                playLog.add(line)
+            }
+        }
+        logPlay(action, from: before, effects: effects, now: now)
         for effect in effects {
             switch effect {
             case .load(let id, let context, let autoplay, let gen):
                 player.load(trackID: id, context: context, autoplay: autoplay, generation: gen)
+            case .loadAt(let id, let context, let at, let gen):  // CLA-331
+                player.load(trackID: id, context: context, autoplay: true, at: at, generation: gen)
             case .pause: player.pause()
             case .resume: player.resume()
             case .stop: player.stop()
@@ -521,6 +636,17 @@ public final class Store {
                     let result = await library.tracks(of: id)
                     self?.send(.artTracksRead(token: token, playlist: id, tracks: result))
                 }
+            case .readResumeSong(let list, let id):  // CLA-331
+                let (library, gen) = (self.library, serviceGen)
+                Task { [weak self] in
+                    var tracks = await library.resumeSong(id, in: list)  // CLA-338: the one song, not its whole list
+                    // CLA-338 (build 101): a one-song answer is the saved song, even under another
+                    // ID (after a hold-Center add, the library copy answers under its library ID).
+                    // It keeps the saved ID, so Play loads it as before the add.
+                    if let only = tracks, only.count == 1, only[0].id != id { tracks = [Self.keyed(only[0], as: id)] }
+                    guard let self, self.serviceGen == gen else { return }  // another service's read
+                    self.send(.resumeRead(list: list, track: id, tracks: tracks))
+                }
             case .readTrack(let id):
                 let (library, gen) = (self.library, serviceGen)
                 Task { [weak self] in
@@ -531,7 +657,11 @@ public final class Store {
             case .addToLibrary(let id):
                 let (writer, gen) = (libraryWriter, serviceGen)
                 Task { [weak self] in
-                    let result = await writer?.add(id) ?? .failed
+                    // CLA-320: the writer's start comes before its end, from the same task.
+                    let result = await writer?.add(id, willAdd: { [weak self] in
+                        guard let self, self.serviceGen == gen else { return }
+                        self.send(.libraryAddStarted(track: id))
+                    }) ?? .failed
                     guard let self, self.serviceGen == gen else { return }  // the service changed
                     self.send(.libraryAddEnded(result, track: id))
                 }
@@ -548,6 +678,7 @@ public final class Store {
             case .getSpotifyApp: onGetSpotifyApp?()
             case .getPremium: onGetPremium?()
             case .openPrivacy: onOpenPrivacy?()
+            case .flowSteps(let token, let times): stepFlow(token: token, times: times)
             case .openMail: onOpenMail?()
             case .buyApp(let flow): onBuyApp?(flow)
             case .restoreApp(let flow): onRestoreApp?(flow)

@@ -5,13 +5,19 @@ extension AppState {
     /// Seconds with no touch before the screen goes dark.
     public static let darkAfter = 20.0
 
-    /// The screen may be dark now: the phone stays awake and the app is in front.
+    /// The screen may go dark now: the phone stays awake and the app is in front.
     func mayBeDark(at now: Double) -> Bool { appFront && keepAwake(at: now) }
+
+    /// A dark screen may stay dark: the setting is On and the app is in front. CLA-317 (Jason
+    /// 01:26 JST 12-15, "stay dark and give it back to ios to lock"): also after the music has
+    /// been stopped `keepAwakeAfterStop` seconds; then auto-lock is on again and the phone
+    /// locks from dark.
+    func mayStayDark() -> Bool { features.keepScreenOn && keepScreenOn && appFront }
 
     /// The screen goes dark now: lit, `darkAfter` seconds after the last touch.
     public func darkDue(at now: Double) -> Bool { !backlightDark && mayBeDark(at: now) && now >= lastTouchAt + Self.darkAfter }
 
-    /// The dark screen lights now, with no touch: the setting went Off, the music has been stopped
-    /// for 2 minutes (so the phone may lock as normal), or the app left the front.
-    public func litDue(at now: Double) -> Bool { backlightDark && !mayBeDark(at: now) }
+    /// The dark screen lights now, with no touch: the setting went Off, or the app left the
+    /// front. Not after 2 minutes stopped (CLA-317): it stays dark while the phone may lock.
+    public func litDue(at now: Double) -> Bool { backlightDark && !mayStayDark() }
 }

@@ -3,14 +3,14 @@ import QuartzCore
 import SwiftUI
 
 /// Cover Flow with the song panel (Round 9, card AF). Center turns the middle cover over into
-/// the panel with the album's songs, and the side covers move 44 points out. MENU turns it
+/// the panel with the album's songs, and the side covers move `flowSpread` out. MENU turns it
 /// back. `turn` goes from 0 (the cover) to 1 (the panel) on the move's 0.35 s ease-in-out.
 struct CoverFlowTurn<Strip: View>: View, Animatable {
     var turn: Double
     /// The panel to show, or the one that turns back into the cover.
     let panel: AlbumPanel.Shown?
     let state: AppState
-    /// The covers, with the side covers moved out by the given part of 44 points.
+    /// The covers, with the side covers moved out by the given part of `flowSpread`.
     @ViewBuilder let strip: (Double) -> Strip
 
     // `Animatable` is nonisolated while `View` is on the main actor. `turn` is a plain Double
@@ -59,7 +59,8 @@ struct AlbumPanelCard: View {
                     .frame(width: AlbumPanel.width, height: height, alignment: .topLeading)
             } else {
                 AlbumPanel(text: text, sel: panel.sel, off: panel.off, height: height, scrollBar: state.scrollUntil > 0,
-                           message: panel.message, now: panel.bar ? Labels.now(in: state) : nil, t: state.t)
+                           message: panel.message, loading: panel.loading,
+                           now: panel.bar ? Labels.now(in: state) : nil, t: state.t)
                     // The back of the card: turned over once more, so it reads the right way.
                     .scaleEffect(x: turn < 1 ? -1 : 1, y: 1)
             }
@@ -112,6 +113,10 @@ struct AlbumPanel: View {
     let scrollBar: Bool
     /// Loading, an error or no songs: it shows in place of the rows (CLA-46).
     var message: Labels.Message? = nil
+    /// CLA-337, the iPhone (`Features.loadingShapes`): whether the album loads. While it does,
+    /// row shapes show in place of the rows, and then the rows arrive. Nil: no shapes (the Mac,
+    /// which shows `message`).
+    var loading: Bool? = nil
     /// The playing song, for the bar inside the panel's bottom edge (card AK, change 112). Nil: no bar.
     var now: Labels.NowText? = nil
     var t: Double = 0
@@ -134,6 +139,14 @@ struct AlbumPanel: View {
         height - barHeight - (bar ? nowBarHeight : 0)
     }
 
+    /// CLA-327: the panel's corners (all four) and its shadow: plain black, even all around.
+    static let radius: CGFloat = 5
+    static let shadowOpacity = 0.34, shadowRadius: CGFloat = 2
+    /// CLA-329: the top bar's shadow on the list, the same kind as the edge's (blur 4).
+    static let barShadowOpacity = 0.68
+    /// The panel's light grey.
+    static let color = Color(hex: 0xf4f6f8)
+
     /// How far the rows move up: `off` rows, but never past the last row's bottom at the
     /// bottom of the rows' room.
     static func scroll(off: Int, songs: Int, height: CGFloat, bar: Bool = false) -> CGFloat {
@@ -149,12 +162,13 @@ struct AlbumPanel: View {
         return (length, (track - length) * scroll / (all - view))
     }
 
-    /// The top bar: iPhone 4 blue, light over dark with a hard line in the middle.
+    /// The top bar: iPhone 4 blue, light over dark. CLA-329 (Jason 12:40 JST 12-15): a soft
+    /// blend in the middle, no hard line (was a step at 0.5).
     static var bar: LinearGradient {
         LinearGradient(
             stops: [
-                .init(color: Color(hex: 0xb0bccd), location: 0), .init(color: Color(hex: 0x8a9db6), location: 0.5),
-                .init(color: Color(hex: 0x7d92ae), location: 0.5), .init(color: Color(hex: 0x6d84a2), location: 1),
+                .init(color: Color(hex: 0xb0bccd), location: 0), .init(color: Color(hex: 0x8a9db6), location: 0.44),
+                .init(color: Color(hex: 0x7d92ae), location: 0.56), .init(color: Color(hex: 0x6d84a2), location: 1),
             ],
             startPoint: .top, endPoint: .bottom)
     }
@@ -162,20 +176,55 @@ struct AlbumPanel: View {
     var body: some View {
         let scroll = Self.scroll(off: off, songs: text.songs.count, height: height, bar: now != nil)
         VStack(spacing: 0) {
+            // CLA-329 (Jason 12:40 JST 12-15): softer text shadows (were 45 % and 40 %, no blur).
             VStack(alignment: .leading, spacing: 0) {
                 FadeLine(Text(text.album)).font(.helvetica(15, bold: true)).foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.45), radius: 0, y: -1)
+                    .shadow(color: .black.opacity(0.25), radius: 0.5, y: -1)
                 FadeLine(Text(text.artist)).font(.helvetica(12, bold: true)).foregroundStyle(.white.opacity(0.88))
-                    .shadow(color: .black.opacity(0.4), radius: 0, y: -1)
+                    .shadow(color: .black.opacity(0.22), radius: 0.5, y: -1)
             }
             .padding(.horizontal, 11)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .frame(height: Self.barHeight - 1)
-            .background(Self.bar)
-            Color(hex: 0x2d3642).frame(height: 1)
+            .frame(height: Self.barHeight, alignment: .top)
+            // CLA-329: no dark line under the bar (was 1 pt #2d3642): its last point is the bar's
+            // bottom color. The bar throws a soft even shadow on the list, from the bar's shape
+            // only (no text), over the rows (`zIndex`); the panel's clip cuts it at the sides.
+            .background(alignment: .top) {
+                // The bottom color fills the whole bar and the gradient lies on it, so no seam
+                // pixel lets the shadow show through where the two meet.
+                ZStack(alignment: .top) {
+                    Color(hex: 0x6d84a2)
+                    Self.bar.frame(height: Self.barHeight - 1)
+                }
+                .frame(height: Self.barHeight)
+                // One layer first: `.shadow` on a stack shadows each part, so one part's shadow
+                // fell onto the other and made the bar's last 3 points darker.
+                .compositingGroup()
+                .shadow(color: .black.opacity(Self.barShadowOpacity), radius: Self.shadowRadius)
+            }
+            .zIndex(1)
             Group {
                 if let message {
                     MessageView(message: message).frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let loading {
+                    // CLA-337: the shapes at the row pitch, the first with the selection bar.
+                    let slots = Self.shapeRows(height, bar: now != nil)
+                    LoadingRows(loading: loading, rows: slots) { arrived in
+                        VStack(spacing: 0) {
+                            ForEach(0..<slots, id: \.self) { i in
+                                Self.shape(i, arrived: arrived(i), keepsSelection: sel == off)
+                            }
+                        }
+                    } real: { arrived in
+                        VStack(spacing: 0) {
+                            ForEach(text.songs.indices, id: \.self) { i in
+                                row(text.songs[i], selected: i == sel).opacity(arrived(i - off))
+                            }
+                        }
+                        .offset(y: -scroll)
+                    }
+                    .frame(maxHeight: .infinity, alignment: .top)
                 } else {
                     VStack(spacing: 0) {
                         ForEach(text.songs.indices, id: \.self) { i in row(text.songs[i], selected: i == sel) }
@@ -192,14 +241,30 @@ struct AlbumPanel: View {
         }
         .overlay(alignment: .topTrailing) { scrollBarView(scroll: scroll) }
         .frame(width: Self.width, height: height)
-        .background(Color(hex: 0xf4f6f8))
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3))
-        .overlay {
-            UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3)
-                .stroke(.black.opacity(0.25), lineWidth: 1).padding(-0.5)
+        .background(Self.color)
+        // CLA-327 (Jason 12:03 JST 12-15): round on all four corners (the last row is cut by the
+        // round bottom), no outline, and a soft even shadow, as his iPod's panel (was: top
+        // corners 3, a black 25 % line, 35 % y 4). The shadow comes from a shape behind the
+        // panel, so the rows' text gets none.
+        .clipShape(RoundedRectangle(cornerRadius: Self.radius))
+        .background {
+            RoundedRectangle(cornerRadius: Self.radius).fill(Self.color)
+                .shadow(color: .black.opacity(Self.shadowOpacity), radius: Self.shadowRadius)
         }
-        .shadow(color: .black.opacity(0.35), radius: 7, y: 4)
         .accessibilityElement(children: .contain)
+    }
+
+    /// CLA-337: the shapes that fill the rows' room, the last one cut.
+    static func shapeRows(_ height: CGFloat, bar: Bool = false) -> Int {
+        max(1, Int((rowsHeight(height, bar: bar) / rowHeight).rounded(.up)))
+    }
+
+    /// Row `i`'s shape: the title's bar at 11 points in, the length's 24 point bar 11 points
+    /// from the right, and the row's faint bottom line, as a song row.
+    static func shape(_ i: Int, arrived: Double = 0, keepsSelection: Bool = false) -> some View {
+        ShapeRow(first: ShapeWidths.panel(i), trailing: ShapeWidths.panelTime, selected: i == 0,
+                 height: rowHeight, leading: 11, trailingInset: 11, arrived: arrived, keepsSelection: keepsSelection)
+            .overlay(alignment: .bottom) { Color.black.opacity(0.06 * (1 - arrived)).frame(height: 1) }
     }
 
     /// A song row: bold 13, the title on the left and the length on the right, 11 points in
@@ -249,8 +314,10 @@ struct AlbumPanel: View {
     struct Shown: Equatable {
         let album: String
         let sel: Int, off: Int
-        /// Loading, an error or no songs (CLA-46).
+        /// Loading, an error or no songs (CLA-46). Not loading on the iPhone: it draws shapes.
         let message: Labels.Message?
+        /// CLA-337: on the iPhone, whether the album loads (`AlbumPanel.loading`). Nil on the Mac.
+        let loading: Bool?
         /// The bar for the playing song shows inside the panel (card AK, change 112).
         let bar: Bool
 
@@ -261,7 +328,9 @@ struct AlbumPanel: View {
             self.album = album
             sel = frame.sel
             off = frame.off
-            message = Labels.message(for: frame, in: state)
+            let shapes = state.features.loadingShapes
+            loading = shapes ? frame.loading && !frame.error : nil
+            message = loading == true ? nil : Labels.message(for: frame, in: state)
             bar = state.showsPanelBar
         }
 
@@ -308,7 +377,8 @@ struct CoverFly: View, Animatable {
             if fly < 0.5 {
                 // The panel's back, turned the right way, as in `AlbumPanelCard`.
                 AlbumPanel(text: text, sel: panel.sel, off: panel.off, height: height, scrollBar: false,
-                           message: panel.message, now: panel.bar ? Labels.now(in: state) : nil, t: state.t)
+                           message: panel.message, loading: panel.loading,
+                           now: panel.bar ? Labels.now(in: state) : nil, t: state.t)
                     .scaleEffect(x: -1, y: 1)
             } else {
                 CoverArt(image: albumCover, notesSize: 51)

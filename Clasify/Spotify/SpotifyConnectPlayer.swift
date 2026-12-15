@@ -196,6 +196,13 @@ final class SpotifyConnectPlayer: Player {
     // MARK: Player
 
     func load(trackID: String, context: String?, autoplay: Bool, generation: Int) {
+        load(trackID: trackID, context: context, autoplay: autoplay, at: nil, generation: generation)
+    }
+
+    /// CLA-331: the load at a place. The Connect play command has no start offset, so `play`
+    /// seeks to `at` once Spotify took it: the song's start can sound for a moment first, as
+    /// Play after a quit does (CLA-93).
+    func load(trackID: String, context: String?, autoplay: Bool, at: Double?, generation: Int) {
         appOff = false
         self.generation = generation
         // A load that replaces one still in flight keeps that one's snapshot: the old track plays.
@@ -203,7 +210,7 @@ final class SpotifyConnectPlayer: Player {
             ours: ours, movedAway: movedAway, followedOther: followedOther, startedTrack: startedTrack,
             lastTrack: lastTrack, lastRunning: lastRunning, playlist: playlist, context: self.context,
             position: position, resumePoint: resumePoint, loaded: loaded)
-        start(trackID, context: context, autoplay: autoplay, at: nil)
+        start(trackID, context: context, autoplay: autoplay, at: at)
         beforeLoad = before
         storeLoad = true
     }

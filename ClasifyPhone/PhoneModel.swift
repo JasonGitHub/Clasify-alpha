@@ -21,9 +21,9 @@ final class PhoneModel {
     let artwork = ArtworkLoader(
         largeCovers: true, disk: DiskCoverStore.inCaches(), preload: AppState.coverFlowPreloadNear)
     @ObservationIgnored private var ticker: Task<Void, Never>?
-    /// CLA-226: the touch that lit the dark screen. Until its last finger lifts, its inputs,
-    /// taps and holds do nothing.
-    @ObservationIgnored private var wakeTouch = false
+    /// CLA-226, CLA-316: the touch that lit the dark screen. Its inputs, taps and holds do
+    /// nothing, also a press that SwiftUI sends after the lift (`WakeGate`).
+    @ObservationIgnored private var wakeGate = WakeGate()
     /// CLA-226: the phone's real brightness while the screen is dark.
     @ObservationIgnored private let backlight = PhoneBacklight()
     /// CLA-226: a finger is down. While it stays down the screen does not go dark (Codex on #856).
@@ -34,6 +34,7 @@ final class PhoneModel {
     @ObservationIgnored private var battery: PhoneBattery?
     /// CLA-226: play log lines for battery use per screen state.
     @ObservationIgnored private let batteryLog: PhoneBatteryLog
+    @ObservationIgnored private let badgeLog = PhoneBadgeLog()  // CLA-318: log only
     @ObservationIgnored private let volume: PhoneVolume
     @ObservationIgnored private let lock = PhoneLockActivity()
     /// CLA-269: notices a change of the iPhone's Apple account while the app runs.
@@ -95,21 +96,39 @@ final class PhoneModel {
         ) { [artwork] _ in
             MainActor.assumeIsolated { artwork.memoryWarning() }
         }
-        ticker = Task { [weak self, weak store, artwork, covers, lock, backlight, batteryLog] in
+        ticker = Task { [weak self, weak store, artwork, covers, lock, backlight, batteryLog, badgeLog] in
+            let beat = Beat()  // tech debt step 2: the beat's rules and order are in the core
+            // One step; `state` is the copy read at the top of the beat.
+            @MainActor func run(_ step: BeatStep, _ state: AppState) {
+                switch step {
+                case .send(let action): store?.send(action)
+                case .prefetchCovers: artwork.prefetchNext(in: state)
+                case .rememberCovers: covers.update(from: state)
+                case .updateLockCard: lock.update(from: state, artwork: artwork)
+                case .badgeLog: badgeLog.tick(state)  // CLA-318
+                case .backlight(let dark): backlight.follow(dark: dark)  // CLA-226
+                case .keepAwake(let awake): Self.keepAwake(awake)  // CLA-226, CLA-317
+                case .batteryLog: batteryLog.tick()  // CLA-226: a line every 5 minutes
+                case .spotifyWarm, .lookForSpotifyApp, .raiseWindow: break  // the Mac's
+                }
+            }
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(for: Beat.every)
                 guard let state = store?.state else { return }
-                artwork.prefetchNext(in: state)
-                covers.update(from: state)
-                lock.update(from: state, artwork: artwork)
-                // CLA-226: a finger held still is a touch too: the 20 s to dark start again.
-                if self?.fingerDown == true, state.keepScreenOn, !state.backlightDark { store?.send(.touchDown) }
-                if state.tickDue(at: Dependencies.live.now()) { store?.send(.tick) }
-                // CLA-226: the brightness first, then auto-lock: at the 2 minute rule the level
-                // is back before the phone may lock (the lock waits while it comes back).
-                backlight.follow(dark: store?.state.backlightDark ?? false)
-                Self.keepAwake((store?.state ?? state).keepAwake(at: Dependencies.live.now()) || backlight.busy)
-                batteryLog.tick()  // CLA-226: a line every 5 minutes
+                // From the copy read above: covers, lock card, a held finger, `.tick`, the badge line.
+                for step in beat.phone(state, now: Dependencies.live.now(), fingerDown: self?.fingerDown == true) {
+                    run(step, state)
+                }
+                // From the state after the sends, with `now` read again. CLA-226: the brightness
+                // follows the dark state. CLA-317: auto-lock follows `keepAwake` alone, so after 2
+                // minutes stopped the phone may lock from dark; the lock makes the app inactive,
+                // and `PhoneBacklight.leave` sets the level back. A store gone after the sends
+                // gives what today's loop gave: light, and the copy read above.
+                let after = store?.state
+                for step in beat.phoneAfterSends(after ?? state, now: Dependencies.live.now()) {
+                    if case .backlight = step, after == nil { backlight.follow(dark: false); continue }
+                    run(step, state)
+                }
             }
         }
     }
@@ -137,9 +156,14 @@ final class PhoneModel {
         let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows).first { $0.isKeyWindow } ?? UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }.first?.windows.first
+        AudioSessionLog.start()  // CLA-325 (log only): interruptions and route changes, before the session starts
+        NetworkPathLog.shared.start()  // CLA-321 (log only): the network for the player's prepare line
         volume.install(in: window)
         let haptics = PhoneHaptics(store: store)
         store.onWheelStep = { [weak haptics] in haptics?.step() }
+        store.onFlowTick = { [weak haptics] in haptics?.flowTick() }  // CLA-306: a click and a tap per cover
+        // CLA-306: a coast's steps come from the store, not through `send`: their covers load now too.
+        store.onFlowMoved = { [weak store = self.store, artwork = self.artwork] in if let store { artwork.coverFlowMoved(in: store.state) } }
         self.haptics = haptics
         battery = PhoneBattery(store: store)
         batteryLog.start()  // after PhoneBattery turns the battery reading on
@@ -163,18 +187,17 @@ final class PhoneModel {
     }
 
     /// CLA-226: the screen is dark, or the touch that lit it is still down.
-    private var quiet: Bool { wakeTouch || store.state.backlightDark }
+    private var quiet: Bool { wakeGate.holds(at: Dependencies.live.now()) || store.state.backlightDark }
 
     /// CLA-226: a finger came down anywhere (`PhoneWakeTouch`). On the lit screen it starts the
     /// 20 s to dark again, also where no control is (Codex on #856). On the dark screen it
     /// lights the screen and nothing else.
     func touchBegan() {
         fingerDown = true
-        guard store.state.backlightDark else {
+        guard wakeGate.touchBegan(dark: store.state.backlightDark) else {
             if store.state.keepScreenOn { store.send(.touchDown) }
             return
         }
-        wakeTouch = true
         wake()
     }
 
@@ -184,18 +207,18 @@ final class PhoneModel {
         backlight.follow(dark: store.state.backlightDark)
     }
 
-    /// CLA-226: the last finger lifted. The wake touch ends after the views had this lift, so
-    /// its lift's press and tap are dropped too.
+    /// CLA-226: the last finger lifted. CLA-316: the wake touch's gate stays shut until the next
+    /// touch (or 1 s), so a press that SwiftUI sends after this lift is dropped too.
     func touchesEnded() {
         fingerDown = false
         if store.state.keepScreenOn && !store.state.backlightDark { store.send(.touchDown) }  // the 20 s count from the lift
-        guard wakeTouch else { return }
-        Task { @MainActor [weak self] in self?.wakeTouch = false }
+        wakeGate.lifted(at: Dependencies.live.now())
     }
 
     /// CLA-226: the app left the front or came back. The dark screen lights at once.
     func sceneActive(_ active: Bool) {
-        if !active { wakeTouch = false }
+        AppActiveLog.shared.phase(active: active)  // CLA-321 (log only)
+        if !active { wakeGate.left() }
         // The person's level comes back before anything else when the app leaves the front.
         if active { backlight.enter() } else { backlight.leave() }
         store.send(active ? .appActive : .appInactive)
@@ -207,13 +230,16 @@ final class PhoneModel {
     func send(_ action: Action) {
         // CLA-226: the touch that lit the dark screen does nothing else; an input on the dark
         // screen with no touch seen first lights it the same way.
-        if wakeTouch { return }
-        if store.state.backlightDark && action.isUserInput { return wake() }
+        switch wakeGate.verdict(userInput: action.isUserInput, dark: store.state.backlightDark, at: Dependencies.live.now()) {
+        case .drop: return
+        case .wake: return wake()
+        case .pass: break
+        }
         switch action {
         case .select, .menu, .play, .next, .prev, .nowCoverTap: haptics?.press()  // CLA-257: the cover tap as a center press
         // CLA-311: on the iPhone only Now Playing's two icons send these (no keys on iOS). The
         // wheel's shuffle and repeat sliders and the Settings rows change them in the reducer.
-        case .toggleShuffle, .cycleRepeat: haptics?.press()
+        case .toggleShuffle, .cycleRepeat: haptics?.iconTap()  // light (Jason 09:34 JST 12-15)
         case .holdHome: return holdHome()
         case .holdCenter: return holdCenter()
         default: break
@@ -221,7 +247,10 @@ final class PhoneModel {
         store.send(action)
         // CLA-308: Cover Flow opened or its middle moved: its covers start loading now, not on
         // the next 250 ms tick.
-        if store.state.coverFlowFrame != nil { artwork.coverFlowMoved(in: store.state) }
+        // CLA-306: not on each finger move (up to 120 a second): the store's `onFlowMoved` starts
+        // them when the middle cover changes. A tap still does (on the middle cover it opens the panel).
+        let fingerMove = if case .flowDrag = action { true } else if case .flowLift = action { true } else { false }
+        if store.state.coverFlowFrame != nil && !fingerMove { artwork.coverFlowMoved(in: store.state) }
     }
 
     /// CLA-278: a held MENU. The press tap comes only when it really went to the main menu. On a

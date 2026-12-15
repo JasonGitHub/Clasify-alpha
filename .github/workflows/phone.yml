@@ -1,12 +1,13 @@
 name: Phone
-# CLA-202: build for the iOS Simulator, unsigned: the test app (PhoneSpike/, both schemes), the
-# iPhone app (ClasifyPhone/, scheme "myPod iPhone" in Clasify.xcodeproj) and the skins package (ClasifySkins/).
+# CLA-202: build for the iOS Simulator, unsigned: the iPhone app (ClasifyPhone/, scheme
+# "myPod iPhone" in Clasify.xcodeproj) and the skins package (ClasifySkins/). The old test app
+# PhoneSpike/ is gone (Jason OK 02:04 JST 2026-12-16).
 # No secrets, no environment. The same Xcode 27 image as the TestFlight upload, so a PR compiles
 # with the compiler that uploads.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ["PhoneSpike/**", "ClasifyPhone/**", "Clasify.xcodeproj/**", "ClasifyCore/**", "ClasifyAppleMusic/**", "ClasifyShell/**", "ClasifySkins/**", ".github/workflows/phone.yml"]
+    paths: ["ClasifyPhone/**", "Clasify.xcodeproj/**", "ClasifyCore/**", "ClasifyAppleMusic/**", "ClasifyShell/**", "ClasifySkins/**", "ClasifyLock/**", "ClasifyLockShared/**", ".github/workflows/phone.yml"]
 permissions:
   contents: read
 concurrency:
@@ -19,14 +20,6 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
       - run: xcodebuild -version
-      - name: Build both schemes for the iOS Simulator, unsigned
-        run: |
-          set -o pipefail
-          for scheme in "PhoneSpike" "PhoneSpike NoBG"; do
-            xcodebuild build -project PhoneSpike/PhoneSpike.xcodeproj -scheme "$scheme" \
-              -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-              CODE_SIGNING_ALLOWED=NO 2>&1 | tee -a build.log
-          done
       - name: Build the iPhone app (scheme "myPod iPhone", with ClasifyShell) for the iOS Simulator, unsigned
         run: |
           set -o pipefail

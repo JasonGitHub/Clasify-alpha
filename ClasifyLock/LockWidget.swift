@@ -35,6 +35,9 @@ struct LockActivityWidget: Widget {
                 LockIslandCover(content: context.state, sharpCover: LockCoverFile.image(for: context.state)).frame(width: 22, height: 22)
             }
         }
+        // CLA-339 / CLA-351: the watch's Smart Stack (watchOS 11) gets its own small card. CarPlay
+        // (iOS 26) takes `.small` too.
+        .supplementalActivityFamilies([.small])
     }
 }
 
@@ -43,7 +46,23 @@ struct LockCardActivity: View {
     let content: LockCardContent
     @Environment(\.isLuminanceReduced) private var off
 
+    @Environment(\.activityFamily) private var family
+
     var body: some View {
+        switch family {
+        case .small:
+            // CLA-351: the plain dark watch card fills the view with its own gradient; the tint
+            // is the gradient's bottom, for a system platter behind it. No buttons: a tap does
+            // what the system does for any Live Activity. CarPlay's `.small` gets the same card.
+            LockWatchCard(content: content)
+                .activityBackgroundTint(LockWatchCard.tint(off: off))
+                .activitySystemActionForegroundColor(.white)
+        default:
+            card
+        }
+    }
+
+    private var card: some View {
         LockCard.live(content)
             .activityBackgroundTint(off ? LockActivityWidget.dimBackground : LockActivityWidget.background)
             .activitySystemActionForegroundColor(.white)

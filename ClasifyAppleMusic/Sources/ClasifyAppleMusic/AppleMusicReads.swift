@@ -64,6 +64,14 @@ public enum AppleMusicReads {
         return try await request.response().items.first
     }
 
+    /// CLA-352 (log only): the songs of the last merged Songs list that only a playlist has (not
+    /// in the library's Songs list), for the play log's queue kinds (`QueueKinds`). Safe under
+    /// strict concurrency: `AppleMusicReads` is `@MainActor`, so this is main-actor state; only
+    /// `allSongs()` writes it and only `AppleMusicPlayer` (also `@MainActor`) reads it. It keeps
+    /// the last merged read, so a later queue of another list (Liked, an album) is checked against
+    /// it too: a song of that list that only a playlist has still shows lower case.
+    static var playlistOnly: Set<MusicItemID> = []
+
     /// CLA-223: the Songs setting All: the Songs list's songs, then each library playlist's songs
     /// (not Favorite Songs, as the playlist list), each song once, by its store ID, then put in
     /// `Track.titleOrder`. The same list and order as `AppleMusicLibrary`'s, so Next and Prev
@@ -88,6 +96,7 @@ public enum AppleMusicReads {
             guard let songs = reads.songs[i] else { continue }
             for song in songs where seen.insert(AppleMusicID.song(song.id)).inserted { all.append(song) }
         }
+        playlistOnly = Set(all[library...].map(\.id))  // CLA-352 (log only)
         PlayLog.shared.add("merged songs for play: \(library) library + \(all.count - library) from playlists, "  // CLA-230
             + "\(reads.songs.count) of \(reads.lists.count) playlists read")
         let keys = all.enumerated().map { index, song in
@@ -162,6 +171,9 @@ public enum AppleMusicReads {
 
     /// CLA-302: how many playlists' songs the kept reads hold now (for the play log).
     static func playlistReadCount() async -> Int { await playlistSongs.values().count }
+
+    /// CLA-313: the songs that the iPhone's library add added in this session. Log out clears it.
+    static var added = AddedThisSession()
 
     /// CLA-302: the song that the player's current entry plays, with its store ID (`storeID`).
     static var playing = PlayingEntry<Song>()
@@ -322,24 +334,53 @@ public enum AppleMusicReads {
     /// list can't be read.
     static func outsideAlbum(_ id: String) async -> [Song]? {
         guard let all = await allSongs() else { return nil }
-        let known = inOrder(all.filter { track($0).album?.id == id })
+        // CLA-333: an ID of the form before it (title and artist line), saved in a resume spot
+        // or open on screen, finds the songs of the album it moved to (`OutsideAlbum.songs`).
+        var keys = all.map { track($0) }
+        var places = ClasifyCore.OutsideAlbum.songs(of: id, in: keys)
+        let titled = places.isEmpty ? ClasifyCore.OutsideAlbum.sameTitle(id, in: keys) : []
+        if !titled.isEmpty {
+            // CTO on #916: a picture-key ID saved in an earlier run (a resume spot), read before
+            // this run knows any catalog cover. Only the songs with its title get their catalog
+            // covers (one small read), which fixes their keys; then the ID is looked up again.
+            // The songs that still have no picture (their read failed) stand in for the album;
+            // one that got another picture is another release (Codex on #916).
+            _ = await tracks(titled.map { all[$0] })
+            keys = all.map { track($0) }
+            let found = ClasifyCore.OutsideAlbum.songs(of: id, in: keys).count
+            places = ClasifyCore.OutsideAlbum.afterCoverRead(id, in: keys)
+            PlayLog.shared.add("outside album: picture ID not known yet, \(titled.count) songs with its title, "
+                + (found > 0 ? "\(found) songs found" : "\(places.count) with no picture stand in"))
+        }
+        let known = inOrder(places.map { all[$0] })
         guard !known.isEmpty else { return [] }
+        // CLA-340 (Codex on #917): the known songs with the owned songs that join them by artist
+        // line (no usable picture), as the album's entry shows them, for when the catalog fails.
+        let withJoined = inOrder(known + ClasifyCore.OutsideAlbum.joinedByLine(places, in: keys).map { all[$0] })
         let songs = try? await catalogAlbums.value(id) {
             do {
                 return try await catalogAlbum(of: known)
             } catch {
                 PlayLog.shared.add("outside album: the \(known.count) known songs, no catalog album")
-                return known
+                return withJoined
             }
         }
-        return songs ?? known
+        return songs ?? withJoined
     }
 
     /// The catalog albums read for `outsideAlbum`, by album ID. Memory only.
     private static let catalogAlbums = SharedReads<String, [Song]>()
 
     /// Forgets the outside albums read, so the next open reads the catalog again (log out).
-    static func forgetOutsideAlbums() { catalogAlbums.forgetAll() }
+    static func forgetOutsideAlbums() {
+        catalogAlbums.forgetAll()
+        catalogSongs.forgetAll()
+        outsideKeys.forgetAll()  // CLA-333: the picture keys fixed for the last account
+    }
+
+    /// CLA-320: the catalog songs that the outside album reads gave in this session, for the
+    /// library add (`AppleMusicLibraryWriter`). Memory only.
+    static var catalogSongs = KnownCatalogSongs<Song>()
 
     /// Forgets one outside album's read, so its next read asks the catalog again (a reread).
     static func forgetOutsideAlbum(_ id: String) { catalogAlbums.forget(id) }
@@ -382,6 +423,7 @@ public enum AppleMusicReads {
         PlayLog.shared.add("outside album: catalog ID from \(how), \(playable.count) songs (\(songs.count - playable.count) "
             + "can't play), \(known.count) known, \(PlayLog.ms(since: started)) ms")
         guard !playable.isEmpty else { throw AppleMusicReadError.noList }
+        catalogSongs.keep(playable) { $0.id.rawValue }  // CLA-320
         return playable
     }
 
@@ -578,7 +620,19 @@ public enum AppleMusicReads {
         }
         PlayLog.shared.add("library read \(albums.count) of \(reads.albums.count) albums, "
             + "\(albums.reduce(0) { $0 + $1.songs.count }) songs, \(PlayLog.ms(since: started)) ms")  // CLA-230
+        logAlbumYears(reads.albums)
         return albums
+    }
+
+    /// CLA-341: once per app run, on the iPhone only, the library albums counted by the year
+    /// they were added. Uses the albums this read already holds: no extra request.
+    private static var albumYearsLogged = false
+    private static func logAlbumYears(_ albums: [MusicKit.Album]) {
+        #if os(iOS)
+        guard !albumYearsLogged, PlayLog.shared.isOn else { return }
+        albumYearsLogged = true
+        PlayLog.shared.add(AlbumYears.line(albums.map(\.libraryAddedDate)))
+        #endif
     }
 
     /// The album reads of one library read, kept on the main actor while they run.
@@ -873,7 +927,13 @@ public enum AppleMusicReads {
     ) async -> [Item] {
         let batches = stride(from: 0, to: values.count, by: 100).map { Array(values[$0..<min($0 + 100, values.count)]) }
         let started = ContinuousClock.now
-        let read = await Retry.batches(batches, waits: waits) { try await request($0).response().items }
+        catalogReadsInFlight += 1  // CLA-321 (log only)
+        defer { catalogReadsInFlight -= 1 }
+        let read = await Retry.batches(batches, waits: waits, tried: { index, tries in  // CLA-314
+            if let line = Retry.batchLine(index: index, count: batches.count, tries: tries, kind: errorKind) {
+                PlayLog.shared.add(line)
+            }
+        }) { try await request($0).response().items }
         if read.failed { missedCovers = true }
         if !batches.isEmpty {  // CLA-230
             PlayLog.shared.add("catalog read \(values.count) keys in \(batches.count) batches: \(read.values.count) read"
@@ -882,17 +942,39 @@ public enum AppleMusicReads {
         return read.values.flatMap { Array($0) }
     }
 
+    /// CLA-314: an error's kind for the play log: its NSError domain and code only, never its text.
+    private static func errorKind(_ error: any Error) -> String {
+        let ns = error as NSError
+        return "\(ns.domain) \(ns.code)"
+    }
+
+    /// CLA-321 (log only): the catalog song reads (`catalogRead`) that run now, and when the
+    /// library was last read again after a change (`AppleMusicLibrary.libraryChanged`).
+    static var catalogReadsInFlight = 0
+    static var lastReread: ContinuousClock.Instant?
+
     /// A catalog read failed after its tries, so some songs have no cover. The library reads
     /// it and sets it back to false (`AppleMusicLibrary.askRereadForCovers`).
     static var missedCovers = false
 
+    /// CLA-333 (plan b): the outside album keys, fixed for the app run (`OutsideAlbumKeys`).
+    static var outsideKeys = OutsideAlbumKeys()
+
     /// A store `Track` from a MusicKit song. The cover is the song's own (`cover(_:)`), or else
-    /// `cover`, found in the catalog. The album ID is made from its title and artist, because a
-    /// song has no album ID without one more read per song.
+    /// `cover`, found in the catalog. The album ID is made from its title and a cover picture
+    /// (CLA-333, `OutsideAlbumKeys`): its own, else its catalog cover's when that came from its
+    /// own catalog entry, else the one it got before in this run, else its title and artist. A
+    /// song has no album ID without one more read per song. "Its own catalog entry" is
+    /// `catalogID(song) != nil`: the catalog ID in its play parameters, or the one an ISRC read
+    /// matched by the same album title (`foundCatalogIDs`, set by `catalogCovers` before the
+    /// keys are made). An ISRC read of another release gives a cover but no catalog ID.
     static func track(_ song: Song, cover catalog: Cover? = nil) -> ClasifyCore.Track {
-        let art = Self.cover(song.artwork) ?? catalog
-        let album = song.albumTitle.map {
-            ClasifyCore.Album(id: AppleMusicID.albumPrefix + $0 + AppleMusicID.nameKeySeparator + song.artistName, name: $0, artist: song.artistName)
+        let own = Self.cover(song.artwork)
+        let art = own ?? catalog
+        let album = song.albumTitle.map { title in
+            let key = outsideKeys.key(song: song.id.rawValue, title: title, artist: song.artistName, own: own?.small,
+                                      catalog: catalog?.small, catalogExact: catalogID(song) != nil)
+            return ClasifyCore.Album(id: AppleMusicID.albumPrefix + key, name: title, artist: song.artistName)
         }
         return ClasifyCore.Track(
             id: AppleMusicID.song(song.id), title: song.title, artist: song.artistName,

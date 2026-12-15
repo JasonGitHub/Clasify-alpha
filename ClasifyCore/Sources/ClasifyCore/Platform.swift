@@ -55,7 +55,7 @@ public struct Features: Equatable, Sendable {
     public var audioBadge: Bool
     /// CLA-227 (Jason 09:19 JST 12-14): the Settings "Screen" row, Blue or White. The phone only.
     public var screenGlassChoice: Bool
-    /// CLA-226 (Jason 21:31 JST 12-14): the Settings "Keep Screen On" row. The phone only.
+    /// CLA-226 (Jason 21:31 JST 12-14): the Settings "Screen On" row (was "Keep Screen On"). The phone only.
     public var keepScreenOn: Bool
     /// Card AX, change 175: "You’re in" for a beat after a login that worked. Not on the phone
     /// (CLA-276, Jason 00:28 JST 12-14): it goes on at once, as after the beat.
@@ -71,13 +71,20 @@ public struct Features: Equatable, Sendable {
     /// playing Apple Music song to the library (`AppState.centerHoldAdds`), when the app gives
     /// the store a `LibraryWriter`. The Mac never writes to the library.
     public var libraryAdd: Bool
-    /// Now Playing's volume bar, scrub diamond and Shuffle and Repeat knobs take the progress
-    /// bar's fill and reflection (#820: Jason's build OK 10:31 JST 12-14; the Mac too, 10:43 JST).
-    /// On every platform: one switch, so the look can go back in one line.
-    public var barsMatch: Bool
     /// The song and album lists' two-line rows that show at once: `trackRows` (5) on the Mac, 6
     /// on the iPhone (Jason's OK 01:48 JST 12-14, "iPhone lists 6 rows"). Activation keeps 5.
     public var twoLineRows: Int
+    /// CLA-306 (Jason 09:20 JST 12-15): a finger drags, flicks and taps the Cover Flow strip
+    /// (`.flowDrag`, `.flowLift`, `.flowTap`). The phone only.
+    public var coverFlowSwipe: Bool
+    /// CLA-337 (Jason 17:01 JST 12-15, "Let's build it"): a list, the song panel and Cover Flow
+    /// show grey row shapes (and empty covers) with a light sweep while they load, in place of
+    /// "Loading…" with a spinner. The phone only; the Mac keeps the message.
+    public var loadingShapes: Bool
+    /// CLA-347 (Jason "ok" 22:48 JST 12-15): Play or Shuffle Songs with the list not read opens
+    /// Now Playing at once in its empty form (`Screen.nowLoading`), not the loading song list.
+    /// The phone only; the Mac keeps the loading song list.
+    public var playOpensNow: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -105,8 +112,10 @@ public struct Features: Equatable, Sendable {
         idleToNowPlaying = !mac
         settingsLogOut = mac
         libraryAdd = !mac
-        barsMatch = true
         twoLineRows = mac ? trackRows : 6
+        coverFlowSwipe = !mac
+        loadingShapes = !mac
+        playOpensNow = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

@@ -152,7 +152,7 @@ struct K3DPartsTests {
     @Test(.enabled(if: Self.hasMetal, "no Metal device")) func theStartLooksClosed() throws {
         let closed = try frame(K3DPose(), "k3d-apart-0")
         let hair = try frame(K3DPose(ex: 1e-9), "k3d-apart-hair")
-        let worst = zip(closed, hair).map { abs(Int($0) - Int($1)) }.max() ?? 0
+        let worst = PixelDiff.worst(closed, hair)
         #expect(worst <= 1, "largest difference \(worst)")
     }
 
@@ -165,7 +165,7 @@ struct K3DPartsTests {
             let name = "k3d-closed-\(Int(angle))-\(Int(tilt))"
             let closed = try frame(K3DPose(angle: angle, tilt: tilt), name)
             let hair = try frame(K3DPose(angle: angle, tilt: tilt, ex: 1e-9), name + "-hair")
-            let worst = zip(closed, hair).map { abs(Int($0) - Int($1)) }.max() ?? 0
+            let worst = PixelDiff.worst(closed, hair)
             #expect(worst <= 1, "\(name): largest difference \(worst)")
         }
     }
@@ -303,7 +303,7 @@ struct K3DPartsTests {
             #expect(renderer.hasShadowMap)
             save(bytes, i < 3 ? "k3d12-shadow-ref-\(i)" : "k3d12-shadow-\(Int(angle))-\(Int(tilt))")
             #expect(width(bytes, row: 300) > 100)
-            let changed = zip(bytes, off[i]).filter { abs(Int($0) - Int($1)) > 8 }.count
+            let changed = PixelDiff.count(bytes, off[i], over: 8)
             if i != 2 { #expect(changed > 2000, "\(angle), \(tilt): \(changed) bytes changed") }
         }
         // The CTO's ask (20:11 JST 11-19): the face of the U foam on the drive lid, seen from

@@ -145,7 +145,7 @@ private struct TestPanel: View {
         case .about: "About"
         case .licenses: "Licenses"
         case .license(let i): License.all.indices.contains(i) ? License.all[i].name : "License"
-        case .now: "Now Playing"
+        case .now, .nowLoading: "Now Playing"
         case .hello: "Hello"
         case .color: "Pick Your Color"
         case .pickBody: "Pick Your myPod"  // CLA-196
@@ -190,7 +190,7 @@ private struct TestPanel: View {
         case .menuBar: "Menu Bar: \(state.menuBar ? "On" : "Off")"
         case .audioQuality: "Audio Quality: \(state.audioQuality ? "Show" : "Hide")"  // CLA-272
         case .screenGlass: "Screen: \(state.screenGlass.rawValue)"  // CLA-227
-        case .keepScreenOn: "Keep Screen On: \(state.keepScreenOn ? "On" : "Off")"  // CLA-226
+        case .keepScreenOn: "Screen On: \(state.keepScreenOn ? "While Playing" : "Off")"  // CLA-226
         case .about: "About"
         case .logOut: "Log Out"
         case .cancel: "Cancel"

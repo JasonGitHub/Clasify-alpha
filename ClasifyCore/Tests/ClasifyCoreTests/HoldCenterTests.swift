@@ -114,8 +114,10 @@ import Testing
     let answer: LibraryAdd
     var added: [String] = []
     init(answer: LibraryAdd) { self.answer = answer }
-    func add(_ track: String) async -> LibraryAdd {
+    /// CLA-320: the writer starts Apple's add (after its checks) for these answers only.
+    func add(_ track: String, willAdd: @escaping @MainActor () -> Void) async -> LibraryAdd {
         added.append(track)
+        if answer != .alreadyIn { willAdd() }
         return answer
     }
 }

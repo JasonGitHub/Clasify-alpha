@@ -15,6 +15,10 @@ struct PocketNowPlaying: View {
     let input: @MainActor (Action) -> Void
     /// The cover is not drawn while Cover Flow's middle cover still flies to its place (card CI).
     var hidesCover = false
+    /// CLA-328: which parts draw. Cover Flow's leap draws the cover and the rest as two layers,
+    /// so the rest can fade in while the cover shows at full strength from the landing.
+    var part: Part = .all
+    enum Part { case all, cover, extras }
     @Environment(\.artwork) private var artwork
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The last cover that showed, by cover ID. It stays while the next track's cover loads,
@@ -39,35 +43,133 @@ struct PocketNowPlaying: View {
     }
 
     var body: some View {
-        if let now = Labels.now(in: state) {
+        let waiting = state.top.screen.nowLoadingList != nil
+        if state.features.playOpensNow && part == .all && (waiting || state.current != nil) {
+            // CLA-347: the empty form while the song comes, then the song arrives in place.
+            // Now Playing with no song draws nothing, as built.
+            LoadClock(loading: waiting, length: Self.arrivalLength) { phase, time in
+                arriving(waiting ? nil : Labels.now(in: state), phase: phase, time: time)
+            }
+        } else if let now = Labels.now(in: state) {
             ZStack(alignment: .topLeading) {
-                // CLA-219: the cover always shows (the Album Art setting is gone).
-                cover(now).offset(x: m.nowCoverLeft, y: m.nowCoverTop).opacity(hidesCover ? 0 : 1)
-                    .modifier(CoverTapGesture(on: state.coverTapAlbum != nil) { input(.nowCoverTap) })
-                let left: CGFloat = m.nowTextLeft
-                Group {
-                    // Keyed by the track, and by its text, which can arrive after the track starts.
-                    NowLines(now: now)
-                        .id([state.current?.playlist, state.current?.track, now.title, now.artist, now.list])
-                    line(now.count, size: 11.7, color: Color(hex: 0x292929), top: m.nowTextTops[3])
-                }
-                .frame(width: Pocket.screenWidth - left - 8, alignment: .leading)
-                .offset(x: left)
-                // CLA-272: the iPhone only. #806: the player reports the quality about 1 s after
-                // the song starts, so the mark fades in then, as a late cover does. A mark that is
-                // known when the screen opens comes with the screen; one that goes away goes at once.
-                ZStack(alignment: .topLeading) {
-                    if let badge = state.audioBadge {
-                        badgeLine(badge, count: now.count).id(badge).transition(.opacity)
-                    }
-                }
-                .offset(x: left)
-                .animation(Self.badgeFade(state.audioBadge, reduceMotion: reduceMotion), value: state.audioBadge)
-                icons
-                bottom(now)
+                if part != .extras { coverPlace(now) }
+                if part != .cover { extras(now) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+    }
+
+    /// CLA-219: the cover always shows (the Album Art setting is gone).
+    private func coverPlace(_ now: Labels.NowText) -> some View {
+        cover(now).offset(x: m.nowCoverLeft, y: m.nowCoverTop).opacity(hidesCover ? 0 : 1)
+            .modifier(CoverTapGesture(on: state.coverTapAlbum != nil) { input(.nowCoverTap) })
+    }
+
+    // MARK: CLA-347, the empty Now Playing (spec design-review/iphone-cx/loading/play-loading-build-spec.md)
+
+    /// The arrival's fades: the play mark, the times and the bar.
+    static let arrivalFade = Animation.easeInOut(duration: LoadArrival.rowTime)
+    /// The four text lines arrive 40 ms apart, 0.2 s each; the empty cover and the sweep go in 0.3 s.
+    static let arrivalLength = max(LoadArrival.rowStep * 3 + LoadArrival.rowTime, LoadArrival.coverTime, LoadArrival.sweepFade)
+    /// The line shapes' widths (title, artist, album, count) and the times' (elapsed, remaining):
+    /// fixed and balanced, never set by a text.
+    static let lineShapes: [CGFloat] = [100, 76, 56, 34], timeShapes: (CGFloat, CGFloat) = (22, 27)
+
+    /// Now Playing on the iPhone. While the list reads (`now` nil): the empty cover, the line
+    /// shapes, the bottom row's shapes and the sweep, under the built icons. When the song is
+    /// there: the real cover lies under the empty one, which fades out (0.3 s); the shapes go at
+    /// once and the four lines fade in top to bottom; the times and the bar fade in (0.2 s); the
+    /// sweep fades out (0.3 s). Over (or never loading): Now Playing as built.
+    private func arriving(_ now: Labels.NowText?, phase: LoadPhase, time: Double) -> some View {
+        ZStack(alignment: .topLeading) {
+            if let now { coverPlace(now) }
+            if phase != .over { emptyForm(phase, time: time) }
+            if let now { extras(now, age: phase.age, icons: false) }
+            icons
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// The empty form's parts, faded by the arrival.
+    private func emptyForm(_ phase: LoadPhase, time: Double) -> some View {
+        let age = phase.age
+        return ZStack(alignment: .topLeading) {
+            emptyCover.offset(x: m.nowCoverLeft, y: m.nowCoverTop)
+                .opacity(phase.loading ? 1 : 1 - LoadArrival.covers(since: age))
+            Group {
+                ForEach(0..<4, id: \.self) { i in
+                    let size: CGFloat = i == 0 ? 15.1 : 11.7
+                    TextLineShape(size: size, bold: true, width: Self.lineShapes[i],
+                                  color: i == 0 ? ShapeRow.firstColor : ShapeRow.secondColor, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(height: size)
+                        .offset(y: m.nowTextTops[i])
+                }
+            }
+            .frame(width: Pocket.screenWidth - m.nowTextLeft - 8, alignment: .leading)
+            .offset(x: m.nowTextLeft + 1)
+            .opacity(phase.loading ? 1 : 0)  // the shapes go at once
+            barRow {
+                TextLineShape(size: 11.7, bold: true, width: Self.timeShapes.0, color: ShapeRow.secondColor, alignment: .leading)
+            } bar: {
+                RoundedRectangle(cornerRadius: ShapeRow.radius).fill(ShapeRow.secondColor).frame(height: Pocket.softBarHeight)
+            } trailing: {
+                TextLineShape(size: 11.7, bold: true, width: Self.timeShapes.1, color: ShapeRow.secondColor, alignment: .trailing)
+            }
+            .opacity(phase.loading ? 1 : 1 - LoadArrival.row(0, since: age))
+            if !reduceMotion {
+                LoadingSweep(phase: LoadArrival.phase(at: time))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .opacity(LoadArrival.sweep(loading: phase.loading, since: age))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // VoiceOver reads "Loading…" as on a loading list; the parts that fade out say nothing.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading…")
+        .accessibilityHidden(!phase.loading)
+    }
+
+    /// The built empty cover (no song), with its reflection and tilt.
+    private var emptyCover: some View {
+        let art = CoverArt(image: nil, notesSize: 80)
+        let side = m.nowCoverSide
+        return VStack(spacing: 0) {
+            art.frame(width: side, height: side).clipped()
+            art.reflection(side: side, height: m.nowReflection, fade: m.nowReflectionFade)
+        }
+        .drawingGroup()
+        .modifier(Tilt(perspective: m.nowTilt))
+        .accessibilityHidden(true)
+    }
+
+    /// Everything but the cover: the track's text, the audio quality mark, the icons and the
+    /// bottom row. `age`: the seconds since the song filled the empty Now Playing (CLA-347), so
+    /// the lines and the bottom row fade in; nil = all at full. `icons`: false where the caller
+    /// draws them (they stay through the arrival).
+    @ViewBuilder private func extras(_ now: Labels.NowText, age: Double? = nil, icons withIcons: Bool = true) -> some View {
+        let left: CGFloat = m.nowTextLeft
+        Group {
+            // Keyed by the track, and by its text, which can arrive after the track starts.
+            NowLines(now: now, age: age)
+                .id([state.current?.playlist, state.current?.track, now.title, now.artist, now.list])
+            line(now.count, size: 11.7, color: Color(hex: 0x292929), top: m.nowTextTops[3])
+                .opacity(LoadArrival.row(3, since: age))
+        }
+        .frame(width: Pocket.screenWidth - left - 8, alignment: .leading)
+        .offset(x: left)
+        // CLA-272: the iPhone only. #806: the player reports the quality about 1 s after
+        // the song starts, so the mark fades in then, as a late cover does. A mark that is
+        // known when the screen opens comes with the screen; one that goes away goes at once.
+        ZStack(alignment: .topLeading) {
+            if let badge = state.audioBadge {
+                badgeLine(badge, count: now.count).id(badge).transition(.opacity)
+            }
+        }
+        .offset(x: left)
+        .animation(Self.badgeFade(state.audioBadge, reduceMotion: reduceMotion), value: state.audioBadge)
+        if withIcons { icons }
+        bottom(now).opacity(LoadArrival.row(0, since: age))
     }
 
     /// One line of the track's text. The mockup sets each line's box to its font size, at `top`.
@@ -143,13 +245,13 @@ struct PocketNowPlaying: View {
     /// The slider, the volume bar after a volume turn, or the progress bar.
     @ViewBuilder private func bottom(_ now: Labels.NowText) -> some View {
         if let slider = Labels.slider(in: state) {
-            SliderView(slider: slider, matched: state.features.barsMatch)
+            SliderView(slider: slider)
         } else if state.nowMode == .volume && state.overlayUntil > 0 {
             // The reducer sets overlayUntil when the wheel changes the volume and clears it on a later tick.
             barRow {
                 IconView(.speaker, width: 13, height: 13)
             } bar: {
-                SoftBar(fraction: Double(state.volume) / 100, reflection: state.features.barsMatch)
+                SoftBar(fraction: Double(state.volume) / 100)
             } trailing: {
                 IconView(.speakerLoud, width: 16, height: 14)
             }
@@ -161,7 +263,7 @@ struct PocketNowPlaying: View {
             barRow {
                 Text(Labels.time(state.t))
             } bar: {
-                if state.nowMode == .scrub { ScrubTrack(fraction: fraction, matched: state.features.barsMatch) } else { SoftBar(fraction: fraction, reflection: true) }
+                if state.nowMode == .scrub { ScrubTrack(fraction: fraction) } else { SoftBar(fraction: fraction) }
             } trailing: {
                 Text("-" + Labels.time(now.duration - state.t))
             }
@@ -200,11 +302,10 @@ struct PocketNowPlaying: View {
 }
 
 /// The shuffle or repeat slider, with its bar exactly where the progress bar is (Jason, 22:16 JST): the stops over the bar, each
-/// centered on its place and black when chosen, a round knob, and the name under the bar.
+/// centered on its place and black when chosen, a round knob, and the name under the bar. #820: the knob takes the
+/// progress bar's fill, and the track its white reflection.
 struct SliderView: View {
     let slider: Labels.Slider
-    /// `Features.barsMatch`: the knob takes the progress bar's fill, and the track its white reflection.
-    var matched = false
     /// CLA-202: on the iPhone's taller screen, down with the progress bar.
     @Environment(\.pocketMeasures.sliderDrop) private var drop
     /// CLA-305: and up with the bottom row.
@@ -228,14 +329,14 @@ struct SliderView: View {
             Pocket.barTrack
                 .frame(width: width, height: Pocket.softBarHeight)
                 .overlay(alignment: .leading) {
-                    Circle().fill(matched ? Pocket.progressFill : Pocket.soft)
+                    Circle().fill(Pocket.progressFill)
                         .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
                         .frame(width: 16, height: 16)
                         .frame(width: 0)
                         .offset(x: width * fraction)
                 }
                 .background(alignment: .topLeading) {
-                    if matched { SoftBar.reflection(fill: 0).offset(y: Pocket.softBarHeight) }
+                    SoftBar.reflection(fill: 0).offset(y: Pocket.softBarHeight)
                 }
                 .offset(x: left, y: 174.8 + down)
             Text(slider.name)
@@ -250,22 +351,20 @@ struct SliderView: View {
     }
 }
 
-/// The 13.2 point progress and volume bar: white, with no border, and a soft blue fill.
+/// The 13.2 point progress and volume bar: white, with no border. CLA-264: a soft reflection
+/// under it, and (CLA-273) its own fill; #820: the volume bar too.
 struct SoftBar: View {
     let fraction: Double
-    /// CLA-264: the playing progress bar shows a soft reflection under it, and (CLA-273) its own
-    /// fill. The volume bar too with `Features.barsMatch`.
-    var reflection = false
 
     var body: some View {
         GeometryReader { geo in
             let fill = geo.size.width * min(max(fraction, 0), 1)
             Pocket.barTrack
                 .overlay(alignment: .leading) {
-                    (reflection ? Pocket.progressFill : Pocket.soft).frame(width: fill)
+                    Pocket.progressFill.frame(width: fill)
                 }
                 .overlay(alignment: .topLeading) {
-                    if reflection { Self.reflection(fill: fill).offset(y: geo.size.height) }
+                    Self.reflection(fill: fill).offset(y: geo.size.height)
                 }
         }
         .frame(height: Pocket.softBarHeight)
@@ -289,20 +388,19 @@ struct SoftBar: View {
     }
 }
 
-/// The scrub bar: a soft blue 14 x 18 diamond on the empty bar.
+/// The scrub bar: a 14 x 18 diamond on the empty bar. #820: the diamond takes the progress bar's
+/// fill, and the track its white reflection.
 struct ScrubTrack: View {
     let fraction: Double
-    /// `Features.barsMatch`: the diamond takes the progress bar's fill, and the track its white reflection.
-    var matched = false
 
     var body: some View {
         GeometryReader { geo in
             Pocket.barTrack
                 .background(alignment: .topLeading) {
-                    if matched { SoftBar.reflection(fill: 0).offset(y: geo.size.height) }
+                    SoftBar.reflection(fill: 0).offset(y: geo.size.height)
                 }
                 .overlay(alignment: .leading) {
-                    Diamond().fill(matched ? Pocket.progressFill : Pocket.soft).frame(width: 14, height: 18)
+                    Diamond().fill(Pocket.progressFill).frame(width: 14, height: 18)
                         .frame(width: 0)
                         .offset(x: geo.size.width * min(max(fraction, 0), 1))
                 }
@@ -364,6 +462,9 @@ extension View {
 /// One measured width per line decides both the fade and the turns, so they always agree.
 struct NowLines: View {
     let now: Labels.NowText
+    /// CLA-347: the seconds since the song filled the empty Now Playing: the lines fade in top to
+    /// bottom (`LoadArrival.row`). Nil: at full.
+    var age: Double? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     /// CLA-202: the lines' tops and room (`PocketMeasures`).
@@ -393,6 +494,7 @@ struct NowLines: View {
                     let l = lines[i]
                     let shift = scroll.map { $0.line == i ? $0.shift : 0 } ?? 0
                     line(l.text, size: l.size, color: l.color, top: l.top, long: widths[i] > room, shift: shift)
+                        .opacity(LoadArrival.row(i, since: age))
                 }
             }
         }

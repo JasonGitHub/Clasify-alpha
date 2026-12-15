@@ -221,6 +221,11 @@ public enum Screen: Equatable, Sendable {
     /// (`AppState.payGated`) and a song was to start. It opens over the screen that shows;
     /// MENU closes it. Its state is `AppState.payStep`.
     case pay
+    /// CLA-347 (Jason "ok" 22:48 JST 12-15): Play or Shuffle Songs with list `list` not read yet
+    /// (`Features.playOpensNow`, the iPhone): Now Playing at once, in its empty form, while the
+    /// list reads. A loading frame like `tracks`: `readKey` is the list. When the read ends,
+    /// Now Playing (`now`) takes its place with no slide; a failed or empty read goes back.
+    case nowLoading(list: String)
 
     /// Screens that show a scrollable list the wheel moves through.
     public var isList: Bool {
@@ -228,8 +233,13 @@ public enum Screen: Equatable, Sendable {
         case .login, .auth, .loginFailed, .main, .playlists, .albums, .tracks, .settings, .confirm, .albumPanel, .color, .pickBody,
             .spotifyApp, .premium, .licenses, .pickMusic, .accessOff, .artists, .betaSoon, .betaEnded, .betaNew, .activate, .activation, .noSongs, .search:
             true
-        case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .pay: false
+        case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading: false
         }
+    }
+
+    /// CLA-347: the list that the empty Now Playing reads (`nowLoading`), else nil.
+    public var nowLoadingList: String? {
+        if case .nowLoading(let list) = self { list } else { nil }
     }
 
     /// The list that this screen's song rows play from: a playlist, Liked Songs or an album.
@@ -280,7 +290,7 @@ public enum Row: Equatable, Sendable {
     case audioQuality
     /// CLA-227: the iPhone's "Screen" row, before Clicker: Blue or White (`ScreenGlass`).
     case screenGlass
-    /// CLA-226: the iPhone's "Keep Screen On" row, after Screen, before Clicker. Off or On.
+    /// CLA-226: the iPhone's "Screen On" row (was "Keep Screen On"), after Screen, before Clicker. Off or While Playing.
     case keepScreenOn
     /// CLA-223: the Library setting (CLA-250: was "Songs"), "All" (the default) or "Library Only"
     /// (`AppState.songsScope`).
@@ -610,6 +620,18 @@ public struct AppState: Equatable, Sendable {
     public var coverFlowHoldAt: Double?
     /// CLA-247: the longest that a Cover Flow open waits for the playlist list, in seconds.
     public static let coverFlowHoldLimit = 1.5
+    /// CLA-335 (Jason "Ok" 12-15, A): the open also waits for the All list (CLA-250), which was
+    /// never read and whose read runs; then it waits at most `coverFlowAllHoldLimit`.
+    public var coverFlowHoldForAll = false
+    /// CLA-335 (CTO on #898): the All read (its `artReads` token) that already held an open. One
+    /// wait per read: a slow read holds the first open only; a later open shows at once.
+    public var coverFlowAllHoldRead: Int?
+    /// CLA-335: the longest that a Cover Flow open waits for the All list, in seconds.
+    public static let coverFlowAllHoldLimit = 3.0
+    /// The time at which the Cover Flow hold ends with no answer; nil when no open holds.
+    public var coverFlowHoldEnd: Double? {
+        coverFlowHoldAt.map { $0 + (coverFlowHoldForAll ? Self.coverFlowAllHoldLimit : Self.coverFlowHoldLimit) }
+    }
     public var signedIn = false
     /// The first launch setup ended once. Saved with the settings, so later launches skip
     /// Hello, the color pick and the first library read.
@@ -996,6 +1018,10 @@ public struct AppState: Equatable, Sendable {
     /// cover fades to itself). Empty and nil for the first set after the menu opens.
     public var artSkip: Set<String> = []
     public var artAvoid: String?
+    /// CLA-315: the `artSeed` the set that shows was picked with from `artPool` (a default row).
+    /// Nil when it came from another row, the playing song or the remembered covers, and when
+    /// the menu opens. While it is the seed, a full set stays as the pool grows (`refreshArt`).
+    public var artPicked: Int?
     /// CLA-303: when `MainArt` started the set that shows (the menu opened or the set changed).
     public var artSetAt: Double = 0
     /// CLA-303: when the set that shows gives way to `nextArt`: a moment before its first cover
@@ -1005,6 +1031,10 @@ public struct AppState: Equatable, Sendable {
     /// CLA-303: the next set and its seed, picked when a set starts, so its covers load early.
     public var nextArt: [Track] = []
     public var nextArtSeed = 0
+    /// CLA-315 (Codex on #869): the size of `artPool` that `nextArt` was picked from, or -1 when
+    /// the pool may have changed while a set stays (`refreshArt`). Then `armArtLoop` picks the
+    /// next set again, with the same seed, from the whole pool.
+    public var nextArtPool = 0
     /// The playlist list was read in this session.
     public var playlistsLoaded = false
     /// The library's artists in `Playlist.nameOrder`, with no tracks (card BN), and whether
@@ -1017,7 +1047,14 @@ public struct AppState: Equatable, Sendable {
     public var loadedTracks: Set<String> = []
     /// CLA-272 (Codex on #784): another song, or none, drops the quality report, so a return to
     /// an earlier song does not show its old report before a new one comes.
-    public var current: TrackRef? { didSet { if current?.track != oldValue?.track { audioReport = nil } } }
+    public var current: TrackRef? {
+        didSet {
+            guard current?.track != oldValue?.track else { return }
+            // CLA-318: a report that came before its song shows now; any other report goes.
+            audioReport = current != nil && audioReportAhead?.track == current?.track ? audioReportAhead : nil
+            audioReportAhead = nil
+        }
+    }
     /// What `current` showed before the newest load, so a load that fails can show it again.
     public var beforeLoad: BeforeLoad?
     /// A load started and the engine did not report it yet. A new load then keeps `beforeLoad`.
@@ -1136,6 +1173,10 @@ public struct AppState: Equatable, Sendable {
     public var appFront = true
     /// CLA-272: the engine's last quality report (`AppState.audioBadge`). Memory only.
     public var audioReport: AudioBadgeReport?
+    /// CLA-318: a report for a song that is not current yet (the engine reports each quality
+    /// once, and it can come before the song change). It shows if that song is the next current
+    /// one. Memory only.
+    public var audioReportAhead: AudioBadgeReport?
     /// CLA-220: the Cover Flow setting. It counts only where `words.coverFlowPlaylists` is on.
     public var coverFlowShows = CoverFlowShows.all { didSet { albumLists = AlbumListCache() } }
     /// CLA-259: the Artists setting, My songs by default. It counts only with `artistsOpenPopular`.
@@ -1159,6 +1200,8 @@ public struct AppState: Equatable, Sendable {
     var searchBox = Heap(SearchState())
     /// CLA-202: the launch read-ahead (`Features.readAhead`, `readAheads`), on the heap as Search's.
     var readAheadBox = Heap(ReadAheadState())
+    /// CLA-331: the last run's song coming back (`ResumeState`), on the heap as Search's.
+    var resumeBox = Heap(ResumeState())
     /// What is typed on Search. `searchResults` follows it and the library (the reducer computes
     /// it in one place). `searchPicked`: a row is selected; until the wheel or Return, none is,
     /// and `Frame.sel` stays 0.
@@ -1242,6 +1285,24 @@ public struct AppState: Equatable, Sendable {
     var tapTok = 0
     /// CLA-257: the song that the panel of a cover tap selects when its read comes in.
     var panelSong: PanelSong?
+    /// CLA-306: the finger on the iPhone's Cover Flow strip, on the heap as Search's: a coast is
+    /// about 70 bytes, and each byte of AppState adds to the reducer's debug stack frame (macOS
+    /// test threads crashed with signal 10 when these were inline).
+    var flowBox = Heap(FlowState())
+    /// CLA-306: a finger's drag or a flick's coast on the iPhone's Cover Flow strip.
+    public var flowGesture: FlowGesture? {
+        get { flowBox.value.gesture }
+        set { flowBox.value.gesture = newValue }
+    }
+    var flowTok: Int {
+        get { flowBox.value.token }
+        set { flowBox.value.token = newValue }
+    }
+    /// CLA-306: the finger that is down came down on a coast and stopped it: its tap does nothing more.
+    var flowCaught: Bool {
+        get { flowBox.value.caught }
+        set { flowBox.value.caught = newValue }
+    }
     /// The times of the last Cover Flow wheel steps, at most `fastSpinSteps`.
     public var coverFlowSteps: [Double] = []
     /// While Cover Flow shows the big letter: each wheel step jumps to the next or previous
@@ -1340,6 +1401,9 @@ public struct AppState: Equatable, Sendable {
     /// #809: the store has a `LibraryWriter` (only the iPhone gives one). The store sets it;
     /// `.reset` keeps it.
     public internal(set) var hasLibraryWriter = false
+    /// CLA-320: the songs whose add runs now, each with true once its "Added to Library" showed
+    /// (`.libraryAddStarted`). A second hold of such a song starts no second add.
+    public var addsRunning: [String: Bool] = [:]
 
     public init() {}
 
@@ -1489,6 +1553,15 @@ public struct AppState: Equatable, Sendable {
     func coverFlowAlbumID(of song: Track) -> String? {
         guard let album = song.album else { return nil }
         if coverFlowIndex[album.id] != nil { return album.id }
+        // CLA-340: a library song of a library album shown as its outside album.
+        if let joined = libraryJoins[album.id]?.outside, coverFlowIndex[joined] != nil { return joined }
+        // Codex on #917: an outside ID that moved (artist line to picture, CLA-333) or whose
+        // playlist songs left (shown as its library album) finds the entry Cover Flow shows.
+        // Kept per ID: Now Playing reads this at each render (`coverTapAlbum`, `nowOverPanel`).
+        let moved = albumLists.movedEntry(album.id) {
+            coverFlowIndex(of: album.id, in: coverFlowAlbums).map { coverFlowAlbums[$0].id }
+        }
+        if let moved { return moved }
         let joins = albumLists.albumJoins {
             var joins: [String: String] = [:]
             for track in tracks(in: albumsList) {
@@ -1566,7 +1639,7 @@ public struct AppState: Equatable, Sendable {
         case .playlist(let id)?, .artist(let id)?, .album(let id)?:
             let known = Album.isID(id) || isLoaded(.tracks(playlist: id))  // an album has its liked songs before a read
             let picks = Self.albums(known ? tracks(in: id) : [], seed: artSeed, count: mainArtCount)
-            if !picks.isEmpty { mainArt = picks }
+            if !picks.isEmpty { mainArt = picks; artPicked = nil }
             return
         case .nowPlaying?:
             pool = []
@@ -1576,12 +1649,23 @@ public struct AppState: Equatable, Sendable {
             if !pool.contains(where: { $0.coverID != nil }) { pool = liked }
         default:
             pool = artPool  // CLA-303: Cover Flow's albums and playlists
+            // CLA-315 (Jason 01:11 JST 12-15: the cover changed several times on the first load):
+            // the pool grows with each library read, and a bigger pool gave another set each time.
+            // A full set that shows stays while all its covers are still in the pool; the new ones
+            // join at the next set (`renewArt`).
+            if artPicked == artSeed, mainArt.count == mainArtCount,
+               Set(mainArt.compactMap(\.coverID)).isSubset(of: Set(pool.compactMap(\.coverID))) {
+                nextArtPool = -1  // the pool may have changed: `armArtLoop` picks the next set again (Codex on #869)
+                return
+            }
         }
         // CLA-303: after a loop, the set that `renewArt` took (the same seed, skip and avoid).
         let skip = artRow.map(Self.renews) ?? true ? artSkip : []
         var picks = Self.artSet(pool, skip: skip, avoid: artAvoid, seed: artSeed, count: mainArtCount)
+        let fromPool = !picks.isEmpty && !(artRow.map { $0 == .nowPlaying || $0 == .playlists } ?? false)
         if picks.isEmpty, let playing { picks = [playing] }
         mainArt = takeOverRemembered(picks)
+        artPicked = fromPool ? artSeed : nil
     }
 
     /// CLA-303 (Jason "ok" 14:26 JST 12-14): the covers of the main menu's default rows: those
@@ -1654,9 +1738,11 @@ public struct AppState: Equatable, Sendable {
     mutating func armArtLoop(now: Double, restarted: Bool, seed: () -> Int) {
         if restarted || artSetAt == 0 { artSetAt = now }
         guard artRenews else { artLoopUntil = 0; nextArt = []; return }
-        if restarted || nextArt.isEmpty {
-            nextArtSeed = seed()
-            nextArt = Self.artSet(artPool, skip: Set(mainArt.compactMap(\.coverID)), avoid: mainArt.last?.coverID, seed: nextArtSeed, count: mainArtCount)
+        let pool = artPool
+        if restarted || nextArt.isEmpty || pool.count != nextArtPool {
+            if restarted || nextArt.isEmpty { nextArtSeed = seed() }  // a grown pool keeps the seed
+            nextArt = Self.artSet(pool, skip: Set(mainArt.compactMap(\.coverID)), avoid: mainArt.last?.coverID, seed: nextArtSeed, count: mainArtCount)
+            nextArtPool = pool.count
         }
         if restarted || artLoopUntil == 0 { artLoopUntil = nextArtLoop(after: now) }
     }
@@ -1667,6 +1753,7 @@ public struct AppState: Equatable, Sendable {
         artSkip = Set(mainArt.compactMap(\.coverID))
         artAvoid = mainArt.last?.coverID
         artSeed = nextArtSeed
+        artPicked = nextArtSeed  // CLA-315: this set stays as the pool grows, as a picked one
         mainArt = nextArt
         nextArt = []
         artLoopUntil = 0
@@ -1730,7 +1817,7 @@ public struct AppState: Equatable, Sendable {
         switch screen {
         case .playlists: playlistsLoaded
         case .artists: artistsLoaded
-        case .tracks(let id), .albumPanel(let id): loadedTracks.contains(id)
+        case .tracks(let id), .albumPanel(let id), .nowLoading(let id): loadedTracks.contains(id)
         case .albums, .coverFlow, .yourMusic: loadedTracks.contains(albumsList)
         default: true
         }
@@ -1740,7 +1827,7 @@ public struct AppState: Equatable, Sendable {
     /// `albums` is the list that Albums, Cover Flow and setup read (`albumsList`).
     public static func readKey(_ screen: Screen, albums: String = Playlist.likedSongsID) -> String {
         switch screen {
-        case .tracks(let id), .albumPanel(let id): id  // an album reads all its songs (CLA-46)
+        case .tracks(let id), .albumPanel(let id), .nowLoading(let id): id  // an album reads all its songs (CLA-46)
         case .albums, .coverFlow, .yourMusic: albums  // setup reads it first
         default: ""
         }
@@ -1776,7 +1863,22 @@ public struct AppState: Equatable, Sendable {
             ?? read?.first { $0.album?.id == id } ?? extraTracks.first { $0.album?.id == id }
         guard let track, var album = track.album else { return nil }
         if album.artist == nil { album.artist = track.artist.isEmpty ? nil : track.artist }
+        // CLA-333: an outside album keyed by its picture: the artist line its songs share.
+        if albumsHaveAll, OutsideAlbum.hasPicture(id), let songs = outsideByAlbum[id], !songs.isEmpty {
+            album.artist = OutsideAlbum.artist(songs.map { $0.album?.artist ?? $0.artist }) ?? album.artist
+        }
+        if let look = joinedLook(id) { album.name = look.name; album.artist = look.artist ?? album.artist }  // CLA-340
         return album
+    }
+
+    /// CLA-340: for an outside album that a library album joins, that library album's name and
+    /// album artist (nil artist when it has none), which the joined entry shows.
+    func joinedLook(_ id: String) -> (name: String, artist: String?)? {
+        guard albumsHaveAll else { return nil }
+        let joins = libraryJoins
+        guard !joins.isEmpty, let own = joins.filter({ $0.value.outside == id }).keys.min(),
+              let album = libraryByAlbum[own]?.first?.album else { return nil }
+        return (album.name, album.artist.flatMap { $0.isEmpty ? nil : $0 })
     }
 
     /// The albums in Liked Songs, each once: names that start with a number or a symbol first,
@@ -1786,11 +1888,33 @@ public struct AppState: Equatable, Sendable {
     private func makeAlbums() -> [Album] {
         var found: [String: Album] = [:]
         var order: [String] = []
+        // CLA-333: the artist lines of the songs of each outside album keyed by its picture.
+        var lines: [String: [String]] = [:]
         for track in albumTracks {
-            guard var album = track.album, found[album.id] == nil else { continue }
+            guard var album = track.album else { continue }
+            if OutsideAlbum.hasPicture(album.id) { lines[album.id, default: []].append(album.artist ?? track.artist) }
+            guard found[album.id] == nil else { continue }
             if album.artist == nil { album.artist = track.artist.isEmpty ? nil : track.artist }
             found[album.id] = album
             order.append(album.id)
+        }
+        for (id, songs) in lines {
+            guard var album = found[id] else { continue }
+            album.artist = OutsideAlbum.artist(songs) ?? album.artist
+            found[id] = album
+        }
+        // CLA-340 (CTO on #917): a joined entry keeps the outside album's ID and all its songs, and
+        // shows the library album's name and album artist (Apple's own, as the library entry
+        // showed before), else the outside line. The join needs the same title (`SortKey`), and
+        // the order sorts by the title's `SortKey` and the ID only, so the entry does not move
+        // when a hold-Center add joins it.
+        if albumsHaveAll {
+            for (own, join) in libraryJoins.sorted(by: { $0.key > $1.key }) {  // the lowest library ID wins, as in `joinedLook`
+                guard var album = found[join.outside], let look = libraryByAlbum[own]?.first?.album else { continue }
+                album.name = look.name
+                if let artist = look.artist, !artist.isEmpty { album.artist = artist }
+                found[join.outside] = album
+            }
         }
         let keyed = order.compactMap { found[$0] }.map { album -> (key: Album.SortKey, album: Album) in
             (Album.SortKey(album.name), album)
@@ -1815,7 +1939,25 @@ public struct AppState: Equatable, Sendable {
     /// `albumsHaveAll` the `outsideTracks`.
     var albumTracks: [Track] {
         let library = tracks(in: albumsList)
-        return albumsHaveAll ? library + outsideTracks : library
+        guard albumsHaveAll else { return library }
+        // CLA-340: a joined library album's songs show under the outside album (`outsideTracks`).
+        let joins = libraryJoins
+        return (joins.isEmpty ? library : library.filter { joins[$0.album?.id ?? ""] == nil }) + outsideTracks
+    }
+
+    /// CLA-340: the library albums that show as an outside album, by library album ID. Empty
+    /// unless Albums and Cover Flow show the playlist songs' albums (`albumsHaveAll`).
+    var libraryJoins: [String: LibraryJoin.Join] {
+        albumLists.libraryJoins {
+            guard albumsHaveAll else { return [:] }
+            return LibraryJoin.joins(library: tracks(in: albumsList), outside: playlistOnlyTracks)
+        }
+    }
+
+    /// The All list's songs whose album is not a library album (before any join).
+    private var playlistOnlyTracks: [Track] {
+        let ids = Set(tracks(in: albumsList).compactMap { $0.album?.id })
+        return tracks(in: Playlist.allSongsID).filter { $0.album.map { !ids.contains($0.id) } ?? false }
     }
 
     /// CLA-250: the songs of the All list (`Playlist.allSongsID`) whose album is not a library
@@ -1844,10 +1986,41 @@ public struct AppState: Equatable, Sendable {
             joins.insert(key(album.name, track.artist))
             if let artist = album.artist { joins.insert(key(album.name, artist)) }
         }
-        return all.filter { track in
+        // CLA-340: the outside albums that a library album joins keep all their songs.
+        let joined = libraryJoins
+        let shown = Set(joined.values.map(\.outside))
+        var outside = all.filter { track in
             guard let album = track.album, !ids.contains(album.id) else { return false }
-            return !joins.contains(key(album.name, track.artist))
+            return shown.contains(album.id) || !joins.contains(key(album.name, track.artist))
         }
+        guard !joined.isEmpty else { return outside }
+        // The joined library album's own songs join them, each song once: a song that the
+        // playlist has too (a hold-Center add keeps the playlist's copy) shows as that copy, the
+        // one that was on screen and may be playing (CLA-338: the resume spot plays by its ID).
+        // Codex on #917: a kept copy with no cover takes the owned song's cover.
+        var had: [String: [Track]] = [:], at: [String: [Int]] = [:]
+        for (i, track) in outside.enumerated() {
+            guard let id = track.album?.id, shown.contains(id) else { continue }
+            had[id, default: []].append(track); at[id, default: []].append(i)
+        }
+        for track in library {
+            guard let album = track.album, let join = joined[album.id] else { continue }
+            let same = had[join.outside, default: []]
+            if let k = same.firstIndex(where: { LibraryJoin.sameSong($0, track) }) {
+                let places = at[join.outside, default: []]  // the copies from `outside`, then the songs added here
+                if k < places.count, outside[places[k]].coverID == nil {
+                    let i = places[k]
+                    outside[i].coverID = track.coverID
+                    outside[i].largeCoverID = outside[i].largeCoverID ?? track.largeCoverID
+                }
+                continue
+            }
+            var song = track
+            song.album = Album(id: join.outside, name: same.first?.album?.name ?? album.name, artist: track.artist)
+            outside.append(song)
+            had[join.outside, default: []].append(song)
+        }
+        return outside
     }
 
     /// CLA-220: Cover Flow's covers: the albums, and with the setting All (where the service has
@@ -1860,6 +2033,18 @@ public struct AppState: Equatable, Sendable {
         guard !playlists.isEmpty else { return albums }
         let keyed = (albums + playlists).map { (key: Album.SortKey($0.name), album: $0) }
         return keyed.sorted { ($0.key, $0.album.id) < ($1.key, $1.album.id) }.map(\.album)
+    }
+
+    /// CLA-333: the place in `albums` (Cover Flow's) of album `id`, or of the album its old
+    /// artist-line ID moved to (`OutsideAlbum.moved`), so Cover Flow stays on the same album.
+    func coverFlowIndex(of id: String, in albums: [Album]) -> Int? {
+        if let index = albums.firstIndex(where: { $0.id == id }) { return index }
+        // CLA-340: a library album shown as its outside album; an outside album whose playlist
+        // songs left, shown as its library album.
+        let moved = libraryJoins[id]?.outside ?? OutsideAlbum.moved(id, in: albumTracks)
+            ?? (OutsideAlbum.hasPicture(id) ? LibraryJoin.libraryAlbum(forOutside: id, in: tracks(in: albumsList)) : nil)
+        guard let moved else { return nil }
+        return albums.firstIndex { $0.id == moved }
     }
 
     /// CLA-220: the playlists that Cover Flow shows: none with Albums only or where the service
@@ -1981,7 +2166,7 @@ public struct AppState: Equatable, Sendable {
         case .betaEnded: [.getNewBeta, .quit]
         case .licenses: License.all.indices.map { .license($0) }
         case .activation: [.activatedAs]
-        case .about, .now, .hello, .yourMusic, .loggedIn, .license, .pay: []
+        case .about, .now, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading: []
         }
     }
 
@@ -2078,6 +2263,31 @@ public struct AppState: Equatable, Sendable {
                 if k % 2 == 0 { add(sel - way * k / 2) }
             }
         }
+        return ids
+    }
+
+    /// CLA-308 (plan 2, step 2): the order in which the phone's cover loader starts Cover Flow's
+    /// loads, at most `ArtworkLoader.flowInFlight` at a time: first the drawn small covers
+    /// (nearest first, the way of the spin first), then the large covers (`coverFlowLargeNear`
+    /// places, nearest first), then the rest of the ring (`coverFlowPreload` with `near`; 0
+    /// after a memory warning: no ring). Each cover once. A cover that leaves this list before
+    /// its load starts is never loaded. Empty when Cover Flow does not show.
+    public func coverFlowLoadOrder(near: Int, ahead: Int) -> [String] {
+        guard let frame = coverFlowFrame else { return [] }
+        let list = coverFlowAlbums
+        guard !list.isEmpty else { return [] }
+        var ids: [String] = [], seen: Set<String> = []
+        func add(_ id: String?) {
+            guard let id, seen.insert(id).inserted else { return }
+            ids.append(id)
+        }
+        coverFlowPreload(near: Self.coverFlowSmallNear, ahead: ahead).forEach(add)
+        let large = albumLargeCovers, sel = min(max(frame.sel, 0), list.count - 1), way = ahead < 0 ? -1 : 1
+        for i in [sel] + (1...Self.coverFlowLargeNear).flatMap({ [sel + way * $0, sel - way * $0] })
+        where list.indices.contains(i) {
+            add(large[list[i].id])
+        }
+        if near > 0 { coverFlowPreload(near: max(near, Self.coverFlowSmallNear), ahead: ahead).forEach(add) }
         return ids
     }
 
@@ -2215,6 +2425,9 @@ struct ReadAheadState: Equatable, Sendable {
     var reading: String?
     /// The lists whose read-ahead failed. Not tried again until the next sign-in or launch.
     var skipped: Set<String> = []
+    /// CLA-335: the All list, read at launch together with Albums (not the `reading` key).
+    /// When its read ends with no list, it is skipped too.
+    var alongside: String?
 }
 
 /// CLA-183: Search's part of AppState.
@@ -2230,6 +2443,13 @@ struct SearchState: Equatable, Sendable {
     var skipped: Set<String> = []
     /// When `index` was made, and whether library data arrived after that.
     var builtAt: Double = 0, stale = false
+}
+
+/// CLA-306: the Cover Flow finger's state (`AppState.flowGesture`), kept on the heap.
+struct FlowState: Equatable, Sendable {
+    var gesture: FlowGesture?
+    var token = 0
+    var caught = false
 }
 
 /// A value kept on the heap, so the struct that holds it stays one pointer bigger only.
