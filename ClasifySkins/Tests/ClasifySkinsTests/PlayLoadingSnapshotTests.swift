@@ -45,8 +45,9 @@ extension PocketSnapshotTests {
         return s
     }
 
-    @Test func theEmptyNowPlayingHasNoPlayMarkAndTheSongBringsIt() {
-        #expect(Labels.playMark(in: emptyNow(older: true)) == nil)  // an older song plays under it
+    @Test func thePlayMarkFollowsThePlayerOnTheEmptyNowPlaying() {
+        // The mark follows the player, as built: an older song that plays shows it; none, no mark.
+        #expect(Labels.playMark(in: emptyNow(older: true)) == .playing)
         #expect(Labels.playMark(in: emptyNow(older: false)) == nil)
         #expect(Labels.playMark(in: filledNow()) == .playing)
         #expect(Labels.title(.nowLoading(list: Self.helloList), in: emptyNow(older: false)) == "Now Playing")
@@ -153,7 +154,9 @@ extension PocketSnapshotTests {
         let phone = try #require(Self.phones.first { $0.name == "pro-max" })
         for ms in stride(from: 0, through: 320, by: 40) {
             let age = Double(ms) / 1000
-            try renderLoading(filledNow(), phone, "cla347-frames/age-\(String(format: "%03d", ms)).png",
+            var s = filledNow()
+            s.screenGlass = .white
+            try renderLoading(s, phone, "cla347-frames/age-\(String(format: "%03d", ms)).png",
                               time: 0.75 + age, age: age, scale: 2)
         }
     }

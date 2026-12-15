@@ -513,7 +513,8 @@ struct PocketScreen: View {
                 case nil: EmptyView()
                 }
             }
-            // CLA-347: the play mark fades in (0.2 s) when the song fills the empty Now Playing.
+            // CLA-347: the play mark follows the player, as built. With no older song playing,
+            // it fades in (0.2 s) when the song fills the empty Now Playing.
             .transition(.opacity)
             .animation(reduceMotion ? nil : PocketNowPlaying.arrivalFade, value: top.screen.nowLoadingList != nil)
             // The battery, 7 points after the play mark. A Mac with no battery shows none, and
