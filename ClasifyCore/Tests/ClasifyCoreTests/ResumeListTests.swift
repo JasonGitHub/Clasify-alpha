@@ -72,12 +72,30 @@ import Testing
         #expect(listRead(send(&s, .tick), "focus") == nil)
     }
 
-    /// A playlist that is not a known row yet is not read (no row with no name).
+    /// A playlist that is not in the read playlist list is not read (no row with no name).
     @Test func aListThatIsNoKnownRowIsNotRead() {
         var s = restored()
         s.library.removeAll { $0.id == "focus" }
+        s.playlistsLoaded = true
         quiet(&s)
-        #expect(listRead(send(&s, .tick), "focus") == nil)
+        let fx = send(&s, .tick)
+        #expect(listRead(fx, "focus") == nil && !fx.contains(.refreshPlaylists))
+    }
+
+    /// Codex on #921: after a Mac restart the playlist list is not read yet (no read-ahead), so
+    /// the restored playlist is no known row. The playlist list reads quietly first, once, then
+    /// the list.
+    @Test func onTheMacThePlaylistListReadsFirst() throws {
+        var s = restored()
+        s.library.removeAll { $0.id == "focus" }
+        #expect(!s.playlistsLoaded && !s.features.readAhead)
+        quiet(&s)
+        let fx = send(&s, .tick)
+        #expect(fx.contains(.refreshPlaylists) && listRead(fx, "focus") == nil)
+        #expect(!send(&s, .tick).contains(.refreshPlaylists))  // once
+        let token = try #require(listRead(send(&s, .playlistsRefreshed([focusInfo])), "focus"))
+        send(&s, .artTracksRead(token: token, playlist: "focus", tracks: focus.tracks))
+        #expect(s.tracks(in: "focus").count == 8)
     }
 
     /// An album's list is kept as an opened album panel keeps it: hidden, and once after the
