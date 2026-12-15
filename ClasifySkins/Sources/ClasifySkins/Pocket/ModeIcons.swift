@@ -3,15 +3,14 @@ import SwiftUI
 /// The Now Playing shuffle and repeat icons (round 7, card U change 53). Each is 16 by 14 points,
 /// the same as its SVG view box, so the paths need no scaling. They draw in the foreground style.
 /// All three share one frame and top edge; the Repeat One badge is an offset and does not change it.
-/// A "cut" is a stroke in the screen's background color under the top shape, so the shapes
-/// look apart where they cross.
+/// A "cut" is a stroke under the top shape that erases what is drawn before it, so the shapes
+/// look apart where they cross and the screen shows there, on any background (CLA-330, Jason
+/// 12:45 JST 12-15: the cut was the Blue screen's color and showed grey on the White screen).
 struct ModeIcon: View {
     enum Kind { case shuffle, repeatAll, repeatOne }
     let kind: Kind
 
     static let size = CGSize(width: 16, height: 14)
-    /// The screen's background behind the icons.
-    static let cut = Color(hex: 0xedf2f6)
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -24,6 +23,12 @@ struct ModeIcon: View {
             }
         }
         .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+        .compositingGroup()  // the cuts erase only the icon's own shapes
+    }
+
+    /// A cut: clears what the icon drew under it (`.destinationOut`; any opaque color works).
+    private func cut(_ shape: some View) -> some View {
+        shape.blendMode(.destinationOut)
     }
 
     /// "M0.9 3.7H3.2C6.6 3.7 7.6 10.3 11 10.3H12" and its mirror, "M0.9 10.3H3.2C6.6 10.3 7.6 3.7 11 3.7H12".
@@ -55,7 +60,7 @@ struct ModeIcon: View {
         ZStack {
             Self.crossing(from: 3.7, to: 10.3).stroke(.foreground, lineWidth: 2.4)
             filled(Self.head(tipY: 10.3))
-            Self.crossing(from: 10.3, to: 3.7).stroke(Self.cut, lineWidth: 4.3)
+            cut(Self.crossing(from: 10.3, to: 3.7).stroke(.black, lineWidth: 4.3))
             Self.crossing(from: 10.3, to: 3.7).stroke(.foreground, lineWidth: 2.4)
             filled(Self.head(tipY: 3.7))
         }
@@ -65,8 +70,8 @@ struct ModeIcon: View {
         ZStack {
             Path(roundedRect: CGRect(x: 1.33, y: 3.7, width: 13.34, height: 7.8), cornerRadius: 3.9)
                 .stroke(.foreground, lineWidth: 2.6)
-            Self.head(tipY: 3.7).fill(Self.cut)
-            Self.head(tipY: 3.7).stroke(Self.cut, style: StrokeStyle(lineWidth: 1.9, lineJoin: .round))
+            cut(Self.head(tipY: 3.7).fill(.black))
+            cut(Self.head(tipY: 3.7).stroke(.black, style: StrokeStyle(lineWidth: 1.9, lineJoin: .round)))
             Path { p in
                 p.move(to: CGPoint(x: 9, y: 3.7))
                 p.addLine(to: CGPoint(x: 12, y: 3.7))
@@ -76,15 +81,15 @@ struct ModeIcon: View {
         }
     }
 
-    /// Repeat One's badge: a circle at (3.73, 11.23), radius 3.73, with a thin ring in the
-    /// background color and a white bold "1". The digit's middle sits at the circle's middle,
+    /// Repeat One's badge: a circle at (3.73, 11.23), radius 3.73, with a thin cut ring around
+    /// it and a white bold "1". The digit's middle sits at the circle's middle,
     /// which puts its baseline near y 13.37, as in the SVG. The badge goes about 1.4 points
     /// below the frame on purpose; nothing clips it.
     private var badge: some View {
         let r: CGFloat = 3.73
         return ZStack {
             Circle().fill(.foreground)
-            Circle().stroke(Self.cut, lineWidth: 0.9)
+            cut(Circle().stroke(.black, lineWidth: 0.9))
             Text("1").font(.helvetica(6, bold: true)).foregroundStyle(.white).fixedSize()
         }
         .frame(width: 2 * r, height: 2 * r)
