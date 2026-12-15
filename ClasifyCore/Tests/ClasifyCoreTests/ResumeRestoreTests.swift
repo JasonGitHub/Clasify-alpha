@@ -304,4 +304,17 @@ import Testing
         let fx = send(&s, .transport(.playPause))
         #expect(moves(fx) == [.loadAt(trackID: "f2", context: "focus", at: 20, generation: s.playGen)])
     }
+
+    /// Codex on #901: a Spotify song with no list taken over at launch, before the last run's
+    /// song shows, removes the last spot too: it would come back at the next start instead.
+    @MainActor @Test func aSpotifySongWithNoListAtLaunchRemovesTheLastSpot() {
+        let saved = FakeSettings()
+        saved.values = ["setup.done": "true", "activate.done": "true"]  // the Store loads these over the state
+        ResumeSpot.save(spot, to: saved)
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: mainMenu(), env: Dependencies(now: { 100 }, random: { _ in 0 }), settings: saved)
+        #expect(store.state.resumeWaiting == spot)
+        store.send(.adopted(track: "spotify:track:x", playlist: nil, playing: true, position: 3, generation: store.state.playGen))
+        #expect(store.state.current?.track == "spotify:track:x" && store.state.resumeWaiting == nil)
+        #expect(ResumeSpot(from: saved) == nil)
+    }
 }
