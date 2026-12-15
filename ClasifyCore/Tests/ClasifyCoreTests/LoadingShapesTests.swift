@@ -32,4 +32,27 @@ import Testing
         same("menu")
         #expect(phone.top.screen == .main)
     }
+
+    /// The shapes' selection bar is on row 0: a list of the 4 shape screens opens loading with
+    /// row 0 selected, so the real selection lands on row 0 too. (The song panel that a cover
+    /// tap opens on the playing song is the one place the selection moves when the read comes
+    /// in, CLA-257: `ReducerTests` checks that.)
+    @Test func aListThatLoadsOpensOnRowZero() {
+        var s = mainMenu()
+        s.platform = .phone
+        let count = s.rows(for: s.top).count
+        var seen: [String] = []
+        for i in 0..<count {
+            var t = s
+            send(&t, .wheel(i), .select)
+            guard t.top.loading else { continue }
+            switch t.top.screen {
+            case .tracks, .albums, .playlists, .artists:
+                #expect(t.top.sel == 0 && t.top.off == 0, "\(t.top.screen)")
+                seen.append("\(t.top.screen)")
+            default: break
+            }
+        }
+        #expect(!seen.isEmpty)
+    }
 }
