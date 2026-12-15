@@ -444,11 +444,11 @@ public final class Store {
         let sleep = env.sleep
         flowStepper = Task { [weak self] in
             var waited = 0.0
-            for time in times {
+            for (i, time) in times.enumerated() {
                 await sleep(max(0, time - waited))
                 waited = max(waited, time)
                 guard !Task.isCancelled, let self, case .coast(_, _, let running)? = self.state.flowGesture, running == token else { return }
-                self.send(.flowStep(token: token))
+                self.send(.flowStep(token: token, last: i == times.count - 1))
             }
         }
     }

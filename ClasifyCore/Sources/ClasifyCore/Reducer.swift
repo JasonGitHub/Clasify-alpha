@@ -39,8 +39,9 @@ public enum Action: Equatable, Sendable {
     /// finger that stopped a coast only stops it.
     case flowDrag(travel: Double), flowLift(velocity: Double), flowTap(index: Int)
     /// CLA-306: a coast's next cover comes to the middle. The store sends it at each crossing
-    /// time of `.flowSteps` while that coast still runs. Not the person's input.
-    case flowStep(token: Int)
+    /// time of `.flowSteps` while that coast still runs, and once more, `last`, when the coast
+    /// ends: then its cover is the middle one and the coast is over. Not the person's input.
+    case flowStep(token: Int, last: Bool)
     /// CLA-183, card CS: a key typed on Search (a letter, a number or a space), and Delete
     /// there. On other screens they do nothing.
     case searchType(Character), searchDelete
@@ -239,8 +240,9 @@ public enum Action: Equatable, Sendable {
 
 /// What the reducer asks the `Player` to do. The `Store` runs these.
 public enum Effect: Equatable, Sendable {
-    /// CLA-306: send `.flowStep(token:)` at each of `times`, seconds after now, while the coast
-    /// with `token` runs (`AppState.flowGesture`): one per cover that passes the middle.
+    /// CLA-306: send `.flowStep(token:last:)` at each of `times`, seconds after now, while the
+    /// coast with `token` runs (`AppState.flowGesture`): one per cover that passes the middle,
+    /// then the last one at the coast's end.
     case flowSteps(token: Int, times: [Double])
     /// `context` is the playlist ID the track plays from. The engine uses it as the Spotify play context.
     case load(trackID: String, context: String?, autoplay: Bool, generation: Int)
@@ -1459,12 +1461,17 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .coast(let coast):
                 s.flowTok += 1
                 s.flowGesture = .coast(coast, at: now, token: s.flowTok)
-                fx.append(.flowSteps(token: s.flowTok, times: coast.crossings.map(\.time)))
+                fx.append(.flowSteps(token: s.flowTok, times: coast.crossings.map(\.time) + [coast.duration]))
             }
-        case .flowStep(let token):
+        case .flowStep(let token, let last):
             guard case .coast(let coast, _, let running) = s.flowGesture, running == token else { return }
-            middle(s.top.sel + (coast.target > s.top.sel ? 1 : coast.target < s.top.sel ? -1 : 0))
-            if s.top.sel == coast.target { s.flowGesture = nil }
+            if last {
+                // The end: its cover, also when a crossing step was missing (CTO on #878).
+                s.flowGesture = nil
+                if s.top.sel != coast.target { middle(coast.target) }
+            } else {
+                middle(s.top.sel + (coast.target > s.top.sel ? 1 : coast.target < s.top.sel ? -1 : 0))
+            }
         case .flowTap(let index):
             // The middle one became `.select` in `reduce`. A tap that stopped a coast only stops it.
             s.flowGesture = nil

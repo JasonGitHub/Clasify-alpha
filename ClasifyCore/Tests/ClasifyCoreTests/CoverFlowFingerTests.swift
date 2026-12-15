@@ -29,7 +29,7 @@ import Testing
 
     @Test func theFingersActionsAreInputAndTheCoastStepIsNot() {
         #expect(Action.flowDrag(travel: 0).isUserInput && Action.flowLift(velocity: 0).isUserInput)
-        #expect(Action.flowTap(index: 0).isUserInput && !Action.flowStep(token: 1).isUserInput)
+        #expect(Action.flowTap(index: 0).isUserInput && !Action.flowStep(token: 1, last: false).isUserInput)
         var s = phoneCovers()
         send(&s, .flowDrag(travel: 0), now: 160)
         #expect(s.lastInputAt == 160)  // the idle time to Now Playing starts again
@@ -56,15 +56,42 @@ import Testing
         let fx = send(&s, .flowDrag(travel: 0), .flowDrag(travel: -0.5), .flowLift(velocity: 12), now: 160)
         guard case .coast(let coast, let at, let token)? = s.flowGesture else { Issue.record("a coast"); return }
         #expect(at == 160 && coast.target == 9)  // it stops at the last cover
-        #expect(fx == [.flowSteps(token: token, times: coast.crossings.map(\.time))])
+        #expect(fx == [.flowSteps(token: token, times: coast.crossings.map(\.time) + [coast.duration])])
         let steps = coast.crossings.count
-        send(&s, .flowStep(token: token + 1), now: 160.1)  // a step of another coast: nothing
+        send(&s, .flowStep(token: token + 1, last: true), now: 160.1)  // a step of another coast: nothing
         #expect(s.top.sel == 6 - 0)  // 5.5 rounds to 6 at the drag
         for i in 1...steps {
-            send(&s, .flowStep(token: token), now: 160 + coast.crossings[i - 1].time)
+            send(&s, .flowStep(token: token, last: false), now: 160 + coast.crossings[i - 1].time)
             #expect(s.top.sel == min(6 + i, 9))
         }
+        #expect(s.flowGesture != nil)  // it eases on until its end
+        send(&s, .flowStep(token: token, last: true), now: 160 + coast.duration)
         #expect(s.flowGesture == nil && s.top.sel == 9)
+    }
+
+    /// CTO on #878: the last step ends the coast on its cover, also when a crossing step was missing.
+    @Test func theLastStepEndsTheCoastOnItsCoverEvenWithAStepMissing() {
+        var s = phoneCovers()
+        send(&s, .flowDrag(travel: 0), .flowLift(velocity: 12), now: 160)
+        guard case .coast(let coast, _, let token)? = s.flowGesture else { Issue.record("a coast"); return }
+        for c in coast.crossings.dropLast() { send(&s, .flowStep(token: token, last: false), now: 160 + c.time) }
+        #expect(s.top.sel == coast.target - 1)
+        send(&s, .flowStep(token: token, last: true), now: 160 + coast.duration)
+        #expect(s.flowGesture == nil && s.top.sel == coast.target)
+    }
+
+    /// The crossings are always as many as the covers between the start and the end.
+    @Test func aCoastHasOneCrossingPerCoverForManyStartsAndSpeeds() {
+        for count in [2, 3, 10, 200] {
+            for start in stride(from: 0.0, through: Double(count - 1), by: 0.17) {
+                for v in stride(from: -60.0, through: 60.0, by: 0.7) {
+                    guard case .coast(let coast) = CoverFlowSwipe.release(pos: start, velocity: v, count: count) else { continue }
+                    let crossings = coast.crossings
+                    #expect(crossings.count == abs(coast.target - Int(start.rounded())), "start \(start) v \(v) count \(count)")
+                    #expect(zip(crossings, crossings.dropFirst()).allSatisfy { $0.time <= $1.time })
+                }
+            }
+        }
     }
 
     @Test func aFingerCatchesACoastAndItsTapOnlyStopsIt() {
@@ -121,8 +148,8 @@ import Testing
         await store.flowStepper?.value
         #expect(store.state.top.sel == 0 && store.state.flowGesture == nil)
         #expect(moves == coast.crossings.count)  // one step per cover, each starts the loads
-        // Each step came at its crossing time on the fake clock.
-        #expect(abs(clock.now - (at + coast.crossings.last!.time)) < 1e-9)
+        // Each step came at its time on the fake clock.
+        #expect(abs(clock.now - (at + coast.duration)) < 1e-9)  // the last step at its end
         // Ticks: the steps at least 25 ms after the last tick.
         var expected: [Double] = [], last = -Double.infinity
         for c in coast.crossings where at + c.time - last >= Store.flowTickGap {
