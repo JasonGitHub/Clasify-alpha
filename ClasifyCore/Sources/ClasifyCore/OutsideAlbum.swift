@@ -45,14 +45,21 @@ public enum OutsideAlbum {
     /// or when no such album is in `tracks`. A saved resume spot, an open album panel and Cover
     /// Flow's middle album use it, so they stay on the same album when its key moved.
     public static func moved(_ id: String, in tracks: [Track]) -> String? {
-        _ = id; _ = tracks
-        return nil
+        guard !hasPicture(id), let cut = id.range(of: separator) else { return nil }
+        let head = id[..<cut.upperBound] + pictureMark
+        let line = id[cut.upperBound...]
+        return tracks.lazy.compactMap { track -> String? in
+            guard let album = track.album, album.id.hasPrefix(head), (album.artist ?? track.artist) == line else { return nil }
+            return album.id
+        }.first
     }
 
     /// CLA-333 (plan b): the places in `tracks` of the songs of album `id`: those with that album
     /// ID, else those of the album the ID moved to (`moved`).
     public static func songs(of id: String, in tracks: [Track]) -> [Int] {
-        tracks.indices.filter { tracks[$0].album?.id == id }
+        let own = tracks.indices.filter { tracks[$0].album?.id == id }
+        guard own.isEmpty, let moved = moved(id, in: tracks) else { return own }
+        return tracks.indices.filter { tracks[$0].album?.id == moved }
     }
 
     /// CLA-333 proof for the play log, counts only (no names, no IDs): of the songs in `tracks`

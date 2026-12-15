@@ -18,8 +18,13 @@ public struct OutsideAlbumKeys: Sendable {
     /// else its title and artist line.
     public mutating func key(song: String, title: String, artist: String, own: String?, catalog: String?,
                              catalogExact: Bool) -> String {
-        _ = song; _ = catalog; _ = catalogExact
-        return OutsideAlbum.key(title: title, artist: artist, cover: own)
+        let exact = catalogExact ? catalog : nil
+        guard let cover = OutsideAlbum.picture(own) != nil ? own : OutsideAlbum.picture(exact) != nil ? exact : nil else {
+            return fixed[song] ?? OutsideAlbum.key(title: title, artist: artist, cover: nil)
+        }
+        let key = OutsideAlbum.key(title: title, artist: artist, cover: cover)
+        fixed[song] = key
+        return key
     }
 
     public mutating func forgetAll() { fixed = [:] }

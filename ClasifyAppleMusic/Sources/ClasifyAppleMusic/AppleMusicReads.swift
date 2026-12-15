@@ -325,9 +325,10 @@ public enum AppleMusicReads {
     /// list can't be read.
     static func outsideAlbum(_ id: String) async -> [Song]? {
         guard let all = await allSongs() else { return nil }
-        // CLA-333: an ID of the form before it (title and artist line), saved before the update,
-        // still finds the songs with that line.
-        let known = inOrder(all.filter { track($0).album?.id == id || legacyAlbumID(of: $0) == id })
+        // CLA-333: an ID of the form before it (title and artist line), saved in a resume spot
+        // or open on screen, finds the songs of the album it moved to (`OutsideAlbum.songs`).
+        let keys = all.map { track($0) }
+        let known = inOrder(ClasifyCore.OutsideAlbum.songs(of: id, in: keys).map { all[$0] })
         guard !known.isEmpty else { return [] }
         let songs = try? await catalogAlbums.value(id) {
             do {
@@ -908,22 +909,21 @@ public enum AppleMusicReads {
     /// it and sets it back to false (`AppleMusicLibrary.askRereadForCovers`).
     static var missedCovers = false
 
-    /// CLA-333: the album ID a playlist song had before CLA-333: its album title and artist line.
-    static func legacyAlbumID(of song: Song) -> String? {
-        song.albumTitle.map { AppleMusicID.albumPrefix + $0 + AppleMusicID.nameKeySeparator + song.artistName }
-    }
+    /// CLA-333 (plan b): the outside album keys, fixed for the app run (`OutsideAlbumKeys`).
+    static var outsideKeys = OutsideAlbumKeys()
 
     /// A store `Track` from a MusicKit song. The cover is the song's own (`cover(_:)`), or else
-    /// `cover`, found in the catalog. The album ID is made from its title and its own cover's
-    /// picture (CLA-333, `OutsideAlbum.key`), or its title and artist when it has none, because
-    /// a song has no album ID without one more read per song. Only the song's own cover counts:
-    /// one found later in the catalog would change the ID between two reads.
+    /// `cover`, found in the catalog. The album ID is made from its title and a cover picture
+    /// (CLA-333, `OutsideAlbumKeys`): its own, else its catalog cover's when that came from its
+    /// own catalog entry (a catalog ID), else the one it got before in this run, else its title
+    /// and artist. A song has no album ID without one more read per song.
     static func track(_ song: Song, cover catalog: Cover? = nil) -> ClasifyCore.Track {
         let own = Self.cover(song.artwork)
         let art = own ?? catalog
-        let album = song.albumTitle.map {
-            ClasifyCore.Album(id: AppleMusicID.albumPrefix + ClasifyCore.OutsideAlbum.key(title: $0, artist: song.artistName, cover: own?.small),
-                              name: $0, artist: song.artistName)
+        let album = song.albumTitle.map { title in
+            let key = outsideKeys.key(song: song.id.rawValue, title: title, artist: song.artistName, own: own?.small,
+                                      catalog: catalog?.small, catalogExact: catalogID(song) != nil)
+            return ClasifyCore.Album(id: AppleMusicID.albumPrefix + key, name: title, artist: song.artistName)
         }
         return ClasifyCore.Track(
             id: AppleMusicID.song(song.id), title: song.title, artist: song.artistName,

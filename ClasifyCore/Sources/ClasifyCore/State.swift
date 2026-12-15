@@ -1946,7 +1946,9 @@ public struct AppState: Equatable, Sendable {
     /// CLA-333: the place in `albums` (Cover Flow's) of album `id`, or of the album its old
     /// artist-line ID moved to (`OutsideAlbum.moved`), so Cover Flow stays on the same album.
     func coverFlowIndex(of id: String, in albums: [Album]) -> Int? {
-        albums.firstIndex { $0.id == id }
+        if let index = albums.firstIndex(where: { $0.id == id }) { return index }
+        guard let moved = OutsideAlbum.moved(id, in: albumTracks) else { return nil }
+        return albums.firstIndex { $0.id == moved }
     }
 
     /// CLA-220: the playlists that Cover Flow shows: none with Albums only or where the service

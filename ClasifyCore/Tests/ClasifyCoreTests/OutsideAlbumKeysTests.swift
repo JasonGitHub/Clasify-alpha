@@ -19,7 +19,22 @@ import Testing
             keys.key(song: "s\(i)", title: "Colors of Bach", artist: line, own: nil, catalog: Self.bach, catalogExact: true)
         }
         #expect(Set(made).count == 1)
-        #expect(made[0] == "Colors of Bach" + Self.sep + OutsideAlbum.pictureMark + "Music/aa/bb/bach.jpg")
+        #expect(made[0] == "Colors of Bach" + Self.sep + OutsideAlbum.pictureMark + "image/thumb/Music/aa/bb/bach.jpg")
+    }
+
+    /// Build 101, 21:10 JST: "48° North. Caldara, from Venice to Vienna" showed twice: one song
+    /// had its own picture (picture key), another had only a `musicKit://` artwork (artist-line
+    /// key). The second takes its catalog cover's picture, so both are one album. The entry shows
+    /// the first song's artist line: the two lines share no name (`OutsideAlbum.artist`).
+    @Test func aSongWithItsOwnPictureAndOneWithOnlyACatalogCoverAreOneAlbum() {
+        var keys = OutsideAlbumKeys()
+        let title = "48° North. Caldara, from Venice to Vienna"
+        let own = "https://is4-ssl.mzstatic.com/image/thumb/Music/dd/ee/north.jpg/640x640bb.jpg"
+        let catalog = "https://is1-ssl.mzstatic.com/image/thumb/Music/dd/ee/north.jpg/300x300bb.jpg"
+        let one = keys.key(song: "n1", title: title, artist: "The BanXhies", own: own, catalog: nil, catalogExact: false)
+        let two = keys.key(song: "n2", title: title, artist: "Suzanne Wolff & Louise Acabo", own: nil, catalog: catalog, catalogExact: true)
+        #expect(one == two)
+        #expect(OutsideAlbum.artist(["Suzanne Wolff & Louise Acabo", "The BanXhies"]) == "Suzanne Wolff & Louise Acabo")
     }
 
     @Test func twoAlbumsWithOneTitleAndOneArtistStayTwo() {
@@ -38,7 +53,7 @@ import Testing
     @Test func theSongsOwnPictureComesFirst() {
         var keys = OutsideAlbumKeys()
         let key = keys.key(song: "a", title: "T", artist: "A", own: Self.cover("own/x.jpg"), catalog: Self.bach, catalogExact: true)
-        #expect(key == "T" + Self.sep + OutsideAlbum.pictureMark + "Music/own/x.jpg")
+        #expect(key == "T" + Self.sep + OutsideAlbum.pictureMark + "image/thumb/Music/own/x.jpg")
     }
 
     @Test func aKeyNeverFlipsBackWhenALaterReadHasNoCatalogCover() {
