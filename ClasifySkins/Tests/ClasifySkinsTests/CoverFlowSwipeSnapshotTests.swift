@@ -19,7 +19,7 @@ extension PocketSnapshotTests {
         (0.95, 0.5, 0.1), (0.45, 0.45, 0.45), (0.9, 0.4, 0.65), (0.35, 0.2, 0.1), (0.55, 0.8, 0.2), (0.1, 0.1, 0.4),
     ]
 
-    func flowLibrary() -> (AppState, Artwork) {
+    func swipeLibrary() -> (AppState, Artwork) {
         var s = phoneLibrary()
         let tracks = (0..<12).map { i in
             Track(id: "f\(i)", title: "Song \(i + 1)", artist: "Artist \(i)", duration: 200, coverID: "f\(i)",
@@ -46,7 +46,7 @@ extension PocketSnapshotTests {
     }
 
     @Test func theStripRestsMovesWithTheFingerAndOpensThePanel() throws {
-        let (base, art) = flowLibrary()
+        let (base, art) = swipeLibrary()
         #expect(base.coverFlowAlbums.count == 12)
         var rest = base
         flow(&rest, .flowDrag(travel: 0), .flowDrag(travel: 1.3), .flowLift(velocity: 0))
@@ -66,7 +66,7 @@ extension PocketSnapshotTests {
     }
 
     @Test func aFlicksFramesAlwaysShowACoverInTheMiddleInOrder() throws {
-        let (base, art) = flowLibrary()
+        let (base, art) = swipeLibrary()
         let phone = try #require(Self.phones.first { $0.name == "pro-max" })
         let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
         let m = PocketMeasures.phone
