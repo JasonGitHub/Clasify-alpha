@@ -87,15 +87,21 @@ struct PocketCoverFlow: View {
                 // at once on MENU, leaving the cover. From the covers they fade in during the
                 // flight's last 0.3 s (card CI).
                 let fade: Animation = flying ? .linear(duration: 0.1).delay(Self.flyTime) : .linear(duration: 0.3).delay(Self.leapTime - 0.3)
+                let fades: AnyTransition = reduceMotion ? .identity : .asymmetric(insertion: .opacity.animation(fade), removal: .identity)
                 // Its own cover shows when the flying cover lands on it, not as the text fades in.
-                PocketNowPlaying(state: state, input: input, hidesCover: (leaping && !landed && !reduceMotion) || back)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)  // placed as on its own screen
-                    // #805: on MENU it stays, hidden at once, until the flight back lands. Removed
-                    // in the move's animated change, SwiftUI kept it, cover and all, at full
-                    // strength until that change's animations ended, and then it went in one frame.
-                    .animation(nil) { $0.opacity(back ? 0 : 1) }
-                    .accessibilityHidden(back)
-                    .transition(reduceMotion ? .identity : .asymmetric(insertion: .opacity.animation(fade), removal: .identity))
+                // CLA-328: from the covers, that cover is a layer of its own outside the fade, so it
+                // shows at full strength at the landing even when the fade, which starts with the
+                // move's first drawn frame, is not over yet. MENU keeps the same layers (`leapingBack`).
+                ForEach(Self.nowLayers(leaping: leaping || leapingBack), id: \.self) { part in
+                    PocketNowPlaying(state: state, input: input, hidesCover: (leaping && !landed && !reduceMotion) || back, part: part)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)  // placed as on its own screen
+                        // #805: on MENU it stays, hidden at once, until the flight back lands. Removed
+                        // in the move's animated change, SwiftUI kept it, cover and all, at full
+                        // strength until that change's animations ended, and then it went in one frame.
+                        .animation(nil) { $0.opacity(back ? 0 : 1) }
+                        .accessibilityHidden(back)
+                        .transition(Self.nowLayerFades(part, leaping: leaping) ? fades : .identity)
+                }
             }
         }
         .overlay(alignment: .topLeading) { LetterBox(letter: state.coverFlowLetter) }
@@ -117,6 +123,14 @@ struct PocketCoverFlow: View {
     private var fingerOn: Bool {
         state.features.coverFlowSwipe && state.top.screen == .coverFlow && landed && !state.nowOverCovers
     }
+
+    /// CLA-328: Now Playing under a flight. From the song panel it is one layer that fades in as
+    /// the cover lands; from the covers, its cover and the rest are two layers.
+    static func nowLayers(leaping: Bool) -> [PocketNowPlaying.Part] { leaping ? [.cover, .extras] : [.all] }
+
+    /// CLA-328: whether a layer of `nowLayers` fades in. From the covers the cover does not: it is
+    /// hidden until the landing (`hidesCover`) and then shows at full strength at once.
+    static func nowLayerFades(_ part: PocketNowPlaying.Part, leaping: Bool) -> Bool { !(leaping && part == .cover) }
 
     /// The cover's flight between the song panel and Now Playing: 0.4 s, ease-in-out (card AH).
     static let flyTime = 0.4

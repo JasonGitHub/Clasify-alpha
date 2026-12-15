@@ -15,6 +15,10 @@ struct PocketNowPlaying: View {
     let input: @MainActor (Action) -> Void
     /// The cover is not drawn while Cover Flow's middle cover still flies to its place (card CI).
     var hidesCover = false
+    /// CLA-328: which parts draw. Cover Flow's leap draws the cover and the rest as two layers,
+    /// so the rest can fade in while the cover shows at full strength from the landing.
+    var part: Part = .all
+    enum Part { case all, cover, extras }
     @Environment(\.artwork) private var artwork
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The last cover that showed, by cover ID. It stays while the next track's cover loads,
@@ -41,33 +45,40 @@ struct PocketNowPlaying: View {
     var body: some View {
         if let now = Labels.now(in: state) {
             ZStack(alignment: .topLeading) {
-                // CLA-219: the cover always shows (the Album Art setting is gone).
-                cover(now).offset(x: m.nowCoverLeft, y: m.nowCoverTop).opacity(hidesCover ? 0 : 1)
-                    .modifier(CoverTapGesture(on: state.coverTapAlbum != nil) { input(.nowCoverTap) })
-                let left: CGFloat = m.nowTextLeft
-                Group {
-                    // Keyed by the track, and by its text, which can arrive after the track starts.
-                    NowLines(now: now)
-                        .id([state.current?.playlist, state.current?.track, now.title, now.artist, now.list])
-                    line(now.count, size: 11.7, color: Color(hex: 0x292929), top: m.nowTextTops[3])
+                if part != .extras {
+                    // CLA-219: the cover always shows (the Album Art setting is gone).
+                    cover(now).offset(x: m.nowCoverLeft, y: m.nowCoverTop).opacity(hidesCover ? 0 : 1)
+                        .modifier(CoverTapGesture(on: state.coverTapAlbum != nil) { input(.nowCoverTap) })
                 }
-                .frame(width: Pocket.screenWidth - left - 8, alignment: .leading)
-                .offset(x: left)
-                // CLA-272: the iPhone only. #806: the player reports the quality about 1 s after
-                // the song starts, so the mark fades in then, as a late cover does. A mark that is
-                // known when the screen opens comes with the screen; one that goes away goes at once.
-                ZStack(alignment: .topLeading) {
-                    if let badge = state.audioBadge {
-                        badgeLine(badge, count: now.count).id(badge).transition(.opacity)
-                    }
-                }
-                .offset(x: left)
-                .animation(Self.badgeFade(state.audioBadge, reduceMotion: reduceMotion), value: state.audioBadge)
-                icons
-                bottom(now)
+                if part != .cover { extras(now) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+    }
+
+    /// Everything but the cover: the track's text, the audio quality mark, the icons and the bottom row.
+    @ViewBuilder private func extras(_ now: Labels.NowText) -> some View {
+        let left: CGFloat = m.nowTextLeft
+        Group {
+            // Keyed by the track, and by its text, which can arrive after the track starts.
+            NowLines(now: now)
+                .id([state.current?.playlist, state.current?.track, now.title, now.artist, now.list])
+            line(now.count, size: 11.7, color: Color(hex: 0x292929), top: m.nowTextTops[3])
+        }
+        .frame(width: Pocket.screenWidth - left - 8, alignment: .leading)
+        .offset(x: left)
+        // CLA-272: the iPhone only. #806: the player reports the quality about 1 s after
+        // the song starts, so the mark fades in then, as a late cover does. A mark that is
+        // known when the screen opens comes with the screen; one that goes away goes at once.
+        ZStack(alignment: .topLeading) {
+            if let badge = state.audioBadge {
+                badgeLine(badge, count: now.count).id(badge).transition(.opacity)
+            }
+        }
+        .offset(x: left)
+        .animation(Self.badgeFade(state.audioBadge, reduceMotion: reduceMotion), value: state.audioBadge)
+        icons
+        bottom(now)
     }
 
     /// One line of the track's text. The mockup sets each line's box to its font size, at `top`.
