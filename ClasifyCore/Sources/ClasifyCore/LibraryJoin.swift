@@ -59,14 +59,23 @@ public enum LibraryJoin {
     /// For a saved outside album ID whose playlist songs left the playlists: the library album of
     /// `library` with the same title and cover picture, or nil.
     public static func libraryAlbum(forOutside id: String, in library: [Track]) -> String? {
-        guard OutsideAlbum.hasPicture(id) else { return nil }
+        // The title part whole, with the key `joins` uses (CTO on #917: not the tail of a longer
+        // title), and the same picture.
         let mark = OutsideAlbum.separator + OutsideAlbum.pictureMark
+        guard let cut = id.range(of: mark) else { return nil }
+        let head = id[..<cut.lowerBound]
+        let title = head.hasPrefix(applePrefix) ? head.dropFirst(applePrefix.count) : head
+        let key = Album.SortKey(String(title)).name, picture = String(id[cut.upperBound...])
         for track in library {
-            guard let album = track.album, let picture = OutsideAlbum.picture(track.coverID) else { continue }
-            if id.hasSuffix(album.name + mark + picture) { return album.id }
+            guard let album = track.album, OutsideAlbum.picture(track.coverID) == picture,
+                  Album.SortKey(album.name).name == key else { continue }
+            return album.id
         }
         return nil
     }
+
+    /// The album ID prefix of Apple Music (`AppleMusicID.albumPrefix`).
+    private static let applePrefix = "applemusic:album:"
 
     /// Two copies of one song in one album (the library's and a playlist's): the same title
     /// (case and accents aside), the same disc, and the same track number when both have one.
