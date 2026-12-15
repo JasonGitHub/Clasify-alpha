@@ -41,3 +41,52 @@ import Testing
         hw("nothing") {}
     }
 }
+
+@inline(never) func probeFree(_ s: inout AppState) -> Int {
+    var n = 0
+    n += s.top.sel; n += s.top.sel; n += s.top.sel; n += s.top.sel; n += s.top.sel
+    n += s.top.sel; n += s.top.sel; n += s.top.sel; n += s.top.sel; n += s.top.sel
+    return n
+}
+@inline(never) func probeFreeStored(_ s: inout AppState) -> Int {
+    var n = 0
+    n += s.tok; n += s.tok; n += s.tok; n += s.tok; n += s.tok
+    n += s.tok; n += s.tok; n += s.tok; n += s.tok; n += s.tok
+    return n
+}
+extension ReducerRun {
+    @inline(never) mutating func probeMethod() -> Int {
+        var n = 0
+        n += s.top.sel; n += s.top.sel; n += s.top.sel; n += s.top.sel; n += s.top.sel
+        n += s.top.sel; n += s.top.sel; n += s.top.sel; n += s.top.sel; n += s.top.sel
+        return n
+    }
+    @inline(never) mutating func probeMethodStored() -> Int {
+        var n = 0
+        n += s.tok; n += s.tok; n += s.tok; n += s.tok; n += s.tok
+        n += s.tok; n += s.tok; n += s.tok; n += s.tok; n += s.tok
+        return n
+    }
+    @inline(never) mutating func probeMethodWrite() {
+        s.top.sel += 1; s.top.sel += 1; s.top.sel += 1; s.top.sel += 1; s.top.sel += 1
+        s.top.sel += 1; s.top.sel += 1; s.top.sel += 1; s.top.sel += 1; s.top.sel += 1
+    }
+}
+@inline(never) func probeFreeWrite(_ s: inout AppState) {
+    s.top.sel += 1; s.top.sel += 1; s.top.sel += 1; s.top.sel += 1; s.top.sel += 1
+    s.top.sel += 1; s.top.sel += 1; s.top.sel += 1; s.top.sel += 1; s.top.sel += 1
+}
+
+@Suite struct ZZProbeTests {
+    @Test func probes() {
+        let base = playing()
+        ZZStackDiagTests.hw("probe baseline") { var s = base; _ = s.tok; s.tok += 1 }
+        ZZStackDiagTests.hw("probe free computed x10") { var s = base; _ = probeFree(&s) }
+        ZZStackDiagTests.hw("probe free stored x10") { var s = base; _ = probeFreeStored(&s) }
+        ZZStackDiagTests.hw("probe free write x10") { var s = base; probeFreeWrite(&s) }
+        ZZStackDiagTests.hw("probe run baseline") { var r = ReducerRun(base, .tick, ZZStackDiagTests.e); r.fx = [] }
+        ZZStackDiagTests.hw("probe method computed x10") { var r = ReducerRun(base, .tick, ZZStackDiagTests.e); _ = r.probeMethod() }
+        ZZStackDiagTests.hw("probe method stored x10") { var r = ReducerRun(base, .tick, ZZStackDiagTests.e); _ = r.probeMethodStored() }
+        ZZStackDiagTests.hw("probe method write x10") { var r = ReducerRun(base, .tick, ZZStackDiagTests.e); r.probeMethodWrite() }
+    }
+}
