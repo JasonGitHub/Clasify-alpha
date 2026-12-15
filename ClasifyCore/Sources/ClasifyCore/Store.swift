@@ -488,9 +488,10 @@ public final class Store {
         case .remove?: ResumeSpot.save(nil, to: store); resumeWritten = nil
         case nil: break
         }
-        // CLA-331 (CTO on #895): the last run's spot left with no song on screen (its song is
-        // gone, or another service is on): it is removed, so it is not read at each start.
-        if before.resumeWaiting != nil, state.resumeWaiting == nil, state.current == nil, resumeWritten != nil {
+        // CLA-331 (CTO on #895): the last run's spot left with no song on screen that is kept
+        // (its song is gone, another service is on, or Spotify took over a song with no list,
+        // Codex on #901): it is removed, so it does not come back at the next start.
+        if before.resumeWaiting != nil, state.resumeWaiting == nil, state.resumeSpot == nil, resumeWritten != nil {
             ResumeSpot.save(nil, to: store); resumeWritten = nil
         }
     }
