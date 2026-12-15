@@ -27,7 +27,7 @@ extension AppState {
         // Now Playing itself, setup, sign-in, messages, Search (the Mac's) and the paid flow.
         case .now, .login, .auth, .confirm, .hello, .color, .spotifyApp, .yourMusic, .pickBody, .loginFailed, .loggedIn,
             .premium, .pickMusic, .accessOff, .betaSoon, .betaEnded, .betaNew, .activate, .activation, .noSongs, .search,
-            .pay:
+            .pay, .nowLoading:
             return false
         }
     }

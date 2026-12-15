@@ -36,7 +36,7 @@ enum Labels {
         case .confirm: state.launchBuild ? "Sign out?" : "Log out?"  // paid flow: the launch build signs out of myPod
         case .about: "About"
         case .licenses, .license: "Licenses"  // card BF, change 213: the text screen shows its name under the bar
-        case .now: "Now Playing"
+        case .now, .nowLoading: "Now Playing"  // CLA-347: also while the song comes
         // Setup (Round 13). Hello shows no title bar text.
         case .hello: ""
         case .color: "Pick Your Color"
