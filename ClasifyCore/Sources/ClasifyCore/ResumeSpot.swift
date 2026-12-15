@@ -130,9 +130,10 @@ func resumeStep(_ s: inout AppState, _ action: Action) -> [Effect] {
         if s.loadPending, s.beforeLoad?.current == pick { r.parked = pick }
     }
     if let parked = r.parked, !s.loadPending || s.beforeLoad?.current != parked { r.parked = nil }  // the load ended
-    // CLA-338: an early Play is forgotten when no music may start by itself: signed out, the app
-    // left the front, the pay screen is up, or another song or nothing is waiting any more.
-    if r.playOnRestore, !s.signedIn || action == .appInactive || s.payGated || r.waiting == nil || s.current != nil {
+    // CLA-338: an early Play is forgotten when no music may start by itself: signed out, the pay
+    // screen is up, or another song or nothing is waiting any more. The app leaving the front
+    // forgets it in `reduce` (`.appInactive` ends there).
+    if r.playOnRestore, !s.signedIn || s.payGated || r.waiting == nil || s.current != nil {
         r.playOnRestore = false
     }
     if let started = r.started, s.current != started || !s.loadPending { r.started = nil }  // the load ended

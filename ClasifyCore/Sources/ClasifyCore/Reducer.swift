@@ -486,6 +486,7 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     if action == .appInactive {
         s.appFront = false
         s.backlightDark = false
+        s.resumeBox.value.playOnRestore = false  // CLA-338: no music starts by itself when the app is back
         return []
     }
     if action == .appActive {
