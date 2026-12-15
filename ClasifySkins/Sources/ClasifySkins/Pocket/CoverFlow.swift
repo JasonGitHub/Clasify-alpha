@@ -462,17 +462,25 @@ private struct FlowFinger: ViewModifier {
                 including: on ? .all : .subviews)
     }
 
-    /// The cover under `x` (screen units from the strip's left): the middle one within its own
-    /// width, else the side cover whose center is nearest, as the strip draws them now.
+    /// The cover under `x` (screen units from the strip's left), as the strip draws them now.
     private func cover(at x: Double) -> Int? {
         let count = state.coverFlowAlbums.count
         guard count > 0, let frame = state.coverFlowFrame else { return nil }
         let pos = state.flowShownPos(at: Date().timeIntervalSinceReferenceDate) ?? Double(frame.sel)
+        return CoverFlowStrip.cover(at: x - Double(Pocket.screenWidth) / 2, pos: pos, count: count, measures: m)
+    }
+}
+
+extension CoverFlowStrip {
+    /// CLA-306: the cover a finger at `dx` (screen units from the strip's middle) touches, with
+    /// the strip at `pos`: the middle one within its own width, else the side cover whose
+    /// center is nearest.
+    static func cover(at dx: Double, pos: Double, count: Int, measures m: PocketMeasures) -> Int? {
+        guard count > 0 else { return nil }
         let mid = Int(pos.rounded())
-        let dx = x - Double(Pocket.screenWidth) / 2
-        if abs(dx - CoverFlowStrip.pose(Double(mid) - pos, measures: m).x) <= Double(m.flowSide) / 2 { return mid }
+        if abs(dx - pose(Double(mid) - pos, measures: m).x) <= Double(m.flowSide) / 2 { return mid }
         let side = dx > 0 ? 1 : -1
-        let near = stride(from: mid + side, through: mid + side * (CoverFlowStrip.perSide + 1), by: side).filter { (0..<count).contains($0) }
-        return near.min { abs(CoverFlowStrip.pose(Double($0) - pos, measures: m).x - dx) < abs(CoverFlowStrip.pose(Double($1) - pos, measures: m).x - dx) }
+        let near = stride(from: mid + side, through: mid + side * (perSide + 1), by: side).filter { (0..<count).contains($0) }
+        return near.min { abs(pose(Double($0) - pos, measures: m).x - dx) < abs(pose(Double($1) - pos, measures: m).x - dx) }
     }
 }
