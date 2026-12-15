@@ -164,9 +164,10 @@ import SwiftUI
         log("setFrameTime call=\(call) start=\(String(format: "%.4f", start)) ms=\(String(format: "%.1f", (CACurrentMediaTime() - start) * 1000))")
     }
 
-    /// The main thread's heartbeat: a 50 ms timer that logs only a gap over 150 ms (the main
-    /// thread was busy or blocked), with when the gap started and how long it was.
-    static let heartbeat = 0.05, heartbeatLate = 0.15
+    /// The main thread's heartbeat: a 25 ms timer that logs only a gap over 75 ms (the main
+    /// thread was busy or blocked), with when the gap started and how long it was. CTO 08:12 JST
+    /// 12-16: 25 / 75 sees every block of ~100 ms (50 / 150 missed the 92 and 129 ms draw gaps).
+    static let heartbeat = 0.025, heartbeatLate = 0.075
     private static var lastHeart = 0.0
 
     private static func startHeartbeat() {

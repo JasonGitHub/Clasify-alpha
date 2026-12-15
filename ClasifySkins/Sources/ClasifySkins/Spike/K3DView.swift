@@ -1,6 +1,7 @@
 #if os(macOS)  // CLA-202: Mac only (the 3D device). `WheelLook` and `spinColor` are in to Shared/DeviceLook.swift.
 import ClasifyCore
 import MetalKit
+import QuartzCore
 import SwiftUI
 import simd
 import Synchronization
@@ -30,6 +31,18 @@ public enum K3DSpike {
 /// view draws, while the app's test flag `frametest.on` is on. Nil, and nothing is logged, else.
 public enum K3DFrameLog {
     @MainActor public static var sink: ((String) -> Void)?
+    @MainActor private static var lastTick: Double?
+
+    /// CLA-299 (log only, CTO 08:12 JST 12-16): the turn's timeline asked for a frame (its body
+    /// ran). Logs a gap over 75 ms between two asks while a turn runs, on the log's clock
+    /// (`CACurrentMediaTime`). With no main-thread gap at the same time: nobody asked for frames.
+    @MainActor static func tick(turning: @autoclosure () -> Bool) {
+        guard sink != nil else { return }
+        let now = CACurrentMediaTime(), turns = turning()
+        defer { lastTick = turns ? now : nil }
+        guard turns, let last = lastTick, now - last > 0.075 else { return }
+        sink?("tickGap from=\(String(format: "%.4f", last)) ms=\(String(format: "%.0f", (now - last) * 1000))")
+    }
 }
 
 /// CLA-119 (build 258: the top of the turned device cut off): the room the window gets round
@@ -203,6 +216,7 @@ public struct K3DFlipView<Content: View>: View {
         let needsRoom = !(settled >= 0 && flip.restsOnFront(at: .now)) || flip.nextSpinComes
         TimelineView(.animation(paused: resting)) { context in
             let date = resting ? Date.distantFuture : context.date
+            let _ = MainActor.assumeIsolated { K3DFrameLog.tick(turning: flip.isSpinning(at: date)) }  // CLA-299, log only
             let flat = flip.flatOpacity(at: date)
             let pose = flip.pose(at: date), look = flip.look(at: date), tilt = flip.tilt(at: date), ex = flip.ex(at: date)
             // The Classic cut at the window's top (#578's frame test): a color spin shrinks as much
