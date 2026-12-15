@@ -535,8 +535,11 @@ struct K3DPresentGate: Equatable {
     private(set) var redraw = false
     private var count = 0
 
+    /// The presents still in the uncommitted transaction (stub, test first).
+    var waiting: Int { 0 }
+
     /// Whether a frame may take a drawable now.
-    mutating func mayDraw(handover: Bool) -> Bool {
+    mutating func mayDraw(handover: Bool, spinStart: Bool = false) -> Bool {
         guard pending != nil, !handover else { return true }
         redraw = true
         return false

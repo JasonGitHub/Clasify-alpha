@@ -42,6 +42,31 @@ struct K3DPresentGateTests {
         #expect(!gate.redraw)
     }
 
+    /// Fix-series run 6 (TURN_LATE at switch 9): the first frame that leaves angle 0 was
+    /// skipped, and the turn showed first at 26.5 degrees. A spin-start frame is drawn while one
+    /// present waits (it takes the second of 3 drawables), and skipped only when two wait, so
+    /// the old block on the third drawable cannot come back.
+    @Test func aSpinStartIsDrawnWhileOnePresentWaits() {
+        var gate = K3DPresentGate()
+        _ = gate.presented()
+        let r11 = gate.mayDraw(handover: false, spinStart: true)
+        #expect(r11)
+        #expect(!gate.redraw)
+    }
+
+    @Test func aSpinStartIsSkippedWhenTwoPresentsWait() {
+        var gate = K3DPresentGate()
+        _ = gate.presented()
+        let second = gate.presented()
+        #expect(gate.waiting == 2)
+        let r12 = gate.mayDraw(handover: false, spinStart: true)
+        #expect(!r12)
+        #expect(gate.redraw)
+        let r13 = gate.committed(second)
+        #expect(r13)
+        #expect(gate.waiting == 0)
+    }
+
     @Test func anOldCommitDoesNotOpenALaterPresentsWait() {
         var gate = K3DPresentGate()
         let first = gate.presented()
