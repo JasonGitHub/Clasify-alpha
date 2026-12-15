@@ -29,8 +29,8 @@ import Testing
     ]
 
     /// Signed in on the Mac's main menu with Apple Music, the library read, the All list `allRead`.
-    func state(allRead: Bool = true) -> AppState {
-        var s = AppState(platform: .mac)
+    func state(allRead: Bool = true, platform: Platform = .mac) -> AppState {
+        var s = AppState(platform: platform)
         s.setupDone = true; s.signedIn = true
         s.service = .appleMusic; s.words = .appleMusic
         s.stack = [Frame(screen: .main)]

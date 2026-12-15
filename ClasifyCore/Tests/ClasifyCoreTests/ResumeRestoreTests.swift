@@ -317,4 +317,123 @@ import Testing
         #expect(store.state.current?.track == "spotify:track:x" && store.state.resumeWaiting == nil)
         #expect(ResumeSpot(from: saved) == nil)
     }
+
+    // MARK: CLA-338 (Jason 17:22 JST 12-15: "bring the song back faster, and make an early Play
+    // wait for the last song")
+
+    /// The restore reads the one saved song, not its whole list (Songs read every playlist and
+    /// its covers: 7 s at a launch).
+    @MainActor @Test func theRestoreReadsOnlyTheSavedSong() async {
+        let saved = FakeSettings()
+        saved.values = ["setup.done": "true", "activate.done": "true"]  // the Store loads these over the state
+        ResumeSpot.save(spot, to: saved)
+        let library = FakeLibrary()
+        let store = Store(player: FakePlayer(), library: library, state: mainMenu(), env: Dependencies(now: { 100 }, random: { _ in 0 }), settings: saved)
+        store.send(.tick)
+        for _ in 0..<1000 where store.state.current == nil { await Task.yield() }
+        #expect(library.fetches.contains("resume f2") && !library.fetches.contains("focus"))
+        #expect(store.state.current == TrackRef(playlist: "focus", track: "f2") && store.state.resumePick != nil)
+    }
+
+    /// Play while the spot waits: nothing else starts; the song plays at its place once found,
+    /// on Now Playing.
+    @Test func aPlayWhileTheRestoreWaitsPlaysTheSavedSongAtItsPlace() {
+        var s = waiting()
+        send(&s, .tick)
+        let depth = s.stack.count
+        let fx = send(&s, .play)
+        #expect(s.current == nil && s.stack.count == depth && moves(fx).isEmpty)  // no Shuffle Songs
+        #expect(s.resumeBox.value.playOnRestore)
+        #expect(moves(send(&s, .play)).isEmpty && s.stack.count == depth)  // a second Play adds nothing
+        let after = send(&s, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
+        #expect(moves(after) == [.loadAt(trackID: "f2", context: "focus", at: 20, generation: s.playGen)])
+        #expect(s.isPlaying && s.top.screen == .now && s.current == TrackRef(playlist: "focus", track: "f2"))
+        #expect(!s.resumeBox.value.playOnRestore)
+    }
+
+    /// No answer 2 s after that Play: Shuffle Songs plays, as before, and the spot goes.
+    @Test func aPlayWhileTheRestoreWaitsShufflesAfter2s() {
+        var s = waiting()
+        send(&s, .tick, .play)
+        let depth = s.stack.count
+        send(&s, .tick, now: 101.9)
+        #expect(s.stack.count == depth && s.resumeWaiting != nil)
+        send(&s, .tick, now: 102.1)
+        #expect(s.stack.count > depth && s.resumeWaiting == nil && !s.resumeBox.value.playOnRestore)
+        send(&s, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks), now: 102.2)  // too late
+        #expect(s.current?.track != "f2" || s.resumePick == nil)
+    }
+
+    /// A song gone from its list, or a read that failed, after that Play: Shuffle Songs.
+    @Test func aPlayThenAGoneSongOrAFailedReadShufflesSongs() {
+        var s = waiting()
+        send(&s, .tick, .play)
+        let depth = s.stack.count
+        send(&s, .resumeRead(list: "focus", track: "f2", tracks: []))
+        #expect(s.stack.count > depth && !s.resumeBox.value.playOnRestore)
+        var f = waiting()
+        send(&f, .tick, .play, .resumeRead(list: "focus", track: "f2", tracks: nil))
+        #expect(f.stack.count > depth && !f.resumeBox.value.playOnRestore)
+    }
+
+    /// A list pick while that Play waits wins: the restore shows nothing.
+    @Test func aListPickWhileThePlayWaitsWins() {
+        var s = waiting()
+        send(&s, .tick, .play)
+        send(&s, openFocus(1))
+        send(&s, .wheel(0), .select)  // plays Focus f0
+        let fx = send(&s, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
+        #expect(s.current?.track == "f0" && s.resumePick == nil && moves(fx).isEmpty)
+        #expect(!s.resumeBox.value.playOnRestore)
+    }
+
+    /// No music starts by itself: the app leaving the front or a sign-out forgets that Play.
+    @Test func thePlayIsForgottenWhenTheAppLeavesTheFrontOrSignsOut() {
+        var s = waiting()
+        send(&s, .tick, .play, .appInactive)
+        #expect(!s.resumeBox.value.playOnRestore)
+        let fx = send(&s, .appActive, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
+        #expect(moves(fx).isEmpty && !s.isPlaying && s.resumePick != nil)
+        var o = waiting()
+        send(&o, .tick, .play, .expire)
+        #expect(!o.resumeBox.value.playOnRestore)
+    }
+
+    /// CTO on #904: the app's tick loop sends a `.tick` when an early Play has waited its 2 s,
+    /// also when no other timer is due.
+    @Test func theTickLoopWakesForTheEarlyPlaysLimit() {
+        var s = waiting()
+        send(&s, .tick, .play)
+        #expect(!s.resumePlayDue(at: 101.9) && s.resumePlayDue(at: 102.0) && s.tickDue(at: 102.0))
+        var quiet = waiting()
+        send(&quiet, .tick)
+        #expect(!quiet.resumePlayDue(at: 200))
+    }
+
+    /// CTO on #904: Play after a failed read (no read runs now) starts Shuffle Songs at once.
+    @Test func aPlayAfterAFailedReadShufflesAtOnce() {
+        var s = waiting()
+        send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: nil))
+        let depth = s.stack.count
+        send(&s, .play)
+        #expect(s.stack.count > depth && !s.resumeBox.value.playOnRestore && s.resumeWaiting == nil)
+    }
+
+    /// CTO on #904: the one-song read finds a song that left its list. It shows with that list;
+    /// Play loads it with the list, and the engine plays it alone (`QueueMatch.start` has no row:
+    /// AppleMusicPlayer queues the one song). The screen follows the engine as for any song.
+    @Test func aSongThatLeftItsListShowsAndPlaysAlone() {
+        var s = waiting()
+        let alone = Track(id: "f9", title: "f9", artist: "y", duration: 100)
+        s.resumeWaiting = ResumeSpot(service: .spotify, list: "focus", track: "f9", t: 20)
+        send(&s, .tick, .resumeRead(list: "focus", track: "f9", tracks: [alone]))
+        #expect(s.current == TrackRef(playlist: "focus", track: "f9") && s.resumePick != nil)
+        #expect(s.track(TrackRef(playlist: "focus", track: "f9"))?.title == "f9")  // its words show
+        let fx = send(&s, .transport(.playPause))
+        #expect(moves(fx) == [.loadAt(trackID: "f9", context: "focus", at: 20, generation: s.playGen)])
+        let keys = focus.tracks.map { (id: $0.id, keys: SongKeys(ids: [$0.id], title: $0.title, artist: $0.artist)) }
+        #expect(QueueMatch.start(of: "f9", keys: SongKeys(ids: ["f9"], title: "f9", artist: "y"), in: keys) == nil)
+        send(&s, .trackChanged("f9", playing: true, generation: s.playGen))
+        #expect(s.isPlaying && s.current?.track == "f9" && s.t == 20 && !s.loadPending)
+    }
 }
