@@ -526,7 +526,13 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     // CLA-97, `app_speed`: not on a launch in setup, as that time holds the person's own login steps.
     if action == .launch && s.setupDone && s.launchedAt == nil { s.launchedAt = env.now() }
     let before = BeforeEvents(s, action), steps = BeforeFirstSteps(s, action)
-    var fx = reduceAction(&s, action, env)
+    // CLA-350: the state swaps into the run and back, so no second owner holds its arrays while
+    // the run writes them (a write to a shared array copies the whole array). The run starts
+    // with `runStart`, a state made once, so the swap allocates nothing.
+    var run = ReducerRun(runStart, action, env)
+    swap(&s, &run.s)
+    var fx = run.run()
+    swap(&s, &run.s)
     fx += searchReads(&s)
     fx += resumeListRead(&s, action)  // CLA-348: before the read-ahead's later keys
     fx += readAheads(&s)
@@ -545,21 +551,49 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     return fx
 }
 
-private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependencies) -> [Effect] {
-    let now = env.now()
+/// CLA-350: the state a `ReducerRun` holds before `reduce` swaps the real state in.
+private let runStart = AppState()
+
+/// CLA-350: one run of the reducer for one action. The helpers and the action groups that
+/// were nested functions in one 2,394-line `reduceAction` are its `mutating` methods, with the
+/// same text: each has its own stack frame, and Swift checks every access to `s` at compile
+/// time. `reduce` gives it the state and takes the state back.
+struct ReducerRun {
+    var s: AppState
+    let action: Action
+    let env: Dependencies
+    let now: Double
     var fx: [Effect] = []
+    let offlineStart = "You’re offline right now"
+    /// Card CR: the toast on a gray row, a local song whose file is missing.
+    let missingFile = "Can’t find this song’s file"
+
+    init(_ s: AppState, _ action: Action, _ env: Dependencies) {
+        self.s = s; self.action = action; self.env = env; self.now = env.now()
+    }
+
+    /// CLA-350: the top frame, as `s.top`, through the stored `stack`. A read of a computed
+    /// `AppState` property puts a whole copy of the state in a debug stack frame (2.6 KB per
+    /// place); this `mutating get` reads through `self` in place, so it costs none.
+    var top: Frame {
+        mutating get { s.stack[s.stack.count - 1] }
+        set { s.stack[s.stack.count - 1] = newValue }
+    }
+}
+
+extension ReducerRun {
     /// A status toast. While a hint shows, it waits until the hint ends (card BA).
-    func toast(_ msg: String) {
+    mutating func toast(_ msg: String) {
         if s.hint != nil { s.heldToast = msg; return }
         s.toast = msg; s.toastUntil = now + 1.8
     }
     /// The hint stops. `done`: it ended for good. A toast that waited shows now.
-    func endHint(done: Bool) {
+    mutating func endHint(done: Bool) {
         if done, let hint = s.hint { s.hintsDone.insert(hint) }
         s.hint = nil; s.hintAt = 0; s.hintTip = false
         if !s.heldToast.isEmpty { toast(s.heldToast); s.heldToast = "" }
     }
-    func fetch(_ screen: Screen) {
+    mutating func fetch(_ screen: Screen) {
         // CLA-120: on the main menu at a launch, before the stored login is back, a list waits
         // in its loading state. Its read starts when the login is back (`.restored`).
         if !s.signedIn && s.restoring { return }
@@ -569,7 +603,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         fx.append(key.isEmpty ? .fetchPlaylists(token: s.tok) : .fetchTracks(token: s.tok, playlist: key))
     }
     /// Opens a list screen. Only a list that this session has not read yet loads.
-    func open(_ screen: Screen) {
+    mutating func open(_ screen: Screen) {
         if s.isLoaded(screen) {
             s.stack.append(Frame(screen: screen))
             return refreshIfStale(screen)
@@ -582,7 +616,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// playlist songs, and Artists their artists (step E), which come from the All list. When it was never read (the Mac has no
     /// read-ahead), it reads quietly now; the library's albums show first, and the others join
     /// when it answers, with the selection kept (`keepAlbums`).
-    func readAllForAlbums() {
+    mutating func readAllForAlbums() {
         let all = Playlist.allSongsID
         guard s.albumsHaveAll, s.signedIn, !s.offline, s.artReads[all] == nil else { return }
         // Read before: read again when it is old, as a list on screen does (Codex on #756).
@@ -592,7 +626,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// CLA-250: the All list came in or changed, so Albums and Cover Flow may have more albums:
     /// each keeps its selected album by ID (`old`: the Albums rows before), with no jump.
-    func keepAlbums(old: [Row]) {
+    mutating func keepAlbums(old: [Row]) {
         keepSelection(on: .albums, old: old)
         keepCoverFlow()
     }
@@ -602,9 +636,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// the wait (Codex on #753): only the playlist list, which is extra, did not come.
     /// CLA-335: the open waits for the playlist list and the All list; the first answer does not
     /// end it while the other read still runs. `atLimit`: the wait's time is up.
-    func endCoverFlowHold(atLimit: Bool = false) {
+    mutating func endCoverFlowHold(atLimit: Bool = false) {
         guard s.coverFlowHoldAt != nil else { return }
-        if !atLimit, s.top.screen == .coverFlow {
+        if !atLimit, top.screen == .coverFlow {
             let all = Playlist.allSongsID
             let forList = s.words.coverFlowPlaylists && s.coverFlowShows == .all
                 && !s.playlistsLoaded && s.refreshing.contains(AppState.readKey(.playlists))
@@ -612,36 +646,36 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if forList || forAll { return }
         }
         s.coverFlowHoldAt = nil; s.coverFlowHoldForAll = false
-        guard s.top.screen == .coverFlow, s.top.loading, s.isLoaded(.coverFlow) else { return }
-        s.top.loading = false; s.top.error = false; s.top.failStatus = nil
+        guard top.screen == .coverFlow, top.loading, s.isLoaded(.coverFlow) else { return }
+        top.loading = false; top.error = false; top.failStatus = nil
         placeCoverFlow()
     }
     /// Ends the top frame's load. A pending shuffle starts when the load worked.
-    func finishLoad(_ token: Int, ok: Bool) {
-        s.top.loading = false
-        s.top.error = s.offline || !ok
-        if ok { s.top.failStatus = nil }  // CLA-190 (Codex on #481): a read that worked has no number
-        if s.top.screen == .coverFlow && !s.top.error { placeCoverFlow() }
+    mutating func finishLoad(_ token: Int, ok: Bool) {
+        top.loading = false
+        top.error = s.offline || !ok
+        if ok { top.failStatus = nil }  // CLA-190 (Codex on #481): a read that worked has no number
+        if top.screen == .coverFlow && !top.error { placeCoverFlow() }
         // CLA-257: the panel that a cover tap opened selects the playing song when it is there.
-        if let wait = s.panelSong, s.top.screen == .albumPanel(album: wait.album) {
+        if let wait = s.panelSong, top.screen == .albumPanel(album: wait.album) {
             s.panelSong = nil
-            if !s.top.error, let row = s.panelRow(of: wait.song, in: wait.album) {
-                s.top.sel = row
-                s.top.off = max(row - s.shownRows + 1, 0)
+            if !top.error, let row = s.panelRow(of: wait.song, in: wait.album) {
+                top.sel = row
+                top.off = max(row - s.shownRows + 1, 0)
             }
         }
-        if s.shuffleToken == token && !s.top.error {
+        if s.shuffleToken == token && !top.error {
             s.shuffleToken = nil
             // Now Playing takes the loading frame Shuffle Songs opened, as a list start does, so
             // MENU goes back to the main menu. An empty list, or one with only missing songs, stays.
-            let list = s.top.screen.songList ?? s.top.screen.nowLoadingList ?? s.shuffleTarget  // the list this frame read (CLA-223)
+            let list = top.screen.songList ?? top.screen.nowLoadingList ?? s.shuffleTarget  // the list this frame read (CLA-223)
             if s.shuffleTakesFrame && s.tracks(in: list).contains(where: { !$0.missing }) { s.stack.removeLast() }
             shuffle(list)
         }
         // CLA-347: the empty Now Playing whose read failed, or had no song to play, goes back
         // to where Play was pressed, with a built toast. Nothing plays.
         if let msg = leaveNowLoading(&s, token, ok: ok, offline: offlineStart, missing: missingFile) { toast(msg) }
-        if s.startToken == token && !s.top.error {  // CLA-173: a list start waited for this read
+        if s.startToken == token && !top.error {  // CLA-173: a list start waited for this read
             s.startToken = nil
             // Now Playing takes the loading frame's place, so MENU goes back to the row. An
             // empty list stays on screen: there is nothing to play. So does a list with only
@@ -649,19 +683,19 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if s.tracks(in: s.startList).contains(where: { !$0.missing }) { s.stack.removeLast(); startList(s.startList) }
         }
     }
-    func loadTrack(_ id: String, autoplay: Bool) {
+    mutating func loadTrack(_ id: String, autoplay: Bool) {
         s.playGen += 1
         fx.append(.load(trackID: id, context: s.current?.playlist, autoplay: autoplay, generation: s.playGen))
     }
-    func seek(_ t: Double) {  // callbacks from before the seek go stale
+    mutating func seek(_ t: Double) {  // callbacks from before the seek go stale
         if s.resumePick != nil { return }  // CLA-331: not loaded; Play starts it at `s.t`
         s.failedPick = nil  // a seek (or Prev's restart) acts on the song on screen
         s.playGen += 1
         (s.seekTarget, s.seekAt, s.seekGen, s.seekTrack) = (t, now, s.playGen, s.current?.track)
         fx.append(.seek(t, generation: s.playGen))
     }
-    func skip(_ forward: Bool) { s.failedPick = nil; s.audioReportAhead = nil; s.playGen += 1; fx.append(forward ? .next(generation: s.playGen) : .prev(generation: s.playGen)) }  // and from before the skip
-    func play(_ pl: String, _ id: String) {
+    mutating func skip(_ forward: Bool) { s.failedPick = nil; s.audioReportAhead = nil; s.playGen += 1; fx.append(forward ? .next(generation: s.playGen) : .prev(generation: s.playGen)) }  // and from before the skip
+    mutating func play(_ pl: String, _ id: String) {
         if s.payGated { return payWall(resume: TrackRef(playlist: pl, track: id)) }  // paid flow: a new pick after the free songs
         s.failedPick = nil
         if !s.loadPending { s.beforeLoad = s.current.map { BeforeLoad(current: $0, t: s.t, isPlaying: s.isPlaying) } }
@@ -676,7 +710,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// Library sync fix B: Play after a failed Apple Music pick loads that pick again, with its
     /// list, on the screen that is open. If it fails again, `beforeLoad` shows the old song again.
-    func playFailedPick(_ pick: TrackRef) {
+    mutating func playFailedPick(_ pick: TrackRef) {
         if s.payGated { return payWall(resume: pick) }
         s.failedPick = nil
         s.beforeLoad = s.current.map { BeforeLoad(current: $0, t: s.t, isPlaying: s.isPlaying) }
@@ -688,7 +722,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// CLA-331: Play on the last run's song: it loads now, with its list, at its place. The
     /// pay gate comes first, as for any Play.
-    func playResumePick(_ pick: TrackRef) {
+    mutating func playResumePick(_ pick: TrackRef) {
         if s.payGated { return payWall(resume: pick) }
         s.resumeBox.value.pick = nil
         s.resumeBox.value.started = pick  // a failed load gives it back (`.loadFailed`)
@@ -704,7 +738,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// Reads a list again in the background when its read is older than `staleAfter`.
     /// Only a screen opening, `.activated` and `.libraryStale` call this, so a wheel turn never starts a read.
-    func refreshIfStale(_ screen: Screen, after limit: Double = staleAfter) {
+    mutating func refreshIfStale(_ screen: Screen, after limit: Double = staleAfter) {
         if screen == .artists {
             // Library sync fix D: an old copy of the artists reads again (it was once a session,
             // card BN). On This Mac's artists follow its main-menu reread.
@@ -721,21 +755,21 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// CLA-274 (Codex on #794): a read that ran when the library changed ended. Its answer is
     /// shown, but it does not count as fresh: the list reads again now when it is on screen,
     /// else when it opens.
-    func readAgainIfOld(_ key: String) {
+    mutating func readAgainIfOld(_ key: String) {
         guard s.staleReads.remove(key) != nil else { return }
         s.readAt[key] = nil
         refreshShown()
     }
     /// Reads the song list on screen and the playlist list again, when they were read before.
-    func refreshShown() {
+    mutating func refreshShown() {
         guard s.signedIn else { return }
-        let songs = !s.readKey(s.top.screen).isEmpty  // a song list or Albums
-        if songs, s.isLoaded(s.top.screen) { refreshIfStale(s.top.screen, after: activationStaleAfter) }
+        let songs = !s.readKey(top.screen).isEmpty  // a song list or Albums
+        if songs, s.isLoaded(top.screen) { refreshIfStale(top.screen, after: activationStaleAfter) }
         if s.playlistsLoaded { refreshIfStale(.playlists, after: activationStaleAfter) }
     }
     /// After new rows came in, each frame on `screen` keeps its selected row by ID. A row that
     /// left keeps the index, clamped. The scroll offset moves with the selection.
-    func keepSelection(on screen: Screen, old: [Row]) {
+    mutating func keepSelection(on screen: Screen, old: [Row]) {
         for f in s.stack.indices where s.stack[f].screen == screen {
             let new = s.rows(for: s.stack[f])
             var frame = s.stack[f]
@@ -746,14 +780,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.stack[f] = frame
         }
     }
-    func keepExtra(_ track: Track) {
+    mutating func keepExtra(_ track: Track) {
         s.extraTracks.removeAll { $0.id == track.id }
         s.extraTracks.append(track)
         if s.extraTracks.count > extraTrackLimit { s.extraTracks.removeFirst(s.extraTracks.count - extraTrackLimit) }
     }
     /// Puts the playlist list in, and keeps the lists that are not playlists (Liked Songs, the
     /// library, Songs, artists, albums) and the tracks already read for playlists still there.
-    func setPlaylists(_ playlists: [Playlist]) {
+    mutating func setPlaylists(_ playlists: [Playlist]) {
         let read = Dictionary(s.library.map { ($0.id, $0.tracks) }, uniquingKeysWith: { a, _ in a })
         let hidden = s.library.filter { Playlist.isHidden($0.id) && !Album.isID($0.id) }
         let albums = s.library.filter { Album.isID($0.id) }
@@ -771,7 +805,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// A current track from outside our copy of the list, such as Spotify's autoplay: read its
     /// details once. A read in flight or a failed read is not started again.
-    func readIfUnknown(_ id: String) {
+    mutating func readIfUnknown(_ id: String) {
         // CLA-223: an Apple Music song too: the queue of the merged Songs list can hold a song
         // that the list on screen lacks (a playlist read that failed there).
         let song = id.hasPrefix("spotify:track:") || id.hasPrefix("applemusic:song:")
@@ -781,33 +815,33 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// The Now Playing row comes onto the main menu (`by` 1) or leaves it (-1). Each main menu
     /// frame keeps the row it had selected, so MENU comes back to the row the user picked.
-    func shiftMainSelection(by d: Int) {
+    mutating func shiftMainSelection(by d: Int) {
         for f in s.stack.indices where s.stack[f].screen == .main {
             s.stack[f].sel = max(0, s.stack[f].sel + d)
         }
     }
-    func stop() {
+    mutating func stop() {
         if s.current != nil { fx.append(.stop) }
         s.isPlaying = false; s.current = nil; s.t = 0; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil
         s.resumeBox.value.pick = nil  // CLA-331
     }
     /// The first library read ended setup. Card AY, change 140: "You’re all set" for a beat,
     /// then the main menu.
-    func endFirstRead() {
+    mutating func endFirstRead() {
         s.setupDone = true
         s.beatUntil = now + AppState.allSetTime(songs: s.firstReadSongs)
     }
     /// Liked Songs is read and "Getting your music" waited for the playlist names (change 191,
     /// CLA-74): the read worked, also if offline since.
-    func endHeldRead() {
+    mutating func endHeldRead() {
         s.namesHold = 0
-        guard s.top.screen == .yourMusic && s.top.loading else { return }
-        s.top.loading = false; s.top.error = false; s.top.failStatus = nil  // CLA-190: the read worked
+        guard top.screen == .yourMusic && top.loading else { return }
+        top.loading = false; top.error = false; top.failStatus = nil  // CLA-190: the read worked
         endFirstRead()
     }
     /// Change 191: holds "Getting your music" until the last playlist name has shown. False
     /// when every name has shown already, or there are none.
-    func holdForNames() -> Bool {
+    mutating func holdForNames() -> Bool {
         let n = s.firstReadNames.count
         let shown = s.namesAt + AppState.namesEnd(names: n, songs: s.firstReadSongs, late: s.namesLate)
         guard n > 0 && now < shown else { return false }
@@ -817,7 +851,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// Card BW: one request to the activation server; its answer comes back as `.activation`.
     /// CLA-146: one check at a time. A check while one is on its way sends nothing; a press
     /// then takes that answer as its own, so no connection still shows 327.
-    func askActivation(_ effect: (Int) -> Effect, pressed: Bool, check: Bool = true) {
+    mutating func askActivation(_ effect: (Int) -> Effect, pressed: Bool, check: Bool = true) {
         if check && s.activateAsking(at: now) {
             if pressed { s.activatePressed = s.activateAsked }
             return  // a due timer check stays due until the answer comes
@@ -829,58 +863,60 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         fx.append(effect(s.activateRequest))
     }
     /// CLA-146: the next timer check, by `activateCheckDelay`; none after the 3 minutes.
-    func nextActivateCheck() {
+    mutating func nextActivateCheck() {
         guard s.activateStopAt > 0 else { return }
         let elapsed = now - (s.activateStopAt - activateChecksFor)
         s.activateCheckAt = activateCheckDelay(elapsed: elapsed).map { now + $0 } ?? s.activateStopAt
     }
-    func startActivateChecks() { s.activateStopAt = now + activateChecksFor; nextActivateCheck() }
+    mutating func startActivateChecks() { s.activateStopAt = now + activateChecksFor; nextActivateCheck() }
     /// Card BW: the page opens (320). The checks run for 3 minutes from now (CLA-146).
-    func openActivatePage() {
+    mutating func openActivatePage() {
         pageIsOpen()
         s.activatePressed = s.activateRequest  // a page that cannot open shows 327
         fx.append(.openActivatePage(request: s.activateRequest))
     }
     /// 320: the browser shows the activate page, from "Open browser" or from the login (CLA-143).
-    func pageIsOpen() {
+    mutating func pageIsOpen() {
         s.activateRequest += 1; s.activateAsked = 0  // an answer to the flow before is dropped
         s.activateFlow += 1
-        showActivateStep {
-            if case .waiting(_, let mail) = s.activation { s.activateOpenMail = mail } else { s.activateOpenMail = 0 }
-            startActivateChecks()
-        }
+        let step = s.activateStep
+        if case .waiting(_, let mail) = s.activation { s.activateOpenMail = mail } else { s.activateOpenMail = 0 }
+        startActivateChecks()
+        showActivateStep(since: step)
     }
     /// The browser login with the current `authAttempt`. CLA-143: on a Mac that still has to
     /// activate, a Spotify login carries the activate page.
-    func logIn() {
+    mutating func logIn() {
         s.activateHandOver = false
         fx.append(s.activateGated && s.service == .spotify ? .logInActivating(token: s.authAttempt) : .logIn(token: s.authAttempt))
     }
     /// Card BW, 320 and 321: "Cancel" and MENU go back to 319 and stop the checks.
-    func cancelActivate() {
-        showActivateStep { s.activateOpenMail = nil; s.activation = .locked; s.activateStopAt = 0 }
+    mutating func cancelActivate() {
+        let step = s.activateStep
+        s.activateOpenMail = nil; s.activation = .locked; s.activateStopAt = 0
+        showActivateStep(since: step)
         s.activateRequest += 1; s.activateAsked = 0  // an answer still on its way is dropped
         s.activateFlow += 1  // and a page URL still on its way
     }
     /// Card BW: the 1.5 s beat on 323, the timer checks, and their end after 3 minutes (322).
-    func activateTick() {
+    mutating func activateTick() {
         if s.activatedAt > 0 {
             if now >= s.activatedAt + activateBeat { s.activatedAt = 0; setupNext() }
         } else if s.activateStopAt > 0 && now >= s.activateStopAt {
-            showActivateStep { s.activateStopAt = 0 }
+            let step = s.activateStep
+            s.activateStopAt = 0
+            showActivateStep(since: step)
         } else if s.activateStopAt > 0 && now >= s.activateCheckAt {
             askActivation(Effect.checkActivation, pressed: false)
         }
     }
     /// Card BW: a new Activate screen starts on its first row.
-    func showActivateStep(_ change: () -> Void) {
-        let before = s.activateStep
-        change()
-        if s.top.screen == .activate && s.activateStep != before { s.stack[s.stack.count - 1].sel = 0; s.stack[s.stack.count - 1].off = 0 }
+    mutating func showActivateStep(since before: ActivateStep) {
+        if top.screen == .activate && s.activateStep != before { s.stack[s.stack.count - 1].sel = 0; s.stack[s.stack.count - 1].off = 0 }
     }
     /// The next setup step after the login: the Spotify app screen if Spotify needs the app and
     /// it is missing, else the first library read, else the main menu. Apple Music does not need it.
-    func setupNext() {
+    mutating func setupNext() {
         if s.spotifyApp == false && s.service == .spotify { s.stack = [Frame(screen: .spotifyApp)]; return }
         // CLA-128: Activate comes before Your Music (CLA-156: always). CLA-140: also after
         // setup (a login after a lock), and by the remembered flag, so a "no connection" answer
@@ -910,13 +946,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// `ask` false: the launch's restore, which must never show an access prompt (CLA-202: on a
     /// fresh iPhone, Apple's prompt came over Hello; it comes only after the Hello press).
-    func restore(ask: Bool = true) {
+    mutating func restore(ask: Bool = true) {
         s.authAttempt += 1; s.restoring = true
         fx.append(.restoreSession(token: s.authAttempt, ask: ask))
     }
     /// CLA-140: the launch check found that a remembered Mac is no longer active (turned off,
     /// moved out by a newer Mac, or a new mail flow). Playback stops and only Activate shows.
-    func lockToActivate(_ answer: Activation) {
+    mutating func lockToActivate(_ answer: Activation) {
         stop()
         // A restore still on its way is stale: its result must not replace Activate (Codex on
         // #325). After 323, setupNext() starts a new one.
@@ -930,36 +966,36 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// Playback stops and only the pay screen shows, as on Activate.
     /// Spec D: it opens over the screen that shows (an empty Now Playing closes first), so
     /// MENU goes back there and browsing stays free. `resume` plays after "It's yours.".
-    func payWall(resume: TrackRef?) {
+    mutating func payWall(resume: TrackRef?) {
         // Pay screen 2b (Jason 02:06 JST 12-08): the song shows on the screen; a copy, so a list
         // that loads again later does not change it. No song: the box.
         s.payTrack = resume.flatMap { s.track($0) }
         stop()
         if s.hint != nil { endHint(done: false) }
         s.toast = ""; s.toastUntil = 0
-        if s.top.screen == .now && s.stack.count > 1 { s.stack.removeLast(); s.nowMode = .volume; s.overlayUntil = 0 }
+        if top.screen == .now && s.stack.count > 1 { s.stack.removeLast(); s.nowMode = .volume; s.overlayUntil = 0 }
         // CTO on #621: "A new version is out" stays on top, so "Get New Version" still works;
         // the pay screen waits under it and shows when the notice closes.
         if !s.stack.contains(where: { $0.screen == .pay }) {
-            if s.top.screen == .betaNew { s.stack.insert(Frame(screen: .pay), at: s.stack.count - 1) } else { s.stack.append(Frame(screen: .pay)) }
+            if top.screen == .betaNew { s.stack.insert(Frame(screen: .pay), at: s.stack.count - 1) } else { s.stack.append(Frame(screen: .pay)) }
         }
         s.payStep = .join; s.payResume = resume; s.payOpenedAt = now; s.paySignIn = false
         payAsk()  // the person may have paid in the browser after a Cancel
     }
     /// Paid flow: one status check, while this launch build is not joined. An `active` answer
     /// on the pay screen shows "It's yours."; elsewhere it only ends the song count.
-    func payAsk() {
+    mutating func payAsk() {
         guard s.launchBuild, !s.activated, !s.signOutPending, now - s.activateAskedAt >= payAskGap else { return }
         askActivation(Effect.checkActivation, pressed: false)
     }
     /// Spec D: "Join myPod" opens the join page; the screen waits in place and checks.
-    func startJoin() {
+    mutating func startJoin() {
         s.payFlow += 1
         s.payStep = .waiting; s.payWaitAt = now; s.payCheckAt = now + (payCheckDelay(elapsed: 0) ?? 0)
         // The Mac App Store version: Apple's purchase sheet, or the Restore line (row 1).
         if s.features.storePurchase {
             s.payNotFound = false
-            fx.append(s.top.sel == AppState.payRestoreRow ? .restoreApp(flow: s.payFlow) : .buyApp(flow: s.payFlow))
+            fx.append(top.sel == AppState.payRestoreRow ? .restoreApp(flow: s.payFlow) : .buyApp(flow: s.payFlow))
             return
         }
         // Codex on #608: a sign-out the server did not hear yet goes first; the join page opens
@@ -972,7 +1008,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         }
     }
     /// Spec D: Cancel (center, click or MENU) goes back to "Join myPod" and stops the checks.
-    func cancelJoin() {
+    mutating func cancelJoin() {
         s.payFlow += 1  // a page URL still on its way opens nothing
         s.payStep = .join; s.payOpenedAt = now
         // Codex on #604: a check still on its way stays the one check; its answer still counts
@@ -980,21 +1016,21 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         payAsk()
     }
     /// MENU on the pay screen: back to the screen under it. The next song start asks again.
-    func closePay(restartRead: Bool = true) {
+    mutating func closePay(restartRead: Bool = true) {
         s.stack.removeLast()
         s.payStep = .join; s.payResume = nil; s.paySignIn = false; s.payTrack = nil
         s.payFlow += 1  // Codex on #599: a join page URL still on its way opens nothing
         // Codex on #599: no start waits on a read under the pay screen (a list or Cover Flow):
         // the person closed it. A list read that ended under it was dropped, so it starts again.
         s.startToken = nil; s.shuffleToken = nil; s.startOnCovers = false
-        if restartRead && s.top.loading {
-            s.tok += 1; s.top.token = s.tok
-            fetch(s.top.screen)
+        if restartRead && top.loading {
+            s.tok += 1; top.token = s.tok
+            fetch(top.screen)
         }
         payAsk()
     }
     /// The pay screen's timer: the next status check, or the end of "It's yours.".
-    func payTick() {
+    mutating func payTick() {
         if s.payStep == .joined {
             guard now >= s.payJoinedAt + payJoinedBeat else { return }
             guard let resume = s.payResume else {
@@ -1007,7 +1043,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // Codex on #599: Now Playing would cover a list still loading under the pay screen,
             // and its read would be dropped again. That list goes; MENU opens it again.
             closePay(restartRead: false)
-            if s.top.loading && s.stack.count > 1 { s.stack.removeLast() }
+            if top.loading && s.stack.count > 1 { s.stack.removeLast() }
             play(resume.playlist, resume.track)
         } else if s.payStep == .waiting && !s.features.storePurchase && now >= s.payCheckAt {  // the store: no server
             // The wait ends after `payWaitFor`: the page and the link are old, so Join starts over.
@@ -1017,13 +1053,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         }
     }
     /// The Mac App Store version: the unlock is owned. "It's yours." on the pay screen, as after a join.
-    func storeUnlocked() {
+    mutating func storeUnlocked() {
         s.activated = true
-        if s.top.screen == .pay && s.payStep != .joined { s.payStep = .joined; s.payJoinedAt = now }
+        if top.screen == .pay && s.payStep != .joined { s.payStep = .joined; s.payJoinedAt = now }
     }
     /// Paid flow: a paid Mac that the launch check finds locked (a refund). Its free count is
     /// filled, so no song plays free; a song that plays stops at the pay screen.
-    func lockToPay() {
+    mutating func lockToPay() {
         let fill = (s.freeSongs.count..<max(freeSongLimit, s.freeSongs.count)).map { "locked.\($0)" }
         // Codex on #608: a Mac that used its free songs before it paid gets one mark too, so its
         // pay screen asks it to join again (`payRejoin`).
@@ -1032,7 +1068,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// Paid flow: the use since the last report goes into the free time (at most
     /// `windowGapLimit`, as a sleep or a stuck report counts no more); the next part starts now.
-    func settleFreeTime() {
+    mutating func settleFreeTime() {
         if let at = s.freeShownAt, now > at {
             s.freeSeconds = min(s.freeSeconds + min(now - at, windowGapLimit), freeTimeLimit)
         }
@@ -1040,14 +1076,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// Paid flow (Jason 23:50 JST 12-07): MENU, or Cancel of a Sign in, on the pay screen. A
     /// locked Mac stays on it (back to "Join myPod"); else it closes, as built.
-    func leavePay() {
+    mutating func leavePay() {
         guard s.payGated else { return closePay() }
         s.paySignIn = false
         if s.payStep == .waiting { cancelJoin() } else { payAsk() }  // the person may have paid in the browser
     }
     /// Paid flow: "Sign in" in Settings. The pay screen opens in its wait at once and the join
     /// page opens; the song does not stop. Cancel or MENU goes back to Settings.
-    func signInFromSettings() {
+    mutating func signInFromSettings() {
         s.stack.append(Frame(screen: .pay))
         s.payResume = nil; s.payOpenedAt = now; s.payTrack = nil
         s.paySignIn = true  // before `startJoin`: the page opens at its Sign in step
@@ -1056,7 +1092,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// Paid flow: "Sign out" (Jason 16:26 JST 12-07): out of myPod and of the music service.
     /// The free count is full, so the next song start shows the pay screen. The server hears
     /// it through `/v1/signout`; until it answers, the mark keeps this Mac not joined.
-    func signOutOfMyPod() {
+    mutating func signOutOfMyPod() {
         s.activated = false; s.signOutPending = true
         let fill = (s.freeSongs.count..<max(freeSongLimit, s.freeSongs.count)).map { "out.\($0)" }
         // CTO 12-08: a Mac that used its free songs before it joined gets one mark too, so its
@@ -1066,45 +1102,45 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         logOut()
     }
     /// Paid flow: the `mypod://open` key goes to the server (`/v1/key`).
-    func claimKey(_ key: String) {
+    mutating func claimKey(_ key: String) {
         s.signOutPending = false
         askActivation({ .claimKey(key: key, request: $0) }, pressed: false, check: false)
         s.payKeyAsked = s.activateRequest
     }
     /// Paid flow: one `/v1/signout` call at a time, so no second answer comes after a join
     /// that waited for the first (Codex on #609).
-    func sendSignOut() {
+    mutating func sendSignOut() {
         guard !s.signOutInFlight else { return }
         s.signOutInFlight = true
         dropStatusAnswers()  // Codex on #608: a status asked before it (also the launch check) cannot undo it
         fx.append(.signOutOfMyPod)
     }
     /// Paid flow: a status answer to any request asked until now is dropped.
-    func dropStatusAnswers() {
+    mutating func dropStatusAnswers() {
         s.activateRequest += 1; s.activateAsked = 0
     }
     /// "Linked" on the Spotify App screen ended (card BB, change 174): back to where it was
     /// opened over, or on with setup.
-    func leaveSpotifyApp() {
+    mutating func leaveSpotifyApp() {
         s.beatUntil = 0
         guard s.stack.count > 1 else { return setupNext() }
         s.stack.removeLast()
         // A load that failed under this screen left an empty Now Playing: back to its list.
-        if s.top.screen == .now && s.current == nil && s.stack.count > 1 {
+        if top.screen == .now && s.current == nil && s.stack.count > 1 {
             s.stack.removeLast(); s.nowMode = .volume; s.overlayUntil = 0
         }
         // A read that ended under this screen was dropped, because its frame was not on top.
-        if s.top.loading {
+        if top.loading {
             s.tok += 1
-            if s.shuffleToken == s.top.token { s.shuffleToken = s.tok }
-            if s.startToken == s.top.token { s.startToken = s.tok }
-            s.top.token = s.tok
-            fetch(s.top.screen)
+            if s.shuffleToken == top.token { s.shuffleToken = s.tok }
+            if s.startToken == top.token { s.startToken = s.tok }
+            top.token = s.tok
+            fetch(top.screen)
         }
     }
     /// "Log out" or MENU on the Premium screen: forget the stored login and go to the login
     /// screen with its normal words, with no toast (card AX, screen 135, as change 181).
-    func leavePremium() {
+    mutating func leavePremium() {
         s.restoring = false
         s.authAttempt += 1  // a "Check again" that still runs is stale
         logOut()
@@ -1112,23 +1148,23 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// Signs out and forgets the login. Apple Music goes back to Pick Your Music, because
     /// Clasify cannot sign out the Mac's Apple account (card BM, change 263); On This Mac too.
-    func logOut() {
+    mutating func logOut() {
         // CLA-120: Log out can come while the stored login is checked at launch: its late
         // result is stale then.
         if s.restoring { s.restoring = false; s.authAttempt += 1 }
         signOut(); fx.append(.logOut)
         if s.service != .spotify {  // CLA-202: on the phone, back to Hello, whose press signs in
             s.stack = [s.features.serviceChoice ? pickMusic() : Frame(screen: s.promptScreen)]
-            if s.top.screen == .hello { s.helloAt = now }
+            if top.screen == .hello { s.helloAt = now }
         }
     }
     /// Setup's color step: Pick Your Color, or on the phone (always black) what comes after it.
-    func colorStep() {
+    mutating func colorStep() {
         if s.features.colorChoice { openSetupPick(.color) } else { afterColor() }
     }
     /// After the color: the music pick (card BM, 257), or with one service its login, whose
     /// prompt shows over this screen (CLA-202: Color, or Hello on the phone).
-    func afterColor() {
+    mutating func afterColor() {
         if s.signedIn { setupNext() } else if s.features.serviceChoice { s.stack.append(pickMusic()) } else {
             s.authAttempt += 1
             s.stack[s.stack.count - 1].token = s.authAttempt
@@ -1137,14 +1173,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// A setup pick, Pick Your myPod or the color step (card AW), on the saved choice. The skin
     /// times its hint from `colorAt` and `colorTurnAt`.
-    func openSetupPick(_ screen: Screen) {
+    mutating func openSetupPick(_ screen: Screen) {
         s.stack = [Frame(screen: screen)]
-        s.top.sel = screen == .pickBody ? DeviceBody.allCases.firstIndex(of: s.body) ?? 0 : s.shownBody.colors.firstIndex(of: s.color) ?? 0
+        top.sel = screen == .pickBody ? DeviceBody.allCases.firstIndex(of: s.body) ?? 0 : s.shownBody.colors.firstIndex(of: s.color) ?? 0
         s.colorAt = now; s.colorTurnAt = 0
     }
     /// Pick Your Music, on the active service's row (card BM, change 257). When the Spotify app
     /// was not found (or not checked yet), Apple Music is the top row and is selected (CLA-103).
-    func pickMusic() -> Frame {
+    mutating func pickMusic() -> Frame {
         s.appleMusicFirst = s.spotifyApp != true
         var frame = Frame(screen: .pickMusic)
         let row = Row.pickService(s.appleMusicFirst ? .appleMusic : s.service)
@@ -1152,7 +1188,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         return frame
     }
     /// Goes straight to the login screen, with no toast (card AX, change 181).
-    func signOut() {
+    mutating func signOut() {
         stop()
         s.stack = [Frame(screen: .login)]; s.signedIn = false; s.sessionEnded = false  // the library belongs to that account
         s.library = []; s.playlistsLoaded = false; s.loadedTracks = []; s.artists = []; s.artistsLoaded = false
@@ -1170,7 +1206,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// Makes `service` the active one. CLA-168: `volume` is the active service's volume; on
     /// Apple Music it is the Mac's output volume. Spotify's waits in `spotifyVolume` and comes
     /// back on the switch back. The Spotify player kept it too: only the active one gets volume.
-    func use(_ service: MusicService) {
+    mutating func use(_ service: MusicService) {
         if s.service == .spotify && service != .spotify { s.spotifyVolume = s.volume }
         if s.service != .spotify && service == .spotify { s.volume = s.spotifyVolume }
         s.service = service
@@ -1178,7 +1214,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// Card BM, change 260: leaving Settings with another service. The old one stops, its
     /// library leaves, and the new one logs in with its stored login: its main menu opens at
     /// the top, with nothing playing. With no stored login, its login screen shows (256).
-    func switchService(to service: MusicService) {
+    mutating func switchService(to service: MusicService) {
         signOut()
         s.controlLostAt = nil  // CLA-97: the old service's loss ends with no control_back; the new one counts its own
         use(service)
@@ -1187,7 +1223,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         fx.append(.restoreSession(token: s.authAttempt))
     }
     /// Plays the list in shuffle, from a random song.
-    func shuffle(_ list: String) {
+    mutating func shuffle(_ list: String) {
         let songs = s.tracks(in: list).filter { !$0.missing }  // card CR: never start on a missing file
         guard !songs.isEmpty else { return }
         s.shuffle = true  // before play, so the engine gets shuffle on with the load
@@ -1198,14 +1234,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// with Shuffle on: Songs on Apple Music, Liked Songs on Spotify. A list not read yet loads first.
     /// CLA-223: with the Songs setting All, the list is `Playlist.allSongsID`, which the `Library`
     /// builds from the songs and every playlist. It loads the same way, in one read.
-    func shuffleSongs() {
+    mutating func shuffleSongs() {
         if s.offline { return toast(offlineStart) }
         let list = s.shuffleTarget
         // While a list loads, open nothing more, so no frame is left loading under another.
-        if s.top.loading {
+        if top.loading {
             // The shuffle list that loads starts when it is read. A start already pending stays as it is.
-            guard s.top.screen == .tracks(playlist: list), s.shuffleToken != s.top.token else { return }
-            s.shuffleToken = s.top.token; s.startToken = nil
+            guard top.screen == .tracks(playlist: list), s.shuffleToken != top.token else { return }
+            s.shuffleToken = top.token; s.startToken = nil
             s.shuffleTakesFrame = false  // the person opened this list: Now Playing opens over it
             return
         }
@@ -1221,24 +1257,24 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// Playing opens over the row's own screen, so MENU goes back to the same row. A list not
     /// read yet shows its loading look while it reads, as Shuffle Songs does, and Now Playing
     /// then takes its place. An empty list opens. Cover Flow's covers: see `.play`.
-    func playList(_ id: String, on screen: Screen) {
+    mutating func playList(_ id: String, on screen: Screen) {
         if s.offline { return toast(offlineStart) }
         if s.isLoaded(screen) && s.tracks(in: id).contains(where: { !$0.missing }) {  // card CR: else the gray rows show
             refreshIfStale(screen)  // as opening it would: an old copy reads again behind Now Playing
             return startList(id)
         }
         open(screen)
-        if s.top.loading { s.startToken = s.top.token; s.startList = id; s.shuffleToken = nil }
+        if top.loading { s.startToken = top.token; s.startList = id; s.shuffleToken = nil }
     }
     /// Starts a read list as a song pick does: from its first song, or with Shuffle on from a
     /// random song, so the queue is the same as a pick in that list. An empty list plays nothing.
-    func startList(_ id: String) {
+    mutating func startList(_ id: String) {
         let songs = s.tracks(in: id).filter { !$0.missing }  // card CR: never start on a missing file
         guard !songs.isEmpty else { return }
         play(id, songs[s.shuffle ? env.random(songs.count) : 0].id)
     }
     /// CLA-220: a new playlist list moves Cover Flow's covers; Cover Flow stays on the cover it showed.
-    func keepCoverFlow() {
+    mutating func keepCoverFlow() {
         guard let i = s.stack.lastIndex(where: { $0.screen == .coverFlow }) else { return }
         let albums = s.coverFlowAlbums
         if let id = s.coverFlowAlbum, let sel = s.coverFlowIndex(of: id, in: albums) {
@@ -1250,7 +1286,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// Cover Flow opens on the playing album, else on the album it showed last, else on the
     /// middle album (card AE).
-    func placeCoverFlow() {
+    mutating func placeCoverFlow() {
         let albums = s.coverFlowAlbums
         let playing = s.current.flatMap { s.track($0)?.album?.id }
         func index(_ id: String?) -> Int? {
@@ -1259,17 +1295,17 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         }
         // CLA-220: a playing playlist that Cover Flow shows comes first, as a playing album does.
         let list = s.current.map(\.playlist).flatMap { Album.isID($0) ? nil : $0 }
-        s.top.sel = index(list) ?? index(playing) ?? index(s.coverFlowAlbum) ?? albums.count / 2
-        s.top.off = 0
-        if albums.indices.contains(s.top.sel) { s.coverFlowAlbum = albums[s.top.sel].id }
+        top.sel = index(list) ?? index(playing) ?? index(s.coverFlowAlbum) ?? albums.count / 2
+        top.off = 0
+        if albums.indices.contains(top.sel) { s.coverFlowAlbum = albums[top.sel].id }
     }
     /// Moves Cover Flow by `d` albums, or by `d` letters while the big letter shows. A wheel
     /// step counts toward a fast spin; the ⏮ ⏭ buttons always move one album.
-    func moveCoverFlow(_ d: Int, wheel: Bool) {
-        guard !s.top.loading, !s.top.error, d != 0 else { return }
+    mutating func moveCoverFlow(_ d: Int, wheel: Bool) {
+        guard !top.loading, !top.error, d != 0 else { return }
         let albums = s.coverFlowAlbums
         guard !albums.isEmpty else { return }
-        var sel = clamp(s.top.sel, 0, albums.count - 1)
+        var sel = clamp(top.sel, 0, albums.count - 1)
         for _ in 0..<abs(d) {
             if wheel && s.letterUntil > 0 {
                 sel = AppState.letterJump(from: sel, by: d.signum(), in: albums)
@@ -1282,24 +1318,21 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 if fast || s.letterUntil > 0 { s.letterUntil = now + letterTime }
             }
         }
-        s.top.sel = sel
+        top.sel = sel
         s.coverFlowAlbum = albums[sel].id
     }
-    let offlineStart = "You’re offline right now"
-    /// Card CR: the toast on a gray row, a local song whose file is missing.
-    let missingFile = "Can’t find this song’s file"
-    func toggleShuffle() { s.shuffle.toggle(); fx.append(.setShuffle(s.shuffle)) }
-    func setRepeat(_ mode: RepeatMode) {
+    mutating func toggleShuffle() { s.shuffle.toggle(); fx.append(.setShuffle(s.shuffle)) }
+    mutating func setRepeat(_ mode: RepeatMode) {
         if mode != s.repeatMode { s.repeatMode = mode; fx.append(.setRepeat(mode)) }
     }
 
     /// Card BI v2: the warning once on day 27 (change 233), over the screen that shows; on day
     /// 30 the beta ends (234). The ended screen replaces everything, and nothing plays.
-    func checkBeta() {
+    mutating func checkBeta() {
         guard s.features.betaNotices, s.beta != nil else { return }  // CLA-202: not on the phone
         // Jason 12-06: a launch build has no warning and no end (`timedBeta` is nil).
         if let end = s.timedBeta?.endsAt, now >= end {
-            guard s.top.screen != .betaEnded else { return }
+            guard top.screen != .betaEnded else { return }
             stop()
             if s.hint != nil { endHint(done: false) }
             s.beatUntil = 0; s.toast = ""; s.toastUntil = 0
@@ -1315,9 +1348,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.stack.append(Frame(screen: .betaNew))
         }
     }
-    func apply() {
+    mutating func apply() {
         // Change 234: the ended beta takes only the wheel and its rows.
-        if s.top.screen == .betaEnded {
+        if top.screen == .betaEnded {
             switch action {
             case .wheel, .select, .tick, .batteryChanged, .betaBuild, .latestBeta, .arrived, .menuBarClick, .closeWindow, .deviceTurned: break
             default: return
@@ -1325,7 +1358,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         }
         // Paid flow, spec D: the pay screen takes only center (or a click) and MENU. The wheel
         // does nothing, and nothing starts to play under it. Reads and answers still come in.
-        if s.top.screen == .pay {
+        if top.screen == .pay {
             switch action {
             case .select:
                 switch s.payStep {
@@ -1341,7 +1374,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 // The Mac App Store version: the wheel moves between "Join myPod" and the Restore
                 // line, also after "That didn't work.".
                 if s.features.storePurchase && (s.payStep == .join || s.payStep == .failed) && delta != 0 {
-                    s.top.sel = delta > 0 ? AppState.payRestoreRow : 0
+                    top.sel = delta > 0 ? AppState.payRestoreRow : 0
                 }
                 return
             case .play, .next, .prev, .transport, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .adopted: return
@@ -1392,10 +1425,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta: applyAccount()
         }
     }
-    @inline(never) func applyWheel() {
+    @inline(never) mutating func applyWheel() {
         switch action {
         case .wheel(let d):
-            if s.top.screen == .now {
+            if top.screen == .now {
                 guard let c = s.current else { return }
                 switch s.nowMode {
                 case .scrub:
@@ -1418,36 +1451,36 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 }
                 return
             }
-            if s.top.screen == .coverFlow { return moveCoverFlow(d, wheel: true) }
-            if s.top.screen == .color || s.top.screen == .pickBody {
+            if top.screen == .coverFlow { return moveCoverFlow(d, wheel: true) }
+            if top.screen == .color || top.screen == .pickBody {
                 if s.colorTurnAt == 0 { s.colorTurnAt = now }  // card AW: the first turn
             }
-            if s.top.screen == .about {
+            if top.screen == .about {
                 // Change 210: a turn wakes a sleeping capybara with a wave, and does not scroll.
                 let pose = s.aboutPose(at: now)
                 if pose.pose == .sleep { s.aboutWaveAt = now; return }
                 // Card BF, change 207: one step a turn, however fast. A step that moves shows
                 // the scroll bar for 1.5 s.
-                let off = clamp(s.top.off + d.signum(), 0, AppState.aboutSteps)
-                if off != s.top.off { s.top.off = off; s.scrollUntil = now + scrollBarTime }
+                let off = clamp(top.off + d.signum(), 0, AppState.aboutSteps)
+                if off != top.off { top.off = off; s.scrollUntil = now + scrollBarTime }
                 if pose.pose != .wave { s.aboutIdleAt = now; s.aboutIdleHold = pose }  // any turn restarts the idle clock
                 return
             }
-            if case .license(let i) = s.top.screen {
+            if case .license(let i) = top.screen {
                 // Change 213: the text moves as a list does, quick steps more lines.
-                let off = clamp(s.top.off + d * s.wheelSpeed.rows(at: now), 0, AppState.licenseSteps(i))
-                if off != s.top.off { s.top.off = off; s.scrollUntil = now + scrollBarTime }
+                let off = clamp(top.off + d * s.wheelSpeed.rows(at: now), 0, AppState.licenseSteps(i))
+                if off != top.off { top.off = off; s.scrollUntil = now + scrollBarTime }
                 return
             }
-            guard s.top.screen.isList, !s.top.loading, !s.top.error else { return }
-            let n = s.rows(for: s.top).count
+            guard top.screen.isList, !top.loading, !top.error else { return }
+            let n = s.rows(for: top).count
             guard n > 0 else { return }
             // CLA-183: on Search, the first turn selects the first row.
-            if s.top.screen == .search && !s.searchPicked { s.searchPicked = true; s.top.sel = 0; s.top.off = 0; return }
+            if top.screen == .search && !s.searchPicked { s.searchPicked = true; top.sel = 0; top.off = 0; return }
             // On a list, quick steps move more rows. On Now Playing, a step stays one step.
-            let sel = clamp(s.top.sel + d * s.wheelSpeed.rows(at: now), 0, n - 1)
-            s.top.off = clamp(s.top.off, sel - s.shownRows + 1, sel)
-            s.top.sel = sel
+            let sel = clamp(top.sel + d * s.wheelSpeed.rows(at: now), 0, n - 1)
+            top.off = clamp(top.off, sel - s.shownRows + 1, sel)
+            top.sel = sel
             s.scrollUntil = now + scrollBarTime
         default: break
         }
@@ -1456,7 +1489,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     /// that album's song panel, as if the person had opened the panel from Cover Flow and picked
     /// the song. Nothing changes on screen: the skin's `.nowCoverFly` then flies the cover back.
     /// An album that Cover Flow does not show changes nothing.
-    @inline(never) func applyCoverTap() {
+    @inline(never) mutating func applyCoverTap() {
         guard let (album, index) = s.coverTapAlbum, let ref = s.current, let song = s.track(ref) else { return }
         let panel = Screen.albumPanel(album: album)
         s.letterUntil = 0; s.coverFlowSteps = []
@@ -1479,7 +1512,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             frames.append(Frame(screen: panel, loading: true, token: s.tok))
             s.panelSong = PanelSong(album: album, song: song)
         }
-        frames.append(s.top)
+        frames.append(top)
         s.stack = frames
         if s.isLoaded(panel) { refreshIfStale(panel) } else { fetch(panel) }
         guard s.canFly else {
@@ -1492,12 +1525,12 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// CLA-306: the finger on the Cover Flow strip. The middle cover (`sel`) follows the
     /// strip, so the names, the step ticks and the cover loads come as with the wheel.
-    @inline(never) func applyFlowFinger() {
+    @inline(never) mutating func applyFlowFinger() {
         let count = s.coverFlowAlbums.count
         guard s.flowTakes, count > 0 else { s.flowGesture = nil; return }
         func middle(_ index: Int) {
             let sel = clamp(index, 0, count - 1)
-            s.top.sel = sel
+            top.sel = sel
             s.coverFlowAlbum = s.coverFlowAlbums[sel].id
             s.letterUntil = 0; s.coverFlowSteps = []  // a swipe shows no big letter
         }
@@ -1507,7 +1540,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             switch s.flowGesture {
             case .drag(let first, _): start = first
             case .coast(let coast, let at, _): start = coast.pos(at: now - at); s.flowCaught = true  // the finger stops it
-            case nil: start = Double(s.top.sel); s.flowCaught = false
+            case nil: start = Double(top.sel); s.flowCaught = false
             }
             s.flowGesture = .drag(start: start, travel: travel)
             middle(Int(CoverFlowSwipe.pos(start: start, travel: travel, count: count).rounded()))
@@ -1527,9 +1560,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if last {
                 // The end: its cover, also when a crossing step was missing (CTO on #878).
                 s.flowGesture = nil
-                if s.top.sel != coast.target { middle(coast.target) }
+                if top.sel != coast.target { middle(coast.target) }
             } else {
-                middle(s.top.sel + (coast.target > s.top.sel ? 1 : coast.target < s.top.sel ? -1 : 0))
+                middle(top.sel + (coast.target > top.sel ? 1 : coast.target < top.sel ? -1 : 0))
             }
         case .flowTap(let index):
             // The middle one became `.select` in `reduce`. A tap that stopped a coast only stops it.
@@ -1539,75 +1572,75 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         default: break
         }
     }
-    @inline(never) func applySelect() {
+    @inline(never) mutating func applySelect() {
         switch action {
         case .select:
-            if s.top.screen == .about {
+            if top.screen == .about {
                 // Change 210: a press wakes the capybara, or near the top makes it wave. From
                 // `aboutLicensesStep` it opens Licenses (change 213); at `aboutStatusStep`,
                 // Activation when the Status row opens (card BF.2).
                 let pose = s.aboutPose(at: now)
                 if pose.pose == .sleep {
                     s.aboutWaveAt = now
-                } else if s.top.off == AppState.aboutStatusStep && s.features.mailReport {
+                } else if top.off == AppState.aboutStatusStep && s.features.mailReport {
                     fx.append(.openMail)  // card CX: the phone's Report a Problem row; About stays
-                } else if s.top.off >= AppState.aboutLicensesStep || (s.top.off == AppState.aboutStatusStep && s.aboutStatus.opens) {
+                } else if top.off >= AppState.aboutLicensesStep || (top.off == AppState.aboutStatusStep && s.aboutStatus.opens) {
                     // Change 213: the Licenses list; card BF.2 (change 361): Activation. The pose
                     // waits as it is until About shows again. A press while it waves leaves it
                     // standing, as the wave's end would.
                     s.aboutIdleHold = pose.pose == .wave ? AboutPoseNow(pose: .stand, since: now, from: .wave, cut: true) : pose
-                    s.stack.append(Frame(screen: s.top.off >= AppState.aboutLicensesStep ? .licenses : .activation))
+                    s.stack.append(Frame(screen: top.off >= AppState.aboutLicensesStep ? .licenses : .activation))
                 } else if pose.pose != .wave {
                     s.aboutWaveAt = now
                 }
                 return
             }
-            if s.top.screen == .activate && s.activateStep == .confirmed { s.activatedAt = 0; return setupNext() }  // 323: a press goes on
-            if s.top.screen == .now {
+            if top.screen == .activate && s.activateStep == .confirmed { s.activatedAt = 0; return setupNext() }  // 323: a press goes on
+            if top.screen == .now {
                 s.nowMode = s.nowMode.next  // volume, scrub, shuffle, repeat, then volume again
                 s.overlayUntil = now + (s.nowMode == .volume ? 1.5 : sliderTimeout)
                 return
             }
-            if s.top.error {  // retry
+            if top.error {  // retry
                 s.tok += 1
-                if s.shuffleToken == s.top.token { s.shuffleToken = s.tok }  // a pending shuffle follows the retry
-                if s.startToken == s.top.token { s.startToken = s.tok }
-                s.top.loading = true; s.top.error = false; s.top.token = s.tok
-                s.top.failStatus = nil  // CLA-190: a new read starts with no number
-                fetch(s.top.screen)
+                if s.shuffleToken == top.token { s.shuffleToken = s.tok }  // a pending shuffle follows the retry
+                if s.startToken == top.token { s.startToken = s.tok }
+                top.loading = true; top.error = false; top.token = s.tok
+                top.failStatus = nil  // CLA-190: a new read starts with no number
+                fetch(top.screen)
                 return
             }
-            if s.top.screen == .loggedIn {  // card AX: a press goes on at once
+            if top.screen == .loggedIn {  // card AX: a press goes on at once
                 s.beatUntil = 0
                 return setupNext()
             }
-            if s.top.screen == .spotifyApp && s.spotifyApp == true { return leaveSpotifyApp() }  // "Linked": on at once
-            if s.top.screen == .premium && s.premiumFound {  // "Premium": on at once
+            if top.screen == .spotifyApp && s.spotifyApp == true { return leaveSpotifyApp() }  // "Linked": on at once
+            if top.screen == .premium && s.premiumFound {  // "Premium": on at once
                 s.beatUntil = 0
                 return setupNext()
             }
-            if s.top.screen == .yourMusic && s.setupDone {  // "You’re all set": on at once
+            if top.screen == .yourMusic && s.setupDone {  // "You’re all set": on at once
                 s.beatUntil = 0
                 s.stack = [Frame(screen: .main)]
                 return
             }
-            if s.top.screen == .hello {  // card AT: a press begins setup
+            if top.screen == .hello {  // card AT: a press begins setup
                 if s.bodyOn { return openSetupPick(.pickBody) }  // CLA-196: Pick Your myPod first
                 return colorStep()
             }
-            if s.top.screen == .coverFlow {
+            if top.screen == .coverFlow {
                 // The cover turns over into the song panel with the album's songs (card AF).
                 let albums = s.coverFlowAlbums
-                guard !s.top.loading, albums.indices.contains(s.top.sel) else { return }
+                guard !top.loading, albums.indices.contains(top.sel) else { return }
                 s.letterUntil = 0; s.coverFlowSteps = []  // so MENU comes back with no letter
-                return open(.albumPanel(album: albums[s.top.sel].id))
+                return open(.albumPanel(album: albums[top.sel].id))
             }
-            guard s.top.screen.isList, !s.top.loading else { return }
-            let rows = s.rows(for: s.top)
-            guard rows.indices.contains(s.top.sel) else { return }
+            guard top.screen.isList, !top.loading else { return }
+            let rows = s.rows(for: top)
+            guard rows.indices.contains(top.sel) else { return }
             // CLA-183: on Search, the first Return selects the first row; the next opens it.
-            if s.top.screen == .search && !s.searchPicked { s.searchPicked = true; s.top.sel = 0; s.top.off = 0; return }
-            switch rows[s.top.sel] {
+            if top.screen == .search && !s.searchPicked { s.searchPicked = true; top.sel = 0; top.off = 0; return }
+            switch rows[top.sel] {
             case .logIn:
                 s.authAttempt += 1
                 s.stack.append(Frame(screen: .auth, token: s.authAttempt))
@@ -1639,7 +1672,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                     // CLA-247: a list never read in this session, with its read running: the open
                     // holds in its loading look, so the playlists are there when the covers show.
                     if !s.playlistsLoaded && s.refreshing.contains(playlists) {
-                        if !s.top.loading { s.tok += 1; s.top.loading = true; s.top.token = s.tok }
+                        if !top.loading { s.tok += 1; top.loading = true; top.token = s.tok }
                         s.coverFlowHoldAt = now
                     }
                 }
@@ -1650,10 +1683,10 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 let all = Playlist.allSongsID
                 if s.features.readAhead && s.albumsHaveAll && !s.loadedTracks.contains(all),
                     let read = s.artReads[all], read != s.coverFlowAllHoldRead {  // once per read
-                    if !s.top.loading { s.tok += 1; s.top.loading = true; s.top.token = s.tok }
+                    if !top.loading { s.tok += 1; top.loading = true; top.token = s.tok }
                     s.coverFlowHoldAt = now; s.coverFlowHoldForAll = true; s.coverFlowAllHoldRead = read
                 }
-                if !s.top.loading { placeCoverFlow() }
+                if !top.loading { placeCoverFlow() }
             case .playlists: open(.playlists)
             case .artists: open(.artists); readAllForAlbums()  // CLA-250 step E: the outside artists too
             case .songs: open(.tracks(playlist: s.shuffleTarget))  // CLA-223: the Songs setting
@@ -1672,7 +1705,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .playlist(let id): open(.tracks(playlist: id))
             case .track(let id):
                 if s.offline { return toast(offlineStart) }
-                guard let list = s.top.screen.songList else { return }
+                guard let list = top.screen.songList else { return }
                 // Card CR: a gray row (its file is missing) plays nothing.
                 if s.tracks(in: list).first(where: { $0.id == id })?.missing == true { return toast(missingFile) }
                 play(list, id)
@@ -1717,14 +1750,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .openPrivacy: fx.append(.openPrivacy)
             case .getNewBeta:  // the warning closes; the ended screen stays
                 fx.append(.getNewBeta)
-                if s.top.screen == .betaSoon || s.top.screen == .betaNew { s.stack.removeLast() }
+                if top.screen == .betaSoon || top.screen == .betaNew { s.stack.removeLast() }
             case .later: s.stack.removeLast()
             case .openActivate, .openActivateAgain, .useAnotherEmail: openActivatePage()
             case .tryActivateAgain:  // 324 (mail busy) opens the page again, because the email is typed there; 327 asks
                 if s.activation == .offline { startActivateChecks(); askActivation(Effect.checkActivation, pressed: true) } else { openActivatePage() }
-            case .sendAgain: showActivateStep { startActivateChecks() }; askActivation(Effect.sendActivationAgain, pressed: true, check: false)
+            case .sendAgain: let step = s.activateStep; startActivateChecks(); showActivateStep(since: step); askActivation(Effect.sendActivationAgain, pressed: true, check: false)
             case .checkMail:  // 322, 325, 326: the checks start again
-                showActivateStep { startActivateChecks() }; askActivation(Effect.checkActivation, pressed: true)
+                let step = s.activateStep; startActivateChecks(); showActivateStep(since: step); askActivation(Effect.checkActivation, pressed: true)
             case .cancelActivate: cancelActivate()
             case .quit: fx.append(.quit)
             case .useSpotify: switchService(to: .spotify)  // change 262
@@ -1740,7 +1773,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .activatedAs: break  // card BF.2: the one row of Activation does nothing
             case .logOut: s.stack.append(Frame(screen: .confirm))
             case .cancel:
-                if s.top.screen == .auth { fx.append(.cancelLogIn) }
+                if top.screen == .auth { fx.append(.cancelLogIn) }
                 s.stack.removeLast()
             case .confirmLogOut: logOut()
             case .signIn: signInFromSettings()
@@ -1750,7 +1783,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         default: break
         }
     }
-    @inline(never) func applyButtons() {
+    @inline(never) mutating func applyButtons() {
         /// Play/pause of the song that plays (Now Playing's ⏯, and the lock card's).
         func playPause() {
             if !s.isPlaying && s.offline { return toast("You’re offline right now") }
@@ -1775,31 +1808,31 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         }
         switch action {
         case .menu:
-            if s.top.screen == .now && s.nowMode != .volume { s.nowMode = .volume; s.overlayUntil = 0; return }
+            if top.screen == .now && s.nowMode != .volume { s.nowMode = .volume; s.overlayUntil = 0; return }
             // Not in the mockup: a closed browser tab would leave the login waiting forever.
-            if s.top.screen == .auth { s.stack.removeLast(); fx.append(.cancelLogIn); return }
-            if s.top.screen == .spotifyApp || s.top.screen == .accessOff { return }  // cards BB, BM: MENU does nothing
-            if s.top.screen == .activate {  // card BW: like "Cancel" on 320 and 321, else nothing
+            if top.screen == .auth { s.stack.removeLast(); fx.append(.cancelLogIn); return }
+            if top.screen == .spotifyApp || top.screen == .accessOff { return }  // cards BB, BM: MENU does nothing
+            if top.screen == .activate {  // card BW: like "Cancel" on 320 and 321, else nothing
                 if s.activateStep == .browserOpen || s.activateStep == .checkMail { cancelActivate() }
                 return
             }
-            if s.top.screen == .premium { return leavePremium() }  // card AX: back to the login
-            if s.top.screen == .color && !s.setupDone && s.bodyOn { return openSetupPick(.pickBody) }  // CLA-196
-            if (s.top.screen == .color || s.top.screen == .pickBody) && !s.setupDone {
+            if top.screen == .premium { return leavePremium() }  // card AX: back to the login
+            if top.screen == .color && !s.setupDone && s.bodyOn { return openSetupPick(.pickBody) }  // CLA-196
+            if (top.screen == .color || top.screen == .pickBody) && !s.setupDone {
                 // CLA-62 (Jason, 12:47 JST 11-10): back to Hello, which starts again. A color
                 // that was turned to but not pressed is dropped; the saved one stays.
                 s.stack = [Frame(screen: .hello)]; s.helloAt = now
                 return
             }
             if s.stack.count < 2 { return }
-            if s.top.screen == .settings, let service = s.pendingService {
+            if top.screen == .settings, let service = s.pendingService {
                 s.pendingService = nil
                 if service != s.service { return switchService(to: service) }  // back on the old value: nothing happens
             }
-            if s.top.screen == .coverFlow { s.letterUntil = 0; s.coverFlowSteps = [] }
+            if top.screen == .coverFlow { s.letterUntil = 0; s.coverFlowSteps = [] }
             s.stack.removeLast(); s.nowMode = .volume
             // Change 213: back from Licenses (or Activation), the idle clock starts again from the pose it left.
-            if s.top.screen == .about { s.aboutIdleAt = now }
+            if top.screen == .about { s.aboutIdleAt = now }
             // Card BA, change 151: the first MENU press back toward the main menu ends the MENU
             // hint for good, also before it shows.
             if s.setupDone && s.stack.first?.screen == .main { s.hintsDone.insert(.menu) }
@@ -1812,13 +1845,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if s.setupDone { s.hintsDone.insert(.playPause) }  // card BA, change 176: any press ends that hint
             // The tour's Play starts Shuffle Songs on Now Playing, also when Spotify already had a
             // song when Clasify started (change 199, CLA-161).
-            if s.tour == .tourPlay && s.top.screen == .main { return shuffleSongs() }
+            if s.tour == .tourPlay && top.screen == .main { return shuffleSongs() }
             // CLA-173: a playlist or album row, or Cover Flow's covers, start that list. A list
             // start that waits for its read stays as it is. Every other screen and row: as before.
             // CLA-199: an artist row starts that artist's songs, on Artists as on Search.
-            if (s.top.loading && s.startToken == s.top.token) || s.startOnCovers { return }
-            if s.top.screen == .coverFlow, !s.top.loading, s.coverFlowAlbums.indices.contains(s.top.sel) {
-                let id = s.coverFlowAlbums[s.top.sel].id
+            if (top.loading && s.startToken == top.token) || s.startOnCovers { return }
+            if top.screen == .coverFlow, !top.loading, s.coverFlowAlbums.indices.contains(top.sel) {
+                let id = s.coverFlowAlbums[top.sel].id
                 s.letterUntil = 0; s.coverFlowSteps = []  // as Select: MENU comes back with no letter
                 // Now Playing opens over the covers. An empty album plays nothing and the covers stay.
                 if s.offline { return toast(offlineStart) }
@@ -1829,9 +1862,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 return fetch(.albumPanel(album: id))
             }
             // CLA-183, card CS: on Search, Play plays the selected result; with none selected, nothing.
-            if s.top.screen == .search && !s.searchPicked { return }
-            if s.top.screen.isList, !s.top.loading, case let rows = s.rows(for: s.top), rows.indices.contains(s.top.sel) {
-                switch rows[s.top.sel] {
+            if top.screen == .search && !s.searchPicked { return }
+            if top.screen.isList, !top.loading, case let rows = s.rows(for: top), rows.indices.contains(top.sel) {
+                switch rows[top.sel] {
                 case .playlist(let id), .album(let id): return playList(id, on: .tracks(playlist: id))
                 case .artist(let id):  // CLA-259: its popular songs with the Artists setting Popular
                     let list = s.artistList(id)
@@ -1843,7 +1876,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             guard s.current != nil else {
                 // CLA-61, CLA-161: nothing to resume, so Play does what Shuffle Songs does. Only on
                 // the main screens: never during setup, at login, or on the Spotify App screen.
-                guard s.signedIn, s.stack.first?.screen == .main, s.top.screen != .spotifyApp else { return }
+                guard s.signedIn, s.stack.first?.screen == .main, top.screen != .spotifyApp else { return }
                 // CLA-338: the last run's song is on its way: it plays once found (`.resumeRead`),
                 // or Shuffle Songs after `resumePlayWait`.
                 if s.resumeWaiting != nil, !s.payGated, !s.offline {
@@ -1860,11 +1893,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .next:
             if s.setupDone { s.hintsDone.insert(.next) }  // card BA, change 177: any press ends that hint
             // The skin's ⏭ button moves Cover Flow (card AE).
-            if s.top.screen == .coverFlow { return moveCoverFlow(1, wheel: false) }
+            if top.screen == .coverFlow { return moveCoverFlow(1, wheel: false) }
             skipKey(true)
 
         case .prev:
-            if s.top.screen == .coverFlow { return moveCoverFlow(-1, wheel: false) }
+            if top.screen == .coverFlow { return moveCoverFlow(-1, wheel: false) }
             skipKey(false)
 
         case .transport(let key):
@@ -1879,7 +1912,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         default: break
         }
     }
-    @inline(never) func applyPlayback() {
+    @inline(never) mutating func applyPlayback() {
         switch action {
         case .tick:
             // CLA-338: an early Play waited its longest for the last run's song: Shuffle Songs.
@@ -1912,13 +1945,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if s.namesHold > 0 && now >= s.namesHold { endHeldRead() }  // change 191: every name has shown
             if s.beatUntil > 0 && now >= s.beatUntil {  // "You’re in" moves on
                 s.beatUntil = 0
-                if s.top.screen == .loggedIn { setupNext() }
-                if s.top.screen == .spotifyApp && s.spotifyApp == true { leaveSpotifyApp() }
-                if s.top.screen == .premium && s.premiumFound { setupNext() }
-                if s.top.screen == .yourMusic && s.setupDone { s.stack = [Frame(screen: .main)] }
+                if top.screen == .loggedIn { setupNext() }
+                if top.screen == .spotifyApp && s.spotifyApp == true { leaveSpotifyApp() }
+                if top.screen == .premium && s.premiumFound { setupNext() }
+                if top.screen == .yourMusic && s.setupDone { s.stack = [Frame(screen: .main)] }
             }
-            if s.top.screen == .activate { activateTick() }
-            if s.top.screen == .pay {
+            if top.screen == .activate { activateTick() }
+            if top.screen == .pay {
                 // Codex on #621: the Mac joined while the new-version notice covered the pay screen.
                 if s.activated && s.payStep != .joined { s.payStep = .joined; s.payJoinedAt = now }
                 payTick()
@@ -1966,7 +1999,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // The phone's side buttons show the volume bar on Now Playing, as the wheel does. The
             // echo of our own `.setVolume` and the first read at start bring no new value, so they
             // open nothing. An open scrub, shuffle or repeat slider stays, so a turn is not cut.
-            if volume != s.volume && s.features.buttonVolumeBar && s.top.screen == .now
+            if volume != s.volume && s.features.buttonVolumeBar && top.screen == .now
                 && s.current != nil && s.nowMode == .volume {
                 s.overlayUntil = now + 1.5
             }
@@ -2069,7 +2102,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .playbackFailed(let msg, let gen):
             guard s.current != nil, gen == s.playGen else { return }
             s.isPlaying = false; s.beforeLoad = nil; s.loadPending = false  // the load, if any, has ended
-            if s.top.screen != .spotifyApp { toast(msg) }  // card BB says it there
+            if top.screen != .spotifyApp { toast(msg) }  // card BB says it there
 
         case .loadFailed(let msg, let gen):
             guard s.current != nil, gen == s.playGen else { return }
@@ -2079,7 +2112,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 s.resumeBox.value.started = nil
                 s.resumeBox.value.pick = started
                 s.isPlaying = false; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil
-                if s.top.screen != .spotifyApp { toast(msg) }
+                if top.screen != .spotifyApp { toast(msg) }
                 return
             }
             s.failedPick = s.service == .appleMusic && s.beforeLoad != nil ? s.current : nil
@@ -2093,14 +2126,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 s.current = nil; s.t = 0; s.isPlaying = false
                 shiftMainSelection(by: -1)
                 // No empty Now Playing: back to the list the load came from, with the toast there.
-                if s.top.screen == .now && s.stack.count > 1 { s.stack.removeLast(); s.nowMode = .volume; s.overlayUntil = 0 }
+                if top.screen == .now && s.stack.count > 1 { s.stack.removeLast(); s.nowMode = .volume; s.overlayUntil = 0 }
             }
             s.beforeLoad = nil; s.loadPending = false
-            if s.top.screen != .spotifyApp { toast(msg) }
+            if top.screen != .spotifyApp { toast(msg) }
         default: break
         }
     }
-    @inline(never) func applyLibrary() {
+    @inline(never) mutating func applyLibrary() {
         // CLA-223: a real change of the library (a sync that adds or removes a playlist or a
         // song) makes the merged Songs list old. It stays read (its rows stay on screen) and
         // becomes stale, so the usual refresh reads it again (`Library.reread`, which reads Songs
@@ -2116,17 +2149,17 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if id != Playlist.allSongsID, let tracks, tracks != s.tracks(in: id) { s.readAt[Playlist.allSongsID] = -.infinity }
         default: break  // `.libraryStale` makes every list stale
         }
-        if s.top.screen == .tracks(playlist: Playlist.allSongsID), s.signedIn, s.isLoaded(s.top.screen) {
-            refreshIfStale(s.top.screen)  // the merged list on screen reads again now
+        if top.screen == .tracks(playlist: Playlist.allSongsID), s.signedIn, s.isLoaded(top.screen) {
+            refreshIfStale(top.screen)  // the merged list on screen reads again now
         }
         switch action {
         case .readFailed(let token, let status):
-            guard s.top.loading, s.top.token == token else { return }  // stale read
-            s.top.failStatus = status.map { Int32(clamping: $0) }
+            guard top.loading, top.token == token else { return }  // stale read
+            top.failStatus = status.map { Int32(clamping: $0) }
         case .libraryCounted(let count):
             s.libraryCount = count  // `app_speed` takes it (BetaEvent.swift)
         case .artistsLoaded(let token, let artists):
-            guard s.top.loading, s.top.token == token else { return }  // stale load
+            guard top.loading, top.token == token else { return }  // stale load
             if let artists {
                 s.artists = artists.sorted { Playlist.nameOrder($0.name, $1.name) }
                 s.artistsLoaded = true
@@ -2145,7 +2178,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             keepSelection(on: .artists, old: old)
 
         case .playlistsLoaded(let token, let playlists):
-            guard s.top.loading, s.top.token == token else { return }  // stale load
+            guard top.loading, top.token == token else { return }  // stale load
             if let playlists { setPlaylists(playlists); keepCoverFlow() }
             finishLoad(token, ok: playlists != nil)
 
@@ -2165,13 +2198,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             keepSelection(on: .playlists, old: old)
             keepCoverFlow()
             endCoverFlowHold()  // CLA-247: the playlists are in
-            if s.top.screen == .yourMusic && s.top.loading { s.namesAt = now }  // the names fill in from now
+            if top.screen == .yourMusic && top.loading { s.namesAt = now }  // the names fill in from now
             if waiting && !holdForNames() { endHeldRead() }  // no playlists: setup goes on
 
         case .activated:
             // Card BM, change 258: back from System Settings, Access is off checks again. With
             // access, setup goes on as after Allow; still none, the screen stays as it is.
-            if s.top.screen == .accessOff && !s.restoring {
+            if top.screen == .accessOff && !s.restoring {
                 s.authAttempt += 1; s.restoring = true
                 fx.append(.restoreSession(token: s.authAttempt))
                 return
@@ -2191,11 +2224,11 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .tracksLoaded(let token, let id, let tracks):
             // CLA-173: read behind the covers, while they still show.
-            let onCovers = s.startOnCovers && s.startToken == token && s.top.screen == .coverFlow
+            let onCovers = s.startOnCovers && s.startToken == token && top.screen == .coverFlow
             // CLA-257: the panel that a cover tap opened, read while Now Playing is still over it.
             let n = s.stack.count
-            let underNow = s.panelSong != nil && n >= 2 && s.top.screen == .now && s.stack[n - 2].loading && s.stack[n - 2].token == token
-            guard onCovers || underNow || (s.top.loading && s.top.token == token) else { return }  // stale load
+            let underNow = s.panelSong != nil && n >= 2 && top.screen == .now && s.stack[n - 2].loading && s.stack[n - 2].token == token
+            guard onCovers || underNow || (top.loading && top.token == token) else { return }  // stale load
             if let tracks {
                 if let i = s.library.firstIndex(where: { $0.id == id }) {
                     s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
@@ -2219,13 +2252,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 return
             }
             // CLA-247: the albums are in, and Cover Flow still waits for the playlist list.
-            if tracks != nil, !onCovers, s.coverFlowHoldAt != nil, s.top.screen == .coverFlow, s.top.token == token { return }
+            if tracks != nil, !onCovers, s.coverFlowHoldAt != nil, top.screen == .coverFlow, top.token == token { return }
             if onCovers {
                 s.startOnCovers = false; s.startToken = nil
                 if tracks == nil || s.offline { return toast("Can’t reach \(s.words.service)") }
                 return startList(id)  // an empty album plays nothing: the covers stay
             }
-            if s.top.screen == .yourMusic, let tracks, !s.offline {
+            if top.screen == .yourMusic, let tracks, !s.offline {
                 // Card AY, change 191: "Getting your music" stays until every name has shown.
                 // CLA-74: when the read at login ended before the playlist list came, it also
                 // waits for the list. The bar and the counts end full, also if the last reports
@@ -2238,13 +2271,13 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 if listPending || (s.namesAt > 0 && holdForNames()) { return }
             }
             finishLoad(token, ok: tracks != nil)
-            if s.top.screen == .yourMusic && !s.top.error { endFirstRead() }
+            if top.screen == .yourMusic && !top.error { endFirstRead() }
         default: break
         }
     }
     /// A list read again and a list read for the covers, out of `applyLibrary`: one function
     /// for all of them came near the 512 KB of a macOS test thread (CLA-187, CLA-306).
-    @inline(never) func applyRefresh() {
+    @inline(never) mutating func applyRefresh() {
         switch action {
         case .tracksRefreshed(let id, let tracks):
             guard s.refreshing.remove(id) != nil else { return }
@@ -2352,7 +2385,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         default: break
         }
     }
-    @inline(never) func applySession() {
+    @inline(never) mutating func applySession() {
         switch action {
         case .launch:
             if s.signOutPending { sendSignOut() }  // paid flow: the call failed before
@@ -2368,7 +2401,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             restore(ask: false)
 
         case .readProgress(let id, let done, let total, let albums):
-            guard s.top.screen == .yourMusic, s.top.loading, s.namesHold == 0, id == s.readKey(.yourMusic) else { return }
+            guard top.screen == .yourMusic, top.loading, s.namesHold == 0, id == s.readKey(.yourMusic) else { return }
             // Each report hops to the main actor in its own task, so two can come out of order.
             // For the same read, the count never goes back.
             s.readDone = total == s.readTotal ? max(s.readDone, done) : done
@@ -2379,14 +2412,14 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .spotifyAppFound(let found):
             let was = s.spotifyApp
             s.spotifyApp = found
-            if s.top.screen == .spotifyApp {
+            if top.screen == .spotifyApp {
                 // Card BB, change 174: "Linked" shows for a beat, then Clasify goes on.
                 if found && was != true { s.beatUntil = now + AppState.beatTime }
                 if !found { s.beatUntil = 0 }
             } else if !found && s.signedIn && s.setupDone && s.service == .spotify {
                 // Change 131: the app went away while Clasify was open (a play found it gone).
                 // The screen opens over this one, and closes back to it when the app is found.
-                if s.top.screen == .loggedIn {  // over "You’re in", it takes its place: then on to the main menu
+                if top.screen == .loggedIn {  // over "You’re in", it takes its place: then on to the main menu
                     s.beatUntil = 0
                     s.stack = [Frame(screen: .spotifyApp)]
                 } else {
@@ -2405,20 +2438,20 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 return
             }
             s.signedIn = true; fx.append(.prefetch)
-            if onMain && s.top.loading {  // a list opened meanwhile: its read starts now
+            if onMain && top.loading {  // a list opened meanwhile: its read starts now
                 s.tok += 1
-                if s.shuffleToken == s.top.token { s.shuffleToken = s.tok }
-                if s.startToken == s.top.token { s.startToken = s.tok }
-                s.top.token = s.tok
-                fetch(s.top.screen)
+                if s.shuffleToken == top.token { s.shuffleToken = s.tok }
+                if s.startToken == top.token { s.startToken = s.tok }
+                top.token = s.tok
+                fetch(top.screen)
             }
             // CLA-250 (Codex on #756): Albums or Cover Flow opened meanwhile: the All list's
             // albums read now too.
-            if s.top.screen == .albums || s.top.screen == .coverFlow || s.top.screen == .artists { readAllForAlbums() }
+            if top.screen == .albums || top.screen == .coverFlow || top.screen == .artists { readAllForAlbums() }
             // During setup, Hello and the color pick stay. The login screen goes on, and so does
             // Access is off after access was turned on (card BM, 258).
-            if s.top.screen == .login || s.top.screen == .accessOff { setupNext() }
-            if s.top.screen == .premium {
+            if top.screen == .login || top.screen == .accessOff { setupNext() }
+            if top.screen == .premium {
                 // "Check again" found Premium: the green check for a beat, then on (screen 135).
                 s.premiumFound = true; s.premiumAt = now
                 s.beatUntil = now + AppState.beatTime
@@ -2427,7 +2460,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .notPremium(let token):
             // Only for the login or restore that runs now, or a session that is in. A late one
             // from an older attempt ("Open browser again"), a logout or a reset is dropped.
-            let login = token != nil && (s.top.screen == .auth || s.top.screen == s.promptScreen) && s.top.token == token
+            let login = token != nil && (top.screen == .auth || top.screen == s.promptScreen) && top.token == token
             if let token {
                 guard login || (s.restoring && s.authAttempt == token) else { return }
             } else {
@@ -2436,18 +2469,18 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.restoring = false
             s.authAttempt += 1  // a late result of this login is stale
             s.activateHandOver = false
-            if s.top.screen == .premium { return }  // "Check again": still no Premium, no change
+            if top.screen == .premium { return }  // "Check again": still no Premium, no change
             // A restore at launch during setup: Hello and the color pick stay. The browser
             // login after them shows the Premium screen.
-            if !login && !s.signedIn && [.hello, .pickBody, .color].contains(s.top.screen) { return }  // CLA-202: not the phone's login on Color
+            if !login && !s.signedIn && [.hello, .pickBody, .color].contains(top.screen) { return }  // CLA-202: not the phone's login on Color
             signOut()  // the session ended, and the library belongs to that account
             s.stack = [Frame(screen: .premium)]
             s.premiumFound = false; s.premiumAt = 0
 
         case .authDone(let token, let ok):
             // The Apple Music prompt answers on Pick Your Music (card BM, change 258).
-            let prompt = s.top.screen == s.promptScreen
-            guard s.top.screen == .auth || prompt, s.top.token == token else { return }  // stale attempt
+            let prompt = top.screen == s.promptScreen
+            guard top.screen == .auth || prompt, top.token == token else { return }  // stale attempt
             // A login that worked counts even if the app went offline since: its token is saved.
             // Card AX: a failed login says so in place of the wait (171). One that worked shows
             // "You’re in" for a beat (175), then goes on.
@@ -2486,17 +2519,17 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .catalogPlays(let plays, let token):
             // The login or restore that runs now only, as for `.notPremium` (Codex on #770).
-            let login = (s.top.screen == .auth || s.top.screen == s.promptScreen) && s.top.token == token
+            let login = (top.screen == .auth || top.screen == s.promptScreen) && top.token == token
             guard login || (s.restoring && s.authAttempt == token) else { return }
             s.catalogPlays = plays
 
         case .accessDenied(let token):
             // Change 258: from the prompt on Pick Your Music, or from a restore.
-            let prompt = s.top.screen == s.promptScreen && s.top.token == token
+            let prompt = top.screen == s.promptScreen && top.token == token
             guard prompt || (s.restoring && s.authAttempt == token) else { return }
             s.restoring = false
             s.authAttempt += 1  // a late result of this login is stale
-            if !prompt && !s.signedIn && [.hello, .pickBody, .color].contains(s.top.screen) { return }  // setup goes on to the pick
+            if !prompt && !s.signedIn && [.hello, .pickBody, .color].contains(top.screen) { return }  // setup goes on to the pick
             signOut()
             s.stack = [Frame(screen: .accessOff)]
 
@@ -2563,7 +2596,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .arrived:
             guard !s.arrived else { return }
             s.arrived = true
-            if s.top.screen == .hello { s.helloAt = now }  // Hello starts as the device lands
+            if top.screen == .hello { s.helloAt = now }  // Hello starts as the device lands
 
         case .reset:
             stop()
@@ -2583,7 +2616,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     }
     /// The paid flow and the build notices, out of `applySession`: one function for all of them
     /// came near the 512 KB of a macOS test thread (CLA-187, CLA-306).
-    @inline(never) func applyAccount() {
+    @inline(never) mutating func applyAccount() {
         switch action {
         case .activation(let activation, let request, let failure):
             if let request, request == s.activateAsked { s.activateAsked = 0 }  // CLA-146: the next check may go
@@ -2600,19 +2633,19 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             case .locked, .waiting, .off: s.activated = false
             case .full, .mailBusy, .offline: break
             }
-            showActivateStep {
-                s.activation = activation
-                s.activateFailure = activation == .offline ? failure : nil
-                switch activation {
-                case .waiting(_, let mail): if let open = s.activateOpenMail, mail > open { s.activateOpenMail = nil }  // a new mail: 321
-                case .locked: break  // no mail yet: 320 stays
-                case .active, .full, .off, .mailBusy, .offline: s.activateOpenMail = nil; s.activateStopAt = 0
-                }
-                if activation.isActive && s.top.screen == .activate {  // 323, then Your Music
-                    s.activatedAt = now
-                    if !fx.contains(.showWindow) { fx.append(.showWindow) }  // CLA-153: myPod comes back from the browser
-                }
+            let step = s.activateStep
+            s.activation = activation
+            s.activateFailure = activation == .offline ? failure : nil
+            switch activation {
+            case .waiting(_, let mail): if let open = s.activateOpenMail, mail > open { s.activateOpenMail = nil }  // a new mail: 321
+            case .locked: break  // no mail yet: 320 stays
+            case .active, .full, .off, .mailBusy, .offline: s.activateOpenMail = nil; s.activateStopAt = 0
             }
+            if activation.isActive && top.screen == .activate {  // 323, then Your Music
+                s.activatedAt = now
+                if !fx.contains(.showWindow) { fx.append(.showWindow) }  // CLA-153: myPod comes back from the browser
+            }
+            showActivateStep(since: step)
             // Paid flow: a launch build has no Activate step. A locked paid Mac (a refund) has no
             // free songs left, so the pay screen comes at every song start.
             if lock && !s.activated {
@@ -2621,12 +2654,12 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             // Paid flow: the link joined this Mac. "It's yours." over the screen that shows; then
             // that screen again. During setup it joins with nothing new on the screen.
             if request != nil && request == s.payKeyAsked {
-                if s.activated && s.setupDone && s.top.screen != .pay {
+                if s.activated && s.setupDone && top.screen != .pay {
                     s.stack.append(Frame(screen: .pay))
                     s.payResume = nil; s.paySignIn = false; s.payOpenedAt = now; s.payTrack = nil
                 }
             }
-            if s.top.screen == .pay && s.activated && s.payStep != .joined {  // "It's yours."
+            if top.screen == .pay && s.activated && s.payStep != .joined {  // "It's yours."
                 s.payStep = .joined; s.payJoinedAt = now
                 if !fx.contains(.showWindow) { fx.append(.showWindow) }  // myPod comes back from the browser
             }
@@ -2647,7 +2680,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             guard s.payJoinHeld != 0 else { return }
             let flow = s.payJoinHeld
             s.payJoinHeld = 0
-            guard flow == s.payFlow, s.top.screen == .pay, s.payStep == .waiting else { return }
+            guard flow == s.payFlow, top.screen == .pay, s.payStep == .waiting else { return }
             if ok { fx.append(.openJoinPage(flow: flow, signIn: s.paySignIn)) } else { s.payStep = .failed }
 
         case .openKey(let key):
@@ -2664,7 +2697,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             }
 
         case .joinFailed(let flow):
-            guard flow == s.payFlow, s.top.screen == .pay, s.payStep == .waiting else { return }
+            guard flow == s.payFlow, top.screen == .pay, s.payStep == .waiting else { return }
             s.payStep = .failed
 
         case .storeOwned(let owned):
@@ -2681,27 +2714,27 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             guard s.features.storePurchase else { return }
             // Owned counts also after a Cancel or MENU: the person paid.
             if result == .owned { return storeUnlocked() }
-            guard flow == s.payFlow, s.top.screen == .pay, s.payStep == .waiting else { return }
+            guard flow == s.payFlow, top.screen == .pay, s.payStep == .waiting else { return }
             switch result {
             case .owned: break
             case .canceled: s.payStep = .join; s.payOpenedAt = now  // back to "Join myPod"
             case .pending: break  // Ask to Buy: the answer comes later as `.storeOwned`; Cancel goes back
             // Designer 2 (mock E4, E5): a failure shows its line with "Join myPod" selected.
-            case .failed, .notFound: s.payStep = .failed; s.payNotFound = result == .notFound; s.top.sel = 0
+            case .failed, .notFound: s.payStep = .failed; s.payNotFound = result == .notFound; top.sel = 0
             }
 
         case .loginCarriesActivate(let token):
-            guard s.top.screen == .auth, s.top.token == token, s.activateGated else { return }  // a stale login
+            guard top.screen == .auth, top.token == token, s.activateGated else { return }  // a stale login
             s.activateHandOver = true
 
         case .checkActivation:
             // Paid flow: myPod came to the front. The person may have paid or signed in.
             if s.launchBuild && s.setupDone {
-                if s.top.screen == .pay && s.payStep == .waiting { return askActivation(Effect.checkActivation, pressed: false) }
+                if top.screen == .pay && s.payStep == .waiting { return askActivation(Effect.checkActivation, pressed: false) }
                 return payAsk()
             }
             // CLA-146: also on 322, after the 3 minutes. It does not start the 3 minutes again.
-            guard s.top.screen == .activate,
+            guard top.screen == .activate,
                   [.browserOpen, .checkMail, .stopped].contains(s.activateStep) else { return }
             askActivation(Effect.checkActivation, pressed: false)
 
@@ -2714,231 +2747,234 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         default: break
         }
     }
-    let before = (s.stack.count, s.top.screen, s.top.loading)
-    // CLA-347: the read of the empty Now Playing that is on top (its token).
-    let arriving = nowLoadingToken(s)
-    let playHintDone = s.hintsDone.contains(.playPause)
-    let tourShown = s.hint?.isTour == true && s.hintTip ? s.hint : nil  // its words showed
-    // Change 288: while the device arrives, the wheel, the buttons and the keys do nothing,
-    // and the tour and hints do not see them either. CLA-130: the same while it is turned.
-    if !s.arrived || s.deviceTurned {
-        switch action {
-        case .wheel, .select, .menu, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .nowCoverTap,
-            .flowDrag, .flowLift, .flowTap, .flowStep: return []
-        default: break
-        }
-    }
-    let wasOverPanel = s.nowOverPanel || s.nowOverCovers
-    let wasSignedIn = s.signedIn
-    let rowBefore = s.halfRow
-    let wasOffline = s.offline
-    let artBefore = (s.artRow, s.library, s.current, s.loadedTracks, s.extraTracks, s.mainArt)  // copies share storage, so this is cheap
-    let searchBefore = SearchInputs(s)
-    apply()
-    searchAfter(&s, searchBefore, now: now)
-    // CLA-179, card CR: On This Mac reads the whole library when its main menu opens, also with
-    // no covers. Empty, "No songs yet" takes the main menu's place until a read finds songs.
-    let library = Playlist.libraryID
-    if s.service == .local && s.signedIn && !s.offline && s.stack.count == 1 && s.top.screen == .main
-        && (before.1 != .main || !wasSignedIn) {
-        if !s.loadedTracks.contains(library) {
-            if s.artReads[library] == nil {
-                s.artTok += 1; s.artReads[library] = s.artTok
-                fx.append(.readArtTracks(token: s.artTok, playlist: library))
-            }
-        } else {
-            // Read before: every list read so far reads again quietly when older than
-            // `localStaleAfter` (the app shares one library read between them). The rows stay
-            // until the answers come; the playing song and its queue do not change.
-            for key in s.loadedTracks.sorted() { refreshIfStale(.tracks(playlist: key), after: localStaleAfter) }
-            if s.playlistsLoaded { refreshIfStale(.playlists, after: localStaleAfter) }
-            // The artists are read once a session on other services (card BN); here they
-            // follow the library, so a new artist shows with its songs.
-            let artists = AppState.artistsKey
-            if s.artistsLoaded && now - (s.readAt[artists] ?? 0) >= localStaleAfter && !s.refreshing.contains(artists) {
-                s.refreshing.insert(artists)
-                fx.append(.refreshArtists)
+    mutating func run() -> [Effect] {
+        let before = (s.stack.count, top.screen, top.loading)
+        // CLA-347: the read of the empty Now Playing that is on top (its token).
+        let arriving = nowLoadingToken(s)
+        let playHintDone = s.hintsDone.contains(.playPause)
+        let tourShown = s.hint?.isTour == true && s.hintTip ? s.hint : nil  // its words showed
+        // Change 288: while the device arrives, the wheel, the buttons and the keys do nothing,
+        // and the tour and hints do not see them either. CLA-130: the same while it is turned.
+        if !s.arrived || s.deviceTurned {
+            switch action {
+            case .wheel, .select, .menu, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .nowCoverTap,
+                .flowDrag, .flowLift, .flowTap, .flowStep: return []
+            default: break
             }
         }
-    }
-    // The iPhone's idle jump: Now Playing opens over the screen that shows. The slide below
-    // gives it the built way there (a push, or the built cover fly from Cover Flow).
-    // CLA-226: the dark clock runs only while Keep Screen On is on, so the state is as before when it is Off.
-    if s.keepScreenOn && (action.isUserInput || action == .launch) { s.lastTouchAt = now }
-    if action.isUserInput { s.lastInputAt = now }
-    // CLA-226: the clock of the 2 minute rule. It starts at the first action with no song playing.
-    // CLA-226: the stop clock runs only while Keep Screen On is on, so the state is as before when it is Off.
-    if s.isPlaying || !s.keepScreenOn { s.playStoppedAt = nil } else if s.playStoppedAt == nil { s.playStoppedAt = now }
-    if case .tick = action, s.idleNowDue(at: now) {
-        s.stack.append(Frame(screen: .now)); s.nowMode = .volume
-        s.lastInputAt = now  // MENU back gives a new full wait
-    }
-    // CLA-226: 20 s with no touch, the screen goes dark; it lights when it may no longer stay dark.
-    if case .tick = action {
-        if s.darkDue(at: now) { s.backlightDark = true } else if s.litDue(at: now) { s.backlightDark = false }
-    }
-    if s.localEmpty && s.signedIn && s.stack.count == 1 && s.top.screen == .main { s.stack = [Frame(screen: .noSongs)] }
-    if s.top.screen == .noSongs && !s.localEmpty { s.stack = [Frame(screen: .main)] }
-    // A new screen slides in: from the right when it opens, from the left on a way back.
-    // The screen after a login counts as opening. A reset and the first screen at launch do not slide.
-    let slides = switch action {
-    case .reset, .launch: false
-    case .nowCoverTap: s.top.screen != .now  // CLA-257: only the frames under Now Playing change, except offline
-    // CLA-347: the song of the empty Now Playing came: the same screen fills in, with no slide.
-    default: !nowPlayingFilledIn(s, action, arriving, before.0)
-    }
-    if slides && (s.stack.count, s.top.screen) != (before.0, before.1) {
-        s.navSeq += 1
-        s.navForward = s.stack.count >= before.0 || (s.signedIn && !wasSignedIn)
-        if s.top.screen == .hello { s.navForward = false }  // Hello is only ever gone back to (CLA-62)
-        if s.top.screen == .premium { s.navForward = true }  // screen 135 opens after a login
-        if before.1 == .premium && s.top.screen == .login { s.navForward = false }  // back from screen 135
-        if case .nowCoverTap = action { s.navForward = false }  // CLA-257 offline: a way back, as MENU
-        // Between a half screen and a full one, the whole screen moves; otherwise only the content.
-        // Hello has no title bar, so the whole screen moves to and from it too (CLA-62).
-        let whole = s.isHalf(before.1) != s.isHalf(s.top.screen) || before.1 == .hello || s.top.screen == .hello
-        if whole { s.wholeSeq += 1 }
-        // The cover flies only to and from a Now Playing that shows the panel's album, or the
-        // middle album of the covers (card CI).
-        let fly = before.1 == .now ? wasOverPanel : s.nowOverPanel || s.nowOverCovers
-        s.navMove = AppState.move(between: before.1, and: s.top.screen, whole: whole, fly: fly)
-    }
-    // A list shows its scroll bar for a moment when it appears: on a new screen, or when its
-    // load ends. A reset starts with no bar.
-    let listShows = s.top.screen.isList && !s.top.loading && !s.top.error
-    if case .reset = action {} else if listShows && (s.stack.count, s.top.screen, s.top.loading) != before {
-        s.scrollUntil = now + scrollBarTime
-    }
-    // The covers of a half screen: on the main menu, new random ones when the menu opens.
-    // On both, the selected row's covers a moment after the selection changes. On Playlists,
-    // the covers that show stay until the selected playlist's tracks are read.
-    // Picking them reads the whole library, so it runs only when something they use changed.
-    if case .reset = action {} else if s.isHalf(s.top.screen) {
-        let opened = before.1 != s.top.screen || before.0 != s.stack.count
-        if opened && s.top.screen == .main {
-            s.artSeed = env.random(1 << 30); s.artRow = s.mainRow; s.artUntil = 0
-            s.artSkip = []; s.artAvoid = nil  // CLA-303: a fresh set, as before
-            s.artPicked = nil  // CLA-315: and picked again
-        } else if s.halfRow != rowBefore || opened {
-            s.artUntil = now + artDelay
-        }
-        if opened || (s.artRow, s.current, s.loadedTracks) != (artBefore.0, artBefore.2, artBefore.3) || s.library != artBefore.1 || s.extraTracks != artBefore.4 {
-            s.refreshArt()
-        }
-        // The list that the covers come from: the selected playlist or artist, or `albumsList` for the main
-        // menu's rows (see `refreshArt`), which nothing else reads at first open.
-        let artList: String? = switch s.artRow {
-        case .playlist(let id)?, .artist(let id)?: id  // CLA-222: an artist reads as Playlists does
-        case .nowPlaying?, nil: nil
-        default: s.top.screen == .main ? s.albumsList : nil  // Playlists picks a playlist soon
-        }
-        // Read when the covers move to a list or the app comes back online, not on each
-        // tick, so a failed read is tried again only when the row is selected again. CLA-120:
-        // the main menu at launch shows before the stored login is back: its read waits for it.
-        let signsIn = !wasSignedIn && s.signedIn
-        if let id = artList, opened || s.artRow != artBefore.0 || (wasOffline && !s.offline) || signsIn,
-            s.signedIn, !s.loadedTracks.contains(id), !s.offline, s.artReads[id] == nil {
-            s.artTok += 1; s.artReads[id] = s.artTok
-            fx.append(.readArtTracks(token: s.artTok, playlist: id))
-        }
-    }
-    // CLA-303: the main menu's covers change set after each loop of `MainArt`.
-    if case .reset = action {} else {
-        let opened = before.1 != s.top.screen || before.0 != s.stack.count
-        s.armArtLoop(now: now, restarted: (opened && s.top.screen == .main) || s.mainArt != artBefore.5, seed: { env.random(1 << 30) })
-    }
-    // The bar for the playing track comes and goes, so keep the selection in the rows that show.
-    if s.top.screen.isList { s.top.off = clamp(s.top.off, s.top.sel - s.shownRows + 1, s.top.sel) }
-    // Card BA: one first-time hint at a time, after setup, with no toast. A hint stops while its
-    // screen does not show, and starts again later. Change 139: the MENU hint shows on a list
-    // opened from the main menu, with no load or message; going deeper, it starts again on the
-    // new list. Changes 176 and 177: the play/pause hint, then on a later visit the next hint,
-    // show on Now Playing once a song has played 10 s.
-    /// Card BA.2, change 238 (Jason OK 15:59 JST 11-12): the first-run hints as a queue. It
-    /// starts when "You’re all set" goes on to the main menu after the first setup. One hint at
-    /// a time: Play, then Next, then MENU. A press of its button ends a hint, also before it
-    /// shows. Other input only hides it; it shows again after `tourRest` with no input, on its
-    /// screen. A hint hidden `tourHideMax` times while its words showed is done. When all
-    /// three are done, the tour and the BA hints end for good (CTO rule from BA.1).
-    func tour() {
-        let steps: Set<Hint> = [.tourPlay, .tourNext, .tourMenu]
-        if !s.tourOn && before.1 == .yourMusic && s.top.screen == .main && s.setupDone && s.hintsDone.isDisjoint(with: steps) {
-            s.tourOn = true; s.tourRestAt = now  // saved: once ever
-        }
-        // CLA-163, card CE.1: a tour that ended before the trial's step came goes on with it.
-        if !s.tourOn && s.setupDone && s.hintsDone.isSuperset(of: steps)
-            && s.tourSteps.contains(where: { !s.hintsDone.contains($0) }) {
-            s.tourOn = true; s.tourRestAt = now
-        }
-        guard s.tourOn else { return }
-        switch action {
-        case .play: s.hintsDone.insert(.tourPlay)
-        case .next, .prev: s.hintsDone.insert(.tourNext)
-        case .menu where s.stack.count < before.0: s.hintsDone.insert(.tourMenu)  // MENU that went back
-        case .menuBarClick where s.tourSteps.contains(.tourMenuBar): s.hintsDone.insert(.tourMenuBar)  // 388: any click
-        case .deviceTurned(true) where s.tourSteps.contains(.tourTurn): s.hintsDone.insert(.tourTurn)  // the first ⌘ turn
-        default: break
-        }
-        if s.isPlaying { s.hintsDone.insert(.tourPlay) }  // the music started another way
-        switch action {
-        // CE.1: a click on the menu bar icon and a ⌘ turn are input too (mock), so the next
-        // hint waits 3 s after them: the menu bar hint does not glow the moment a turn ends it.
-        case .wheel, .select, .menu, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .menuBarClick, .deviceTurned,
-            .searchType, .searchDelete:
-            if let hint = tourShown, !s.hintsDone.contains(hint) {
-                let n = s.tourHides[hint, default: 0] + 1
-                s.tourHides[hint] = n
-                if n >= AppState.tourHideMax { s.hintsDone.insert(hint) }
-            }
-            s.tourRestAt = now
-        default: break
-        }
-        guard let step = s.tour else {
-            s.tourOn = false
-            s.hintsDone.formUnion([.menu, .playPause, .next])
-            if s.hint?.isTour == true { endHint(done: false) }
-            return
-        }
-        // A tour tip has no time-out, so a toast that waits for it (offline, Spotify closed)
-        // would never show. The tip gives way, and it comes back after the toast.
-        if !s.heldToast.isEmpty && s.hint?.isTour == true { endHint(done: false) }
-        let shown: Hint? = s.tourPlace && now >= s.tourShowAt ? step : nil
-        guard shown != s.hint else { return }
-        if shown == nil { return endHint(done: false) }
-        if s.hint == nil && !s.toast.isEmpty { return }  // a status toast goes first
-        s.hint = shown; s.hintAt = now; s.hintTip = !s.glowsFirst(shown)
-    }
-    if case .reset = action {} else { tour() }
-    if case .reset = action {} else {
-        if !playHintDone && s.hintsDone.contains(.playPause) { s.hintPlaySeq = s.navSeq }
-        func playing() -> Bool {
-            s.top.screen == .now && s.current != nil && s.isPlaying && s.nowMode == .volume && s.overlayUntil <= now
-        }
-        func fits(_ hint: Hint) -> Bool {
-            guard s.setupDone, s.signedIn, s.stack.first?.screen == .main, !s.hintsDone.contains(hint) else { return false }
-            switch hint {
-            // Not over the beta warning (card BI v2): its own rows say what to do.
-            case .menu: return s.stack.count > 1 && s.top.screen.isList && !s.top.loading && !s.top.error
-                && s.top.screen != .betaSoon && s.top.screen != .betaNew
-            // On Now Playing, only while a song plays and that row shows the time bar: the tip
-            // takes its place, and the volume bar, a scrub or a setting needs that row.
-            case .playPause: return playing()
-            case .next: return playing() && s.hintsDone.contains(.playPause) && s.navSeq != s.hintPlaySeq
-            case .tourPlay, .tourNext, .tourMenu, .tourMenuBar, .tourTurn: return false  // see `tour()`
+        let wasOverPanel = s.nowOverPanel || s.nowOverCovers
+        let wasSignedIn = s.signedIn
+        let rowBefore = s.halfRow
+        let wasOffline = s.offline
+        let artBefore = (s.artRow, s.library, s.current, s.loadedTracks, s.extraTracks, s.mainArt)  // copies share storage, so this is cheap
+        let searchBefore = SearchInputs(s)
+        apply()
+        searchAfter(&s, searchBefore, now: now)
+        // CLA-179, card CR: On This Mac reads the whole library when its main menu opens, also with
+        // no covers. Empty, "No songs yet" takes the main menu's place until a read finds songs.
+        let library = Playlist.libraryID
+        if s.service == .local && s.signedIn && !s.offline && s.stack.count == 1 && top.screen == .main
+            && (before.1 != .main || !wasSignedIn) {
+            if !s.loadedTracks.contains(library) {
+                if s.artReads[library] == nil {
+                    s.artTok += 1; s.artReads[library] = s.artTok
+                    fx.append(.readArtTracks(token: s.artTok, playlist: library))
+                }
+            } else {
+                // Read before: every list read so far reads again quietly when older than
+                // `localStaleAfter` (the app shares one library read between them). The rows stay
+                // until the answers come; the playing song and its queue do not change.
+                for key in s.loadedTracks.sorted() { refreshIfStale(.tracks(playlist: key), after: localStaleAfter) }
+                if s.playlistsLoaded { refreshIfStale(.playlists, after: localStaleAfter) }
+                // The artists are read once a session on other services (card BN); here they
+                // follow the library, so a new artist shows with its songs.
+                let artists = AppState.artistsKey
+                if s.artistsLoaded && now - (s.readAt[artists] ?? 0) >= localStaleAfter && !s.refreshing.contains(artists) {
+                    s.refreshing.insert(artists)
+                    fx.append(.refreshArtists)
+                }
             }
         }
-        if s.tour != nil {  // the tour shows its own hints
-        } else if let hint = s.hint, !fits(hint) {
-            endHint(done: false)
-        } else if s.hint == .menu && (s.stack.count, s.top.screen) != (before.0, before.1) {
-            s.hintAt = now; s.hintTip = false
+        // The iPhone's idle jump: Now Playing opens over the screen that shows. The slide below
+        // gives it the built way there (a push, or the built cover fly from Cover Flow).
+        // CLA-226: the dark clock runs only while Keep Screen On is on, so the state is as before when it is Off.
+        if s.keepScreenOn && (action.isUserInput || action == .launch) { s.lastTouchAt = now }
+        if action.isUserInput { s.lastInputAt = now }
+        // CLA-226: the clock of the 2 minute rule. It starts at the first action with no song playing.
+        // CLA-226: the stop clock runs only while Keep Screen On is on, so the state is as before when it is Off.
+        if s.isPlaying || !s.keepScreenOn { s.playStoppedAt = nil } else if s.playStoppedAt == nil { s.playStoppedAt = now }
+        if case .tick = action, s.idleNowDue(at: now) {
+            s.stack.append(Frame(screen: .now)); s.nowMode = .volume
+            s.lastInputAt = now  // MENU back gives a new full wait
         }
-        let played = s.t >= AppState.hintPlayTime
-        if s.tour == nil && s.hint == nil && s.toast.isEmpty, let hint = Hint.allCases.first(where: { fits($0) && ($0 == .menu || played) }) {
-            s.hint = hint; s.hintAt = now; s.hintTip = false
+        // CLA-226: 20 s with no touch, the screen goes dark; it lights when it may no longer stay dark.
+        if case .tick = action {
+            if s.darkDue(at: now) { s.backlightDark = true } else if s.litDue(at: now) { s.backlightDark = false }
         }
+        if s.localEmpty && s.signedIn && s.stack.count == 1 && top.screen == .main { s.stack = [Frame(screen: .noSongs)] }
+        if top.screen == .noSongs && !s.localEmpty { s.stack = [Frame(screen: .main)] }
+        // A new screen slides in: from the right when it opens, from the left on a way back.
+        // The screen after a login counts as opening. A reset and the first screen at launch do not slide.
+        let slides = switch action {
+        case .reset, .launch: false
+        case .nowCoverTap: top.screen != .now  // CLA-257: only the frames under Now Playing change, except offline
+        // CLA-347: the song of the empty Now Playing came: the same screen fills in, with no slide.
+        default: !nowPlayingFilledIn(s, action, arriving, before.0)
+        }
+        if slides && (s.stack.count, top.screen) != (before.0, before.1) {
+            s.navSeq += 1
+            s.navForward = s.stack.count >= before.0 || (s.signedIn && !wasSignedIn)
+            if top.screen == .hello { s.navForward = false }  // Hello is only ever gone back to (CLA-62)
+            if top.screen == .premium { s.navForward = true }  // screen 135 opens after a login
+            if before.1 == .premium && top.screen == .login { s.navForward = false }  // back from screen 135
+            if case .nowCoverTap = action { s.navForward = false }  // CLA-257 offline: a way back, as MENU
+            // Between a half screen and a full one, the whole screen moves; otherwise only the content.
+            // Hello has no title bar, so the whole screen moves to and from it too (CLA-62).
+            let whole = s.isHalf(before.1) != s.isHalf(top.screen) || before.1 == .hello || top.screen == .hello
+            if whole { s.wholeSeq += 1 }
+            // The cover flies only to and from a Now Playing that shows the panel's album, or the
+            // middle album of the covers (card CI).
+            let fly = before.1 == .now ? wasOverPanel : s.nowOverPanel || s.nowOverCovers
+            s.navMove = AppState.move(between: before.1, and: top.screen, whole: whole, fly: fly)
+        }
+        // A list shows its scroll bar for a moment when it appears: on a new screen, or when its
+        // load ends. A reset starts with no bar.
+        let listShows = top.screen.isList && !top.loading && !top.error
+        if case .reset = action {} else if listShows && (s.stack.count, top.screen, top.loading) != before {
+            s.scrollUntil = now + scrollBarTime
+        }
+        // The covers of a half screen: on the main menu, new random ones when the menu opens.
+        // On both, the selected row's covers a moment after the selection changes. On Playlists,
+        // the covers that show stay until the selected playlist's tracks are read.
+        // Picking them reads the whole library, so it runs only when something they use changed.
+        if case .reset = action {} else if s.isHalf(top.screen) {
+            let opened = before.1 != top.screen || before.0 != s.stack.count
+            if opened && top.screen == .main {
+                s.artSeed = env.random(1 << 30); s.artRow = s.mainRow; s.artUntil = 0
+                s.artSkip = []; s.artAvoid = nil  // CLA-303: a fresh set, as before
+                s.artPicked = nil  // CLA-315: and picked again
+            } else if s.halfRow != rowBefore || opened {
+                s.artUntil = now + artDelay
+            }
+            if opened || (s.artRow, s.current, s.loadedTracks) != (artBefore.0, artBefore.2, artBefore.3) || s.library != artBefore.1 || s.extraTracks != artBefore.4 {
+                s.refreshArt()
+            }
+            // The list that the covers come from: the selected playlist or artist, or `albumsList` for the main
+            // menu's rows (see `refreshArt`), which nothing else reads at first open.
+            let artList: String? = switch s.artRow {
+            case .playlist(let id)?, .artist(let id)?: id  // CLA-222: an artist reads as Playlists does
+            case .nowPlaying?, nil: nil
+            default: top.screen == .main ? s.albumsList : nil  // Playlists picks a playlist soon
+            }
+            // Read when the covers move to a list or the app comes back online, not on each
+            // tick, so a failed read is tried again only when the row is selected again. CLA-120:
+            // the main menu at launch shows before the stored login is back: its read waits for it.
+            let signsIn = !wasSignedIn && s.signedIn
+            if let id = artList, opened || s.artRow != artBefore.0 || (wasOffline && !s.offline) || signsIn,
+                s.signedIn, !s.loadedTracks.contains(id), !s.offline, s.artReads[id] == nil {
+                s.artTok += 1; s.artReads[id] = s.artTok
+                fx.append(.readArtTracks(token: s.artTok, playlist: id))
+            }
+        }
+        // CLA-303: the main menu's covers change set after each loop of `MainArt`.
+        if case .reset = action {} else {
+            let opened = before.1 != top.screen || before.0 != s.stack.count
+            let env = self.env  // CLA-350: the seed closure reads this copy, not `self` while `s` changes
+            s.armArtLoop(now: now, restarted: (opened && top.screen == .main) || s.mainArt != artBefore.5, seed: { env.random(1 << 30) })
+        }
+        // The bar for the playing track comes and goes, so keep the selection in the rows that show.
+        if top.screen.isList { top.off = clamp(top.off, top.sel - s.shownRows + 1, top.sel) }
+        // Card BA: one first-time hint at a time, after setup, with no toast. A hint stops while its
+        // screen does not show, and starts again later. Change 139: the MENU hint shows on a list
+        // opened from the main menu, with no load or message; going deeper, it starts again on the
+        // new list. Changes 176 and 177: the play/pause hint, then on a later visit the next hint,
+        // show on Now Playing once a song has played 10 s.
+        /// Card BA.2, change 238 (Jason OK 15:59 JST 11-12): the first-run hints as a queue. It
+        /// starts when "You’re all set" goes on to the main menu after the first setup. One hint at
+        /// a time: Play, then Next, then MENU. A press of its button ends a hint, also before it
+        /// shows. Other input only hides it; it shows again after `tourRest` with no input, on its
+        /// screen. A hint hidden `tourHideMax` times while its words showed is done. When all
+        /// three are done, the tour and the BA hints end for good (CTO rule from BA.1).
+        func tour() {
+            let steps: Set<Hint> = [.tourPlay, .tourNext, .tourMenu]
+            if !s.tourOn && before.1 == .yourMusic && top.screen == .main && s.setupDone && s.hintsDone.isDisjoint(with: steps) {
+                s.tourOn = true; s.tourRestAt = now  // saved: once ever
+            }
+            // CLA-163, card CE.1: a tour that ended before the trial's step came goes on with it.
+            if !s.tourOn && s.setupDone && s.hintsDone.isSuperset(of: steps)
+                && s.tourSteps.contains(where: { !s.hintsDone.contains($0) }) {
+                s.tourOn = true; s.tourRestAt = now
+            }
+            guard s.tourOn else { return }
+            switch action {
+            case .play: s.hintsDone.insert(.tourPlay)
+            case .next, .prev: s.hintsDone.insert(.tourNext)
+            case .menu where s.stack.count < before.0: s.hintsDone.insert(.tourMenu)  // MENU that went back
+            case .menuBarClick where s.tourSteps.contains(.tourMenuBar): s.hintsDone.insert(.tourMenuBar)  // 388: any click
+            case .deviceTurned(true) where s.tourSteps.contains(.tourTurn): s.hintsDone.insert(.tourTurn)  // the first ⌘ turn
+            default: break
+            }
+            if s.isPlaying { s.hintsDone.insert(.tourPlay) }  // the music started another way
+            switch action {
+            // CE.1: a click on the menu bar icon and a ⌘ turn are input too (mock), so the next
+            // hint waits 3 s after them: the menu bar hint does not glow the moment a turn ends it.
+            case .wheel, .select, .menu, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .menuBarClick, .deviceTurned,
+                .searchType, .searchDelete:
+                if let hint = tourShown, !s.hintsDone.contains(hint) {
+                    let n = s.tourHides[hint, default: 0] + 1
+                    s.tourHides[hint] = n
+                    if n >= AppState.tourHideMax { s.hintsDone.insert(hint) }
+                }
+                s.tourRestAt = now
+            default: break
+            }
+            guard let step = s.tour else {
+                s.tourOn = false
+                s.hintsDone.formUnion([.menu, .playPause, .next])
+                if s.hint?.isTour == true { endHint(done: false) }
+                return
+            }
+            // A tour tip has no time-out, so a toast that waits for it (offline, Spotify closed)
+            // would never show. The tip gives way, and it comes back after the toast.
+            if !s.heldToast.isEmpty && s.hint?.isTour == true { endHint(done: false) }
+            let shown: Hint? = s.tourPlace && now >= s.tourShowAt ? step : nil
+            guard shown != s.hint else { return }
+            if shown == nil { return endHint(done: false) }
+            if s.hint == nil && !s.toast.isEmpty { return }  // a status toast goes first
+            s.hint = shown; s.hintAt = now; s.hintTip = !s.glowsFirst(shown)
+        }
+        if case .reset = action {} else { tour() }
+        if case .reset = action {} else {
+            if !playHintDone && s.hintsDone.contains(.playPause) { s.hintPlaySeq = s.navSeq }
+            func playing() -> Bool {
+                top.screen == .now && s.current != nil && s.isPlaying && s.nowMode == .volume && s.overlayUntil <= now
+            }
+            func fits(_ hint: Hint) -> Bool {
+                guard s.setupDone, s.signedIn, s.stack.first?.screen == .main, !s.hintsDone.contains(hint) else { return false }
+                switch hint {
+                // Not over the beta warning (card BI v2): its own rows say what to do.
+                case .menu: return s.stack.count > 1 && top.screen.isList && !top.loading && !top.error
+                    && top.screen != .betaSoon && top.screen != .betaNew
+                // On Now Playing, only while a song plays and that row shows the time bar: the tip
+                // takes its place, and the volume bar, a scrub or a setting needs that row.
+                case .playPause: return playing()
+                case .next: return playing() && s.hintsDone.contains(.playPause) && s.navSeq != s.hintPlaySeq
+                case .tourPlay, .tourNext, .tourMenu, .tourMenuBar, .tourTurn: return false  // see `tour()`
+                }
+            }
+            if s.tour != nil {  // the tour shows its own hints
+            } else if let hint = s.hint, !fits(hint) {
+                endHint(done: false)
+            } else if s.hint == .menu && (s.stack.count, top.screen) != (before.0, before.1) {
+                s.hintAt = now; s.hintTip = false
+            }
+            let played = s.t >= AppState.hintPlayTime
+            if s.tour == nil && s.hint == nil && s.toast.isEmpty, let hint = Hint.allCases.first(where: { fits($0) && ($0 == .menu || played) }) {
+                s.hint = hint; s.hintAt = now; s.hintTip = false
+            }
+        }
+        return fx
     }
-    return fx
 }
 
 // CLA-347: the empty Now Playing's parts of the reducer, in their own functions. With them
