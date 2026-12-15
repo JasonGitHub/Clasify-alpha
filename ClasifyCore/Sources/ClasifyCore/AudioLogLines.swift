@@ -83,6 +83,28 @@ public enum AudioLogLines {
         "player load \(load) song: library \(yesNo(library)), downloaded \(yesNo(downloaded))"
     }
 
+    /// CLA-344: a Play (resume) of the paused queue: whether the player was prepared, its status,
+    /// the last audio interruption's end and "should resume", and what ran beside it.
+    public static func resume(prepared: Bool, status: String, interruptionEndedMs: Int?, shouldResume: Bool?,
+                              readsInFlight: Int, network: String?) -> String {
+        "player play: prepared \(yesNo(prepared)), status \(status), "
+            + (interruptionEndedMs.map { "interruption ended \($0) ms ago, should resume \(yesNo(shouldResume))" } ?? "no interruption yet")
+            + ", catalog reads in flight \(readsInFlight), \(network ?? "network unknown")"
+    }
+
+    /// CLA-344: `play()` came back (no error), and the status then.
+    public static func playReturned(ms: Int, status: String) -> String {
+        "player play() returned after \(ms) ms, status \(status)"
+    }
+
+    /// CLA-344: what `PlayMoveWatch` found.
+    public static func playMove(_ verdict: PlayMoveWatch.Verdict, status: String) -> String {
+        switch verdict {
+        case let .moved(ms): "player play: time moved after \(ms) ms"
+        case .noMove: "player play: no time move within \(Int(PlayMoveWatch.limit * 1000)) ms, status \(status)"
+        }
+    }
+
     /// `MPMediaLibraryDidChange`: how long after the last one, and the library's own change time.
     public static func libraryChanged(sinceLastMs: Int?, modifiedAgoMs: Int?) -> String {
         "media library changed, " + (sinceLastMs.map { "\($0) ms after the last" } ?? "first")
@@ -131,4 +153,32 @@ public struct OncePerLoad: Sendable {
     public init() {}
     /// True the first time for `load`, then false.
     public mutating func first(_ load: Int) -> Bool { done.insert(load).inserted }
+}
+
+/// CLA-344 (log only): after a Play, when the song's time first moves, or that it did not move
+/// within `limit`. It only reads the time; a pause, a new load or a stop ends it with no line.
+public struct PlayMoveWatch: Sendable {
+    public static let limit: Double = 5
+    /// A move smaller than this is the same place.
+    static let step: Double = 0.2
+    public enum Verdict: Equatable, Sendable { case moved(ms: Int), noMove }
+
+    public let load: Int
+    let start: Double, at: Double
+
+    /// `time` is the song's time at the Play, `at` the clock (seconds), `load` the queue's load.
+    public init(load: Int, time: Double, at: Double) {
+        self.load = load; start = time; self.at = at
+    }
+
+    /// Whether the watch still counts: the person still wants play, the same load, not stopped.
+    public func holds(load now: Int, wantsPlay: Bool, stopped: Bool) -> Bool {
+        wantsPlay && !stopped && now == load
+    }
+
+    /// The verdict at a poll, or nil to wait.
+    public func check(time: Double, at now: Double) -> Verdict? {
+        if abs(time - start) >= Self.step { return .moved(ms: Int(((now - at) * 1000).rounded())) }
+        return now - at >= Self.limit ? .noMove : nil
+    }
 }

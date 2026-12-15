@@ -274,6 +274,7 @@ public final class AppleMusicPlayer: Player {
 
     public func pause() {
         wantsPlay = false
+        moveWatch = nil  // CLA-344 (log only)
         guard hasQueue, !loading else { return }  // a load in flight applies it
         seeks.flush()  // a pause right after a turn stops at the new place
         player.pause()
@@ -285,10 +286,13 @@ public final class AppleMusicPlayer: Player {
         guard hasQueue, !stopped, !loading else { return }  // a load in flight applies it
         seeks.flush()  // a play right after a turn starts at the new place
         let id = loadID
+        logResume(id)  // CLA-344 (log only)
         Task {
             guard id == loadID, wantsPlay else { return }  // a pause or stop came first
             do {
+                let calling = ContinuousClock.now
                 try await player.play()
+                log.add(AudioLogLines.playReturned(ms: PlayLog.ms(since: calling), status: "\(player.state.playbackStatus)"))  // CLA-344
                 checkInterrupted = "play()"  // CLA-325 (log only)
             } catch {
                 log.add("player play() failed: \(Self.describe(error))")
@@ -304,6 +308,7 @@ public final class AppleMusicPlayer: Player {
         stopped = true
         loading = false
         wantsPlay = false
+        moveWatch = nil  // CLA-344 (log only)
         heldSince = nil  // CLA-318 log: no polls run while stopped (Codex on #865)
         dropSeek("a stop")
         guard hasQueue else { return }
@@ -737,6 +742,7 @@ public final class AppleMusicPlayer: Player {
         let status = player.state.playbackStatus
         let playing = status == .playing
         logInterrupted(status)  // CLA-325 (log only)
+        watchMove(status)  // CLA-344 (log only)
         if let watch = jumpWatch {  // CLA-238: before the queue's end, which a lost song also looks like
             let entry = player.queue.currentEntry
             let verdict = watch.check(lost: entry == nil || status == .stopped, now: entry.flatMap(storeID),
@@ -805,6 +811,30 @@ public final class AppleMusicPlayer: Player {
         lastLogged = seen
         log.add("poll entry \(entry?.id ?? "none") \(entry?.title ?? "-") as \(entry.flatMap(storeID) ?? "not ours"), "
             + "status \(status), \(Int(player.playbackTime)) s")
+    }
+
+    /// CLA-344 (log only): at a Play, the player's state and what ran beside it, then a watch for
+    /// the first move of the song's time (`PlayMoveWatch`). Only reads; a pause, a new load or a
+    /// stop ends the watch with no line.
+    private var moveWatch: PlayMoveWatch?
+    private let clockStart = ContinuousClock.now
+    private var clockNow: Double { Double(PlayLog.ms(since: clockStart)) / 1000 }
+
+    private func logResume(_ id: Int) {
+        guard log.isOn else { return }
+        let ended = InterruptionLog.shared.lastEnded
+        log.add(AudioLogLines.resume(prepared: player.isPreparedToPlay, status: "\(player.state.playbackStatus)",
+                                     interruptionEndedMs: ended.map { PlayLog.ms(since: $0.at) }, shouldResume: ended?.shouldResume,
+                                     readsInFlight: AppleMusicReads.catalogReadsInFlight, network: NetworkPathLog.shared.line))
+        moveWatch = PlayMoveWatch(load: id, time: player.playbackTime, at: clockNow)
+    }
+
+    private func watchMove(_ status: MusicKit.MusicPlayer.PlaybackStatus) {
+        guard let watch = moveWatch else { return }
+        guard watch.holds(load: loadID, wantsPlay: wantsPlay, stopped: stopped) else { moveWatch = nil; return }
+        guard let verdict = watch.check(time: player.playbackTime, at: clockNow) else { return }
+        log.add(AudioLogLines.playMove(verdict, status: "\(status)"))
+        moveWatch = nil
     }
 
     /// CLA-325 (log only): a call that returned with no error, for the next poll to check.

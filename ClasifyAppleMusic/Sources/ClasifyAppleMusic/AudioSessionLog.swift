@@ -52,6 +52,15 @@ import AVFoundation
     var line: String { AudioLogLines.app(active: active, sinceReturnMs: lastReturn.map { PlayLog.ms(since: $0) }) }
 }
 
+/// CLA-344 (log only): when the last audio interruption ended and whether it said "resume",
+/// for the player's Play line. Never set on the Mac (no interruptions there).
+@MainActor public final class InterruptionLog {
+    public static let shared = InterruptionLog()
+    private(set) var lastEnded: (at: ContinuousClock.Instant, shouldResume: Bool)?
+
+    func ended(shouldResume: Bool) { lastEnded = (.now, shouldResume) }
+}
+
 #if os(iOS)
 /// CLA-325 (log only, Jason OK 11:13 JST 12-15): the app's audio session in the play log. The
 /// observers only read: no `setActive`, no category change, no resume.
@@ -69,13 +78,24 @@ import AVFoundation
         guard observers.isEmpty else { return }
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { note in
-            PlayLog.shared.add(interruptionLine(note.userInfo ?? [:]))
+            let info = note.userInfo ?? [:]
+            PlayLog.shared.add(interruptionLine(info))
+            if let ended = endedShouldResume(info) {  // CLA-344 (log only)
+                MainActor.assumeIsolated { InterruptionLog.shared.ended(shouldResume: ended) }  // queue .main
+            }
         })
         observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { note in
             let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
             let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue)  // types only, no names
             PlayLog.shared.add(AudioLogLines.routeChanged(reason: raw.map(routeReason) ?? "-", outputs: outputs))
         })
+    }
+
+    /// For an "ended" notice: whether it says the audio should resume. Nil for "began".
+    private nonisolated static func endedShouldResume(_ info: [AnyHashable: Any]) -> Bool? {
+        guard (info[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init) == .ended else { return nil }
+        let options = AVAudioSession.InterruptionOptions(rawValue: info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+        return options.contains(.shouldResume)
     }
 
     private nonisolated static func interruptionLine(_ info: [AnyHashable: Any]) -> String {
