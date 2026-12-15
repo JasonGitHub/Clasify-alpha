@@ -57,7 +57,7 @@ extension ReadAheadTests {
 
     /// The library's albums and the playlist list are read; the All list read runs.
     func allRunning() -> AppState {
-        var s = albumsRead()
+        var s = albumsRead(allRead: false)
         s.playlistsLoaded = true; s.readAt[AppState.readKey(.playlists)] = 999
         s.artTok += 1; s.artReads[Playlist.allSongsID] = s.artTok
         return s
@@ -97,7 +97,7 @@ extension ReadAheadTests {
 
     /// Both waits: the playlist list comes first; the open still waits for the All list.
     @Test func coverFlowWaitsForThePlaylistListAndTheAllList() {
-        var s = albumsRead()
+        var s = albumsRead(allRead: false)
         s.artTok += 1; s.artReads[Playlist.allSongsID] = s.artTok
         openCoverFlow(&s)
         #expect(s.top.loading && s.coverFlowHoldAt == 1000)
@@ -111,9 +111,7 @@ extension ReadAheadTests {
     /// The All list read before: a reread does not hold the open (as the playlist list's reread).
     @Test func coverFlowDoesNotWaitForARereadOfTheAllList() {
         var s = albumsRead()
-        s.playlistsLoaded = true; s.readAt[AppState.readKey(.playlists)] = 9_999
-        s.library.append(Playlist(id: Playlist.allSongsID, name: "", tracks: Self.albumSongs))
-        s.loadedTracks.insert(Playlist.allSongsID); s.readAt[Playlist.allSongsID] = 100
+        s.playlistsLoaded = true; s.readAt[AppState.readKey(.playlists)] = 9_999  // the All list: read at 100
         openCoverFlow(&s, now: 10_000)
         #expect(s.top.screen == .coverFlow && !s.top.loading && s.coverFlowHoldAt == nil)
     }

@@ -73,12 +73,19 @@ import Testing
     static let parcels = Album(id: "applemusic:album:l.a", name: "Parcels", artist: "Parcels")
     static let albumSongs = songs.map { var t = $0; t.album = parcels; return t }
 
-    /// The library's albums are read; the playlist list is not.
-    func albumsRead(_ platform: Platform = .phone) -> AppState {
+    /// The library's albums are read; the playlist list is not. The All list (CLA-250) is read
+    /// when `allRead`, so these tests wait for the playlist list only (CLA-335 waits for both).
+    func albumsRead(_ platform: Platform = .phone, allRead: Bool = true) -> AppState {
         var s = launched(platform)
         s.library.append(Playlist(id: Playlist.libraryID, name: "", tracks: Self.albumSongs))
         s.loadedTracks.insert(Playlist.libraryID); s.readAt[Playlist.libraryID] = 100
+        if allRead { allListRead(&s) }
         return s
+    }
+
+    func allListRead(_ s: inout AppState) {
+        s.library.append(Playlist(id: Playlist.allSongsID, name: "", tracks: Self.albumSongs))
+        s.loadedTracks.insert(Playlist.allSongsID); s.readAt[Playlist.allSongsID] = 100
     }
 
     /// At 1000 s, so the open's own read of the old playlist list starts (`staleAfter`).
@@ -133,6 +140,7 @@ import Testing
 
     @Test func coverFlowWaitsForTheAlbumsAndTheListWhenNeitherIsRead() {
         var s = launched()
+        allListRead(&s)  // CLA-335: the All list's wait has its own tests
         openCoverFlow(&s)
         #expect(s.top.loading && s.coverFlowHoldAt != nil)
         let token = s.top.token
