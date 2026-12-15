@@ -1962,9 +1962,15 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.t = song.duration > 0 && spot.t >= song.duration ? 0 : spot.t
             s.isPlaying = false; s.heldWords = nil
             s.resumeBox.value.pick = s.current  // paused: Play loads it (`playResumePick`)
+            // Codex on #895: the new Now Playing row goes on top. A row the person picked stays
+            // picked; an untouched menu stays on the top row (CTO Q3).
+            for f in s.stack.indices where s.stack[f].screen == .main && s.stack[f].sel > 0 { s.stack[f].sel += 1 }
 
         case .adopted(let id, let pl, let playing, let t, let gen):
-            guard s.current == nil, gen == s.playGen else { return }  // a load or a newer one came first
+            // CLA-331 (Codex on #895): a restored song that was not loaded yet gives way to the
+            // song Spotify really plays; its Now Playing row is already on top.
+            let restored = s.current != nil && s.current == s.resumeBox.value.pick
+            guard s.current == nil || restored, gen == s.playGen else { return }  // a load or a newer one came first
             if s.activateGated && s.stack.first?.screen == .activate { return }  // CLA-140: nothing plays behind Activate
             // Codex on #599: after the free songs, a launch takes over only a counted song, so
             // Play cannot resume another one that Spotify holds.
@@ -1972,7 +1978,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             s.current = TrackRef(playlist: pl ?? "", track: id)  // "" is no playlist of ours
             s.heldWords = nil  // CLA-170: no earlier song
             s.isPlaying = playing; s.t = t
-            shiftMainSelection(by: 1)  // the new Now Playing row goes on top: keep the pick
+            if restored { s.resumeBox.value.pick = nil } else { shiftMainSelection(by: 1) }  // the new Now Playing row goes on top: keep the pick
             readIfUnknown(id)
 
         case .playbackFailed(let msg, let gen):
