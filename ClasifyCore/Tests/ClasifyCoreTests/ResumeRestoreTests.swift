@@ -193,6 +193,7 @@ import Testing
     /// read again at each start.
     @MainActor @Test func theStoreRemovesASpotWhoseSongIsGone() {
         let saved = FakeSettings()
+        saved.values = ["setup.done": "true", "activate.done": "true"]  // the Store loads these over the state
         ResumeSpot.save(spot, to: saved)
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: mainMenu(), env: Dependencies(now: { 100 }, random: { _ in 0 }), settings: saved)
         store.send(.tick)
