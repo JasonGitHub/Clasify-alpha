@@ -139,8 +139,11 @@ import Testing
         var env = Dependencies(now: { clock.now }, random: { _ in 0 })
         env.sleep = { clock.wait($0) }
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: phoneCovers(), env: env, platform: .phone)
-        var ticks: [Double] = [], moves = 0
-        store.onWheelStep = { ticks.append(clock.now) }
+        var ticks: [Double] = [], moves = 0, wheelSteps = 0
+        // Jason 11:15 JST 12-15: the finger's covers tick (`onFlowTick`, the tap only), never
+        // as a wheel step (`onWheelStep`: the click sound too).
+        store.onFlowTick = { ticks.append(clock.now) }
+        store.onWheelStep = { wheelSteps += 1 }
         store.onFlowMoved = { moves += 1 }
         store.send(.flowDrag(travel: 0))
         store.send(.flowLift(velocity: -40))  // a long flick to the first cover
@@ -157,6 +160,7 @@ import Testing
             expected.append(last)
         }
         #expect(ticks.count == expected.count && ticks.count <= coast.crossings.count)
+        #expect(wheelSteps == 0)  // no click sound
     }
 
     @MainActor @Test func theStoreStopsTheStepsWhenAFingerCatchesTheCoast() async {

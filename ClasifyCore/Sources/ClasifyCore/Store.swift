@@ -219,6 +219,10 @@ public final class Store {
     /// CLA-306: called on each move of the middle cover by a finger or a coast step (no cap),
     /// so the phone starts the cover loads there (`ArtworkLoader.coverFlowMoved`).
     @ObservationIgnored public var onFlowMoved: (@MainActor () -> Void)?
+    /// CLA-306: a cover that a finger or a coast brings to the middle, at most once per
+    /// `flowTickGap`. The phone taps here with no click sound (Jason 11:15 JST 12-15: "It's not
+    /// click wheel"); `onWheelStep` stays the wheel's click and tap.
+    @ObservationIgnored public var onFlowTick: (@MainActor () -> Void)?
     @ObservationIgnored var flowStepper: Task<Void, Never>?
     @ObservationIgnored private var lastFlowTick = -Double.infinity
     /// CLA-306: finger steps tick at most once in this many seconds; a long flick passes more
@@ -470,12 +474,12 @@ public final class Store {
         if case .willQuit = action { finishAfter(at: now, quit: true) } else { finishAfter(at: now, quit: false) }
         if let settingsStore, state.settings != before.settings { state.settings.save(to: settingsStore) }
         if case .wheel = action, wheelMoved(from: before, to: state) { onWheelStep?() }
-        // CLA-306: a cover that the finger or a coast brings to the middle ticks as a wheel step.
+        // CLA-306: a cover that the finger or a coast brings to the middle taps (no click sound).
         if action.isFlow, Self.flowMoved(from: before, to: state) {
             onFlowMoved?()
             if now - lastFlowTick >= Self.flowTickGap {
                 lastFlowTick = now
-                onWheelStep?()
+                onFlowTick?()
             }
         }
         logPlay(action, from: before, effects: effects)
