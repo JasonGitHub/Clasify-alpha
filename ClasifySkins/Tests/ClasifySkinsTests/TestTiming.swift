@@ -26,28 +26,46 @@ enum TestTiming {
         FileHandle.standardError.write(Data(String(format: "[t %8.3f] %@\n", now(), line).utf8))
     }
 
-    static let watchdog: Void = {
-        let thread = Thread {
+    /// Three probe threads, so one stalled probe cannot hide or stretch another (Codex on #928).
+    /// Each answer time is taken inside its callback.
+    static func every(_ body: @escaping @Sendable () -> Void) {
+        Thread {
             while true {
                 Thread.sleep(forTimeInterval: 2)
-                let asked = Date()
-                let main = DispatchSemaphore(value: 0), pool = DispatchSemaphore(value: 0)
-                DispatchQueue.main.async { main.signal() }
-                Task.detached { pool.signal() }
-                pool.wait()
-                log(String(format: "probe pool %.0f", Date().timeIntervalSince(asked) * 1000))
-                let outAsked = Date()
-                FileHandle.standardOutput.write(Data("probe-out\n".utf8))
-                log(String(format: "probe stdout %.0f", Date().timeIntervalSince(outAsked) * 1000))
-                while main.wait(timeout: .now() + 2) == .timedOut {
-                    let names = state.withLock { s in s.inflight.sorted { $0.value < $1.value }.map(\.key) }
-                    log(String(format: "probe main waiting %.0f; inflight %d: %@", Date().timeIntervalSince(asked) * 1000,
-                               names.count, names.prefix(12).joined(separator: ", ")))
-                }
-                log(String(format: "probe main %.0f", Date().timeIntervalSince(asked) * 1000))
+                body()
             }
+        }.start()
+    }
+
+    static func inflight() -> String {
+        let names = state.withLock { s in s.inflight.sorted { $0.value < $1.value }.map(\.key) }
+        return "inflight \(names.count): " + names.prefix(12).joined(separator: ", ")
+    }
+
+    static let watchdog: Void = {
+        every {
+            let asked = Date(), answered = Answer(), done = DispatchSemaphore(value: 0)
+            DispatchQueue.main.async { answered.time.withLock { $0 = Date() }; done.signal() }
+            while done.wait(timeout: .now() + 2) == .timedOut {
+                log(String(format: "probe main waiting %.0f; %@", Date().timeIntervalSince(asked) * 1000, inflight()))
+            }
+            let at = answered.time.withLock { $0 } ?? Date()
+            log(String(format: "probe main %.0f", at.timeIntervalSince(asked) * 1000))
         }
-        thread.start()
+        every {
+            let asked = Date(), answered = Answer(), done = DispatchSemaphore(value: 0)
+            Task.detached { answered.time.withLock { $0 = Date() }; done.signal() }
+            while done.wait(timeout: .now() + 2) == .timedOut {
+                log(String(format: "probe pool waiting %.0f; %@", Date().timeIntervalSince(asked) * 1000, inflight()))
+            }
+            let at = answered.time.withLock { $0 } ?? Date()
+            log(String(format: "probe pool %.0f", at.timeIntervalSince(asked) * 1000))
+        }
+        every {
+            let asked = Date()
+            FileHandle.standardOutput.write(Data("probe-out\n".utf8))
+            log(String(format: "probe stdout %.0f", Date().timeIntervalSince(asked) * 1000))
+        }
     }()
 }
 
@@ -74,4 +92,9 @@ struct TimedTrait: SuiteTrait, TestTrait, TestScoping {
 
 extension Trait where Self == TimedTrait {
     static var timed: Self { TimedTrait() }
+}
+
+/// The time a probe's callback ran. A class, so escaping callbacks can share the lock.
+final class Answer: Sendable {
+    let time = Mutex<Date?>(nil)
 }
