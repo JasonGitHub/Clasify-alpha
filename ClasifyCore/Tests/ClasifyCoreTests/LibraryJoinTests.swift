@@ -133,6 +133,33 @@ import Testing
         #expect(s.coverFlowIndex(of: Self.f1, in: albums) == albums.firstIndex { $0.id == Self.f1Library.id })
     }
 
+    /// CTO on #917 (2): the title part must match whole (as `joins` compares it), not as the tail
+    /// of a longer title; case and accents aside.
+    @Test func aSavedOutsideIDMatchesTheWholeTitleOnly() {
+        let blue = Track(id: "applemusic:song:i.k1", title: "So What", artist: "Miles Davis", duration: 100, coverID: Self.cover("kb/kb.jpg"),
+                         album: Album(id: "applemusic:album:5005", name: "blue", artist: "Miles Davis"), number: 1)
+        #expect(LibraryJoin.libraryAlbum(forOutside: Self.picture("Kind of Blue", "kb/kb.jpg"), in: [blue]) == nil)
+        #expect(LibraryJoin.libraryAlbum(forOutside: Self.picture("Blue", "kb/kb.jpg"), in: [blue]) == "applemusic:album:5005")
+        #expect(LibraryJoin.libraryAlbum(forOutside: Self.picture("Blue", "kb/other.jpg"), in: [blue]) == nil)
+    }
+
+    /// CTO on #917 (1): Now Playing's cover tap on an owned song of a joined album opens the
+    /// joined entry (all songs), at its Cover Flow place, with the outside entry's artist line.
+    @Test func theNowPlayingCoverTapOnAnOwnedSongOpensTheJoinedEntry() {
+        var s = state()
+        s.words.coverOpensAlbum = true
+        s.current = TrackRef(playlist: Playlist.libraryID, track: Self.f1Owned.id)
+        s.isPlaying = true
+        s.stack = [Frame(screen: .main), Frame(screen: .now)]
+        let place = s.coverFlowAlbums.firstIndex { $0.id == Self.f1 }
+        #expect(s.coverTapAlbum?.id == Self.f1 && s.coverTapAlbum?.index == place)
+        send(&s, .nowCoverTap, now: 151)
+        #expect(s.stack.map(\.screen) == [.main, .coverFlow, .albumPanel(album: Self.f1), .now])
+        #expect(s.stack[1].sel == place && s.coverFlowAlbum == Self.f1)
+        #expect(s.album(Self.f1)?.name == "F1 The Album" && s.album(Self.f1)?.artist == "Don Toliver & Doja Cat")
+        #expect(s.tracks(in: Self.f1).count == 4)
+    }
+
     /// CTO (3): the proof line on his phone, counts only.
     @Test func theCountLineSaysHowLibraryAlbumsJoin() {
         #expect(LibraryJoin.countLine(Self.library + Self.playlist)
