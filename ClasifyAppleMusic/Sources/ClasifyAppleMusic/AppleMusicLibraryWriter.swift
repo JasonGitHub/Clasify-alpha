@@ -32,6 +32,13 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
             var found: Song?
             var catalog = song.flatMap { AppleMusicReads.catalogID($0) }
             log.add("library add: catalog id from song \(catalog == nil ? "no" : "yes")")
+            // CLA-320 (build 101): a song played from an outside album is a catalog song that
+            // the album's catalog read already gave: no check, so the toast comes at once.
+            if catalog == nil, digits, let known = AppleMusicReads.catalogSongs.song(itemID.rawValue) {
+                found = known
+                catalog = known.id.rawValue
+                log.add("library add: catalog song known, no check")
+            }
             if catalog == nil, let isrc = song?.isrc, !isrc.isEmpty {
                 step = "ISRC read"
                 // One recording can be on several albums: the one with the song's album title
