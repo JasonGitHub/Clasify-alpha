@@ -1837,7 +1837,9 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
                 if let row = s.halfRow { s.artRow = row }
             }
             if s.artLoopUntil > 0 && now > s.artLoopUntil {  // CLA-303: the next set, after a loop
-                if env.artMoves() { s.renewArt() } else { s.artLoopUntil = s.nextArtLoop(after: now) }
+                // CLA-226 (Codex on #873): not while the phone's screen is dark. The dark copy holds
+                // the covers still at the dark time; a new set would make that held cover jump.
+                if env.artMoves() && !s.backlightDark { s.renewArt() } else { s.artLoopUntil = s.nextArtLoop(after: now) }
             }
             // The volume bar hides, and a slider goes back to the progress bar.
             if s.overlayUntil > 0 && now > s.overlayUntil { s.overlayUntil = 0; s.nowMode = .volume }
