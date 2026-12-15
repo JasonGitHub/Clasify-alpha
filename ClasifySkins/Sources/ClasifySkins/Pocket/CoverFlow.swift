@@ -462,17 +462,45 @@ private struct FlowFinger: ViewModifier {
                 including: on ? .all : .subviews)
     }
 
-    /// The cover under `x` (screen units from the strip's left): the middle one within its own
-    /// width, else the side cover whose center is nearest, as the strip draws them now.
+    /// The cover under `x` (screen units from the strip's left), as the strip draws them now.
     private func cover(at x: Double) -> Int? {
         let count = state.coverFlowAlbums.count
         guard count > 0, let frame = state.coverFlowFrame else { return nil }
         let pos = state.flowShownPos(at: Date().timeIntervalSinceReferenceDate) ?? Double(frame.sel)
+        return CoverFlowStrip.cover(at: x - Double(Pocket.screenWidth) / 2, pos: pos, count: count, measures: m)
+    }
+}
+
+extension CoverFlowStrip {
+    /// CLA-306: the cover a finger at `dx` (screen units from the strip's middle) touches, with
+    /// the strip at `pos`. CLA-332: the cover drawn on top there, as the strip draws them (the
+    /// one nearest `pos` is on top; a side cover's outer edge is drawn larger). Past every cover,
+    /// the side cover whose center is nearest.
+    static func cover(at dx: Double, pos: Double, count: Int, measures m: PocketMeasures) -> Int? {
+        guard count > 0 else { return nil }
+        let low = max(0, Int(pos.rounded(.down)) - perSide - 1), high = min(count - 1, Int(pos.rounded(.up)) + perSide + 1)
+        if low <= high {
+            let under = (low...high).filter { drawnSpan(Double($0) - pos, measures: m).contains(dx) }
+            if let top = under.min(by: { abs(Double($0) - pos) < abs(Double($1) - pos) }) { return top }
+        }
         let mid = Int(pos.rounded())
-        let dx = x - Double(Pocket.screenWidth) / 2
-        if abs(dx - CoverFlowStrip.pose(Double(mid) - pos, measures: m).x) <= Double(m.flowSide) / 2 { return mid }
+        if abs(dx - pose(Double(mid) - pos, measures: m).x) <= Double(m.flowSide) / 2 { return mid }
         let side = dx > 0 ? 1 : -1
-        let near = stride(from: mid + side, through: mid + side * (CoverFlowStrip.perSide + 1), by: side).filter { (0..<count).contains($0) }
-        return near.min { abs(CoverFlowStrip.pose(Double($0) - pos, measures: m).x - dx) < abs(CoverFlowStrip.pose(Double($1) - pos, measures: m).x - dx) }
+        let near = stride(from: mid + side, through: mid + side * (perSide + 1), by: side).filter { (0..<count).contains($0) }
+        return near.min { abs(pose(Double($0) - pos, measures: m).x - dx) < abs(pose(Double($1) - pos, measures: m).x - dx) }
+    }
+
+    /// CLA-332: from where to where a cover `d` places from the middle is drawn, in screen units
+    /// from the strip's middle: its left and right edges (at half its height) through the same
+    /// `pose` and `TurnY` as the drawing.
+    static func drawnSpan(_ d: Double, measures m: PocketMeasures) -> ClosedRange<Double> {
+        let p = pose(d, measures: m)
+        let t = TurnY.matrix(angle: p.angle, scale: p.scale, side: m.flowSide, perspective: m.flowPerspective)
+        let side = Double(m.flowSide), v = side / 2
+        func x(_ u: Double) -> Double {
+            (u * Double(t.m11) + v * Double(t.m21) + Double(t.m41)) / (u * Double(t.m14) + v * Double(t.m24) + Double(t.m44))
+        }
+        let left = p.x - side / 2, a = x(0), b = x(side)
+        return (left + min(a, b))...(left + max(a, b))
     }
 }
