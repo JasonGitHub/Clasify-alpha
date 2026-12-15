@@ -112,6 +112,8 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
                 return .failed
             }
             step = "add"
+            log.add("library add: toast before add")  // CLA-320
+            willAdd()
             try await MusicLibrary.shared.add(catalogSong)
             AppleMusicReads.added.add(track: track, catalog: catalog)  // CLA-313: after the add returned
             log.add("library add: added\(fromSearch ? " (from search)" : "")")

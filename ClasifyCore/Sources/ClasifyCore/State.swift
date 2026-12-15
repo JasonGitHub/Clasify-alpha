@@ -1391,6 +1391,9 @@ public struct AppState: Equatable, Sendable {
     /// #809: the store has a `LibraryWriter` (only the iPhone gives one). The store sets it;
     /// `.reset` keeps it.
     public internal(set) var hasLibraryWriter = false
+    /// CLA-320: the songs whose add runs now, each with true once its "Added to Library" showed
+    /// (`.libraryAddStarted`). A second hold of such a song starts no second add.
+    public var addsRunning: [String: Bool] = [:]
 
     public init() {}
 

@@ -1359,14 +1359,20 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .nowCoverTap: applyCoverTap()
         case .flowDrag, .flowLift, .flowTap, .flowStep: applyFlowFinger()
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
-        case .libraryAddStarted: break
         case .wake, .touchDown, .appInactive, .appActive: break  // CLA-226: `reduce` takes them
         case .holdCenter:
             // #809: only where the skin lets the center hold. A late hold does nothing.
             guard s.centerHoldAdds, let id = s.current?.track else { break }
-            if s.offline { toast(offlineStart) } else { fx.append(.addToLibrary(track: id)) }
+            if s.offline { toast(offlineStart); break }
+            // CLA-320: the song's add runs: no second add; its "Added to Library" again if it showed.
+            if let shown = s.addsRunning[id] {
+                if shown { toast(LibraryAdd.added.toast) }
+                break
+            }
+            s.addsRunning[id] = false
+            fx.append(.addToLibrary(track: id))
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
-        case .tick, .position, .volumeReported, .audioBadge, .libraryAddEnded, .trackEnded, .trackChanged, .trackRead, .resumeRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
+        case .tick, .position, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackEnded, .trackChanged, .trackRead, .resumeRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         case .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta: applyAccount()
@@ -1976,9 +1982,18 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             if s.current?.track == id { s.audioReport = AudioBadgeReport(badge, track: id) } else { s.audioReportAhead = AudioBadgeReport(badge, track: id) }
 
         case .libraryAddEnded(let result, let id):
-            // #809: a late answer for an earlier song is dropped.
+            let shown = s.addsRunning.removeValue(forKey: id) == true
+            // #809: a late answer for an earlier song is dropped (CLA-320: also a failure after "Added").
             guard s.current?.track == id else { return }
-            toast(result.toast)
+            // CLA-320: "Added to Library" showed at the start; only a failure says more.
+            guard shown else { return toast(result.toast) }
+            if result == .failed || result == .offline { toast(LibraryAdd.failed.toast) }
+
+        case .libraryAddStarted(let id):
+            // CLA-320: Apple's add starts: "Added to Library" now, while that song still plays.
+            guard s.addsRunning[id] != nil, s.current?.track == id else { return }
+            s.addsRunning[id] = true
+            toast(LibraryAdd.added.toast)
 
         case .trackRead(let id, let track):
             // Not asked for in this session, for example a read from before a sign-out.
@@ -2436,6 +2451,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
 
         case .libraryWords(let words):
             s.words = words
+            s.addsRunning = [:]  // CLA-320: a service switch drops the answers of adds that ran (`serviceGen`)
 
         case .catalogPlays(let plays, let token):
             // The login or restore that runs now only, as for `.notPremium` (Codex on #770).
