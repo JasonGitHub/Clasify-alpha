@@ -268,6 +268,8 @@ print("stalls: \(stalls.count), hand-over waits capped at 50 ms: \(appLines.filt
 
 var failures: [String] = []
 var notes: [String] = []  // CLA-299: the known lines above, printed and not counted
+// CLA-299: each switch's judged frames and its known line, counted after all switches (see below).
+var shadowJudged: [(n: Int, judged: [(ms: Double, name: String, fail: [String], line: String, row: String)], known: Int?)] = []
 var slowPairs = 0  // frame pairs SHADOW_JUMP could not judge (see below)
 var csv = "switch,ms,frame,pixels,left,top,width,height,cx,cy,window_left,window_top,window_width,window_height,"
     + "shadow_pixels,shadow_per_column,shadow_width_ratio,shadow_strength,shadow_far,fail\n"
@@ -382,8 +384,29 @@ for (n, at) in switches.enumerated() {
                             n + 1, judged[k].ms, judged[k].name, judged[k].fail.joined(separator: "+"),
                             judged[k + 1].fail.isEmpty ? "nothing" : "SHADOW_JUMP"))
     }
+    shadowJudged.append((n, judged, known))
+}
+// CLA-299 (CTO 03:03 JST 12-16): a switch's 1.2 s window can reach into the next switch. A frame
+// pair that is a LATER switch's known line, and lies after that switch's start, is counted once
+// (as that switch's NOTE), not again as a failure of the older switch. Only that exact pair: any
+// other frame, and any other judging of those frames, is unchanged.
+let knownLines: [(n: Int, at: Double, names: Set<String>)] = shadowJudged.compactMap { entry in
+    guard let k = entry.known else { return nil }
+    return (entry.n, switches[entry.n], [entry.judged[k].name, entry.judged[k + 1].name])
+}
+for (n, judged, known) in shadowJudged {
     for (i, frame) in judged.enumerated() {
-        let noted = known.map { i == $0 || i == $0 + 1 } ?? false
+        let own = known.map { i == $0 || i == $0 + 1 } ?? false
+        // Only shadow marks may go: a CENTER, EDGE or EMPTY on that frame still fails here.
+        let shadowOnly = Set(frame.fail).isSubset(of: ["SHADOW_MISSING", "SHADOW_NARROW", "SHADOW_DOUBLE", "SHADOW_JUMP"])
+        let later = own || !shadowOnly ? nil : knownLines.first { line in
+            line.n > n && line.names.contains(frame.name) && switches[n] + frame.ms / 1000 >= line.at
+        }
+        if let later, !frame.fail.isEmpty {
+            print(String(format: "NOTE switch %d at +%.0f ms (%@): switch %d's known line (CLA-299), also inside switch %d's window, counted once",
+                         n + 1, frame.ms, frame.name, later.n + 1, n + 1))
+        }
+        let noted = own || later != nil
         if !frame.fail.isEmpty && !noted { failures.append(frame.line) }
         csv += noted ? frame.row.replacingOccurrences(of: ",\(frame.fail.joined(separator: "+"))\n", with: ",NOTE_CLA299\n") : frame.row
     }

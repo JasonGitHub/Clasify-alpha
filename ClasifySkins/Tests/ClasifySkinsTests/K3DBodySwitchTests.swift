@@ -12,7 +12,7 @@ import Testing
 
     /// The largest difference of any channel between two frames.
     func worst(_ a: [UInt8], _ b: [UInt8]) -> Int {
-        zip(a, b).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) }
+        PixelDiff.worst(a, b)
     }
 
     /// The tint as a uniform draws what the tint as a constant in the source drew: every nano
@@ -113,7 +113,7 @@ import Testing
             let own = try #require(K3DRenderer(body: shape.colored(color)))
             let expected = try #require(own.image(
                 K3DPose(angle: angle, black: color == .black), screen: before ? oldShot : newShot, size: canvas, scale: 2))
-            let worst = zip(frame, expected).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) }
+            let worst = PixelDiff.worst(frame, expected)
             #expect(worst <= 1, "\(spin) at \(target)°: \(worst)")
         }
     }

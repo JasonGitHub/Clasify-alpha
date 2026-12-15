@@ -53,16 +53,7 @@ import Testing
     /// The largest difference of any channel between two frames. Plain loops over the bytes:
     /// the tests build without optimization.
     static func worst(_ a: [UInt8], _ b: [UInt8]) -> Int {
-        a.withUnsafeBufferPointer { a in
-            b.withUnsafeBufferPointer { b in
-                var worst = 0
-                for i in 0..<min(a.count, b.count) {
-                    let d = Int(a[i]) - Int(b[i])
-                    if d > worst { worst = d } else if -d > worst { worst = -d }
-                }
-                return worst
-            }
-        }
+        PixelDiff.worst(a, b)
     }
 
     /// The pixels (byte offsets) where two frames differ by more than 6 in a channel.
