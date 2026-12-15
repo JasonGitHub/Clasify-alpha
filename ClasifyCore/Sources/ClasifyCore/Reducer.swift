@@ -30,6 +30,17 @@ public enum Action: Equatable, Sendable {
     /// such as a hold that arrives after the song or screen changed, it does nothing. Where it
     /// can: offline, a toast; else `.addToLibrary`, which answers with `.libraryAddEnded`.
     case holdCenter
+    /// CLA-306: a finger on the iPhone's Cover Flow strip (`Features.coverFlowSwipe`), in covers
+    /// (`CoverFlowSwipe`). `.flowDrag` comes when the finger comes down (travel 0) and as it
+    /// moves: the travel since it came down, + to the right. A finger that comes down on a
+    /// coast stops it there. `.flowLift` is its lift, with the speed in covers per second
+    /// (+ toward the last album): a snap or a coast. `.flowTap` is a tap on cover `index`: the
+    /// middle one opens its song panel (`.select`), another comes to the middle. A tap with a
+    /// finger that stopped a coast only stops it.
+    case flowDrag(travel: Double), flowLift(velocity: Double), flowTap(index: Int)
+    /// CLA-306: a coast's next cover comes to the middle. The store sends it at each crossing
+    /// time of `.flowSteps` while that coast still runs. Not the person's input.
+    case flowStep(token: Int)
     /// CLA-183, card CS: a key typed on Search (a letter, a number or a space), and Delete
     /// there. On other screens they do nothing.
     case searchType(Character), searchDelete
@@ -228,6 +239,9 @@ public enum Action: Equatable, Sendable {
 
 /// What the reducer asks the `Player` to do. The `Store` runs these.
 public enum Effect: Equatable, Sendable {
+    /// CLA-306: send `.flowStep(token:)` at each of `times`, seconds after now, while the coast
+    /// with `token` runs (`AppState.flowGesture`): one per cover that passes the middle.
+    case flowSteps(token: Int, times: [Double])
     /// `context` is the playlist ID the track plays from. The engine uses it as the Spotify play context.
     case load(trackID: String, context: String?, autoplay: Bool, generation: Int)
     case pause, resume, stop
@@ -329,6 +343,8 @@ public struct Dependencies: Sendable {
     /// CLA-303: the main menu's covers move: Reduce Motion is off and the app shows. When false,
     /// the covers keep their set (`AppState.artLoopUntil`). The app sets it; tests leave it on.
     public var artMoves: @Sendable () -> Bool = { true }
+    /// CLA-306: waits `seconds` (the store's Cover Flow coast steps). Tests give a fake one.
+    public var sleep: @Sendable (Double) async -> Void = { try? await Task.sleep(for: .seconds($0)) }
 
     public init(now: @escaping @Sendable () -> Double, random: @escaping @Sendable (Int) -> Int) {
         self.now = now; self.random = random
@@ -466,6 +482,13 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
         s.lastTouchAt = env.now()
         return []
     }
+    // CLA-306: a tap on the middle cover is the center press: it opens the song panel.
+    if case .flowTap(let index) = action, s.flowTakes, index == s.top.sel, !s.flowCaught {
+        s.flowGesture = nil
+        return reduce(&s, .select, env)
+    }
+    // CLA-306: any other input ends a drag or a coast where the strip is.
+    if s.flowGesture != nil && action.isUserInput && !action.isFlow { s.flowGesture = nil }
     // CLA-257: the cover tap's second step is MENU, when nothing changed since the tap.
     if case .nowCoverFly(let token) = action {
         guard let tap = s.coverTap, tap.token == token else { return [] }
@@ -1276,11 +1299,12 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
             }
         }
         switch action {  // change 312: a key or a wheel turn; a later beta answer shows nothing
-        case .wheel, .select, .menu, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .nowCoverTap: s.touched = true
+        case .wheel, .select, .menu, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .nowCoverTap,
+            .flowDrag, .flowLift, .flowTap: s.touched = true
         default: break
         }
         switch action {  // CLA-173: another input ends a start that waits on the covers
-        case .wheel, .select, .menu, .next, .prev, .toggleShuffle, .cycleRepeat, .nowCoverTap:
+        case .wheel, .select, .menu, .next, .prev, .toggleShuffle, .cycleRepeat, .nowCoverTap, .flowDrag, .flowLift, .flowTap:
             if s.startOnCovers { s.startOnCovers = false; s.startToken = nil }
         case .transport:
             // CLA-224 (Codex on #731): a lock card key is the latest word on the music, so a list
@@ -1294,6 +1318,7 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         case .wheel: applyWheel()
         case .select: applySelect()
         case .nowCoverTap: applyCoverTap()
+        case .flowDrag, .flowLift, .flowTap, .flowStep: applyFlowFinger()
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
         case .wake, .touchDown, .appInactive, .appActive: break  // CLA-226: `reduce` takes them
         case .holdCenter:
@@ -1403,6 +1428,50 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
         }
         s.tapTok += 1
         s.coverTap = CoverTap(token: s.tapTok, stack: s.stack, current: ref)
+    }
+    /// CLA-306: the finger on the Cover Flow strip. The middle cover (`sel`) follows the
+    /// strip, so the names, the step ticks and the cover loads come as with the wheel.
+    @inline(never) func applyFlowFinger() {
+        let count = s.coverFlowAlbums.count
+        guard s.flowTakes, count > 0 else { s.flowGesture = nil; return }
+        func middle(_ index: Int) {
+            let sel = clamp(index, 0, count - 1)
+            s.top.sel = sel
+            s.coverFlowAlbum = s.coverFlowAlbums[sel].id
+            s.letterUntil = 0; s.coverFlowSteps = []  // a swipe shows no big letter
+        }
+        switch action {
+        case .flowDrag(let travel):
+            let start: Double
+            switch s.flowGesture {
+            case .drag(let first, _): start = first
+            case .coast(let coast, let at, _): start = coast.pos(at: now - at); s.flowCaught = true  // the finger stops it
+            case nil: start = Double(s.top.sel); s.flowCaught = false
+            }
+            s.flowGesture = .drag(start: start, travel: travel)
+            middle(Int(CoverFlowSwipe.pos(start: start, travel: travel, count: count).rounded()))
+        case .flowLift(let velocity):
+            guard case .drag(let start, let travel) = s.flowGesture else { return }
+            switch CoverFlowSwipe.release(pos: CoverFlowSwipe.pos(start: start, travel: travel, count: count), velocity: velocity, count: count) {
+            case .snap(let target):
+                s.flowGesture = nil
+                middle(target)
+            case .coast(let coast):
+                s.flowTok += 1
+                s.flowGesture = .coast(coast, at: now, token: s.flowTok)
+                fx.append(.flowSteps(token: s.flowTok, times: coast.crossings.map(\.time)))
+            }
+        case .flowStep(let token):
+            guard case .coast(let coast, _, let running) = s.flowGesture, running == token else { return }
+            middle(s.top.sel + (coast.target > s.top.sel ? 1 : coast.target < s.top.sel ? -1 : 0))
+            if s.top.sel == coast.target { s.flowGesture = nil }
+        case .flowTap(let index):
+            // The middle one became `.select` in `reduce`. A tap that stopped a coast only stops it.
+            s.flowGesture = nil
+            if s.flowCaught { s.flowCaught = false; return }
+            middle(index)
+        default: break
+        }
     }
     @inline(never) func applySelect() {
         switch action {
@@ -2466,7 +2535,8 @@ private func reduceAction(_ s: inout AppState, _ action: Action, _ env: Dependen
     // and the tour and hints do not see them either. CLA-130: the same while it is turned.
     if !s.arrived || s.deviceTurned {
         switch action {
-        case .wheel, .select, .menu, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .nowCoverTap: return []
+        case .wheel, .select, .menu, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .nowCoverTap,
+            .flowDrag, .flowLift, .flowTap, .flowStep: return []
         default: break
         }
     }

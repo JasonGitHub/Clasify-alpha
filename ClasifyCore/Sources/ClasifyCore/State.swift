@@ -1261,6 +1261,11 @@ public struct AppState: Equatable, Sendable {
     var tapTok = 0
     /// CLA-257: the song that the panel of a cover tap selects when its read comes in.
     var panelSong: PanelSong?
+    /// CLA-306: a finger's drag or a flick's coast on the iPhone's Cover Flow strip.
+    public var flowGesture: FlowGesture?
+    var flowTok = 0
+    /// CLA-306: the finger that is down came down on a coast and stopped it: its tap does nothing more.
+    var flowCaught = false
     /// The times of the last Cover Flow wheel steps, at most `fastSpinSteps`.
     public var coverFlowSteps: [Double] = []
     /// While Cover Flow shows the big letter: each wheel step jumps to the next or previous

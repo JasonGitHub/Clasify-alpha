@@ -132,3 +132,39 @@ public struct Coast: Equatable, Sendable {
         return glideEnd + s * CoverFlowSwipe.settle
     }
 }
+
+/// CLA-306: what the finger does to the Cover Flow strip now (`AppState.flowGesture`).
+public enum FlowGesture: Equatable, Sendable {
+    /// A finger drags it: from `start`, `travel` covers (`CoverFlowSwipe.pos`).
+    case drag(start: Double, travel: Double)
+    /// A flick coasts since `at` (the reducer's clock); `token` names its steps.
+    case coast(Coast, at: Double, token: Int)
+}
+
+extension AppState {
+    /// CLA-306: the strip takes a finger: the phone's Cover Flow shows (not its song panel) with
+    /// its covers read.
+    var flowTakes: Bool {
+        features.coverFlowSwipe && top.screen == .coverFlow && !top.loading && !top.error
+    }
+
+    /// CLA-306: where the strip shows at `now` while a finger drags it or it coasts; nil when
+    /// it rests on the middle cover (`sel`).
+    public func flowShownPos(at now: Double) -> Double? {
+        switch flowGesture {
+        case .drag(let start, let travel): CoverFlowSwipe.pos(start: start, travel: travel, count: coverFlowAlbums.count)
+        case .coast(let coast, let at, _): coast.pos(at: now - at)
+        case nil: nil
+        }
+    }
+}
+
+extension Action {
+    /// CLA-306: the finger's own actions on the Cover Flow strip.
+    var isFlow: Bool {
+        switch self {
+        case .flowDrag, .flowLift, .flowTap, .flowStep: true
+        default: false
+        }
+    }
+}

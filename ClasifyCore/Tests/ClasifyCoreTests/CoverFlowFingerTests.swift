@@ -1,0 +1,152 @@
+import Synchronization
+import Testing
+@testable import ClasifyCore
+
+/// CLA-306: a finger on the iPhone's Cover Flow strip: `.flowDrag`, `.flowLift`, `.flowTap`,
+/// `.flowStep`, and the store's coast steps and ticks.
+@Suite struct CoverFlowFingerTests {
+    /// The phone's Cover Flow on ten albums, the middle one (5) in the middle.
+    func phoneCovers() -> AppState {
+        var s = withCoverFlow(tenAlbums)
+        s.platform = .phone
+        send(&s, .select, now: 150)
+        #expect(s.top.screen == .coverFlow && s.top.sel == 5)
+        return s
+    }
+
+    func onPanel(_ s: AppState) -> Bool {
+        if case .albumPanel = s.top.screen { true } else { false }
+    }
+
+    @Test func onlyThePhoneHasTheSwipe() {
+        #expect(Features(.phone).coverFlowSwipe)
+        #expect(!Features(.mac).coverFlowSwipe && !Features(.macStore).coverFlowSwipe)
+        var s = withCoverFlow(tenAlbums)
+        send(&s, .select, now: 150)
+        send(&s, .flowDrag(travel: 0), .flowDrag(travel: 2), now: 151)
+        #expect(s.top.sel == 5 && s.flowGesture == nil)  // the Mac: nothing
+    }
+
+    @Test func theFingersActionsAreInputAndTheCoastStepIsNot() {
+        #expect(Action.flowDrag(travel: 0).isUserInput && Action.flowLift(velocity: 0).isUserInput)
+        #expect(Action.flowTap(index: 0).isUserInput && !Action.flowStep(token: 1).isUserInput)
+        var s = phoneCovers()
+        send(&s, .flowDrag(travel: 0), now: 160)
+        #expect(s.lastInputAt == 160)  // the idle time to Now Playing starts again
+    }
+
+    @Test func aDragMovesTheStripAndTheMiddleCoverFollows() {
+        var s = phoneCovers()
+        s.letterUntil = 999  // a big letter shows: a swipe hides it
+        send(&s, .flowDrag(travel: 0), .flowDrag(travel: 2.3), now: 160)
+        #expect(s.flowShownPos(at: 160) == 2.7)
+        #expect(s.top.sel == 3 && s.coverFlowAlbum == s.coverFlowAlbums[3].id && s.letterUntil == 0)
+        send(&s, .flowDrag(travel: 9), now: 161)
+        #expect(s.flowShownPos(at: 161) == 0 && s.top.sel == 0)  // the first cover stops it
+    }
+
+    @Test func aSlowLiftSnapsToTheNearestCover() {
+        var s = phoneCovers()
+        let fx = send(&s, .flowDrag(travel: 0), .flowDrag(travel: 2.3), .flowLift(velocity: -1), now: 160)
+        #expect(s.flowGesture == nil && s.top.sel == 3 && fx.isEmpty)  // 2.7 - 0.12 = 2.58
+    }
+
+    @Test func aFlickCoastsOneStepPerCover() throws {
+        var s = phoneCovers()
+        let fx = send(&s, .flowDrag(travel: 0), .flowDrag(travel: -0.5), .flowLift(velocity: 12), now: 160)
+        guard case .coast(let coast, let at, let token)? = s.flowGesture else { Issue.record("a coast"); return }
+        #expect(at == 160 && coast.target == 9)  // it stops at the last cover
+        #expect(fx == [.flowSteps(token: token, times: coast.crossings.map(\.time))])
+        let steps = coast.crossings.count
+        send(&s, .flowStep(token: token + 1), now: 160.1)  // a step of another coast: nothing
+        #expect(s.top.sel == 6 - 0)  // 5.5 rounds to 6 at the drag
+        for i in 1...steps {
+            send(&s, .flowStep(token: token), now: 160 + coast.crossings[i - 1].time)
+            #expect(s.top.sel == min(6 + i, 9))
+        }
+        #expect(s.flowGesture == nil && s.top.sel == 9)
+    }
+
+    @Test func aFingerCatchesACoastAndItsTapOnlyStopsIt() {
+        var s = phoneCovers()
+        send(&s, .flowDrag(travel: 0), .flowLift(velocity: -15), now: 160)
+        guard case .coast(let coast, _, _)? = s.flowGesture else { Issue.record("a coast"); return }
+        send(&s, .flowDrag(travel: 0), now: 160.1)
+        guard case .drag(let start, 0)? = s.flowGesture else { Issue.record("the finger holds it"); return }
+        #expect(abs(start - coast.pos(at: 0.1)) < 1e-9)  // it stops where it is
+        #expect(s.top.sel == Int(start.rounded()))
+        let caught = s.top.sel
+        send(&s, .flowLift(velocity: 0), .flowTap(index: caught), now: 160.2)
+        #expect(s.top.screen == .coverFlow && s.top.sel == caught)  // no panel: the tap only stopped it
+        send(&s, .flowTap(index: caught), now: 161)
+        #expect(onPanel(s))  // the next tap is a tap
+    }
+
+    @Test func aTapOnASideCoverBringsItToTheMiddleAndOnTheMiddleOpensItsPanel() {
+        var s = phoneCovers()
+        send(&s, .flowTap(index: 7), now: 160)
+        #expect(s.top.sel == 7 && s.top.screen == .coverFlow)
+        send(&s, .flowTap(index: 7), now: 161)
+        #expect(onPanel(s))  // as the center press
+        send(&s, .flowDrag(travel: 0), .flowTap(index: 3), now: 162)
+        #expect(onPanel(s) && s.flowGesture == nil)  // no touch on the panel
+    }
+
+    @Test func anotherInputEndsACoastWhereItIs() {
+        var s = phoneCovers()
+        send(&s, .flowDrag(travel: 0), .flowLift(velocity: 15), now: 160)
+        #expect(s.flowGesture != nil)
+        send(&s, .wheel(1), now: 160.05)
+        #expect(s.flowGesture == nil)
+    }
+
+    /// The fake clock moves on by each wait. Locked, as the store's step task and the test read it.
+    final class FakeClock: Sendable {
+        let time = Mutex(150.0)
+        var now: Double { time.withLock { $0 } }
+        func wait(_ seconds: Double) { time.withLock { $0 += seconds } }
+    }
+
+    @MainActor @Test func theStoreSendsOneStepPerCrossingAndTicksAtMostEvery25ms() async throws {
+        let clock = FakeClock()
+        var env = Dependencies(now: { clock.now }, random: { _ in 0 })
+        env.sleep = { clock.wait($0) }
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: phoneCovers(), env: env, platform: .phone)
+        var ticks: [Double] = [], moves = 0
+        store.onWheelStep = { ticks.append(clock.now) }
+        store.onFlowMoved = { moves += 1 }
+        store.send(.flowDrag(travel: 0))
+        store.send(.flowLift(velocity: -40))  // a long flick to the first cover
+        guard case .coast(let coast, let at, _)? = store.state.flowGesture else { Issue.record("a coast"); return }
+        await store.flowStepper?.value
+        #expect(store.state.top.sel == 0 && store.state.flowGesture == nil)
+        #expect(moves == coast.crossings.count)  // one step per cover, each starts the loads
+        // Each step came at its crossing time on the fake clock.
+        #expect(abs(clock.now - (at + coast.crossings.last!.time)) < 1e-9)
+        // Ticks: the steps at least 25 ms after the last tick.
+        var expected: [Double] = [], last = -Double.infinity
+        for c in coast.crossings where at + c.time - last >= Store.flowTickGap {
+            last = at + c.time
+            expected.append(last)
+        }
+        #expect(ticks.count == expected.count && ticks.count <= coast.crossings.count)
+    }
+
+    @MainActor @Test func theStoreStopsTheStepsWhenAFingerCatchesTheCoast() async {
+        let clock = FakeClock()
+        var env = Dependencies(now: { clock.now }, random: { _ in 0 })
+        nonisolated(unsafe) var store: Store?  // set before the first wait; read on the main actor only
+        env.sleep = { _ in
+            clock.wait(0.05)
+            await MainActor.run { if store?.state.flowGesture.map({ if case .coast = $0 { true } else { false } }) == true { store?.send(.flowDrag(travel: 0)) } }
+        }
+        store = Store(player: FakePlayer(), library: FakeLibrary(), state: phoneCovers(), env: env, platform: .phone)
+        store?.send(.flowDrag(travel: 0))
+        store?.send(.flowLift(velocity: 20))
+        guard case .coast(let coast, _, _)? = store?.state.flowGesture else { Issue.record("a coast"); return }
+        await store?.flowStepper?.value
+        // The finger came down in the first wait (50 ms in): no step came after it.
+        guard case .drag(let start, _)? = store?.state.flowGesture else { Issue.record("the finger holds the strip"); return }
+        #expect(abs(start - coast.pos(at: 0.05)) < 1e-9 && store?.state.top.sel == Int(start.rounded()))
+    }
+}

@@ -215,6 +215,15 @@ public final class Store {
     /// Called after each `.wheel` step that moved something (see `wheelMoved`). The app clicks
     /// and ticks the trackpad here.
     @ObservationIgnored public var onWheelStep: (@MainActor () -> Void)?
+    /// CLA-306: the running coast's steps (`.flowSteps`), and when the last finger step ticked.
+    /// CLA-306: called on each move of the middle cover by a finger or a coast step (no cap),
+    /// so the phone starts the cover loads there (`ArtworkLoader.coverFlowMoved`).
+    @ObservationIgnored public var onFlowMoved: (@MainActor () -> Void)?
+    @ObservationIgnored var flowStepper: Task<Void, Never>?
+    @ObservationIgnored private var lastFlowTick = -Double.infinity
+    /// CLA-306: finger steps tick at most once in this many seconds; a long flick passes more
+    /// covers than that, and the extra ones are silent.
+    static let flowTickGap = 0.025
     /// CLA-230: the play log. Off unless the app starts it (the iPhone does); tests give their own.
     @ObservationIgnored public var playLog = PlayLog.shared
     /// #809: adds the playing song to the library. Only the iPhone sets it; nil on the Mac,
@@ -422,6 +431,28 @@ public final class Store {
         }
     }
 
+    /// CLA-306: a finger action moved Cover Flow's middle cover (the panel did not open).
+    nonisolated static func flowMoved(from old: AppState, to new: AppState) -> Bool {
+        old.top.screen == .coverFlow && new.top.screen == .coverFlow && old.stack.count == new.stack.count
+            && old.top.sel != new.top.sel
+    }
+
+    /// CLA-306: sends `.flowStep` at each of `times` (seconds from now), one per crossing, and
+    /// stops as soon as that coast no longer runs (a finger, another input, its end).
+    private func stepFlow(token: Int, times: [Double]) {
+        flowStepper?.cancel()
+        let sleep = env.sleep
+        flowStepper = Task { [weak self] in
+            var waited = 0.0
+            for time in times {
+                await sleep(max(0, time - waited))
+                waited = max(waited, time)
+                guard !Task.isCancelled, let self, case .coast(_, _, let running)? = self.state.flowGesture, running == token else { return }
+                self.send(.flowStep(token: token))
+            }
+        }
+    }
+
     /// The action's case name only, never its values (a song list can be long).
     nonisolated static func caseName(_ action: Action) -> String {
         Mirror(reflecting: action).children.first?.label ?? "\(action)"
@@ -439,6 +470,14 @@ public final class Store {
         if case .willQuit = action { finishAfter(at: now, quit: true) } else { finishAfter(at: now, quit: false) }
         if let settingsStore, state.settings != before.settings { state.settings.save(to: settingsStore) }
         if case .wheel = action, wheelMoved(from: before, to: state) { onWheelStep?() }
+        // CLA-306: a cover that the finger or a coast brings to the middle ticks as a wheel step.
+        if action.isFlow, Self.flowMoved(from: before, to: state) {
+            onFlowMoved?()
+            if now - lastFlowTick >= Self.flowTickGap {
+                lastFlowTick = now
+                onWheelStep?()
+            }
+        }
         logPlay(action, from: before, effects: effects)
         for effect in effects {
             switch effect {
@@ -548,6 +587,7 @@ public final class Store {
             case .getSpotifyApp: onGetSpotifyApp?()
             case .getPremium: onGetPremium?()
             case .openPrivacy: onOpenPrivacy?()
+            case .flowSteps(let token, let times): stepFlow(token: token, times: times)
             case .openMail: onOpenMail?()
             case .buyApp(let flow): onBuyApp?(flow)
             case .restoreApp(let flow): onRestoreApp?(flow)
