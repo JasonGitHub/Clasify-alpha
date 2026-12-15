@@ -10,14 +10,12 @@ public struct KnownCatalogSongs<Item> {
 
     /// Keeps `songs`, from a catalog read that ended well, by their catalog ID `id`.
     public mutating func keep(_ songs: [Item], id: (Item) -> String) {
-        _ = songs
-        _ = id
+        for song in songs { items[id(song)] = song }
     }
 
     /// The kept catalog song with ID `id`, else nil. A pure memory read.
     public func song(_ id: String) -> Item? {
-        _ = id
-        return nil
+        items[id]
     }
 
     public mutating func forgetAll() { items = [:] }
