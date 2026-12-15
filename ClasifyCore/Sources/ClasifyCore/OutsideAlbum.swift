@@ -39,6 +39,69 @@ public enum OutsideAlbum {
         return parts.isEmpty ? nil : parts.joined(separator: "/")
     }
 
+    /// CLA-333 (plan b): the album that an artist-line album ID (title, separator, artist line,
+    /// as before CLA-333) moved to: the album keyed by a picture, with the same title, that holds
+    /// a song with that artist line. Nil for an ID with a picture, an ID that is not of this form,
+    /// or when no such album is in `tracks`. A saved resume spot, an open album panel and Cover
+    /// Flow's middle album use it, so they stay on the same album when its key moved.
+    public static func moved(_ id: String, in tracks: [Track]) -> String? {
+        guard !hasPicture(id), let cut = id.range(of: separator) else { return nil }
+        let head = id[..<cut.upperBound] + pictureMark
+        let line = id[cut.upperBound...]
+        return tracks.lazy.compactMap { track -> String? in
+            guard let album = track.album, album.id.hasPrefix(head), (album.artist ?? track.artist) == line else { return nil }
+            return album.id
+        }.first
+    }
+
+    /// CLA-333 (plan b): the places in `tracks` of the songs of album `id`: those with that album
+    /// ID, else those of the album the ID moved to (`moved`).
+    public static func songs(of id: String, in tracks: [Track]) -> [Int] {
+        let own = tracks.indices.filter { tracks[$0].album?.id == id }
+        guard own.isEmpty, let moved = moved(id, in: tracks) else { return own }
+        return tracks.indices.filter { tracks[$0].album?.id == moved }
+    }
+
+    /// CLA-333 (plan b, CTO on #916): for a picture-key album ID that no song in `tracks` carries
+    /// yet (a resume spot saved in an earlier run, read at app start before any catalog cover is
+    /// known this run), the places of the songs that may be its songs: the same album title, with
+    /// a key that has no picture. Empty for an ID with no picture.
+    public static func sameTitle(_ id: String, in tracks: [Track]) -> [Int] {
+        guard hasPicture(id), let cut = id.range(of: separator) else { return [] }
+        let head = id[..<cut.upperBound]
+        return tracks.indices.filter { i in
+            guard let album = tracks[i].album else { return false }
+            return album.id.hasPrefix(head) && !hasPicture(album.id)
+        }
+    }
+
+    /// CLA-333 (Codex on #916): after the songs of `sameTitle` got their catalog covers, the
+    /// songs of album `id`: those with its ID, else the songs with its title that still have no
+    /// picture (their read failed). A song that got another picture is another release.
+    public static func afterCoverRead(_ id: String, in tracks: [Track]) -> [Int] {
+        let own = songs(of: id, in: tracks)
+        return own.isEmpty ? sameTitle(id, in: tracks) : own
+    }
+
+    /// CLA-340 (Codex on #917): the songs that join the picture-key album whose songs are at
+    /// `places` in `tracks` by artist line, as `LibraryJoin` joins an owned song with no usable
+    /// picture: the same album title, a key with no picture, and the artist line of one of its
+    /// songs (the album such an ID moved to, `moved`). Each song once: not the same song as one
+    /// at `places`. Their places, in `tracks` order; empty when the album has no picture.
+    public static func joinedByLine(_ places: [Int], in tracks: [Track]) -> [Int] {
+        guard let id = places.first.flatMap({ tracks[$0].album?.id }), hasPicture(id),
+              let cut = id.range(of: separator) else { return [] }
+        let head = id[..<cut.upperBound]
+        let known = places.map { tracks[$0] }
+        let lines = Set(known.map { $0.album?.artist ?? $0.artist })
+        return tracks.indices.filter { i in
+            let track = tracks[i]
+            guard let album = track.album, album.id.hasPrefix(head), !hasPicture(album.id),
+                  lines.contains(album.artist ?? track.artist) else { return false }
+            return !known.contains { LibraryJoin.sameSong($0, track) }
+        }
+    }
+
     /// CLA-333 proof for the play log, counts only (no names, no IDs): of the songs in `tracks`
     /// whose album is keyed here, how many albums are keyed by a picture and how many by an
     /// artist line; how many titles have more than one picture (a release whose songs would
