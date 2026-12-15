@@ -64,6 +64,8 @@ struct PocketCoverFlow: View {
                 // CLA-337: on the iPhone, empty covers and a sweep while the albums load. The
                 // switch is fixed per platform, so the Mac keeps one strip as before.
                 if state.features.loadingShapes {
+                    // CLA-343: a new strip when the load ends, already on its album (no glide there).
+                    let key = Self.stripKey(frame, in: state)
                     LoadClock(loading: Self.drawsEmptyCovers(frame, in: state), length: LoadArrival.coverTime) { phase, now in
                         // One structure in every phase, so the strip keeps its identity (and a glide
                         // in flight) when the arrival ends. The real covers come in under the empty
@@ -72,7 +74,7 @@ struct PocketCoverFlow: View {
                         let shown = phase.loading ? 0 : LoadArrival.covers(since: phase.age)
                         ZStack(alignment: .topLeading) {
                             ZStack(alignment: .topLeading) {
-                                strip(.covers).opacity(phase.loading ? 0 : 1)
+                                strip(.covers).id(key).opacity(phase.loading ? 0 : 1)
                                 if phase != .over {
                                     // One flattened layer, so empty covers behind others do not show through.
                                     EmptyCoverStrip().compositingGroup().opacity(1 - shown)
@@ -84,7 +86,7 @@ struct PocketCoverFlow: View {
                                         .opacity(LoadArrival.sweep(loading: phase.loading, since: phase.age))
                                 }
                             }
-                            strip(.names).opacity(phase.loading ? 0 : 1)
+                            strip(.names).id(key).opacity(phase.loading ? 0 : 1)
                             if phase.loading {
                                 EmptyCoverStrip.words
                             }
@@ -162,7 +164,7 @@ struct PocketCoverFlow: View {
     /// CLA-343: the strip's identity. It changes when the load ends, so the strip is built new
     /// on its album then, with no glide from the loading frame's first album.
     static func stripKey(_ frame: Frame, in state: AppState) -> Bool {
-        false  // test first: the rule comes in the next commit
+        drawsEmptyCovers(frame, in: state)
     }
 
     static func drawsEmptyCovers(_ frame: Frame, in state: AppState) -> Bool {

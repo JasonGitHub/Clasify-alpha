@@ -251,6 +251,9 @@ extension PocketSnapshotTests {
             let loading = t < 0
             var s = flow.state(loading)
             s.screenGlass = .white  // Jason's screen (the phone's default)
+            // CLA-343: as `placeCoverFlow`, the load's end moves the middle off album 0 (the
+            // loading frame's), here to album 3: the frames after it show album 3 at once.
+            if !loading { s.top.sel = min(3, s.coverFlowAlbums.count - 1) }
             try renderLoading(s, phone, String(format: "cla337-frames/coverflow-%02d.png", k),
                               time: 10 + t, age: loading ? nil : t, scale: 1)
             let age: Double? = loading ? nil : t
