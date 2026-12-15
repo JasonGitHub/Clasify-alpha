@@ -551,13 +551,13 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     return fx
 }
 
+/// CLA-350: the state a `ReducerRun` holds before `reduce` swaps the real state in.
+private let runStart = AppState()
+
 /// CLA-350: one run of the reducer for one action. The helpers and the action groups that
 /// were nested functions in one 2,394-line `reduceAction` are its `mutating` methods, with the
 /// same text: each has its own stack frame, and Swift checks every access to `s` at compile
 /// time. `reduce` gives it the state and takes the state back.
-/// CLA-350: the state a `ReducerRun` holds before `reduce` swaps the real state in.
-private let runStart = AppState()
-
 struct ReducerRun {
     var s: AppState
     let action: Action
