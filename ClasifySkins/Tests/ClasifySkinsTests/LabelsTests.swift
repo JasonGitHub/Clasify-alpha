@@ -459,6 +459,16 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(PocketSkin.followsTap(.nowCoverFly(token: 1)) && !PocketSkin.followsTap(.nowCoverTap))  // CLA-257: one click a tap
     }
 
+    /// CLA-306 (Jason 11:16 JST 12-15): the Cover Flow finger swipe makes no click sound; its
+    /// small haptic tap per cover stays (`onFlowTick`). A tap on a cover is a press and clicks.
+    @Test func theCoverFlowSwipeDoesNotClick() {
+        #expect(!PocketSkin.clicks(.flowDrag(travel: 0.5)))
+        #expect(!PocketSkin.clicks(.flowLift(velocity: 3)))
+        #expect(PocketSkin.clicks(.flowTap(index: 2)))
+        #expect(PocketSkin.clicks(.select) && PocketSkin.clicks(.menu) && PocketSkin.clicks(.play))
+        #expect(!PocketSkin.clicks(.wheel(1)) && !PocketSkin.clicks(.inputUsed(.wheelKeys)))
+    }
+
     /// CLA-183, card CS: on Search, the keys type; ←/→, S, R and Space are no shortcuts there.
     @Test func keysTypeOnSearch() {
         func on(_ key: KeyEquivalent) -> Action? { PocketSkin.action(for: key, searching: true) }

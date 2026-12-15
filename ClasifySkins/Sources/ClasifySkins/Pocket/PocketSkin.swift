@@ -289,11 +289,17 @@ public struct PocketSkin: View {
         if case .nowCoverFly = action { return true }
         return false
     }
+    /// Whether the action clicks here (with the Clicker setting on): a button press does. A key
+    /// that repeats, an input count (CLA-97) and a cover tap's second step (CLA-257) do not.
+    static func clicks(_ action: Action) -> Bool {
+        !repeats(action) && !counts(action) && !followsTap(action)
+    }
+
     /// A button press clicks when the Clicker setting is on. A wheel step clicks in the app,
     /// and only when it moved something. Then it sends the action.
     private func input(_ action: Action) {
         // CLA-97: `.inputUsed` only counts the step next to it, so it does not click.
-        if state.clicker, !Self.repeats(action), !Self.counts(action), !Self.followsTap(action) { Clicker.shared.click() }
+        if state.clicker, Self.clicks(action) { Clicker.shared.click() }
         send(action)
     }
 }
