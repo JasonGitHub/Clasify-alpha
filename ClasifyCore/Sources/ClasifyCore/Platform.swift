@@ -144,7 +144,11 @@ extension AppState {
 
     /// CLA-347: Play and Shuffle Songs open `Screen.nowLoading` for a list not read yet.
     /// `playOpensNowOn` overrides `Features.playOpensNow` (tests, until the skin turns it on).
-    var playOpensNow: Bool { playOpensNowOn ?? features.playOpensNow }
+    var playOpensNow: Bool { Self.playOpensNowOn ?? features.playOpensNow }
+    /// CLA-347: a test's override of `Features.playOpensNow`, for its own task only. A task
+    /// local, not a state field: a bigger `AppState` overflows the macOS test threads' stack
+    /// (CLA-306). PR B takes it out when the phone has the feature.
+    @TaskLocal static var playOpensNowOn: Bool?
 
     /// The screen that the music service's login prompt shows over: Pick Your Music, or with one
     /// service (no pick) the color pick, whose press starts the login. On the phone, with no

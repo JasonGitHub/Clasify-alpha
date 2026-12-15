@@ -1398,8 +1398,6 @@ public struct AppState: Equatable, Sendable {
     public var offline = false
     /// CLA-202: the device (`Platform`). Not in `settings`; `.reset` keeps it.
     public internal(set) var platform = Platform.mac
-    /// CLA-347: nil = `Features.playOpensNow` (`AppState.playOpensNow`).
-    var playOpensNowOn: Bool?
     /// #809: the store has a `LibraryWriter` (only the iPhone gives one). The store sets it;
     /// `.reset` keeps it.
     public internal(set) var hasLibraryWriter = false
