@@ -427,7 +427,8 @@ enum Labels {
 
     /// Nil when no track is current.
     static func playMark(in state: AppState) -> PlayMark? {
-        state.current == nil ? nil : state.isPlaying ? .playing : .paused
+        // CLA-347: none on the empty Now Playing, also when an older song still plays under it.
+        state.current == nil || state.top.screen.nowLoadingList != nil ? nil : state.isPlaying ? .playing : .paused
     }
 
     /// The title bar battery: how full it is, red below 20%, and its mark. A bolt while it

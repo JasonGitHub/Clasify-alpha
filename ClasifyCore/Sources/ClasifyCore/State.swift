@@ -222,7 +222,7 @@ public enum Screen: Equatable, Sendable {
     /// MENU closes it. Its state is `AppState.payStep`.
     case pay
     /// CLA-347 (Jason "ok" 22:48 JST 12-15): Play or Shuffle Songs with list `list` not read yet
-    /// (`AppState.playOpensNow`, the iPhone): Now Playing at once, in its empty form, while the
+    /// (`Features.playOpensNow`, the iPhone): Now Playing at once, in its empty form, while the
     /// list reads. A loading frame like `tracks`: `readKey` is the list. When the read ends,
     /// Now Playing (`now`) takes its place with no slide; a failed or empty read goes back.
     case nowLoading(list: String)
