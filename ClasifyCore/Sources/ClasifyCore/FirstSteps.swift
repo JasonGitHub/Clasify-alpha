@@ -87,7 +87,12 @@ func firstStepEvents(_ s: inout AppState, _ b: BeforeFirstSteps, _ action: Actio
     if s.top.screen.songList != nil && (s.top.screen != b.screen || s.stack.count != b.depth) { send(.listOpened) }
     // A press that asks for music: a song loads or goes on, or a list or Shuffle Songs starts
     // after its read (Codex on #471).
-    let asks = fx.contains { if case .load = $0 { true } else { $0 == .resume } }
+    let asks = fx.contains {
+        switch $0 {
+        case .load, .loadAt: true  // CLA-331: the last run's song
+        default: $0 == .resume
+        }
+    }
         || (s.startToken != nil && s.startToken != b.startToken) || (s.shuffleToken != nil && s.shuffleToken != b.shuffleToken)
     let pressed = (action == .play || action == .select) && asks
     if pressed { send(.playPressed) }

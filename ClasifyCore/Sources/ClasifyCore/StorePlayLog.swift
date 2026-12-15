@@ -16,6 +16,10 @@ extension Store {
         case .readFailed(let token, let status): log.add("read failed token \(token) status \(status.map(String.init) ?? "-")")
         case .tick where state.top.screen == .now && before.top.screen != .now && state.stack.count == before.stack.count + 1:
             log.add("idle: Now Playing from \(before.top.screen.eventName)")
+        case .resumeRead(_, let id, let tracks) where before.resumeBox.value.reading:  // CLA-331, no IDs
+            let found = tracks?.contains { $0.id == id } ?? false
+            log.add("resume spot: " + (state.resumePick != nil ? "found" : tracks == nil ? "read failed"
+                : found ? "another song showed first" : "song gone"))
         case .accountChanged:  // CLA-269: the decision the reducer took
             log.add("account changed: " + (state.restoring && !before.restoring ? "lists and queue forgotten, reading again" : "nothing done"))
         default: break
@@ -25,12 +29,15 @@ extension Store {
             case .load(let id, let context, let autoplay, let gen):
                 // The row picked on the screen before the action: a select opens Now Playing first.
                 log.add("send load track \(id) list \(context ?? "-") row \(before.top.sel) on \(before.top.screen) autoplay \(autoplay) gen \(gen)")
+            case .loadAt(let id, let context, let at, let gen):  // CLA-331
+                log.add("send load track \(id) list \(context ?? "-") at \(at.map { "\(Int($0)) s" } ?? "0") autoplay true gen \(gen)")
             case .pause: log.add("send pause")
             case .resume: log.add("send play")
             case .stop: log.add("send stop")
             case .next(let gen): log.add("send next gen \(gen)")
             case .prev(let gen): log.add("send prev gen \(gen)")
             // A scrub seeks on each wheel step: the player logs the scrub's start and end (CLA-236).
+            case .readResumeSong: log.add("resume spot: read start")  // CLA-331, no IDs
             case .setShuffle(let on): log.add("send shuffle \(on)")
             case .setRepeat(let mode): log.add("send repeat \(mode.rawValue)")
             default: break
