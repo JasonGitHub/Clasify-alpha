@@ -292,7 +292,9 @@ public final class AppleMusicPlayer: Player {
             do {
                 let calling = ContinuousClock.now
                 try await player.play()
-                log.add(AudioLogLines.playReturned(ms: PlayLog.ms(since: calling), status: "\(player.state.playbackStatus)"))  // CLA-344
+                // CLA-344 (log only): no player read while a seek's setter runs (`SeekOwner`).
+                log.add(AudioLogLines.playReturned(ms: PlayLog.ms(since: calling),
+                                                   status: seekOwner.busy ? "not read (seek)" : "\(player.state.playbackStatus)"))
                 checkInterrupted = "play()"  // CLA-325 (log only)
             } catch {
                 log.add("player play() failed: \(Self.describe(error))")
@@ -822,6 +824,8 @@ public final class AppleMusicPlayer: Player {
 
     private func logResume(_ id: Int) {
         guard log.isOn else { return }
+        // A read waits for a running seek's setter (`SeekOwner`, 1-6 s): no line, no watch then.
+        guard !seekOwner.busy else { return log.add("player play: state not read, a seek runs") }
         let ended = InterruptionLog.shared.lastEnded
         log.add(AudioLogLines.resume(prepared: player.isPreparedToPlay, status: "\(player.state.playbackStatus)",
                                      interruptionEndedMs: ended.map { PlayLog.ms(since: $0.at) }, shouldResume: ended?.shouldResume,
