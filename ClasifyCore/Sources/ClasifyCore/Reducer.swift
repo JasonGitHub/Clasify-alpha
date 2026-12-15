@@ -2987,7 +2987,7 @@ private let emptyStart = "No songs"
 
 /// CLA-347: the read of the empty Now Playing ended. When no song started (the read failed, or
 /// the list has no song to play), it goes back to where Play was pressed. Returns the built toast.
-@inline(never) private func leaveNowLoading(_ s: inout AppState, _ token: Int, ok: Bool, offline: String, missing: String) -> String? {
+@inline(never) func leaveNowLoading(_ s: inout AppState, _ token: Int, ok: Bool, offline: String, missing: String) -> String? {
     guard let list = s.top.screen.nowLoadingList, s.top.token == token else { return nil }
     s.shuffleToken = nil
     s.stack.removeLast()
@@ -3034,7 +3034,7 @@ private let emptyStart = "No songs"
 // and its stack frame in a debug build is near the 512 KB of a macOS test thread.
 
 /// A key on Search. A typed key or Delete clears the selection, as the try page does.
-private func searchKey(_ s: inout AppState, _ action: Action) {
+func searchKey(_ s: inout AppState, _ action: Action) {
     guard s.top.screen == .search else { return }
     switch action {
     case .searchType(let c):
