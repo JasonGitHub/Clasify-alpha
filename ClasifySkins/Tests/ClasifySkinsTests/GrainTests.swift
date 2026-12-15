@@ -3,7 +3,7 @@ import Testing
 
 /// Card BH (CLA-95): the grain tile is the same on every run, mid gray on average, and it
 /// repeats with no seam.
-@Suite struct GrainTests {
+@Suite(.timed) struct GrainTests {
     @Test func theGrainIsStableMidGrayAndTiles() {
         let a = Grain.pixels(), b = Grain.pixels()
         let side = Grain.tile * Grain.scale

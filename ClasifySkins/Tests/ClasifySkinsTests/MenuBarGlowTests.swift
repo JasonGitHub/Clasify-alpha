@@ -4,7 +4,7 @@ import Testing
 @testable import ClasifySkins
 
 /// CLA-163, card CE.1: the menu bar hint's glow in the icon, on a light and a dark menu bar.
-@Suite @MainActor struct MenuBarGlowTests {
+@Suite(.timed) @MainActor struct MenuBarGlowTests {
     /// One 30 x 22 pt status item slot: the menu bar, the template icon in its ink, and the glow
     /// at its strongest, drawn as the menu bar draws them. The icon box is at (6, 2), y up.
     func slot(dark: Bool) -> CGImage? {

@@ -8,7 +8,7 @@ import Testing
 /// Card BL's 2D look, the device's look in every build (CLA-101). The
 /// expected colors come from `design-review/round17/bl/v3/k8.json`, BL v3 (Silver as in v2). Points are in device
 /// points, read at 2x.
-@Suite @MainActor struct BLTests {
+@Suite(.timed) @MainActor struct BLTests {
     struct Shot {
         let bitmap: NSBitmapImageRep
 

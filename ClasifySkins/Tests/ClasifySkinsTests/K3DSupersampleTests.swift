@@ -9,7 +9,7 @@ import simd
 
 /// CLA-119: the 3D is drawn at 2x over the body's rect only, then filtered 2:1 (mock K.3D.8's
 /// canvas). The rect must hold the body at every pose, or the body is cut.
-@Suite @MainActor struct K3DSupersampleTests {
+@Suite(.timed) @MainActor struct K3DSupersampleTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
     /// The window's room round the device on About (`K3DFlipView`'s margins are about this).
     static let room = 120.0

@@ -9,7 +9,7 @@ import Testing
 /// body's own frame (`K3DDropShadow`). At rest it must be `K3DShadow`'s, the 2D device's
 /// SwiftUI shadow, or the shadow steps where the 2D device hands over. Both are drawn over a
 /// light and a dark ground and compared below the device, beside it and at its corners.
-@Suite @MainActor struct K3DDropShadowTests {
+@Suite(.timed) @MainActor struct K3DDropShadowTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
     /// Room round the device, in points.
     static let room: CGFloat = 120

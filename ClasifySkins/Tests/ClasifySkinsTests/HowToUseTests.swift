@@ -5,7 +5,7 @@ import Testing
 @testable import ClasifySkins
 
 /// Help › How to Use Clasify (card BC, change 152, with the BC.1 look, change 196).
-@Suite @MainActor struct HowToUseTests {
+@Suite(.timed) @MainActor struct HowToUseTests {
     @Test func theWindowShowsEachActionWithItsBlueMark() throws {
         let renderer = ImageRenderer(content: HowToUse())
         renderer.scale = 2

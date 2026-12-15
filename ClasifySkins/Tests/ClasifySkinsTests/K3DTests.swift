@@ -8,7 +8,7 @@ import Testing
 
 /// SPIKE (CLA-101): the K.3D.7 port. The textures load with their bytes as stored, the mesh
 /// matches the mock's `k3d_src3.js`, and the shaders compile.
-@Suite @MainActor struct K3DTests {
+@Suite(.timed) @MainActor struct K3DTests {
     func pixel(_ bytes: [UInt8], _ x: Int, _ y: Int) -> [UInt8] {
         let i = (y * K3DTextures.width + x) * 4
         return Array(bytes[i..<(i + 4)])

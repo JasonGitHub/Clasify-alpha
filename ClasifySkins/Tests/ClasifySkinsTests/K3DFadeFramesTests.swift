@@ -8,7 +8,7 @@ import Testing
 @testable import ClasifySkins
 
 /// CLA-119 PR 2b: the 2D device and the 3D body hand over by angle, within 2° of the front.
-@Suite @MainActor struct K3DFadeFramesTests {
+@Suite(.timed) @MainActor struct K3DFadeFramesTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
 
     /// Frames for the design check, at 0, 0.5, 1, 1.5, 2 and 3°, Silver and Black, at 2x on

@@ -6,7 +6,7 @@ import Testing
 
 /// The phone draws the 300 unit screen scaled (`PhoneLook.scale`), so its covers take more
 /// pixels than the Mac's. Covers follow their drawn pixels; the Mac keeps what it did.
-@Suite @MainActor struct CoverSizeTests {
+@Suite(.timed) @MainActor struct CoverSizeTests {
     /// A Pro Max: 440 x 0.889 / 300 points a unit, at 3 pixels a point.
     static let proMax = PocketMeasures(pointsPerUnit: 440 * PhoneLook.screenShare / 300)
 

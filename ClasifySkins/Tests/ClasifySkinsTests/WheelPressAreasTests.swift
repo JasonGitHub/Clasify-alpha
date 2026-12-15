@@ -7,7 +7,7 @@ import Testing
 
 /// CLA-248 (Jason 13:57 JST 12-13, iPhone only): the iPhone's ring presses in 4 quarters; the
 /// Mac keeps the mockup's label rectangles.
-@Suite @MainActor struct WheelPressAreasTests {
+@Suite(.timed) @MainActor struct WheelPressAreasTests {
     static let side: CGFloat = 308, button = side * PhoneLook.buttonShare / 2, mid = side / 2
 
     /// A point at `degrees` (y down, clockwise from 3 o'clock) and `radius` from the middle.

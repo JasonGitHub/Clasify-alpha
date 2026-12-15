@@ -5,7 +5,7 @@ import Testing
 
 /// CLA-138 (build 327: one empty frame as a Cmd turn starts): the 3D body must be on screen
 /// under the opaque 2D device for some frames before the 2D device goes, as in a color spin.
-@MainActor struct K3DCmdStartTests {
+@Suite(.timed) @MainActor struct K3DCmdStartTests {
     let t0 = Date(timeIntervalSinceReferenceDate: 1000)
 
     /// One 60 fps frame: the 2D device's opacity (the Metal view is ready) and whether the

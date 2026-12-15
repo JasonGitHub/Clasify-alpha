@@ -8,7 +8,7 @@ import Testing
 /// CLA-119 (build 269: pale strips beside the body edge-on in a color spin): at a still pose the
 /// shadow's cut is the drawn body's outline, within 2 pt, also near 90°. The strips came from the
 /// Metal frame showing a frame after `K3DShadow` (`presentsWithTransaction` now joins them).
-@Suite @MainActor struct K3DShadowCutTests {
+@Suite(.timed) @MainActor struct K3DShadowCutTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
 
     @Test(.enabled(if: Self.hasMetal, "no Metal device"), arguments: [80.0, 85, 90, 95, 100])

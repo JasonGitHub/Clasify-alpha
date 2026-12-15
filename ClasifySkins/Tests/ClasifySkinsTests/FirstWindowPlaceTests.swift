@@ -5,7 +5,7 @@ import Testing
 @testable import ClasifySkins
 
 /// CLA-142: the device window's first place, with no saved frame.
-struct FirstWindowPlaceTests {
+@Suite(.timed) struct FirstWindowPlaceTests {
     /// `DeviceWindow.margin` and the device window's size (the 366 x 613 device and that margin).
     let margin = EdgeInsets(top: 5, leading: 60, bottom: 90, trailing: 60)
     let window = CGSize(width: 486, height: 708)

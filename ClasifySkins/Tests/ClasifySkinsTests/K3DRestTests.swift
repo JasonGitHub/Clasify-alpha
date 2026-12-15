@@ -23,7 +23,7 @@ import Testing
 ///
 /// The tests show as skipped where the machine has no Metal device. Where it has one, a
 /// renderer that fails to load fails the test.
-@Suite @MainActor struct K3DRestTests {
+@Suite(.timed) @MainActor struct K3DRestTests {
     static let limit = 10
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
 

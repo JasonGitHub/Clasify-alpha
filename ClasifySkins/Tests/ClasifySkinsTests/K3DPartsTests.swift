@@ -11,7 +11,7 @@ import Testing
 /// all of the `D11` path; CLA-150: about/k3d12-frozen, the `D12` path) run in Node. The mesh
 /// puts the parts after the closed device, so the order differs from the mock's; the counts and
 /// the sums of the positions do not.
-struct K3DPartsTests {
+@Suite(.timed) struct K3DPartsTests {
     let mesh = K3DMesh()
 
     func value(_ i: Int, _ k: Int) -> Double { Double(mesh.vertices[i * K3DMesh.stride + k]) }
@@ -101,7 +101,7 @@ struct K3DPartsTests {
 }
 
 /// CLA-105 PR B: the renderer draws the parts apart, and the closed device as before.
-@Suite @MainActor struct K3DApartRenderTests {
+@Suite(.timed) @MainActor struct K3DApartRenderTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
     /// The device's size with 100 points round it, so a part that comes toward the eye is not
     /// cut off at the frame's edge.

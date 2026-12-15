@@ -12,7 +12,7 @@ import Testing
 /// picture. To 90° the frame must be the old color's frame, the small device too; from 90° the
 /// new one's. Each frame is checked against the same pose drawn from that color's picture only:
 /// the whole frame, and the small device's mean color by number.
-@Suite @MainActor struct K3DColorTurnTests {
+@Suite(.timed) @MainActor struct K3DColorTurnTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
     /// The spin's angles checked: two before 90° (with the 2D layer, and the 3D LCD alone) and two after.
     static let angles = [45.0, 80, 100, 135]

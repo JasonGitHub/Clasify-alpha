@@ -7,7 +7,7 @@ import Testing
 /// CLA-196 (Jason 12-03): with `body.on`, the device draws the Body setting's body in its color.
 /// The nano is the picture of build 552's test switch (gone now), and with the flag off the
 /// classic draws as before. PNGs: the main menu on nano colors, and About on the green nano.
-@Suite @MainActor struct BodySkinTests {
+@Suite(.timed) @MainActor struct BodySkinTests {
     /// The device at 2x, with the state as given.
     func shot(_ state: AppState) throws -> CGImage {
         let skin = PocketSkin(state: state, interactive: false).environment(\.animationTime, 0)

@@ -7,7 +7,7 @@ import Testing
 /// CLA-138 (build 330: for one frame as the first Cmd turn started, a second flat device front
 /// showed 190 pt right and 124 pt down): the window's room gave the Metal view its new center
 /// before its new size, and a frame was drawn at the new center in the old-size view.
-@MainActor struct K3DRoomFrameTests {
+@Suite(.timed) @MainActor struct K3DRoomFrameTests {
     static let device = CGSize(width: K3DMesh.width, height: K3DMesh.height)
     /// Today's margins (`DeviceWindow.margin`), and the same with the room (`K3DRoom.extra`, top cut to 124).
     static let small = CGSize(width: device.width + 120, height: device.height + 95)

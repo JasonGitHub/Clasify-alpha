@@ -6,7 +6,7 @@ import Testing
 
 /// CLA-105 PR D: the input that takes the device apart on About, as the showroom trial
 /// (design-review/round20/bt/show/index.html lines 66 to 78).
-struct K3DApartInputTests {
+@Suite(.timed) struct K3DApartInputTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
     let t0 = Date(timeIntervalSinceReferenceDate: 1000)
     func at(_ s: Double) -> Date { t0.addingTimeInterval(s) }

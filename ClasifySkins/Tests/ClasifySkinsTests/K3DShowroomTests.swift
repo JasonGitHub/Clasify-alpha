@@ -7,7 +7,7 @@ import simd
 @testable import ClasifySkins
 
 /// Card BT row 2 (CLA-118): the About showroom, checked against the trial page's row 2.
-@MainActor struct K3DShowroomTests {
+@Suite(.timed) @MainActor struct K3DShowroomTests {
     let t0 = Date(timeIntervalSinceReferenceDate: 1000)
     /// At rest on the back: a turn to it that ended 1 s before `t0`.
     var back: K3DFlip { K3DFlip().go(to: 180, time: K3DFlip.turnOver, soft: true, at: t0.addingTimeInterval(-1)) }

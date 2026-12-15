@@ -5,7 +5,7 @@ import Testing
 @testable import ClasifySkins
 
 /// Card CG (CLA-166, changes 381-385): Help › Report a Problem, the form and the Thanks screen.
-@Suite @MainActor struct ReportProblemTests {
+@Suite(.timed) @MainActor struct ReportProblemTests {
     private func render(_ view: ReportProblem, _ name: String) throws -> NSBitmapImageRep {
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2
@@ -78,7 +78,7 @@ import Testing
 
 /// CTO 21:06 JST 11-20 (Jason's build 382): the real window is exactly the view, with no strip
 /// under the buttons. Its snapshot shows the title bar with the macOS window buttons.
-@Suite @MainActor struct ReportProblemWindowTests {
+@Suite(.timed) @MainActor struct ReportProblemWindowTests {
     private func check(_ content: ReportProblem, height: CGFloat, _ name: String) throws {
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         ReportProblemPanel.configure(window, content)

@@ -7,7 +7,7 @@ import Testing
 
 /// CLA-196 (CTO 12-03): the Body setting switches the 3D body live. The tint is a uniform, so one
 /// nano renderer draws all 6 colors, and the picture is the one the constant tint drew.
-@Suite @MainActor struct K3DBodySwitchTests {
+@Suite(.timed) @MainActor struct K3DBodySwitchTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
 
     /// The largest difference of any channel between two frames.
@@ -75,7 +75,7 @@ import Testing
 /// CLA-196 (CTO 12-03): a color spin on the nano shows the old color, its tint and its picture,
 /// to 90°, then the new color, as the classic's spin does. Pink to blue, Black to Red and
 /// Silver to Black on the nano, and the classic's Silver to Black.
-@Suite @MainActor struct K3DNanoSpinTests {
+@Suite(.timed) @MainActor struct K3DNanoSpinTests {
     nonisolated static var hasMetal: Bool { MTLCreateSystemDefaultDevice() != nil }
 
     /// The 2D device in a color, at 2x: the classic, or the nano with the Body setting.

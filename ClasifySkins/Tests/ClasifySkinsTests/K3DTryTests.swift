@@ -7,7 +7,7 @@ import Testing
 
 /// CLA-196: the nano's numbers beside the classic's. (The `nano.try` test switch is gone: the
 /// Body setting draws the nano. With it off, the classic draws as before.)
-@Suite struct K3DTryTests {
+@Suite(.timed) struct K3DTryTests {
     /// The nano has no parts, so `K3DFlip.canOpen` is false with it on: no take-apart.
     @Test func theNanoCannotComeApart() {
         #expect(K3DBody.classic.hasParts)
