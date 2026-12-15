@@ -774,7 +774,9 @@ final class AppModel {
             while !Task.isCancelled {
                 try? await Task.sleep(for: Beat.every)
                 guard let state = store?.state else { return }
-                for step in beat.mac(state, now: Dependencies.live.now()) {
+                let started = FrameTest.on ? CACurrentMediaTime() : 0  // #941 frametest: is a beat in a switch start?
+                let steps = beat.mac(state, now: Dependencies.live.now())
+                for step in steps {
                     switch step {
                     case .send(let action): store?.send(action)
                     case .spotifyWarm(let on): spotifyWarm(on)
@@ -784,6 +786,9 @@ final class AppModel {
                     case .rememberCovers, .updateLockCard, .backlight, .keepAwake, .batteryLog, .badgeLog: break  // the phone's
                     }
                 }
+                // Log only, with `frametest.on`: the beat's start on the log's clock, its steps and length.
+                FrameTest.log("beat start=\(String(format: "%.4f", started)) steps=\(steps.count) "
+                    + "ms=\(String(format: "%.2f", (CACurrentMediaTime() - started) * 1000))")
             }
         }
     }
