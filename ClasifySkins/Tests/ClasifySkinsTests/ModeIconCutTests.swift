@@ -9,11 +9,12 @@ import Testing
 /// icons' "cut", where one shape crosses another, shows the screen behind it. It was a stroke in
 /// the Blue screen's color, so on the White screen it drew a grey outline.
 extension PocketSnapshotTests {
-    /// Pixels of an icon drawn on white whose color is the old Blue cut color (#edf2f6). Ink
-    /// blended with white never comes this close to it: at its red it is 4 or more off in green
-    /// and blue.
+    /// Pixels of an icon whose color is the old Blue cut color (#edf2f6). The icon is drawn on
+    /// pure red: a clear cut shows red, and ink blended with red has green 188 or less, far from
+    /// the cut's 242. (On white, anti-aliased edges of the light ink came within 2 of the cut
+    /// color: run 49459908600 counted 1 or 2 such edge pixels with the fix in.)
     func cutPixels(_ kind: ModeIcon.Kind, ink: UInt32) throws -> Int {
-        let view = ModeIcon(kind: kind).foregroundStyle(Color(hex: ink)).background(Color.white)
+        let view = ModeIcon(kind: kind).foregroundStyle(Color(hex: ink)).background(Color(hex: 0xff0000))
         let renderer = ImageRenderer(content: view)
         renderer.scale = CGFloat(Snapshot.scale)
         let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
@@ -29,7 +30,7 @@ extension PocketSnapshotTests {
         return count
     }
 
-    /// On a white screen no pixel of the icons is the Blue screen's color: the cut is clear.
+    /// No pixel of the icons is the Blue screen's color: the cut is clear and shows the screen.
     @Test func theIconCutsShowTheScreenBehindThem() throws {
         for kind in [ModeIcon.Kind.shuffle, .repeatAll, .repeatOne] {
             for ink: UInt32 in [0x4f5965, 0xb4bcc5] {  // on and off (`PocketNowPlaying.iconColor`)
