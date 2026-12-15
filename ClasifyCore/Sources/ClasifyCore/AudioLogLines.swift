@@ -182,3 +182,35 @@ public struct PlayMoveWatch: Sendable {
         return now - at >= Self.limit ? .noMove : nil
     }
 }
+
+/// CLA-352 (log only): the kind of song that each queue entry plays, by the shape of its MusicKit
+/// ID: "L" a library ID ("i." first), "C" a catalog ID (digits only), "O" another ID. Lower case
+/// ("l", "c", "o") = the same shape, for a song that only a playlist has (not in the library's
+/// Songs list). "-" = an entry with no song yet. Kinds and counts only: no IDs, no names.
+public enum QueueKinds {
+    /// At most this many letters in a line; the counts cover all entries.
+    public static let shown = 40
+
+    /// The letter for one entry; `id` is nil for an entry with no song.
+    public static func kind(_ id: String?, playlistOnly: Bool = false) -> Character {
+        guard let id else { return "-" }
+        let shape: Character
+        if id.hasPrefix("i.") { shape = "L" }
+        else { shape = !id.isEmpty && id.allSatisfy(\.isASCII) && id.allSatisfy(\.isNumber) ? "C" : "O" }
+        return playlistOnly ? Character(shape.lowercased()) : shape
+    }
+
+    /// For example "lLco- (in Songs: L 1, C 0, O 0; playlist only: l 1, c 1, o 1; no song 1)".
+    public static func line(_ kinds: [Character]) -> String {
+        func count(_ letter: Character) -> Int { kinds.filter { $0 == letter }.count }
+        let letters = kinds.isEmpty ? "none" : String(kinds.prefix(shown)) + (kinds.count > shown ? "+\(kinds.count - shown)" : "")
+        return "\(letters) (in Songs: L \(count("L")), C \(count("C")), O \(count("O")); "
+            + "playlist only: l \(count("l")), c \(count("c")), o \(count("o")); no song \(count("-")))"
+    }
+
+    /// "n of m with an ID we added": how many entries carry an ID of a song that this load queued.
+    public static func ours(_ ids: [String?], added: Set<String>) -> String {
+        let songs = ids.compactMap { $0 }
+        return "\(songs.filter(added.contains).count) of \(songs.count) with an ID we added"
+    }
+}

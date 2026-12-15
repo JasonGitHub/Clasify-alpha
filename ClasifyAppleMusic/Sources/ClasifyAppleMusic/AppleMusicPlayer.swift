@@ -227,6 +227,7 @@ public final class AppleMusicPlayer: Player {
             if wantsPlay { try await player.play() }
             log.add("player load \(id) play() " + (wantsPlay ? "ok" : "not asked") + ", \(playerNow())")
             if let silentSince { log.add("player load \(id) new queue: silent \(PlayLog.ms(since: silentSince)) ms") }
+            if let song, log.isOn { log.add("player load \(id) first song kind \(Self.kind(song))") }  // CLA-352 (log only)
             if let song { Task { await self.afterStart(id, song, failed: false) } }  // CLA-321 (log only), after the start
         } catch {
             log.add("player load \(id) failed: \(Self.describe(error))")
@@ -556,6 +557,8 @@ public final class AppleMusicPlayer: Player {
         (queueOrder, queueQueued) = (order, ordered.count)
         (addWait, reorderWait, addedAt, lastAddAt) = (nil, nil, nil, nil)
         queueSetAt = .now
+        (seenEntries, playingPoll) = (nil, nil)  // CLA-352 (log only)
+        addedIDs = [first.id.rawValue]  // CLA-352 (log only)
         setModes()
         log.add("player load \(id) modes shuffle \(shuffle) (ours) repeat \(repeatMode.rawValue), "
             + "queue \(order.count) from row \(row), start with \(ordered.count)")
@@ -607,15 +610,23 @@ public final class AppleMusicPlayer: Player {
         }
         let rows = QueueOrder.topUpRows(count: queueOrder.count, queued: queueQueued)
         let playing = queue.currentEntry?.id
+        let added = queueOrder[rows].map { queueSongs[$0] }
         let started = ContinuousClock.now
-        queue.entries.append(contentsOf: queueOrder[rows].map { ApplicationMusicPlayer.Queue.Entry(queueSongs[$0]) })
+        queue.entries.append(contentsOf: added.map { ApplicationMusicPlayer.Queue.Entry($0) })
         let after = queue.entries.count
+        seenEntries = (id, after)  // CLA-352 (log only): our own add is no change to report
+        addedIDs.formUnion(added.map(\.id.rawValue))  // CLA-352 (log only)
         (addedAt, lastAddAt) = (.now, .now)
         queueQueued = rows.upperBound
         log.add("player load \(id) top up (\(why)): \(rows.count) songs, entries \(before) -> \(after) in \(PlayLog.ms(since: started)) ms, "
             + "index \(index.map(String.init) ?? "-"), "
             + "current entry \(queue.currentEntry?.id == playing ? "kept" : "changed to \(queue.currentEntry?.id ?? "none")"), "
             + "waited \(PlayLog.ms(since: since)) ms, \(queueQueued) of \(queueOrder.count) queued")
+        if log.isOn {  // CLA-352 (log only): the kinds of song that we added, in queue order
+            let known = added.filter { AppleMusicReads.catalogID($0) != nil }.count
+            log.add("player load \(id) top up kinds: added \(Self.kinds(added)), "
+                + "catalog ID known \(known) of \(added.count)")
+        }
     }
 
     /// CLA-233: Shuffle or Repeat changed while a queue plays, so the order's shape changed. The
@@ -654,10 +665,12 @@ public final class AppleMusicPlayer: Player {
         // CLA-245: the song, then the next step of the new order; `topUp` adds the rest near the end.
         let next = QueueOrder.topUpRows(count: order.count, queued: 1)
         let entries = order[next].map { ApplicationMusicPlayer.Queue.Entry(queueSongs[$0]) }
+        addedIDs.formUnion(order[next].map { queueSongs[$0].id.rawValue })  // CLA-352 (log only)
         queue.entries.replaceSubrange(queue.entries.index(after: index)..<queue.entries.endIndex, with: entries)
         queue.entries.removeSubrange(queue.entries.startIndex..<index)
         (queueFirst, queueShape) = (row, shape)
         (queueOrder, queueQueued, addWait) = (order, next.upperBound, nil)  // a top-up that waited is for the old order
+        seenEntries = (id, queue.entries.count)  // CLA-352 (log only): our own change
         log.add("player reorder in place: shuffle \(shuffle) repeat \(repeatMode.rawValue), \(queue.entries.count) entries, "
             + "\(queueQueued) of \(queueOrder.count) queued, "
             + "current entry \(queue.currentEntry?.id == playing.id ? "kept" : "changed to \(queue.currentEntry?.id ?? "none")")")
@@ -745,6 +758,7 @@ public final class AppleMusicPlayer: Player {
         let playing = status == .playing
         logInterrupted(status)  // CLA-325 (log only)
         watchMove(status)  // CLA-344 (log only)
+        logEntries(status)  // CLA-352 (log only)
         if let watch = jumpWatch {  // CLA-238: before the queue's end, which a lost song also looks like
             let entry = player.queue.currentEntry
             let verdict = watch.check(lost: entry == nil || status == .stopped, now: entry.flatMap(storeID),
@@ -765,6 +779,11 @@ public final class AppleMusicPlayer: Player {
             log.add("poll stopped at the queue's end: \(playerNow()), \(queueQueued) of \(queueOrder.count) queued, "
                 + "last skip \(lastSkipAt.map { "\(PlayLog.ms(since: $0)) ms" } ?? "-") ago, "
                 + "last add \(lastAddAt.map { "\(PlayLog.ms(since: $0)) ms" } ?? "-") ago")
+            if log.isOn {  // CLA-352 (log only): when the player last played, and what the queue holds now
+                log.add("poll stopped: last playing poll "
+                    + (playingPoll.map { "\(PlayLog.ms(since: $0.at)) ms ago at \(Int($0.time)) s" } ?? "none")
+                    + ", kinds \(kept(player.queue.entries))")
+            }
             lastPlaying = false
             return send(.trackEnded(generation: generation))
         }
@@ -839,6 +858,49 @@ public final class AppleMusicPlayer: Player {
         guard let verdict = watch.check(time: player.playbackTime, at: clockNow) else { return }
         log.add(AudioLogLines.playMove(verdict, status: "\(status)"))
         moveWatch = nil
+    }
+
+    /// CLA-352 (log only): the entry count that the last poll saw, or our own last change to the
+    /// queue, for this load; and the last poll that saw the player playing (its time in the song).
+    private var seenEntries: (id: Int, count: Int)?
+    private var playingPoll: (at: ContinuousClock.Instant, time: Double)?
+    /// CLA-352 (log only): the IDs of the songs that this queue got from us, in memory only and
+    /// never logged, to count kept entries whose song came back under another ID.
+    private var addedIDs: Set<String> = []
+
+    /// The kinds of the entries MusicKit holds, and how many carry an ID that we added.
+    private func kept(_ entries: some Sequence<ApplicationMusicPlayer.Queue.Entry>) -> String {
+        let ids = entries.map { entry -> String? in
+            if case .song(let song) = entry.item { return song.id.rawValue }
+            return nil
+        }
+        return Self.kinds(entries) + ", " + QueueKinds.ours(ids, added: addedIDs)
+    }
+
+    /// CLA-352 (log only): a line when MusicKit's entry count changes with no add of ours, with
+    /// the kinds of song that it kept (`QueueKinds`). Only reads.
+    private func logEntries(_ status: MusicKit.MusicPlayer.PlaybackStatus) {
+        guard log.isOn, hasQueue else { return }
+        if status == .playing { playingPoll = (.now, player.playbackTime) }
+        let entries = player.queue.entries
+        guard let seen = seenEntries, seen.id == loadID else { seenEntries = (loadID, entries.count); return }
+        guard entries.count != seen.count else { return }
+        seenEntries = (loadID, entries.count)
+        log.add("poll entries \(seen.count) -> \(entries.count) with no change of ours: status \(status), "
+            + "\(Int(player.playbackTime)) s, kinds \(kept(entries))")
+    }
+
+    private static func kinds(_ entries: some Sequence<ApplicationMusicPlayer.Queue.Entry>) -> String {
+        QueueKinds.line(entries.map { entry in
+            guard case .song(let song) = entry.item else { return QueueKinds.kind(nil) }
+            return kind(song)
+        })
+    }
+
+    private static func kinds(_ songs: [Song]) -> String { QueueKinds.line(songs.map(kind)) }
+
+    private static func kind(_ song: Song) -> Character {
+        QueueKinds.kind(song.id.rawValue, playlistOnly: AppleMusicReads.playlistOnly.contains(song.id))
     }
 
     /// CLA-325 (log only): a call that returned with no error, for the next poll to check.
