@@ -26,22 +26,53 @@ public enum LibraryJoin {
     /// The library albums of `library` (their songs) that join an outside album of `outside`
     /// (the All list's songs that are not in a library album), by library album ID.
     public static func joins(library: [Track], outside: [Track]) -> [String: Join] {
-        _ = library; _ = outside
-        return [:]
+        let mark = OutsideAlbum.separator + OutsideAlbum.pictureMark
+        var byPicture: [String: String] = [:], byArtist: [String: String] = [:]
+        for track in outside {
+            guard let album = track.album else { continue }
+            if let cut = album.id.range(of: mark) {
+                let key = Album.SortKey(album.name).name + mark + album.id[cut.upperBound...]
+                if byPicture[key] == nil { byPicture[key] = album.id }
+            }
+            let key = Album.joinKey(album.name, track.artist)
+            if byArtist[key] == nil { byArtist[key] = album.id }
+        }
+        var order: [String] = [], names: [String: String] = [:], pictures: [String: String] = [:], lines: [String: [String]] = [:]
+        for track in library {
+            guard let album = track.album else { continue }
+            if names[album.id] == nil { order.append(album.id); names[album.id] = album.name }
+            if pictures[album.id] == nil, let picture = OutsideAlbum.picture(track.coverID) { pictures[album.id] = picture }
+            lines[album.id, default: []].append(Album.joinKey(album.name, track.artist))
+            if let artist = album.artist { lines[album.id, default: []].append(Album.joinKey(album.name, artist)) }
+        }
+        var joins: [String: Join] = [:]
+        for id in order {
+            if let picture = pictures[id], let found = byPicture[Album.SortKey(names[id] ?? "").name + mark + picture] {
+                joins[id] = Join(outside: found, byPicture: true)
+            } else if let found = (lines[id] ?? []).lazy.compactMap({ byArtist[$0] }).first {
+                joins[id] = Join(outside: found, byPicture: false)
+            }
+        }
+        return joins
     }
 
     /// For a saved outside album ID whose playlist songs left the playlists: the library album of
     /// `library` with the same title and cover picture, or nil.
     public static func libraryAlbum(forOutside id: String, in library: [Track]) -> String? {
-        _ = id; _ = library
+        guard OutsideAlbum.hasPicture(id) else { return nil }
+        let mark = OutsideAlbum.separator + OutsideAlbum.pictureMark
+        for track in library {
+            guard let album = track.album, let picture = OutsideAlbum.picture(track.coverID) else { continue }
+            if id.hasSuffix(album.name + mark + picture) { return album.id }
+        }
         return nil
     }
 
     /// Two copies of one song in one album (the library's and a playlist's): the same title
     /// (case and accents aside), the same disc, and the same track number when both have one.
     static func sameSong(_ a: Track, _ b: Track) -> Bool {
-        _ = a; _ = b
-        return false
+        Album.SortKey(a.title).name == Album.SortKey(b.title).name && (a.disc ?? 1) == (b.disc ?? 1)
+            && (a.number == nil || b.number == nil || a.number == b.number)
     }
 
     /// The play log line, counts only (no names, no IDs): of the library albums in `all` (the
@@ -49,7 +80,11 @@ public enum LibraryJoin {
     /// title and picture or artist line), how many join an outside album by picture, by artist
     /// line, and how many join none.
     public static func countLine(_ all: [Track]) -> String {
-        _ = all
-        return ""
+        let library = all.filter { $0.album.map { !$0.id.contains(OutsideAlbum.separator) } ?? false }
+        let outside = all.filter { $0.album?.id.contains(OutsideAlbum.separator) ?? false }
+        let joins = joins(library: library, outside: outside)
+        let albums = Set(library.compactMap { $0.album?.id }).count
+        let byPicture = joins.values.filter(\.byPicture).count
+        return "library albums: \(byPicture) joined by picture, \(joins.count - byPicture) by artist line, \(albums - joins.count) not joined"
     }
 }
