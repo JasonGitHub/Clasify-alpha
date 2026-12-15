@@ -62,6 +62,15 @@ public enum OutsideAlbum {
         return tracks.indices.filter { tracks[$0].album?.id == moved }
     }
 
+    /// CLA-333 (plan b, CTO on #916): for a picture-key album ID that no song in `tracks` carries
+    /// yet (a resume spot saved in an earlier run, read at app start before any catalog cover is
+    /// known this run), the places of the songs that may be its songs: the same album title, with
+    /// a key that has no picture. Empty for an ID with no picture.
+    public static func sameTitle(_ id: String, in tracks: [Track]) -> [Int] {
+        _ = id; _ = tracks
+        return []
+    }
+
     /// CLA-333 proof for the play log, counts only (no names, no IDs): of the songs in `tracks`
     /// whose album is keyed here, how many albums are keyed by a picture and how many by an
     /// artist line; how many titles have more than one picture (a release whose songs would

@@ -99,6 +99,22 @@ import Testing
         #expect(OutsideAlbum.songs(of: Self.old("Someone Else"), in: Self.tracks).isEmpty)
     }
 
+    /// CTO on #916: a resume spot saved with the picture key in an earlier run is read at app
+    /// start, before this run knows any catalog cover: the songs still key by their artist lines.
+    @Test func aPictureIDNoSongCarriesYetFindsTheSongsWithItsTitleAndNoPicture() {
+        let start = Self.lines.enumerated().map { i, line in
+            Track(id: "applemusic:song:\(i)", title: "\(i)", artist: line, duration: 100,
+                  album: Album(id: Self.old(line), name: "Colors of Bach", artist: line))
+        } + [Track(id: "applemusic:song:x", title: "x", artist: "Other", duration: 100,
+                   album: Album(id: Self.prefix + "Colors of Bach" + Self.sep + OutsideAlbum.pictureMark + "Music/zz/other.jpg",
+                                name: "Colors of Bach", artist: "Other")),  // another release, with a picture
+           Track(id: "applemusic:song:y", title: "y", artist: Self.lines[0], duration: 100,
+                 album: Album(id: Self.prefix + "Colors of Light" + Self.sep + Self.lines[0], name: "Colors of Light", artist: Self.lines[0]))]
+        #expect(OutsideAlbum.songs(of: Self.joined, in: start).isEmpty)
+        #expect(OutsideAlbum.sameTitle(Self.joined, in: start) == [0, 1, 2])
+        #expect(OutsideAlbum.sameTitle(Self.old(Self.lines[0]), in: start).isEmpty)  // not a picture ID
+    }
+
     @Test func anIDThatStillHasSongsKeepsThem() {
         let line = Self.old(Self.lines[0])
         let mixed = Self.tracks + [Track(id: "applemusic:song:y", title: "y", artist: Self.lines[0], duration: 100,
