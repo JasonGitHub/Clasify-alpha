@@ -6,7 +6,7 @@ struct CoverFlowVisitLogTests {
     @Test func anEmptyVisitWritesZeros() {
         #expect(CoverFlowVisitLog().line() == "cover flow: empty draws: 0 loading, 0 not started, 0 dropped before, "
             + "longest empty 0 ms; loads from disk: 0, median 0 ms, max 0 ms, disk part median 0 ms; read again 0; "
-            + "most waiting 0; fastest 1 s 0 moves")
+            + "most waiting 0; taken off the line 0; fastest 1 s 0 moves")
     }
 
     @Test func theLineCountsEachPart() {
@@ -17,9 +17,10 @@ struct CoverFlowVisitLogTests {
         log.diskLoad("b", total: 0.030, disk: 0.020)
         log.diskLoad("a", total: 0.900, disk: 0.800)  // the same cover again
         log.waiting(3); log.waiting(24); log.waiting(5)
+        log.tookOff(2); log.tookOff(1)
         #expect(log.line() == "cover flow: empty draws: 2 loading, 1 not started, 1 dropped before, "
             + "longest empty 340 ms; loads from disk: 3, median 30 ms, max 900 ms, disk part median 20 ms; read again 1; "
-            + "most waiting 24; fastest 1 s 0 moves")
+            + "most waiting 24; taken off the line 3; fastest 1 s 0 moves")
     }
 
     @Test func fastestCountsTheMostMovesInOneSecond() {
