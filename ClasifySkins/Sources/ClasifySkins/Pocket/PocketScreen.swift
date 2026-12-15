@@ -561,6 +561,8 @@ struct PocketScreen: View {
     /// the panel, so its cover still turns over while the album loads (CLA-46).
     private var message: Labels.Message? {
         if case .albumPanel = top.screen { return nil }
+        // CLA-337: on the iPhone, a list that loads draws its row shapes (`PocketList`).
+        if PocketList.drawsShapes(top, in: state) { return nil }
         return Labels.message(for: top, in: state)
     }
 
@@ -701,9 +703,29 @@ struct PocketList: View {
                               waitsForNames: state.refreshing.contains(AppState.readKey(.playlists)),
                               songWords: (state.words.oneSong, state.words.manySongs))
             }
-            ForEach(shown, id: \.self) { index in
-                PocketRow(text: Labels.row(rows[index], on: top.screen, in: state),
-                          selected: index == top.sel, scrolls: scrolls, height: height)
+            if Self.shapeScreen(top.screen) && state.features.loadingShapes {
+                // CLA-337: the row shapes while the list loads, then the rows arrive.
+                LoadingRows(loading: Self.drawsShapes(top, in: state), rows: state.shownRows) { arrived in
+                    VStack(spacing: 0) {
+                        ForEach(0..<state.shownRows, id: \.self) { i in
+                            Self.shape(i, two: Self.twoLine(top.screen), height: height)
+                                .opacity(1 - arrived(i))
+                        }
+                    }
+                } real: { arrived in
+                    VStack(spacing: 0) {
+                        ForEach(shown, id: \.self) { index in
+                            PocketRow(text: Labels.row(rows[index], on: top.screen, in: state),
+                                      selected: index == top.sel, scrolls: scrolls, height: height)
+                                .opacity(arrived(index - first))
+                        }
+                    }
+                }
+            } else {
+                ForEach(shown, id: \.self) { index in
+                    PocketRow(text: Labels.row(rows[index], on: top.screen, in: state),
+                              selected: index == top.sel, scrolls: scrolls, height: height)
+                }
             }
             // Its line sits at the bottom. CLA-196: Pick Your myPod has the color step's words.
             if top.screen == .color || top.screen == .pickBody { ColorPickWords(state: state).layoutPriority(1) }
@@ -721,6 +743,33 @@ struct PocketList: View {
         .overlay(alignment: .topTrailing) {
             if scrolls { scrollBar(first: first, count: rows.count) }
         }
+    }
+
+    /// CLA-337: the lists that show row shapes while they load: songs and albums (two lines),
+    /// playlists and artists (one line). Cover Flow and the song panel draw their own.
+    static func shapeScreen(_ screen: Screen) -> Bool {
+        switch screen {
+        case .tracks, .albums, .playlists, .artists: true
+        default: false
+        }
+    }
+
+    static func twoLine(_ screen: Screen) -> Bool {
+        switch screen {
+        case .tracks, .albums: true
+        default: false
+        }
+    }
+
+    /// The list draws its row shapes in place of "Loading…": on the iPhone, while it loads.
+    static func drawsShapes(_ frame: Frame, in state: AppState) -> Bool {
+        state.features.loadingShapes && frame.loading && !frame.error && shapeScreen(frame.screen)
+    }
+
+    /// Row `i`'s shape (0 = the top row, which has the selection bar), at the rows' text inset.
+    static func shape(_ i: Int, two: Bool, height: CGFloat) -> ShapeRow {
+        two ? ShapeRow(first: ShapeWidths.twoLine(i).0, second: ShapeWidths.twoLine(i).1, selected: i == 0, height: height)
+            : ShapeRow(first: ShapeWidths.oneLine(i), selected: i == 0, height: height)
     }
 
     /// The shortest thumb, so a long list does not shrink it to a thin line.

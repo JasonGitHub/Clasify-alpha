@@ -1,0 +1,155 @@
+import AppKit
+import ClasifyCore
+import SwiftUI
+import Testing
+
+@testable import ClasifySkins
+
+/// CLA-337 (Jason 17:01 JST 12-15): on the iPhone, a list and the song panel show row shapes
+/// with a light sweep while they load, and the rows arrive top to bottom. Real-size pictures
+/// (1x and 2x) of the SE and the Pro Max for Designer 2's MATCH, as
+/// `phone-<phone>-cla337-<place>-<state>.png` (2x) and `...-1x.png` in `SNAPSHOT_DIR`, and a
+/// frame list of the Songs arrival (`cla337-frames/`).
+extension PocketSnapshotTests {
+    /// Draws `state` on `phone` at `scale`, with the sweep at `time` and, when the load ended,
+    /// the arrival `age` seconds after its end. Saves it when `SNAPSHOT_DIR` is set.
+    @discardableResult
+    func renderLoading(_ state: AppState, _ phone: Phone, _ file: String, time: Double, age: Double?,
+                       scale: Int) throws -> NSBitmapImageRep {
+        let skin = PocketSkin(state: state, interactive: false, phone: true)
+            .environment(\.phoneSafeArea, phone.safe)
+            .environment(\.animationTime, time)
+            .environment(\.loadEndAge, age)
+            .frame(width: phone.size.width, height: phone.size.height)
+        let renderer = ImageRenderer(content: skin)
+        renderer.scale = CGFloat(scale)
+        let image = try #require(renderer.cgImage)
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+           let png = bitmap.representation(using: .png, properties: [:]) {
+            let url = URL(fileURLWithPath: dir).appendingPathComponent(file)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try png.write(to: url)
+        }
+        return bitmap
+    }
+
+    /// The three places, each loading (`true`) or read.
+    func loadingPlaces() -> [(name: String, state: (Bool) -> AppState)] {
+        let lib = phoneLibrary()
+        func on(_ screens: [Screen]) -> (Bool) -> AppState {
+            { loading in
+                var s = lib
+                s.stack = [Frame(screen: .main)] + screens.map { Frame(screen: $0) }
+                s.top.loading = loading
+                return s
+            }
+        }
+        return [
+            ("songs", on([.tracks(playlist: Playlist.likedSongsID)])),
+            ("playlists", on([.playlists])),
+            ("panel", on([.coverFlow, .albumPanel(album: "applemusic:album:2")])),
+        ]
+    }
+
+    @Test func aLoadingListDrawsShapesOnlyOnThePhone() {
+        let phone = phoneLibrary()
+        for screen in [Screen.tracks(playlist: "p"), .albums, .playlists, .artists] {
+            #expect(PocketList.drawsShapes(Frame(screen: screen, loading: true), in: phone), "\(screen)")
+            // An error, or a list that is there: no shapes.
+            var error = Frame(screen: screen, loading: true)
+            error.error = true
+            #expect(!PocketList.drawsShapes(error, in: phone) && !PocketList.drawsShapes(Frame(screen: screen), in: phone))
+            // The Mac keeps "Loading…" with the spinner.
+            let mac = sampleState()
+            #expect(!PocketList.drawsShapes(Frame(screen: screen, loading: true), in: mac))
+            #expect(Labels.message(for: Frame(screen: screen, loading: true), in: mac)?.title == "Loading…")
+        }
+        #expect(!PocketList.drawsShapes(Frame(screen: .settings, loading: true), in: phone))
+        // The song panel: shapes on the phone, the message on the Mac.
+        var panel = phone
+        panel.stack = [Frame(screen: .main), Frame(screen: .coverFlow), Frame(screen: .albumPanel(album: "applemusic:album:2"), loading: true)]
+        let shown = AlbumPanel.Shown(panel)
+        #expect(shown?.loading == true && shown?.message == nil)
+        var mac = sampleState()
+        mac.stack = [Frame(screen: .main), Frame(screen: .coverFlow), Frame(screen: .albumPanel(album: "spotify:album:c"), loading: true)]
+        #expect(AlbumPanel.Shown(mac)?.loading == nil && AlbumPanel.Shown(mac)?.message?.title == "Loading…")
+    }
+
+    @Test func theRowsArriveTopToBottom() {
+        #expect(LoadArrival.row(0, since: nil) == 1)  // no arrival: the rows show at once
+        #expect(LoadArrival.row(0, since: 0) == 0 && abs(LoadArrival.row(0, since: 0.1) - 0.5) < 1e-9)
+        #expect(LoadArrival.row(0, since: 0.2) == 1)
+        #expect(LoadArrival.row(5, since: 0.2) == 0 && LoadArrival.row(5, since: 0.4) == 1)  // 40 ms a row
+        #expect(abs(LoadArrival.covers(since: 0.15) - 0.5) < 1e-9 && LoadArrival.covers(since: 0.3) == 1)
+        #expect(LoadArrival.sweep(loading: true, since: nil) == 1 && LoadArrival.sweep(loading: false, since: nil) == 0)
+        #expect(abs(LoadArrival.sweep(loading: false, since: 0.15) - 0.5) < 1e-9)
+        #expect(abs(LoadArrival.phase(at: 0.75) - 0.5) < 1e-9 && abs(LoadArrival.phase(at: 2.25) - 0.5) < 1e-9)
+        #expect(!LoadArrival.done(since: 0.35, rows: 6) && LoadArrival.done(since: 0.4, rows: 6))
+        #expect(ShapeWidths.twoLine(6) == ShapeWidths.twoLine(0) && ShapeWidths.oneLine(7) == 96)
+        // The 100° line through a 3:1 box runs left to right, a little down.
+        let line = LoadingSweep.points(angle: 100, size: CGSize(width: 900, height: 200))
+        #expect(line.start.x < 0.5 && line.end.x > 0.5 && line.start.y < line.end.y)
+    }
+
+    /// The shapes while loading, the arrival, and the rows; and a list read before shows its
+    /// rows at once, with no shapes (no flash on a normal open).
+    @Test func loadingShapesPicturesForTheMatch() throws {
+        let shape = (r: 0xcf, g: 0xd8, b: 0xe2)
+        for name in ["se", "pro-max"] {
+            let phone = try #require(Self.phones.first { $0.name == name })
+            let m = PocketMeasures.phone
+            let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: m.screenHeight)
+            func px(_ bitmap: NSBitmapImageRep, _ x: CGFloat, _ y: CGFloat, scale: Int) -> (Int, Int, Int) {
+                let c = bitmap.colorAt(x: Int(((look.screen.minX + x * look.scale) * CGFloat(scale)).rounded()),
+                                       y: Int(((look.screen.minY + y * look.scale) * CGFloat(scale)).rounded()))?
+                    .usingColorSpace(.sRGB) ?? .clear
+                return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+            }
+            func isShape(_ c: (Int, Int, Int)) -> Bool {
+                abs(c.0 - shape.r) <= 6 && abs(c.1 - shape.g) <= 6 && abs(c.2 - shape.b) <= 6
+            }
+            for place in loadingPlaces() {
+                for scale in [2, 1] {
+                    let suffix = scale == 1 ? "-1x" : ""
+                    let file = { (state: String) in "phone-\(name)-cla337-\(place.name)-\(state)\(suffix).png" }
+                    // The sweep at the middle of its pass (0.75 s of 1.5 s).
+                    let loading = try renderLoading(place.state(true), phone, file("loading"), time: 0.75, age: nil, scale: scale)
+                    try renderLoading(place.state(false), phone, file("mid"), time: 0.87, age: 0.12, scale: scale)
+                    let read = try renderLoading(place.state(false), phone, file("loaded"), time: 1, age: nil, scale: scale)
+                    guard place.name == "songs", scale == 2 else { continue }
+                    // Row 2's first bar (84 wide, from 9) at 70 units in: the shape while loading,
+                    // the glass when the list was read before.
+                    let row = (m.screenHeight - 19) / CGFloat(phoneLibrary().features.twoLineRows)
+                    let y = 19 + row * 2 + (row - 23) / 2 + 4.5
+                    #expect(isShape(px(loading, 70, y, scale: 2)), "\(name): row 2's shape \(px(loading, 70, y, scale: 2))")
+                    #expect(!isShape(px(read, 70, y, scale: 2)), "\(name): a list read before shows no shape")
+                }
+            }
+        }
+    }
+
+    /// The Songs arrival frame by frame on the Pro Max (1x): from 0.1 s before the load ends to
+    /// 0.5 s after, every 1/60 s, with each row's and the sweep's opacity in `frames.txt`.
+    @Test func loadingShapesFrameList() throws {
+        let phone = try #require(Self.phones.first { $0.name == "pro-max" })
+        let songs = try #require(loadingPlaces().first { $0.name == "songs" })
+        let rows = phoneLibrary().features.twoLineRows
+        var lines = ["t (s after the load ended) | sweep | real rows 0...\(rows - 1) (shapes = 1 - each)"]
+        for k in 0...36 {
+            let t = -0.1 + Double(k) / 60
+            let loading = t < 0
+            try renderLoading(songs.state(loading), phone, String(format: "cla337-frames/songs-%02d.png", k),
+                              time: 10 + t, age: loading ? nil : t, scale: 1)
+            let age: Double? = loading ? nil : t
+            let real = (0..<rows).map { loading ? 0 : LoadArrival.row($0, since: age) }
+            lines.append(String(format: "%+.3f | %.2f | ", t, LoadArrival.sweep(loading: loading, since: age))
+                + real.map { String(format: "%.2f", $0) }.joined(separator: " "))
+        }
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
+            try lines.joined(separator: "\n").write(
+                to: URL(fileURLWithPath: dir).appendingPathComponent("cla337-frames/frames.txt"), atomically: true, encoding: .utf8)
+        }
+        #expect(lines.count == 38)
+    }
+}

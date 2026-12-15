@@ -59,7 +59,8 @@ struct AlbumPanelCard: View {
                     .frame(width: AlbumPanel.width, height: height, alignment: .topLeading)
             } else {
                 AlbumPanel(text: text, sel: panel.sel, off: panel.off, height: height, scrollBar: state.scrollUntil > 0,
-                           message: panel.message, now: panel.bar ? Labels.now(in: state) : nil, t: state.t)
+                           message: panel.message, loading: panel.loading,
+                           now: panel.bar ? Labels.now(in: state) : nil, t: state.t)
                     // The back of the card: turned over once more, so it reads the right way.
                     .scaleEffect(x: turn < 1 ? -1 : 1, y: 1)
             }
@@ -112,6 +113,10 @@ struct AlbumPanel: View {
     let scrollBar: Bool
     /// Loading, an error or no songs: it shows in place of the rows (CLA-46).
     var message: Labels.Message? = nil
+    /// CLA-337, the iPhone (`Features.loadingShapes`): whether the album loads. While it does,
+    /// row shapes show in place of the rows, and then the rows arrive. Nil: no shapes (the Mac,
+    /// which shows `message`).
+    var loading: Bool? = nil
     /// The playing song, for the bar inside the panel's bottom edge (card AK, change 112). Nil: no bar.
     var now: Labels.NowText? = nil
     var t: Double = 0
@@ -202,6 +207,24 @@ struct AlbumPanel: View {
             Group {
                 if let message {
                     MessageView(message: message).frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let loading {
+                    // CLA-337: the shapes at the row pitch, the first with the selection bar.
+                    let slots = Self.shapeRows(height, bar: now != nil)
+                    LoadingRows(loading: loading, rows: slots) { arrived in
+                        VStack(spacing: 0) {
+                            ForEach(0..<slots, id: \.self) { i in
+                                Self.shape(i).opacity(1 - arrived(i))
+                            }
+                        }
+                    } real: { arrived in
+                        VStack(spacing: 0) {
+                            ForEach(text.songs.indices, id: \.self) { i in
+                                row(text.songs[i], selected: i == sel).opacity(arrived(i - off))
+                            }
+                        }
+                        .offset(y: -scroll)
+                    }
+                    .frame(maxHeight: .infinity, alignment: .top)
                 } else {
                     VStack(spacing: 0) {
                         ForEach(text.songs.indices, id: \.self) { i in row(text.songs[i], selected: i == sel) }
@@ -229,6 +252,19 @@ struct AlbumPanel: View {
                 .shadow(color: .black.opacity(Self.shadowOpacity), radius: Self.shadowRadius)
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// CLA-337: the shapes that fill the rows' room, the last one cut.
+    static func shapeRows(_ height: CGFloat, bar: Bool = false) -> Int {
+        max(1, Int((rowsHeight(height, bar: bar) / rowHeight).rounded(.up)))
+    }
+
+    /// Row `i`'s shape: the title's bar at 11 points in, the length's 24 point bar 11 points
+    /// from the right, and the row's faint bottom line, as a song row.
+    static func shape(_ i: Int) -> some View {
+        ShapeRow(first: ShapeWidths.panel(i), trailing: ShapeWidths.panelTime, selected: i == 0,
+                 height: rowHeight, leading: 11, trailingInset: 11)
+            .overlay(alignment: .bottom) { Color.black.opacity(0.06).frame(height: 1) }
     }
 
     /// A song row: bold 13, the title on the left and the length on the right, 11 points in
@@ -278,8 +314,10 @@ struct AlbumPanel: View {
     struct Shown: Equatable {
         let album: String
         let sel: Int, off: Int
-        /// Loading, an error or no songs (CLA-46).
+        /// Loading, an error or no songs (CLA-46). Not loading on the iPhone: it draws shapes.
         let message: Labels.Message?
+        /// CLA-337: on the iPhone, whether the album loads (`AlbumPanel.loading`). Nil on the Mac.
+        let loading: Bool?
         /// The bar for the playing song shows inside the panel (card AK, change 112).
         let bar: Bool
 
@@ -290,7 +328,9 @@ struct AlbumPanel: View {
             self.album = album
             sel = frame.sel
             off = frame.off
-            message = Labels.message(for: frame, in: state)
+            let shapes = state.features.loadingShapes
+            loading = shapes ? frame.loading && !frame.error : nil
+            message = loading == true ? nil : Labels.message(for: frame, in: state)
             bar = state.showsPanelBar
         }
 
@@ -337,7 +377,8 @@ struct CoverFly: View, Animatable {
             if fly < 0.5 {
                 // The panel's back, turned the right way, as in `AlbumPanelCard`.
                 AlbumPanel(text: text, sel: panel.sel, off: panel.off, height: height, scrollBar: false,
-                           message: panel.message, now: panel.bar ? Labels.now(in: state) : nil, t: state.t)
+                           message: panel.message, loading: panel.loading,
+                           now: panel.bar ? Labels.now(in: state) : nil, t: state.t)
                     .scaleEffect(x: -1, y: 1)
             } else {
                 CoverArt(image: albumCover, notesSize: 51)

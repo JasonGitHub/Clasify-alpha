@@ -1,0 +1,230 @@
+import SwiftUI
+
+/// CLA-337 (Jason 17:01 JST 12-15, "Let's build it"; spec design-review/iphone-cx/loading/
+/// loading-build-spec.md): on the iPhone (`Features.loadingShapes`), a list and the song panel
+/// show grey row shapes with a light sweep while they load, in place of "Loading…" with a
+/// spinner. When the load ends, the rows arrive top to bottom: each row's shape fades out and
+/// the real row fades in, in 0.2 s, 40 ms later per row, and the sweep fades out in 0.3 s.
+/// Only the drawing changes: the same reads, moves and wheel as before.
+enum LoadArrival {
+    /// One row's fade, and the wait from one row to the next.
+    static let rowTime = 0.2, rowStep = 0.04
+    /// The sweep's fade out when the load ends, and the covers' fade in (Cover Flow).
+    static let sweepFade = 0.3, coverTime = 0.3
+    /// One pass of the sweep, left to right.
+    static let sweepPass = 1.5
+
+    /// How far row `i` (0 = the top row on screen) has arrived, `t` seconds after the load
+    /// ended: 0 = its shape, 1 = the real row. Nil `t`: no arrival runs, so the real row.
+    static func row(_ i: Int, since t: Double?) -> Double {
+        guard let t else { return 1 }
+        return min(1, max(0, (t - rowStep * Double(i)) / rowTime))
+    }
+
+    /// The covers' fade in, all together.
+    static func covers(since t: Double?) -> Double {
+        guard let t else { return 1 }
+        return min(1, max(0, t / coverTime))
+    }
+
+    /// The sweep's opacity: full while loading, then a 0.3 s fade out.
+    static func sweep(loading: Bool, since t: Double?) -> Double {
+        if loading { return 1 }
+        guard let t else { return 0 }
+        return min(1, max(0, 1 - t / sweepFade))
+    }
+
+    /// Where the sweep is in its pass at `time` seconds, 0 to 1.
+    static func phase(at time: Double) -> Double {
+        let p = time.truncatingRemainder(dividingBy: sweepPass) / sweepPass
+        return p < 0 ? p + 1 : p
+    }
+
+    /// The arrival of `rows` rows has ended `t` seconds after the load ended.
+    static func done(since t: Double, rows: Int) -> Bool {
+        t >= max(rowStep * Double(max(rows - 1, 0)) + rowTime, sweepFade)
+    }
+}
+
+/// The shapes' bar widths, per row from the top, from the spec's mock. They repeat when more
+/// rows show.
+enum ShapeWidths {
+    /// Song and album lists: the first line's bar, the second line's bar.
+    static let twoLine: [(CGFloat, CGFloat)] = [(92, 74), (118, 96), (84, 140), (104, 70), (98, 66), (60, 88)]
+    /// Playlists, Artists and other one-line lists.
+    static let oneLine: [CGFloat] = [96, 62, 40, 44, 58, 104, 70]
+    /// The song panel's title bars; each row also has a 24 point bar for the length at the right.
+    static let panel: [CGFloat] = [70, 84, 62, 78, 48, 66, 72, 128, 116]
+    static let panelTime: CGFloat = 24
+
+    static func twoLine(_ i: Int) -> (CGFloat, CGFloat) { twoLine[i % twoLine.count] }
+    static func oneLine(_ i: Int) -> CGFloat { oneLine[i % oneLine.count] }
+    static func panel(_ i: Int) -> CGFloat { panel[i % panel.count] }
+}
+
+/// One row's shape: a 9 point bar (#cfd8e2), and on a two-line row a 7 point bar (#e1e7ee) 7
+/// points under it, both with 2 point corners, at the row's text inset. A panel row has its
+/// length's bar at the right. The selected row has the built selection bar, with white bars at
+/// 80 % and 50 %.
+struct ShapeRow: View {
+    let first: CGFloat
+    /// The second line's bar, under the first. Nil on a one-line row.
+    var second: CGFloat? = nil
+    /// The length's bar at the right (song panel). Nil in lists.
+    var trailing: CGFloat? = nil
+    let selected: Bool
+    let height: CGFloat
+    var leading: CGFloat = 9
+    var trailingInset: CGFloat = 10
+
+    static let firstColor = Color(hex: 0xcfd8e2), secondColor = Color(hex: 0xe1e7ee)
+    static let firstHeight: CGFloat = 9, secondHeight: CGFloat = 7, gap: CGFloat = 7, radius: CGFloat = 2
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: Self.gap) {
+                bar(first, Self.firstHeight, selected ? .white.opacity(0.8) : Self.firstColor)
+                if let second { bar(second, Self.secondHeight, selected ? .white.opacity(0.5) : Self.secondColor) }
+            }
+            Spacer(minLength: 0)
+            if let trailing { bar(trailing, Self.secondHeight, selected ? .white.opacity(0.5) : Self.secondColor) }
+        }
+        .padding(.leading, leading)
+        .padding(.trailing, trailingInset)
+        .frame(height: height)
+        .background { if selected { Pocket.selection } }
+    }
+
+    private func bar(_ width: CGFloat, _ height: CGFloat, _ color: Color) -> some View {
+        RoundedRectangle(cornerRadius: Self.radius).fill(color).frame(width: width, height: height)
+    }
+}
+
+/// The light sweep over the loading area: a band, white 0 % / 65 % / 0 % at 40 / 50 / 60 % of
+/// a gradient at 100° that is 3 times the area's width (the mock's `background-size: 300%`),
+/// moved from its right end to its left end in one pass, so the band goes left to right.
+struct LoadingSweep: View {
+    /// Where the pass is, 0 to 1.
+    let phase: Double
+
+    static let band = Gradient(stops: [
+        .init(color: .white.opacity(0), location: 0.4), .init(color: .white.opacity(0.65), location: 0.5),
+        .init(color: .white.opacity(0), location: 0.6),
+    ])
+
+    /// The CSS gradient line of `angle` degrees through a box `size`: its start and end as
+    /// unit points of the box.
+    static func points(angle: Double, size: CGSize) -> (start: UnitPoint, end: UnitPoint) {
+        let a = angle * .pi / 180
+        let dx = sin(a), dy = -cos(a)  // CSS: 0° points up, 90° right; y grows down
+        let length = abs(size.width * dx) + abs(size.height * dy)
+        let w = max(size.width, 0.001), h = max(size.height, 0.001)
+        let hx = dx * length / 2 / w, hy = dy * length / 2 / h
+        return (UnitPoint(x: 0.5 - hx, y: 0.5 - hy), UnitPoint(x: 0.5 + hx, y: 0.5 + hy))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            let wide = CGSize(width: 3 * w, height: h)
+            let line = Self.points(angle: 100, size: wide)
+            LinearGradient(gradient: Self.band, startPoint: line.start, endPoint: line.end)
+                .frame(width: wide.width, height: h)
+                // background-position 100% -> 0%: the box starts at -2w and ends at 0.
+                .offset(x: -2 * w * (1 - phase))
+        }
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct LoadEndAgeKey: EnvironmentKey {
+    static let defaultValue: Double? = nil
+}
+
+extension EnvironmentValues {
+    /// Snapshots only: the seconds since the load ended, so a picture shows one known frame of
+    /// the rows' arrival (CLA-337). Nil: the view's own clock.
+    var loadEndAge: Double? {
+        get { self[LoadEndAgeKey.self] }
+        set { self[LoadEndAgeKey.self] = newValue }
+    }
+}
+
+/// The rows of a list or the song panel while they load and arrive: the real rows, and over
+/// them the shapes and the sweep. While loading, `real` gets 0 for every row; when the load
+/// ends, each row's arrival (`LoadArrival.row`), and the shapes fade out the other way. When
+/// the arrival is over, or when the rows were there at once (a list read before), only the
+/// real rows draw, with no clock.
+struct LoadingRows<Shapes: View, Real: View>: View {
+    let loading: Bool
+    /// The rows on screen, for the arrival's length.
+    let rows: Int
+    /// The shapes, with each row's arrival (0 = the shape shows fully).
+    @ViewBuilder let shapes: (_ arrived: @escaping (Int) -> Double) -> Shapes
+    /// The real rows, with each row's arrival (1 = the row shows fully).
+    @ViewBuilder let real: (_ arrived: @escaping (Int) -> Double) -> Real
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.animationTime) private var fixedTime
+    @Environment(\.loadEndAge) private var fixedAge
+    @Environment(\.pocketMeasures.effectInterval) private var effectInterval
+    /// When this view saw the load end (seconds since 2001). Nil: it never saw a load, or the
+    /// arrival is over.
+    @State private var endedAt: Double?
+    /// This view saw the rows load. It holds the shapes on the frame where the load ends,
+    /// before `endedAt` is set, so the real rows never flash in at full for one frame.
+    @State private var sawLoading = false
+    @State private var start = Date.timeIntervalSinceReferenceDate
+
+    var body: some View {
+        Group {
+            if loading || arriving {
+                // Reduce Motion: no sweep, and nothing fades (the rows show at once).
+                let still = reduceMotion || fixedTime != nil || (fixedAge != nil && !loading)
+                TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: still)) { context in
+                    let now = context.date.timeIntervalSinceReferenceDate
+                    let age: Double? = loading || reduceMotion ? nil : fixedAge ?? endedAt.map { max(0, now - $0) } ?? 0
+                    let arrived: (Int) -> Double = { i in loading ? 0 : LoadArrival.row(i, since: age) }
+                    ZStack(alignment: .topLeading) {
+                        real(arrived)
+                        shapes(arrived)
+                            // VoiceOver reads "Loading…" as before; the shapes that fade out say nothing.
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Loading…")
+                            .accessibilityHidden(!loading)
+                    }
+                    // Over the rows' room only (an overlay takes the stack's size).
+                    .overlay {
+                        if !reduceMotion {
+                            LoadingSweep(phase: LoadArrival.phase(at: fixedTime ?? now - start))
+                                .opacity(LoadArrival.sweep(loading: loading, since: age))
+                        }
+                    }
+                }
+            } else {
+                real { _ in 1 }
+            }
+        }
+        .onAppear { if loading { sawLoading = true } }
+        .onChange(of: loading) { was, isLoading in
+            if was && !isLoading { endedAt = Date.timeIntervalSinceReferenceDate }
+            if isLoading { endedAt = nil }
+            sawLoading = isLoading
+        }
+        .task(id: endedAt) {
+            // Ends the clock once every row is in.
+            guard let ended = endedAt else { return }
+            let left = max(LoadArrival.rowStep * Double(max(rows - 1, 0)) + LoadArrival.rowTime, LoadArrival.sweepFade)
+            try? await Task.sleep(for: .seconds(left + 0.05))
+            if endedAt == ended { endedAt = nil }
+        }
+    }
+
+    /// The rows are still arriving (or a snapshot shows one frame of it).
+    private var arriving: Bool {
+        if let fixedAge { return !LoadArrival.done(since: fixedAge, rows: rows) }
+        return sawLoading || endedAt != nil
+    }
+}
