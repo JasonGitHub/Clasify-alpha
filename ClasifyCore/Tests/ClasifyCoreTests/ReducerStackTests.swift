@@ -93,6 +93,8 @@ import Testing
         }
     }
 
+    /// Measured on main e94c615 (CLA-350): 440 KB on macOS 15 CI (Xcode), 438 KB on Linux CI
+    /// (swift:6.0). Swift 6.2.4 on x86_64 Linux measured 608 KB: a newer compiler can need more.
     @Test func reduceUsesLessStackThanATestThreadHas() {
         let used = Self.highWater { Self.script() }
         print("CLA-350 reduce stack high-water: \(used / 1024) KB (\(used) bytes)")
@@ -103,7 +105,7 @@ import Testing
     /// The size of one `AppState` value. Each copy of it on the stack (a parameter, a local, a
     /// temporary) costs this much in a debug frame, so a bigger state brings the reducer nearer
     /// the stack limit (CLA-306, #923).
-    static let stateLimit = 64 * 1024  // set from the first measured number in this PR
+    static let stateLimit = 4 * 1024  // measured 2,680 bytes on main e94c615 (CLA-350), macOS and Linux
 
     @Test func appStateStaysSmall() {
         let size = MemoryLayout<AppState>.size, stride = MemoryLayout<AppState>.stride
