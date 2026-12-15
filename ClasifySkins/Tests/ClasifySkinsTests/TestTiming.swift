@@ -42,12 +42,40 @@ enum TestTiming {
         return "inflight \(names.count): " + names.prefix(12).joined(separator: ", ")
     }
 
+    /// While the main queue does not answer, `/usr/bin/sample` takes the process's stacks for
+    /// 3 s, at most 4 times, 60 s apart. The text goes to SNAPSHOT_DIR (the run's picture pack).
+    static let samples = Mutex<(count: Int, last: Date?)>((0, nil))
+
+    static func sampleIfDue(_ waited: Double) {
+        guard waited > 10, let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
+        let n: Int? = samples.withLock { s in
+            guard s.count < 4, s.last.map({ Date().timeIntervalSince($0) > 60 }) ?? true else { return nil }
+            s.count += 1
+            s.last = Date()
+            return s.count
+        }
+        guard let n else { return }
+        let out = "\(dir)/timing-sample-\(n).txt"
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+        task.arguments = [String(ProcessInfo.processInfo.processIdentifier), "3", "-file", out]
+        do {
+            try task.run()
+            task.waitUntilExit()
+            log("sample \(n) written: \(out) (exit \(task.terminationStatus))")
+        } catch {
+            log("sample \(n) failed: \(error)")
+        }
+    }
+
     static let watchdog: Void = {
         every {
             let asked = Date(), answered = Answer(), done = DispatchSemaphore(value: 0)
             DispatchQueue.main.async { answered.time.withLock { $0 = Date() }; done.signal() }
             while done.wait(timeout: .now() + 2) == .timedOut {
-                log(String(format: "probe main waiting %.0f; %@", Date().timeIntervalSince(asked) * 1000, inflight()))
+                let waited = Date().timeIntervalSince(asked)
+                log(String(format: "probe main waiting %.0f; %@", waited * 1000, inflight()))
+                sampleIfDue(waited)
             }
             let at = answered.time.withLock { $0 } ?? Date()
             log(String(format: "probe main %.0f", at.timeIntervalSince(asked) * 1000))
