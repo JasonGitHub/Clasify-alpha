@@ -65,7 +65,11 @@ public enum AppleMusicReads {
     }
 
     /// CLA-352 (log only): the songs of the last merged Songs list that only a playlist has (not
-    /// in the library's Songs list), for the play log's queue kinds (`QueueKinds`).
+    /// in the library's Songs list), for the play log's queue kinds (`QueueKinds`). Safe under
+    /// strict concurrency: `AppleMusicReads` is `@MainActor`, so this is main-actor state; only
+    /// `allSongs()` writes it and only `AppleMusicPlayer` (also `@MainActor`) reads it. It keeps
+    /// the last merged read, so a later queue of another list (Liked, an album) is checked against
+    /// it too: a song of that list that only a playlist has still shows lower case.
     static var playlistOnly: Set<MusicItemID> = []
 
     /// CLA-223: the Songs setting All: the Songs list's songs, then each library playlist's songs

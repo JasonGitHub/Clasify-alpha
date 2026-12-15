@@ -558,6 +558,7 @@ public final class AppleMusicPlayer: Player {
         (addWait, reorderWait, addedAt, lastAddAt) = (nil, nil, nil, nil)
         queueSetAt = .now
         (seenEntries, playingPoll) = (nil, nil)  // CLA-352 (log only)
+        addedIDs = [first.id.rawValue]  // CLA-352 (log only)
         setModes()
         log.add("player load \(id) modes shuffle \(shuffle) (ours) repeat \(repeatMode.rawValue), "
             + "queue \(order.count) from row \(row), start with \(ordered.count)")
@@ -614,6 +615,7 @@ public final class AppleMusicPlayer: Player {
         queue.entries.append(contentsOf: added.map { ApplicationMusicPlayer.Queue.Entry($0) })
         let after = queue.entries.count
         seenEntries = (id, after)  // CLA-352 (log only): our own add is no change to report
+        addedIDs.formUnion(added.map(\.id.rawValue))  // CLA-352 (log only)
         (addedAt, lastAddAt) = (.now, .now)
         queueQueued = rows.upperBound
         log.add("player load \(id) top up (\(why)): \(rows.count) songs, entries \(before) -> \(after) in \(PlayLog.ms(since: started)) ms, "
@@ -663,6 +665,7 @@ public final class AppleMusicPlayer: Player {
         // CLA-245: the song, then the next step of the new order; `topUp` adds the rest near the end.
         let next = QueueOrder.topUpRows(count: order.count, queued: 1)
         let entries = order[next].map { ApplicationMusicPlayer.Queue.Entry(queueSongs[$0]) }
+        addedIDs.formUnion(order[next].map { queueSongs[$0].id.rawValue })  // CLA-352 (log only)
         queue.entries.replaceSubrange(queue.entries.index(after: index)..<queue.entries.endIndex, with: entries)
         queue.entries.removeSubrange(queue.entries.startIndex..<index)
         (queueFirst, queueShape) = (row, shape)
@@ -779,7 +782,7 @@ public final class AppleMusicPlayer: Player {
             if log.isOn {  // CLA-352 (log only): when the player last played, and what the queue holds now
                 log.add("poll stopped: last playing poll "
                     + (playingPoll.map { "\(PlayLog.ms(since: $0.at)) ms ago at \(Int($0.time)) s" } ?? "none")
-                    + ", kinds \(Self.kinds(player.queue.entries))")
+                    + ", kinds \(kept(player.queue.entries))")
             }
             lastPlaying = false
             return send(.trackEnded(generation: generation))
@@ -861,6 +864,18 @@ public final class AppleMusicPlayer: Player {
     /// queue, for this load; and the last poll that saw the player playing (its time in the song).
     private var seenEntries: (id: Int, count: Int)?
     private var playingPoll: (at: ContinuousClock.Instant, time: Double)?
+    /// CLA-352 (log only): the IDs of the songs that this queue got from us, in memory only and
+    /// never logged, to count kept entries whose song came back under another ID.
+    private var addedIDs: Set<String> = []
+
+    /// The kinds of the entries MusicKit holds, and how many carry an ID that we added.
+    private func kept(_ entries: some Sequence<ApplicationMusicPlayer.Queue.Entry>) -> String {
+        let ids = entries.map { entry -> String? in
+            if case .song(let song) = entry.item { return song.id.rawValue }
+            return nil
+        }
+        return Self.kinds(entries) + ", " + QueueKinds.ours(ids, added: addedIDs)
+    }
 
     /// CLA-352 (log only): a line when MusicKit's entry count changes with no add of ours, with
     /// the kinds of song that it kept (`QueueKinds`). Only reads.
@@ -872,7 +887,7 @@ public final class AppleMusicPlayer: Player {
         guard entries.count != seen.count else { return }
         seenEntries = (loadID, entries.count)
         log.add("poll entries \(seen.count) -> \(entries.count) with no change of ours: status \(status), "
-            + "\(Int(player.playbackTime)) s, kinds \(Self.kinds(entries))")
+            + "\(Int(player.playbackTime)) s, kinds \(kept(entries))")
     }
 
     private static func kinds(_ entries: some Sequence<ApplicationMusicPlayer.Queue.Entry>) -> String {
