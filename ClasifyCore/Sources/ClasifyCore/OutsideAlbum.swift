@@ -79,7 +79,8 @@ public enum OutsideAlbum {
     /// songs of album `id`: those with its ID, else the songs with its title that still have no
     /// picture (their read failed). A song that got another picture is another release.
     public static func afterCoverRead(_ id: String, in tracks: [Track]) -> [Int] {
-        songs(of: id, in: tracks)
+        let own = songs(of: id, in: tracks)
+        return own.isEmpty ? sameTitle(id, in: tracks) : own
     }
 
     /// CLA-333 proof for the play log, counts only (no names, no IDs): of the songs in `tracks`
