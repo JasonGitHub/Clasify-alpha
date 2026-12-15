@@ -95,15 +95,17 @@ import Testing
 
     /// Measured on main e94c615 (CLA-350): 440 KB on macOS 15 CI (Xcode), 438 KB on Linux CI
     /// (swift:6.0). Swift 6.2.4 on x86_64 Linux measured 608 KB: a newer compiler can need more.
+    /// After the `ReducerRun` struct (#936): 329 KB on macOS CI, 261 KB on Linux CI.
     @Test func reduceUsesLessStackThanATestThreadHas() {
         let used = Self.highWater { Self.script() }
         print("CLA-350 reduce stack high-water: \(used / 1024) KB (\(used) bytes)")
         #expect(used > 0)
-        // The 512 KB limit is the stack of a macOS test thread, where the reducer crashed. A Linux
+        // A macOS test thread has 512 KB, where the reducer crashed. The limit is 400 KB: the
+        // measured 329 KB with room, so a growth that would crash shows here first. A Linux
         // test thread has more, and the number there changes with the toolchain (608-619 KB on
         // Swift 6.2.4 x86_64), so Linux prints it only.
         #if canImport(Darwin)
-        #expect(used < 512 * 1024, "reduce used \(used / 1024) KB of stack; a macOS test thread has 512 KB")
+        #expect(used < 400 * 1024, "reduce used \(used / 1024) KB of stack (limit 400 KB); a macOS test thread has 512 KB")
         #endif
     }
 
