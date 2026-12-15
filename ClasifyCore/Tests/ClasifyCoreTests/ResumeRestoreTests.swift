@@ -212,4 +212,14 @@ import Testing
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: AppState(), env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: saved)
         #expect(store.state.resumeWaiting == nil && ResumeSpot(from: saved) == nil)
     }
+
+    /// Codex on #895: a read that answers after a sign-out (here a session that expired) shows
+    /// nothing; the spot waits and is read again after the next sign-in.
+    @Test func aReadFromBeforeASignOutShowsNothing() {
+        var s = waiting()
+        send(&s, .tick, .expire)
+        send(&s, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
+        #expect(!s.signedIn && s.current == nil && s.resumePick == nil && s.resumeWaiting == spot)
+        #expect(!s.resumeBox.value.reading)
+    }
 }
