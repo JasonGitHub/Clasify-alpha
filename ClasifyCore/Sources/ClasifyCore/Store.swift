@@ -282,6 +282,8 @@ public final class Store {
     @ObservationIgnored private var after: (problem: String, at: Double, back: Bool, service: MusicService)?
     /// Where the settings are saved. When set, `init` loads them into the state.
     @ObservationIgnored private let settingsStore: (any SettingsStore)?
+    /// CLA-331: the last spot written to (or loaded from) `settingsStore`.
+    @ObservationIgnored private var resumeWritten: ResumeSpot?
     /// Card BV: the launch check's source. With none, the check finds nothing.
     @ObservationIgnored private let betaFeed: (any BetaFeed)?
     /// CLA-128: the activation server. With none, the requests get no answer.
@@ -304,6 +306,7 @@ public final class Store {
         }
         if let settings {
             self.state.settings = Settings(from: settings)
+            resumeWritten = ResumeSpot(from: settings)
             // The player keeps its own shuffle and repeat for when it takes over playback later.
             player.setShuffle(self.state.shuffle)
             player.setRepeat(self.state.repeatMode)
@@ -457,6 +460,19 @@ public final class Store {
         }
     }
 
+    /// CLA-331: writes the song on screen and its place, in this `send`, so a kill or an update
+    /// right after a quit or the app leaving the front finds it saved.
+    private func saveResumeSpot(_ action: Action, from before: AppState, to store: any SettingsStore) {
+        var now = action == .appInactive
+        if case .willQuit = action { now = true }
+        switch ResumeSpot.write(before: before.resumeSpot, after: state.resumeSpot, written: resumeWritten,
+                                playing: state.isPlaying, now: now) {
+        case .spot(let spot)?: ResumeSpot.save(spot, to: store); resumeWritten = spot
+        case .remove?: ResumeSpot.save(nil, to: store); resumeWritten = nil
+        case nil: break
+        }
+    }
+
     /// The action's case name only, never its values (a song list can be long).
     nonisolated static func caseName(_ action: Action) -> String {
         Mirror(reflecting: action).children.first?.label ?? "\(action)"
@@ -473,6 +489,7 @@ public final class Store {
         if case .controlBack = action, before.controlLostAt != nil { after?.back = true }
         if case .willQuit = action { finishAfter(at: now, quit: true) } else { finishAfter(at: now, quit: false) }
         if let settingsStore, state.settings != before.settings { state.settings.save(to: settingsStore) }
+        if let settingsStore { saveResumeSpot(action, from: before, to: settingsStore) }
         if case .wheel = action, wheelMoved(from: before, to: state) { onWheelStep?() }
         // CLA-306: a cover that the finger or a coast brings to the middle taps (no click sound).
         if action.isFlow, Self.flowMoved(from: before, to: state) {
