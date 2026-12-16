@@ -382,13 +382,18 @@ struct K3DShadow: View {
         let cutLo = cut.reduce(SIMD2(Double.infinity, .infinity)) { simd_min($0, $1) } - 1
         let cutHi = cut.reduce(SIMD2(-Double.infinity, -.infinity)) { simd_max($0, $1) } + 1
         let color = Self.color(black: pose.shadowBlack ?? (pose.black ? 1 : 0))
+        // CLA-299 step 2 (#875 rest pictures: no dark line at the bottom corners, the ground in
+        // the edge pixels): with the body hidden, the opaque 2D device lies over the shadow, as
+        // over `PocketSkin`'s own. Its outline is not the mesh's, so the shadow is not cut: it
+        // runs on under the whole device, as SwiftUI's does.
+        let inset = pose.hidden ? 1e6 : Double(K3DShadow.cutInset) * s * px
         let extent = SIMD2(Double(used.x), Double(used.y)) / k
         let uniforms = Uniforms(
             rect: SIMD4(Float(origin.x), Float(origin.y), Float(extent.x), Float(extent.y)),
             color: SIMD4(color.x, color.y, color.z, color.w * Float(fade)),
             cutBox: SIMD4(Float(cutLo.x), Float(cutLo.y), Float(cutHi.x), Float(cutHi.y)),
-            inner: Self.inner(edges, lo: cutLo, hi: cutHi, inset: Double(K3DShadow.cutInset) * s * px + 1),
-            toUV: SIMD2(Float(k) / full.x, Float(k) / full.y), inset: Float(Double(K3DShadow.cutInset) * s * px), count: UInt32(edges.count))
+            inner: Self.inner(edges, lo: cutLo, hi: cutHi, inset: inset + 1),
+            toUV: SIMD2(Float(k) / full.x, Float(k) / full.y), inset: Float(inset), count: UInt32(edges.count))
         // Where the shadow is still seen (2 sigma past the copy: under 1% of its strength).
         let seen = (lo - 2 * sigma, hi + 2 * sigma)
         let cutOff = seen.0.x < 0 || seen.0.y < 0 || seen.1.x > Double(target.x) || seen.1.y > Double(target.y)

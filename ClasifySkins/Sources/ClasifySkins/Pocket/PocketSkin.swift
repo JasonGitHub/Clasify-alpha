@@ -36,6 +36,7 @@ public struct PocketSkin: View {
     @Environment(\.pocketPreview) private var preview
     /// SPIKE (CLA-101): off while the 3D flip draws this shadow itself.
     @Environment(\.pocketDropShadow) private var dropShadow
+    @Environment(\.pocketShadowCopy) private var shadowCopy
     /// Changes 289 and 290: a color spin sets the color, with no fade.
     @Environment(\.spinColor) private var spinColor
     /// The frame test: this device reports the color it draws (`K3DFrameLog`).
@@ -122,7 +123,7 @@ public struct PocketSkin: View {
                 .offset(x: wheel.box.minX, y: wheel.box.minY)
         }
         .frame(width: b.width, height: b.height, alignment: .topLeading)
-        .background { NanoBody(color: color, shadow: !preview && dropShadow) }
+        .background { NanoBody(color: color, shadow: !preview && dropShadow, copy: !preview && shadowCopy) }
     }
     #endif
 
@@ -157,7 +158,7 @@ public struct PocketSkin: View {
         .frame(width: Self.classicSize.width, height: Self.classicSize.height, alignment: .top)
         .background {
             // A new color crossfades in 0.45 s (card AW, changes 150 and 203).
-            Bodies(black: fade ?? (color == .black ? 1 : 0), shadow: !preview && dropShadow)
+            Bodies(black: fade ?? (color == .black ? 1 : 0), shadow: !preview && dropShadow, copy: !preview && shadowCopy)
                 .animation(colorFade, value: color)
         }
     }
@@ -355,6 +356,9 @@ private struct Bodies: View, Animatable {
     var black: Double
     /// The drop shadow shows: not on a setup screen's small device, nor while the 3D flip draws it.
     let shadow: Bool
+    /// CLA-299 step 2: with no shadow, the shadow's black copy still lies under the body
+    /// (`pocketShadowCopy`).
+    var copy = false
 
     // `Animatable` is nonisolated while `View` is on the main actor. `black` is a plain Double
     // in a value type, so reading and writing it from any isolation is safe.
@@ -371,6 +375,8 @@ private struct Bodies: View, Animatable {
                 // body above always covers it.
                 RoundedRectangle(cornerRadius: 34).fill(Color.black).padding(.top, PocketSkin.shadowDrop)
                     .shadow(color: PocketSkin.shadowColor(black), radius: 20, y: 20)
+            } else if copy {
+                RoundedRectangle(cornerRadius: 34).fill(Color.black).padding(.top, PocketSkin.shadowDrop)
             }
             // Hidden once the fade ends, so no Silver shows at Black's soft outer edge.
             PocketSkin.device(.silver).opacity(black < 1 ? 1 : 0)

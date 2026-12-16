@@ -33,6 +33,9 @@ struct NanoBody: View {
     let color: K3DBody.NanoColor
     /// The drop shadow shows: not while the 3D flip draws it.
     let shadow: Bool
+    /// CLA-299 step 2: with no shadow, the shadow's black copy still lies under the body
+    /// (`pocketShadowCopy`).
+    var copy = false
 
     var body: some View {
         let b = K3DBody.nano(color), size = CGSize(width: b.width, height: b.height)
@@ -41,6 +44,8 @@ struct NanoBody: View {
             if shadow {
                 RoundedRectangle(cornerRadius: b.radius).fill(Color.black).padding(.top, PocketSkin.shadowDrop)
                     .shadow(color: PocketSkin.shadowColor(black ? 1 : 0), radius: 20, y: 20)
+            } else if copy {
+                RoundedRectangle(cornerRadius: b.radius).fill(Color.black).padding(.top, PocketSkin.shadowDrop)
             }
             PocketSkin.device(black ? .black : .silver, size: size, radius: b.radius).tinted(K3DTry.tint(color))
             RoundedRectangle(cornerRadius: window.radius)
