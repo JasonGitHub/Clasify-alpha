@@ -64,6 +64,15 @@ public struct LockCardContent: Codable, Hashable, Sendable {
         }
     }
 
+    /// The card shows something new, or its time is more than 2 s from the song's.
+    public static func differs(_ old: LockCardContent, _ new: LockCardContent, at now: Date) -> Bool {
+        old.title != new.title || old.artist != new.artist || old.album != new.album
+            || old.position != new.position || old.count != new.count || old.playing != new.playing
+            || old.duration != new.duration || old.cover != new.cover || old.coverFile != new.coverFile
+            || old.screen != new.screen  // CLA-310
+            || abs(old.elapsed(at: now) - new.elapsed(at: now)) > 2
+    }
+
     public init(title: String, artist: String, album: String, position: Int, count: Int, playing: Bool,
                 elapsed: Double, duration: Double, at: Date, cover: Data?, coverFile: String? = nil,
                 screen: ScreenGlass? = nil) {
