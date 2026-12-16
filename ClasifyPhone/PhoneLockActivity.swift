@@ -13,8 +13,9 @@ import UIKit
 final class PhoneLockActivity {
     private var activity: Activity<LockActivityAttributes>?
     private var sent: LockCardContent?
-    /// The cover's thumbnail, made once for each cover (memory only).
-    private var thumb: (coverID: String, data: Data)?
+    /// The cover's thumbnail, made once for each cover (memory only). CLA-354: from the large
+    /// cover when the small one is not in memory.
+    private var thumb = LockThumb()
     /// CLA-240 step B: the large cover written to the App Group for the card (`LockCoverFile`),
     /// by its cover ID, and a cover ID whose write failed, so it is not tried each tick.
     private var sharp: (coverID: String, name: String)?
@@ -278,11 +279,20 @@ final class PhoneLockActivity {
         return (written.name, false)
     }
 
+    /// CLA-354: the small cover's thumbnail, or else the large cover's when only that one is in
+    /// memory (`LockThumb`); the first one of a song is kept.
     private func cover(in state: AppState, _ artwork: ArtworkLoader) -> Data? {
-        guard let id = LockCardContent.coverID(in: state) else { return nil }
-        if let thumb, thumb.coverID == id { return thumb.data }
-        guard let image = artwork.image(for: id), let data = LockCardContent.thumbnail(of: image) else { return nil }
-        thumb = (id, data)
-        return data
+        let id = LockCardContent.coverID(in: state)
+        let large = state.current.flatMap { state.track($0)?.largeCoverID }
+        let small = id.flatMap { artwork.image(for: $0) }
+        // The large cover only when the small one is not in memory (it is the sharp file's, so it loads anyway).
+        let got = thumb.take(id: id, small: small, large: small == nil ? large.flatMap { artwork.image(for: $0) } : nil,
+                             smallLoading: id.map { artwork.isLoading($0) } ?? false, at: Self.clock)
+        if let line = got.line { PlayLog.shared.add(line) }
+        return got.data
     }
+
+    /// Seconds on a steady clock, for `LockThumb`'s 10 s line.
+    private static var clock: Double { Double(PlayLog.ms(since: clockStart)) / 1000 }
+    private static let clockStart = ContinuousClock.now
 }
