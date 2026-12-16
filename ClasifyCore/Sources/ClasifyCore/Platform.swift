@@ -85,6 +85,9 @@ public struct Features: Equatable, Sendable {
     /// Now Playing at once in its empty form (`Screen.nowLoading`), not the loading song list.
     /// The phone only; the Mac keeps the loading song list.
     public var playOpensNow: Bool
+    /// CLA-353 (Jason "ok" 12-16): while a song is starting (`AppState.startAskedAt`), a Play
+    /// press does not pause; the start goes on and the music comes. The phone only.
+    public var playKeepsStart: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -116,6 +119,7 @@ public struct Features: Equatable, Sendable {
         coverFlowSwipe = !mac
         loadingShapes = !mac
         playOpensNow = !mac
+        playKeepsStart = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

@@ -386,6 +386,8 @@ let seekSettle = 3.0
 let loopSlack = 3.0
 /// How far a position can be from the seek target, plus the time since the seek, and still be taken.
 let seekSlack = 2.0
+/// CLA-353: the longest a song's start holds Play on the phone (`Features.playKeepsStart`).
+let startHold = 8.0
 
 /// The most covers that take turns on the main menu.
 public let mainArtCount = 8

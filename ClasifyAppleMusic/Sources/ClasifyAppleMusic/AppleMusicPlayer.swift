@@ -223,7 +223,11 @@ public final class AppleMusicPlayer: Player {
                     + "entries \(player.queue.entries.count)")
             }
             guard id == loadID else { return }
-            if let time { player.playbackTime = time }
+            if let time {
+                let setting = ContinuousClock.now
+                player.playbackTime = time
+                log.add("player load \(id) place set \(PlayLog.ms(since: setting)) ms")  // CLA-353 (log only)
+            }
             if wantsPlay { try await player.play() }
             log.add("player load \(id) play() " + (wantsPlay ? "ok" : "not asked") + ", \(playerNow())")
             if let silentSince { log.add("player load \(id) new queue: silent \(PlayLog.ms(since: silentSince)) ms") }

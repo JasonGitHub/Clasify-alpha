@@ -53,6 +53,7 @@ extension ReducerRun {
         s.failedPick = nil
         if !s.loadPending { s.beforeLoad = s.current.map { BeforeLoad(current: $0, t: s.t, isPlaying: s.isPlaying) } }
         s.loadPending = true
+        markStart()
         if s.current == nil { shiftMainSelection(by: 1) }
         s.audioReportAhead = nil  // CLA-318, Codex on #865: a kept report is for the next song only, not for a pick
         s.current = TrackRef(playlist: pl, track: id)
@@ -61,6 +62,8 @@ extension ReducerRun {
         fx.append(.setShuffle(s.shuffle)); fx.append(.setRepeat(s.repeatMode))
         loadTrack(id, autoplay: true)
     }
+    /// CLA-353: a song starts now; on the phone, Play does not pause it until its time moves.
+    mutating func markStart() { s.startAskedAt = s.features.playKeepsStart ? now : nil }
     /// Library sync fix B: Play after a failed Apple Music pick loads that pick again, with its
     /// list, on the screen that is open. If it fails again, `beforeLoad` shows the old song again.
     mutating func playFailedPick(_ pick: TrackRef) {
@@ -68,6 +71,7 @@ extension ReducerRun {
         s.failedPick = nil
         s.beforeLoad = s.current.map { BeforeLoad(current: $0, t: s.t, isPlaying: s.isPlaying) }
         s.loadPending = true
+        markStart()
         s.audioReportAhead = nil  // CLA-318: as in `play`
         s.current = pick
         s.t = 0; s.isPlaying = true
@@ -82,6 +86,7 @@ extension ReducerRun {
         s.failedPick = nil
         s.beforeLoad = nil
         s.loadPending = true
+        markStart()
         s.isPlaying = true
         fx.append(.setShuffle(s.shuffle)); fx.append(.setRepeat(s.repeatMode))
         s.playGen += 1
@@ -175,7 +180,7 @@ extension ReducerRun {
     }
     mutating func stop() {
         if s.current != nil { fx.append(.stop) }
-        s.isPlaying = false; s.current = nil; s.t = 0; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil
+        s.isPlaying = false; s.current = nil; s.t = 0; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil; s.startAskedAt = nil
         s.resumeBox.value.pick = nil  // CLA-331
     }
     /// The first library read ended setup. Card AY, change 140: "You’re all set" for a beat,
