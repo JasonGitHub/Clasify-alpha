@@ -108,6 +108,9 @@ extension ReducerRun {
             if !s.isPlaying && s.offline { return toast("You’re offline right now") }
             if !s.isPlaying, let pick = s.resumePick { return playResumePick(pick) }  // CLA-331
             if !s.isPlaying, let pick = s.failedPick { return playFailedPick(pick) }
+            // CLA-353: a song that is starting goes on; the press does nothing (its tap stays).
+            if s.isPlaying, let asked = s.startAskedAt, now - asked < startHold { return }
+            s.startAskedAt = nil
             s.failedPick = nil  // Pause: the user stays with the song on screen
             s.isPlaying.toggle()
             fx.append(s.isPlaying ? .resume : .pause)
@@ -300,6 +303,7 @@ extension ReducerRun {
                 && abs(t - s.seekTarget) > seekSlack + since { return }
             guard let ref = s.current, gen == s.playGen else { return }
             let last = s.t
+            if t > last { s.startAskedAt = nil }  // CLA-353: the time moved, so the music came
             s.t = t; s.beforeLoad = nil; s.loadPending = false  // the load plays
             // Paid flow: the last free song went back to its start (Repeat One, or a list of one).
             // Not when the person seeks back to the start; a wrap after a seek to the end is a loop.
@@ -420,7 +424,7 @@ extension ReducerRun {
 
         case .playbackFailed(let msg, let gen):
             guard s.current != nil, gen == s.playGen else { return }
-            s.isPlaying = false; s.beforeLoad = nil; s.loadPending = false  // the load, if any, has ended
+            s.isPlaying = false; s.beforeLoad = nil; s.loadPending = false; s.startAskedAt = nil  // the load, if any, has ended
             if top.screen != .spotifyApp { toast(msg) }  // card BB says it there
 
         case .loadFailed(let msg, let gen):
@@ -430,7 +434,7 @@ extension ReducerRun {
             if let started = s.resumeBox.value.started, started == s.current {
                 s.resumeBox.value.started = nil
                 s.resumeBox.value.pick = started
-                s.isPlaying = false; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil
+                s.isPlaying = false; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil; s.startAskedAt = nil
                 if top.screen != .spotifyApp { toast(msg) }
                 return
             }
@@ -447,7 +451,7 @@ extension ReducerRun {
                 // No empty Now Playing: back to the list the load came from, with the toast there.
                 if top.screen == .now && s.stack.count > 1 { s.stack.removeLast(); s.nowMode = .volume; s.overlayUntil = 0 }
             }
-            s.beforeLoad = nil; s.loadPending = false
+            s.beforeLoad = nil; s.loadPending = false; s.startAskedAt = nil
             if top.screen != .spotifyApp { toast(msg) }
         default: break
         }

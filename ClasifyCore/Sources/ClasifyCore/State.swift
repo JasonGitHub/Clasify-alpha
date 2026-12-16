@@ -1059,6 +1059,10 @@ public struct AppState: Equatable, Sendable {
     public var beforeLoad: BeforeLoad?
     /// A load started and the engine did not report it yet. A new load then keeps `beforeLoad`.
     public var loadPending = false
+    /// CLA-353: when the song that starts now was asked for (the reducer's clock), on the phone
+    /// only (`Features.playKeepsStart`). Nil once its time moved, it failed, it paused or it
+    /// stopped. Memory only: never saved.
+    public var startAskedAt: Double?
     /// Library sync fix B: an Apple Music pick whose load failed. Play loads it again, with its
     /// list, in place of playing the old queue that `current` shows again. Any other play step
     /// (a new pick, Next, Prev, a seek, Pause, a song change, a stop) forgets it.
