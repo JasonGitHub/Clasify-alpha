@@ -32,6 +32,11 @@ final class PhoneLockActivity {
     private var wasActive = false
     /// CLA-312 (log only): reads what iOS delivers to the card (`contentUpdates`).
     private var watcher: Task<Void, Never>?
+    /// CLA-312 (log only): the last press of a lock card key (`LockKeys.press`).
+    private var lastPress: ContinuousClock.Instant?
+
+    /// CLA-312 (log only): a lock card key was pressed, for the next update's start line.
+    func pressed() { lastPress = .now }
 
     /// The ticker calls it every 250 ms.
     func update(from state: AppState, artwork: ArtworkLoader, now: Date = .now) {
@@ -78,6 +83,7 @@ final class PhoneLockActivity {
         let bytes = Self.bytes(next)
         if let activity {
             PlayLog.shared.add("lock card send: update, song \(Self.place(next)), \(bytes) bytes, state \(Self.name(activity.activityState)), app \(Self.app())")
+            logStart(old: sent, next, at: now)  // CLA-312 log
             sent = next
             let id = activity.id
             Task { await Self.update(id: id, content) }
@@ -157,7 +163,11 @@ final class PhoneLockActivity {
             PlayLog.shared.add("lock card update: no activity")
             return
         }
+        let start = ContinuousClock.now
         await activity.update(content)
+        // CLA-312 (log only): when the update returned, and the content the card holds then.
+        PlayLog.shared.add(LockCardLog.returned(ms: PlayLog.ms(since: start), song: place(activity.content.state),
+                                                state: name(activity.activityState)))
     }
 
     /// CLA-312 (log only): one line for each content iOS delivers to the card, to see a dropped or
@@ -173,6 +183,20 @@ final class PhoneLockActivity {
     }
 
     // MARK: CLA-312 log (log only)
+
+    /// The start line of an update: what changed, the last lock card press, and the background
+    /// time iOS still gives the app ("max" in front).
+    private func logStart(old: LockCardContent?, _ new: LockCardContent, at now: Date) {
+        let reason = old.map { old in
+            LockCardLog.reason(
+                song: old.title != new.title || old.artist != new.artist || old.album != new.album
+                    || old.position != new.position || old.count != new.count || old.duration != new.duration,
+                play: old.playing != new.playing, cover: old.cover != new.cover || old.coverFile != new.coverFile,
+                look: old.screen != new.screen, time: abs(old.elapsed(at: now) - new.elapsed(at: now)) > 2)
+        } ?? "first"
+        PlayLog.shared.add(LockCardLog.start(reason: reason, pressMs: lastPress.map { PlayLog.ms(since: $0) },
+                                             backgroundTime: LockCardLog.backgroundTime(UIApplication.shared.backgroundTimeRemaining)))
+    }
 
     /// A late tick (the app was suspended), and the card's song against the app's when the app
     /// comes to the front. The song's place is built only then, not on each tick.

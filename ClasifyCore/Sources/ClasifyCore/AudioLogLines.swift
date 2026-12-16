@@ -184,33 +184,73 @@ public struct PlayMoveWatch: Sendable {
 }
 
 /// CLA-352 (log only): the kind of song that each queue entry plays, by the shape of its MusicKit
-/// ID: "L" a library ID ("i." first), "C" a catalog ID (digits only), "O" another ID. Lower case
-/// ("l", "c", "o") = the same shape, for a song that only a playlist has (not in the library's
-/// Songs list). "-" = an entry with no song yet. Kinds and counts only: no IDs, no names.
+/// ID: "L" a library ID ("i." first), "C" digits only with catalog length (9 or more), "S" digits
+/// only and shorter (build 109: playlist-only songs carried 4-digit IDs), "O" another ID. Lower
+/// case ("l", "c", "s", "o") = the same shape, for a song that only a playlist has (not in the
+/// library's Songs list). "-" = an entry with no song yet. Kinds and counts only: no IDs, no names.
 public enum QueueKinds {
     /// At most this many letters in a line; the counts cover all entries.
     public static let shown = 40
+    /// Digits-only IDs this long or longer have the length of a catalog ID (9-10 digits).
+    public static let catalogLength = 9
 
     /// The letter for one entry; `id` is nil for an entry with no song.
     public static func kind(_ id: String?, playlistOnly: Bool = false) -> Character {
         guard let id else { return "-" }
         let shape: Character
         if id.hasPrefix("i.") { shape = "L" }
-        else { shape = !id.isEmpty && id.allSatisfy(\.isASCII) && id.allSatisfy(\.isNumber) ? "C" : "O" }
+        else if !id.isEmpty && id.allSatisfy(\.isASCII) && id.allSatisfy(\.isNumber) { shape = id.count >= catalogLength ? "C" : "S" }
+        else { shape = "O" }
         return playlistOnly ? Character(shape.lowercased()) : shape
     }
 
-    /// For example "lLco- (in Songs: L 1, C 0, O 0; playlist only: l 1, c 1, o 1; no song 1)".
+    /// For example "lLso- (in Songs: L 1, C 0, S 0, O 0; playlist only: l 1, c 0, s 1, o 1; no song 1)".
     public static func line(_ kinds: [Character]) -> String {
         func count(_ letter: Character) -> Int { kinds.filter { $0 == letter }.count }
         let letters = kinds.isEmpty ? "none" : String(kinds.prefix(shown)) + (kinds.count > shown ? "+\(kinds.count - shown)" : "")
-        return "\(letters) (in Songs: L \(count("L")), C \(count("C")), O \(count("O")); "
-            + "playlist only: l \(count("l")), c \(count("c")), o \(count("o")); no song \(count("-")))"
+        return "\(letters) (in Songs: L \(count("L")), C \(count("C")), S \(count("S")), O \(count("O")); "
+            + "playlist only: l \(count("l")), c \(count("c")), s \(count("s")), o \(count("o")); no song \(count("-")))"
     }
 
     /// "n of m with an ID we added": how many entries carry an ID of a song that this load queued.
     public static func ours(_ ids: [String?], added: Set<String>) -> String {
         let songs = ids.compactMap { $0 }
         return "\(songs.filter(added.contains).count) of \(songs.count) with an ID we added"
+    }
+
+    /// "n of m match a song of this list by keys": entries whose song matches one of this load's
+    /// songs by its keys (ID, catalog ID, ISRC, then title with artist), whatever ID it carries.
+    public static func matched(_ matched: Int, of entries: Int) -> String {
+        "\(matched) of \(entries) match a song of this list by keys"
+    }
+}
+
+/// CLA-312 (log only): the lines around a lock card update, to see whether an update that the app
+/// sends while in the background lands on the card. No song names: places and counts only.
+public enum LockCardLog {
+    /// What changed since the content last sent: "song", "play", "cover", "look", "time", joined
+    /// with "+" in that order; "none" if nothing.
+    public static func reason(song: Bool, play: Bool, cover: Bool, look: Bool, time: Bool) -> String {
+        let parts = [(song, "song"), (play, "play"), (cover, "cover"), (look, "look"), (time, "time")].filter(\.0).map(\.1)
+        return parts.isEmpty ? "none" : parts.joined(separator: "+")
+    }
+
+    /// `UIApplication.backgroundTimeRemaining` in whole seconds; "max" while the app is in front
+    /// (iOS gives the largest Double then).
+    public static func backgroundTime(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds < 1_000_000 else { return "max" }
+        return "\(Int(seconds.rounded())) s"
+    }
+
+    /// The line at an update's send. `pressMs`: time since the last lock card press, nil if none.
+    /// The app holds no background task of its own (no `beginBackgroundTask`), so it says "none".
+    public static func start(reason: String, pressMs: Int?, backgroundTime: String) -> String {
+        "lock card update start: reason \(reason), " + (pressMs.map { "last press \($0) ms ago" } ?? "no press yet")
+            + ", background time \(backgroundTime), background task none"
+    }
+
+    /// The line when `Activity.update` returns: its time, the card's song place and its state.
+    public static func returned(ms: Int, song: String, state: String) -> String {
+        "lock card update returned in \(ms) ms, content now \(song), state \(state)"
     }
 }
