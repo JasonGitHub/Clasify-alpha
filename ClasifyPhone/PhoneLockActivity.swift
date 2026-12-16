@@ -34,6 +34,8 @@ final class PhoneLockActivity {
     private var watcher: Task<Void, Never>?
     /// CLA-312 (log only): the last press of a lock card key (`LockKeys.press`).
     private var lastPress: ContinuousClock.Instant?
+    /// CLA-312: one new send on the front when the card is behind what was sent (`LockCardSync`).
+    private var sync = LockCardSync()
 
     /// CLA-312 (log only): a lock card key was pressed, for the next update's start line.
     func pressed() { lastPress = .now }
@@ -59,6 +61,7 @@ final class PhoneLockActivity {
             self.activity = nil
             watcher?.cancel()  // CLA-312 log
             cleared = true
+            sync = LockCardSync()  // CLA-312: an ended card is not sent again (Codex on #957)
         }
         // CTO on #731: the content looks the song up in its list (a scan of up to thousands of
         // songs), so it is built again only when the song, play or pause, the list or the
@@ -67,7 +70,9 @@ final class PhoneLockActivity {
                         screen: state.screenGlass)
         // With no card, the build runs again only to start one: after a change, or when a
         // refused start may try again (`retryAt`).
-        if let built, built.same(as: key), activity != nil || cleared || now < retryAt { return }
+        // CLA-312: on the front, a card behind a dropped update is built and sent again, once.
+        let resend = sync.takeResend()
+        if !resend, let built, built.same(as: key), activity != nil || cleared || now < retryAt { return }
         guard var next = LockCardContent.now(in: state, at: now, cover: cover(in: state, artwork)) else {
             built = nil
             return end()
@@ -78,12 +83,12 @@ final class PhoneLockActivity {
         // so its cover shows when it comes.
         built = next.cover == nil || file.waits ? nil : key
         // `sent` is set only by a good start or update, so a refused start still tries again.
-        if let sent, !Self.differs(sent, next, at: now) { return }
+        if !resend, let sent, !LockCardContent.differs(sent, next, at: now) { return }
         let content = ActivityContent(state: next, staleDate: nil)
         let bytes = Self.bytes(next)
         if let activity {
             PlayLog.shared.add("lock card send: update, song \(Self.place(next)), \(bytes) bytes, state \(Self.name(activity.activityState)), app \(Self.app())")
-            logStart(old: sent, next, at: now)  // CLA-312 log
+            logStart(old: sent, next, at: now, resend: resend)  // CLA-312 log
             sent = next
             let id = activity.id
             Task { await Self.update(id: id, content) }
@@ -141,6 +146,7 @@ final class PhoneLockActivity {
         sharpFailed = nil
         cleared = false
         sent = nil
+        sync = LockCardSync()  // CLA-312: no card, nothing to send again
         guard let activity else { return }
         self.activity = nil
         watcher?.cancel()  // CLA-312 log
@@ -186,8 +192,8 @@ final class PhoneLockActivity {
 
     /// The start line of an update: what changed, the last lock card press, and the background
     /// time iOS still gives the app ("max" in front).
-    private func logStart(old: LockCardContent?, _ new: LockCardContent, at now: Date) {
-        let reason = old.map { old in
+    private func logStart(old: LockCardContent?, _ new: LockCardContent, at now: Date, resend: Bool) {
+        let reason = resend ? "front, card behind" : old.map { old in
             LockCardLog.reason(
                 song: old.title != new.title || old.artist != new.artist || old.album != new.album
                     || old.position != new.position || old.count != new.count || old.duration != new.duration,
@@ -208,9 +214,12 @@ final class PhoneLockActivity {
         let active = UIApplication.shared.applicationState == .active
         defer { wasActive = active }
         guard active, !wasActive else { return }
-        let card = activity.map { Self.place($0.content.state) } ?? "none"
+        let held = activity?.content.state
+        sync.front(card: held, sent: sent, at: now)  // CLA-312
+        let card = held.map(Self.place) ?? "none"
         let app = LockCardContent.now(in: state, at: now, cover: nil).map(Self.place) ?? "none"
-        PlayLog.shared.add("lock card on front: card \(card), app \(app)")
+        let behind = held.flatMap { held in sent.map { LockCardContent.differs(held, $0, at: now) } } ?? false
+        PlayLog.shared.add("lock card on front: card \(card), app \(app)" + (behind ? ", card behind what was sent: send again" : ""))
     }
 
     /// The content's size as JSON, as near as the app can tell what ActivityKit sends.
@@ -229,15 +238,6 @@ final class PhoneLockActivity {
 
     private static func app() -> String {
         UIApplication.shared.applicationState == .active ? "active" : "background"
-    }
-
-    /// The card shows something new, or its time is more than 2 s from the song's.
-    static func differs(_ old: LockCardContent, _ new: LockCardContent, at now: Date) -> Bool {
-        old.title != new.title || old.artist != new.artist || old.album != new.album
-            || old.position != new.position || old.count != new.count || old.playing != new.playing
-            || old.duration != new.duration || old.cover != new.cover || old.coverFile != new.coverFile
-            || old.screen != new.screen  // CLA-310
-            || abs(old.elapsed(at: now) - new.elapsed(at: now)) > 2
     }
 
     /// CLA-240 step B: the file of the playing song's large cover in the App Group, written once
