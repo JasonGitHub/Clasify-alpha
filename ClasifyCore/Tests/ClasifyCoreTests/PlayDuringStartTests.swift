@@ -135,3 +135,22 @@ import Testing
         #expect(send(&s, .play, now: 103.5).contains(.resume) && s.isPlaying)
     }
 }
+
+/// CLA-355: the engine no longer reports the short "paused" after `play()`, so the reducer sees
+/// two "playing" reports. Play presses stay ignored until the time moves, then pause.
+@Suite struct PlayDuringStartPausedReportTests {
+    @Test func twoPlayingReportsKeepTheMarkAndTheHold() {
+        var s = mainMenu()
+        s.platform = .phone
+        send(&s, openFocus(1))
+        send(&s, .select, now: 100)
+        let gen = s.playGen
+        send(&s, .trackChanged("f0", playing: true, generation: gen), now: 101)
+        #expect(!send(&s, .play, now: 101.2).contains(.pause) && s.isPlaying)
+        send(&s, .trackChanged("f0", playing: true, generation: gen), now: 102)  // a poll: no change
+        #expect(s.isPlaying)
+        #expect(!send(&s, .play, now: 102.2).contains(.pause) && s.isPlaying)
+        send(&s, .position(0.5, generation: gen), now: 102.5)
+        #expect(send(&s, .play, now: 102.6).contains(.pause) && !s.isPlaying)
+    }
+}
