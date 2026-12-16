@@ -32,16 +32,56 @@ public enum K3DSpike {
 public enum K3DFrameLog {
     @MainActor public static var sink: ((String) -> Void)?
     @MainActor private static var lastTick: Double?
+    @MainActor private static var lastDraw: (t: Double, angle: Double)?
+    /// CLA-299 (log only): when the frame test sent its last pick (`CACurrentMediaTime`), until
+    /// the turn's timeline next asks for a frame.
+    @MainActor public static var sentAt: Double?
 
     /// CLA-299 (log only, CTO 08:12 JST 12-16): the turn's timeline asked for a frame (its body
     /// ran). Logs a gap over 75 ms between two asks while a turn runs, on the log's clock
     /// (`CACurrentMediaTime`). With no main-thread gap at the same time: nobody asked for frames.
-    @MainActor static func tick(turning: @autoclosure () -> Bool) {
-        guard sink != nil else { return }
+    /// CTO 09:15 JST 12-16: also the first ask after a pick (how long SwiftUI took to get here),
+    /// and each ask more than 75 ms after the last drawn frame while a turn runs, with its angle
+    /// and whether it differs from the drawn one ("asked, not drawn" or nothing new to draw).
+    @MainActor static func tick(turning: @autoclosure () -> Bool, angle: @autoclosure () -> Double) {
+        guard let sink else { return }
         let now = CACurrentMediaTime(), turns = turning()
+        if let sent = sentAt {
+            sentAt = nil
+            sink("firstAsk afterSend ms=\(String(format: "%.0f", (now - sent) * 1000))")
+        }
         defer { lastTick = turns ? now : nil }
+        if turns, let drawn = lastDraw, now - drawn.t > 0.075 {
+            let a = angle()
+            sink(String(format: "askNoDraw angle=%.1f drawnAngle=%.1f changed=%@ sinceDraw=%.0f",
+                        a, drawn.angle, abs(a - drawn.angle) > 0.05 ? "true" : "false", (now - drawn.t) * 1000))
+        }
         guard turns, let last = lastTick, now - last > 0.075 else { return }
-        sink?("tickGap from=\(String(format: "%.4f", last)) ms=\(String(format: "%.0f", (now - last) * 1000))")
+        sink("tickGap from=\(String(format: "%.4f", last)) ms=\(String(format: "%.0f", (now - last) * 1000))")
+    }
+
+    /// A frame was drawn at `angle` (only called with the log on).
+    @MainActor static func drew(angle: Double) { lastDraw = (CACurrentMediaTime(), angle) }
+
+    /// CLA-299 (log only): the steps of one draw, on the main thread. Made only with the log on;
+    /// logs one line when the whole draw took over 30 ms.
+    struct Steps {
+        private var last = CACurrentMediaTime(), parts: [(String, Double)] = []
+        mutating func lap(_ name: String) {
+            let now = CACurrentMediaTime()
+            parts.append((name, now - last))
+            last = now
+        }
+        /// Codex on #954: a draw that returns early (no drawable after its wait) logs the time of
+        /// the step it stopped in as "stopped".
+        @MainActor func log(angle: Double) {
+            let open = CACurrentMediaTime() - last
+            let parts = open > 0.001 ? self.parts + [("stopped", open)] : self.parts
+            let total = parts.reduce(0) { $0 + $1.1 }
+            guard total > 0.03 else { return }
+            let each = parts.map { "\($0.0)=\(String(format: "%.1f", $0.1 * 1000))" }.joined(separator: " ")
+            sink?("drawSteps angle=\(String(format: "%.1f", angle)) total=\(String(format: "%.1f", total * 1000)) \(each)")
+        }
     }
 }
 
@@ -234,7 +274,7 @@ public struct K3DFlipView<Content: View>: View {
         let needsRoom = !(settled >= 0 && flip.restsOnFront(at: .now)) || flip.nextSpinComes
         TimelineView(.animation(paused: resting)) { context in
             let date = resting ? Date.distantFuture : context.date
-            let _ = MainActor.assumeIsolated { K3DFrameLog.tick(turning: flip.isSpinning(at: date)) }  // CLA-299, log only
+            let _ = MainActor.assumeIsolated { K3DFrameLog.tick(turning: flip.isSpinning(at: date), angle: flip.pose(at: date).angle) }  // CLA-299, log only
             let flat = flip.flatOpacity(at: date)
             let pose = flip.pose(at: date), look = flip.look(at: date), tilt = flip.tilt(at: date), ex = flip.ex(at: date)
             // The Classic cut at the window's top (#578's frame test): a color spin shrinks as much
@@ -667,7 +707,10 @@ final class K3DLayerView: MTKView {
             setOpacity(Self.opacity(for: pose))
         }
         preparePrintsIfNeeded(renderer)
-        if let sink = K3DFrameLog.sink { sink(frameLine(center: center, drew: drew)) }
+        if let sink = K3DFrameLog.sink {
+            if drew { K3DFrameLog.drew(angle: pose.angle) }  // CLA-299, log only
+            sink(frameLine(center: center, drew: drew))
+        }
     }
 
     /// CLA-196 (frame test on #715: a copy of the device 31 pt up for one frame as the window
@@ -1317,6 +1360,9 @@ final class K3DLayerView: MTKView {
         // CLA-299 step 2 (frame test only): a main-thread wait over 30 ms in this draw is logged
         // ("draw wait"), to find the 0.9 s block at a Body pick (switch 9 stalls on #875).
         let logs = K3DFrameLog.sink != nil
+        // CLA-299 (log only, #954): the same steps in one `drawSteps` line, as on main.
+        var steps = logs ? K3DFrameLog.Steps() : nil
+        defer { steps?.log(angle: pose.angle) }
         var mark = logs ? Date.now : .distantPast
         func waited(_ what: String) {
             guard logs else { return }
@@ -1327,18 +1373,22 @@ final class K3DLayerView: MTKView {
         show(screen: view.screen, tint: view.screenTint)
         show(old: view.oldScreen, tint: view.oldTint)
         waited("textures")
+        steps?.lap("textures")
         // CLA-299: a frame that changes what shows, or where, is always drawn (`K3DPresentGate`).
         let shows = (body: center != nil && !pose.hidden, shadow: center != nil && pose.shadow)
         let handover = shows != view.drawnShows || center != view.drawnPlace.center || view.bounds.size != view.drawnPlace.size
         // Fix-series run 6 (TURN_LATE): the first frame that leaves angle 0 is a spin's start.
         let spinStart = abs(pose.angle) > Self.restAngle && abs(view.drawnAngle) <= Self.restAngle
         guard view.mayTakeDrawable(handover: handover, spinStart: spinStart) else { return false }
+        steps?.lap("gate")
         let current = view.currentDrawable
         waited("currentDrawable")
+        steps?.lap("drawable")
         guard let drawable = current, let buffer = queue.makeCommandBuffer(), view.bounds.width > 0,
               render(buffer, pose: pose, size: view.bounds.size, center: center,
                      pixelScale: Double(view.drawableSize.width / view.bounds.width), into: drawable.texture)
         else { return false }
+        steps?.lap("encode")
         if K3DFrameLog.sink != nil, center != nil {  // CLA-196: the GPU's time for each frame, with its shadow
             buffer.addCompletedHandler(Self.gpuLog(angle: pose.angle, shadow: pose.shadow))
         }
@@ -1381,9 +1431,11 @@ final class K3DLayerView: MTKView {
             buffer.waitUntilScheduled()
         }
         waited(done != nil ? "handover+schedule" : "schedule")
+        steps?.lap(done != nil ? "handover" : "schedule")
         drawable.present()
         view.presentedInTransaction()
         waited("present")
+        steps?.lap("present")
         return true
     }
 

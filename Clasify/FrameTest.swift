@@ -47,6 +47,13 @@ import SwiftUI
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(firstSwitch))
             guard let input else { return log("error no input") }
+            // CLA-299 (log only): a pick, with how long the store's send took on the main thread.
+            @MainActor func select() {
+                let start = CACurrentMediaTime()
+                K3DFrameLog.sentAt = start
+                input(.select)
+                log("sendTime action=select ms=\(String(format: "%.1f", (CACurrentMediaTime() - start) * 1000))")
+            }
             var n = 0
             @MainActor func next(_ kind: String) {
                 n += 1
@@ -54,7 +61,7 @@ import SwiftUI
             }
             for _ in 1...bodySwitches {
                 next("body")
-                input(.select)
+                select()
                 try? await Task.sleep(for: .seconds(between))
             }
             // Jason's recording 23:15 JST 12-04 (beta 585): Body pressed again just after a Body
@@ -63,19 +70,19 @@ import SwiftUI
             let spin = K3DFlip.spinSettings + 2 * K3DFlip.spinFade
             for second in [spin + 0.05, spin - 0.08] {
                 next("body")
-                input(.select)
+                select()
                 try? await Task.sleep(for: .seconds(second))
                 next("body")
-                input(.select)
+                select()
                 try? await Task.sleep(for: .seconds(between))
             }
             /// A second pick after 90° (a follow-up spin runs), then one before 2°.
             @MainActor func pairs() async {
                 for (kind, second) in [("chain", afterMiddle), ("double", beforeTurn)] {
                     next(kind)
-                    input(.select)
+                    select()
                     try? await Task.sleep(for: .seconds(second))
-                    input(.select)
+                    select()
                     try? await Task.sleep(for: .seconds(pairBetween))
                 }
             }
@@ -83,7 +90,7 @@ import SwiftUI
             input(.wheel(1))  // the Color row, under Body
             try? await Task.sleep(for: .seconds(0.5))
             next("color")
-            input(.select)
+            select()
             try? await Task.sleep(for: .seconds(colorBetween))
             await pairs()
             // One more Body switch, to the Classic. Its pairs run with the window at the screen's
@@ -91,7 +98,7 @@ import SwiftUI
             input(.wheel(-1))  // the Body row
             try? await Task.sleep(for: .seconds(0.5))
             next("body")
-            input(.select)
+            select()
             try? await Task.sleep(for: .seconds(between))
             input(.wheel(1))
             try? await Task.sleep(for: .seconds(0.5))
@@ -105,12 +112,12 @@ import SwiftUI
             input(.wheel(-1))
             try? await Task.sleep(for: .seconds(0.5))
             next("body")
-            input(.select)
+            select()
             try? await Task.sleep(for: .seconds(between))
             input(.wheel(1))
             try? await Task.sleep(for: .seconds(0.5))
             for _ in 1...2 {
-                input(.select)
+                select()
                 try? await Task.sleep(for: .seconds(colorBetween))
             }
             input(.wheel(-1))
@@ -118,7 +125,7 @@ import SwiftUI
             raiseWindow()
             try? await Task.sleep(for: .seconds(0.5))
             next("top")
-            input(.select)
+            select()
             try? await Task.sleep(for: .seconds(between))
             log("done")
         }
