@@ -33,10 +33,12 @@ public struct LockCardContent: Codable, Hashable, Sendable {
     static let maxCoverJSONBytes = 2800
 
     /// JSON writes `Data` as base64 (4 bytes for 3) and escapes each "/" in it as "\/".
-    static func coverFits(_ data: Data) -> Bool {
-        guard data.count <= maxCoverBytes else { return false }
+    /// `maxBytes`: a smaller budget, for tests (the JSON budget scales with it).
+    static func coverFits(_ data: Data, maxBytes: Int = maxCoverBytes) -> Bool {
+        guard data.count <= maxBytes else { return false }
         let base64 = data.base64EncodedString()
-        return base64.utf8.count + base64.utf8.filter { $0 == UInt8(ascii: "/") }.count <= maxCoverJSONBytes
+        return base64.utf8.count + base64.utf8.filter { $0 == UInt8(ascii: "/") }.count
+            <= maxCoverJSONBytes * maxBytes / maxCoverBytes
     }
     /// Each text is cut to this many bytes as JSON writes it (`jsonBytes`), so the three texts
     /// take at most 480 bytes and the state stays under 4 KB.
@@ -103,11 +105,12 @@ public struct LockCardContent: Codable, Hashable, Sendable {
 
     /// A JPEG thumbnail of `image` that fits `maxCoverBytes`: the largest side and the best
     /// quality that fit (`coverFits`), or nil when none fits (the card then shows the notes placeholder).
-    public static func thumbnail(of image: CGImage) -> Data? {
+    /// `maxBytes`: a smaller budget, for tests.
+    public static func thumbnail(of image: CGImage, maxBytes: Int = maxCoverBytes) -> Data? {
         for side in [120, 96, 72] {
             guard let small = scaled(image, side: side) else { return nil }
             for quality in [0.7, 0.5, 0.35] {
-                if let data = jpeg(small, quality: quality), coverFits(data) { return data }
+                if let data = jpeg(small, quality: quality), coverFits(data, maxBytes: maxBytes) { return data }
             }
         }
         return nil

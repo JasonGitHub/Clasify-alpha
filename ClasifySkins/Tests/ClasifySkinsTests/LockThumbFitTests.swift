@@ -23,6 +23,16 @@ import Testing
         return context.makeImage()
     }
 
+    /// macOS CI (run 49820679757): the noisy cover fits 2000 bytes at 72 px, quality 0.35 (1114
+    /// bytes), but the iPhone gave "did not fit" for a real cover. Whatever its encoder makes, the
+    /// steps must go on down: at a 1000-byte budget the noisy cover must still give a thumbnail
+    /// (the JPEG header alone is about 770 bytes).
+    @Test func aNoisyCoverFitsEvenATightBudget() throws {
+        let large = try #require(Self.noise(side: 640))
+        let data = try #require(LockCardContent.thumbnail(of: large, maxBytes: 1000), "no thumbnail under 1000 bytes")
+        #expect(LockCardContent.coverFits(data, maxBytes: 1000))
+    }
+
     @Test func aNoisyCoverGivesAThumbnailThatFits() throws {
         let large = try #require(Self.noise(side: 640))
         let data = try #require(LockCardContent.thumbnail(of: large), "a noisy cover gives no thumbnail")
