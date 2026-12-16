@@ -61,6 +61,7 @@ final class PhoneLockActivity {
             self.activity = nil
             watcher?.cancel()  // CLA-312 log
             cleared = true
+            sync = LockCardSync()  // CLA-312: an ended card is not sent again (Codex on #957)
         }
         // CTO on #731: the content looks the song up in its list (a scan of up to thousands of
         // songs), so it is built again only when the song, play or pause, the list or the
