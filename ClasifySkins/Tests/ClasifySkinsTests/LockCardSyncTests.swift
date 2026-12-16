@@ -66,3 +66,58 @@ import Testing
         #expect(LockCardContent.differs(Self.content(5, elapsed: 10), Self.content(5, elapsed: 20), at: Self.at))
     }
 }
+
+/// CLA-312 part 2 (Jason "try it" 22:18 JST 12-16, way A): a TEST of the size cause. An update the
+/// app sends by itself in the background goes "small", with no inline thumbnail; every other send
+/// stays "full". On the next front the full content goes once, so the watch and CarPlay get the
+/// thumbnail back.
+@Suite struct LockCardFormTests {
+    @Test func aBackgroundSendWithNoPressGoesSmall() {
+        #expect(LockCardSync.form(active: false, pressMs: nil, resend: false, coverFile: true) == .small)
+        #expect(LockCardSync.form(active: false, pressMs: 60_000, resend: false, coverFile: true) == .small)
+    }
+
+    @Test func frontPressResendOrNoFileGoFull() {
+        #expect(LockCardSync.form(active: true, pressMs: nil, resend: false, coverFile: true) == .full)
+        #expect(LockCardSync.form(active: false, pressMs: 400, resend: false, coverFile: true) == .full)
+        #expect(LockCardSync.form(active: false, pressMs: LockCardSync.pressWindowMs, resend: false, coverFile: true) == .full)
+        #expect(LockCardSync.form(active: false, pressMs: nil, resend: true, coverFile: true) == .full)
+        // No sharp file (not written yet): the thumbnail is the card's only cover, so it stays.
+        #expect(LockCardSync.form(active: false, pressMs: nil, resend: false, coverFile: false) == .full)
+    }
+
+    @Test func aSmallSendIsSentFullOnceOnTheFront() {
+        var sync = LockCardSync()
+        let card = LockCardSyncTests.content(5)
+        sync.front(card: card, sent: card, sentSmall: true, at: LockCardSyncTests.at)
+        let first = sync.takeResend()
+        #expect(first)
+        let second = sync.takeResend()
+        #expect(!second)
+    }
+
+    @Test func aFullSendInStepAsksNothingOnTheFront() {
+        var sync = LockCardSync()
+        let card = LockCardSyncTests.content(5)
+        sync.front(card: card, sent: card, sentSmall: false, at: LockCardSyncTests.at)
+        let resend = sync.takeResend()
+        #expect(!resend)
+    }
+
+    @Test func noCardMeansNoFullResendEvenAfterASmallSend() {
+        var sync = LockCardSync()
+        sync.front(card: nil, sent: LockCardSyncTests.content(5), sentSmall: true, at: LockCardSyncTests.at)
+        let resend = sync.takeResend()
+        #expect(!resend)
+    }
+
+    @Test func smallDropsOnlyTheThumbnail() {
+        let full = LockCardContent(title: "Song", artist: "Artist", album: "Album", position: 5, count: 9, playing: true,
+                                   elapsed: 10, duration: 200, at: LockCardSyncTests.at, cover: Data(repeating: 7, count: 900),
+                                   coverFile: "lock-cover-1.jpg")
+        let small = full.small
+        #expect(small.cover == nil)
+        #expect(small.coverFile == full.coverFile)
+        #expect(small.title == full.title && small.position == full.position && small.playing == full.playing)
+    }
+}

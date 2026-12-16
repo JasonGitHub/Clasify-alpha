@@ -64,6 +64,13 @@ public struct LockCardContent: Codable, Hashable, Sendable {
         }
     }
 
+    /// CLA-312 part 2 (test): the same content with no inline thumbnail (`LockCardSync.Form.small`).
+    public var small: LockCardContent {
+        var copy = self
+        copy.cover = nil
+        return copy
+    }
+
     /// The card shows something new, or its time is more than 2 s from the song's.
     public static func differs(_ old: LockCardContent, _ new: LockCardContent, at now: Date) -> Bool {
         old.title != new.title || old.artist != new.artist || old.album != new.album
