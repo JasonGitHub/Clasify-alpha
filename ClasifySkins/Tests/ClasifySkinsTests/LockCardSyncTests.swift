@@ -18,38 +18,46 @@ import Testing
     @Test func aCardBehindADroppedUpdateIsSentAgainOnce() {
         var sync = LockCardSync()
         sync.front(card: Self.content(9), sent: Self.content(5), at: Self.at)
-        #expect(sync.takeResend())
-        #expect(!sync.takeResend())  // one send for each front; then the normal rule
+        let resend1 = sync.takeResend()
+        #expect(resend1)
+        let resend2 = sync.takeResend()
+        #expect(!resend2)  // one send for each front; then the normal rule
     }
 
     @Test func aCardEqualToWhatWasSentIsNotSentAgain() {
         var sync = LockCardSync()
         sync.front(card: Self.content(5), sent: Self.content(5), at: Self.at)
-        #expect(!sync.takeResend())
+        let resend3 = sync.takeResend()
+        #expect(!resend3)
         // The time ran on by itself on the card: still the same.
         sync.front(card: Self.content(5), sent: Self.content(5), at: Self.at.addingTimeInterval(30))
-        #expect(!sync.takeResend())
+        let resend4 = sync.takeResend()
+        #expect(!resend4)
     }
 
     @Test func noCardOrNothingSentGivesNoResend() {
         var sync = LockCardSync()
         sync.front(card: nil, sent: Self.content(5), at: Self.at)
-        #expect(!sync.takeResend())
+        let resend5 = sync.takeResend()
+        #expect(!resend5)
         sync.front(card: Self.content(5), sent: nil, at: Self.at)
-        #expect(!sync.takeResend())
+        let resend6 = sync.takeResend()
+        #expect(!resend6)
     }
 
     @Test func aDroppedPauseIsBehindToo() {
         var sync = LockCardSync()
         sync.front(card: Self.content(5, playing: true), sent: Self.content(5, playing: false), at: Self.at)
-        #expect(sync.takeResend())
+        let resend7 = sync.takeResend()
+        #expect(resend7)
     }
 
     @Test func aLaterFrontWithTheCardInStepAsksNothing() {
         var sync = LockCardSync()
         sync.front(card: Self.content(9), sent: Self.content(5), at: Self.at)
         sync.front(card: Self.content(5), sent: Self.content(5), at: Self.at)  // the resend landed before it was taken
-        #expect(!sync.takeResend())
+        let resend8 = sync.takeResend()
+        #expect(!resend8)
     }
 
     @Test func differsIsTheCardsOwnRule() {
