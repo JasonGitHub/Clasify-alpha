@@ -869,12 +869,22 @@ public final class AppleMusicPlayer: Player {
     private var addedIDs: Set<String> = []
 
     /// The kinds of the entries MusicKit holds, and how many carry an ID that we added.
-    private func kept(_ entries: some Sequence<ApplicationMusicPlayer.Queue.Entry>) -> String {
+    private func kept(_ entries: some Collection<ApplicationMusicPlayer.Queue.Entry>) -> String {
         let ids = entries.map { entry -> String? in
             if case .song(let song) = entry.item { return song.id.rawValue }
             return nil
         }
-        return Self.kinds(entries) + ", " + QueueKinds.ours(ids, added: addedIDs)
+        return Self.kinds(entries) + ", " + QueueKinds.ours(ids, added: addedIDs) + ", " + matched(entries)
+    }
+
+    /// CLA-352 (log only): how many entries match a song of this load's list by its keys, the
+    /// same match as `storeID` but with no side effect (no `AppleMusicReads.playing` change).
+    private func matched(_ entries: some Collection<ApplicationMusicPlayer.Queue.Entry>) -> String {
+        let count = entries.filter { entry in
+            if case .song(let song) = entry.item, queued.id(for: Self.keys(song)) != nil { return true }
+            return entry.subtitle.flatMap { queued.id(title: entry.title, artist: $0) } != nil
+        }.count
+        return QueueKinds.matched(count, of: entries.count)
     }
 
     /// CLA-352 (log only): a line when MusicKit's entry count changes with no add of ours, with

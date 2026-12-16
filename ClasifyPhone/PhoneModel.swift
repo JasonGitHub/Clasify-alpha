@@ -80,9 +80,10 @@ final class PhoneModel {
         store.send(.launch)  // restores the stored login
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
         // CLA-224: the lock screen card's back, play/pause and next send the wheel's keys.
-        LockKeys.press = { [weak store] key in
+        LockKeys.press = { [weak store, lock] key in
             // CLA-269: a lock card press writes its own line (build 54 had 3 "send next" with no touch).
             PlayLog.shared.add("lock card: " + (key == .prev ? "prev" : key == .next ? "next" : "play/pause"))
+            lock.pressed()  // CLA-312 log
             switch key {
             // The song that plays, whatever screen is open (Codex on #731).
             case .prev: store?.send(.transport(.prev))
