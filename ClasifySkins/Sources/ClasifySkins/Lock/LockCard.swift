@@ -119,7 +119,7 @@ public struct LockCardContent: Codable, Hashable, Sendable {
     /// CLA-354: the thumbnail from the small cover, or else from the large one (the same picture;
     /// `thumbnail(of:)` scales either to the card's size). Nil when neither is in memory or none fits.
     public static func thumbnail(small: CGImage?, large: CGImage?) -> Data? {
-        (small ?? large).flatMap(thumbnail(of:))
+        (small ?? large).flatMap { thumbnail(of: $0) }
     }
 
     /// The cover, decoded in memory.
