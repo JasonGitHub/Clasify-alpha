@@ -272,6 +272,7 @@ public struct K3DFlipView<Content: View>: View {
         // frame late): while the next spin waits (`nextSpinComes`), the window keeps its room, so
         // it does not shrink to the rest size for the frames between the two spins.
         let needsRoom = !(settled >= 0 && flip.restsOnFront(at: .now)) || flip.nextSpinComes
+        let canDraw = K3DFlip.canDraw  // CLA-299: read on the main actor, for `K3DShadowSource`
         TimelineView(.animation(paused: resting)) { context in
             let date = resting ? Date.distantFuture : context.date
             let _ = MainActor.assumeIsolated { K3DFrameLog.tick(turning: flip.isSpinning(at: date), angle: flip.pose(at: date).angle) }  // CLA-299, log only
@@ -301,9 +302,12 @@ public struct K3DFlipView<Content: View>: View {
             // before 90°, not even faded.
             let waitsOld = (!bodyDrawn || flat > 0) && flip.isBodySpinning(at: date) && flip.beforeMiddle(at: date)
             let standIn = waitsOld ? flip.oldScreen.flatMap { image in flip.fromBody.map { (image: image, body: $0, black: black) } } : nil
+            // CLA-299 (study of fix-series run 4, a double shadow from launch): the one place that
+            // decides who draws the shadow; the 2D device and the Metal view both read only this.
+            let shadowSource = K3DShadowSource.pick(ready: ready, standIn: standIn != nil, canDraw: canDraw)
             K3DHandover(
                 flat: flat, ready: ready && (bodyDrawn || waitsOld), hidesUntilReady: flip.arriving, keepsInput: flip.takesInput(at: date),
-                standIn: standIn, metalShadows: ready, content: flatDevice
+                standIn: standIn, shadowSource: shadowSource, content: flatDevice
             ) { shown in
                 // CLA-299 step 2 (#875 frame test, switch 14 chain): at rest the shadow is the
                 // Metal view's, so it takes the color the 2D device shows: `held` between a
@@ -312,7 +316,7 @@ public struct K3DFlipView<Content: View>: View {
                 body3D(
                     angle: pose.angle, lift: pose.lift, tilt: tilt, ex: ex, scale: look.scale * fit, black: black,
                     shadowBlack: Self.shadowBlack(flip.shadowBlack(at: date, live: held ?? live), fade: flip.isSpinning(at: date) ? nil : shadowFade, at: date),
-                    tints: tints, shown: shown,
+                    tints: tints, shown: shown, shadowSource: shadowSource,
                     visible: flip.bodyShows(shown: flat, at: date), standsIn: standIn != nil,
                     drawn: flip.shape(at: date, live: shape), screen: flip.shownScreen(at: date), oldScreen: flip.isBodySpinning(at: date) ? nil : flip.oldScreen)
                     .opacity(max(look.opacity, 0.001))
@@ -357,7 +361,7 @@ public struct K3DFlipView<Content: View>: View {
     /// The 3D body and its shadow, under the 2D device that shows with opacity `shown`.
     private func body3D(
         angle: Double, lift: Double, tilt: Double, ex: Double, scale: Double, black: Bool, shadowBlack: Double,
-        tints: (now: SIMD3<Double>, screen: SIMD3<Double>, old: SIMD3<Double>), shown: Double, visible: Bool, standsIn: Bool,
+        tints: (now: SIMD3<Double>, screen: SIMD3<Double>, old: SIMD3<Double>), shown: Double, shadowSource: K3DShadowSource, visible: Bool, standsIn: Bool,
         drawn: K3DBody, screen: CGImage?, oldScreen: CGImage?
     ) -> some View {
         // The 3D body takes clicks only while it shows: not at rest behind the 2D device, and not
@@ -380,11 +384,13 @@ public struct K3DFlipView<Content: View>: View {
             // as the device opens and back in as it closes. Open, there is none, as in the mock.
             // CLA-196 (frame test, Jason OK 12:44 JST 12-04): the renderer draws it in the body's
             // own frame (`K3DDropShadow`), so the body and its shadow always show the same pose.
+            // CLA-299 (run 4 study): only once `K3DShadowSource` says so; before that the 2D
+            // device draws its own, so one shadow shows also when the first frame's report is late.
             K3DMetalView(
                 angle: angle, lift: lift, tilt: tilt, ex: ex, scale: scale, black: black, shape: drawn, tint: tints.now,
                 screen: screen, oldScreen: oldScreen, screenTint: tints.screen, oldTint: tints.old,
                 center: metal.center, viewSize: metal.size,
-                shadow: true, shadowBlack: shadowBlack, visible: visible,
+                shadow: shadowSource == .metal, shadowBlack: shadowBlack, visible: visible,
                 onFirstFrame: { ready.wrappedValue = true },
                 onBody: { bodyDrawn.wrappedValue = $0 })
                 // CLA-196 (frame test run 8): the live body's size, whatever the ZStack's size.
@@ -416,6 +422,23 @@ public struct K3DFlipView<Content: View>: View {
     }
 }
 
+/// CLA-299 (study of fix-series run 4: one run in ~34 showed two shadows from launch until the
+/// first window resize): who draws the device's drop shadow. Exactly one of the two draws it.
+/// The Metal view's first frame is reported by its presented handler, which can come late (on
+/// #577 only at the window's next resize); until then the Metal view drew its shadow under the
+/// 2D device's own. Now the 2D device keeps its shadow until the report (`ready`), and the Metal
+/// view draws one only after it, or while the stand-in shows: the stand-in hides the 2D device,
+/// its shadow with it. With no renderer (`canDraw` false) there is no Metal view to draw one.
+/// A change of source is a hand-over frame for the Metal view (`shows.shadow` changes): drawn at
+/// once in the same SwiftUI update, never skipped by `K3DPresentGate`.
+enum K3DShadowSource: Equatable {
+    case metal, flat
+
+    static func pick(ready: Bool, standIn: Bool, canDraw: Bool) -> K3DShadowSource {
+        canDraw && (ready || standIn) ? .metal : .flat
+    }
+}
+
 /// The flat 2D device over the 3D body, `flat` its opacity. The 2D device fades as one flat
 /// picture: without the compositing group, SwiftUI fades each of its layers on its own, so
 /// the body and bezel show through the screen and labels and the whole device dims to grey
@@ -434,9 +457,9 @@ struct K3DHandover<Flat: View, Body3D: View>: View {
     /// while the 3D body has not drawn yet. Nil: none. CLA-299 step 2: it has no shadow; the
     /// Metal view's frame (one fixed size since step 1) draws it under the stand-in.
     var standIn: (image: CGImage, body: K3DBody, black: Bool)?
-    /// CLA-299 step 2: the Metal view has shown a frame, so its shadow shows. Until then (a
-    /// start with no arrival, or no Metal device) the 2D device keeps its own shadow.
-    var metalShadows = true
+    /// CLA-299: who draws the device's drop shadow (`K3DShadowSource.pick`). The Metal view, or
+    /// until its first frame is reported (a late report, or no Metal device) the 2D device.
+    var shadowSource = K3DShadowSource.metal
     let content: Flat
     @ViewBuilder let body3D: (Double) -> Body3D
 
@@ -456,7 +479,7 @@ struct K3DHandover<Flat: View, Body3D: View>: View {
         content
             // CLA-299 step 2: the 3D body's renderer draws the one shadow, also at rest: the 2D
             // device's own is off once the Metal view has shown a frame.
-            .environment(\.pocketDropShadow, !metalShadows)
+            .environment(\.pocketDropShadow, shadowSource == .flat)
             // The shadow's black copy under the 2D device, always, so its edge pixels are as with
             // its own shadow (#875 rest pictures: the edge ring was up to 48 levels lighter). It
             // lies inside the device's compositing group, so it fades and hides with the device:
@@ -537,6 +560,8 @@ struct K3DMetalView: NSViewRepresentable {
         guard pose != view.pose || screen !== view.screen || oldScreen !== view.oldScreen || center != view.deviceCenter
               || screenTint != view.screenTint || oldTint != view.oldTint
               || viewSize != view.expectedSize || shape.front != view.shape.front || !view.drewOnce else { return }
+        // CLA-299 (CTO, run 4 study): a frame that changes who draws the shadow must come now.
+        let sourceChanges = pose.shadow != view.pose.shadow
         view.expectedSize = viewSize
         view.shape = shape
         (view.screenTint, view.oldTint) = (screenTint ?? shape.tint, oldTint ?? shape.tint)
@@ -551,7 +576,11 @@ struct K3DMetalView: NSViewRepresentable {
         // nothing could be drawn yet (no size, or not the size `center` is for: CLA-138), the
         // next display pass draws it.
         if !pose.hidden && !view.reportedBody { view.expectBody() }
-        if !view.drawNow() { view.needsDisplay = true }
+        if !view.drawNow() {
+            view.needsDisplay = true
+            // Log only: the shadow's new source draws one display pass late (a frame with none or two).
+            if sourceChanges, let sink = K3DFrameLog.sink { sink("shadow source frame drew nothing shadow=\(pose.shadow)") }
+        }
     }
 }
 
@@ -872,7 +901,30 @@ final class K3DLayerView: MTKView {
     func firstFrameShown() {
         let call = firstFrame
         firstFrame = nil
+        if call != nil, let sink = K3DFrameLog.sink, let asks = firstAsks {
+            // CLA-299 (run 4 study, log only): how late the first frame's report came, against the
+            // first and the last frame that waited for it (the log's clock, `CACurrentMediaTime`).
+            let now = CACurrentMediaTime()
+            sink(String(format: "firstFrameShown frames=%d sinceFirst=%.0f sinceLast=%.0f body=%@ shadow=%@",
+                        asks.count, (now - asks.first) * 1000, (now - asks.last) * 1000,
+                        asks.shows.body ? "true" : "false", asks.shows.shadow ? "true" : "false"))
+        }
+        firstAsks = nil
         call?()
+    }
+    /// CLA-299 (log only): the frames drawn with a presented handler for the first frame: how
+    /// many, when the first and the last were committed, and what the first showed.
+    private var firstAsks: (count: Int, first: Double, last: Double, shows: (body: Bool, shadow: Bool))?
+    func firstFrameAsked(shows: (body: Bool, shadow: Bool)) {
+        let now = CACurrentMediaTime()
+        if let asks = firstAsks {
+            firstAsks = (asks.count + 1, asks.first, now, asks.shows)
+        } else {
+            firstAsks = (1, now, now, shows)
+            if let sink = K3DFrameLog.sink {
+                sink("firstFrame asked body=\(shows.body) shadow=\(shows.shadow)")
+            }
+        }
     }
 }
 
@@ -1395,6 +1447,7 @@ final class K3DLayerView: MTKView {
         if view.firstFrame != nil, center != nil {  // CLA-138: a clear frame is not the body's first
             // Before the commit, so the handler cannot miss the presentation.
             drawable.addPresentedHandler(Self.presentedHandler(for: view))
+            if logs { view.firstFrameAsked(shows: shows) }  // CLA-299, log only
         }
         // With `presentsWithTransaction`: commit, wait until the GPU has the work, then present in
         // the current transaction (Apple's order). The handler above still fires on presentation.
