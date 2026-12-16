@@ -37,11 +37,6 @@ final class PhoneLockActivity {
     private var lastPress: ContinuousClock.Instant?
     /// CLA-312: one new send on the front when the card is behind what was sent (`LockCardSync`).
     private var sync = LockCardSync()
-    /// CLA-312 part 2: a TEST of the size cause. The app's own background sends go without the
-    /// thumbnail (`LockCardSync.form`). Set to false to take the test out.
-    static let smallInBackground = true
-    /// CLA-312 part 2: the last send went small, so the next front sends the full content once.
-    private var sentSmall = false
 
     /// CLA-312 (log only): a lock card key was pressed, for the next update's start line.
     func pressed() { lastPress = .now }
@@ -88,24 +83,15 @@ final class PhoneLockActivity {
         // A song with no cover yet, or whose large cover still loads, is built again each tick,
         // so its cover shows when it comes.
         built = next.cover == nil || file.waits ? nil : key
-        // CLA-312 part 2 (test): the app's own background update goes without the thumbnail.
-        // `built` above still follows the thumbnail that exists, so a small send does not rebuild
-        // each tick; a later change (or the front) sends again as usual.
-        let form = activity != nil && Self.smallInBackground
-            ? LockCardSync.form(active: UIApplication.shared.applicationState == .active,
-                                pressMs: lastPress.map { PlayLog.ms(since: $0) }, resend: resend, coverFile: next.coverFile != nil)
-            : .full
-        if form == .small { next = next.small }
         // `sent` is set only by a good start or update, so a refused start still tries again.
         if !resend, let sent, !LockCardContent.differs(sent, next, at: now) { return }
         let content = ActivityContent(state: next, staleDate: nil)
         let bytes = Self.bytes(next)
         if let activity {
-            PlayLog.shared.add("lock card send: update, song \(Self.place(next)), \(bytes) bytes, form \(form.rawValue), "
+            PlayLog.shared.add("lock card send: update, song \(Self.place(next)), \(bytes) bytes, "
                 + "state \(Self.name(activity.activityState)), app \(Self.app())")
             logStart(old: sent, next, at: now, resend: resend)  // CLA-312 log
             sent = next
-            sentSmall = form == .small
             let id = activity.id
             Task { await Self.update(id: id, content) }
             return
@@ -122,11 +108,10 @@ final class PhoneLockActivity {
         }
         do {
             activity = try Activity.request(attributes: LockActivityAttributes(), content: content)
-            PlayLog.shared.add("lock card send: start, song \(Self.place(next)), \(bytes) bytes, form full, state \(activity.map { Self.name($0.activityState) } ?? "none"), app \(Self.app())")
+            PlayLog.shared.add("lock card send: start, song \(Self.place(next)), \(bytes) bytes, state \(activity.map { Self.name($0.activityState) } ?? "none"), app \(Self.app())")
             watcher?.cancel()
             watcher = activity.map { Self.watch(id: $0.id) }
             sent = next
-            sentSmall = false
         } catch {
             retryAt = now.addingTimeInterval(5)
         }
@@ -163,7 +148,6 @@ final class PhoneLockActivity {
         sharpFailed = nil
         cleared = false
         sent = nil
-        sentSmall = false
         sync = LockCardSync()  // CLA-312: no card, nothing to send again
         guard let activity else { return }
         self.activity = nil
@@ -233,12 +217,11 @@ final class PhoneLockActivity {
         defer { wasActive = active }
         guard active, !wasActive else { return }
         let held = activity?.content.state
-        sync.front(card: held, sent: sent, sentSmall: sentSmall, at: now)  // CLA-312
+        sync.front(card: held, sent: sent, at: now)  // CLA-312
         let card = held.map(Self.place) ?? "none"
         let app = LockCardContent.now(in: state, at: now, cover: nil).map(Self.place) ?? "none"
         let behind = held.flatMap { held in sent.map { LockCardContent.differs(held, $0, at: now) } } ?? false
-        PlayLog.shared.add("lock card on front: card \(card), app \(app)" + (behind ? ", card behind what was sent: send again" : "")
-            + (sentSmall && held != nil ? ", last send small: send full" : ""))
+        PlayLog.shared.add("lock card on front: card \(card), app \(app)" + (behind ? ", card behind what was sent: send again" : ""))
     }
 
     /// The content's size as JSON, as near as the app can tell what ActivityKit sends.
