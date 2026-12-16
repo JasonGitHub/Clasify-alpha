@@ -27,9 +27,10 @@ jobs:
       KEY_FILE: asc/AuthKey.p8
       ARCHIVE: myPod.xcarchive
       BUILD_NUMBER: ${{ github.run_number }}
-      # TestFlight already has version 0.1 (builds 1 and 2, the test app). The target says 1.0;
-      # the uploads stay on 0.1 until Jason picks the release version.
-      APP_VERSION: "0.1"
+      # The App Store has version 0.1 (build 86, released 2026-12-16), so new uploads need a higher
+      # version. Jason picked 0.2 (2026-12-16 20:16 JST). The target says 1.0. Keep it the same as
+      # APP_VERSION in ios-beta-review.yml.
+      APP_VERSION: "0.2"
       TEAM_ID: 6GDHV9227A
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
