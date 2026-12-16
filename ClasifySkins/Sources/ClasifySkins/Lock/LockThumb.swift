@@ -28,21 +28,21 @@ public struct LockThumb {
             missed = nil
             return (data, nil)
         }
-        let reason: String
-        if id == nil {
-            reason = "no cover"
-        } else if small == nil && large == nil {
-            reason = (smallLoading ? "small cover loading" : "small cover not loading (refused or failed)") + ", large not in memory"
-        } else {
-            reason = "did not fit"
+        // Made only for a line: "did not fit" encodes the picture again for its numbers.
+        func reason() -> String {
+            if id == nil { return "no cover" }
+            guard let image = small ?? large else {
+                return (smallLoading ? "small cover loading" : "small cover not loading (refused or failed)") + ", large not in memory"
+            }
+            return "did not fit (" + LockCardContent.thumbnailMiss(of: image) + ")"
         }
         let key = id ?? ""
         guard let missed, missed.id == key else {
             self.missed = (key, now, false)
-            return (nil, "lock card thumbnail: none, " + reason)
+            return (nil, "lock card thumbnail: none, " + reason())
         }
         guard !missed.late, id != nil, now - missed.at >= Self.lateAfter else { return (nil, nil) }
         self.missed?.late = true
-        return (nil, "lock card thumbnail: still none after \(Int(Self.lateAfter)) s, " + reason)
+        return (nil, "lock card thumbnail: still none after \(Int(Self.lateAfter)) s, " + reason())
     }
 }

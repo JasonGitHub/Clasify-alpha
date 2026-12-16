@@ -103,17 +103,42 @@ public struct LockCardContent: Codable, Hashable, Sendable {
         playing ? min(max(elapsed + date.timeIntervalSince(at), 0), duration) : elapsed
     }
 
-    /// A JPEG thumbnail of `image` that fits `maxCoverBytes`: the largest side and the best
-    /// quality that fit (`coverFits`), or nil when none fits (the card then shows the notes placeholder).
-    /// `maxBytes`: a smaller budget, for tests.
+    /// The thumbnail's steps, best first: the largest side at the best quality that fits wins.
+    /// The first nine are the built ones (120, 96, 72 px at 0.7, 0.5, 0.35), so a cover that fit
+    /// before gives the same bytes. CLA-354 (build 114, 23:28:06 JST 12-16): a detailed cover did
+    /// not fit on the iPhone, so the steps go on down: lower quality at 72 px, then smaller sides.
+    /// A JPEG's fixed header is about 770 bytes (macOS CI), so the last steps fit any picture.
+    static let thumbnailSteps: [(side: Int, quality: Double)] = [
+        (120, 0.7), (120, 0.5), (120, 0.35), (96, 0.7), (96, 0.5), (96, 0.35), (72, 0.7), (72, 0.5), (72, 0.35),
+        (72, 0.2), (72, 0.1), (56, 0.35), (56, 0.1), (40, 0.35), (40, 0.1), (28, 0.35), (28, 0.1), (20, 0.1),
+    ]
+
+    /// A JPEG thumbnail of `image` that fits `maxCoverBytes`: the first of `thumbnailSteps` that
+    /// fits (`coverFits`), or nil when none fits or none can be drawn (the card then shows the notes
+    /// placeholder). `maxBytes`: a smaller budget, for tests.
     public static func thumbnail(of image: CGImage, maxBytes: Int = maxCoverBytes) -> Data? {
-        for side in [120, 96, 72] {
-            guard let small = scaled(image, side: side) else { return nil }
-            for quality in [0.7, 0.5, 0.35] {
-                if let data = jpeg(small, quality: quality), coverFits(data, maxBytes: maxBytes) { return data }
+        var side = 0, small: CGImage?
+        for step in thumbnailSteps {
+            if step.side != side {
+                side = step.side
+                small = scaled(image, side: side)
             }
+            if let small, let data = jpeg(small, quality: step.quality), coverFits(data, maxBytes: maxBytes) { return data }
         }
         return nil
+    }
+
+    /// CLA-354 (log only): why `thumbnail(of:)` gave nil, in numbers: the picture's size and
+    /// format, and the bytes of the first and the last step ("no JPEG" when one did not encode).
+    public static func thumbnailMiss(of image: CGImage) -> String {
+        func size(_ step: (side: Int, quality: Double)) -> String {
+            guard let small = scaled(image, side: step.side) else { return "\(step.side) px: not drawn" }
+            let bytes = jpeg(small, quality: step.quality).map { "\($0.count) bytes" } ?? "no JPEG"
+            return "\(step.side) px at \(step.quality): \(bytes)"
+        }
+        let model = image.colorSpace.map { "\($0.model.rawValue)" } ?? "none"
+        return "picture \(image.width)x\(image.height), \(image.bitsPerComponent) bit, color model \(model); "
+            + "\(size(thumbnailSteps[0])), \(size(thumbnailSteps[thumbnailSteps.count - 1])), limit \(maxCoverBytes)"
     }
 
     /// CLA-354: the thumbnail from the small cover, or else from the large one (the same picture;
