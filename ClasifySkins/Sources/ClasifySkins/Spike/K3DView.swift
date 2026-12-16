@@ -72,7 +72,11 @@ public enum K3DFrameLog {
             parts.append((name, now - last))
             last = now
         }
+        /// Codex on #954: a draw that returns early (no drawable after its wait) logs the time of
+        /// the step it stopped in as "stopped".
         @MainActor func log(angle: Double) {
+            let open = CACurrentMediaTime() - last
+            let parts = open > 0.001 ? self.parts + [("stopped", open)] : self.parts
             let total = parts.reduce(0) { $0 + $1.1 }
             guard total > 0.03 else { return }
             let each = parts.map { "\($0.0)=\(String(format: "%.1f", $0.1 * 1000))" }.joined(separator: " ")
