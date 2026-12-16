@@ -228,7 +228,12 @@ public final class AppleMusicPlayer: Player {
                 player.playbackTime = time
                 log.add("player load \(id) place set \(PlayLog.ms(since: setting)) ms")  // CLA-353 (log only)
             }
-            if wantsPlay { try await player.play() }
+            if wantsPlay {
+                try await player.play()
+                #if os(iOS)
+                playingHold = StartPlayingHold(load: id, at: clockNow)  // CLA-355
+                #endif
+            }
             log.add("player load \(id) play() " + (wantsPlay ? "ok" : "not asked") + ", \(playerNow())")
             if let silentSince { log.add("player load \(id) new queue: silent \(PlayLog.ms(since: silentSince)) ms") }
             if let song, log.isOn { log.add("player load \(id) first song kind \(Self.kind(song))") }  // CLA-352 (log only)
@@ -805,14 +810,15 @@ public final class AppleMusicPlayer: Player {
         // A song that we did not queue (none should come) keeps the last one: never report an
         // ID that the library did not give.
         let track = nowPlaying  // CLA-302: also keeps or clears the playing entry's song
+        let reported = reportedPlaying(status)  // CLA-355: the mark and the lock card only
         logChange(status)
         logQuality()
         logJump()
-        if let track, track != lastTrack || playing != lastPlaying {
+        if let track, track != lastTrack || reported != lastPlaying {
             if track != lastTrack { dropSeek("another song") }  // the song changed: drop the old song's jump
             lastTrack = track
-            lastPlaying = playing
-            send(.trackChanged(track, playing: playing, generation: generation))
+            lastPlaying = reported
+            send(.trackChanged(track, playing: reported, generation: generation))
         }
         #if os(iOS)
         if let track { reportBadge(track) }  // CLA-272: after the song change, so the store has it as current
@@ -823,6 +829,28 @@ public final class AppleMusicPlayer: Player {
         }
         // CLA-202: while a jump waits, the old place must not pull the bar back.
         if playing && seeks.value == nil { send(.position(player.playbackTime, generation: generation)) }
+    }
+
+    /// CLA-355: right after `play()` returned, MusicKit says "paused" for up to ~1.5 s. On the
+    /// iPhone the poll reports "playing" then, at most `StartPlayingHold.limit`, so the play mark
+    /// and the lock card do not flip to pause and back. Any other status, our own pause, a new
+    /// load or a stop ends the hold at once. `.position` stays on the real status.
+    private var playingHold: StartPlayingHold?
+
+    private func reportedPlaying(_ status: MusicKit.MusicPlayer.PlaybackStatus) -> Bool {
+        let playing = status == .playing
+        #if os(iOS)
+        guard let hold = playingHold else { return playing }
+        let kind: StartPlayingHold.Status = playing ? .playing : status == .paused ? .paused : .other
+        switch hold.check(kind, load: loadID, wantsPlay: wantsPlay, stopped: stopped, at: clockNow) {
+        case .reportPlaying: return true
+        case .over: playingHold = nil
+        case .timedOut(let ms):
+            playingHold = nil
+            log.add("player load \(hold.load) still paused \(ms) ms after play() ok")  // CLA-355, for CLA-352
+        }
+        #endif
+        return playing
     }
 
     /// CLA-230: one play log line for each change of the queue's entry or of the status, not

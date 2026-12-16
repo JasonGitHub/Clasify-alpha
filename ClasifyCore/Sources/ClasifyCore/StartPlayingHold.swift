@@ -25,6 +25,8 @@ public struct StartPlayingHold: Sendable {
     }
 
     public func check(_ status: Status, load now: Int, wantsPlay: Bool, stopped: Bool, at clock: Double) -> Verdict {
-        .over  // CLA-355: red first
+        guard now == load, wantsPlay, !stopped, status == .paused else { return .over }
+        let held = clock - at
+        return held < Self.limit ? .reportPlaying : .timedOut(ms: Int((held * 1000).rounded()))
     }
 }
