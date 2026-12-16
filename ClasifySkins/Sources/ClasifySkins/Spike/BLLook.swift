@@ -4,7 +4,20 @@ private struct PocketDropShadowKey: EnvironmentKey {
     static let defaultValue = true
 }
 
+private struct PocketShadowCopyKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    /// CLA-299 step 2: with `pocketDropShadow` off, the device still draws the black copy of its
+    /// body that casts its shadow, with no blur. The opaque body covers it but for its edge
+    /// pixels, which it darkens as with the shadow on. On while the 2D device rests over the 3D
+    /// body's shadow, so that edge is the same as with the 2D device's own shadow.
+    public var pocketShadowCopy: Bool {
+        get { self[PocketShadowCopyKey.self] }
+        set { self[PocketShadowCopyKey.self] = newValue }
+    }
+
     /// The device draws its drop shadow. SPIKE (CLA-101): off only while the 3D flip draws the
     /// same shadow from the 3D body (`K3DShadow`).
     public var pocketDropShadow: Bool {

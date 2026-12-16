@@ -95,7 +95,7 @@ struct K3DSpikeSkin: View {
     var body: some View {
         K3DFlipView(
             flip: flip, black: store.state.shownColor == .black, shape: shape, color: store.state.shownColor, held: heldColor,
-            margin: DeviceWindow.margin + room, onTap: showroom ? click : turn,
+            margin: DeviceWindow.margin + room, maxMargin: DeviceWindow.margin + K3DRoom.extra, onTap: showroom ? click : turn,
             onRoom: { needs in
                 // CLA-196 (card DB.1 A): a Body spin set its room as it started (`keepRoom`). The
                 // window's top then holds that room already, so `fit` must not run again.

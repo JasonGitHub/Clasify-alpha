@@ -157,12 +157,11 @@ import Testing
             let body = try #require(K3DFadeFramesTests.image(bytes, Int(canvas.width) * 2, Int(canvas.height) * 2))
             let view = ZStack {
                 Color(hex: 0x9b5fd0)
-                if shown < 1 {
-                    K3DShadow(angle: pose.angle, lift: 0, black: colors.black, shape: drawn).scaleEffect(look.scale)
-                }
+                // CLA-299 step 2: the 3D body's shadow shows always; the 2D device has none.
+                K3DShadow(angle: pose.angle, lift: 0, black: colors.black, shape: drawn).scaleEffect(look.scale)
                 Image(decorative: body, scale: 2)
                 PocketSkin(state: new, interactive: false).environment(\.animationTime, 4)
-                    .environment(\.pocketDropShadow, shown >= 1).compositingGroup().opacity(shown)
+                    .environment(\.pocketDropShadow, false).compositingGroup().opacity(shown)
             }
             .frame(width: canvas.width, height: canvas.height)
             let image = ImageRenderer(content: view)
