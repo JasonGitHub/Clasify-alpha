@@ -7,6 +7,19 @@ public enum Platform: Sendable {
     case macStore
 }
 
+/// The wheel turn that starts Cover Flow's big letter (card AG): `steps` wheel steps within
+/// `time` seconds. `oneWay`: a step in the other direction starts the count again.
+public struct FastSpin: Equatable, Sendable {
+    public var steps: Int
+    public var time: Double
+    public var oneWay: Bool
+
+    /// Change 95: 6 steps within 0.4 s, so a normal quick turn does not start it. Either direction.
+    public static let mac = FastSpin(steps: fastSpinSteps, time: fastSpinTime, oneWay: false)
+    /// CLA-369: one full circle (15 steps of `ClickWheel.detent`, 24 degrees) within 1 s, one way.
+    public static let phone = FastSpin(steps: 15, time: 1.0, oneWay: true)
+}
+
 /// CLA-202: what the platform has. The Mac has everything. The first iPhone version is Apple
 /// Music with the 2D device only (plan "What changes on a phone"). Computed, never stored.
 public struct Features: Equatable, Sendable {
@@ -105,6 +118,9 @@ public struct Features: Equatable, Sendable {
     /// Flow's strip holds one cover per letter (`CoverFlowLetters`). Off everywhere until the
     /// skin is built (PR B turns it on for the phone).
     public var coverFlowLetters: Bool
+    /// CLA-369 (Jason "Ok" 21:30 JST 12-17): the wheel turn that starts Cover Flow's big letter.
+    /// The phone: one full circle in one go (`FastSpin.phone`); the Mac: as before (`FastSpin.mac`).
+    public var fastSpin: FastSpin
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -142,6 +158,7 @@ public struct Features: Equatable, Sendable {
         coverFlowTiny = !mac
         downloadedProbe = !mac
         coverFlowLetters = false
+        fastSpin = mac ? .mac : .phone
     }
 
     public var serviceChoice: Bool { services.count > 1 }
