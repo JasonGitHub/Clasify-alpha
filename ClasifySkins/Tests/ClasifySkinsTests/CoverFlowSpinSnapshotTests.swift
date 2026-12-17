@@ -181,7 +181,7 @@ import Testing
     /// cover, side or middle, changes.
     @Test func whenTheLetterGoesTheCoversStay() throws {
         let (_, art) = letterLibrary()
-        let frames = spin(steps: 20, end: 3.8)
+        let frames = spin(steps: 20, end: 3.8, each: { _ in })
         let up = try #require(frames.last { $0.state.coverFlowLetter != nil })
         let gone = try #require(frames.last)
         #expect(gone.state.coverFlowLetter == nil && gone.state.top.sel == up.state.top.sel)
