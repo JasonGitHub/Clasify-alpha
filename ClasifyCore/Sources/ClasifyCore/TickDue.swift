@@ -39,7 +39,9 @@ extension AppState {
         let darkDone = darkDue(at: now) || litDue(at: now)
         // CLA-338: an early Play waited its longest for the last run's song.
         let resumeDone = resumePlayDue(at: now)
-        return resumeDone || idleDone || darkDone || holdDone || toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
+        // CLA-370: the thumb's follow came to rest, or its lift's glide ended.
+        let followDone = wheelFollowDue(at: now)
+        return followDone || resumeDone || idleDone || darkDone || holdDone || toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
             || betaDone || activateDone || readDone || searchDone || firstStepDone || lockDone
     }
 }

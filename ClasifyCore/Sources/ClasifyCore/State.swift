@@ -2568,6 +2568,8 @@ struct FlowState: Equatable, Sendable {
     var letterStart: String?
     /// CLA-369: the direction of the last Cover Flow wheel step (-1 or 1; 0 before one).
     var stepSign = 0
+    /// CLA-370: the thumb's follow of the strip (`AppState.wheelFollow`).
+    var follow: WheelFollow?
 }
 
 /// A value kept on the heap, so the struct that holds it stays one pointer bigger only.

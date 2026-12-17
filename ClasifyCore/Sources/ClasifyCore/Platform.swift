@@ -120,6 +120,9 @@ public struct Features: Equatable, Sendable {
     /// CLA-369 (Jason "Ok" 21:30 JST 12-17): the wheel turn that starts Cover Flow's big letter.
     /// The phone: one full circle in one go (`FastSpin.phone`); the Mac: as before (`FastSpin.mac`).
     public var fastSpin: FastSpin
+    /// CLA-370 (Jason "ok" 23:51 JST 12-17, mock "New"): Cover Flow's strip follows the thumb on
+    /// the wheel (`WheelFollow`). The phone only.
+    public var coverFlowFollow: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -158,6 +161,7 @@ public struct Features: Equatable, Sendable {
         downloadedProbe = !mac
         coverFlowLetters = !mac
         fastSpin = mac ? .mac : .phone
+        coverFlowFollow = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

@@ -154,6 +154,13 @@ extension ReducerRun {
         default: break
         }
     }
+    /// CLA-370: the thumb's follow of the phone's Cover Flow strip (`WheelFollow`). A turn moves
+    /// the place by a part of a cover; the middle cover follows it past each half; the turn's own
+    /// 24-degree steps count for the big letter, and while it shows they are letter steps, as built.
+    @inline(never) mutating func applyWheelFollow() {
+        s.wheelFollow = nil  // red commit: not built yet
+    }
+    mutating func restWheelFollow() {}
     @inline(never) mutating func applySelect() {
         switch action {
         case .select:

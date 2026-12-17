@@ -19,36 +19,48 @@ public struct CoverFlowSpring: Equatable, Sendable {
     public private(set) var speed: Double
     public private(set) var target: Double
     public private(set) var start: Double
+    /// CLA-370: this spring's response: the built glide's (`response`, 0.3) unless one is given
+    /// (the wheel follow's 0.15 while the thumb is down, `WheelFollow.response`).
+    public private(set) var response = CoverFlowSpring.response
+    /// The angular speed of this spring: 2 pi / its response.
+    var w: Double { 2 * .pi / response }
 
-    public init(at pos: Double, speed: Double = 0, target: Double? = nil, now: Double) {
+    public init(at pos: Double, speed: Double = 0, target: Double? = nil, now: Double, response: Double = CoverFlowSpring.response) {
         from = pos
         self.speed = speed
         self.target = target ?? pos
         start = now
+        self.response = response
     }
 
     /// The place at time `t` (never before `start`).
     public func pos(at t: Double) -> Double {
-        let dt = max(t - start, 0), w = Self.omega
+        let dt = max(t - start, 0), w = self.w
         let gap = from - target
         return target + (gap + (speed + w * gap) * dt) * exp(-w * dt)
     }
 
     /// The speed at time `t`, places a second.
     public func speed(at t: Double) -> Double {
-        let dt = max(t - start, 0), w = Self.omega
+        let dt = max(t - start, 0), w = self.w
         let gap = from - target
         return (speed - w * (speed + w * gap) * dt) * exp(-w * dt)
     }
 
     /// A new target from time `now`: the spring goes on from its place and speed there.
     public mutating func retarget(_ to: Double, now: Double) {
-        guard to != target else { return }
+        retarget(to, now: now, response: response)
+    }
+
+    /// CLA-370: a new target and a new response from time `now`, from the place and speed there.
+    public mutating func retarget(_ to: Double, now: Double, response: Double) {
+        guard to != target || response != self.response else { return }
         let pos = pos(at: now), v = speed(at: now)
         from = pos
         speed = v
         target = to
         start = now
+        self.response = response
     }
 
     /// Moves the spring by `by` places with no change of speed (a hand-over between the two

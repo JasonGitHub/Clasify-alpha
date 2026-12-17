@@ -82,6 +82,18 @@ extension ReducerRun {
     }
     /// Moves Cover Flow by `d` albums, or by `d` letters while the big letter shows. A wheel
     /// step counts toward a fast spin; the ⏮ ⏭ buttons always move one album.
+    /// CLA-369: counts one Cover Flow wheel step in direction `sign` for the big letter: the phone
+    /// needs one full circle in one go (a turn back counts again). True when the letter shows
+    /// after it. CLA-370: the thumb's follow counts its own 24-degree steps here too.
+    mutating func countWheelStep(_ sign: Int) -> Bool {
+        let spin = s.features.fastSpin
+        if spin.oneWay && s.coverFlowStepSign != sign { s.coverFlowSteps = [] }
+        s.coverFlowStepSign = sign
+        s.coverFlowSteps = Array((s.coverFlowSteps + [now]).suffix(spin.steps))
+        let fast = s.coverFlowSteps.count == spin.steps && now - s.coverFlowSteps[0] <= spin.time
+        if fast || s.letterUntil > 0 { s.letterUntil = now + letterTime }
+        return s.letterUntil > 0
+    }
     mutating func moveCoverFlow(_ d: Int, wheel: Bool) {
         guard !top.loading, !top.error, d != 0 else { return }
         let albums = s.coverFlowAlbums
@@ -97,15 +109,8 @@ extension ReducerRun {
                 sel = clamp(sel + d.signum(), 0, albums.count - 1)
             }
             if wheel {
-                // CLA-369: the phone needs one full circle in one go; a turn back counts again.
-                let spin = s.features.fastSpin
-                if spin.oneWay && s.coverFlowStepSign != d.signum() { s.coverFlowSteps = [] }
-                s.coverFlowStepSign = d.signum()
-                s.coverFlowSteps = Array((s.coverFlowSteps + [now]).suffix(spin.steps))
-                let fast = s.coverFlowSteps.count == spin.steps && now - s.coverFlowSteps[0] <= spin.time
-                if fast || s.letterUntil > 0 { s.letterUntil = now + letterTime }
                 // CLA-308 part 2: the step that shows the letter: the strip's start album.
-                if !letter && s.letterUntil > 0 { s.coverFlowLetterStart = CoverFlowLetters.begin(at: sel, in: albums) }
+                if countWheelStep(d.signum()) && !letter { s.coverFlowLetterStart = CoverFlowLetters.begin(at: sel, in: albums) }
             }
         }
         top.sel = sel
@@ -300,6 +305,7 @@ extension ReducerRun {
             if s.overlayUntil > 0 && now > s.overlayUntil { s.overlayUntil = 0; s.nowMode = .volume }
             if s.scrollUntil > 0 && now > s.scrollUntil { s.scrollUntil = 0 }
             if s.letterUntil > 0 && now > s.letterUntil { s.letterUntil = 0; s.coverFlowLetterStart = nil }
+            restWheelFollow()
             checkBeta()
 
         case .position(let t, let gen):
