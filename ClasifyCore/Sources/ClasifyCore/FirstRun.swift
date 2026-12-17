@@ -160,11 +160,13 @@ extension ReducerRun {
     }
 
     /// The exit: the main menu, with the fade (`NavMove.fade`), or after a failure the built
-    /// error screen stays and the flow fades out over it.
+    /// error screen stays and the flow fades out over it. Only from the first read's screen: a
+    /// screen that took its place (an account change's access or login screen) stays (Codex on
+    /// set #1011).
     @inline(never) mutating func firstRunExit() {
         guard s.firstRunDue(at: now) else { return }
         s.firstRunBox.value.exited = true
-        if s.firstRunBox.value.failedAt == nil { s.stack = [Frame(screen: .main)] }
+        if s.firstRunBox.value.failedAt == nil && top.screen == .yourMusic { s.stack = [Frame(screen: .main)] }
     }
 
     /// The flow runs (`AppState.firstRunRuns`), read in its own frame: a computed `AppState`
