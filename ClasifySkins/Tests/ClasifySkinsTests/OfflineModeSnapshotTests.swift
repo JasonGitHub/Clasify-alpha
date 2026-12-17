@@ -71,8 +71,8 @@ extension PocketSnapshotTests {
         }
         // Ink = columns with 2 or more blue pixels: the run on CI showed one lone pixel in the
         // last, part-covered column (12.35 pt x 4 = 49.4 px) and none in the 2 before it.
-        let ink = columns.indices.filter { columns[$0] >= 2 }
-        let left = ink.first ?? Int.max, right = ink.last ?? 0
+        let inkColumns = columns.indices.filter { columns[$0] >= 2 }
+        let left = inkColumns.first ?? Int.max, right = inkColumns.last ?? 0
         print("CLA-365 mark alone: \(bitmap.pixelsWide)x\(bitmap.pixelsHigh) px, blue per column \(columns)")
         #expect(blue > 100, "the mark draws its blue fill")
         // The ink from 0.75 pt (0.5 unit x 11/9 + the centring) to 0.75 + 8.88 x 11/9 pt.
