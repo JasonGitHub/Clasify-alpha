@@ -113,10 +113,11 @@ extension ReducerRun {
     /// CLA-274 (Codex on #794): a read that ran when the library changed ended. Its answer is
     /// shown, but it does not count as fresh: the list reads again now when it is on screen,
     /// else when it opens.
-    mutating func readAgainIfOld(_ key: String) {
-        guard s.staleReads.remove(key) != nil else { return }
+    @discardableResult mutating func readAgainIfOld(_ key: String) -> Bool {
+        guard s.staleReads.remove(key) != nil else { return false }
         s.readAt[key] = nil
         refreshShown()
+        return true
     }
     /// Reads the song list on screen and the playlist list again, when they were read before.
     mutating func refreshShown() {
@@ -429,7 +430,9 @@ extension ReducerRun {
             guard s.artReads[id] == token else { return }  // a read from before a logout or reset
             s.artReads[id] = nil
             // CLA-335: Cover Flow waited for the All list: it shows its covers now (also on a failed read).
-            defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back (runs last)
+            // CLA-367: it ran when the network came back (runs last). The All list for Albums and
+            // Cover Flow (CLA-250) is not the list on screen, so `refreshShown` does not read it.
+            defer { if readAgainIfOld(id), id == Playlist.allSongsID { readAllForAlbums() } }
             defer { if id == Playlist.allSongsID { endCoverFlowHold() } }
             // CLA-348: the restored song's list. It goes in as any quiet read's list, with three
             // changes: an empty answer keeps nothing, the song on screen keeps its own copy, and
