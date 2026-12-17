@@ -16,13 +16,17 @@ public enum DownloadedLines {
     /// satisfied". A count the read did not give is "-".
     public static func counts(songs: Int?, albums: Int?, playlists: Int?, ms: Int, result: Result,
                               why: Why, network: Bool?) -> String {
-        ""
+        func n(_ value: Int?) -> String { value.map(String.init) ?? "-" }
+        let path = network.map { $0 ? "satisfied" : "unsatisfied" } ?? "unknown"
+        return "downloaded: songs \(n(songs)), albums \(n(albums)), playlists \(n(playlists)), read \(ms) ms, "
+            + "\(result.rawValue), why \(why.rawValue), network \(path)"
     }
 
     /// "downloaded: song with no network, downloaded yes, cover disk". `downloaded` is nil
     /// before a read gave the set ("unknown").
     public static func song(downloaded: Bool?, cover: Cover) -> String {
-        ""
+        let yes = downloaded.map { $0 ? "yes" : "no" } ?? "unknown"
+        return "downloaded: song with no network, downloaded \(yes), cover \(cover.rawValue)"
     }
 
     /// When the read and the song line run. The read: once at launch, and once each time the
@@ -36,13 +40,23 @@ public enum DownloadedLines {
         public init() {}
 
         /// True once: the launch read.
-        public mutating func launch() -> Bool { false }
+        public mutating func launch() -> Bool {
+            defer { launched = true }
+            return !launched
+        }
 
         /// True when the path goes from satisfied to unsatisfied. The first path is no change.
-        public mutating func path(satisfied now: Bool) -> Bool { false }
+        public mutating func path(satisfied now: Bool) -> Bool {
+            defer { satisfied = now }
+            return satisfied == true && !now
+        }
 
         /// True for a new song on screen (`AppState.current`) while the path is unsatisfied.
         /// An unknown path gives no line.
-        public mutating func song(_ track: String?, satisfied: Bool?) -> Bool { false }
+        public mutating func song(_ track: String?, satisfied: Bool?) -> Bool {
+            defer { lastSong = track }
+            guard let track, track != lastSong else { return false }
+            return satisfied == false
+        }
     }
 }

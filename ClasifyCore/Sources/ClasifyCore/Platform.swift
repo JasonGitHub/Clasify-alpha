@@ -127,7 +127,7 @@ public struct Features: Equatable, Sendable {
         playOpensNow = !mac
         playKeepsStart = !mac
         brightness = !mac
-        downloadedProbe = false
+        downloadedProbe = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
