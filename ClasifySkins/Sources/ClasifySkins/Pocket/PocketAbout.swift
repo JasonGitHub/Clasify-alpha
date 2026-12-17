@@ -30,11 +30,25 @@ struct PocketAbout: View {
     /// when it opens (card BF.2). 2: Licenses whole, selected. 3: the end, the legal text whole.
     static let stops: [CGFloat] = [0, 22.9, 45.8, 121.5]
 
+    /// The Third-Party Licenses row's room: the iPhone has no such row (`Features.licenses`,
+    /// Jason 02:35 JST 12-18), so its legal text sits this much higher, its page is this much
+    /// shorter, and its About has no Licenses stop.
+    static let licensesRow: CGFloat = 22.9
+    static func page(licenses: Bool) -> CGFloat { licenses ? page : page - licensesRow }
+    static func stops(licenses: Bool) -> [CGFloat] {
+        licenses ? stops : [stops[0], stops[1], stops[stops.count - 1] - licensesRow]
+    }
+
     /// The thumb's part of the scroll track: the 206 pt view over the page (CLA-196: 205 on the nano).
-    static func thumb(_ screenHeight: CGFloat) -> CGFloat { (screenHeight - 19) / page }
+    static func thumb(_ screenHeight: CGFloat, licenses: Bool = true) -> CGFloat {
+        (screenHeight - 19) / page(licenses: licenses)
+    }
 
     /// The page's offset at step `off`.
-    static func stop(_ off: Int) -> CGFloat { stops[min(max(off, 0), stops.count - 1)] }
+    static func stop(_ off: Int, licenses: Bool = true) -> CGFloat {
+        let stops = stops(licenses: licenses)
+        return stops[min(max(off, 0), stops.count - 1)]
+    }
     /// The capybara's poses, each 440 px square. A pose is missing only if the package was built
     /// without its art.
     @MainActor static let poses: [AboutPose: PlatformImage] = Dictionary(uniqueKeysWithValues: AboutPose.allCases.compactMap { pose in
@@ -55,13 +69,14 @@ struct PocketAbout: View {
     }
 
     var body: some View {
-        let off = state.top.off
+        let off = state.top.off, licenses = state.features.licenses
         ZStack(alignment: .topLeading) {
             // CLA-114: only the page's offset slides. The Licenses selection bar comes and goes
             // at once, so it never fades at the wrong place while the page moves.
-            page(status: off == AppState.aboutStatusStep && state.aboutStatusOpens, licenses: off >= AppState.aboutLicensesStep)
-                .frame(width: Pocket.screenWidth, height: Self.page, alignment: .top)
-                .animation(.easeOut(duration: 0.15)) { $0.offset(y: -Self.stop(off)) }
+            page(status: off == AppState.aboutStatusStep && state.aboutStatusOpens,
+                 licenses: licenses && off >= AppState.aboutLicensesStep)
+                .frame(width: Pocket.screenWidth, height: Self.page(licenses: licenses), alignment: .top)
+                .animation(.easeOut(duration: 0.15)) { $0.offset(y: -Self.stop(off, licenses: licenses)) }
             scrollBar(off)
         }
         .frame(width: Pocket.screenWidth, height: screenHeight - 19, alignment: .topLeading)
@@ -81,12 +96,15 @@ struct PocketAbout: View {
             plate.offset(y: 114)
             PocketRow(text: .init(label: "Version", value: Labels.aboutVersion(in: state)), selected: false, scrolls: false)
                 .offset(y: 183.1)
-            // Card BF.2: the Status row, then Licenses and the legal text 22.9 pt lower.
+            // Card BF.2: the Status row, then Third-Party Licenses (the Macs only) and the legal
+            // text 22.9 pt lower.
             PocketRow(text: Labels.statusRow(in: state), selected: status, scrolls: false)
                 .offset(y: 206)
-            PocketRow(text: .init(label: "Licenses", opens: true), selected: licenses, scrolls: false)
-                .offset(y: 228.9)
-            legal.offset(y: 262)
+            if state.features.licenses {
+                PocketRow(text: .init(label: Labels.thirdPartyLicenses, opens: true), selected: licenses, scrolls: false)
+                    .offset(y: 228.9)
+            }
+            legal.offset(y: state.features.licenses ? 262 : 262 - Self.licensesRow)
         }
     }
 
@@ -260,9 +278,10 @@ struct PocketAbout: View {
     private func scrollBar(_ off: Int) -> some View {
         GeometryReader { geo in
             let track = geo.size.height
+            let licenses = state.features.licenses, end = Self.stops(licenses: licenses).last ?? 1
             Capsule().fill(Color(hex: 0x5d6772))
-                .frame(height: track * Self.thumb(screenHeight))
-                .offset(y: track * (1 - Self.thumb(screenHeight)) * Self.stop(off) / Self.stops[Self.stops.count - 1])  // card BS: with the page
+                .frame(height: track * Self.thumb(screenHeight, licenses: licenses))
+                .offset(y: track * (1 - Self.thumb(screenHeight, licenses: licenses)) * Self.stop(off, licenses: licenses) / end)  // card BS: with the page
                 .animation(.easeOut(duration: 0.15), value: off)
         }
         .frame(width: 3)

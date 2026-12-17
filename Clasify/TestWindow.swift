@@ -143,7 +143,7 @@ private struct TestPanel: View {
         case .settings: "Settings"
         case .confirm: state.launchBuild ? "Sign out?" : "Log out?"
         case .about: "About"
-        case .licenses: "Licenses"
+        case .licenses: "Third-Party Licenses"
         case .license(let i): License.all.indices.contains(i) ? License.all[i].name : "License"
         case .now, .nowLoading: "Now Playing"
         case .hello: "Hello"

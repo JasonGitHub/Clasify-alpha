@@ -175,10 +175,9 @@ extension PocketSnapshotTests {
         try open([.settings, .about], "about")
         try open([.settings, .about], "about-status") { $0.top.off = AppState.aboutStatusStep }
         // CLA-261: the end of About, the legal lines with no Spotify (as the store app).
-        try open([.settings, .about], "about-legal") { $0.top.off = AppState.aboutSteps }
+        // Jason 02:35 JST 12-18: no Third-Party Licenses row on the iPhone, so the end is one step sooner.
+        try open([.settings, .about], "about-legal") { $0.top.off = $0.aboutLastStep }
         #expect(!lib.features.services.contains(.spotify))
-        try open([.settings, .about, .licenses], "licenses")
-        try open([.settings, .about, .licenses, .license(0)], "license-text")
         try open([], "toast", sel: 1) { $0.toast = "Paused while you’re offline" }
         try open([.playlists], "loading") { $0.stack[1].loading = true }
     }
