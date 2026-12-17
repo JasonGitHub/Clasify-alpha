@@ -54,6 +54,26 @@ public enum LockCoverFile {
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
+    /// CLA-356: the cover in the file `name`, decoded straight to at most `maxPixels` on its
+    /// longer side (ImageIO's thumbnail: the 252 pixel image is never decoded whole), or nil.
+    public static func read(_ name: String, in folder: URL, maxPixels: Int) -> CGImage? {
+        guard name.hasPrefix(prefix), name.hasSuffix(suffix), !name.contains("/"),
+              let source = CGImageSourceCreateWithURL(folder.appendingPathComponent(name) as CFURL, nil)
+        else { return nil }
+        return downscaled(source, maxPixels: maxPixels)
+    }
+
+    /// The image of `source` at most `maxPixels` on its longer side; a smaller one keeps its size.
+    static func downscaled(_ source: CGImageSource, maxPixels: Int) -> CGImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
     /// The sharp cover for the card's content: its file in the App Group, or nil.
     public static func image(for content: LockCardContent) -> CGImage? {
         guard let name = content.coverFile, let folder = folder() else { return nil }

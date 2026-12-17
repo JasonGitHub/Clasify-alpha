@@ -424,16 +424,21 @@ public struct LockCard: View {
 
 /// CLA-224: the Dynamic Island's plain view, the cover only (its designed look is a later feature).
 public struct LockIslandCover: View {
-    let content: LockCardContent
-    let sharpCover: CGImage?
+    let image: CGImage?
 
+    /// The expanded item: the sharp cover, or else the inline thumbnail.
     public init(content: LockCardContent, sharpCover: CGImage? = nil) {
-        self.content = content
-        self.sharpCover = sharpCover
+        image = sharpCover ?? content.coverImage
+    }
+
+    /// CLA-356: the compact and minimal items: `image` from `islandImage` as it is (nil: the
+    /// notes placeholder), never the full-size thumbnail.
+    public init(content: LockCardContent, image: CGImage?) {
+        self.image = image
     }
 
     public var body: some View {
-        CoverArt(image: sharpCover ?? content.coverImage, notesSize: 14)
+        CoverArt(image: image, notesSize: 14)
             .clipShape(RoundedRectangle(cornerRadius: 4))
             .accessibilityHidden(true)
     }
@@ -443,8 +448,16 @@ public struct LockIslandCover: View {
 
     /// CLA-356: the image the compact and minimal island items draw (22 points): the sharp file
     /// in `folder`, or else the inline thumbnail.
+    /// Both are decoded straight to at most `islandPixels`: iOS drops a Live Activity image with
+    /// more pixels than its place (forum 716902, 765871), and shows a grey square instead. The
+    /// expanded item (44 points, 132 pixels) keeps the 252 pixel file, as built.
     nonisolated public static func islandImage(for content: LockCardContent, in folder: URL?) -> CGImage? {
-        content.coverFile.flatMap { name in folder.flatMap { LockCoverFile.read(name, in: $0) } } ?? content.coverImage
+        if let name = content.coverFile, let folder,
+           let image = LockCoverFile.read(name, in: folder, maxPixels: islandPixels) {
+            return image
+        }
+        guard let cover = content.cover, let source = CGImageSourceCreateWithData(cover as CFData, nil) else { return nil }
+        return LockCoverFile.downscaled(source, maxPixels: islandPixels)
     }
 }
 

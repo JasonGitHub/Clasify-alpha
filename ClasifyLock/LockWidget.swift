@@ -22,17 +22,20 @@ struct LockActivityWidget: Widget {
         ActivityConfiguration(for: LockActivityAttributes.self) { context in
             LockCardActivity(content: context.state)
         } dynamicIsland: { context in
+            // CLA-356: the compact and minimal items get one image of at most 66 pixels (22 points
+            // at 3x), read once for both; with the 252 pixel file iOS showed a grey square.
+            let small = LockIslandCover.islandImage(for: context.state, in: LockCoverFile.folder())
             // A plain view for now, the cover only (spec): the designed Island is a later feature.
-            DynamicIsland {
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     LockIslandCover(content: context.state, sharpCover: LockCoverFile.image(for: context.state)).frame(width: 44, height: 44)
                 }
             } compactLeading: {
-                LockIslandCover(content: context.state, sharpCover: LockCoverFile.image(for: context.state)).frame(width: 22, height: 22)
+                LockIslandCover(content: context.state, image: small).frame(width: 22, height: 22)
             } compactTrailing: {
                 EmptyView()
             } minimal: {
-                LockIslandCover(content: context.state, sharpCover: LockCoverFile.image(for: context.state)).frame(width: 22, height: 22)
+                LockIslandCover(content: context.state, image: small).frame(width: 22, height: 22)
             }
         }
         // CLA-339 / CLA-351: the watch's Smart Stack (watchOS 11) gets its own small card. CarPlay
