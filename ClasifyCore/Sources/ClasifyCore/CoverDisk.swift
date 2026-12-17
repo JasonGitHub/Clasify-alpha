@@ -175,6 +175,12 @@ public actor DiskCoverStore: CoverStore {
 
     private func url(_ name: String) -> URL { folder.appendingPathComponent(name, isDirectory: false) }
 
+    /// CLA-308 plan-2 (log only): where the cover's file is or would be, for a read that does
+    /// not go through the store (no use date written, nothing counted). Only a read: never write here.
+    public nonisolated func fileURL(for coverID: String) -> URL {
+        folder.appendingPathComponent(Self.fileName(coverID), isDirectory: false)
+    }
+
     /// 32 hex digits: two 64-bit FNV-1a hashes of the URL's bytes, with different starts, so
     /// the name is the same on every launch (Swift's `hashValue` is not) and two URLs never
     /// share a file in practice.

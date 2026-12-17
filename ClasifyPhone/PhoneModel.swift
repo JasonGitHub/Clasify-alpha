@@ -19,7 +19,16 @@ final class PhoneModel {
     /// CLA-308: Cover Flow's small covers load 30 places ahead on each side, so a fast spin
     /// finds them in memory.
     let artwork = ArtworkLoader(
-        largeCovers: true, disk: DiskCoverStore.inCaches(), preload: AppState.coverFlowPreloadNear)
+        largeCovers: true, disk: PhoneModel.coverStore, preload: AppState.coverFlowPreloadNear)
+    /// The cover files on disk (CLA-202), also read once by the tiny cover measure (CLA-308).
+    private static let coverStore = DiskCoverStore.inCaches()
+    /// CLA-308, CLA-364 (log only): the Cover Flow glide frame-time line's display link and probe.
+    let glideTicks = PhoneGlideTicks()
+    /// CLA-308 plan-2 (log only): the tiny cover measure ran in this launch; the Cover Flow item
+    /// count it waits on, and since when that count holds.
+    @ObservationIgnored private var tinyMeasured = false
+    @ObservationIgnored private var tinyCount = 0
+    @ObservationIgnored private var tinyCountSince = ContinuousClock.now
     @ObservationIgnored private var ticker: Task<Void, Never>?
     /// CLA-226, CLA-316: the touch that lit the dark screen. Its inputs, taps and holds do
     /// nothing, also a press that SwiftUI sends after the lift (`WakeGate`).
@@ -69,6 +78,7 @@ final class PhoneModel {
         // #809: a hold of the center on Now Playing adds the playing song to the library.
         store.libraryWriter = AppleMusicLibraryWriter()
         self.store = store
+        artwork.glide = glideTicks.probe  // CLA-308 (log only)
         let batteryLog = PhoneBatteryLog(store: store)
         self.batteryLog = batteryLog
         accountWatch = PhoneAccountWatch(store: store, library: library)
@@ -130,8 +140,26 @@ final class PhoneModel {
                     if case .backlight = step, after == nil { backlight.follow(dark: false); continue }
                     run(step, state)
                 }
+                self?.measureTinyCovers(state)  // CLA-308 plan-2 (log only), once
             }
         }
+    }
+
+    /// CLA-308 plan-2 (log only): once the library is read and the Cover Flow item count has held
+    /// for 10 s (the outside albums come in after the playlists), measure the tiny covers once.
+    private func measureTinyCovers(_ state: AppState) {
+        guard !tinyMeasured, TinyCoverMeasure.ready(state), let disk = Self.coverStore else { return }
+        let count = state.coverFlowAlbums.count
+        if count != tinyCount {
+            tinyCount = count
+            tinyCountSince = .now
+        }
+        guard ContinuousClock.now - tinyCountSince >= .seconds(10) else { return }
+        tinyMeasured = true
+        func file(_ id: String?) -> URL? { id.flatMap { CoverDisk.keeps($0) ? disk.fileURL(for: $0) : nil } }
+        PhoneTinyCoverMeasure.run(TinyCoverMeasure.items(in: state).map {
+            PhoneTinyCoverMeasure.Item(small: file($0.small), large: file($0.large))
+        })
     }
 
     /// CLA-226: Keep Screen On. iOS does not lock the phone by itself while the idle timer is
