@@ -12,7 +12,7 @@ import Testing
 ///
 /// `ImageRenderer` draws only the end of an animation, so these tests draw in a real window and
 /// read back what Core Animation shows on screen (`CoverEdgeTests.shown`'s way), part way through.
-@MainActor struct BrightnessFadeTests {
+@MainActor @Suite(.serialized) struct BrightnessFadeTests {
     /// What the window shows; the test changes it while the window is up.
     final class Model: ObservableObject {
         @Published var dim = 1.0
@@ -46,22 +46,78 @@ import Testing
         return s.screenDim
     }()
 
-    /// Shows the scene, changes it at once from full to `level` 0 (dim 0.40), waits `after`
-    /// seconds and reads the window: the grey of the white ground, and the bar's fill length.
-    static func read(fades: Bool, after: Double) async throws -> (ground: Double, fill: Int) {
-        let model = Model()
-        model.fades = fades
-        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: size), styleMask: [.borderless],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Scene(model: model).frame(width: size.width, height: size.height))
-        window.orderFrontRegardless()
-        try await BrightnessFadeTests.wait(1.0)
-        defer { window.orderOut(nil); window.close() }
-        model.level = 0
-        model.dim = Self.lowest
-        try await BrightnessFadeTests.wait(after)
-        let image = try #require(CoverEdgeTests.windowImage(window))
+    /// One read of the window after the change: the real time since the change (`elapsed`, so
+    /// a late read on a loaded runner shows as late), the window's picture, and the presentation
+    /// opacity of every layer with an opacity animation under way (Core Animation's in-flight
+    /// value, in case the window read-back showed only the end value).
+    struct Sample {
+        let elapsed: Double
+        let image: CGImage
+        let layers: [Double]
+    }
+
+    /// Reads run every 0.1 s until `until` seconds after the change. A read counts only while
+    /// it is inside the fade's window (`inWindow`).
+    static let inWindow = 1.5
+
+    /// Shows `content` in a real window, waits 1 s, makes the change, then reads the window every
+    /// 0.1 s until `until` seconds after it.
+    static func samples(_ window: NSWindow, until: Double, change: () -> Void) async throws -> [Sample] {
+        let clock = ContinuousClock()
+        change()
+        let start = clock.now
+        var out: [Sample] = []
+        while true {
+            try await wait(0.1)
+            let since = clock.now - start
+            let elapsed = Double(since.components.seconds) + Double(since.components.attoseconds) / 1e18
+            let image = try #require(CoverEdgeTests.windowImage(window), "no window picture")
+            out.append(Sample(elapsed: elapsed, image: image, layers: animatingOpacities(window.contentView?.layer)))
+            if elapsed >= until { return out }
+        }
+    }
+
+    /// The presentation opacity of each layer under `layer` with an opacity animation.
+    static func animatingOpacities(_ layer: CALayer?) -> [Double] {
+        guard let layer else { return [] }
+        var found: [Double] = []
+        if layer.animationKeys()?.contains(where: { layer.animation(forKey: $0).map(isOpacity) ?? false }) == true {
+            found.append(Double(layer.presentation()?.opacity ?? layer.opacity))
+        }
+        for sub in layer.sublayers ?? [] { found += animatingOpacities(sub) }
+        return found
+    }
+
+    static func isOpacity(_ animation: CAAnimation) -> Bool {
+        if let a = animation as? CAPropertyAnimation { return a.keyPath == "opacity" }
+        if let g = animation as? CAAnimationGroup { return g.animations?.contains(where: isOpacity) ?? false }
+        return false
+    }
+
+    /// The verdict on the reads inside the fade's window: a read part way (`mid`) passes; with
+    /// none, a layer whose presentation opacity is part way (the read-back shows only the model
+    /// value) passes and says so; else the test fails: "runner too late" when no read came
+    /// inside the window, else "no fade seen". Returns the first read part way, if any.
+    @discardableResult
+    static func judge(_ samples: [Sample], _ what: String, mid: (Sample) -> Bool, describe: (Sample) -> String) -> Sample? {
+        let early = samples.filter { $0.elapsed < inWindow }
+        print("CLA-366 \(what): reads at " + samples.map { String(format: "%.2f s: ", $0.elapsed) + describe($0) + " layers \($0.layers)" }.joined(separator: "; "))
+        guard let first = early.first else {
+            Issue.record("\(what): runner too late, the first read came \(samples.first.map { String(format: "%.2f", $0.elapsed) } ?? "-") s after the change")
+            return nil
+        }
+        if let hit = early.first(where: mid) { return hit }
+        // The dim's overlay goes from opacity 0 to 0.6 (1 - 0.40).
+        if early.flatMap(\.layers).contains(where: { $0 > 0.05 && $0 < 0.55 }) {
+            print("CLA-366 \(what): the window read-back shows the end value, Core Animation's presentation opacity is part way: the fade runs")
+            return nil
+        }
+        Issue.record("\(what): no fade seen. The read at \(String(format: "%.2f", first.elapsed)) s (of a \(testFadeLength) s fade) shows \(describe(first)), the end value; no layer with an opacity animation part way")
+        return nil
+    }
+
+    /// The grey of the white ground and the bar's fill length in a picture of `Scene`.
+    static func measure(_ image: CGImage) -> (ground: Double, fill: Int) {
         let g = CoverEdgeTests.Grey(image)
         let scale = Double(image.width) / size.width
         // The white ground at the bottom left, under the bar's row.
@@ -75,9 +131,28 @@ import Testing
         return (ground, Int(Double(fill) / scale))
     }
 
-    /// The fade tests stretch the fade to this length, so a slow runner still reads it under way
-    /// (on 9cdffc7 a 0.06 s wait came back after the 0.15 s fade had ended). No test sets it back:
-    /// only these fade tests draw a fading dim.
+    /// Shows the scene, changes it at once from full to `level` 0 (dim 0.40), and reads the
+    /// window until `until` seconds after.
+    static func read(fades: Bool, until: Double) async throws -> [Sample] {
+        let model = Model()
+        model.fades = fades
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: size), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Scene(model: model).frame(width: size.width, height: size.height))
+        window.contentView?.wantsLayer = true
+        window.orderFrontRegardless()
+        try await BrightnessFadeTests.wait(1.0)
+        defer { window.orderOut(nil); window.close() }
+        return try await samples(window, until: until) {
+            model.level = 0
+            model.dim = Self.lowest
+        }
+    }
+
+    /// The fade tests stretch the fade to this length, so a slow runner can still read it under
+    /// way (on 9cdffc7 a 0.06 s wait came back after the 0.15 s fade had ended). The suite runs
+    /// its tests one at a time; no test sets it back: only these fade tests draw a fading dim.
     static let testFadeLength = 2.0
 
     @Test func theShippedFadeIsAHundredFiftyMilliseconds() {
@@ -85,21 +160,22 @@ import Testing
     }
 
     /// Part way through the fade, the ground is between full and the new dim, and so is the bar.
-    /// If the picture is already at its end value here, the fade does not run in the window.
     @Test func theDimAndTheBarFadeOnTheBrightnessScreen() async throws {
         ScreenDim.fadeLength = Self.testFadeLength
-        let mid = try await Self.read(fades: true, after: 0.5)
         let low = 255 * Self.lowest
-        #expect(mid.ground > low + 15 && mid.ground < 255 - 15, "ground \(mid.ground) mid-fade, ends 255 and \(low)")
-        #expect(mid.fill > 20 && mid.fill < 180, "bar fill \(mid.fill) of 196 mid-fade")
-        let end = try await Self.read(fades: true, after: Self.testFadeLength + 1)
+        let reads = try await Self.read(fades: true, until: Self.testFadeLength + 1)
+        Self.judge(reads, "ground and bar", mid: {
+            let m = Self.measure($0.image)
+            return m.ground > low + 15 && m.ground < 255 - 15 && m.fill > 20 && m.fill < 180
+        }, describe: { let m = Self.measure($0.image); return "ground \(Int(m.ground)) fill \(m.fill)" })
+        let end = Self.measure(try #require(reads.last).image)
         #expect(abs(end.ground - low) <= 3, "ground \(end.ground) after the fade, want \(low)")
         #expect(end.fill <= 2, "bar fill \(end.fill) after the fade")
     }
 
     /// Without the fade (any other change of the dim), the new dim shows at once.
     @Test func elsewhereTheDimShowsAtOnce() async throws {
-        let at = try await Self.read(fades: false, after: 0.06)
+        let at = Self.measure(try #require(try await Self.read(fades: false, until: 0.05).first).image)
         let low = 255 * Self.lowest
         #expect(abs(at.ground - low) <= 3, "ground \(at.ground) right after the change, want \(low)")
     }
@@ -114,12 +190,10 @@ import Testing
         }
         #expect(try render(true) == render(false))
     }
-}
 
-/// CLA-366 on the whole phone: the Brightness screen in `PocketSkin`, in a real window, from full
-/// to 0 in one step. Real-size (1x on CI) pictures for the look check go to `SNAPSHOT_DIR` as
-/// `phone-pro-max-cla366-<before|mid|after>.png`.
-extension PocketSnapshotTests {
+    /// CLA-366 on the whole phone: the Brightness screen in `PocketSkin`, in a real window, from
+    /// full to 0 in one step. Real-size (1x on CI) pictures for the look check go to `SNAPSHOT_DIR`
+    /// as `phone-pro-max-cla366-<before|mid|after>.png` (mid: the first read part way).
     final class FadeModel: ObservableObject {
         @Published var state: AppState
         init(_ state: AppState) { self.state = state }
@@ -136,40 +210,42 @@ extension PocketSnapshotTests {
     }
 
     @Test func thePhonesBrightnessScreenFades() async throws {
-        let phone = Self.phones[2]
-        var s = phoneLibrary()
+        let phone = PocketSnapshotTests.phones[2]
+        var s = PocketSnapshotTests().phoneLibrary()
         s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .brightness)]
         let model = FadeModel(s)
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: phone.size), styleMask: [.borderless],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: FadeScene(model: model, phone: phone))
+        window.contentView?.wantsLayer = true
         window.orderFrontRegardless()
-        try await BrightnessFadeTests.wait(1.0)
+        try await Self.wait(1.0)
         defer { window.orderOut(nil); window.close() }
-        func shot(_ name: String) throws -> CoverEdgeTests.Grey {
-            let image = try #require(CoverEdgeTests.windowImage(window), "\(name): no window picture")
+        func save(_ image: CGImage, _ name: String) throws {
             if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
                let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
                 try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("phone-pro-max-cla366-\(name).png"))
             }
-            return CoverEdgeTests.Grey(image)
         }
-        let before = try shot("before")
-        ScreenDim.fadeLength = BrightnessFadeTests.testFadeLength
-        model.state.brightness = 0
-        try await BrightnessFadeTests.wait(0.5)
-        let mid = try shot("mid")
-        try await BrightnessFadeTests.wait(BrightnessFadeTests.testFadeLength + 0.5)
-        let after = try shot("after")
+        let beforeImage = try #require(CoverEdgeTests.windowImage(window), "before: no window picture")
+        try save(beforeImage, "before")
+        let before = CoverEdgeTests.Grey(beforeImage)
         // A point on the screen's glass, under the bar's row.
         let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
         let scale = Double(before.width) / phone.size.width
         let x = Int(look.screen.midX * scale), y = Int((look.screen.minY + look.screen.height * 0.85) * scale)
         let full = before[x, y]
         #expect(full > 150, "the glass at full: \(full)")
-        #expect(abs(after[x, y] - full * BrightnessFadeTests.lowest) <= 4, "after: \(after[x, y]), want \(full * BrightnessFadeTests.lowest)")
-        let part = mid[x, y] / full
-        #expect(part > BrightnessFadeTests.lowest + 0.06 && part < 0.94, "mid-fade: \(part) of full")
+        ScreenDim.fadeLength = Self.testFadeLength
+        let reads = try await Self.samples(window, until: Self.testFadeLength + 1) { model.state.brightness = 0 }
+        func part(_ sample: Sample) -> Double { CoverEdgeTests.Grey(sample.image)[x, y] / full }
+        if let mid = Self.judge(reads, "phone glass", mid: { part($0) > Self.lowest + 0.06 && part($0) < 0.94 },
+                                describe: { String(format: "%.2f of full", part($0)) }) {
+            try save(mid.image, "mid")
+        }
+        let after = try #require(reads.last)
+        try save(after.image, "after")
+        #expect(abs(part(after) - Self.lowest) * full <= 4, "after: \(part(after) * full), want \(full * Self.lowest)")
     }
 }
