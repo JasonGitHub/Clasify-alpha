@@ -293,7 +293,7 @@ struct CoverFlowStrip: View, Animatable {
     @Environment(\.displayScale) private var displayScale
     /// CLA-363: the clear points above and below each cover's flat layer (`FlatLayer`), so a
     /// turned side cover's top and bottom edges are smooth. 0 only in tests (the old drawing).
-    var edgeBorder: CGFloat = 0  // CLA-363 test first: the fix sets FlatTilt.border
+    var edgeBorder = FlatTilt.border
 
     // `Animatable` is nonisolated while `View` is on the main actor. `pos` is a plain Double
     // in a value type, so reading and writing it from any isolation is safe.
@@ -576,7 +576,7 @@ extension CoverFlowStrip {
 struct EmptyCoverStrip: View {
     @Environment(\.pocketMeasures) private var m
     /// CLA-363: as `CoverFlowStrip.edgeBorder`.
-    var edgeBorder: CGFloat = 0  // CLA-363 test first: the fix sets FlatTilt.border
+    var edgeBorder = FlatTilt.border
 
     var body: some View {
         let side = m.flowSide
