@@ -117,13 +117,20 @@ public struct LockCardContent: Codable, Hashable, Sendable {
     /// fits (`coverFits`), or nil when none fits or none can be drawn (the card then shows the notes
     /// placeholder). `maxBytes`: a smaller budget, for tests.
     public static func thumbnail(of image: CGImage, maxBytes: Int = maxCoverBytes) -> Data? {
+        jpegThumbnail(of: image, maxBytes: maxBytes)?.data
+    }
+
+    /// The same JPEG thumbnail with its side and quality, for the play log (CLA-359).
+    public static func jpegThumbnail(of image: CGImage, maxBytes: Int = maxCoverBytes) -> LockThumbnail? {
         var side = 0, small: CGImage?
         for step in thumbnailSteps {
             if step.side != side {
                 side = step.side
                 small = scaled(image, side: side)
             }
-            if let small, let data = jpeg(small, quality: step.quality), coverFits(data, maxBytes: maxBytes) { return data }
+            if let small, let data = jpeg(small, quality: step.quality), coverFits(data, maxBytes: maxBytes) {
+                return LockThumbnail(data: data, format: .jpeg, side: side, quality: step.quality)
+            }
         }
         return nil
     }

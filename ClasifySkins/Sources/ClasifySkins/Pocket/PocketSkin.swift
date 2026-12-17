@@ -131,7 +131,11 @@ public struct PocketSkin: View {
     private var phoneBody: some View {
         PhoneBody(screenHeight: part.measures.screenHeight) {
             // CLA-226: Keep Screen On's dark state, over the screen only.
-            DarkScreen(dark: state.backlightDark) { PocketScreen(state: state, input: input, bezel: false) }
+            // CLA-360: the Brightness setting dims the drawn screen, inside the dark state's content,
+            // so Screen On's dark copy is drawn from the dimmed screen.
+            DarkScreen(dark: state.backlightDark) {
+                PocketScreen(state: state, input: input, bezel: false).overlay { ScreenDim(dim: state.screenDim) }
+            }
         } wheel: { side, button in
             ClickWheel(
                 input: input, color: .black, catchesScroll: interactive,

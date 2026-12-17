@@ -15,7 +15,7 @@ import Testing
         #expect(Features(.phone).keepScreenOn && !Features(.mac).keepScreenOn && !Features(.macStore).keepScreenOn)
         let rows = phone().rows(for: Frame(screen: .settings))
         let at = rows.firstIndex(of: .keepScreenOn)
-        #expect(at.map { rows[$0 - 1] } == .screenGlass && at.map { rows[$0 + 1] } == .clicker)
+        #expect(at.map { rows[$0 - 1] } == .brightness && at.map { rows[$0 + 1] } == .clicker)  // CLA-360: Brightness after Screen
         #expect(!mainMenu().rows(for: Frame(screen: .settings)).contains(.keepScreenOn))
     }
 
