@@ -26,33 +26,33 @@ import Testing
 
     @Test func theLaunchReadRunsOnce() {
         var gate = DownloadedLines.Gate()
-        #expect(gate.launch())
-        #expect(!gate.launch())
+        let got = (0..<3).map { _ in gate.launch() }  // `#expect` cannot call a mutating method
+        #expect(got == [true, false, false])
     }
 
     /// Only a change from satisfied to unsatisfied: not the first path, not unsatisfied again.
     @Test func theReadRunsWhenTheNetworkGoes() {
         var gate = DownloadedLines.Gate()
-        #expect(!gate.path(satisfied: false))  // the first path: the launch read covers it
-        #expect(!gate.path(satisfied: false))
-        #expect(!gate.path(satisfied: true))
-        #expect(gate.path(satisfied: false))
-        #expect(!gate.path(satisfied: false))
-        #expect(!gate.path(satisfied: true))
-        #expect(gate.path(satisfied: false))
+        // The first path (unsatisfied) is no change: the launch read covers it.
+        let got = [false, false, true, false, false, true, false].map { gate.path(satisfied: $0) }
+        #expect(got == [false, false, false, true, false, false, true])
     }
 
     @Test func aSongLineForEachNewSongWithNoNetwork() {
         var gate = DownloadedLines.Gate()
-        #expect(!gate.song(nil, satisfied: false))
-        #expect(gate.song("a", satisfied: false))
-        #expect(!gate.song("a", satisfied: false))  // the same song: one line
-        #expect(gate.song("b", satisfied: false))  // Next
-        #expect(!gate.song("c", satisfied: true))  // a network: no line
-        #expect(!gate.song("d", satisfied: nil))  // no path seen yet: no line
-        #expect(!gate.song("d", satisfied: false))  // already on screen when the network went
-        #expect(!gate.song(nil, satisfied: false))
-        #expect(gate.song("d", satisfied: false))  // back after a stop
+        let steps: [(String?, Bool?)] = [
+            (nil, false),
+            ("a", false),  // a start with no network: a line
+            ("a", false),  // the same song: one line only
+            ("b", false),  // Next
+            ("c", true),  // a network: no line
+            ("d", nil),  // no path seen yet: no line
+            ("d", false),  // already on screen when the network went: no line
+            (nil, false),  // stopped
+            ("d", false),  // started again: a line
+        ]
+        let got = steps.map { gate.song($0.0, satisfied: $0.1) }
+        #expect(got == [false, true, false, true, false, false, false, false, true])
     }
 
     @Test func theProbeIsOnThePhoneOnly() {
