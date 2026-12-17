@@ -167,6 +167,46 @@ import Testing
         #expect(s.artistRows.contains { $0.id == OutsideArtistsTests.abba })
     }
 
+    @Test func theMainMenuCoversComeFromDownloadedAlbumsOnly() {
+        // Codex on #1000: the art pool follows the filter (Jason "yes" 01:58 JST: main menu covers too).
+        var s = withCoverFlow(tenAlbums)
+        s.platform = .phone
+        s.library[0].tracks = s.library[0].tracks.map { var t = $0; t.coverID = "c" + t.id; return t }
+        #expect(s.artPool.count == 10)
+        s.offlineSetting = true
+        send(&s, .downloadedRead(DownloadedSet(songs: ["t2", "t5"])))
+        #expect(Set(s.artPool.compactMap(\.coverID)) == ["ct2", "ct5"])
+        #expect(s.mainArt.allSatisfy { ["ct2", "ct5"].contains($0.coverID ?? "") })
+        s.offlineSetting = false
+        #expect(s.artPool.count == 10)
+    }
+
+    @Test func coverFlowRemembersTheAlbumItMovedTo() {
+        // Codex on #1000: `keepCoverFlow` must not bring back the album the filter took away.
+        var s = withCoverFlow(tenAlbums)
+        s.platform = .phone
+        let gone = s.coverFlowAlbums.firstIndex { $0.name == "Gold" } ?? 0
+        s.stack.append(Frame(screen: .coverFlow))
+        s.top.sel = gone
+        s.coverFlowAlbum = s.coverFlowAlbums[gone].id
+        s.offlineSetting = true
+        send(&s, .downloadedRead(DownloadedSet(songs: ["t2", "t5"])))
+        #expect(s.coverFlowAlbums.indices.contains(s.top.sel))
+        #expect(s.coverFlowAlbum == s.coverFlowAlbums[s.top.sel].id)
+    }
+
+    @Test func anAccountChangeForgetsTheDownloadedSetButKeepsTheSetting() {
+        // Codex on #1000: the set was the old account's.
+        var s = playing(2)
+        s.platform = .phone
+        s.service = .appleMusic
+        s.offlineSetting = true
+        send(&s, .downloadedRead(some))
+        #expect(s.downloaded != nil)
+        send(&s, .accountChanged)
+        #expect(s.downloaded == nil && s.offlineSetting && !s.downloadedOnly)
+    }
+
     @Test func albumsAndCoverFlowShowAlbumsWithADownloadedSong() {
         var s = withCoverFlow(tenAlbums)
         s.platform = .phone

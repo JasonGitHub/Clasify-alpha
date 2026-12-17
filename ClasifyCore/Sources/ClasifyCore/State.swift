@@ -1683,6 +1683,7 @@ public struct AppState: Equatable, Sendable {
     public mutating func refreshArt() {
         let playing = current.flatMap { track($0) }.flatMap { $0.coverID == nil ? nil : $0 }
         let liked = tracks(in: albumsList)
+        let offline = features.offlineMode ? offlineBox.value.filter : nil  // CLA-365
         var pool: [Track]
         switch artRow {
         case .playlist(let id)?, .artist(let id)?, .album(let id)?:
@@ -1694,7 +1695,7 @@ public struct AppState: Equatable, Sendable {
             pool = []
         case .playlists?:
             pool = library.filter { !Playlist.isHidden($0.id) && loadedTracks.contains($0.id) }
-                .flatMap(\.tracks)
+                .flatMap(\.tracks).filter { offline?.has($0) ?? true }  // CLA-365: offline, downloaded songs only
             if !pool.contains(where: { $0.coverID != nil }) { pool = liked }
         default:
             pool = artPool  // CLA-303: Cover Flow's albums and playlists
@@ -1728,7 +1729,8 @@ public struct AppState: Equatable, Sendable {
         var seen: Set<String> = []
         var albums: Set<String> = []
         var pool: [Track] = []
-        for track in albumTracks {
+        let offline = features.offlineMode ? offlineBox.value.filter : nil  // CLA-365 (Codex on #1000)
+        for track in albumTracks where offline?.has(track) ?? true {
             // An album's cover is its first song's with one, as in Cover Flow (`albumCoverIDs`).
             guard let id = track.coverID else { continue }
             if let album = track.album?.id, !albums.insert(album).inserted { continue }

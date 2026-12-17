@@ -156,7 +156,10 @@ extension ReducerRun {
     /// when it is still there, else goes to the top (spec s.5); the load clock follows the top frame.
     mutating func offlineAfter(_ before: Heap<PhoneOffline>) {
         guard s.features.offlineMode else { return }
-        if before.value.filter != s.offlineBox.value.filter { remapOffline(from: before) }
+        if before.value.filter != s.offlineBox.value.filter {
+            remapOffline(from: before)
+            s.refreshArt()  // the main menu covers: downloaded albums only (Codex on #1000)
+        }
         let loads = top.loading && Self.limitsLoad(top.screen) && s.offlineBox.value.path == false  // Q8
         let clock = s.offlineBox.value.loading
         if !loads {
@@ -208,6 +211,10 @@ extension ReducerRun {
             } else {
                 s.stack[i].sel = 0
                 s.stack[i].off = 0
+            }
+            // Codex on #1000: Cover Flow remembers its album by ID (`keepCoverFlow`); keep it in step.
+            if frame.screen == .coverFlow, s.coverFlowAlbums.indices.contains(s.stack[i].sel) {
+                s.coverFlowAlbum = s.coverFlowAlbums[s.stack[i].sel].id
             }
         }
     }
