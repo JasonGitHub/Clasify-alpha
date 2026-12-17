@@ -232,7 +232,14 @@ enum Labels {
             return Message(title: "No albums", body: "\(words.like) songs in \(words.service) to see their albums. Press MENU to go back.",
                            mark: Mark(kind: .note, line: "No Albums"))
         case .coverFlow where state.rows(for: frame).isEmpty:  // CLA-372: Cover Flow keeps its built message
-            return Message(title: "No albums", body: "\(words.like) songs in \(words.service) to see their albums. Press MENU to go back.")
+            // CLA-365 (Jason 👍 01:59 JST 12-18): offline, the full-screen note and "No Albums".
+            return Message(title: "No albums", body: "\(words.like) songs in \(words.service) to see their albums. Press MENU to go back.",
+                           mark: state.isOffline ? Mark(kind: .note, line: "No Albums") : nil)
+        case .playlists where state.isOffline && state.rows(for: frame).isEmpty:
+            // CLA-365 (Jason 👍 01:59 JST 12-18): offline with no downloaded playlist, the split
+            // screen's note and "No Playlists". Online, Playlists shows as built.
+            return Message(title: "No playlists", body: "Download playlists in \(words.service) to play them offline. Press MENU to go back.",
+                           mark: Mark(kind: .note, line: "No Playlists"))
         case .now where state.current == nil:
             return Message(title: "")
         default:
