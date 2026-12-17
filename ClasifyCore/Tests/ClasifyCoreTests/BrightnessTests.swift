@@ -143,7 +143,7 @@ import Testing
 
     /// CTO on #968: the Store writes `settings.brightness` at every wheel step (it saves the
     /// settings whenever they change), and removes it at full. Leaving writes nothing more.
-    @Test func everyStepIsWrittenAtOnce() {
+    @MainActor @Test func everyStepIsWrittenAtOnce() {
         var start = phone()
         start.stack += [Frame(screen: .settings), Frame(screen: .brightness)]
         let saved = FakeSettings()
