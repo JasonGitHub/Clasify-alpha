@@ -29,6 +29,9 @@ import SwiftUI
     private(set) var cameAt = 0.0
     /// When the letter strip began to fade out. Nil while it shows.
     private(set) var leftAt: Double?
+    /// The letter strip's strength when it began to fade out (Codex on #986: a finger during
+    /// the fade-in fades it from there, not from full).
+    private(set) var leftFrom = 1.0
     /// The real strip's place during a hand-over from the letter strip. Nil: the built glide.
     private(set) var real: CoverFlowSpring?
     /// The real strip's drawn place, so the letter strip starts where the real one is.
@@ -90,6 +93,7 @@ import SwiftUI
             return
         }
         guard let letter, leftAt == nil else { return }
+        leftFrom = min(max((now - cameAt) / Self.fadeIn, 0), 1)
         switch how {
         case .cut:
             break
@@ -112,7 +116,7 @@ import SwiftUI
                 self.letter = nil
                 return nil
             }
-            return (place(letter, now), 1 - max(gone, 0))
+            return (place(letter, now), leftFrom * (1 - max(gone, 0)))
         }
         return (place(letter, now), min(max((now - cameAt) / Self.fadeIn, 0), 1))
     }
