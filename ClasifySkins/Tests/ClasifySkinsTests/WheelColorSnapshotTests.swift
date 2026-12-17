@@ -61,15 +61,24 @@ extension PocketSnapshotTests {
             }
             let (top, bottom, _) = Self.wheelTable[color]!
             let got = srgb(shot, ring.x, ring.y)
-            func channels(_ hex: UInt32) -> [Int] { [Int(hex >> 16 & 0xff), Int(hex >> 8 & 0xff), Int(hex & 0xff)] }
+            // The table's colors read back through the same renderer (on the Mac it does not
+            // draw in sRGB, so a color reads back a few levels off its hex: run 50127835776).
+            let (want0, want1) = (try swatch(top), try swatch(bottom))
             // Between the ring's top and bottom colors (the gradient), within 3 levels.
             for i in 0..<3 {
-                let (a, b) = (channels(top)[i], channels(bottom)[i])
+                let (a, b) = (want0[i], want1[i])
                 #expect(got[i] >= min(a, b) - 3 && got[i] <= max(a, b) + 3, "\(color): ring \(got)")
             }
             #expect(srgb(shot, center.x, center.y) == srgb(today, center.x, center.y), "\(color): the center stays")
             #expect(srgb(shot, body.x, body.y) == srgb(today, body.x, body.y), "\(color): the body stays")
         }
+    }
+
+    /// One color drawn alone by `ImageRenderer` at 2x and read back as sRGB, as `srgb` reads a shot.
+    func swatch(_ hex: UInt32) throws -> [Int] {
+        let renderer = ImageRenderer(content: Color(hex: hex).frame(width: 8, height: 8))
+        renderer.scale = CGFloat(Snapshot.scale)
+        return srgb(NSBitmapImageRep(cgImage: try #require(renderer.cgImage)), 8, 8)
     }
 
     /// The wheel alone (308 points, the Pro Max's) in one color, at rest or pressed.
