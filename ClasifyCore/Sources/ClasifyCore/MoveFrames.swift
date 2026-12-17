@@ -1,3 +1,5 @@
+import Foundation
+
 /// CLA-304 (Jason's OK 14:06 JST 12-14, log only): one play log line per screen move on the
 /// iPhone, to see if the moves draw at 120 Hz. The times are the frames that SwiftUI makes for the
 /// move (the skin's probe), not the frames the screen showed: a frame the render server drops
@@ -22,7 +24,11 @@ public enum MoveFrames {
     /// frame period seen during it: "..., asked 120 yes, display 8.3 ms".
     public static func line(_ name: String, times: [Double], screenMax: Int, lowPower: Bool,
                             request: FrameRateRequest.MoveReport? = nil) -> String {
-        let end = "screen max \(screenMax), low power \(lowPower ? "yes" : "no")"
+        var end = "screen max \(screenMax), low power \(lowPower ? "yes" : "no")"
+        if let request {
+            let display = request.period.map { String(format: "%.1f", $0 * 1000) } ?? "-"
+            end += ", \(request.asked.text), display \(display) ms"
+        }
         let count = "\(times.count) frame\(times.count == 1 ? "" : "s")"
         guard let first = times.first, let last = times.last, times.count > 1, last > first else {
             return "move \(name): 0 ms, \(count), - fps, longest gap - ms, \(end)"

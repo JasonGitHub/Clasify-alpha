@@ -58,23 +58,49 @@ public struct FrameRateRequest: Sendable, Equatable {
     /// A screen move with an animation of `length` seconds began at `now`. A move that was still
     /// on has ended before (`moveEnded`), so the new one owns the request.
     public mutating func moveBegan(seq: Int, length: Double, at now: Double) {
-        _ = (seq, length, now)  // CLA-364: not built yet
+        move = Move(seq: seq, until: now + min(length + Self.capExtra, Self.capMax))
     }
 
     /// The move `seq` ended: its report. Nil when another move owns the request now (an old
     /// move's late end), or none runs: then nothing changes.
-    public mutating func moveEnded(seq: Int) -> MoveReport? { nil }
+    public mutating func moveEnded(seq: Int) -> MoveReport? {
+        guard let move, move.seq == seq else { return nil }
+        self.move = nil
+        let asked: Asked = !enabled ? .switchOff : move.capHit ? .capHit : .yes
+        return MoveReport(asked: asked, period: Self.median(move.periods))
+    }
 
     /// A display link tick at `now`, with the link's frame period. It counts for the running move,
     /// and the cap ends a move that never ended. True: the link keeps running.
-    public mutating func tick(at now: Double, period: Double, gliding: Bool) -> Bool { false }
+    public mutating func tick(at now: Double, period: Double, gliding: Bool) -> Bool {
+        if enabled, var running = move, !running.capHit {
+            if now > running.until {
+                running.capHit = true
+            } else {
+                running.periods.append(period)
+            }
+            move = running
+        }
+        return wanted(at: now, gliding: gliding)
+    }
 
     /// Ask for the fast rate now: a screen move runs (under its cap) or the strip glides.
-    public func wanted(at now: Double, gliding: Bool) -> Bool { false }
+    public func wanted(at now: Double, gliding: Bool) -> Bool {
+        guard enabled else { return false }
+        if gliding { return true }
+        guard let move else { return false }
+        return !move.capHit && now <= move.until
+    }
 
     /// The app left the front, or the screen went dark (Screen On): nothing runs, nothing is asked.
-    public mutating func clear() {}
+    public mutating func clear() { move = nil }
+
+    private static func median(_ values: [Double]) -> Double? {
+        guard !values.isEmpty else { return nil }
+        let sorted = values.sorted()
+        return sorted.count % 2 == 1 ? sorted[sorted.count / 2] : (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
+    }
 
     /// The glide line's part: what the glide asked.
-    public var glideAsked: Asked { .yes }
+    public var glideAsked: Asked { enabled ? .yes : .switchOff }
 }
