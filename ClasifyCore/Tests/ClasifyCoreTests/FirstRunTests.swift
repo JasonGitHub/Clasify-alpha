@@ -1,0 +1,221 @@
+import Testing
+@testable import ClasifyCore
+
+/// iPhone first run "Fade in" (Jason's build OK 05:55 JST 12-18, mock 26; CTO plan review
+/// 21:00 UTC 12-17). The writing runs 5.8 s from Allow; "You’re all set" shows 0.3 s after it,
+/// or when the library is ready; the exit starts 2.3 s after the writing, or 1.5 s after a late
+/// "You’re all set"; the main menu comes with a fade. All on state times.
+@Suite struct FirstRunTests {
+    /// A new phone with Apple Music, as the Store gives it.
+    func newPhone() -> AppState {
+        var s = AppState(platform: .phone)
+        s.service = .appleMusic
+        send(&s, .libraryWords(.appleMusic))
+        return s
+    }
+
+    /// Hello, the press, and Allow at 103. The first read's screen is on top.
+    func allowed(_ s: inout AppState) -> [Effect] {
+        send(&s, .launch, .restored(token: 1, ok: false), now: 100)
+        send(&s, .select, now: 101)  // Hello: the Apple Music login starts
+        return send(&s, .authDone(token: s.top.token, ok: true), now: 103)
+    }
+
+    func read(_ s: inout AppState, _ tracks: [Track]?, now: Double) {
+        send(&s, .tracksLoaded(token: s.top.token, playlist: s.albumsList, tracks: tracks), now: now)
+    }
+
+    func on(_ body: () -> Void) { AppState.$firstRunFadeOn.withValue(true, operation: body) }
+
+    func close(_ a: Double?, _ b: Double) -> Bool { a.map { abs($0 - b) < 1e-9 } ?? false }
+
+    let songs = [
+        Track(id: "a1", title: "a1", artist: "x", duration: 10, coverID: "cover-a"),
+        Track(id: "a2", title: "a2", artist: "x", duration: 10, coverID: "cover-a"),
+        Track(id: "b1", title: "b1", artist: "y", duration: 10, coverID: "cover-b"),
+        Track(id: "c1", title: "c1", artist: "z", duration: 10),
+    ]
+
+    @Test func theFlagIsOffEverywhereUntilTheSkinIsBuilt() {
+        #expect(!Features(.phone).firstRunFade && !Features(.mac).firstRunFade && !Features(.macStore).firstRunFade)
+        // Off: the built setup, with its beat and no flow.
+        var s = newPhone()
+        let fx = allowed(&s)
+        #expect(!fx.contains(.firstRunCovers(limit: FirstRunFlow.coverLimit)) && s.firstRun.startAt == nil)
+        send(&s, .playlistsRefreshed([focusInfo]), now: 104)
+        read(&s, songs, now: 110)
+        if s.namesHold > 0 { send(&s, .tick, now: s.namesHold) }
+        #expect(s.setupDone && s.beatUntil > 0 && s.top.screen == .yourMusic)
+        send(&s, .tick, now: s.beatUntil)
+        #expect(s.stack == [Frame(screen: .main)] && s.navMove == .push)
+    }
+
+    @Test func allowStartsTheFlowAndTheSmallCoversRead() {
+        on {
+            var s = newPhone()
+            let fx = allowed(&s)
+            #expect(s.top.screen == .yourMusic && s.top.loading)
+            #expect(s.firstRun.startAt == 103 && close(s.firstRun.writeEnd, 108.8))
+            #expect(fx.contains(.firstRunCovers(limit: 60)) && fx.contains(.fetchTracks(token: s.top.token, playlist: s.albumsList)))
+            #expect(s.firstRun.allSetAt == nil && s.firstRun.exitAt == nil && !s.firstRunDue(at: 200))
+        }
+    }
+
+    @Test func aLibraryReadyDuringTheWritingSaysAllSetAfterItAndLeavesAt8_1s() {
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            read(&s, songs, now: 105)  // the playlist list is still read: no names hold in the flow
+            #expect(s.setupDone && s.beatUntil == 0 && s.namesHold == 0 && s.firstRun.readyAt == 105)
+            #expect(close(s.firstRun.allSetAt, 109.1) && close(s.firstRun.exitAt, 111.1) && close(s.firstRun.doneAt, 112.7))
+            #expect(!s.firstRunSaysAllSet(at: 109) && s.firstRunSaysAllSet(at: 109.1))
+            send(&s, .tick, now: 110)
+            #expect(s.top.screen == .yourMusic && !s.firstRunDue(at: 111) && s.tickDue(at: 111.1))
+            send(&s, .tick, now: 111.1)
+            #expect(s.stack == [Frame(screen: .main)] && s.navMove == .fade && s.firstRun.exited && !s.firstRunDue(at: 300))
+        }
+    }
+
+    @Test func aLateLibraryHoldsThenSaysAllSetForOneAndAHalfSeconds() {
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            send(&s, .tick, now: 130)
+            #expect(s.top.screen == .yourMusic && s.top.loading && !s.setupDone)  // the calm hold
+            read(&s, songs, now: 130)
+            #expect(close(s.firstRun.allSetAt, 130) && close(s.firstRun.exitAt, 131.5))
+            send(&s, .tick, now: 131.4)
+            #expect(s.top.screen == .yourMusic)
+            send(&s, .tick, now: 131.5)
+            #expect(s.stack == [Frame(screen: .main)] && s.navMove == .fade)
+        }
+    }
+
+    @Test func aLibraryReadyBetweenTheWritingAndAllSetKeepsTheNormalTimes() {
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            read(&s, songs, now: 108.9)
+            #expect(close(s.firstRun.allSetAt, 109.1) && close(s.firstRun.exitAt, 111.1))
+            read(&s, songs, now: 109.5)  // a late second answer changes nothing
+            #expect(s.firstRun.readyAt == 108.9)
+        }
+    }
+
+    @Test func aFailedReadFadesToTheBuiltErrorScreenAtTheEndOfTheWriting() {
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            read(&s, nil, now: 105)
+            #expect(s.top.screen == .yourMusic && s.top.error && s.firstRun.failedAt == 105)
+            #expect(s.firstRun.allSetAt == nil && close(s.firstRun.exitAt, 108.8) && !s.firstRunSaysAllSet(at: 200))
+            send(&s, .tick, now: 108.8)
+            #expect(s.top.screen == .yourMusic && s.top.error && s.firstRun.exited && !s.firstRunDue(at: 300))
+            // A retry on the built screen is the built setup: its beat, then the push.
+            send(&s, .select, now: 120)
+            if s.top.loading { read(&s, songs, now: 121) }
+            if s.namesHold > 0 { send(&s, .tick, now: s.namesHold) }
+            if s.setupDone { #expect(s.beatUntil > 0) }
+        }
+    }
+
+    @Test func aFailureAfterTheWritingFadesOutAtOnce() {
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            read(&s, nil, now: 115)
+            #expect(s.firstRun.exitAt == 115 && s.tickDue(at: 115))
+        }
+    }
+
+    @Test func centerWaitsForAllSetThenLeavesAtOnceAndMenuDoesNothing() {
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            send(&s, .select, .menu, now: 104)  // the writing runs its full time
+            #expect(s.top.screen == .yourMusic && s.firstRun.skipAt == nil)
+            read(&s, songs, now: 105)
+            send(&s, .select, .menu, now: 109)  // ready, but "You’re all set" is not shown yet
+            #expect(s.top.screen == .yourMusic && s.firstRun.skipAt == nil)
+            send(&s, .select, now: 109.5)
+            #expect(s.stack == [Frame(screen: .main)] && s.navMove == .fade && s.firstRun.exitAt == 109.5)
+        }
+    }
+
+    @Test func aLateTickAfterTheBackgroundGoesToTheMenuOnce() {
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            read(&s, songs, now: 105)
+            #expect(s.tickDue(at: 300))
+            send(&s, .tick, now: 300)
+            let seq = s.navSeq
+            #expect(s.stack == [Frame(screen: .main)] && s.navMove == .fade)
+            send(&s, .tick, now: 301)
+            #expect(s.navSeq == seq && s.top.screen == .main)
+        }
+    }
+
+    @Test func anEmptyLibraryIsTheNormalPathWithNoCovers() {
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            send(&s, .firstRunCovers([]), now: 104)
+            read(&s, [], now: 105)
+            #expect(s.setupDone && s.firstRun.covers.isEmpty && s.firstRun.coversAt == nil && close(s.firstRun.exitAt, 111.1))
+        }
+    }
+
+    @Test func theSmallReadsCoversLeadAndTheSongsCoversFollowOnceEach() {
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            send(&s, .firstRunCovers(["cover-b", "cover-x", "cover-x"]), now: 104.2)
+            #expect(s.firstRun.covers == ["cover-b", "cover-x"] && s.firstRun.coversAt == 104.2)
+            read(&s, songs, now: 105)
+            #expect(s.firstRun.covers == ["cover-b", "cover-x", "cover-a"] && s.firstRun.coversAt == 104.2)
+            send(&s, .tick, now: 111.1)
+            send(&s, .firstRunCovers(["late"]), now: 112)  // after the exit: nothing
+            #expect(!s.firstRun.covers.contains("late"))
+        }
+        // The songs first, the small read later: the small read's covers still lead.
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            read(&s, songs, now: 104)
+            send(&s, .firstRunCovers(["cover-x", "cover-a"]), now: 104.5)
+            #expect(s.firstRun.covers == ["cover-x", "cover-a", "cover-b"] && s.firstRun.coversAt == 104)
+            #expect(FirstRunFlow.coverLimit == 60)
+            let many = (0..<80).map { "c\($0)" }
+            send(&s, .firstRunCovers(many), now: 105)
+            #expect(s.firstRun.covers.count == 60)
+        }
+        // Flag off: the action changes nothing.
+        var off = newPhone()
+        _ = allowed(&off)
+        send(&off, .firstRunCovers(["cover-x"]), now: 104)
+        #expect(off.firstRun.covers.isEmpty)
+    }
+
+    @Test func thePlayHintComesAfterTheExitAsAfterTheBuiltPush() {
+        var built = newPhone()
+        _ = allowed(&built)
+        send(&built, .playlistsRefreshed([focusInfo]), now: 104)
+        read(&built, songs, now: 105)
+        if built.namesHold > 0 { send(&built, .tick, now: built.namesHold) }
+        #expect(built.beatUntil > 0)
+        send(&built, .tick, now: built.beatUntil)
+        #expect(built.top.screen == .main)
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            read(&s, songs, now: 105)
+            send(&s, .tick, now: 111.1)
+            #expect(s.top.screen == .main && built.tourOn && s.tourOn && s.tourRestAt == 111.1)
+        }
+    }
+
+    @Test func theFadeMoveHasItsLogName() {
+        #expect(MoveFrames.name(.fade, forward: true) == "fade")
+    }
+}
