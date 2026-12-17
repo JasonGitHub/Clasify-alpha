@@ -48,18 +48,26 @@ enum FirstHello {
 
     /// The hello path's polyline, in path units, fine enough for its length.
     static let polyline: [CGPoint] = {
-        var points = [Hello.curves.start]
-        var from = Hello.curves.start
+        var points: [CGPoint] = [Hello.curves.start]
+        var from: CGPoint = Hello.curves.start
         for (c1, c2, end) in Hello.curves.curves {
-            for i in 1...48 {
-                let u = CGFloat(i) / 48, m = 1 - u
-                let a = m * m * m, b = 3 * m * m * u, c = 3 * m * u * u, d = u * u * u
-                points.append(CGPoint(x: a * from.x + b * c1.x + c * c2.x + d * end.x, y: a * from.y + b * c1.y + c * c2.y + d * end.y))
-            }
+            for i in 1...48 { points.append(bezier(from, c1, c2, end, CGFloat(i) / 48)) }
             from = end
         }
         return points
     }()
+
+    /// A point of the cubic curve from `p0` to `p3` at `u`.
+    static func bezier(_ p0: CGPoint, _ p1: CGPoint, _ p2: CGPoint, _ p3: CGPoint, _ u: CGFloat) -> CGPoint {
+        let m: CGFloat = 1 - u
+        let a: CGFloat = m * m * m
+        let b: CGFloat = 3 * m * m * u
+        let c: CGFloat = 3 * m * u * u
+        let d: CGFloat = u * u * u
+        let x: CGFloat = a * p0.x + b * p1.x + c * p2.x + d * p3.x
+        let y: CGFloat = a * p0.y + b * p1.y + c * p2.y + d * p3.y
+        return CGPoint(x: x, y: y)
+    }
 
     /// `count + 1` points at equal steps of length along `line`, and the line's length.
     static func resample(_ line: [CGPoint], count: Int) -> (points: [CGPoint], length: Double) {
@@ -143,7 +151,9 @@ enum FirstHello {
         let z = zoom * (1 + 1.35 * bb)
         let at = min(max(written(at: t), 0), 1) * 600, i = min(599, Int(at)), f = CGFloat(at - Double(i))
         let a = smoothed[i], b = smoothed[i + 1], o = wordOrigin(screenHeight: screenHeight)
-        let focus = CGPoint(x: o.x + (a.x + (b.x - a.x) * f) * Hello.unit, y: o.y + (a.y + (b.y - a.y) * f) * Hello.unit)
+        let unit = CGFloat(Hello.unit)
+        let px: CGFloat = a.x + (b.x - a.x) * f, py: CGFloat = a.y + (b.y - a.y) * f
+        let focus = CGPoint(x: o.x + px * unit, y: o.y + py * unit)
         let (mx, my) = (Pocket.screenWidth / 2, screenHeight / 2)
         let rx = mx + (focus.x - mx) * zoom, ry = my + (focus.y - my) * zoom
         let cx = rx + (mx - rx) * bb * 0.9, cy = ry + (my - ry) * bb * 0.9
@@ -156,9 +166,14 @@ enum FirstHello {
     /// the band, `clock` the silk's seconds.
     static func ribbon(_ band: Int, _ f: Double, x: Double, clock: Double) -> Double {
         let cy: Double = band == 1 ? 392 : 330, ph = clock * (band == 1 ? 0.21 : 0.16) + Double(band) * 2.1
-        let tw = sin(ph * 1.3 + f * 3.1), amp = 58 + 46 * sin(ph * 0.7 + f * 2.2), u = x / 600
-        return cy + (f - 0.5) * 90 * tw + amp * sin(u * 5.2 + ph + f * 0.9) + 22 * sin(u * 11 - ph * 1.6 + f * 2)
-            - (u - 0.5) * (band == 1 ? -80 : 120)
+        let tw: Double = sin(ph * 1.3 + f * 3.1)
+        let amp: Double = 58 + 46 * sin(ph * 0.7 + f * 2.2)
+        let u: Double = x / 600
+        let twist: Double = (f - 0.5) * 90 * tw
+        let wave: Double = amp * sin(u * 5.2 + ph + f * 0.9)
+        let ripple: Double = 22 * sin(u * 11 - ph * 1.6 + f * 2)
+        let slope: Double = (u - 0.5) * (band == 1 ? -80 : 120)
+        return cy + twist + wave + ripple - slope
     }
 
     /// The silk: thin ribbons of light in the hello colors, added as light on the dark screen.
@@ -312,6 +327,9 @@ enum Opening {
     static let end = 2.2
     /// The labels' light has died down by here.
     static let labelsEnd = 4.0
+    /// The screen's frame: 2 points outside the screen, 8 point corners (`PhoneBezel`'s values;
+    /// its own are on the main actor).
+    static let rim: CGFloat = 2, corner: CGFloat = 8
 
     static func drawn(at t: Double) -> Double { Hello.ease((t - 0.1) / 1.55) }
     /// The line's own opacity: it fades from 1.6 s in 0.45 s.
@@ -370,7 +388,7 @@ enum Opening {
         p.addCurve(to: CGPoint(x: c.x, y: c.y + r), control1: CGPoint(x: c.x + r, y: c.y + k), control2: CGPoint(x: c.x + k, y: c.y + r))
         p.addCurve(to: CGPoint(x: c.x - r, y: c.y), control1: CGPoint(x: c.x - k, y: c.y + r), control2: CGPoint(x: c.x - r, y: c.y + k))
         p.addCurve(to: CGPoint(x: c.x, y: c.y - r), control1: CGPoint(x: c.x - r, y: c.y - k), control2: CGPoint(x: c.x - k, y: c.y - r))
-        let f = look.screen.insetBy(dx: -PhoneBezel.rimWidth, dy: -PhoneBezel.rimWidth), q = PhoneBezel.outerRadius, kq = 0.5523 * q
+        let f = look.screen.insetBy(dx: -Opening.rim, dy: -Opening.rim), q = Opening.corner, kq = 0.5523 * q
         p.addLine(to: CGPoint(x: c.x, y: f.maxY))
         p.addLine(to: CGPoint(x: f.maxX - q, y: f.maxY))
         p.addCurve(to: CGPoint(x: f.maxX, y: f.maxY - q), control1: CGPoint(x: f.maxX - q + kq, y: f.maxY), control2: CGPoint(x: f.maxX, y: f.maxY - q + kq))
@@ -386,7 +404,7 @@ enum Opening {
 
     /// The circle's length and the whole line's length, in points.
     static func lengths(_ look: PhoneLook) -> (circle: Double, total: Double) {
-        let f = look.screen.insetBy(dx: -PhoneBezel.rimWidth, dy: -PhoneBezel.rimWidth), q = Double(PhoneBezel.outerRadius)
+        let f = look.screen.insetBy(dx: -Opening.rim, dy: -Opening.rim), q = Double(Opening.corner)
         let circle = Double.pi * Double(look.wheel.width)
         let up = Double(look.wheel.minY - f.maxY)
         let frame = 2 * (Double(f.width) - 2 * q) + 2 * (Double(f.height) - 2 * q) + 2 * .pi * q
