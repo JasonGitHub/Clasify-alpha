@@ -44,8 +44,6 @@ final class PhoneModel {
     @ObservationIgnored private let player: AppleMusicPlayer
     /// CLA-365 (CTO Q1): how long offline had no downloaded set.
     @ObservationIgnored private var unknownClock = DownloadedLines.UnknownClock()
-    /// CLA-365 PR B: what the player's set was taken from (`downloadedOnly`, `downloadedVersion`).
-    @ObservationIgnored private var playerSetFrom: (only: Bool, version: Int) = (false, -1)
     /// CLA-226, CLA-316: the touch that lit the dark screen. Its inputs, taps and holds do
     /// nothing, also a press that SwiftUI sends after the lift (`WakeGate`).
     @ObservationIgnored private var wakeGate = WakeGate()
@@ -109,7 +107,17 @@ final class PhoneModel {
         self.batteryLog = batteryLog
         accountWatch = PhoneAccountWatch(store: store, library: library)
         // CLA-365 PR B: each downloaded-only read's set goes to the store (nil: a read that failed).
-        DownloadedRead.shared.onSet = { [weak store] set in store?.send(.downloadedRead(set)) }
+        // Codex on #1004: a read that an account change outlived is dropped (its session ended).
+        DownloadedRead.shared.onSet = { [weak store] set, session in
+            guard let store, session == store.state.offlineSession else { return }
+            store.send(.downloadedRead(set))
+        }
+        // Codex on #1004: the player takes the set at the moment it reads a list, so a song picked
+        // between two beats still gets the offline queue.
+        player.downloadedNow = { [weak store] in
+            guard let state = store?.state, state.downloadedOnly else { return nil }
+            return state.downloaded
+        }
         self.volume = volume
         PlayLog.shared.add(store.state.settings.playValues)
         // CLA-202: the last main menu covers, drawn from the disk cache before the library read.
@@ -209,19 +217,12 @@ final class PhoneModel {
         guard ContinuousClock.now - downloadedCountSince >= .seconds(15),
               state.startAskedAt == nil, !state.loadPending, downloadedGate.launch() else { return }
         downloadedCount = -1
-        DownloadedRead.shared.run(why: .launch, network: satisfied)
+        DownloadedRead.shared.run(why: .launch, network: satisfied, session: state.offlineSession)
     }
 
-    /// CLA-365 PR B: the player's queue keeps to the downloaded set while the lists do; one line
-    /// when offline with no set ends (CTO Q1).
+    /// CLA-365 (CTO Q1): one line when offline with no downloaded set ends.
     private func offlineMode(_ state: AppState) {
         guard state.features.offlineMode else { return }
-        // The 4 Hz beat: compare two numbers, not the set (CTO on #1004).
-        let from = (only: state.downloadedOnly, version: state.downloadedVersion)
-        if from != playerSetFrom {
-            playerSetFrom = from
-            player.downloaded = from.only ? state.downloaded : nil
-        }
         if let ms = unknownClock.tick(offline: state.isOffline, known: state.downloaded != nil, now: Dependencies.live.now()) {
             PlayLog.shared.add(DownloadedLines.unknown(ms: ms))
         }
@@ -231,7 +232,7 @@ final class PhoneModel {
     /// the app back on the screen).
     private func readDownloadedAgain(_ why: DownloadedLines.Why) {
         guard store.state.features.offlineMode, downloadedCount == -1 else { return }
-        DownloadedRead.shared.run(why: why, network: NetworkPathLog.shared.satisfied)
+        DownloadedRead.shared.run(why: why, network: NetworkPathLog.shared.satisfied, session: store.state.offlineSession)
     }
 
     /// CLA-308 part 1: the small copies of the Cover Flow covers are made in the background when
@@ -306,7 +307,7 @@ final class PhoneModel {
                 self.store.send(.networkPath(satisfied: satisfied))  // CLA-365 PR B: the 3 s rule
                 // CLA-365 way A: a read when the network goes.
                 guard self.downloadedGate.path(satisfied: satisfied) else { return }
-                DownloadedRead.shared.run(why: .noNetwork, network: satisfied)
+                DownloadedRead.shared.run(why: .noNetwork, network: satisfied, session: self.store.state.offlineSession)
             }
             // CLA-367: the monitor starts in `init` now, so a first path that came already is given here too.
             if let first = NetworkPathLog.shared.satisfied { NetworkPathLog.shared.onPath?(first) }

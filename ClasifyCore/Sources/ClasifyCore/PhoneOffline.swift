@@ -55,10 +55,10 @@ struct PhoneOffline: Equatable, Sendable {
     /// sees a toast for. Not at an open with no network (CTO Q3: no toast then).
     var hadNetwork = false
     /// The last downloaded-only read that worked; nil before one (no filter, CTO Q1).
-    var downloaded: DownloadedSet? { didSet { downloadedVersion &+= 1 } }
-    /// CLA-365 PR B (CTO): counts each change of `downloaded`, so the phone's 4 Hz beat compares
-    /// a number, not ~5k IDs.
-    var downloadedVersion = 0
+    var downloaded: DownloadedSet?
+    /// CLA-365 PR B (Codex on #1004): goes up at each sign-out (an account change too), so a
+    /// downloaded read that started before it is dropped.
+    var session = 0
     /// The top list frame that loads with no network path, and since when (the 10 s limit,
     /// spec s.5). CTO on #1000 (Q8): the clock runs only while the path is not satisfied, so a
     /// big library's long first read with a good network is never cut.
@@ -93,8 +93,8 @@ extension AppState {
     public var downloadedOnly: Bool { features.offlineMode && offlineBox.value.filter != nil }
     /// CLA-365: the last downloaded-only read's set, nil before one.
     public var downloaded: DownloadedSet? { offlineBox.value.downloaded }
-    /// CLA-365 PR B: changes with each change of `downloaded` (a cheap compare for the phone).
-    public var downloadedVersion: Int { offlineBox.value.downloadedVersion }
+    /// CLA-365 PR B: the account session a downloaded read belongs to (`PhoneOffline.session`).
+    public var offlineSession: Int { offlineBox.value.session }
 
     /// CLA-365: a network change has held `offlineWait`, or a list has loaded `loadLimit`.
     func offlineDue(at now: Double) -> Bool {
