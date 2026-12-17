@@ -234,7 +234,10 @@ import Testing
             for py in top..<(top + side * 13 / 10) {
                 for px in 0..<Int(phone.size.width * 2) {
                     guard Self.pixel(before, px, py) != Self.pixel(after, px, py) else { continue }
-                    if px >= left && px < left + side { middleDiffers += 1 } else { sideDiffers += 1 }
+                    // The middle cover's 2 pixel border is left out: its half-covered edge pixels
+                    // show the side cover behind, which changes at the cut (CI on 4c21e8b: the
+                    // middle's right edge column, up to 98 levels, nothing inside it).
+                    if px >= left + 2 && px < left + side - 2 { middleDiffers += 1 } else { sideDiffers += 1 }
                 }
             }
             print("CLA-308 part 2 \(phone.name): the cut changes \(middleDiffers) middle pixels, \(sideDiffers) side pixels")
