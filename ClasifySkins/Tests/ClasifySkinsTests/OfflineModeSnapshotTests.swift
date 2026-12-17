@@ -1,0 +1,128 @@
+import AppKit
+import ClasifyCore
+import SwiftUI
+import Testing
+
+@testable import ClasifySkins
+
+/// CLA-365 (Jason "ok approved, build this" 01:57 JST 12-18, spec offline-mode-build-spec.md;
+/// empty Cover Flow and Playlists: Jason 👍 01:59 JST): the iPhone's Offline Mode look. The
+/// airplane mark in the title bar while offline, the Settings row, the two toasts, and the
+/// empty Cover Flow ("No Albums", full screen) and Playlists ("No Playlists", split) offline.
+/// Pictures for Designer 2's MATCH: `phone-<phone>-cla365-<case>-<glass>-s<scale>.png`.
+extension PocketSnapshotTests {
+    /// The phone's library, offline by the setting, with only Aja's song downloaded.
+    func offlinePhone(_ stack: [Screen], playing: Bool = true) -> AppState {
+        var s = phoneLibrary()
+        s.stack = stack.map { Frame(screen: $0) }
+        s.offlineSetting = true
+        if !playing { s.current = nil; s.isPlaying = false }
+        return s
+    }
+
+    @Test func offlineEmptyCoverFlowAndPlaylistsShowTheirMarks() throws {
+        var flow = emptyPhone([.main, .coverFlow])
+        flow.offlineSetting = true
+        #expect(Labels.message(for: flow.top, in: flow)?.mark == .init(kind: .note, line: "No Albums"))
+        var lists = emptyPhone([.main, .playlists])
+        lists.offlineSetting = true
+        #expect(Labels.message(for: lists.top, in: lists)?.mark == .init(kind: .note, line: "No Playlists"))
+        // Online: Cover Flow keeps the built message and Playlists shows as built.
+        let online = emptyPhone([.main, .playlists])
+        #expect(Labels.message(for: online.top, in: online) == nil)
+        let onlineFlow = emptyPhone([.main, .coverFlow])
+        #expect(Labels.message(for: onlineFlow.top, in: onlineFlow)?.mark == nil)
+        // The Mac never: it has no Offline Mode.
+        var mac = emptyPhone([.main, .playlists], platform: .mac)
+        mac.offlineSetting = true
+        #expect(Labels.message(for: mac.top, in: mac) == nil)
+    }
+
+    /// The mark's box as the mock fits it: the glyph's tight box (x 0 to 8.88) plus 0.5 unit each
+    /// side, 1.25 pt a unit wide, 11 pt high; the glyph's ink inside it at the play mark's scale.
+    @Test func theAirplaneMarkHasTheMocksBox() throws {
+        #expect(OfflineMark.size == CGSize(width: 12.35, height: 11))
+        let ink = OfflineMark.shape.boundingRect
+        #expect(abs(ink.minX) < 0.001 && abs(ink.maxX - 8.88) < 0.01 && abs(ink.minY - 0.45) < 0.1 && abs(ink.maxY - 8.55) < 0.1)
+        let scale = 4.0
+        let renderer = ImageRenderer(content: OfflineMark().background(Color.white))
+        renderer.scale = scale
+        let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+        #expect(bitmap.pixelsWide == Int((12.35 * scale).rounded(.up)) && bitmap.pixelsHigh == Int(11 * scale))
+        var blue = 0, left = Int.max, right = 0
+        for y in 0..<bitmap.pixelsHigh {
+            for x in 0..<bitmap.pixelsWide {
+                let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) ?? .white
+                if c.blueComponent > 0.6 && c.redComponent < 0.4 {
+                    blue += 1; left = min(left, x); right = max(right, x)
+                }
+            }
+        }
+        #expect(blue > 100, "the mark draws its blue fill")
+        // The ink from 0.75 pt (0.5 unit x 11/9 + the centring) to 0.75 + 8.88 x 11/9 pt.
+        #expect(abs(Double(left) / scale - 0.75) <= 0.5 && abs(Double(right + 1) / scale - (0.75 + 8.88 * 11 / 9)) <= 0.5,
+                "ink \(left)-\(right) px")
+    }
+
+    /// The airplane shows only while offline, and only on the phone.
+    @Test func theAirplaneShowsOnlyOffline() throws {
+        let phone = try #require(Self.phones.first { $0.name == "pro-max" })
+        func blueInTitleBar(_ s: AppState) throws -> Int {
+            let shot = try renderDark(s, phone, "cla365-probe", artwork: .none, scale: 2)
+            var n = 0
+            // The title bar's left half: the play mark and battery sit at the right end.
+            let top = Int(phone.safe.top) * 2
+            for y in top..<(top + 19 * 2) {
+                for x in 0..<(Int(phone.size.width) * 2 - 120) {
+                    let c = shot.bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) ?? .white
+                    if c.blueComponent > 0.6 && c.redComponent < 0.4 && c.greenComponent < 0.75 { n += 1 }
+                }
+            }
+            return n
+        }
+        var online = offlinePhone([.main, .settings])
+        online.offlineSetting = false
+        let off = try blueInTitleBar(online)
+        let on = try blueInTitleBar(offlinePhone([.main, .settings]))
+        #expect(on > off + 50, "airplane pixels: offline \(on), online \(off)")
+    }
+
+    /// Designer 2's MATCH (spec "Proof"): Pro Max and SE, White and Blue, 3x, 2x and 1x.
+    @Test func offlineModePicturesForTheDesignCheck() throws {
+        let toastOff = "You’re offline right now", toastBack = "You’re back online"
+        var cases: [(String, AppState)] = []
+        var rowOff = offlinePhone([.main, .settings])
+        rowOff.offlineSetting = false
+        rowOff.top.sel = rowOff.rows(for: rowOff.top).firstIndex(of: .offlineMode) ?? 0
+        var rowOn = offlinePhone([.main, .settings])
+        rowOn.top.sel = rowOn.rows(for: rowOn.top).firstIndex(of: .offlineMode) ?? 0
+        cases += [("row-off", rowOff), ("row-on", rowOn)]
+        cases.append(("mark-with-play", offlinePhone([.main])))
+        cases.append(("mark-no-play", offlinePhone([.main], playing: false)))
+        var gone = offlinePhone([.main])
+        gone.offlineSetting = false
+        gone.toast = toastOff
+        cases.append(("toast-offline", gone))
+        var back = offlinePhone([.main])
+        back.offlineSetting = false
+        back.toast = toastBack
+        cases.append(("toast-back", back))
+        var flow = emptyPhone([.main, .coverFlow])
+        flow.offlineSetting = true
+        cases.append(("coverflow-empty", flow))
+        var lists = emptyPhone([.main, .playlists])
+        lists.offlineSetting = true
+        cases.append(("playlists-empty", lists))
+        for phone in Self.phones where phone.name != "16" {
+            for (name, state) in cases {
+                for glass in [ScreenGlass.white, .blue] {
+                    var s = state
+                    s.screenGlass = glass
+                    for scale in [3, 2, 1] {
+                        _ = try renderDark(s, phone, "cla365-\(name)-\(glass.rawValue.lowercased())-s\(scale)", artwork: .none, scale: scale)
+                    }
+                }
+            }
+        }
+    }
+}
