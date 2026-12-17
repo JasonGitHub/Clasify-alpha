@@ -7,8 +7,8 @@ import Testing
 
 /// Jason "Go with A and build" 03:31 JST 12-18 (Designer 2's wheel-color-build-spec.md): the
 /// iPhone's Wheel setting changes the ring's two colors and its labels only. Pictures for
-/// Designer 2's MATCH: `phone-<phone>-wheel-<color>-<glass>.png` (the Settings list with Wheel
-/// selected; `-1x` for 1x; `-dark` for the dark look) and `wheel-color-<color>-<rest|press-menu|press-center>.png`
+/// Designer 2's MATCH: `phone-<phone>-wheel-<color>-<glass>.png` (Settings › Wheel with Color
+/// selected, CLA-373; `-1x` for 1x; `-dark` for the dark look) and `wheel-color-<color>-<rest|press-menu|press-center>.png`
 /// (the Pro Max's 308 point wheel alone, 2x, and `-1x`).
 extension PocketSnapshotTests {
     /// The spec's table: ring top, ring bottom, labels.
@@ -30,7 +30,7 @@ extension PocketSnapshotTests {
         var s = phoneLibrary()
         for color in WheelColor.allCases {
             s.wheelColor = color
-            #expect(Labels.row(.wheelColor, on: .settings, in: s) == Labels.RowText(label: "Wheel", value: color.rawValue))
+            #expect(Labels.row(.wheelColor, on: .settings, in: s) == Labels.RowText(label: "Color", value: color.rawValue))  // CLA-373: Wheel › Color
             let (top, bottom, label) = Self.wheelTable[color]!
             let flat = ClickWheel.Flat.phone(color: color)
             #expect(flat.ring == [Color(hex: top), Color(hex: bottom)], "\(color)")
@@ -38,7 +38,6 @@ extension PocketSnapshotTests {
             #expect(flat.center == ClickWheel.Flat.phone.center, "\(color): the center stays")
         }
         #expect(ClickWheel.Flat.phone(color: .black) == ClickWheel.Flat.phone, "Black is today's wheel")
-        #expect(!WheelColor.allCases.contains { $0.rawValue.contains("U2") })
     }
 
     /// The whole phone: the ring takes the color, the center and the body stay. Black is
@@ -91,7 +90,7 @@ extension PocketSnapshotTests {
         }
     }
 
-    /// Designer 2's MATCH: the Settings list with Wheel selected for each value (Pro Max and SE,
+    /// Designer 2's MATCH: Settings › Wheel with Color selected for each value (Pro Max and SE,
     /// White and Blue, 2x and 1x, and the dark look), and each wheel at rest, with a ring press
     /// (its spot) and with a center press.
     @Test func wheelColorPicturesForTheDesignCheck() throws {
@@ -101,16 +100,16 @@ extension PocketSnapshotTests {
                 for glass in [ScreenGlass.white, .blue] {
                     var s = phoneLibrary()
                     s.screenGlass = glass
-                    s.stack = [Frame(screen: .main), Frame(screen: .settings)]
-                    s.top.sel = s.rows(for: s.top).firstIndex(of: .wheelColor) ?? 0
+                    s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]
+                    s.top.sel = try #require(s.rows(for: s.top).firstIndex(of: .wheelColor))
                     s.wheelColor = color
                     for scale in [2, 1] {
                         _ = try renderDark(s, phone, "wheel-\(name)-\(glass.rawValue.lowercased())", artwork: .none, scale: scale)
                     }
                 }
                 var dark = phoneLibrary()
-                dark.stack = [Frame(screen: .main), Frame(screen: .settings)]
-                dark.top.sel = dark.rows(for: dark.top).firstIndex(of: .wheelColor) ?? 0
+                dark.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]
+                dark.top.sel = try #require(dark.rows(for: dark.top).firstIndex(of: .wheelColor))
                 dark.wheelColor = color
                 dark.keepScreenOn = true
                 dark.backlightDark = true

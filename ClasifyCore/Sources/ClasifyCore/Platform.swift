@@ -127,6 +127,9 @@ public struct Features: Equatable, Sendable {
     /// Jason "Go with A and build" 03:31 JST 12-18 (Designer 2's spec): the Settings row "Wheel"
     /// picks the click wheel's color (`WheelColor`). The phone only; the Mac's wheel follows its body.
     public var wheelColor: Bool
+    /// CLA-373 (Jason "Perfect. I like this one. Go build this." 03:40 JST 12-18): Settings in
+    /// groups (Music, Screen, Wheel). The phone only; the Mac keeps its flat list.
+    public var settingsGroups: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -167,6 +170,7 @@ public struct Features: Equatable, Sendable {
         coverFlowFollow = !mac
         messageMarks = !mac
         wheelColor = !mac
+        settingsGroups = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

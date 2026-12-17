@@ -36,6 +36,7 @@ enum Labels {
         case .confirm: state.launchBuild ? "Sign out?" : "Log out?"  // paid flow: the launch build signs out of myPod
         case .about: "About"
         case .brightness: "Brightness"  // CLA-360
+        case .settingsGroup(let group): group.title  // CLA-373
         case .licenses, .license: "Licenses"  // card BF, change 213: the text screen shows its name under the bar
         case .now, .nowLoading: "Now Playing"  // CLA-347: also while the song comes
         // Setup (Round 13). Hello shows no title bar text.
@@ -121,10 +122,13 @@ enum Labels {
         case .artistShows: return RowText(label: "Artists", value: state.artistShows.shown)  // CLA-259
         case .menuBar: return RowText(label: "Menu Bar", value: onOff(state.menuBar))
         case .audioQuality: return RowText(label: "Audio Quality", value: state.audioQuality ? "Show" : "Hide")  // CLA-272
-        case .screenGlass: return RowText(label: "Screen", value: state.screenGlass.rawValue)  // CLA-227
-        // CLA-226; Jason 01:33 JST 12-15: was "Keep Screen On" with On / Off.
-        case .wheelColor: return RowText(label: "Wheel", value: state.wheelColor.rawValue)
-        case .keepScreenOn: return RowText(label: "Screen On", value: state.keepScreenOn ? "While Playing" : "Off")
+        // CLA-227; CLA-373: "Color" inside the Screen group.
+        case .screenGlass: return RowText(label: state.features.settingsGroups ? "Color" : "Screen", value: state.screenGlass.rawValue)
+        // CLA-226; Jason 01:33 JST 12-15: was "Keep Screen On" with On / Off. CLA-373: "Stay On" in the Screen group.
+        case .keepScreenOn:
+            return RowText(label: state.features.settingsGroups ? "Stay On" : "Screen On", value: state.keepScreenOn ? "While Playing" : "Off")
+        case .settingsGroup(let group): return RowText(label: group.title, opens: true)  // CLA-373: the chevron, no value
+        case .wheelColor: return RowText(label: "Color", value: state.wheelColor.rawValue)  // CLA-373: Wheel › Color
         case .brightness: return RowText(label: "Brightness", opens: true)  // CLA-360: no value, the chevron
         case .about: return RowText(label: "About", opens: true)
         case .logOut: return RowText(label: "Log out", opens: true)
@@ -559,5 +563,16 @@ enum Labels {
             m -= turn
         }
         return nil
+    }
+}
+
+extension SettingsGroup {
+    /// CLA-373: the group's row and its list's title.
+    var title: String {
+        switch self {
+        case .music: "Music"
+        case .screen: "Screen"
+        case .wheel: "Wheel"
+        }
     }
 }

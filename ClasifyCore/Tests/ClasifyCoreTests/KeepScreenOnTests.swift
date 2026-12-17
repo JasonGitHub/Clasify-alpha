@@ -13,9 +13,9 @@ import Testing
 
     @Test func onlyThePhoneHasTheRowAfterScreenAndBeforeClicker() {
         #expect(Features(.phone).keepScreenOn && !Features(.mac).keepScreenOn && !Features(.macStore).keepScreenOn)
-        let rows = phone().rows(for: Frame(screen: .settings))
+        let rows = phone().rows(for: Frame(screen: .settingsGroup(.screen)))  // CLA-373: the Screen group's last row
         let at = rows.firstIndex(of: .keepScreenOn)
-        #expect(at.map { rows[$0 - 1] } == .wheelColor && at.map { rows[$0 + 1] } == .clicker)  // CLA-360: Brightness after Screen; then Wheel
+        #expect(at.map { rows[$0 - 1] } == .brightness && at == rows.count - 1)  // CLA-360: Brightness after Screen
         #expect(!mainMenu().rows(for: Frame(screen: .settings)).contains(.keepScreenOn))
     }
 
@@ -23,9 +23,10 @@ import Testing
         var s = phone()
         #expect(!s.keepScreenOn)  // Off by default
         s.stack.append(Frame(screen: .settings))
+        s.stack.append(Frame(screen: .settingsGroup(.screen)))  // CLA-373
         s.top.sel = s.rows(for: s.top).firstIndex(of: .keepScreenOn) ?? -1
         send(&s, .select)
-        #expect(s.keepScreenOn && s.top.screen == .settings && s.settings.keepScreenOn)
+        #expect(s.keepScreenOn && s.top.screen == .settingsGroup(.screen) && s.settings.keepScreenOn)
         send(&s, .select)
         #expect(!s.keepScreenOn && !s.settings.keepScreenOn)
     }

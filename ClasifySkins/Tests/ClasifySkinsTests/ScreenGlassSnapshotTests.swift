@@ -45,14 +45,15 @@ extension PocketSnapshotTests {
         #expect(isWhiteGlass(glassColor(flow, phone, x: 4, up: 4)), "Cover Flow's background is White")
         _ = try open([.coverFlow, .albumPanel(album: "applemusic:album:2")], "white-cover-flow-panel")
         // Settings, the Screen row selected, with both values.
-        let row = try #require(white.rows(for: Frame(screen: .settings)).firstIndex(of: .screenGlass))
+        // CLA-373: the row is "Color" in the Screen group.
+        let row = try #require(white.rows(for: Frame(screen: .settingsGroup(.screen))).firstIndex(of: .screenGlass))
         var blue = white
         blue.screenGlass = .blue
-        #expect(Labels.row(.screenGlass, on: .settings, in: blue) == Labels.RowText(label: "Screen", value: "Blue"))
-        #expect(Labels.row(.screenGlass, on: .settings, in: white) == Labels.RowText(label: "Screen", value: "White"))
-        let settingsBlue = try open([.settings], "settings-screen-blue", sel: row, from: blue)
+        #expect(Labels.row(.screenGlass, on: .settings, in: blue) == Labels.RowText(label: "Color", value: "Blue"))
+        #expect(Labels.row(.screenGlass, on: .settings, in: white) == Labels.RowText(label: "Color", value: "White"))
+        let settingsBlue = try open([.settings, .settingsGroup(.screen)], "settings-screen-blue", sel: row, from: blue)
         #expect(isBlueGlass(glassColor(settingsBlue, phone, x: 150, up: 4)), "Settings in Blue")
-        let settingsWhite = try open([.settings], "white-settings-screen", sel: row)
+        let settingsWhite = try open([.settings, .settingsGroup(.screen)], "white-settings-screen", sel: row)
         #expect(isWhiteGlass(glassColor(settingsWhite, phone, x: 150, up: 4)), "Settings in White")
         _ = try open([.settings, .about], "white-about", sel: 0)
     }

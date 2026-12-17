@@ -16,6 +16,7 @@ import Testing
     func onRow() -> AppState {
         var s = phone()
         s.stack.append(Frame(screen: .settings))
+        s.stack.append(Frame(screen: .settingsGroup(.screen)))  // CLA-373: in the Screen group
         s.top.sel = s.rows(for: s.top).firstIndex(of: .brightness) ?? -1
         return s
     }
@@ -29,9 +30,9 @@ import Testing
 
     @Test func onlyThePhoneHasTheRowAfterScreenAndBeforeScreenOn() {
         #expect(Features(.phone).brightness && !Features(.mac).brightness && !Features(.macStore).brightness)
-        let rows = phone().rows(for: Frame(screen: .settings))
+        let rows = phone().rows(for: Frame(screen: .settingsGroup(.screen)))  // CLA-373: in the Screen group
         let at = rows.firstIndex(of: .brightness)
-        #expect(at.map { rows[$0 - 1] } == .screenGlass && at.map { rows[$0 + 1] } == .wheelColor)  // the Wheel row after it
+        #expect(at.map { rows[$0 - 1] } == .screenGlass && at.map { rows[$0 + 1] } == .keepScreenOn)
         #expect(!mainMenu().rows(for: Frame(screen: .settings)).contains(.brightness))
     }
 
@@ -41,7 +42,7 @@ import Testing
         send(&s, .select)
         #expect(s.top.screen == .brightness && !s.top.screen.isList && s.rows(for: s.top).isEmpty)
         send(&s, .menu)
-        #expect(s.top.screen == .settings && s.top.sel == sel)
+        #expect(s.top.screen == .settingsGroup(.screen) && s.top.sel == sel)  // CLA-373: back to the Screen group
     }
 
     @Test func theWheelMovesTheLevelInTwentySteps() {
@@ -125,6 +126,7 @@ import Testing
             var s = playing(2)
             s.platform = .phone
             s.stack.append(Frame(screen: .settings))
+            s.stack.append(Frame(screen: .settingsGroup(.screen)))  // CLA-373
             s.top.sel = s.rows(for: s.top).firstIndex(of: .brightness) ?? -1
             if brightness { send(&s, .select) }
             return s
