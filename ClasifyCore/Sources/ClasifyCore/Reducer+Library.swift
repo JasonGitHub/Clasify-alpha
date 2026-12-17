@@ -307,6 +307,10 @@ extension ReducerRun {
             s.rememberedArt = Array(covers.filter(\.allowed).prefix(mainArtCount))
             if s.mainArt.isEmpty { s.mainArt = s.rememberedArt.map(\.track) }
 
+        case .coverIDsRemembered(let table):
+            s.rememberedCoverIDs = RememberedCoverIDs(table)
+            s.fillRememberedCovers()
+
         case .tracksRefreshed, .artTracksRead: applyRefresh()
 
         case .tracksLoaded(let token, let id, let tracks):

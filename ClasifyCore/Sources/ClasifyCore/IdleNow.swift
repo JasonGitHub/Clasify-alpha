@@ -45,7 +45,7 @@ extension Action {
             .searchType, .searchDelete, .menuBarClick, .closeWindow, .deviceTurned, .view3D, .openKey:
             return true
         case .nowCoverFly, .tick, .playlistsLoaded, .tracksLoaded, .artistsLoaded, .readFailed, .playlistsRefreshed,
-            .tracksRefreshed, .artistsRefreshed, .artTracksRead, .activated, .libraryStale, .coversRemembered, .launch,
+            .tracksRefreshed, .artistsRefreshed, .artTracksRead, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .launch,
             .spotifyAppFound, .readProgress, .authDone, .restored, .notPremium, .offline, .batteryChanged,
             .expire, .accountChanged, .reset, .position, .trackEnded, .trackChanged, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackRead, .resumeRead, .adopted,
             .playbackFailed, .loadFailed, .libraryWords, .catalogPlays, .accessDenied, .betaBuild, .latestBeta, .activation,

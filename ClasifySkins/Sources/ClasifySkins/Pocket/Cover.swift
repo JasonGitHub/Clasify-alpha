@@ -1,3 +1,4 @@
+import ClasifyCore
 import SwiftUI
 
 /// Which cover to ask for: a track has a default cover (`Track.coverID`, about 300 px) and
@@ -32,6 +33,27 @@ enum CoverSize {
                                  pixels: CGFloat, in artwork: Artwork) -> CGImage? {
         image(ids(small: small[album], large: large[album], pixels: pixels), in: artwork)
     }
+
+    /// CLA-308 part 1: an album's small copy for Cover Flow (the phone), drawn under the real
+    /// cover and in its place while it is not in memory. Nil on the Mac. It starts no load.
+    /// Once a real cover is `drawn` and has been in memory longer than `softKept`, the copy is
+    /// no longer drawn under it (CTO review of #983: the draw cost). With no real cover it always is.
+    /// `largeAsked`: the strip asked for the large cover too (`album` with `large`), so only the
+    /// covers it asked for are looked up here, and no new load starts.
+    @MainActor static func soft(_ album: String, small: [String: String], large: [String: String], pixels: CGFloat,
+                                drawn: CGImage?, largeAsked: Bool = true, in artwork: Artwork,
+                                now: Double = Date.timeIntervalSinceReferenceDate) -> CGImage? {
+        guard let key = CoverFlowTiny.key(small: small[album], large: large[album]), let soft = artwork.soft(key) else { return nil }
+        guard drawn != nil else { return soft }
+        // Codex on #983: the arrival time of the picture that is drawn, not of another size
+        // (an old large cover's time would end the copy as a newer small one fades in).
+        let drawnID = ids(small: small[album], large: largeAsked ? large[album] : nil, pixels: pixels).first { artwork.lookup($0) === drawn }
+        if let shownSince = drawnID.flatMap({ artwork.loadedAt($0) }), now - shownSince > softKept { return nil }
+        return soft
+    }
+
+    /// How long the small copy stays under a real cover that came: its 0.2 s fade, and a margin.
+    static let softKept = 0.3
 }
 
 /// A track's cover in Now Playing and the main menu: the loaded image, or else a blue-grey
@@ -43,6 +65,19 @@ struct CoverArt: View {
     var notesSize: CGFloat = 54
     /// CLA-310: the lock card's Off look: the placeholder's colors through `LockDim`'s formula.
     var dim = false
+    /// CLA-308 part 1 (Cover Flow on the phone): the cover's small copy. It is drawn, scaled up
+    /// smoothly, under the real cover and in its place while the real one is not in memory; the
+    /// real cover fades in over it (`softFade`) while it stays fully opaque: no dip, no empty
+    /// moment. Nil: as before (the real cover, or the square).
+    var under: CGImage? = nil
+    /// CLA-308 part 1: Cover Flow on the phone (`Features.coverFlowTiny`). A cover with a picture
+    /// keeps one structure whether its small copy is under it or not, so the copy can go once
+    /// the real cover has faded in, with no change on screen. False: as before.
+    var softLayer = false
+
+    /// CLA-308 part 1: the real cover's fade over its small copy, as Now Playing's cover change
+    /// (`PocketNowPlaying.coverFade`, 0.2 s).
+    static let softFade = Animation.easeInOut(duration: 0.2)
 
     /// A cover that showed, with the cover ID it belongs to.
     struct Shown {
@@ -61,7 +96,23 @@ struct CoverArt: View {
     }
 
     var body: some View {
-        if let image {
+        if softLayer, under != nil || image != nil {
+            ZStack {
+                if let under { Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill() }
+                if let image {
+                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                        .id(ObjectIdentifier(image))
+                        .transition(.opacity)
+                }
+            }
+            // One layer: the reflection's fade mask and a turned cover's edge smoothing then see
+            // one picture, not two stacked ones (CI on #983: the reflection drew about twice as
+            // strong while the copy was under the real cover).
+            .compositingGroup()
+            // Only over a small copy: with none under it, a change of picture keeps the
+            // transaction it came in (as the plain branch below), so it draws as before.
+            .transaction(value: image.map(ObjectIdentifier.init)) { if under != nil { $0.animation = Self.softFade } }
+        } else if let image {
             // A new image fades in over 0.2 s instead of a hard cut.
             Image(decorative: image, scale: 1).resizable().scaledToFill()
                 .id(ObjectIdentifier(image))
@@ -83,7 +134,7 @@ struct CoverArt: View {
     /// keeps its own 0.45 fade.
     func reflection(side: CGFloat, height: CGFloat, fade: [FadeStop]) -> some View {
         Group {
-            if image != nil {
+            if image != nil || under != nil {
                 self.frame(width: side, height: side)
                     .scaleEffect(x: 1, y: -1, anchor: .center)
                     .frame(width: side, height: height, alignment: .top)
@@ -94,7 +145,7 @@ struct CoverArt: View {
         }
         .frame(width: side, height: height)
         .mask {
-            if image == nil {
+            if image == nil && under == nil {
                 LinearGradient.vertical(.black.opacity(0.45), .clear)
             } else {
                 LinearGradient(stops: fade.map { .init(color: .black.opacity($0.opacity), location: $0.location) },

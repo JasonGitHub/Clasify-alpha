@@ -19,11 +19,17 @@ public struct Track: Equatable, Sendable {
     /// CLA-195: each artist of the song with its ID, in the order of `artist` (Spotify only;
     /// empty elsewhere). The Spotify Artists screen is made from them.
     public var artists: [ArtistRef]
+    /// CLA-367 PR 3: the read could not say whether the song has a cover: it has no cover ID,
+    /// and the catalog read that finds it was skipped (no network) or failed. Only such a song
+    /// keeps a cover ID known before (`AppState.keepingKnownCovers`, the remembered cover IDs);
+    /// an answered "no cover" (false) clears it. Not a change of the song: `==` leaves it out,
+    /// so a list read again offline does not look changed. Not saved (`ResumeSpot` keeps IDs only).
+    public var coverUnknown: Bool
 
     public init(
         id: String, title: String, artist: String, duration: Double, coverID: String? = nil,
         album: Album? = nil, disc: Int? = nil, number: Int? = nil, largeCoverID: String? = nil,
-        missing: Bool = false, artists: [ArtistRef] = []
+        missing: Bool = false, artists: [ArtistRef] = [], coverUnknown: Bool = false
     ) {
         self.missing = missing; self.artists = artists
         self.id = id; self.title = title; self.artist = artist; self.duration = duration
@@ -32,6 +38,15 @@ public struct Track: Equatable, Sendable {
         self.album = album
         self.disc = disc.flatMap { $0 > 0 ? $0 : nil }
         self.number = number.flatMap { $0 > 0 ? $0 : nil }
+        self.coverUnknown = coverUnknown && self.coverID == nil  // a song with a cover ID knows it
+    }
+
+    /// Every field but `coverUnknown` (CLA-367 PR 3): whether a read could find the cover is no
+    /// change of the song.
+    public static func == (a: Track, b: Track) -> Bool {
+        a.id == b.id && a.title == b.title && a.artist == b.artist && a.duration == b.duration
+            && a.coverID == b.coverID && a.largeCoverID == b.largeCoverID && a.album == b.album
+            && a.disc == b.disc && a.number == b.number && a.missing == b.missing && a.artists == b.artists
     }
 }
 
@@ -988,6 +1003,10 @@ public struct AppState: Equatable, Sendable {
     public var words = LibraryWords.spotify { didSet { albumLists = AlbumListCache() } }
     /// CLA-250: `albums`, `coverFlowAlbums` and `outsideTracks`, kept until an input changes.
     var albumLists = AlbumListCache()
+    /// CLA-308: changes each time an input of the album lists changes (`library`, `artists`,
+    /// `artistsLoaded`, `words`, `songsScope`, `coverFlowShows`), so the phone knows when the
+    /// Cover Flow covers may have changed. A count, not the lists: no compare needed.
+    public var albumListsGeneration: Int { albumLists.generation }
     /// The list that Albums and Cover Flow group into albums, from the `Library`.
     public var albumsList: String { words.albumsList }
     /// The list Shuffle Songs plays. With the library rows (Apple Music), all library songs,
@@ -1216,6 +1235,9 @@ public struct AppState: Equatable, Sendable {
     var readAheadBox = Heap(ReadAheadState())
     /// CLA-331: the last run's song coming back (`ResumeState`), on the heap as Search's.
     var resumeBox = Heap(ResumeState())
+    /// CLA-367 PR 3: the cover IDs remembered from the last launches (`RememberedCoverIDs`), on
+    /// the heap as Search's.
+    var coverIDsBox = Heap(RememberedCoverIDs())
     /// What is typed on Search. `searchResults` follows it and the library (the reducer computes
     /// it in one place). `searchPicked`: a row is selected; until the wheel or Return, none is,
     /// and `Frame.sel` stays 0.
@@ -1324,7 +1346,13 @@ public struct AppState: Equatable, Sendable {
         get { flowBox.value.letterStart }
         set { flowBox.value.letterStart = newValue }
     }
-    /// The times of the last Cover Flow wheel steps, at most `fastSpinSteps`.
+    /// CLA-369: the direction of the last Cover Flow wheel step, for `FastSpin.oneWay`. In the
+    /// heap box, so `AppState` does not grow.
+    var coverFlowStepSign: Int {
+        get { flowBox.value.stepSign }
+        set { flowBox.value.stepSign = newValue }
+    }
+    /// The times of the last Cover Flow wheel steps, at most `features.fastSpin.steps`.
     public var coverFlowSteps: [Double] = []
     /// While Cover Flow shows the big letter: each wheel step jumps to the next or previous
     /// letter. 0 when the letter is hidden.
@@ -2319,6 +2347,24 @@ public struct AppState: Equatable, Sendable {
         return ids
     }
 
+    /// CLA-308 part 2: the small covers of the first album of each letter (the letter strip's
+    /// covers, `CoverFlowLetters.firsts`, and the start album that holds a place), the letter
+    /// places nearest the middle's first, while
+    /// Cover Flow shows and the letter strip is on (`Features.coverFlowLetters`). At most 27, so
+    /// the letter strip is sharp at once. They load last (`coverFlowLoadOrder`), after every
+    /// cover near the middle.
+    public var coverFlowLetterCovers: [String] {
+        guard features.coverFlowLetters, let frame = coverFlowFrame else { return [] }
+        let list = coverFlowAlbums
+        guard !list.isEmpty else { return [] }
+        let firsts = CoverFlowLetters.firsts(list), covers = albumCovers
+        let here = CoverFlowLetters.place(of: min(max(frame.sel, 0), list.count - 1), firsts: firsts)
+        // The start album holds its letter's place until the strip is 3 places away: it may be
+        // far from the middle in the list, so it is kept too, first.
+        let start = coverFlowLetterStart.flatMap { covers[$0] }.map { [$0] } ?? []
+        return start + firsts.indices.sorted { (abs($0 - here), $0) < (abs($1 - here), $1) }.compactMap { covers[list[firsts[$0]].id] }
+    }
+
     /// CLA-308 (plan 2, step 2): the order in which the phone's cover loader starts Cover Flow's
     /// loads, at most `CoverFlowLoads.inFlight` at a time: first the middle's large cover (the
     /// one that shows where the strip stops, CTO 12-17), then the drawn small covers (nearest
@@ -2343,6 +2389,7 @@ public struct AppState: Equatable, Sendable {
             add(large[list[i].id])
         }
         if near > 0 { coverFlowPreload(near: max(near, Self.coverFlowSmallNear), ahead: ahead).forEach(add) }
+        coverFlowLetterCovers.forEach(add)  // CLA-308 part 2: last, never ahead of a near cover
         return ids
     }
 
@@ -2519,6 +2566,8 @@ struct FlowState: Equatable, Sendable {
     var token = 0
     var caught = false
     var letterStart: String?
+    /// CLA-369: the direction of the last Cover Flow wheel step (-1 or 1; 0 before one).
+    var stepSign = 0
 }
 
 /// A value kept on the heap, so the struct that holds it stays one pointer bigger only.

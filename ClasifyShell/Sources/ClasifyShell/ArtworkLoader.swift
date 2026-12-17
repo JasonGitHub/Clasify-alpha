@@ -55,6 +55,23 @@ public final class ArtworkLoader {
     @ObservationIgnored public var glide: CoverFlowGlideProbe?
     /// The wanted covers other than the ring (playing, next, menu, drawn), which a memory warning keeps.
     @ObservationIgnored private var baseWanted: Set<String> = []
+    /// CLA-308 part 1 (the phone): the small copy of every Cover Flow cover (`TinyCoverTier`).
+    @ObservationIgnored private let tiny = TinyCoverTier()
+    /// Each Cover Flow cover ID (small and large) and the key its small copy is kept under.
+    @ObservationIgnored private var tinyKey: [String: String] = [:]
+    /// The app turns the small copies on (`Features.coverFlowTiny`, `CoverFlowTiny.Builds.on`).
+    /// Off, no copy is made from a loaded cover either. A memory warning turns it off.
+    @ObservationIgnored public var tinyOn = false
+    /// New copies came in while the strip glided: the redraw waits for the glide's end
+    /// (`flushTiny`). While it glides the strip is drawn every frame anyway and shows them.
+    @ObservationIgnored private var tinyHeld = false
+    /// A build of the small copies runs.
+    public var tinyBuilding: Bool { tiny.isBuilding }
+    /// Runs when a build of the small copies ends (the app writes its memory line then).
+    public var tinyBuilt: (@MainActor () -> Void)? {
+        get { tiny.built }
+        set { tiny.built = newValue }
+    }
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -104,7 +121,57 @@ public final class ArtworkLoader {
 
     /// For the skins: `.environment(\.artwork, loader.artwork)`.
     public var artwork: Artwork {
-        Artwork({ [self] in image(for: $0) }, pending: { [self] in isLoading($0) }, loadedAt: { [self] in arrivedAt[$0] })
+        Artwork({ [self] in image(for: $0) }, pending: { [self] in isLoading($0) }, loadedAt: { [self] in arrivedAt[$0] },
+                soft: { [self] in softImage(for: $0) })
+    }
+
+    /// CLA-308 part 1: the small copy of a Cover Flow cover, or nil. It starts no load.
+    public func softImage(for coverID: String) -> CGImage? {
+        _ = arrived  // a batch of new copies bumps it
+        guard tinyOn else { return nil }
+        return tiny.image(tinyKey[coverID] ?? coverID)
+    }
+
+    /// The small copies' decoded bytes (for the memory line).
+    public var tinyBytes: Int { tiny.bytes }
+
+    /// CLA-308 part 1: makes the small copies of `state`'s Cover Flow covers that are not made
+    /// yet, from their files on disk (`file`: the file of a cover ID, nil when it has none).
+    /// The app calls it when `CoverFlowTiny.Builds` says so. `starting` runs just before a build
+    /// starts (the app's memory line), and `tinyBuilt` when it ends; neither runs when there is
+    /// nothing to build. False then, or when a build still runs.
+    @discardableResult
+    public func buildTiny(in state: AppState, file: @escaping @Sendable (String) -> URL?, starting: () -> Void = {}) -> Bool {
+        guard tinyOn, !tiny.isBuilding else { return false }
+        let items = CoverFlowTiny.items(in: state)
+        for item in items {
+            for id in item.sources { tinyKey[id] = item.key }
+        }
+        let missing = items.filter { tiny.image($0.key) == nil }
+        guard !missing.isEmpty else { return false }
+        starting()
+        tiny.build(missing, file: file) { [weak self] in self?.tinyAdded() }
+        return true
+    }
+
+    /// New copies are in: the skins redraw now, or at the end of a glide.
+    private func tinyAdded() {
+        if glide?.gliding == true { tinyHeld = true } else { arrived += 1 }
+    }
+
+    /// The app's tick: copies that came in during a glide are drawn once it has ended.
+    public func flushTiny() {
+        guard tinyHeld, glide?.gliding != true else { return }
+        tinyHeld = false
+        arrived += 1
+    }
+
+    /// Sign-out: the copies and their keys go (the next account has other covers).
+    public func dropTiny() {
+        tiny.drop()
+        tinyKey = [:]
+        tinyOn = false
+        tinyHeld = false
     }
 
     /// The cover if it is in memory. Else it starts the load and returns nil.
@@ -264,6 +331,8 @@ public final class ArtworkLoader {
         // Cover Flow: the middle album and the 7 on each side that `CoverFlowStrip` draws, also
         // behind the song panel.
         ids.formUnion(state.coverFlowCovers(large: large))  // CLA-202, CLA-235: playlists too
+        // CLA-308 part 2: the letter strip's covers stay in memory while Cover Flow shows.
+        ids.formUnion(state.coverFlowLetterCovers)
         // Pay screen 2b: the cover of the song that waits.
         if state.top.screen == .pay, let id = state.payTrack?.coverID { ids.insert(id) }
         guard let ref = state.current else { return ids }
@@ -347,6 +416,10 @@ public final class ArtworkLoader {
                 failedAt[coverID] = nil
                 flow.arrived(coverID, now: Self.now)
                 glide?.loadLanded(at: CACurrentMediaTime())  // CLA-308 (log only)
+                // CLA-308 part 1: a Cover Flow cover with no small copy gets one from this image.
+                if tinyOn, let key = tinyKey[coverID] {
+                    tiny.add(key, from: image) { [weak self] in self?.tinyAdded() }
+                }
             } else {
                 failedAt[coverID] = (.now, (failedAt[coverID]?.count ?? 0) + 1)
             }
@@ -377,6 +450,14 @@ public final class ArtworkLoader {
     /// and stays off until Cover Flow closes; the drawn covers stay. The NSCache drops what it must.
     public func memoryWarning() {
         guard preload > 0 else { return }
+        // CLA-308 part 1: the small copies go first, all of them, and stay off; the app decides
+        // when they come back (`CoverFlowTiny.Builds`: at most once, at the next visit).
+        if tinyOn || tiny.bytes > 0 || tiny.isBuilding {
+            PlayLog.shared.add("cover flow: memory warning, small copies dropped (" + String(format: "%.1f MB", Double(tiny.bytes) / 1_000_000) + ")")
+            tiny.drop()
+            tinyOn = false
+            tinyHeld = false
+        }
         // Codex on #843: a ring cover that is also the playing or next song's stays.
         let ring = Set(self.ring).subtracting(baseWanted)
         self.ring = []

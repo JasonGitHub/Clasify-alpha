@@ -84,6 +84,10 @@ public enum Action: Equatable, Sendable {
     /// the first main menu draws them from the disk cache before the library read ends. They
     /// show only until the real covers are known (`AppState.refreshArt`).
     case coversRemembered([RememberedCover])
+    /// CLA-367 PR 3: the iPhone's cover IDs from the last launches (`CoverIDFile`), so songs
+    /// read with no network keep their covers. A song in a read list whose cover the read could
+    /// not find (`Track.coverUnknown`) takes its remembered one now; a cover ID a read found wins.
+    case coverIDsRemembered(CoverIDTable)
     /// The app started. It tries to log in again with the stored login. Before the first
     /// launch setup ends, it shows Hello (card AT) first.
     case launch
@@ -451,9 +455,9 @@ let payAskGap = 5.0
 public let extraTrackLimit = 50
 /// Seconds that a list's scroll bar shows after a wheel step or a screen change.
 public let scrollBarTime = 1.5
-/// A fast spin in Cover Flow: this many wheel steps within `fastSpinTime` seconds show the
-/// big letter (card AG). Change 95: 6 steps within 0.4 s, so a normal quick turn does not
-/// start it (it was 4 within 0.6 s).
+/// A fast spin in Cover Flow on the Mac: this many wheel steps within `fastSpinTime` seconds
+/// show the big letter (card AG). Change 95: 6 steps within 0.4 s, so a normal quick turn does
+/// not start it (it was 4 within 0.6 s). The phone: `FastSpin.phone` (CLA-369).
 public let fastSpinSteps = 6
 public let fastSpinTime = 0.4
 /// Seconds after the last wheel step before Cover Flow hides the big letter.
@@ -751,7 +755,7 @@ extension ReducerRun {
             fx.append(.addToLibrary(track: id))
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
         case .tick, .position, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackEnded, .trackChanged, .trackRead, .resumeRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
-        case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
+        case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         case .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta: applyAccount()
         }
