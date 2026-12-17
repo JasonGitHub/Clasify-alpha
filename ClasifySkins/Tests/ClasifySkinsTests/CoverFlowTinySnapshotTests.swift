@@ -93,22 +93,31 @@ extension PocketSnapshotTests {
         var s = flowLibrary()
         s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
         s.top.sel = 2
-        func bitmap(_ art: Artwork) throws -> NSBitmapImageRep {
-            try renderDark(s, phone, "cla308-tiny-check", artwork: art).bitmap
+        func bitmap(_ art: Artwork, _ name: String = "check") throws -> NSBitmapImageRep {
+            try renderDark(s, phone, "cla308-tiny-\(name)", artwork: art).bitmap
+        }
+        func differs(_ p: NSBitmapImageRep, _ q: NSBitmapImageRep) -> (changed: Int, worst: Int) {
+            var changed = 0, worst = 0
+            for y in 0..<p.pixelsHigh {
+                for x in 0..<p.pixelsWide {
+                    let a = p.colorAt(x: x, y: y) ?? .clear, b = q.colorAt(x: x, y: y) ?? .clear
+                    let d = Int((max(abs(a.redComponent - b.redComponent), abs(a.greenComponent - b.greenComponent),
+                                     abs(a.blueComponent - b.blueComponent)) * 255).rounded())
+                    if d > 2 { changed += 1 }
+                    worst = max(worst, d)
+                }
+            }
+            return (changed, worst)
         }
         // The real covers came just now, so their small copies are still under them.
         let fresh = Artwork({ _ in sharp }, loadedAt: { _ in Date.timeIntervalSinceReferenceDate }, soft: { _ in soft })
-        let with = try bitmap(fresh), without = try bitmap(Artwork({ _ in sharp }))
-        var changed = 0, worst = 0
-        for y in 0..<with.pixelsHigh {
-            for x in 0..<with.pixelsWide {
-                let a = with.colorAt(x: x, y: y) ?? .clear, b = without.colorAt(x: x, y: y) ?? .clear
-                let d = Int((max(abs(a.redComponent - b.redComponent), abs(a.greenComponent - b.greenComponent),
-                                 abs(a.blueComponent - b.blueComponent)) * 255).rounded())
-                if d > 2 { changed += 1 }
-                worst = max(worst, d)
-            }
-        }
+        let with = try bitmap(fresh, "check-fresh"), without = try bitmap(Artwork({ _ in sharp }), "check-sharp")
+        let softOnly = try bitmap(Artwork({ _ in nil }, soft: { _ in soft }), "check-soft-only")
+        let (changed, worst) = differs(with, without)
+        // Diagnostic (CI on 91b1ace: 102,908 pixels changed): is the fresh picture the copy alone
+        // (the real one drawn at the start of its fade) or both?
+        let vsSoft = differs(with, softOnly)
+        print("CLA-308 part 1: fresh vs sharp \(changed) changed (worst \(worst)); fresh vs copy only \(vsSoft.changed) (worst \(vsSoft.worst)) of \(with.pixelsWide * with.pixelsHigh)")
         #expect(changed * 1000 < with.pixelsWide * with.pixelsHigh, "sharp: \(changed) pixels changed (worst \(worst) levels)")
         #expect(try bitmap(Artwork({ _ in nil }, soft: { _ in nil })).representation(using: .png, properties: [:])
                 == bitmap(Artwork({ _ in nil })).representation(using: .png, properties: [:]), "no copy: today's square")
