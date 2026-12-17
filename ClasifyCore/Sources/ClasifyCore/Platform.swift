@@ -123,6 +123,10 @@ public struct Features: Equatable, Sendable {
     /// CLA-370 (Jason "ok" 23:51 JST 12-17, mock "New"): Cover Flow's strip follows the thumb on
     /// the wheel (`WheelFollow`). The phone only.
     public var coverFlowFollow: Bool
+    /// CLA-372 (Jason "ok, build this" 01:49 JST 12-18, Designer 2's mock): a screen with no list
+    /// (empty, or the service cannot be reached) shows a mark and one line (`Labels.Message.mark`).
+    /// The phone only; the Mac keeps its title and help line.
+    public var messageMarks: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -162,6 +166,7 @@ public struct Features: Equatable, Sendable {
         coverFlowLetters = !mac
         fastSpin = mac ? .mac : .phone
         coverFlowFollow = !mac
+        messageMarks = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
