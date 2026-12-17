@@ -16,6 +16,33 @@ extension PocketSnapshotTests {
         return [c.redComponent, c.greenComponent, c.blueComponent].map { Int(($0 * 255).rounded()) }
     }
 
+    /// The bytes of a bitmap at pixel `x`, `y` in its own color space, the one it was drawn and
+    /// blended in. `ImageRenderer.cgImage` on the Mac is not sRGB (run on 2634841: a blend there
+    /// read back as sRGB is up to 19 levels from x f, as a gamma 1.8 space gives).
+    func own(_ bitmap: NSBitmapImageRep, _ x: Int, _ y: Int) -> [Int] {
+        let c = bitmap.colorAt(x: x, y: y) ?? .clear
+        return [c.redComponent, c.greenComponent, c.blueComponent].map { Int(($0 * 255).rounded()) }
+    }
+
+    /// `view` drawn by SwiftUI into an 8-bit sRGB context, so every blend happens in sRGB, as on
+    /// the iPhone, whose screen is drawn and blended in sRGB (the mock's CSS `brightness()` too).
+    func renderInSRGB(_ view: some View, scale: CGFloat) throws -> NSBitmapImageRep {
+        let renderer = ImageRenderer(content: view)
+        var image: CGImage?
+        renderer.render { size, draw in
+            let (w, h) = (Int((size.width * scale).rounded()), Int((size.height * scale).rounded()))
+            guard let context = CGContext(
+                data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return }
+            context.scaleBy(x: scale, y: scale)
+            draw(context)
+            image = context.makeImage()
+        }
+        return NSBitmapImageRep(cgImage: try #require(image))
+    }
+
     /// The black overlay at 1 − f is each pixel x f, within one level: gradients, a picture, text
     /// and the glass's white. At full it draws nothing.
     @Test func theDimIsEachPixelTimesTheFactor() throws {
@@ -30,10 +57,7 @@ extension PocketSnapshotTests {
         .frame(width: 120, height: 100)
         .background(Color.white)
         func render(_ dim: Double?) throws -> NSBitmapImageRep {
-            let view = sample.overlay { if let dim { ScreenDim(dim: dim) } }
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = 2
-            return NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+            try renderInSRGB(sample.overlay { if let dim { ScreenDim(dim: dim) } }, scale: 2)
         }
         let plain = try render(nil)
         let full = try render(1)
@@ -54,7 +78,10 @@ extension PocketSnapshotTests {
     }
 
     /// The whole phone at 50 (f 0.7): every screen pixel of each screen is the full one x 0.7, the
-    /// toast and the covers too; the body beside the screen and the wheel stay as they are.
+    /// toast and the covers too; the body beside the screen and the wheel stay as they are. Read in
+    /// the picture's own space, where `ImageRenderer` blended (sRGB: `theDimIsEachPixelTimesTheFactor`).
+    /// The Brightness screen itself is not here: its bar shows the level, so it differs by design
+    /// (its pictures are in `brightnessPicturesForTheDesignCheck`).
     @Test func theWholeDrawnScreenDimsAndTheBodyStays() throws {
         let cover = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
         let art = Artwork { _ in cover }
@@ -72,7 +99,6 @@ extension PocketSnapshotTests {
         add("now-volume", [.main, .now]) { $0.overlayUntil = .infinity }
         add("cover-flow", [.main, .coverFlow])
         add("settings", [.main, .settings])
-        add("brightness", [.main, .settings, .brightness])
         add("hello", [.hello])
         let phone = Self.phones[2]
         let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
@@ -86,11 +112,11 @@ extension PocketSnapshotTests {
             for y in stride(from: look.screen.minY + 3, to: look.screen.maxY - 3, by: 5) {
                 for x in stride(from: look.screen.minX + 3, to: look.screen.maxX - 3, by: 5) {
                     let (px, py) = (Int(x * s2), Int(y * s2))
-                    let want = srgb(full, px, py).map { Int((Double($0) * 0.7).rounded()) }
-                    worst = max(worst, zip(want, srgb(dim, px, py)).map { abs($0 - $1) }.max() ?? 0)
+                    let want = own(full, px, py).map { Int((Double($0) * 0.7).rounded()) }
+                    worst = max(worst, zip(want, own(dim, px, py)).map { abs($0 - $1) }.max() ?? 0)
                 }
             }
-            #expect(worst <= 2, "\(name): a screen pixel is \(worst) levels from x 0.7")
+            #expect(worst <= 2, "\(name): a screen pixel is \(worst) levels from x 0.7 in \(full.colorSpace.localizedName ?? "?")")
             for (x, y) in [(CGFloat(2), look.screen.midY), (look.wheel.midX, look.wheel.midY), (look.wheel.minX + 4, look.wheel.midY)] {
                 let (px, py) = (Int(x * s2), Int(y * s2))
                 #expect(srgb(full, px, py) == srgb(dim, px, py), "\(name): the body and the wheel stay")
