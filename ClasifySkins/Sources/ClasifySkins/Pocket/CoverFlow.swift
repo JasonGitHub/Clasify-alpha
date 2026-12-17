@@ -23,8 +23,13 @@ struct PocketCoverFlow: View {
     @State private var lastPanel: AlbumPanel.Shown?
     /// CLA-308 part 2: the letter strip and its hand-overs (`LetterGlide`), and a count that
     /// draws the view again when they start or end, so the timeline runs or pauses.
-    @State private var letters = LetterGlide()
+    @State private var ownLetters = LetterGlide()
     @State private var letterBeat = 0
+    /// Tests only: a letter strip driven step by step, and the clock it reads (the film).
+    @Environment(\.letterGlide) private var givenLetters
+    @Environment(\.flowNow) private var flowNow
+    private var letters: LetterGlide { givenLetters ?? ownLetters }
+    private var now: Double { flowNow?() ?? CACurrentMediaTime() }
 
     var body: some View {
         let _ = letterBeat  // CLA-308 part 2: a letter strip start or end draws the view again
@@ -58,19 +63,19 @@ struct PocketCoverFlow: View {
                 // cover stays in the middle at a new place, and the strip moves there at once.
                 // CLA-306: a lift glides from the finger's place.
                 let strip = { (part: CoverFlowStrip.Part) in
-                    TimelineView(.animation(paused: !state.flowCoasting && !letters.running(now: CACurrentMediaTime()))) { time in
-                        let now = CACurrentMediaTime()
+                    TimelineView(.animation(paused: !state.flowCoasting && !letters.running(now: now))) { time in
+                        let at = self.now
                         // CLA-308 part 2: during a hand-over from the letter strip the real strip
                         // takes its place from the glide's closed form, with no SwiftUI glide.
-                        let handOver = letters.realPos(now: now)
-                        let lettered = letters.letterStrip(now: now)
+                        let handOver = letters.realPos(now: at)
+                        let lettered = letters.letterStrip(now: at)
                         ZStack(alignment: .topLeading) {
                             CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers,
                                            pos: handOver ?? state.flowShownPos(at: time.date.timeIntervalSinceReferenceDate) ?? Double(frame.sel),
                                            spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping, part: part,
                                            restsAt: resting ? Double(frame.sel) : nil, drawn: letters.drawn)
                                 .transaction { if handOver != nil { $0.animation = nil } }
-                                .opacity(letters.realHidden(now: now) ? 0 : 1)
+                                .animation(nil) { $0.opacity(letters.realHidden(now: at) ? 0 : 1) }
                             if let lettered {
                                 CoverFlowStrip(albums: letters.albums(in: albums), covers: covers, largeCovers: largeCovers,
                                                pos: lettered.pos, part: part, swapFades: !reduceMotion)
@@ -169,9 +174,9 @@ struct PocketCoverFlow: View {
         }
         .overlay(alignment: .topLeading) {
             // CLA-308 part 2: the letter of the letter strip's drawn middle cover (spec).
-            TimelineView(.animation(paused: !letters.running(now: CACurrentMediaTime()))) { _ in
+            TimelineView(.animation(paused: !letters.running(now: now))) { _ in
                 LetterBox(letter: state.coverFlowLetter.map { shown in
-                    letters.middle(now: CACurrentMediaTime(), in: albums).map { Album.letter($0.name) } ?? shown
+                    letters.middle(now: now, in: albums).map { Album.letter($0.name) } ?? shown
                 })
             }
         }
@@ -195,13 +200,8 @@ struct PocketCoverFlow: View {
     /// and leaving cut it; a finger drag fades it over the real strip; a time-out hands its place
     /// and speed to the real strip and fades it. Reduce Motion: cuts.
     private func letterChanged(_ strip: CoverFlowLetters.Strip?) {
-        let now = CACurrentMediaTime()
-        let sel = (state.stack.last { $0.screen == .coverFlow } ?? state.top).sel
-        if let strip {
-            letters.show(strip, sel: sel, now: now, reduceMotion: reduceMotion)
-        } else {
-            let cut = reduceMotion || state.top.screen != .coverFlow || state.nowOverCovers
-            letters.end(cut ? .cut : state.flowGesture != nil ? .fade : .handOver, sel: sel, now: now)
+        letters.changed(to: strip, in: state, now: now, reduceMotion: reduceMotion)
+        if strip == nil {
             // Draw again once the fade and the hand-over are over, so the timelines pause.
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(1))
@@ -344,6 +344,8 @@ struct CoverFlowStrip: View, Animatable {
     /// CLA-308 part 2: a cover whose album changes at its place fades over 0.15 s to the new one
     /// (the letter strip's start album swap). Off: the built strip, unchanged.
     var swapFades = false
+    /// Tests only: the clock the drawn place is noted on (the film's frames).
+    @Environment(\.flowNow) private var flowNow
     @Environment(\.artwork) private var artwork
     /// The doors move hides the names until they fade in (card AE, change 82).
     @Environment(\.doorsStage) private var doors
@@ -401,7 +403,7 @@ struct CoverFlowStrip: View, Animatable {
         let low = max(0, Int(pos.rounded(.down)) - Self.perSide - 1)
         let high = min(albums.count - 1, Int(pos.rounded(.up)) + Self.perSide + 1)
         let _ = recordFrame(covers: high - low + 1)
-        let _ = drawn?.note(pos)
+        let _ = drawn?.note(pos, at: flowNow?() ?? CACurrentMediaTime())
         ZStack(alignment: .topLeading) {
             if low <= high && part != .names {
                 ForEach(low...high, id: \.self) { k in

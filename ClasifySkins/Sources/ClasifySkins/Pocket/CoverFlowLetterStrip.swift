@@ -34,6 +34,19 @@ import SwiftUI
     /// The real strip's drawn place, so the letter strip starts where the real one is.
     let drawn = DrawnPlace()
 
+    /// The store's letter strip changed to `strip` (`PocketCoverFlow` on each change). Select,
+    /// Play, MENU and leaving cut it; a finger drag fades it over the real strip; a time-out hands
+    /// its place and speed to the real strip and fades it. Reduce Motion: cuts.
+    func changed(to strip: CoverFlowLetters.Strip?, in state: AppState, now: Double, reduceMotion: Bool) {
+        let sel = (state.stack.last { $0.screen == .coverFlow } ?? state.top).sel
+        if let strip {
+            show(strip, sel: sel, now: now, reduceMotion: reduceMotion)
+        } else {
+            let cut = reduceMotion || state.top.screen != .coverFlow || state.nowOverCovers
+            end(cut ? .cut : state.flowGesture != nil ? .fade : .handOver, sel: sel, now: now)
+        }
+    }
+
     /// The letter strip came, or moved to another place.
     func show(_ strip: CoverFlowLetters.Strip, sel: Int, now: Double, reduceMotion: Bool) {
         slots = strip.slots
@@ -130,6 +143,13 @@ import SwiftUI
     func albums(in list: [Album]) -> [Album] {
         slots.compactMap { list.indices.contains($0) ? list[$0] : nil }
     }
+}
+
+extension EnvironmentValues {
+    /// CLA-308 part 2, tests only: a `LetterGlide` that the test drives, for the film.
+    @Entry var letterGlide: LetterGlide? = nil
+    /// CLA-308 part 2, tests only: the clock Cover Flow's letter strip reads (the film's frames).
+    @Entry var flowNow: (@MainActor @Sendable () -> Double)? = nil
 }
 
 /// The real strip's drawn place and speed, from its last two frames (`CoverFlowStrip.drawn`).
