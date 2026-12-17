@@ -37,9 +37,14 @@ final class PhoneModel {
     @ObservationIgnored private var ticker: Task<Void, Never>?
     /// CLA-365 way A (log only): when the downloaded-only read and the no-network song line run.
     @ObservationIgnored private var downloadedGate = DownloadedLines.Gate()
+    @ObservationIgnored private var downloadedSession = DownloadedLines.SessionRead()
     /// CLA-365: the Cover Flow item count the launch read waits on (it may stay 0), and since when it holds.
     @ObservationIgnored private var downloadedCount: Int?
     @ObservationIgnored private var downloadedCountSince = ContinuousClock.now
+    /// CLA-365 PR B: the player, for the offline queue (`AppleMusicPlayer.downloaded`).
+    @ObservationIgnored private let player: AppleMusicPlayer
+    /// CLA-365 (CTO Q1): how long offline had no downloaded set.
+    @ObservationIgnored private var unknownClock = DownloadedLines.UnknownClock()
     /// CLA-226, CLA-316: the touch that lit the dark screen. Its inputs, taps and holds do
     /// nothing, also a press that SwiftUI sends after the lift (`WakeGate`).
     @ObservationIgnored private var wakeGate = WakeGate()
@@ -97,10 +102,23 @@ final class PhoneModel {
         // #809: a hold of the center on Now Playing adds the playing song to the library.
         store.libraryWriter = AppleMusicLibraryWriter()
         self.store = store
+        self.player = player  // CLA-365 PR B
         artwork.glide = frameRate.probe  // CLA-308 (log only)
         let batteryLog = PhoneBatteryLog(store: store)
         self.batteryLog = batteryLog
         accountWatch = PhoneAccountWatch(store: store, library: library)
+        // CLA-365 PR B: each downloaded-only read's set goes to the store (nil: a read that failed).
+        // Codex on #1004: a read that an account change outlived is dropped (its session ended).
+        DownloadedRead.shared.onSet = { [weak store] set, session in
+            guard let store, session == store.state.offlineSession else { return }
+            store.send(.downloadedRead(set))
+        }
+        // Codex on #1004: the player takes the set at the moment it reads a list, so a song picked
+        // between two beats still gets the offline queue.
+        player.downloadedNow = { [weak store] in
+            guard let state = store?.state, state.downloadedOnly else { return nil }
+            return state.downloaded
+        }
         self.volume = volume
         PlayLog.shared.add(store.state.settings.playValues)
         // CLA-202: the last main menu covers, drawn from the disk cache before the library read.
@@ -174,6 +192,7 @@ final class PhoneModel {
                 }
                 self?.buildTinyCovers(state)  // CLA-308 part 1
                 self?.downloadedProbe(state)  // CLA-365 way A (log only)
+                self?.offlineMode(store?.state ?? state)  // CLA-365 PR B
             }
         }
     }
@@ -199,7 +218,27 @@ final class PhoneModel {
         guard ContinuousClock.now - downloadedCountSince >= .seconds(15),
               state.startAskedAt == nil, !state.loadPending, downloadedGate.launch() else { return }
         downloadedCount = -1
-        DownloadedRead.shared.run(why: .launch, network: satisfied)
+        DownloadedRead.shared.run(why: .launch, network: satisfied, session: state.offlineSession)
+    }
+
+    /// CLA-365 (CTO Q1): one line when offline with no downloaded set ends.
+    private func offlineMode(_ state: AppState) {
+        guard state.features.offlineMode else { return }
+        if let ms = unknownClock.tick(offline: state.isOffline, known: state.downloaded != nil, now: Dependencies.live.now()) {
+            PlayLog.shared.add(DownloadedLines.unknown(ms: ms))
+        }
+        // Codex on #1004: a new account reads its downloaded set again, once its library is read.
+        if downloadedSession.step(session: state.offlineSession, launchRan: downloadedCount == -1,
+                                  ready: state.signedIn && state.playlistsLoaded && !state.restoring) {
+            DownloadedRead.shared.run(why: .account, network: NetworkPathLog.shared.satisfied, session: state.offlineSession)
+        }
+    }
+
+    /// CLA-365 PR B: a downloaded-only read again, after the launch read ran (a library change,
+    /// the app back on the screen).
+    private func readDownloadedAgain(_ why: DownloadedLines.Why) {
+        guard store.state.features.offlineMode, downloadedCount == -1 else { return }
+        DownloadedRead.shared.run(why: why, network: NetworkPathLog.shared.satisfied, session: store.state.offlineSession)
     }
 
     /// CLA-308 part 1: the small copies of the Cover Flow covers are made in the background when
@@ -268,10 +307,13 @@ final class PhoneModel {
             .flatMap(\.windows).first { $0.isKeyWindow } ?? UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }.first?.windows.first
         AudioSessionLog.start()  // CLA-325 (log only): interruptions and route changes, before the session starts
-        if store.state.features.downloadedProbe {  // CLA-365 way A (log only): a read when the network goes
+        if store.state.features.downloadedProbe || store.state.features.offlineMode {
             NetworkPathLog.shared.onPath = { [weak self] satisfied in
-                guard let self, self.downloadedGate.path(satisfied: satisfied) else { return }
-                DownloadedRead.shared.run(why: .noNetwork, network: satisfied)
+                guard let self else { return }
+                self.store.send(.networkPath(satisfied: satisfied))  // CLA-365 PR B: the 3 s rule
+                // CLA-365 way A: a read when the network goes.
+                guard self.downloadedGate.path(satisfied: satisfied) else { return }
+                DownloadedRead.shared.run(why: .noNetwork, network: satisfied, session: self.store.state.offlineSession)
             }
             // CLA-367: the monitor starts in `init` now, so a first path that came already is given here too.
             if let first = NetworkPathLog.shared.satisfied { NetworkPathLog.shared.onPath?(first) }
@@ -285,6 +327,7 @@ final class PhoneModel {
         self.haptics = haptics
         battery = PhoneBattery(store: store)
         batteryLog.start(artwork: artwork)  // after PhoneBattery turns the battery reading on
+        accountWatch.onLibraryChange = { [weak self] in self?.readDownloadedAgain(.libraryChange) }  // CLA-365 PR B
         accountWatch.start()
     }
 
@@ -296,6 +339,7 @@ final class PhoneModel {
         tinyBuilds.visit()  // CLA-308 part 1: an activation is a visit
         guard haptics != nil else { return }  // the first start checks in `startDevice`
         accountWatch.notice("app active")
+        readDownloadedAgain(.active)  // CLA-365 PR B: downloads may have changed while away
     }
 
     /// CLA-249: the wheel's press taps: firm at the touch, lighter at the lift. CLA-226: none

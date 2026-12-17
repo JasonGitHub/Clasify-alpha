@@ -80,6 +80,9 @@ extension ReducerRun {
         s.readAheadBox.value = ReadAheadState()  // the next account reads ahead again
         s.addsRunning = [:]  // CLA-320: an add of that account's session ends with no hold waiting on it
         s.coverFlowAlbum = nil; s.letterUntil = 0; s.coverFlowSteps = []
+        // CLA-365 (Codex on #1000): the downloaded set was that account's; the setting and the network stay.
+        s.offlineBox.value.downloaded = nil; s.offlineBox.value.loading = nil; s.offlineBox.value.cut = nil
+        s.offlineBox.value.session &+= 1  // Codex on #1004: a read still running is that account's
         s.toast = ""; s.toastUntil = 0  // an older toast must not cover the login words
         s.hint = nil; s.hintAt = 0; s.hintTip = false; s.heldToast = ""  // nor a toast that waited for a hint
         s.tourRestAt = now  // the tour queue stays for the next login (card BA.2)

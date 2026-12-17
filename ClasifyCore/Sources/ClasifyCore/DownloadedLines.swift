@@ -7,7 +7,13 @@ public enum DownloadedLines {
     /// Where the song's cover was at the moment the song came on screen.
     public enum Cover: String, Sendable { case memory, disk, noCover = "none" }
     /// Why the read ran.
-    public enum Why: String, Sendable { case launch, noNetwork = "no network" }
+    public enum Why: String, Sendable {
+        case launch, noNetwork = "no network"
+        /// CLA-365 PR B: a media library change notice; the app came back to the screen.
+        case libraryChange = "library change", active = "app active"
+        /// Codex on #1004: a new account session (`AppState.offlineSession`).
+        case account = "account change"
+    }
 
     /// The read gives up after this; its line then says "timed out".
     public static let timeout = Duration.seconds(10)
@@ -27,6 +33,55 @@ public enum DownloadedLines {
     public static func song(downloaded: Bool?, cover: Cover) -> String {
         let yes = downloaded.map { $0 ? "yes" : "no" } ?? "unknown"
         return "downloaded: song with no network, downloaded \(yes), cover \(cover.rawValue)"
+    }
+
+    /// CLA-365 PR B, the proof line: "downloaded: ids, songs 12, with a catalog ID 10, artists 3,
+    /// artist names 4". `songs` is the count to hold against the Music app's Downloaded songs;
+    /// `catalogIDs` how many of them a playlist row can match by its catalog ID.
+    public static func ids(songs: Int, catalogIDs: Int, artists: Int?, artistNames: Int) -> String {
+        "downloaded: ids, songs \(songs), with a catalog ID \(catalogIDs), artists \(artists.map(String.init) ?? "-"), "
+            + "artist names \(artistNames)"
+    }
+
+    /// CLA-365 (CTO Q1): offline before the downloaded set is known, the lists show in full.
+    public static func unknown(ms: Int) -> String { "offline: downloaded set unknown for \(ms) ms" }
+
+    /// CLA-365 (CTO Q1): how long the phone was offline with no downloaded set. `tick` gives
+    /// the time in ms once that ends: the set came, or the phone is online again.
+    public struct UnknownClock: Sendable {
+        private var since: Double?
+        public init() {}
+        public mutating func tick(offline: Bool, known: Bool, now: Double) -> Int? {
+            if offline && !known {
+                if since == nil { since = now }
+                return nil
+            }
+            guard let start = since else { return nil }
+            since = nil
+            return Int(((now - start) * 1000).rounded())
+        }
+    }
+
+    /// Codex on #1004: a downloaded read that ends just before the account check is cleared by
+    /// `signOut()`, and one that ends after it is dropped by the session check. So a new account
+    /// session reads again by itself, once its library is read. Before the launch read ran, the
+    /// launch read reads the new account and this reads nothing.
+    public struct SessionRead: Sendable {
+        private var session: Int?
+        private var due = false
+
+        public init() {}
+
+        /// True once per new session (two changes in a row give one read), when `ready`.
+        public mutating func step(session now: Int, launchRan: Bool, ready: Bool) -> Bool {
+            if session != now {
+                if session != nil { due = launchRan }
+                session = now
+            }
+            guard due, ready else { return false }
+            due = false
+            return true
+        }
     }
 
     /// When the read and the song line run. The read: once at launch, and once each time the

@@ -93,12 +93,13 @@ import Testing
         var s = phonePlaying()
         send(&s, .audioBadge(.lossless, track: "a"))
         s.stack.append(Frame(screen: .settings))
+        s.stack.append(Frame(screen: .settingsGroup(.music)))  // CLA-373: the Music group's last row
         let rows = s.rows(for: s.top)
-        #expect(rows.firstIndex(of: .audioQuality) == rows.firstIndex(of: .lockScreen).map { $0 + 1 })
+        #expect(rows.last == .audioQuality)
         #expect(s.audioQuality)
         s.top.sel = rows.firstIndex(of: .audioQuality) ?? -1
         send(&s, .select)
-        #expect(!s.audioQuality && s.top.screen == .settings && s.audioBadge == nil)
+        #expect(!s.audioQuality && s.top.screen == .settingsGroup(.music) && s.audioBadge == nil)
         #expect(s.audioReport != nil)  // Show again shows the mark at once
         let store = FakeSettings()
         s.settings.save(to: store)

@@ -120,10 +120,24 @@ public struct Features: Equatable, Sendable {
     /// CLA-370 (Jason "ok" 23:51 JST 12-17, mock "New"): Cover Flow's strip follows the thumb on
     /// the wheel (`WheelFollow`). The phone only.
     public var coverFlowFollow: Bool
+    /// CLA-365 (Jason "ok approved, build this" 01:57 JST 12-18): Offline Mode, the Settings row
+    /// and the automatic offline after 3 s with no network; offline, the lists show downloaded
+    /// music only (`PhoneOffline`). The phone only. The Mac keeps its own `AppState.offline`.
+    public var offlineMode: Bool
     /// CLA-372 (Jason "ok, build this" 01:49 JST 12-18, Designer 2's mock): a screen with no list
     /// (empty, or the service cannot be reached) shows a mark and one line (`Labels.Message.mark`).
     /// The phone only; the Mac keeps its title and help line.
     public var messageMarks: Bool
+    /// About's "Third-Party Licenses" row and its list (Jason 02:34-02:35 JST 12-18: "Like
+    /// Spotify"). The Macs only: the iPhone links no librespot, and `License.all` lists
+    /// librespot's parts. On the iPhone About has no such row and one step less.
+    public var licenses: Bool
+    /// Jason "Go with A and build" 03:31 JST 12-18 (Designer 2's spec): the Settings row "Wheel"
+    /// picks the click wheel's color (`WheelColor`). The phone only; the Mac's wheel follows its body.
+    public var wheelColor: Bool
+    /// CLA-373 (Jason "Perfect. I like this one. Go build this." 03:40 JST 12-18): Settings in
+    /// groups (Music, Screen, Wheel). The phone only; the Mac keeps its flat list.
+    public var settingsGroups: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -162,7 +176,11 @@ public struct Features: Equatable, Sendable {
         downloadedProbe = !mac
         fastSpin = mac ? .mac : .phone
         coverFlowFollow = !mac
+        offlineMode = !mac
         messageMarks = !mac
+        licenses = mac
+        wheelColor = !mac
+        settingsGroups = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

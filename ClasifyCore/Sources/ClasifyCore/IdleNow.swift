@@ -22,7 +22,8 @@ extension AppState {
             now >= lastInputAt + Self.idleNowAfter, stack.first?.screen == .main,
             !top.loading, !top.error else { return false }
         switch top.screen {
-        case .main, .playlists, .albums, .tracks, .settings, .about, .coverFlow, .albumPanel, .licenses, .license, .artists, .brightness:
+        case .main, .playlists, .albums, .tracks, .settings, .about, .coverFlow, .albumPanel, .licenses, .license, .artists, .brightness,
+            .settingsGroup:
             return true
         // Now Playing itself, setup, sign-in, messages, Search (the Mac's) and the paid flow.
         case .now, .login, .auth, .confirm, .hello, .color, .spotifyApp, .yourMusic, .pickBody, .loginFailed, .loggedIn,
@@ -46,7 +47,7 @@ extension Action {
             return true
         case .nowCoverFly, .tick, .playlistsLoaded, .tracksLoaded, .artistsLoaded, .readFailed, .playlistsRefreshed,
             .tracksRefreshed, .artistsRefreshed, .artTracksRead, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .launch,
-            .spotifyAppFound, .readProgress, .authDone, .restored, .notPremium, .offline, .batteryChanged,
+            .spotifyAppFound, .readProgress, .authDone, .restored, .notPremium, .offline, .networkPath, .downloadedRead, .batteryChanged,
             .expire, .accountChanged, .reset, .position, .trackEnded, .trackChanged, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackRead, .resumeRead, .adopted,
             .playbackFailed, .loadFailed, .libraryWords, .catalogPlays, .accessDenied, .betaBuild, .latestBeta, .activation,
             .loginCarriesActivate, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .checkActivation, .arrived,

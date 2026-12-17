@@ -58,4 +58,99 @@ import Testing
     @Test func theProbeIsOnThePhoneOnly() {
         #expect(Features(.phone).downloadedProbe && !Features(.mac).downloadedProbe && !Features(.macStore).downloadedProbe)
     }
+
+    // CLA-365 PR B: the real Offline Mode read.
+
+    @Test func theNewReasonsForARead() {
+        #expect(DownloadedLines.counts(songs: 3, albums: 1, playlists: 1, ms: 9, result: .ok, why: .libraryChange, network: true)
+            .hasSuffix("why library change, network satisfied"))
+        #expect(DownloadedLines.counts(songs: 3, albums: 1, playlists: 1, ms: 9, result: .ok, why: .active, network: nil)
+            .hasSuffix("why app active, network unknown"))
+    }
+
+    @Test func anAccountChangeIsAReason() {
+        #expect(DownloadedLines.counts(songs: 3, albums: 1, playlists: 1, ms: 9, result: .ok, why: .account, network: true)
+            .hasSuffix("why account change, network satisfied"))
+    }
+
+    /// Codex on #1004: a read that ends just before the account check clears the set, and one
+    /// that ends after it is dropped. So a new account session reads again by itself, once its
+    /// library is read; before the launch read ran, the launch read does it.
+    @Test func aNewAccountSessionReadsTheDownloadedSetAgainOnce() {
+        var follow = DownloadedLines.SessionRead()
+        func step(_ session: Int, launchRan: Bool = true, ready: Bool) -> Bool {
+            follow.step(session: session, launchRan: launchRan, ready: ready)
+        }
+        let r1 = step(0, ready: true)
+        #expect(!r1, "the first session is the launch read's")
+        let r2 = step(1, ready: false)
+        #expect(!r2, "waits for the new library")
+        let r3 = step(1, ready: false)
+        #expect(!r3)
+        let r4 = step(1, ready: true)
+        #expect(r4, "reads once the library is read")
+        let r5 = step(1, ready: true)
+        #expect(!r5, "once only")
+        let r6 = step(2, launchRan: false, ready: true)
+        #expect(!r6, "the launch read has not run: it reads the new account")
+        let r7 = step(2, ready: true)
+        #expect(!r7)
+        let r8 = step(3, ready: false)
+        #expect(!r8)
+        let r9 = step(4, ready: false)
+        #expect(!r9, "two changes in a row: one read")
+        let r10 = step(4, ready: true)
+        #expect(r10)
+        let r11 = step(4, ready: true)
+        #expect(!r11)
+    }
+
+    /// The proof line for Jason's phone: the song count to hold against the Music app's
+    /// Downloaded count, and how many of them a playlist row can match by catalog ID.
+    @Test func theIDsLine() {
+        #expect(DownloadedLines.ids(songs: 12, catalogIDs: 10, artists: 3, artistNames: 4)
+            == "downloaded: ids, songs 12, with a catalog ID 10, artists 3, artist names 4")
+        #expect(DownloadedLines.ids(songs: 0, catalogIDs: 0, artists: nil, artistNames: 0)
+            == "downloaded: ids, songs 0, with a catalog ID 0, artists -, artist names 0")
+    }
+
+    /// CTO Q1: offline before the set is known shows full lists; the line says how long.
+    @Test func theUnknownSetLineSaysHowLongOfflineHadNoSet() {
+        var clock = DownloadedLines.UnknownClock()
+        #expect(clock.tick(offline: false, known: false, now: 1) == nil)
+        #expect(clock.tick(offline: true, known: false, now: 2) == nil)  // starts
+        #expect(clock.tick(offline: true, known: false, now: 5) == nil)
+        #expect(clock.tick(offline: true, known: true, now: 6.25) == 4250)  // the set came
+        #expect(clock.tick(offline: true, known: true, now: 7) == nil)
+        #expect(clock.tick(offline: false, known: false, now: 8) == nil)
+        #expect(clock.tick(offline: true, known: false, now: 9) == nil)
+        #expect(clock.tick(offline: false, known: false, now: 9.5) == 500)  // back online first
+        #expect(DownloadedLines.unknown(ms: 4250) == "offline: downloaded set unknown for 4250 ms")
+    }
+
+    /// Offline, the player's queue keeps the downloaded songs (by library or catalog ID) and the
+    /// picked song, in list order.
+    @Test func theOfflineQueueKeepsDownloadedSongsAndThePickedOne() {
+        let set = DownloadedSet(songs: ["applemusic:song:l1", "applemusic:song:c3"])
+        let rows: [(id: String, catalog: String?)] = [
+            ("applemusic:song:l0", nil), ("applemusic:song:l1", "c1"), ("applemusic:song:l2", "c2"),
+            ("applemusic:song:l3", "c3"), ("applemusic:song:l4", nil),
+        ]
+        #expect(set.queueRows(rows, picked: "applemusic:song:l4") == [1, 3, 4])
+        #expect(set.queueRows(rows, picked: "applemusic:song:l1") == [1, 3])
+        #expect(set.queueRows([], picked: "x").isEmpty)
+    }
+
+    /// Codex on #1004: an account change starts a new session, so a downloaded read from the
+    /// old account is dropped by the phone (`offlineSession`).
+    @Test func anAccountChangeStartsANewDownloadedSession() {
+        var s = playing(2)
+        s.platform = .phone
+        s.service = .appleMusic
+        let before = s.offlineSession
+        send(&s, .downloadedRead(DownloadedSet(songs: ["a"])))
+        #expect(s.offlineSession == before)  // a read is no new session
+        send(&s, .accountChanged)
+        #expect(s.offlineSession != before && s.downloaded == nil)
+    }
 }

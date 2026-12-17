@@ -31,6 +31,8 @@ final class PhoneAccountWatch {
     private let started = ContinuousClock.now
     private var updates: Task<Void, Never>?
     private var observer: (any NSObjectProtocol)?
+    /// CLA-365 PR B: runs on each media library change notice (a download is one).
+    var onLibraryChange: (() -> Void)?
     /// A library sync can send many notices at once: one check, this long after the last one.
     static let settle = Duration.seconds(2)
     /// After one empty read, the second read comes this long after it.
@@ -62,6 +64,7 @@ final class PhoneAccountWatch {
             MainActor.assumeIsolated {
                 self?.libraryChanged = true  // CLA-274
                 self?.noticeLibraryChange()
+                self?.onLibraryChange?()  // CLA-365 PR B: the downloaded set reads again
             }
         }
     }

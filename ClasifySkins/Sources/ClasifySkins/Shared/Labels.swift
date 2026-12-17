@@ -21,6 +21,10 @@ enum Labels {
         }
     }
 
+    /// About's row and the list's title on the Macs (Jason 02:35 JST 12-18, as Spotify's
+    /// "Third party licenses"). The iPhone has neither (`Features.licenses`).
+    static let thirdPartyLicenses = "Third-Party Licenses"
+
     static func title(_ screen: Screen, in state: AppState) -> String {
         switch screen {
         case .login where state.restoring: "myPod"
@@ -36,7 +40,10 @@ enum Labels {
         case .confirm: state.launchBuild ? "Sign out?" : "Log out?"  // paid flow: the launch build signs out of myPod
         case .about: "About"
         case .brightness: "Brightness"  // CLA-360
-        case .licenses, .license: "Licenses"  // card BF, change 213: the text screen shows its name under the bar
+        case .settingsGroup(let group): group.title  // CLA-373
+        // Card BF, change 213: the text screen shows its name under the bar. Jason 02:35 JST 12-18
+        // ("Like Spotify"): "Third-Party Licenses", the Macs only.
+        case .licenses, .license: thirdPartyLicenses
         case .now, .nowLoading: "Now Playing"  // CLA-347: also while the song comes
         // Setup (Round 13). Hello shows no title bar text.
         case .hello: ""
@@ -121,9 +128,14 @@ enum Labels {
         case .artistShows: return RowText(label: "Artists", value: state.artistShows.shown)  // CLA-259
         case .menuBar: return RowText(label: "Menu Bar", value: onOff(state.menuBar))
         case .audioQuality: return RowText(label: "Audio Quality", value: state.audioQuality ? "Show" : "Hide")  // CLA-272
-        case .screenGlass: return RowText(label: "Screen", value: state.screenGlass.rawValue)  // CLA-227
-        // CLA-226; Jason 01:33 JST 12-15: was "Keep Screen On" with On / Off.
-        case .keepScreenOn: return RowText(label: "Screen On", value: state.keepScreenOn ? "While Playing" : "Off")
+        // CLA-227; CLA-373: "Color" inside the Screen group.
+        case .screenGlass: return RowText(label: state.features.settingsGroups ? "Color" : "Screen", value: state.screenGlass.rawValue)
+        // CLA-226; Jason 01:33 JST 12-15: was "Keep Screen On" with On / Off. CLA-373: "Stay On" in the Screen group.
+        case .keepScreenOn:
+            return RowText(label: state.features.settingsGroups ? "Stay On" : "Screen On", value: state.keepScreenOn ? "While Playing" : "Off")
+        case .settingsGroup(let group): return RowText(label: group.title, opens: true)  // CLA-373: the chevron, no value
+        case .wheelColor: return RowText(label: "Color", value: state.wheelColor.rawValue)  // CLA-373: Wheel › Color
+        case .offlineMode: return RowText(label: "Offline Mode", value: state.offlineSetting ? "On" : "Off")  // CLA-365
         case .brightness: return RowText(label: "Brightness", opens: true)  // CLA-360: no value, the chevron
         case .about: return RowText(label: "About", opens: true)
         case .logOut: return RowText(label: "Log out", opens: true)
@@ -231,7 +243,14 @@ enum Labels {
             return Message(title: "No albums", body: "\(words.like) songs in \(words.service) to see their albums. Press MENU to go back.",
                            mark: Mark(kind: .note, line: "No Albums"))
         case .coverFlow where state.rows(for: frame).isEmpty:  // CLA-372: Cover Flow keeps its built message
-            return Message(title: "No albums", body: "\(words.like) songs in \(words.service) to see their albums. Press MENU to go back.")
+            // CLA-365 (Jason 👍 01:59 JST 12-18): offline, the full-screen note and "No Albums".
+            return Message(title: "No albums", body: "\(words.like) songs in \(words.service) to see their albums. Press MENU to go back.",
+                           mark: state.isOffline ? Mark(kind: .note, line: "No Albums") : nil)
+        case .playlists where state.isOffline && state.rows(for: frame).isEmpty:
+            // CLA-365 (Jason 👍 01:59 JST 12-18): offline with no downloaded playlist, the split
+            // screen's note and "No Playlists". Online, Playlists shows as built.
+            return Message(title: "No playlists", body: "Download playlists in \(words.service) to play them offline. Press MENU to go back.",
+                           mark: Mark(kind: .note, line: "No Playlists"))
         case .now where state.current == nil:
             return Message(title: "")
         default:
@@ -558,5 +577,16 @@ enum Labels {
             m -= turn
         }
         return nil
+    }
+}
+
+extension SettingsGroup {
+    /// CLA-373: the group's row and its list's title.
+    var title: String {
+        switch self {
+        case .music: "Music"
+        case .screen: "Screen"
+        case .wheel: "Wheel"
+        }
     }
 }

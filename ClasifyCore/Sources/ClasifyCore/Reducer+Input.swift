@@ -43,7 +43,7 @@ extension ReducerRun {
                 if pose.pose == .sleep { s.aboutWaveAt = now; return }
                 // Card BF, change 207: one step a turn, however fast. A step that moves shows
                 // the scroll bar for 1.5 s.
-                let off = clamp(top.off + d.signum(), 0, AppState.aboutSteps)
+                let off = clamp(top.off + d.signum(), 0, s.aboutLastStep)
                 if off != top.off { top.off = off; s.scrollUntil = now + scrollBarTime }
                 if pose.pose != .wave { s.aboutIdleAt = now; s.aboutIdleHold = pose }  // any turn restarts the idle clock
                 return
@@ -255,12 +255,13 @@ extension ReducerRun {
                     s.aboutWaveAt = now
                 } else if top.off == AppState.aboutStatusStep && s.features.mailReport {
                     fx.append(.openMail)  // card CX: the phone's Report a Problem row; About stays
-                } else if top.off >= AppState.aboutLicensesStep || (top.off == AppState.aboutStatusStep && s.aboutStatus.opens) {
+                } else if (s.features.licenses && top.off >= AppState.aboutLicensesStep)
+                            || (top.off == AppState.aboutStatusStep && s.aboutStatus.opens) {
                     // Change 213: the Licenses list; card BF.2 (change 361): Activation. The pose
                     // waits as it is until About shows again. A press while it waves leaves it
                     // standing, as the wave's end would.
                     s.aboutIdleHold = pose.pose == .wave ? AboutPoseNow(pose: .stand, since: now, from: .wave, cut: true) : pose
-                    s.stack.append(Frame(screen: top.off >= AppState.aboutLicensesStep ? .licenses : .activation))
+                    s.stack.append(Frame(screen: top.off == AppState.aboutStatusStep ? .activation : .licenses))
                 } else if pose.pose != .wave {
                     s.aboutWaveAt = now
                 }
@@ -394,7 +395,10 @@ extension ReducerRun {
             case .audioQuality: s.audioQuality.toggle()  // CLA-272: Now Playing shows or hides the mark
             case .screenGlass: s.screenGlass = s.screenGlass.next  // CLA-227: the skin redraws the background
             case .keepScreenOn: s.keepScreenOn.toggle()  // CLA-226: the phone shell sets the idle timer
+            case .offlineMode: s.offlineSetting.toggle()  // CLA-365: no toast; open lists change at once
             case .brightness: s.stack.append(Frame(screen: .brightness))  // CLA-360: MENU comes back
+            case .wheelColor: s.wheelColor = s.wheelColor.next  // the skin redraws the wheel at once
+            case .settingsGroup(let group): s.stack.append(Frame(screen: .settingsGroup(group)))  // CLA-373: MENU comes back
             case .coverFlowShows: s.coverFlowShows = s.coverFlowShows.next  // CLA-220
             case .artistShows: s.artistShows = s.artistShows.next  // CLA-259: the next artist open uses it
             case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon

@@ -143,7 +143,7 @@ private struct TestPanel: View {
         case .settings: "Settings"
         case .confirm: state.launchBuild ? "Sign out?" : "Log out?"
         case .about: "About"
-        case .licenses: "Licenses"
+        case .licenses: "Third-Party Licenses"
         case .license(let i): License.all.indices.contains(i) ? License.all[i].name : "License"
         case .now, .nowLoading: "Now Playing"
         case .hello: "Hello"
@@ -158,6 +158,7 @@ private struct TestPanel: View {
         case .search: "Search"
         case .pay: "myPod"
         case .brightness: "Brightness"  // CLA-360: the phone only
+        case .settingsGroup(let group): group.rawValue.capitalized  // CLA-373: the phone only
         }
     }
 
@@ -192,7 +193,10 @@ private struct TestPanel: View {
         case .audioQuality: "Audio Quality: \(state.audioQuality ? "Show" : "Hide")"  // CLA-272
         case .screenGlass: "Screen: \(state.screenGlass.rawValue)"  // CLA-227
         case .keepScreenOn: "Screen On: \(state.keepScreenOn ? "While Playing" : "Off")"  // CLA-226
+        case .offlineMode: "Offline Mode: \(state.offlineSetting ? "On" : "Off")"  // CLA-365
         case .brightness: "Brightness"  // CLA-360: the phone only
+        case .wheelColor: "Wheel: \(state.wheelColor.rawValue)"  // the phone only
+        case .settingsGroup(let group): group.rawValue.capitalized  // CLA-373: the phone only
         case .about: "About"
         case .logOut: "Log Out"
         case .cancel: "Cancel"

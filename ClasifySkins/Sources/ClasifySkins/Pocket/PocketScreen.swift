@@ -509,6 +509,13 @@ struct PocketScreen: View {
                 Text("OFF").font(.helvetica(9, bold: true)).foregroundStyle(Pocket.offline)
             }
             if Labels.betaTag(on: top.screen, in: state) { BetaTag() }
+            // CLA-365: offline (the setting or no network), the airplane mark left of the play
+            // mark; it fades (0.2 s). The phone only (`isOffline` is false on the Mac).
+            Group {
+                if state.isOffline { OfflineMark().padding(.trailing, OfflineMark.gapFix) }
+            }
+            .transition(.opacity)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: state.isOffline)
             Group {
                 switch Labels.playMark(in: state) {
                 case .playing: TitleMark(icon: .play, label: "Playing")

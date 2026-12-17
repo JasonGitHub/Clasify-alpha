@@ -220,7 +220,7 @@ extension ReducerRun {
              .playlistsRefreshed where s.loadedTracks.contains(Playlist.allSongsID):
             s.readAt[Playlist.allSongsID] = -.infinity
         case .tracksRefreshed(let id, let tracks) where s.loadedTracks.contains(Playlist.allSongsID):
-            if id != Playlist.allSongsID, let tracks, s.keepingKnownCovers(tracks, in: id) != s.tracks(in: id) {
+            if id != Playlist.allSongsID, let tracks, s.keepingKnownCovers(tracks, in: id) != s.allTracks(in: id) {
                 s.readAt[Playlist.allSongsID] = -.infinity  // CLA-367: kept cover IDs are no change
             }
         default: break  // `.libraryStale` makes every list stale
@@ -411,12 +411,12 @@ extension ReducerRun {
                 // CLA-250 step D: an album from outside the library that is still there keeps its
                 // own read, the whole album from the catalog; one that left has no songs, and gets
                 // its playlist songs again when it comes back (Codex on #757).
-                if Album.songs(album, in: s.tracks(in: s.albumsList)).isEmpty && !s.library[j].tracks.isEmpty
+                if Album.songs(album, in: s.allTracks(in: s.albumsList)).isEmpty && !s.library[j].tracks.isEmpty
                     && !s.albumSongs(album).isEmpty { continue }
                 s.library[j].tracks = s.albumSongs(album); s.library[j].trackCount = s.library[j].tracks.count
                 // Codex on #757: an outside album that left is read again at its next open, so
                 // its screen gets the same songs as the queue (the kept catalog read).
-                if s.library[j].tracks.isEmpty && Album.songs(album, in: s.tracks(in: s.albumsList)).isEmpty {
+                if s.library[j].tracks.isEmpty && Album.songs(album, in: s.allTracks(in: s.albumsList)).isEmpty {
                     s.loadedTracks.remove(album); s.readAt[album] = nil
                 }
             }
