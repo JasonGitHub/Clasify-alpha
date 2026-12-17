@@ -22,4 +22,7 @@ public enum MemoryLine {
     public static let coverFlowClose = "cover flow close"
     /// The `why` on iOS's memory warning.
     public static let memoryWarning = "memory warning"
+    /// CLA-308 part 1: the `why` just before Cover Flow's small copies are made, and after.
+    public static let smallCopiesStart = "small copies start"
+    public static let smallCopiesBuilt = "small copies built"
 }

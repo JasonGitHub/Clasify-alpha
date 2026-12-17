@@ -24,6 +24,9 @@ final class TinyCoverTier {
     /// Makes the copies of `items` (nearest first) from their files on disk, off the main actor
     /// at utility priority, on one thread. `added` runs on the main actor after each batch, so
     /// the skins draw the new copies. One play-log line at the end (`TinyCoverMeasure.line`).
+    /// Runs on the main actor when a build ends (not when `drop` stopped it).
+    var built: (@MainActor () -> Void)?
+
     func build(_ items: [CoverFlowTiny.Item], file: @escaping @Sendable (String) -> URL?, added: @escaping @MainActor @Sendable () -> Void) {
         guard building == nil, !items.isEmpty else { return }
         let generation = self.generation
@@ -84,6 +87,7 @@ final class TinyCoverTier {
         guard generation == self.generation else { return }
         building = nil
         PlayLog.shared.add(line + "; kept \(images.count) copies, " + String(format: "%.1f MB", Double(bytes) / 1_000_000))
+        built?()
     }
 
     /// A cover that loaded and has no copy yet gets one, made from the loaded image off the main actor.

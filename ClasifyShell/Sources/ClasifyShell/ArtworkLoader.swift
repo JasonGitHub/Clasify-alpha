@@ -61,6 +61,13 @@ public final class ArtworkLoader {
     @ObservationIgnored private var tinyKey: [String: String] = [:]
     /// The app turns the small copies on (`Features.coverFlowTiny`).
     @ObservationIgnored public var tinyOn = false
+    /// A build of the small copies runs.
+    public var tinyBuilding: Bool { tiny.isBuilding }
+    /// Runs when a build of the small copies ends (the app writes its memory line then).
+    public var tinyBuilt: (@MainActor () -> Void)? {
+        get { tiny.built }
+        set { tiny.built = newValue }
+    }
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil

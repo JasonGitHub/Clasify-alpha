@@ -169,7 +169,10 @@ final class PhoneModel {
             tinyCount = count
             tinyCountSince = .now
         }
-        guard tinyBuiltFor != count, ContinuousClock.now - tinyCountSince >= .seconds(10) else { return }
+        guard tinyBuiltFor != count, ContinuousClock.now - tinyCountSince >= .seconds(10), !artwork.tinyBuilding else { return }
+        // The memory lines before and after show what the copies cost in the app's footprint.
+        PhoneMemory.log(MemoryLine.smallCopiesStart, artwork: artwork)
+        artwork.tinyBuilt = { [artwork] in PhoneMemory.log(MemoryLine.smallCopiesBuilt, artwork: artwork) }
         if artwork.buildTiny(in: state, file: { id in CoverDisk.keeps(id) ? disk.fileURL(for: id) : nil }) {
             tinyBuiltFor = count
         }
