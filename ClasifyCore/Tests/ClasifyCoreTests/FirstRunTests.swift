@@ -214,21 +214,25 @@ import Testing
             #expect(s.firstRun.covers.count == 60)
         }
         // Flag off: the action changes nothing.
-        var off = newPhone()
-        _ = allowed(&off)
-        send(&off, .firstRunCovers(["cover-x"]), now: 104)
-        #expect(off.firstRun.covers.isEmpty)
+        off {
+            var s = newPhone()
+            _ = allowed(&s)
+            send(&s, .firstRunCovers(["cover-x"]), now: 104)
+            #expect(s.firstRun.covers.isEmpty)
+        }
     }
 
     @Test func thePlayHintComesAfterTheExitAsAfterTheBuiltPush() {
         var built = newPhone()
-        _ = allowed(&built)
-        send(&built, .playlistsRefreshed([focusInfo]), now: 104)
-        read(&built, songs, now: 105)
-        if built.namesHold > 0 { send(&built, .tick, now: built.namesHold) }
-        #expect(built.beatUntil > 0)
-        send(&built, .tick, now: built.beatUntil)
-        #expect(built.top.screen == .main)
+        off {
+            _ = allowed(&built)
+            send(&built, .playlistsRefreshed([focusInfo]), now: 104)
+            read(&built, songs, now: 105)
+            if built.namesHold > 0 { send(&built, .tick, now: built.namesHold) }
+            #expect(built.beatUntil > 0)
+            send(&built, .tick, now: built.beatUntil)
+            #expect(built.top.screen == .main)
+        }
         on {
             var s = newPhone()
             _ = allowed(&s)
