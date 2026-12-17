@@ -102,11 +102,13 @@ import Testing
         return (best, rows)
     }
 
-    static let covers: [(String, () -> CGImage?)] = [
-        ("normal", { LockThumbTests.picture(side: 640) }),
-        ("detailed", { LockThumbFitTests.noise(side: 640) }),
-        ("photo", { photo(side: 640) }),
-    ]
+    static func cover(_ name: String) -> CGImage? {
+        switch name {
+        case "normal": LockThumbTests.picture(side: 640)
+        case "detailed": LockThumbFitTests.noise(side: 640)
+        default: photo(side: 640)
+        }
+    }
 
     @MainActor @Test func jpegAgainstHeicAtTheSameBytes() throws {
         // Can HEIC encode here at all, and how long does one cover take?
@@ -129,9 +131,10 @@ import Testing
                                     screen: .blue)
         print("CLA-359 state with no cover, longest texts: \(try JSONEncoder().encode(empty).count) B of 4096")
 
-        for (name, make) in Self.covers {
-            let source = try #require(make())
-            let reference = try #require(Self.rgb(try #require(LockCardContent.scaled(source, side: 100)), side: 100))
+        for name in ["normal", "detailed", "photo"] {
+            let source = try #require(Self.cover(name))
+            let scaled = try #require(LockCardContent.scaled(source, side: 100))
+            let reference = try #require(Self.rgb(scaled, side: 100))
             let built = try #require(LockCardContent.thumbnail(of: source))
             print(String(format: "CLA-359 %@ built: %d B, %d px, %.1f dB", name, built.count,
                          Self.decode(built)?.width ?? 0, Self.psnr(built, reference) ?? -1))
