@@ -11,6 +11,8 @@ public enum DownloadedLines {
         case launch, noNetwork = "no network"
         /// CLA-365 PR B: a media library change notice; the app came back to the screen.
         case libraryChange = "library change", active = "app active"
+        /// Codex on #1004: a new account session (`AppState.offlineSession`).
+        case account = "account change"
     }
 
     /// The read gives up after this; its line then says "timed out".
@@ -57,6 +59,28 @@ public enum DownloadedLines {
             guard let start = since else { return nil }
             since = nil
             return Int(((now - start) * 1000).rounded())
+        }
+    }
+
+    /// Codex on #1004: a downloaded read that ends just before the account check is cleared by
+    /// `signOut()`, and one that ends after it is dropped by the session check. So a new account
+    /// session reads again by itself, once its library is read. Before the launch read ran, the
+    /// launch read reads the new account and this reads nothing.
+    public struct SessionRead: Sendable {
+        private var session: Int?
+        private var due = false
+
+        public init() {}
+
+        /// True once per new session (two changes in a row give one read), when `ready`.
+        public mutating func step(session now: Int, launchRan: Bool, ready: Bool) -> Bool {
+            if session != now {
+                if session != nil { due = launchRan }
+                session = now
+            }
+            guard due, ready else { return false }
+            due = false
+            return true
         }
     }
 
