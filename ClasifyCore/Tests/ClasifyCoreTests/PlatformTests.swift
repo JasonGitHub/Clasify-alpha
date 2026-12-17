@@ -39,22 +39,53 @@ import Testing
     }
 
     /// CLA-224: the phone's "Lock Screen" row, after Clicker, turns the lock screen card on and off.
-    /// It is saved, On by default. The Mac and the store app have no such row.
-    @Test func thePhoneHasALockScreenRowThatTurnsTheCardOff() {
+    /// It is saved, Off by default since CLA-357. The Mac and the store app have no such row.
+    @Test func thePhoneHasALockScreenRowThatTurnsTheCardOn() {
         var s = on(.phone, mainMenu())
-        #expect(s.features.lockScreen && s.lockScreen)
+        #expect(s.features.lockScreen && !s.lockScreen)  // CLA-357: was On
         #expect(!Features(.mac).lockScreen && !Features(.macStore).lockScreen)
         #expect(!mainMenu().rows(for: Frame(screen: .settings)).contains(.lockScreen))
         s.stack.append(Frame(screen: .settings))
         s.top.sel = s.rows(for: s.top).firstIndex(of: .lockScreen) ?? -1
         send(&s, .select)
-        #expect(!s.lockScreen && s.top.screen == .settings)
-        #expect(!s.settings.lockScreen)
+        #expect(s.lockScreen && s.top.screen == .settings)
+        #expect(s.settings.lockScreen)
         send(&s, .select)
-        #expect(s.lockScreen && s.settings.lockScreen)
+        #expect(!s.lockScreen && !s.settings.lockScreen)
         let saved = FakeSettings()
-        saved.values = ["settings.lockScreen": "false"]
-        #expect(!Settings(from: saved).lockScreen && Settings(from: FakeSettings()).lockScreen)
+        saved.values = ["settings.lockScreen": "true"]
+        #expect(Settings(from: saved).lockScreen && !Settings(from: FakeSettings()).lockScreen)  // CLA-357: was On
+    }
+
+    /// CLA-357 (Jason 12:01 JST 12-17, "Off by default"): a fresh install starts with the lock
+    /// screen card Off. A saved value stays: people who have the app have "true" saved (every
+    /// settings change, and the daily use about once a minute, writes all settings), so they keep it.
+    @MainActor @Test func theLockScreenCardIsOffByDefaultAndASavedValueStays() {
+        #expect(!AppState().lockScreen && !Settings().lockScreen)
+        let fresh = FakeSettings()
+        #expect(!Settings(from: fresh).lockScreen)
+        let kept = FakeSettings()
+        kept.values = ["settings.lockScreen": "true"]
+        #expect(Settings(from: kept).lockScreen)
+        let off = FakeSettings()
+        off.values = ["settings.lockScreen": "false"]
+        #expect(!Settings(from: off).lockScreen)
+        // The Store loads a saved "true" over the new default, and saves a toggle.
+        var start = on(.phone, mainMenu())
+        start.stack.append(Frame(screen: .settings))
+        start.top.sel = start.rows(for: start.top).firstIndex(of: .lockScreen) ?? -1
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: start,
+                          env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: kept)
+        #expect(store.state.lockScreen)
+        store.send(.select)
+        #expect(!store.state.lockScreen && kept.values["settings.lockScreen"] == "false")
+        // A fresh install: Off, and a press turns it On and saves it.
+        let fresher = FakeSettings()
+        let first = Store(player: FakePlayer(), library: FakeLibrary(), state: start,
+                          env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: fresher)
+        #expect(!first.state.lockScreen)
+        first.send(.select)
+        #expect(first.state.lockScreen && fresher.values["settings.lockScreen"] == "true")
     }
 
     @Test func thePhoneSettingsHaveNoColorRowAndTheWheelSkipsNone() {
