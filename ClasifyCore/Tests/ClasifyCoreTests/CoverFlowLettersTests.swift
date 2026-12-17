@@ -28,7 +28,7 @@ import Testing
         #expect(CoverFlowLetters.firsts(albums) == [0, 1, 3, 5, 6, 7, 8, 9])
         #expect((0..<10).map { CoverFlowLetters.place(of: $0, in: albums) } == [0, 1, 1, 2, 2, 3, 4, 5, 6, 7])
         #expect(CoverFlowLetters.firsts([]) == [])
-        #expect(!Features(.phone).coverFlowLetters && !Features(.mac).coverFlowLetters)  // PR A: off
+        #expect(Features(.phone).coverFlowLetters && !Features(.mac).coverFlowLetters)  // PR B: the phone
     }
 
     @Test func noLetterNoLetterStrip() {
@@ -105,11 +105,15 @@ import Testing
         #expect(s.letterStripRules?.place == 0)
     }
 
-    /// The flag gates the strip: off (everywhere in this PR), the store gives none, and every
-    /// other part of the state is what it was before this change.
+    /// The flag gates the strip: off (the Mac), the store gives none, and every other part of the
+    /// state is what it was before this change. On the phone it gives the rules' strip.
     @Test func theFlagOffGivesNoStripAndChangesNothingElse() {
         var s = spunToAja()
         #expect(!s.features.coverFlowLetters && s.coverFlowLetterStrip == nil && s.letterStripRules != nil)
+        #expect(Features(.phone).coverFlowLetters && !Features(.mac).coverFlowLetters && !Features(.macStore).coverFlowLetters)
+        var phone = s
+        phone.platform = .phone
+        #expect(phone.coverFlowLetterStrip == s.letterStripRules)
         var withoutStart = s
         withoutStart.coverFlowLetterStart = nil
         s.coverFlowLetterStart = nil

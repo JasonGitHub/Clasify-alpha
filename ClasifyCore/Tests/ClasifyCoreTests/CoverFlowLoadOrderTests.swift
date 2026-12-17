@@ -73,4 +73,32 @@ import Testing
         s.top.sel = 2
         #expect(s.coverFlowVisibleCovers.count == 9 + 5)  // small 0 to 8, large 0 to 4
     }
+
+    /// CLA-308 part 2: on the phone the letter strip's covers (the first album of each letter)
+    /// stay in memory and load LAST, after every cover near the middle, the nearest letter
+    /// first. On the Mac there are none.
+    @Test func theLetterCoversLoadAfterEveryNearCover() {
+        // 4 letters: A000-A024, B025-B049, C050-C074, D075-D099 (names by their first letter).
+        var s = withCoverFlow((0..<100).map { "\(["A", "B", "C", "D"][$0 / 25])\($0 < 10 ? "0" : "")\($0)" })
+        s.library[0].tracks = s.library[0].tracks.enumerated().map { i, t in
+            var t = t
+            t.coverID = "c\(i)"
+            t.largeCoverID = "L\(i)"
+            return t
+        }
+        send(&s, .select, now: 150)
+        s.top.sel = 60
+        #expect(s.coverFlowLetterCovers.isEmpty)  // the Mac
+        let mac = s.coverFlowLoadOrder(near: 30, ahead: 1)
+        s.platform = .phone
+        #expect(s.coverFlowLetterCovers == ["c50", "c25", "c75", "c0"])  // C here, then B, D, then A
+        let order = s.coverFlowLoadOrder(near: 30, ahead: 1)
+        // The near covers keep their order; the letter covers not in it come after them.
+        #expect(Array(order.prefix(mac.count)) == mac)
+        #expect(Array(order.dropFirst(mac.count)) == ["c25", "c0"])  // c50, c75 are in the ring already
+        let short = s.coverFlowLoadOrder(near: 0, ahead: 1)  // after a memory warning: no ring
+        #expect(Array(short.suffix(3)) == ["c25", "c75", "c0"])
+        s.stack.append(Frame(screen: .settings))
+        #expect(s.coverFlowLetterCovers.isEmpty)  // Cover Flow does not show
+    }
 }
