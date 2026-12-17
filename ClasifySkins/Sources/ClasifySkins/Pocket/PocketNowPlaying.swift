@@ -523,19 +523,21 @@ struct NowLines: View {
 /// CLA-361 (Jason's screenshot, build 116: hard pixel steps along the cover's slanted top edge):
 /// Core Animation draws the tilted layer's inside smoothly, from its texture, but not the layer's
 /// own outline. With the art opaque to the layer's edge, each pixel on the outline was all cover
-/// or all background. The layer now has 1 clear point round the art, so the art's edge lies
-/// inside the layer and is drawn as smoothly as the rest. The negative padding gives the layout
-/// back its size, so the tilt's origin (the art's top left) and every inner pixel are as before.
+/// or all background. The layer now has 1 clear point above and below the art, so the art's
+/// slanted edges lie inside the layer and are drawn as smoothly as the rest. The negative padding
+/// gives the layout back its size, so the tilt's origin (the art's top left) and every inner
+/// pixel are as before. Not at the sides: the tilt keeps them upright, so they had no steps, and
+/// with a clear point there the texture's filter bled a faint extra column beside each one.
 struct FlatTilt: ViewModifier {
     var perspective: CGFloat
-    /// The clear border round the art, in points.
+    /// The clear border above and below the art, in points.
     static let border: CGFloat = 1
 
     func body(content: Content) -> some View {
         content
-            .padding(Self.border)
+            .padding(.vertical, Self.border)
             .drawingGroup()
-            .padding(-Self.border)
+            .padding(.vertical, -Self.border)
             .modifier(Tilt(perspective: perspective))
     }
 }
