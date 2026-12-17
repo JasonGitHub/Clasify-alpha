@@ -67,4 +67,22 @@ import Testing
         let again = send(&s, .libraryStale, now: 1001)
         #expect(!again.contains(.refreshTracks(playlist: all)) && s.refreshing.contains(all))
     }
+    /// Codex on #982 (round 3): an All background reread that a second `.libraryStale` marked
+    /// stale ends: All reads once more, as the quiet All read does.
+    @Test func aStaleAllRereadReadsAgainWhenItEnds() {
+        let all = Playlist.allSongsID
+        var s = AppState(platform: .phone)
+        s.setupDone = true; s.signedIn = true
+        s.service = .appleMusic; s.words = .appleMusic
+        s.coverFlowShows = .albumsOnly
+        s.library.append(Playlist(id: Playlist.libraryID, name: "", tracks: [Self.song]))
+        s.loadedTracks.insert(Playlist.libraryID); s.readAt[Playlist.libraryID] = 900
+        s.library.append(Playlist(id: all, name: "", tracks: [Self.song]))
+        s.loadedTracks.insert(all); s.readAt[all] = 900
+        s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
+        send(&s, .libraryStale, now: 1000)  // All rereads
+        send(&s, .libraryStale, now: 1001)  // the network came back again during it
+        let fx = send(&s, .tracksRefreshed(playlist: all, tracks: [Self.song]), now: 1002)
+        #expect(fx.contains(.refreshTracks(playlist: all)))
+    }
 }
