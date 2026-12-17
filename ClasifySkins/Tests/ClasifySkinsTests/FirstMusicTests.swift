@@ -100,6 +100,16 @@ import Testing
         #expect(picks.pick(4, wish: "w", ready: ["a", "b", "w"]) == first)  // no swap in flight
         #expect(picks.pick(5, wish: "w", ready: ["a", "b", "w"]) == "w")  // its own when it came
     }
+
+    @Test @MainActor func aTakenCoverStaysWhenALaterReadPushesItOutOfTheList() {
+        let picks = FirstMusicPicks()
+        #expect(picks.pick(0, wish: "song", ready: ["song"]) == "song")
+        // The small read came later, went first and cut the list: "song" left it.
+        let sources = picks.sources(["album-1", "album-2"])
+        #expect(sources == ["album-1", "album-2", "song"])
+        #expect(picks.pick(0, wish: "album-1", ready: sources) == "song")  // no swap
+        #expect(picks.sources(["song", "album-1"]) == ["song", "album-1"])  // listed once
+    }
 }
 
 /// The MATCH pictures (Designer 2, then the CTO): the Pro Max at 1x and 3x at the spec's times,

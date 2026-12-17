@@ -325,6 +325,20 @@ enum FirstMusic {
         picks[key] = take
         return take
     }
+
+    /// The covers to look up: the flow's list, then the covers tiles already took that left the
+    /// list (a later small read comes first and cuts the list at 60), so a drawn tile keeps its
+    /// picture while the cover is in memory (Codex P2).
+    func sources(_ covers: [String]) -> [String] {
+        let listed = Set(covers)
+        var out = covers, added = listed
+        for key in picks.keys.sorted() {
+            guard let id = picks[key], !added.contains(id) else { continue }
+            added.insert(id)
+            out.append(id)
+        }
+        return out
+    }
 }
 
 /// Phases 4 to 6 over the whole screen: the dark screen with Hello letting go, the silk, the light
@@ -377,10 +391,11 @@ struct FirstMusicView: View {
         return t < FirstMusic.read ? "music" : "hold"
     }
 
-    /// The person's covers that are in memory, in the flow's order.
+    /// The person's covers that are in memory, in the flow's order, and the ones tiles already
+    /// took.
     private func loadedCovers() -> (ready: [String], images: [String: CGImage]) {
         var ready: [String] = [], images: [String: CGImage] = [:]
-        for id in flow.covers {
+        for id in picks.sources(flow.covers) {
             guard images[id] == nil, let image = artwork.image(for: id) else { continue }
             ready.append(id)
             images[id] = image
