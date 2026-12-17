@@ -62,10 +62,12 @@ import Testing
         send(&s, openFocus(1))
         #expect(send(&s, .libraryStale, now: 101) == [.refreshTracks(playlist: "focus"), .refreshPlaylists])
         #expect(send(&s, .libraryStale, now: 102) == [])  // both reads run: not started twice
-        #expect(s.staleReads == ["focus", AppState.readKey(.playlists)])
+        // CLA-367: and the main menu's quiet cover read of Liked Songs, which runs too (it never ends here).
+        #expect(s.artReads[Playlist.likedSongsID] != nil)
+        #expect(s.staleReads == ["focus", AppState.readKey(.playlists), Playlist.likedSongsID])
         #expect(send(&s, .tracksRefreshed(playlist: "focus", tracks: focus.tracks), now: 103) == [.refreshTracks(playlist: "focus")])
         #expect(send(&s, .playlistsRefreshed([focusInfo]), now: 104) == [.refreshPlaylists])
-        #expect(s.staleReads.isEmpty)
+        #expect(s.staleReads == [Playlist.likedSongsID])
         #expect(send(&s, .tracksRefreshed(playlist: "focus", tracks: focus.tracks), now: 105) == [])  // fresh now
         #expect(send(&s, .playlistsRefreshed([focusInfo]), now: 106) == [])
         #expect(s.readAt["focus"] == 105)

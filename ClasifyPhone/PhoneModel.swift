@@ -62,6 +62,9 @@ final class PhoneModel {
         PlayLog.shared.start()
         PlayLog.shared.add("start build \(Self.build) iOS \(UIDevice.current.systemVersion)")
         // Jason 14:40 JST 12-12: the Now Playing wheel sets the phone's volume, as on the Mac.
+        // CLA-321: the network for the player's prepare line. CLA-367: first of all, so its first
+        // path (it comes on its own queue) is in before the first library read asks the catalog.
+        NetworkPathLog.shared.start()
         let volume = PhoneVolume()
         let player = AppleMusicPlayer(volume: volume)
         let library = AppleMusicLibrary(covers: NoLibraryCovers())
@@ -76,6 +79,8 @@ final class PhoneModel {
         player.send = { [weak store] action in store?.send(action) }
         // CLA-202: one reread after a catalog cover read that still failed, so covers fill.
         library.onRereadForCovers = { [weak store] in store?.send(.libraryStale) }
+        // CLA-367: the network came back after skipped catalog asks: the lists read again.
+        NetworkPathLog.shared.onBack = { [weak library] in library?.networkBack() }
         player.setActive(true)  // the one service, so it is always the active one
         // "Get Apple Music" opens Apple's page; "Open Settings" opens this app's page in Settings.
         store.onGetPremium = { Self.open("https://www.apple.com/apple-music/") }
@@ -233,8 +238,9 @@ final class PhoneModel {
                 guard let self, self.downloadedGate.path(satisfied: satisfied) else { return }
                 DownloadedRead.shared.run(why: .noNetwork, network: satisfied)
             }
+            // CLA-367: the monitor starts in `init` now, so a first path that came already is given here too.
+            if let first = NetworkPathLog.shared.satisfied { NetworkPathLog.shared.onPath?(first) }
         }
-        NetworkPathLog.shared.start()  // CLA-321 (log only): the network for the player's prepare line
         volume.install(in: window)
         let haptics = PhoneHaptics(store: store)
         store.onWheelStep = { [weak haptics] in haptics?.step() }

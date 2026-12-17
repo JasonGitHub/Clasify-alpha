@@ -808,6 +808,10 @@ public enum AppleMusicReads {
     /// again. Read-only.
     private static func catalogPlaylistTemplates(_ ids: [String]) async -> [String: String] {
         guard !ids.isEmpty else { return [:] }
+        guard NetworkPathLog.shared.gate.mayAsk() else {  // CLA-367: the known covers stay (`playlistCovers`)
+            PlayLog.shared.add("catalog playlist read \(ids.count) keys skipped: no network")
+            return [:]
+        }
         let started = ContinuousClock.now
         guard let storefront = try? await MusicDataRequest.currentCountryCode else {
             missedCovers = true
@@ -925,6 +929,10 @@ public enum AppleMusicReads {
     private static func catalogRead<Item: FilterableMusicItem & Decodable & Sendable>(
         _ values: [String], waits: [Duration] = Retry.catalogWaits, _ request: ([String]) -> MusicCatalogResourceRequest<Item>
     ) async -> [Item] {
+        guard values.isEmpty || NetworkPathLog.shared.gate.mayAsk() else {  // CLA-367: no network, no tries
+            PlayLog.shared.add("catalog read \(values.count) keys skipped: no network")
+            return []
+        }
         let batches = stride(from: 0, to: values.count, by: 100).map { Array(values[$0..<min($0 + 100, values.count)]) }
         let started = ContinuousClock.now
         catalogReadsInFlight += 1  // CLA-321 (log only)
@@ -937,7 +945,8 @@ public enum AppleMusicReads {
         if read.failed { missedCovers = true }
         if !batches.isEmpty {  // CLA-230
             PlayLog.shared.add("catalog read \(values.count) keys in \(batches.count) batches: \(read.values.count) read"
-                + (read.failed ? ", some failed" : "") + ", \(PlayLog.ms(since: started)) ms")
+                + (read.failed ? ", some failed" : "") + ", \(PlayLog.ms(since: started)) ms"
+                + (NetworkPathLog.shared.gate.satisfied == nil ? ", network not known yet" : ""))  // CLA-367
         }
         return read.values.flatMap { Array($0) }
     }

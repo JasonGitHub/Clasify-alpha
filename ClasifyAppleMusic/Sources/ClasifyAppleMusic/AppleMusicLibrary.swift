@@ -57,6 +57,16 @@ public final class AppleMusicLibrary: Library {
         }
     }
 
+    /// CLA-367: the network came back after catalog asks were skipped (`NetworkGate`). The
+    /// shown lists read again now, as the cover reread does, so the missing covers fill. Not
+    /// limited to once per sign-in: it runs once per return of the network.
+    public func networkBack() {
+        PlayLog.shared.add("network back after skipped catalog reads: lists read again")
+        backs += 1
+        libraryReadAt = nil
+        onRereadForCovers?()
+    }
+
     public func playlists() async -> [ClasifyCore.Playlist]? {
         let read = listRead ?? Task { try await Self.readPlaylists() }
         listRead = read
@@ -229,9 +239,11 @@ public final class AppleMusicLibrary: Library {
     /// read's tracks in another order (`AppleMusicReads.order`), so their covers are read once.
     private func readList(_ id: String) async throws -> [ClasifyCore.Track] {
         guard id == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(id) else {
+            let started = backs
             let tracks = try await Self.readTracks(id)
             askRereadForCovers()
-            if id == ClasifyCore.Playlist.libraryID { libraryReadAt = .now }  // a library read that ended well
+            // A library read that ended well, and the network did not come back during it (CLA-367).
+            if id == ClasifyCore.Playlist.libraryID && backs == started { libraryReadAt = .now }
             return tracks
         }
         let all = try await readShared(ClasifyCore.Playlist.libraryID)
@@ -321,6 +333,11 @@ public final class AppleMusicLibrary: Library {
     /// When the newest library read (the first or a reread) ended well. A failed read keeps no
     /// time, so the next ask reads again.
     private var libraryReadAt: ContinuousClock.Instant?
+    /// CLA-367 (Codex on #982): how many times the network came back (`networkBack`). A library
+    /// read that started before a return may have skipped its catalog covers, so its end does
+    /// not make it fresh: Songs and the artists then read the library again (no `keepFresh`
+    /// reuse). Main actor only, like the reads, so start and end compare one counter.
+    private var backs = 0
     /// For Songs and each artist, a library read younger than this is kept: they only sort it
     /// again. The same 120 s as the reducer's `staleAfter`, so 5 artists opened one after the
     /// other start one library read, not one each. Albums (`Playlist.libraryID`) always reads

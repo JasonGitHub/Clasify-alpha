@@ -16,6 +16,11 @@ import AVFoundation
     /// CLA-365 (log only): called with each path's `satisfied`, the first path too.
     public var onPath: (@MainActor (Bool) -> Void)?
     private var monitor: NWPathMonitor?
+    /// CLA-367: no catalog asks while the path is unsatisfied (`AppleMusicReads`). Phone only:
+    /// the Mac never starts the monitor, so its gate always asks.
+    var gate = NetworkGate()
+    /// CLA-367: the network came back after a skipped catalog ask: the lists read again.
+    public var onBack: (@MainActor () -> Void)?
 
     public func start() {
         guard monitor == nil else { return }
@@ -40,6 +45,7 @@ import AVFoundation
         line = text
         satisfied = ok
         onPath?(ok)
+        if gate.path(satisfied: ok) { onBack?() }  // CLA-367
     }
 }
 
