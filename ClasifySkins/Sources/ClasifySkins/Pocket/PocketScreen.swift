@@ -286,7 +286,8 @@ struct PocketScreen: View {
                            removal: .modifier(active: Push(side: -1), identity: Push(side: 0)))
     }
 
-    static let slideAnimation = Animation.timingCurve(0.2, 0.7, 0.3, 1, duration: 0.22)
+    static let slideTime = 0.22
+    static let slideAnimation = Animation.timingCurve(0.2, 0.7, 0.3, 1, duration: slideTime)
 
     /// A whole-screen move: a push, or the doors between the main menu and Cover Flow.
     private var whole: AnyTransition {
@@ -296,7 +297,8 @@ struct PocketScreen: View {
     }
 
     /// Cover Flow's cover turns over into the song panel and back: 0.35 s, ease-in-out (card AF).
-    static let flipAnimation = Animation.easeInOut(duration: 0.35)
+    static let flipTime = 0.35
+    static let flipAnimation = Animation.easeInOut(duration: flipTime)
 
     /// The slide's curve, the turn of the song panel, or for the doors a linear time that
     /// `DoorsStage` shapes.
@@ -307,6 +309,16 @@ struct PocketScreen: View {
         case .flip: return Self.flipAnimation
         case .fly: return leap ? PocketCoverFlow.leapAnimation : PocketCoverFlow.flyAnimation
         case .push: return Self.slideAnimation
+        }
+    }
+
+    /// CLA-364: `moveAnimation`'s length in seconds, for the 120 Hz request's cap.
+    private var moveLength: Double {
+        switch state.navMove {
+        case .doors: state.navForward ? DoorsStage.openTime : DoorsStage.closeTime
+        case .flip: Self.flipTime
+        case .fly: leap ? PocketCoverFlow.leapTime : PocketCoverFlow.flyTime
+        case .push: Self.slideTime
         }
     }
 
@@ -456,7 +468,7 @@ struct PocketScreen: View {
             // CLA-304 (iPhone, log only): the frames of each screen move. Draws nothing.
             if let moveFrames {
                 MoveProbe(seq: state.navSeq, name: MoveFrames.name(state.navMove, forward: state.navForward),
-                          animation: moveAnimation, report: moveFrames)
+                          animation: moveAnimation, length: moveLength, report: moveFrames)
             }
         }
         .overlay(alignment: .bottom) {

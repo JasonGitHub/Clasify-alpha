@@ -12,8 +12,8 @@ extension PocketSnapshotTests {
         state.stack = [Frame(screen: .main), Frame(screen: .now)]
         let phone = try #require(Self.phones.last)
         func pixels(probe: Bool) throws -> Data {
-            var report: (@MainActor @Sendable (String, [Double]) -> Void)?
-            if probe { report = { _, _ in } }
+            var report: (@MainActor @Sendable (String, [Double], FrameRateRequest.MoveReport?) -> Void)?
+            if probe { report = { _, _, _ in } }
             let skin = PocketSkin(state: state, interactive: false, phone: true)
                 .environment(\.phoneSafeArea, phone.safe)
                 .environment(\.animationTime, 1)
