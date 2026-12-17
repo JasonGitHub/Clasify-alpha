@@ -2238,6 +2238,25 @@ public struct AppState: Equatable, Sendable {
         return ids
     }
 
+    /// CLA-308 (log only): the covers a person can see at rest, each with its album's small
+    /// cover: the small covers `coverFlowSmallNear - 1` places on each side of the middle, and
+    /// the large covers of `coverFlowLargeCovers` (a large cover shows its album too, Codex on
+    /// #967). `CoverFlowStrip` draws one more on each side, fully clear at rest (it fades in
+    /// during a glide). Empty when Cover Flow does not show.
+    public var coverFlowVisibleCovers: [String: String] {
+        guard let frame = coverFlowFrame else { return [:] }
+        let list = coverFlowAlbums, covers = albumCovers, large = albumLargeCovers
+        guard !list.isEmpty else { return [:] }
+        let sel = min(max(frame.sel, 0), list.count - 1), near = Self.coverFlowSmallNear - 1
+        var ids: [String: String] = [:]
+        for (k, item) in list.enumerated() where abs(k - sel) <= near {
+            guard let small = covers[item.id] else { continue }
+            ids[small] = small
+            if abs(k - sel) <= Self.coverFlowLargeNear, let big = large[item.id] { ids[big] = small }
+        }
+        return ids
+    }
+
     /// CLA-308: how many places on each side of the middle the phone's cover loader reads
     /// Cover Flow's small covers ahead, so a fast spin finds them in memory. Only the
     /// `coverFlowSmallNear` nearest are drawn.
@@ -2272,8 +2291,9 @@ public struct AppState: Equatable, Sendable {
     }
 
     /// CLA-308 (plan 2, step 2): the order in which the phone's cover loader starts Cover Flow's
-    /// loads, at most `ArtworkLoader.flowInFlight` at a time: first the drawn small covers
-    /// (nearest first, the way of the spin first), then the large covers (`coverFlowLargeNear`
+    /// loads, at most `CoverFlowLoads.inFlight` at a time: first the middle's large cover (the
+    /// one that shows where the strip stops, CTO 12-17), then the drawn small covers (nearest
+    /// first, the way of the spin first), then the other large covers (`coverFlowLargeNear`
     /// places, nearest first), then the rest of the ring (`coverFlowPreload` with `near`; 0
     /// after a memory warning: no ring). Each cover once. A cover that leaves this list before
     /// its load starts is never loaded. Empty when Cover Flow does not show.
@@ -2286,8 +2306,9 @@ public struct AppState: Equatable, Sendable {
             guard let id, seen.insert(id).inserted else { return }
             ids.append(id)
         }
-        coverFlowPreload(near: Self.coverFlowSmallNear, ahead: ahead).forEach(add)
         let large = albumLargeCovers, sel = min(max(frame.sel, 0), list.count - 1), way = ahead < 0 ? -1 : 1
+        add(large[list[sel].id])
+        coverFlowPreload(near: Self.coverFlowSmallNear, ahead: ahead).forEach(add)
         for i in [sel] + (1...Self.coverFlowLargeNear).flatMap({ [sel + way * $0, sel - way * $0] })
         where list.indices.contains(i) {
             add(large[list[i].id])

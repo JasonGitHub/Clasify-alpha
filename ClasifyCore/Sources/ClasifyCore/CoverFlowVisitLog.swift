@@ -26,6 +26,14 @@ public struct CoverFlowVisitLog: Sendable {
     private(set) var takenOff = 0
     private var moveTimes: [Double] = []
     private(set) var fastest = 0
+    /// What a person sees (CLA-308, 12-17): the stops (the middle still for longer than the
+    /// glide), the stops with a blank cover, the blank covers and the longest blank, in seconds.
+    private(set) var stops = 0, blankStops = 0, blanks = 0
+    private(set) var longestBlank = 0.0
+    /// Covers asked empty that the strip draws only while it glides past (not around the middle).
+    private(set) var passed = 0
+    /// Moves of the middle by more than one place (the big letter's jumps).
+    private(set) var jumps = 0
 
     public init() {}
 
@@ -58,6 +66,32 @@ public struct CoverFlowVisitLog: Sendable {
         moveTimes.append(time)
         moveTimes.removeAll { time - $0 >= 1 }
         fastest = max(fastest, moveTimes.count)
+    }
+
+    /// A stop ended; `blank`: a cover around the middle showed blank in it.
+    public mutating func stopEnded(blank: Bool) {
+        stops += 1
+        if blank { blankStops += 1 }
+    }
+
+    /// A cover around the middle showed blank for `seconds` at a stop.
+    public mutating func blank(for seconds: Double) {
+        blanks += 1
+        longestBlank = max(longestBlank, seconds)
+    }
+
+    /// A cover that the strip draws in a glide past it was asked while not in memory.
+    public mutating func passedEmpty() { passed += 1 }
+
+    /// The middle moved by more than one place.
+    public mutating func jumped() { jumps += 1 }
+
+    /// "cover flow at rest: 12 stops, 3 with a blank cover, 5 blank covers, longest blank 240 ms;
+    /// passed in a glide: 812 asked empty; jumps over 1 place: 40"
+    public func restLine() -> String {
+        "cover flow at rest: \(stops) stops, \(blankStops) with a blank cover, \(blanks) blank covers, "
+            + "longest blank \(Int((longestBlank * 1000).rounded())) ms; passed in a glide: \(passed) asked empty; "
+            + "jumps over 1 place: \(jumps)"
     }
 
     /// "cover flow: empty draws: 12 loading, 20 not started, 6 dropped before, longest empty 340 ms;
