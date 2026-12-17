@@ -40,6 +40,9 @@ public struct CoverFlowGlide: Sendable, Equatable {
     private var lookupNow = 0.0
     private var landed = 0, landedMax = 0, framesWithLanding = 0, landedNow = 0
 
+    /// CLA-364: what the glide asked for (the display link's range); nil before CLA-364 ran.
+    public var asked: FrameRateRequest.Asked?
+
     public init() {}
 
     /// Nothing measured yet.
@@ -123,6 +126,7 @@ public struct CoverFlowGlide: Sendable, Equatable {
     /// 12 ms: 60, over 25 ms: 20, over 42 ms: 6; display ticks 259 every 17 ms, 60 with no new
     /// frame, 41 late, longest 48 ms; covers drawn per frame max 15; cover lookups per frame
     /// median 0.4 ms, max 3.1 ms; loads landed 30, at most 3 in one frame, in 25 frames".
+    /// CLA-364: with `asked`, it ends with "; asked 120 yes" (or "no (switch off)").
     /// The gap limits are 1.5 frames at 120 Hz, 1.5 and 2.5 frames at 60 Hz. Nil with no frame.
     public func line() -> String? {
         guard !frames.isEmpty else { return nil }
@@ -138,6 +142,7 @@ public struct CoverFlowGlide: Sendable, Equatable {
             + "\(ticksPart); covers drawn per frame max \(coversMax); "
             + "cover lookups per frame median \(tenths(CoverFlowVisitLog.median(all))) ms, max \(tenths(all.max() ?? 0)) ms; "
             + "loads landed \(landed), at most \(max(landedMax, landedNow)) in one frame, in \(framesWithLanding + (landedNow > 0 ? 1 : 0)) frames"
+            + (asked.map { "; \($0.text)" } ?? "")  // CLA-364
     }
 
     private func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
@@ -202,6 +207,10 @@ public final class CoverFlowGlideProbe {
             lastFrame = nil
             gliding = false
         }
+        glide.asked = asked
         return glide.line()
     }
+
+    /// CLA-364: what the app's display link asks for while the strip glides, for the line.
+    public var asked: FrameRateRequest.Asked?
 }
