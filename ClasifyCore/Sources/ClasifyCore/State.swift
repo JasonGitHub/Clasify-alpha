@@ -2238,6 +2238,17 @@ public struct AppState: Equatable, Sendable {
         return ids
     }
 
+    /// CLA-308 (log only): the small covers a person can see at rest: `coverFlowSmallNear - 1`
+    /// places on each side of the middle. `CoverFlowStrip` draws one more on each side, fully
+    /// clear at rest (it fades in during a glide). Empty when Cover Flow does not show.
+    public var coverFlowVisibleCovers: Set<String> {
+        guard let frame = coverFlowFrame else { return [] }
+        let list = coverFlowAlbums, covers = albumCovers
+        guard !list.isEmpty else { return [] }
+        let sel = min(max(frame.sel, 0), list.count - 1), near = Self.coverFlowSmallNear - 1
+        return Set(list[max(0, sel - near)...min(list.count - 1, sel + near)].compactMap { covers[$0.id] })
+    }
+
     /// CLA-308: how many places on each side of the middle the phone's cover loader reads
     /// Cover Flow's small covers ahead, so a fast spin finds them in memory. Only the
     /// `coverFlowSmallNear` nearest are drawn.
@@ -2272,7 +2283,7 @@ public struct AppState: Equatable, Sendable {
     }
 
     /// CLA-308 (plan 2, step 2): the order in which the phone's cover loader starts Cover Flow's
-    /// loads, at most `ArtworkLoader.flowInFlight` at a time: first the drawn small covers
+    /// loads, at most `CoverFlowLoads.inFlight` at a time: first the drawn small covers
     /// (nearest first, the way of the spin first), then the large covers (`coverFlowLargeNear`
     /// places, nearest first), then the rest of the ring (`coverFlowPreload` with `near`; 0
     /// after a memory warning: no ring). Each cover once. A cover that leaves this list before

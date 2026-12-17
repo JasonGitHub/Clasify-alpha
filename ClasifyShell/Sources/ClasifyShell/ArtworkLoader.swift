@@ -45,36 +45,11 @@ public final class ArtworkLoader {
     /// CLA-308 (the phone): Cover Flow's small covers read ahead around the middle, in load
     /// order (`AppState.coverFlowPreload`). Empty when the ring is off or Cover Flow is closed.
     @ObservationIgnored private var ring: [String] = []
-    /// CLA-308 plan 2, step 2 (the phone): every Cover Flow load waits in this line, in
-    /// `AppState.coverFlowLoadOrder` order (drawn small covers, large covers, the ring), and at
-    /// most `flowInFlight` run at a time. Build 90 had 135 loads in flight, all in one disk line.
-    /// The playing, next, menu and pay covers do not wait in it. Empty while Cover Flow is closed.
-    @ObservationIgnored private var line: [String] = []
-    @ObservationIgnored private var lineSet: Set<String> = []
-    /// The line's loads that run now: at most `flowInFlight`.
-    @ObservationIgnored private var lineLoading: Set<String> = []
-    /// Covers drawn empty that wait in the line, for the visit log's "taken off the line".
-    @ObservationIgnored private var lineAsked: Set<String> = []
-    /// After a memory warning, until Cover Flow closes: no ring (CLA-308).
-    @ObservationIgnored private var ringPaused = false
+    /// CLA-308 (the phone): Cover Flow's load line, its middle's moves and its visit log
+    /// (`CoverFlowLoads`). Never observed: the draw writes it.
+    @ObservationIgnored private var flow = CoverFlowLoads()
     /// The wanted covers other than the ring (playing, next, menu, drawn), which a memory warning keeps.
     @ObservationIgnored private var baseWanted: Set<String> = []
-    /// Cover Flow's middle when the loader last looked, and the way the spin went (+1 or -1, 0 at the start).
-    @ObservationIgnored private var flowSel: Int?
-    @ObservationIgnored private var flowWay = 0
-    /// CLA-308 play log: Cover Flow's drawn small covers, the moves of its middle, and the
-    /// covers drawn empty, each counted once per stay in the drawn set. Never observed: the
-    /// draw writes them.
-    @ObservationIgnored private var flowDrawn: Set<String> = []
-    @ObservationIgnored private var flowMoves = 0
-    @ObservationIgnored private var flowEmpty: Set<String> = []
-    @ObservationIgnored private var flowEmptyCount = 0
-    /// CLA-308 (log only): why drawn covers were empty in this Cover Flow visit
-    /// (`CoverFlowVisitLog`), the covers that were in memory in it, and when each empty one was
-    /// first drawn empty.
-    @ObservationIgnored private var visit = CoverFlowVisitLog()
-    @ObservationIgnored private var visitSeen: Set<String> = []
-    @ObservationIgnored private var missAt: [String: ContinuousClock.Instant] = [:]
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -102,11 +77,11 @@ public final class ArtworkLoader {
     /// The phone passes `AppState.coverFlowPreloadNear`; 0 (the Mac) loads only the drawn ones.
     private let preload: Int
 
-    /// CLA-308 (log only): a fixed start for the visit log's move times.
+    /// CLA-308 (log only): a fixed start for the visit log's times.
     private static let clockStart = ContinuousClock.now
 
-    /// At most this many Cover Flow covers load at a time (CLA-308; plan 2: all of them, not only the ring).
-    static let flowInFlight = 6
+    /// CLA-308: seconds since `clockStart`, for `flow`.
+    private static var now: Double { seconds(ContinuousClock.now - clockStart) }
 
     public init(
         libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)? = nil, largeCovers: Bool = false,
@@ -131,23 +106,13 @@ public final class ArtworkLoader {
     public func image(for coverID: String) -> CGImage? {
         _ = arrived
         if let image = cached(coverID) {
-            if inVisit { visitSeen.insert(coverID) }
+            flow.shown(coverID)
             return image
         }
-        let wasLoading = loading.contains(coverID)
-        if lineSet.contains(coverID) {
-            // CLA-308 plan 2: a Cover Flow cover waits its turn in the line.
-            if !wasLoading { lineAsked.insert(coverID) }
-            startLine()
+        if flow.missed(coverID, loading: loading.contains(coverID), now: Self.now) {
+            startLine()  // CLA-308 plan 2: a Cover Flow cover waits its turn in the line.
         } else {
             load(coverID)
-        }
-        if flowDrawn.contains(coverID), flowEmpty.insert(coverID).inserted {
-            flowEmptyCount += 1
-            if inVisit {
-                visit.miss(wasLoading ? .loading : visitSeen.contains(coverID) ? .dropped : .notStarted)
-                missAt[coverID] = missAt[coverID] ?? .now
-            }
         }
         return nil
     }
@@ -177,33 +142,17 @@ public final class ArtworkLoader {
             wanted = all
             kept = kept.filter { all.contains($0.key) }
         }
-        setLine(preload > 0 && flowSel != nil
-                ? state.coverFlowLoadOrder(near: ringPaused ? 0 : preload, ahead: flowWay) : [])
+        flow.setLine(preload > 0 && flow.inVisit
+                     ? state.coverFlowLoadOrder(near: flow.ringPaused ? 0 : preload, ahead: flow.way) : [],
+                     idle: { self.idle($0) })
         // The covers in the line start from it, in its order.
-        for id in ids where cached(id) == nil && !lineSet.contains(id) { load(id) }
+        for id in ids where cached(id) == nil && !flow.inLine(id) { load(id) }
         self.ring = ring
         startLine()
     }
 
-    /// CLA-308 plan 2: the new Cover Flow load line. A cover drawn empty that left it before
-    /// its load started is never loaded; the visit log counts it.
-    private func setLine(_ new: [String]) {
-        guard new != line else { return }
-        line = new
-        lineSet = Set(new)
-        guard !new.isEmpty else {
-            lineAsked = []  // Cover Flow closed: its visit line is written already
-            return
-        }
-        let left = lineAsked.subtracting(lineSet)
-        if !left.isEmpty {
-            visit.tookOff(left.filter { !loading.contains($0) && cached($0) == nil }.count)
-            lineAsked.subtract(left)
-        }
-    }
-
-    /// CLA-308 (log only): Cover Flow shows on the phone, so `visit` counts.
-    private var inVisit: Bool { preload > 0 && flowSel != nil }
+    /// CLA-308: the cover neither loads nor is in memory.
+    private func idle(_ coverID: String) -> Bool { !loading.contains(coverID) && cached(coverID) == nil }
 
     /// CLA-308: seconds of a duration, for the visit log.
     private static func seconds(_ d: Duration) -> Double {
@@ -217,48 +166,22 @@ public final class ArtworkLoader {
         prefetchNext(in: state)
     }
 
-    /// The ring for this state, and the play log's Cover Flow counts. Writes one line when Cover Flow closes.
+    /// The ring for this state, and the play log's Cover Flow counts. Writes two lines when Cover Flow closes.
     private func flowRing(in state: AppState) -> [String] {
-        guard let sel = state.coverFlowFrame?.sel else {
-            if flowSel != nil {
-                PlayLog.shared.add("cover flow: \(flowMoves) moves, \(flowEmptyCount) covers drawn empty")
-                PlayLog.shared.add(visit.line())
-            }
-            visit = CoverFlowVisitLog()
-            visitSeen = []
-            missAt = [:]
-            flowSel = nil
-            flowWay = 0
-            flowMoves = 0
-            flowDrawn = []
-            flowEmpty = []
-            flowEmptyCount = 0
-            ringPaused = false
-            return []
+        let sel = state.coverFlowFrame?.sel
+        for line in flow.look(sel: sel, drawn: { state.coverFlowCovers(large: false) }, around: { state.coverFlowCovers(large: true) },
+                              visible: { state.coverFlowVisibleCovers }, loading: loading.count, now: Self.now) {
+            PlayLog.shared.add(line)
         }
-        if flowSel == nil { visit.waiting(loading.count) }  // loads that run as the visit starts (Codex on #867)
-        if let last = flowSel, last != sel {
-            flowWay = sel > last ? 1 : -1
-            flowMoves += 1
-            visit.moved(at: Self.seconds(ContinuousClock.now - Self.clockStart))
-        }
-        flowSel = sel
-        let drawn = state.coverFlowCovers(large: false)
-        if drawn != flowDrawn {
-            flowDrawn = drawn
-            flowEmpty.formIntersection(drawn)  // a cover that leaves and comes back counts again
-        }
-        return ringPaused ? [] : state.coverFlowPreload(near: preload, ahead: flowWay)
+        guard sel != nil else { return [] }
+        return flow.ringPaused ? [] : state.coverFlowPreload(near: preload, ahead: flow.way)
     }
 
-    /// Starts the line's loads in its order, until `flowInFlight` load.
+    /// Starts the line's loads in its order, until `CoverFlowLoads.inFlight` load.
     private func startLine() {
-        for id in line where lineLoading.count < Self.flowInFlight {
-            guard !lineLoading.contains(id), !loading.contains(id), cached(id) == nil else { continue }
-            if load(id) {
-                lineLoading.insert(id)
-                lineAsked.remove(id)
-            }
+        for id in flow.line where !flow.lineFull {
+            guard !flow.lineLoads(id), !loading.contains(id), cached(id) == nil else { continue }
+            if load(id) { flow.lineStarted(id) }
         }
     }
 
@@ -340,14 +263,14 @@ public final class ArtworkLoader {
             return false
         }
         loading.insert(coverID)
-        if inVisit { visit.waiting(loading.count) }
+        flow.started(loading: loading.count)
         let started = ContinuousClock.now
         Task {
             defer {
                 loading.remove(coverID)
                 arrived += 1
                 // CLA-308: a line load ended, so the next cover in the line can start.
-                if lineLoading.remove(coverID) != nil { startLine() }
+                if flow.loadEnded(coverID) { startLine() }
             }
             var image: CGImage?
             var how = "from disk"  // CLA-235: for the play log
@@ -370,8 +293,8 @@ public final class ArtworkLoader {
                     return fetched.data
                 }
                 image = got.image
-                if inVisit, image != nil, how == "from disk", disk != nil, CoverDisk.keeps(coverID), let diskDone {
-                    visit.diskLoad(coverID, total: Self.seconds(.now - started), disk: Self.seconds(diskDone - started))
+                if image != nil, how == "from disk", disk != nil, CoverDisk.keeps(coverID), let diskDone {
+                    flow.diskLoad(coverID, total: Self.seconds(.now - started), disk: Self.seconds(diskDone - started))
                 }
                 // Written to disk after the image shows, on the store's own actor.
                 if let bytes = got.store, let disk { Task { await disk.store(bytes, for: coverID) } }
@@ -385,10 +308,7 @@ public final class ArtworkLoader {
                 arrivedAt[coverID] = Date.timeIntervalSinceReferenceDate
                 if wanted.contains(coverID) { kept[coverID] = image }
                 failedAt[coverID] = nil
-                if inVisit {
-                    visitSeen.insert(coverID)
-                    if let at = missAt.removeValue(forKey: coverID) { visit.emptyEnded(after: Self.seconds(.now - at)) }
-                }
+                flow.arrived(coverID, now: Self.now)
             } else {
                 failedAt[coverID] = (.now, (failedAt[coverID]?.count ?? 0) + 1)
             }
@@ -419,13 +339,12 @@ public final class ArtworkLoader {
     /// and stays off until Cover Flow closes; the drawn covers stay. The NSCache drops what it must.
     public func memoryWarning() {
         guard preload > 0 else { return }
-        ringPaused = true
         // Codex on #843: a ring cover that is also the playing or next song's stays.
         let ring = Set(self.ring).subtracting(baseWanted)
         self.ring = []
         wanted.subtract(ring)
         kept = kept.filter { !ring.contains($0.key) }
-        setLine(line.filter { !ring.contains($0) })  // the drawn and large covers stay in the line
+        flow.memoryWarning(ring: ring, idle: { self.idle($0) })  // the drawn and large covers stay in the line
         PlayLog.shared.add("cover flow: memory warning, read-ahead off until Cover Flow closes")
     }
 
