@@ -19,9 +19,10 @@ final class PhoneCoverIDs {
         Task { [weak self, weak store] in
             let read = await file.read()
             PlayLog.shared.add(read.line)
-            guard let self, let table = read.table, !self.writes.signedOutSinceStart else { return }
-            self.writes.loaded(table)
-            store?.send(.coverIDsRemembered(table))
+            guard let self else { return }
+            let table = self.writes.signedOutSinceStart ? nil : read.table
+            self.writes.launchRead(table)  // also with no table: writes may start now
+            if let table { store?.send(.coverIDsRemembered(table)) }
         }
     }
 

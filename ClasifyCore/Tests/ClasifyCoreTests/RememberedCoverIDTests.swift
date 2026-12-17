@@ -138,6 +138,7 @@ import Testing
         s.library.append(Playlist(id: Playlist.allSongsID, name: "", tracks: Self.songs))
         s.loadedTracks.insert(Playlist.allSongsID); s.readAt[Playlist.allSongsID] = 100
         var writes = CoverIDWrites()
+        writes.launchRead(nil)  // no file at launch
         let first = writes.step(s, now: 1000)
         #expect(first == .write(s.coverIDsToRemember()))
         s.refreshing = [Playlist.libraryID]
@@ -155,6 +156,7 @@ import Testing
     @Test func aChangedTableWaitsAMinuteOrTheAppLeavingTheFront() {
         var s = albums(Self.songs)
         var writes = CoverIDWrites()
+        writes.launchRead(nil)  // no file at launch
         #expect(writes.step(s, now: 1000) != .none)
         s.library[0].tracks[2].coverID = Self.small("b2"); s.readAt[Playlist.libraryID] = 1010
         #expect(writes.step(s, now: 1010) == .none)  // within the minute
@@ -168,7 +170,7 @@ import Testing
     @Test func noReadNoWrite() {
         var s = albums(Self.songs)
         var writes = CoverIDWrites()
-        writes.loaded(s.coverIDsToRemember())  // the file has this table
+        writes.launchRead(s.coverIDsToRemember())  // the file has this table
         #expect(writes.step(s, now: 1000) == .none)
         s.library[0].tracks[2].coverID = Self.small("b2")  // no read answered (`readAt` the same)
         #expect(writes.step(s, now: 2000) == .none)
@@ -177,6 +179,7 @@ import Testing
     @Test func aSignOutRemovesTheFileButTheLaunchLoginCheckDoesNot() {
         var s = albums(Self.songs)
         var writes = CoverIDWrites()
+        writes.launchRead(nil)  // no file at launch
         s.signedIn = false  // before the stored login comes back
         #expect(writes.step(s, now: 1000) == .none)
         #expect(!writes.signedOutSinceStart)
@@ -250,5 +253,41 @@ import Testing
         let estimate: Int = smallBytes + largeBytes + songBytes + headers + 48 * memory.place.count
         print("CLA-367 measure: \(wrote); \(read.line); index \(indexMs) ms; file \(bytes) bytes; memory ~\(estimate / 1000) KB")
         #expect(bytes < 2_000_000)
+    }
+
+    // MARK: - Codex on #988: an empty table, and the launch read
+
+    /// The same songs, read with the network: the catalog answered "no cover" for each.
+    static let answeredNone = songs.map { var t = $0; t.coverID = nil; t.largeCoverID = nil; return t }
+
+    @Test func anEmptyTableReplacesAFileWhenEveryRememberedSongLostItsCover() {
+        let old = albums(Self.songs).coverIDsToRemember()
+        let s = albums(Self.answeredNone, remembered: old)
+        #expect(s.coverIDsToRemember().isEmpty)
+        var writes = CoverIDWrites()
+        writes.launchRead(old)
+        #expect(writes.step(s, now: 1000) == .write(CoverIDTable()))
+        #expect(writes.step(s, now: 2000) == .none)  // written once
+    }
+
+    @Test func anEmptyTableNeverReplacesNoFile() {
+        let s = albums(Self.answeredNone)
+        var writes = CoverIDWrites()
+        writes.launchRead(nil)
+        #expect(writes.step(s, now: 1000) == .none)
+    }
+
+    /// A read that answers before the file comes in: no write until the launch read ended, then
+    /// the table is built again with the remembered songs, so the file keeps them.
+    @Test func nothingIsWrittenBeforeTheLaunchReadEnds() {
+        let old = albums(Self.songs).coverIDsToRemember()
+        var s = albums([Self.song("c1", "c")])  // a read came first
+        var writes = CoverIDWrites()
+        #expect(writes.step(s, now: 1000) == .none)
+        #expect(writes.step(s, now: 2000, leaving: true) == .none)
+        writes.launchRead(old)
+        send(&s, .coverIDsRemembered(old))
+        #expect(writes.step(s, now: 2001) == .write(s.coverIDsToRemember()))
+        #expect(s.coverIDsToRemember().songs == ["c1", "a1", "a2", "b1"])
     }
 }
