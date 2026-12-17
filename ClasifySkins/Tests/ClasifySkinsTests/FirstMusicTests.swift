@@ -182,6 +182,32 @@ import Testing
         return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
     }
 
+    /// Points in `rect` (points) whose sRGB red + green + blue is above `sum`, read from the
+    /// picture's bytes in sRGB (no per-point color conversion).
+    func lighterPoints(_ b: NSBitmapImageRep, than sum: Int, in rect: CGRect, _ scale: Int) throws -> Int {
+        let image = try #require(b.cgImage)
+        let (w, h) = (image.width, image.height)
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let c = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        #expect(drawn)
+        let r = rect.applying(CGAffineTransform(scaleX: CGFloat(scale), y: CGFloat(scale))).integral
+            .intersection(CGRect(x: 0, y: 0, width: w, height: h))
+        var count = 0
+        for y in Int(r.minY)..<Int(r.maxY) {  // rows from the top: the context keeps the image's order in memory
+            for x in Int(r.minX)..<Int(r.maxX) {
+                let i = (y * w + x) * 4
+                if Int(bytes[i]) + Int(bytes[i + 1]) + Int(bytes[i + 2]) > sum { count += 1 }
+            }
+        }
+        return count
+    }
+
     @Test func thePhasesAtProMaxSize() throws {
         let s = allowed()
         #expect(s.top.screen == .yourMusic && s.firstRun.startAt == 103 && s.firstRun.covers.count == 12)
@@ -207,15 +233,9 @@ import Testing
                     // The pen's light stays colored on the light screen, as in the mock: no white
                     // rim around "Music" and no white disc at the i dot (MATCH 1090f9f). Nothing
                     // may be lighter than the light screen's top, #f4f8fb (sum 743): 1090f9f had
-                    // about 1,800 such points here, the mock has none.
-                    var white = 0
-                    for y in stride(from: look.screen.minY, to: look.screen.maxY, by: 1) {
-                        for x in stride(from: look.screen.minX, to: look.screen.maxX, by: 1) {
-                            let c = rgb(b, x, y, scale)
-                            if c.r + c.g + c.b > 746 { white += 1 }
-                        }
-                    }
-                    #expect(white < 20, "\(white) points lighter than the screen at the hold")
+                    // about 1,400 such points here at 1x, the mock has none.
+                    let white = try lighterPoints(b, than: 748, in: look.screen, scale)
+                    #expect(white == 0, "\(white) points lighter than the screen at the hold")
                 }
             }
         }
