@@ -104,17 +104,16 @@ import Testing
         #expect(set.queueRows([], picked: "x").isEmpty)
     }
 
-    /// CTO on #1004: the phone's beat compares a version, not the set.
-    @Test func theDownloadedVersionMovesOnlyWithANewSet() {
-        var s = mainMenu()
+    /// Codex on #1004: an account change starts a new session, so a downloaded read from the
+    /// old account is dropped by the phone (`offlineSession`).
+    @Test func anAccountChangeStartsANewDownloadedSession() {
+        var s = playing(2)
         s.platform = .phone
-        let v0 = s.downloadedVersion
+        s.service = .appleMusic
+        let before = s.offlineSession
         send(&s, .downloadedRead(DownloadedSet(songs: ["a"])))
-        let v1 = s.downloadedVersion
-        send(&s, .downloadedRead(DownloadedSet(songs: ["a"])))  // the same set
-        send(&s, .downloadedRead(nil))  // a failed read keeps it
-        #expect(v1 != v0 && s.downloadedVersion == v1)
-        send(&s, .downloadedRead(DownloadedSet(songs: ["b"])))
-        #expect(s.downloadedVersion != v1)
+        #expect(s.offlineSession == before)  // a read is no new session
+        send(&s, .accountChanged)
+        #expect(s.offlineSession != before && s.downloaded == nil)
     }
 }

@@ -14,18 +14,19 @@ import os
     /// The downloaded songs' store IDs (`AppleMusicID.song`) from the last read that ended well.
     /// Memory only; never in a line.
     private var songs: Set<String>?
-    /// CLA-365 PR B: each read's set, nil for a read that failed or timed out.
-    public var onSet: ((DownloadedSet?) -> Void)?
+    /// CLA-365 PR B: each read's set (nil for a read that failed or timed out), with the
+    /// session it started in (`AppState.offlineSession`), so the caller drops an old account's.
+    public var onSet: ((DownloadedSet?, Int) -> Void)?
     private var running = false
     /// A read asked for while one ran (Codex on #980: the network went during the launch read).
     /// It runs once that read ends; a later ask takes its place.
-    private var waiting: (why: DownloadedLines.Why, network: Bool?)?
+    private var waiting: (why: DownloadedLines.Why, network: Bool?, session: Int)?
 
     /// Starts one read off the main actor. While one runs, the ask waits and runs after it. It
     /// gives up after `DownloadedLines.timeout`; a read that ends later is not used.
-    public func run(why: DownloadedLines.Why, network: Bool?) {
+    public func run(why: DownloadedLines.Why, network: Bool?, session: Int = 0) {
         guard !running else {
-            waiting = (why, network)
+            waiting = (why, network, session)
             return
         }
         running = true
@@ -40,11 +41,11 @@ import os
                 PlayLog.shared.add(DownloadedLines.ids(songs: songs, catalogIDs: outcome.catalogIDs, artists: outcome.artists,
                                                        artistNames: set.artistNames.count))
             }
-            onSet?(outcome.set)
+            onSet?(outcome.set, session)
             running = false
             if let next = waiting {
                 waiting = nil
-                run(why: next.why, network: next.network)
+                run(why: next.why, network: next.network, session: next.session)
             }
         }
     }
