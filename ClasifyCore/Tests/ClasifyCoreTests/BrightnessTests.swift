@@ -1,0 +1,120 @@
+import Testing
+@testable import ClasifyCore
+
+/// CLA-360 (Jason "ok" 14:46 JST 12-17): the iPhone's Settings row "Brightness", after Screen,
+/// opens a screen with one bar. The wheel moves it in 20 steps, as the volume bar; the drawn
+/// screen shows at `screenDim` = 0.40 + 0.60 x level. Full by default; saved only below full.
+/// The phone's own brightness is not touched. The Mac has no row.
+@Suite struct BrightnessTests {
+    func phone() -> AppState {
+        var s = mainMenu()
+        s.platform = .phone
+        return s
+    }
+
+    /// Settings, with the Brightness row selected.
+    func onRow() -> AppState {
+        var s = phone()
+        s.stack.append(Frame(screen: .settings))
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .brightness) ?? -1
+        return s
+    }
+
+    /// The Brightness screen.
+    func open() -> AppState {
+        var s = onRow()
+        send(&s, .select)
+        return s
+    }
+
+    @Test func onlyThePhoneHasTheRowAfterScreenAndBeforeScreenOn() {
+        #expect(Features(.phone).brightness && !Features(.mac).brightness && !Features(.macStore).brightness)
+        let rows = phone().rows(for: Frame(screen: .settings))
+        let at = rows.firstIndex(of: .brightness)
+        #expect(at.map { rows[$0 - 1] } == .screenGlass && at.map { rows[$0 + 1] } == .keepScreenOn)
+        #expect(!mainMenu().rows(for: Frame(screen: .settings)).contains(.brightness))
+    }
+
+    @Test func theRowOpensTheBrightnessScreenAndMenuGoesBack() {
+        var s = onRow()
+        let sel = s.top.sel
+        send(&s, .select)
+        #expect(s.top.screen == .brightness && !s.top.screen.isList && s.rows(for: s.top).isEmpty)
+        send(&s, .menu)
+        #expect(s.top.screen == .settings && s.top.sel == sel)
+    }
+
+    @Test func theWheelMovesTheLevelInTwentySteps() {
+        var s = open()
+        #expect(s.brightness == 100 && s.screenDim == 1)  // full by default: today's look
+        func moves(_ d: Int) -> Bool {
+            var n = s; send(&n, .wheel(d))
+            defer { s = n }
+            return wheelMoved(from: s, to: n)
+        }
+        #expect(!moves(1))  // full is the right end: no tick
+        #expect(moves(-1) && s.brightness == 95)
+        #expect(moves(-9) && s.brightness == 50)
+        #expect(moves(-30) && s.brightness == 0)
+        #expect(!moves(-1) && s.brightness == 0)  // the left end: no tick
+        #expect(moves(20) && s.brightness == 100)
+        #expect(s.top.screen == .brightness)  // the wheel stays on the screen
+    }
+
+    @Test func theDimFactorGoesFromFortyPercentToFull() {
+        var s = phone()
+        for (level, dim) in [(100, 1.0), (50, 0.7), (0, 0.4), (95, 0.97)] {
+            s.brightness = level
+            #expect(abs(s.screenDim - dim) < 1e-9)
+        }
+    }
+
+    @Test func belowFullIsSavedAndFullWritesNothing() {
+        let store = FakeSettings()
+        var saved = Settings()
+        #expect(saved.brightness == 100)
+        saved.save(to: store)
+        #expect(store.values["settings.brightness"] == nil)  // absent = full
+        saved.brightness = 45
+        saved.save(to: store)
+        #expect(store.values["settings.brightness"] == "45")
+        #expect(Settings(from: store).brightness == 45)
+        store.values["settings.brightness"] = "dim"
+        #expect(Settings(from: store).brightness == 100)  // an unknown value reads as full
+        store.values["settings.brightness"] = "140"
+        #expect(Settings(from: store).brightness == 100)
+        store.values["settings.brightness"] = "-5"
+        #expect(Settings(from: store).brightness == 0)
+        // The wheel's level reaches the settings that the Store saves.
+        var s = open()
+        send(&s, .wheel(-4))
+        #expect(s.settings.brightness == 80)
+    }
+
+    /// The Mac never dims, even with a saved value from elsewhere.
+    @Test func theMacStaysFull() {
+        var s = mainMenu()
+        var saved = Settings()
+        saved.brightness = 30
+        s.settings = saved
+        #expect(s.brightness == 100 && s.screenDim == 1)
+        var p = phone()
+        p.settings = saved
+        #expect(p.brightness == 30)
+    }
+
+    /// CTO point 5: Keep Screen On's dark look and its wake do not touch the level. The dark
+    /// look is drawn from the dimmed screen; the first touch lights it at the same level.
+    @Test func screenOnsDarkAndWakeKeepTheLevel() {
+        var s = open()
+        send(&s, .wheel(-10))
+        s.keepScreenOn = true
+        s.backlightDark = true
+        #expect(s.brightness == 50)
+        send(&s, .wheel(1))  // the first touch only lights the screen
+        #expect(!s.backlightDark && s.brightness == 50 && s.screenDim == 0.7)
+        s.backlightDark = true
+        send(&s, .wake)
+        #expect(!s.backlightDark && s.brightness == 50)
+    }
+}

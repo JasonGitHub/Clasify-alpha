@@ -22,7 +22,7 @@ extension AppState {
             now >= lastInputAt + Self.idleNowAfter, stack.first?.screen == .main,
             !top.loading, !top.error else { return false }
         switch top.screen {
-        case .main, .playlists, .albums, .tracks, .settings, .about, .coverFlow, .albumPanel, .licenses, .license, .artists:
+        case .main, .playlists, .albums, .tracks, .settings, .about, .coverFlow, .albumPanel, .licenses, .license, .artists, .brightness:
             return true
         // Now Playing itself, setup, sign-in, messages, Search (the Mac's) and the paid flow.
         case .now, .login, .auth, .confirm, .hello, .color, .spotifyApp, .yourMusic, .pickBody, .loginFailed, .loggedIn,

@@ -226,6 +226,8 @@ public enum Screen: Equatable, Sendable {
     /// list reads. A loading frame like `tracks`: `readKey` is the list. When the read ends,
     /// Now Playing (`now`) takes its place with no slide; a failed or empty read goes back.
     case nowLoading(list: String)
+    /// CLA-360: the iPhone's Brightness screen: one bar the wheel moves (`AppState.brightness`).
+    case brightness
 
     /// Screens that show a scrollable list the wheel moves through.
     public var isList: Bool {
@@ -233,7 +235,7 @@ public enum Screen: Equatable, Sendable {
         case .login, .auth, .loginFailed, .main, .playlists, .albums, .tracks, .settings, .confirm, .albumPanel, .color, .pickBody,
             .spotifyApp, .premium, .licenses, .pickMusic, .accessOff, .artists, .betaSoon, .betaEnded, .betaNew, .activate, .activation, .noSongs, .search:
             true
-        case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading: false
+        case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading, .brightness: false
         }
     }
 
@@ -290,6 +292,8 @@ public enum Row: Equatable, Sendable {
     case audioQuality
     /// CLA-227: the iPhone's "Screen" row, before Clicker: Blue or White (`ScreenGlass`).
     case screenGlass
+    /// CLA-360: the iPhone's "Brightness" row, after Screen, before Screen On. It opens `Screen.brightness`.
+    case brightness
     /// CLA-226: the iPhone's "Screen On" row (was "Keep Screen On"), after Screen, before Clicker. Off or While Playing.
     case keepScreenOn
     /// CLA-223: the Library setting (CLA-250: was "Songs"), "All" (the default) or "Library Only"
@@ -1171,6 +1175,11 @@ public struct AppState: Equatable, Sendable {
     public var playStoppedAt: Double?
     /// CLA-226: the myPod screen is dark (`darkDue`). Memory only.
     public var backlightDark = false
+    /// CLA-360: the drawn screen's brightness on the iPhone, 0 to 100 in steps of 5 (the wheel on
+    /// `Screen.brightness`). 100 (the default) is today's look. Never below 100 on the Mac.
+    public var brightness = 100
+    /// CLA-360: the factor the skin draws the whole screen at (`brightness` 0 = 0.40, 100 = 1).
+    public var screenDim: Double { 1 }  // red first
     /// CLA-226: the last touch (an input, a wake, the app's return or start), for the dark clock.
     /// Not `lastInputAt`, which the idle jump to Now Playing starts again.
     public var lastTouchAt = 0.0
@@ -2171,7 +2180,7 @@ public struct AppState: Equatable, Sendable {
         case .betaEnded: [.getNewBeta, .quit]
         case .licenses: License.all.indices.map { .license($0) }
         case .activation: [.activatedAs]
-        case .about, .now, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading: []
+        case .about, .now, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading, .brightness: []
         }
     }
 

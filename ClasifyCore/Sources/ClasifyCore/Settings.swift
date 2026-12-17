@@ -49,6 +49,8 @@ public struct Settings: Equatable, Sendable {
     /// CLA-226: the iPhone's Keep Screen On setting. Off by default. Saved only as "true": Off
     /// removes the key, so a Mac, which has no such row, writes nothing new.
     public var keepScreenOn = false
+    /// CLA-360: the iPhone's drawn screen brightness, 0 to 100. Saved only below 100.
+    public var brightness = 100
     /// CLA-220: the Cover Flow setting (Apple Music).
     public var coverFlowShows = CoverFlowShows.all
     /// CLA-259: what an artist opens as (Apple Music). My songs by default: an absent key.
@@ -109,6 +111,7 @@ public struct Settings: Equatable, Sendable {
         static let audioQuality = "settings.audioQuality"
         static let screenGlass = "settings.screenGlass"
         static let keepScreenOn = "settings.keepScreenOn"
+        static let brightness = "settings.brightness"
         static let coverFlowShows = "settings.coverFlow"
         static let artistShows = "settings.artists"
         static let nowPlayingBar = "settings.nowPlayingBar"
