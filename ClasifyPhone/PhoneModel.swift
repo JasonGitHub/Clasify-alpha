@@ -168,7 +168,7 @@ final class PhoneModel {
         if downloadedGate.song(state.current?.track, satisfied: satisfied), let ref = state.current {
             let track = state.track(ref)
             PlayLog.shared.add(DownloadedLines.song(downloaded: DownloadedRead.shared.downloaded(ref.track),
-                                                    cover: artwork.coverPlace(track?.largeCoverID ?? track?.coverID)))
+                                                    cover: artwork.coverPlace([track?.largeCoverID, track?.coverID])))
         }
         guard downloadedCount != -1, state.signedIn, state.playlistsLoaded else { return }  // -1: the launch read ran
         let count = state.coverFlowAlbums.count
