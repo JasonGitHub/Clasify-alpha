@@ -47,3 +47,51 @@ import Testing
         #expect(!Features(.macStore).coverFlowTiny)
     }
 }
+
+/// CTO review of #983: when the small copies are built, and no warning loop.
+@Suite struct CoverFlowTinyBuildsTests {
+    @Test func aBuildWaitsUntilTheCountHoldsAndRunsOncePerCount() {
+        var b = CoverFlowTiny.Builds()
+        func tick(_ count: Int, _ now: Double, _ building: Bool = false) -> Bool { b.tick(count: count, now: now, building: building) }
+        func warn() -> String? { b.memoryWarning() }
+        #expect(!tick(500, 0, false))
+        #expect(!tick(600, 5, false))  // the count moved: wait again
+        #expect(!tick(600, 14, false))
+        #expect(tick(600, 15, false))
+        #expect(!tick(600, 16, false))  // once for this count
+        #expect(!tick(610, 20, false))
+        #expect(!tick(610, 31, true))  // one build at a time
+        #expect(tick(610, 32, false))
+    }
+
+    @Test func afterAWarningNoTimerRebuildsOnlyTheNextVisitOnce() {
+        var b = CoverFlowTiny.Builds()
+        func tick(_ count: Int, _ now: Double, _ building: Bool = false) -> Bool { b.tick(count: count, now: now, building: building) }
+        func warn() -> String? { b.memoryWarning() }
+        #expect(tick(600, 0, false) == false)
+        #expect(tick(600, 10, false))
+        #expect(warn() == nil)
+        #expect(!b.on && !b.off)
+        // However long the count holds, no rebuild by time.
+        for t in stride(from: 11.0, through: 600, by: 10) { #expect(!tick(600, t, false)) }
+        b.visit()  // Cover Flow opens, or the app comes back
+        #expect(b.on && tick(600, 601, false))
+        #expect(!tick(600, 602, false))
+        b.visit()  // another visit with no warning builds nothing new
+        #expect(!tick(600, 603, false))
+    }
+
+    @Test func aSecondWarningTurnsTheCopiesOffUntilTheNextLaunch() {
+        var b = CoverFlowTiny.Builds()
+        func tick(_ count: Int, _ now: Double, _ building: Bool = false) -> Bool { b.tick(count: count, now: now, building: building) }
+        func warn() -> String? { b.memoryWarning() }
+        #expect(!tick(600, 0, false) && tick(600, 10, false))
+        #expect(warn() == nil)
+        b.visit()
+        #expect(tick(600, 20, false))
+        #expect(warn() == CoverFlowTiny.Builds.offLine)
+        b.visit()
+        #expect(b.off && !b.on && !tick(600, 100, false))
+        #expect(!tick(700, 200, false))
+    }
+}

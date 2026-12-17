@@ -96,7 +96,9 @@ extension PocketSnapshotTests {
         func bitmap(_ art: Artwork) throws -> NSBitmapImageRep {
             try renderDark(s, phone, "cla308-tiny-check", artwork: art).bitmap
         }
-        let with = try bitmap(Artwork({ _ in sharp }, soft: { _ in soft })), without = try bitmap(Artwork({ _ in sharp }))
+        // The real covers came just now, so their small copies are still under them.
+        let fresh = Artwork({ _ in sharp }, loadedAt: { _ in Date.timeIntervalSinceReferenceDate }, soft: { _ in soft })
+        let with = try bitmap(fresh), without = try bitmap(Artwork({ _ in sharp }))
         var changed = 0, worst = 0
         for y in 0..<with.pixelsHigh {
             for x in 0..<with.pixelsWide {
@@ -110,5 +112,25 @@ extension PocketSnapshotTests {
         #expect(changed * 1000 < with.pixelsWide * with.pixelsHigh, "sharp: \(changed) pixels changed (worst \(worst) levels)")
         #expect(try bitmap(Artwork({ _ in nil }, soft: { _ in nil })).representation(using: .png, properties: [:])
                 == bitmap(Artwork({ _ in nil })).representation(using: .png, properties: [:]), "no copy: today's square")
+    }
+
+    /// CTO review of #983: the small copy stays under a real cover only for its fade (`softKept`),
+    /// so the strip does not draw two pictures per cover long after the real one came. With no
+    /// real cover drawn it always shows.
+    @Test func theSmallCopyGoesOnceTheRealCoverHasFadedIn() throws {
+        let soft = try #require(Self.scaled(try #require(Self.detailCover(640)), CoverFlowTiny.side))
+        let real = try #require(Self.detailCover(300))
+        let now = 1000.0
+        func copy(drawn: CGImage?, since: Double?) -> CGImage? {
+            let art = Artwork({ _ in nil }, loadedAt: { _ in since }, soft: { _ in soft })
+            return CoverSize.soft("a", small: ["a": "s"], large: ["a": "l"], pixels: 600, drawn: drawn, in: art, now: now)
+        }
+        #expect(copy(drawn: nil, since: nil) != nil)  // no real cover: the copy
+        #expect(copy(drawn: nil, since: now - 10) != nil)  // a real cover in memory but not drawn here
+        #expect(copy(drawn: real, since: now - 0.1) != nil)  // the real one fades in over it
+        #expect(copy(drawn: real, since: now - CoverSize.softKept - 0.01) == nil)  // faded in: the copy goes
+        #expect(copy(drawn: real, since: nil) != nil)  // no arrival time known: it stays (never a blink)
+        let none = Artwork({ _ in nil }, soft: { _ in nil })
+        #expect(CoverSize.soft("a", small: ["a": "s"], large: [:], pixels: 600, drawn: nil, in: none) == nil)
     }
 }

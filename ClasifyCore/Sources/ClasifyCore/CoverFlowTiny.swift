@@ -40,3 +40,61 @@ public enum CoverFlowTiny {
         }.map(\.1)
     }
 }
+
+extension CoverFlowTiny {
+    /// When the phone builds the small copies (CTO review of #983). A build starts once the Cover
+    /// Flow item count has held still for `hold` seconds, and again when the count changes and
+    /// holds. A memory warning drops them; there is no rebuild by timer after it, so a build can
+    /// never bring the warning back in a loop: they are built again at most once, at the next
+    /// Cover Flow visit or app activation. A second warning in the same launch turns them off
+    /// until the next launch.
+    public struct Builds: Equatable, Sendable {
+        /// Seconds the Cover Flow item count must hold still (the outside albums come in after
+        /// the playlists).
+        public static let hold = 10.0
+        /// The play-log line when a second warning turns the copies off.
+        public static let offLine = "cover flow: second memory warning, small copies off until the next launch"
+
+        public private(set) var warnings = 0
+        /// A warning dropped the copies; the next visit or activation lets one build run.
+        public private(set) var waitsForVisit = false
+        var builtFor: Int?
+        var count = -1
+        var since = -Double.infinity
+
+        public init() {}
+
+        /// Off until the next launch (two warnings).
+        public var off: Bool { warnings >= 2 }
+        /// Copies may be made now (also from covers that load).
+        public var on: Bool { !off && !waitsForVisit }
+
+        /// Each tick, with the Cover Flow item count and whether a build still runs. True: start
+        /// a build now (for the items that have no copy).
+        public mutating func tick(count: Int, now: Double, building: Bool) -> Bool {
+            if count != self.count {
+                self.count = count
+                since = now
+            }
+            guard on, !building, builtFor != count, now - since >= Self.hold else { return false }
+            builtFor = count
+            return true
+        }
+
+        /// Cover Flow opened, or the app became active.
+        public mutating func visit() {
+            guard waitsForVisit else { return }
+            waitsForVisit = false
+            since = -.infinity  // the count held all along: build at the next tick
+        }
+
+        /// iOS warned that memory runs low and the copies went. The play-log line to write, if any.
+        public mutating func memoryWarning() -> String? {
+            warnings += 1
+            builtFor = nil
+            if off { return Self.offLine }
+            waitsForVisit = true
+            return nil
+        }
+    }
+}

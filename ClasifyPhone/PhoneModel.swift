@@ -25,11 +25,11 @@ final class PhoneModel {
     /// CLA-308, CLA-364: the one display link: the Cover Flow glide measure and the 120 Hz request
     /// of the large moves.
     let frameRate = PhoneFrameRate(fastFrames: Features(.phone).fastFrames)
-    /// CLA-308 part 1: the Cover Flow item count the small copies were last built for, the count
-    /// they wait on, and since when that count holds.
-    @ObservationIgnored private var tinyBuiltFor: Int?
-    @ObservationIgnored private var tinyCount = 0
-    @ObservationIgnored private var tinyCountSince = ContinuousClock.now
+    /// CLA-308 part 1: when the small copies are built (`CoverFlowTiny.Builds`), whether Cover
+    /// Flow showed at the last tick (an opening is a visit), and whether the account was signed in.
+    @ObservationIgnored private var tinyBuilds = CoverFlowTiny.Builds()
+    @ObservationIgnored private var tinyOnCoverFlow = false
+    @ObservationIgnored private var tinySignedIn = false
     @ObservationIgnored private var ticker: Task<Void, Never>?
     /// CLA-365 way A (log only): when the downloaded-only read and the no-network song line run.
     @ObservationIgnored private var downloadedGate = DownloadedLines.Gate()
@@ -115,7 +115,7 @@ final class PhoneModel {
         ) { [weak self, artwork] _ in
             MainActor.assumeIsolated {
                 artwork.memoryWarning()
-                self?.tinyCopiesDropped()  // CLA-308 part 1: built again 2 s later
+                self?.tinyCopiesDropped()  // CLA-308 part 1: back at most once, at the next visit
                 PhoneMemory.log(MemoryLine.memoryWarning, artwork: artwork)  // play log: memory line
             }
         }
@@ -188,31 +188,37 @@ final class PhoneModel {
         DownloadedRead.shared.run(why: .launch, network: satisfied)
     }
 
-    /// CLA-308 part 1: once the library is read and the Cover Flow item count has held for 10 s
-    /// (the outside albums come in after the playlists), the small copies of the Cover Flow covers
-    /// are made in the background; again for the new items when the count changes and holds.
+    /// CLA-308 part 1: the small copies of the Cover Flow covers are made in the background when
+    /// `CoverFlowTiny.Builds` says so: once the library is read and the item count has held for
+    /// 10 s, again for new items, and after a memory warning at most once, at the next visit.
+    /// Sign-out drops them. Copies that came in during a glide are drawn after it.
     private func buildTinyCovers(_ state: AppState) {
-        guard state.features.coverFlowTiny, TinyCoverMeasure.ready(state), let disk = Self.coverStore else { return }
-        artwork.tinyOn = true
-        let count = state.coverFlowAlbums.count
-        if count != tinyCount {
-            tinyCount = count
-            tinyCountSince = .now
+        guard state.features.coverFlowTiny, let disk = Self.coverStore else { return }
+        if tinySignedIn && !state.signedIn {
+            artwork.dropTiny()
+            tinyBuilds = CoverFlowTiny.Builds()
         }
-        guard tinyBuiltFor != count, ContinuousClock.now - tinyCountSince >= .seconds(10), !artwork.tinyBuilding else { return }
-        // The memory lines before and after show what the copies cost in the app's footprint.
-        PhoneMemory.log(MemoryLine.smallCopiesStart, artwork: artwork)
+        tinySignedIn = state.signedIn
+        let onCoverFlow = state.top.screen == .coverFlow
+        if onCoverFlow && !tinyOnCoverFlow { tinyBuilds.visit() }
+        tinyOnCoverFlow = onCoverFlow
+        artwork.flushTiny()
+        guard TinyCoverMeasure.ready(state) else { return }
+        artwork.tinyOn = tinyBuilds.on
+        guard tinyBuilds.tick(count: state.coverFlowAlbums.count, now: Dependencies.live.now(), building: artwork.tinyBuilding) else { return }
+        // The memory lines before and after show what the copies cost in the app's footprint;
+        // neither is written when nothing is left to build.
         artwork.tinyBuilt = { [artwork] in PhoneMemory.log(MemoryLine.smallCopiesBuilt, artwork: artwork) }
-        if artwork.buildTiny(in: state, file: { id in CoverDisk.keeps(id) ? disk.fileURL(for: id) : nil }) {
-            tinyBuiltFor = count
+        artwork.buildTiny(in: state, file: { id in CoverDisk.keeps(id) ? disk.fileURL(for: id) : nil }) { [artwork] in
+            PhoneMemory.log(MemoryLine.smallCopiesStart, artwork: artwork)
         }
     }
 
-    /// CLA-308 part 1: a memory warning dropped the small copies. They are built again 2 s later
-    /// (the 10 s wait, 8 s of it counted as passed).
+    /// CLA-308 part 1: a memory warning dropped the small copies (`ArtworkLoader.memoryWarning`).
+    /// No rebuild by timer: at most once, at the next Cover Flow visit or app activation; a second
+    /// warning turns them off until the next launch.
     private func tinyCopiesDropped() {
-        tinyBuiltFor = nil
-        tinyCountSince = .now - .seconds(8)
+        if let line = tinyBuilds.memoryWarning() { PlayLog.shared.add(line) }
     }
 
     /// CLA-226: Keep Screen On. iOS does not lock the phone by itself while the idle timer is
@@ -263,6 +269,7 @@ final class PhoneModel {
 
     /// CLA-269: back on the screen. The account may have changed while the app was away.
     func appActive() {
+        tinyBuilds.visit()  // CLA-308 part 1: an activation is a visit
         guard haptics != nil else { return }  // the first start checks in `startDevice`
         accountWatch.notice("app active")
     }

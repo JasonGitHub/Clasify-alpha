@@ -36,9 +36,19 @@ enum CoverSize {
 
     /// CLA-308 part 1: an album's small copy for Cover Flow (the phone), drawn under the real
     /// cover and in its place while it is not in memory. Nil on the Mac. It starts no load.
-    @MainActor static func soft(_ album: String, small: [String: String], large: [String: String], in artwork: Artwork) -> CGImage? {
-        CoverFlowTiny.key(small: small[album], large: large[album]).flatMap { artwork.soft($0) }
+    /// Once a real cover is `drawn` and has been in memory longer than `softKept`, the copy is
+    /// no longer drawn under it (CTO review of #983: the draw cost). With no real cover it always is.
+    @MainActor static func soft(_ album: String, small: [String: String], large: [String: String], pixels: CGFloat,
+                                drawn: CGImage?, in artwork: Artwork, now: Double = Date.timeIntervalSinceReferenceDate) -> CGImage? {
+        guard let key = CoverFlowTiny.key(small: small[album], large: large[album]), let soft = artwork.soft(key) else { return nil }
+        guard drawn != nil else { return soft }
+        let shownSince = ids(small: small[album], large: large[album], pixels: pixels).lazy.compactMap { artwork.loadedAt($0) }.first
+        if let shownSince, now - shownSince > softKept { return nil }
+        return soft
     }
+
+    /// How long the small copy stays under a real cover that came: its 0.2 s fade, and a margin.
+    static let softKept = 0.3
 }
 
 /// A track's cover in Now Playing and the main menu: the loaded image, or else a blue-grey
@@ -55,6 +65,10 @@ struct CoverArt: View {
     /// real cover fades in over it (`softFade`) while it stays fully opaque: no dip, no empty
     /// moment. Nil: as before (the real cover, or the square).
     var under: CGImage? = nil
+    /// CLA-308 part 1: Cover Flow on the phone (`Features.coverFlowTiny`). A cover with a picture
+    /// keeps one structure whether its small copy is under it or not, so the copy can go once
+    /// the real cover has faded in, with no change on screen. False: as before.
+    var softLayer = false
 
     /// CLA-308 part 1: the real cover's fade over its small copy, as Now Playing's cover change
     /// (`PocketNowPlaying.coverFade`, 0.2 s).
@@ -77,9 +91,9 @@ struct CoverArt: View {
     }
 
     var body: some View {
-        if let under {
+        if softLayer, under != nil || image != nil {
             ZStack {
-                Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill()
+                if let under { Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill() }
                 if let image {
                     Image(decorative: image, scale: 1).resizable().scaledToFill()
                         .id(ObjectIdentifier(image))

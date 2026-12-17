@@ -57,7 +57,7 @@ struct PocketCoverFlow: View {
                         CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers,
                                        pos: state.flowShownPos(at: time.date.timeIntervalSinceReferenceDate) ?? Double(frame.sel),
                                        spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping, part: part,
-                                       restsAt: resting ? Double(frame.sel) : nil)
+                                       restsAt: resting ? Double(frame.sel) : nil, softCovers: state.features.coverFlowTiny)
                     }
                     .animation(glide, value: middle)
                     .animation(glide, value: resting)
@@ -289,6 +289,8 @@ struct CoverFlowStrip: View, Animatable {
     /// CLA-308 (log only): the place the glide ends at, nil while a finger drags or a flick
     /// coasts. The glide measure ends a glide when the strip reaches it.
     var restsAt: Double?
+    /// CLA-308 part 1: the covers' small copies (`Features.coverFlowTiny`, the phone).
+    var softCovers = false
     @Environment(\.artwork) private var artwork
     /// The doors move hides the names until they fade in (card AE, change 82).
     @Environment(\.doorsStage) private var doors
@@ -355,7 +357,7 @@ struct CoverFlowStrip: View, Animatable {
                         // A side cover's outer edge (change 129). The middle cover shows none.
                         let side: Double = d > 0 ? 1 : -1
                         let art = image(albums[k], large: abs(k - Int(pos.rounded())) <= Self.largeNear, pixels: pixels)
-                        let soft = CoverSize.soft(albums[k].id, small: covers, large: largeCovers, in: artwork)  // CLA-308 part 1
+                        let soft = softCovers ? CoverSize.soft(albums[k].id, small: covers, large: largeCovers, pixels: pixels, drawn: art, in: artwork) : nil  // CLA-308 part 1
                         edge(art, soft: soft, side: side)
                             .modifier(CoverEdge(side: side, angle: p.angle, scale: p.scale, length: m.flowSide, perspective: m.flowPerspective))
                             .opacity(abs(d) > 0.001 ? 1 : 0)
@@ -398,7 +400,7 @@ struct CoverFlowStrip: View, Animatable {
     /// the middle cover at rest has none, so it stays as built to the pixel (its edges are straight,
     /// and the flight to Now Playing starts from it).
     func cover(_ image: CGImage?, soft: CGImage? = nil, turned: Bool = true) -> some View {
-        let art = CoverArt(image: image, notesSize: 51, under: soft)
+        let art = CoverArt(image: image, notesSize: 51, under: soft, softLayer: softCovers)
         let side = m.flowSide
         return VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
@@ -414,7 +416,7 @@ struct CoverFlowStrip: View, Animatable {
     /// A cover's 1 point thick edge on the `side` of it (1 right, -1 left): the art's outer
     /// column, from the same image stretched and clipped, 12% darker (card AE.1, change 129).
     func edge(_ image: CGImage?, soft: CGImage? = nil, side: Double) -> some View {
-        CoverArt(image: image, notesSize: 51, under: soft)
+        CoverArt(image: image, notesSize: 51, under: soft, softLayer: softCovers)
             .frame(width: m.flowSide, height: m.flowSide)
             .frame(width: 1, height: m.flowSide, alignment: side > 0 ? .trailing : .leading)
             .clipped()
