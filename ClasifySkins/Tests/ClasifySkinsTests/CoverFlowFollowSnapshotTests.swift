@@ -70,7 +70,7 @@ import Testing
     /// at 60 fps until `end`. The glide hears the store's letter strip and the follow's moves
     /// during a hand-over, as the view does, and notes the drawn place each frame.
     func run(sel: Int, events: [(Double, Double?)], end: Double, glide: LetterGlide,
-             each: (Frame) throws -> Void = { _ in }) rethrows -> [Frame] {
+             each: (Frame) throws -> Void = { _ in }) throws -> [Frame] {
         var (s, _) = library(sel: sel)
         var left = events
         var frames: [Frame] = []
@@ -103,7 +103,14 @@ import Testing
     /// Thumb events at 120 Hz turning from `from` to `to` degrees between `start` and `end`.
     func turn(_ from: Double, _ to: Double, _ start: Double, _ end: Double) -> [(Double, Double?)] {
         let count = Int(((end - start) * 120).rounded())
-        return (0...count).map { i in (start + Double(i) / 120, from + (to - from) * Double(i) / Double(count)) }
+        var events: [(Double, Double?)] = []
+        for i in 0...count {
+            let part = Double(i) / Double(count)
+            let time: Double = start + Double(i) / 120
+            let angle: Double = from + (to - from) * part
+            events.append((time, angle))
+        }
+        return events
     }
 
     func png(_ image: CGImage) -> Data? {
@@ -119,7 +126,7 @@ import Testing
         let (_, art) = library(sel: 20)
         let phone = try #require(PocketSnapshotTests.phones.first { $0.name == "pro-max" })
         let glide = LetterGlide()
-        let events = turn(0, 81.6, 0.5, 2.0) + turn(81.6, 153.6, 3.0, 4.0) + [(4.0, nil)]
+        let events: [(Double, Double?)] = turn(0, 81.6, 0.5, 2.0) + turn(81.6, 153.6, 3.0, 4.0) + [(4.0, nil)]
         var lines = ["frame t(s) target drawn speed sel click"]
         var rest: [Data] = [], turning: Set<Data> = [], n = 0
         let frames = try run(sel: 20, events: events, end: 4.8, glide: glide) { f in
@@ -153,7 +160,7 @@ import Testing
         let (_, art) = library(sel: 20)
         let phone = try #require(PocketSnapshotTests.phones.first { $0.name == "pro-max" })
         let glide = LetterGlide()
-        let events = turn(0, 420, 0.5, 1.5) + turn(420, 468, 3.6, 4.4) + [(4.4, nil)]
+        let events: [(Double, Double?)] = turn(0, 420, 0.5, 1.5) + turn(420, 468, 3.6, 4.4) + [(4.4, nil)]
         var lines = ["frame t(s) sel drawn real-hidden letter(pos opacity) hand-over offset"]
         var startNote = "", n = 0
         var came = false
@@ -207,7 +214,7 @@ import Testing
                 }
                 func at(_ name: String, sel: Int = 20, _ events: [(Double, Double?)], _ t: Double) throws {
                     let g = LetterGlide()
-                    let frames = run(sel: sel, events: events, end: t, glide: g)
+                    let frames = try run(sel: sel, events: events, end: t, glide: g)
                     try shoot(name, try #require(frames.last), g)
                 }
                 try at("rest", [], 0.5)
@@ -218,13 +225,13 @@ import Testing
                 // The hand-over to the letter: 4 frames into its fade-in.
                 let g = LetterGlide()
                 var fade: Frame?
-                _ = run(sel: 20, events: turn(0, 420, 0.5, 1.5), end: 1.6, glide: g) { f in
+                _ = try run(sel: 20, events: turn(0, 420, 0.5, 1.5), end: 1.6, glide: g) { f in
                     if fade == nil, let shown = g.letterStrip(now: f.t), shown.opacity > 0.3 { fade = f }
                 }
                 let frame = try #require(fade)
                 // Drawn again at that moment: a new glide that hears the same script up to it.
                 let g2 = LetterGlide()
-                let again = run(sel: 20, events: turn(0, 420, 0.5, 1.5).filter { $0.0 <= frame.t }, end: frame.t, glide: g2)
+                let again = try run(sel: 20, events: turn(0, 420, 0.5, 1.5).filter { $0.0 <= frame.t }, end: frame.t, glide: g2)
                 try shoot("letter-fade-in", try #require(again.last), g2)
             }
         }
