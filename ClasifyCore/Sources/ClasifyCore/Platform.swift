@@ -114,9 +114,6 @@ public struct Features: Equatable, Sendable {
     /// CLA-365 way A (Jason "Sure" 12-17, log only): the downloaded-only library read and the
     /// "downloaded:" play-log lines. The phone only.
     public var downloadedProbe: Bool
-    /// CLA-308 part 2 (Jason "Yes" 19:40 JST 12-17, mock 2 A): while the big letter shows, Cover
-    /// Flow's strip holds one cover per letter (`CoverFlowLetters`). The phone only.
-    public var coverFlowLetters: Bool
     /// CLA-369 (Jason "Ok" 21:30 JST 12-17): the wheel turn that starts Cover Flow's big letter.
     /// The phone: one full circle in one go (`FastSpin.phone`); the Mac: as before (`FastSpin.mac`).
     public var fastSpin: FastSpin
@@ -159,7 +156,6 @@ public struct Features: Equatable, Sendable {
         fastFrames = !mac
         coverFlowTiny = !mac
         downloadedProbe = !mac
-        coverFlowLetters = !mac
         fastSpin = mac ? .mac : .phone
         coverFlowFollow = !mac
     }

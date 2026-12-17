@@ -1339,13 +1339,6 @@ public struct AppState: Equatable, Sendable {
         get { flowBox.value.caught }
         set { flowBox.value.caught = newValue }
     }
-    /// CLA-308 part 2: while the letter strip shows, the album ID the spin started on when it is
-    /// not its letter's first album; it holds its letter's place until the strip moves away
-    /// (`CoverFlowLetters`). Nil otherwise. In the heap box, so `AppState` does not grow.
-    public internal(set) var coverFlowLetterStart: String? {
-        get { flowBox.value.letterStart }
-        set { flowBox.value.letterStart = newValue }
-    }
     /// CLA-369: the direction of the last Cover Flow wheel step, for `FastSpin.oneWay`. In the
     /// heap box, so `AppState` does not grow.
     var coverFlowStepSign: Int {
@@ -2347,24 +2340,6 @@ public struct AppState: Equatable, Sendable {
         return ids
     }
 
-    /// CLA-308 part 2: the small covers of the first album of each letter (the letter strip's
-    /// covers, `CoverFlowLetters.firsts`, and the start album that holds a place), the letter
-    /// places nearest the middle's first, while
-    /// Cover Flow shows and the letter strip is on (`Features.coverFlowLetters`). At most 27, so
-    /// the letter strip is sharp at once. They load last (`coverFlowLoadOrder`), after every
-    /// cover near the middle.
-    public var coverFlowLetterCovers: [String] {
-        guard features.coverFlowLetters, let frame = coverFlowFrame else { return [] }
-        let list = coverFlowAlbums
-        guard !list.isEmpty else { return [] }
-        let firsts = CoverFlowLetters.firsts(list), covers = albumCovers
-        let here = CoverFlowLetters.place(of: min(max(frame.sel, 0), list.count - 1), firsts: firsts)
-        // The start album holds its letter's place until the strip is 3 places away: it may be
-        // far from the middle in the list, so it is kept too, first.
-        let start = coverFlowLetterStart.flatMap { covers[$0] }.map { [$0] } ?? []
-        return start + firsts.indices.sorted { (abs($0 - here), $0) < (abs($1 - here), $1) }.compactMap { covers[list[firsts[$0]].id] }
-    }
-
     /// CLA-308 (plan 2, step 2): the order in which the phone's cover loader starts Cover Flow's
     /// loads, at most `CoverFlowLoads.inFlight` at a time: first the middle's large cover (the
     /// one that shows where the strip stops, CTO 12-17), then the drawn small covers (nearest
@@ -2389,7 +2364,6 @@ public struct AppState: Equatable, Sendable {
             add(large[list[i].id])
         }
         if near > 0 { coverFlowPreload(near: max(near, Self.coverFlowSmallNear), ahead: ahead).forEach(add) }
-        coverFlowLetterCovers.forEach(add)  // CLA-308 part 2: last, never ahead of a near cover
         return ids
     }
 
@@ -2418,19 +2392,6 @@ public struct AppState: Equatable, Sendable {
         let own = playlist.coverID != nil && !playlist.coverFromSong
         if !own, let song = Playlist.songCover(playlist.tracks) { return song }
         return playlist.coverID.map { ($0, playlist.largeCoverID) }
-    }
-
-    /// CLA-308 part 2: the letter strip while the big letter shows on Cover Flow, else nil; also
-    /// nil while `Features.coverFlowLetters` is off. It walks the album list (`CoverFlowLetters.firsts`),
-    /// so the skin reads it once per state change, never per drawn frame.
-    public var coverFlowLetterStrip: CoverFlowLetters.Strip? {
-        features.coverFlowLetters ? letterStripRules : nil
-    }
-
-    /// The letter strip by the rules, with the flag not asked (the tests, while the flag is off).
-    var letterStripRules: CoverFlowLetters.Strip? {
-        guard letterUntil > 0, top.screen == .coverFlow else { return nil }
-        return CoverFlowLetters.strip(coverFlowAlbums, sel: top.sel, start: coverFlowLetterStart)
     }
 
     /// The big letter that Cover Flow shows during a fast spin: the letter of the album in the
@@ -2565,7 +2526,6 @@ struct FlowState: Equatable, Sendable {
     var gesture: FlowGesture?
     var token = 0
     var caught = false
-    var letterStart: String?
     /// CLA-369: the direction of the last Cover Flow wheel step (-1 or 1; 0 before one).
     var stepSign = 0
     /// CLA-370: the thumb's follow of the strip (`AppState.wheelFollow`).
