@@ -14,25 +14,31 @@ import Testing
         #expect(!r.wanted(at: 10, gliding: false))  // at rest: nothing asked
         r.moveBegan(seq: 1, length: 0.3, at: 10)
         #expect(r.wanted(at: 10, gliding: false))
-        #expect(r.tick(at: 10.1, period: 1.0 / 120, gliding: false))
-        #expect(r.tick(at: 10.2, period: 1.0 / 120, gliding: false))
+        let v1 = r.tick(at: 10.1, period: 1.0 / 120, gliding: false)
+        #expect(v1)
+        let v2 = r.tick(at: 10.2, period: 1.0 / 120, gliding: false)
+        #expect(v2)
         let report = r.moveEnded(seq: 1)
         #expect(report?.asked == .yes && report.map { abs(($0.period ?? 0) - 1.0 / 120) < 1e-9 } == true)
         #expect(!r.wanted(at: 10.31, gliding: false))
-        #expect(!r.tick(at: 10.31, period: 1.0 / 120, gliding: false))  // the link stops
+        let v3 = r.tick(at: 10.31, period: 1.0 / 120, gliding: false)
+        #expect(!v3)  // the link stops
     }
 
     @Test func aCancelledMoveHandsTheRequestToTheNewOne() {
         var r = FrameRateRequest(enabled: true)
         r.moveBegan(seq: 1, length: 0.3, at: 10)
         // A new move: `MoveProbe` ends the old one first, then begins the new one.
-        #expect(r.moveEnded(seq: 1)?.asked == .yes)
+        let v4 = r.moveEnded(seq: 1)
+        #expect(v4?.asked == .yes)
         r.moveBegan(seq: 2, length: 0.3, at: 10.1)
         #expect(r.wanted(at: 10.15, gliding: false))
         // The old move's late end changes nothing.
-        #expect(r.moveEnded(seq: 1) == nil)
+        let v5 = r.moveEnded(seq: 1)
+        #expect(v5 == nil)
         #expect(r.wanted(at: 10.2, gliding: false))
-        #expect(r.moveEnded(seq: 2)?.asked == .yes)
+        let v6 = r.moveEnded(seq: 2)
+        #expect(v6?.asked == .yes)
         #expect(!r.wanted(at: 10.4, gliding: false))
     }
 
@@ -42,42 +48,56 @@ import Testing
         for (i, p) in [1.0 / 60, 1.0 / 60, 1.0 / 60, 1.0 / 120, 1.0 / 60].enumerated() {
             _ = r.tick(at: Double(i) * 0.02, period: p, gliding: false)
         }
-        #expect(r.moveEnded(seq: 3) == .init(asked: .yes, period: 1.0 / 60))
+        let v7 = r.moveEnded(seq: 3)
+        #expect(v7 == .init(asked: .yes, period: 1.0 / 60))
         r.moveBegan(seq: 4, length: 0.3, at: 1)
-        #expect(r.moveEnded(seq: 4) == .init(asked: .yes, period: nil))  // no tick yet
+        let v8 = r.moveEnded(seq: 4)
+        #expect(v8 == .init(asked: .yes, period: nil))  // no tick yet
     }
 
     @Test func theCapLetsGoOfAMoveThatNeverEnds() {
         var r = FrameRateRequest(enabled: true)
         r.moveBegan(seq: 1, length: 0.4, at: 10)
-        #expect(r.tick(at: 10.69, period: 1.0 / 120, gliding: false))
-        #expect(!r.tick(at: 10.71, period: 1.0 / 120, gliding: false))  // 0.4 + 0.3
+        let v9 = r.tick(at: 10.69, period: 1.0 / 120, gliding: false)
+        #expect(v9)
+        let v10 = r.tick(at: 10.71, period: 1.0 / 120, gliding: false)
+        #expect(!v10)  // 0.4 + 0.3
         #expect(!r.wanted(at: 10.71, gliding: false))
-        #expect(r.moveEnded(seq: 1)?.asked == .capHit)
+        let v11 = r.moveEnded(seq: 1)
+        #expect(v11?.asked == .capHit)
         // A long move: never more than 1.5 s.
         r.moveBegan(seq: 2, length: 3, at: 20)
-        #expect(r.tick(at: 21.49, period: 1.0 / 120, gliding: false))
-        #expect(!r.tick(at: 21.51, period: 1.0 / 120, gliding: false))
-        #expect(r.moveEnded(seq: 2)?.asked == .capHit)
+        let v12 = r.tick(at: 21.49, period: 1.0 / 120, gliding: false)
+        #expect(v12)
+        let v13 = r.tick(at: 21.51, period: 1.0 / 120, gliding: false)
+        #expect(!v13)
+        let v14 = r.moveEnded(seq: 2)
+        #expect(v14?.asked == .capHit)
     }
 
     @Test func theGlideAsksWhileItGlidesWithNoCap() {
         var r = FrameRateRequest(enabled: true)
         #expect(r.wanted(at: 5, gliding: true))
-        #expect(r.tick(at: 9, period: 1.0 / 120, gliding: true))  // a coast past 1.5 s goes on
-        #expect(!r.tick(at: 9.1, period: 1.0 / 120, gliding: false))
+        let v15 = r.tick(at: 9, period: 1.0 / 120, gliding: true)
+        #expect(v15)  // a coast past 1.5 s goes on
+        let v16 = r.tick(at: 9.1, period: 1.0 / 120, gliding: false)
+        #expect(!v16)
         #expect(r.glideAsked == .yes)
     }
 
     @Test func aMoveAndAGlideTogetherEndWhenBothEnd() {
         var r = FrameRateRequest(enabled: true)
         r.moveBegan(seq: 1, length: 0.3, at: 0)
-        #expect(r.tick(at: 0.1, period: 1.0 / 120, gliding: true))
+        let v17 = r.tick(at: 0.1, period: 1.0 / 120, gliding: true)
+        #expect(v17)
         _ = r.moveEnded(seq: 1)
-        #expect(r.tick(at: 0.4, period: 1.0 / 120, gliding: true))  // the glide still runs
-        #expect(!r.tick(at: 0.5, period: 1.0 / 120, gliding: false))
+        let v18 = r.tick(at: 0.4, period: 1.0 / 120, gliding: true)
+        #expect(v18)  // the glide still runs
+        let v19 = r.tick(at: 0.5, period: 1.0 / 120, gliding: false)
+        #expect(!v19)
         r.moveBegan(seq: 2, length: 0.3, at: 1)
-        #expect(r.tick(at: 1.1, period: 1.0 / 120, gliding: false))  // the glide ended, the move runs
+        let v20 = r.tick(at: 1.1, period: 1.0 / 120, gliding: false)
+        #expect(v20)  // the glide ended, the move runs
     }
 
     @Test func leavingTheFrontOrTheDarkScreenClearsAll() {
@@ -85,15 +105,18 @@ import Testing
         r.moveBegan(seq: 1, length: 0.3, at: 0)
         r.clear()
         #expect(!r.wanted(at: 0.1, gliding: false))
-        #expect(r.moveEnded(seq: 1) == nil)  // its end after that changes nothing
+        let v21 = r.moveEnded(seq: 1)
+        #expect(v21 == nil)  // its end after that changes nothing
     }
 
     @Test func withTheSwitchOffNothingIsAsked() {
         var r = FrameRateRequest(enabled: false)
         r.moveBegan(seq: 1, length: 0.3, at: 0)
         #expect(!r.wanted(at: 0.1, gliding: false) && !r.wanted(at: 0.1, gliding: true))
-        #expect(!r.tick(at: 0.1, period: 1.0 / 60, gliding: true))
-        #expect(r.moveEnded(seq: 1) == .init(asked: .switchOff, period: nil))
+        let v22 = r.tick(at: 0.1, period: 1.0 / 60, gliding: true)
+        #expect(!v22)
+        let v23 = r.moveEnded(seq: 1)
+        #expect(v23 == .init(asked: .switchOff, period: nil))
         #expect(r.glideAsked == .switchOff)
     }
 
