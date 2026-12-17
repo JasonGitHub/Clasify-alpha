@@ -208,6 +208,19 @@ import Testing
         #expect(set.today?.features == [.settings])
     }
 
+    /// CLA-373 (Codex on #1003): on the phone, a change inside a Settings group counts as using
+    /// Settings, as on the flat list.
+    @Test func aChangeInASettingsGroupCountsAsSettings() {
+        var s = mainMenu()
+        s.platform = .phone
+        s.stack.append(Frame(screen: .settings))
+        s.stack.append(Frame(screen: .settingsGroup(.wheel)))
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .clicker) ?? -1
+        _ = events(&s, .tick, now: at(12))
+        _ = events(&s, .select, now: at(12))  // Clicker changes
+        #expect(s.today?.features == [.settings])
+    }
+
     /// Jason 13:38 JST 11-23: of the day's songs, those that started with Shuffle on, and with
     /// Repeat not Off. They count where the songs count.
     @Test func songsCountShuffleAndRepeat() {

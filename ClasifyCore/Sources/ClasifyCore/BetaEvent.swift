@@ -809,7 +809,9 @@ func dayEvents(_ s: inout AppState, _ action: Action, _ b: BeforeEvents, now: Do
         used.insert(view.feature)
     }
     if s.top.screen == .coverFlow { used.insert(.coverFlow) }
-    if b.screen == .settings && s.settings.choices != b.choices { used.insert(.settings) }
+    // CLA-373: a change in a Settings group (the phone's Music, Screen, Wheel) counts too.
+    let onSettings: Bool = if case .settingsGroup = b.screen { true } else { b.screen == .settings }
+    if onSettings && s.settings.choices != b.choices { used.insert(.settings) }
     if let old = s.today, old.day < DayUse.at(now, in: timeZone).day {
         // The day before still waits for the next report: a feature used now belongs to the new
         // day, so it waits too (Codex on #348).
