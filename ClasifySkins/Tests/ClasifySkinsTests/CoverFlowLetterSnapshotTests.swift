@@ -100,7 +100,7 @@ import Testing
     // MARK: One spin, frame by frame
 
     /// One frame of the spin: the store, the letter strip, and the built glide's place.
-    struct Frame {
+    struct SpinFrame {
         let t: Double
         let state: AppState
         let realPos: Double
@@ -112,13 +112,13 @@ import Testing
     /// `each` sees every frame right after the glide has heard the store (the glide is the one
     /// object of the whole spin, so a frame must be drawn then, not later).
     func spin(steps: Int, back: Int = 0, end: Double, glide: LetterGlide, start: Int = 2,
-              each: (Frame) throws -> Void = { _ in }) rethrows -> [Frame] {
+              each: (SpinFrame) throws -> Void = { _ in }) rethrows -> [SpinFrame] {
         var (s, _) = letterLibrary()
         s.top.sel = start
         var real = CoverFlowSpring(at: Double(start), now: 0)
         var actions: [(Double, Int)] = (0..<steps).map { (1 + Double($0) * 0.05, 1) }
         actions += (0..<back).map { (1 + Double(steps + $0) * 0.05, -1) }
-        var frames: [Frame] = []
+        var frames: [SpinFrame] = []
         var strip = s.coverFlowLetterStrip
         for n in 0...Int(end * 60) {
             let t = Double(n) / 60
@@ -134,7 +134,7 @@ import Testing
                 strip = s.coverFlowLetterStrip
                 glide.changed(to: strip, in: s, now: t, reduceMotion: false)
             }
-            let frame = Frame(t: t, state: s, realPos: glide.realPos(now: t) ?? real.pos(at: t))
+            let frame = SpinFrame(t: t, state: s, realPos: glide.realPos(now: t) ?? real.pos(at: t))
             frames.append(frame)
             try each(frame)
         }
@@ -160,7 +160,7 @@ import Testing
             let view = screen(frame.state, glide: glide, now: frame.t, realPos: frame.realPos, phone: phone, art: art)
             let image = try picture(view, scale: 1)
             try save(image, "phone-pro-max-cla308-letters-film-\(String(format: "%03d", n))")
-            let shot = Snapshot(bitmap: NSBitmapImageRep(cgImage: image))
+            let shot = PocketSnapshotTests.Snapshot(bitmap: NSBitmapImageRep(cgImage: image))
             let c = shot.rgb(x, y)
             let near = PocketSnapshotTests.flowColors.indices.min { a, b in
                 PocketSnapshotTests.distance(c, PocketSnapshotTests.flowColors[a]) < PocketSnapshotTests.distance(c, PocketSnapshotTests.flowColors[b])
@@ -206,16 +206,16 @@ import Testing
     @Test func cuttingTheLetterStripKeepsTheMiddleCover() throws {
         let (_, art) = letterLibrary()
         let glide = LetterGlide()
-        let frames = spin(steps: 16, end: 2.6, glide: glide)  // 0.85 s after the last step: at rest, the letter up
+        let frames = spin(steps: 16, end: 2.6, glide: glide, each: { _ in })  // 0.85 s after the last step: at rest, the letter up
         let last = try #require(frames.last)
         #expect(glide.letterStrip(now: last.t)?.opacity == 1)
         let m = PocketMeasures.phone
         for phone in PocketSnapshotTests.phones where phone.name != "16" {
             let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
-            let before = Snapshot(bitmap: NSBitmapImageRep(cgImage: try picture(
+            let before = PocketSnapshotTests.Snapshot(bitmap: NSBitmapImageRep(cgImage: try picture(
                 screen(last.state, glide: glide, now: last.t, realPos: Double(last.state.top.sel), phone: phone, art: art), scale: 2)))
             let cut = LetterGlide()  // no letter strip: as right after the cut
-            let after = Snapshot(bitmap: NSBitmapImageRep(cgImage: try picture(
+            let after = PocketSnapshotTests.Snapshot(bitmap: NSBitmapImageRep(cgImage: try picture(
                 screen(last.state, glide: cut, now: last.t, realPos: Double(last.state.top.sel), phone: phone, art: art), scale: 2)))
             // The middle cover with its reflection, in 2x pixels.
             let left = Int((look.screen.minX + (Pocket.screenWidth - m.flowSide) / 2 * look.scale) * 2)
@@ -255,7 +255,7 @@ import Testing
         let lastStep = 1 + 15 * 0.05
         for phone in PocketSnapshotTests.phones where phone.name != "16" {
             for glass in [ScreenGlass.white, .blue] {
-                func shoot(_ name: String, _ frame: Frame, _ g: LetterGlide) throws {
+                func shoot(_ name: String, _ frame: SpinFrame, _ g: LetterGlide) throws {
                     var s = frame.state
                     s.screenGlass = glass
                     let view = screen(s, glide: g, now: frame.t, realPos: frame.realPos, phone: phone, art: art)
@@ -266,7 +266,7 @@ import Testing
                 // One spin; each state is drawn at its frame, while the glide is at that moment.
                 let glide = LetterGlide()
                 var came: Double?, left: Double?, taken: Set<String> = []
-                func once(_ name: String, _ frame: Frame, when: Bool) throws {
+                func once(_ name: String, _ frame: SpinFrame, when: Bool) throws {
                     guard when, taken.insert(name).inserted else { return }
                     try shoot(name, frame, glide)
                 }
@@ -286,7 +286,7 @@ import Testing
                 // The letter up at the last letter (a long spin forward), and at the first (back).
                 for (name, steps, back, start) in [("last-letter", 70, 0, 2), ("first-letter", 0, 70, 40)] {
                     let g = LetterGlide()
-                    var last: Frame?
+                    var last: SpinFrame?
                     _ = spin(steps: steps, back: back, end: 1 + 70 * 0.05 + 0.5, glide: g, start: start) { f in
                         if g.letterStrip(now: f.t) != nil { last = f }
                     }
