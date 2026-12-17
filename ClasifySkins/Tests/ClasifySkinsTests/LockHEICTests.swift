@@ -283,7 +283,7 @@ import Testing
 
     /// CTO on #978: the lock card's and the expanded island's fallback (no sharp file) take the
     /// same redrawn image for a HEIC, and today's for a JPEG; a sharp file still wins.
-    @Test func theLockCardAndIslandFallbacksTakeThePlainCover() throws {
+    @Test @MainActor func theLockCardAndIslandFallbacksTakeThePlainCover() throws {  // LockIslandCover is a view
         let photo = try Self.photo()
         let heic = Self.content(try #require(LockCardContent.heicThumbnail(of: photo)).data)
         let jpeg = Self.content(try #require(LockCardContent.thumbnail(of: photo)))
