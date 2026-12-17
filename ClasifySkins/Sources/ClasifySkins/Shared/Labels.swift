@@ -180,30 +180,57 @@ enum Labels {
         var title: String
         var body = ""
         var spinner = false
+        /// CLA-372: the iPhone's mark and one line for this screen (`Features.messageMarks`), nil
+        /// where the phone keeps the title (loading, Signing in, Cover Flow, the song panel).
+        var mark: Mark? = nil
+    }
+
+    /// CLA-372: Cover Flow and the song panel keep their built message on the iPhone too.
+    private static func keepsTitle(_ screen: Screen) -> Bool {
+        if case .albumPanel = screen { return true }
+        return screen == .coverFlow
+    }
+
+    /// CLA-372: the iPhone's message mark (Designer 2's spec): a note for an empty list, a cloud
+    /// with a line through it when the service cannot be reached; and its one line.
+    struct Mark: Equatable {
+        enum Kind: Equatable { case note, cloud }
+        var kind: Kind
+        /// The one line, as a menu label ("No Songs"). On a half screen the cloud's line is two
+        /// lines (`halfLine`).
+        var line: String
+        var halfLine: String? = nil
     }
 
     /// Nil when the screen shows a list, Now Playing or About.
     static func message(for frame: Frame, in state: AppState) -> Message? {
         let words = state.words
+        let noSongs = Mark(kind: .note, line: "No Songs")
         if frame.screen == .yourMusic && !frame.error { return nil }  // card AY draws its own words
         if frame.loading { return Message(title: "Loading…", spinner: true) }
         if frame.error {
-            return Message(title: "Can’t reach \(words.service)", body: "Check your connection, then press center to retry.")
+            return Message(title: "Can’t reach \(words.service)", body: "Check your connection, then press center to retry.",
+                           mark: Self.keepsTitle(frame.screen) ? nil  // CLA-372: those keep the built look
+                               : Mark(kind: .cloud, line: "Can’t reach \(words.service)", halfLine: "Can’t reach\n\(words.service)"))
         }
         switch frame.screen {
         case .login where state.restoring:
             return Message(title: "Signing in…", spinner: true)
         case .tracks(let id) where Album.isID(id) && state.rows(for: frame).isEmpty:
-            return Message(title: "No songs", body: "\(words.service) has no songs for this album. Press MENU to go back.")
+            return Message(title: "No songs", body: "\(words.service) has no songs for this album. Press MENU to go back.", mark: noSongs)
         case .albumPanel where state.rows(for: frame).isEmpty:
             return Message(title: "No songs", body: "\(words.service) has no songs for this album. Press MENU to go back.")
         case .tracks(let id) where (id == Playlist.songsID || id == Playlist.allSongsID || Playlist.isArtistID(id)) && state.rows(for: frame).isEmpty:
-            return Message(title: "No songs", body: "Add songs to your library in \(words.service). Press MENU to go back.")
+            return Message(title: "No songs", body: "Add songs to your library in \(words.service). Press MENU to go back.", mark: noSongs)
         case .tracks where state.rows(for: frame).isEmpty:
-            return Message(title: "No songs", body: "Add songs to this playlist in \(words.service). Press MENU to go back.")
+            return Message(title: "No songs", body: "Add songs to this playlist in \(words.service). Press MENU to go back.", mark: noSongs)
         case .artists where state.rows(for: frame).isEmpty:
-            return Message(title: "No artists", body: "Add songs to your library in \(words.service). Press MENU to go back.")
-        case .albums where state.rows(for: frame).isEmpty, .coverFlow where state.rows(for: frame).isEmpty:
+            return Message(title: "No artists", body: "Add songs to your library in \(words.service). Press MENU to go back.",
+                           mark: Mark(kind: .note, line: "No Artists"))
+        case .albums where state.rows(for: frame).isEmpty:
+            return Message(title: "No albums", body: "\(words.like) songs in \(words.service) to see their albums. Press MENU to go back.",
+                           mark: Mark(kind: .note, line: "No Albums"))
+        case .coverFlow where state.rows(for: frame).isEmpty:  // CLA-372: Cover Flow keeps its built message
             return Message(title: "No albums", body: "\(words.like) songs in \(words.service) to see their albums. Press MENU to go back.")
         case .now where state.current == nil:
             return Message(title: "")

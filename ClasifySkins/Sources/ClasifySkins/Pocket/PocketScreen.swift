@@ -579,7 +579,13 @@ struct PocketScreen: View {
 
     @ViewBuilder private var content: some View {
         if let message {
-            MessageView(message: message)
+            // CLA-372: the iPhone draws a mark and one line where the message has one.
+            if state.features.messageMarks, let mark = message.mark {
+                MessageMarkView(mark: mark, half: state.isHalf(top.screen),
+                                label: message.body.isEmpty ? message.title : "\(message.title). \(message.body)")
+            } else {
+                MessageView(message: message)
+            }
         } else if state.coverFlowFrame != nil || state.nowOverPanel || state.nowOverCovers {
             // Cover Flow, its song panel over it, and Now Playing when the cover flew there.
             PocketCoverFlow(state: state, input: input, landed: landedSeq == state.navSeq)
