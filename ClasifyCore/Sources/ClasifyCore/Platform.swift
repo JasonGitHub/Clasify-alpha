@@ -153,7 +153,7 @@ public struct Features: Equatable, Sendable {
         fastFrames = !mac
         downloadedProbe = !mac
         coverFlowLetters = false
-        fastSpin = .mac
+        fastSpin = mac ? .mac : .phone
     }
 
     public var serviceChoice: Bool { services.count > 1 }

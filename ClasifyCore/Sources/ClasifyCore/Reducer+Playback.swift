@@ -97,8 +97,12 @@ extension ReducerRun {
                 sel = clamp(sel + d.signum(), 0, albums.count - 1)
             }
             if wheel {
-                s.coverFlowSteps = Array((s.coverFlowSteps + [now]).suffix(fastSpinSteps))
-                let fast = s.coverFlowSteps.count == fastSpinSteps && now - s.coverFlowSteps[0] <= fastSpinTime
+                // CLA-369: the phone needs one full circle in one go; a turn back counts again.
+                let spin = s.features.fastSpin
+                if spin.oneWay && s.coverFlowStepSign != d.signum() { s.coverFlowSteps = [] }
+                s.coverFlowStepSign = d.signum()
+                s.coverFlowSteps = Array((s.coverFlowSteps + [now]).suffix(spin.steps))
+                let fast = s.coverFlowSteps.count == spin.steps && now - s.coverFlowSteps[0] <= spin.time
                 if fast || s.letterUntil > 0 { s.letterUntil = now + letterTime }
                 // CLA-308 part 2: the step that shows the letter: the strip's start album.
                 if !letter && s.letterUntil > 0 { s.coverFlowLetterStart = CoverFlowLetters.begin(at: sel, in: albums) }
