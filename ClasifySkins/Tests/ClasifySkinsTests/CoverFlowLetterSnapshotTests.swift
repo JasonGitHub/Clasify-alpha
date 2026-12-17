@@ -65,6 +65,13 @@ import Testing
         return (s, art)
     }
 
+    /// One pixel of a picture, at pixel (not point) `x`, `y`, as 0-255 sRGB.
+    static func pixel(_ bitmap: NSBitmapImageRep, _ x: Int, _ y: Int) -> (r: Int, g: Int, b: Int) {
+        guard x >= 0, y >= 0, x < bitmap.pixelsWide, y < bitmap.pixelsHigh,
+              let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return (-1, -1, -1) }
+        return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+    }
+
     func reduceAt(_ s: inout AppState, _ action: Action, _ now: Double) {
         _ = reduce(&s, action, Dependencies(now: { now }, random: { _ in 0 }))
     }
@@ -160,8 +167,7 @@ import Testing
             let view = screen(frame.state, glide: glide, now: frame.t, realPos: frame.realPos, phone: phone, art: art)
             let image = try picture(view, scale: 1)
             try save(image, "phone-pro-max-cla308-letters-film-\(String(format: "%03d", n))")
-            let shot = PocketSnapshotTests.Snapshot(bitmap: NSBitmapImageRep(cgImage: image))
-            let c = shot.rgb(x, y)
+            let c = Self.pixel(NSBitmapImageRep(cgImage: image), x, y)  // 1x: points are pixels
             let near = PocketSnapshotTests.flowColors.indices.min { a, b in
                 PocketSnapshotTests.distance(c, PocketSnapshotTests.flowColors[a]) < PocketSnapshotTests.distance(c, PocketSnapshotTests.flowColors[b])
             }!
@@ -170,7 +176,7 @@ import Testing
                 frame.state.coverFlowAlbums.firstIndex { $0.id == album.id }
             } ?? Int(frame.realPos.rounded())
             if letter != nil { lettered += 1 }
-            if glide.realPos(now: frame.t) != nil { handedOver += 1 }
+            if glide.leftAt != nil { handedOver += 1 }  // fading out over the real strip
             // A cover, or the notes square of the album with no cover: never the screen's ground.
             // While the letter strip fades, the middle is the mix of two covers at its strength.
             let colors = PocketSnapshotTests.flowColors
@@ -212,11 +218,11 @@ import Testing
         let m = PocketMeasures.phone
         for phone in PocketSnapshotTests.phones where phone.name != "16" {
             let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
-            let before = PocketSnapshotTests.Snapshot(bitmap: NSBitmapImageRep(cgImage: try picture(
-                screen(last.state, glide: glide, now: last.t, realPos: Double(last.state.top.sel), phone: phone, art: art), scale: 2)))
+            let before = NSBitmapImageRep(cgImage: try picture(
+                screen(last.state, glide: glide, now: last.t, realPos: Double(last.state.top.sel), phone: phone, art: art), scale: 2))
             let cut = LetterGlide()  // no letter strip: as right after the cut
-            let after = PocketSnapshotTests.Snapshot(bitmap: NSBitmapImageRep(cgImage: try picture(
-                screen(last.state, glide: cut, now: last.t, realPos: Double(last.state.top.sel), phone: phone, art: art), scale: 2)))
+            let after = NSBitmapImageRep(cgImage: try picture(
+                screen(last.state, glide: cut, now: last.t, realPos: Double(last.state.top.sel), phone: phone, art: art), scale: 2))
             // The middle cover with its reflection, in 2x pixels.
             let left = Int((look.screen.minX + (Pocket.screenWidth - m.flowSide) / 2 * look.scale) * 2)
             let top = Int((look.screen.minY + (19 + m.flowTop) * look.scale) * 2)
@@ -224,7 +230,7 @@ import Testing
             var middleDiffers = 0, sideDiffers = 0
             for py in top..<(top + side * 13 / 10) {
                 for px in 0..<Int(phone.size.width * 2) {
-                    guard before.rgb(px, py) != after.rgb(px, py) else { continue }
+                    guard Self.pixel(before, px, py) != Self.pixel(after, px, py) else { continue }
                     if px >= left && px < left + side { middleDiffers += 1 } else { sideDiffers += 1 }
                 }
             }
@@ -273,7 +279,7 @@ import Testing
                 _ = try spin(steps: 16, end: 3.5, glide: glide) { f in
                     let shows = glide.letterStrip(now: f.t) != nil
                     if shows && came == nil { came = f.t }
-                    if glide.realPos(now: f.t) != nil && left == nil { left = f.t }
+                    if glide.leftAt != nil && left == nil { left = f.t }
                     try once("rest", f, when: f.t >= 0.5)
                     try once("fade-in", f, when: came.map { f.t >= $0 + 0.07 } ?? false)
                     try once("mid-spin-a", f, when: f.t >= lastStep - 0.2)
