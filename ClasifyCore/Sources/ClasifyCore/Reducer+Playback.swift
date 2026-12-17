@@ -88,8 +88,11 @@ extension ReducerRun {
         guard !albums.isEmpty else { return }
         var sel = clamp(top.sel, 0, albums.count - 1)
         for _ in 0..<abs(d) {
-            if wheel && s.letterUntil > 0 {
+            let letter = wheel && s.letterUntil > 0
+            if letter {
                 sel = AppState.letterJump(from: sel, by: d.signum(), in: albums)
+                // CLA-308 part 2: the letter strip's start album keeps its place while it is near.
+                s.coverFlowLetterStart = CoverFlowLetters.start(s.coverFlowLetterStart, after: sel, in: albums)
             } else {
                 sel = clamp(sel + d.signum(), 0, albums.count - 1)
             }
@@ -97,6 +100,8 @@ extension ReducerRun {
                 s.coverFlowSteps = Array((s.coverFlowSteps + [now]).suffix(fastSpinSteps))
                 let fast = s.coverFlowSteps.count == fastSpinSteps && now - s.coverFlowSteps[0] <= fastSpinTime
                 if fast || s.letterUntil > 0 { s.letterUntil = now + letterTime }
+                // CLA-308 part 2: the step that shows the letter: the strip's start album.
+                if !letter && s.letterUntil > 0 { s.coverFlowLetterStart = CoverFlowLetters.begin(at: sel, in: albums) }
             }
         }
         top.sel = sel
@@ -151,7 +156,7 @@ extension ReducerRun {
                 s.pendingService = nil
                 if service != s.service { return switchService(to: service) }  // back on the old value: nothing happens
             }
-            if top.screen == .coverFlow { s.letterUntil = 0; s.coverFlowSteps = [] }
+            if top.screen == .coverFlow { s.letterUntil = 0; s.coverFlowLetterStart = nil; s.coverFlowSteps = [] }
             s.stack.removeLast(); s.nowMode = .volume
             // Change 213: back from Licenses (or Activation), the idle clock starts again from the pose it left.
             if top.screen == .about { s.aboutIdleAt = now }
@@ -174,7 +179,7 @@ extension ReducerRun {
             if (top.loading && s.startToken == top.token) || s.startOnCovers { return }
             if top.screen == .coverFlow, !top.loading, s.coverFlowAlbums.indices.contains(top.sel) {
                 let id = s.coverFlowAlbums[top.sel].id
-                s.letterUntil = 0; s.coverFlowSteps = []  // as Select: MENU comes back with no letter
+                s.letterUntil = 0; s.coverFlowLetterStart = nil; s.coverFlowSteps = []  // as Select: MENU comes back with no letter
                 // Now Playing opens over the covers. An empty album plays nothing and the covers stay.
                 if s.offline { return toast(offlineStart) }
                 if s.isLoaded(.albumPanel(album: id)) { refreshIfStale(.albumPanel(album: id)); return startList(id) }
@@ -290,7 +295,7 @@ extension ReducerRun {
             // The volume bar hides, and a slider goes back to the progress bar.
             if s.overlayUntil > 0 && now > s.overlayUntil { s.overlayUntil = 0; s.nowMode = .volume }
             if s.scrollUntil > 0 && now > s.scrollUntil { s.scrollUntil = 0 }
-            if s.letterUntil > 0 && now > s.letterUntil { s.letterUntil = 0 }
+            if s.letterUntil > 0 && now > s.letterUntil { s.letterUntil = 0; s.coverFlowLetterStart = nil }
             checkBeta()
 
         case .position(let t, let gen):

@@ -1317,6 +1317,13 @@ public struct AppState: Equatable, Sendable {
         get { flowBox.value.caught }
         set { flowBox.value.caught = newValue }
     }
+    /// CLA-308 part 2: while the letter strip shows, the album ID the spin started on when it is
+    /// not its letter's first album; it holds its letter's place until the strip moves away
+    /// (`CoverFlowLetters`). Nil otherwise. In the heap box, so `AppState` does not grow.
+    public internal(set) var coverFlowLetterStart: String? {
+        get { flowBox.value.letterStart }
+        set { flowBox.value.letterStart = newValue }
+    }
     /// The times of the last Cover Flow wheel steps, at most `fastSpinSteps`.
     public var coverFlowSteps: [Double] = []
     /// While Cover Flow shows the big letter: each wheel step jumps to the next or previous
@@ -2356,6 +2363,12 @@ public struct AppState: Equatable, Sendable {
 
     /// The big letter that Cover Flow shows during a fast spin: the letter of the album in the
     /// middle. Nil when it is hidden.
+    /// CLA-308 part 2: the letter strip while the big letter shows on Cover Flow, else nil.
+    public var coverFlowLetterStrip: CoverFlowLetters.Strip? {
+        guard letterUntil > 0, top.screen == .coverFlow else { return nil }
+        return CoverFlowLetters.strip(coverFlowAlbums, sel: top.sel, start: coverFlowLetterStart)
+    }
+
     public var coverFlowLetter: String? {
         guard letterUntil > 0, top.screen == .coverFlow else { return nil }
         let list = coverFlowAlbums
@@ -2486,6 +2499,7 @@ struct FlowState: Equatable, Sendable {
     var gesture: FlowGesture?
     var token = 0
     var caught = false
+    var letterStart: String?
 }
 
 /// A value kept on the heap, so the struct that holds it stays one pointer bigger only.
