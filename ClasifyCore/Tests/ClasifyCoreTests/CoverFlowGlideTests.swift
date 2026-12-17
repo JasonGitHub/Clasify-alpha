@@ -72,6 +72,22 @@ import Testing
         #expect(line.contains("display ticks 4 every 17 ms, 0 with no new frame, 1 late, longest 150 ms"))
     }
 
+    /// Two glides with a rest and a pause between stay two glides: the pause is no gap, no late tick.
+    @Test func twoGlidesWithARestBetweenStayTwo() {
+        var g = CoverFlowGlide()
+        for start in [0.0, 0.5] {
+            for i in 0..<7 {
+                let t = start + Double(i) / 60
+                g.frame(at: t, covers: 15)
+                g.tick(at: t + 0.001, period: 1.0 / 60)
+            }
+            g.rest()
+        }
+        let line = g.line() ?? ""
+        #expect(line.hasPrefix("cover flow glide: 200 ms moving, 14 frames, 60 fps, longest gap 17 ms, gaps over 12 ms: 12, over 25 ms: 0, over 42 ms: 0;"))
+        #expect(line.contains("display ticks 12 every 17 ms, 0 with no new frame, 0 late, longest 17 ms"))
+    }
+
     /// Lookups and loads count for the frame they come after; two glides add their moving time.
     @Test func lookupsAndLoadsCountPerFrame() {
         var g = CoverFlowGlide()
