@@ -97,6 +97,10 @@ public struct Features: Equatable, Sendable {
     /// CLA-365 way A (Jason "Sure" 12-17, log only): the downloaded-only library read and the
     /// "downloaded:" play-log lines. The phone only.
     public var downloadedProbe: Bool
+    /// CLA-308 part 2 (Jason "Yes" 19:40 JST 12-17, mock 2 A): while the big letter shows, Cover
+    /// Flow's strip holds one cover per letter (`CoverFlowLetters`). Off everywhere until the
+    /// skin is built (PR B turns it on for the phone).
+    public var coverFlowLetters: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -132,6 +136,7 @@ public struct Features: Equatable, Sendable {
         brightness = !mac
         fastFrames = !mac
         downloadedProbe = !mac
+        coverFlowLetters = false
     }
 
     public var serviceChoice: Bool { services.count > 1 }

@@ -74,7 +74,7 @@ extension ReducerRun {
     @inline(never) mutating func applyCoverTap() {
         guard let (album, index) = s.coverTapAlbum, let ref = s.current, let song = s.track(ref) else { return }
         let panel = Screen.albumPanel(album: album)
-        s.letterUntil = 0; s.coverFlowSteps = []
+        s.letterUntil = 0; s.coverFlowLetterStart = nil; s.coverFlowSteps = []
         s.coverFlowAlbum = album
         s.nowMode = .volume; s.overlayUntil = 0  // MENU goes back at once, not out of a slider
         var coverFlow = Frame(screen: .coverFlow)
@@ -114,7 +114,7 @@ extension ReducerRun {
             let sel = clamp(index, 0, count - 1)
             top.sel = sel
             s.coverFlowAlbum = s.coverFlowAlbums[sel].id
-            s.letterUntil = 0; s.coverFlowSteps = []  // a swipe shows no big letter
+            s.letterUntil = 0; s.coverFlowLetterStart = nil; s.coverFlowSteps = []  // a swipe shows no big letter
         }
         switch action {
         case .flowDrag(let travel):
@@ -214,7 +214,7 @@ extension ReducerRun {
                 // The cover turns over into the song panel with the album's songs (card AF).
                 let albums = s.coverFlowAlbums
                 guard !top.loading, albums.indices.contains(top.sel) else { return }
-                s.letterUntil = 0; s.coverFlowSteps = []  // so MENU comes back with no letter
+                s.letterUntil = 0; s.coverFlowLetterStart = nil; s.coverFlowSteps = []  // so MENU comes back with no letter
                 return open(.albumPanel(album: albums[top.sel].id))
             }
             guard top.screen.isList, !top.loading else { return }

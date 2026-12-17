@@ -1317,6 +1317,13 @@ public struct AppState: Equatable, Sendable {
         get { flowBox.value.caught }
         set { flowBox.value.caught = newValue }
     }
+    /// CLA-308 part 2: while the letter strip shows, the album ID the spin started on when it is
+    /// not its letter's first album; it holds its letter's place until the strip moves away
+    /// (`CoverFlowLetters`). Nil otherwise. In the heap box, so `AppState` does not grow.
+    public internal(set) var coverFlowLetterStart: String? {
+        get { flowBox.value.letterStart }
+        set { flowBox.value.letterStart = newValue }
+    }
     /// The times of the last Cover Flow wheel steps, at most `fastSpinSteps`.
     public var coverFlowSteps: [Double] = []
     /// While Cover Flow shows the big letter: each wheel step jumps to the next or previous
@@ -2366,6 +2373,19 @@ public struct AppState: Equatable, Sendable {
         return playlist.coverID.map { ($0, playlist.largeCoverID) }
     }
 
+    /// CLA-308 part 2: the letter strip while the big letter shows on Cover Flow, else nil; also
+    /// nil while `Features.coverFlowLetters` is off. It walks the album list (`CoverFlowLetters.firsts`),
+    /// so the skin reads it once per state change, never per drawn frame.
+    public var coverFlowLetterStrip: CoverFlowLetters.Strip? {
+        features.coverFlowLetters ? letterStripRules : nil
+    }
+
+    /// The letter strip by the rules, with the flag not asked (the tests, while the flag is off).
+    var letterStripRules: CoverFlowLetters.Strip? {
+        guard letterUntil > 0, top.screen == .coverFlow else { return nil }
+        return CoverFlowLetters.strip(coverFlowAlbums, sel: top.sel, start: coverFlowLetterStart)
+    }
+
     /// The big letter that Cover Flow shows during a fast spin: the letter of the album in the
     /// middle. Nil when it is hidden.
     public var coverFlowLetter: String? {
@@ -2498,6 +2518,7 @@ struct FlowState: Equatable, Sendable {
     var gesture: FlowGesture?
     var token = 0
     var caught = false
+    var letterStart: String?
 }
 
 /// A value kept on the heap, so the struct that holds it stays one pointer bigger only.
