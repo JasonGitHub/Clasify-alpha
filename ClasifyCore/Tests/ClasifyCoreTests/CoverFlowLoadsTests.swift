@@ -221,4 +221,17 @@ import Testing
         #expect(f.visit.line().contains("longest empty 200 ms"))
         #expect(f.visit.line().contains("0 loading, 2 not started"))
     }
+
+    /// Codex on #997: a soft copy that comes after the first empty draw ends the empty time
+    /// there, and the blank at the stop too: a picture shows from then on.
+    @Test func aSoftCopyThatComesLaterEndsTheEmptyTime() {
+        var f = CoverFlowLoads()
+        _ = f.look(sel: 50, drawn: { ["d0"] }, around: { ["d0"] }, visible: { ["d0": "d0"] }, loading: 0, now: 0)
+        _ = f.missed("d0", loading: false, wanted: true, now: 0)
+        _ = f.missed("d0", loading: false, wanted: true, soft: true, now: 0.1)
+        f.arrived("d0", now: 10)
+        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [:] }, loading: 0, now: 11)
+        #expect(lines[1].contains("longest empty 100 ms"))
+        #expect(lines[2].hasPrefix("cover flow at rest: 1 stops, 0 with a blank cover, 0 blank covers, longest blank 0 ms"))
+    }
 }

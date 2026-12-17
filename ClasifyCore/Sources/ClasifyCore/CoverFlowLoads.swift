@@ -214,6 +214,7 @@ public struct CoverFlowLoads: Sendable {
         if inVisit, !around.contains(coverID), passedSince.insert(coverID).inserted { visit.passedEmpty(soft: shown) }
         if shown {
             if drawn.contains(coverID), soft.insert(coverID).inserted { softCount += 1 }
+            if inVisit { pictureShows(coverID, now: now) }  // Codex on #997: a soft copy that came after an empty draw
         } else if drawn.contains(coverID), empty.insert(coverID).inserted {
             emptyCount += 1
             if inVisit {
@@ -247,7 +248,12 @@ public struct CoverFlowLoads: Sendable {
     public mutating func arrived(_ coverID: String, now: Double) {
         guard inVisit else { return }
         seen.insert(coverID)
-        // The stop log: either cover of a visible album ends its blank (the large one shows it too).
+        pictureShows(coverID, now: now)
+    }
+
+    /// A picture of the cover shows from `now`: its own, or its soft copy. Its empty time ends,
+    /// and its album's blank at this stop (either cover of a visible album ends it).
+    private mutating func pictureShows(_ coverID: String, now: Double) {
         if let small = visible[coverID], shownAtStop.insert(small).inserted, let at = missAt[small] {
             blankAtStop(now - max(at, movedAt + Self.restAfter))
         }
