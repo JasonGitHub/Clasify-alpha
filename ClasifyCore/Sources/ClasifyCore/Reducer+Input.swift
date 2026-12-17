@@ -154,6 +154,96 @@ extension ReducerRun {
         default: break
         }
     }
+    /// CLA-370: the thumb's follow of the phone's Cover Flow strip (`WheelFollow`). A turn moves
+    /// the place by a part of a cover; the middle cover follows it past each half; the turn's own
+    /// 24-degree steps count for the big letter, and while it shows they are letter steps, as built.
+    @inline(never) mutating func applyWheelFollow() {
+        guard s.wheelFollows else { s.wheelFollow = nil; return }
+        let albums = s.coverFlowAlbums
+        let last = Double(albums.count - 1)
+        if s.letterUntil > 0 && now > s.letterUntil { s.letterUntil = 0; s.coverFlowLetterStart = nil }  // before its tick
+        switch action {
+        case .wheelFollow(let turned):
+            // A new turn starts at the middle cover; one during the lift's glide keeps its speed.
+            var f = s.wheelFollow.flatMap { $0.liftedAt == nil ? $0 : nil }
+                ?? WheelFollow(at: top.sel, now: now, spring: s.wheelFollow?.spring)
+            var left = turned - f.turned
+            f.turned = turned
+            if left != 0 {
+                if let at = f.restStart(now: now) { f.log.rests += 1; f.log.longestRest = max(f.log.longestRest, now - at) }
+                f.log.movedAt = now
+                f.still = false
+            }
+            f.log.degrees += abs(left)
+            while left != 0 {
+                // The part of the turn up to the next 24-degree step, then that step.
+                let toStep = left > 0 ? WheelFollow.degreesPerCover - f.detent : -WheelFollow.degreesPerCover - f.detent
+                let part = abs(left) < abs(toStep) ? left : toStep
+                left -= part
+                // Exactly on the step when the part reaches it (no rounding left over).
+                f.detent = part == toStep ? (toStep > 0 ? WheelFollow.degreesPerCover : -WheelFollow.degreesPerCover) : f.detent + part
+                if s.letterUntil == 0 {
+                    let to = min(max(f.place + part / WheelFollow.degreesPerCover, 0), last)
+                    let atEnd = to != f.place + part / WheelFollow.degreesPerCover
+                    if atEnd && !f.log.wasAtEnd { f.log.atEnd += 1 }
+                    f.log.wasAtEnd = atEnd
+                    f.place = to
+                    let sel = WheelFollow.middle(to, from: top.sel)
+                    if sel != top.sel {
+                        f.log.covers += abs(sel - top.sel)
+                        top.sel = sel
+                        s.coverFlowAlbum = albums[sel].id
+                    }
+                }
+                guard abs(f.detent) >= WheelFollow.degreesPerCover else { continue }
+                let sign = f.detent > 0 ? 1 : -1
+                f.detent -= Double(sign) * WheelFollow.degreesPerCover
+                if s.letterUntil > 0 {
+                    moveCoverFlow(sign, wheel: true)  // a letter step, as built
+                } else if countWheelStep(sign) {
+                    // The full circle: the big letter starts on the middle cover, with no step of its own.
+                    s.coverFlowLetterStart = CoverFlowLetters.begin(at: top.sel, in: albums)
+                    f.log.letters += 1
+                }
+                if s.letterUntil > 0 {
+                    // While the letter shows, the follow waits on the middle cover; it goes on
+                    // from there once the letter has gone. The real strip under the letter strip
+                    // glides there from where it is, so it shows no jump while the letter fades in.
+                    f.place = Double(top.sel)
+                    f.spring.retarget(f.place, now: now, response: WheelFollow.response)
+                }
+            }
+            if s.letterUntil == 0 { f.spring.retarget(f.place, now: now, response: WheelFollow.response) }
+            s.wheelFollow = f
+        case .wheelFollowEnd:
+            guard var f = s.wheelFollow, f.liftedAt == nil else { return }
+            if s.letterUntil > 0 {
+                // The letter goes on as built; the real strip under it still glides to the middle
+                // cover (Codex on #993), and the follow ends when that glide rests.
+                f.liftedAt = now
+                f.still = false
+                s.wheelFollow = f
+                return
+            }
+            if let at = f.restStart(now: now) { f.log.rests += 1; f.log.longestRest = max(f.log.longestRest, now - at) }
+            f.log.liftGap = abs(f.place - f.place.rounded())
+            // The built glide to the middle cover, from the strip's place and speed.
+            f.place = Double(top.sel)
+            f.spring.retarget(f.place, now: now, response: CoverFlowSpring.response)
+            f.liftedAt = now
+            f.still = false
+            s.wheelFollow = f
+        default: break
+        }
+    }
+    /// CLA-370, on `.tick`: the lift's glide came to rest (the follow ends), or the strip rests
+    /// under a still thumb (the skin stops drawing frames until the next turn).
+    mutating func restWheelFollow() {
+        guard let f = s.wheelFollow else { return }
+        guard s.wheelFollows else { s.wheelFollow = nil; return }
+        guard f.spring.rests(at: now) else { return }
+        if f.liftedAt != nil { s.wheelFollow = nil } else if !f.still { s.wheelFollow?.still = true }
+    }
     @inline(never) mutating func applySelect() {
         switch action {
         case .select:

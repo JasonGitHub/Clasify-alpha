@@ -41,7 +41,7 @@ extension Action {
     public var isUserInput: Bool {
         switch self {
         case .wheel, .select, .menu, .holdHome, .holdCenter, .play, .next, .prev, .transport, .toggleShuffle, .cycleRepeat, .nowCoverTap,
-            .flowDrag, .flowLift, .flowTap,
+            .flowDrag, .flowLift, .flowTap, .wheelFollow, .wheelFollowEnd,
             .searchType, .searchDelete, .menuBarClick, .closeWindow, .deviceTurned, .view3D, .openKey:
             return true
         case .nowCoverFly, .tick, .playlistsLoaded, .tracksLoaded, .artistsLoaded, .readFailed, .playlistsRefreshed,

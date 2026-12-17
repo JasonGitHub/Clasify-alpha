@@ -42,6 +42,11 @@ public enum Action: Equatable, Sendable {
     /// time of `.flowSteps` while that coast still runs, and once more, `last`, when the coast
     /// ends: then its cover is the middle one and the coast is over. Not the person's input.
     case flowStep(token: Int, last: Bool)
+    /// CLA-370: the thumb on the phone's wheel while Cover Flow follows it (`AppState.wheelFollows`):
+    /// `turned` is the turn's angle in degrees since it started (+ clockwise, toward the last
+    /// album). It comes in place of `.wheel`, from the moment a press becomes a turn. A new turn
+    /// starts from 0 again. `.wheelFollowEnd` is the thumb's lift: the strip glides to its middle cover.
+    case wheelFollow(turned: Double), wheelFollowEnd
     /// CLA-183, card CS: a key typed on Search (a letter, a number or a space), and Delete
     /// there. On other screens they do nothing.
     case searchType(Character), searchDelete
@@ -505,7 +510,7 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     }
     // CLA-306: a tap on the middle cover is the center press. In its own function, with no
     // second `reduce` call: this frame is near the macOS test stack limit (CLA-187).
-    let action = flowFirst(&s, action)
+    let action = flowFirst(&s, action, env.now())
     // CLA-257: the cover tap's second step is MENU, when nothing changed since the tap.
     if case .nowCoverFly(let token) = action {
         guard let tap = s.coverTap, tap.token == token else { return [] }
@@ -718,11 +723,12 @@ extension ReducerRun {
         }
         switch action {  // change 312: a key or a wheel turn; a later beta answer shows nothing
         case .wheel, .select, .menu, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .nowCoverTap,
-            .flowDrag, .flowLift, .flowTap: s.touched = true
+            .flowDrag, .flowLift, .flowTap, .wheelFollow, .wheelFollowEnd: s.touched = true
         default: break
         }
         switch action {  // CLA-173: another input ends a start that waits on the covers
-        case .wheel, .select, .menu, .next, .prev, .toggleShuffle, .cycleRepeat, .nowCoverTap, .flowDrag, .flowLift, .flowTap:
+        case .wheel, .select, .menu, .next, .prev, .toggleShuffle, .cycleRepeat, .nowCoverTap, .flowDrag, .flowLift, .flowTap,
+            .wheelFollow, .wheelFollowEnd:
             if s.startOnCovers { s.startOnCovers = false; s.startToken = nil }
         case .transport:
             // CLA-224 (Codex on #731): a lock card key is the latest word on the music, so a list
@@ -740,6 +746,7 @@ extension ReducerRun {
         case .select: applySelect()
         case .nowCoverTap: applyCoverTap()
         case .flowDrag, .flowLift, .flowTap, .flowStep: applyFlowFinger()
+        case .wheelFollow, .wheelFollowEnd: applyWheelFollow()
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
         case .wake, .touchDown, .appInactive, .appActive: break  // CLA-226: `reduce` takes them
         case .holdCenter:
@@ -771,7 +778,7 @@ extension ReducerRun {
         if !s.arrived || s.deviceTurned {
             switch action {
             case .wheel, .select, .menu, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .nowCoverTap,
-                .flowDrag, .flowLift, .flowTap, .flowStep: return []
+                .flowDrag, .flowLift, .flowTap, .flowStep, .wheelFollow, .wheelFollowEnd: return []
             default: break
             }
         }
@@ -932,7 +939,7 @@ extension ReducerRun {
             // CE.1: a click on the menu bar icon and a ⌘ turn are input too (mock), so the next
             // hint waits 3 s after them: the menu bar hint does not glow the moment a turn ends it.
             case .wheel, .select, .menu, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .menuBarClick, .deviceTurned,
-                .searchType, .searchDelete:
+                .searchType, .searchDelete, .wheelFollow:
                 if let hint = tourShown, !s.hintsDone.contains(hint) {
                     let n = s.tourHides[hint, default: 0] + 1
                     s.tourHides[hint] = n
@@ -1014,7 +1021,7 @@ private let emptyStart = "No songs"
 @inline(never) private func nowLoadingIgnores(_ s: AppState, _ action: Action) -> Bool {
     guard s.top.screen.nowLoadingList != nil else { return false }
     switch action {
-    case .wheel, .select, .play, .next, .prev, .holdCenter, .toggleShuffle, .cycleRepeat: return true
+    case .wheel, .select, .play, .next, .prev, .holdCenter, .toggleShuffle, .cycleRepeat, .wheelFollow, .wheelFollowEnd: return true
     default: return false
     }
 }
@@ -1034,7 +1041,16 @@ private let emptyStart = "No songs"
 /// CLA-306: a tap on the middle Cover Flow cover becomes `.select`: it opens the song panel.
 /// Any other input ends a drag or a coast where the strip is. Its own function, so `reduce`'s
 /// debug stack frame does not grow (CLA-187: macOS test threads have 512 KB).
-@inline(never) private func flowFirst(_ s: inout AppState, _ action: Action) -> Action {
+@inline(never) private func flowFirst(_ s: inout AppState, _ action: Action, _ now: Double) -> Action {
+    // CLA-370: any other input ends the thumb's follow (Select, Play and MENU act on its middle
+    // cover). A finger on the strip starts where the follow draws it, so the strip does not jump.
+    if s.wheelFollow != nil && action.isUserInput && !action.isWheelFollow {
+        if case .flowDrag = action, s.flowGesture == nil, let shown = s.wheelShownPos(at: now) {
+            s.flowGesture = .drag(start: shown, travel: 0)
+            s.flowCaught = false
+        }
+        s.wheelFollow = nil
+    }
     if case .flowTap(let index) = action, s.flowTakes, index == s.top.sel, !s.flowCaught {
         s.flowGesture = nil
         return .select

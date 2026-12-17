@@ -478,6 +478,13 @@ public final class Store {
     }
 
     /// CLA-306: a finger action moved Cover Flow's middle cover (the panel did not open).
+    /// CLA-370: the play log line of a thumb's follow that ended with this action (its glide came
+    /// to rest, another input or screen ended it, or a new turn started during its glide).
+    nonisolated static func wheelFollowLine(from old: AppState, to new: AppState, now: Double) -> String? {
+        guard let ended = old.wheelFollow, new.wheelFollow?.log.startedAt != ended.log.startedAt else { return nil }
+        return ended.line(now: now)
+    }
+
     nonisolated static func flowMoved(from old: AppState, to new: AppState) -> Bool {
         old.top.screen == .coverFlow && new.top.screen == .coverFlow && old.stack.count == new.stack.count
             && old.top.sel != new.top.sel
@@ -536,6 +543,10 @@ public final class Store {
         if let settingsStore, state.settings != before.settings { state.settings.save(to: settingsStore) }
         if let settingsStore { saveResumeSpot(action, from: before, to: settingsStore) }
         if case .wheel = action, wheelMoved(from: before, to: state) { onWheelStep?() }
+        // CLA-370: the thumb's follow brought another cover to the middle: the wheel's own click
+        // and tap, once per change, and the cover loads start there (as a finger's step).
+        if case .wheelFollow = action, wheelMoved(from: before, to: state) { onWheelStep?(); onFlowMoved?() }
+        if playLog.isOn, let line = Self.wheelFollowLine(from: before, to: state, now: now) { playLog.add(line) }
         // CLA-306: a cover that the finger or a coast brings to the middle taps (no click sound).
         var flowMoved = false, flowTicked = false
         if action.isFlow, Self.flowMoved(from: before, to: state) {

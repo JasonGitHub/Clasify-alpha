@@ -21,6 +21,10 @@ import SwiftUI
     static let fadeIn = 0.15, fadeOut = 0.3
     /// The most the letter strip starts away from its place (mock 2 A).
     static let startGap = 0.45
+    /// CLA-370 (CTO Q6): under the thumb's follow the real strip lags its album by up to ~1.4
+    /// place on a fast circle (spring 0.15 s); the letter strip starts where it is drawn, so the
+    /// 0.45 cap would make a jump (film: 0.29 place at 0.74). Steps keep the mock's 0.45.
+    static let followStartGap = 1.5
 
     /// The letter strip's albums, by index in the Cover Flow list.
     private(set) var slots: [Int] = []
@@ -43,7 +47,7 @@ import SwiftUI
     func changed(to strip: CoverFlowLetters.Strip?, in state: AppState, now: Double, reduceMotion: Bool) {
         let sel = (state.stack.last { $0.screen == .coverFlow } ?? state.top).sel
         if let strip {
-            show(strip, sel: sel, now: now, reduceMotion: reduceMotion)
+            show(strip, sel: sel, now: now, reduceMotion: reduceMotion, following: state.wheelFollow != nil)
         } else {
             let cut = reduceMotion || state.top.screen != .coverFlow || state.nowOverCovers
             end(cut ? .cut : state.flowGesture != nil ? .fade : .handOver, sel: sel, now: now)
@@ -51,7 +55,7 @@ import SwiftUI
     }
 
     /// The letter strip came, or moved to another place.
-    func show(_ strip: CoverFlowLetters.Strip, sel: Int, now: Double, reduceMotion: Bool) {
+    func show(_ strip: CoverFlowLetters.Strip, sel: Int, now: Double, reduceMotion: Bool, following: Bool = false) {
         slots = strip.slots
         if reduceMotion {
             // The built glide is off: the letter strip jumps to its place, as the real one does.
@@ -67,7 +71,8 @@ import SwiftUI
             return
         }
         let seen = drawn.place(now: now)
-        let off = min(max((seen?.pos ?? Double(sel)) - Double(sel), -Self.startGap), Self.startGap)
+        let gap = following ? Self.followStartGap : Self.startGap
+        let off = min(max((seen?.pos ?? Double(sel)) - Double(sel), -gap), gap)
         letter = CoverFlowSpring(at: Double(strip.place) + off, speed: seen?.speed ?? 0, target: Double(strip.place), now: now)
         cameAt = now
         leftAt = nil
@@ -90,6 +95,7 @@ import SwiftUI
         if how == .cut {
             letter = nil
             real = nil
+            offset = nil  // CLA-370
             return
         }
         guard let letter, leftAt == nil else { return }
@@ -111,6 +117,20 @@ import SwiftUI
     /// at once, not the hand-over's spring (the letter strip goes on fading out).
     func fingerDown() {
         real = nil
+    }
+
+    /// Codex on #986: the selected album changed during a hand-over (a wheel step, Next or
+    /// Previous): the real strip glides on to it from its place, with its speed.
+    func moved(to sel: Int, now: Double) {
+        guard var real else { return }
+        real.retarget(Double(sel), now: now)
+        self.real = real
+    }
+
+    /// Designer 2 on #986: the letter strip draws the name lines while it comes and shows (no
+    /// cross-fade with the real strip's); the real strip draws them again as it fades out.
+    var namesFromLetters: Bool {
+        letter != nil && leftAt == nil
     }
 
     /// The letter strip's place and strength at `now`; nil when it does not show.
@@ -145,6 +165,24 @@ import SwiftUI
         return real.pos(at: now)
     }
 
+    /// CLA-370: the thumb's follow took over a hand-over: the hand-over's place and speed less the
+    /// follow's, gliding to 0, added to the follow's place. Nil: none.
+    private(set) var offset: CoverFlowSpring?
+
+    /// CLA-370: the thumb turns during a hand-over: the strip follows the thumb from the place
+    /// and speed it has, so it does not jump. `pos` and `speed`: the follow's at this moment.
+    func follow(from pos: Double, speed: Double, now: Double) {
+        guard let real else { return }
+        offset = CoverFlowSpring(at: real.pos(at: now) - pos, speed: real.speed(at: now) - speed, target: 0, now: now)
+        self.real = nil
+    }
+
+    /// CLA-370: the offset to add to the follow's place at `now` (0 once it has faded out).
+    func followOffset(now: Double) -> Double {
+        guard let offset, !offset.rests(at: now) else { return 0 }
+        return offset.pos(at: now)
+    }
+
     /// The real strip hides while the letter strip shows in full (it would show through between
     /// the letter strip's covers), and shows at once when the letter strip begins to go.
     func realHidden(now: Double) -> Bool {
@@ -153,7 +191,8 @@ import SwiftUI
 
     /// True while a frame must be drawn for the letter strip or a hand-over.
     func running(now: Double) -> Bool {
-        letter != nil || real != nil
+        if let offset, !offset.rests(at: now) { return true }  // CLA-370
+        return letter != nil || real != nil
     }
 
     /// The album in the letter strip's drawn middle (the big letter's text, spec), if it shows.
@@ -174,6 +213,8 @@ extension EnvironmentValues {
     @Entry var letterGlide: LetterGlide? = nil
     /// CLA-308 part 2, tests only: the clock Cover Flow's letter strip reads (the film's frames).
     @Entry var flowNow: (@MainActor @Sendable () -> Double)? = nil
+    /// CLA-370, tests only: the reducer's clock that the thumb's follow is drawn at (the film).
+    @Entry var flowClock: (@MainActor @Sendable () -> Double)? = nil
 }
 
 /// The real strip's drawn place and speed, from its last two frames (`CoverFlowStrip.drawn`).

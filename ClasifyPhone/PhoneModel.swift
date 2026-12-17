@@ -371,7 +371,11 @@ final class PhoneModel {
         // the next 250 ms tick.
         // CLA-306: not on each finger move (up to 120 a second): the store's `onFlowMoved` starts
         // them when the middle cover changes. A tap still does (on the middle cover it opens the panel).
-        let fingerMove = if case .flowDrag = action { true } else if case .flowLift = action { true } else { false }
+        // CLA-370: nor on each move of the thumb's follow: `onFlowMoved` comes when the middle changes.
+        let fingerMove = switch action {
+        case .flowDrag, .flowLift, .wheelFollow, .wheelFollowEnd: true
+        default: false
+        }
         if store.state.coverFlowFrame != nil && !fingerMove { artwork.coverFlowMoved(in: store.state) }
     }
 
