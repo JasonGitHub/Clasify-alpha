@@ -147,7 +147,8 @@ import Testing
 
     func exited(_ s: AppState) -> AppState {
         var s = s
-        _ = reduce(&s, .tick, Dependencies(now: { s.firstRun.exitAt ?? 0 }, random: { _ in 0 }))
+        let at = s.firstRun.exitAt ?? 0
+        _ = reduce(&s, .tick, Dependencies(now: { at }, random: { _ in 0 }))
         return s
     }
 
