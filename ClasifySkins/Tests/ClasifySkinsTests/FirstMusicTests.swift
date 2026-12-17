@@ -204,6 +204,18 @@ import Testing
                 if name == "hold" {  // light now
                     let px = rgb(b, look.screen.minX + 4, look.screen.minY + 4, scale)
                     #expect(min(px.r, px.g, px.b) > 180)
+                    // The pen's light stays colored on the light screen, as in the mock: no white
+                    // rim around "Music" and no white disc at the i dot (MATCH 1090f9f). Nothing
+                    // may be lighter than the light screen's top, #f4f8fb (sum 743): 1090f9f had
+                    // about 1,800 such points here, the mock has none.
+                    var white = 0
+                    for y in stride(from: look.screen.minY, to: look.screen.maxY, by: 1) {
+                        for x in stride(from: look.screen.minX, to: look.screen.maxX, by: 1) {
+                            let c = rgb(b, x, y, scale)
+                            if c.r + c.g + c.b > 746 { white += 1 }
+                        }
+                    }
+                    #expect(white < 20, "\(white) points lighter than the screen at the hold")
                 }
             }
         }
