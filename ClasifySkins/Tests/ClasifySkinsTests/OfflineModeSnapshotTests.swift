@@ -56,16 +56,22 @@ extension PocketSnapshotTests {
         let renderer = ImageRenderer(content: OfflineMark().background(Color.white))
         renderer.scale = scale
         let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+           let png = bitmap.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("cla365-mark-alone-s4.png"))
+        }
         #expect(bitmap.pixelsWide == Int((12.35 * scale).rounded(.up)) && bitmap.pixelsHigh == Int(11 * scale))
         var blue = 0, left = Int.max, right = 0
+        var columns = [Int](repeating: 0, count: bitmap.pixelsWide)
         for y in 0..<bitmap.pixelsHigh {
             for x in 0..<bitmap.pixelsWide {
                 let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) ?? .white
                 if c.blueComponent > 0.6 && c.redComponent < 0.4 {
-                    blue += 1; left = min(left, x); right = max(right, x)
+                    blue += 1; left = min(left, x); right = max(right, x); columns[x] += 1
                 }
             }
         }
+        print("CLA-365 mark alone: \(bitmap.pixelsWide)x\(bitmap.pixelsHigh) px, blue per column \(columns)")
         #expect(blue > 100, "the mark draws its blue fill")
         // The ink from 0.75 pt (0.5 unit x 11/9 + the centring) to 0.75 + 8.88 x 11/9 pt.
         #expect(abs(Double(left) / scale - 0.75) <= 0.5 && abs(Double(right + 1) / scale - (0.75 + 8.88 * 11 / 9)) <= 0.5,
