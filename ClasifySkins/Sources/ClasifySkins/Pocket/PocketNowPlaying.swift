@@ -535,9 +535,27 @@ struct FlatTilt: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .padding(.vertical, Self.border)
-            .drawingGroup()
-            .padding(.vertical, -Self.border)
+            .modifier(FlatLayer(border: Self.border))
             .modifier(Tilt(perspective: perspective))
+    }
+}
+
+/// One flat layer (`drawingGroup`, #824) with `border` clear points above and below its content,
+/// for a layer that a 3D effect turns or tilts afterwards (CLA-361 `FlatTilt`, CLA-363 Cover
+/// Flow). Core Animation draws a turned layer's inside smoothly, from its texture, but not the
+/// layer's own outline; with the clear points the content's top and bottom edges lie inside the
+/// layer. The negative padding gives the layout back its size, so the effect's origin and every
+/// inner pixel stay as before. Still one layer, so no extra offscreen pass; its texture is
+/// `2 x border` points taller. Only above and below: the turns keep the sides upright, and a
+/// clear column there would let the texture's filter bleed a faint extra column beside them.
+struct FlatLayer: ViewModifier {
+    /// The clear border above and below, in points. 0 = the plain `drawingGroup` (tests).
+    var border: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.vertical, border)
+            .drawingGroup()
+            .padding(.vertical, -border)
     }
 }

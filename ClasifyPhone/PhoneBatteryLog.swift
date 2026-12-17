@@ -1,4 +1,5 @@
 import ClasifyCore
+import ClasifyShell
 import UIKit
 
 /// CLA-226 (log only): play log lines to measure battery use per screen state. A line at the
@@ -10,14 +11,17 @@ import UIKit
 @MainActor
 final class PhoneBatteryLog {
     private weak var store: Store?
+    /// Play log memory line: the cover counts; given at `start`, before the first line.
+    private var artwork: ArtworkLoader?
     private var last: Double?
     private var observer: NSObjectProtocol?
 
     init(store: Store) { self.store = store }
 
     /// The first line, when the battery reading runs (`PhoneBattery` turns it on).
-    func start() {
+    func start(artwork: ArtworkLoader) {
         guard last == nil else { return }
+        self.artwork = artwork
         write("start")
         observer = NotificationCenter.default.addObserver(
             forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main
@@ -53,5 +57,6 @@ final class PhoneBatteryLog {
             app: app, brightness: screen.map { Double($0.brightness) },
             lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
             playing: store?.state.isPlaying ?? false, why: why))
+        if let artwork { PhoneMemory.log(MemoryLine.battery(why), artwork: artwork) }  // play log: memory line with each battery line
     }
 }
