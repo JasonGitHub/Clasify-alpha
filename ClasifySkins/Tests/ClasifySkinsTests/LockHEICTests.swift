@@ -112,7 +112,7 @@ import Testing
         let image = try Self.photo()
         var thumb = LockThumb()
         _ = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0)
-        let b = thumb.take(id: "b", small: try #require(LockThumbTests.picture(side: 300)), large: nil, smallLoading: false, at: 1)
+        let b = thumb.take(id: "b", small: LockThumbTests.picture(side: 300), large: nil, smallLoading: false, at: 1)
         let heicA = try #require(LockCardContent.heicThumbnail(of: image))
         let landed = thumb.landed(id: "a", heicA, ms: 200)
         #expect(!landed.changed)
@@ -129,7 +129,7 @@ import Testing
         #expect(!landed.changed)
         #expect(landed.line == "lock card thumbnail: heic failed, jpeg kept, 250 ms")
         #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 1).data == first.data)
-        let next = thumb.take(id: "b", small: try #require(LockThumbTests.picture(side: 300)), large: nil, smallLoading: false, at: 2)
+        let next = thumb.take(id: "b", small: LockThumbTests.picture(side: 300), large: nil, smallLoading: false, at: 2)
         #expect(next.data != nil && next.encode == nil)
     }
 
