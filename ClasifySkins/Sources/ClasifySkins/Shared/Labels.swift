@@ -124,6 +124,7 @@ enum Labels {
         case .screenGlass: return RowText(label: "Screen", value: state.screenGlass.rawValue)  // CLA-227
         // CLA-226; Jason 01:33 JST 12-15: was "Keep Screen On" with On / Off.
         case .keepScreenOn: return RowText(label: "Screen On", value: state.keepScreenOn ? "While Playing" : "Off")
+        case .offlineMode: return RowText(label: "Offline Mode", value: state.offlineSetting ? "On" : "Off")  // CLA-365
         case .brightness: return RowText(label: "Brightness", opens: true)  // CLA-360: no value, the chevron
         case .about: return RowText(label: "About", opens: true)
         case .logOut: return RowText(label: "Log out", opens: true)

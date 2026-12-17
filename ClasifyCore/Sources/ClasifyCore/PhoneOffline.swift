@@ -1,0 +1,198 @@
+import Foundation
+
+/// CLA-365 (Jason "ok approved, build this" 01:57 JST 12-18; spec offline-mode-build-spec.md):
+/// what this iPhone holds downloaded, from the app's downloaded-only library read. Store IDs as
+/// the tracks and rows carry them. A downloaded song is here by its library ID and, when it has
+/// one, by its catalog ID too: a playlist row can carry the catalog ID (CLA-365 plan s.1).
+public struct DownloadedSet: Equatable, Sendable {
+    /// Track IDs (`Track.id`) of the downloaded songs.
+    public var songs: Set<String>
+    /// Playlist IDs (`Playlist.id`) of the playlists with a downloaded song.
+    public var playlists: Set<String>
+    /// Artist IDs (`Playlist.id` of an artist row) with a downloaded song.
+    public var artists: Set<String>
+    /// The artist names of the downloaded songs, folded (`fold`): an artist row shows by its name
+    /// too, when its ID is not in `artists`.
+    public var artistNames: Set<String>
+
+    public init(songs: Set<String>, playlists: Set<String> = [], artists: Set<String> = [], artistNames: Set<String> = []) {
+        self.songs = songs; self.playlists = playlists; self.artists = artists
+        self.artistNames = Set(artistNames.map(Self.fold))
+    }
+
+    public func has(_ track: Track) -> Bool { songs.contains(track.id) }
+
+    /// A name with no case and no accents, for `artistNames`.
+    public static func fold(_ name: String) -> String {
+        name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+}
+
+/// CLA-365: the phone's offline state, on the heap (`AppState.offlineBox`). The Mac's own
+/// offline (`AppState.offline`: it pauses, blocks Play and every read) is never set on the phone.
+struct PhoneOffline: Equatable, Sendable {
+    /// The Settings row "Offline Mode" (saved).
+    var setting = false
+    /// The network has been gone for `AppState.offlineWait` seconds (spec s.1).
+    var noNetwork = false
+    /// The last network path (`.networkPath`): true satisfied, false not; nil none yet. And when it came.
+    var path: Bool?
+    var pathAt = 0.0
+    /// A network that held `offlineWait` seconds was seen, so a loss is a change the person
+    /// sees a toast for. Not at an open with no network (CTO Q3: no toast then).
+    var hadNetwork = false
+    /// The last downloaded-only read that worked; nil before one (no filter, CTO Q1).
+    var downloaded: DownloadedSet?
+    /// The top list frame that loads, and since when (the 10 s limit, spec s.5).
+    var loading: LoadClock?
+
+    /// The downloaded set the lists filter by now, or nil.
+    var filter: DownloadedSet? { setting || noNetwork ? downloaded : nil }
+}
+
+/// CLA-365: the frame whose load runs, by its place in the stack and its token, and its start.
+struct LoadClock: Equatable, Sendable {
+    var depth: Int, token: Int, since: Double
+}
+
+extension AppState {
+    /// CLA-365 spec s.1: a change of the network counts after it held this long, both ways.
+    public static let offlineWait = 3.0
+    /// CLA-365 spec s.5: a list loads this long at most, then "Can’t reach" shows.
+    public static let loadLimit = 10.0
+
+    /// CLA-365: the Settings row "Offline Mode".
+    public var offlineSetting: Bool {
+        get { offlineBox.value.setting }
+        set { offlineBox.value.setting = newValue }
+    }
+    /// CLA-365: offline by the setting or by itself (the title bar mark). The phone only.
+    public var isOffline: Bool { features.offlineMode && (offlineBox.value.setting || offlineBox.value.noNetwork) }
+    /// CLA-365: the lists show downloaded music only: offline, and the downloaded set is known.
+    public var downloadedOnly: Bool { features.offlineMode && offlineBox.value.filter != nil }
+    /// CLA-365: the last downloaded-only read's set, nil before one.
+    public var downloaded: DownloadedSet? { offlineBox.value.downloaded }
+
+    /// CLA-365: a network change has held `offlineWait`, or a list has loaded `loadLimit`.
+    func offlineDue(at now: Double) -> Bool {
+        guard features.offlineMode else { return false }
+        let o = offlineBox.value
+        if let path = o.path, now - o.pathAt >= Self.offlineWait {
+            if path ? (o.noNetwork || !o.hadNetwork) : !o.noNetwork { return true }
+        }
+        if let load = o.loading, now - load.since >= Self.loadLimit { return true }
+        return false
+    }
+
+    /// CLA-365: whether this list row shows offline. Songs, albums and Cover Flow follow the
+    /// songs (`tracks(in:)`); artists and playlists have rows of their own.
+    func showsOffline(artist: Playlist) -> Bool {
+        guard let set = offlineBox.value.filter, features.offlineMode else { return true }
+        if set.artists.contains(artist.id) || set.artistNames.contains(DownloadedSet.fold(artist.name)) { return true }
+        // An artist read before, or one that only playlist songs have: by its songs.
+        return (loadedTracks.contains(artist.id) || Playlist.outsideArtistName(artist.id) != nil) && !tracks(in: artist.id).isEmpty
+    }
+    func showsOffline(playlist id: String) -> Bool {
+        guard let set = offlineBox.value.filter, features.offlineMode else { return true }
+        if set.playlists.contains(id) { return true }
+        // A playlist read before: by its songs (MusicKit's downloaded playlists can miss one).
+        return loadedTracks.contains(id) && !tracks(in: id).isEmpty
+    }
+}
+
+extension ReducerRun {
+    /// CLA-365 toast: the network came back by itself.
+    var backOnline: String { "You’re back online" }
+
+    /// `.networkPath` and `.downloadedRead`.
+    @inline(never) mutating func applyOffline() {
+        guard s.features.offlineMode else { return }
+        switch action {
+        case .networkPath(let ok):
+            guard s.offlineBox.value.path != ok else { return }
+            s.offlineBox.value.path = ok
+            s.offlineBox.value.pathAt = now
+        case .downloadedRead(let set):
+            // A read that failed keeps the last set (or none): no guess filter.
+            if let set, set != s.offlineBox.value.downloaded { s.offlineBox.value.downloaded = set }
+        default: break
+        }
+    }
+
+    /// On `.tick`: the 3 s rule both ways, with its toasts; the 10 s load limit.
+    mutating func offlineTick() {
+        guard s.features.offlineMode else { return }
+        let o = s.offlineBox.value
+        if let path = o.path, now - o.pathAt >= AppState.offlineWait {
+            if path {
+                if !o.hadNetwork { s.offlineBox.value.hadNetwork = true }
+                if o.noNetwork {
+                    s.offlineBox.value.noNetwork = false
+                    if !o.setting { toast(backOnline) }  // spec s.4: no toast while Offline Mode is On
+                }
+            } else if !o.noNetwork {
+                s.offlineBox.value.noNetwork = true
+                if !o.setting && o.hadNetwork { toast(offlineStart) }
+            }
+        }
+        if let load = s.offlineBox.value.loading, now - load.since >= AppState.loadLimit {
+            s.offlineBox.value.loading = nil
+            // Spec s.5: loading shapes 10 s at most, then "Can’t reach" (the error look; Center
+            // tries again, MENU goes back, as built). A late answer is dropped, as for any error.
+            if s.stack.count == load.depth, top.token == load.token, top.loading {
+                top.loading = false
+                top.error = true
+            }
+        }
+    }
+
+    /// After each action: an open list that the offline filter changed keeps its selected item
+    /// when it is still there, else goes to the top (spec s.5); the load clock follows the top frame.
+    mutating func offlineAfter(_ before: Heap<PhoneOffline>) {
+        guard s.features.offlineMode else { return }
+        if before.value.filter != s.offlineBox.value.filter { remapOffline(from: before) }
+        let loads = top.loading && Self.limitsLoad(top.screen)
+        let clock = s.offlineBox.value.loading
+        if !loads {
+            if clock != nil { s.offlineBox.value.loading = nil }
+        } else if clock?.depth != s.stack.count || clock?.token != top.token {
+            s.offlineBox.value.loading = LoadClock(depth: s.stack.count, token: top.token, since: now)
+        }
+    }
+
+    /// The list screens that the 10 s load limit covers.
+    static func limitsLoad(_ screen: Screen) -> Bool {
+        switch screen {
+        case .tracks, .albumPanel, .playlists, .artists, .albums, .coverFlow: true
+        default: false
+        }
+    }
+
+    /// Each list frame keeps its selected row by its ID, else goes to the top.
+    @inline(never) mutating func remapOffline(from before: Heap<PhoneOffline>) {
+        let after = s.offlineBox
+        s.offlineBox = before
+        let old = s.stack.map { s.rows(for: $0) }
+        s.offlineBox = after
+        for i in s.stack.indices where !old[i].isEmpty {
+            let frame = s.stack[i]
+            guard Self.remaps(frame.screen) else { continue }
+            let rows = s.rows(for: frame)
+            let picked = old[i].indices.contains(frame.sel) ? old[i][frame.sel] : nil
+            if let picked, let at = rows.firstIndex(of: picked) {
+                s.stack[i].sel = at
+                s.stack[i].off = max(0, at - (frame.sel - frame.off))
+            } else {
+                s.stack[i].sel = 0
+                s.stack[i].off = 0
+            }
+        }
+    }
+
+    static func remaps(_ screen: Screen) -> Bool {
+        switch screen {
+        case .tracks, .albumPanel, .playlists, .artists, .albums, .coverFlow: true
+        default: false
+        }
+    }
+}

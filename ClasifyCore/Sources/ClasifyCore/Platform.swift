@@ -123,6 +123,10 @@ public struct Features: Equatable, Sendable {
     /// CLA-370 (Jason "ok" 23:51 JST 12-17, mock "New"): Cover Flow's strip follows the thumb on
     /// the wheel (`WheelFollow`). The phone only.
     public var coverFlowFollow: Bool
+    /// CLA-365 (Jason "ok approved, build this" 01:57 JST 12-18): Offline Mode, the Settings row
+    /// and the automatic offline after 3 s with no network; offline, the lists show downloaded
+    /// music only (`PhoneOffline`). The phone only. The Mac keeps its own `AppState.offline`.
+    public var offlineMode: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -162,6 +166,7 @@ public struct Features: Equatable, Sendable {
         coverFlowLetters = !mac
         fastSpin = mac ? .mac : .phone
         coverFlowFollow = !mac
+        offlineMode = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

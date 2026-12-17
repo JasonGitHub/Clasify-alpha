@@ -21,6 +21,8 @@ final class AlbumListCache: Sendable, Equatable {
         var artPool: [Track]?
         var libraryJoins: [String: LibraryJoin.Join]?
         var movedEntries: [String: String?] = [:]
+        /// CLA-365: each list's downloaded songs, while the lists show downloaded music only.
+        var downloaded: [String: [Track]] = [:]
     }
     private let lists = Mutex(Lists())
     /// CLA-308: a number new for each box, so a reader outside the store can tell that an input
@@ -28,6 +30,13 @@ final class AlbumListCache: Sendable, Equatable {
     let generation = AlbumListCache.next.add(1, ordering: .relaxed).newValue
     private static let next = Atomic<Int>(0)
 
+    /// CLA-365: `AppState.tracks(in:)` offline, by list ID.
+    func downloaded(_ id: String, _ make: () -> [Track]) -> [Track] {
+        if let kept = lists.withLock({ $0.downloaded[id] }) { return kept }
+        let made = make()
+        lists.withLock { $0.downloaded[id] = made }
+        return made
+    }
     /// `outsideTracks`.
     func outside(_ make: () -> [Track]) -> [Track] {
         if let kept = lists.withLock({ $0.outside }) { return kept }

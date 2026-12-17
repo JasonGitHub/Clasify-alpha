@@ -306,6 +306,7 @@ extension ReducerRun {
             if s.scrollUntil > 0 && now > s.scrollUntil { s.scrollUntil = 0 }
             if s.letterUntil > 0 && now > s.letterUntil { s.letterUntil = 0; s.coverFlowLetterStart = nil }
             restWheelFollow()
+            offlineTick()  // CLA-365
             checkBeta()
 
         case .position(let t, let gen):

@@ -41,7 +41,9 @@ extension AppState {
         let resumeDone = resumePlayDue(at: now)
         // CLA-370: the thumb's follow came to rest, or its lift's glide ended.
         let followDone = wheelFollowDue(at: now)
-        return followDone || resumeDone || idleDone || darkDone || holdDone || toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
+        // CLA-365: a network change held 3 s, or a list loaded 10 s.
+        let offlineDone = offlineDue(at: now)
+        return offlineDone || followDone || resumeDone || idleDone || darkDone || holdDone || toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
             || betaDone || activateDone || readDone || searchDone || firstStepDone || lockDone
     }
 }

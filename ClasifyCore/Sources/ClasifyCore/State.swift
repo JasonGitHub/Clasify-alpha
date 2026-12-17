@@ -314,6 +314,8 @@ public enum Row: Equatable, Sendable {
     /// CLA-223: the Library setting (CLA-250: was "Songs"), "All" (the default) or "Library Only"
     /// (`AppState.songsScope`).
     case songsScope
+    /// CLA-365: the iPhone's "Offline Mode" row, after Library, before Cover Flow: On or Off.
+    case offlineMode
     /// CLA-220: the Cover Flow setting, "Albums Only" or "All" (`coverFlowShows`).
     case coverFlowShows
     /// CLA-259: the Artists setting, "My Songs" or "Popular" (`AppState.artistShows`).
@@ -1325,6 +1327,11 @@ public struct AppState: Equatable, Sendable {
     /// about 70 bytes, and each byte of AppState adds to the reducer's debug stack frame (macOS
     /// test threads crashed with signal 10 when these were inline).
     var flowBox = Heap(FlowState())
+    /// CLA-365: the phone's offline state (`PhoneOffline`), on the heap as `flowBox`. The lists
+    /// are made again when the filter they show changes.
+    var offlineBox = Heap(PhoneOffline()) {
+        didSet { if oldValue.value.filter != offlineBox.value.filter { albumLists = AlbumListCache() } }
+    }
     /// CLA-306: a finger's drag or a flick's coast on the iPhone's Cover Flow strip.
     public var flowGesture: FlowGesture? {
         get { flowBox.value.gesture }
@@ -1888,6 +1895,15 @@ public struct AppState: Equatable, Sendable {
     /// (CLA-46). Before that, its songs in Liked Songs in disc and track order, so the album's
     /// cover and a playing song from it can show.
     public func tracks(in playlist: String) -> [Track] {
+        // CLA-365: offline, downloaded songs only. Every list, album, Cover Flow and the main
+        // menu covers read songs here, so they follow.
+        guard features.offlineMode, let set = offlineBox.value.filter else { return allTracks(in: playlist) }
+        return albumLists.downloaded(playlist) { allTracks(in: playlist).filter(set.has) }
+    }
+
+    /// A playlist's tracks with no offline filter (CLA-365): the song that plays, and the reads
+    /// that compare a new answer with the list.
+    func allTracks(in playlist: String) -> [Track] {
         if let list = library.first(where: { $0.id == playlist }) { return list.tracks }
         if Playlist.outsideArtistName(playlist) != nil { return outsideArtistSongs(playlist) }  // CLA-250 step E
         guard Album.isID(playlist) else { return [] }
@@ -1965,7 +1981,10 @@ public struct AppState: Equatable, Sendable {
                 found[join.outside] = album
             }
         }
-        let keyed = order.compactMap { found[$0] }.map { album -> (key: Album.SortKey, album: Album) in
+        // CLA-365: offline, only albums with a downloaded song (`tracks(in:)` filters).
+        let shown = features.offlineMode && offlineBox.value.filter != nil
+            ? order.filter { !tracks(in: $0).isEmpty } : order
+        let keyed = shown.compactMap { found[$0] }.map { album -> (key: Album.SortKey, album: Album) in
             (Album.SortKey(album.name), album)
         }
         return keyed.sorted { ($0.key, $0.album.id) < ($1.key, $1.album.id) }.map(\.album)
@@ -1987,7 +2006,7 @@ public struct AppState: Equatable, Sendable {
     /// The songs that Albums and Cover Flow group into albums: `albumsList`'s, then with
     /// `albumsHaveAll` the `outsideTracks`.
     var albumTracks: [Track] {
-        let library = tracks(in: albumsList)
+        let library = allTracks(in: albumsList)  // CLA-365: the albums are filtered at the end (`makeAlbums`)
         guard albumsHaveAll else { return library }
         // CLA-340: a joined library album's songs show under the outside album (`outsideTracks`).
         let joins = libraryJoins
@@ -1999,14 +2018,14 @@ public struct AppState: Equatable, Sendable {
     var libraryJoins: [String: LibraryJoin.Join] {
         albumLists.libraryJoins {
             guard albumsHaveAll else { return [:] }
-            return LibraryJoin.joins(library: tracks(in: albumsList), outside: playlistOnlyTracks)
+            return LibraryJoin.joins(library: allTracks(in: albumsList), outside: playlistOnlyTracks)
         }
     }
 
     /// The All list's songs whose album is not a library album (before any join).
     private var playlistOnlyTracks: [Track] {
-        let ids = Set(tracks(in: albumsList).compactMap { $0.album?.id })
-        return tracks(in: Playlist.allSongsID).filter { $0.album.map { !ids.contains($0.id) } ?? false }
+        let ids = Set(allTracks(in: albumsList).compactMap { $0.album?.id })
+        return allTracks(in: Playlist.allSongsID).filter { $0.album.map { !ids.contains($0.id) } ?? false }
     }
 
     /// CLA-250: the songs of the All list (`Playlist.allSongsID`) whose album is not a library
@@ -2017,16 +2036,17 @@ public struct AppState: Equatable, Sendable {
     var outsideTracks: [Track] { albumLists.outside { makeOutsideTracks() } }
     /// `albumsList`'s songs by album ID (CLA-250: one look-up, not a walk of the list).
     var libraryByAlbum: [String: [Track]] {
-        albumLists.libraryByAlbum { Dictionary(grouping: tracks(in: albumsList).filter { $0.album != nil }) { $0.album?.id ?? "" } }
+        // CLA-365: never filtered offline: a library reread writes album lists from it.
+        albumLists.libraryByAlbum { Dictionary(grouping: allTracks(in: albumsList).filter { $0.album != nil }) { $0.album?.id ?? "" } }
     }
     /// `outsideTracks` by album ID.
     var outsideByAlbum: [String: [Track]] {
         albumLists.outsideByAlbum { Dictionary(grouping: outsideTracks.filter { $0.album != nil }) { $0.album?.id ?? "" } }
     }
     private func makeOutsideTracks() -> [Track] {
-        let all = tracks(in: Playlist.allSongsID)
+        let all = allTracks(in: Playlist.allSongsID)
         guard !all.isEmpty else { return [] }
-        let library = tracks(in: albumsList)
+        let library = allTracks(in: albumsList)
         let ids = Set(library.compactMap { $0.album?.id })
         let key = Album.joinKey
         var joins: Set<String> = []
@@ -2091,7 +2111,7 @@ public struct AppState: Equatable, Sendable {
         // CLA-340: a library album shown as its outside album; an outside album whose playlist
         // songs left, shown as its library album.
         let moved = libraryJoins[id]?.outside ?? OutsideAlbum.moved(id, in: albumTracks)
-            ?? (OutsideAlbum.hasPicture(id) ? LibraryJoin.libraryAlbum(forOutside: id, in: tracks(in: albumsList)) : nil)
+            ?? (OutsideAlbum.hasPicture(id) ? LibraryJoin.libraryAlbum(forOutside: id, in: allTracks(in: albumsList)) : nil)
         guard let moved else { return nil }
         return albums.firstIndex { $0.id == moved }
     }
@@ -2100,7 +2120,7 @@ public struct AppState: Equatable, Sendable {
     /// has no playlist covers (Spotify, On This Mac).
     var coverFlowPlaylists: [Playlist] {
         guard words.coverFlowPlaylists, coverFlowShows == .all else { return [] }
-        return library.filter { !Playlist.isHidden($0.id) }
+        return library.filter { !Playlist.isHidden($0.id) && showsOffline(playlist: $0.id) }  // CLA-365
     }
 
     /// A Cover Flow cover by its ID: an album (`album(_:)`), or a playlist that Cover Flow shows.
@@ -2122,7 +2142,7 @@ public struct AppState: Equatable, Sendable {
 
     /// The track in its playlist, else in `extraTracks`.
     public func track(_ ref: TrackRef) -> Track? {
-        tracks(in: ref.playlist).first { $0.id == ref.track } ?? extraTracks.first { $0.id == ref.track }
+        allTracks(in: ref.playlist).first { $0.id == ref.track } ?? extraTracks.first { $0.id == ref.track }  // CLA-365: also offline
     }
 
     /// CLA-170: while the details of the current song are being read, Now Playing keeps the
@@ -2147,6 +2167,7 @@ public struct AppState: Equatable, Sendable {
         var rows: [Row] = features.serviceChoice ? [.service] : []
         rows += [.shuffle, .repeatMode]  // CLA-219: no Album Art row
         if words.songsScopeRow { rows.append(.songsScope) }  // CLA-223: after Repeat
+        if features.offlineMode { rows.append(.offlineMode) }  // CLA-365: after Library, before Cover Flow
         if words.coverFlowPlaylists { rows.append(.coverFlowShows) }  // CLA-220: where Album Art was
         if words.artistShowsRow && catalogPlays { rows.append(.artistShows) }  // CLA-259: after Cover Flow
         if bodyOn { rows.append(.body) }
@@ -2176,9 +2197,11 @@ public struct AppState: Equatable, Sendable {
                 + (searchOn && features.search ? [.search] : []) + [.settings]  // CLA-183, card CS; CLA-202
         case .playlists:
             // Card BN: Favorite Songs first. Card CR: none On This Mac, whose read has no favorites.
-            (words.libraryRows && service != .local ? [.playlist(Playlist.likedSongsID)] : [])
-                + library.filter { !Playlist.isHidden($0.id) }.map { .playlist($0.id) }
-        case .artists: artistRows.map { .artist($0.id) }  // CLA-250 step E
+            // CLA-365: offline, Favorite Songs shows unless its read songs hold no downloaded one.
+            (words.libraryRows && service != .local && (!downloadedOnly || !loadedTracks.contains(Playlist.likedSongsID)
+                || !tracks(in: Playlist.likedSongsID).isEmpty) ? [.playlist(Playlist.likedSongsID)] : [])
+                + library.filter { !Playlist.isHidden($0.id) && showsOffline(playlist: $0.id) }.map { .playlist($0.id) }  // CLA-365
+        case .artists: artistRows.filter { showsOffline(artist: $0) }.map { .artist($0.id) }  // CLA-250 step E; CLA-365
         case .albums: albums.map { .album($0.id) }
         case .coverFlow: coverFlowAlbums.map { .album($0.id) }  // CLA-220: a playlist's row has its ID
         case .tracks(let pl), .albumPanel(let pl): tracks(in: pl).map { .track($0.id) }

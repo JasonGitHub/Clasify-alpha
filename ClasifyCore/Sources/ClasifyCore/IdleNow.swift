@@ -46,7 +46,7 @@ extension Action {
             return true
         case .nowCoverFly, .tick, .playlistsLoaded, .tracksLoaded, .artistsLoaded, .readFailed, .playlistsRefreshed,
             .tracksRefreshed, .artistsRefreshed, .artTracksRead, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .launch,
-            .spotifyAppFound, .readProgress, .authDone, .restored, .notPremium, .offline, .batteryChanged,
+            .spotifyAppFound, .readProgress, .authDone, .restored, .notPremium, .offline, .networkPath, .downloadedRead, .batteryChanged,
             .expire, .accountChanged, .reset, .position, .trackEnded, .trackChanged, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackRead, .resumeRead, .adopted,
             .playbackFailed, .loadFailed, .libraryWords, .catalogPlays, .accessDenied, .betaBuild, .latestBeta, .activation,
             .loginCarriesActivate, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .checkActivation, .arrived,

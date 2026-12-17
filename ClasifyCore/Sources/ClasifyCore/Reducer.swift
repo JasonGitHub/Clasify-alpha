@@ -114,6 +114,12 @@ public enum Action: Equatable, Sendable {
     /// a late result of an older attempt is dropped. nil: a session that is in found it out.
     case notPremium(token: Int?)
     case offline(Bool)
+    /// CLA-365: the phone's network path (`NWPathMonitor`): true satisfied. A change counts
+    /// after it held `AppState.offlineWait` (on `.tick`). The phone only; the Mac sends `.offline`.
+    case networkPath(satisfied: Bool)
+    /// CLA-365: the downloaded-only library read ended: its set, or nil when it failed (the last
+    /// set stays). Offline, the lists show these songs only.
+    case downloadedRead(DownloadedSet?)
     /// The Mac's battery changed, as the app reads it from IOKit. nil when the Mac has no
     /// battery (an iMac or a Mac mini): the title bar shows no battery.
     case batteryChanged(Battery?)
@@ -747,12 +753,13 @@ extension ReducerRun {
         case .nowCoverTap: applyCoverTap()
         case .flowDrag, .flowLift, .flowTap, .flowStep: applyFlowFinger()
         case .wheelFollow, .wheelFollowEnd: applyWheelFollow()
+        case .networkPath, .downloadedRead: applyOffline()  // CLA-365
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
         case .wake, .touchDown, .appInactive, .appActive: break  // CLA-226: `reduce` takes them
         case .holdCenter:
             // #809: only where the skin lets the center hold. A late hold does nothing.
             guard s.centerHoldAdds, let id = s.current?.track else { break }
-            if s.offline { toast(offlineStart); break }
+            if s.offline || s.isOffline { toast(offlineStart); break }  // CLA-365: never "Added" first
             // CLA-320: the song's add runs: no second add; its "Added to Library" again if it showed.
             if let shown = s.addsRunning[id] {
                 if shown { toast(LibraryAdd.added.toast) }
@@ -788,8 +795,10 @@ extension ReducerRun {
         let wasOffline = s.offline
         let artBefore = (s.artRow, s.library, s.current, s.loadedTracks, s.extraTracks, s.mainArt)  // copies share storage, so this is cheap
         let searchBefore = SearchInputs(s)
+        let offlineBefore = s.offlineBox  // CLA-365
         apply()
         searchAfter(&s, searchBefore, now: now)
+        offlineAfter(offlineBefore)
         // CLA-179, card CR: On This Mac reads the whole library when its main menu opens, also with
         // no covers. Empty, "No songs yet" takes the main menu's place until a read finds songs.
         let library = Playlist.libraryID
