@@ -172,11 +172,14 @@ import Testing
         let image = try Self.photo()
         var thumb = LockThumb(jpeg: { _ in nil })
         #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0).encode != nil)
-        #expect(!thumb.landed(id: "a", .noFit, ms: 250).changed)
+        let landed = thumb.landed(id: "a", .noFit, ms: 250)
+        #expect(!landed.changed)
+        #expect(landed.line == "lock card thumbnail: heic did not fit, no cover, 250 ms", "no JPEG was kept")
         #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0.25).encode == nil)
         #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0.5).encode == nil)
         #expect(!thumb.landed(id: "a", .noFit, ms: 250).changed, "a second landing for the same ask is dropped")
         #expect(thumb.take(id: "b", small: image, large: nil, smallLoading: false, at: 1).encode != nil)
+        #expect(thumb.landed(id: "b", .encoderFailed, ms: 260).line == "lock card thumbnail: heic failed, no cover, 260 ms")
     }
 
     // MARK: Every reader decodes HEIC
