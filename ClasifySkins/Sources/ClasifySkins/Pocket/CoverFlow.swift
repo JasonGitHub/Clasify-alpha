@@ -28,6 +28,7 @@ struct PocketCoverFlow: View {
     /// Tests only: a letter strip driven step by step, and the clock it reads (the film).
     @Environment(\.letterGlide) private var givenLetters
     @Environment(\.flowNow) private var flowNow
+    @Environment(\.flowClock) private var flowClock  // CLA-370, tests only
     private var letters: LetterGlide { givenLetters ?? ownLetters }
     private var now: Double { flowNow?() ?? CACurrentMediaTime() }
 
@@ -53,8 +54,12 @@ struct PocketCoverFlow: View {
         let middle = albums.indices.contains(frame.sel) ? albums[frame.sel].id : nil
         // CLA-306: while a finger drags the strip or a flick coasts, the strip shows where the
         // store says (`flowShownPos`), frame by frame, with no glide; at the lift it glides on.
-        let resting = state.flowGesture == nil
+        // CLA-370: the same while the thumb's follow draws it (`wheelShownPos`), and during its
+        // lift's glide, which keeps the strip's speed (closed form).
+        let resting = state.flowGesture == nil && state.wheelFollow == nil
         let glide = reduceMotion || !resting ? nil : CoverFlowStrip.glide
+        // CLA-370: frames while the follow's spring moves; none while the thumb holds it still.
+        let followMoves = state.wheelFollow.map { !$0.still } ?? false
         ZStack(alignment: .topLeading) {
             CoverFlowTurn(turn: panel == nil ? 0 : 1, panel: panel ?? lastPanel, state: state) { spread in
                 // Fast steps retarget the glide, so the covers stream and then ease to a stop.
@@ -63,7 +68,7 @@ struct PocketCoverFlow: View {
                 // cover stays in the middle at a new place, and the strip moves there at once.
                 // CLA-306: a lift glides from the finger's place.
                 let strip = { (part: CoverFlowStrip.Part) in
-                    TimelineView(.animation(paused: !state.flowCoasting && !letters.running(now: now))) { time in
+                    TimelineView(.animation(paused: !state.flowCoasting && !followMoves && !letters.running(now: now))) { time in
                         let at = self.now
                         // CLA-308 part 2: during a hand-over from the letter strip the real strip
                         // takes its place from the glide's closed form, with no SwiftUI glide.
@@ -71,7 +76,9 @@ struct PocketCoverFlow: View {
                         let lettered = letters.letterStrip(now: at)
                         ZStack(alignment: .topLeading) {
                             CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers,
-                                           pos: handOver ?? state.flowShownPos(at: time.date.timeIntervalSinceReferenceDate) ?? Double(frame.sel),
+                                           pos: handOver ?? state.flowShownPos(at: time.date.timeIntervalSinceReferenceDate)
+                                               ?? state.wheelShownPos(at: flowClock?() ?? time.date.timeIntervalSinceReferenceDate).map { $0 + letters.followOffset(now: at) }
+                                               ?? Double(frame.sel),
                                            spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping, part: part,
                                            restsAt: resting ? Double(frame.sel) : nil, softCovers: state.features.coverFlowTiny, drawn: letters.drawn)
                                 .transaction { if handOver != nil { $0.animation = nil } }
@@ -193,6 +200,14 @@ struct PocketCoverFlow: View {
         }))  // CLA-306
         .onChange(of: panel, initial: true) { _, new in if let new { lastPanel = new } }
         .onChange(of: state.coverFlowLetterStrip) { _, strip in letterChanged(strip) }
+        // CLA-370: the thumb turns during a hand-over from the letter strip: the strip follows the
+        // thumb from its place and speed (the hand-over's rest becomes an offset that fades out).
+        .onChange(of: state.wheelFollow?.place) { _, _ in
+            guard letters.realPos(now: now) != nil, state.letterUntil == 0, let follow = state.wheelFollow else { return }
+            let wall = flowClock?() ?? Date().timeIntervalSinceReferenceDate
+            letters.follow(from: follow.spring.pos(at: wall), speed: follow.spring.speed(at: wall), now: now)
+            letterBeat += 1
+        }
         // Codex on #986: a finger during a hand-over: the real strip follows the finger at once.
         .onChange(of: state.flowGesture != nil) { _, finger in
             guard finger, letters.realPos(now: now) != nil else { return }

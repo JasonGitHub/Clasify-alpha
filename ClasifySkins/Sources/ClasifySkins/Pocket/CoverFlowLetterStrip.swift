@@ -90,6 +90,7 @@ import SwiftUI
         if how == .cut {
             letter = nil
             real = nil
+            offset = nil  // CLA-370
             return
         }
         guard let letter, leftAt == nil else { return }
@@ -145,6 +146,24 @@ import SwiftUI
         return real.pos(at: now)
     }
 
+    /// CLA-370: the thumb's follow took over a hand-over: the hand-over's place and speed less the
+    /// follow's, gliding to 0, added to the follow's place. Nil: none.
+    private(set) var offset: CoverFlowSpring?
+
+    /// CLA-370: the thumb turns during a hand-over: the strip follows the thumb from the place
+    /// and speed it has, so it does not jump. `pos` and `speed`: the follow's at this moment.
+    func follow(from pos: Double, speed: Double, now: Double) {
+        guard let real else { return }
+        offset = CoverFlowSpring(at: real.pos(at: now) - pos, speed: real.speed(at: now) - speed, target: 0, now: now)
+        self.real = nil
+    }
+
+    /// CLA-370: the offset to add to the follow's place at `now` (0 once it has faded out).
+    func followOffset(now: Double) -> Double {
+        guard let offset, !offset.rests(at: now) else { return 0 }
+        return offset.pos(at: now)
+    }
+
     /// The real strip hides while the letter strip shows in full (it would show through between
     /// the letter strip's covers), and shows at once when the letter strip begins to go.
     func realHidden(now: Double) -> Bool {
@@ -153,7 +172,8 @@ import SwiftUI
 
     /// True while a frame must be drawn for the letter strip or a hand-over.
     func running(now: Double) -> Bool {
-        letter != nil || real != nil
+        if let offset, !offset.rests(at: now) { return true }  // CLA-370
+        return letter != nil || real != nil
     }
 
     /// The album in the letter strip's drawn middle (the big letter's text, spec), if it shows.
@@ -174,6 +194,8 @@ extension EnvironmentValues {
     @Entry var letterGlide: LetterGlide? = nil
     /// CLA-308 part 2, tests only: the clock Cover Flow's letter strip reads (the film's frames).
     @Entry var flowNow: (@MainActor @Sendable () -> Double)? = nil
+    /// CLA-370, tests only: the reducer's clock that the thumb's follow is drawn at (the film).
+    @Entry var flowClock: (@MainActor @Sendable () -> Double)? = nil
 }
 
 /// The real strip's drawn place and speed, from its last two frames (`CoverFlowStrip.drawn`).
