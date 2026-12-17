@@ -70,10 +70,14 @@ extension PocketSnapshotTests {
         func blueInTitleBar(_ s: AppState) throws -> Int {
             let shot = try renderDark(s, phone, "cla365-probe", artwork: .none, scale: 2)
             var n = 0
-            // The title bar's left half: the play mark and battery sit at the right end.
-            let top = Int(phone.safe.top) * 2
-            for y in top..<(top + 19 * 2) {
-                for x in 0..<(Int(phone.size.width) * 2 - 120) {
+            // The whole title bar, at the screen's place on the phone (2 px a point). Both states
+            // draw the same play mark and battery, so the difference is the airplane.
+            let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
+            let top = Int((look.screen.minY * 2).rounded(.down))
+            let bottom = Int(((look.screen.minY + 19 * look.scale) * 2).rounded(.up))
+            let left = Int((look.screen.minX * 2).rounded(.down)), right = Int((look.screen.maxX * 2).rounded(.up))
+            for y in top..<bottom {
+                for x in left..<right {
                     let c = shot.bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) ?? .white
                     if c.blueComponent > 0.6 && c.redComponent < 0.4 && c.greenComponent < 0.75 { n += 1 }
                 }
