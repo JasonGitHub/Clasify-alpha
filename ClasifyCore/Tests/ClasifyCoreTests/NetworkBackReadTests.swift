@@ -26,4 +26,23 @@ import Testing
         let fx = send(&s, .tracksLoaded(token: s.top.token, playlist: Playlist.libraryID, tracks: [Self.song]))
         #expect(!fx.contains(.refreshTracks(playlist: Playlist.libraryID)))
     }
+    /// CTO on #982: the All list's quiet read for Cover Flow's outside albums (CLA-250, CLA-335)
+    /// ran when the network came back. Cover Flow reads its own list again, so the All list must
+    /// read again too, or its albums keep no covers while Cover Flow shows.
+    @Test func theAllReadForCoverFlowReadsAgain() {
+        let all = Playlist.allSongsID
+        var s = AppState(platform: .phone)
+        s.setupDone = true; s.signedIn = true
+        s.service = .appleMusic; s.words = .appleMusic
+        s.coverFlowShows = .albumsOnly
+        s.library.append(Playlist(id: Playlist.libraryID, name: "", tracks: [Self.song]))
+        s.loadedTracks.insert(Playlist.libraryID); s.readAt[Playlist.libraryID] = 100
+        s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
+        #expect(s.albumsHaveAll)
+        s.artTok = 7; s.artReads[all] = 7
+        send(&s, .libraryStale)
+        let fx = send(&s, .artTracksRead(token: 7, playlist: all, tracks: [Self.song]))
+        #expect(s.loadedTracks.contains(all))  // the answer is kept
+        #expect(fx.contains(.refreshTracks(playlist: all)))  // and the All list reads again
+    }
 }
