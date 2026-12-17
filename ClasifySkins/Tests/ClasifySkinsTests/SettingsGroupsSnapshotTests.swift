@@ -16,7 +16,7 @@ extension PocketSnapshotTests {
         var s = phoneLibrary()
         s.stack = [Frame(screen: .main), Frame(screen: .settings)]
         #expect(s.rows(for: s.top).map { Labels.row($0, on: .settings, in: s).label }
-            == ["Shuffle", "Repeat", "Music", "Screen", "Wheel", "Lock Screen", "About"])
+            == ["Shuffle", "Repeat", "Offline Mode", "Music", "Screen", "Wheel", "Lock Screen", "About"])
         for group in SettingsGroup.allCases {
             #expect(Labels.row(.settingsGroup(group), on: .settings, in: s) == Labels.RowText(label: group.title, opens: true))
             #expect(Labels.title(.settingsGroup(group), in: s) == group.title)
