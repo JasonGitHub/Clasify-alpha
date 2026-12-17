@@ -95,7 +95,7 @@ import Testing
 
     @Test func theHEICOfTheSameSongReplacesTheJPEG() throws {
         let image = try Self.photo()
-        var thumb = LockThumb()
+        var thumb = LockThumb(heic: true)
         let first = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0)
         let jpeg = try #require(first.data)
         #expect(first.encode != nil, "a new thumbnail asks for its HEIC")
@@ -110,7 +110,7 @@ import Testing
 
     @Test func aHEICForAnOldSongNeverLandsOnTheNewSong() throws {
         let image = try Self.photo()
-        var thumb = LockThumb()
+        var thumb = LockThumb(heic: true)
         _ = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0)
         let b = thumb.take(id: "b", small: LockThumbTests.picture(side: 300), large: nil, smallLoading: false, at: 1)
         let heicA = try #require(LockCardContent.heicThumbnail(of: image))
@@ -123,7 +123,7 @@ import Testing
     /// A failed encode keeps the JPEG, and no more HEIC is tried in this run.
     @Test func aFailedEncodeKeepsTheJPEGAndStopsTrying() throws {
         let image = try Self.photo()
-        var thumb = LockThumb()
+        var thumb = LockThumb(heic: true)
         let first = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0)
         let landed = thumb.landed(id: "a", .encoderFailed, ms: 250)
         #expect(!landed.changed)
@@ -138,7 +138,7 @@ import Testing
         let image = try Self.photo()
         #expect(LockCardContent.heicResult(of: image, maxBytes: 100) == .noFit)
         #expect(LockCardContent.heicResult(of: image, encode: { _, _ in nil }) == .encoderFailed)
-        var thumb = LockThumb()
+        var thumb = LockThumb(heic: true)
         let first = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0)
         let landed = thumb.landed(id: "a", .noFit, ms: 300)
         #expect(!landed.changed)
@@ -152,7 +152,7 @@ import Testing
     /// until it lands, as today, and then gets it. Asked once per song, not on every tick.
     @Test func whenNoJPEGFitsHEICIsTried() throws {
         let image = try Self.photo()
-        var thumb = LockThumb(jpeg: { _ in nil })
+        var thumb = LockThumb(jpeg: { _ in nil }, heic: true)
         let first = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0)
         #expect(first.data == nil)
         #expect(first.encode != nil)
@@ -170,7 +170,7 @@ import Testing
     /// A song with no JPEG whose HEIC did not fit either is not encoded again on every tick.
     @Test func aSongWithNoFitIsAskedOnlyOnce() throws {
         let image = try Self.photo()
-        var thumb = LockThumb(jpeg: { _ in nil })
+        var thumb = LockThumb(jpeg: { _ in nil }, heic: true)
         #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0).encode != nil)
         let landed = thumb.landed(id: "a", .noFit, ms: 250)
         #expect(!landed.changed)
@@ -180,6 +180,30 @@ import Testing
         #expect(!thumb.landed(id: "a", .noFit, ms: 250).changed, "a second landing for the same ask is dropped")
         #expect(thumb.take(id: "b", small: image, large: nil, smallLoading: false, at: 1).encode != nil)
         #expect(thumb.landed(id: "b", .encoderFailed, ms: 260).line == "lock card thumbnail: heic failed, no cover, 260 ms")
+    }
+
+    // MARK: CLA-362: HEIC off
+
+    /// The app sends JPEG only, as in build 116: no HEIC is asked for, so no second update per song.
+    @Test func heicIsOffInTheApp() throws {
+        #expect(!LockThumb.heicOn)
+        let image = try Self.photo()
+        var thumb = LockThumb()
+        let first = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0)
+        #expect(first.data == LockCardContent.thumbnail(of: image))
+        #expect(first.encode == nil, "no HEIC is asked for")
+        #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0.25).encode == nil)
+        let heic = try #require(LockCardContent.heicThumbnail(of: image))
+        #expect(!thumb.landed(id: "a", .made(heic), ms: 240).changed, "nothing lands, so no second update")
+        #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0.5).data == first.data)
+    }
+
+    /// With HEIC off, a song whose JPEG does not fit has no cover, as in build 116, and asks for nothing.
+    @Test func heicOffAsksNothingWhenNoJPEGFits() throws {
+        let image = try Self.photo()
+        var thumb = LockThumb(jpeg: { _ in nil }, heic: false)
+        let first = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0)
+        #expect(first.data == nil && first.encode == nil)
     }
 
     // MARK: Every reader decodes HEIC
