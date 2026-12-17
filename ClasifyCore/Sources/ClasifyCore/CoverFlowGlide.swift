@@ -15,8 +15,10 @@ import Foundation
 /// - covers drawn per frame, the time the cover loader's lookups took between two frames, and the
 ///   cover loads that ended on the main actor between two frames.
 public struct CoverFlowGlide: Sendable, Equatable {
-    /// A glide that has no frame for this long has ended: the next frame starts a new one.
-    public static let pause = 0.1
+    /// A glide ends when the strip comes to rest (`rest()`). As a safety net, a glide with no
+    /// frame for this long has ended too (a rest the skin did not see): the next frame starts a
+    /// new one. LIMIT: a main-thread hang longer than this inside a glide splits it in two.
+    public static let idle = 1.0
 
     private var frames: [Double] = []
     /// Seconds from the first to the last frame of each glide, added up.
@@ -31,6 +33,8 @@ public struct CoverFlowGlide: Sendable, Equatable {
     /// Ticks since the last tick that saw a new frame. They count only once a later tick sees a
     /// frame: the ticks after a glide's last frame (the strip has stopped) are not counted.
     private var heldTicks = 0, heldNoNewFrame = 0, heldLate = 0, heldLongest = 0.0
+    /// The strip is at rest: the next frame starts a glide.
+    private var resting = true
     /// Cover lookup time per frame (the lookups after a frame count for it), in seconds.
     private var lookups: [Double] = []
     private var lookupNow = 0.0
@@ -44,13 +48,14 @@ public struct CoverFlowGlide: Sendable, Equatable {
     /// SwiftUI made a glide frame at `time`, with `covers` covers drawn.
     public mutating func frame(at time: Double, covers: Int) {
         endLookups()
-        if let last = frames.last, time - last <= Self.pause {
+        if !resting, let last = frames.last, time - last <= Self.idle {
             gaps.append(time - last)
             moving += time - last
         } else {
             lastTick = nil  // the display link starts again with the glide
             dropHeldTicks()  // the last glide's ticks after its last frame
         }
+        resting = false
         frames.append(time)
         coversMax = max(coversMax, covers)
         framesSinceTick += 1
@@ -59,6 +64,13 @@ public struct CoverFlowGlide: Sendable, Equatable {
             landedMax = max(landedMax, landedNow)
         }
         landedNow = 0
+    }
+
+    /// The strip came to rest: the glide ended. A stall inside a glide (no frame for a while, but
+    /// no rest) stays in it as a long gap. The ticks since the last frame do not count.
+    public mutating func rest() {
+        resting = true
+        dropHeldTicks()
     }
 
     /// The lookups since the last frame belong to it.
@@ -141,19 +153,32 @@ public final class CoverFlowGlideProbe {
     public private(set) var lastFrame: Double?
     /// Called at the first frame of a glide, to start the display link.
     public var onGlideStart: (() -> Void)?
+    /// A glide runs: from its first frame until the strip rests.
+    public private(set) var gliding = false
 
     public init() {}
 
     /// The strip is between two places: SwiftUI made a frame.
     public func frame(at time: Double, covers: Int) {
-        let starts = lastFrame.map { time - $0 > CoverFlowGlide.pause } ?? true
+        let starts = !moving(at: time)
         glide.frame(at: time, covers: covers)
         lastFrame = time
+        gliding = true
         if starts { onGlideStart?() }
     }
 
-    /// True while the strip glides (a frame within `CoverFlowGlide.pause`).
-    public func moving(at time: Double) -> Bool { lastFrame.map { time - $0 <= CoverFlowGlide.pause } ?? false }
+    /// The strip came to rest at its place: the glide ended.
+    public func rest() {
+        guard gliding else { return }
+        gliding = false
+        glide.rest()
+    }
+
+    /// True while the strip glides: from a glide's first frame until it rests, at most
+    /// `CoverFlowGlide.idle` after its last frame.
+    public func moving(at time: Double) -> Bool {
+        gliding && lastFrame.map { time - $0 <= CoverFlowGlide.idle } ?? false
+    }
 
     /// A display tick. False when the glide has ended: the link stops.
     public func tick(at time: Double, period: Double) -> Bool {
@@ -175,6 +200,7 @@ public final class CoverFlowGlideProbe {
         defer {
             glide = CoverFlowGlide()
             lastFrame = nil
+            gliding = false
         }
         return glide.line()
     }

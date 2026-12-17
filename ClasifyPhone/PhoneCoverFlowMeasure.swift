@@ -5,7 +5,8 @@ import QuartzCore
 
 /// CLA-308, CLA-364 (log only, CTO 12-17): the display link for the Cover Flow glide line
 /// (`CoverFlowGlide`). It runs only while the strip glides: the probe starts it at a glide's
-/// first frame, and it stops itself once no frame came for `CoverFlowGlide.pause`. It asks for at
+/// first frame, and it stops itself at the first tick after the strip rests (or after
+/// `CoverFlowGlide.idle` with no frame). It asks for at
 /// most 60 Hz, the rate of the screen moves in the play log, so it does not raise the screen's rate
 /// while it measures.
 @MainActor

@@ -42,6 +42,7 @@ import Testing
                 g.tick(at: t + 0.001, period: 1.0 / 60)
             }
             for i in 1...6 { g.tick(at: glide + 0.501 + Double(i) / 60, period: 1.0 / 60) }
+            g.rest()
         }
         #expect(g.line()?.contains("display ticks 60 every 17 ms, 0 with no new frame, 0 late, longest 17 ms") == true)
     }
@@ -58,6 +59,19 @@ import Testing
         #expect(line.contains("display ticks 4 every 17 ms, 0 with no new frame, 1 late, longest 50 ms"))
     }
 
+    /// Codex on #975: a stall over 0.1 s inside a glide stays in it (no rest came between).
+    @Test func aLongStallInsideAGlideCounts() {
+        var g = CoverFlowGlide()
+        for t in [0.0, 1.0 / 60, 2.0 / 60, 11.0 / 60, 12.0 / 60] {
+            g.frame(at: t, covers: 15)
+            g.tick(at: t + 0.001, period: 1.0 / 60)
+        }
+        g.rest()
+        let line = g.line() ?? ""
+        #expect(line.hasPrefix("cover flow glide: 200 ms moving, 5 frames, 20 fps, longest gap 150 ms, gaps over 12 ms: 4, over 25 ms: 1, over 42 ms: 1;"))
+        #expect(line.contains("display ticks 4 every 17 ms, 0 with no new frame, 1 late, longest 150 ms"))
+    }
+
     /// Lookups and loads count for the frame they come after; two glides add their moving time.
     @Test func lookupsAndLoadsCountPerFrame() {
         var g = CoverFlowGlide()
@@ -68,6 +82,7 @@ import Testing
         g.frame(at: 1.0 / 60, covers: 15)
         g.lookedUp(0.001)
         g.frame(at: 2.0 / 60, covers: 15)
+        g.rest()
         // A new glide 1 s later.
         g.frame(at: 1, covers: 15)
         g.loadLanded()
@@ -91,9 +106,14 @@ import Testing
         p.frame(at: 0.016, covers: 15)
         #expect(starts == 1)
         #expect(p.tick(at: 0.02, period: 1.0 / 60))
-        #expect(!p.tick(at: 0.5, period: 1.0 / 60))  // no frame for 0.1 s: the glide ended
+        #expect(p.tick(at: 0.5, period: 1.0 / 60))  // a stall: no rest yet, the glide goes on
+        p.frame(at: 0.52, covers: 15)
+        #expect(starts == 1)
+        p.rest()
+        #expect(!p.tick(at: 0.54, period: 1.0 / 60))  // rested: the link stops
         p.frame(at: 1, covers: 15)
         #expect(starts == 2)
+        #expect(!p.tick(at: 2.5, period: 1.0 / 60))  // no rest seen, no frame for 1 s: stops
         p.loadLanded(at: 3)  // not moving: not counted
         #expect(p.close()?.contains("loads landed 0") == true)
         #expect(p.close() == nil)
