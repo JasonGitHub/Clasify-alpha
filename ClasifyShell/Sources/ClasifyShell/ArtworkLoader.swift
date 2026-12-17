@@ -109,10 +109,10 @@ public final class ArtworkLoader {
             flow.shown(coverID)
             return image
         }
-        if flow.missed(coverID, loading: loading.contains(coverID), now: Self.now) {
-            startLine()  // CLA-308 plan 2: a Cover Flow cover waits its turn in the line.
-        } else {
-            load(coverID)
+        switch flow.missed(coverID, loading: loading.contains(coverID), wanted: wanted.contains(coverID), now: Self.now) {
+        case .waitInLine: startLine()  // CLA-308 plan 2: a Cover Flow cover waits its turn in the line.
+        case .loadNow: load(coverID)
+        case .leave: break  // CLA-308 (12-17): a cover the strip only glides past starts no load
         }
         return nil
     }

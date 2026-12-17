@@ -17,15 +17,16 @@ import Testing
         return s
     }
 
-    @Test func theDrawnSmallCoversComeFirstThenTheLargeOnesThenTheRing() {
+    @Test func theMiddlesLargeCoverComesFirstThenTheDrawnSmallOnesThenTheOtherLargeOnesThenTheRing() {
         var s = hundred()
         #expect(s.top.screen == .coverFlow)
         s.top.sel = 50
         let order = s.coverFlowLoadOrder(near: 30, ahead: 1)
         let drawn = s.coverFlowPreload(near: AppState.coverFlowSmallNear, ahead: 1)
-        #expect(Array(order.prefix(15)) == drawn)
+        #expect(order.first == "L50")  // CTO 12-17: the cover where the strip stops, sharp first
+        #expect(Array(order[1..<16]) == drawn)
         #expect(Set(drawn) == s.coverFlowCovers(large: false))
-        #expect(Array(order[15..<20]) == ["L50", "L51", "L49", "L52", "L48"])
+        #expect(Array(order[16..<20]) == ["L51", "L49", "L52", "L48"])
         let ring = s.coverFlowPreload(near: 30, ahead: 1)
         #expect(Array(order.dropFirst(20)) == ring.filter { !drawn.contains($0) })
         #expect(order.count == 66 && Set(order).count == 66)  // each cover once
@@ -34,8 +35,9 @@ import Testing
     @Test func theLargeCoversFollowTheWayOfTheSpin() {
         var s = hundred()
         s.top.sel = 50
-        #expect(Array(s.coverFlowLoadOrder(near: 30, ahead: -1)[15..<20]) == ["L50", "L49", "L51", "L48", "L52"])
-        #expect(s.coverFlowLoadOrder(near: 30, ahead: -1).first == "c50")
+        let order = s.coverFlowLoadOrder(near: 30, ahead: -1)
+        #expect([order[0]] + order[16..<20] == ["L50", "L49", "L51", "L48", "L52"])
+        #expect(order[1] == "c50")
     }
 
     @Test func withNoRingOnlyTheDrawnCoversLoad() {
@@ -50,7 +52,7 @@ import Testing
         var s = hundred()
         s.top.sel = 0
         let order = s.coverFlowLoadOrder(near: 30, ahead: -1)
-        #expect(Array(order[8..<11]) == ["L0", "L1", "L2"])  // 8 drawn small covers at the start
+        #expect(order[0] == "L0" && Array(order[9..<11]) == ["L1", "L2"])  // 8 drawn small covers at the start
         #expect(order.count == 8 + 3 + 23)
     }
 
@@ -63,9 +65,12 @@ import Testing
     @Test func theVisibleCoversLeaveOutTheClearOnesSevenPlacesOut() {
         var s = hundred()
         s.top.sel = 50
-        #expect(s.coverFlowVisibleCovers == Set((44...56).map { "c\($0)" }))
-        #expect(s.coverFlowCovers(large: false).subtracting(s.coverFlowVisibleCovers) == ["c43", "c57"])
+        let visible = s.coverFlowVisibleCovers
+        #expect(Set(visible.values) == Set((44...56).map { "c\($0)" }))
+        #expect(s.coverFlowCovers(large: false).subtracting(visible.values) == ["c43", "c57"])
+        #expect(visible["L48"] == "c48" && visible["L52"] == "c52" && visible["L53"] == nil)  // a large cover shows its album
+        #expect(visible.count == 13 + 5)
         s.top.sel = 2
-        #expect(s.coverFlowVisibleCovers.count == 9)  // 0 to 8
+        #expect(s.coverFlowVisibleCovers.count == 9 + 5)  // small 0 to 8, large 0 to 4
     }
 }
