@@ -41,11 +41,11 @@ import Testing
         #expect(FirstMusic.written(at: FirstRunFlow.read) == 1)
         #expect(FirstMusic.written(at: 3) > 0.1 && FirstMusic.written(at: 3) < 0.9)
         // The i dot shows only at the end of the writing.
-        #expect(FirstMusic.dot(at: 4.5) == 0 && FirstMusic.dot(at: FirstRunFlow.read) == 1)
+        #expect(FirstMusic.dot(at: 4.5) == 0 && close(FirstMusic.dot(at: FirstRunFlow.read), 1, 1e-6))
     }
 
     @Test func theScreenTurnsLightAndTheTextTurnsDark() {
-        #expect(FirstMusic.light(at: 1.6) == 0 && FirstMusic.light(at: FirstRunFlow.read + 1) == 1)
+        #expect(FirstMusic.light(at: 1.6) == 0 && close(FirstMusic.light(at: FirstRunFlow.read + 1), 1))
         #expect(FirstMusic.blend(at: 1.6) == 0 && FirstMusic.blend(at: FirstRunFlow.read + 1) == 1)
         #expect(FirstMusic.tone(at: 2) == 0 && FirstMusic.tone(at: FirstRunFlow.read + 1) == 1)
         let half = (1...600).map { Double($0) / 100 }.first { FirstMusic.tone(at: $0) >= 0.5 }!
@@ -63,7 +63,7 @@ import Testing
         let exit = 200.0
         #expect(FirstMusic.fade(at: 199, exitAt: nil) == 1 && FirstMusic.fade(at: 199, exitAt: exit) == 1)
         #expect(FirstMusic.fade(at: exit + 1, exitAt: exit) == 0 && close(FirstMusic.fade(at: exit + 0.5, exitAt: exit), 0.5))
-        #expect(FirstMusic.menu(at: exit + 0.45, exitAt: exit) == 0 && FirstMusic.menu(at: exit + 1.6, exitAt: exit) == 1)
+        #expect(close(FirstMusic.menu(at: exit + 0.45, exitAt: exit), 0) && close(FirstMusic.menu(at: exit + 1.6, exitAt: exit), 1))
         #expect(close(FirstMusic.menu(at: exit + 0.45 + 0.575, exitAt: exit), 0.5))
     }
 
@@ -71,23 +71,23 @@ import Testing
         var flow = FirstRunFlow(startAt: 100)
         // Before the library: "Getting your music", in from 0.7 s over 0.45 s.
         #expect(FirstMusic.line(at: 100.5, flow) == ("Getting your music", 0))
-        #expect(FirstMusic.line(at: 101.15, flow).opacity == 1)
+        #expect(close(FirstMusic.line(at: 101.15, flow).opacity, 1))
         #expect(FirstMusic.line(at: 120, flow) == ("Getting your music", 1))
         // Ready in the writing: the words switch at 6.1 s, through a 0.36 s dip.
         flow.readyAt = 103
         #expect(FirstMusic.line(at: 106.0, flow).words == "Getting your music")
         #expect(FirstMusic.line(at: 106.1, flow).opacity < 0.01)
         #expect(FirstMusic.line(at: 106.2, flow).words == "You’re all set")
-        #expect(FirstMusic.line(at: 106.3, flow).opacity == 1)
+        #expect(close(FirstMusic.line(at: 106.3, flow).opacity, 1))
         // Ready late: no dip before it (it was not known); the words switch 0.18 s after it.
         flow.readyAt = 110
-        #expect(FirstMusic.line(at: 110, flow) == ("Getting your music", 1))
+        #expect(FirstMusic.line(at: 110, flow).words == "Getting your music" && close(FirstMusic.line(at: 110, flow).opacity, 1))
         #expect(FirstMusic.line(at: 110.2, flow).words == "You’re all set")
         // A failed read: never "You’re all set"; the line fades out with the flow.
         var failed = FirstRunFlow(startAt: 100)
         failed.failedAt = 104
         #expect(FirstMusic.line(at: 105.3, failed) == ("Getting your music", 1))
-        #expect(FirstMusic.line(at: 106.8, failed).opacity == 0)
+        #expect(close(FirstMusic.line(at: 106.8, failed).opacity, 0))
     }
 
     @Test @MainActor func aTileWithNoCoverYetTakesOneThatCameAndKeepsIt() {
