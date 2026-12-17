@@ -84,7 +84,7 @@ import Testing
         f.memoryWarning(ring: ["r1", "r2"], idle: { _ in true })
         #expect(f.ringPaused && f.line == ["d0"])
         let lines = f.look(sel: nil, drawn: { [] }, loading: 0, now: 3)
-        #expect(lines.count == 2 && lines[0] == "cover flow: 0 moves, 0 covers drawn empty")
+        #expect(lines.count == 3 && lines[0] == "cover flow: 0 moves, 0 covers drawn empty")
         #expect(!f.ringPaused && !f.inVisit && f.way == 0)
     }
 
@@ -101,5 +101,39 @@ import Testing
         #expect(lines[0] == "cover flow: 2 moves, 1 covers drawn empty")
         #expect(lines[1].contains("loads from disk: 2") && lines[1].contains("read again 1"))
         #expect(lines[1].contains("most waiting 5") && lines[1].hasSuffix("fastest 1 s 2 moves"))
+    }
+
+    // The stop log (12-17): what a person sees.
+
+    @Test func aCoverBlankAtAStopCountsFromTheEndOfTheGlide() {
+        var f = open()  // opened at 1 s: at rest from 1.35 s
+        _ = f.missed("d0", loading: false, now: 1.1)
+        f.arrived("d0", now: 1.6)
+        _ = f.missed("d1", loading: false, now: 1.1)
+        f.arrived("d1", now: 1.3)  // came in during the glide: not blank at the stop
+        let lines = f.look(sel: nil, drawn: { [] }, loading: 0, now: 2)
+        #expect(lines[2] == "cover flow at rest: 1 stops, 1 with a blank cover, 1 blank covers, longest blank 250 ms; "
+                + "passed in a glide: 0 asked empty; jumps over 1 place: 0")
+    }
+
+    @Test func aCoverStillBlankWhenTheMiddleMovesOnCountsToTheMove() {
+        var f = open()
+        _ = f.missed("d0", loading: false, now: 1)
+        _ = f.look(sel: 51, drawn: { ["d1", "d2", "d3"] }, loading: 0, now: 2)  // d0 leaves
+        _ = f.look(sel: 52, drawn: { ["d2", "d3", "d4"] }, loading: 0, now: 2.1)  // too soon: no stop
+        let lines = f.look(sel: nil, drawn: { [] }, loading: 0, now: 3)
+        #expect(lines[2].hasPrefix("cover flow at rest: 2 stops, 1 with a blank cover, 1 blank covers, longest blank 650 ms;"))
+    }
+
+    @Test func passedCoversAndJumpsAreCounted() {
+        var f = open()
+        _ = f.missed("x", loading: false, now: 1.1)
+        _ = f.missed("x", loading: false, now: 1.2)  // once until the middle moves
+        _ = f.missed("d0", loading: false, now: 1.2)  // around the middle: not passed
+        _ = f.look(sel: 73, drawn: { ["e0"] }, loading: 0, now: 1.3)  // a letter jump
+        _ = f.missed("x", loading: false, now: 1.4)
+        let lines = f.look(sel: nil, drawn: { [] }, loading: 0, now: 1.5)
+        #expect(lines[2].hasSuffix("passed in a glide: 2 asked empty; jumps over 1 place: 1"))
+        #expect(lines[2].hasPrefix("cover flow at rest: 0 stops"))
     }
 }

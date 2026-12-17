@@ -34,6 +34,14 @@ public struct CoverFlowLoads: Sendable {
     public private(set) var visit = CoverFlowVisitLog()
     private var seen: Set<String> = []
     private var missAt: [String: Double] = [:]
+    /// The stop log (CLA-308, 12-17): when the middle last moved, a blank cover in this stop,
+    /// and the covers asked empty while passed since the last move (each counted once).
+    private var movedAt = 0.0
+    private var stopBlank = false
+    private var passedSince: Set<String> = []
+
+    /// The middle is at rest this long after its last move: the strip's 0.3 s glide, with a margin.
+    public static let restAfter = 0.35
 
     public init() {}
 
@@ -51,11 +59,13 @@ public struct CoverFlowLoads: Sendable {
 
     /// The loader looked at the state: Cover Flow's middle (`coverFlowFrame?.sel`, nil when it
     /// does not show), its drawn small covers (`coverFlowCovers(large: false)`, read only when it
-    /// shows), and the loads that run now. Returns the play log lines to write: two when Cover
+    /// shows), and the loads that run now. Returns the play log lines to write: three when Cover
     /// Flow closed, else none.
     public mutating func look(sel new: Int?, drawn newDrawn: () -> Set<String>, loading: Int, now: Double) -> [String] {
         guard let new else {
-            let lines = sel == nil ? [] : ["cover flow: \(moves) moves, \(emptyCount) covers drawn empty", visit.line()]
+            if sel != nil { endStop(at: now) }
+            let lines = sel == nil ? []
+                : ["cover flow: \(moves) moves, \(emptyCount) covers drawn empty", visit.line(), visit.restLine()]
             visit = CoverFlowVisitLog()
             seen = []
             missAt = [:]
@@ -66,13 +76,23 @@ public struct CoverFlowLoads: Sendable {
             empty = []
             emptyCount = 0
             ringPaused = false
+            movedAt = 0
+            stopBlank = false
+            passedSince = []
             return lines
         }
-        if sel == nil { visit.waiting(loading) }  // loads that run as the visit starts (Codex on #867)
+        if sel == nil {
+            visit.waiting(loading)  // loads that run as the visit starts (Codex on #867)
+            movedAt = now
+        }
         if let last = sel, last != new {
+            endStop(at: now)
             way = new > last ? 1 : -1
             moves += 1
             visit.moved(at: now)
+            if abs(new - last) > 1 { visit.jumped() }
+            movedAt = now
+            passedSince = []
         }
         sel = new
         let covers = newDrawn()
@@ -81,6 +101,22 @@ public struct CoverFlowLoads: Sendable {
             empty.formIntersection(covers)  // a cover that leaves and comes back counts again
         }
         return []
+    }
+
+    /// The stop log: the middle moves on or Cover Flow closes. The covers around the middle that
+    /// are still blank count to `now`, and a stop that lasted counts.
+    private mutating func endStop(at now: Double) {
+        let rest = movedAt + Self.restAfter
+        guard now > rest else { return }
+        for (id, at) in missAt where drawn.contains(id) { blankAtStop(now - max(at, rest)) }
+        visit.stopEnded(blank: stopBlank)
+        stopBlank = false
+    }
+
+    private mutating func blankAtStop(_ seconds: Double) {
+        guard seconds > 0 else { return }
+        visit.blank(for: seconds)
+        stopBlank = true
     }
 
     /// The new line. A cover drawn empty that left it before its load started is never loaded;
@@ -110,6 +146,7 @@ public struct CoverFlowLoads: Sendable {
     public mutating func missed(_ coverID: String, loading: Bool, now: Double) -> Bool {
         let waits = lineSet.contains(coverID)
         if waits && !loading { lineAsked.insert(coverID) }
+        if inVisit, !drawn.contains(coverID), passedSince.insert(coverID).inserted { visit.passedEmpty() }
         if drawn.contains(coverID), empty.insert(coverID).inserted {
             emptyCount += 1
             if inVisit {
@@ -143,7 +180,10 @@ public struct CoverFlowLoads: Sendable {
     public mutating func arrived(_ coverID: String, now: Double) {
         guard inVisit else { return }
         seen.insert(coverID)
-        if let at = missAt.removeValue(forKey: coverID) { visit.emptyEnded(after: now - at) }
+        if let at = missAt.removeValue(forKey: coverID) {
+            visit.emptyEnded(after: now - at)
+            if drawn.contains(coverID) { blankAtStop(now - max(at, movedAt + Self.restAfter)) }
+        }
     }
 
     /// iOS warned that memory runs low: no ring until Cover Flow closes, and the `ring`'s covers
