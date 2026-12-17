@@ -6,6 +6,9 @@ import SwiftUI
 /// button send their actions. It only maps input to actions.
 struct ClickWheel: View {
     let input: @MainActor (Action) -> Void
+    /// CLA-370: the screen follows the thumb (`AppState.wheelFollows`): on the phone a turn sends
+    /// `.wheelFollow` with its angle in place of `.wheel` detents (not with Reduce Motion on).
+    var follows = false
     /// Silver: a white wheel with gray labels. Black: a dark gray wheel with near white labels.
     var color = DeviceColor.silver
     /// False in snapshot tests, which cannot draw the AppKit scroll view.
@@ -165,7 +168,7 @@ struct ClickWheel: View {
     }
 
     init(
-        input: @escaping @MainActor (Action) -> Void, color: DeviceColor = .silver, catchesScroll: Bool = true,
+        input: @escaping @MainActor (Action) -> Void, follows: Bool = false, color: DeviceColor = .silver, catchesScroll: Bool = true,
         glowFrom: Double? = nil, fingerFrom: Double? = nil, label: LabelGlow? = nil,
         pressed: Zone? = nil, hovered: Zone? = nil, wheelSize: CGFloat = ClickWheel.size,
         buttonRadius: CGFloat = ClickWheel.centerRadius, labelSpots: [Zone: CGPoint] = [:], buttonTint: Color? = nil,
@@ -176,6 +179,7 @@ struct ClickWheel: View {
         self.pressAreas = pressAreas
         _lean = State(initialValue: lean)  // a snapshot test draws a press or a turn
         self.input = input
+        self.follows = follows
         self.wheelSize = wheelSize
         self.buttonRadius = buttonRadius
         self.labelSpots = labelSpots
@@ -294,6 +298,10 @@ struct ClickWheel: View {
         var moved = 0.0
         /// CLA-239: the first touch event's time, for the iPhone's play log.
         var down = Date()
+        /// CLA-370: the turn's angle since the screen began to follow it; nil when it does not.
+        var follow: Double?
+        /// CLA-370: this touch followed: its late events after the lift send no `.wheel` steps.
+        var followed = false
     }
 
     @State private var turn: Turn?
@@ -324,6 +332,7 @@ struct ClickWheel: View {
     @State private var touchedAt = 0.0
     @Environment(\.pocketPreview) private var preview
     @Environment(\.wheelFeel) private var wheelFeel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// CLA-119: the app's own device, whose keys the 3D front's picture shows (`WheelLook.live`).
     private var live: Bool { catchesScroll && !preview }
@@ -541,8 +550,19 @@ struct ClickWheel: View {
         t.last = now
         t.turned += delta
         t.moved += abs(delta)
-        while t.turned >= Self.detent { t.turned -= Self.detent; input(.wheel(1)); input(.inputUsed(.wheelDrag)) }
-        while t.turned <= -Self.detent { t.turned += Self.detent; input(.wheel(-1)); input(.inputUsed(.wheelDrag)) }
+        if Self.followsTurn(follows: follows, phone: flat != nil, reduceMotion: reduceMotion, turning: lean.turn > 0) {
+            // CLA-370: from the moment the press became a turn, the strip follows its angle. The
+            // input count goes on per 24 degrees, as the wheel's steps.
+            if t.follow == nil { t.follow = 0; t.turned = 0; t.followed = true } else { t.follow = (t.follow ?? 0) + delta }
+            while t.turned >= Self.detent { t.turned -= Self.detent; input(.inputUsed(.wheelDrag)) }
+            while t.turned <= -Self.detent { t.turned += Self.detent; input(.inputUsed(.wheelDrag)) }
+            input(.wheelFollow(turned: t.follow ?? 0))
+        } else {
+            if t.follow != nil { t.follow = nil; input(.wheelFollowEnd) }  // the screen no longer follows
+            if t.followed { t.turned = 0 }  // a followed touch sends no steps after it
+            while t.turned >= Self.detent { t.turned -= Self.detent; input(.wheel(1)); input(.inputUsed(.wheelDrag)) }
+            while t.turned <= -Self.detent { t.turned += Self.detent; input(.wheel(-1)); input(.inputUsed(.wheelDrag)) }
+        }
         if t.moved > Self.clickSlop { pressed = nil }
         hold.move(to: lean.turn > 0 ? nil : zone(at: value.location), moved: t.moved)  // CLA-278: a turn ends it
         turn = t
@@ -602,9 +622,23 @@ struct ClickWheel: View {
     }
 
     /// CLA-239: the lift: the look springs back at once. The drag's end still sends the action.
+    /// CLA-370: whether this turn moves the screen by its angle (`.wheelFollow`): the phone's
+    /// wheel, on a screen that follows, once a press became a turn, and not with Reduce Motion.
+    static func followsTurn(follows: Bool, phone: Bool, reduceMotion: Bool, turning: Bool) -> Bool {
+        follows && phone && !reduceMotion && turning
+    }
+
+    /// CLA-370: the thumb's lift ends the follow: the strip glides to its middle cover.
+    private func endFollow() {
+        guard turn?.follow != nil else { return }
+        turn?.follow = nil
+        input(.wheelFollowEnd)
+    }
+
     private func touchUp() {
         guard touched, !lifted else { return }
         lifted = true
+        endFollow()  // CLA-370: at the real lift
         hold.release()  // CLA-278: a lift before the time is a short press
         liftTap()  // CLA-252: at the real lift, press or turn
         pressed = nil
@@ -627,6 +661,7 @@ struct ClickWheel: View {
         holdTimer?.cancel()
         holdTimer = nil
         holdStarted = false
+        endFollow()  // CLA-370: when UIKit's lift did not come
         let held = hold.lift()  // the lift after a fired hold sends nothing (CLA-278, #809)
         if !held, let key = Self.press(start: start, end: zone(at: value.location), moved: turn?.moved ?? 0) { input(key.action) }
         turn = nil

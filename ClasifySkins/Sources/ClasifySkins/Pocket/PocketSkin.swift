@@ -141,7 +141,7 @@ public struct PocketSkin: View {
             }
         } wheel: { side, button in
             ClickWheel(
-                input: input, color: .black, catchesScroll: interactive,
+                input: input, follows: state.wheelFollows, color: .black, catchesScroll: interactive,
                 glowFrom: glowFrom, fingerFrom: fingerFrom, label: labelGlow, pressed: pressed, hovered: hovered,
                 wheelSize: side, buttonRadius: button,
                 // Classic feel (Designer 2): the play mark's bottom stays 17 wheel units above the wheel's bottom.
@@ -302,6 +302,8 @@ public struct PocketSkin: View {
     static func fingerMoves(_ action: Action) -> Bool {
         switch action {
         case .flowDrag, .flowLift: true
+        // CLA-370: the thumb's follow clicks per cover in the store (`onWheelStep`), as the wheel.
+        case .wheelFollow, .wheelFollowEnd: true
         default: false
         }
     }
