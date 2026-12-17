@@ -193,6 +193,12 @@ struct PocketCoverFlow: View {
         }))  // CLA-306
         .onChange(of: panel, initial: true) { _, new in if let new { lastPanel = new } }
         .onChange(of: state.coverFlowLetterStrip) { _, strip in letterChanged(strip) }
+        // Codex on #986: a finger during a hand-over: the real strip follows the finger at once.
+        .onChange(of: state.flowGesture != nil) { _, finger in
+            guard finger, letters.realPos(now: now) != nil else { return }
+            letters.fingerDown()
+            letterBeat += 1
+        }
         // Codex on #986: Select, Play, MENU and leaving cut the letter strip also while it fades
         // out or hands over (the store's strip is nil then, so the change above does not come).
         .onChange(of: state.top.screen != .coverFlow || state.nowOverCovers) { _, away in

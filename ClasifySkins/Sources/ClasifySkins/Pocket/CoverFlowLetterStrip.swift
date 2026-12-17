@@ -107,6 +107,12 @@ import SwiftUI
         }
     }
 
+    /// Codex on #986: a finger came down during a hand-over: the real strip follows the finger
+    /// at once, not the hand-over's spring (the letter strip goes on fading out).
+    func fingerDown() {
+        real = nil
+    }
+
     /// The letter strip's place and strength at `now`; nil when it does not show.
     func letterStrip(now: Double) -> (pos: Double, opacity: Double)? {
         guard let letter else { return nil }

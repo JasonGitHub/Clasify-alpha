@@ -281,6 +281,19 @@ import Testing
         #expect(glide.letterStrip(now: 0.34) == nil)
     }
 
+    /// Codex on #986: a finger during a hand-over ends the hand-over, so the real strip follows
+    /// the finger; the letter strip goes on fading out.
+    @Test func aFingerDuringAHandOverEndsIt() {
+        let glide = LetterGlide()
+        glide.show(CoverFlowLetters.Strip(slots: [0, 5, 10], place: 1), sel: 5, now: 0, reduceMotion: false)
+        glide.show(CoverFlowLetters.Strip(slots: [0, 5, 10], place: 2), sel: 10, now: 0.5, reduceMotion: false)  // still moving
+        glide.end(.handOver, sel: 10, now: 0.55)
+        #expect(glide.realPos(now: 0.56) != nil)
+        glide.fingerDown()
+        #expect(glide.realPos(now: 0.56) == nil)
+        #expect(glide.letterStrip(now: 0.56) != nil)
+    }
+
     // MARK: The MATCH pictures
 
     /// The spec's states, on the Pro Max and the SE, White and Blue, 1x and 2x.
