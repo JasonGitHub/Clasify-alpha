@@ -545,6 +545,8 @@ public final class Store {
         if case .wheel = action, wheelMoved(from: before, to: state) { onWheelStep?() }
         // CLA-370: the thumb's follow brought another cover to the middle: the wheel's own click
         // and tap, once per change, and the cover loads start there (as a finger's step).
+        if case .wheelFollow = action, wheelMoved(from: before, to: state) { onWheelStep?(); onFlowMoved?() }
+        if playLog.isOn, let line = Self.wheelFollowLine(from: before, to: state, now: now) { playLog.add(line) }
         // CLA-306: a cover that the finger or a coast brings to the middle taps (no click sound).
         var flowMoved = false, flowTicked = false
         if action.isFlow, Self.flowMoved(from: before, to: state) {

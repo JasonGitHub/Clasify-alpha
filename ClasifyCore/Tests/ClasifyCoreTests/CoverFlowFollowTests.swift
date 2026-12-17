@@ -7,9 +7,10 @@ import Testing
 /// thumb on the wheel (`.wheelFollow`, `WheelFollow`): a part of a cover per degree, a rest
 /// between covers, the middle cover past each half, the lift's glide, the full circle's letter.
 @Suite struct CoverFlowFollowTests {
-    /// The phone's Cover Flow on 40 albums, on album 20, so no turn here stops at an end.
+    /// The phone's Cover Flow on 40 albums ("Album 00" to "Album 39", so the sorted list keeps their
+    /// order), on album 20, so no turn here stops at an end.
     func phoneFlow() -> AppState {
-        var s = withCoverFlow((0..<40).map { "Album \($0)" })
+        var s = withCoverFlow((0..<40).map { "Album " + ($0 < 10 ? "0" : "") + "\($0)" })
         s.platform = .phone
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "t20")
         send(&s, .wheel(1), .select, now: 150)
@@ -203,7 +204,7 @@ import Testing
     }
 
     @Test func theMacAndOtherScreensAreUnchanged() {
-        var mac = withCoverFlow((0..<40).map { "Album \($0)" })
+        var mac = withCoverFlow((0..<40).map { "Album " + ($0 < 10 ? "0" : "") + "\($0)" })
         mac.current = TrackRef(playlist: Playlist.likedSongsID, track: "t20")
         send(&mac, .wheel(1), .select, now: 150)
         turn(&mac, 30, at: 200)
