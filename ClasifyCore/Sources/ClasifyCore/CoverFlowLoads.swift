@@ -182,7 +182,7 @@ public struct CoverFlowLoads: Sendable {
                 missAt[coverID] = missAt[coverID] ?? now
             }
         }
-        return waits ? .waitInLine : .loadNow
+        return waits ? .waitInLine : inVisit && !wanted ? .leave : .loadNow
     }
 
     /// The line's load of the cover started.
