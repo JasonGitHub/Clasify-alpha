@@ -138,8 +138,7 @@ struct PocketNowPlaying: View {
             art.frame(width: side, height: side).clipped()
             art.reflection(side: side, height: m.nowReflection, fade: m.nowReflectionFade)
         }
-        .drawingGroup()
-        .modifier(Tilt(perspective: m.nowTilt))
+        .modifier(FlatTilt(perspective: m.nowTilt))
         .accessibilityHidden(true)
     }
 
@@ -234,8 +233,7 @@ struct PocketNowPlaying: View {
         // #824: flat into one layer first, then tilted once. Tilted on their own, the cover's
         // bottom edge and the reflection's top edge were two anti-aliased edges on one slanted
         // line, and the background showed through at each pixel step (light dashes on the iPhone).
-        .drawingGroup()
-        .modifier(Tilt(perspective: m.nowTilt))
+        .modifier(FlatTilt(perspective: m.nowTilt))
         .accessibilityHidden(true)
         .onChange(of: fresh.map(ObjectIdentifier.init), initial: true) {
             if let fresh, let id = now.coverID { lastCover = CoverArt.Shown(coverID: id, image: fresh) }
@@ -515,5 +513,31 @@ struct NowLines: View {
         }
         .frame(height: size)
         .offset(y: top)
+    }
+}
+
+/// Now Playing's cover and its reflection as one flat layer, tilted once (`Tilt`, #824). The
+/// built cover (`PocketNowPlaying.cover`) and the empty one (`emptyCover`) both go through this,
+/// so they stay the same at the arrival (CLA-347).
+///
+/// CLA-361 (Jason's screenshot, build 116: hard pixel steps along the cover's slanted top edge):
+/// Core Animation draws the tilted layer's inside smoothly, from its texture, but not the layer's
+/// own outline. With the art opaque to the layer's edge, each pixel on the outline was all cover
+/// or all background. The layer now has 1 clear point above and below the art, so the art's
+/// slanted edges lie inside the layer and are drawn as smoothly as the rest. The negative padding
+/// gives the layout back its size, so the tilt's origin (the art's top left) and every inner
+/// pixel are as before. Not at the sides: the tilt keeps them upright, so they had no steps, and
+/// with a clear point there the texture's filter bled a faint extra column beside each one.
+struct FlatTilt: ViewModifier {
+    var perspective: CGFloat
+    /// The clear border above and below the art, in points.
+    static let border: CGFloat = 1
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.vertical, Self.border)
+            .drawingGroup()
+            .padding(.vertical, -Self.border)
+            .modifier(Tilt(perspective: perspective))
     }
 }
