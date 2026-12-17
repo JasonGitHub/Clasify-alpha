@@ -284,7 +284,7 @@ final class PhoneLockActivity {
         let start = ContinuousClock.now
         let picture = Picture(image: image)
         Task.detached(priority: .utility) { [weak self] in
-            let heic = LockCardContent.heicThumbnail(of: picture.image)
+            let heic = LockCardContent.heicResult(of: picture.image)
             let ms = PlayLog.ms(since: start)
             await self?.heicLanded(id: id, heic, ms: ms)
         }
@@ -294,7 +294,7 @@ final class PhoneLockActivity {
     /// encode task (as `ArtworkLoader.Decoded` does).
     private struct Picture: @unchecked Sendable { let image: CGImage }
 
-    private func heicLanded(id: String, _ heic: LockThumbnail?, ms: Int) {
+    private func heicLanded(id: String, _ heic: LockHEICResult, ms: Int) {
         let landed = thumb.landed(id: id, heic, ms: ms)
         PlayLog.shared.add(landed.line)
         if landed.changed { built = nil }  // the next tick builds the content with the HEIC and sends it

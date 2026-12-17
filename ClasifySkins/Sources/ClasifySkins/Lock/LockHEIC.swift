@@ -52,20 +52,16 @@ extension LockCardContent {
     /// The HEIC thumbnail with the reason when there is none.
     public static func heicResult(of image: CGImage, maxBytes: Int = maxCoverBytes,
                                   encode: ((CGImage, Double) -> Data?)? = nil) -> LockHEICResult {
-        heicSearch(of: image, maxBytes: maxBytes, encode: encode).map { .made($0) } ?? .encoderFailed  // CLA-359: test first
-    }
-
-    static func heicSearch(of image: CGImage, maxBytes: Int, encode: ((CGImage, Double) -> Data?)?) -> LockThumbnail? {
         let encode = encode ?? { heic($0, quality: $1) }
         for side in heicSides {
-            guard let small = scaled(image, side: side) else { return nil }
+            guard let small = scaled(image, side: side) else { return .noFit }
             for quality in heicQualities {
-                // Nil at the first try: HEIC does not encode here; the JPEG stays.
-                guard let data = encode(small, quality) else { return nil }
-                if coverFits(data, maxBytes: maxBytes) { return LockThumbnail(data: data, format: .heic, side: side, quality: quality) }
+                // Nil from the encoder: HEIC does not work here (error -16994); the JPEG stays.
+                guard let data = encode(small, quality) else { return .encoderFailed }
+                if coverFits(data, maxBytes: maxBytes) { return .made(LockThumbnail(data: data, format: .heic, side: side, quality: quality)) }
             }
         }
-        return nil
+        return .noFit
     }
 
     static func heic(_ image: CGImage, quality: Double) -> Data? {
