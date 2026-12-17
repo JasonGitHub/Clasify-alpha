@@ -91,7 +91,6 @@ import Testing
     func hello() -> AppState {
         var s = AppState(platform: .phone)
         s.service = .appleMusic
-        s.features.firstRunFade = true
         s.arrived = false
         s.stack = [Frame(screen: .hello)]
         _ = reduce(&s, .arrived, Dependencies(now: { 100 }, random: { _ in 0 }))
@@ -120,7 +119,12 @@ import Testing
         return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
     }
 
+    /// The look is off until PR C: the test turns it on for its own task.
     @Test func theOpeningAndHelloAtProMaxSize() throws {
+        try AppState.$firstRunFadeOn.withValue(true) { try openingAndHello() }
+    }
+
+    func openingAndHello() throws {
         let s = hello()
         #expect(s.helloOpens && s.helloAt == 100)
         let look = PhoneLook(size: Self.proMax, safe: Self.safe, screenHeight: PocketMeasures.phone.screenHeight)
@@ -136,7 +140,7 @@ import Testing
             let ring = rgb(one, look.wheel.midX, look.wheel.minY + 8, scale)
             #expect(max(ring.r, ring.g, ring.b) > 20)
             // Phase 2 end: the word written, the glow and the tip.
-            try render(s, at: 100 + FirstHello.opening + FirstHello.glowAt + 0.6, scale: scale, "hello-end")
+            _ = try render(s, at: 100 + FirstHello.opening + FirstHello.glowAt + 0.6, scale: scale, "hello-end")
         }
     }
 }

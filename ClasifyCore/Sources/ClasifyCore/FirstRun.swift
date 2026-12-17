@@ -70,7 +70,8 @@ extension AppState {
     /// A test's override of `Features.firstRunFade`, for its own task only. A task local, not a
     /// state field: a bigger `AppState` overflows the macOS test threads' stack (CLA-306). PR C
     /// takes it out when the phone has the look.
-    @TaskLocal static var firstRunFadeOn: Bool?
+    /// Public for the skin's picture tests (PR B) until PR C turns the look on for the phone.
+    @TaskLocal public static var firstRunFadeOn: Bool?
 
     /// The flow runs: it started, and its read did not fail. The built setup timers (the names
     /// hold, the "You’re all set" beat) do not run then.
