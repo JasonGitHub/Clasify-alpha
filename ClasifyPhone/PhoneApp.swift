@@ -1,4 +1,5 @@
 import ClasifyCore
+import ClasifySkins
 import SwiftUI
 
 /// CLA-202, step 6: the iPhone app "myPod". Apple Music only, the 2D device only, portrait.
@@ -11,6 +12,7 @@ struct PhoneApp: App {
     var body: some Scene {
         WindowGroup {
             PhoneDevice(store: model.store, artwork: model.artwork.artwork, feel: model.wheelFeel) { model.send($0) }
+                .environment(\.coverFlowGlide, model.glideTicks.probe)  // CLA-308 (log only)
                 .background(PhoneWakeTouch(began: { model.touchBegan() }, ended: { model.touchesEnded() }))  // CLA-226
                 .statusBarHidden(true)
         }
