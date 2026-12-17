@@ -118,7 +118,8 @@ extension PocketSnapshotTests {
     /// so the strip does not draw two pictures per cover long after the real one came. With no
     /// real cover drawn it always shows.
     @Test func theSmallCopyGoesOnceTheRealCoverHasFadedIn() throws {
-        let soft = try #require(Self.scaled(try #require(Self.detailCover(640)), CoverFlowTiny.side))
+        let big = try #require(Self.detailCover(640))
+        let soft = try #require(Self.scaled(big, CoverFlowTiny.side))
         let real = try #require(Self.detailCover(300))
         let now = 1000.0
         func copy(drawn: CGImage?, since: Double?) -> CGImage? {
