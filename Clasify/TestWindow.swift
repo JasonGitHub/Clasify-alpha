@@ -158,6 +158,7 @@ private struct TestPanel: View {
         case .search: "Search"
         case .pay: "myPod"
         case .brightness: "Brightness"  // CLA-360: the phone only
+        case .settingsGroup(let group): group.rawValue.capitalized  // CLA-373: the phone only
         }
     }
 
@@ -194,6 +195,8 @@ private struct TestPanel: View {
         case .keepScreenOn: "Screen On: \(state.keepScreenOn ? "While Playing" : "Off")"  // CLA-226
         case .offlineMode: "Offline Mode: \(state.offlineSetting ? "On" : "Off")"  // CLA-365
         case .brightness: "Brightness"  // CLA-360: the phone only
+        case .wheelColor: "Wheel: \(state.wheelColor.rawValue)"  // the phone only
+        case .settingsGroup(let group): group.rawValue.capitalized  // CLA-373: the phone only
         case .about: "About"
         case .logOut: "Log Out"
         case .cancel: "Cancel"

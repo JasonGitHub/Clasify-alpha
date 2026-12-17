@@ -132,6 +132,12 @@ public struct Features: Equatable, Sendable {
     /// Spotify"). The Macs only: the iPhone links no librespot, and `License.all` lists
     /// librespot's parts. On the iPhone About has no such row and one step less.
     public var licenses: Bool
+    /// Jason "Go with A and build" 03:31 JST 12-18 (Designer 2's spec): the Settings row "Wheel"
+    /// picks the click wheel's color (`WheelColor`). The phone only; the Mac's wheel follows its body.
+    public var wheelColor: Bool
+    /// CLA-373 (Jason "Perfect. I like this one. Go build this." 03:40 JST 12-18): Settings in
+    /// groups (Music, Screen, Wheel). The phone only; the Mac keeps its flat list.
+    public var settingsGroups: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -173,6 +179,8 @@ public struct Features: Equatable, Sendable {
         offlineMode = !mac
         messageMarks = !mac
         licenses = mac
+        wheelColor = !mac
+        settingsGroups = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

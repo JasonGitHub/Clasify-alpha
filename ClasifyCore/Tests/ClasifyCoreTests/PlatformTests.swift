@@ -34,7 +34,11 @@ import Testing
     @Test func thePhoneHasNoServiceMenuBarOrSearchRow() {
         var s = on(.phone, mainMenu())
         s.searchOn = true
-        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .offlineMode, .screenGlass, .brightness, .keepScreenOn, .clicker, .lockScreen, .audioQuality, .about])  // CLA-275: no Log out; CLA-227: Screen; CLA-226; CLA-360; CLA-365
+        // CLA-275: no Log out. CLA-373: the groups (Screen, Brightness, Screen On, Clicker and Audio Quality moved into them). CLA-365: Offline Mode after Repeat.
+        #expect(s.rows(for: Frame(screen: .settings))
+            == [.shuffle, .repeatMode, .offlineMode, .settingsGroup(.music), .settingsGroup(.screen), .settingsGroup(.wheel), .lockScreen, .about])
+        #expect(s.rows(for: Frame(screen: .settingsGroup(.screen))) == [.screenGlass, .brightness, .keepScreenOn])
+        #expect(s.rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker])  // the Wheel row: Wheel › Color
         #expect(!s.rows(for: Frame(screen: .main)).contains(.search))
     }
 
@@ -92,17 +96,25 @@ import Testing
         let color = s.color, clicker = s.clicker
         send(&s, .wheel(2))  // Shuffle, Repeat, then Offline Mode (CLA-365)
         #expect(s.rows(for: s.top)[s.top.sel] == .offlineMode)
-        send(&s, .wheel(1), now: 101.25)  // then Screen (CLA-227) where Color was
-        #expect(s.rows(for: s.top)[s.top.sel] == .screenGlass)
+        send(&s, .wheel(2), now: 100.5)  // Music, then Screen (CLA-373: the group, where Color was)
+        #expect(s.rows(for: s.top)[s.top.sel] == .settingsGroup(.screen))
+        send(&s, .select, now: 101)
+        #expect(s.top.screen == .settingsGroup(.screen) && s.rows(for: s.top)[s.top.sel] == .screenGlass)
         send(&s, .wheel(1), now: 101.5)  // then Brightness (CLA-360)
         #expect(s.rows(for: s.top)[s.top.sel] == .brightness)
         send(&s, .wheel(1), now: 102)  // then Keep Screen On (CLA-226)
         #expect(s.rows(for: s.top)[s.top.sel] == .keepScreenOn)
-        send(&s, .wheel(1), now: 103)  // then Clicker
+        send(&s, .menu, now: 102.5)
+        send(&s, .wheel(1), now: 103)  // then Wheel, and its Clicker
+        #expect(s.rows(for: s.top)[s.top.sel] == .settingsGroup(.wheel))
+        send(&s, .select, now: 103.5)
+        #expect(s.rows(for: s.top)[s.top.sel] == .wheelColor)  // Wheel › Color first
+        send(&s, .wheel(1), now: 103.75)
         #expect(s.rows(for: s.top)[s.top.sel] == .clicker)
         send(&s, .select)
         #expect(s.clicker != clicker && s.color == color)
-        send(&s, .wheel(40))
+        send(&s, .menu, now: 104)
+        send(&s, .wheel(40), now: 105)
         #expect(s.rows(for: s.top)[s.top.sel] == .about)  // the last row: CLA-275, no Log out
         var store = on(.macStore, mainMenu())
         store.service = .appleMusic

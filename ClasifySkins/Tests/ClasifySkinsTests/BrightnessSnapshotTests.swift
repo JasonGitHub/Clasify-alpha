@@ -132,7 +132,8 @@ extension PocketSnapshotTests {
             ("albums-50", state([.main, .albums], 50)),
             ("cover-flow-50", state([.main, .coverFlow], 50)),
             ("song-panel-50", state([.main, .coverFlow, .albumPanel(album: "applemusic:album:2")], 50)),
-            ("settings-50", state([.main, .settings], 50) { $0.top.sel = $0.rows(for: $0.top).firstIndex(of: .brightness) ?? 0 }),
+            ("settings-50", state([.main, .settings, .settingsGroup(.screen)], 50) {  // CLA-373: Brightness is in Screen
+                $0.top.sel = $0.rows(for: $0.top).firstIndex(of: .brightness) ?? 0 }),
             ("dark-50", state([.main, .now], 50) { $0.keepScreenOn = true; $0.backlightDark = true }),
             ("dark-100", state([.main, .now], 100) { $0.keepScreenOn = true; $0.backlightDark = true }),
             ("loading-50", state([.main, .albums], 50) { $0.loadedTracks = []; $0.stack[1].loading = true }),

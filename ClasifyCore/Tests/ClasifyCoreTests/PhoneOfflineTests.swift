@@ -46,7 +46,7 @@ import Testing
         s.words = .appleMusic
         let rows = s.rows(for: Frame(screen: .settings))
         let at = rows.firstIndex(of: .offlineMode)
-        #expect(at.map { rows[$0 - 1] } == .repeatMode && at.map { rows[$0 + 1] } == .songsScope)  // CLA-373: top group
+        #expect(at.map { rows[$0 - 1] } == .repeatMode && at.map { rows[$0 + 1] } == .settingsGroup(.music))  // CLA-373: the groups follow
         #expect(!s.offlineSetting && !s.isOffline)  // Off by default
         s.stack.append(Frame(screen: .settings))
         s.top.sel = at ?? -1

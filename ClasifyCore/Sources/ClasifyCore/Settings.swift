@@ -54,6 +54,9 @@ public struct Settings: Equatable, Sendable {
     /// CLA-365: the iPhone's Offline Mode setting. Off by default. Saved only as "true": Off
     /// removes the key, so a Mac, which has no such row, writes nothing new.
     public var offlineMode = false
+    /// The iPhone's Wheel setting. Saved only when not Black: Black removes the key, so existing
+    /// installs and the Mac, which has no such row, write nothing new; an unknown value reads as Black.
+    public var wheelColor = WheelColor.black
     /// CLA-220: the Cover Flow setting (Apple Music).
     public var coverFlowShows = CoverFlowShows.all
     /// CLA-259: what an artist opens as (Apple Music). My songs by default: an absent key.
@@ -116,6 +119,7 @@ public struct Settings: Equatable, Sendable {
         static let keepScreenOn = "settings.keepScreenOn"
         static let brightness = "settings.brightness"
         static let offlineMode = "settings.offlineMode"
+        static let wheelColor = "settings.wheelColor"
         static let coverFlowShows = "settings.coverFlow"
         static let artistShows = "settings.artists"
         static let nowPlayingBar = "settings.nowPlayingBar"
@@ -163,6 +167,7 @@ public struct Settings: Equatable, Sendable {
         offlineMode = store.string(forKey: Key.offlineMode) == "true"  // CLA-365
         // CLA-360: an unknown or too high value reads as full; a low one as the lowest step.
         brightness = store.string(forKey: Key.brightness).flatMap { Int($0) }.map { $0 > 100 ? 100 : max($0, 0) } ?? 100
+        wheelColor = store.string(forKey: Key.wheelColor).flatMap(WheelColor.init(rawValue:)) ?? .black
         if let v = store.string(forKey: Key.coverFlowShows).flatMap(CoverFlowShows.init(rawValue:)) { coverFlowShows = v }
         if let v = store.string(forKey: Key.artistShows).flatMap(ArtistShows.init(rawValue:)) { artistShows = v }
         if let v = store.string(forKey: Key.nowPlayingBar).flatMap({ Bool($0) }) { nowPlayingBar = v }
@@ -237,6 +242,7 @@ public struct Settings: Equatable, Sendable {
         store.set(keepScreenOn ? "true" : nil, forKey: Key.keepScreenOn)  // CLA-226
         store.set(offlineMode ? "true" : nil, forKey: Key.offlineMode)  // CLA-365
         store.set(brightness < 100 ? String(brightness) : nil, forKey: Key.brightness)  // CLA-360: absent = full
+        store.set(wheelColor == .black ? nil : wheelColor.rawValue, forKey: Key.wheelColor)  // absent = Black
         store.set(coverFlowShows.rawValue, forKey: Key.coverFlowShows)
         store.set(artistShows.rawValue, forKey: Key.artistShows)
         store.set(String(nowPlayingBar), forKey: Key.nowPlayingBar)
@@ -285,6 +291,7 @@ extension AppState {
             v.keepScreenOn = keepScreenOn
             v.offlineMode = offlineSetting
             v.brightness = brightness
+            v.wheelColor = features.wheelColor ? wheelColor : .black  // the Mac saves nothing
             v.songsScope = songsScope
             v.coverFlowShows = coverFlowShows
             v.artistShows = artistShows
@@ -316,6 +323,7 @@ extension AppState {
             keepScreenOn = features.keepScreenOn && newValue.keepScreenOn  // CLA-226: never on the Mac
             offlineSetting = features.offlineMode && newValue.offlineMode  // CLA-365: never on the Mac
             brightness = features.brightness ? newValue.brightness : 100  // CLA-360: the Mac is always full
+            wheelColor = features.wheelColor ? newValue.wheelColor : .black  // the Mac's wheel follows its body
             songsScope = newValue.songsScope
             coverFlowShows = newValue.coverFlowShows
             artistShows = newValue.artistShows

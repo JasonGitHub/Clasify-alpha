@@ -243,12 +243,15 @@ public enum Screen: Equatable, Sendable {
     case nowLoading(list: String)
     /// CLA-360: the iPhone's Brightness screen: one bar the wheel moves (`AppState.brightness`).
     case brightness
+    /// CLA-373: one of the iPhone's Settings groups (Music, Screen, Wheel), a list of its rows.
+    case settingsGroup(SettingsGroup)
 
     /// Screens that show a scrollable list the wheel moves through.
     public var isList: Bool {
         switch self {
         case .login, .auth, .loginFailed, .main, .playlists, .albums, .tracks, .settings, .confirm, .albumPanel, .color, .pickBody,
-            .spotifyApp, .premium, .licenses, .pickMusic, .accessOff, .artists, .betaSoon, .betaEnded, .betaNew, .activate, .activation, .noSongs, .search:
+            .spotifyApp, .premium, .licenses, .pickMusic, .accessOff, .artists, .betaSoon, .betaEnded, .betaNew, .activate, .activation, .noSongs, .search,
+            .settingsGroup:
             true
         case .about, .now, .coverFlow, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading, .brightness: false
         }
@@ -309,6 +312,11 @@ public enum Row: Equatable, Sendable {
     case screenGlass
     /// CLA-360: the iPhone's "Brightness" row, after Screen, before Screen On. It opens `Screen.brightness`.
     case brightness
+    /// The iPhone's wheel color row, "Color", the first row of Settings › Wheel (CLA-373): `WheelColor`.
+    case wheelColor
+    /// CLA-373: the iPhone's group rows in Settings (Music, Screen, Wheel). Each opens
+    /// `Screen.settingsGroup`.
+    case settingsGroup(SettingsGroup)
     /// CLA-226: the iPhone's "Screen On" row (was "Keep Screen On"), after Screen, before Clicker. Off or While Playing.
     case keepScreenOn
     /// CLA-223: the Library setting (CLA-250: was "Songs"), "All" (the default) or "Library Only"
@@ -529,9 +537,27 @@ public enum SongsScope: String, CaseIterable, Sendable {
     public var shown: String { self == .libraryOnly ? "Library Only" : rawValue }
 }
 
+/// CLA-373 (Jason "Perfect. I like this one. Go build this." 03:40 JST 12-18, Designer 2's spec
+/// settings-groups-build-spec.md): the iPhone's Settings groups, in the top list's order.
+public enum SettingsGroup: String, CaseIterable, Codable, Sendable {
+    case music, screen, wheel
+}
+
 /// CLA-227 (Jason 09:19 JST 12-14): the iPhone's Screen setting, the screens' background:
 /// Blue (as built) or White. Only the background gradient changes.
 /// Codable: CLA-310, the lock card's content carries it.
+/// The iPhone's Wheel setting (Jason "Go with A and build" 03:31 JST 12-18, Designer 2's spec
+/// wheel-color-build-spec.md): the click wheel's ring color, in the row's order. Black is today's wheel.
+public enum WheelColor: String, CaseIterable, Codable, Sendable {
+    case black = "Black", silver = "Silver", red = "Red", burgundy = "Burgundy", midnight = "Midnight"
+    case deepBlue = "Deep Blue", cosmicOrange = "Cosmic Orange"
+    /// The next color in the row's order, then back to Black.
+    public var next: WheelColor {
+        let all = Self.allCases
+        return all[((all.firstIndex(of: self) ?? 0) + 1) % all.count]
+    }
+}
+
 public enum ScreenGlass: String, CaseIterable, Codable, Sendable {
     case blue = "Blue", white = "White"
     public var next: ScreenGlass { self == .blue ? .white : .blue }
@@ -1199,6 +1225,9 @@ public struct AppState: Equatable, Sendable {
     /// CLA-360: the drawn screen's brightness on the iPhone, 0 to 100 in steps of 5 (the wheel on
     /// `Screen.brightness`). 100 (the default) is today's look. Never below 100 on the Mac.
     public var brightness = 100
+    /// The iPhone's Wheel setting (`Features.wheelColor`). Black (the default) is today's wheel;
+    /// always Black on the Mac.
+    public var wheelColor = WheelColor.black
     /// CLA-360: the factor the skin draws the whole screen at (`brightness` 0 = 0.40, 100 = 1).
     public var screenDim: Double { 0.40 + 0.60 * Double(clamp(brightness, 0, 100)) / 100 }
     /// CLA-226: the last touch (an input, a wake, the app's return or start), for the dark clock.
@@ -2166,6 +2195,7 @@ public struct AppState: Equatable, Sendable {
     var offlineModeRows: [Row] { features.offlineMode ? [.offlineMode] : [] }
 
     var settingsRows: [Row] {
+        if features.settingsGroups { return groupedSettingsRows }
         var rows: [Row] = features.serviceChoice ? [.service] : []
         rows += [.shuffle, .repeatMode]  // CLA-219: no Album Art row
         rows += offlineModeRows  // CLA-365 (CTO, CLA-373 groups): right after Repeat
@@ -2242,7 +2272,39 @@ public struct AppState: Equatable, Sendable {
         case .licenses: License.all.indices.map { .license($0) }
         case .activation: [.activatedAs]
         case .about, .now, .hello, .yourMusic, .loggedIn, .license, .pay, .nowLoading, .brightness: []
+        case .settingsGroup(let group): rows(in: group)  // CLA-373
         }
+    }
+
+    /// CLA-373: the iPhone's top Settings list: Shuffle, Repeat, Offline Mode (`offlineModeRows`),
+    /// the groups that have a row to show, Lock Screen, About. Sign in / Sign out as the flat list.
+    var groupedSettingsRows: [Row] {
+        var list: [Row] = [.shuffle, .repeatMode] + offlineModeRows
+        list += SettingsGroup.allCases.filter { !rows(in: $0).isEmpty }.map { .settingsGroup($0) }
+        if features.lockScreen { list.append(.lockScreen) }  // CLA-224
+        list.append(.about)
+        if launchBuild { list.append(activated ? .signOut : .signIn) }
+        return list
+    }
+
+    /// CLA-373: one group's rows, each behind the switch it had in the flat list.
+    func rows(in group: SettingsGroup) -> [Row] {
+        var rows: [Row] = []
+        switch group {
+        case .music:  // Library, Artists, Cover Flow, Audio Quality
+            if words.songsScopeRow { rows.append(.songsScope) }  // CLA-223
+            if words.artistShowsRow && catalogPlays { rows.append(.artistShows) }  // CLA-259
+            if words.coverFlowPlaylists { rows.append(.coverFlowShows) }  // CLA-220
+            if features.audioBadge { rows.append(.audioQuality) }  // CLA-272
+        case .screen:  // Color (the Screen setting), Brightness, Stay On (Screen On)
+            if features.screenGlassChoice { rows.append(.screenGlass) }  // CLA-227
+            if features.brightness { rows.append(.brightness) }  // CLA-360
+            if features.keepScreenOn { rows.append(.keepScreenOn) }  // CLA-226
+        case .wheel:  // Color (the wheel's color), Clicker
+            if features.wheelColor { rows.append(.wheelColor) }
+            rows.append(.clicker)
+        }
+        return rows
     }
 
     /// The first album of the next letter (`step` 1) or of the previous one (`step` -1) from

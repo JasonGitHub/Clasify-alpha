@@ -48,7 +48,7 @@ extension PocketSnapshotTests {
 
     @Test func theSongsRowOnThePhone() throws {
         var s = phoneLibrary()
-        s.stack = [Frame(screen: .main), Frame(screen: .settings)]
+        s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.music))]  // CLA-373
         s.top.sel = try #require(s.rows(for: s.top).firstIndex(of: .songsScope))
         for phone in Self.phones { try renderPhone(s, phone, "settings-songs-row") }
         Self.mergedSongsOpen(&s)

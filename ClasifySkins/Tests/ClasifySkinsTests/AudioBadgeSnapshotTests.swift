@@ -61,10 +61,10 @@ extension PocketSnapshotTests {
 
     @Test func theAudioQualityRowOnThePhone() throws {
         var s = phoneLibrary()
-        s.stack = [Frame(screen: .main), Frame(screen: .settings)]
+        s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.music))]  // CLA-373
         let rows = s.rows(for: s.top)
         let row = try #require(rows.firstIndex(of: .audioQuality))
-        #expect(rows[row - 1] == .lockScreen)
+        #expect(row == rows.count - 1)
         s.top.sel = row
         #expect(Labels.row(.audioQuality, on: .settings, in: s) == Labels.RowText(label: "Audio Quality", value: "Show"))
         for phone in Self.phones where phone.name != "16" { try renderPhone(s, phone, "settings-audio-quality") }
