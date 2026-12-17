@@ -117,6 +117,20 @@ import Testing
         NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
     }
 
+    /// CTO Q6: under the follow the letter strip starts at the real strip's drawn offset, past
+    /// the steps' 0.45 cap; without a follow the cap stays.
+    @Test func theLetterStripStartsWhereTheFollowDrewTheStrip() throws {
+        let strip = CoverFlowLetters.Strip(slots: [0, 5, 10], place: 1)
+        for following in [true, false] {
+            let glide = LetterGlide()
+            glide.drawn.note(4.26, at: 0.9)
+            glide.drawn.note(4.26, at: 0.95)
+            glide.show(strip, sel: 5, now: 1.0, reduceMotion: false, following: following)
+            let pos = try #require(glide.letterStrip(now: 1.0)).pos
+            #expect(abs(pos - (following ? 0.26 : 0.55)) < 1e-6, "following \(following): \(pos)")
+        }
+    }
+
     // MARK: Film 1: the spec's turn
 
     /// The spec's film: from album 20 a slow turn to +3.4 places, a rest of 1 s, a turn to +6.4,
@@ -162,7 +176,7 @@ import Testing
         let glide = LetterGlide()
         let events: [(Double, Double?)] = turn(0, 420, 0.5, 1.5) + turn(420, 468, 3.6, 4.4) + [(4.4, nil)]
         var lines = ["frame t(s) sel drawn real-hidden letter(pos opacity) hand-over offset"]
-        var startNote = "", n = 0
+        var startNote = "", n = 0, startJump = 1.0
         var came = false
         let frames = try run(sel: 20, events: events, end: 5.2, glide: glide) { f in
             defer { n += 1 }
@@ -171,7 +185,8 @@ import Testing
                 came = true
                 // Q6: the real strip's offset from its album at the start, and the letter strip's.
                 let real = f.drawn - Double(f.state.top.sel), letter = shown.pos - Double(strip.place)
-                startNote = String(format: "letter start: real offset %.3f, letter strip offset %.3f, jump %.3f place", real, letter, abs(real - letter))
+                startJump = abs(real - letter)
+                startNote = String(format: "letter start: real offset %.3f, letter strip offset %.3f, jump %.3f place", real, letter, startJump)
                 print("CLA-370 " + startNote)
             }
             if n % 2 == 0 {
@@ -184,6 +199,8 @@ import Testing
                                 glide.realPos(now: f.t) != nil ? "yes" : "no", glide.followOffset(now: f.t)))
         }
         #expect(came, "the letter showed")
+        // CTO Q6: the letter strip starts where the real strip is drawn (no jump at its start).
+        #expect(startJump < 0.05, "\(startNote)")
         // The real strip shows (not hidden) from the hand-over on: no jump there, nor when the
         // thumb turns again during or after it.
         let after = frames.filter { $0.t > 2.0 && !glide.realHidden(now: $0.t) }

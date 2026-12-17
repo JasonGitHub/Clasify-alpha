@@ -21,6 +21,10 @@ import SwiftUI
     static let fadeIn = 0.15, fadeOut = 0.3
     /// The most the letter strip starts away from its place (mock 2 A).
     static let startGap = 0.45
+    /// CLA-370 (CTO Q6): under the thumb's follow the real strip lags its album by up to ~1.4
+    /// place on a fast circle (spring 0.15 s); the letter strip starts where it is drawn, so the
+    /// 0.45 cap would make a jump (film: 0.29 place at 0.74). Steps keep the mock's 0.45.
+    static let followStartGap = 1.5
 
     /// The letter strip's albums, by index in the Cover Flow list.
     private(set) var slots: [Int] = []
@@ -43,7 +47,7 @@ import SwiftUI
     func changed(to strip: CoverFlowLetters.Strip?, in state: AppState, now: Double, reduceMotion: Bool) {
         let sel = (state.stack.last { $0.screen == .coverFlow } ?? state.top).sel
         if let strip {
-            show(strip, sel: sel, now: now, reduceMotion: reduceMotion)
+            show(strip, sel: sel, now: now, reduceMotion: reduceMotion, following: state.wheelFollow != nil)
         } else {
             let cut = reduceMotion || state.top.screen != .coverFlow || state.nowOverCovers
             end(cut ? .cut : state.flowGesture != nil ? .fade : .handOver, sel: sel, now: now)
@@ -51,7 +55,7 @@ import SwiftUI
     }
 
     /// The letter strip came, or moved to another place.
-    func show(_ strip: CoverFlowLetters.Strip, sel: Int, now: Double, reduceMotion: Bool) {
+    func show(_ strip: CoverFlowLetters.Strip, sel: Int, now: Double, reduceMotion: Bool, following: Bool = false) {
         slots = strip.slots
         if reduceMotion {
             // The built glide is off: the letter strip jumps to its place, as the real one does.
@@ -67,7 +71,8 @@ import SwiftUI
             return
         }
         let seen = drawn.place(now: now)
-        let off = min(max((seen?.pos ?? Double(sel)) - Double(sel), -Self.startGap), Self.startGap)
+        let gap = following ? Self.followStartGap : Self.startGap
+        let off = min(max((seen?.pos ?? Double(sel)) - Double(sel), -gap), gap)
         letter = CoverFlowSpring(at: Double(strip.place) + off, speed: seen?.speed ?? 0, target: Double(strip.place), now: now)
         cameAt = now
         leftAt = nil
