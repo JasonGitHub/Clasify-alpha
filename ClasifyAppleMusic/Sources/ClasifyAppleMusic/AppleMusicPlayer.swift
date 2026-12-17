@@ -21,6 +21,9 @@ public final class AppleMusicPlayer: Player {
     }
 
     private var player: ApplicationMusicPlayer { ApplicationMusicPlayer.shared }
+    /// CLA-365 PR B: offline with a known downloaded set (`AppState.downloadedOnly`), the set the
+    /// next load's queue keeps to; nil online. The phone sets it; the Mac never does.
+    public var downloaded: DownloadedSet?
     /// The generation of the newest load, seek, next or prev. Every report carries it.
     private var generation = 0
     /// Bumped by each load and stop. A load that is not the newest stops at its next step.
@@ -162,6 +165,13 @@ public final class AppleMusicPlayer: Player {
             log.add("player load \(id) list read " + (context == nil ? "none" : tracks.map { "\($0.count) songs" } ?? "failed")
                 + " in \(PlayLog.ms(since: started)) ms")
             guard id == loadID else { return }
+            // CLA-365 PR B: offline with a known downloaded set, the queue (and so its top-ups)
+            // holds the downloaded songs and the picked one only.
+            if let set = downloaded, let read = tracks {
+                let keep = set.queueRows(read.map { (id: AppleMusicID.song($0.id), catalog: AppleMusicReads.catalogID($0)) }, picked: trackID)
+                tracks = keep.map { read[$0] }
+                log.add("player load \(id) offline queue: \(keep.count) of \(read.count) songs")
+            }
             let list = tracks?.map { (id: AppleMusicID.song($0.id), keys: Self.keys($0)) } ?? []
             if let tracks, let row = QueueMatch.row(of: trackID, in: list) {
                 setQueue(tracks, ids: list.map { $0.id }, from: row, load: id)

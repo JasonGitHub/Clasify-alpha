@@ -22,6 +22,19 @@ public struct DownloadedSet: Equatable, Sendable {
 
     public func has(_ track: Track) -> Bool { songs.contains(track.id) }
 
+    /// CLA-365 PR B: offline, the rows of a list that the player queues: the downloaded songs
+    /// (by their ID or their catalog ID, as a playlist row can carry either) and the picked song,
+    /// in list order.
+    public func queueRows(_ rows: [(id: String, catalog: String?)], picked: String) -> [Int] {
+        rows.indices.filter { i in
+            let row = rows[i]
+            let catalog = row.catalog.map { Self.songPrefix + $0 }
+            return row.id == picked || catalog == picked || songs.contains(row.id) || catalog.map(songs.contains) == true
+        }
+    }
+    /// The store ID prefix of an Apple Music song (as `AppleMusicID.song`).
+    static let songPrefix = "applemusic:song:"
+
     /// A name with no case and no accents, for `artistNames`.
     public static func fold(_ name: String) -> String {
         name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
