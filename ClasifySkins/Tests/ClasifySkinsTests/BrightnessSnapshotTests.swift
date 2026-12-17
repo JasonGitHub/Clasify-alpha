@@ -6,7 +6,7 @@ import Testing
 @testable import ClasifySkins
 
 /// CLA-360 (Jason "ok" 14:46 JST 12-17): the iPhone's Brightness setting dims the drawn screen,
-/// every pixel x `screenDim` in sRGB, as the mock's CSS `brightness()`. The body and the wheel
+/// every pixel x `screenDim` in the space it is blended in, as the mock's CSS `brightness()`. The body and the wheel
 /// stay. Real-size pictures (2x and 1x, SE and Pro Max) for Designer 2's MATCH:
 /// `phone-<phone>-cla360-<state>.png` (`-1x` for 1x).
 extension PocketSnapshotTests {
@@ -18,29 +18,13 @@ extension PocketSnapshotTests {
 
     /// The bytes of a bitmap at pixel `x`, `y` in its own color space, the one it was drawn and
     /// blended in. `ImageRenderer.cgImage` on the Mac is not sRGB (run on 2634841: a blend there
-    /// read back as sRGB is up to 19 levels from x f, as a gamma 1.8 space gives).
+    /// read back as sRGB is up to 19 levels from x f, as a gamma 1.8 space gives; drawn into an
+    /// sRGB context the same: SwiftUI blends in its own space on the Mac). On the iPhone it blends
+    /// with the screen's sRGB curve, so there the dim should be sRGB x f, as the mock's CSS
+    /// `brightness()`: not proven here, a simulator or TestFlight picture proves it.
     func own(_ bitmap: NSBitmapImageRep, _ x: Int, _ y: Int) -> [Int] {
         let c = bitmap.colorAt(x: x, y: y) ?? .clear
         return [c.redComponent, c.greenComponent, c.blueComponent].map { Int(($0 * 255).rounded()) }
-    }
-
-    /// `view` drawn by SwiftUI into an 8-bit sRGB context, so every blend happens in sRGB, as on
-    /// the iPhone, whose screen is drawn and blended in sRGB (the mock's CSS `brightness()` too).
-    func renderInSRGB(_ view: some View, scale: CGFloat) throws -> NSBitmapImageRep {
-        let renderer = ImageRenderer(content: view)
-        var image: CGImage?
-        renderer.render { size, draw in
-            let (w, h) = (Int((size.width * scale).rounded()), Int((size.height * scale).rounded()))
-            guard let context = CGContext(
-                data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-            else { return }
-            context.scaleBy(x: scale, y: scale)
-            draw(context)
-            image = context.makeImage()
-        }
-        return NSBitmapImageRep(cgImage: try #require(image))
     }
 
     /// The black overlay at 1 − f is each pixel x f, within one level: gradients, a picture, text
@@ -57,7 +41,9 @@ extension PocketSnapshotTests {
         .frame(width: 120, height: 100)
         .background(Color.white)
         func render(_ dim: Double?) throws -> NSBitmapImageRep {
-            try renderInSRGB(sample.overlay { if let dim { ScreenDim(dim: dim) } }, scale: 2)
+            let renderer = ImageRenderer(content: sample.overlay { if let dim { ScreenDim(dim: dim) } })
+            renderer.scale = 2
+            return NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
         }
         let plain = try render(nil)
         let full = try render(1)
@@ -66,12 +52,12 @@ extension PocketSnapshotTests {
             var worst = 0
             for y in stride(from: 0, to: plain.pixelsHigh, by: 3) {
                 for x in stride(from: 0, to: plain.pixelsWide, by: 3) {
-                    let want = srgb(plain, x, y).map { Int((Double($0) * f).rounded()) }
-                    let got = srgb(dimmed, x, y)
+                    let want = own(plain, x, y).map { Int((Double($0) * f).rounded()) }
+                    let got = own(dimmed, x, y)
                     worst = max(worst, zip(want, got).map { abs($0 - $1) }.max() ?? 0)
                 }
             }
-            #expect(worst <= 1, "f \(f): a pixel is \(worst) levels from x f")
+            #expect(worst <= 1, "f \(f): a pixel is \(worst) levels from x f in \(plain.colorSpace.localizedName ?? "?")")
         }
         #expect(plain.representation(using: .png, properties: [:]) == full.representation(using: .png, properties: [:]),
                 "full draws nothing")
@@ -79,7 +65,7 @@ extension PocketSnapshotTests {
 
     /// The whole phone at 50 (f 0.7): every screen pixel of each screen is the full one x 0.7, the
     /// toast and the covers too; the body beside the screen and the wheel stay as they are. Read in
-    /// the picture's own space, where `ImageRenderer` blended (sRGB: `theDimIsEachPixelTimesTheFactor`).
+    /// the picture's own space, where `ImageRenderer` blended (see `own`).
     /// The Brightness screen itself is not here: its bar shows the level, so it differs by design
     /// (its pictures are in `brightnessPicturesForTheDesignCheck`).
     @Test func theWholeDrawnScreenDimsAndTheBodyStays() throws {
