@@ -127,4 +127,30 @@ import Testing
             #expect(worst <= 2, "\(name): a pixel away from the outline changed by \(worst)")
         }
     }
+
+    /// Real-size pictures for the MATCH: the whole phone in a window (1x, Core Animation), SE and
+    /// Pro Max, White and Blue, with a cover and with none, to `SNAPSHOT_DIR` as
+    /// `cla361-<phone>-<glass>-<cover>-window-1x.png`. Taken before and after the fix.
+    @Test func phonePicturesInAWindow() throws {
+        let cover = try #require(PocketSnapshotTests.solidImage(red: 0.85, green: 0.35, blue: 0.2))
+        let snapshots = PocketSnapshotTests()
+        for phone in PocketSnapshotTests.phones where phone.name != "16" {
+            for glass in [ScreenGlass.white, .blue] {
+                for (coverName, art) in [("cover", Artwork { _ in cover }), ("none", Artwork.none)] {
+                    var s = snapshots.phoneLibrary()
+                    s.stack = [Frame(screen: .main), Frame(screen: .now)]
+                    s.screenGlass = glass
+                    let skin = PocketSkin(state: s, interactive: false, phone: true)
+                        .environment(\.phoneSafeArea, phone.safe)
+                        .environment(\.artwork, art)
+                        .environment(\.animationTime, 1)
+                    let image = try #require(Self.shown(skin, size: phone.size), "\(phone.name): no window picture")
+                    guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+                          let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { continue }
+                    try png.write(to: URL(fileURLWithPath: dir)
+                        .appendingPathComponent("cla361-\(phone.name)-\(glass)-\(coverName)-window-1x.png"))
+                }
+            }
+        }
+    }
 }
