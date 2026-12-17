@@ -271,7 +271,8 @@ public final class ArtworkLoader {
     private func flowRing(in state: AppState) -> [String] {
         let sel = state.coverFlowFrame?.sel
         let lines = flow.look(sel: sel, drawn: { state.coverFlowCovers(large: false) }, around: { state.coverFlowCovers(large: true) },
-                              visible: { state.coverFlowVisibleCovers }, loading: loading.count, now: Self.now)
+                              visible: { state.coverFlowVisibleCovers }, noCover: { state.coverFlowAlbumsWithNoCover },
+                              loading: loading.count, now: Self.now)
         for line in lines { PlayLog.shared.add(line) }
         // CLA-308 (log only): Cover Flow closed (its lines came): the glide line of the visit.
         if !lines.isEmpty, let line = glide?.close() { PlayLog.shared.add(line) }

@@ -88,6 +88,18 @@ import Testing
         #expect(!f.ringPaused && !f.inVisit && f.way == 0)
     }
 
+    /// CLA-367: an album drawn with no cover ID (the notes) asks no load, so `missed` never sees
+    /// it. The close line counts it on its own, once per stay in the drawn set.
+    @Test func theCloseLineCountsTheAlbumsDrawnWithNoCoverID() {
+        var f = CoverFlowLoads()
+        _ = f.look(sel: 0, drawn: { ["d0"] }, around: { ["d0"] }, visible: { ["d0": "d0"] }, noCover: { ["a", "b"] }, loading: 0, now: 0)
+        _ = f.look(sel: 0, drawn: { ["d0"] }, around: { ["d0"] }, visible: { ["d0": "d0"] }, noCover: { ["a", "b"] }, loading: 0, now: 0.25)
+        _ = f.look(sel: 1, drawn: { ["d0"] }, around: { ["d0"] }, visible: { ["d0": "d0"] }, noCover: { ["b"] }, loading: 0, now: 0.5)
+        _ = f.look(sel: 0, drawn: { ["d0"] }, around: { ["d0"] }, visible: { ["d0": "d0"] }, noCover: { ["a", "b"] }, loading: 0, now: 0.75)
+        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [:] }, loading: 0, now: 1)
+        #expect(lines[0] == "cover flow: 2 moves, 0 covers drawn empty, no cover ID 3")  // "a" came back: counts again
+    }
+
     @Test func theVisitCountsMovesAndLoadsAndCloseWritesTheLines() {
         var f = CoverFlowLoads()
         _ = f.look(sel: 10, drawn: { ["d0"] }, around: { ["d0", "L"] }, visible: { ["d0": "d0"] }, loading: 3, now: 0)  // 3 loads run as it opens
