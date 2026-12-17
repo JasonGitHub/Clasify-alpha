@@ -3,6 +3,7 @@ import ClasifySkins
 import CoreGraphics
 import Foundation
 import ImageIO
+import QuartzCore
 
 /// Loads album covers from Spotify's image CDN and Apple's image server (`CoverURL`), and Apple
 /// Music library covers from iTunesLibrary (`AppleMusicArt`, in the Mac app, through `libraryImage`),
@@ -48,6 +49,10 @@ public final class ArtworkLoader {
     /// CLA-308 (the phone): Cover Flow's load line, its middle's moves and its visit log
     /// (`CoverFlowLoads`). Never observed: the draw writes it.
     @ObservationIgnored private var flow = CoverFlowLoads()
+    /// CLA-308 (log only, the phone): the glide frame-time measure that the skin and the display
+    /// link share. The loader adds its lookup time and the loads that end, and writes the line
+    /// when Cover Flow closes. Nil (the Mac) measures nothing.
+    @ObservationIgnored public var glide: CoverFlowGlideProbe?
     /// The wanted covers other than the ring (playing, next, menu, drawn), which a memory warning keeps.
     @ObservationIgnored private var baseWanted: Set<String> = []
     private let session: URLSession = {
@@ -105,6 +110,14 @@ public final class ArtworkLoader {
     /// The cover if it is in memory. Else it starts the load and returns nil.
     public func image(for coverID: String) -> CGImage? {
         _ = arrived
+        // CLA-308 (log only): the lookup's time, while the strip glides.
+        let lookupStart = glide == nil ? 0 : CACurrentMediaTime()
+        defer {
+            if let glide {
+                let now = CACurrentMediaTime()
+                glide.lookedUp(now - lookupStart, at: now)
+            }
+        }
         if let image = cached(coverID) {
             flow.shown(coverID)
             return image
@@ -169,10 +182,11 @@ public final class ArtworkLoader {
     /// The ring for this state, and the play log's Cover Flow counts. Writes two lines when Cover Flow closes.
     private func flowRing(in state: AppState) -> [String] {
         let sel = state.coverFlowFrame?.sel
-        for line in flow.look(sel: sel, drawn: { state.coverFlowCovers(large: false) }, around: { state.coverFlowCovers(large: true) },
-                              visible: { state.coverFlowVisibleCovers }, loading: loading.count, now: Self.now) {
-            PlayLog.shared.add(line)
-        }
+        let lines = flow.look(sel: sel, drawn: { state.coverFlowCovers(large: false) }, around: { state.coverFlowCovers(large: true) },
+                              visible: { state.coverFlowVisibleCovers }, loading: loading.count, now: Self.now)
+        for line in lines { PlayLog.shared.add(line) }
+        // CLA-308 (log only): Cover Flow closed (its lines came): the glide line of the visit.
+        if !lines.isEmpty, let line = glide?.close() { PlayLog.shared.add(line) }
         guard sel != nil else { return [] }
         return flow.ringPaused ? [] : state.coverFlowPreload(near: preload, ahead: flow.way)
     }
@@ -309,6 +323,7 @@ public final class ArtworkLoader {
                 if wanted.contains(coverID) { kept[coverID] = image }
                 failedAt[coverID] = nil
                 flow.arrived(coverID, now: Self.now)
+                glide?.loadLanded(at: CACurrentMediaTime())  // CLA-308 (log only)
             } else {
                 failedAt[coverID] = (.now, (failedAt[coverID]?.count ?? 0) + 1)
             }

@@ -1,0 +1,207 @@
+import Foundation
+
+/// CLA-308, CLA-364 (log only, CTO 12-17): how evenly the iPhone draws Cover Flow's glide.
+/// Jason's screen recording of build 117 shows a new picture on only ~76 % of the screen's
+/// frames while the strip moves. The screen move line (`MoveFrames`) does not cover the glide.
+///
+/// One line per Cover Flow visit, with the other Cover Flow lines at close. Counts and times
+/// only: no album, song or artist names. Times are seconds on one clock, oldest first.
+/// - frames: the times at which SwiftUI made a glide frame (`CoverFlowStrip`'s body while the
+///   strip is between two places). LIMIT: frames SwiftUI made, not frames the screen showed.
+/// - display ticks: a display link that runs only while the strip moves. A tick with no frame
+///   made since the tick before is a screen frame with no new picture. A tick that comes more
+///   than 1.5 periods after the one before is late: the main thread was busy at that frame.
+///   The ticks after a glide's last frame (the strip has stopped) are not counted.
+/// - covers drawn per frame, the time the cover loader's lookups took between two frames, and the
+///   cover loads that ended on the main actor between two frames.
+public struct CoverFlowGlide: Sendable, Equatable {
+    /// A glide ends when the strip comes to rest (`rest()`). As a safety net, a glide with no
+    /// frame for this long has ended too (a rest the skin did not see): the next frame starts a
+    /// new one. LIMIT: a main-thread hang longer than this inside a glide splits it in two.
+    public static let idle = 1.0
+
+    private var frames: [Double] = []
+    /// Seconds from the first to the last frame of each glide, added up.
+    private var moving = 0.0
+    private var gaps: [Double] = []
+    private var coversMax = 0
+    private var ticks = 0, noNewFrame = 0, late = 0
+    private var period = 0.0
+    private var lastTick: Double?
+    private var longestTickGap = 0.0
+    private var framesSinceTick = 0
+    /// Ticks since the last tick that saw a new frame. They count only once a later tick sees a
+    /// frame: the ticks after a glide's last frame (the strip has stopped) are not counted.
+    private var heldTicks = 0, heldNoNewFrame = 0, heldLate = 0, heldLongest = 0.0
+    /// The strip is at rest: the next frame starts a glide.
+    private var resting = true
+    /// Cover lookup time per frame (the lookups after a frame count for it), in seconds.
+    private var lookups: [Double] = []
+    private var lookupNow = 0.0
+    private var landed = 0, landedMax = 0, framesWithLanding = 0, landedNow = 0
+
+    public init() {}
+
+    /// Nothing measured yet.
+    public var isEmpty: Bool { frames.isEmpty }
+
+    /// SwiftUI made a glide frame at `time`, with `covers` covers drawn.
+    public mutating func frame(at time: Double, covers: Int) {
+        endLookups()
+        if !resting, let last = frames.last, time - last <= Self.idle {
+            gaps.append(time - last)
+            moving += time - last
+        } else {
+            lastTick = nil  // the display link starts again with the glide
+            dropHeldTicks()  // the last glide's ticks after its last frame
+        }
+        resting = false
+        frames.append(time)
+        coversMax = max(coversMax, covers)
+        framesSinceTick += 1
+        if landedNow > 0 {
+            framesWithLanding += 1
+            landedMax = max(landedMax, landedNow)
+        }
+        landedNow = 0
+    }
+
+    /// The strip came to rest: the glide ended. A stall inside a glide (no frame for a while, but
+    /// no rest) stays in it as a long gap. The ticks since the last frame do not count.
+    public mutating func rest() {
+        resting = true
+        dropHeldTicks()
+    }
+
+    /// The lookups since the last frame belong to it.
+    private mutating func endLookups() {
+        guard !frames.isEmpty else { return }
+        lookups.append(lookupNow)
+        lookupNow = 0
+    }
+
+    /// A display tick at `time`; `period` is the screen's frame time then.
+    public mutating func tick(at time: Double, period: Double) {
+        self.period = period
+        defer { lastTick = time }
+        guard let last = lastTick else {
+            framesSinceTick = 0
+            return
+        }
+        let gap = time - last
+        heldTicks += 1
+        if framesSinceTick == 0 { heldNoNewFrame += 1 }
+        if gap > 1.5 * period { heldLate += 1 }
+        heldLongest = max(heldLongest, gap)
+        if framesSinceTick > 0 {
+            ticks += heldTicks
+            noNewFrame += heldNoNewFrame
+            late += heldLate
+            longestTickGap = max(longestTickGap, heldLongest)
+            dropHeldTicks()
+        }
+        framesSinceTick = 0
+    }
+
+    private mutating func dropHeldTicks() {
+        heldTicks = 0
+        heldNoNewFrame = 0
+        heldLate = 0
+        heldLongest = 0
+    }
+
+    /// The cover loader looked up covers for `seconds` (while the strip moves).
+    public mutating func lookedUp(_ seconds: Double) { lookupNow += seconds }
+
+    /// A cover load ended on the main actor while the strip moves.
+    public mutating func loadLanded() {
+        landed += 1
+        landedNow += 1
+    }
+
+    /// "cover flow glide: 4310 ms moving, 255 frames, 59 fps, longest gap 50 ms, gaps over
+    /// 12 ms: 60, over 25 ms: 20, over 42 ms: 6; display ticks 259 every 17 ms, 60 with no new
+    /// frame, 41 late, longest 48 ms; covers drawn per frame max 15; cover lookups per frame
+    /// median 0.4 ms, max 3.1 ms; loads landed 30, at most 3 in one frame, in 25 frames".
+    /// The gap limits are 1.5 frames at 120 Hz, 1.5 and 2.5 frames at 60 Hz. Nil with no frame.
+    public func line() -> String? {
+        guard !frames.isEmpty else { return nil }
+        var all = lookups
+        all.append(lookupNow)
+        let glides = frames.count - gaps.count
+        let fps = moving > 0 ? "\(Int((Double(frames.count - glides) / moving).rounded()))" : "-"
+        func over(_ limit: Double) -> Int { gaps.filter { $0 > limit }.count }
+        let ticksPart = ticks == 0 ? "display ticks 0"
+            : "display ticks \(ticks) every \(ms(period)) ms, \(noNewFrame) with no new frame, \(late) late, longest \(ms(longestTickGap)) ms"
+        return "cover flow glide: \(ms(moving)) ms moving, \(frames.count) frames, \(fps) fps, longest gap \(ms(gaps.max() ?? 0)) ms, "
+            + "gaps over 12 ms: \(over(0.0125)), over 25 ms: \(over(0.025)), over 42 ms: \(over(0.0417)); "
+            + "\(ticksPart); covers drawn per frame max \(coversMax); "
+            + "cover lookups per frame median \(tenths(CoverFlowVisitLog.median(all))) ms, max \(tenths(all.max() ?? 0)) ms; "
+            + "loads landed \(landed), at most \(max(landedMax, landedNow)) in one frame, in \(framesWithLanding + (landedNow > 0 ? 1 : 0)) frames"
+    }
+
+    private func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
+    private func tenths(_ seconds: Double) -> String { String(format: "%.1f", seconds * 1000) }
+}
+
+/// CLA-308 (log only, CTO 12-17): the glide measure that the skin, the display link and the
+/// cover loader share on the iPhone (`CoverFlowGlide`). The app makes one; the Mac has none.
+@MainActor
+public final class CoverFlowGlideProbe {
+    public private(set) var glide = CoverFlowGlide()
+    /// The time of the last glide frame, so the display link knows when the glide ended.
+    public private(set) var lastFrame: Double?
+    /// Called at the first frame of a glide, to start the display link.
+    public var onGlideStart: (() -> Void)?
+    /// A glide runs: from its first frame until the strip rests.
+    public private(set) var gliding = false
+
+    public init() {}
+
+    /// The strip is between two places: SwiftUI made a frame.
+    public func frame(at time: Double, covers: Int) {
+        let starts = !moving(at: time)
+        glide.frame(at: time, covers: covers)
+        lastFrame = time
+        gliding = true
+        if starts { onGlideStart?() }
+    }
+
+    /// The strip came to rest at its place: the glide ended.
+    public func rest() {
+        guard gliding else { return }
+        gliding = false
+        glide.rest()
+    }
+
+    /// True while the strip glides: from a glide's first frame until it rests, at most
+    /// `CoverFlowGlide.idle` after its last frame.
+    public func moving(at time: Double) -> Bool {
+        gliding && lastFrame.map { time - $0 <= CoverFlowGlide.idle } ?? false
+    }
+
+    /// A display tick. False when the glide has ended: the link stops.
+    public func tick(at time: Double, period: Double) -> Bool {
+        guard moving(at: time) else { return false }
+        glide.tick(at: time, period: period)
+        return true
+    }
+
+    public func lookedUp(_ seconds: Double, at time: Double) {
+        if moving(at: time) { glide.lookedUp(seconds) }
+    }
+
+    public func loadLanded(at time: Double) {
+        if moving(at: time) { glide.loadLanded() }
+    }
+
+    /// Cover Flow closed: the visit's line, and a new measure for the next visit.
+    public func close() -> String? {
+        defer {
+            glide = CoverFlowGlide()
+            lastFrame = nil
+            gliding = false
+        }
+        return glide.line()
+    }
+}

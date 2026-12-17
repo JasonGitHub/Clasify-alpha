@@ -25,9 +25,20 @@ public struct LockThumb {
     /// The JPEG maker; tests give one that never fits (CLA-359).
     let jpegMaker: @Sendable (CGImage) -> LockThumbnail?
 
-    public init() { jpegMaker = { LockCardContent.jpegThumbnail(of: $0) } }
+    /// CLA-362 (build 117, Jason's watch photo): the watch card showed only the system placeholder
+    /// while the cover went as HEIC. Until the cause is known, the card sends JPEG only, as in
+    /// build 116. The HEIC code and its tests stay.
+    public static let heicOn = false
 
-    init(jpeg: @escaping @Sendable (CGImage) -> LockThumbnail?) { jpegMaker = jpeg }
+    /// Whether this thumb asks for HEIC; `heicOn` in the app, tests set it.
+    let heic: Bool
+
+    public init() { self.init(heic: Self.heicOn) }
+
+    init(jpeg: @escaping @Sendable (CGImage) -> LockThumbnail? = { LockCardContent.jpegThumbnail(of: $0) }, heic: Bool) {
+        jpegMaker = jpeg
+        self.heic = heic
+    }
 
     /// The thumbnail for the cover `id` (the song's small cover ID; nil: the song has none),
     /// with the small and large images if they are in memory. `smallLoading`: the small cover's
@@ -90,7 +101,7 @@ public struct LockThumb {
 
     /// The source to encode as HEIC for `id`, once per song, unless the encoder failed this run.
     private mutating func ask(_ id: String, _ source: CGImage) -> CGImage? {
-        guard !heicFailed else { return nil }
+        guard heic, !heicFailed else { return nil }
         asked = (id, true)
         return source
     }
