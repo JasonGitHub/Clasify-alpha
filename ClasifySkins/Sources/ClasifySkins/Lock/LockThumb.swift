@@ -12,6 +12,9 @@ public struct LockThumb {
     /// The song (cover ID; "" for no cover) whose miss was logged, when, and whether the 10 s line went.
     private var missed: (id: String, at: Double, late: Bool)?
 
+    /// CLA-359: a HEIC encode failed in this run, so no more are asked for (JPEG only).
+    private var heicFailed = false
+
     /// The second line comes this long after the first miss.
     public static let lateAfter: Double = 10
 
@@ -23,10 +26,14 @@ public struct LockThumb {
     public mutating func take(id: String?, small: CGImage?, large: CGImage?, smallLoading: Bool,
                               at now: Double) -> (data: Data?, line: String?, encode: CGImage?) {
         if let id, let kept, kept.id == id { return (kept.data, nil, nil) }
-        if let id, let data = LockCardContent.thumbnail(small: small, large: large) {
-            kept = (id, data)
+        let start = Date()
+        if let id, let source = small ?? large, let jpeg = LockCardContent.jpegThumbnail(of: source) {
+            kept = (id, jpeg.data)
             missed = nil
-            return (data, nil, nil)
+            // CLA-359: the JPEG goes out now, as before; the HEIC is made off the main actor and
+            // replaces it only for this song (`landed`).
+            let ms = Int((Date().timeIntervalSince(start) * 1000).rounded())
+            return (jpeg.data, jpeg.line(ms: ms), heicFailed ? nil : source)
         }
         // Made only for a line: "did not fit" encodes the picture again for its numbers.
         func reason() -> String {
@@ -49,6 +56,12 @@ public struct LockThumb {
     /// CLA-359: the HEIC encode for `id` ended (nil: it failed or nothing fit). `changed`: the
     /// kept thumbnail is now the HEIC one, so the card must be sent again.
     public mutating func landed(id: String, _ heic: LockThumbnail?, ms: Int) -> (changed: Bool, line: String) {
-        (false, "")  // CLA-359: test first
+        guard let kept, kept.id == id else { return (false, "lock card thumbnail: heic for an earlier song dropped, \(ms) ms") }
+        guard let heic else {
+            heicFailed = true
+            return (false, "lock card thumbnail: heic failed, jpeg kept, \(ms) ms")
+        }
+        self.kept = (id, heic.data)
+        return (true, heic.line(ms: ms))
     }
 }

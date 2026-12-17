@@ -165,4 +165,36 @@ import Testing
         lock.scale = 2
         _ = try #require(lock.cgImage)
     }
+
+    // MARK: Pictures for the CTO: the watch card, built JPEG vs HEIC
+
+    /// `cla359-watch-<watch>[-1x].png`: built (today's JPEG) and HEIC side by side, 45 mm and Ultra.
+    @MainActor @Test func picturesOfTheWatchCardBuiltAndHEIC() throws {
+        let source = try Self.photo()
+        let jpeg = try #require(LockCardContent.jpegThumbnail(of: source))
+        let heic = try #require(LockCardContent.heicThumbnail(of: source))
+        print("CLA-359 picture: built \(jpeg.line(ms: 0)); new \(heic.line(ms: 0))")
+        let shots = [("built JPEG", jpeg), ("HEIC", heic)]
+        for (watch, canvas) in [("45mm", CGSize(width: 184, height: 80.5)), ("ultra", CGSize(width: 191, height: 81.5))] {
+            for scale in [2, 1] {
+                let row = HStack(spacing: 6) {
+                    ForEach(shots, id: \.0) { shot in
+                        LockWatchCard(content: LockCardContent(title: shot.0, artist: "\(shot.1.side) px, \(shot.1.data.count) bytes",
+                                                               album: "Live at the Hall", position: 1, count: 1, playing: true,
+                                                               elapsed: 0, duration: 200, at: Date(timeIntervalSinceReferenceDate: 0),
+                                                               cover: shot.1.data))
+                            .frame(width: canvas.width, height: canvas.height)
+                    }
+                }
+                .padding(6).background(Color.white)
+                let renderer = ImageRenderer(content: row)
+                renderer.scale = CGFloat(scale)
+                let image = try #require(renderer.cgImage)
+                if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+                   let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                    try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("cla359-watch-\(watch)\(scale == 1 ? "-1x" : "").png"))
+                }
+            }
+        }
+    }
 }

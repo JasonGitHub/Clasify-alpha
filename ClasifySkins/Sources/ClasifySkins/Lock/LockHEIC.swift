@@ -32,7 +32,16 @@ extension LockCardContent {
     /// or no step fits (the caller keeps the JPEG). `encode`: for tests.
     public static func heicThumbnail(of image: CGImage, maxBytes: Int = maxCoverBytes,
                                      encode: ((CGImage, Double) -> Data?)? = nil) -> LockThumbnail? {
-        nil  // CLA-359: test first
+        let encode = encode ?? { heic($0, quality: $1) }
+        for side in heicSides {
+            guard let small = scaled(image, side: side) else { return nil }
+            for quality in heicQualities {
+                // Nil at the first try: HEIC does not encode here; the JPEG stays.
+                guard let data = encode(small, quality) else { return nil }
+                if coverFits(data, maxBytes: maxBytes) { return LockThumbnail(data: data, format: .heic, side: side, quality: quality) }
+            }
+        }
+        return nil
     }
 
     static func heic(_ image: CGImage, quality: Double) -> Data? {
