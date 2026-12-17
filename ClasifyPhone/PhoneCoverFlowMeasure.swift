@@ -55,7 +55,11 @@ final class PhoneFrameRate: NSObject {
     /// held the glide line gets no display ticks.
     func hold(_ held: Bool) {
         requests.setHeld(held)
-        if held { stop() }
+        if held {
+            stop()
+        } else if probe.moving(at: CACurrentMediaTime()) {
+            start()  // Codex on #977: a glide that went on while held gets its link back
+        }
     }
 }
 
