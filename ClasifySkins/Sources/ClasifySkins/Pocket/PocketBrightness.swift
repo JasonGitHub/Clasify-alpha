@@ -30,7 +30,7 @@ struct BrightnessSun: View {
     static let ink = Color(hex: 0x1b1f24)
 
     var body: some View {
-        Canvas { context, size in
+        SwiftUI.Canvas { context, size in
             let c = CGPoint(x: size.width / 2, y: size.height / 2)
             context.fill(Path(ellipseIn: CGRect(x: c.x - disc, y: c.y - disc, width: disc * 2, height: disc * 2)),
                          with: .color(Self.ink))
