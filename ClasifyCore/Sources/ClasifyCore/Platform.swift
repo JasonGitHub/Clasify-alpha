@@ -98,6 +98,9 @@ public struct Features: Equatable, Sendable {
     /// Cover Flow cover in memory (`CoverFlowTiny`), drawn while the real cover is not in memory.
     /// The phone only.
     public var coverFlowTiny: Bool
+    /// CLA-365 way A (Jason "Sure" 12-17, log only): the downloaded-only library read and the
+    /// "downloaded:" play-log lines. The phone only.
+    public var downloadedProbe: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -133,6 +136,7 @@ public struct Features: Equatable, Sendable {
         brightness = !mac
         fastFrames = !mac
         coverFlowTiny = !mac
+        downloadedProbe = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
