@@ -14,7 +14,7 @@ import Testing
         }
         #expect(g.line() == "cover flow glide: 500 ms moving, 31 frames, 60 fps, longest gap 17 ms, "
             + "gaps over 12 ms: 30, over 25 ms: 0, over 42 ms: 0; display ticks 30 every 17 ms, 0 with no new frame, 0 late, longest 17 ms; "
-            + "covers drawn per frame max 15; cover lookups per frame median 0.0 ms, max 0.0 ms; loads landed 0, at most 0 in one frame, in 0 frames")
+            + "covers drawn per frame max 15; cover lookups per frame median 0.0 ms, max 0.0 ms; loads landed 0, at most 0 in one frame, in 0 frames; gaps over 25 ms with a landing 0, without 0")
     }
 
     /// Jason's recording: every other picture repeated (30 new pictures a second on a 60 Hz screen).
@@ -106,7 +106,7 @@ import Testing
         let line = g.line() ?? ""
         #expect(line.hasPrefix("cover flow glide: 50 ms moving, 5 frames, 60 fps,"))
         #expect(line.contains("display ticks 0;"))
-        #expect(line.hasSuffix("cover lookups per frame median 0.0 ms, max 2.0 ms; loads landed 3, at most 2 in one frame, in 2 frames"))
+        #expect(line.hasSuffix("cover lookups per frame median 0.0 ms, max 2.0 ms; loads landed 3, at most 2 in one frame, in 2 frames; gaps over 25 ms with a landing 0, without 0"))
     }
 
     @Test func noFrameNoLine() {

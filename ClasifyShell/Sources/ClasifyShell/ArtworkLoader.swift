@@ -189,7 +189,9 @@ public final class ArtworkLoader {
             flow.shown(coverID)
             return image
         }
-        switch flow.missed(coverID, loading: loading.contains(coverID), wanted: wanted.contains(coverID), now: Self.now) {
+        // CTO 12-18 (log only): a cover whose soft copy shows in its place is not counted as empty.
+        let soft = tinyOn && tiny.image(tinyKey[coverID] ?? coverID) != nil
+        switch flow.missed(coverID, loading: loading.contains(coverID), wanted: wanted.contains(coverID), soft: soft, now: Self.now) {
         case .waitInLine: startLine()  // CLA-308 plan 2: a Cover Flow cover waits its turn in the line.
         case .loadNow: load(coverID)
         case .leave: break  // CLA-308 (12-17): a cover the strip only glides past starts no load
