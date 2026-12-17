@@ -73,6 +73,8 @@ public struct LockThumb {
             return (false, "lock card thumbnail: heic for an earlier song dropped, \(ms) ms")
         }
         self.asked = (id, false)
+        // No JPEG fit for this song (the CLA-354 case): nothing is kept, so the card has no cover.
+        let fallback = kept?.id == id ? "jpeg kept" : "no cover"
         switch result {
         case .made(let heic):
             kept = (id, heic.data)
@@ -80,9 +82,9 @@ public struct LockThumb {
             return (true, heic.line(ms: ms))
         case .encoderFailed:
             heicFailed = true
-            return (false, "lock card thumbnail: heic failed, jpeg kept, \(ms) ms")
+            return (false, "lock card thumbnail: heic failed, \(fallback), \(ms) ms")
         case .noFit:
-            return (false, "lock card thumbnail: heic did not fit, jpeg kept, \(ms) ms")
+            return (false, "lock card thumbnail: heic did not fit, \(fallback), \(ms) ms")
         }
     }
 
