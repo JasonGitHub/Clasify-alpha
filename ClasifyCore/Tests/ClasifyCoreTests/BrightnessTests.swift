@@ -31,7 +31,7 @@ import Testing
         #expect(Features(.phone).brightness && !Features(.mac).brightness && !Features(.macStore).brightness)
         let rows = phone().rows(for: Frame(screen: .settings))
         let at = rows.firstIndex(of: .brightness)
-        #expect(at.map { rows[$0 - 1] } == .screenGlass && at.map { rows[$0 + 1] } == .keepScreenOn)
+        #expect(at.map { rows[$0 - 1] } == .screenGlass && at.map { rows[$0 + 1] } == .wheelColor)  // the Wheel row after it
         #expect(!mainMenu().rows(for: Frame(screen: .settings)).contains(.brightness))
     }
 

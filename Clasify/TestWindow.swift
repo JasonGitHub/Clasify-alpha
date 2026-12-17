@@ -193,6 +193,7 @@ private struct TestPanel: View {
         case .screenGlass: "Screen: \(state.screenGlass.rawValue)"  // CLA-227
         case .keepScreenOn: "Screen On: \(state.keepScreenOn ? "While Playing" : "Off")"  // CLA-226
         case .brightness: "Brightness"  // CLA-360: the phone only
+        case .wheelColor: "Wheel: \(state.wheelColor.rawValue)"  // the phone only
         case .about: "About"
         case .logOut: "Log Out"
         case .cancel: "Cancel"

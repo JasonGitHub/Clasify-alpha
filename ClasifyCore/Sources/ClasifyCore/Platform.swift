@@ -124,6 +124,9 @@ public struct Features: Equatable, Sendable {
     /// (empty, or the service cannot be reached) shows a mark and one line (`Labels.Message.mark`).
     /// The phone only; the Mac keeps its title and help line.
     public var messageMarks: Bool
+    /// Jason "Go with A and build" 03:31 JST 12-18 (Designer 2's spec): the Settings row "Wheel"
+    /// picks the click wheel's color (`WheelColor`). The phone only; the Mac's wheel follows its body.
+    public var wheelColor: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -163,6 +166,7 @@ public struct Features: Equatable, Sendable {
         fastSpin = mac ? .mac : .phone
         coverFlowFollow = !mac
         messageMarks = !mac
+        wheelColor = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

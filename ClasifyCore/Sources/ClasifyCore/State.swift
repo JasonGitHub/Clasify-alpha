@@ -309,6 +309,8 @@ public enum Row: Equatable, Sendable {
     case screenGlass
     /// CLA-360: the iPhone's "Brightness" row, after Screen, before Screen On. It opens `Screen.brightness`.
     case brightness
+    /// The iPhone's "Wheel" row, after Brightness, before Screen On: the wheel's color (`WheelColor`).
+    case wheelColor
     /// CLA-226: the iPhone's "Screen On" row (was "Keep Screen On"), after Screen, before Clicker. Off or While Playing.
     case keepScreenOn
     /// CLA-223: the Library setting (CLA-250: was "Songs"), "All" (the default) or "Library Only"
@@ -530,6 +532,18 @@ public enum SongsScope: String, CaseIterable, Sendable {
 /// CLA-227 (Jason 09:19 JST 12-14): the iPhone's Screen setting, the screens' background:
 /// Blue (as built) or White. Only the background gradient changes.
 /// Codable: CLA-310, the lock card's content carries it.
+/// The iPhone's Wheel setting (Jason "Go with A and build" 03:31 JST 12-18, Designer 2's spec
+/// wheel-color-build-spec.md): the click wheel's ring color, in the row's order. Black is today's wheel.
+public enum WheelColor: String, CaseIterable, Codable, Sendable {
+    case black = "Black", silver = "Silver", red = "Red", burgundy = "Burgundy", midnight = "Midnight"
+    case deepBlue = "Deep Blue", cosmicOrange = "Cosmic Orange"
+    /// The next color in the row's order, then back to Black.
+    public var next: WheelColor {
+        let all = Self.allCases
+        return all[((all.firstIndex(of: self) ?? 0) + 1) % all.count]
+    }
+}
+
 public enum ScreenGlass: String, CaseIterable, Codable, Sendable {
     case blue = "Blue", white = "White"
     public var next: ScreenGlass { self == .blue ? .white : .blue }
@@ -1197,6 +1211,9 @@ public struct AppState: Equatable, Sendable {
     /// CLA-360: the drawn screen's brightness on the iPhone, 0 to 100 in steps of 5 (the wheel on
     /// `Screen.brightness`). 100 (the default) is today's look. Never below 100 on the Mac.
     public var brightness = 100
+    /// The iPhone's Wheel setting (`Features.wheelColor`). Black (the default) is today's wheel;
+    /// always Black on the Mac.
+    public var wheelColor = WheelColor.black
     /// CLA-360: the factor the skin draws the whole screen at (`brightness` 0 = 0.40, 100 = 1).
     public var screenDim: Double { 0.40 + 0.60 * Double(clamp(brightness, 0, 100)) / 100 }
     /// CLA-226: the last touch (an input, a wake, the app's return or start), for the dark clock.
@@ -2146,6 +2163,7 @@ public struct AppState: Equatable, Sendable {
         if features.colorChoice { rows.append(.deviceColor) }  // the phone is always black
         if features.screenGlassChoice { rows.append(.screenGlass) }  // CLA-227: before Clicker
         if features.brightness { rows.append(.brightness) }  // CLA-360: after Screen, before Screen On
+        if features.wheelColor { rows.append(.wheelColor) }  // after Brightness, before Screen On
         if features.keepScreenOn { rows.append(.keepScreenOn) }  // CLA-226: after Screen
         rows.append(.clicker)
         if features.lockScreen { rows.append(.lockScreen) }  // CLA-224

@@ -50,6 +50,21 @@ struct ClickWheel: View {
         static let phone = Flat(
             ring: [Color(hex: 0x242424), Color(hex: 0x181818)], center: [Color(hex: 0x030303), Color(hex: 0x0b0b0b)],
             label: Color(hex: 0x999999))
+        /// The iPhone's Wheel setting (Designer 2's spec wheel-color-build-spec.md): only the ring's
+        /// two colors and the labels change; the center, the edge lines, the tilt and the spots stay.
+        /// The swatch colors: top = swatch x 1.07, bottom = swatch x 0.93.
+        static func phone(color: WheelColor) -> Flat {
+            let (top, bottom, label): (UInt32, UInt32, UInt32) = switch color {
+            case .black: (0x242424, 0x181818, 0x999999)
+            case .silver: (0xfbfcfc, 0xeceeef, 0x8d939a)
+            case .red: (0xcc0014, 0xb20012, 0xececec)
+            case .burgundy: (0x521a23, 0x48161f, 0xb99aa0)
+            case .midnight: (0x252d34, 0x21272e, 0x9aa3ad)
+            case .deepBlue: (0x363b4f, 0x2e3345, 0xa3a9bb)
+            case .cosmicOrange: (0xff8730, 0xe6752a, 0x3a1503)
+            }
+            return Flat(ring: [Color(hex: top), Color(hex: bottom)], center: Self.phone.center, label: Color(hex: label))
+        }
         /// "Classic feel" (Jason 19:30 JST 12-12, Designer 2's values), in wheel units (225),
         /// so the labels grow with the wheel: MENU bold 14.4 with 0.61 letter spacing, and the
         /// prev, next and play glyphs at 1.02 times the classic's size.

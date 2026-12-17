@@ -34,7 +34,7 @@ import Testing
     @Test func thePhoneHasNoServiceMenuBarOrSearchRow() {
         var s = on(.phone, mainMenu())
         s.searchOn = true
-        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .screenGlass, .brightness, .keepScreenOn, .clicker, .lockScreen, .audioQuality, .about])  // CLA-275: no Log out; CLA-227: Screen; CLA-226; CLA-360
+        #expect(s.rows(for: Frame(screen: .settings)) == [.shuffle, .repeatMode, .screenGlass, .brightness, .wheelColor, .keepScreenOn, .clicker, .lockScreen, .audioQuality, .about])  // CLA-275: no Log out; CLA-227: Screen; CLA-226; CLA-360; Wheel
         #expect(!s.rows(for: Frame(screen: .main)).contains(.search))
     }
 
@@ -94,6 +94,8 @@ import Testing
         #expect(s.rows(for: s.top)[s.top.sel] == .screenGlass)
         send(&s, .wheel(1), now: 101.5)  // then Brightness (CLA-360)
         #expect(s.rows(for: s.top)[s.top.sel] == .brightness)
+        send(&s, .wheel(1), now: 101.75)  // then Wheel
+        #expect(s.rows(for: s.top)[s.top.sel] == .wheelColor)
         send(&s, .wheel(1), now: 102)  // then Keep Screen On (CLA-226)
         #expect(s.rows(for: s.top)[s.top.sel] == .keepScreenOn)
         send(&s, .wheel(1), now: 103)  // then Clicker

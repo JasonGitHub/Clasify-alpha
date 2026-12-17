@@ -123,6 +123,7 @@ enum Labels {
         case .audioQuality: return RowText(label: "Audio Quality", value: state.audioQuality ? "Show" : "Hide")  // CLA-272
         case .screenGlass: return RowText(label: "Screen", value: state.screenGlass.rawValue)  // CLA-227
         // CLA-226; Jason 01:33 JST 12-15: was "Keep Screen On" with On / Off.
+        case .wheelColor: return RowText(label: "Wheel", value: state.wheelColor.rawValue)
         case .keepScreenOn: return RowText(label: "Screen On", value: state.keepScreenOn ? "While Playing" : "Off")
         case .brightness: return RowText(label: "Brightness", opens: true)  // CLA-360: no value, the chevron
         case .about: return RowText(label: "About", opens: true)
