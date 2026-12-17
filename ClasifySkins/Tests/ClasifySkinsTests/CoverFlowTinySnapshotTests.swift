@@ -39,9 +39,12 @@ extension PocketSnapshotTests {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         guard let c = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        let n = id.unicodeScalars.reduce(7) { ($0 &* 31 &+ Int($1.value)) & 0xffffff }
-        c.setFillColor(CGColor(srgbRed: CGFloat(n & 0xff) / 255, green: CGFloat((n >> 8) & 0xff) / 255,
-                               blue: CGFloat((n >> 16) & 0xff) / 255, alpha: 1))
+        // FNV-1a, so neighbour IDs ("c1", "c2") get far apart colours (CI on 848fc5c: a plain sum
+        // gave two neighbour covers 116 and 117 levels, and their edge went unmapped). Each
+        // channel 128-255, so even a cover's 12 % darker side edge is a step of 15+ levels.
+        let n = id.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 }
+        c.setFillColor(CGColor(srgbRed: CGFloat(128 + (n & 127)) / 255, green: CGFloat(128 + ((n >> 7) & 127)) / 255,
+                               blue: CGFloat(128 + ((n >> 14) & 127)) / 255, alpha: 1))
         c.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
         return c.makeImage()
     }
