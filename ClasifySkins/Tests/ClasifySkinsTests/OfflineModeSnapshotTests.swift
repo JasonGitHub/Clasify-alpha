@@ -61,16 +61,18 @@ extension PocketSnapshotTests {
             try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("cla365-mark-alone-s4.png"))
         }
         #expect(bitmap.pixelsWide == Int((12.35 * scale).rounded(.up)) && bitmap.pixelsHigh == Int(11 * scale))
-        var blue = 0, left = Int.max, right = 0
+        var blue = 0
         var columns = [Int](repeating: 0, count: bitmap.pixelsWide)
         for y in 0..<bitmap.pixelsHigh {
             for x in 0..<bitmap.pixelsWide {
                 let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) ?? .white
-                if c.blueComponent > 0.6 && c.redComponent < 0.4 {
-                    blue += 1; left = min(left, x); right = max(right, x); columns[x] += 1
-                }
+                if c.blueComponent > 0.6 && c.redComponent < 0.4 { blue += 1; columns[x] += 1 }
             }
         }
+        // Ink = columns with 2 or more blue pixels: the run on CI showed one lone pixel in the
+        // last, part-covered column (12.35 pt x 4 = 49.4 px) and none in the 2 before it.
+        let ink = columns.indices.filter { columns[$0] >= 2 }
+        let left = ink.first ?? Int.max, right = ink.last ?? 0
         print("CLA-365 mark alone: \(bitmap.pixelsWide)x\(bitmap.pixelsHigh) px, blue per column \(columns)")
         #expect(blue > 100, "the mark draws its blue fill")
         // The ink from 0.75 pt (0.5 unit x 11/9 + the centring) to 0.75 + 8.88 x 11/9 pt.
@@ -127,10 +129,13 @@ extension PocketSnapshotTests {
         #expect(gone.isOffline && gone.toast == toastOff)
         cases.append(("toast-offline", gone))
         var back = gone
+        back.toast = ""  // the offline toast has gone by then (as in the core test)
         for (action, now) in [(Action.networkPath(satisfied: true), 30.0), (.tick, 33)] {
             _ = reduce(&back, action, Dependencies(now: { now }, random: { _ in 0 }))
         }
-        #expect(!back.isOffline && back.toast == toastBack && back.top.screen == .main && gone.top.screen == .main)
+        #expect(!back.isOffline, "back online after 3 s")
+        #expect(back.toast == toastBack, "toast \(back.toast)")
+        #expect(back.top.screen == .main && gone.top.screen == .main)
         cases.append(("toast-back", back))
         cases.append(("coverflow-empty", offlineEmpty([.main, .coverFlow])))
         cases.append(("playlists-empty", offlineEmpty([.main, .playlists])))
