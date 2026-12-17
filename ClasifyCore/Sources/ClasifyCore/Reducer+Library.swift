@@ -432,7 +432,7 @@ extension ReducerRun {
             // CLA-335: Cover Flow waited for the All list: it shows its covers now (also on a failed read).
             // CLA-367: it ran when the network came back (runs last). The All list for Albums and
             // Cover Flow (CLA-250) is not the list on screen, so `refreshShown` does not read it.
-            defer { if readAgainIfOld(id), id == Playlist.allSongsID { readAllForAlbums() } }
+            defer { readAgainIfOld(id) }  // PROBE: readAllForAlbums taken out
             defer { if id == Playlist.allSongsID { endCoverFlowHold() } }
             // CLA-348: the restored song's list. It goes in as any quiet read's list, with three
             // changes: an empty answer keeps nothing, the song on screen keeps its own copy, and
