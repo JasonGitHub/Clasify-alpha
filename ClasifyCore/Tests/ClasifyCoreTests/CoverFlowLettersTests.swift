@@ -211,17 +211,17 @@ import Testing
             lastPlace = strip.place
         }
         var t = 200.0
-        for i in 0..<40 {  // fast steps forward: the letter shows from the sixth
+        for i in 0..<40 {  // fast steps forward one way: the letter shows (the phone: from the 15th, CLA-369)
             send(&s, .wheel(1), now: t)
             check(s, "forward step \(i)")
             t += 0.05
         }
+        #expect(s.coverFlowLetterStrip != nil)
         for i in 0..<20 {  // and back
             send(&s, .wheel(-1), now: t)
             check(s, "back step \(i)")
             t += 0.05
         }
-        #expect(s.coverFlowLetterStrip != nil)
         send(&s, .tick, now: t + 5)  // the letter ends: the stop
         #expect(s.coverFlowLetterStrip == nil)
         check(s, "stop")

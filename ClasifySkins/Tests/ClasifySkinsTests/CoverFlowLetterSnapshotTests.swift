@@ -148,7 +148,7 @@ import Testing
         return frames
     }
 
-    /// The film: every frame of a 16-step spin at 60 fps at 1x on the Pro Max, with its list.
+    /// The film: every frame of a 20-step spin (the phone's letter shows from the 15th step one way, CLA-369) at 60 fps at 1x on the Pro Max, with its list.
     /// Each frame has a cover in the middle (never the empty ground), the middle albums come in
     /// their order, and the spin stops on the store's album.
     @Test func aLetterSpinsFramesAlwaysShowACoverInTheMiddleInOrder() throws {
@@ -162,7 +162,7 @@ import Testing
         var lines = ["frame t(s) sel letter(pos opacity) real-pos real-hidden middle-album seen-color"]
         var seen: [Int] = []
         var lettered = 0, handedOver = 0, n = 0
-        let frames = try spin(steps: 16, end: 3.5, glide: glide) { frame in
+        let frames = try spin(steps: 20, end: 3.8, glide: glide) { frame in
             defer { n += 1 }
             let view = screen(frame.state, glide: glide, now: frame.t, realPos: frame.realPos, phone: phone, art: art)
             let image = try picture(view, scale: 1)
@@ -212,7 +212,7 @@ import Testing
     @Test func cuttingTheLetterStripKeepsTheMiddleCover() throws {
         let (_, art) = letterLibrary()
         let glide = LetterGlide()
-        let frames = spin(steps: 16, end: 2.6, glide: glide, each: { _ in })  // 0.85 s after the last step: at rest, the letter up
+        let frames = spin(steps: 20, end: 2.8, glide: glide, each: { _ in })  // 0.85 s after the last step: at rest, the letter up
         let last = try #require(frames.last)
         #expect(glide.letterStrip(now: last.t)?.opacity == 1)
         let m = PocketMeasures.phone
@@ -258,7 +258,7 @@ import Testing
     /// The spec's states, on the Pro Max and the SE, White and Blue, 1x and 2x.
     @Test func theLetterStripsStates() throws {
         let (_, art) = letterLibrary()
-        let lastStep = 1 + 15 * 0.05
+        let lastStep = 1 + 19 * 0.05
         for phone in PocketSnapshotTests.phones where phone.name != "16" {
             for glass in [ScreenGlass.white, .blue] {
                 func shoot(_ name: String, _ frame: SpinFrame, _ g: LetterGlide) throws {
@@ -276,7 +276,7 @@ import Testing
                     guard when, taken.insert(name).inserted else { return }
                     try shoot(name, frame, glide)
                 }
-                _ = try spin(steps: 16, end: 3.5, glide: glide) { f in
+                _ = try spin(steps: 20, end: 3.8, glide: glide) { f in
                     let shows = glide.letterStrip(now: f.t) != nil
                     if shows && came == nil { came = f.t }
                     if glide.leftAt != nil && left == nil { left = f.t }
