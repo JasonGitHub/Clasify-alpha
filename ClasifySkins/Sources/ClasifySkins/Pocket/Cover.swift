@@ -98,7 +98,11 @@ struct CoverArt: View {
     var body: some View {
         if softLayer, under != nil || image != nil {
             ZStack {
-                if let under { Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill() }
+                // CLA-371: the copy reaches 1 point past the cover, so inside the layer an edge
+                // pixel is fully covered, and the clip below gives it its one edge smoothing (two
+                // smoothed edges, the copy's and the cover's, made the edge up to 55 levels
+                // stronger during the copy's 0.3 s).
+                if let under { Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill().padding(-1) }
                 if let image {
                     Image(decorative: image, scale: 1).resizable().scaledToFill()
                         .id(ObjectIdentifier(image))
@@ -109,6 +113,7 @@ struct CoverArt: View {
             // one picture, not two stacked ones (CI on #983: the reflection drew about twice as
             // strong while the copy was under the real cover).
             .compositingGroup()
+            .clipped()
             // Only over a small copy: with none under it, a change of picture keeps the
             // transaction it came in (as the plain branch below), so it draws as before.
             .transaction(value: image.map(ObjectIdentifier.init)) { if under != nil { $0.animation = Self.softFade } }
