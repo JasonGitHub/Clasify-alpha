@@ -197,7 +197,7 @@ public struct CoverIDWrites: Sendable {
 /// and times only.
 public actor CoverIDFile {
     public static let name = "coverIDs.json"
-    public let url: URL
+    public nonisolated let url: URL
 
     public init(url: URL) { self.url = url }
 

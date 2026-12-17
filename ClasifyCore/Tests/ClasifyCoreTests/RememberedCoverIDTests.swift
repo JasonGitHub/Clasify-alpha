@@ -241,9 +241,11 @@ import Testing
         let memory = RememberedCoverIDs(read.table ?? table)
         let indexMs = PlayLog.ms(since: started)
         // Memory: each address once (shared Strings), each song ID once, two Ints per song.
-        let strings = table.small.reduce(0) { $0 + $1.utf8.count } + table.large.reduce(0) { $0 + ($1?.utf8.count ?? 0) }
-            + table.songs.reduce(0) { $0 + $1.utf8.count }
-        let estimate = strings + 16 * (table.small.count * 2 + table.songs.count) + 8 * table.songs.count + 48 * memory.place.count
+        let smallBytes: Int = table.small.reduce(0) { $0 + $1.utf8.count }
+        let largeBytes: Int = table.large.reduce(0) { $0 + ($1?.utf8.count ?? 0) }
+        let songBytes: Int = table.songs.reduce(0) { $0 + $1.utf8.count }
+        let headers: Int = 16 * (table.small.count * 2 + table.songs.count) + 8 * table.songs.count
+        let estimate: Int = smallBytes + largeBytes + songBytes + headers + 48 * memory.place.count
         print("CLA-367 measure: \(wrote); \(read.line); index \(indexMs) ms; file \(bytes) bytes; memory ~\(estimate / 1000) KB")
         #expect(bytes < 3_000_000)
     }
