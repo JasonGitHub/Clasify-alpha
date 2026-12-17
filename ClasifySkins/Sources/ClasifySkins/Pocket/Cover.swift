@@ -1,3 +1,4 @@
+import ClasifyCore
 import SwiftUI
 
 /// Which cover to ask for: a track has a default cover (`Track.coverID`, about 300 px) and
@@ -32,6 +33,12 @@ enum CoverSize {
                                  pixels: CGFloat, in artwork: Artwork) -> CGImage? {
         image(ids(small: small[album], large: large[album], pixels: pixels), in: artwork)
     }
+
+    /// CLA-308 part 1: an album's small copy for Cover Flow (the phone), drawn under the real
+    /// cover and in its place while it is not in memory. Nil on the Mac. It starts no load.
+    @MainActor static func soft(_ album: String, small: [String: String], large: [String: String], in artwork: Artwork) -> CGImage? {
+        CoverFlowTiny.key(small: small[album], large: large[album]).flatMap { artwork.soft($0) }
+    }
 }
 
 /// A track's cover in Now Playing and the main menu: the loaded image, or else a blue-grey
@@ -43,6 +50,15 @@ struct CoverArt: View {
     var notesSize: CGFloat = 54
     /// CLA-310: the lock card's Off look: the placeholder's colors through `LockDim`'s formula.
     var dim = false
+    /// CLA-308 part 1 (Cover Flow on the phone): the cover's small copy. It is drawn, scaled up
+    /// smoothly, under the real cover and in its place while the real one is not in memory; the
+    /// real cover fades in over it (`softFade`) while it stays fully opaque: no dip, no empty
+    /// moment. Nil: as before (the real cover, or the square).
+    var under: CGImage? = nil
+
+    /// CLA-308 part 1: the real cover's fade over its small copy, as Now Playing's cover change
+    /// (`PocketNowPlaying.coverFade`, 0.2 s).
+    static let softFade = Animation.easeInOut(duration: 0.2)
 
     /// A cover that showed, with the cover ID it belongs to.
     struct Shown {
@@ -61,7 +77,17 @@ struct CoverArt: View {
     }
 
     var body: some View {
-        if let image {
+        if let under {
+            ZStack {
+                Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill()
+                if let image {
+                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                        .id(ObjectIdentifier(image))
+                        .transition(.opacity)
+                }
+            }
+            .animation(Self.softFade, value: image.map(ObjectIdentifier.init))
+        } else if let image {
             // A new image fades in over 0.2 s instead of a hard cut.
             Image(decorative: image, scale: 1).resizable().scaledToFill()
                 .id(ObjectIdentifier(image))
@@ -83,7 +109,7 @@ struct CoverArt: View {
     /// keeps its own 0.45 fade.
     func reflection(side: CGFloat, height: CGFloat, fade: [FadeStop]) -> some View {
         Group {
-            if image != nil {
+            if image != nil || under != nil {
                 self.frame(width: side, height: side)
                     .scaleEffect(x: 1, y: -1, anchor: .center)
                     .frame(width: side, height: height, alignment: .top)
@@ -94,7 +120,7 @@ struct CoverArt: View {
         }
         .frame(width: side, height: height)
         .mask {
-            if image == nil {
+            if image == nil && under == nil {
                 LinearGradient.vertical(.black.opacity(0.45), .clear)
             } else {
                 LinearGradient(stops: fade.map { .init(color: .black.opacity($0.opacity), location: $0.location) },

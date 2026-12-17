@@ -20,14 +20,14 @@ final class PhoneModel {
     /// finds them in memory.
     let artwork = ArtworkLoader(
         largeCovers: true, disk: PhoneModel.coverStore, preload: AppState.coverFlowPreloadNear)
-    /// The cover files on disk (CLA-202), also read once by the tiny cover measure (CLA-308).
+    /// The cover files on disk (CLA-202), also read for Cover Flow's small copies (CLA-308 part 1).
     private static let coverStore = DiskCoverStore.inCaches()
     /// CLA-308, CLA-364: the one display link: the Cover Flow glide measure and the 120 Hz request
     /// of the large moves.
     let frameRate = PhoneFrameRate(fastFrames: Features(.phone).fastFrames)
-    /// CLA-308 plan-2 (log only): the tiny cover measure ran in this launch; the Cover Flow item
-    /// count it waits on, and since when that count holds.
-    @ObservationIgnored private var tinyMeasured = false
+    /// CLA-308 part 1: the Cover Flow item count the small copies were last built for, the count
+    /// they wait on, and since when that count holds.
+    @ObservationIgnored private var tinyBuiltFor: Int?
     @ObservationIgnored private var tinyCount = 0
     @ObservationIgnored private var tinyCountSince = ContinuousClock.now
     @ObservationIgnored private var ticker: Task<Void, Never>?
@@ -107,9 +107,10 @@ final class PhoneModel {
         // CLA-308: on a memory warning the read-ahead covers leave memory; the drawn ones stay.
         memoryWatch = NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
-        ) { [artwork] _ in
+        ) { [weak self, artwork] _ in
             MainActor.assumeIsolated {
                 artwork.memoryWarning()
+                self?.tinyCopiesDropped()  // CLA-308 part 1: built again 2 s later
                 PhoneMemory.log(MemoryLine.memoryWarning, artwork: artwork)  // play log: memory line
             }
         }
@@ -152,26 +153,33 @@ final class PhoneModel {
                     if case .backlight = step, after == nil { backlight.follow(dark: false); continue }
                     run(step, state)
                 }
-                self?.measureTinyCovers(state)  // CLA-308 plan-2 (log only), once
+                self?.buildTinyCovers(state)  // CLA-308 part 1
             }
         }
     }
 
-    /// CLA-308 plan-2 (log only): once the library is read and the Cover Flow item count has held
-    /// for 10 s (the outside albums come in after the playlists), measure the tiny covers once.
-    private func measureTinyCovers(_ state: AppState) {
-        guard !tinyMeasured, TinyCoverMeasure.ready(state), let disk = Self.coverStore else { return }
+    /// CLA-308 part 1: once the library is read and the Cover Flow item count has held for 10 s
+    /// (the outside albums come in after the playlists), the small copies of the Cover Flow covers
+    /// are made in the background; again for the new items when the count changes and holds.
+    private func buildTinyCovers(_ state: AppState) {
+        guard state.features.coverFlowTiny, TinyCoverMeasure.ready(state), let disk = Self.coverStore else { return }
+        artwork.tinyOn = true
         let count = state.coverFlowAlbums.count
         if count != tinyCount {
             tinyCount = count
             tinyCountSince = .now
         }
-        guard ContinuousClock.now - tinyCountSince >= .seconds(10) else { return }
-        tinyMeasured = true
-        func file(_ id: String?) -> URL? { id.flatMap { CoverDisk.keeps($0) ? disk.fileURL(for: $0) : nil } }
-        PhoneTinyCoverMeasure.run(TinyCoverMeasure.items(in: state).map {
-            PhoneTinyCoverMeasure.Item(small: file($0.small), large: file($0.large))
-        })
+        guard tinyBuiltFor != count, ContinuousClock.now - tinyCountSince >= .seconds(10) else { return }
+        if artwork.buildTiny(in: state, file: { id in CoverDisk.keeps(id) ? disk.fileURL(for: id) : nil }) {
+            tinyBuiltFor = count
+        }
+    }
+
+    /// CLA-308 part 1: a memory warning dropped the small copies. They are built again 2 s later
+    /// (the 10 s wait, 8 s of it counted as passed).
+    private func tinyCopiesDropped() {
+        tinyBuiltFor = nil
+        tinyCountSince = .now - .seconds(8)
     }
 
     /// CLA-226: Keep Screen On. iOS does not lock the phone by itself while the idle timer is

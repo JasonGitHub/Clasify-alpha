@@ -355,10 +355,11 @@ struct CoverFlowStrip: View, Animatable {
                         // A side cover's outer edge (change 129). The middle cover shows none.
                         let side: Double = d > 0 ? 1 : -1
                         let art = image(albums[k], large: abs(k - Int(pos.rounded())) <= Self.largeNear, pixels: pixels)
-                        edge(art, side: side)
+                        let soft = CoverSize.soft(albums[k].id, small: covers, large: largeCovers, in: artwork)  // CLA-308 part 1
+                        edge(art, soft: soft, side: side)
                             .modifier(CoverEdge(side: side, angle: p.angle, scale: p.scale, length: m.flowSide, perspective: m.flowPerspective))
                             .opacity(abs(d) > 0.001 ? 1 : 0)
-                        cover(art, turned: abs(d) > 0.001).modifier(TurnY(angle: p.angle, scale: p.scale, side: m.flowSide, perspective: m.flowPerspective))
+                        cover(art, soft: soft, turned: abs(d) > 0.001).modifier(TurnY(angle: p.angle, scale: p.scale, side: m.flowSide, perspective: m.flowPerspective))
                     }
                     // At once, not with the move's curve: the flying copy takes its place.
                     .animation(nil) { $0.opacity((hidesMiddle || hidesMiddleCover) && abs(d) < 0.5 ? 0 : p.opacity) }
@@ -396,8 +397,8 @@ struct CoverFlowStrip: View, Animatable {
     /// CLA-363: a `turned` cover's layer has the clear border, so its slanted edges are smooth;
     /// the middle cover at rest has none, so it stays as built to the pixel (its edges are straight,
     /// and the flight to Now Playing starts from it).
-    func cover(_ image: CGImage?, turned: Bool = true) -> some View {
-        let art = CoverArt(image: image, notesSize: 51)
+    func cover(_ image: CGImage?, soft: CGImage? = nil, turned: Bool = true) -> some View {
+        let art = CoverArt(image: image, notesSize: 51, under: soft)
         let side = m.flowSide
         return VStack(spacing: 0) {
             art.frame(width: side, height: side).clipped()
@@ -412,8 +413,8 @@ struct CoverFlowStrip: View, Animatable {
 
     /// A cover's 1 point thick edge on the `side` of it (1 right, -1 left): the art's outer
     /// column, from the same image stretched and clipped, 12% darker (card AE.1, change 129).
-    func edge(_ image: CGImage?, side: Double) -> some View {
-        CoverArt(image: image, notesSize: 51)
+    func edge(_ image: CGImage?, soft: CGImage? = nil, side: Double) -> some View {
+        CoverArt(image: image, notesSize: 51, under: soft)
             .frame(width: m.flowSide, height: m.flowSide)
             .frame(width: 1, height: m.flowSide, alignment: side > 0 ? .trailing : .leading)
             .clipped()

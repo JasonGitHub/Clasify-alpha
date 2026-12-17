@@ -55,6 +55,12 @@ public final class ArtworkLoader {
     @ObservationIgnored public var glide: CoverFlowGlideProbe?
     /// The wanted covers other than the ring (playing, next, menu, drawn), which a memory warning keeps.
     @ObservationIgnored private var baseWanted: Set<String> = []
+    /// CLA-308 part 1 (the phone): the small copy of every Cover Flow cover (`TinyCoverTier`).
+    @ObservationIgnored private let tiny = TinyCoverTier()
+    /// Each Cover Flow cover ID (small and large) and the key its small copy is kept under.
+    @ObservationIgnored private var tinyKey: [String: String] = [:]
+    /// The app turns the small copies on (`Features.coverFlowTiny`).
+    @ObservationIgnored public var tinyOn = false
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -104,7 +110,33 @@ public final class ArtworkLoader {
 
     /// For the skins: `.environment(\.artwork, loader.artwork)`.
     public var artwork: Artwork {
-        Artwork({ [self] in image(for: $0) }, pending: { [self] in isLoading($0) }, loadedAt: { [self] in arrivedAt[$0] })
+        Artwork({ [self] in image(for: $0) }, pending: { [self] in isLoading($0) }, loadedAt: { [self] in arrivedAt[$0] },
+                soft: { [self] in softImage(for: $0) })
+    }
+
+    /// CLA-308 part 1: the small copy of a Cover Flow cover, or nil. It starts no load.
+    public func softImage(for coverID: String) -> CGImage? {
+        _ = arrived  // a batch of new copies bumps it
+        guard tinyOn else { return nil }
+        return tiny.image(tinyKey[coverID] ?? coverID)
+    }
+
+    /// The small copies' decoded bytes (for the memory line).
+    public var tinyBytes: Int { tiny.bytes }
+
+    /// CLA-308 part 1: makes the small copies of `state`'s Cover Flow covers that are not made
+    /// yet, from their files on disk (`file`: the file of a cover ID, nil when it has none).
+    /// The app calls it when the Cover Flow list has held still for a while, and after a memory
+    /// warning. False when a build still runs (the app asks again on a later tick).
+    @discardableResult
+    public func buildTiny(in state: AppState, file: @escaping @Sendable (String) -> URL?) -> Bool {
+        guard tinyOn, !tiny.isBuilding else { return false }
+        let items = CoverFlowTiny.items(in: state)
+        for item in items {
+            for id in item.sources { tinyKey[id] = item.key }
+        }
+        tiny.build(items.filter { tiny.image($0.key) == nil }, file: file) { [weak self] in self?.arrived += 1 }
+        return true
     }
 
     /// The cover if it is in memory. Else it starts the load and returns nil.
@@ -332,6 +364,10 @@ public final class ArtworkLoader {
                 failedAt[coverID] = nil
                 flow.arrived(coverID, now: Self.now)
                 glide?.loadLanded(at: CACurrentMediaTime())  // CLA-308 (log only)
+                // CLA-308 part 1: a Cover Flow cover with no small copy gets one from this image.
+                if tinyOn, let key = tinyKey[coverID] {
+                    tiny.add(key, from: image) { [weak self] in self?.arrived += 1 }
+                }
             } else {
                 failedAt[coverID] = (.now, (failedAt[coverID]?.count ?? 0) + 1)
             }
@@ -362,6 +398,11 @@ public final class ArtworkLoader {
     /// and stays off until Cover Flow closes; the drawn covers stay. The NSCache drops what it must.
     public func memoryWarning() {
         guard preload > 0 else { return }
+        // CLA-308 part 1: the small copies go; the app builds them again a moment later.
+        if tinyOn, tiny.bytes > 0 || tiny.isBuilding {
+            PlayLog.shared.add("cover flow: memory warning, small copies dropped (" + String(format: "%.1f MB", Double(tiny.bytes) / 1_000_000) + ")")
+            tiny.drop()
+        }
         // Codex on #843: a ring cover that is also the playing or next song's stays.
         let ring = Set(self.ring).subtracting(baseWanted)
         self.ring = []

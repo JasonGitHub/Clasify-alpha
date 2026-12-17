@@ -1,0 +1,114 @@
+import AppKit
+import ClasifyCore
+import SwiftUI
+import Testing
+
+@testable import ClasifySkins
+
+/// CLA-308 part 1 (Jason "Yes" 19:40 JST 12-17, mock A): a Cover Flow cover that is not in memory
+/// draws its small copy (128 px), scaled up smoothly, not the notes square; a cover with no copy
+/// keeps the square; a real cover draws as before. Real-size pictures (2x and 1x; SE and Pro Max;
+/// White and Blue) for Designer 2's MATCH: `phone-<phone>-cla308-tiny-<state>-<glass>[-1x].png`,
+/// state `soft` (every cover a small copy), `mixed` (the middle sharp, the sides soft), `sharp`,
+/// `none` (no copy: the notes square, as today).
+extension PocketSnapshotTests {
+    /// A cover with detail, so softness shows: four colours, thin diagonal lines and a ring, `side` px.
+    static func detailCover(_ side: Int) -> CGImage? {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let c = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let s = CGFloat(side), h = s / 2
+        for (i, rgb) in [(0.85, 0.2, 0.15), (0.15, 0.45, 0.8), (0.95, 0.75, 0.2), (0.2, 0.6, 0.35)].enumerated() {
+            c.setFillColor(CGColor(srgbRed: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1))
+            c.fill(CGRect(x: CGFloat(i % 2) * h, y: CGFloat(i / 2) * h, width: h, height: h))
+        }
+        c.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        c.setLineWidth(s / 200)
+        for k in stride(from: -s, to: s, by: s / 20) {
+            c.move(to: CGPoint(x: k, y: 0))
+            c.addLine(to: CGPoint(x: k + s, y: s))
+        }
+        c.strokePath()
+        c.setLineWidth(s / 40)
+        c.strokeEllipse(in: CGRect(x: s * 0.25, y: s * 0.25, width: s * 0.5, height: s * 0.5))
+        return c.makeImage()
+    }
+
+    /// `image` drawn into `side` px with high quality, as `TinyCoverTier.scaled` makes the copy.
+    static func scaled(_ image: CGImage, _ side: Int) -> CGImage? {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let c = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return nil }
+        c.interpolationQuality = .high
+        c.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        return c.makeImage()
+    }
+
+    @Test func aCoverNotInMemoryDrawsItsSmallCopy() throws {
+        let sharp = try #require(Self.detailCover(640))
+        let soft = try #require(Self.scaled(sharp, CoverFlowTiny.side))
+        let m = PocketMeasures.phone
+        let states: [(String, Artwork)] = [
+            ("soft", Artwork({ _ in nil }, soft: { _ in soft })),
+            ("mixed", Artwork({ $0 == "c2" ? sharp : nil }, soft: { _ in soft })),
+            ("sharp", Artwork({ _ in sharp }, soft: { _ in soft })),
+            ("none", Artwork({ _ in nil })),
+        ]
+        for phone in Self.phones where phone.name != "16" {
+            for glass in [ScreenGlass.white, .blue] {
+                var s = flowLibrary()
+                s.screenGlass = glass
+                s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
+                s.top.sel = 2
+                var shots: [String: Snapshot] = [:]
+                for (name, art) in states {
+                    let tag = "cla308-tiny-\(name)-\(glass.rawValue.lowercased())"
+                    shots[name] = try renderDark(s, phone, tag, artwork: art)
+                    try renderDark(s, phone, tag, artwork: art, scale: 1)
+                }
+                let soft = try #require(shots["soft"]), none = try #require(shots["none"]), sharpShot = try #require(shots["sharp"])
+                // The middle cover's top left quarter: red in the copy and the real cover; the
+                // notes square is blue-grey there.
+                let p = listPoint(phone, x: 150 - m.flowSide / 4, y: m.flowTop + m.flowSide / 4 + 6)
+                let a = soft.rgb(p.x, p.y), b = sharpShot.rgb(p.x, p.y), n = none.rgb(p.x, p.y)
+                #expect(a.r > 150 && a.r - a.b > 60, "\(phone.name) \(glass) soft middle \(a)")
+                #expect(b.r > 150 && b.r - b.b > 60, "\(phone.name) \(glass) sharp middle \(b)")
+                #expect(n.b > n.r, "\(phone.name) \(glass) no copy: the notes square \(n)")
+                // A side cover: the copy too, not the square.
+                let side = listPoint(phone, x: 150 + m.flowSide / 2 + 20, y: m.flowTop + m.flowSide / 2)
+                let sideColour = soft.rgb(side.x, side.y), sideNone = none.rgb(side.x, side.y)
+                #expect(sideColour != sideNone, "\(phone.name) \(glass) side cover: copy \(sideColour), square \(sideNone)")
+            }
+        }
+    }
+
+    /// With every cover sharp the small copies under them change nothing (at most the cover's
+    /// own edge pixels, where the copy under it adds to the edge's smoothing), and with no copy
+    /// the strip is today's, pixel for pixel.
+    @Test func theSmallCopyChangesNothingWhenTheRealCoverShowsOrThereIsNone() throws {
+        let sharp = try #require(Self.detailCover(640))
+        let soft = try #require(Self.scaled(sharp, CoverFlowTiny.side))
+        let phone = Self.phones[2]
+        var s = flowLibrary()
+        s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
+        s.top.sel = 2
+        func bitmap(_ art: Artwork) throws -> NSBitmapImageRep {
+            try renderDark(s, phone, "cla308-tiny-check", artwork: art).bitmap
+        }
+        let with = try bitmap(Artwork({ _ in sharp }, soft: { _ in soft })), without = try bitmap(Artwork({ _ in sharp }))
+        var changed = 0, worst = 0
+        for y in 0..<with.pixelsHigh {
+            for x in 0..<with.pixelsWide {
+                let a = with.colorAt(x: x, y: y) ?? .clear, b = without.colorAt(x: x, y: y) ?? .clear
+                let d = Int((max(abs(a.redComponent - b.redComponent), abs(a.greenComponent - b.greenComponent),
+                                 abs(a.blueComponent - b.blueComponent)) * 255).rounded())
+                if d > 2 { changed += 1 }
+                worst = max(worst, d)
+            }
+        }
+        #expect(changed * 1000 < with.pixelsWide * with.pixelsHigh, "sharp: \(changed) pixels changed (worst \(worst) levels)")
+        #expect(try bitmap(Artwork({ _ in nil }, soft: { _ in nil })).representation(using: .png, properties: [:])
+                == bitmap(Artwork({ _ in nil })).representation(using: .png, properties: [:]), "no copy: today's square")
+    }
+}
