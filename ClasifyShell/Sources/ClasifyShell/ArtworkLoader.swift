@@ -170,7 +170,7 @@ public final class ArtworkLoader {
     private func flowRing(in state: AppState) -> [String] {
         let sel = state.coverFlowFrame?.sel
         for line in flow.look(sel: sel, drawn: { state.coverFlowCovers(large: false) }, around: { state.coverFlowCovers(large: true) },
-                              loading: loading.count, now: Self.now) {
+                              visible: { state.coverFlowVisibleCovers }, loading: loading.count, now: Self.now) {
             PlayLog.shared.add(line)
         }
         guard sel != nil else { return [] }

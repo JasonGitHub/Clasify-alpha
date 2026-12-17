@@ -6,7 +6,7 @@ import Testing
     /// Cover Flow open at 50, with the drawn covers d0 to d2.
     func open(at sel: Int = 50) -> CoverFlowLoads {
         var f = CoverFlowLoads()
-        let lines = f.look(sel: sel, drawn: { ["d0", "d1", "d2"] }, around: { ["d0", "d1", "d2", "L"] }, loading: 0, now: 1)
+        let lines = f.look(sel: sel, drawn: { ["d0", "d1", "d2"] }, around: { ["d0", "d1", "d2", "L"] }, visible: { ["d0", "d1", "d2"] }, loading: 0, now: 1)
         #expect(lines.isEmpty)
         return f
     }
@@ -14,7 +14,7 @@ import Testing
     @Test func closedItCountsNothing() {
         var f = CoverFlowLoads()
         #expect(!f.inVisit)
-        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, loading: 0, now: 1)
+        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 1)
         #expect(lines.isEmpty)  // never opened: no lines
         let waits = f.missed("d0", loading: false, now: 1)
         #expect(!waits)
@@ -35,7 +35,7 @@ import Testing
         #expect(ended && !f.lineFull)
         #expect(!other)  // not the line's load
         #expect(f.way == 0)
-        _ = f.look(sel: 49, drawn: { [] }, around: { [] }, loading: 0, now: 2)
+        _ = f.look(sel: 49, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 2)
         #expect(f.way == -1 && f.sel == 49)
     }
 
@@ -83,21 +83,21 @@ import Testing
         f.setLine(["d0", "r1", "r2"], idle: { _ in true })
         f.memoryWarning(ring: ["r1", "r2"], idle: { _ in true })
         #expect(f.ringPaused && f.line == ["d0"])
-        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, loading: 0, now: 3)
+        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 3)
         #expect(lines.count == 3 && lines[0] == "cover flow: 0 moves, 0 covers drawn empty")
         #expect(!f.ringPaused && !f.inVisit && f.way == 0)
     }
 
     @Test func theVisitCountsMovesAndLoadsAndCloseWritesTheLines() {
         var f = CoverFlowLoads()
-        _ = f.look(sel: 10, drawn: { ["d0"] }, around: { ["d0", "L"] }, loading: 3, now: 0)  // 3 loads run as it opens
-        _ = f.look(sel: 11, drawn: { ["d1"] }, around: { ["d1", "L"] }, loading: 0, now: 0.1)
-        _ = f.look(sel: 12, drawn: { ["d1"] }, around: { ["d1", "L"] }, loading: 0, now: 0.2)
+        _ = f.look(sel: 10, drawn: { ["d0"] }, around: { ["d0", "L"] }, visible: { ["d0"] }, loading: 3, now: 0)  // 3 loads run as it opens
+        _ = f.look(sel: 11, drawn: { ["d1"] }, around: { ["d1", "L"] }, visible: { ["d1"] }, loading: 0, now: 0.1)
+        _ = f.look(sel: 12, drawn: { ["d1"] }, around: { ["d1", "L"] }, visible: { ["d1"] }, loading: 0, now: 0.2)
         f.started(loading: 5)
         f.diskLoad("d1", total: 0.03, disk: 0.01)
         f.diskLoad("d1", total: 0.03, disk: 0.01)
         _ = f.missed("d1", loading: false, now: 0.3)
-        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, loading: 0, now: 1)
+        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 1)
         #expect(lines[0] == "cover flow: 2 moves, 1 covers drawn empty")
         #expect(lines[1].contains("loads from disk: 2") && lines[1].contains("read again 1"))
         #expect(lines[1].contains("most waiting 5") && lines[1].hasSuffix("fastest 1 s 2 moves"))
@@ -111,7 +111,7 @@ import Testing
         f.arrived("d0", now: 1.6)
         _ = f.missed("d1", loading: false, now: 1.1)
         f.arrived("d1", now: 1.3)  // came in during the glide: not blank at the stop
-        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, loading: 0, now: 2)
+        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 2)
         #expect(lines[2] == "cover flow at rest: 1 stops, 1 with a blank cover, 1 blank covers, longest blank 250 ms; "
                 + "passed in a glide: 0 asked empty; jumps over 1 place: 0")
     }
@@ -119,9 +119,9 @@ import Testing
     @Test func aCoverStillBlankWhenTheMiddleMovesOnCountsToTheMove() {
         var f = open()
         _ = f.missed("d0", loading: false, now: 1)
-        _ = f.look(sel: 51, drawn: { ["d1", "d2", "d3"] }, around: { ["d1", "d2", "d3", "L"] }, loading: 0, now: 2)  // d0 leaves
-        _ = f.look(sel: 52, drawn: { ["d2", "d3", "d4"] }, around: { ["d2", "d3", "d4", "L"] }, loading: 0, now: 2.1)  // too soon: no stop
-        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, loading: 0, now: 3)
+        _ = f.look(sel: 51, drawn: { ["d1", "d2", "d3"] }, around: { ["d1", "d2", "d3", "L"] }, visible: { ["d1", "d2", "d3"] }, loading: 0, now: 2)  // d0 leaves
+        _ = f.look(sel: 52, drawn: { ["d2", "d3", "d4"] }, around: { ["d2", "d3", "d4", "L"] }, visible: { ["d2", "d3", "d4"] }, loading: 0, now: 2.1)  // too soon: no stop
+        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 3)
         #expect(lines[2].hasPrefix("cover flow at rest: 2 stops, 1 with a blank cover, 1 blank covers, longest blank 650 ms;"))
     }
 
@@ -131,10 +131,19 @@ import Testing
         _ = f.missed("x", loading: false, now: 1.2)  // once until the middle moves
         _ = f.missed("d0", loading: false, now: 1.2)  // around the middle: not passed
         _ = f.missed("L", loading: false, now: 1.2)  // the middle's large cover (Codex on #967): not passed
-        _ = f.look(sel: 73, drawn: { ["e0"] }, around: { ["e0", "L"] }, loading: 0, now: 1.3)  // a letter jump
+        _ = f.look(sel: 73, drawn: { ["e0"] }, around: { ["e0", "L"] }, visible: { ["e0"] }, loading: 0, now: 1.3)  // a letter jump
         _ = f.missed("x", loading: false, now: 1.4)
-        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, loading: 0, now: 1.5)
+        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 1.5)
         #expect(lines[2].hasSuffix("passed in a glide: 2 asked empty; jumps over 1 place: 1"))
         #expect(lines[2].hasPrefix("cover flow at rest: 0 stops"))
+    }
+
+    @Test func aBlankCoverSevenPlacesOutIsClearAndDoesNotCount() {
+        var f = CoverFlowLoads()
+        _ = f.look(sel: 50, drawn: { ["d0", "edge"] }, around: { ["d0", "edge"] }, visible: { ["d0"] }, loading: 0, now: 1)
+        _ = f.missed("edge", loading: false, now: 1.1)  // drawn, but clear at rest (Codex on #967)
+        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 2)
+        #expect(lines[2].hasPrefix("cover flow at rest: 1 stops, 0 with a blank cover, 0 blank covers"))
+        #expect(lines[0] == "cover flow: 0 moves, 1 covers drawn empty")  // the old count stays
     }
 }

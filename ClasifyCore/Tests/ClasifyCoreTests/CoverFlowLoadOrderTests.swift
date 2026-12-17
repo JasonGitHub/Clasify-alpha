@@ -59,4 +59,13 @@ import Testing
         send(&s, .menu, now: 151)
         #expect(s.coverFlowLoadOrder(near: 30, ahead: 1).isEmpty)
     }
+
+    @Test func theVisibleCoversLeaveOutTheClearOnesSevenPlacesOut() {
+        var s = hundred()
+        s.top.sel = 50
+        #expect(s.coverFlowVisibleCovers == Set((44...56).map { "c\($0)" }))
+        #expect(s.coverFlowCovers(large: false).subtracting(s.coverFlowVisibleCovers) == ["c43", "c57"])
+        s.top.sel = 2
+        #expect(s.coverFlowVisibleCovers.count == 9)  // 0 to 8
+    }
 }

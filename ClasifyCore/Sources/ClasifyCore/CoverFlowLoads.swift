@@ -30,6 +30,9 @@ public struct CoverFlowLoads: Sendable {
     /// The drawn small covers and the large ones around the middle (`coverFlowCovers(large: true)`):
     /// a cover asked outside it is one the strip glides past.
     private var around: Set<String> = []
+    /// The small covers a person sees at rest (`coverFlowVisibleCovers`: not the clear ones 7
+    /// places out): only these count as blank at a stop (Codex on #967).
+    private var visible: Set<String> = []
     private var empty: Set<String> = []
     private var emptyCount = 0
     /// Why drawn covers were empty in this visit, the covers that were in memory in it, and when
@@ -62,11 +65,13 @@ public struct CoverFlowLoads: Sendable {
 
     /// The loader looked at the state: Cover Flow's middle (`coverFlowFrame?.sel`, nil when it
     /// does not show), its drawn small covers (`coverFlowCovers(large: false)`) and those with
-    /// the large covers around the middle (`coverFlowCovers(large: true)`), both read only when
-    /// it shows, and the loads that run now. Returns the play log lines to write: three when Cover
+    /// the large covers around the middle (`coverFlowCovers(large: true)`), the small covers a
+    /// person sees at rest (`coverFlowVisibleCovers`), all read only when it shows, and the loads
+    /// that run now. Returns the play log lines to write: three when Cover
     /// Flow closed, else none.
     public mutating func look(
-        sel new: Int?, drawn newDrawn: () -> Set<String>, around newAround: () -> Set<String>, loading: Int, now: Double
+        sel new: Int?, drawn newDrawn: () -> Set<String>, around newAround: () -> Set<String>,
+        visible newVisible: () -> Set<String>, loading: Int, now: Double
     ) -> [String] {
         guard let new else {
             if sel != nil { endStop(at: now) }
@@ -80,6 +85,7 @@ public struct CoverFlowLoads: Sendable {
             moves = 0
             drawn = []
             around = []
+            visible = []
             empty = []
             emptyCount = 0
             ringPaused = false
@@ -103,6 +109,7 @@ public struct CoverFlowLoads: Sendable {
         }
         sel = new
         around = newAround()
+        visible = newVisible()
         let covers = newDrawn()
         if covers != drawn {
             drawn = covers
@@ -116,7 +123,7 @@ public struct CoverFlowLoads: Sendable {
     private mutating func endStop(at now: Double) {
         let rest = movedAt + Self.restAfter
         guard now > rest else { return }
-        for (id, at) in missAt where drawn.contains(id) { blankAtStop(now - max(at, rest)) }
+        for (id, at) in missAt where visible.contains(id) { blankAtStop(now - max(at, rest)) }
         visit.stopEnded(blank: stopBlank)
         stopBlank = false
     }
@@ -190,7 +197,7 @@ public struct CoverFlowLoads: Sendable {
         seen.insert(coverID)
         if let at = missAt.removeValue(forKey: coverID) {
             visit.emptyEnded(after: now - at)
-            if drawn.contains(coverID) { blankAtStop(now - max(at, movedAt + Self.restAfter)) }
+            if visible.contains(coverID) { blankAtStop(now - max(at, movedAt + Self.restAfter)) }
         }
     }
 
