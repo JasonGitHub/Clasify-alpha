@@ -32,6 +32,13 @@ import Testing
     }
 
     static let size = CGSize(width: 300, height: 160)
+
+    /// Waits on the main actor without holding it. A nested `RunLoop.main.run` inside the test
+    /// (a main-queue job) does not run SwiftUI's animation updates: on run 50028017237 nothing
+    /// moved in 0.46 s, while a change with no animation showed at once.
+    static func wait(_ seconds: Double) async throws {
+        try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
     /// `AppState.screenDim` at brightness 0.
     static let lowest: Double = {
         var s = AppState()
@@ -41,7 +48,7 @@ import Testing
 
     /// Shows the scene, changes it at once from full to `level` 0 (dim 0.40), waits `after`
     /// seconds and reads the window: the grey of the white ground, and the bar's fill length.
-    static func read(fades: Bool, after: Double) throws -> (ground: Double, fill: Int) {
+    static func read(fades: Bool, after: Double) async throws -> (ground: Double, fill: Int) {
         let model = Model()
         model.fades = fades
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: size), styleMask: [.borderless],
@@ -49,11 +56,11 @@ import Testing
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: Scene(model: model).frame(width: size.width, height: size.height))
         window.orderFrontRegardless()
-        RunLoop.main.run(until: .now + 1.0)
+        try await BrightnessFadeTests.wait(1.0)
         defer { window.orderOut(nil); window.close() }
         model.level = 0
         model.dim = Self.lowest
-        RunLoop.main.run(until: .now + after)
+        try await BrightnessFadeTests.wait(after)
         let image = try #require(CoverEdgeTests.windowImage(window))
         let g = CoverEdgeTests.Grey(image)
         let scale = Double(image.width) / size.width
@@ -69,19 +76,19 @@ import Testing
     }
 
     /// Part way through the fade, the ground is between full and the new dim, and so is the bar.
-    @Test func theDimAndTheBarFadeOnTheBrightnessScreen() throws {
-        let mid = try Self.read(fades: true, after: 0.06)
+    @Test func theDimAndTheBarFadeOnTheBrightnessScreen() async throws {
+        let mid = try await Self.read(fades: true, after: 0.06)
         let low = 255 * Self.lowest
         #expect(mid.ground > low + 15 && mid.ground < 255 - 15, "ground \(mid.ground) mid-fade, ends 255 and \(low)")
         #expect(mid.fill > 20 && mid.fill < 180, "bar fill \(mid.fill) of 196 mid-fade")
-        let end = try Self.read(fades: true, after: 0.4)
+        let end = try await Self.read(fades: true, after: 0.4)
         #expect(abs(end.ground - low) <= 3, "ground \(end.ground) after the fade, want \(low)")
         #expect(end.fill <= 2, "bar fill \(end.fill) after the fade")
     }
 
     /// Without the fade (any other change of the dim), the new dim shows at once.
-    @Test func elsewhereTheDimShowsAtOnce() throws {
-        let at = try Self.read(fades: false, after: 0.06)
+    @Test func elsewhereTheDimShowsAtOnce() async throws {
+        let at = try await Self.read(fades: false, after: 0.06)
         let low = 255 * Self.lowest
         #expect(abs(at.ground - low) <= 3, "ground \(at.ground) right after the change, want \(low)")
     }
@@ -117,7 +124,7 @@ extension PocketSnapshotTests {
         }
     }
 
-    @Test func thePhonesBrightnessScreenFades() throws {
+    @Test func thePhonesBrightnessScreenFades() async throws {
         let phone = Self.phones[2]
         var s = phoneLibrary()
         s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .brightness)]
@@ -127,7 +134,7 @@ extension PocketSnapshotTests {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: FadeScene(model: model, phone: phone))
         window.orderFrontRegardless()
-        RunLoop.main.run(until: .now + 1.0)
+        try await BrightnessFadeTests.wait(1.0)
         defer { window.orderOut(nil); window.close() }
         func shot(_ name: String) throws -> CoverEdgeTests.Grey {
             let image = try #require(CoverEdgeTests.windowImage(window), "\(name): no window picture")
@@ -139,9 +146,9 @@ extension PocketSnapshotTests {
         }
         let before = try shot("before")
         model.state.brightness = 0
-        RunLoop.main.run(until: .now + 0.06)
+        try await BrightnessFadeTests.wait(0.06)
         let mid = try shot("mid")
-        RunLoop.main.run(until: .now + 0.4)
+        try await BrightnessFadeTests.wait(0.4)
         let after = try shot("after")
         // A point on the screen's glass, under the bar's row.
         let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
