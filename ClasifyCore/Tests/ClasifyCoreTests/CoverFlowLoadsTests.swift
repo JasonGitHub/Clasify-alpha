@@ -1,0 +1,105 @@
+import Testing
+@testable import ClasifyCore
+
+/// CLA-308: Cover Flow's load decisions (`CoverFlowLoads`), as the phone's cover loader uses them.
+@Suite struct CoverFlowLoadsTests {
+    /// Cover Flow open at 50, with the drawn covers d0 to d2.
+    func open(at sel: Int = 50) -> CoverFlowLoads {
+        var f = CoverFlowLoads()
+        let lines = f.look(sel: sel, drawn: { ["d0", "d1", "d2"] }, loading: 0, now: 1)
+        #expect(lines.isEmpty)
+        return f
+    }
+
+    @Test func closedItCountsNothing() {
+        var f = CoverFlowLoads()
+        #expect(!f.inVisit)
+        let lines = f.look(sel: nil, drawn: { [] }, loading: 0, now: 1)
+        #expect(lines.isEmpty)  // never opened: no lines
+        let waits = f.missed("d0", loading: false, now: 1)
+        #expect(!waits)
+        f.diskLoad("d0", total: 0.02, disk: 0.01)
+        #expect(f.visit.diskLoads.isEmpty)
+    }
+
+    @Test func atMostSixLineLoadsRunAndTheWayFollowsTheMiddle() {
+        var f = open()
+        f.setLine((0..<10).map { "c\($0)" }, idle: { _ in true })
+        #expect(f.inLine("c9") && !f.inLine("x"))
+        for i in 0..<6 {
+            #expect(!f.lineFull)
+            f.lineStarted("c\(i)")
+        }
+        #expect(f.lineFull && f.lineLoads("c5"))
+        let ended = f.loadEnded("c0"), other = f.loadEnded("other")
+        #expect(ended && !f.lineFull)
+        #expect(!other)  // not the line's load
+        #expect(f.way == 0)
+        _ = f.look(sel: 49, drawn: { [] }, loading: 0, now: 2)
+        #expect(f.way == -1 && f.sel == 49)
+    }
+
+    @Test func aDrawnCoverWaitsInTheLineOrLoadsNow() {
+        var f = open()
+        f.setLine(["d0", "d1"], idle: { _ in true })
+        let d0 = f.missed("d0", loading: false, now: 1), d2 = f.missed("d2", loading: false, now: 1)
+        let d1 = f.missed("d1", loading: true, now: 1)
+        #expect(d0)  // in the line: it waits
+        #expect(!d2)  // not in it: it loads now
+        #expect(d1)
+        #expect(f.visit.line().contains("1 loading, 2 not started, 0 dropped before"))
+        // Each cover counts once while it stays drawn.
+        let again = f.missed("d0", loading: false, now: 2)
+        #expect(again)
+        #expect(f.visit.line().contains("1 loading, 2 not started"))
+    }
+
+    @Test func aCoverThatWasInMemoryAndLeftCountsAsDropped() {
+        var f = open()
+        f.shown("d0")
+        _ = f.missed("d0", loading: false, now: 1)
+        #expect(f.visit.line().contains("0 loading, 0 not started, 1 dropped before"))
+    }
+
+    @Test func aCoverDrawnEmptyCountsUntilItArrives() {
+        var f = open()
+        _ = f.missed("d0", loading: false, now: 1)
+        f.arrived("d0", now: 1.25)
+        #expect(f.visit.line().contains("longest empty 250 ms"))
+    }
+
+    @Test func aWaitingCoverThatLeavesTheLineIsTakenOff() {
+        var f = open()
+        f.setLine(["d0", "d1"], idle: { _ in true })
+        _ = f.missed("d0", loading: false, now: 1)
+        _ = f.missed("d1", loading: false, now: 1)
+        f.lineStarted("d1")  // started: not taken off
+        f.setLine(["c9"], idle: { _ in true })
+        #expect(f.visit.line().contains("taken off the line 1"))
+    }
+
+    @Test func aMemoryWarningTakesTheRingOutOfTheLineUntilClose() {
+        var f = open()
+        f.setLine(["d0", "r1", "r2"], idle: { _ in true })
+        f.memoryWarning(ring: ["r1", "r2"], idle: { _ in true })
+        #expect(f.ringPaused && f.line == ["d0"])
+        let lines = f.look(sel: nil, drawn: { [] }, loading: 0, now: 3)
+        #expect(lines.count == 2 && lines[0] == "cover flow: 0 moves, 0 covers drawn empty")
+        #expect(!f.ringPaused && !f.inVisit && f.way == 0)
+    }
+
+    @Test func theVisitCountsMovesAndLoadsAndCloseWritesTheLines() {
+        var f = CoverFlowLoads()
+        _ = f.look(sel: 10, drawn: { ["d0"] }, loading: 3, now: 0)  // 3 loads run as it opens
+        _ = f.look(sel: 11, drawn: { ["d1"] }, loading: 0, now: 0.1)
+        _ = f.look(sel: 12, drawn: { ["d1"] }, loading: 0, now: 0.2)
+        f.started(loading: 5)
+        f.diskLoad("d1", total: 0.03, disk: 0.01)
+        f.diskLoad("d1", total: 0.03, disk: 0.01)
+        _ = f.missed("d1", loading: false, now: 0.3)
+        let lines = f.look(sel: nil, drawn: { [] }, loading: 0, now: 1)
+        #expect(lines[0] == "cover flow: 2 moves, 1 covers drawn empty")
+        #expect(lines[1].contains("loads from disk: 2") && lines[1].contains("read again 1"))
+        #expect(lines[1].contains("most waiting 5") && lines[1].hasSuffix("fastest 1 s 2 moves"))
+    }
+}

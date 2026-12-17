@@ -1,0 +1,155 @@
+/// CLA-308 (the phone): Cover Flow's load decisions for the cover loader (`ArtworkLoader`), in
+/// plain Swift so tests can run them: the load line (plan 2, step 2), the middle's moves and the
+/// visit log (`CoverFlowVisitLog`). The loader keeps the images and runs the loads. It tells this
+/// struct what happened and asks it what to do. Times are seconds on any clock that only goes
+/// forward. On the Mac (no ring) the loader never calls `look`, so `inVisit` stays false.
+public struct CoverFlowLoads: Sendable {
+    /// At most this many Cover Flow covers load at a time (CLA-308; plan 2: all of them, not only the ring).
+    public static let inFlight = 6
+
+    /// Every Cover Flow load waits in this line, in `AppState.coverFlowLoadOrder` order (drawn
+    /// small covers, large covers, the ring), and at most `inFlight` run at a time. Build 90 had
+    /// 135 loads in flight, all in one disk line. The playing, next, menu and pay covers do not
+    /// wait in it. Empty while Cover Flow is closed.
+    public private(set) var line: [String] = []
+    private var lineSet: Set<String> = []
+    /// The line's loads that run now: at most `inFlight`.
+    private var lineLoading: Set<String> = []
+    /// Covers drawn empty that wait in the line, for the visit log's "taken off the line".
+    private var lineAsked: Set<String> = []
+    /// After a memory warning, until Cover Flow closes: no ring.
+    public private(set) var ringPaused = false
+    /// Cover Flow's middle when the loader last looked (nil: closed), and the way the spin went
+    /// (+1 or -1, 0 at the start).
+    public private(set) var sel: Int?
+    public private(set) var way = 0
+    /// The play log's Cover Flow counts: the drawn small covers, the moves of the middle, and the
+    /// covers drawn empty, each counted once per stay in the drawn set.
+    private var moves = 0
+    private var drawn: Set<String> = []
+    private var empty: Set<String> = []
+    private var emptyCount = 0
+    /// Why drawn covers were empty in this visit, the covers that were in memory in it, and when
+    /// each empty one was first drawn empty.
+    public private(set) var visit = CoverFlowVisitLog()
+    private var seen: Set<String> = []
+    private var missAt: [String: Double] = [:]
+
+    public init() {}
+
+    /// Cover Flow shows, so the visit log counts.
+    public var inVisit: Bool { sel != nil }
+
+    /// The cover waits its turn in the line.
+    public func inLine(_ coverID: String) -> Bool { lineSet.contains(coverID) }
+
+    /// The line runs `inFlight` loads: no more start.
+    public var lineFull: Bool { lineLoading.count >= Self.inFlight }
+
+    /// The line's load of the cover runs.
+    public func lineLoads(_ coverID: String) -> Bool { lineLoading.contains(coverID) }
+
+    /// The loader looked at the state: Cover Flow's middle (`coverFlowFrame?.sel`, nil when it
+    /// does not show), its drawn small covers (`coverFlowCovers(large: false)`, read only when it
+    /// shows), and the loads that run now. Returns the play log lines to write: two when Cover
+    /// Flow closed, else none.
+    public mutating func look(sel new: Int?, drawn newDrawn: () -> Set<String>, loading: Int, now: Double) -> [String] {
+        guard let new else {
+            let lines = sel == nil ? [] : ["cover flow: \(moves) moves, \(emptyCount) covers drawn empty", visit.line()]
+            visit = CoverFlowVisitLog()
+            seen = []
+            missAt = [:]
+            sel = nil
+            way = 0
+            moves = 0
+            drawn = []
+            empty = []
+            emptyCount = 0
+            ringPaused = false
+            return lines
+        }
+        if sel == nil { visit.waiting(loading) }  // loads that run as the visit starts (Codex on #867)
+        if let last = sel, last != new {
+            way = new > last ? 1 : -1
+            moves += 1
+            visit.moved(at: now)
+        }
+        sel = new
+        let covers = newDrawn()
+        if covers != drawn {
+            drawn = covers
+            empty.formIntersection(covers)  // a cover that leaves and comes back counts again
+        }
+        return []
+    }
+
+    /// The new line. A cover drawn empty that left it before its load started is never loaded;
+    /// the visit log counts it. `idle`: the cover neither loads nor is in memory.
+    public mutating func setLine(_ new: [String], idle: (String) -> Bool) {
+        guard new != line else { return }
+        line = new
+        lineSet = Set(new)
+        guard !new.isEmpty else {
+            lineAsked = []  // Cover Flow closed: its visit line is written already
+            return
+        }
+        let left = lineAsked.subtracting(lineSet)
+        if !left.isEmpty {
+            visit.tookOff(left.filter(idle).count)
+            lineAsked.subtract(left)
+        }
+    }
+
+    /// A cover drawn from memory.
+    public mutating func shown(_ coverID: String) {
+        if inVisit { seen.insert(coverID) }
+    }
+
+    /// A cover drawn that is not in memory. `loading`: its load runs already. True when it waits
+    /// in the line (the loader then starts the line), false when the loader loads it now.
+    public mutating func missed(_ coverID: String, loading: Bool, now: Double) -> Bool {
+        let waits = lineSet.contains(coverID)
+        if waits && !loading { lineAsked.insert(coverID) }
+        if drawn.contains(coverID), empty.insert(coverID).inserted {
+            emptyCount += 1
+            if inVisit {
+                visit.miss(loading ? .loading : seen.contains(coverID) ? .dropped : .notStarted)
+                missAt[coverID] = missAt[coverID] ?? now
+            }
+        }
+        return waits
+    }
+
+    /// The line's load of the cover started.
+    public mutating func lineStarted(_ coverID: String) {
+        lineLoading.insert(coverID)
+        lineAsked.remove(coverID)
+    }
+
+    /// A load ended. True when it was the line's, so the loader starts the next one.
+    public mutating func loadEnded(_ coverID: String) -> Bool { lineLoading.remove(coverID) != nil }
+
+    /// A load started; `loading` loads run now (all covers, not only Cover Flow's).
+    public mutating func started(loading: Int) {
+        if inVisit { visit.waiting(loading) }
+    }
+
+    /// A cover came from disk: the whole load and its disk part, in seconds.
+    public mutating func diskLoad(_ coverID: String, total: Double, disk: Double) {
+        if inVisit { visit.diskLoad(coverID, total: total, disk: disk) }
+    }
+
+    /// A cover arrived in memory.
+    public mutating func arrived(_ coverID: String, now: Double) {
+        guard inVisit else { return }
+        seen.insert(coverID)
+        if let at = missAt.removeValue(forKey: coverID) { visit.emptyEnded(after: now - at) }
+    }
+
+    /// iOS warned that memory runs low: no ring until Cover Flow closes, and the `ring`'s covers
+    /// leave the line (the drawn and large covers stay).
+    public mutating func memoryWarning(ring: Set<String>, idle: (String) -> Bool) {
+        ringPaused = true
+        setLine(line.filter { !ring.contains($0) }, idle: idle)
+    }
+}

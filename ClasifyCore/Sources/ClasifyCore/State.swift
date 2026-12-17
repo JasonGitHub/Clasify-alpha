@@ -2272,7 +2272,7 @@ public struct AppState: Equatable, Sendable {
     }
 
     /// CLA-308 (plan 2, step 2): the order in which the phone's cover loader starts Cover Flow's
-    /// loads, at most `ArtworkLoader.flowInFlight` at a time: first the drawn small covers
+    /// loads, at most `CoverFlowLoads.inFlight` at a time: first the drawn small covers
     /// (nearest first, the way of the spin first), then the large covers (`coverFlowLargeNear`
     /// places, nearest first), then the rest of the ring (`coverFlowPreload` with `near`; 0
     /// after a memory warning: no ring). Each cover once. A cover that leaves this list before
