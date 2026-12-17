@@ -63,6 +63,16 @@ import Testing
         return steps.map { abs($0 - mean) }
     }
 
+    /// The scene in a window; also to `SNAPSHOT_DIR` as `cla363-<what>-window.png`.
+    static func saved(_ view: some View, _ what: String) throws -> CGImage {
+        let image = try #require(CoverEdgeTests.shown(view, size: size), "\(what): no window picture")
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+           let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("cla363-\(what)-window.png"))
+        }
+        return image
+    }
+
     static let sizes = [("phone", PocketMeasures.phone), ("mac", PocketMeasures())]
 
     @Test func theSideCoversTopEdgeIsSmooth() throws {
@@ -86,8 +96,8 @@ import Testing
     @Test func onlyTheTurnedOutlinesChange() throws {
         for (name, m) in Self.sizes {
             for pos in [6.0, 6.4] {
-                let now = Grey(try #require(CoverEdgeTests.shown(Self.scene(m, count: 13, pos: pos), size: Self.size)))
-                let old = Grey(try #require(CoverEdgeTests.shown(Self.scene(m, count: 13, pos: pos, border: 0), size: Self.size)))
+                let now = Grey(try Self.saved(Self.scene(m, count: 13, pos: pos), "\(name)-strip-\(pos)-after"))
+                let old = Grey(try Self.saved(Self.scene(m, count: 13, pos: pos, border: 0), "\(name)-strip-\(pos)-before"))
                 let scale = Double(now.width) / Self.size.width
                 var inside = 0, worst = 0.0
                 for y in 1..<(old.height - 1) {
@@ -102,11 +112,14 @@ import Testing
                 #expect(inside > 20_000, "\(name) \(pos): \(inside) pixels away from edges")
                 #expect(worst <= 2, "\(name) \(pos): a pixel away from the outlines changed by \(worst)")
                 guard pos == 6 else { continue }
-                // The middle cover and its reflection, 2 points around: every pixel.
+                // The middle cover alone (side covers peek out above and below it, and their
+                // outlines do change) and its reflection, 2 points around: every pixel.
+                let one = Grey(try Self.saved(Self.scene(m, count: 1, pos: 0), "\(name)-middle-after"))
+                let oneOld = Grey(try Self.saved(Self.scene(m, count: 1, pos: 0, border: 0), "\(name)-middle-before"))
                 let left = Pocket.screenWidth / 2 - m.flowSide / 2
                 var middle = 0.0
                 for y in Int((m.flowTop - 2) * scale)..<Int((m.flowTop + m.flowSide * (1 + m.flowReflectionRatio) + 2) * scale) {
-                    for x in Int((left - 2) * scale)..<Int((left + m.flowSide + 2) * scale) { middle = max(middle, abs(now[x, y] - old[x, y])) }
+                    for x in Int((left - 2) * scale)..<Int((left + m.flowSide + 2) * scale) { middle = max(middle, abs(one[x, y] - oneOld[x, y])) }
                 }
                 #expect(middle <= 2, "\(name): the middle cover changed by \(middle)")
             }
