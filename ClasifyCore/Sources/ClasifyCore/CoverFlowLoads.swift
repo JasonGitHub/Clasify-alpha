@@ -38,6 +38,10 @@ public struct CoverFlowLoads: Sendable {
     private var shownAtStop: Set<String> = []
     private var empty: Set<String> = []
     private var emptyCount = 0
+    /// CLA-367: the drawn albums with no cover ID (the notes; a read with no network can lose
+    /// it), each counted once per stay in the drawn set. `empty` never sees them: they ask no load.
+    private var noCover: Set<String> = []
+    private var noCoverCount = 0
     /// Why drawn covers were empty in this visit, the covers that were in memory in it, and when
     /// each empty one was first drawn empty.
     public private(set) var visit = CoverFlowVisitLog()
@@ -74,12 +78,14 @@ public struct CoverFlowLoads: Sendable {
     /// Flow closed, else none.
     public mutating func look(
         sel new: Int?, drawn newDrawn: () -> Set<String>, around newAround: () -> Set<String>,
-        visible newVisible: () -> [String: String], loading: Int, now: Double
+        visible newVisible: () -> [String: String], noCover newNoCover: () -> Set<String> = { [] },
+        loading: Int, now: Double
     ) -> [String] {
         guard let new else {
             if sel != nil { endStop(at: now) }
             let lines = sel == nil ? []
-                : ["cover flow: \(moves) moves, \(emptyCount) covers drawn empty", visit.line(), visit.restLine()]
+                : ["cover flow: \(moves) moves, \(emptyCount) covers drawn empty"
+                    + (noCoverCount > 0 ? ", no cover ID \(noCoverCount)" : ""), visit.line(), visit.restLine()]
             visit = CoverFlowVisitLog()
             seen = []
             missAt = [:]
@@ -92,6 +98,8 @@ public struct CoverFlowLoads: Sendable {
             shownAtStop = []
             empty = []
             emptyCount = 0
+            noCover = []
+            noCoverCount = 0
             ringPaused = false
             movedAt = 0
             stopBlank = false
@@ -120,6 +128,9 @@ public struct CoverFlowLoads: Sendable {
             drawn = covers
             empty.formIntersection(covers)  // a cover that leaves and comes back counts again
         }
+        let bare = newNoCover()
+        noCover.formIntersection(bare)  // CLA-367: as `empty`, an album that comes back counts again
+        for album in bare where noCover.insert(album).inserted { noCoverCount += 1 }
         return []
     }
 
