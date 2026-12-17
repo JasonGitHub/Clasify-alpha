@@ -689,12 +689,12 @@ public final class Store {
                     self.send(.libraryCounted(count))
                 }
             case .firstRunCovers(let limit):
-                let library = self.library, gen = serviceGen, start = Date()
+                let library = self.library, gen = serviceGen
                 Task(priority: .userInitiated) { [weak self] in
+                    let started = ContinuousClock.now
                     let covers = await library.firstRunCovers(limit: limit)
                     guard let self, self.serviceGen == gen else { return }  // another service's covers
-                    let ms = Int((Date().timeIntervalSince(start) * 1000).rounded())
-                    self.playLog.add("first run: covers \(covers.count) at \(ms) ms")
+                    self.playLog.add("first run: covers \(covers.count) at \(PlayLog.ms(since: started)) ms")
                     self.send(.firstRunCovers(covers))
                 }
             case .logIn(let token): logIn(token, activating: false)
