@@ -30,9 +30,11 @@ final class PhoneModel {
     @ObservationIgnored private var tinyBuilds = CoverFlowTiny.Builds()
     @ObservationIgnored private var tinyOnCoverFlow = false
     @ObservationIgnored private var tinySignedIn = false
-    /// The Cover Flow list's signature (`CoverFlowTiny.signature`) and when it was read.
+    /// The Cover Flow list's signature (`CoverFlowTiny.signature`), and the library value and
+    /// item count it was read from.
     @ObservationIgnored private var tinySignature = 0
-    @ObservationIgnored private var tinySignatureAt = -Double.infinity
+    @ObservationIgnored private var tinyLibrary: [Playlist] = []
+    @ObservationIgnored private var tinyListCount = -1
     @ObservationIgnored private var ticker: Task<Void, Never>?
     /// CLA-365 way A (log only): when the downloaded-only read and the no-network song line run.
     @ObservationIgnored private var downloadedGate = DownloadedLines.Gate()
@@ -209,13 +211,16 @@ final class PhoneModel {
         guard TinyCoverMeasure.ready(state) else { return }
         artwork.tinyOn = tinyBuilds.on
         // Codex on #983: the list's signature also changes when only its covers change. It walks
-        // the library, so it is read again at most once every 5 s.
-        let now = Dependencies.live.now()
-        if now - tinySignatureAt >= 5 {
-            tinySignature = CoverFlowTiny.signature(count: state.coverFlowAlbums.count, small: state.albumCovers, large: state.albumLargeCovers)
-            tinySignatureAt = now
+        // the songs (~24 ms for 1,150 albums and 9,200 songs, measured on Linux), so it is read
+        // only when the library value or the item count changed. An unchanged library shares its
+        // storage with the copy kept here, so the comparison is a pointer check.
+        let count = state.coverFlowAlbums.count
+        if state.library != tinyLibrary || count != tinyListCount {
+            tinyLibrary = state.library
+            tinyListCount = count
+            tinySignature = CoverFlowTiny.signature(count: count, small: state.albumCovers, large: state.albumLargeCovers)
         }
-        guard tinyBuilds.tick(count: tinySignature, now: now, building: artwork.tinyBuilding) else { return }
+        guard tinyBuilds.tick(count: tinySignature, now: Dependencies.live.now(), building: artwork.tinyBuilding) else { return }
         // The memory lines before and after show what the copies cost in the app's footprint;
         // neither is written when nothing is left to build.
         artwork.tinyBuilt = { [artwork] in PhoneMemory.log(MemoryLine.smallCopiesBuilt, artwork: artwork) }

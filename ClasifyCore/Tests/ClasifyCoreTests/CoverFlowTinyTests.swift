@@ -102,5 +102,25 @@ import Testing
         #expect(a != CoverFlowTiny.signature(count: 3, small: ["x": "1", "y": "9"], large: [:]))  // a cover changed
         #expect(a != CoverFlowTiny.signature(count: 3, small: ["x": "1", "y": "2"], large: ["x": "L"]))
     }
+
+    /// CTO: the signature's cost on Jason's library size (~1,150 albums, ~9,000 songs). It walks
+    /// the songs for the cover IDs: ~24 ms in a Linux release build, ~30 ms in debug. So the phone
+    /// reads it only when the library value or the item count changed, not on a timer.
+    @Test func theSignatureOnALargeLibraryIsTimed() {
+        var s = mainMenu()
+        let tracks = (0..<9200).map { i in
+            Track(id: "t\(i)", title: "t", artist: "a", duration: 100, coverID: "c\(i / 8)",
+                  album: Album(id: "spotify:album:\(i / 8)", name: "Album \(i / 8)"), largeCoverID: "L\(i / 8)")
+        }
+        s.library = [Playlist(id: Playlist.likedSongsID, name: "Liked Songs", tracks: tracks)]
+        s.loadedTracks = [Playlist.likedSongsID]
+        let clock = ContinuousClock()
+        var value = 0
+        let took = clock.measure {
+            value = CoverFlowTiny.signature(count: s.coverFlowAlbums.count, small: s.albumCovers, large: s.albumLargeCovers)
+        }
+        print("CLA-308 part 1: signature for \(s.coverFlowAlbums.count) albums, \(tracks.count) songs took \(took)")
+        #expect(value != 0 && s.coverFlowAlbums.count == 1150)
+    }
 }
 
