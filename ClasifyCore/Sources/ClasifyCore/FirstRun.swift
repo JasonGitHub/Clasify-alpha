@@ -67,10 +67,9 @@ extension AppState {
     public var helloOpens: Bool {
         firstRunFade && firstRunBox.value.openingAt.map { $0 == helloAt } == true
     }
-    /// A test's override of `Features.firstRunFade`, for its own task only. A task local, not a
-    /// state field: a bigger `AppState` overflows the macOS test threads' stack (CLA-306). PR C
-    /// takes it out when the phone has the look.
-    /// Public for the skin's picture tests (PR B) until PR C turns the look on for the phone.
+    /// A test's override of `Features.firstRunFade`, for its own task only: the built setup stays
+    /// tested on the phone with it off. A task local, not a state field: a bigger `AppState`
+    /// overflows the macOS test threads' stack (CLA-306).
     @TaskLocal public static var firstRunFadeOn: Bool?
 
     /// The flow runs: it started, and its read did not fail. The built setup timers (the names
@@ -172,9 +171,13 @@ extension ReducerRun {
     /// read copies the whole state into the caller's debug stack frame (CLA-350).
     @inline(never) mutating func firstRunRunsNow() -> Bool { s.firstRunRuns }
 
-    /// The move from the first read's screen to the main menu is the flow's exit (a fade).
+    /// The move from the first read's screen to the main menu is the flow's exit (a fade). PR C:
+    /// so is the move from Hello to the first read's screen at Allow: the flow draws Hello letting
+    /// go of its light, so Hello must not slide away.
     @inline(never) mutating func firstRunFades(from screen: Screen) -> Bool {
-        s.firstRunFade && screen == .yourMusic && top.screen == .main
+        guard s.firstRunFade else { return false }
+        if screen == .yourMusic && top.screen == .main { return true }
+        return screen == .hello && top.screen == .yourMusic && s.firstRunBox.value.startAt != nil && !s.firstRunBox.value.exited
     }
 
     /// The covers once each, in order, at most `limit`.

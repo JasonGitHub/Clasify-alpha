@@ -139,8 +139,8 @@ public struct Features: Equatable, Sendable {
     /// groups (Music, Screen, Wheel). The phone only; the Mac keeps its flat list.
     public var settingsGroups: Bool
     /// The iPhone first run "Fade in" (Jason's build OK 05:55 JST 12-18, mock 26): after Allow a pen
-    /// of light writes "Music" with the person's covers, then the main menu fades in. Off until its
-    /// skin is built (PR C); tests turn it on with `AppState.firstRunFadeOn`.
+    /// of light writes "Music" with the person's covers, then the main menu fades in. The phone
+    /// only; tests turn it off (or on) with `AppState.firstRunFadeOn`.
     public var firstRunFade: Bool
 
     public init(_ platform: Platform) {
@@ -185,7 +185,7 @@ public struct Features: Equatable, Sendable {
         licenses = mac
         wheelColor = !mac
         settingsGroups = !mac
-        firstRunFade = false
+        firstRunFade = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

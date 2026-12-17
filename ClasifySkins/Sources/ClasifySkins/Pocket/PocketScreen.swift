@@ -269,6 +269,14 @@ struct PocketScreen: View {
 
     private var top: Frame { state.top }
 
+    @Environment(\.pocketPreview) private var preview
+    /// PR C: the iPhone first run's flow ("Fade in", mock 26), from Allow on. Nil on the Mac and
+    /// in previews.
+    private var firstRunFlow: FirstRunFlow? {
+        guard !preview, state.firstRunFade, state.firstRun.startAt != nil else { return nil }
+        return state.firstRun
+    }
+
     /// While the cover flies to Now Playing, the title bar still says "Cover Flow". It changes
     /// when the cover lands, 0.4 s after Center (card AH).
     private var title: String {
@@ -438,8 +446,17 @@ struct PocketScreen: View {
             // The newer screen is on top. In the doors move, the main menu's doors open over Cover
             // Flow (`doorsMenu`) and close over it. Cover Flow has its own glass, so the old main
             // menu under it does not show.
-            parts.frame(width: Pocket.screenWidth, height: screenHeight, alignment: .leading)
+            // PR C: the iPhone first run's flow, under the screen. The screen is hidden while the
+            // flow runs, then fades in over it (`FirstRunFadeIn`).
+            if let flow = firstRunFlow {
+                FirstMusicView(flow: flow, helloAt: state.helloAt).zIndex(-1)
+            }
+            Group {
+                if let flow = firstRunFlow, !flow.exited { Color.clear } else { parts }
+            }
+                .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .leading)
                 .background { if top.screen == .coverFlow { Pocket.glass(state.screenGlass) } }
+                .modifier(FirstRunFadeIn(flow: firstRunFlow))
                 .id(state.wholeSeq)
                 .transition(whole)
                 .zIndex(Double(state.wholeSeq))

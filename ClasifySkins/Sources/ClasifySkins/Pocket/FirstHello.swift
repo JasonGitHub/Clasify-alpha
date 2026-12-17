@@ -177,9 +177,10 @@ enum FirstHello {
     }
 
     /// The silk: thin ribbons of light in the hello colors, added as light on the dark screen.
-    static func drawSilk(_ context: inout GraphicsContext, clock: Double, opacity: Double) {
+    /// `light` (the mock's `SW`, PR C): on the light screen the ribbons are drawn normally, not
+    /// added, at 1.25 times their strength.
+    static func drawSilk(_ context: inout GraphicsContext, clock: Double, opacity: Double, light: Double = 0) {
         guard opacity > 0 else { return }
-        context.blendMode = .plusLighter
         let shading = GraphicsContext.Shading.linearGradient(
             Gradient(colors: colors), startPoint: .zero, endPoint: CGPoint(x: Pocket.screenWidth, y: 0))
         for band in 0..<2 {
@@ -191,8 +192,16 @@ enum FirstHello {
                     let p = CGPoint(x: x / 2, y: ribbon(band, f, x: x, clock: clock) / 2)
                     if x == -20 { path.move(to: p) } else { path.addLine(to: p) }
                 }
-                context.opacity = opacity * strength
-                context.stroke(path, with: shading, lineWidth: 0.55)
+                if light < 1 {
+                    context.blendMode = .plusLighter
+                    context.opacity = opacity * strength * (1 - light)
+                    context.stroke(path, with: shading, lineWidth: 0.55)
+                }
+                if light > 0 {
+                    context.blendMode = .normal
+                    context.opacity = opacity * strength * light * 1.25
+                    context.stroke(path, with: shading, lineWidth: 0.55)
+                }
             }
         }
         context.opacity = 1
@@ -200,8 +209,9 @@ enum FirstHello {
     }
 
     /// The dark screen (`BGS.a`): radial-gradient(120% 95% at 50% 46%, #1b2433, #0c1018 55%,
-    /// #05070b), and the soft blue glow behind the word, 300 x 188 at the middle.
-    static func drawBackground(_ context: inout GraphicsContext, size: CGSize) {
+    /// #05070b), and the soft blue glow behind the word, 300 x 188 at the middle. PR C: the glow
+    /// fades out as Hello lets go of its light (`glow`).
+    static func drawBackground(_ context: inout GraphicsContext, size: CGSize, glow strength: Double = 1) {
         func ellipse(_ context: GraphicsContext, center: CGPoint, rx: CGFloat, ry: CGFloat, _ gradient: Gradient) {
             var c = context
             c.translateBy(x: center.x, y: center.y)
@@ -213,8 +223,10 @@ enum FirstHello {
                 Gradient(stops: [.init(color: Color(hex: 0x1b2433), location: 0), .init(color: Color(hex: 0x0c1018), location: 0.55),
                                  .init(color: Color(hex: 0x05070b), location: 1)]))
         // radial-gradient(closest-side, rgba(140,170,255,.16), transparent) in a 300 x 188 box.
+        guard strength > 0 else { return }
         let blue = Color(red: 140 / 255, green: 170 / 255, blue: 1)
         var glow = context
+        glow.opacity = strength
         glow.clip(to: Path(ellipseIn: CGRect(x: 0, y: size.height / 2 - 94, width: size.width, height: 188)))
         ellipse(glow, center: CGPoint(x: size.width / 2, y: size.height / 2), rx: size.width / 2, ry: 94,
                 Gradient(colors: [blue.opacity(0.16), blue.opacity(0)]))
@@ -286,11 +298,13 @@ struct FirstHelloView: View {
 struct FirstHelloWord: View {
     let written: Double
     let glint: ClosedRange<Double>?
+    /// PR C: Hello lets go of its light from its start (the mock's dash offset in `ym()`).
+    var from: Double = 0
 
     var body: some View {
         let rainbow = HelloGlass.across(PocketHello.nano)
         ZStack {
-            if written > 0 {
+            if written > from {
                 layer(rainbow, opacity: 0.5, width: 13, y: 7, blur: 3.2)
                 layer(Color(hex: 0x1b2a40), opacity: 0.16, width: 11, y: 3.5, blur: 3.2)
                 layer(rainbow, opacity: 1, width: 11, blur: 0.35)
@@ -310,7 +324,7 @@ struct FirstHelloWord: View {
     }
 
     private func layer(_ style: some ShapeStyle, opacity: Double, width: Double, y: Double = 0, blur: Double) -> some View {
-        HelloWord().trim(from: 0, to: written)
+        HelloWord().trim(from: from, to: written)
             .stroke(style, style: StrokeStyle(lineWidth: width * Hello.unit, lineCap: .round, lineJoin: .round))
             .opacity(opacity)
             .offset(y: y * Hello.unit)
@@ -540,13 +554,21 @@ struct OpeningLabel<Label: View>: View {
 }
 
 /// First run "Fade in" (log only): the frame times and draw times of each part, one play log
-/// line when the part ends: the opening (when it plays), then Hello until its tip shows.
+/// line when the part ends: the opening (when it plays), then Hello until its tip shows; and
+/// after Allow (PR C) the writing ("music"), the hold and the exit.
 @MainActor final class FirstRunFrameRecorder {
     private var phase = "", times: [Double] = [], draws: [Double] = [], done: Set<String> = []
 
     func frame(clock: Double, t: Double, opens: Bool,
                report: (@MainActor @Sendable (_ phase: String, _ times: [Double], _ draws: [Double]) -> Void)?) {
         let now: String? = opens && clock < Opening.end ? "opening" : t <= FirstHello.glowAt + 0.4 ? "hello" : nil
+        frame(phase: now, report: report)
+    }
+
+    /// PR C: the phase that shows now (nil: none measured), for the flow's "music", "hold" and
+    /// "exit". A phase reports once, when the next one starts.
+    func frame(phase now: String?,
+               report: (@MainActor @Sendable (_ phase: String, _ times: [Double], _ draws: [Double]) -> Void)?) {
         if now != phase {
             if !phase.isEmpty, !done.contains(phase), let report {
                 done.insert(phase)
