@@ -44,6 +44,8 @@ final class PhoneModel {
     @ObservationIgnored private let player: AppleMusicPlayer
     /// CLA-365 (CTO Q1): how long offline had no downloaded set.
     @ObservationIgnored private var unknownClock = DownloadedLines.UnknownClock()
+    /// CLA-365 PR B: what the player's set was taken from (`downloadedOnly`, `downloadedVersion`).
+    @ObservationIgnored private var playerSetFrom: (only: Bool, version: Int) = (false, -1)
     /// CLA-226, CLA-316: the touch that lit the dark screen. Its inputs, taps and holds do
     /// nothing, also a press that SwiftUI sends after the lift (`WakeGate`).
     @ObservationIgnored private var wakeGate = WakeGate()
@@ -214,8 +216,12 @@ final class PhoneModel {
     /// when offline with no set ends (CTO Q1).
     private func offlineMode(_ state: AppState) {
         guard state.features.offlineMode else { return }
-        let set = state.downloadedOnly ? state.downloaded : nil
-        if player.downloaded != set { player.downloaded = set }
+        // The 4 Hz beat: compare two numbers, not the set (CTO on #1004).
+        let from = (only: state.downloadedOnly, version: state.downloadedVersion)
+        if from != playerSetFrom {
+            playerSetFrom = from
+            player.downloaded = from.only ? state.downloaded : nil
+        }
         if let ms = unknownClock.tick(offline: state.isOffline, known: state.downloaded != nil, now: Dependencies.live.now()) {
             PlayLog.shared.add(DownloadedLines.unknown(ms: ms))
         }

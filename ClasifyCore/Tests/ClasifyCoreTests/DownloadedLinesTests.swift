@@ -103,4 +103,18 @@ import Testing
         #expect(set.queueRows(rows, picked: "applemusic:song:l1") == [1, 3])
         #expect(set.queueRows([], picked: "x").isEmpty)
     }
+
+    /// CTO on #1004: the phone's beat compares a version, not the set.
+    @Test func theDownloadedVersionMovesOnlyWithANewSet() {
+        var s = mainMenu()
+        s.platform = .phone
+        let v0 = s.downloadedVersion
+        send(&s, .downloadedRead(DownloadedSet(songs: ["a"])))
+        let v1 = s.downloadedVersion
+        send(&s, .downloadedRead(DownloadedSet(songs: ["a"])))  // the same set
+        send(&s, .downloadedRead(nil))  // a failed read keeps it
+        #expect(v1 != v0 && s.downloadedVersion == v1)
+        send(&s, .downloadedRead(DownloadedSet(songs: ["b"])))
+        #expect(s.downloadedVersion != v1)
+    }
 }
