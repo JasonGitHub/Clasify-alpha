@@ -184,7 +184,13 @@ struct PocketCoverFlow: View {
         // #814: the strip draws side covers past the screen's right edge. At rest the screen's
         // own clip hides them, but in a slide to or from another screen they showed over it.
         .clipped()
-        .modifier(FlowFinger(state: state, input: input, on: fingerOn))  // CLA-306
+        .modifier(FlowFinger(state: state, input: input, on: fingerOn, letterStrip: {
+            // Codex on #986: the letter strip as it shows at the finger down, so a tap on one of
+            // its covers picks that album (the finger down ends the strip right after).
+            let at = now
+            guard letters.leftAt == nil, let shown = letters.letterStrip(now: at) else { return nil }
+            return (letters.slots, shown.pos)
+        }))  // CLA-306
         .onChange(of: panel, initial: true) { _, new in if let new { lastPanel = new } }
         .onChange(of: state.coverFlowLetterStrip) { _, strip in letterChanged(strip) }
         // Codex on #986: Select, Play, MENU and leaving cut the letter strip also while it fades
@@ -594,7 +600,14 @@ private struct FlowFinger: ViewModifier {
     let state: AppState
     let input: @MainActor (Action) -> Void
     let on: Bool
+    /// CLA-308 part 2: the letter strip's albums (indexes in the list) and drawn place, when it
+    /// shows; nil when it does not.
+    var letterStrip: @MainActor () -> (slots: [Int], pos: Double)? = { nil }
     @Environment(\.pocketMeasures) private var m
+    /// True from the finger down to the lift.
+    @State private var down = false
+    /// The letter strip seen at the last finger down: a tap there picks among its covers.
+    @State private var seen: (slots: [Int], pos: Double)?
 
     func body(content: Content) -> some View {
         content
@@ -603,8 +616,17 @@ private struct FlowFinger: ViewModifier {
             .background { if on { Color.clear.contentShape(Rectangle()) } }
             .gesture(
                 DragGesture(minimumDistance: 0)
-                    .onChanged { input(.flowDrag(travel: Double($0.translation.width) / m.flowFirst)) }
-                    .onEnded { input(.flowLift(velocity: -Double($0.velocity.width) / m.flowFirst)) },
+                    .onChanged {
+                        if !down {
+                            down = true
+                            seen = letterStrip()  // before the drag ends the letter strip
+                        }
+                        input(.flowDrag(travel: Double($0.translation.width) / m.flowFirst))
+                    }
+                    .onEnded {
+                        down = false
+                        input(.flowLift(velocity: -Double($0.velocity.width) / m.flowFirst))
+                    },
                 including: on ? .all : .subviews)
             .simultaneousGesture(
                 SpatialTapGesture().onEnded { tap in
@@ -613,8 +635,12 @@ private struct FlowFinger: ViewModifier {
                 including: on ? .all : .subviews)
     }
 
-    /// The cover under `x` (screen units from the strip's left), as the strip draws them now.
+    /// The cover under `x` (screen units from the strip's left), as the strip draws them now;
+    /// over the letter strip seen at the finger down, the album of its cover there.
     private func cover(at x: Double) -> Int? {
+        if let seen {
+            return CoverFlowStrip.cover(at: x - Double(Pocket.screenWidth) / 2, letters: seen.slots, pos: seen.pos, measures: m)
+        }
         let count = state.coverFlowAlbums.count
         guard count > 0, let frame = state.coverFlowFrame else { return nil }
         let pos = state.flowShownPos(at: Date().timeIntervalSinceReferenceDate) ?? Double(frame.sel)
@@ -623,6 +649,12 @@ private struct FlowFinger: ViewModifier {
 }
 
 extension CoverFlowStrip {
+    /// CLA-308 part 2 (Codex on #986): the album (index in the list) under a finger at `dx` over
+    /// the letter strip, whose covers are the albums `slots`, drawn at `pos`.
+    static func cover(at dx: Double, letters slots: [Int], pos: Double, measures m: PocketMeasures) -> Int? {
+        cover(at: dx, pos: pos, count: slots.count, measures: m).map { slots[$0] }
+    }
+
     /// CLA-306: the cover a finger at `dx` (screen units from the strip's middle) touches, with
     /// the strip at `pos`. CLA-332: the cover drawn on top there, as the strip draws them (the
     /// one nearest `pos` is on top; a side cover's outer edge is drawn larger). Past every cover,

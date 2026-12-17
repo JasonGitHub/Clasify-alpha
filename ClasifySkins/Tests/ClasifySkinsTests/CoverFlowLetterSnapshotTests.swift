@@ -256,6 +256,18 @@ import Testing
         }
     }
 
+    /// Codex on #986: a tap over the letter strip picks the album of the cover seen there, not
+    /// the real list's neighbour. Five albums a letter, B's first (5) in the middle.
+    @Test func aTapOverTheLetterStripPicksTheCoverSeenThere() {
+        let m = PocketMeasures.phone
+        let slots = [0, 5, 10, 15]
+        #expect(CoverFlowStrip.cover(at: Double(m.flowFirst), letters: slots, pos: 1, measures: m) == 10)  // C's first
+        #expect(CoverFlowStrip.cover(at: -Double(m.flowFirst), letters: slots, pos: 1, measures: m) == 0)  // A's first
+        #expect(CoverFlowStrip.cover(at: 0, letters: slots, pos: 1, measures: m) == 5)  // the middle: Select
+        // The real strip there gives B's neighbours.
+        #expect(CoverFlowStrip.cover(at: Double(m.flowFirst), pos: 5, count: 20, measures: m) == 6)
+    }
+
     // MARK: The MATCH pictures
 
     /// The spec's states, on the Pro Max and the SE, White and Blue, 1x and 2x.
