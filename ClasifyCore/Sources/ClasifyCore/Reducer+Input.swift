@@ -217,7 +217,14 @@ extension ReducerRun {
             s.wheelFollow = f
         case .wheelFollowEnd:
             guard var f = s.wheelFollow, f.liftedAt == nil else { return }
-            if s.letterUntil > 0 { s.wheelFollow = nil; return }  // the letter goes on as built
+            if s.letterUntil > 0 {
+                // The letter goes on as built; the real strip under it still glides to the middle
+                // cover (Codex on #993), and the follow ends when that glide rests.
+                f.liftedAt = now
+                f.still = false
+                s.wheelFollow = f
+                return
+            }
             if let at = f.restStart(now: now) { f.log.rests += 1; f.log.longestRest = max(f.log.longestRest, now - at) }
             f.log.liftGap = abs(f.place - f.place.rounded())
             // The built glide to the middle cover, from the strip's place and speed.

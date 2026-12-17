@@ -176,7 +176,11 @@ import Testing
     @Test func theLiftDuringTheLetterLeavesTheBuiltLetter() {
         var s = phoneFlow()
         for i in 1...15 { turn(&s, 24 * Double(i), at: 200 + Double(i) / 15) }
-        send(&s, .wheelFollowEnd, now: 201.1)
+        let drawn = s.wheelShownPos(at: 201.01) ?? 0
+        send(&s, .wheelFollowEnd, now: 201.01)  // just after the letter came
+        #expect(s.letterUntil > 0 && s.wheelFollow?.liftedAt == 201.01)
+        #expect(near(s.wheelShownPos(at: 201.01), drawn))  // the glide under the letter strip goes on
+        send(&s, .tick, now: 201.8)
         #expect(s.wheelFollow == nil && s.letterUntil > 0)
     }
 
