@@ -219,7 +219,9 @@ extension ReducerRun {
              .playlistsRefreshed where s.loadedTracks.contains(Playlist.allSongsID):
             s.readAt[Playlist.allSongsID] = -.infinity
         case .tracksRefreshed(let id, let tracks) where s.loadedTracks.contains(Playlist.allSongsID):
-            if id != Playlist.allSongsID, let tracks, s.keepingKnownCovers(tracks) != s.tracks(in: id) {  // CLA-367: kept covers are no change s.readAt[Playlist.allSongsID] = -.infinity }
+            if id != Playlist.allSongsID, let tracks, s.keepingKnownCovers(tracks, in: id) != s.tracks(in: id) {
+                s.readAt[Playlist.allSongsID] = -.infinity  // CLA-367: kept cover IDs are no change
+            }
         default: break  // `.libraryStale` makes every list stale
         }
         if top.screen == .tracks(playlist: Playlist.allSongsID), s.signedIn, s.isLoaded(top.screen) {
@@ -303,7 +305,7 @@ extension ReducerRun {
             let underNow = s.panelSong != nil && n >= 2 && top.screen == .now && s.stack[n - 2].loading && s.stack[n - 2].token == token
             guard onCovers || underNow || (top.loading && top.token == token) else { return }  // stale load
             if let read = tracks {
-                let tracks = s.keepingKnownCovers(read)  // CLA-367: a read with no network keeps the covers
+                let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
                 if let i = s.library.firstIndex(where: { $0.id == id }) {
                     s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
                 } else if id == Playlist.likedSongsID {
@@ -358,7 +360,7 @@ extension ReducerRun {
             defer { readAgainIfOld(id) }
             guard let read = tracks, let i = s.library.firstIndex(where: { $0.id == id })  // the playlist is gone
             else { return }
-            let tracks = s.keepingKnownCovers(read)  // CLA-367: a read with no network keeps the covers
+            let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
             // The screens that show this list: the song list, and for Liked Songs, Albums and its albums.
             var screens = [Screen.tracks(playlist: id)]
             // The library's albums: each read album is its songs there, so it changes with them.
@@ -437,7 +439,7 @@ extension ReducerRun {
                     let i = read.firstIndex(where: { $0.id == ref.track }) { kept?[i] = shown }
             }
             guard let read = kept, !s.loadedTracks.contains(id) else { return }
-            let tracks = s.keepingKnownCovers(read)  // CLA-367: a read with no network keeps the covers
+            let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
             let oldAlbums = id == Playlist.allSongsID && s.albumsHaveAll ? s.rows(for: Frame(screen: .albums)) : nil  // CLA-250
             let oldArtists = oldAlbums == nil ? nil : s.rows(for: Frame(screen: .artists))  // step E
             // Kept like an open's read, so opening the playlist later needs no read.

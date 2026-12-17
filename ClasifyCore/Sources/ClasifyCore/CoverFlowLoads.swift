@@ -120,17 +120,23 @@ public struct CoverFlowLoads: Sendable {
             passedSince = []
             shownAtStop = []  // a new stop (not on every look: the loader looks every 250 ms, Codex on #969)
         }
+        let moved = sel != new  // also the first look
         sel = new
         around = newAround()
         visible = newVisible()
         let covers = newDrawn()
-        if covers != drawn {
+        let changed = covers != drawn
+        if changed {
             drawn = covers
             empty.formIntersection(covers)  // a cover that leaves and comes back counts again
         }
-        let bare = newNoCover()
-        noCover.formIntersection(bare)  // CLA-367: as `empty`, an album that comes back counts again
-        for album in bare where noCover.insert(album).inserted { noCoverCount += 1 }
+        // CLA-367: read only when the middle moved or the drawn covers changed (a read that
+        // lost cover IDs changes them), not on every 250 ms look: it reads the album covers again.
+        if moved || changed {
+            let bare = newNoCover()
+            noCover.formIntersection(bare)  // as `empty`, an album that comes back counts again
+            for album in bare where noCover.insert(album).inserted { noCoverCount += 1 }
+        }
         return []
     }
 

@@ -40,4 +40,21 @@ import Testing
         send(&s, .tracksRefreshed(playlist: Playlist.libraryID, tracks: changed))
         #expect(s.albumCovers[Self.other.id] == "c-b2")
     }
+    /// CTO on #981: a playlist read again offline, with only its cover IDs lost, is no change of
+    /// the library, so the Songs list (All) does not become stale. A real change still makes it so.
+    @Test func anOfflineRereadOfAPlaylistDoesNotMakeSongsStale() {
+        let list = "applemusic:playlist:p"
+        var s = albumsRead()
+        s.library.append(Playlist(id: list, name: "P", tracks: Self.songs))
+        s.loadedTracks.insert(list); s.readAt[list] = 100
+        s.library.append(Playlist(id: Playlist.allSongsID, name: "", tracks: Self.songs))
+        s.loadedTracks.insert(Playlist.allSongsID); s.readAt[Playlist.allSongsID] = 100
+        s.refreshing = [list]
+        send(&s, .tracksRefreshed(playlist: list, tracks: Self.offline))
+        #expect(s.readAt[Playlist.allSongsID] == 100)
+        #expect(s.tracks(in: list).compactMap(\.coverID) == ["c-a", "c-a", "c-b"])
+        s.refreshing = [list]
+        send(&s, .tracksRefreshed(playlist: list, tracks: Array(Self.offline.prefix(2))))  // a song left
+        #expect(s.readAt[Playlist.allSongsID] == -.infinity)
+    }
 }
