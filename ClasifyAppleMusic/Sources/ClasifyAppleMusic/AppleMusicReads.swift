@@ -945,7 +945,8 @@ public enum AppleMusicReads {
         if read.failed { missedCovers = true }
         if !batches.isEmpty {  // CLA-230
             PlayLog.shared.add("catalog read \(values.count) keys in \(batches.count) batches: \(read.values.count) read"
-                + (read.failed ? ", some failed" : "") + ", \(PlayLog.ms(since: started)) ms")
+                + (read.failed ? ", some failed" : "") + ", \(PlayLog.ms(since: started)) ms"
+                + (NetworkPathLog.shared.gate.satisfied == nil ? ", network not known yet" : ""))  // CLA-367
         }
         return read.values.flatMap { Array($0) }
     }

@@ -57,6 +57,9 @@ final class PhoneModel {
         PlayLog.shared.start()
         PlayLog.shared.add("start build \(Self.build) iOS \(UIDevice.current.systemVersion)")
         // Jason 14:40 JST 12-12: the Now Playing wheel sets the phone's volume, as on the Mac.
+        // CLA-321: the network for the player's prepare line. CLA-367: first of all, so its first
+        // path (it comes on its own queue) is in before the first library read asks the catalog.
+        NetworkPathLog.shared.start()
         let volume = PhoneVolume()
         let player = AppleMusicPlayer(volume: volume)
         let library = AppleMusicLibrary(covers: NoLibraryCovers())
@@ -200,7 +203,6 @@ final class PhoneModel {
             .flatMap(\.windows).first { $0.isKeyWindow } ?? UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }.first?.windows.first
         AudioSessionLog.start()  // CLA-325 (log only): interruptions and route changes, before the session starts
-        NetworkPathLog.shared.start()  // CLA-321 (log only): the network for the player's prepare line
         volume.install(in: window)
         let haptics = PhoneHaptics(store: store)
         store.onWheelStep = { [weak haptics] in haptics?.step() }
