@@ -176,7 +176,7 @@ import Testing
             let colors = PocketSnapshotTests.flowColors
             var gap = PocketSnapshotTests.distance(c, colors[near])
             if let letter, letter.opacity > 0, letter.opacity < 1 {
-                let a = letter.opacity
+                let a = CGFloat(letter.opacity)
                 for top in colors {
                     for under in colors {
                         let mix = (top.0 * a + under.0 * (1 - a), top.1 * a + under.1 * (1 - a), top.2 * a + under.2 * (1 - a))
