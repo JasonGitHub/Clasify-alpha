@@ -367,7 +367,8 @@ extension ReducerRun {
         switch action {
         case .tracksRefreshed(let id, let tracks):
             guard s.refreshing.remove(id) != nil else { return }
-            defer { readAgainIfOld(id) }
+            // CLA-367 (Codex on #982): All is not the list on screen; it reads again by itself.
+            defer { if readAgainIfOld(id), id == Playlist.allSongsID { readAllForAlbums() } }
             guard let tracks, let i = s.library.firstIndex(where: { $0.id == id })  // the playlist is gone
             else { return }
             // The screens that show this list: the song list, and for Liked Songs, Albums and its albums.
