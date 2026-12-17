@@ -112,9 +112,17 @@ import SwiftUI
                 self.letter = nil
                 return nil
             }
-            return (letter.pos(at: now), 1 - max(gone, 0))
+            return (place(letter, now), 1 - max(gone, 0))
         }
-        return (letter.pos(at: now), min(max((now - cameAt) / Self.fadeIn, 0), 1))
+        return (place(letter, now), min(max((now - cameAt) / Self.fadeIn, 0), 1))
+    }
+
+    /// The letter strip's drawn place: exactly its place once the spring rests, as the real strip
+    /// at rest. The closed form only comes near it (1e-6 place 0.85 s after a fast spin), and a
+    /// middle cover that far off is turned by a tiny `TurnY` angle, so its edges and reflection
+    /// drew a few levels apart from the real strip's (the cut test's middle pixels).
+    private func place(_ letter: CoverFlowSpring, _ now: Double) -> Double {
+        letter.rests(at: now) ? letter.target : letter.pos(at: now)
     }
 
     /// The real strip's place during a hand-over; nil when the built glide places it.

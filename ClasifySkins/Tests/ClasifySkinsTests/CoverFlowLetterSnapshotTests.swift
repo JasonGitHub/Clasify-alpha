@@ -215,6 +215,9 @@ import Testing
         let frames = spin(steps: 20, end: 2.8, glide: glide, each: { _ in })  // 0.85 s after the last step: at rest, the letter up
         let last = try #require(frames.last)
         #expect(glide.letterStrip(now: last.t)?.opacity == 1)
+        // At rest the letter strip sits exactly on its place, as the real strip does.
+        let strip = try #require(last.state.coverFlowLetterStrip)
+        #expect(glide.letterStrip(now: last.t)?.pos == Double(strip.place))
         let m = PocketMeasures.phone
         for phone in PocketSnapshotTests.phones where phone.name != "16" {
             let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
