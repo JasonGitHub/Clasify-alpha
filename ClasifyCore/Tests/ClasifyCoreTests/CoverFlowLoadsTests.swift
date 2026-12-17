@@ -16,8 +16,8 @@ import Testing
         #expect(!f.inVisit)
         let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 1)
         #expect(lines.isEmpty)  // never opened: no lines
-        let waits = f.missed("d0", loading: false, now: 1)
-        #expect(!waits)
+        let ask = f.missed("d0", loading: false, wanted: false, now: 1)
+        #expect(ask == .loadNow)  // the Mac, or Cover Flow closed: every cover loads
         f.diskLoad("d0", total: 0.02, disk: 0.01)
         #expect(f.visit.diskLoads.isEmpty)
     }
@@ -42,28 +42,28 @@ import Testing
     @Test func aDrawnCoverWaitsInTheLineOrLoadsNow() {
         var f = open()
         f.setLine(["d0", "d1"], idle: { _ in true })
-        let d0 = f.missed("d0", loading: false, now: 1), d2 = f.missed("d2", loading: false, now: 1)
-        let d1 = f.missed("d1", loading: true, now: 1)
-        #expect(d0)  // in the line: it waits
-        #expect(!d2)  // not in it: it loads now
-        #expect(d1)
+        let d0 = f.missed("d0", loading: false, wanted: true, now: 1), d2 = f.missed("d2", loading: false, wanted: true, now: 1)
+        let d1 = f.missed("d1", loading: true, wanted: true, now: 1)
+        #expect(d0 == .waitInLine)
+        #expect(d2 == .loadNow)  // not in it, but wanted: it loads now
+        #expect(d1 == .waitInLine)
         #expect(f.visit.line().contains("1 loading, 2 not started, 0 dropped before"))
         // Each cover counts once while it stays drawn.
-        let again = f.missed("d0", loading: false, now: 2)
-        #expect(again)
+        let again = f.missed("d0", loading: false, wanted: true, now: 2)
+        #expect(again == .waitInLine)
         #expect(f.visit.line().contains("1 loading, 2 not started"))
     }
 
     @Test func aCoverThatWasInMemoryAndLeftCountsAsDropped() {
         var f = open()
         f.shown("d0")
-        _ = f.missed("d0", loading: false, now: 1)
+        _ = f.missed("d0", loading: false, wanted: true, now: 1)
         #expect(f.visit.line().contains("0 loading, 0 not started, 1 dropped before"))
     }
 
     @Test func aCoverDrawnEmptyCountsUntilItArrives() {
         var f = open()
-        _ = f.missed("d0", loading: false, now: 1)
+        _ = f.missed("d0", loading: false, wanted: true, now: 1)
         f.arrived("d0", now: 1.25)
         #expect(f.visit.line().contains("longest empty 250 ms"))
     }
@@ -71,8 +71,8 @@ import Testing
     @Test func aWaitingCoverThatLeavesTheLineIsTakenOff() {
         var f = open()
         f.setLine(["d0", "d1"], idle: { _ in true })
-        _ = f.missed("d0", loading: false, now: 1)
-        _ = f.missed("d1", loading: false, now: 1)
+        _ = f.missed("d0", loading: false, wanted: true, now: 1)
+        _ = f.missed("d1", loading: false, wanted: true, now: 1)
         f.lineStarted("d1")  // started: not taken off
         f.setLine(["c9"], idle: { _ in true })
         #expect(f.visit.line().contains("taken off the line 1"))
@@ -96,7 +96,7 @@ import Testing
         f.started(loading: 5)
         f.diskLoad("d1", total: 0.03, disk: 0.01)
         f.diskLoad("d1", total: 0.03, disk: 0.01)
-        _ = f.missed("d1", loading: false, now: 0.3)
+        _ = f.missed("d1", loading: false, wanted: true, now: 0.3)
         let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 1)
         #expect(lines[0] == "cover flow: 2 moves, 1 covers drawn empty")
         #expect(lines[1].contains("loads from disk: 2") && lines[1].contains("read again 1"))
@@ -107,9 +107,9 @@ import Testing
 
     @Test func aCoverBlankAtAStopCountsFromTheEndOfTheGlide() {
         var f = open()  // opened at 1 s: at rest from 1.35 s
-        _ = f.missed("d0", loading: false, now: 1.1)
+        _ = f.missed("d0", loading: false, wanted: true, now: 1.1)
         f.arrived("d0", now: 1.6)
-        _ = f.missed("d1", loading: false, now: 1.1)
+        _ = f.missed("d1", loading: false, wanted: true, now: 1.1)
         f.arrived("d1", now: 1.3)  // came in during the glide: not blank at the stop
         let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 2)
         #expect(lines[2] == "cover flow at rest: 1 stops, 1 with a blank cover, 1 blank covers, longest blank 250 ms; "
@@ -118,7 +118,7 @@ import Testing
 
     @Test func aCoverStillBlankWhenTheMiddleMovesOnCountsToTheMove() {
         var f = open()
-        _ = f.missed("d0", loading: false, now: 1)
+        _ = f.missed("d0", loading: false, wanted: true, now: 1)
         _ = f.look(sel: 51, drawn: { ["d1", "d2", "d3"] }, around: { ["d1", "d2", "d3", "L"] }, visible: { ["d1", "d2", "d3"] }, loading: 0, now: 2)  // d0 leaves
         _ = f.look(sel: 52, drawn: { ["d2", "d3", "d4"] }, around: { ["d2", "d3", "d4", "L"] }, visible: { ["d2", "d3", "d4"] }, loading: 0, now: 2.1)  // too soon: no stop
         let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 3)
@@ -127,12 +127,12 @@ import Testing
 
     @Test func passedCoversAndJumpsAreCounted() {
         var f = open()
-        _ = f.missed("x", loading: false, now: 1.1)
-        _ = f.missed("x", loading: false, now: 1.2)  // once until the middle moves
-        _ = f.missed("d0", loading: false, now: 1.2)  // around the middle: not passed
-        _ = f.missed("L", loading: false, now: 1.2)  // the middle's large cover (Codex on #967): not passed
+        _ = f.missed("x", loading: false, wanted: true, now: 1.1)
+        _ = f.missed("x", loading: false, wanted: true, now: 1.2)  // once until the middle moves
+        _ = f.missed("d0", loading: false, wanted: true, now: 1.2)  // around the middle: not passed
+        _ = f.missed("L", loading: false, wanted: true, now: 1.2)  // the middle's large cover (Codex on #967): not passed
         _ = f.look(sel: 73, drawn: { ["e0"] }, around: { ["e0", "L"] }, visible: { ["e0"] }, loading: 0, now: 1.3)  // a letter jump
-        _ = f.missed("x", loading: false, now: 1.4)
+        _ = f.missed("x", loading: false, wanted: true, now: 1.4)
         let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 1.5)
         #expect(lines[2].hasSuffix("passed in a glide: 2 asked empty; jumps over 1 place: 1"))
         #expect(lines[2].hasPrefix("cover flow at rest: 0 stops"))
@@ -141,9 +141,21 @@ import Testing
     @Test func aBlankCoverSevenPlacesOutIsClearAndDoesNotCount() {
         var f = CoverFlowLoads()
         _ = f.look(sel: 50, drawn: { ["d0", "edge"] }, around: { ["d0", "edge"] }, visible: { ["d0"] }, loading: 0, now: 1)
-        _ = f.missed("edge", loading: false, now: 1.1)  // drawn, but clear at rest (Codex on #967)
+        _ = f.missed("edge", loading: false, wanted: true, now: 1.1)  // drawn, but clear at rest (Codex on #967)
         let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 2)
         #expect(lines[2].hasPrefix("cover flow at rest: 1 stops, 0 with a blank cover, 0 blank covers"))
         #expect(lines[0] == "cover flow: 0 moves, 1 covers drawn empty")  // the old count stays
+    }
+
+    @Test func aCoverTheStripOnlyGlidesPastStartsNoLoad() {
+        var f = open()
+        f.setLine(["d0"], idle: { _ in true })
+        let passed = f.missed("x", loading: false, wanted: false, now: 1)
+        let line = f.missed("d0", loading: false, wanted: false, now: 1)
+        let kept = f.missed("p", loading: false, wanted: true, now: 1)  // the playing song's
+        #expect(passed == .leave && line == .waitInLine && kept == .loadNow)
+        _ = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [] }, loading: 0, now: 2)
+        let closed = f.missed("x", loading: false, wanted: false, now: 3)
+        #expect(closed == .loadNow)  // Cover Flow closed: as before
     }
 }

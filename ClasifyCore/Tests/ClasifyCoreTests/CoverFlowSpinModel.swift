@@ -65,10 +65,17 @@ final class CoverFlowSpinModel {
     /// "Empty while moving" is `movingEmpty / movingShown`.
     private(set) var movingShown = 0, movingEmpty = 0, restShown = 0, restEmpty = 0
     private var near: Int { AppState.coverFlowPreloadNear }
+    /// Today's rule before CLA-308 12-17, for comparing: a cover the strip glides past loads now.
+    var todaysRule = false
+    /// When each cover last arrived in memory.
+    private(set) var arrivedAt: [String: Double] = [:]
+    /// Frames in which each place of the strip showed empty.
+    private(set) var emptyFrames: [Int: Int] = [:]
 
     /// The model's names: `count` albums, about the same number for each letter A to Z.
     /// Album i is "<letter> album i", with the small cover "c<i>" and the large one "L<i>".
-    init(albums count: Int = 600, at letter: String = "T") {
+    /// `playing`: the album number whose first song plays; Cover Flow then opens on it.
+    init(albums count: Int = 600, at letter: String = "T", playing: Int? = nil) {
         let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
         var s = withCoverFlow((0..<count).map { "\(letters[$0 * 26 / count]) album \($0)" })
         s.library[0].tracks = s.library[0].tracks.enumerated().map { i, t in
@@ -77,8 +84,11 @@ final class CoverFlowSpinModel {
             t.largeCoverID = "L\(i)"
             return t
         }
+        if let playing { s.current = TrackRef(playlist: Playlist.likedSongsID, track: "t\(playing)") }
         send(&s, .select, now: 1000)
-        s.top.sel = s.coverFlowAlbums.firstIndex { Album.letter($0.name) == letter } ?? 0
+        s.top.sel = s.coverFlowAlbums.firstIndex {
+            playing.map { "spotify:album:\($0)" } == $0.id || (playing == nil && Album.letter($0.name) == letter)
+        } ?? 0
         self.s = s
         pos = Double(s.top.sel)
         prefetch()  // Cover Flow opens
@@ -108,17 +118,17 @@ final class CoverFlowSpinModel {
             flow.shown(id)
             return true
         }
-        if flow.missed(id, loading: loading.contains(id), now: t) {
-            startLine()
-        } else {
-            load(id)
+        switch flow.missed(id, loading: loading.contains(id), wanted: wanted.contains(id), now: t) {
+        case .waitInLine: startLine()
+        case .loadNow: load(id)
+        case .leave: if todaysRule { load(id) }
         }
         return false
     }
 
     /// `ArtworkLoader.prefetchNext` with `coverFlowMoved`, on the phone, with Cover Flow full screen and no song.
     func prefetch() {
-        let ids = s.coverFlowCovers(large: true)  // `wantedCovers`: no song, no half screen
+        let ids = Self.wantedCovers(in: s)
         let sel = s.coverFlowFrame?.sel
         log += flow.look(sel: sel, drawn: { s.coverFlowCovers(large: false) }, around: { s.coverFlowCovers(large: true) },
                          visible: { s.coverFlowVisibleCovers }, loading: loading.count, now: t)
@@ -134,6 +144,20 @@ final class CoverFlowSpinModel {
         for id in ids where !cached(id) && !flow.inLine(id) { load(id) }
         self.ring = ring
         startLine()
+    }
+
+    /// `ArtworkLoader.wantedCovers(in:large: true)` with Cover Flow full screen and no pay screen:
+    /// Cover Flow's drawn covers, and the playing song's covers and the next song's.
+    static func wantedCovers(in s: AppState) -> Set<String> {
+        var ids = s.coverFlowCovers(large: true)
+        guard let ref = s.current else { return ids }
+        if let id = s.track(ref)?.coverID { ids.insert(id) }
+        if let id = s.track(ref)?.largeCoverID { ids.insert(id) }
+        let tracks = s.tracks(in: ref.playlist)
+        if let i = tracks.firstIndex(where: { $0.id == ref.track }), i + 1 < tracks.count, let next = tracks[i + 1].coverID {
+            ids.insert(next)
+        }
+        return ids
     }
 
     private func startLine() {
@@ -165,6 +189,7 @@ final class CoverFlowSpinModel {
             memoryTotal -= old.value.cost
         }
         if wanted.contains(id) { kept.insert(id) }
+        arrivedAt[id] = t
         flow.arrived(id, now: t)
         loading.remove(id)
         if flow.loadEnded(id) { startLine() }
@@ -175,6 +200,16 @@ final class CoverFlowSpinModel {
     /// One wheel step at the present time, then the loads start at once (`coverFlowMoved`).
     func wheel(_ d: Int) {
         send(&s, .wheel(d), now: 1000 + t)
+        prefetch()
+    }
+
+    /// A finger flick's crossing (CLA-306): the middle moves one place and the strip shows the
+    /// new place at once, with no glide (it follows the finger). The store's `onFlowMoved`
+    /// starts the loads.
+    func flick() {
+        send(&s, .next, now: 1000 + t)
+        pos = Double(s.top.sel)
+        speed = 0
         prefetch()
     }
 
@@ -241,7 +276,10 @@ final class CoverFlowSpinModel {
         let atRest = abs(pos - Double(frame.sel)) < 0.01 && abs(speed) < 0.05
         let shown = (low...max(low, high)).filter { abs(Double($0) - pos) < 7 }.count
         if atRest { restShown += shown; restEmpty += shownEmpty.count } else { movingShown += shown; movingEmpty += shownEmpty.count }
-        for k in shownEmpty where emptySince[k] == nil { emptySince[k] = t }
+        for k in shownEmpty {
+            emptyFrames[k, default: 0] += 1
+            if emptySince[k] == nil { emptySince[k] = t }
+        }
         for (k, since) in emptySince where !shownEmpty.contains(k) {
             longestShownEmpty = max(longestShownEmpty, t - since)
             emptySince[k] = nil

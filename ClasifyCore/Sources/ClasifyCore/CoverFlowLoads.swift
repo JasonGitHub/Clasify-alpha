@@ -156,9 +156,22 @@ public struct CoverFlowLoads: Sendable {
         if inVisit { seen.insert(coverID) }
     }
 
-    /// A cover drawn that is not in memory. `loading`: its load runs already. True when it waits
-    /// in the line (the loader then starts the line), false when the loader loads it now.
-    public mutating func missed(_ coverID: String, loading: Bool, now: Double) -> Bool {
+    /// What the loader does with a cover drawn that is not in memory.
+    public enum Ask: Sendable, Equatable {
+        /// It waits its turn in the line: the loader starts the line.
+        case waitInLine
+        /// The loader loads it now.
+        case loadNow
+        /// No load (CLA-308, 12-17): while Cover Flow shows, a cover that is neither wanted nor in
+        /// the line is one the strip only draws as it glides past (a big letter jump passes tens
+        /// of albums). Its load would wait in the one disk line in front of the covers where the
+        /// strip stops. It stays empty while it passes.
+        case leave
+    }
+
+    /// A cover drawn that is not in memory. `loading`: its load runs already. `wanted`: the
+    /// loader keeps it (the playing and next songs', the menu's, the drawn ones, the ring).
+    public mutating func missed(_ coverID: String, loading: Bool, wanted: Bool, now: Double) -> Ask {
         let waits = lineSet.contains(coverID)
         if waits && !loading { lineAsked.insert(coverID) }
         if inVisit, !around.contains(coverID), passedSince.insert(coverID).inserted { visit.passedEmpty() }
@@ -169,7 +182,7 @@ public struct CoverFlowLoads: Sendable {
                 missAt[coverID] = missAt[coverID] ?? now
             }
         }
-        return waits
+        return waits ? .waitInLine : .loadNow
     }
 
     /// The line's load of the cover started.
