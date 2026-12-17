@@ -351,7 +351,7 @@ struct CoverFlowStrip: View, Animatable {
                         edge(art, side: side)
                             .modifier(CoverEdge(side: side, angle: p.angle, scale: p.scale, length: m.flowSide, perspective: m.flowPerspective))
                             .opacity(abs(d) > 0.001 ? 1 : 0)
-                        cover(art).modifier(TurnY(angle: p.angle, scale: p.scale, side: m.flowSide, perspective: m.flowPerspective))
+                        cover(art, turned: abs(d) > 0.001).modifier(TurnY(angle: p.angle, scale: p.scale, side: m.flowSide, perspective: m.flowPerspective))
                     }
                     // At once, not with the move's curve: the flying copy takes its place.
                     .animation(nil) { $0.opacity((hidesMiddle || hidesMiddleCover) && abs(d) < 0.5 ? 0 : p.opacity) }
@@ -386,7 +386,10 @@ struct CoverFlowStrip: View, Animatable {
 
     /// A cover with its reflection, which turns with it: the cover, then right under it 30
     /// points of the cover turned over, from 35% to clear (card AE.1, change 124).
-    func cover(_ image: CGImage?) -> some View {
+    /// CLA-363: a `turned` cover's layer has the clear border, so its slanted edges are smooth;
+    /// the middle cover at rest has none, so it stays as built to the pixel (its edges are straight,
+    /// and the flight to Now Playing starts from it).
+    func cover(_ image: CGImage?, turned: Bool = true) -> some View {
         let art = CoverArt(image: image, notesSize: 51)
         let side = m.flowSide
         return VStack(spacing: 0) {
@@ -397,7 +400,7 @@ struct CoverFlowStrip: View, Animatable {
         .frame(width: side, height: side + side * m.flowReflectionRatio, alignment: .top)
         // #824: one layer for `TurnY`, so no seam shows between cover and reflection. CLA-363:
         // with a clear point above and below, so the turned edges are smooth.
-        .modifier(FlatLayer(border: edgeBorder))
+        .modifier(FlatLayer(border: turned ? edgeBorder : 0))
     }
 
     /// A cover's 1 point thick edge on the `side` of it (1 right, -1 left): the art's outer
@@ -583,7 +586,7 @@ struct EmptyCoverStrip: View {
         ZStack(alignment: .topLeading) {
             ForEach(-CoverFlowStrip.perSide...CoverFlowStrip.perSide, id: \.self) { k in
                 let p = CoverFlowStrip.pose(Double(k), measures: m)
-                cover
+                cover(turned: k != 0)
                     .modifier(TurnY(angle: p.angle, scale: p.scale, side: side, perspective: m.flowPerspective))
                     .opacity(p.opacity)
                     .offset(x: Pocket.screenWidth / 2 + p.x - side / 2, y: m.flowTop)
@@ -594,8 +597,9 @@ struct EmptyCoverStrip: View {
         .accessibilityHidden(true)
     }
 
-    /// One empty cover with its reflection, as one flat layer (#824).
-    private var cover: some View {
+    /// One empty cover with its reflection, as one flat layer (#824); the clear border only on a
+    /// `turned` one, as `CoverFlowStrip.cover`.
+    private func cover(turned: Bool) -> some View {
         let side = m.flowSide
         let art = CoverArt(image: nil, notesSize: 51)
         return VStack(spacing: 0) {
@@ -604,7 +608,7 @@ struct EmptyCoverStrip: View {
             art.reflection(side: side, height: side * m.flowReflectionRatio, fade: m.flowReflectionFade)
         }
         .frame(width: side, height: side + side * m.flowReflectionRatio, alignment: .top)
-        .modifier(FlatLayer(border: edgeBorder))  // CLA-363: smooth turned edges
+        .modifier(FlatLayer(border: turned ? edgeBorder : 0))  // CLA-363: smooth turned edges
     }
 
     /// CLA-349: two line shapes at the album name's place, as `CoverFlowStrip`'s two name lines.
