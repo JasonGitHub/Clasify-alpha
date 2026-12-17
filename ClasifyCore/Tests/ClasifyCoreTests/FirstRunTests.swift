@@ -220,4 +220,57 @@ import Testing
     @Test func theFadeMoveHasItsLogName() {
         #expect(MoveFrames.name(.fade, forward: true) == "fade")
     }
+
+    // MARK: PR B: the opening and the one-write Hello
+
+    /// A launch that opens Hello plays the opening: Hello's clock starts after it
+    /// (`helloOpens`). The flow keeps the opening's time.
+    @Test func aLaunchOnHelloPlaysTheOpening() {
+        on {
+            var s = newPhone()
+            send(&s, .launch, .restored(token: 1, ok: false), now: 100)
+            #expect(s.top.screen == .hello && s.helloAt == 100 && s.firstRun.openingAt == 100 && s.helloOpens)
+            send(&s, .select, now: 101)
+            send(&s, .authDone(token: s.top.token, ok: true), now: 103)
+            #expect(s.firstRun.startAt == 103 && s.firstRun.openingAt == 100)
+        }
+    }
+
+    /// The first launch ever: Hello waits for the device, then the opening starts with it.
+    @Test func theFirstLaunchEverOpensWhenTheDeviceArrives() {
+        on {
+            var s = newPhone()
+            s.arrived = false
+            send(&s, .launch, now: 10)
+            send(&s, .arrived, now: 12.35)
+            #expect(s.helloAt == 12.35 && s.firstRun.openingAt == 12.35 && s.helloOpens)
+        }
+    }
+
+    /// Off: no opening, Hello as built. A Hello that starts later than the opening (a sign-out
+    /// back to Hello) does not draw the device again.
+    @Test func noOpeningWithTheFlagOffOrOnALaterHello() {
+        var off = newPhone()
+        send(&off, .launch, .restored(token: 1, ok: false), now: 100)
+        #expect(off.top.screen == .hello && off.firstRun.openingAt == nil && !off.helloOpens)
+        on {
+            var s = newPhone()
+            send(&s, .launch, .restored(token: 1, ok: false), now: 100)
+            s.helloAt = 300
+            #expect(s.firstRun.openingAt == 100 && !s.helloOpens)
+        }
+    }
+
+    /// The frame log line (CTO: frame cost measured): frame steps p50 and p95, the frames a
+    /// 60 Hz clock dropped, and the draw time p50 and p95.
+    @Test func theFrameLineGivesStepsDropsAndDrawTimes() {
+        let times = [0, 1, 2, 4, 5].map { Double($0) / 60 }
+        let line = FirstRunFrames.line("hello", times: times, draws: [0.001, 0.002, 0.003, 0.004, 0.005],
+                                       interval: 1.0 / 60, screenMax: 120, lowPower: false)
+        #expect(line == "first run hello: 83 ms, 5 frames, step p50 16.7 ms, p95 33.3 ms, dropped 1, draw p50 3.0 ms, p95 5.0 ms, screen max 120, low power no")
+        let one = FirstRunFrames.line("opening", times: [3], draws: [0.002], interval: 1.0 / 60, screenMax: 60, lowPower: true)
+        #expect(one == "first run opening: 0 ms, 1 frame, step p50 - ms, p95 - ms, dropped 0, draw p50 2.0 ms, p95 2.0 ms, screen max 60, low power yes")
+        #expect(FirstRunFrames.dropped([0, 0.05], interval: 1.0 / 60) == 2)  // a 50 ms step: 2 frames lost
+        #expect(FirstRunFrames.percentile([], 0.5) == nil)
+    }
 }
