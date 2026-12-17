@@ -268,6 +268,19 @@ import Testing
         #expect(CoverFlowStrip.cover(at: Double(m.flowFirst), pos: 5, count: 20, measures: m) == 6)
     }
 
+    /// Codex on #986: a finger during the fade-in fades the letter strip out from the strength
+    /// it had, with no jump to full.
+    @Test func aFadeOutDuringTheFadeInStartsFromTheStrengthShown() throws {
+        let glide = LetterGlide()
+        glide.show(CoverFlowLetters.Strip(slots: [0, 5, 10], place: 1), sel: 5, now: 0, reduceMotion: false)
+        let before = try #require(glide.letterStrip(now: 0.03)).opacity
+        glide.end(.fade, sel: 5, now: 0.03)
+        let after = try #require(glide.letterStrip(now: 0.03)).opacity
+        #expect(abs(after - before) < 1e-9, "fade-out starts at \(after), the fade-in was at \(before)")
+        #expect(try #require(glide.letterStrip(now: 0.18)).opacity < before)
+        #expect(glide.letterStrip(now: 0.34) == nil)
+    }
+
     // MARK: The MATCH pictures
 
     /// The spec's states, on the Pro Max and the SE, White and Blue, 1x and 2x.
