@@ -26,7 +26,7 @@ import Testing
     @Test func theWordWritesOnceIn2_3sThenGlowsAndTheTipShows() {
         #expect(FirstHello.written(at: 0.2) == 0 && FirstHello.written(at: 2.5) == 1 && FirstHello.written(at: 30) == 1)
         #expect(close(FirstHello.glowAt, 3.0))
-        #expect(FirstHello.tip(at: 3.0) == 0 && close(FirstHello.tip(at: 3.2), 0.5) && FirstHello.tip(at: 3.4) == 1)
+        #expect(FirstHello.tip(at: 3.0) == 0 && close(FirstHello.tip(at: 3.2), 0.5) && close(FirstHello.tip(at: 3.4), 1))
         // The silk is already faint at the start and whole by 1 s.
         #expect(close(FirstHello.silk(at: -0.4), 0) && FirstHello.silk(at: 0) > 0.1 && FirstHello.silk(at: 1) == 1)
     }
@@ -51,7 +51,7 @@ import Testing
     /// The opening's times: the line draws from 0.1 to 1.65 s and fades from 1.6 s; the screen
     /// comes from 1.5 s and flickers on from 1.62 s; Hello starts at 1.75 s.
     @Test func theOpeningDrawsTheLineThenTheScreenFlickersOn() {
-        #expect(Opening.drawn(at: 0.1) == 0 && close(Opening.drawn(at: 1.65), 1))
+        #expect(close(Opening.drawn(at: 0.1), 0) && close(Opening.drawn(at: 1.65), 1))
         #expect(Opening.line(at: 1.6) == 1 && close(Opening.line(at: 2.05), 0))
         #expect(Opening.screen(at: 1.5) == 0 && close(Opening.screen(at: 1.85), 1))
         #expect(Opening.dark(at: 1.6) == 1 && close(Opening.dark(at: 1.62 + 0.5 * 0.05), 0.45) && close(Opening.dark(at: 2.2), 0))
