@@ -11,6 +11,10 @@ import AVFoundation
     public static let shared = NetworkPathLog()
     /// `AudioLogLines.network`, or nil before the first path.
     public private(set) var line: String?
+    /// CLA-365 (log only): whether the last path was satisfied, or nil before the first path.
+    public private(set) var satisfied: Bool?
+    /// CLA-365 (log only): called with each path's `satisfied`, the first path too.
+    public var onPath: (@MainActor (Bool) -> Void)?
     private var monitor: NWPathMonitor?
     /// CLA-367: no catalog asks while the path is unsatisfied (`AppleMusicReads`). Phone only:
     /// the Mac never starts the monitor, so its gate always asks.
@@ -25,10 +29,10 @@ import AVFoundation
             // Only plain values leave the monitor's queue.
             let kinds: [(NWInterface.InterfaceType, String)] = [(.wifi, "wifi"), (.cellular, "cellular"), (.wiredEthernet, "wired")]
             let interface = kinds.first { path.usesInterfaceType($0.0) }?.1 ?? (path.availableInterfaces.isEmpty ? "none" : "other")
-            let text = AudioLogLines.network(satisfied: path.status == .satisfied, interface: interface,
+            let ok = path.status == .satisfied
+            let text = AudioLogLines.network(satisfied: ok, interface: interface,
                                              constrained: path.isConstrained, expensive: path.isExpensive,
                                              ipv4: path.supportsIPv4, ipv6: path.supportsIPv6, dns: path.supportsDNS)
-            let ok = path.status == .satisfied
             Task { @MainActor in NetworkPathLog.shared.seen(text, satisfied: ok) }
         }
         monitor.start(queue: DispatchQueue(label: "clasify.network-path"))
@@ -36,10 +40,12 @@ import AVFoundation
     }
 
     /// CLA-321 study 2: a line when the path differs from the last one (not for the first).
-    private func seen(_ text: String, satisfied: Bool) {
+    private func seen(_ text: String, satisfied ok: Bool) {
         if let line, line != text { PlayLog.shared.add(AudioLogLines.networkChanged(text)) }
         line = text
-        if gate.path(satisfied: satisfied) { onBack?() }  // CLA-367
+        satisfied = ok
+        onPath?(ok)
+        if gate.path(satisfied: ok) { onBack?() }  // CLA-367
     }
 }
 
