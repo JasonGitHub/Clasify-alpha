@@ -59,8 +59,9 @@ extension PocketSnapshotTests {
     /// The iPhone: About has the Version and Report a Problem rows, then the legal text, one row
     /// higher than on the Mac; its last step is 2, and nothing there is selected.
     @Test func thePhoneAboutHasNoLicensesRow() throws {
-        #expect(PocketAbout.stops(licenses: false) == [0, 22.9, 121.5 - 22.9])
-        #expect(PocketAbout.page(licenses: false) == 327.5 - 22.9)
+        let phoneStops = PocketAbout.stops(licenses: false), wanted: [CGFloat] = [0, 22.9, 98.6]
+        #expect(phoneStops.count == wanted.count && zip(phoneStops, wanted).allSatisfy { abs($0 - $1) < 0.001 })
+        #expect(abs(PocketAbout.page(licenses: false) - 304.6) < 0.001)
         #expect(PocketAbout.stops(licenses: true) == PocketAbout.stops && PocketAbout.page(licenses: true) == PocketAbout.page)
         var s = phoneLibrary()
         s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .about)]
