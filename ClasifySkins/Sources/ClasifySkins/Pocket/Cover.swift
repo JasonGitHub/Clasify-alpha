@@ -100,7 +100,9 @@ struct CoverArt: View {
                         .transition(.opacity)
                 }
             }
-            .animation(Self.softFade, value: image.map(ObjectIdentifier.init))
+            // Only over a small copy: with none under it, a change of picture keeps the
+            // transaction it came in (as the plain branch below), so it draws as before.
+            .transaction(value: image.map(ObjectIdentifier.init)) { if under != nil { $0.animation = Self.softFade } }
         } else if let image {
             // A new image fades in over 0.2 s instead of a hard cut.
             Image(decorative: image, scale: 1).resizable().scaledToFill()

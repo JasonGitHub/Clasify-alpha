@@ -133,4 +133,28 @@ extension PocketSnapshotTests {
         let none = Artwork({ _ in nil }, soft: { _ in nil })
         #expect(CoverSize.soft("a", small: ["a": "s"], large: [:], pixels: 600, drawn: nil, in: none) == nil)
     }
+
+    /// CTO review of #983: with the small copies on (`softLayer`) and no copy for a cover, a
+    /// loaded cover, its reflection and its 1 pt edge draw exactly as before, for the default
+    /// and the large picture (the small-to-large change shows the same two end pictures).
+    @Test func aLoadedCoverWithNoCopyDrawsAsBefore() throws {
+        for side in [300, 640] {
+            let image = try #require(Self.detailCover(side))
+            func png(_ softLayer: Bool) -> Data? {
+                let art = CoverArt(image: image, notesSize: 51, softLayer: softLayer)
+                let view = VStack(spacing: 0) {
+                    art.frame(width: 120, height: 120).clipped()
+                    art.reflection(side: 120, height: 40)
+                    art.frame(width: 120, height: 120).frame(width: 1, height: 120, alignment: .trailing).clipped()
+                }
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 2
+                return renderer.nsImage.flatMap { $0.tiffRepresentation }.flatMap { NSBitmapImageRep(data: $0) }?
+                    .representation(using: .png, properties: [:])
+            }
+            let before = png(false), after = png(true)
+            #expect(before != nil && before == after, "\(side) px: a loaded cover with no copy changed")
+        }
+    }
 }
+
