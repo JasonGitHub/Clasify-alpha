@@ -10,7 +10,7 @@ public struct FrameRateRequest: Sendable, Equatable {
     public static let minimum = 80, maximum = 120, preferred = 120
     /// A screen move whose end never comes (its view went away) lets the request go at its own
     /// length plus this, and never later than `capMax` after it began. Screen moves only: the
-    /// glide ends by its frames (`CoverFlowGlide.pause`), and a coast can run longer.
+    /// glide ends when the strip rests (`CoverFlowGlideProbe.gliding`), and a coast can run longer.
     public static let capExtra = 0.3, capMax = 1.5
 
     /// Did the move ask for 120 Hz, for its play log line.
@@ -103,4 +103,35 @@ public struct FrameRateRequest: Sendable, Equatable {
 
     /// The glide line's part: what the glide asked.
     public var glideAsked: Asked { enabled ? .yes : .switchOff }
+}
+
+/// CLA-364: the iPhone's one `FrameRateRequest`, shared by the skin's move probe (`MoveProbe`
+/// begins and ends each screen move) and the app's display link (`PhoneFrameRate` ticks it).
+/// The Mac has none.
+@MainActor
+public final class FrameRateRequests {
+    public private(set) var request: FrameRateRequest
+    /// Called when a screen move begins with the request on: the app starts its display link.
+    public var onMoveStart: (() -> Void)?
+    private let now: () -> Double
+
+    public init(enabled: Bool, now: @escaping () -> Double) {
+        request = FrameRateRequest(enabled: enabled)
+        self.now = now
+    }
+
+    public func moveBegan(seq: Int, length: Double) {
+        let t = now()
+        request.moveBegan(seq: seq, length: length, at: t)
+        if request.wanted(at: t, gliding: false) { onMoveStart?() }
+    }
+
+    public func moveEnded(seq: Int) -> FrameRateRequest.MoveReport? { request.moveEnded(seq: seq) }
+
+    /// A display link tick. True while a screen move wants the fast rate.
+    public func tick(at time: Double, period: Double, gliding: Bool) -> Bool {
+        request.tick(at: time, period: period, gliding: gliding)
+    }
+
+    public func clear() { request.clear() }
 }

@@ -3,36 +3,56 @@ import Foundation
 import ImageIO
 import QuartzCore
 
-/// CLA-308, CLA-364 (log only, CTO 12-17): the display link for the Cover Flow glide line
-/// (`CoverFlowGlide`). It runs only while the strip glides: the probe starts it at a glide's
-/// first frame, and it stops itself at the first tick after the strip rests (or after
-/// `CoverFlowGlide.idle` with no frame). It asks for at
-/// most 60 Hz, the rate of the screen moves in the play log, so it does not raise the screen's rate
-/// while it measures.
+/// CLA-308, CLA-364: the app's one display link. It runs only while the Cover Flow strip glides
+/// (the probe starts it at a glide's first frame; it stops at the first tick after the strip rests,
+/// or after `CoverFlowGlide.idle` with no frame) or while a screen move holds the 120 Hz request
+/// (`FrameRateRequests`, begun and ended by the skin's `MoveProbe`). It feeds the glide line its
+/// ticks and the move line its frame periods, so the link that asks is the one that measures.
+/// With `Features.fastFrames` (the phone) it asks for 80-120 Hz, Apple's range for high-impact
+/// animations; the display follows the highest request in the app, and Low Power Mode or heat still
+/// hold 60. With the switch off it asks for at most 60, as the CLA-308 measure did.
 @MainActor
-final class PhoneGlideTicks: NSObject {
+final class PhoneFrameRate: NSObject {
     let probe = CoverFlowGlideProbe()
+    let requests: FrameRateRequests
     private var link: CADisplayLink?
 
-    override init() {
+    init(fastFrames: Bool) {
+        requests = FrameRateRequests(enabled: fastFrames, now: { CACurrentMediaTime() })
         super.init()
+        probe.asked = requests.request.glideAsked
         probe.onGlideStart = { [weak self] in self?.start() }
+        requests.onMoveStart = { [weak self] in self?.start() }
     }
 
     private func start() {
         guard link == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(step(_:)))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        link.preferredFrameRateRange = requests.request.enabled
+            ? CAFrameRateRange(minimum: Float(FrameRateRequest.minimum), maximum: Float(FrameRateRequest.maximum),
+                               preferred: Float(FrameRateRequest.preferred))
+            : CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         link.add(to: .main, forMode: .common)
         self.link = link
     }
 
     @objc private func step(_ link: CADisplayLink) {
-        guard probe.tick(at: link.timestamp, period: link.targetTimestamp - link.timestamp) else {
-            link.invalidate()
-            self.link = nil
-            return
-        }
+        let period = link.targetTimestamp - link.timestamp
+        let gliding = probe.tick(at: link.timestamp, period: period)
+        let moving = requests.tick(at: link.timestamp, period: period, gliding: false)
+        if !gliding && !moving { stop() }
+    }
+
+    private func stop() {
+        link?.invalidate()
+        link = nil
+    }
+
+    /// The app left the front, or the screen went dark (Screen On): no request, no link. A glide
+    /// that was on ends at its next frame or rest as before.
+    func clear() {
+        requests.clear()
+        stop()
     }
 }
 

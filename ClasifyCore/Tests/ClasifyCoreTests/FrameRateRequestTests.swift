@@ -132,4 +132,41 @@ import Testing
                                 request: .init(asked: .capHit, period: 1.0 / 60))
             == "move pop: 17 ms, 2 frames, 60 fps, longest gap 17 ms, screen max 120, low power no, asked 120 yes, cap hit, display 16.7 ms")
     }
+
+    /// The glide line ends with what the glide asked; with no answer it is as before.
+    @MainActor @Test func theGlideLineTellsWhatWasAsked() {
+        let probe = CoverFlowGlideProbe()
+        probe.frame(at: 1, covers: 9)
+        probe.frame(at: 1 + 1.0 / 60, covers: 9)
+        let plain = probe.close() ?? ""
+        #expect(!plain.contains("asked"))
+        probe.asked = .yes
+        probe.frame(at: 1, covers: 9)
+        probe.frame(at: 1 + 1.0 / 60, covers: 9)
+        #expect(probe.close() == plain + "; asked 120 yes")
+        probe.asked = .switchOff
+        probe.frame(at: 1, covers: 9)
+        #expect(probe.close()?.hasSuffix("; asked 120 no (switch off)") == true)
+    }
+
+    /// The shared request starts the app's link at a move's start, only with the switch on.
+    @MainActor @Test func aMoveStartsTheLinkOnlyWithTheSwitchOn() {
+        var clock = 10.0
+        var starts = 0
+        let on = FrameRateRequests(enabled: true, now: { clock })
+        on.onMoveStart = { starts += 1 }
+        on.moveBegan(seq: 1, length: 0.22)
+        #expect(starts == 1 && on.request.wanted(at: clock, gliding: false))
+        clock = 10.1
+        #expect(on.tick(at: clock, period: 1.0 / 120, gliding: false))
+        #expect(on.moveEnded(seq: 1) == .init(asked: .yes, period: 1.0 / 120))
+        let off = FrameRateRequests(enabled: false, now: { clock })
+        off.onMoveStart = { starts += 1 }
+        off.moveBegan(seq: 1, length: 0.22)
+        #expect(starts == 1)
+        #expect(off.moveEnded(seq: 1)?.asked == .switchOff)
+        on.moveBegan(seq: 2, length: 0.22)
+        on.clear()
+        #expect(on.moveEnded(seq: 2) == nil)
+    }
 }

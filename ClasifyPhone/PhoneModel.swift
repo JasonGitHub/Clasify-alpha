@@ -22,8 +22,9 @@ final class PhoneModel {
         largeCovers: true, disk: PhoneModel.coverStore, preload: AppState.coverFlowPreloadNear)
     /// The cover files on disk (CLA-202), also read once by the tiny cover measure (CLA-308).
     private static let coverStore = DiskCoverStore.inCaches()
-    /// CLA-308, CLA-364 (log only): the Cover Flow glide frame-time line's display link and probe.
-    let glideTicks = PhoneGlideTicks()
+    /// CLA-308, CLA-364: the one display link: the Cover Flow glide measure and the 120 Hz request
+    /// of the large moves.
+    let frameRate = PhoneFrameRate(fastFrames: Features(.phone).fastFrames)
     /// CLA-308 plan-2 (log only): the tiny cover measure ran in this launch; the Cover Flow item
     /// count it waits on, and since when that count holds.
     @ObservationIgnored private var tinyMeasured = false
@@ -78,7 +79,7 @@ final class PhoneModel {
         // #809: a hold of the center on Now Playing adds the playing song to the library.
         store.libraryWriter = AppleMusicLibraryWriter()
         self.store = store
-        artwork.glide = glideTicks.probe  // CLA-308 (log only)
+        artwork.glide = frameRate.probe  // CLA-308 (log only)
         let batteryLog = PhoneBatteryLog(store: store)
         self.batteryLog = batteryLog
         accountWatch = PhoneAccountWatch(store: store, library: library)
@@ -107,7 +108,7 @@ final class PhoneModel {
         ) { [artwork] _ in
             MainActor.assumeIsolated { artwork.memoryWarning() }
         }
-        ticker = Task { [weak self, weak store, artwork, covers, lock, backlight, batteryLog, badgeLog] in
+        ticker = Task { [weak self, weak store, artwork, covers, lock, backlight, batteryLog, badgeLog, frameRate] in
             let beat = Beat()  // tech debt step 2: the beat's rules and order are in the core
             // One step; `state` is the copy read at the top of the beat.
             @MainActor func run(_ step: BeatStep, _ state: AppState) {
@@ -117,7 +118,9 @@ final class PhoneModel {
                 case .rememberCovers: covers.update(from: state)
                 case .updateLockCard: lock.update(from: state, artwork: artwork)
                 case .badgeLog: badgeLog.tick(state)  // CLA-318
-                case .backlight(let dark): backlight.follow(dark: dark)  // CLA-226
+                case .backlight(let dark):
+                    backlight.follow(dark: dark)  // CLA-226
+                    if dark { frameRate.clear() }  // CLA-364: no 120 Hz request while dark
                 case .keepAwake(let awake): Self.keepAwake(awake)  // CLA-226, CLA-317
                 case .batteryLog: batteryLog.tick()  // CLA-226: a line every 5 minutes
                 case .spotifyWarm, .lookForSpotifyApp, .raiseWindow: break  // the Mac's
@@ -247,7 +250,10 @@ final class PhoneModel {
     /// CLA-226: the app left the front or came back. The dark screen lights at once.
     func sceneActive(_ active: Bool) {
         AppActiveLog.shared.phase(active: active)  // CLA-321 (log only)
-        if !active { wakeGate.left() }
+        if !active {
+            wakeGate.left()
+            frameRate.clear()  // CLA-364: no 120 Hz request off the front
+        }
         // The person's level comes back before anything else when the app leaves the front.
         if active { backlight.enter() } else { backlight.leave() }
         store.send(active ? .appActive : .appInactive)
