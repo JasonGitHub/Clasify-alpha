@@ -155,11 +155,12 @@ import Testing
         #expect(saved.values["settings.brightness"] == "95")
         store.send(.wheel(-1))
         #expect(saved.values["settings.brightness"] == "90")
-        let writes = saved.writes
-        store.send(.menu)
-        #expect(saved.writes == writes && saved.values["settings.brightness"] == "90")
-        store.send(.select)
         store.send(.wheel(2))
         #expect(saved.values["settings.brightness"] == nil)  // full: the key goes
+        store.send(.wheel(-2))
+        #expect(saved.values["settings.brightness"] == "90")
+        let writes = saved.writes
+        store.send(.menu)
+        #expect(store.state.top.screen == .settings && saved.writes == writes && saved.values["settings.brightness"] == "90")
     }
 }
