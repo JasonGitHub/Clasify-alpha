@@ -309,6 +309,7 @@ struct PocketScreen: View {
         case .flip: return Self.flipAnimation
         case .fly: return leap ? PocketCoverFlow.leapAnimation : PocketCoverFlow.flyAnimation
         case .push: return Self.slideAnimation
+        case .fade: return nil  // the iPhone first run draws its own fade (`FirstRunFlow`)
         }
     }
 
@@ -319,6 +320,7 @@ struct PocketScreen: View {
         case .flip: Self.flipTime
         case .fly: leap ? PocketCoverFlow.leapTime : PocketCoverFlow.flyTime
         case .push: Self.slideTime
+        case .fade: FirstRunFlow.exit
         }
     }
 

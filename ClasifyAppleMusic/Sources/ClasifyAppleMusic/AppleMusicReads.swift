@@ -534,6 +534,15 @@ public enum AppleMusicReads {
 
     // MARK: Artists and Songs (card BN)
 
+    /// The iPhone first run (CTO 21:00 UTC 12-17): the covers of the first `limit` library albums,
+    /// for the tiles that write "Music" only. One small read-only request, before the full song read
+    /// ends. Albums with no cover that `cover(_:)` allows are left out.
+    static func firstRunCovers(limit: Int) async throws -> [String] {
+        var request = MusicLibraryRequest<MusicKit.Album>()
+        request.limit = limit
+        return try await request.response().items.compactMap { cover($0.artwork)?.small }
+    }
+
     /// The library's artists (`MusicLibraryRequest<Artist>`, as the Music app's Library >
     /// Artists shows them), with every batch read, that have a song in the library albums.
     /// Throws when a read fails.

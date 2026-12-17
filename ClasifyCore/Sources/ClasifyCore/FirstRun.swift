@@ -1,0 +1,161 @@
+import Foundation
+
+/// iPhone first run "Fade in" (mock 26; Jason's build OK 05:55 JST 12-18, Designer 2 thread;
+/// spec first-run-build-spec.md). After Allow, a pen of light writes "Music" while the person's
+/// covers ride in on the silk. The writing always runs `read` seconds. The flow then holds until
+/// the first library read ended, says "You’re all set", and fades to the main menu. All times are
+/// state times (`now`), so the skin only draws them. On the heap (`AppState.firstRunBox`).
+public struct FirstRunFlow: Equatable, Sendable {
+    /// Allow: the writing starts (phase 4). nil when the flow did not start.
+    public var startAt: Double?
+    /// The first library read ended and setup is done.
+    public var readyAt: Double?
+    /// The first read failed (or the phone was offline): the flow fades out to the built error
+    /// screen at the end of the writing, with no "You’re all set" (CTO, case 7).
+    public var failedAt: Double?
+    /// A center press after "You’re all set" starts the exit at once (CTO, case 12).
+    public var skipAt: Double?
+    /// The cover IDs of the first-run tiles, in order: the small albums read at Allow
+    /// (`Effect.firstRunCovers`), else the covers of the first read's songs.
+    public var covers: [String] = []
+    /// When the first covers came, for the log line.
+    public var coversAt: Double?
+    /// The tick at `exitAt` ran: the menu (or the error screen) is on the stack.
+    public var exited = false
+
+    public init(startAt: Double? = nil) { self.startAt = startAt }
+
+    /// Mock 26 (`mock-26-app.js`): the writing (`READ`), "You’re all set" after it (`SET`), the calm
+    /// hold (`HOLD`), the exit fade (1.0 s out, the menu in from +0.45 s over 1.15 s).
+    public static let read = 5.8, setAfter = 0.3, hold = 2.3, exit = 1.6
+    /// The spec: a late library shows "You’re all set" this long before the exit.
+    public static let allSetHold = 1.5
+    /// The albums the small read at Allow asks for (CTO 21:00 UTC 12-17).
+    public static let coverLimit = 60
+
+    /// The end of the writing.
+    public var writeEnd: Double? { startAt.map { $0 + Self.read } }
+    /// "You’re all set" shows from here; nil while the library is not ready, or after a failure.
+    public var allSetAt: Double? {
+        guard let startAt, let readyAt, failedAt == nil else { return nil }
+        return max(startAt + Self.read + Self.setAfter, readyAt)
+    }
+    /// The exit fade starts here; nil while the flow waits for the library.
+    public var exitAt: Double? {
+        guard let startAt else { return nil }
+        if let failedAt { return max(startAt + Self.read, failedAt) }
+        guard let allSetAt else { return nil }
+        let at = max(startAt + Self.read + Self.hold, allSetAt + Self.allSetHold)
+        return skipAt.map { min($0, at) } ?? at
+    }
+    /// The exit fade has ended.
+    public var doneAt: Double? { exitAt.map { $0 + Self.exit } }
+}
+
+extension AppState {
+    /// The first run's flow (iPhone). Empty when it did not start.
+    public var firstRun: FirstRunFlow { firstRunBox.value }
+
+    /// `Features.firstRunFade`, or a test's override (`firstRunFadeOn`).
+    var firstRunFade: Bool { Self.firstRunFadeOn ?? features.firstRunFade }
+    /// A test's override of `Features.firstRunFade`, for its own task only. A task local, not a
+    /// state field: a bigger `AppState` overflows the macOS test threads' stack (CLA-306). PR C
+    /// takes it out when the phone has the look.
+    @TaskLocal static var firstRunFadeOn: Bool?
+
+    /// The flow runs: it started, and its read did not fail. The built setup timers (the names
+    /// hold, the "You’re all set" beat) do not run then.
+    var firstRunRuns: Bool {
+        firstRunFade && firstRunBox.value.startAt != nil && firstRunBox.value.failedAt == nil
+    }
+
+    /// The flow's exit is due. The app sends `.tick`. "You’re all set" needs no tick: the skin
+    /// draws it from `allSetAt`.
+    public func firstRunDue(at now: Double) -> Bool {
+        let flow = firstRunBox.value
+        guard firstRunFade, !flow.exited, let exitAt = flow.exitAt else { return false }
+        return now >= exitAt
+    }
+
+    /// "You’re all set" shows (the bottom line's words).
+    public func firstRunSaysAllSet(at now: Double) -> Bool {
+        firstRunBox.value.allSetAt.map { now >= $0 } ?? false
+    }
+}
+
+extension ReducerRun {
+    /// Allow on the iPhone: the first read's screen shows the flow, and the small covers read
+    /// starts (CTO 21:00 UTC 12-17: the full song read can end after the writing on a big library).
+    @inline(never) mutating func startFirstRun() {
+        guard s.firstRunFade, top.screen == .yourMusic, !s.setupDone else { return }
+        s.firstRunBox.value = FirstRunFlow(startAt: now)
+        fx.append(.firstRunCovers(limit: FirstRunFlow.coverLimit))
+    }
+
+    /// The small covers read answered. Its covers come first: they lead the tiles.
+    @inline(never) mutating func firstRunCovers(_ covers: [String]) {
+        guard s.firstRunFade, s.firstRunBox.value.startAt != nil, !s.firstRunBox.value.exited, !covers.isEmpty else { return }
+        let songs = s.firstRunBox.value.covers
+        s.firstRunBox.value.covers = Self.unique(covers + songs, limit: FirstRunFlow.coverLimit)
+        if s.firstRunBox.value.coversAt == nil { s.firstRunBox.value.coversAt = now }
+    }
+
+    /// The first read's songs: their covers fill the tiles after those of the small read.
+    @inline(never) mutating func firstRunSongCovers(_ tracks: [Track]) {
+        guard s.firstRunRuns, !s.firstRunBox.value.exited else { return }
+        let songs = tracks.compactMap(\.coverID)
+        guard !songs.isEmpty else { return }
+        s.firstRunBox.value.covers = Self.unique(s.firstRunBox.value.covers + songs, limit: FirstRunFlow.coverLimit)
+        if s.firstRunBox.value.coversAt == nil { s.firstRunBox.value.coversAt = now }
+    }
+
+    /// The first read ended: setup is done. True when the flow runs, so the built beat does not.
+    @inline(never) mutating func firstRunReady() -> Bool {
+        guard s.firstRunRuns else { return false }
+        if s.firstRunBox.value.readyAt == nil { s.firstRunBox.value.readyAt = now }  // a late second answer keeps the time
+        return true
+    }
+
+    /// The first read failed, or the phone is offline: the flow fades out to the built error
+    /// screen at the end of the writing (CTO, case 7).
+    @inline(never) mutating func firstRunFailed() {
+        guard s.firstRunRuns, !s.firstRunBox.value.exited else { return }
+        s.firstRunBox.value.failedAt = now
+    }
+
+    /// Center on the flow. Nothing while the writing runs (the spec: it always runs its full time)
+    /// or while it waits for the library. After "You’re all set" the exit starts at once, as the
+    /// built "You’re all set" goes on at once (CTO, case 12). True when the flow took the press.
+    @inline(never) mutating func firstRunCenter() -> Bool {
+        guard top.screen == .yourMusic, s.firstRunRuns, !s.firstRunBox.value.exited else { return false }
+        if s.firstRunSaysAllSet(at: now) {
+            s.firstRunBox.value.skipAt = now
+            firstRunExit()
+        }
+        return true
+    }
+
+    /// The exit: the main menu, with the fade (`NavMove.fade`), or after a failure the built
+    /// error screen stays and the flow fades out over it.
+    @inline(never) mutating func firstRunExit() {
+        guard s.firstRunDue(at: now) else { return }
+        s.firstRunBox.value.exited = true
+        if s.firstRunBox.value.failedAt == nil { s.stack = [Frame(screen: .main)] }
+    }
+
+    /// The flow runs (`AppState.firstRunRuns`), read in its own frame: a computed `AppState`
+    /// read copies the whole state into the caller's debug stack frame (CLA-350).
+    @inline(never) mutating func firstRunRunsNow() -> Bool { s.firstRunRuns }
+
+    /// The move from the first read's screen to the main menu is the flow's exit (a fade).
+    @inline(never) mutating func firstRunFades(from screen: Screen) -> Bool {
+        s.firstRunFade && screen == .yourMusic && top.screen == .main
+    }
+
+    /// The covers once each, in order, at most `limit`.
+    static func unique(_ covers: [String], limit: Int) -> [String] {
+        var seen = Set<String>(), out: [String] = []
+        for cover in covers where out.count < limit && seen.insert(cover).inserted { out.append(cover) }
+        return out
+    }
+}

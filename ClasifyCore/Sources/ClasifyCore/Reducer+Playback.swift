@@ -280,6 +280,7 @@ extension ReducerRun {
                 if top.screen == .premium && s.premiumFound { setupNext() }
                 if top.screen == .yourMusic && s.setupDone { s.stack = [Frame(screen: .main)] }
             }
+            firstRunExit()  // the iPhone's first run fades to the main menu
             if top.screen == .activate { activateTick() }
             if top.screen == .pay {
                 // Codex on #621: the Mac joined while the new-version notice covered the pay screen.

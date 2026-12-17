@@ -12,6 +12,7 @@ public enum MoveFrames {
         case .doors: forward ? "doors open" : "doors close"
         case .flip: "flip"
         case .fly: forward ? "fly" : "fly back"
+        case .fade: "fade"
         }
     }
 

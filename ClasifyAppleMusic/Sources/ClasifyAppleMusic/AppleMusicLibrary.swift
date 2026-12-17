@@ -466,6 +466,11 @@ public final class AppleMusicLibrary: Library {
         AppleMusicReads.forgetPlaylists(songs: true)
     }
 
+    /// The iPhone first run's tiles: the first library albums' covers. `[]` when the read fails.
+    public func firstRunCovers(limit: Int) async -> [String] {
+        (try? await AppleMusicReads.firstRunCovers(limit: limit)) ?? []
+    }
+
     /// CLA-194: the sizes of the list and library reads go to `app_speed`.
     public func prefetch() async -> LibraryCount {
         async let list = playlists()

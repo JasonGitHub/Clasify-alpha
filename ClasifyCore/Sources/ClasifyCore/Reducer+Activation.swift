@@ -90,6 +90,7 @@ extension ReducerRun {
         }
         s.tok += 1
         s.stack = [Frame(screen: .yourMusic, loading: true, token: s.tok)]
+        startFirstRun()  // the iPhone's first run "Fade in"; before the read, which can end at once
         fetch(.yourMusic)
         // Card AY, change 141: the small screen fills with the playlist names meanwhile.
         if s.playlistsLoaded {

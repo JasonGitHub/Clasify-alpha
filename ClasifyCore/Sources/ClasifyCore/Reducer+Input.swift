@@ -291,6 +291,7 @@ extension ReducerRun {
                 s.beatUntil = 0
                 return setupNext()
             }
+            if firstRunCenter() { return }  // the iPhone's first run
             if top.screen == .yourMusic && s.setupDone {  // "You’re all set": on at once
                 s.beatUntil = 0
                 s.stack = [Frame(screen: .main)]
