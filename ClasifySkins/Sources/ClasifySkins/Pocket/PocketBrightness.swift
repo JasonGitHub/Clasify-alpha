@@ -55,6 +55,8 @@ struct BrightnessSun: View {
 /// its own: it follows the wheel at once.
 struct ScreenDim: View {
     let dim: Double
+    /// CLA-366: not used yet (the failing test comes first).
+    var fades = false
 
     var body: some View {
         if dim < 1 {
