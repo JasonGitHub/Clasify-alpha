@@ -90,7 +90,9 @@ import Testing
         send(&s, .select)
         #expect(s.top.screen == .settings)
         let color = s.color, clicker = s.clicker
-        send(&s, .wheel(2))  // Shuffle, Repeat, then Screen (CLA-227) where Color was
+        send(&s, .wheel(2))  // Shuffle, Repeat, then Offline Mode (CLA-365)
+        #expect(s.rows(for: s.top)[s.top.sel] == .offlineMode)
+        send(&s, .wheel(1), now: 101.25)  // then Screen (CLA-227) where Color was
         #expect(s.rows(for: s.top)[s.top.sel] == .screenGlass)
         send(&s, .wheel(1), now: 101.5)  // then Brightness (CLA-360)
         #expect(s.rows(for: s.top)[s.top.sel] == .brightness)

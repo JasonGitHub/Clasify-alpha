@@ -150,7 +150,8 @@ import Testing
         #expect(s.rows(for: Frame(screen: .playlists)) == [.playlist("focus"), .playlist("chill")])
         #expect(s.rows(for: Frame(screen: .artists)) == [.artist("ar:1"), .artist("ar:3")])
         s.offlineSetting = false
-        #expect(s.rows(for: Frame(screen: .playlists)).count == 4 && s.rows(for: Frame(screen: .artists)).count == 3)
+        #expect(s.rows(for: Frame(screen: .playlists)) == [.playlist("focus"), .playlist("chill"), .playlist("jazz")])
+        #expect(s.rows(for: Frame(screen: .artists)).count == 3)
     }
 
     @Test func albumsAndCoverFlowShowAlbumsWithADownloadedSong() {
