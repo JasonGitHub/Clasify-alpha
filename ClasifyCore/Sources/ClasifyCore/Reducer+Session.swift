@@ -86,6 +86,7 @@ extension ReducerRun {
         s.pendingService = nil
         s.startToken = nil; s.startOnCovers = false  // a late read must not fill the next account's library
         s.rememberedArt = []  // CLA-202: the last account's covers do not show for the next one
+        s.rememberedCoverIDs = RememberedCoverIDs()  // CLA-367: nor its cover IDs (the app removes the file)
     }
     /// Makes `service` the active one. CLA-168: `volume` is the active service's volume; on
     /// Apple Music it is the Mac's output volume. Spotify's waits in `spotifyVolume` and comes

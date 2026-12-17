@@ -19,11 +19,17 @@ public struct Track: Equatable, Sendable {
     /// CLA-195: each artist of the song with its ID, in the order of `artist` (Spotify only;
     /// empty elsewhere). The Spotify Artists screen is made from them.
     public var artists: [ArtistRef]
+    /// CLA-367 PR 3: the read could not say whether the song has a cover: it has no cover ID,
+    /// and the catalog read that finds it was skipped (no network) or failed. Only such a song
+    /// keeps a cover ID known before (`AppState.keepingKnownCovers`, the remembered cover IDs);
+    /// an answered "no cover" (false) clears it. Not a change of the song: `==` leaves it out,
+    /// so a list read again offline does not look changed. Not saved (`ResumeSpot` keeps IDs only).
+    public var coverUnknown: Bool
 
     public init(
         id: String, title: String, artist: String, duration: Double, coverID: String? = nil,
         album: Album? = nil, disc: Int? = nil, number: Int? = nil, largeCoverID: String? = nil,
-        missing: Bool = false, artists: [ArtistRef] = []
+        missing: Bool = false, artists: [ArtistRef] = [], coverUnknown: Bool = false
     ) {
         self.missing = missing; self.artists = artists
         self.id = id; self.title = title; self.artist = artist; self.duration = duration
@@ -32,6 +38,15 @@ public struct Track: Equatable, Sendable {
         self.album = album
         self.disc = disc.flatMap { $0 > 0 ? $0 : nil }
         self.number = number.flatMap { $0 > 0 ? $0 : nil }
+        self.coverUnknown = coverUnknown && self.coverID == nil  // a song with a cover ID knows it
+    }
+
+    /// Every field but `coverUnknown` (CLA-367 PR 3): whether a read could find the cover is no
+    /// change of the song.
+    public static func == (a: Track, b: Track) -> Bool {
+        a.id == b.id && a.title == b.title && a.artist == b.artist && a.duration == b.duration
+            && a.coverID == b.coverID && a.largeCoverID == b.largeCoverID && a.album == b.album
+            && a.disc == b.disc && a.number == b.number && a.missing == b.missing && a.artists == b.artists
     }
 }
 
@@ -1216,6 +1231,9 @@ public struct AppState: Equatable, Sendable {
     var readAheadBox = Heap(ReadAheadState())
     /// CLA-331: the last run's song coming back (`ResumeState`), on the heap as Search's.
     var resumeBox = Heap(ResumeState())
+    /// CLA-367 PR 3: the cover IDs remembered from the last launches (`RememberedCoverIDs`), on
+    /// the heap as Search's.
+    var coverIDsBox = Heap(RememberedCoverIDs())
     /// What is typed on Search. `searchResults` follows it and the library (the reducer computes
     /// it in one place). `searchPicked`: a row is selected; until the wheel or Return, none is,
     /// and `Frame.sel` stays 0.
