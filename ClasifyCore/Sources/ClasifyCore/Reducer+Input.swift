@@ -43,7 +43,7 @@ extension ReducerRun {
                 if pose.pose == .sleep { s.aboutWaveAt = now; return }
                 // Card BF, change 207: one step a turn, however fast. A step that moves shows
                 // the scroll bar for 1.5 s.
-                let off = clamp(top.off + d.signum(), 0, AppState.aboutSteps)
+                let off = clamp(top.off + d.signum(), 0, s.aboutLastStep)
                 if off != top.off { top.off = off; s.scrollUntil = now + scrollBarTime }
                 if pose.pose != .wave { s.aboutIdleAt = now; s.aboutIdleHold = pose }  // any turn restarts the idle clock
                 return
@@ -255,12 +255,13 @@ extension ReducerRun {
                     s.aboutWaveAt = now
                 } else if top.off == AppState.aboutStatusStep && s.features.mailReport {
                     fx.append(.openMail)  // card CX: the phone's Report a Problem row; About stays
-                } else if top.off >= AppState.aboutLicensesStep || (top.off == AppState.aboutStatusStep && s.aboutStatus.opens) {
+                } else if (s.features.licenses && top.off >= AppState.aboutLicensesStep)
+                            || (top.off == AppState.aboutStatusStep && s.aboutStatus.opens) {
                     // Change 213: the Licenses list; card BF.2 (change 361): Activation. The pose
                     // waits as it is until About shows again. A press while it waves leaves it
                     // standing, as the wave's end would.
                     s.aboutIdleHold = pose.pose == .wave ? AboutPoseNow(pose: .stand, since: now, from: .wave, cut: true) : pose
-                    s.stack.append(Frame(screen: top.off >= AppState.aboutLicensesStep ? .licenses : .activation))
+                    s.stack.append(Frame(screen: top.off == AppState.aboutStatusStep ? .activation : .licenses))
                 } else if pose.pose != .wave {
                     s.aboutWaveAt = now
                 }

@@ -124,6 +124,10 @@ public struct Features: Equatable, Sendable {
     /// (empty, or the service cannot be reached) shows a mark and one line (`Labels.Message.mark`).
     /// The phone only; the Mac keeps its title and help line.
     public var messageMarks: Bool
+    /// About's "Third-Party Licenses" row and its list (Jason 02:34-02:35 JST 12-18: "Like
+    /// Spotify"). The Macs only: the iPhone links no librespot, and `License.all` lists
+    /// librespot's parts. On the iPhone About has no such row and one step less.
+    public var licenses: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -163,6 +167,7 @@ public struct Features: Equatable, Sendable {
         fastSpin = mac ? .mac : .phone
         coverFlowFollow = !mac
         messageMarks = !mac
+        licenses = mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

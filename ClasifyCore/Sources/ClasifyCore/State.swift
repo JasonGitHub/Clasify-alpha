@@ -1275,6 +1275,9 @@ public struct AppState: Equatable, Sendable {
     /// selected when it opens; from step 2 Licenses is selected, and a press opens Licenses.
     /// Card CC (change 370): the Version row shows at step 0, so there is one step less.
     public static let aboutSteps = 3, aboutStatusStep = 1, aboutLicensesStep = 2
+    /// The last step of About here: `aboutSteps` on the Mac; one less on the iPhone, which has no
+    /// Third-Party Licenses row (`Features.licenses`), so its end follows the Status row.
+    public var aboutLastStep: Int { features.licenses ? Self.aboutSteps : Self.aboutSteps - 1 }
 
     /// CLA-141, card BF.2: About's Status row. In memory only: the app saves no email.
     public var aboutStatus: AboutStatus {

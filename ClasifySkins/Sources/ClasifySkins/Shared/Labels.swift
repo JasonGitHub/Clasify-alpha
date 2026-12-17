@@ -21,6 +21,10 @@ enum Labels {
         }
     }
 
+    /// About's row and the list's title on the Macs (Jason 02:35 JST 12-18, as Spotify's
+    /// "Third party licenses"). The iPhone has neither (`Features.licenses`).
+    static let thirdPartyLicenses = "Third-Party Licenses"
+
     static func title(_ screen: Screen, in state: AppState) -> String {
         switch screen {
         case .login where state.restoring: "myPod"
@@ -36,7 +40,9 @@ enum Labels {
         case .confirm: state.launchBuild ? "Sign out?" : "Log out?"  // paid flow: the launch build signs out of myPod
         case .about: "About"
         case .brightness: "Brightness"  // CLA-360
-        case .licenses, .license: "Licenses"  // card BF, change 213: the text screen shows its name under the bar
+        // Card BF, change 213: the text screen shows its name under the bar. Jason 02:35 JST 12-18
+        // ("Like Spotify"): "Third-Party Licenses", the Macs only.
+        case .licenses, .license: thirdPartyLicenses
         case .now, .nowLoading: "Now Playing"  // CLA-347: also while the song comes
         // Setup (Round 13). Hello shows no title bar text.
         case .hello: ""
