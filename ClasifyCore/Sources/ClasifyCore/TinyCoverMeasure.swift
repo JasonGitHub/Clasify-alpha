@@ -13,7 +13,7 @@ public enum TinyCoverMeasure {
         public let side: Int
         /// Pictures made.
         public let made: Int
-        /// Seconds for all of them.
+        /// Seconds to decode all of them (file reads not included: `Reads`).
         public let seconds: Double
         /// Decoded bytes of all of them.
         public let bytes: Int
@@ -36,16 +36,33 @@ public enum TinyCoverMeasure {
         }
     }
 
-    /// "tiny covers: 600 items; 96 px: 580 in 1840 ms (3.2 ms each), 20.9 MB; 128 px: 580 in
-    /// 2100 ms (3.6 ms each), 37.1 MB; from small files 570, large files 10, not on disk 20,
-    /// did not decode 0".
-    public static func line(items: Int, sizes: [Size], from sources: Sources) -> String {
+    /// File reading, measured apart from the decode: each file is read once and both sizes are
+    /// made from the same bytes, so the second size does not read from the file cache.
+    public struct Reads: Sendable, Equatable {
+        /// Files read.
+        public let files: Int
+        /// Seconds for all of them.
+        public let seconds: Double
+        public init(files: Int, seconds: Double) {
+            self.files = files
+            self.seconds = seconds
+        }
+    }
+
+    /// "tiny covers: 600 items, on one thread; read 580 files in 900 ms (1.6 ms each); 96 px: 580
+    /// decoded in 1840 ms (3.2 ms each), 20.9 MB; 128 px: 580 decoded in 2100 ms (3.6 ms each),
+    /// 37.1 MB; from small files 570, large files 10, not on disk 20, did not decode 0".
+    public static func line(items: Int, reads: Reads, sizes: [Size], from sources: Sources) -> String {
+        func each(_ seconds: Double, _ count: Int) -> String {
+            count > 0 ? String(format: "%.1f", seconds * 1000 / Double(count)) : "-"
+        }
+        func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
+        let read = "read \(reads.files) files in \(ms(reads.seconds)) ms (\(each(reads.seconds, reads.files)) ms each)"
         let parts = sizes.map { size in
-            let each = size.made > 0 ? String(format: "%.1f", size.seconds * 1000 / Double(size.made)) : "-"
-            return "\(size.side) px: \(size.made) in \(Int((size.seconds * 1000).rounded())) ms (\(each) ms each), "
+            "\(size.side) px: \(size.made) decoded in \(ms(size.seconds)) ms (\(each(size.seconds, size.made)) ms each), "
                 + String(format: "%.1f MB", Double(size.bytes) / 1_000_000)
         }
-        return "tiny covers: \(items) items; " + parts.joined(separator: "; ")
+        return "tiny covers: \(items) items, on one thread; " + ([read] + parts).joined(separator: "; ")
             + "; from small files \(sources.small), large files \(sources.large), not on disk \(sources.missing), did not decode \(sources.failed)"
     }
 

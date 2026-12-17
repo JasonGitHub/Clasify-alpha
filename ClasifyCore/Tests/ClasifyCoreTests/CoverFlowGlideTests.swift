@@ -87,12 +87,15 @@ import Testing
     @Test func theTinyCoverMeasureLine() {
         let line = TinyCoverMeasure.line(
             items: 600,
+            reads: .init(files: 580, seconds: 0.9),
             sizes: [.init(side: 96, made: 580, seconds: 1.84, bytes: 20_900_000), .init(side: 128, made: 580, seconds: 2.1, bytes: 37_100_000)],
             from: .init(small: 570, large: 10, missing: 20, failed: 0))
-        #expect(line == "tiny covers: 600 items; 96 px: 580 in 1840 ms (3.2 ms each), 20.9 MB; 128 px: 580 in 2100 ms (3.6 ms each), 37.1 MB; "
+        #expect(line == "tiny covers: 600 items, on one thread; read 580 files in 900 ms (1.6 ms each); "
+            + "96 px: 580 decoded in 1840 ms (3.2 ms each), 20.9 MB; 128 px: 580 decoded in 2100 ms (3.6 ms each), 37.1 MB; "
             + "from small files 570, large files 10, not on disk 20, did not decode 0")
-        #expect(TinyCoverMeasure.line(items: 0, sizes: [.init(side: 96, made: 0, seconds: 0, bytes: 0)], from: .init())
-            == "tiny covers: 0 items; 96 px: 0 in 0 ms (- ms each), 0.0 MB; from small files 0, large files 0, not on disk 0, did not decode 0")
+        #expect(TinyCoverMeasure.line(items: 0, reads: .init(files: 0, seconds: 0), sizes: [.init(side: 96, made: 0, seconds: 0, bytes: 0)], from: .init())
+            == "tiny covers: 0 items, on one thread; read 0 files in 0 ms (- ms each); 96 px: 0 decoded in 0 ms (- ms each), 0.0 MB; "
+            + "from small files 0, large files 0, not on disk 0, did not decode 0")
     }
 
     /// The measure waits for the library, and takes each Cover Flow item's two cover IDs.
