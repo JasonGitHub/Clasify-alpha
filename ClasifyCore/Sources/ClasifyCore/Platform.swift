@@ -91,6 +91,9 @@ public struct Features: Equatable, Sendable {
     /// CLA-360 (Jason "ok" 14:46 JST 12-17): the Settings row "Brightness" and its screen, which dim
     /// the drawn screen (not the phone's own brightness). The phone only.
     public var brightness: Bool
+    /// CLA-365 way A (Jason "Sure" 12-17, log only): the downloaded-only library read and the
+    /// "downloaded:" play-log lines. The phone only.
+    public var downloadedProbe: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -124,6 +127,7 @@ public struct Features: Equatable, Sendable {
         playOpensNow = !mac
         playKeepsStart = !mac
         brightness = !mac
+        downloadedProbe = false
     }
 
     public var serviceChoice: Bool { services.count > 1 }
