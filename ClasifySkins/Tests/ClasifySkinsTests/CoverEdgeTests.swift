@@ -28,6 +28,11 @@ import Testing
         window.orderFrontRegardless()
         RunLoop.main.run(until: .now + 1.0)
         defer { window.orderOut(nil); window.close() }
+        return windowImage(window)
+    }
+
+    /// A window's picture as Core Animation shows it now (an animation part way through too).
+    static func windowImage(_ window: NSWindow) -> CGImage? {
         guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         let image = unsafeBitCast(sym, to: WindowImage.self)
         // `.null`: the window's own bounds. 8 = `.optionIncludingWindow`; 1 | 8 = `.boundsIgnoreFraming` | `.bestResolution`.
