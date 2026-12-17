@@ -32,6 +32,9 @@ final class PhoneModel {
     @ObservationIgnored private var ticker: Task<Void, Never>?
     /// CLA-365 way A (log only): when the downloaded-only read and the no-network song line run.
     @ObservationIgnored private var downloadedGate = DownloadedLines.Gate()
+    /// CLA-365: the Cover Flow item count the launch read waits on (it may stay 0), and since when it holds.
+    @ObservationIgnored private var downloadedCount: Int?
+    @ObservationIgnored private var downloadedCountSince = ContinuousClock.now
     /// CLA-226, CLA-316: the touch that lit the dark screen. Its inputs, taps and holds do
     /// nothing, also a press that SwiftUI sends after the lift (`WakeGate`).
     @ObservationIgnored private var wakeGate = WakeGate()
@@ -155,9 +158,10 @@ final class PhoneModel {
         }
     }
 
-    /// CLA-365 way A (log only). The launch read: 15 s after the Cover Flow list held steady (5 s
-    /// after the tiny cover measure), never while a song starts. The song line: each new song on
-    /// screen while the path is unsatisfied, with where its Now Playing cover is.
+    /// CLA-365 way A (log only). The launch read: once the library is read and the Cover Flow
+    /// item count (0 too) held for 15 s, so after the tiny cover measure; never while a song
+    /// starts. The song line: each new song on screen while the path is unsatisfied, with where
+    /// its Now Playing cover is.
     private func downloadedProbe(_ state: AppState) {
         guard state.features.downloadedProbe else { return }
         let satisfied = NetworkPathLog.shared.satisfied
@@ -166,8 +170,15 @@ final class PhoneModel {
             PlayLog.shared.add(DownloadedLines.song(downloaded: DownloadedRead.shared.downloaded(ref.track),
                                                     cover: artwork.coverPlace(track?.largeCoverID ?? track?.coverID)))
         }
-        guard tinyMeasured, ContinuousClock.now - tinyCountSince >= .seconds(15),
+        guard downloadedCount != -1, state.signedIn, state.playlistsLoaded else { return }  // -1: the launch read ran
+        let count = state.coverFlowAlbums.count
+        if count != downloadedCount {
+            downloadedCount = count
+            downloadedCountSince = .now
+        }
+        guard ContinuousClock.now - downloadedCountSince >= .seconds(15),
               state.startAskedAt == nil, !state.loadPending, downloadedGate.launch() else { return }
+        downloadedCount = -1
         DownloadedRead.shared.run(why: .launch, network: satisfied)
     }
 

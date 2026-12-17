@@ -14,11 +14,17 @@ import os
     /// Memory only; never in a line.
     private var songs: Set<String>?
     private var running = false
+    /// A read asked for while one ran (Codex on #980: the network went during the launch read).
+    /// It runs once that read ends; a later ask takes its place.
+    private var waiting: (why: DownloadedLines.Why, network: Bool?)?
 
-    /// Starts one read off the main actor, unless one runs. It gives up after
-    /// `DownloadedLines.timeout`; a read that ends later is not used.
+    /// Starts one read off the main actor. While one runs, the ask waits and runs after it. It
+    /// gives up after `DownloadedLines.timeout`; a read that ends later is not used.
     public func run(why: DownloadedLines.Why, network: Bool?) {
-        guard !running else { return }
+        guard !running else {
+            waiting = (why, network)
+            return
+        }
         running = true
         let started = ContinuousClock.now
         Task {
@@ -28,6 +34,10 @@ import os
                                                       ms: PlayLog.ms(since: started), result: outcome.result,
                                                       why: why, network: network))
             running = false
+            if let next = waiting {
+                waiting = nil
+                run(why: next.why, network: next.network)
+            }
         }
     }
 
