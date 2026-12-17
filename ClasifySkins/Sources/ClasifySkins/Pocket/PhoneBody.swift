@@ -69,17 +69,26 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
             ZStack(alignment: .topLeading) {
                 Color.black
                 PhoneBezel(screen: look.screen)
+                    .modifier(OpeningPart(part: .screen))  // first run: the opening draws the device
                 screen()
                     // The screens ask for covers by the pixels they take after this scale.
                     .transformEnvironment(\.pocketMeasures) { $0.pointsPerUnit = look.scale }
                     .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .topLeading)
                     .scaleEffect(look.scale, anchor: .topLeading)
                     .frame(width: look.screen.width, height: look.screen.height, alignment: .topLeading)
+                    .overlay { OpeningDark() }
                     .overlay { PhoneBezel.GlassShadow() }
                     .clipShape(RoundedRectangle(cornerRadius: PhoneBezel.glassRadius))
+                    .modifier(OpeningPart(part: .screen))
                     .offset(x: look.screen.minX, y: look.screen.minY)
                 wheel(look.wheel.width, look.wheel.width * PhoneLook.buttonShare / 2)
+                    .modifier(OpeningPart(part: .wheel))
                     .offset(x: look.wheel.minX, y: look.wheel.minY)
+                OpeningLine(look: look, size: geo.size)
+            }
+            .transformEnvironment(\.firstRunOpening) { opening in
+                let lengths = Opening.lengths(look)
+                opening?.circle = lengths.circle / lengths.total
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }

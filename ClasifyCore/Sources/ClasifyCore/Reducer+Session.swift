@@ -115,7 +115,7 @@ extension ReducerRun {
         case .launch:
             if s.signOutPending { sendSignOut() }  // paid flow: the call failed before
             guard !s.signedIn, s.stack == [Frame(screen: .login)] else { return }
-            if !s.setupDone { s.stack = [Frame(screen: .hello)]; s.helloAt = now }
+            if !s.setupDone { s.stack = [Frame(screen: .hello)]; s.helloAt = now; firstRunOpens() }
             // CLA-120: after setup, the app opens on the main menu at once, with no slide, and
             // the stored login is checked behind it. Its failures show their screens as before.
             // With the Spotify app missing, the login screen stays: the restore goes on to it.
@@ -321,7 +321,7 @@ extension ReducerRun {
         case .arrived:
             guard !s.arrived else { return }
             s.arrived = true
-            if top.screen == .hello { s.helloAt = now }  // Hello starts as the device lands
+            if top.screen == .hello { s.helloAt = now; firstRunOpens() }  // Hello starts as the device lands
 
         case .reset:
             stop()

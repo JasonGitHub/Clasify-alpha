@@ -608,7 +608,12 @@ struct PocketScreen: View {
             PocketLicense(state: state, index: i)
         } else if top.screen == .hello {
             // A click on the screen begins setup too (change 167).
-            PocketHello(helloAt: state.helloAt, waiting: !state.arrived).contentShape(Rectangle()).onTapGesture { input(.select) }
+            if state.firstRunFade {  // iPhone first run "Fade in": Hello writes once
+                FirstHelloView(helloAt: state.helloAt, waiting: !state.arrived, opens: state.helloOpens)
+                    .contentShape(Rectangle()).onTapGesture { input(.select) }
+            } else {
+                PocketHello(helloAt: state.helloAt, waiting: !state.arrived).contentShape(Rectangle()).onTapGesture { input(.select) }
+            }
         } else if top.screen == .pay {
             PocketPay(state: state, input: input)  // paid flow, spec D
         } else if top.screen == .search {

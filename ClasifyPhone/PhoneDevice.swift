@@ -19,6 +19,16 @@ struct PhoneDevice: View {
             .environment(\.wheelFeel, feel)
             .background(Color.black.ignoresSafeArea())
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
+            .environment(\.firstRunFrames, Self.logFirstRun)  // first run "Fade in": log only
+    }
+
+    /// First run "Fade in" (CTO: frame cost measured): one play log line per part of the first
+    /// run, with its frame steps, dropped frames and draw times.
+    @MainActor static func logFirstRun(_ phase: String, _ times: [Double], _ draws: [Double]) {
+        let screen = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
+        PlayLog.shared.add(FirstRunFrames.line(phase, times: times, draws: draws, interval: 1.0 / 60,
+                                               screenMax: screen?.maximumFramesPerSecond ?? 0,
+                                               lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled))
     }
 
     /// CLA-304: one play log line per screen move, with the screen's highest rate.

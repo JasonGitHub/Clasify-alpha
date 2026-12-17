@@ -22,6 +22,9 @@ public struct FirstRunFlow: Equatable, Sendable {
     public var coversAt: Double?
     /// The tick at `exitAt` ran: the menu (or the error screen) is on the stack.
     public var exited = false
+    /// PR B: when the opening started (one line of light draws the device): a launch that opens
+    /// Hello, or the first launch ever as the device arrives. Hello's clock starts after it.
+    public var openingAt: Double?
 
     public init(startAt: Double? = nil) { self.startAt = startAt }
 
@@ -57,7 +60,13 @@ extension AppState {
     public var firstRun: FirstRunFlow { firstRunBox.value }
 
     /// `Features.firstRunFade`, or a test's override (`firstRunFadeOn`).
-    var firstRunFade: Bool { Self.firstRunFadeOn ?? features.firstRunFade }
+    public var firstRunFade: Bool { Self.firstRunFadeOn ?? features.firstRunFade }
+
+    /// PR B: this Hello opens with the device drawn by a line of light. A Hello that starts
+    /// later (a sign-out back to Hello) does not draw the device again.
+    public var helloOpens: Bool {
+        firstRunFade && firstRunBox.value.openingAt.map { $0 == helloAt } == true
+    }
     /// A test's override of `Features.firstRunFade`, for its own task only. A task local, not a
     /// state field: a bigger `AppState` overflows the macOS test threads' stack (CLA-306). PR C
     /// takes it out when the phone has the look.
@@ -86,9 +95,17 @@ extension AppState {
 extension ReducerRun {
     /// Allow on the iPhone: the first read's screen shows the flow, and the small covers read
     /// starts (CTO 21:00 UTC 12-17: the full song read can end after the writing on a big library).
+    /// PR B: Hello starts at a launch (or as the device arrives): the opening plays first.
+    @inline(never) mutating func firstRunOpens() {
+        guard s.firstRunFade, top.screen == .hello else { return }
+        s.firstRunBox.value.openingAt = now
+    }
+
     @inline(never) mutating func startFirstRun() {
         guard s.firstRunFade, top.screen == .yourMusic, !s.setupDone else { return }
-        s.firstRunBox.value = FirstRunFlow(startAt: now)
+        var flow = FirstRunFlow(startAt: now)
+        flow.openingAt = s.firstRunBox.value.openingAt
+        s.firstRunBox.value = flow
         fx.append(.firstRunCovers(limit: FirstRunFlow.coverLimit))
     }
 
