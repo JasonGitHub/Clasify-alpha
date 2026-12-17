@@ -291,6 +291,9 @@ struct CoverFlowStrip: View, Animatable {
     /// CLA-202: the covers' sizes and places (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
     @Environment(\.displayScale) private var displayScale
+    /// CLA-363: the clear points above and below each cover's flat layer (`FlatLayer`), so a
+    /// turned side cover's top and bottom edges are smooth. 0 only in tests (the old drawing).
+    var edgeBorder: CGFloat = 0  // CLA-363 test first: the fix sets FlatTilt.border
 
     // `Animatable` is nonisolated while `View` is on the main actor. `pos` is a plain Double
     // in a value type, so reading and writing it from any isolation is safe.
@@ -392,7 +395,9 @@ struct CoverFlowStrip: View, Animatable {
             art.reflection(side: side, height: side * m.flowReflectionRatio, fade: m.flowReflectionFade)  // #828
         }
         .frame(width: side, height: side + side * m.flowReflectionRatio, alignment: .top)
-        .drawingGroup()  // #824: one layer for `TurnY`, so no seam shows between cover and reflection
+        // #824: one layer for `TurnY`, so no seam shows between cover and reflection. CLA-363:
+        // with a clear point above and below, so the turned edges are smooth.
+        .modifier(FlatLayer(border: edgeBorder))
     }
 
     /// A cover's 1 point thick edge on the `side` of it (1 right, -1 left): the art's outer
@@ -570,6 +575,8 @@ extension CoverFlowStrip {
 /// 0.3 s, so they all fade in together.
 struct EmptyCoverStrip: View {
     @Environment(\.pocketMeasures) private var m
+    /// CLA-363: as `CoverFlowStrip.edgeBorder`.
+    var edgeBorder: CGFloat = 0  // CLA-363 test first: the fix sets FlatTilt.border
 
     var body: some View {
         let side = m.flowSide
@@ -583,7 +590,7 @@ struct EmptyCoverStrip: View {
                     art.reflection(side: side, height: side * m.flowReflectionRatio, fade: m.flowReflectionFade)
                 }
                 .frame(width: side, height: side + side * m.flowReflectionRatio, alignment: .top)
-                .drawingGroup()
+                .modifier(FlatLayer(border: edgeBorder))  // CLA-363: smooth turned edges
                 .modifier(TurnY(angle: p.angle, scale: p.scale, side: side, perspective: m.flowPerspective))
                 .opacity(p.opacity)
                 .offset(x: Pocket.screenWidth / 2 + p.x - side / 2, y: m.flowTop)
