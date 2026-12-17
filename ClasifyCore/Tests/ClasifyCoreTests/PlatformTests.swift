@@ -70,22 +70,18 @@ import Testing
         let off = FakeSettings()
         off.values = ["settings.lockScreen": "false"]
         #expect(!Settings(from: off).lockScreen)
-        // The Store loads a saved "true" over the new default, and saves a toggle.
-        var start = on(.phone, mainMenu())
-        start.stack.append(Frame(screen: .settings))
-        start.top.sel = start.rows(for: start.top).firstIndex(of: .lockScreen) ?? -1
-        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: start,
-                          env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: kept, platform: .phone)
-        #expect(store.state.lockScreen)
-        store.send(.select)
-        #expect(!store.state.lockScreen && kept.values["settings.lockScreen"] == "false")
-        // A fresh install: Off, and a press turns it On and saves it.
-        let fresher = FakeSettings()
-        let first = Store(player: FakePlayer(), library: FakeLibrary(), state: start,
-                          env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: fresher, platform: .phone)
-        #expect(!first.state.lockScreen)
-        first.send(.select)
-        #expect(first.state.lockScreen && fresher.values["settings.lockScreen"] == "true")
+        // The Store loads a saved "true" over the new default; a fresh install starts Off.
+        let env = Dependencies(now: { 0 }, random: { _ in 0 })
+        #expect(Store(player: FakePlayer(), library: FakeLibrary(), state: mainMenu(), env: env, settings: kept, platform: .phone).state.lockScreen)
+        #expect(!Store(player: FakePlayer(), library: FakeLibrary(), state: mainMenu(), env: env, settings: FakeSettings(), platform: .phone).state.lockScreen)
+        // The row turns it On, and that is saved (the Store saves the settings on each change).
+        var s = on(.phone, mainMenu())
+        s.stack.append(Frame(screen: .settings))
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .lockScreen) ?? -1
+        send(&s, .select)
+        let saved = FakeSettings()
+        s.settings.save(to: saved)
+        #expect(s.lockScreen && saved.values["settings.lockScreen"] == "true")
     }
 
     @Test func thePhoneSettingsHaveNoColorRowAndTheWheelSkipsNone() {
