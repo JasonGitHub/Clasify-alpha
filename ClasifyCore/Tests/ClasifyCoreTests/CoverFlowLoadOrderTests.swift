@@ -65,9 +65,12 @@ import Testing
     @Test func theVisibleCoversLeaveOutTheClearOnesSevenPlacesOut() {
         var s = hundred()
         s.top.sel = 50
-        #expect(s.coverFlowVisibleCovers == Set((44...56).map { "c\($0)" }))
-        #expect(s.coverFlowCovers(large: false).subtracting(s.coverFlowVisibleCovers) == ["c43", "c57"])
+        let visible = s.coverFlowVisibleCovers
+        #expect(Set(visible.values) == Set((44...56).map { "c\($0)" }))
+        #expect(s.coverFlowCovers(large: false).subtracting(visible.values) == ["c43", "c57"])
+        #expect(visible["L48"] == "c48" && visible["L52"] == "c52" && visible["L53"] == nil)  // a large cover shows its album
+        #expect(visible.count == 13 + 5)
         s.top.sel = 2
-        #expect(s.coverFlowVisibleCovers.count == 9)  // 0 to 8
+        #expect(s.coverFlowVisibleCovers.count == 9 + 5)  // small 0 to 8, large 0 to 4
     }
 }

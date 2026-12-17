@@ -2238,15 +2238,23 @@ public struct AppState: Equatable, Sendable {
         return ids
     }
 
-    /// CLA-308 (log only): the small covers a person can see at rest: `coverFlowSmallNear - 1`
-    /// places on each side of the middle. `CoverFlowStrip` draws one more on each side, fully
-    /// clear at rest (it fades in during a glide). Empty when Cover Flow does not show.
-    public var coverFlowVisibleCovers: Set<String> {
-        guard let frame = coverFlowFrame else { return [] }
-        let list = coverFlowAlbums, covers = albumCovers
-        guard !list.isEmpty else { return [] }
+    /// CLA-308 (log only): the covers a person can see at rest, each with its album's small
+    /// cover: the small covers `coverFlowSmallNear - 1` places on each side of the middle, and
+    /// the large covers of `coverFlowLargeCovers` (a large cover shows its album too, Codex on
+    /// #967). `CoverFlowStrip` draws one more on each side, fully clear at rest (it fades in
+    /// during a glide). Empty when Cover Flow does not show.
+    public var coverFlowVisibleCovers: [String: String] {
+        guard let frame = coverFlowFrame else { return [:] }
+        let list = coverFlowAlbums, covers = albumCovers, large = albumLargeCovers
+        guard !list.isEmpty else { return [:] }
         let sel = min(max(frame.sel, 0), list.count - 1), near = Self.coverFlowSmallNear - 1
-        return Set(list[max(0, sel - near)...min(list.count - 1, sel + near)].compactMap { covers[$0.id] })
+        var ids: [String: String] = [:]
+        for (k, item) in list.enumerated() where abs(k - sel) <= near {
+            guard let small = covers[item.id] else { continue }
+            ids[small] = small
+            if abs(k - sel) <= Self.coverFlowLargeNear, let big = large[item.id] { ids[big] = small }
+        }
+        return ids
     }
 
     /// CLA-308: how many places on each side of the middle the phone's cover loader reads

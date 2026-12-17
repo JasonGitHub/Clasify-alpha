@@ -30,9 +30,12 @@ public struct CoverFlowLoads: Sendable {
     /// The drawn small covers and the large ones around the middle (`coverFlowCovers(large: true)`):
     /// a cover asked outside it is one the strip glides past.
     private var around: Set<String> = []
-    /// The small covers a person sees at rest (`coverFlowVisibleCovers`: not the clear ones 7
-    /// places out): only these count as blank at a stop (Codex on #967).
-    private var visible: Set<String> = []
+    /// The covers a person sees at rest, each with its album's small cover
+    /// (`coverFlowVisibleCovers`: not the clear ones 7 places out): only these albums count as
+    /// blank at a stop (Codex on #967), and either cover of an album ends its blank.
+    private var visible: [String: String] = [:]
+    /// The albums (by small cover) whose blank at this stop ended, by either cover.
+    private var shownAtStop: Set<String> = []
     private var empty: Set<String> = []
     private var emptyCount = 0
     /// Why drawn covers were empty in this visit, the covers that were in memory in it, and when
@@ -71,7 +74,7 @@ public struct CoverFlowLoads: Sendable {
     /// Flow closed, else none.
     public mutating func look(
         sel new: Int?, drawn newDrawn: () -> Set<String>, around newAround: () -> Set<String>,
-        visible newVisible: () -> Set<String>, loading: Int, now: Double
+        visible newVisible: () -> [String: String], loading: Int, now: Double
     ) -> [String] {
         guard let new else {
             if sel != nil { endStop(at: now) }
@@ -85,7 +88,8 @@ public struct CoverFlowLoads: Sendable {
             moves = 0
             drawn = []
             around = []
-            visible = []
+            visible = [:]
+            shownAtStop = []
             empty = []
             emptyCount = 0
             ringPaused = false
@@ -110,6 +114,7 @@ public struct CoverFlowLoads: Sendable {
         sel = new
         around = newAround()
         visible = newVisible()
+        shownAtStop = []
         let covers = newDrawn()
         if covers != drawn {
             drawn = covers
@@ -123,7 +128,7 @@ public struct CoverFlowLoads: Sendable {
     private mutating func endStop(at now: Double) {
         let rest = movedAt + Self.restAfter
         guard now > rest else { return }
-        for (id, at) in missAt where visible.contains(id) { blankAtStop(now - max(at, rest)) }
+        for (id, at) in missAt where visible[id] == id && !shownAtStop.contains(id) { blankAtStop(now - max(at, rest)) }
         visit.stopEnded(blank: stopBlank)
         stopBlank = false
     }
@@ -208,10 +213,11 @@ public struct CoverFlowLoads: Sendable {
     public mutating func arrived(_ coverID: String, now: Double) {
         guard inVisit else { return }
         seen.insert(coverID)
-        if let at = missAt.removeValue(forKey: coverID) {
-            visit.emptyEnded(after: now - at)
-            if visible.contains(coverID) { blankAtStop(now - max(at, movedAt + Self.restAfter)) }
+        // The stop log: either cover of a visible album ends its blank (the large one shows it too).
+        if let small = visible[coverID], shownAtStop.insert(small).inserted, let at = missAt[small] {
+            blankAtStop(now - max(at, movedAt + Self.restAfter))
         }
+        if let at = missAt.removeValue(forKey: coverID) { visit.emptyEnded(after: now - at) }
     }
 
     /// iOS warned that memory runs low: no ring until Cover Flow closes, and the `ring`'s covers
