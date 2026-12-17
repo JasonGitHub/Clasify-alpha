@@ -64,7 +64,8 @@ import Testing
     /// Brightness opens from the Screen group and MENU comes back to it, on the Brightness row.
     @Test func brightnessComesBackToTheScreenGroup() {
         var s = phoneSettings()
-        s.stack.append(Frame(screen: .settingsGroup(.screen)))
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .settingsGroup(.screen)) ?? -1
+        send(&s, .select)  // opens Screen, as a press on its row does
         s.top.sel = s.rows(for: s.top).firstIndex(of: .brightness) ?? -1
         send(&s, .select)
         #expect(s.top.screen == .brightness)
