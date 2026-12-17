@@ -297,6 +297,9 @@ extension ReducerRun {
             }
             s.staleReads.formUnion(s.artReads.keys)
             refreshShown()
+            // Codex on #982: Albums and Cover Flow also show the All list's albums (CLA-250),
+            // which is not their own list, so `refreshShown` does not read it.
+            if top.screen == .albums || top.screen == .coverFlow { readAllForAlbums() }
 
         case .coversRemembered(let covers):
             s.rememberedArt = Array(covers.filter(\.allowed).prefix(mainArtCount))
