@@ -9,6 +9,11 @@ public enum CoverFlowLetters {
     public struct Strip: Equatable, Sendable {
         public let slots: [Int]
         public let place: Int
+
+        public init(slots: [Int], place: Int) {
+            self.slots = slots
+            self.place = place
+        }
     }
 
     /// The start album goes back to its letter's first album when the target is this many

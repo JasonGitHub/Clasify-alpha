@@ -331,6 +331,8 @@ public final class ArtworkLoader {
         // Cover Flow: the middle album and the 7 on each side that `CoverFlowStrip` draws, also
         // behind the song panel.
         ids.formUnion(state.coverFlowCovers(large: large))  // CLA-202, CLA-235: playlists too
+        // CLA-308 part 2: the letter strip's covers stay in memory while Cover Flow shows.
+        ids.formUnion(state.coverFlowLetterCovers)
         // Pay screen 2b: the cover of the song that waits.
         if state.top.screen == .pay, let id = state.payTrack?.coverID { ids.insert(id) }
         guard let ref = state.current else { return ids }

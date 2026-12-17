@@ -2347,6 +2347,24 @@ public struct AppState: Equatable, Sendable {
         return ids
     }
 
+    /// CLA-308 part 2: the small covers of the first album of each letter (the letter strip's
+    /// covers, `CoverFlowLetters.firsts`, and the start album that holds a place), the letter
+    /// places nearest the middle's first, while
+    /// Cover Flow shows and the letter strip is on (`Features.coverFlowLetters`). At most 27, so
+    /// the letter strip is sharp at once. They load last (`coverFlowLoadOrder`), after every
+    /// cover near the middle.
+    public var coverFlowLetterCovers: [String] {
+        guard features.coverFlowLetters, let frame = coverFlowFrame else { return [] }
+        let list = coverFlowAlbums
+        guard !list.isEmpty else { return [] }
+        let firsts = CoverFlowLetters.firsts(list), covers = albumCovers
+        let here = CoverFlowLetters.place(of: min(max(frame.sel, 0), list.count - 1), firsts: firsts)
+        // The start album holds its letter's place until the strip is 3 places away: it may be
+        // far from the middle in the list, so it is kept too, first.
+        let start = coverFlowLetterStart.flatMap { covers[$0] }.map { [$0] } ?? []
+        return start + firsts.indices.sorted { (abs($0 - here), $0) < (abs($1 - here), $1) }.compactMap { covers[list[firsts[$0]].id] }
+    }
+
     /// CLA-308 (plan 2, step 2): the order in which the phone's cover loader starts Cover Flow's
     /// loads, at most `CoverFlowLoads.inFlight` at a time: first the middle's large cover (the
     /// one that shows where the strip stops, CTO 12-17), then the drawn small covers (nearest
@@ -2371,6 +2389,7 @@ public struct AppState: Equatable, Sendable {
             add(large[list[i].id])
         }
         if near > 0 { coverFlowPreload(near: max(near, Self.coverFlowSmallNear), ahead: ahead).forEach(add) }
+        coverFlowLetterCovers.forEach(add)  // CLA-308 part 2: last, never ahead of a near cover
         return ids
     }
 
