@@ -21,12 +21,12 @@ public struct LockThumb {
     /// with the small and large images if they are in memory. `smallLoading`: the small cover's
     /// load runs. `at`: seconds on any steady clock. `line`: a play log line, or nil.
     public mutating func take(id: String?, small: CGImage?, large: CGImage?, smallLoading: Bool,
-                              at now: Double) -> (data: Data?, line: String?) {
-        if let id, let kept, kept.id == id { return (kept.data, nil) }
+                              at now: Double) -> (data: Data?, line: String?, encode: CGImage?) {
+        if let id, let kept, kept.id == id { return (kept.data, nil, nil) }
         if let id, let data = LockCardContent.thumbnail(small: small, large: large) {
             kept = (id, data)
             missed = nil
-            return (data, nil)
+            return (data, nil, nil)
         }
         // Made only for a line: "did not fit" encodes the picture again for its numbers.
         func reason() -> String {
@@ -39,10 +39,16 @@ public struct LockThumb {
         let key = id ?? ""
         guard let missed, missed.id == key else {
             self.missed = (key, now, false)
-            return (nil, "lock card thumbnail: none, " + reason())
+            return (nil, "lock card thumbnail: none, " + reason(), nil)
         }
-        guard !missed.late, id != nil, now - missed.at >= Self.lateAfter else { return (nil, nil) }
+        guard !missed.late, id != nil, now - missed.at >= Self.lateAfter else { return (nil, nil, nil) }
         self.missed?.late = true
-        return (nil, "lock card thumbnail: still none after \(Int(Self.lateAfter)) s, " + reason())
+        return (nil, "lock card thumbnail: still none after \(Int(Self.lateAfter)) s, " + reason(), nil)
+    }
+
+    /// CLA-359: the HEIC encode for `id` ended (nil: it failed or nothing fit). `changed`: the
+    /// kept thumbnail is now the HEIC one, so the card must be sent again.
+    public mutating func landed(id: String, _ heic: LockThumbnail?, ms: Int) -> (changed: Bool, line: String) {
+        (false, "")  // CLA-359: test first
     }
 }

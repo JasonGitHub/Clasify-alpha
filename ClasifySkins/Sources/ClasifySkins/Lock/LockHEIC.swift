@@ -1,0 +1,44 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+
+/// CLA-359 (TRY, Jason "Ok" 14:03 JST 12-17): the watch card's cover was soft. The inline
+/// thumbnail goes as HEIC when it can: at the same bytes it keeps more detail than JPEG (macOS
+/// CI, photo-like cover at 100 px: JPEG 1938 bytes 33.6 dB, HEIC 1196 bytes 34.4 dB, 1643 bytes
+/// 35.7 dB). JPEG stays the fallback: ImageIO's HEIC encoder has failed with error -16994 in the
+/// simulator, on CI Macs and on iOS 18.4 (Apple forum 785762).
+public struct LockThumbnail: Sendable, Equatable {
+    public enum Format: String, Sendable { case jpeg, heic }
+    public let data: Data
+    public let format: Format
+    public let side: Int
+    public let quality: Double
+
+    /// The play log line for the chosen thumbnail. No song data.
+    public func line(ms: Int) -> String {
+        "lock card thumbnail: \(format.rawValue), \(side) px, q\(String(format: "%.2f", quality)), \(data.count) bytes, \(ms) ms"
+    }
+}
+
+extension LockCardContent {
+    /// The HEIC steps: at most 100 px (the watch card's 50 points at 2x; an image larger than
+    /// needed is a risk on the watch, Apple forum 765871), then smaller sides.
+    static let heicSides = [100, 84, 72]
+    /// Tried from the best down. HEIC sizes do not fall in step with quality, so each step is
+    /// measured, and the first that fits (`coverFits`) wins.
+    static let heicQualities = [0.85, 0.75, 0.65, 0.55, 0.45, 0.35, 0.25]
+
+    /// The HEIC thumbnail of `image` that fits the budget, or nil when HEIC does not encode here
+    /// or no step fits (the caller keeps the JPEG). `encode`: for tests.
+    public static func heicThumbnail(of image: CGImage, maxBytes: Int = maxCoverBytes,
+                                     encode: ((CGImage, Double) -> Data?)? = nil) -> LockThumbnail? {
+        nil  // CLA-359: test first
+    }
+
+    static func heic(_ image: CGImage, quality: Double) -> Data? {
+        let data = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(data, "public.heic" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        return CGImageDestinationFinalize(dest) ? data as Data : nil
+    }
+}
