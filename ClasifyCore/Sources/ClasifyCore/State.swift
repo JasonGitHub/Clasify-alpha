@@ -1179,7 +1179,7 @@ public struct AppState: Equatable, Sendable {
     /// `Screen.brightness`). 100 (the default) is today's look. Never below 100 on the Mac.
     public var brightness = 100
     /// CLA-360: the factor the skin draws the whole screen at (`brightness` 0 = 0.40, 100 = 1).
-    public var screenDim: Double { 1 }  // red first
+    public var screenDim: Double { 0.40 + 0.60 * Double(clamp(brightness, 0, 100)) / 100 }
     /// CLA-226: the last touch (an input, a wake, the app's return or start), for the dark clock.
     /// Not `lastInputAt`, which the idle jump to Now Playing starts again.
     public var lastTouchAt = 0.0
@@ -2117,6 +2117,7 @@ public struct AppState: Equatable, Sendable {
         if bodyOn { rows.append(.body) }
         if features.colorChoice { rows.append(.deviceColor) }  // the phone is always black
         if features.screenGlassChoice { rows.append(.screenGlass) }  // CLA-227: before Clicker
+        if features.brightness { rows.append(.brightness) }  // CLA-360: after Screen, before Screen On
         if features.keepScreenOn { rows.append(.keepScreenOn) }  // CLA-226: after Screen
         rows.append(.clicker)
         if features.lockScreen { rows.append(.lockScreen) }  // CLA-224

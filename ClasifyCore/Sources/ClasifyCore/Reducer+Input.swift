@@ -30,6 +30,10 @@ extension ReducerRun {
                 return
             }
             if top.screen == .coverFlow { return moveCoverFlow(d, wheel: true) }
+            if top.screen == .brightness {  // CLA-360: as the volume bar, 5 a step, 20 steps
+                s.brightness = clamp(s.brightness + d * 5, 0, 100)
+                return
+            }
             if top.screen == .color || top.screen == .pickBody {
                 if s.colorTurnAt == 0 { s.colorTurnAt = now }  // card AW: the first turn
             }
@@ -301,7 +305,7 @@ extension ReducerRun {
             case .audioQuality: s.audioQuality.toggle()  // CLA-272: Now Playing shows or hides the mark
             case .screenGlass: s.screenGlass = s.screenGlass.next  // CLA-227: the skin redraws the background
             case .keepScreenOn: s.keepScreenOn.toggle()  // CLA-226: the phone shell sets the idle timer
-            case .brightness: break  // red first
+            case .brightness: s.stack.append(Frame(screen: .brightness))  // CLA-360: MENU comes back
             case .coverFlowShows: s.coverFlowShows = s.coverFlowShows.next  // CLA-220
             case .artistShows: s.artistShows = s.artistShows.next  // CLA-259: the next artist open uses it
             case .menuBar: s.menuBar.toggle()  // card AN.1, 346: the app adds or takes away the icon
