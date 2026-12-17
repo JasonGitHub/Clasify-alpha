@@ -68,6 +68,29 @@ import Testing
             .hasSuffix("why app active, network unknown"))
     }
 
+    @Test func anAccountChangeIsAReason() {
+        #expect(DownloadedLines.counts(songs: 3, albums: 1, playlists: 1, ms: 9, result: .ok, why: .account, network: true)
+            .hasSuffix("why account change, network satisfied"))
+    }
+
+    /// Codex on #1004: a read that ends just before the account check clears the set, and one
+    /// that ends after it is dropped. So a new account session reads again by itself, once its
+    /// library is read; before the launch read ran, the launch read does it.
+    @Test func aNewAccountSessionReadsTheDownloadedSetAgainOnce() {
+        var follow = DownloadedLines.SessionRead()
+        #expect(!follow.step(session: 0, launchRan: true, ready: true), "the first session is the launch read's")
+        #expect(!follow.step(session: 1, launchRan: true, ready: false), "waits for the new library")
+        #expect(!follow.step(session: 1, launchRan: true, ready: false))
+        #expect(follow.step(session: 1, launchRan: true, ready: true), "reads once the library is read")
+        #expect(!follow.step(session: 1, launchRan: true, ready: true), "once only")
+        #expect(!follow.step(session: 2, launchRan: false, ready: true), "the launch read has not run: it reads the new account")
+        #expect(!follow.step(session: 2, launchRan: true, ready: true))
+        #expect(!follow.step(session: 3, launchRan: true, ready: false))
+        #expect(!follow.step(session: 4, launchRan: true, ready: false), "two changes in a row: one read")
+        #expect(follow.step(session: 4, launchRan: true, ready: true))
+        #expect(!follow.step(session: 4, launchRan: true, ready: true))
+    }
+
     /// The proof line for Jason's phone: the song count to hold against the Music app's
     /// Downloaded count, and how many of them a playlist row can match by catalog ID.
     @Test func theIDsLine() {
