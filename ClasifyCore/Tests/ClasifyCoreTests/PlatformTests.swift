@@ -75,14 +75,14 @@ import Testing
         start.stack.append(Frame(screen: .settings))
         start.top.sel = start.rows(for: start.top).firstIndex(of: .lockScreen) ?? -1
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: start,
-                          env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: kept)
+                          env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: kept, platform: .phone)
         #expect(store.state.lockScreen)
         store.send(.select)
         #expect(!store.state.lockScreen && kept.values["settings.lockScreen"] == "false")
         // A fresh install: Off, and a press turns it On and saves it.
         let fresher = FakeSettings()
         let first = Store(player: FakePlayer(), library: FakeLibrary(), state: start,
-                          env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: fresher)
+                          env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: fresher, platform: .phone)
         #expect(!first.state.lockScreen)
         first.send(.select)
         #expect(first.state.lockScreen && fresher.values["settings.lockScreen"] == "true")

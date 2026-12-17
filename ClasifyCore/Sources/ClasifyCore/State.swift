@@ -1155,8 +1155,9 @@ public struct AppState: Equatable, Sendable {
         return colors[top.sel]
     }
     public var clicker = true
-    /// CLA-224: the lock screen card while music plays (iPhone only, `Features.lockScreen`). On by default.
-    public var lockScreen = true
+    /// CLA-224: the lock screen card while music plays (iPhone only, `Features.lockScreen`). Off by
+    /// default since CLA-357 (Jason 12:01 JST 12-17); a saved value stays.
+    public var lockScreen = false
     /// CLA-272: the Audio Quality setting: Now Playing shows the quality mark (iPhone only,
     /// `Features.audioBadge`). Show by default.
     public var audioQuality = true
