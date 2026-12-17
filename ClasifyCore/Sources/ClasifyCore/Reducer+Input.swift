@@ -74,7 +74,7 @@ extension ReducerRun {
     @inline(never) mutating func applyCoverTap() {
         guard let (album, index) = s.coverTapAlbum, let ref = s.current, let song = s.track(ref) else { return }
         let panel = Screen.albumPanel(album: album)
-        s.letterUntil = 0; s.coverFlowLetterStart = nil; s.coverFlowSteps = []
+        s.letterUntil = 0; s.coverFlowSteps = []
         s.coverFlowAlbum = album
         s.nowMode = .volume; s.overlayUntil = 0  // MENU goes back at once, not out of a slider
         var coverFlow = Frame(screen: .coverFlow)
@@ -114,7 +114,7 @@ extension ReducerRun {
             let sel = clamp(index, 0, count - 1)
             top.sel = sel
             s.coverFlowAlbum = s.coverFlowAlbums[sel].id
-            s.letterUntil = 0; s.coverFlowLetterStart = nil; s.coverFlowSteps = []  // a swipe shows no big letter
+            s.letterUntil = 0; s.coverFlowSteps = []  // a swipe shows no big letter
         }
         switch action {
         case .flowDrag(let travel):
@@ -161,7 +161,7 @@ extension ReducerRun {
         guard s.wheelFollows else { s.wheelFollow = nil; return }
         let albums = s.coverFlowAlbums
         let last = Double(albums.count - 1)
-        if s.letterUntil > 0 && now > s.letterUntil { s.letterUntil = 0; s.coverFlowLetterStart = nil }  // before its tick
+        if s.letterUntil > 0 && now > s.letterUntil { s.letterUntil = 0 }  // before its tick
         switch action {
         case .wheelFollow(let turned):
             // A new turn starts at the middle cover; one during the lift's glide keeps its speed.
@@ -202,13 +202,12 @@ extension ReducerRun {
                     moveCoverFlow(sign, wheel: true)  // a letter step, as built
                 } else if countWheelStep(sign) {
                     // The full circle: the big letter starts on the middle cover, with no step of its own.
-                    s.coverFlowLetterStart = CoverFlowLetters.begin(at: top.sel, in: albums)
                     f.log.letters += 1
                 }
                 if s.letterUntil > 0 {
                     // While the letter shows, the follow waits on the middle cover; it goes on
-                    // from there once the letter has gone. The real strip under the letter strip
-                    // glides there from where it is, so it shows no jump while the letter fades in.
+                    // from there once the letter has gone. The strip glides there from where it
+                    // is (CLA-308: the real neighbours, no letter strip), so it shows no jump.
                     f.place = Double(top.sel)
                     f.spring.retarget(f.place, now: now, response: WheelFollow.response)
                 }
@@ -304,7 +303,7 @@ extension ReducerRun {
                 // The cover turns over into the song panel with the album's songs (card AF).
                 let albums = s.coverFlowAlbums
                 guard !top.loading, albums.indices.contains(top.sel) else { return }
-                s.letterUntil = 0; s.coverFlowLetterStart = nil; s.coverFlowSteps = []  // so MENU comes back with no letter
+                s.letterUntil = 0; s.coverFlowSteps = []  // so MENU comes back with no letter
                 return open(.albumPanel(album: albums[top.sel].id))
             }
             guard top.screen.isList, !top.loading else { return }
