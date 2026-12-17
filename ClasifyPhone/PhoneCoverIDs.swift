@@ -30,8 +30,16 @@ final class PhoneCoverIDs {
         guard let file else { return }
         switch writes.step(state, now: Dependencies.live.now(), leaving: leaving) {
         case .none: break
-        case .write(let table): Task { PlayLog.shared.add(await file.write(table)) }
-        case .remove: Task { PlayLog.shared.add(await file.remove()) }
+        case .write(let table):
+            Task {
+                let line = await file.write(table)
+                PlayLog.shared.add(line)
+            }
+        case .remove:
+            Task {
+                let line = await file.remove()
+                PlayLog.shared.add(line)
+            }
         }
     }
 }
