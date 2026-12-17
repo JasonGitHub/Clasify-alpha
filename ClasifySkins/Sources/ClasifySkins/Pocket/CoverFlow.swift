@@ -56,7 +56,8 @@ struct PocketCoverFlow: View {
                     TimelineView(.animation(paused: !state.flowCoasting)) { time in
                         CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers,
                                        pos: state.flowShownPos(at: time.date.timeIntervalSinceReferenceDate) ?? Double(frame.sel),
-                                       spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping, part: part)
+                                       spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping, part: part,
+                                       restsAt: resting ? Double(frame.sel) : nil)
                     }
                     .animation(glide, value: middle)
                     .animation(glide, value: resting)
@@ -285,6 +286,9 @@ struct CoverFlowStrip: View, Animatable {
     /// iPhone's loading look puts its sweep between the two).
     var part = Part.all
     enum Part { case all, covers, names }
+    /// CLA-308 (log only): the place the glide ends at, nil while a finger drags or a flick
+    /// coasts. The glide measure ends a glide when the strip reaches it.
+    var restsAt: Double?
     @Environment(\.artwork) private var artwork
     /// The doors move hides the names until they fade in (card AE, change 82).
     @Environment(\.doorsStage) private var doors
@@ -294,6 +298,8 @@ struct CoverFlowStrip: View, Animatable {
     /// CLA-363: the clear points above and below each cover's flat layer (`FlatLayer`), so a
     /// turned side cover's top and bottom edges are smooth. 0 only in tests (the old drawing).
     var edgeBorder = FlatTilt.border
+    /// CLA-308 (log only): the iPhone's glide frame-time measure. Nil on the Mac and in the tests.
+    @Environment(\.coverFlowGlide) private var glideProbe
 
     // `Animatable` is nonisolated while `View` is on the main actor. `pos` is a plain Double
     // in a value type, so reading and writing it from any isolation is safe.
@@ -339,6 +345,7 @@ struct CoverFlowStrip: View, Animatable {
         let pixels = m.coverPixels(m.flowPixelSide, displayScale: displayScale)
         let low = max(0, Int(pos.rounded(.down)) - Self.perSide - 1)
         let high = min(albums.count - 1, Int(pos.rounded(.up)) + Self.perSide + 1)
+        let _ = recordFrame(covers: high - low + 1)
         ZStack(alignment: .topLeading) {
             if low <= high && part != .names {
                 ForEach(low...high, id: \.self) { k in
@@ -411,6 +418,18 @@ struct CoverFlowStrip: View, Animatable {
             .frame(width: 1, height: m.flowSide, alignment: side > 0 ? .trailing : .leading)
             .clipped()
             .overlay { Color.black.opacity(0.12) }
+    }
+
+    /// CLA-308 (log only): a frame of the glide, when the strip is between two places; the
+    /// glide ends when the strip reaches its place (`restsAt`), so a stall inside a glide stays in
+    /// it. The names-only strip (the phone's loading look draws the strip twice) does not count.
+    private func recordFrame(covers: Int) {
+        guard let glideProbe, part != .names else { return }
+        if let restsAt, abs(pos - restsAt) <= 0.0005 {
+            glideProbe.rest()
+        } else if abs(pos - pos.rounded()) > 0.0005 {
+            glideProbe.frame(at: CACurrentMediaTime(), covers: covers)
+        }
     }
 
     private func image(_ album: Album, large: Bool, pixels: CGFloat) -> CGImage? {

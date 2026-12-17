@@ -6,6 +6,9 @@ extension EnvironmentValues {
     /// CLA-304 (log only): the iPhone app gets each screen move's name and frame times here
     /// (`MoveFrames`). Nil on the Mac and in the tests: then no probe is drawn.
     @Entry public var moveFrames: (@MainActor @Sendable (_ name: String, _ times: [Double]) -> Void)? = nil
+    /// CLA-308 (log only): the iPhone's Cover Flow glide measure (`CoverFlowGlideProbe`). Nil on
+    /// the Mac and in the tests: then the strip measures nothing.
+    @Entry public var coverFlowGlide: CoverFlowGlideProbe? = nil
 }
 
 /// CLA-304: measures one screen move. On each `seq` (`AppState.navSeq`) it animates a hidden
