@@ -65,7 +65,7 @@ struct ScreenDim: View {
     var fades = false
 
     /// The fade between two Brightness steps.
-    static var fade: Animation { .linear(duration: fadeLength) }
+    @MainActor static var fade: Animation { .linear(duration: fadeLength) }
     /// Its length as shipped.
     static let shippedFadeLength = 0.15
     /// The length in use: `shippedFadeLength`. Only the fade tests set it (to 2 s), so a slow test
@@ -74,9 +74,10 @@ struct ScreenDim: View {
 
     var body: some View {
         // Always drawn (opacity 0 at full), so a step to or from full fades too, with no insert.
+        let fade = fades ? Self.fade : nil
         Color.black.opacity(1 - min(max(dim, 0), 1))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .transaction { $0.animation = fades ? Self.fade : nil }
+            .transaction { $0.animation = fade }
     }
 }
