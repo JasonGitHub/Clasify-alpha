@@ -58,4 +58,49 @@ import Testing
     @Test func theProbeIsOnThePhoneOnly() {
         #expect(Features(.phone).downloadedProbe && !Features(.mac).downloadedProbe && !Features(.macStore).downloadedProbe)
     }
+
+    // CLA-365 PR B: the real Offline Mode read.
+
+    @Test func theNewReasonsForARead() {
+        #expect(DownloadedLines.counts(songs: 3, albums: 1, playlists: 1, ms: 9, result: .ok, why: .libraryChange, network: true)
+            .hasSuffix("why library change, network satisfied"))
+        #expect(DownloadedLines.counts(songs: 3, albums: 1, playlists: 1, ms: 9, result: .ok, why: .active, network: nil)
+            .hasSuffix("why app active, network unknown"))
+    }
+
+    /// The proof line for Jason's phone: the song count to hold against the Music app's
+    /// Downloaded count, and how many of them a playlist row can match by catalog ID.
+    @Test func theIDsLine() {
+        #expect(DownloadedLines.ids(songs: 12, catalogIDs: 10, artists: 3, artistNames: 4)
+            == "downloaded: ids, songs 12, with a catalog ID 10, artists 3, artist names 4")
+        #expect(DownloadedLines.ids(songs: 0, catalogIDs: 0, artists: nil, artistNames: 0)
+            == "downloaded: ids, songs 0, with a catalog ID 0, artists -, artist names 0")
+    }
+
+    /// CTO Q1: offline before the set is known shows full lists; the line says how long.
+    @Test func theUnknownSetLineSaysHowLongOfflineHadNoSet() {
+        var clock = DownloadedLines.UnknownClock()
+        #expect(clock.tick(offline: false, known: false, now: 1) == nil)
+        #expect(clock.tick(offline: true, known: false, now: 2) == nil)  // starts
+        #expect(clock.tick(offline: true, known: false, now: 5) == nil)
+        #expect(clock.tick(offline: true, known: true, now: 6.25) == 4250)  // the set came
+        #expect(clock.tick(offline: true, known: true, now: 7) == nil)
+        #expect(clock.tick(offline: false, known: false, now: 8) == nil)
+        #expect(clock.tick(offline: true, known: false, now: 9) == nil)
+        #expect(clock.tick(offline: false, known: false, now: 9.5) == 500)  // back online first
+        #expect(DownloadedLines.unknown(ms: 4250) == "offline: downloaded set unknown for 4250 ms")
+    }
+
+    /// Offline, the player's queue keeps the downloaded songs (by library or catalog ID) and the
+    /// picked song, in list order.
+    @Test func theOfflineQueueKeepsDownloadedSongsAndThePickedOne() {
+        let set = DownloadedSet(songs: ["applemusic:song:l1", "applemusic:song:c3"])
+        let rows: [(id: String, catalog: String?)] = [
+            ("applemusic:song:l0", nil), ("applemusic:song:l1", "c1"), ("applemusic:song:l2", "c2"),
+            ("applemusic:song:l3", "c3"), ("applemusic:song:l4", nil),
+        ]
+        #expect(set.queueRows(rows, picked: "applemusic:song:l4") == [1, 3, 4])
+        #expect(set.queueRows(rows, picked: "applemusic:song:l1") == [1, 3])
+        #expect(set.queueRows([], picked: "x").isEmpty)
+    }
 }
