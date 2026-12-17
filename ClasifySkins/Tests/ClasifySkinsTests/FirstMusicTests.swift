@@ -33,6 +33,8 @@ import Testing
         #expect(tiles.allSatisfy { $0.arrive <= FirstRunFlow.read })
         #expect(tiles.allSatisfy { $0.xd <= 600 && $0.xd > $0.x && (0...600).contains($0.x) })
         #expect(tiles.allSatisfy { abs($0.angle) <= .pi / 2 + 1e-9 })
+        // A tile shows (and takes its cover) on the silk before it lands.
+        #expect(tiles.allSatisfy { FirstMusic.shows($0) < $0.arrive - FirstMusic.fly + 1e-9 && FirstMusic.shows($0) >= FirstMusic.w0 })
         #expect(FirstMusic.ambient.count == 26 && FirstMusic.ambient.allSatisfy { $0.born < FirstRunFlow.read - 1.4 + 0.5 })
     }
 

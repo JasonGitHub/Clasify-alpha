@@ -174,6 +174,12 @@ enum FirstMusic {
 
     // MARK: Times
 
+    /// When a tile first shows: it comes in on the silk (`born` in `flow()`).
+    static func shows(_ c: Tile) -> Double {
+        let td = c.arrive - fly, ts = td - (600 - c.xd) / ride
+        return max(ts, w0 + 0.1 + c.r * 0.6)
+    }
+
     static func clamp(_ x: Double) -> Double { min(max(x, 0), 1) }
     static func out3(_ x: Double) -> Double { 1 - pow(1 - clamp(x), 3) }
 
@@ -382,15 +388,19 @@ struct FirstMusicView: View {
         return (ready, images)
     }
 
-    /// The cover for each tile (key = tile index) and each ambient cover (key 1000 + index).
-    private func pickCovers(_ ready: [String]) -> (tiles: [String?], ambient: [String?]) {
+    /// The cover for each tile (key = tile index) and each ambient cover (key 1000 + index). A
+    /// cover is picked (and kept) only once its tile shows, so a tile that comes later can still
+    /// take its own cover when that one arrives (Codex P2).
+    private func pickCovers(_ ready: [String], t: Double, still: Bool) -> (tiles: [String?], ambient: [String?]) {
         let covers = flow.covers
         guard !covers.isEmpty else { return ([], []) }
-        let tiles = FirstMusic.tiles.enumerated().map { i, tile in
-            picks.pick(i, wish: covers[tile.cover % covers.count], ready: ready)
+        let tiles = FirstMusic.tiles.enumerated().map { i, tile -> String? in
+            guard still || t >= FirstMusic.shows(tile) else { return nil }
+            return picks.pick(i, wish: covers[tile.cover % covers.count], ready: ready)
         }
-        let ambient = FirstMusic.ambient.enumerated().map { i, a in
-            picks.pick(1000 + i, wish: covers[a.cover % covers.count], ready: ready)
+        let ambient = FirstMusic.ambient.enumerated().map { i, a -> String? in
+            guard !still, t >= a.born else { return nil }
+            return picks.pick(1000 + i, wish: covers[a.cover % covers.count], ready: ready)
         }
         return (tiles, ambient)
     }
@@ -401,7 +411,7 @@ struct FirstMusicView: View {
         if live { record(phase: phase(now: now, t: t)) }
         let fade = FirstMusic.fade(at: now, exitAt: flow.exitAt)
         let (ready, images) = loadedCovers()
-        let (tileCovers, ambientCovers) = pickCovers(ready)
+        let (tileCovers, ambientCovers) = pickCovers(ready, t: t, still: still)
         let clock = max(0, now - helloAt)
         let letGo = still ? 1 : FirstMusic.letGo(at: t)
         let zoom = FirstHello.zoom + (1 - FirstHello.zoom) * CGFloat(letGo)
@@ -510,9 +520,9 @@ struct FirstMusicView: View {
             FirstMusic.drawCover(context, image, glows: [], x: c.x, y: c.y, angle: c.angle, size: size, alpha: fade, flash: 0, glow: 0)
             return
         }
-        let td = c.arrive - FirstMusic.fly, ride = (600 - c.xd) / FirstMusic.ride, ts = td - ride
+        let td = c.arrive - FirstMusic.fly
         if t < td {
-            let born = max(ts, FirstMusic.w0 + 0.1 + c.r * 0.6), age = t - born
+            let age = t - FirstMusic.shows(c)
             guard age >= 0 else { return }
             let x = c.xd + FirstMusic.ride * (td - t)
             let y = FirstHello.ribbon(c.lane, c.f, x: x, clock: clock)
