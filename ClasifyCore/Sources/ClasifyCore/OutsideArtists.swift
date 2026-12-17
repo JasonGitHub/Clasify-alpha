@@ -28,7 +28,7 @@ extension AppState {
         guard albumsHaveAll, artistsLoaded else { return artists }
         let known = Set(artists.map { Album.SortKey($0.name).name })
         var seen: Set<String> = [], outside: [Playlist] = []
-        for track in tracks(in: Playlist.allSongsID) where !track.artist.isEmpty {
+        for track in allTracks(in: Playlist.allSongsID) where !track.artist.isEmpty {  // CLA-365: rows filter offline later (`showsOffline`)
             let key = Album.SortKey(track.artist).name
             guard !known.contains(key), seen.insert(key).inserted else { continue }
             outside.append(Playlist(id: Playlist.outsideArtistID(track.artist), name: track.artist, tracks: []))
@@ -51,7 +51,7 @@ extension AppState {
     private var allByArtist: [String: [Track]] {
         albumLists.allByArtist {
             var byName: [String: [Track]] = [:]
-            for track in tracks(in: Playlist.allSongsID) {
+            for track in allTracks(in: Playlist.allSongsID) {  // CLA-365: stored into library lists (applyRefresh), never filtered
                 let names = [track.artist, track.album?.artist].compactMap { $0 }.map { Album.SortKey($0).name }
                 for name in Set(names) { byName[name, default: []].append(track) }
             }

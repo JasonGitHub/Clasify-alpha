@@ -154,6 +154,19 @@ import Testing
         #expect(s.rows(for: Frame(screen: .artists)).count == 3)
     }
 
+    @Test func anOutsideArtistShowsItsDownloadedSongsButKeepsAllItsSongs() {
+        // Codex on #1000: a library refresh stores `outsideArtistSongs` into the library, so it
+        // must never be filtered; only the rows are.
+        var s = OutsideArtistsTests().state()
+        s.platform = .phone
+        let dan = OutsideArtistsTests.steelyDan
+        s.offlineSetting = true
+        send(&s, .downloadedRead(DownloadedSet(songs: ["applemusic:song:aja1"])))
+        #expect(s.tracks(in: dan).map(\.id) == ["applemusic:song:aja1"])
+        #expect(s.outsideArtistSongs(dan).map(\.id) == ["applemusic:song:aja1", "applemusic:song:aja2"])
+        #expect(s.artistRows.contains { $0.id == OutsideArtistsTests.abba })
+    }
+
     @Test func albumsAndCoverFlowShowAlbumsWithADownloadedSong() {
         var s = withCoverFlow(tenAlbums)
         s.platform = .phone
