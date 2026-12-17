@@ -333,6 +333,8 @@ public final class ArtworkLoader {
         // Cover Flow: the middle album and the 7 on each side that `CoverFlowStrip` draws, also
         // behind the song panel.
         ids.formUnion(state.coverFlowCovers(large: large))  // CLA-202, CLA-235: playlists too
+        // The iPhone first run (PR C): the person's covers that ride in while "Music" is written.
+        if state.firstRunFade, state.firstRun.startAt != nil, !state.firstRun.exited { ids.formUnion(state.firstRun.covers) }
         // Pay screen 2b: the cover of the song that waits.
         if state.top.screen == .pay, let id = state.payTrack?.coverID { ids.insert(id) }
         guard let ref = state.current else { return ids }

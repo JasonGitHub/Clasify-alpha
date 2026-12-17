@@ -281,6 +281,8 @@ public enum NavMove: Equatable, Sendable {
     case flip
     /// Between the song panel and Now Playing: the cover flies to its place (card AH).
     case fly
+    /// The iPhone first run's exit: "Music" and the silk fade out, the main menu fades in. No slide.
+    case fade
 }
 
 /// One entry on the navigation stack.
@@ -1361,6 +1363,8 @@ public struct AppState: Equatable, Sendable {
     var flowBox = Heap(FlowState())
     /// CLA-365: the phone's offline state (`PhoneOffline`), on the heap as `flowBox`. The lists
     /// are made again when the filter they show changes.
+    /// The iPhone first run's flow (`FirstRunFlow`). Not saved.
+    var firstRunBox = Heap(FirstRunFlow())
     var offlineBox = Heap(PhoneOffline()) {
         didSet { if oldValue.value.filter != offlineBox.value.filter { albumLists = AlbumListCache() } }
     }

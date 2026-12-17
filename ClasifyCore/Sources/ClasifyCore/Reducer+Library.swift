@@ -8,6 +8,7 @@ extension ReducerRun {
         top.loading = false
         top.error = s.offline || !ok
         if ok { top.failStatus = nil }  // CLA-190 (Codex on #481): a read that worked has no number
+        if top.screen == .yourMusic && top.error { firstRunFailed() }
         if top.screen == .coverFlow && !top.error { placeCoverFlow() }
         // CLA-257: the panel that a cover tap opened selects the playing song when it is there.
         if let wait = s.panelSong, top.screen == .albumPanel(album: wait.album) {
@@ -188,6 +189,7 @@ extension ReducerRun {
     /// then the main menu.
     mutating func endFirstRead() {
         s.setupDone = true
+        if firstRunReady() { return }  // the iPhone's first run holds and fades on its own times
         s.beatUntil = now + AppState.allSetTime(songs: s.firstReadSongs)
     }
     /// Liked Songs is read and "Getting your music" waited for the playlist names (change 191,
@@ -359,9 +361,12 @@ extension ReducerRun {
                 s.readDone = tracks.count; s.readTotal = tracks.count
                 s.readAlbums = Set(tracks.compactMap { $0.album?.id }).count
                 if s.firstReadSongs == nil { s.firstReadSongs = tracks.count; s.firstReadSongsAt = now }
-                let listPending = s.namesAt == 0 && s.refreshing.contains(AppState.readKey(.playlists))
+                firstRunSongCovers(tracks)
+                // The iPhone's first run shows no names list, so it does not wait for it (CTO, case 11).
+                let names = !firstRunRunsNow()
+                let listPending = names && s.namesAt == 0 && s.refreshing.contains(AppState.readKey(.playlists))
                 if listPending { s.namesHold = .infinity }
-                if listPending || (s.namesAt > 0 && holdForNames()) { return }
+                if listPending || (names && s.namesAt > 0 && holdForNames()) { return }
             }
             finishLoad(token, ok: tracks != nil)
             if top.screen == .yourMusic && !top.error { endFirstRead() }

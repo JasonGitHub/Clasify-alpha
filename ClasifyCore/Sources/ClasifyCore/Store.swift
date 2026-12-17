@@ -127,12 +127,16 @@ public protocol Library: AnyObject {
     func artists() async -> [Playlist]?
     /// The artists, read again past any cached read (CLA-179, On This Mac). nil when it fails.
     func rereadArtists() async -> [Playlist]?
+    /// The iPhone first run: the covers (`Track.coverID` form) of the first `limit` library
+    /// albums, for the tiles that write "Music" only. Read-only. `[]` when the read fails.
+    func firstRunCovers(limit: Int) async -> [String]
 }
 
 extension Library {
     public var words: LibraryWords { .spotify }
     public func artists() async -> [Playlist]? { [] }
     public func rereadArtists() async -> [Playlist]? { await artists() }
+    public func firstRunCovers(limit: Int) async -> [String] { [] }
     public func failureStatus(of key: String) -> Int? { nil }
     public func restoreSession(asking: Bool) async -> LoginResult { await restoreSession() }
     public func resumeSong(_ id: String, in list: String) async -> [Track]? {
@@ -683,6 +687,15 @@ public final class Store {
                     let count = await library.prefetch()
                     guard let self, self.serviceGen == gen else { return }  // another service's count
                     self.send(.libraryCounted(count))
+                }
+            case .firstRunCovers(let limit):
+                let library = self.library, gen = serviceGen
+                Task(priority: .userInitiated) { [weak self] in
+                    let started = ContinuousClock.now
+                    let covers = await library.firstRunCovers(limit: limit)
+                    guard let self, self.serviceGen == gen else { return }  // another service's covers
+                    self.playLog.add("first run: covers \(covers.count) at \(PlayLog.ms(since: started)) ms")
+                    self.send(.firstRunCovers(covers))
                 }
             case .logIn(let token): logIn(token, activating: false)
             case .logInActivating(let token): logIn(token, activating: true)

@@ -148,6 +148,14 @@ public struct PocketSkin: View {
                 labelSpots: ClickWheel.labelSpots(size: side).merging([.play: CGPoint(x: side / 2, y: (ClickWheel.size - 17 - 9.6 * ClickWheel.Flat.glyphScale / 2) * side / ClickWheel.size)]) { $1 },
                 flat: .phone(color: state.wheelColor), pressAreas: .quarters, holdsCenter: state.centerHoldAdds)  // CLA-248; #809
         }
+        .environment(\.firstRunOpening, opening)
+    }
+
+    /// iPhone first run "Fade in": a launch on Hello opens with one line of light that draws the
+    /// wheel and the screen (mock 26, opening 2). Not with Reduce Motion: the device is there.
+    private var opening: FirstRunOpening? {
+        guard !preview, !reduceMotion, state.helloOpens else { return nil }
+        return FirstRunOpening(from: state.helloAt, waiting: !state.arrived)
     }
 
     /// The classic device.
@@ -180,6 +188,8 @@ public struct PocketSkin: View {
     private var glowFrom: Double? {
         if preview { return nil }
         switch state.top.screen {
+        case .hello where state.firstRunFade:  // iPhone first run: after the one writing
+            return state.helloAt + (reduceMotion ? 0 : (state.helloOpens ? FirstHello.opening : 0) + FirstHello.glowAt)
         case .hello: return state.helloAt + (reduceMotion ? 0 : Hello.glowAt)
         case .pay where state.payStep == .join: return state.payOpenedAt  // spec D: at once, as the join hint
         case .color where state.colorTurnAt > 0, .pickBody where state.colorTurnAt > 0: return state.colorTurnAt  // CLA-196

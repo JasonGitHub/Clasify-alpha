@@ -1,0 +1,146 @@
+import AppKit
+import ClasifyCore
+import SwiftUI
+import Testing
+
+@testable import ClasifySkins
+
+/// iPhone first run "Fade in", PR B (mock 26, `mock-26-app.js`): the opening (`intro()` with
+/// `IV=2`: one line of light draws the wheel, then the screen) and the one-write Hello (`hello()`
+/// in mode N: the silk, the hand's speed, the camera, the glint, the glow and the tip).
+@Suite struct FirstHelloTests {
+    func close(_ a: Double, _ b: Double, _ e: Double = 0.001) -> Bool { abs(a - b) < e }
+
+    @Test func theHandStartsAndEndsAndNeverGoesBack() {
+        #expect(FirstHello.hand(0) == 0 && FirstHello.hand(-1) == 0 && FirstHello.hand(1) == 1 && FirstHello.hand(2) == 1)
+        var last = 0.0
+        for i in 1...200 {
+            let w = FirstHello.hand(Double(i) / 200)
+            #expect(w >= last)
+            last = w
+        }
+        // The hand is slower in the tight turns: it is not the plain time.
+        #expect(!close(FirstHello.hand(0.5), 0.5, 0.01))
+    }
+
+    @Test func theWordWritesOnceIn2_3sThenGlowsAndTheTipShows() {
+        #expect(FirstHello.written(at: 0.2) == 0 && FirstHello.written(at: 2.5) == 1 && FirstHello.written(at: 30) == 1)
+        #expect(close(FirstHello.glowAt, 3.0))
+        #expect(FirstHello.tip(at: 3.0) == 0 && close(FirstHello.tip(at: 3.2), 0.5) && close(FirstHello.tip(at: 3.4), 1))
+        // The silk is already faint at the start and whole by 1 s.
+        #expect(close(FirstHello.silk(at: -0.4), 0) && FirstHello.silk(at: 0) > 0.1 && FirstHello.silk(at: 1) == 1)
+    }
+
+    /// The drop of light runs once along the word, 0.1 s after the writing, in 1.1 s.
+    @Test func theGlintRunsOnceAfterTheWriting() {
+        #expect(FirstHello.glint(at: 2.5) == nil && FirstHello.glint(at: 2.6) == nil && FirstHello.glint(at: 3.8) == nil)
+        let middle = FirstHello.glint(at: 2.6 + 1.1 / 2)
+        #expect(middle.map { close($0.lowerBound, 0.5) && close($0.upperBound, 0.55) } == true)
+    }
+
+    /// The camera: at the start and at rest the word is 1.24 times its size around the screen's
+    /// middle; while the pen starts it goes in close (2.35 times more) and back.
+    @Test func theCameraRestsAt1_24AroundTheMiddle() {
+        for t in [0.0, 2.8, 10] {
+            let c = FirstHello.camera(at: t, screenHeight: 284.5)
+            #expect(close(c.scale, 1.24) && close(c.offset.width, 150 - 150 * 1.24) && close(c.offset.height, 142.25 - 142.25 * 1.24))
+        }
+        #expect(close(FirstHello.camera(at: 0.2 + 0.2 * 2.6, screenHeight: 284.5).scale, 1.24 * 2.35))
+    }
+
+    /// The opening's times: the line draws from 0.1 to 1.65 s and fades from 1.6 s; the screen
+    /// comes from 1.5 s and flickers on from 1.62 s; Hello starts at 1.75 s.
+    @Test func theOpeningDrawsTheLineThenTheScreenFlickersOn() {
+        #expect(close(Opening.drawn(at: 0.1), 0) && close(Opening.drawn(at: 1.65), 1))
+        #expect(Opening.line(at: 1.6) == 1 && close(Opening.line(at: 2.05), 0))
+        #expect(Opening.screen(at: 1.5) == 0 && close(Opening.screen(at: 1.85), 1))
+        #expect(Opening.dark(at: 1.6) == 1 && close(Opening.dark(at: 1.62 + 0.5 * 0.05), 0.45) && close(Opening.dark(at: 2.2), 0))
+        #expect(FirstHello.opening == 1.75 && Opening.end <= FirstHello.opening + 0.5)
+        // The wheel shows as the line closes its circle.
+        #expect(Opening.wheel(drawn: 0.3, circle: 0.4) == 0 && close(Opening.wheel(drawn: 0.4 * 1.12, circle: 0.4), 1))
+    }
+
+    /// The wheel labels light up as the line passes them: Next, Play, Previous, then MENU.
+    @Test func theLabelsLightInTheLinesOrder() {
+        let c = 0.3755  // the Pro Max's circle part of the line
+        let next = Opening.labelTime(0.25, circle: c), play = Opening.labelTime(0.5, circle: c)
+        let prev = Opening.labelTime(0.75, circle: c), menu = Opening.labelTime(0.97, circle: c)
+        #expect(next < play && play < prev && prev < menu && menu < 1.65)
+        #expect(Opening.label(at: -0.01).opacity == 0 && Opening.label(at: 0.2).glow == 1 && Opening.label(at: 0.2).opacity == 1)
+        #expect(Opening.label(at: 3).glow < 0.02)
+    }
+
+    /// The line: the wheel's circle from its top, clockwise, then up to the screen's frame and
+    /// around it. The Pro Max's is the mock's `ip` path, 2,576.7 points long.
+    @Test func theLineIsTheMocksPathOnTheProMax() {
+        let look = PhoneLook(size: CGSize(width: 440, height: 956), safe: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0),
+                             screenHeight: 284.5)
+        let lengths = Opening.lengths(look)
+        #expect(close(lengths.circle, 2 * .pi * 154, 0.5))
+        #expect(close(lengths.total, 2576.7, 3))
+    }
+}
+
+/// PR B's pictures for Designer 2's MATCH: the Pro Max at 1x and 3x, at the opening's end and at
+/// the end of Hello (glow and tip). `SNAPSHOT_DIR`: `first-run-pro-max-<phase>@<n>x.png`.
+@Suite @MainActor struct FirstHelloSnapshotTests {
+    static let proMax = CGSize(width: 440, height: 956)
+    static let safe = EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0)
+
+    /// A first launch on Hello with the look on: the device arrives at 100.
+    func hello() -> AppState {
+        var s = AppState(platform: .phone)
+        s.service = .appleMusic
+        s.arrived = false
+        s.stack = [Frame(screen: .hello)]
+        _ = reduce(&s, .arrived, Dependencies(now: { 100 }, random: { _ in 0 }))
+        return s
+    }
+
+    func render(_ state: AppState, at time: Double, scale: Int, _ name: String) throws -> NSBitmapImageRep {
+        let skin = PocketSkin(state: state, interactive: false, phone: true)
+            .environment(\.phoneSafeArea, Self.safe)
+            .environment(\.animationTime, time)
+            .frame(width: Self.proMax.width, height: Self.proMax.height)
+        let renderer = ImageRenderer(content: skin)
+        renderer.scale = CGFloat(scale)
+        let image = try #require(renderer.cgImage)
+        #expect(image.width == Int(Self.proMax.width) * scale)
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+           let png = bitmap.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("first-run-pro-max-\(name)@\(scale)x.png"))
+        }
+        return bitmap
+    }
+
+    func rgb(_ b: NSBitmapImageRep, _ x: CGFloat, _ y: CGFloat, _ scale: Int) -> (r: Int, g: Int, b: Int) {
+        let c = b.colorAt(x: Int(x) * scale, y: Int(y) * scale)?.usingColorSpace(.sRGB) ?? .clear
+        return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+    }
+
+    /// The look is off until PR C: the test turns it on for its own task.
+    @Test func theOpeningAndHelloAtProMaxSize() throws {
+        try AppState.$firstRunFadeOn.withValue(true) { try openingAndHello() }
+    }
+
+    func openingAndHello() throws {
+        let s = hello()
+        #expect(s.helloOpens && s.helloAt == 100)
+        let look = PhoneLook(size: Self.proMax, safe: Self.safe, screenHeight: PocketMeasures.phone.screenHeight)
+        for scale in [1, 3] {
+            // Before the line: all black.
+            let start = try render(s, at: 100.05, scale: scale, "opening-start")
+            let mid = rgb(start, look.screen.midX, look.screen.midY, scale)
+            #expect(max(mid.r, mid.g, mid.b) < 8)
+            // Phase 1 end: the screen is on, dark, and the wheel is there.
+            let one = try render(s, at: 100 + Opening.end, scale: scale, "opening-end")
+            let screen = rgb(one, look.screen.midX, look.screen.maxY - 6, scale)
+            #expect(max(screen.r, screen.g, screen.b) < 60 && max(screen.r, screen.g, screen.b) > 2)
+            let ring = rgb(one, look.wheel.midX, look.wheel.minY + 8, scale)
+            #expect(max(ring.r, ring.g, ring.b) > 20)
+            // Phase 2 end: the word written, the glow and the tip.
+            _ = try render(s, at: 100 + FirstHello.opening + FirstHello.glowAt + 0.6, scale: scale, "hello-end")
+        }
+    }
+}

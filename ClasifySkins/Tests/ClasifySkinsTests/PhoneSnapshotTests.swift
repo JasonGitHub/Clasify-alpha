@@ -45,7 +45,9 @@ extension PocketSnapshotTests {
         let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
         #expect(shot.isDark(2, Int(look.screen.midY)), "\(phone.name) \(name): body beside the screen")
         #expect(shot.isDark(Int(look.wheel.midX), Int(look.wheel.midY)), "\(phone.name) \(name): wheel center")
-        #expect(!shot.isDark(Int(look.screen.minX) + 4, Int(look.screen.minY) + 4), "\(phone.name) \(name): title bar")
+        // First run "Fade in": the phone's Hello is the dark screen with the silk, with no title bar.
+        let darkHello = state.top.screen == .hello && state.firstRunFade
+        #expect(shot.isDark(Int(look.screen.minX) + 4, Int(look.screen.minY) + 4) == darkHello, "\(phone.name) \(name): title bar")
         return shot
     }
 

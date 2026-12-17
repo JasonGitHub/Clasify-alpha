@@ -481,7 +481,9 @@ struct ClickWheel: View {
             if let glow = self.label, glow.zones.contains(zone) {
                 GlowingLabel(from: glow.from, label: label)
             } else if let flat {
-                label.foregroundStyle(flat.label)  // CLA-229: the iPhone's labels never light
+                // CLA-229: the iPhone's labels never light, except as the first run's opening line
+                // passes them.
+                OpeningLabel(zone: zone, base: flat.label, unit: wheelSize / Self.size, label: label)
             } else {
                 label
                     .foregroundStyle(Color(hex: hovered == zone || pressed == zone ? (black ? 0xbdbdbd : 0x6c7076) : BL.label(black: black)))

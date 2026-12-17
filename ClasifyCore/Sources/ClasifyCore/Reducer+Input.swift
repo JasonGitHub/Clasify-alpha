@@ -273,6 +273,7 @@ extension ReducerRun {
                 s.overlayUntil = now + (s.nowMode == .volume ? 1.5 : sliderTimeout)
                 return
             }
+            if firstRunCoversError() { return }  // the iPhone's first run still writes over the error screen
             if top.error {  // retry
                 s.tok += 1
                 if s.shuffleToken == top.token { s.shuffleToken = s.tok }  // a pending shuffle follows the retry
@@ -291,6 +292,7 @@ extension ReducerRun {
                 s.beatUntil = 0
                 return setupNext()
             }
+            if firstRunCenter() { return }  // the iPhone's first run
             if top.screen == .yourMusic && s.setupDone {  // "You’re all set": on at once
                 s.beatUntil = 0
                 s.stack = [Frame(screen: .main)]

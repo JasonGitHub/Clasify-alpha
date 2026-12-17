@@ -234,6 +234,9 @@ public enum Action: Equatable, Sendable {
     case appStarted(ms: Int)
     /// CLA-194: the size of what the start's prefetch read (`Library.prefetch`), for `app_speed`.
     case libraryCounted(LibraryCount)
+    /// The iPhone first run: the cover IDs of the small albums read at Allow (`Effect.firstRunCovers`),
+    /// for the tiles that write "Music". Empty when the read failed or found none.
+    case firstRunCovers([String])
     /// CLA-97: the app quits normally. The exact day count is saved (`AppState.savedToday`).
     /// CLA-186: `openSeconds` since the process started, for `app_closed`; nil when the app could not read it.
     case willQuit(openSeconds: Double?)
@@ -295,6 +298,9 @@ public enum Effect: Equatable, Sendable {
     /// Read Liked Songs and the playlist list in the background after a login, so that the
     /// first open is fast. Nothing comes back: the library keeps the result for the next fetch.
     case prefetch
+    /// The iPhone first run: read the first `limit` library albums' covers, for the tiles only
+    /// (`Library.firstRunCovers`). The result comes back as `.firstRunCovers`.
+    case firstRunCovers(limit: Int)
     /// Log in through the browser; the result comes back as `.authDone` with this token.
     case logIn(token: Int)
     /// CLA-143, card BY: the same browser login, on a Mac that still has to activate (Spotify
@@ -772,6 +778,7 @@ extension ReducerRun {
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         case .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta: applyAccount()
+        case .firstRunCovers(let covers): firstRunCovers(covers)
         }
     }
     mutating func run() -> [Effect] {
@@ -866,6 +873,7 @@ extension ReducerRun {
             // middle album of the covers (card CI).
             let fly = before.1 == .now ? wasOverPanel : s.nowOverPanel || s.nowOverCovers
             s.navMove = AppState.move(between: before.1, and: top.screen, whole: whole, fly: fly)
+            if firstRunFades(from: before.1) { s.navMove = .fade }  // the iPhone first run's exit
         }
         // A list shows its scroll bar for a moment when it appears: on a new screen, or when its
         // load ends. A reset starts with no bar.
