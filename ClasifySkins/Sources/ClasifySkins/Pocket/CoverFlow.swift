@@ -583,22 +583,28 @@ struct EmptyCoverStrip: View {
         ZStack(alignment: .topLeading) {
             ForEach(-CoverFlowStrip.perSide...CoverFlowStrip.perSide, id: \.self) { k in
                 let p = CoverFlowStrip.pose(Double(k), measures: m)
-                let art = CoverArt(image: nil, notesSize: 51)
-                VStack(spacing: 0) {
-                    art.frame(width: side, height: side).clipped()
-                        .overlay { Rectangle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5) }
-                    art.reflection(side: side, height: side * m.flowReflectionRatio, fade: m.flowReflectionFade)
-                }
-                .frame(width: side, height: side + side * m.flowReflectionRatio, alignment: .top)
-                .modifier(FlatLayer(border: edgeBorder))  // CLA-363: smooth turned edges
-                .modifier(TurnY(angle: p.angle, scale: p.scale, side: side, perspective: m.flowPerspective))
-                .opacity(p.opacity)
-                .offset(x: Pocket.screenWidth / 2 + p.x - side / 2, y: m.flowTop)
-                .zIndex(100 - Double(abs(k)) * 10)
+                cover
+                    .modifier(TurnY(angle: p.angle, scale: p.scale, side: side, perspective: m.flowPerspective))
+                    .opacity(p.opacity)
+                    .offset(x: Pocket.screenWidth / 2 + p.x - side / 2, y: m.flowTop)
+                    .zIndex(100 - Double(abs(k)) * 10)
             }
         }
         .frame(width: Pocket.screenWidth, alignment: .topLeading)
         .accessibilityHidden(true)
+    }
+
+    /// One empty cover with its reflection, as one flat layer (#824).
+    private var cover: some View {
+        let side = m.flowSide
+        let art = CoverArt(image: nil, notesSize: 51)
+        return VStack(spacing: 0) {
+            art.frame(width: side, height: side).clipped()
+                .overlay { Rectangle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5) }
+            art.reflection(side: side, height: side * m.flowReflectionRatio, fade: m.flowReflectionFade)
+        }
+        .frame(width: side, height: side + side * m.flowReflectionRatio, alignment: .top)
+        .modifier(FlatLayer(border: edgeBorder))  // CLA-363: smooth turned edges
     }
 
     /// CLA-349: two line shapes at the album name's place, as `CoverFlowStrip`'s two name lines.
