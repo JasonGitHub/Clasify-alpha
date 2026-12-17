@@ -117,13 +117,20 @@ extension PocketSnapshotTests {
         cases += [("row-off", rowOff), ("row-on", rowOn)]
         cases.append(("mark-with-play", offlinePhone([.main])))
         cases.append(("mark-no-play", offlinePhone([.main], playing: false)))
+        // The toasts come from the network rule (3 s both ways), so the mark shows with the
+        // "offline" toast and is gone with the "back" one, as on the phone.
         var gone = offlinePhone([.main])
         gone.offlineSetting = false
-        gone.toast = toastOff
+        for (action, now) in [(Action.networkPath(satisfied: true), 10.0), (.tick, 13), (.networkPath(satisfied: false), 20), (.tick, 23)] {
+            _ = reduce(&gone, action, Dependencies(now: { now }, random: { _ in 0 }))
+        }
+        #expect(gone.isOffline && gone.toast == toastOff)
         cases.append(("toast-offline", gone))
-        var back = offlinePhone([.main])
-        back.offlineSetting = false
-        back.toast = toastBack
+        var back = gone
+        for (action, now) in [(Action.networkPath(satisfied: true), 30.0), (.tick, 33)] {
+            _ = reduce(&back, action, Dependencies(now: { now }, random: { _ in 0 }))
+        }
+        #expect(!back.isOffline && back.toast == toastBack && back.top.screen == .main && gone.top.screen == .main)
         cases.append(("toast-back", back))
         cases.append(("coverflow-empty", offlineEmpty([.main, .coverFlow])))
         cases.append(("playlists-empty", offlineEmpty([.main, .playlists])))
