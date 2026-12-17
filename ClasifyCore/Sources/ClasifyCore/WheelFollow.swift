@@ -97,9 +97,10 @@ extension AppState {
     }
 
     /// CLA-370: where the strip shows at `now` while the thumb follows it or it glides after the
-    /// lift; nil when it rests on the middle cover (`sel`) or the big letter shows.
+    /// lift; nil when it rests on the middle cover (`sel`). While the big letter shows, the real
+    /// strip under the letter strip glides to the middle cover.
     public func wheelShownPos(at now: Double) -> Double? {
-        guard let f = wheelFollow, letterUntil == 0 else { return nil }
+        guard let f = wheelFollow else { return nil }
         if f.still || f.spring.rests(at: now) { return f.spring.target }
         return f.spring.pos(at: now)
     }

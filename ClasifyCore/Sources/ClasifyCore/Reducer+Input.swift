@@ -207,9 +207,10 @@ extension ReducerRun {
                 }
                 if s.letterUntil > 0 {
                     // While the letter shows, the follow waits on the middle cover; it goes on
-                    // from there once the letter has gone.
+                    // from there once the letter has gone. The real strip under the letter strip
+                    // glides there from where it is, so it shows no jump while the letter fades in.
                     f.place = Double(top.sel)
-                    f.spring = CoverFlowSpring(at: f.place, now: now, response: WheelFollow.response)
+                    f.spring.retarget(f.place, now: now, response: WheelFollow.response)
                 }
             }
             if s.letterUntil == 0 { f.spring.retarget(f.place, now: now, response: WheelFollow.response) }

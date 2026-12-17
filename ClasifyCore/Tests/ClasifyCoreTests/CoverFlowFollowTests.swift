@@ -135,10 +135,12 @@ import Testing
         #expect(s.letterUntil == 0 && s.top.sel == 34)  // 336 degrees
         turn(&s, 359, at: 200.99)
         #expect(s.letterUntil == 0)
+        let drawn = s.wheelShownPos(at: 201) ?? 0
         turn(&s, 360, at: 201)  // the full circle, 1.0 s after its first step
         #expect(s.letterUntil > 0 && s.coverFlowLetter != nil)
         #expect(s.top.sel == 35, "the letter starts on the middle cover, with no step of its own")
-        #expect(near(s.wheelFollow?.place, 35) && s.wheelShownPos(at: 201) == nil)
+        #expect(near(s.wheelFollow?.place, 35) && near(s.wheelShownPos(at: 201), drawn))  // no jump
+        #expect(near(s.wheelShownPos(at: 201.5), 35, 0.0005))  // under the letter strip, on the middle cover
         // While it shows, each 24 degrees is a letter step, as built.
         let jump = AppState.letterJump(from: 35, by: 1, in: s.coverFlowAlbums)
         turn(&s, 383, at: 201.2)
