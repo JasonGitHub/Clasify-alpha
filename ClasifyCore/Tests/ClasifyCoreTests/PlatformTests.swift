@@ -92,6 +92,8 @@ import Testing
         let color = s.color, clicker = s.clicker
         send(&s, .wheel(2))  // Shuffle, Repeat, then Screen (CLA-227) where Color was
         #expect(s.rows(for: s.top)[s.top.sel] == .screenGlass)
+        send(&s, .wheel(1), now: 101.5)  // then Brightness (CLA-360)
+        #expect(s.rows(for: s.top)[s.top.sel] == .brightness)
         send(&s, .wheel(1), now: 102)  // then Keep Screen On (CLA-226)
         #expect(s.rows(for: s.top)[s.top.sel] == .keepScreenOn)
         send(&s, .wheel(1), now: 103)  // then Clicker
