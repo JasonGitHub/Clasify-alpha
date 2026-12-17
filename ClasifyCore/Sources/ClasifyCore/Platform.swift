@@ -91,6 +91,9 @@ public struct Features: Equatable, Sendable {
     /// CLA-360 (Jason "ok" 14:46 JST 12-17): the Settings row "Brightness" and its screen, which dim
     /// the drawn screen (not the phone's own brightness). The phone only.
     public var brightness: Bool
+    /// CLA-364: the app asks the screen for 120 Hz while a large move runs (`FrameRateRequest`).
+    /// The phone only.
+    public var fastFrames: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -124,6 +127,7 @@ public struct Features: Equatable, Sendable {
         playOpensNow = !mac
         playKeepsStart = !mac
         brightness = !mac
+        fastFrames = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

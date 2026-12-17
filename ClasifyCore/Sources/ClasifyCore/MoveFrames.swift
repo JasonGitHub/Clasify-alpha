@@ -18,7 +18,10 @@ public enum MoveFrames {
     /// the frame times in seconds, oldest first. The length runs from the first frame to the last,
     /// and the rate is the frame steps in that length. With fewer than 2 frames there is no rate
     /// and no gap ("-").
-    public static func line(_ name: String, times: [Double], screenMax: Int, lowPower: Bool) -> String {
+    /// CLA-364: with `request`, the line ends with what the move asked and the display link's
+    /// frame period seen during it: "..., asked 120 yes, display 8.3 ms".
+    public static func line(_ name: String, times: [Double], screenMax: Int, lowPower: Bool,
+                            request: FrameRateRequest.MoveReport? = nil) -> String {
         let end = "screen max \(screenMax), low power \(lowPower ? "yes" : "no")"
         let count = "\(times.count) frame\(times.count == 1 ? "" : "s")"
         guard let first = times.first, let last = times.last, times.count > 1, last > first else {
