@@ -988,6 +988,10 @@ public struct AppState: Equatable, Sendable {
     public var words = LibraryWords.spotify { didSet { albumLists = AlbumListCache() } }
     /// CLA-250: `albums`, `coverFlowAlbums` and `outsideTracks`, kept until an input changes.
     var albumLists = AlbumListCache()
+    /// CLA-308: changes each time an input of the album lists changes (`library`, `artists`,
+    /// `artistsLoaded`, `words`, `songsScope`, `coverFlowShows`), so the phone knows when the
+    /// Cover Flow covers may have changed. A count, not the lists: no compare needed.
+    public var albumListsGeneration: Int { albumLists.generation }
     /// The list that Albums and Cover Flow group into albums, from the `Library`.
     public var albumsList: String { words.albumsList }
     /// The list Shuffle Songs plays. With the library rows (Apple Music), all library songs,

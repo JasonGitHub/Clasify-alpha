@@ -103,9 +103,37 @@ import Testing
         #expect(a != CoverFlowTiny.signature(count: 3, small: ["x": "1", "y": "2"], large: ["x": "L"]))
     }
 
+    /// Codex on #983: the phone reads the signature again when `albumListsGeneration` changes.
+    /// It changes with every input of the Cover Flow list, the Songs setting included (Library
+    /// Only -> All can change the covers with the same library and the same count), and not on
+    /// a step through the list or on a copy of the state.
+    @Test func theListsGenerationFollowsEveryInputOfTheCovers() {
+        var s = CoverFlowTinyTests().state(sel: 0)
+        _ = s.coverFlowAlbums
+        let start = s.albumListsGeneration
+        s.stack[s.stack.count - 1].sel = 2
+        let copy = s
+        #expect(s.albumListsGeneration == start && copy.albumListsGeneration == start)
+        var seen = [start]
+        func changed(_ s: AppState) -> Bool {
+            defer { seen.append(s.albumListsGeneration) }
+            return !seen.contains(s.albumListsGeneration)
+        }
+        s.songsScope = .libraryOnly
+        #expect(changed(s))
+        s.songsScope = .all
+        #expect(changed(s))
+        s.coverFlowShows = .albumsOnly
+        #expect(changed(s))
+        s.library[0].tracks[0].coverID = "new"
+        #expect(changed(s))
+        s.artistsLoaded = true
+        #expect(changed(s))
+    }
+
     /// CTO: the signature's cost on Jason's library size (~1,150 albums, ~9,000 songs). It walks
     /// the songs for the cover IDs: ~24 ms in a Linux release build, ~30 ms in debug. So the phone
-    /// reads it only when the library value or the item count changed, not on a timer.
+    /// reads it only when the album lists' inputs changed (`albumListsGeneration`), not on a timer.
     @Test func theSignatureOnALargeLibraryIsTimed() {
         var s = mainMenu()
         let tracks = (0..<9200).map { i in

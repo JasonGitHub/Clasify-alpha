@@ -30,11 +30,10 @@ final class PhoneModel {
     @ObservationIgnored private var tinyBuilds = CoverFlowTiny.Builds()
     @ObservationIgnored private var tinyOnCoverFlow = false
     @ObservationIgnored private var tinySignedIn = false
-    /// The Cover Flow list's signature (`CoverFlowTiny.signature`), and the library value and
-    /// item count it was read from.
+    /// The Cover Flow list's signature (`CoverFlowTiny.signature`), and the album lists it was
+    /// read from (`AppState.albumListsGeneration`).
     @ObservationIgnored private var tinySignature = 0
-    @ObservationIgnored private var tinyLibrary: [Playlist] = []
-    @ObservationIgnored private var tinyListCount = -1
+    @ObservationIgnored private var tinyListsGeneration = -1
     @ObservationIgnored private var ticker: Task<Void, Never>?
     /// CLA-365 way A (log only): when the downloaded-only read and the no-network song line run.
     @ObservationIgnored private var downloadedGate = DownloadedLines.Gate()
@@ -212,13 +211,12 @@ final class PhoneModel {
         artwork.tinyOn = tinyBuilds.on
         // Codex on #983: the list's signature also changes when only its covers change. It walks
         // the songs (~24 ms for 1,150 albums and 9,200 songs, measured on Linux), so it is read
-        // only when the library value or the item count changed. An unchanged library shares its
-        // storage with the copy kept here, so the comparison is a pointer check.
-        let count = state.coverFlowAlbums.count
-        if state.library != tinyLibrary || count != tinyListCount {
-            tinyLibrary = state.library
-            tinyListCount = count
-            tinySignature = CoverFlowTiny.signature(count: count, small: state.albumCovers, large: state.albumLargeCovers)
+        // only when an input of the album lists changed: the store puts in new lists for each
+        // change of the library, the Songs setting (Library Only / All), the artists, the service
+        // words or the Cover Flow setting (`albumListsGeneration`).
+        if state.albumListsGeneration != tinyListsGeneration {
+            tinyListsGeneration = state.albumListsGeneration
+            tinySignature = CoverFlowTiny.signature(count: state.coverFlowAlbums.count, small: state.albumCovers, large: state.albumLargeCovers)
         }
         guard tinyBuilds.tick(count: tinySignature, now: Dependencies.live.now(), building: artwork.tinyBuilding) else { return }
         // The memory lines before and after show what the copies cost in the app's footprint;
