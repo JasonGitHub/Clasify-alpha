@@ -166,4 +166,18 @@ import Testing
         #expect(url.deletingLastPathComponent().path == "/tmp/covers")
         #expect(url.lastPathComponent == DiskCoverStore.fileName("https://is1-ssl.mzstatic.com/image/thumb/a/300x300bb.jpg"))
     }
+
+    /// CTO 12-18 (build 122 log): a gap over 25 ms counts apart when a cover load landed in it,
+    /// so the log shows whether landings cost frames.
+    @Test func slowGapsWithAndWithoutALanding() {
+        var g = CoverFlowGlide()
+        g.frame(at: 0, covers: 15)
+        g.frame(at: 0.016, covers: 15)  // short gap
+        g.loadLanded()
+        g.frame(at: 0.050, covers: 15)  // 34 ms, a landing in it
+        g.frame(at: 0.084, covers: 15)  // 34 ms, none
+        g.loadLanded()
+        g.frame(at: 0.100, covers: 15)  // 16 ms, a landing in it
+        #expect(g.line()?.hasSuffix("loads landed 2, at most 1 in one frame, in 2 frames; gaps over 25 ms with a landing 1, without 1") == true)
+    }
 }

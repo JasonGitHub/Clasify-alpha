@@ -193,7 +193,7 @@ public struct CoverFlowLoads: Sendable {
 
     /// A cover drawn that is not in memory. `loading`: its load runs already. `wanted`: the
     /// loader keeps it (the playing and next songs', the menu's, the drawn ones, the ring).
-    public mutating func missed(_ coverID: String, loading: Bool, wanted: Bool, now: Double) -> Ask {
+    public mutating func missed(_ coverID: String, loading: Bool, wanted: Bool, soft: Bool = false, now: Double) -> Ask {
         let waits = lineSet.contains(coverID)
         if waits && !loading { lineAsked.insert(coverID) }
         if inVisit, !around.contains(coverID), passedSince.insert(coverID).inserted { visit.passedEmpty() }
