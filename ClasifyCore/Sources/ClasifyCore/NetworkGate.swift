@@ -13,12 +13,17 @@ public struct NetworkGate: Sendable {
 
     /// A catalog ask is about to start: false skips it (no network) and notes the skip.
     public mutating func mayAsk() -> Bool {
-        true
+        guard satisfied == false else { return true }
+        skipped = true
+        return false
     }
 
     /// A new path. True once when the network came back after a skipped ask: read again now.
     public mutating func path(satisfied ok: Bool) -> Bool {
+        let back = satisfied == false && ok
         satisfied = ok
-        return false
+        guard back, skipped else { return false }
+        skipped = false
+        return true
     }
 }

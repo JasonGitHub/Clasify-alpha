@@ -12,6 +12,11 @@ import AVFoundation
     /// `AudioLogLines.network`, or nil before the first path.
     public private(set) var line: String?
     private var monitor: NWPathMonitor?
+    /// CLA-367: no catalog asks while the path is unsatisfied (`AppleMusicReads`). Phone only:
+    /// the Mac never starts the monitor, so its gate always asks.
+    var gate = NetworkGate()
+    /// CLA-367: the network came back after a skipped catalog ask: the lists read again.
+    public var onBack: (@MainActor () -> Void)?
 
     public func start() {
         guard monitor == nil else { return }
@@ -23,16 +28,18 @@ import AVFoundation
             let text = AudioLogLines.network(satisfied: path.status == .satisfied, interface: interface,
                                              constrained: path.isConstrained, expensive: path.isExpensive,
                                              ipv4: path.supportsIPv4, ipv6: path.supportsIPv6, dns: path.supportsDNS)
-            Task { @MainActor in NetworkPathLog.shared.seen(text) }
+            let ok = path.status == .satisfied
+            Task { @MainActor in NetworkPathLog.shared.seen(text, satisfied: ok) }
         }
         monitor.start(queue: DispatchQueue(label: "clasify.network-path"))
         self.monitor = monitor
     }
 
     /// CLA-321 study 2: a line when the path differs from the last one (not for the first).
-    private func seen(_ text: String) {
+    private func seen(_ text: String, satisfied: Bool) {
         if let line, line != text { PlayLog.shared.add(AudioLogLines.networkChanged(text)) }
         line = text
+        if gate.path(satisfied: satisfied) { onBack?() }  // CLA-367
     }
 }
 

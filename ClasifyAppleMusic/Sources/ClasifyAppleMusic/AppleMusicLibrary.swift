@@ -57,6 +57,15 @@ public final class AppleMusicLibrary: Library {
         }
     }
 
+    /// CLA-367: the network came back after catalog asks were skipped (`NetworkGate`). The
+    /// shown lists read again now, as the cover reread does, so the missing covers fill. Not
+    /// limited to once per sign-in: it runs once per return of the network.
+    public func networkBack() {
+        PlayLog.shared.add("network back after skipped catalog reads: lists read again")
+        libraryReadAt = nil
+        onRereadForCovers?()
+    }
+
     public func playlists() async -> [ClasifyCore.Playlist]? {
         let read = listRead ?? Task { try await Self.readPlaylists() }
         listRead = read
