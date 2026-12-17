@@ -182,4 +182,56 @@ import Testing
         #expect(lines[2].hasPrefix("cover flow at rest: 1 stops, 0 with a blank cover, 0 blank covers"))
         #expect(lines[0] == "cover flow: 0 moves, 1 covers drawn empty")  // the old count stays
     }
+
+    // MARK: Jason's build 122 log (CTO 12-18): the measures count what the eye sees
+
+    /// A cover drawn with its soft copy (part 1) shows a picture: it is not "drawn empty", and
+    /// its time does not count as empty; the close line counts it apart.
+    @Test func aCoverWithItsSoftCopyIsNotDrawnEmpty() {
+        var f = open()
+        _ = f.missed("d0", loading: false, wanted: true, soft: true, now: 1)
+        _ = f.missed("d1", loading: false, wanted: true, now: 1)
+        f.arrived("d0", now: 3)
+        f.arrived("d1", now: 1.1)
+        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [:] }, loading: 0, now: 4)
+        #expect(lines[0] == "cover flow: 0 moves, 1 covers drawn empty, 1 with a soft copy")
+        #expect(lines[1].contains("0 loading, 1 not started, 0 dropped before, longest empty 100 ms"))
+    }
+
+    /// A cover passed in a glide with its soft copy shows a picture: counted apart.
+    @Test func aPassedCoverWithItsSoftCopyIsCountedApart() {
+        var f = open()
+        _ = f.look(sel: 51, drawn: { ["d0"] }, around: { ["d0"] }, visible: { ["d0": "d0"] }, loading: 0, now: 1.1)
+        _ = f.missed("x", loading: false, wanted: false, soft: true, now: 1.1)
+        _ = f.missed("y", loading: false, wanted: false, now: 1.1)
+        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [:] }, loading: 0, now: 2)
+        #expect(lines[2].contains("passed in a glide: 1 asked empty, 1 with a soft copy;"))
+    }
+
+    /// Build 122: "longest empty 45046 ms" counted the time a cover was off screen. A cover that
+    /// leaves the drawn covers ends its empty time there; back later, a new empty time starts.
+    @Test func emptyTimeCountsOnlyWhileTheCoverIsOnScreen() {
+        var f = CoverFlowLoads()
+        _ = f.look(sel: 50, drawn: { ["d0"] }, around: { ["d0"] }, visible: { ["d0": "d0"] }, loading: 0, now: 1)
+        _ = f.missed("d0", loading: false, wanted: true, now: 1)
+        _ = f.look(sel: 200, drawn: { ["x"] }, around: { ["x"] }, visible: { ["x": "x"] }, loading: 0, now: 1.2)
+        _ = f.look(sel: 50, drawn: { ["d0"] }, around: { ["d0"] }, visible: { ["d0": "d0"] }, loading: 0, now: 46)
+        _ = f.missed("d0", loading: false, wanted: true, now: 46)
+        f.arrived("d0", now: 46.046)
+        #expect(f.visit.line().contains("longest empty 200 ms"))
+        #expect(f.visit.line().contains("0 loading, 2 not started"))
+    }
+
+    /// Codex on #997: a soft copy that comes after the first empty draw ends the empty time
+    /// there, and the blank at the stop too: a picture shows from then on.
+    @Test func aSoftCopyThatComesLaterEndsTheEmptyTime() {
+        var f = CoverFlowLoads()
+        _ = f.look(sel: 50, drawn: { ["d0"] }, around: { ["d0"] }, visible: { ["d0": "d0"] }, loading: 0, now: 0)
+        _ = f.missed("d0", loading: false, wanted: true, now: 0)
+        _ = f.missed("d0", loading: false, wanted: true, soft: true, now: 0.1)
+        f.arrived("d0", now: 10)
+        let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [:] }, loading: 0, now: 11)
+        #expect(lines[1].contains("longest empty 100 ms"))
+        #expect(lines[2].hasPrefix("cover flow at rest: 1 stops, 0 with a blank cover, 0 blank covers, longest blank 0 ms"))
+    }
 }

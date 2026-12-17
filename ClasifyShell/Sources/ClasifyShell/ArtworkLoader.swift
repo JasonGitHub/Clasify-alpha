@@ -189,7 +189,9 @@ public final class ArtworkLoader {
             flow.shown(coverID)
             return image
         }
-        switch flow.missed(coverID, loading: loading.contains(coverID), wanted: wanted.contains(coverID), now: Self.now) {
+        // CTO 12-18 (log only): a cover whose soft copy shows in its place is not counted as empty.
+        let soft = tinyOn && tiny.image(tinyKey[coverID] ?? coverID) != nil
+        switch flow.missed(coverID, loading: loading.contains(coverID), wanted: wanted.contains(coverID), soft: soft, now: Self.now) {
         case .waitInLine: startLine()  // CLA-308 plan 2: a Cover Flow cover waits its turn in the line.
         case .loadNow: load(coverID)
         case .leave: break  // CLA-308 (12-17): a cover the strip only glides past starts no load
@@ -331,8 +333,6 @@ public final class ArtworkLoader {
         // Cover Flow: the middle album and the 7 on each side that `CoverFlowStrip` draws, also
         // behind the song panel.
         ids.formUnion(state.coverFlowCovers(large: large))  // CLA-202, CLA-235: playlists too
-        // CLA-308 part 2: the letter strip's covers stay in memory while Cover Flow shows.
-        ids.formUnion(state.coverFlowLetterCovers)
         // Pay screen 2b: the cover of the song that waits.
         if state.top.screen == .pay, let id = state.payTrack?.coverID { ids.insert(id) }
         guard let ref = state.current else { return ids }

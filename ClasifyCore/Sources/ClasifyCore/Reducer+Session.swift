@@ -79,7 +79,7 @@ extension ReducerRun {
         s.extraTracks = []; s.trackReads = []; s.readsPending = [:]; s.heldWords = nil; s.readAt = [:]; s.refreshing = []; s.staleReads = []; s.artReads = [:]
         s.readAheadBox.value = ReadAheadState()  // the next account reads ahead again
         s.addsRunning = [:]  // CLA-320: an add of that account's session ends with no hold waiting on it
-        s.coverFlowAlbum = nil; s.letterUntil = 0; s.coverFlowLetterStart = nil; s.coverFlowSteps = []
+        s.coverFlowAlbum = nil; s.letterUntil = 0; s.coverFlowSteps = []
         s.toast = ""; s.toastUntil = 0  // an older toast must not cover the login words
         s.hint = nil; s.hintAt = 0; s.hintTip = false; s.heldToast = ""  // nor a toast that waited for a hint
         s.tourRestAt = now  // the tour queue stays for the next login (card BA.2)
