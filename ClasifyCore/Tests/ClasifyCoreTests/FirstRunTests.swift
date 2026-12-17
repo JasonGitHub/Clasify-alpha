@@ -111,10 +111,12 @@ import Testing
             #expect(s.firstRun.allSetAt == nil && close(s.firstRun.exitAt, 108.8) && !s.firstRunSaysAllSet(at: 200))
             send(&s, .tick, now: 108.8)
             #expect(s.top.screen == .yourMusic && s.top.error && s.firstRun.exited && !s.firstRunDue(at: 300))
-            // A retry on the built screen is the built setup: its beat, then the push.
+            // A retry on the built screen is the built setup: its beat, then the push. The
+            // playlist list is read, so the names hold ends.
+            send(&s, .playlistsRefreshed([focusInfo]), now: 119)
             send(&s, .select, now: 120)
             if s.top.loading { read(&s, songs, now: 121) }
-            if s.namesHold > 0 { send(&s, .tick, now: s.namesHold) }
+            if s.namesHold > 0 && s.namesHold.isFinite { send(&s, .tick, now: s.namesHold) }
             if s.setupDone { #expect(s.beatUntil > 0) }
         }
     }
