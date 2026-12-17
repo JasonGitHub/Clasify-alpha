@@ -184,9 +184,21 @@ import Testing
 
     // MARK: CLA-362: the switch
 
-    /// CLA-359 way B: HEIC is on again in the app, together with the watch card's redraw.
-    @Test func heicIsOnInTheAppWithTheRedraw() {
-        #expect(LockThumb.heicOn)
+    /// CLA-368 (build 121: the watch cover all black with way B's redraw): HEIC is off again in
+    /// the app, as in build 119.
+    @Test func heicIsOffInTheApp() {
+        #expect(!LockThumb.heicOn)
+    }
+
+    /// CLA-368: the app's thumb (`LockThumb()`, the switch as built) sends build 119's bytes: the
+    /// JPEG maker's own output, and no HEIC ask, so no second update per song.
+    @Test func theAppThumbSendsBuild119sJPEG() throws {
+        let image = try Self.photo()
+        var thumb = LockThumb()
+        let first = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0)
+        #expect(first.data != nil && first.data == LockCardContent.thumbnail(of: image))
+        #expect(first.encode == nil, "no HEIC is asked for")
+        #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0.25).encode == nil)
     }
 
     /// The switch off: JPEG only, as in build 116: no HEIC is asked for, so no second update per song.
@@ -281,18 +293,19 @@ import Testing
         #expect(watch.dataProvider?.data.map { $0 as Data } == today.dataProvider?.data.map { $0 as Data })
     }
 
-    /// CTO on #978: the lock card's and the expanded island's fallback (no sharp file) take the
-    /// same redrawn image for a HEIC, and today's for a JPEG; a sharp file still wins.
-    @Test @MainActor func theLockCardAndIslandFallbacksTakeThePlainCover() throws {  // LockIslandCover is a view
+    /// CLA-368: the lock card, the expanded island and the watch card draw `coverImage` as in
+    /// build 119, for any cover: the redraw (`plainCoverImage`, `card(sharp:)`) stays in the code,
+    /// off, and no view takes it. A sharp file still wins on the lock card and island.
+    @Test @MainActor func theCardsDrawTheBuild119Cover() throws {  // LockIslandCover is a view
         let photo = try Self.photo()
         let heic = Self.content(try #require(LockCardContent.heicThumbnail(of: photo)).data)
         let jpeg = Self.content(try #require(LockCardContent.thumbnail(of: photo)))
         func bytes(_ image: CGImage?) -> Data? { image?.dataProvider?.data.map { $0 as Data } }
-        let plain = try #require(heic.plainCoverImage)
-        #expect(bytes(heic.card(sharp: nil)) == bytes(plain))
-        #expect(bytes(LockIslandCover(content: heic).image) == bytes(plain))
-        #expect(bytes(jpeg.card(sharp: nil)) == bytes(jpeg.coverImage))
         #expect(bytes(LockIslandCover(content: jpeg).image) == bytes(jpeg.coverImage))
+        #expect(bytes(LockIslandCover(content: heic).image) == bytes(heic.coverImage), "not the redraw")
+        #expect(LockIslandCover(content: jpeg, sharpCover: photo).image === photo)
+        // The kept redraw itself, still tested while it is off.
+        #expect(bytes(heic.card(sharp: nil)) == bytes(heic.plainCoverImage))
         #expect(heic.card(sharp: photo) === photo)
     }
 
