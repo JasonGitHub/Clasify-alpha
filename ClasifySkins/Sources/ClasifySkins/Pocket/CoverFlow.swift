@@ -356,8 +356,10 @@ struct CoverFlowStrip: View, Animatable {
                     ZStack(alignment: .topLeading) {
                         // A side cover's outer edge (change 129). The middle cover shows none.
                         let side: Double = d > 0 ? 1 : -1
-                        let art = image(albums[k], large: abs(k - Int(pos.rounded())) <= Self.largeNear, pixels: pixels)
-                        let soft = softCovers ? CoverSize.soft(albums[k].id, small: covers, large: largeCovers, pixels: pixels, drawn: art, in: artwork) : nil  // CLA-308 part 1
+                        let near = abs(k - Int(pos.rounded())) <= Self.largeNear
+                        let art = image(albums[k], large: near, pixels: pixels)
+                        let soft = softCovers ? CoverSize.soft(albums[k].id, small: covers, large: largeCovers, pixels: pixels,
+                                                               drawn: art, largeAsked: near, in: artwork) : nil  // CLA-308 part 1
                         edge(art, soft: soft, side: side)
                             .modifier(CoverEdge(side: side, angle: p.angle, scale: p.scale, length: m.flowSide, perspective: m.flowPerspective))
                             .opacity(abs(d) > 0.001 ? 1 : 0)

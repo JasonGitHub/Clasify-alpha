@@ -94,4 +94,13 @@ import Testing
         #expect(b.off && !b.on && !tick(600, 100, false))
         #expect(!tick(700, 200, false))
     }
+
+    @Test func theSignatureChangesWhenOnlyACoverChanges() {
+        let a = CoverFlowTiny.signature(count: 3, small: ["x": "1", "y": "2"], large: [:])
+        #expect(a == CoverFlowTiny.signature(count: 3, small: ["y": "2", "x": "1"], large: [:]))
+        #expect(a != CoverFlowTiny.signature(count: 3, small: ["x": "1", "y": "2", "z": "3"], large: [:]))  // a cover came
+        #expect(a != CoverFlowTiny.signature(count: 3, small: ["x": "1", "y": "9"], large: [:]))  // a cover changed
+        #expect(a != CoverFlowTiny.signature(count: 3, small: ["x": "1", "y": "2"], large: ["x": "L"]))
+    }
 }
+

@@ -38,12 +38,17 @@ enum CoverSize {
     /// cover and in its place while it is not in memory. Nil on the Mac. It starts no load.
     /// Once a real cover is `drawn` and has been in memory longer than `softKept`, the copy is
     /// no longer drawn under it (CTO review of #983: the draw cost). With no real cover it always is.
+    /// `largeAsked`: the strip asked for the large cover too (`album` with `large`), so only the
+    /// covers it asked for are looked up here, and no new load starts.
     @MainActor static func soft(_ album: String, small: [String: String], large: [String: String], pixels: CGFloat,
-                                drawn: CGImage?, in artwork: Artwork, now: Double = Date.timeIntervalSinceReferenceDate) -> CGImage? {
+                                drawn: CGImage?, largeAsked: Bool = true, in artwork: Artwork,
+                                now: Double = Date.timeIntervalSinceReferenceDate) -> CGImage? {
         guard let key = CoverFlowTiny.key(small: small[album], large: large[album]), let soft = artwork.soft(key) else { return nil }
         guard drawn != nil else { return soft }
-        let shownSince = ids(small: small[album], large: large[album], pixels: pixels).lazy.compactMap { artwork.loadedAt($0) }.first
-        if let shownSince, now - shownSince > softKept { return nil }
+        // Codex on #983: the arrival time of the picture that is drawn, not of another size
+        // (an old large cover's time would end the copy as a newer small one fades in).
+        let drawnID = ids(small: small[album], large: largeAsked ? large[album] : nil, pixels: pixels).first { artwork.lookup($0) === drawn }
+        if let shownSince = drawnID.flatMap({ artwork.loadedAt($0) }), now - shownSince > softKept { return nil }
         return soft
     }
 

@@ -30,6 +30,9 @@ final class PhoneModel {
     @ObservationIgnored private var tinyBuilds = CoverFlowTiny.Builds()
     @ObservationIgnored private var tinyOnCoverFlow = false
     @ObservationIgnored private var tinySignedIn = false
+    /// The Cover Flow list's signature (`CoverFlowTiny.signature`) and when it was read.
+    @ObservationIgnored private var tinySignature = 0
+    @ObservationIgnored private var tinySignatureAt = -Double.infinity
     @ObservationIgnored private var ticker: Task<Void, Never>?
     /// CLA-365 way A (log only): when the downloaded-only read and the no-network song line run.
     @ObservationIgnored private var downloadedGate = DownloadedLines.Gate()
@@ -205,7 +208,14 @@ final class PhoneModel {
         artwork.flushTiny()
         guard TinyCoverMeasure.ready(state) else { return }
         artwork.tinyOn = tinyBuilds.on
-        guard tinyBuilds.tick(count: state.coverFlowAlbums.count, now: Dependencies.live.now(), building: artwork.tinyBuilding) else { return }
+        // Codex on #983: the list's signature also changes when only its covers change. It walks
+        // the library, so it is read again at most once every 5 s.
+        let now = Dependencies.live.now()
+        if now - tinySignatureAt >= 5 {
+            tinySignature = CoverFlowTiny.signature(count: state.coverFlowAlbums.count, small: state.albumCovers, large: state.albumLargeCovers)
+            tinySignatureAt = now
+        }
+        guard tinyBuilds.tick(count: tinySignature, now: now, building: artwork.tinyBuilding) else { return }
         // The memory lines before and after show what the copies cost in the app's footprint;
         // neither is written when nothing is left to build.
         artwork.tinyBuilt = { [artwork] in PhoneMemory.log(MemoryLine.smallCopiesBuilt, artwork: artwork) }

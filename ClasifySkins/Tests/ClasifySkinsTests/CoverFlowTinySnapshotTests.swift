@@ -65,7 +65,7 @@ extension PocketSnapshotTests {
                 for (name, art) in states {
                     let tag = "cla308-tiny-\(name)-\(glass.rawValue.lowercased())"
                     shots[name] = try renderDark(s, phone, tag, artwork: art)
-                    try renderDark(s, phone, tag, artwork: art, scale: 1)
+                    _ = try renderDark(s, phone, tag, artwork: art, scale: 1)
                 }
                 let soft = try #require(shots["soft"]), none = try #require(shots["none"]), sharpShot = try #require(shots["sharp"])
                 // The middle cover's top left quarter: red in the copy and the real cover; the
@@ -122,7 +122,7 @@ extension PocketSnapshotTests {
         let real = try #require(Self.detailCover(300))
         let now = 1000.0
         func copy(drawn: CGImage?, since: Double?) -> CGImage? {
-            let art = Artwork({ _ in nil }, loadedAt: { _ in since }, soft: { _ in soft })
+            let art = Artwork({ $0 == "l" ? drawn : nil }, loadedAt: { $0 == "l" ? since : now - 100 }, soft: { _ in soft })
             return CoverSize.soft("a", small: ["a": "s"], large: ["a": "l"], pixels: 600, drawn: drawn, in: art, now: now)
         }
         #expect(copy(drawn: nil, since: nil) != nil)  // no real cover: the copy
@@ -130,6 +130,13 @@ extension PocketSnapshotTests {
         #expect(copy(drawn: real, since: now - 0.1) != nil)  // the real one fades in over it
         #expect(copy(drawn: real, since: now - CoverSize.softKept - 0.01) == nil)  // faded in: the copy goes
         #expect(copy(drawn: real, since: nil) != nil)  // no arrival time known: it stays (never a blink)
+        // Codex on #983: the time is the DRAWN picture's. Here the small cover "s" came long ago
+        // but the large one that is drawn came just now: the copy stays under it.
+        #expect(copy(drawn: real, since: now - 0.1) != nil)
+        // A picture drawn that is not what the lookup gives (a kept older picture): it stays.
+        let other = try #require(Self.detailCover(64))
+        let art = Artwork({ $0 == "l" ? other : nil }, loadedAt: { _ in now - 100 }, soft: { _ in soft })
+        #expect(CoverSize.soft("a", small: ["a": "s"], large: ["a": "l"], pixels: 600, drawn: real, in: art, now: now) != nil)
         let none = Artwork({ _ in nil }, soft: { _ in nil })
         #expect(CoverSize.soft("a", small: ["a": "s"], large: [:], pixels: 600, drawn: nil, in: none) == nil)
     }

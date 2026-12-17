@@ -4,6 +4,21 @@
 /// copies are made in the background from the cover files on disk, and from each cover that loads.
 /// Nothing new goes to disk. The rules here are plain values, so they test on Linux.
 public enum CoverFlowTiny {
+    /// Codex on #983: changes when the Cover Flow list changes, also when only its covers do (a
+    /// reread that brings missing covers keeps the album count). Order-free, so equal lists give
+    /// equal values in every launch's dictionary order.
+    public static func signature(count: Int, small: [String: String], large: [String: String]) -> Int {
+        var h = Hasher()
+        h.combine(count)
+        h.combine(small.count)
+        h.combine(large.count)
+        var sum = 0
+        for (album, cover) in small { sum &+= album.hashValue &* 31 &+ cover.hashValue }
+        for (album, cover) in large { sum &+= album.hashValue &* 17 &+ cover.hashValue }
+        h.combine(sum)
+        return h.finalize()
+    }
+
     /// The copy's longer side in pixels (Jason's mock A; plan-2 measured 96 and 128). One constant.
     public static let side = 128
 
@@ -69,8 +84,9 @@ extension CoverFlowTiny {
         /// Copies may be made now (also from covers that load).
         public var on: Bool { !off && !waitsForVisit }
 
-        /// Each tick, with the Cover Flow item count and whether a build still runs. True: start
-        /// a build now (for the items that have no copy).
+        /// Each tick, with a value that changes when the Cover Flow list or its covers change
+        /// (`signature`), and whether a build still runs. True: start a build now (for the items
+        /// that have no copy).
         public mutating func tick(count: Int, now: Double, building: Bool) -> Bool {
             if count != self.count {
                 self.count = count
