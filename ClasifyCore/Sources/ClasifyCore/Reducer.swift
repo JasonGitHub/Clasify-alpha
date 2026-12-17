@@ -795,6 +795,7 @@ extension ReducerRun {
         let wasOffline = s.offline
         let artBefore = (s.artRow, s.library, s.current, s.loadedTracks, s.extraTracks, s.mainArt)  // copies share storage, so this is cheap
         let searchBefore = SearchInputs(s)
+        offlineLate()  // CLA-365 Q8: a cut read's late answer
         let offlineBefore = s.offlineBox  // CLA-365
         apply()
         searchAfter(&s, searchBefore, now: now)

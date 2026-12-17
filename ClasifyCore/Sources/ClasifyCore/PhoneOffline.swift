@@ -43,8 +43,13 @@ struct PhoneOffline: Equatable, Sendable {
     var hadNetwork = false
     /// The last downloaded-only read that worked; nil before one (no filter, CTO Q1).
     var downloaded: DownloadedSet?
-    /// The top list frame that loads, and since when (the 10 s limit, spec s.5).
+    /// The top list frame that loads with no network path, and since when (the 10 s limit,
+    /// spec s.5). CTO on #1000 (Q8): the clock runs only while the path is not satisfied, so a
+    /// big library's long first read with a good network is never cut.
     var loading: LoadClock?
+    /// The frame that the 10 s limit turned into "Can’t reach": its read's late answer still
+    /// fills it (CTO Q8).
+    var cut: LoadClock?
 
     /// The downloaded set the lists filter by now, or nil.
     var filter: DownloadedSet? { setting || noNetwork ? downloaded : nil }
@@ -142,6 +147,7 @@ extension ReducerRun {
             if s.stack.count == load.depth, top.token == load.token, top.loading {
                 top.loading = false
                 top.error = true
+                s.offlineBox.value.cut = load
             }
         }
     }
@@ -151,13 +157,30 @@ extension ReducerRun {
     mutating func offlineAfter(_ before: Heap<PhoneOffline>) {
         guard s.features.offlineMode else { return }
         if before.value.filter != s.offlineBox.value.filter { remapOffline(from: before) }
-        let loads = top.loading && Self.limitsLoad(top.screen)
+        let loads = top.loading && Self.limitsLoad(top.screen) && s.offlineBox.value.path == false  // Q8
         let clock = s.offlineBox.value.loading
         if !loads {
             if clock != nil { s.offlineBox.value.loading = nil }
         } else if clock?.depth != s.stack.count || clock?.token != top.token {
             s.offlineBox.value.loading = LoadClock(depth: s.stack.count, token: top.token, since: now)
         }
+    }
+
+    /// Before the reducer: the late answer of a read that the 10 s limit cut (CTO Q8) loads its
+    /// frame again, so the built handler takes it as on time: songs fill the list, a failed
+    /// read shows the error look again. A frame tried again (a new token) drops it, as built.
+    mutating func offlineLate() {
+        guard s.features.offlineMode, let cut = s.offlineBox.value.cut else { return }
+        let token: Int
+        switch action {
+        case .playlistsLoaded(let t, _), .artistsLoaded(let t, _), .tracksLoaded(let t, _, _), .readFailed(let t, _): token = t
+        default: return
+        }
+        guard token == cut.token else { return }
+        s.offlineBox.value.cut = nil
+        guard s.stack.count == cut.depth, top.token == cut.token, top.error, !top.loading else { return }
+        top.error = false
+        top.loading = true
     }
 
     /// The list screens that the 10 s load limit covers.

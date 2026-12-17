@@ -212,10 +212,11 @@ import Testing
         #expect(s.toast == "You’re offline right now" && !fx.contains { if case .addToLibrary = $0 { true } else { false } })
     }
 
-    @Test func aListLoadsTenSecondsAtMostThenCantReachShows() {
+    @Test func aListLoadsTenSecondsAtMostWithNoNetworkThenCantReachShows() {
         var s = phone()
         s.loadedTracks = []
         s.library = []
+        send(&s, .networkPath(satisfied: false), now: 99)
         send(&s, .wheel(1), .select, now: 100)  // Playlists: its read runs
         #expect(s.top.screen == .playlists && s.top.loading)
         send(&s, .tick, now: 109.9)
@@ -228,8 +229,53 @@ import Testing
         send(&s, .tick, now: 121.9)
         #expect(s.top.loading)  // a new 10 s
         var mac = mainMenu()
+        send(&mac, .networkPath(satisfied: false), now: 99)
         send(&mac, .wheel(1), .select, now: 100)
         send(&mac, .tick, now: 200)
         #expect(mac.top.loading)  // the Mac: as built
+    }
+
+    @Test func aLongReadWithANetworkIsNeverCut() {
+        // CTO Q8 on #1000: a big library's first read can pass 10 s on a good network.
+        var s = phone()
+        s.loadedTracks = []
+        s.library = []
+        online(&s)
+        send(&s, .wheel(1), .select, now: 100)
+        send(&s, .tick, now: 130)
+        #expect(s.top.loading && !s.top.error && !s.offlineDue(at: 130))
+        // The path goes mid-read: the 10 s count from then.
+        send(&s, .networkPath(satisfied: false), now: 131)
+        send(&s, .tick, now: 140.9)
+        #expect(s.top.loading)
+        send(&s, .tick, now: 141)
+        #expect(s.top.error && !s.top.loading)
+    }
+
+    @Test func aLateAnswerAfterCantReachStillFillsTheList() {
+        // CTO Q8 on #1000: the read that the limit cut still fills the list when it comes.
+        var s = phone()
+        s.loadedTracks = []
+        s.library = []
+        send(&s, .networkPath(satisfied: false), now: 99)
+        send(&s, .wheel(1), .select, now: 100)
+        let token = s.top.token
+        send(&s, .tick, now: 110)
+        #expect(s.top.error)
+        send(&s, .playlistsLoaded(token: token, playlists: library), now: 115)
+        #expect(s.top.screen == .playlists && !s.top.loading && !s.top.error)
+        #expect(!s.rows(for: s.top).isEmpty)
+        // A late answer to a read that was tried again is dropped, as built.
+        var t = phone()
+        t.loadedTracks = []
+        t.library = []
+        send(&t, .networkPath(satisfied: false), now: 99)
+        send(&t, .wheel(1), .select, now: 100)
+        let old = t.top.token
+        send(&t, .tick, now: 110)
+        send(&t, .select, now: 112)
+        #expect(t.top.loading && t.top.token != old)
+        send(&t, .playlistsLoaded(token: old, playlists: library), now: 113)
+        #expect(t.top.loading)
     }
 }
