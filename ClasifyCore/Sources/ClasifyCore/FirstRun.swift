@@ -135,6 +135,13 @@ extension ReducerRun {
         return true
     }
 
+    /// A failed read while the writing still runs: the error screen is not shown yet, so a
+    /// Center press does not retry. The retry comes once the flow has faded out (Codex P2).
+    @inline(never) mutating func firstRunCoversError() -> Bool {
+        let flow = s.firstRunBox.value
+        return top.screen == .yourMusic && s.firstRunFade && flow.startAt != nil && flow.failedAt != nil && !flow.exited
+    }
+
     /// The exit: the main menu, with the fade (`NavMove.fade`), or after a failure the built
     /// error screen stays and the flow fades out over it.
     @inline(never) mutating func firstRunExit() {

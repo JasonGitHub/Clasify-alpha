@@ -109,6 +109,9 @@ import Testing
             read(&s, nil, now: 105)
             #expect(s.top.screen == .yourMusic && s.top.error && s.firstRun.failedAt == 105)
             #expect(s.firstRun.allSetAt == nil && close(s.firstRun.exitAt, 108.8) && !s.firstRunSaysAllSet(at: 200))
+            // The writing still covers the error screen: Center does not retry yet (Codex P2).
+            let fx = send(&s, .select, now: 106)
+            #expect(s.top.error && !s.top.loading && !fx.contains { if case .fetchTracks = $0 { true } else { false } })
             send(&s, .tick, now: 108.8)
             #expect(s.top.screen == .yourMusic && s.top.error && s.firstRun.exited && !s.firstRunDue(at: 300))
             // A retry on the built screen is the built setup: its beat, then the push. The
