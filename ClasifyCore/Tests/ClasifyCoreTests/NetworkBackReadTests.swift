@@ -46,4 +46,21 @@ import Testing
         #expect(s.loadedTracks.contains(all))  // the answer is kept
         #expect(fx.contains(.refreshTracks(playlist: all)))  // and the All list reads again
     }
+    /// Codex on #982: the All list was read before (offline, with no covers), and Albums or
+    /// Cover Flow shows. The network comes back: the All list reads again too, not only the
+    /// list on screen, or its playlist-only albums keep no covers.
+    @Test func aReadAllListReadsAgainWhenCoverFlowShows() {
+        let all = Playlist.allSongsID
+        var s = AppState(platform: .phone)
+        s.setupDone = true; s.signedIn = true
+        s.service = .appleMusic; s.words = .appleMusic
+        s.coverFlowShows = .albumsOnly
+        s.library.append(Playlist(id: Playlist.libraryID, name: "", tracks: [Self.song]))
+        s.loadedTracks.insert(Playlist.libraryID); s.readAt[Playlist.libraryID] = 900
+        s.library.append(Playlist(id: all, name: "", tracks: [Self.song]))
+        s.loadedTracks.insert(all); s.readAt[all] = 900
+        s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
+        let fx = send(&s, .libraryStale, now: 1000)
+        #expect(fx.contains(.refreshTracks(playlist: all)))
+    }
 }
