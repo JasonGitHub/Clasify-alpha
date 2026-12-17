@@ -395,7 +395,7 @@ struct FirstMusicView: View {
         let covers = flow.covers
         guard !covers.isEmpty else { return ([], []) }
         let tiles = FirstMusic.tiles.enumerated().map { i, tile -> String? in
-            guard still || t >= FirstMusic.shows(tile) else { return nil }
+            guard still || t >= min(FirstMusic.shows(tile), tile.arrive - FirstMusic.fly) else { return nil }  // on the silk, or already in flight
             return picks.pick(i, wish: covers[tile.cover % covers.count], ready: ready)
         }
         let ambient = FirstMusic.ambient.enumerated().map { i, a -> String? in
