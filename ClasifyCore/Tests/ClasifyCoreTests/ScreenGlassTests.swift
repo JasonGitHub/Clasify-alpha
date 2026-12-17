@@ -14,8 +14,8 @@ import Testing
 
     @Test func onlyThePhoneHasTheScreenRowBeforeClicker() {
         #expect(Features(.phone).screenGlassChoice && !Features(.mac).screenGlassChoice && !Features(.macStore).screenGlassChoice)
-        let rows = phone().rows(for: Frame(screen: .settings))
-        #expect(rows.firstIndex(of: .screenGlass).map { rows[$0 + 3] } == .clicker)  // CLA-226: Keep Screen On between; CLA-360: Brightness
+        let rows = phone().rows(for: Frame(screen: .settingsGroup(.screen)))  // CLA-373: the Screen group's first row
+        #expect(rows.first == .screenGlass)
         #expect(!mainMenu().rows(for: Frame(screen: .settings)).contains(.screenGlass))
         var store = mainMenu()
         store.platform = .macStore
@@ -26,9 +26,10 @@ import Testing
         var s = phone()
         #expect(s.screenGlass == .blue && ScreenGlass.blue.next == .white && ScreenGlass.white.next == .blue)
         s.stack.append(Frame(screen: .settings))
+        s.stack.append(Frame(screen: .settingsGroup(.screen)))  // CLA-373
         s.top.sel = s.rows(for: s.top).firstIndex(of: .screenGlass) ?? -1
         send(&s, .select)
-        #expect(s.screenGlass == .white && s.top.screen == .settings && s.settings.screenGlass == .white)
+        #expect(s.screenGlass == .white && s.top.screen == .settingsGroup(.screen) && s.settings.screenGlass == .white)
         send(&s, .select)
         #expect(s.screenGlass == .blue && s.settings.screenGlass == .blue)
     }

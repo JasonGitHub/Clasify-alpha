@@ -124,6 +124,9 @@ public struct Features: Equatable, Sendable {
     /// (empty, or the service cannot be reached) shows a mark and one line (`Labels.Message.mark`).
     /// The phone only; the Mac keeps its title and help line.
     public var messageMarks: Bool
+    /// CLA-373 (Jason "Perfect. I like this one. Go build this." 03:40 JST 12-18): Settings in
+    /// groups (Music, Screen, Wheel). The phone only; the Mac keeps its flat list.
+    public var settingsGroups: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -163,6 +166,7 @@ public struct Features: Equatable, Sendable {
         fastSpin = mac ? .mac : .phone
         coverFlowFollow = !mac
         messageMarks = !mac
+        settingsGroups = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
