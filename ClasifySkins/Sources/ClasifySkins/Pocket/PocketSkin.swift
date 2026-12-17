@@ -134,7 +134,10 @@ public struct PocketSkin: View {
             // CLA-360: the Brightness setting dims the drawn screen, inside the dark state's content,
             // so Screen On's dark copy is drawn from the dimmed screen.
             DarkScreen(dark: state.backlightDark) {
-                PocketScreen(state: state, input: input, bezel: false).overlay { ScreenDim(dim: state.screenDim) }
+                // CLA-366: a step on the Brightness screen fades; nothing else does.
+                PocketScreen(state: state, input: input, bezel: false).overlay {
+                    if state.features.brightness { ScreenDim(dim: state.screenDim, fades: state.top.screen == .brightness) }
+                }
             }
         } wheel: { side, button in
             ClickWheel(
