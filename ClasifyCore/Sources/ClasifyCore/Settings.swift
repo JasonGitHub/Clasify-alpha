@@ -49,6 +49,8 @@ public struct Settings: Equatable, Sendable {
     /// CLA-226: the iPhone's Keep Screen On setting. Off by default. Saved only as "true": Off
     /// removes the key, so a Mac, which has no such row, writes nothing new.
     public var keepScreenOn = false
+    /// CLA-360: the iPhone's drawn screen brightness, 0 to 100. Saved only below 100.
+    public var brightness = 100
     /// CLA-220: the Cover Flow setting (Apple Music).
     public var coverFlowShows = CoverFlowShows.all
     /// CLA-259: what an artist opens as (Apple Music). My songs by default: an absent key.
@@ -109,6 +111,7 @@ public struct Settings: Equatable, Sendable {
         static let audioQuality = "settings.audioQuality"
         static let screenGlass = "settings.screenGlass"
         static let keepScreenOn = "settings.keepScreenOn"
+        static let brightness = "settings.brightness"
         static let coverFlowShows = "settings.coverFlow"
         static let artistShows = "settings.artists"
         static let nowPlayingBar = "settings.nowPlayingBar"
@@ -153,6 +156,8 @@ public struct Settings: Equatable, Sendable {
         if let v = store.string(forKey: Key.audioQuality).flatMap({ Bool($0) }) { audioQuality = v }
         screenGlass = store.string(forKey: Key.screenGlass).flatMap(ScreenGlass.init(rawValue:))
         keepScreenOn = store.string(forKey: Key.keepScreenOn) == "true"
+        // CLA-360: an unknown or too high value reads as full; a low one as the lowest step.
+        brightness = store.string(forKey: Key.brightness).flatMap { Int($0) }.map { $0 > 100 ? 100 : max($0, 0) } ?? 100
         if let v = store.string(forKey: Key.coverFlowShows).flatMap(CoverFlowShows.init(rawValue:)) { coverFlowShows = v }
         if let v = store.string(forKey: Key.artistShows).flatMap(ArtistShows.init(rawValue:)) { artistShows = v }
         if let v = store.string(forKey: Key.nowPlayingBar).flatMap({ Bool($0) }) { nowPlayingBar = v }
@@ -225,6 +230,7 @@ public struct Settings: Equatable, Sendable {
         store.set(audioQuality ? nil : "false", forKey: Key.audioQuality)  // CLA-272
         store.set(screenGlass?.rawValue, forKey: Key.screenGlass)  // CLA-227: Blue is saved too
         store.set(keepScreenOn ? "true" : nil, forKey: Key.keepScreenOn)  // CLA-226
+        store.set(brightness < 100 ? String(brightness) : nil, forKey: Key.brightness)  // CLA-360: absent = full
         store.set(coverFlowShows.rawValue, forKey: Key.coverFlowShows)
         store.set(artistShows.rawValue, forKey: Key.artistShows)
         store.set(String(nowPlayingBar), forKey: Key.nowPlayingBar)
@@ -271,6 +277,7 @@ extension AppState {
             v.audioQuality = audioQuality
             v.screenGlass = features.screenGlassChoice ? screenGlass : nil  // CLA-227: the Mac saves nothing
             v.keepScreenOn = keepScreenOn
+            v.brightness = brightness
             v.songsScope = songsScope
             v.coverFlowShows = coverFlowShows
             v.artistShows = artistShows
@@ -300,6 +307,7 @@ extension AppState {
             // CLA-227: the phone shows White until a choice is saved; the Mac is always Blue.
             screenGlass = features.screenGlassChoice ? newValue.screenGlass ?? .white : .blue
             keepScreenOn = features.keepScreenOn && newValue.keepScreenOn  // CLA-226: never on the Mac
+            brightness = features.brightness ? newValue.brightness : 100  // CLA-360: the Mac is always full
             songsScope = newValue.songsScope
             coverFlowShows = newValue.coverFlowShows
             artistShows = newValue.artistShows

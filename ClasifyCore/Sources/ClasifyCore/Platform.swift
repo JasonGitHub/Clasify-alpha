@@ -88,6 +88,9 @@ public struct Features: Equatable, Sendable {
     /// CLA-353 (Jason "ok" 12-16): while a song is starting (`AppState.startAskedAt`), a Play
     /// press does not pause; the start goes on and the music comes. The phone only.
     public var playKeepsStart: Bool
+    /// CLA-360 (Jason "ok" 14:46 JST 12-17): the Settings row "Brightness" and its screen, which dim
+    /// the drawn screen (not the phone's own brightness). The phone only.
+    public var brightness: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -120,6 +123,7 @@ public struct Features: Equatable, Sendable {
         loadingShapes = !mac
         playOpensNow = !mac
         playKeepsStart = !mac
+        brightness = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

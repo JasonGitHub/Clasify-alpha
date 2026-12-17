@@ -586,6 +586,8 @@ struct PocketScreen: View {
             PocketPay(state: state, input: input)  // paid flow, spec D
         } else if top.screen == .search {
             PocketSearch(state: state)  // CLA-183, card CS
+        } else if top.screen == .brightness {
+            PocketBrightness(level: state.brightness)  // CLA-360
         } else {
             PocketList(state: state)
         }

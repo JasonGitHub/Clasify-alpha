@@ -157,6 +157,7 @@ private struct TestPanel: View {
         case .noSongs: "On This Mac"
         case .search: "Search"
         case .pay: "myPod"
+        case .brightness: "Brightness"  // CLA-360: the phone only
         }
     }
 
@@ -191,6 +192,7 @@ private struct TestPanel: View {
         case .audioQuality: "Audio Quality: \(state.audioQuality ? "Show" : "Hide")"  // CLA-272
         case .screenGlass: "Screen: \(state.screenGlass.rawValue)"  // CLA-227
         case .keepScreenOn: "Screen On: \(state.keepScreenOn ? "While Playing" : "Off")"  // CLA-226
+        case .brightness: "Brightness"  // CLA-360: the phone only
         case .about: "About"
         case .logOut: "Log Out"
         case .cancel: "Cancel"
