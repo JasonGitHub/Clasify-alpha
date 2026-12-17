@@ -78,17 +78,31 @@ import Testing
     /// library is read; before the launch read ran, the launch read does it.
     @Test func aNewAccountSessionReadsTheDownloadedSetAgainOnce() {
         var follow = DownloadedLines.SessionRead()
-        #expect(!follow.step(session: 0, launchRan: true, ready: true), "the first session is the launch read's")
-        #expect(!follow.step(session: 1, launchRan: true, ready: false), "waits for the new library")
-        #expect(!follow.step(session: 1, launchRan: true, ready: false))
-        #expect(follow.step(session: 1, launchRan: true, ready: true), "reads once the library is read")
-        #expect(!follow.step(session: 1, launchRan: true, ready: true), "once only")
-        #expect(!follow.step(session: 2, launchRan: false, ready: true), "the launch read has not run: it reads the new account")
-        #expect(!follow.step(session: 2, launchRan: true, ready: true))
-        #expect(!follow.step(session: 3, launchRan: true, ready: false))
-        #expect(!follow.step(session: 4, launchRan: true, ready: false), "two changes in a row: one read")
-        #expect(follow.step(session: 4, launchRan: true, ready: true))
-        #expect(!follow.step(session: 4, launchRan: true, ready: true))
+        func step(_ session: Int, launchRan: Bool = true, ready: Bool) -> Bool {
+            follow.step(session: session, launchRan: launchRan, ready: ready)
+        }
+        let r1 = step(0, ready: true)
+        #expect(!r1, "the first session is the launch read's")
+        let r2 = step(1, ready: false)
+        #expect(!r2, "waits for the new library")
+        let r3 = step(1, ready: false)
+        #expect(!r3)
+        let r4 = step(1, ready: true)
+        #expect(r4, "reads once the library is read")
+        let r5 = step(1, ready: true)
+        #expect(!r5, "once only")
+        let r6 = step(2, launchRan: false, ready: true)
+        #expect(!r6, "the launch read has not run: it reads the new account")
+        let r7 = step(2, ready: true)
+        #expect(!r7)
+        let r8 = step(3, ready: false)
+        #expect(!r8)
+        let r9 = step(4, ready: false)
+        #expect(!r9, "two changes in a row: one read")
+        let r10 = step(4, ready: true)
+        #expect(r10)
+        let r11 = step(4, ready: true)
+        #expect(!r11)
     }
 
     /// The proof line for Jason's phone: the song count to hold against the Music app's
