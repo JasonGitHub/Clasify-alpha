@@ -1,0 +1,115 @@
+import Foundation
+import Testing
+@testable import ClasifyCore
+
+/// CLA-308, CLA-364 (log only): the Cover Flow glide frame-time line.
+@Suite struct CoverFlowGlideTests {
+    /// A glide at 60 Hz with every frame made: no gaps, no tick without a new frame.
+    @Test func anEvenGlideAt60Hz() {
+        var g = CoverFlowGlide()
+        for i in 0..<31 {
+            let t = 10 + Double(i) / 60
+            g.frame(at: t, covers: 15)
+            g.tick(at: t + 0.001, period: 1.0 / 60)
+        }
+        #expect(g.line() == "cover flow glide: 500 ms moving, 31 frames, 60 fps, longest gap 17 ms, "
+            + "gaps over 12 ms: 30, over 25 ms: 0, over 42 ms: 0; display ticks 30 every 17 ms, 0 with no new frame, 0 late, longest 17 ms; "
+            + "covers drawn per frame max 15; cover lookups per frame median 0.0 ms, max 0.0 ms; loads landed 0, at most 0 in one frame, in 0 frames")
+    }
+
+    /// Jason's recording: every other picture repeated (30 new pictures a second on a 60 Hz screen).
+    @Test func everyOtherScreenFrameWithNoNewPicture() {
+        var g = CoverFlowGlide()
+        for i in 0..<20 {
+            let t = Double(i) / 60
+            if i % 2 == 0 { g.frame(at: t, covers: 13) }
+            g.tick(at: t + 0.001, period: 1.0 / 60)
+        }
+        let line = g.line() ?? ""
+        #expect(line.hasPrefix("cover flow glide: 300 ms moving, 10 frames, 30 fps, longest gap 33 ms, gaps over 12 ms: 9, over 25 ms: 9, over 42 ms: 0;"))
+        #expect(line.contains("display ticks 19 every 17 ms, 10 with no new frame, 0 late, longest 17 ms"))
+    }
+
+    /// A busy main thread: a late tick and a long gap.
+    @Test func aBusyMainThreadMakesALateTick() {
+        var g = CoverFlowGlide()
+        for t in [0.0, 1.0 / 60, 2.0 / 60, 2.0 / 60 + 0.05, 3.0 / 60 + 0.05] {
+            g.frame(at: t, covers: 15)
+            g.tick(at: t + 0.001, period: 1.0 / 60)
+        }
+        let line = g.line() ?? ""
+        #expect(line.contains("longest gap 50 ms, gaps over 12 ms: 4, over 25 ms: 1, over 42 ms: 1;"))
+        #expect(line.contains("display ticks 4 every 17 ms, 0 with no new frame, 1 late, longest 50 ms"))
+    }
+
+    /// Lookups and loads count for the frame they come after; two glides add their moving time.
+    @Test func lookupsAndLoadsCountPerFrame() {
+        var g = CoverFlowGlide()
+        g.frame(at: 0, covers: 13)
+        g.lookedUp(0.002)
+        g.loadLanded()
+        g.loadLanded()
+        g.frame(at: 1.0 / 60, covers: 15)
+        g.lookedUp(0.001)
+        g.frame(at: 2.0 / 60, covers: 15)
+        // A new glide 1 s later.
+        g.frame(at: 1, covers: 15)
+        g.loadLanded()
+        g.frame(at: 1 + 1.0 / 60, covers: 15)
+        let line = g.line() ?? ""
+        #expect(line.hasPrefix("cover flow glide: 50 ms moving, 5 frames, 60 fps,"))
+        #expect(line.contains("display ticks 0;"))
+        #expect(line.hasSuffix("cover lookups per frame median 0.0 ms, max 2.0 ms; loads landed 3, at most 2 in one frame, in 2 frames"))
+    }
+
+    @Test func noFrameNoLine() {
+        #expect(CoverFlowGlide().line() == nil)
+    }
+
+    /// The probe: the display link starts with a glide and stops after it; close gives the line once.
+    @MainActor @Test func theProbeStartsAndStopsTheTicks() {
+        let p = CoverFlowGlideProbe()
+        var starts = 0
+        p.onGlideStart = { starts += 1 }
+        p.frame(at: 0, covers: 15)
+        p.frame(at: 0.016, covers: 15)
+        #expect(starts == 1)
+        #expect(p.tick(at: 0.02, period: 1.0 / 60))
+        #expect(!p.tick(at: 0.5, period: 1.0 / 60))  // no frame for 0.1 s: the glide ended
+        p.frame(at: 1, covers: 15)
+        #expect(starts == 2)
+        p.loadLanded(at: 3)  // not moving: not counted
+        #expect(p.close()?.contains("loads landed 0") == true)
+        #expect(p.close() == nil)
+    }
+
+    /// The tiny cover measure's line (CLA-308 plan-2).
+    @Test func theTinyCoverMeasureLine() {
+        let line = TinyCoverMeasure.line(
+            items: 600,
+            sizes: [.init(side: 96, made: 580, seconds: 1.84, bytes: 20_900_000), .init(side: 128, made: 580, seconds: 2.1, bytes: 37_100_000)],
+            from: .init(small: 570, large: 10, missing: 20, failed: 0))
+        #expect(line == "tiny covers: 600 items; 96 px: 580 in 1840 ms (3.2 ms each), 20.9 MB; 128 px: 580 in 2100 ms (3.6 ms each), 37.1 MB; "
+            + "from small files 570, large files 10, not on disk 20, did not decode 0")
+        #expect(TinyCoverMeasure.line(items: 0, sizes: [.init(side: 96, made: 0, seconds: 0, bytes: 0)], from: .init())
+            == "tiny covers: 0 items; 96 px: 0 in 0 ms (- ms each), 0.0 MB; from small files 0, large files 0, not on disk 0, did not decode 0")
+    }
+
+    /// The measure waits for the library, and takes each Cover Flow item's two cover IDs.
+    @Test func theTinyCoverMeasureWaitsForTheLibrary() {
+        var s = withCoverFlow(["A album", "B album"])
+        #expect(!TinyCoverMeasure.ready(AppState()))
+        s.signedIn = true
+        s.playlistsLoaded = true
+        #expect(TinyCoverMeasure.ready(s) == !s.coverFlowAlbums.isEmpty)
+        #expect(TinyCoverMeasure.items(in: s).count == s.coverFlowAlbums.count)
+    }
+
+    /// The disk store's file place for a read outside the store (no write).
+    @Test func theDiskFilePlace() {
+        let store = DiskCoverStore(folder: URL(fileURLWithPath: "/tmp/covers"))
+        let url = store.fileURL(for: "https://is1-ssl.mzstatic.com/image/thumb/a/300x300bb.jpg")
+        #expect(url.deletingLastPathComponent().path == "/tmp/covers")
+        #expect(url.lastPathComponent == DiskCoverStore.fileName("https://is1-ssl.mzstatic.com/image/thumb/a/300x300bb.jpg"))
+    }
+}
