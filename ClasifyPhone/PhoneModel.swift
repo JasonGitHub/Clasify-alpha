@@ -56,6 +56,8 @@ final class PhoneModel {
     @ObservationIgnored private let lock = PhoneLockActivity()
     /// CLA-269: notices a change of the iPhone's Apple account while the app runs.
     @ObservationIgnored private let accountWatch: PhoneAccountWatch
+    /// CLA-367 PR 3: the songs' cover IDs between launches (`coverIDs.json` in Caches).
+    @ObservationIgnored private let coverIDs = PhoneCoverIDs()
 
     init() {
         // CLA-230: the play log, in memory only. Its first line says which app and iOS this is.
@@ -100,6 +102,7 @@ final class PhoneModel {
         // CLA-202: the last main menu covers, drawn from the disk cache before the library read.
         let covers = PhoneCovers()
         store.send(.coversRemembered(covers.remembered))
+        coverIDs.load(into: store)  // CLA-367 PR 3: comes in a moment later, off the main actor
         store.send(.launch)  // restores the stored login
         // The reducer's timers run on .tick, which this loop sends when `AppState.tickDue(at:)` says so.
         // CLA-224: the lock screen card's back, play/pause and next send the wheel's keys.
@@ -127,14 +130,16 @@ final class PhoneModel {
         artwork.onCoverFlowClosed = { [weak artwork] in
             if let artwork { PhoneMemory.log(MemoryLine.coverFlowClose, artwork: artwork) }
         }
-        ticker = Task { [weak self, weak store, artwork, covers, lock, backlight, batteryLog, badgeLog, frameRate] in
+        ticker = Task { [weak self, weak store, artwork, covers, coverIDs, lock, backlight, batteryLog, badgeLog, frameRate] in
             let beat = Beat()  // tech debt step 2: the beat's rules and order are in the core
             // One step; `state` is the copy read at the top of the beat.
             @MainActor func run(_ step: BeatStep, _ state: AppState) {
                 switch step {
                 case .send(let action): store?.send(action)
                 case .prefetchCovers: artwork.prefetchNext(in: state)
-                case .rememberCovers: covers.update(from: state)
+                case .rememberCovers:
+                    covers.update(from: state)
+                    coverIDs.update(from: state)  // CLA-367 PR 3
                 case .updateLockCard: lock.update(from: state, artwork: artwork)
                 case .badgeLog: badgeLog.tick(state)  // CLA-318
                 case .backlight(let dark):
@@ -307,6 +312,7 @@ final class PhoneModel {
         // The person's level comes back before anything else when the app leaves the front.
         if active { backlight.enter() } else { backlight.leave() }
         store.send(active ? .appActive : .appInactive)
+        if !active { coverIDs.update(from: store.state, leaving: true) }  // CLA-367 PR 3: a changed table goes to disk now
     }
 
     /// An input from the skin. A press of the center button or of the ring (MENU, play, next,

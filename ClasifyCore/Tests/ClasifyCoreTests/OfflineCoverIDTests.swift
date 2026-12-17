@@ -14,8 +14,9 @@ import Testing
         Track(id: "a2", title: "a2", artist: "x", duration: 100, coverID: "c-a", album: album, number: 2),
         Track(id: "b1", title: "b1", artist: "y", duration: 100, coverID: "c-b", album: other, number: 1),
     ]
-    /// The same songs, read with no network: no cover IDs.
-    static let offline = songs.map { var t = $0; t.coverID = nil; t.largeCoverID = nil; return t }
+    /// The same songs, read with no network: no cover IDs, and the read could not say
+    /// (`Track.coverUnknown`, PR 3).
+    static let offline = songs.map { var t = $0; t.coverID = nil; t.largeCoverID = nil; t.coverUnknown = true; return t }
 
     func albumsRead() -> AppState {
         var s = mainMenu()
