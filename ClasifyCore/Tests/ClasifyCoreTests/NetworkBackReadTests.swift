@@ -40,8 +40,9 @@ import Testing
         s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
         #expect(s.albumsHaveAll)
         s.artTok = 7; s.artReads[all] = 7
-        send(&s, .libraryStale)
-        let fx = send(&s, .artTracksRead(token: 7, playlist: all, tracks: [Self.song]))
+        send(&s, .libraryStale, now: 1000)
+        // A real clock (seconds since 2001): a list with no read time is older than `staleAfter`.
+        let fx = send(&s, .artTracksRead(token: 7, playlist: all, tracks: [Self.song]), now: 1001)
         #expect(s.loadedTracks.contains(all))  // the answer is kept
         #expect(fx.contains(.refreshTracks(playlist: all)))  // and the All list reads again
     }
