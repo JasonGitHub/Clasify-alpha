@@ -221,7 +221,9 @@ public actor CoverIDFile {
     public func write(_ table: CoverIDTable) -> String {
         let started = ContinuousClock.now
         do {
-            let data = try JSONEncoder().encode(table)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .withoutEscapingSlashes  // addresses as they are, not "\/"
+            let data = try encoder.encode(table)
             try data.write(to: url, options: .atomic)
             return "cover IDs file: wrote " + Self.counts(table, bytes: data.count, since: started)
         } catch {

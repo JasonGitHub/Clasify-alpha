@@ -225,11 +225,13 @@ import Testing
     /// CTO: the measured size and times for a full table (20,000 songs on 2,000 albums), on
     /// the CI machine. The play log gives the iPhone's own (`cover IDs file:` lines).
     @Test func aFullTableMeasure() async throws {
+        // Apple's real addresses look like ".../Music126/v4/ab/cd/ef/<uuid>/196589.jpg/300x300bb.jpg".
+        let albums = (0..<CoverIDTable.cap / 10).map { "1\($0 % 9)6/v4/ab/cd/ef/\(UUID().uuidString.lowercased())/\(196_589 + $0).jpg" }
         var b = CoverIDTable.Builder()
         for i in 0..<CoverIDTable.cap {
-            let c = "a\(i / 10)/Music1\(i % 7)/v4/\(UUID().uuidString.prefix(8))"
-            _ = b.add("i.\(UUID().uuidString.prefix(14))", small: Self.small(c), large: Self.large(c))
+            _ = b.add("i.\(UUID().uuidString.prefix(14))", small: Self.small(albums[i / 10]), large: Self.large(albums[i / 10]))
         }
+        #expect(b.table.coverCount == CoverIDTable.cap / 10)
         let table = b.table
         #expect(table.songCount == CoverIDTable.cap)
         let disk = try file()
@@ -247,6 +249,6 @@ import Testing
         let headers: Int = 16 * (table.small.count * 2 + table.songs.count) + 8 * table.songs.count
         let estimate: Int = smallBytes + largeBytes + songBytes + headers + 48 * memory.place.count
         print("CLA-367 measure: \(wrote); \(read.line); index \(indexMs) ms; file \(bytes) bytes; memory ~\(estimate / 1000) KB")
-        #expect(bytes < 3_000_000)
+        #expect(bytes < 2_000_000)
     }
 }

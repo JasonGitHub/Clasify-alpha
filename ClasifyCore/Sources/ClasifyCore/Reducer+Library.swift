@@ -309,6 +309,7 @@ extension ReducerRun {
 
         case .coverIDsRemembered(let table):
             s.rememberedCoverIDs = RememberedCoverIDs(table)
+            s.fillRememberedCovers()
 
         case .tracksRefreshed, .artTracksRead: applyRefresh()
 

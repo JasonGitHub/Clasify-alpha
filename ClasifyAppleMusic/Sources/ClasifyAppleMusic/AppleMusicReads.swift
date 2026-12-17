@@ -672,11 +672,12 @@ public enum AppleMusicReads {
     /// Store `Track`s from MusicKit songs, with covers that `ArtworkLoader` can load.
     static func tracks(_ songs: [Song]) async -> [ClasifyCore.Track] {
         // Own cover first, then the catalog reads, then the iTunesLibrary item (macOS 27).
-        var covers = await catalogCovers(songs)
+        let catalog = await catalogCovers(songs)
+        var covers = catalog.covers
         let missing = songs.filter { cover($0.artwork) == nil && covers[$0.id] == nil }
         let more = await libraryCovers(missing)
         covers.merge(more) { first, _ in first }
-        return songs.map { track($0, cover: covers[$0.id]) }
+        return songs.map { track($0, cover: covers[$0.id], coverUnknown: catalog.unknown.contains($0.id)) }
     }
 
     /// Covers from Apple's iTunesLibrary framework (`AppleMusicArt`) for library songs with no
@@ -741,20 +742,20 @@ public enum AppleMusicReads {
     /// name the same recording on several releases, so the release with the song's own album
     /// title wins, and only that one gives the song a catalog ID (`catalogID(_:)`). A
     /// failed read leaves those songs without a cover; the list is never lost.
-    private static func catalogCovers(_ songs: [Song]) async -> [MusicItemID: Cover] {
+    private static func catalogCovers(_ songs: [Song]) async -> (covers: [MusicItemID: Cover], unknown: Set<MusicItemID>) {
         var byID: [String: [Song]] = [:], byISRC: [String: [Song]] = [:]
         for song in songs where cover(song.artwork) == nil {
             if let id = catalogID(song) { byID[id, default: []].append(song) }
             else if let isrc = song.isrc, !isrc.isEmpty { byISRC[isrc, default: []].append(song) }
         }
         var covers: [MusicItemID: Cover] = [:]
-        let ids = await catalogRead(Array(byID.keys)) {
+        let (ids, idsComplete) = await catalogRead(Array(byID.keys)) {
             MusicCatalogResourceRequest<Song>(matching: \.id, memberOf: $0.map { MusicItemID($0) })
         }
         for item in ids {
             for song in byID[item.id.rawValue] ?? [] where covers[song.id] == nil { covers[song.id] = cover(item.artwork) }
         }
-        let byRecording = await catalogRead(Array(byISRC.keys)) {
+        let (byRecording, recordingsComplete) = await catalogRead(Array(byISRC.keys)) {
             MusicCatalogResourceRequest<Song>(matching: \.isrc, memberOf: $0)
         }
         for (isrc, mine) in byISRC {
@@ -766,7 +767,13 @@ public enum AppleMusicReads {
                 if covers[song.id] == nil { covers[song.id] = cover((same ?? any).artwork) }
             }
         }
-        return covers
+        // CLA-367 PR 3: a read that was skipped (no network) or failed after its tries cannot say
+        // whether its songs have a cover. Those with none found stay "unknown" (`Track.coverUnknown`),
+        // so they keep a cover ID known before. A read that answered says "no cover".
+        var unknown: Set<MusicItemID> = []
+        if !idsComplete { for song in byID.values.joined() where covers[song.id] == nil { unknown.insert(song.id) } }
+        if !recordingsComplete { for song in byISRC.values.joined() where covers[song.id] == nil { unknown.insert(song.id) } }
+        return (covers, unknown)
     }
 
     /// CLA-220 (Jason, build 22: "Classical Concentration" showed the notes): a library playlist
@@ -928,10 +935,10 @@ public enum AppleMusicReads {
     /// `missedCovers` (CLA-202: covers that came only later).
     private static func catalogRead<Item: FilterableMusicItem & Decodable & Sendable>(
         _ values: [String], waits: [Duration] = Retry.catalogWaits, _ request: ([String]) -> MusicCatalogResourceRequest<Item>
-    ) async -> [Item] {
+    ) async -> (items: [Item], complete: Bool) {
         guard values.isEmpty || NetworkPathLog.shared.gate.mayAsk() else {  // CLA-367: no network, no tries
             PlayLog.shared.add("catalog read \(values.count) keys skipped: no network")
-            return []
+            return ([], false)
         }
         let batches = stride(from: 0, to: values.count, by: 100).map { Array(values[$0..<min($0 + 100, values.count)]) }
         let started = ContinuousClock.now
@@ -948,7 +955,7 @@ public enum AppleMusicReads {
                 + (read.failed ? ", some failed" : "") + ", \(PlayLog.ms(since: started)) ms"
                 + (NetworkPathLog.shared.gate.satisfied == nil ? ", network not known yet" : ""))  // CLA-367
         }
-        return read.values.flatMap { Array($0) }
+        return (read.values.flatMap { Array($0) }, !read.failed)
     }
 
     /// CLA-314: an error's kind for the play log: its NSError domain and code only, never its text.
@@ -977,7 +984,7 @@ public enum AppleMusicReads {
     /// `catalogID(song) != nil`: the catalog ID in its play parameters, or the one an ISRC read
     /// matched by the same album title (`foundCatalogIDs`, set by `catalogCovers` before the
     /// keys are made). An ISRC read of another release gives a cover but no catalog ID.
-    static func track(_ song: Song, cover catalog: Cover? = nil) -> ClasifyCore.Track {
+    static func track(_ song: Song, cover catalog: Cover? = nil, coverUnknown: Bool = false) -> ClasifyCore.Track {
         let own = Self.cover(song.artwork)
         let art = own ?? catalog
         let album = song.albumTitle.map { title in
@@ -988,7 +995,8 @@ public enum AppleMusicReads {
         return ClasifyCore.Track(
             id: AppleMusicID.song(song.id), title: song.title, artist: song.artistName,
             duration: song.duration ?? 0, coverID: art?.small,
-            album: album, disc: song.discNumber, number: song.trackNumber, largeCoverID: art?.large
+            album: album, disc: song.discNumber, number: song.trackNumber, largeCoverID: art?.large,
+            coverUnknown: coverUnknown  // CLA-367 PR 3: the catalog read could not say
         )
     }
 }
