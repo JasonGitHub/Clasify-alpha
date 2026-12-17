@@ -79,6 +79,24 @@ import Testing
         }
     }
 
+    /// Codex on set #1011: the account changes after the first read and before the exit, and
+    /// the new account has no access. The access screen stays; the exit does not put the main
+    /// menu over it with no login, and the flow is over.
+    @Test func anAccountChangeBeforeTheExitKeepsTheAccessScreen() {
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            read(&s, songs, now: 105)
+            #expect(s.setupDone && s.signedIn && close(s.firstRun.exitAt, 111.1))
+            send(&s, .accountChanged, now: 106)
+            send(&s, .accessDenied(token: s.authAttempt), now: 107)
+            #expect(s.top.screen == .accessOff && !s.signedIn)
+            #expect(!s.firstRunDue(at: 111.1))
+            send(&s, .tick, now: 111.1)
+            #expect(s.top.screen == .accessOff && !s.signedIn)
+        }
+    }
+
     @Test func aLibraryReadyDuringTheWritingSaysAllSetAfterItAndLeavesAt8_1s() {
         on {
             var s = newPhone()
