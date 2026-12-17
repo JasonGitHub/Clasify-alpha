@@ -38,6 +38,10 @@ public struct CoverFlowLoads: Sendable {
     private var shownAtStop: Set<String> = []
     private var empty: Set<String> = []
     private var emptyCount = 0
+    /// CTO 12-18 (build 122 log): drawn covers not in memory that showed their soft copy (part 1),
+    /// each counted once per stay in the drawn set. They show a picture, so they are not empty.
+    private var soft: Set<String> = []
+    private var softCount = 0
     /// CLA-367: the drawn albums with no cover ID (the notes; a read with no network can lose
     /// it), each counted once per stay in the drawn set. `empty` never sees them: they ask no load.
     private var noCover: Set<String> = []
@@ -85,6 +89,7 @@ public struct CoverFlowLoads: Sendable {
             if sel != nil { endStop(at: now) }
             let lines = sel == nil ? []
                 : ["cover flow: \(moves) moves, \(emptyCount) covers drawn empty"
+                    + (softCount > 0 ? ", \(softCount) with a soft copy" : "")
                     + (noCoverCount > 0 ? ", no cover ID \(noCoverCount)" : ""), visit.line(), visit.restLine()]
             visit = CoverFlowVisitLog()
             seen = []
@@ -98,6 +103,8 @@ public struct CoverFlowLoads: Sendable {
             shownAtStop = []
             empty = []
             emptyCount = 0
+            soft = []
+            softCount = 0
             noCover = []
             noCoverCount = 0
             ringPaused = false
@@ -129,6 +136,13 @@ public struct CoverFlowLoads: Sendable {
         if changed {
             drawn = covers
             empty.formIntersection(covers)  // a cover that leaves and comes back counts again
+            soft.formIntersection(covers)
+            // Build 122 log ("longest empty 45046 ms"): an empty cover that leaves the screen ends
+            // its empty time there; off screen it is not seen empty.
+            for (id, at) in missAt where !covers.contains(id) {
+                visit.emptyEnded(after: now - at)
+                missAt[id] = nil
+            }
         }
         // CLA-367: read only when the middle moved or the drawn covers changed (a read that
         // lost cover IDs changes them), not on every 250 ms look: it reads the album covers again.
@@ -193,11 +207,15 @@ public struct CoverFlowLoads: Sendable {
 
     /// A cover drawn that is not in memory. `loading`: its load runs already. `wanted`: the
     /// loader keeps it (the playing and next songs', the menu's, the drawn ones, the ring).
-    public mutating func missed(_ coverID: String, loading: Bool, wanted: Bool, now: Double) -> Ask {
+    /// `soft`: its soft copy (part 1) shows in its place, so the log does not count it as empty.
+    public mutating func missed(_ coverID: String, loading: Bool, wanted: Bool, soft shown: Bool = false, now: Double) -> Ask {
         let waits = lineSet.contains(coverID)
         if waits && !loading { lineAsked.insert(coverID) }
-        if inVisit, !around.contains(coverID), passedSince.insert(coverID).inserted { visit.passedEmpty() }
-        if drawn.contains(coverID), empty.insert(coverID).inserted {
+        if inVisit, !around.contains(coverID), passedSince.insert(coverID).inserted { visit.passedEmpty(soft: shown) }
+        if shown {
+            if drawn.contains(coverID), soft.insert(coverID).inserted { softCount += 1 }
+            if inVisit { pictureShows(coverID, now: now) }  // Codex on #997: a soft copy that came after an empty draw
+        } else if drawn.contains(coverID), empty.insert(coverID).inserted {
             emptyCount += 1
             if inVisit {
                 visit.miss(loading ? .loading : seen.contains(coverID) ? .dropped : .notStarted)
@@ -230,7 +248,12 @@ public struct CoverFlowLoads: Sendable {
     public mutating func arrived(_ coverID: String, now: Double) {
         guard inVisit else { return }
         seen.insert(coverID)
-        // The stop log: either cover of a visible album ends its blank (the large one shows it too).
+        pictureShows(coverID, now: now)
+    }
+
+    /// A picture of the cover shows from `now`: its own, or its soft copy. Its empty time ends,
+    /// and its album's blank at this stop (either cover of a visible album ends it).
+    private mutating func pictureShows(_ coverID: String, now: Double) {
         if let small = visible[coverID], shownAtStop.insert(small).inserted, let at = missAt[small] {
             blankAtStop(now - max(at, movedAt + Self.restAfter))
         }

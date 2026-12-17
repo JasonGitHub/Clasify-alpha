@@ -158,14 +158,21 @@ public struct CoverIDWrites: Sendable {
     private var writtenAt = -Double.infinity
     private var pending: CoverIDTable?
     private var wasSignedIn = false
+    /// The launch read of the file has ended (found, absent or not decoding). Codex on #988:
+    /// before it, a table built from the store lacks the remembered songs, so no write.
+    private var launchDone = false
     /// A sign-out came after the launch read began: its table must not come in.
     public private(set) var signedOutSinceStart = false
 
     public init() {}
 
-    /// The table in the file at launch: the same table is not written again.
-    public mutating func loaded(_ table: CoverIDTable) {
-        if written == nil { written = table }
+    /// The launch read ended, with the table in the file (nil: none, or it did not decode). The
+    /// same table is not written again. The next look builds the table again, now with the
+    /// remembered songs in the store.
+    public mutating func launchRead(_ table: CoverIDTable?) {
+        launchDone = true
+        if let table, written == nil { written = table }
+        readsSeen = nil
     }
 
     /// One look at the store (the app's beat, and `leaving` when the app leaves the front).
@@ -178,10 +185,19 @@ public struct CoverIDWrites: Sendable {
             return .remove
         }
         wasSignedIn = true
+        guard launchDone else { return .none }  // the reads that came first are looked at after it
         if s.readAt != readsSeen {
             readsSeen = s.readAt
             let table = s.coverIDsToRemember()
-            pending = table.isEmpty || table == written ? nil : table
+            if table == written {
+                pending = nil
+            } else if table.isEmpty {
+                // Codex on #988: every remembered song lost its cover. An empty table replaces a
+                // file with songs, so the cleared IDs do not come back; it never replaces no file.
+                pending = written?.isEmpty == false ? table : nil
+            } else {
+                pending = table
+            }
         }
         guard let table = pending, leaving || now - writtenAt >= Self.every else { return .none }
         pending = nil

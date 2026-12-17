@@ -30,8 +30,9 @@ public struct CoverFlowVisitLog: Sendable {
     /// glide), the stops with a blank cover, the blank covers and the longest blank, in seconds.
     private(set) var stops = 0, blankStops = 0, blanks = 0
     private(set) var longestBlank = 0.0
-    /// Covers asked empty that the strip draws only while it glides past (not around the middle).
-    private(set) var passed = 0
+    /// Covers asked empty that the strip draws only while it glides past (not around the middle),
+    /// and those of them that showed their soft copy (part 1) in its place.
+    private(set) var passed = 0, passedSoft = 0
     /// Moves of the middle by more than one place (the big letter's jumps).
     private(set) var jumps = 0
 
@@ -80,18 +81,22 @@ public struct CoverFlowVisitLog: Sendable {
         longestBlank = max(longestBlank, seconds)
     }
 
-    /// A cover that the strip draws in a glide past it was asked while not in memory.
-    public mutating func passedEmpty() { passed += 1 }
+    /// A cover that the strip draws in a glide past it was asked while not in memory; `soft`: its
+    /// soft copy showed in its place.
+    public mutating func passedEmpty(soft: Bool = false) {
+        if soft { passedSoft += 1 } else { passed += 1 }
+    }
 
     /// The middle moved by more than one place.
     public mutating func jumped() { jumps += 1 }
 
     /// "cover flow at rest: 12 stops, 3 with a blank cover, 5 blank covers, longest blank 240 ms;
-    /// passed in a glide: 812 asked empty; jumps over 1 place: 40"
+    /// passed in a glide: 812 asked empty, 300 with a soft copy; jumps over 1 place: 40" (the soft
+    /// part only when there are some).
     public func restLine() -> String {
         "cover flow at rest: \(stops) stops, \(blankStops) with a blank cover, \(blanks) blank covers, "
-            + "longest blank \(Int((longestBlank * 1000).rounded())) ms; passed in a glide: \(passed) asked empty; "
-            + "jumps over 1 place: \(jumps)"
+            + "longest blank \(Int((longestBlank * 1000).rounded())) ms; passed in a glide: \(passed) asked empty"
+            + (passedSoft > 0 ? ", \(passedSoft) with a soft copy" : "") + "; jumps over 1 place: \(jumps)"
     }
 
     /// "cover flow: empty draws: 12 loading, 20 not started, 6 dropped before, longest empty 340 ms;

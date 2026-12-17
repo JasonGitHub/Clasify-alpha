@@ -39,6 +39,8 @@ public struct CoverFlowGlide: Sendable, Equatable {
     private var lookups: [Double] = []
     private var lookupNow = 0.0
     private var landed = 0, landedMax = 0, framesWithLanding = 0, landedNow = 0
+    /// CTO 12-18 (build 122 log): the gaps over 25 ms with a cover load landed in them, and without.
+    private var slowWithLanding = 0, slowWithout = 0
 
     /// CLA-364: what the glide asked for (the display link's range); nil before CLA-364 ran.
     public var asked: FrameRateRequest.Asked?
@@ -54,6 +56,9 @@ public struct CoverFlowGlide: Sendable, Equatable {
         if !resting, let last = frames.last, time - last <= Self.idle {
             gaps.append(time - last)
             moving += time - last
+            if time - last > 0.025 {
+                if landedNow > 0 { slowWithLanding += 1 } else { slowWithout += 1 }
+            }
         } else {
             lastTick = nil  // the display link starts again with the glide
             dropHeldTicks()  // the last glide's ticks after its last frame
@@ -126,6 +131,7 @@ public struct CoverFlowGlide: Sendable, Equatable {
     /// 12 ms: 60, over 25 ms: 20, over 42 ms: 6; display ticks 259 every 17 ms, 60 with no new
     /// frame, 41 late, longest 48 ms; covers drawn per frame max 15; cover lookups per frame
     /// median 0.4 ms, max 3.1 ms; loads landed 30, at most 3 in one frame, in 25 frames".
+    /// Then "; gaps over 25 ms with a landing 12, without 8" (a cover load landed in the gap).
     /// CLA-364: with `asked`, it ends with "; asked 120 yes" (or "no (switch off)").
     /// The gap limits are 1.5 frames at 120 Hz, 1.5 and 2.5 frames at 60 Hz. Nil with no frame.
     public func line() -> String? {
@@ -142,6 +148,7 @@ public struct CoverFlowGlide: Sendable, Equatable {
             + "\(ticksPart); covers drawn per frame max \(coversMax); "
             + "cover lookups per frame median \(tenths(CoverFlowVisitLog.median(all))) ms, max \(tenths(all.max() ?? 0)) ms; "
             + "loads landed \(landed), at most \(max(landedMax, landedNow)) in one frame, in \(framesWithLanding + (landedNow > 0 ? 1 : 0)) frames"
+            + "; gaps over 25 ms with a landing \(slowWithLanding), without \(slowWithout)"
             + (asked.map { "; \($0.text)" } ?? "")  // CLA-364
     }
 
