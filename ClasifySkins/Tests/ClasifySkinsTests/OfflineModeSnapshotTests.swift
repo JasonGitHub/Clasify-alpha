@@ -154,4 +154,16 @@ extension PocketSnapshotTests {
             }
         }
     }
+
+    /// Designer 2 follow-up (DO NOT MERGE): the title bar with the battery beside the airplane
+    /// and the play mark, Pro Max 3x, White and Blue.
+    @Test func offlineMarkBesideTheBatteryPicture() throws {
+        let phone = try #require(Self.phones.first { $0.name == "pro-max" })
+        for glass in [ScreenGlass.white, .blue] {
+            var s = offlinePhone([.main])
+            s.battery = Battery(level: 0.8, charging: false, onPower: false)
+            s.screenGlass = glass
+            _ = try renderDark(s, phone, "cla365-battery-\(glass.rawValue.lowercased())-s3", artwork: .none, scale: 3)
+        }
+    }
 }
