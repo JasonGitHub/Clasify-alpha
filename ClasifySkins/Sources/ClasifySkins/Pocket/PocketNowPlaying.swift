@@ -138,8 +138,7 @@ struct PocketNowPlaying: View {
             art.frame(width: side, height: side).clipped()
             art.reflection(side: side, height: m.nowReflection, fade: m.nowReflectionFade)
         }
-        .drawingGroup()
-        .modifier(Tilt(perspective: m.nowTilt))
+        .modifier(FlatTilt(perspective: m.nowTilt))
         .accessibilityHidden(true)
     }
 
@@ -234,8 +233,7 @@ struct PocketNowPlaying: View {
         // #824: flat into one layer first, then tilted once. Tilted on their own, the cover's
         // bottom edge and the reflection's top edge were two anti-aliased edges on one slanted
         // line, and the background showed through at each pixel step (light dashes on the iPhone).
-        .drawingGroup()
-        .modifier(Tilt(perspective: m.nowTilt))
+        .modifier(FlatTilt(perspective: m.nowTilt))
         .accessibilityHidden(true)
         .onChange(of: fresh.map(ObjectIdentifier.init), initial: true) {
             if let fresh, let id = now.coverID { lastCover = CoverArt.Shown(coverID: id, image: fresh) }
@@ -515,5 +513,18 @@ struct NowLines: View {
         }
         .frame(height: size)
         .offset(y: top)
+    }
+}
+
+/// Now Playing's cover and its reflection as one flat layer, tilted once (`Tilt`, #824). The
+/// built cover (`PocketNowPlaying.cover`) and the empty one (`emptyCover`) both go through this,
+/// so they stay the same at the arrival (CLA-347).
+struct FlatTilt: ViewModifier {
+    var perspective: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .drawingGroup()
+            .modifier(Tilt(perspective: perspective))
     }
 }
