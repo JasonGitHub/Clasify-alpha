@@ -114,6 +114,20 @@ import SwiftUI
         real = nil
     }
 
+    /// Codex on #986: the selected album changed during a hand-over (a wheel step, Next or
+    /// Previous): the real strip glides on to it from its place, with its speed.
+    func moved(to sel: Int, now: Double) {
+        guard var real else { return }
+        real.retarget(Double(sel), now: now)
+        self.real = real
+    }
+
+    /// Designer 2 on #986: the letter strip draws the name lines while it comes and shows (no
+    /// cross-fade with the real strip's); the real strip draws them again as it fades out.
+    var namesFromLetters: Bool {
+        letter != nil && leftAt == nil
+    }
+
     /// The letter strip's place and strength at `now`; nil when it does not show.
     func letterStrip(now: Double) -> (pos: Double, opacity: Double)? {
         guard let letter else { return nil }

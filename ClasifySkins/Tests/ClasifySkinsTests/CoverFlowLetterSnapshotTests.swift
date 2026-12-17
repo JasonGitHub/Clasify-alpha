@@ -297,6 +297,31 @@ import Testing
         #expect(glide.letterStrip(now: 0.56) != nil)
     }
 
+    /// Codex on #986: a wheel step during a hand-over: the hand-over glides on to the new album
+    /// from its place, with its speed, and rests there (no jump when it rests).
+    @Test func aStepDuringAHandOverRetargetsIt() throws {
+        let glide = LetterGlide()
+        glide.show(CoverFlowLetters.Strip(slots: [0, 5, 10], place: 1), sel: 5, now: 0, reduceMotion: false)
+        glide.show(CoverFlowLetters.Strip(slots: [0, 5, 10], place: 2), sel: 10, now: 0.5, reduceMotion: false)
+        glide.end(.handOver, sel: 10, now: 0.55)
+        let before = try #require(glide.realPos(now: 0.6))
+        glide.moved(to: 11, now: 0.6)
+        #expect(glide.real?.target == 11)
+        #expect(abs(try #require(glide.realPos(now: 0.6)) - before) < 1e-9, "the place goes on, with no jump")
+        #expect(glide.realPos(now: 3) == nil)  // at rest: the built strip draws it at 11
+    }
+
+    /// Designer 2 on #986: the name lines come from one strip at a time: the letter strip while
+    /// it comes and shows, the real strip again as it fades out (no cross-fade of two names).
+    @Test func theNameLinesComeFromOneStrip() {
+        let glide = LetterGlide()
+        #expect(!glide.namesFromLetters)
+        glide.show(CoverFlowLetters.Strip(slots: [0, 5, 10], place: 1), sel: 5, now: 0, reduceMotion: false)
+        #expect(glide.namesFromLetters)  // also during the 0.15 s fade-in
+        glide.end(.handOver, sel: 5, now: 1)
+        #expect(!glide.namesFromLetters)
+    }
+
     // MARK: The MATCH pictures
 
     /// The spec's states, on the Pro Max and the SE, White and Blue, 1x and 2x.

@@ -74,21 +74,34 @@ struct PocketCoverFlow: View {
                         // takes its place from the glide's closed form, with no SwiftUI glide.
                         let handOver = letters.realPos(now: at)
                         let lettered = letters.letterStrip(now: at)
+                        let front = lettered != nil && spread == 0 && !leaping && !leapingBack  // never under the panel or a flight
+                        // Designer 2 on #986: the name lines once, from the letter strip while it
+                        // comes and shows, with no cross-fade; from the real strip as it fades out.
+                        let lettersNames = front && letters.namesFromLetters
                         ZStack(alignment: .topLeading) {
                             CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers,
                                            pos: handOver ?? state.flowShownPos(at: time.date.timeIntervalSinceReferenceDate)
                                                ?? state.wheelShownPos(at: flowClock?() ?? time.date.timeIntervalSinceReferenceDate).map { $0 + letters.followOffset(now: at) }
                                                ?? Double(frame.sel),
                                            spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping, part: part,
-                                           restsAt: resting ? Double(frame.sel) : nil, softCovers: state.features.coverFlowTiny, drawn: letters.drawn)
+                                           restsAt: resting ? Double(frame.sel) : nil, softCovers: state.features.coverFlowTiny, drawn: letters.drawn,
+                                           namesHidden: lettersNames)
                                 .transaction { if handOver != nil { $0.animation = nil } }
                                 .animation(nil) { $0.opacity(letters.realHidden(now: at) ? 0 : 1) }
-                            if let lettered, spread == 0, !leaping, !leapingBack {  // never under the panel or a flight
-                                CoverFlowStrip(albums: letters.albums(in: albums), covers: covers, largeCovers: largeCovers,
-                                               pos: lettered.pos, part: part, softCovers: state.features.coverFlowTiny, swapFades: !reduceMotion)
-                                    .environment(\.coverFlowGlide, nil)  // the glide log counts the real strip only
-                                    .opacity(lettered.opacity)
-                                    .transaction { $0.animation = nil }
+                            if let lettered, front {
+                                if part != .names {
+                                    CoverFlowStrip(albums: letters.albums(in: albums), covers: covers, largeCovers: largeCovers,
+                                                   pos: lettered.pos, part: .covers, softCovers: state.features.coverFlowTiny, swapFades: !reduceMotion)
+                                        .environment(\.coverFlowGlide, nil)  // the glide log counts the real strip only
+                                        .opacity(lettered.opacity)
+                                        .transaction { $0.animation = nil }
+                                }
+                                if part != .covers && lettersNames {
+                                    CoverFlowStrip(albums: letters.albums(in: albums), covers: covers, largeCovers: largeCovers,
+                                                   pos: lettered.pos, part: .names)
+                                        .environment(\.coverFlowGlide, nil)
+                                        .transaction { $0.animation = nil }
+                                }
                             }
                         }
                     }
@@ -209,6 +222,13 @@ struct PocketCoverFlow: View {
             letterBeat += 1
         }
         // Codex on #986: a finger during a hand-over: the real strip follows the finger at once.
+        // Codex on #986: a wheel step or Next/Previous during a hand-over: the hand-over glides
+        // on to the new album with its place and speed, as the built glide does.
+        .onChange(of: frame.sel) { _, sel in
+            guard letters.realPos(now: now) != nil else { return }
+            letters.moved(to: sel, now: now)
+            letterBeat += 1
+        }
         .onChange(of: state.flowGesture != nil) { _, finger in
             guard finger, letters.realPos(now: now) != nil else { return }
             letters.fingerDown()
@@ -377,6 +397,8 @@ struct CoverFlowStrip: View, Animatable {
     /// CLA-308 part 2: where the strip notes its drawn place each frame (the real strip), so the
     /// letter strip starts from it (`LetterGlide`).
     var drawn: DrawnPlace?
+    /// CLA-308 part 2 (Designer 2 on #986): the names are drawn by the letter strip in front.
+    var namesHidden = false
     /// CLA-308 part 2: a cover whose album changes at its place fades over 0.15 s to the new one
     /// (the letter strip's start album swap). Off: the built strip, unchanged.
     var swapFades = false
@@ -471,7 +493,7 @@ struct CoverFlowStrip: View, Animatable {
                     name(Labels.coverFlowLine(shown), color: Pocket.ink)  // CLA-220: "Playlist" for a playlist
                 }
                 .offset(y: m.flowTop + m.flowSide + 22 - 2)  // 22 under the covers; the mockup's 14 pt lines start 2 pt above the text
-                .opacity(hidesMiddle ? 0 : doors.names)
+                .opacity(hidesMiddle || namesHidden ? 0 : doors.names)
                 .zIndex(200)
             }
         }
