@@ -165,6 +165,7 @@ import Testing
         _ = f.look(sel: 50, drawn: { ["s"] }, around: { ["s", "L"] }, visible: { visible }, loading: 0, now: 1)
         _ = f.missed("s", loading: false, wanted: true, now: 1.1)
         f.arrived("L", now: 1.2)  // before the stop: no blank at it (Codex on #967)
+        _ = f.look(sel: 50, drawn: { ["s"] }, around: { ["s", "L"] }, visible: { visible }, loading: 0, now: 1.25)  // the 250 ms tick
         let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [:] }, loading: 0, now: 2)
         #expect(lines[2].hasPrefix("cover flow at rest: 1 stops, 0 with a blank cover, 0 blank covers"))
         #expect(lines[0] == "cover flow: 0 moves, 1 covers drawn empty")  // the old count stays

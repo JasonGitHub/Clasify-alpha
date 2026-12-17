@@ -110,11 +110,11 @@ public struct CoverFlowLoads: Sendable {
             if abs(new - last) > 1 { visit.jumped() }
             movedAt = now
             passedSince = []
+            shownAtStop = []  // a new stop (not on every look: the loader looks every 250 ms, Codex on #969)
         }
         sel = new
         around = newAround()
         visible = newVisible()
-        shownAtStop = []
         let covers = newDrawn()
         if covers != drawn {
             drawn = covers
