@@ -71,3 +71,22 @@ extension LockCardContent {
         return CGImageDestinationFinalize(dest) ? data as Data : nil
     }
 }
+
+// MARK: CLA-359 way B: the watch card redraws a HEIC cover
+
+extension LockCardContent {
+    /// The cover for the watch and CarPlay `.small` card. CLA-362 (build 117): with the raw HEIC
+    /// decode the whole card showed the system placeholder. A JPEG cover is today's image,
+    /// untouched (proven on his watch, builds 116 and 119). A HEIC cover is redrawn
+    /// (`plainBitmap`) before `Image` gets it. nil: the notes picture, never the system blank.
+    public var watchCoverImage: CGImage? {
+        coverImage  // CLA-359 way B: test first
+    }
+
+    /// Whether the cover bytes are HEIC.
+    var coverIsHEIC: Bool {
+        guard let cover, let source = CGImageSourceCreateWithData(cover as CFData, nil),
+              let type = CGImageSourceGetType(source) else { return false }
+        return (type as String) == "public.heic"
+    }
+}

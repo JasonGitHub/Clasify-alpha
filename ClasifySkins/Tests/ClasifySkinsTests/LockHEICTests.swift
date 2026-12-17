@@ -182,13 +182,17 @@ import Testing
         #expect(thumb.landed(id: "b", .encoderFailed, ms: 260).line == "lock card thumbnail: heic failed, no cover, 260 ms")
     }
 
-    // MARK: CLA-362: HEIC off
+    // MARK: CLA-362: the switch
 
-    /// The app sends JPEG only, as in build 116: no HEIC is asked for, so no second update per song.
-    @Test func heicIsOffInTheApp() throws {
-        #expect(!LockThumb.heicOn)
+    /// CLA-359 way B: HEIC is on again in the app, together with the watch card's redraw.
+    @Test func heicIsOnInTheAppWithTheRedraw() {
+        #expect(LockThumb.heicOn)
+    }
+
+    /// The switch off: JPEG only, as in build 116: no HEIC is asked for, so no second update per song.
+    @Test func heicOffSendsJPEGOnly() throws {
         let image = try Self.photo()
-        var thumb = LockThumb()
+        var thumb = LockThumb(heic: false)
         let first = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0)
         #expect(first.data == LockCardContent.thumbnail(of: image))
         #expect(first.encode == nil, "no HEIC is asked for")
@@ -237,6 +241,55 @@ import Testing
             .frame(width: LockCard.size.width, height: LockCard.size.height))
         lock.scale = 2
         _ = try #require(lock.cgImage)
+    }
+
+    // MARK: CLA-359 way B: the watch card redraws a HEIC cover
+
+    /// The `.small` card never gets the raw HEIC decode: a plain owned bitmap, sRGB, 8 bits per
+    /// component, no alpha, at the encoded pixel size.
+    @Test func theWatchCoverOfAHEICIsAPlainBitmap() throws {
+        let heic = try #require(LockCardContent.heicThumbnail(of: try Self.photo()))
+        let content = Self.content(heic.data)
+        #expect(content.coverIsHEIC)
+        let image = try #require(content.watchCoverImage)
+        #expect(image.colorSpace?.name == CGColorSpace.sRGB)
+        #expect(image.bitsPerComponent == 8 && image.bitsPerPixel == 32)
+        #expect(image.alphaInfo == .noneSkipLast)
+        #expect(image.width == heic.side && image.height == heic.side)
+        // Its pixels are the cover's (the photo's red at the top left), not empty.
+        let pixel = try #require(Self.rgb(of: image, x: 4, y: 4))
+        #expect(pixel.r > 120 && pixel.g < 110, "red sky: \(pixel)")
+    }
+
+    /// A JPEG cover on the watch card is today's image, untouched (the proven path).
+    @Test func theWatchCoverOfAJPEGIsTodaysImage() throws {
+        let jpeg = try #require(LockCardContent.thumbnail(of: try Self.photo()))
+        let content = Self.content(jpeg)
+        #expect(!content.coverIsHEIC)
+        let watch = try #require(content.watchCoverImage), today = try #require(content.coverImage)
+        #expect(watch.width == today.width && watch.height == today.height)
+        #expect(watch.bitsPerComponent == today.bitsPerComponent && watch.bitsPerPixel == today.bitsPerPixel)
+        #expect(watch.alphaInfo == today.alphaInfo && watch.colorSpace?.name == today.colorSpace?.name)
+        #expect(watch.dataProvider?.data.map { $0 as Data } == today.dataProvider?.data.map { $0 as Data })
+    }
+
+    /// His log says which cover the card got: "heic redrawn" or "jpeg".
+    @Test func theThumbnailLineNamesThePath() throws {
+        let image = try Self.photo()
+        let heic = try #require(LockCardContent.heicThumbnail(of: image))
+        #expect(heic.line(ms: 5).hasPrefix("lock card thumbnail: heic redrawn, \(heic.side) px, "))
+        let jpeg = try #require(LockCardContent.jpegThumbnail(of: image))
+        #expect(jpeg.line(ms: 5).hasPrefix("lock card thumbnail: jpeg, \(jpeg.side) px, "))
+    }
+
+    /// The red, green and blue of one pixel, read through an sRGB 8-bit context.
+    static func rgb(of image: CGImage, x: Int, y: Int) -> (r: Int, g: Int, b: Int)? {
+        var bytes = [UInt8](repeating: 0, count: 4)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let c = CGContext(data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        c.draw(image, in: CGRect(x: -x, y: -(image.height - 1 - y), width: image.width, height: image.height))
+        return (Int(bytes[0]), Int(bytes[1]), Int(bytes[2]))
     }
 
     // MARK: Pictures for the CTO: the watch card, built JPEG vs HEIC
