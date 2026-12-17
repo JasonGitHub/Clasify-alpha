@@ -272,7 +272,32 @@ final class PhoneLockActivity {
         let got = thumb.take(id: id, small: small, large: small == nil ? large.flatMap { artwork.image(for: $0) } : nil,
                              smallLoading: id.map { artwork.isLoading($0) } ?? false, at: Self.clock)
         if let line = got.line { PlayLog.shared.add(line) }
+        if let id, let image = got.encode { makeHEIC(id: id, from: image) }
         return got.data
+    }
+
+    /// CLA-359: the HEIC thumbnail is made off the main actor (about 250 ms). Meanwhile the card
+    /// goes out with the JPEG, as before. `LockThumb.landed` takes the HEIC only while the same
+    /// song's cover is kept, so an earlier song's HEIC never reaches a later song's card; then the
+    /// content is built again and the card sent once more with the HEIC.
+    private func makeHEIC(id: String, from image: CGImage) {
+        let start = ContinuousClock.now
+        let picture = Picture(image: image)
+        Task.detached(priority: .utility) { [weak self] in
+            let heic = LockCardContent.heicResult(of: picture.image)
+            let ms = PlayLog.ms(since: start)
+            await self?.heicLanded(id: id, heic, ms: ms)
+        }
+    }
+
+    /// `CGImage` is immutable once made, and this task only reads it, so it may cross to the
+    /// encode task (as `ArtworkLoader.Decoded` does).
+    private struct Picture: @unchecked Sendable { let image: CGImage }
+
+    private func heicLanded(id: String, _ heic: LockHEICResult, ms: Int) {
+        let landed = thumb.landed(id: id, heic, ms: ms)
+        PlayLog.shared.add(landed.line)
+        if landed.changed { built = nil }  // the next tick builds the content with the HEIC and sends it
     }
 
     /// Seconds on a steady clock, for `LockThumb`'s 10 s line.
