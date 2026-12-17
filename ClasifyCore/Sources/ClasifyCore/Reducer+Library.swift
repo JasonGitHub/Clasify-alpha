@@ -252,6 +252,7 @@ extension ReducerRun {
 
         case .playlistsLoaded(let token, let playlists):
             guard top.loading, top.token == token else { return }  // stale load
+            defer { readAgainIfOld(AppState.readKey(.playlists)) }  // CLA-367
             if let playlists { setPlaylists(playlists); keepCoverFlow() }
             finishLoad(token, ok: playlists != nil)
 
@@ -287,6 +288,13 @@ extension ReducerRun {
         case .libraryStale:
             s.readAt = [:]
             s.staleReads = s.refreshing  // CLA-274: their answers can be from before the change
+            // CLA-367 (Codex on #982): and the first reads that run now (a list that opens, a
+            // read for the covers). The network came back during them: they may lack covers.
+            for f in s.stack where f.loading {
+                let key = s.readKey(f.screen)
+                if !key.isEmpty || f.screen == .playlists { s.staleReads.insert(key) }
+            }
+            s.staleReads.formUnion(s.artReads.keys)
             refreshShown()
 
         case .coversRemembered(let covers):
@@ -302,6 +310,7 @@ extension ReducerRun {
             let n = s.stack.count
             let underNow = s.panelSong != nil && n >= 2 && top.screen == .now && s.stack[n - 2].loading && s.stack[n - 2].token == token
             guard onCovers || underNow || (top.loading && top.token == token) else { return }  // stale load
+            defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
             if let tracks {
                 if let i = s.library.firstIndex(where: { $0.id == id }) {
                     s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
@@ -420,6 +429,7 @@ extension ReducerRun {
             guard s.artReads[id] == token else { return }  // a read from before a logout or reset
             s.artReads[id] = nil
             // CLA-335: Cover Flow waited for the All list: it shows its covers now (also on a failed read).
+            defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back (runs last)
             defer { if id == Playlist.allSongsID { endCoverFlowHold() } }
             // CLA-348: the restored song's list. It goes in as any quiet read's list, with three
             // changes: an empty answer keeps nothing, the song on screen keeps its own copy, and
