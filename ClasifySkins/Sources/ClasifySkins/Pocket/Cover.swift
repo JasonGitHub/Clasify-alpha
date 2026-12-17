@@ -105,6 +105,10 @@ struct CoverArt: View {
                         .transition(.opacity)
                 }
             }
+            // One layer: the reflection's fade mask and a turned cover's edge smoothing then see
+            // one picture, not two stacked ones (CI on #983: the reflection drew about twice as
+            // strong while the copy was under the real cover).
+            .compositingGroup()
             // Only over a small copy: with none under it, a change of picture keeps the
             // transaction it came in (as the plain branch below), so it draws as before.
             .transaction(value: image.map(ObjectIdentifier.init)) { if under != nil { $0.animation = Self.softFade } }

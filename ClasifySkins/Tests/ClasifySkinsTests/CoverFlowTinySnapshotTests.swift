@@ -114,8 +114,8 @@ extension PocketSnapshotTests {
         let with = try bitmap(fresh, "check-fresh"), without = try bitmap(Artwork({ _ in sharp }), "check-sharp")
         let softOnly = try bitmap(Artwork({ _ in nil }, soft: { _ in soft }), "check-soft-only")
         let (changed, worst) = differs(with, without)
-        // Diagnostic (CI on 91b1ace: 102,908 pixels changed): is the fresh picture the copy alone
-        // (the real one drawn at the start of its fade) or both?
+        // CI on 6b0d03a: 102,908 pixels changed, all in the reflections and the turned covers'
+        // edges (the stacked copy doubled the reflection); not the copy alone (304,229 from it).
         let vsSoft = differs(with, softOnly)
         print("CLA-308 part 1: fresh vs sharp \(changed) changed (worst \(worst)); fresh vs copy only \(vsSoft.changed) (worst \(vsSoft.worst)) of \(with.pixelsWide * with.pixelsHigh)")
         #expect(changed * 1000 < with.pixelsWide * with.pixelsHigh, "sharp: \(changed) pixels changed (worst \(worst) levels)")
