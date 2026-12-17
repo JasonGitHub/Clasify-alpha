@@ -95,11 +95,14 @@ import Testing
     }
 
     /// The verdict on the reads inside the fade's window: a read part way (`mid`) passes; with
-    /// none, a layer whose presentation opacity is part way (the read-back shows only the model
-    /// value) passes and says so; else the test fails: "runner too late" when no read came
-    /// inside the window, else "no fade seen". Returns the first read part way, if any.
+    /// none, and only where `byOpacity` (the dim, an opacity change), a layer whose presentation
+    /// opacity is part way (the read-back shows only the model value) passes and says so; else the
+    /// test fails: "runner too late" when no read came inside the window, else "no fade seen".
+    /// `unproven` makes the last case a known issue (Codex on #979: the bar is no opacity change,
+    /// so the dim's layer cannot stand for it). Returns the first read part way, if any.
     @discardableResult
-    static func judge(_ samples: [Sample], _ what: String, mid: (Sample) -> Bool, describe: (Sample) -> String) -> Sample? {
+    static func judge(_ samples: [Sample], _ what: String, byOpacity: Bool = true, unproven: Bool = false,
+                      mid: (Sample) -> Bool, describe: (Sample) -> String) -> Sample? {
         let early = samples.filter { $0.elapsed < inWindow }
         print("CLA-366 \(what): reads at " + samples.map { String(format: "%.2f s: ", $0.elapsed) + describe($0) + " layers \($0.layers)" }.joined(separator: "; "))
         guard let first = early.first else {
@@ -108,11 +111,17 @@ import Testing
         }
         if let hit = early.first(where: mid) { return hit }
         // The dim's overlay goes from opacity 0 to 0.6 (1 - 0.40).
-        if early.flatMap(\.layers).contains(where: { $0 > 0.05 && $0 < 0.55 }) {
+        if byOpacity, early.flatMap(\.layers).contains(where: { $0 > 0.05 && $0 < 0.55 }) {
             print("CLA-366 \(what): the window read-back shows the end value, Core Animation's presentation opacity is part way: the fade runs")
             return nil
         }
-        Issue.record("\(what): no fade seen. The read at \(String(format: "%.2f", first.elapsed)) s (of a \(testFadeLength) s fade) shows \(describe(first)), the end value; no layer with an opacity animation part way")
+        let note = "\(what): no fade seen. The read at \(String(format: "%.2f", first.elapsed)) s (of a \(testFadeLength) s fade) shows \(describe(first)), the end value" + (byOpacity ? "; no layer with an opacity animation part way" : "")
+        if unproven {
+            print("CLA-366 \(what): mid-fade NOT proven in this run: \(note)")
+            withKnownIssue("CLA-366: the window read-back can show only the end value", isIntermittent: true) { Issue.record(Comment(rawValue: note)) }
+        } else {
+            Issue.record(Comment(rawValue: note))
+        }
         return nil
     }
 
@@ -152,7 +161,7 @@ import Testing
 
     /// The fade tests stretch the fade to this length, so a slow runner can still read it under
     /// way (on 9cdffc7 a 0.06 s wait came back after the 0.15 s fade had ended). The suite runs
-    /// its tests one at a time; no test sets it back: only these fade tests draw a fading dim.
+    /// its tests one at a time; each test that sets it sets it back.
     static let testFadeLength = 2.0
 
     @Test func theShippedFadeIsAHundredFiftyMilliseconds() {
@@ -160,14 +169,23 @@ import Testing
     }
 
     /// Part way through the fade, the ground is between full and the new dim, and so is the bar.
+    /// The dim and the bar are judged each on its own (Codex on #979): the dim may pass on its
+    /// layer's presentation opacity; the bar only on a read part way, and where none comes the
+    /// run says "NOT proven" (a known issue, not a pass claim).
     @Test func theDimAndTheBarFadeOnTheBrightnessScreen() async throws {
         ScreenDim.fadeLength = Self.testFadeLength
+        defer { ScreenDim.fadeLength = ScreenDim.shippedFadeLength }
         let low = 255 * Self.lowest
         let reads = try await Self.read(fades: true, until: Self.testFadeLength + 1)
-        Self.judge(reads, "ground and bar", mid: {
+        let describe = { (sample: Sample) in let m = Self.measure(sample.image); return "ground \(Int(m.ground)) fill \(m.fill)" }
+        Self.judge(reads, "ground", mid: {
             let m = Self.measure($0.image)
-            return m.ground > low + 15 && m.ground < 255 - 15 && m.fill > 20 && m.fill < 180
-        }, describe: { let m = Self.measure($0.image); return "ground \(Int(m.ground)) fill \(m.fill)" })
+            return m.ground > low + 15 && m.ground < 255 - 15
+        }, describe: describe)
+        Self.judge(reads, "bar", byOpacity: false, unproven: true, mid: {
+            let m = Self.measure($0.image)
+            return m.fill > 20 && m.fill < 180
+        }, describe: describe)
         let end = Self.measure(try #require(reads.last).image)
         #expect(abs(end.ground - low) <= 3, "ground \(end.ground) after the fade, want \(low)")
         #expect(end.fill <= 2, "bar fill \(end.fill) after the fade")
@@ -201,7 +219,7 @@ import Testing
 
     struct FadeScene: View {
         @ObservedObject var model: FadeModel
-        let phone: Phone
+        let phone: PocketSnapshotTests.Phone
         var body: some View {
             PocketSkin(state: model.state, interactive: false, phone: true)
                 .environment(\.phoneSafeArea, phone.safe)
@@ -238,6 +256,7 @@ import Testing
         let full = before[x, y]
         #expect(full > 150, "the glass at full: \(full)")
         ScreenDim.fadeLength = Self.testFadeLength
+        defer { ScreenDim.fadeLength = ScreenDim.shippedFadeLength }
         let reads = try await Self.samples(window, until: Self.testFadeLength + 1) { model.state.brightness = 0 }
         func part(_ sample: Sample) -> Double { CoverEdgeTests.Grey(sample.image)[x, y] / full }
         if let mid = Self.judge(reads, "phone glass", mid: { part($0) > Self.lowest + 0.06 && part($0) < 0.94 },
