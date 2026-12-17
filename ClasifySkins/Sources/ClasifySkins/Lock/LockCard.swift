@@ -439,11 +439,11 @@ public struct LockIslandCover: View {
     }
 
     /// CLA-356: the largest image the compact and minimal items may get: 22 points at 3x.
-    public static let islandPixels = 66
+    nonisolated public static let islandPixels = 66
 
     /// CLA-356: the image the compact and minimal island items draw (22 points): the sharp file
     /// in `folder`, or else the inline thumbnail.
-    public static func islandImage(for content: LockCardContent, in folder: URL?) -> CGImage? {
+    nonisolated public static func islandImage(for content: LockCardContent, in folder: URL?) -> CGImage? {
         content.coverFile.flatMap { name in folder.flatMap { LockCoverFile.read(name, in: $0) } } ?? content.coverImage
     }
 }
