@@ -100,13 +100,26 @@ import Testing
         #expect(v20)  // the glide ended, the move runs
     }
 
-    @Test func leavingTheFrontOrTheDarkScreenClearsAll() {
+    @Test func awayFromTheFrontOrDarkNothingIsAskedUntilBack() {
         var r = FrameRateRequest(enabled: true)
         r.moveBegan(seq: 1, length: 0.3, at: 0)
-        r.clear()
-        #expect(!r.wanted(at: 0.1, gliding: false))
-        let v21 = r.moveEnded(seq: 1)
-        #expect(v21 == nil)  // its end after that changes nothing
+        r.setHeld(true)
+        #expect(!r.wanted(at: 0.1, gliding: false) && !r.wanted(at: 0.1, gliding: true))
+        let v1 = r.tick(at: 0.1, period: 1.0 / 120, gliding: true)
+        #expect(!v1)
+        let v2 = r.moveEnded(seq: 1)
+        #expect(v2 == .init(asked: .held, period: nil))
+        // Codex on #977: a move that begins while held (Now Playing opening by itself behind
+        // Control Center) asks nothing.
+        r.moveBegan(seq: 2, length: 0.3, at: 1)
+        #expect(!r.wanted(at: 1.1, gliding: false))
+        let v3 = r.moveEnded(seq: 2)
+        #expect(v3?.asked == .held)
+        r.setHeld(false)
+        r.moveBegan(seq: 3, length: 0.3, at: 2)
+        #expect(r.wanted(at: 2.1, gliding: false))
+        let v4 = r.moveEnded(seq: 3)
+        #expect(v4?.asked == .yes)
     }
 
     @Test func withTheSwitchOffNothingIsAsked() {
@@ -165,8 +178,9 @@ import Testing
         off.moveBegan(seq: 1, length: 0.22)
         #expect(starts == 1)
         #expect(off.moveEnded(seq: 1)?.asked == .switchOff)
+        on.setHeld(true)
         on.moveBegan(seq: 2, length: 0.22)
-        on.clear()
-        #expect(on.moveEnded(seq: 2) == nil)
+        #expect(starts == 1)  // held: the link does not start
+        #expect(on.moveEnded(seq: 2)?.asked == .held)
     }
 }

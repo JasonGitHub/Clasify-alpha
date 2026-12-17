@@ -26,7 +26,8 @@ final class PhoneFrameRate: NSObject {
     }
 
     private func start() {
-        guard link == nil else { return }
+        // Codex on #977: away from the front or dark, nothing starts the link again.
+        guard link == nil, !requests.request.held else { return }
         let link = CADisplayLink(target: self, selector: #selector(step(_:)))
         link.preferredFrameRateRange = requests.request.enabled
             ? CAFrameRateRange(minimum: Float(FrameRateRequest.minimum), maximum: Float(FrameRateRequest.maximum),
@@ -37,6 +38,7 @@ final class PhoneFrameRate: NSObject {
     }
 
     @objc private func step(_ link: CADisplayLink) {
+        guard !requests.request.held else { return stop() }
         let period = link.targetTimestamp - link.timestamp
         let gliding = probe.tick(at: link.timestamp, period: period)
         let moving = requests.tick(at: link.timestamp, period: period, gliding: false)
@@ -48,11 +50,12 @@ final class PhoneFrameRate: NSObject {
         link = nil
     }
 
-    /// The app left the front, or the screen went dark (Screen On): no request, no link. A glide
-    /// that was on ends at its next frame or rest as before.
-    func clear() {
-        requests.clear()
-        stop()
+    /// True while the app is not in front or the screen is dark (Screen On): no request and no
+    /// link, also for a move or a glide that begins then. False: back in front and lit. While
+    /// held the glide line gets no display ticks.
+    func hold(_ held: Bool) {
+        requests.setHeld(held)
+        if held { stop() }
     }
 }
 

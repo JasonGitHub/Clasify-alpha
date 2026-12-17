@@ -36,6 +36,8 @@ final class PhoneModel {
     @ObservationIgnored private var wakeGate = WakeGate()
     /// CLA-226: the phone's real brightness while the screen is dark.
     @ObservationIgnored private let backlight = PhoneBacklight()
+    /// CLA-364: the scene is active (the app in front), for the 120 Hz request's hold.
+    @ObservationIgnored private var sceneIsActive = false
     /// CLA-226: a finger is down. While it stays down the screen does not go dark (Codex on #856).
     @ObservationIgnored private var fingerDown = false
     /// CLA-308: the memory warning observer, which turns off Cover Flow's read-ahead.
@@ -120,7 +122,7 @@ final class PhoneModel {
                 case .badgeLog: badgeLog.tick(state)  // CLA-318
                 case .backlight(let dark):
                     backlight.follow(dark: dark)  // CLA-226
-                    if dark { frameRate.clear() }  // CLA-364: no 120 Hz request while dark
+                    frameRate.hold(dark || !(self?.sceneIsActive ?? false))  // CLA-364: none while dark
                 case .keepAwake(let awake): Self.keepAwake(awake)  // CLA-226, CLA-317
                 case .batteryLog: batteryLog.tick()  // CLA-226: a line every 5 minutes
                 case .spotifyWarm, .lookForSpotifyApp, .raiseWindow: break  // the Mac's
@@ -250,10 +252,9 @@ final class PhoneModel {
     /// CLA-226: the app left the front or came back. The dark screen lights at once.
     func sceneActive(_ active: Bool) {
         AppActiveLog.shared.phase(active: active)  // CLA-321 (log only)
-        if !active {
-            wakeGate.left()
-            frameRate.clear()  // CLA-364: no 120 Hz request off the front
-        }
+        if !active { wakeGate.left() }
+        sceneIsActive = active
+        frameRate.hold(!active || store.state.backlightDark)  // CLA-364: no 120 Hz request off the front
         // The person's level comes back before anything else when the app leaves the front.
         if active { backlight.enter() } else { backlight.leave() }
         store.send(active ? .appActive : .appInactive)

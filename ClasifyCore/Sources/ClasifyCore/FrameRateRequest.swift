@@ -20,12 +20,15 @@ public struct FrameRateRequest: Sendable, Equatable {
         case capHit
         /// `Features.fastFrames` is off.
         case switchOff
+        /// The app was not in front, or the screen was dark, at some time in the move.
+        case held
 
         public var text: String {
             switch self {
             case .yes: "asked 120 yes"
             case .capHit: "asked 120 yes, cap hit"
             case .switchOff: "asked 120 no (switch off)"
+            case .held: "asked 120 no (app away or dark)"
             }
         }
     }
@@ -46,11 +49,16 @@ public struct FrameRateRequest: Sendable, Equatable {
         var seq: Int
         var until: Double
         var capHit = false
+        var held = false
         var periods: [Double] = []
     }
 
     /// `Features.fastFrames`: off, nothing is ever asked (the moves still get their line).
     public let enabled: Bool
+    /// The app is not in front, or the screen is dark: nothing is asked, also for a move or a
+    /// glide that begins then (Codex on #977: Now Playing can open by itself behind Control
+    /// Center). It lasts until the app is in front and lit again.
+    public private(set) var held = false
     private var move: Move?
 
     public init(enabled: Bool) { self.enabled = enabled }
@@ -58,7 +66,7 @@ public struct FrameRateRequest: Sendable, Equatable {
     /// A screen move with an animation of `length` seconds began at `now`. A move that was still
     /// on has ended before (`moveEnded`), so the new one owns the request.
     public mutating func moveBegan(seq: Int, length: Double, at now: Double) {
-        move = Move(seq: seq, until: now + min(length + Self.capExtra, Self.capMax))
+        move = Move(seq: seq, until: now + min(length + Self.capExtra, Self.capMax), held: held)
     }
 
     /// The move `seq` ended: its report. Nil when another move owns the request now (an old
@@ -66,14 +74,14 @@ public struct FrameRateRequest: Sendable, Equatable {
     public mutating func moveEnded(seq: Int) -> MoveReport? {
         guard let move, move.seq == seq else { return nil }
         self.move = nil
-        let asked: Asked = !enabled ? .switchOff : move.capHit ? .capHit : .yes
+        let asked: Asked = !enabled ? .switchOff : move.held ? .held : move.capHit ? .capHit : .yes
         return MoveReport(asked: asked, period: Self.median(move.periods))
     }
 
     /// A display link tick at `now`, with the link's frame period. It counts for the running move,
     /// and the cap ends a move that never ended. True: the link keeps running.
     public mutating func tick(at now: Double, period: Double, gliding: Bool) -> Bool {
-        if enabled, var running = move, !running.capHit {
+        if enabled, !held, var running = move, !running.capHit {
             if now > running.until {
                 running.capHit = true
             } else {
@@ -86,14 +94,18 @@ public struct FrameRateRequest: Sendable, Equatable {
 
     /// Ask for the fast rate now: a screen move runs (under its cap) or the strip glides.
     public func wanted(at now: Double, gliding: Bool) -> Bool {
-        guard enabled else { return false }
+        guard enabled, !held else { return false }
         if gliding { return true }
         guard let move else { return false }
-        return !move.capHit && now <= move.until
+        return !move.capHit && !move.held && now <= move.until
     }
 
-    /// The app left the front, or the screen went dark (Screen On): nothing runs, nothing is asked.
-    public mutating func clear() { move = nil }
+    /// The app left the front or the screen went dark (Screen On): true. A move that runs then
+    /// asks no more. False: the app is in front and lit again.
+    public mutating func setHeld(_ held: Bool) {
+        self.held = held
+        if held { move?.held = true }
+    }
 
     private static func median(_ values: [Double]) -> Double? {
         guard !values.isEmpty else { return nil }
@@ -133,5 +145,5 @@ public final class FrameRateRequests {
         request.tick(at: time, period: period, gliding: gliding)
     }
 
-    public func clear() { request.clear() }
+    public func setHeld(_ held: Bool) { request.setHeld(held) }
 }
