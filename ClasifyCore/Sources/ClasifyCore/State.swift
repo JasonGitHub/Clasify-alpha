@@ -2248,6 +2248,18 @@ public struct AppState: Equatable, Sendable {
         return ids
     }
 
+    /// CLA-367 (log only): the albums Cover Flow draws now (as `coverFlowCovers`) that have no
+    /// cover ID, so they show the notes. Playlists are left out: many have no cover of their own.
+    /// Empty when Cover Flow does not show.
+    public var coverFlowAlbumsWithNoCover: Set<String> {
+        guard let frame = coverFlowFrame else { return [] }
+        let list = coverFlowAlbums, covers = albumCovers
+        guard !list.isEmpty else { return [] }
+        let sel = min(max(frame.sel, 0), list.count - 1), near = Self.coverFlowSmallNear
+        return Set(list[max(0, sel - near)...min(list.count - 1, sel + near)].lazy
+            .filter { Album.isID($0.id) && covers[$0.id] == nil }.map(\.id))
+    }
+
     /// CLA-308 (log only): the covers a person can see at rest, each with its album's small
     /// cover: the small covers `coverFlowSmallNear - 1` places on each side of the middle, and
     /// the large covers of `coverFlowLargeCovers` (a large cover shows its album too, Codex on

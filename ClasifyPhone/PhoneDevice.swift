@@ -22,9 +22,10 @@ struct PhoneDevice: View {
     }
 
     /// CLA-304: one play log line per screen move, with the screen's highest rate.
-    @MainActor static func logMove(_ name: String, _ times: [Double]) {
+    /// CLA-364: with what the move asked for and the display period seen during it.
+    @MainActor static func logMove(_ name: String, _ times: [Double], _ request: FrameRateRequest.MoveReport?) {
         let screen = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
         PlayLog.shared.add(MoveFrames.line(name, times: times, screenMax: screen?.maximumFramesPerSecond ?? 0,
-                                               lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled))
+                                               lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, request: request))
     }
 }

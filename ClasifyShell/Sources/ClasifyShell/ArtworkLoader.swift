@@ -172,6 +172,27 @@ public final class ArtworkLoader {
         Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
     }
 
+    /// Play log memory line: covers held by strong reference (the NSCache has no count) and
+    /// cover loads in flight.
+    public var memoryCounts: (held: Int, loading: Int) { (kept.count, loading.count) }
+
+    /// CLA-365 (log only): where the best of the covers that may show is now (Now Playing takes
+    /// the large one or the default one standing in): in memory, as a file of the disk store
+    /// (the phone), or neither. Only looks: no use date, no move into `kept`, no load.
+    public func coverPlace(_ coverIDs: [String?]) -> DownloadedLines.Cover {
+        let ids = coverIDs.compactMap { $0 }
+        if ids.contains(where: { kept[$0] != nil || cache.object(forKey: $0 as NSString) != nil }) { return .memory }
+        if let disk = disk as? DiskCoverStore, ids.contains(where: {
+            CoverDisk.keeps($0) && FileManager.default.fileExists(atPath: disk.fileURL(for: $0).path)
+        }) {
+            return .disk
+        }
+        return .noCover
+    }
+
+    /// Play log memory line (the phone): runs after Cover Flow's close lines.
+    @ObservationIgnored public var onCoverFlowClosed: (@MainActor () -> Void)?
+
     /// CLA-308 (the phone): Cover Flow opened or its middle moved. Starts the loads at once,
     /// not on the next 250 ms tick. The Mac (no ring) does nothing here.
     public func coverFlowMoved(in state: AppState) {
@@ -183,10 +204,12 @@ public final class ArtworkLoader {
     private func flowRing(in state: AppState) -> [String] {
         let sel = state.coverFlowFrame?.sel
         let lines = flow.look(sel: sel, drawn: { state.coverFlowCovers(large: false) }, around: { state.coverFlowCovers(large: true) },
-                              visible: { state.coverFlowVisibleCovers }, loading: loading.count, now: Self.now)
+                              visible: { state.coverFlowVisibleCovers }, noCover: { state.coverFlowAlbumsWithNoCover },
+                              loading: loading.count, now: Self.now)
         for line in lines { PlayLog.shared.add(line) }
         // CLA-308 (log only): Cover Flow closed (its lines came): the glide line of the visit.
         if !lines.isEmpty, let line = glide?.close() { PlayLog.shared.add(line) }
+        if sel == nil, !lines.isEmpty { onCoverFlowClosed?() }  // play log memory line, after the close lines
         guard sel != nil else { return [] }
         return flow.ringPaused ? [] : state.coverFlowPreload(near: preload, ahead: flow.way)
     }

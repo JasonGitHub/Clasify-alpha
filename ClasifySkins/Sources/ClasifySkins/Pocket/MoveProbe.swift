@@ -5,13 +5,19 @@ import SwiftUI
 extension EnvironmentValues {
     /// CLA-304 (log only): the iPhone app gets each screen move's name and frame times here
     /// (`MoveFrames`). Nil on the Mac and in the tests: then no probe is drawn.
-    @Entry public var moveFrames: (@MainActor @Sendable (_ name: String, _ times: [Double]) -> Void)? = nil
+    /// CLA-364: with the move's 120 Hz request (`FrameRateRequests`), nil when there is none.
+    @Entry public var moveFrames: (@MainActor @Sendable (_ name: String, _ times: [Double],
+                                                         _ request: FrameRateRequest.MoveReport?) -> Void)? = nil
+    /// CLA-364: the iPhone's 120 Hz request; the probe begins and ends each screen move in it. Nil on
+    /// the Mac and in the tests.
+    @Entry public var frameRateRequests: FrameRateRequests? = nil
     /// CLA-308 (log only): the iPhone's Cover Flow glide measure (`CoverFlowGlideProbe`). Nil on
     /// the Mac and in the tests: then the strip measures nothing.
     @Entry public var coverFlowGlide: CoverFlowGlideProbe? = nil
 }
 
-/// CLA-304: measures one screen move. On each `seq` (`AppState.navSeq`) it animates a hidden
+/// CLA-304: measures one screen move. CLA-364: it also holds the app's 120 Hz request from the
+/// move's start to its end (`frameRateRequests`), with the move's `length` for the request's cap. On each `seq` (`AppState.navSeq`) it animates a hidden
 /// value with the move's own animation, and keeps the time of each frame SwiftUI makes for it.
 /// It asks for no frame rate of its own, so it does not change what it measures. LIMIT: these
 /// are the frames SwiftUI makes for the move, not the frames the screen showed; a frame that
@@ -21,7 +27,10 @@ struct MoveProbe: View {
     let seq: Int
     let name: String
     let animation: Animation?
-    let report: @MainActor @Sendable (_ name: String, _ times: [Double]) -> Void
+    /// The animation's length in seconds (CLA-364: the request's cap).
+    let length: Double
+    let report: @MainActor @Sendable (_ name: String, _ times: [Double], _ request: FrameRateRequest.MoveReport?) -> Void
+    @Environment(\.frameRateRequests) private var requests
     @State private var value = 0.0
     @State private var recorder = Recorder()
 
@@ -32,17 +41,18 @@ struct MoveProbe: View {
             .onChange(of: seq) {
                 // A move that has not ended yet ends here, with the frames it has: two moves
                 // never share a line.
-                recorder.finish(report)
+                recorder.finish(report, requests)
                 guard let animation else {
-                    value = Double(seq)  // no move (Reduce Motion): no line
+                    value = Double(seq)  // no move (Reduce Motion): no line, no request
                     return
                 }
                 recorder.start(name, seq: seq)
+                requests?.moveBegan(seq: seq, length: length)
                 let seq = seq
                 withAnimation(animation, completionCriteria: .logicallyComplete) {
                     value = Double(seq)
-                } completion: { [recorder, report] in
-                    recorder.finish(report, seq: seq)
+                } completion: { [recorder, report, requests] in
+                    recorder.finish(report, requests, seq: seq)
                 }
             }
     }
@@ -85,10 +95,11 @@ struct MoveProbe: View {
         /// Ends the move and reports it. With `seq`, only if that move still runs. True when a
         /// move ended here.
         @discardableResult
-        func finish(_ report: @MainActor (_ name: String, _ times: [Double]) -> Void, seq: Int? = nil) -> Bool {
+        func finish(_ report: @MainActor (_ name: String, _ times: [Double], _ request: FrameRateRequest.MoveReport?) -> Void,
+                    _ requests: FrameRateRequests?, seq: Int? = nil) -> Bool {
             guard on, seq == nil || seq == self.seq else { return false }
             on = false
-            report(name, times)
+            report(name, times, requests?.moveEnded(seq: self.seq))
             return true
         }
     }
