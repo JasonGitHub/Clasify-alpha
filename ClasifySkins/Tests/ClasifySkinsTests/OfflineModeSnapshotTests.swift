@@ -20,12 +20,20 @@ extension PocketSnapshotTests {
         return s
     }
 
+    /// Offline with no downloaded music: the setting on and a downloaded read that found
+    /// nothing (with an unknown set the lists show everything, Favorite Songs too).
+    func offlineEmpty(_ stack: [Screen]) -> AppState {
+        var s = emptyPhone(stack)
+        s.offlineSetting = true
+        _ = reduce(&s, .downloadedRead(DownloadedSet(songs: [])), Dependencies(now: { 100 }, random: { _ in 0 }))
+        return s
+    }
+
     @Test func offlineEmptyCoverFlowAndPlaylistsShowTheirMarks() throws {
-        var flow = emptyPhone([.main, .coverFlow])
-        flow.offlineSetting = true
+        let flow = offlineEmpty([.main, .coverFlow])
         #expect(Labels.message(for: flow.top, in: flow)?.mark == .init(kind: .note, line: "No Albums"))
-        var lists = emptyPhone([.main, .playlists])
-        lists.offlineSetting = true
+        let lists = offlineEmpty([.main, .playlists])
+        #expect(lists.rows(for: lists.top).isEmpty, "no Favorite Songs row")
         #expect(Labels.message(for: lists.top, in: lists)?.mark == .init(kind: .note, line: "No Playlists"))
         // Online: Cover Flow keeps the built message and Playlists shows as built.
         let online = emptyPhone([.main, .playlists])
@@ -111,12 +119,8 @@ extension PocketSnapshotTests {
         back.offlineSetting = false
         back.toast = toastBack
         cases.append(("toast-back", back))
-        var flow = emptyPhone([.main, .coverFlow])
-        flow.offlineSetting = true
-        cases.append(("coverflow-empty", flow))
-        var lists = emptyPhone([.main, .playlists])
-        lists.offlineSetting = true
-        cases.append(("playlists-empty", lists))
+        cases.append(("coverflow-empty", offlineEmpty([.main, .coverFlow])))
+        cases.append(("playlists-empty", offlineEmpty([.main, .playlists])))
         for phone in Self.phones where phone.name != "16" {
             for (name, state) in cases {
                 for glass in [ScreenGlass.white, .blue] {
