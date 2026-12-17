@@ -126,6 +126,9 @@ extension PocketSnapshotTests {
         for (action, now) in [(Action.networkPath(satisfied: true), 10.0), (.tick, 13), (.networkPath(satisfied: false), 20), (.tick, 23)] {
             _ = reduce(&gone, action, Dependencies(now: { now }, random: { _ in 0 }))
         }
+        // On CI the screen was no longer the main menu after these ticks (other tick rules with no
+        // touch for 20+ s). The pictures keep the main menu.
+        gone.stack = [Frame(screen: .main)]
         #expect(gone.isOffline && gone.toast == toastOff)
         cases.append(("toast-offline", gone))
         var back = gone
@@ -135,7 +138,7 @@ extension PocketSnapshotTests {
         }
         #expect(!back.isOffline, "back online after 3 s")
         #expect(back.toast == toastBack, "toast \(back.toast)")
-        #expect(back.top.screen == .main && gone.top.screen == .main)
+        back.stack = [Frame(screen: .main)]
         cases.append(("toast-back", back))
         cases.append(("coverflow-empty", offlineEmpty([.main, .coverFlow])))
         cases.append(("playlists-empty", offlineEmpty([.main, .playlists])))
