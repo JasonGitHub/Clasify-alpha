@@ -8,6 +8,9 @@ public struct Artwork: Sendable {
     let lookup: @MainActor @Sendable (String) -> CGImage?
     let pending: @MainActor @Sendable (String) -> Bool
     let loadedAt: @MainActor @Sendable (String) -> Double?
+    /// CLA-308 part 1: a Cover Flow cover's small copy (the phone), drawn while the real cover
+    /// is not in memory. Asking starts no load. Nil by default and on the Mac.
+    let soft: @MainActor @Sendable (String) -> CGImage?
 
     /// `pending` says that a cover is still loading, so a skin can keep the cover it showed.
     /// `loadedAt` gives when a cover in memory arrived, in seconds since the reference date
@@ -16,11 +19,13 @@ public struct Artwork: Sendable {
     public init(
         _ lookup: @escaping @MainActor @Sendable (String) -> CGImage?,
         pending: @escaping @MainActor @Sendable (String) -> Bool = { _ in false },
-        loadedAt: @escaping @MainActor @Sendable (String) -> Double? = { _ in -.infinity }
+        loadedAt: @escaping @MainActor @Sendable (String) -> Double? = { _ in -.infinity },
+        soft: @escaping @MainActor @Sendable (String) -> CGImage? = { _ in nil }
     ) {
         self.lookup = lookup
         self.pending = pending
         self.loadedAt = loadedAt
+        self.soft = soft
     }
 
     /// No covers: the skins show the blue-grey square.

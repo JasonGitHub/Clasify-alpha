@@ -94,6 +94,10 @@ public struct Features: Equatable, Sendable {
     /// CLA-364: the app asks the screen for 120 Hz while a large move runs (`FrameRateRequest`).
     /// The phone only.
     public var fastFrames: Bool
+    /// CLA-308 part 1 (Jason "Yes" 19:40 JST 12-17, Designer 2's mock A): a small copy of every
+    /// Cover Flow cover in memory (`CoverFlowTiny`), drawn while the real cover is not in memory.
+    /// The phone only.
+    public var coverFlowTiny: Bool
     /// CLA-365 way A (Jason "Sure" 12-17, log only): the downloaded-only library read and the
     /// "downloaded:" play-log lines. The phone only.
     public var downloadedProbe: Bool
@@ -135,6 +139,7 @@ public struct Features: Equatable, Sendable {
         playKeepsStart = !mac
         brightness = !mac
         fastFrames = !mac
+        coverFlowTiny = !mac
         downloadedProbe = !mac
         coverFlowLetters = false
     }

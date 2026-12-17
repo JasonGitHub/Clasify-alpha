@@ -1,13 +1,10 @@
 import Foundation
 
-/// CLA-308 plan-2 (log only, CTO 12-17): one measure on the iPhone, once after launch, of how
-/// long a small picture of every Cover Flow item takes to make from the cover files on disk, at
-/// the two sizes in question (96 and 128 px), and its memory. The pictures are dropped at once:
-/// nothing is drawn from them. Counts and times only: no names, no URLs.
+/// CLA-308: the play-log line of the build of Cover Flow's small copies on the iPhone
+/// (`CoverFlowTiny`; plan-2's one-time measure at 96 and 128 px came first, build 120): how long
+/// reading the cover files and making the copies took, and their memory. Counts and times only:
+/// no names, no URLs.
 public enum TinyCoverMeasure {
-    /// The sizes measured, in pixels (the longer side).
-    public static let sides = [96, 128]
-
     /// One size's result.
     public struct Size: Sendable, Equatable {
         public let side: Int
@@ -66,14 +63,7 @@ public enum TinyCoverMeasure {
             + "; from small files \(sources.small), large files \(sources.large), not on disk \(sources.missing), did not decode \(sources.failed)"
     }
 
-    /// The cover IDs to measure: for each Cover Flow item (`coverFlowAlbums`, playlists too), its
-    /// small cover and its large one (either may be nil). Empty when Cover Flow has no items.
-    public static func items(in state: AppState) -> [(small: String?, large: String?)] {
-        let small = state.albumCovers, large = state.albumLargeCovers
-        return state.coverFlowAlbums.map { (small[$0.id], large[$0.id]) }
-    }
-
-    /// The measure waits until the library is read: signed in, the lists in, Cover Flow has items.
+    /// The small copies wait until the library is read: signed in, the lists in, Cover Flow has items.
     public static func ready(_ state: AppState) -> Bool {
         state.signedIn && state.playlistsLoaded && !state.coverFlowAlbums.isEmpty
     }

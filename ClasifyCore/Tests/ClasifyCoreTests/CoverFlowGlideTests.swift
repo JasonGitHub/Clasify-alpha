@@ -150,14 +150,13 @@ import Testing
             + "from small files 0, large files 0, not on disk 0, did not decode 0")
     }
 
-    /// The measure waits for the library, and takes each Cover Flow item's two cover IDs.
+    /// The small copies wait for the library.
     @Test func theTinyCoverMeasureWaitsForTheLibrary() {
         var s = withCoverFlow(["A album", "B album"])
         #expect(!TinyCoverMeasure.ready(AppState()))
         s.signedIn = true
         s.playlistsLoaded = true
         #expect(TinyCoverMeasure.ready(s) == !s.coverFlowAlbums.isEmpty)
-        #expect(TinyCoverMeasure.items(in: s).count == s.coverFlowAlbums.count)
     }
 
     /// The disk store's file place for a read outside the store (no write).

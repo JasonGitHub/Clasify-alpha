@@ -23,6 +23,10 @@ final class AlbumListCache: Sendable, Equatable {
         var movedEntries: [String: String?] = [:]
     }
     private let lists = Mutex(Lists())
+    /// CLA-308: a number new for each box, so a reader outside the store can tell that an input
+    /// of the lists changed (a new box) without comparing the lists. It only grows.
+    let generation = AlbumListCache.next.add(1, ordering: .relaxed).newValue
+    private static let next = Atomic<Int>(0)
 
     /// `outsideTracks`.
     func outside(_ make: () -> [Track]) -> [Track] {
