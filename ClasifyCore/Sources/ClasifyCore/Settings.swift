@@ -37,8 +37,8 @@ public struct Settings: Equatable, Sendable {
     public var body = DeviceBody.classic
     public var nanoColor = DeviceColor.black  // CLA-196 (Jason 01:29 JST 12-04): the Nano starts Black
     public var clicker = true
-    /// CLA-224: the iPhone's lock screen card. On by default.
-    public var lockScreen = true
+    /// CLA-224: the iPhone's lock screen card.
+    public var lockScreen = false  // CLA-357: Off by default; a saved value stays
     /// CLA-272: the iPhone's Audio Quality setting. Show by default. Saved only as "false"
     /// (Hide): Show removes the key, so a Mac, which has no such row, writes nothing new.
     public var audioQuality = true
