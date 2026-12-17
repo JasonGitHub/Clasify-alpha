@@ -2156,11 +2156,15 @@ public struct AppState: Equatable, Sendable {
     var otherService: [Row] { hasSpotify ? [.useSpotify] : features.serviceChoice ? [.pickYourMusic] : [] }
 
     /// The Settings rows. CLA-196: Body above Color, only with `bodyOn`.
+    /// CLA-365: the Settings row Offline Mode, right after Repeat (the seam that CLA-373's
+    /// grouped list uses too). The phone only.
+    var offlineModeRows: [Row] { features.offlineMode ? [.offlineMode] : [] }
+
     var settingsRows: [Row] {
         var rows: [Row] = features.serviceChoice ? [.service] : []
         rows += [.shuffle, .repeatMode]  // CLA-219: no Album Art row
+        rows += offlineModeRows  // CLA-365 (CTO, CLA-373 groups): right after Repeat
         if words.songsScopeRow { rows.append(.songsScope) }  // CLA-223: after Repeat
-        if features.offlineMode { rows.append(.offlineMode) }  // CLA-365: after Library, before Cover Flow
         if words.coverFlowPlaylists { rows.append(.coverFlowShows) }  // CLA-220: where Album Art was
         if words.artistShowsRow && catalogPlays { rows.append(.artistShows) }  // CLA-259: after Cover Flow
         if bodyOn { rows.append(.body) }

@@ -41,12 +41,12 @@ import Testing
         #expect(!Action.networkPath(satisfied: true).isUserInput && !Action.downloadedRead(nil).isUserInput)
     }
 
-    @Test func theRowIsAfterLibraryBeforeCoverFlowAndFlipsWithNoToast() {
+    @Test func theRowIsRightAfterRepeatAndFlipsWithNoToast() {
         var s = phone()
         s.words = .appleMusic
         let rows = s.rows(for: Frame(screen: .settings))
         let at = rows.firstIndex(of: .offlineMode)
-        #expect(at.map { rows[$0 - 1] } == .songsScope && at.map { rows[$0 + 1] } == .coverFlowShows)
+        #expect(at.map { rows[$0 - 1] } == .repeatMode && at.map { rows[$0 + 1] } == .songsScope)  // CLA-373: top group
         #expect(!s.offlineSetting && !s.isOffline)  // Off by default
         s.stack.append(Frame(screen: .settings))
         s.top.sel = at ?? -1
