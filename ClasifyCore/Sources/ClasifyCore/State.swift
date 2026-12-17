@@ -1324,7 +1324,13 @@ public struct AppState: Equatable, Sendable {
         get { flowBox.value.letterStart }
         set { flowBox.value.letterStart = newValue }
     }
-    /// The times of the last Cover Flow wheel steps, at most `fastSpinSteps`.
+    /// CLA-369: the direction of the last Cover Flow wheel step, for `FastSpin.oneWay`. In the
+    /// heap box, so `AppState` does not grow.
+    var coverFlowStepSign: Int {
+        get { flowBox.value.stepSign }
+        set { flowBox.value.stepSign = newValue }
+    }
+    /// The times of the last Cover Flow wheel steps, at most `features.fastSpin.steps`.
     public var coverFlowSteps: [Double] = []
     /// While Cover Flow shows the big letter: each wheel step jumps to the next or previous
     /// letter. 0 when the letter is hidden.
@@ -2519,6 +2525,8 @@ struct FlowState: Equatable, Sendable {
     var token = 0
     var caught = false
     var letterStart: String?
+    /// CLA-369: the direction of the last Cover Flow wheel step (-1 or 1; 0 before one).
+    var stepSign = 0
 }
 
 /// A value kept on the heap, so the struct that holds it stays one pointer bigger only.
