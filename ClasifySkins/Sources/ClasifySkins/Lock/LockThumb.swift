@@ -26,9 +26,10 @@ public struct LockThumb {
     let jpegMaker: @Sendable (CGImage) -> LockThumbnail?
 
     /// CLA-362 (build 117, Jason's watch photo): the watch card showed only the system placeholder
-    /// while the cover went as HEIC. Until the cause is known, the card sends JPEG only, as in
-    /// build 116. The HEIC code and its tests stay.
-    public static let heicOn = false
+    /// while the cover went as HEIC; with JPEG only (build 119) it came back.
+    /// CLA-359 way B (Jason "Sure" 18:09 JST 12-17): on again, with the watch card's redraw
+    /// (`watchCoverImage`). Set false to go back to JPEG only.
+    public static let heicOn = true
 
     /// Whether this thumb asks for HEIC; `heicOn` in the app, tests set it.
     let heic: Bool

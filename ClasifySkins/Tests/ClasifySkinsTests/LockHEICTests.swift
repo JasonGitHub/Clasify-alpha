@@ -252,6 +252,14 @@ import Testing
         let content = Self.content(heic.data)
         #expect(content.coverIsHEIC)
         let image = try #require(content.watchCoverImage)
+        // For the CTO: the raw decode's form on this Mac (on macOS CI it already passes the checks
+        // below; the iPhone's hardware decode may differ, which only his watch shows).
+        if let raw = content.coverImage {
+            print("CLA-359 way B: raw HEIC decode \(raw.colorSpace?.name as String? ?? "-"), \(raw.bitsPerComponent) bpc, "
+                + "\(raw.bitsPerPixel) bpp, alpha \(raw.alphaInfo.rawValue), row \(raw.bytesPerRow); redrawn "
+                + "\(image.colorSpace?.name as String? ?? "-"), \(image.bitsPerComponent) bpc, \(image.bitsPerPixel) bpp, "
+                + "alpha \(image.alphaInfo.rawValue), row \(image.bytesPerRow)")
+        }
         #expect(image.colorSpace?.name == CGColorSpace.sRGB)
         #expect(image.bitsPerComponent == 8 && image.bitsPerPixel == 32)
         #expect(image.alphaInfo == .noneSkipLast)

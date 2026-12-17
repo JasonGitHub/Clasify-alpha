@@ -8,7 +8,8 @@ import ImageIO
 /// 35.7 dB). JPEG stays the fallback: ImageIO's HEIC encoder has failed with error -16994 in the
 /// simulator, on CI Macs and on iOS 18.4 (Apple forum 785762).
 public struct LockThumbnail: Sendable, Equatable {
-    public enum Format: String, Sendable { case jpeg, heic }
+    /// CLA-359 way B: the log names the path the watch card takes ("heic redrawn" or "jpeg").
+    public enum Format: String, Sendable { case jpeg, heic = "heic redrawn" }
     public let data: Data
     public let format: Format
     public let side: Int
@@ -52,7 +53,7 @@ extension LockCardContent {
     /// The HEIC thumbnail with the reason when there is none.
     public static func heicResult(of image: CGImage, maxBytes: Int = maxCoverBytes,
                                   encode: ((CGImage, Double) -> Data?)? = nil) -> LockHEICResult {
-        let encode = encode ?? { heic($0, quality: $1) }
+        let encode = encode ?? { heicForTheWatch($0, quality: $1) }  // CLA-359 way B: nil -> .encoderFailed, JPEG stays
         for side in heicSides {
             guard let small = scaled(image, side: side) else { return .noFit }
             for quality in heicQualities {
@@ -80,7 +81,31 @@ extension LockCardContent {
     /// untouched (proven on his watch, builds 116 and 119). A HEIC cover is redrawn
     /// (`plainBitmap`) before `Image` gets it. nil: the notes picture, never the system blank.
     public var watchCoverImage: CGImage? {
-        coverImage  // CLA-359 way B: test first
+        guard coverIsHEIC else { return coverImage }
+        guard let cover, let source = CGImageSourceCreateWithData(cover as CFData, nil) else { return nil }
+        return Self.plainBitmap(source)
+    }
+
+    /// The image decoded at once and drawn into an owned sRGB bitmap, 8 bits per component, no
+    /// alpha, at its own pixel size. nil when it does not decode or draw.
+    static func plainBitmap(_ source: CGImageSource) -> CGImage? {
+        let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        guard let image = CGImageSourceCreateImageAtIndex(source, 0, options),
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context.makeImage()
+    }
+
+    /// The HEIC encoder, counted as working only when the watch card can redraw its bytes.
+    static func heicForTheWatch(_ image: CGImage, quality: Double) -> Data? {
+        guard let data = heic(image, quality: quality),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              plainBitmap(source) != nil else { return nil }
+        return data
     }
 
     /// Whether the cover bytes are HEIC.
