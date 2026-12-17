@@ -76,7 +76,7 @@ struct PocketCoverFlow: View {
                                            restsAt: resting ? Double(frame.sel) : nil, drawn: letters.drawn)
                                 .transaction { if handOver != nil { $0.animation = nil } }
                                 .animation(nil) { $0.opacity(letters.realHidden(now: at) ? 0 : 1) }
-                            if let lettered {
+                            if let lettered, spread == 0, !leaping, !leapingBack {  // never under the panel or a flight
                                 CoverFlowStrip(albums: letters.albums(in: albums), covers: covers, largeCovers: largeCovers,
                                                pos: lettered.pos, part: part, swapFades: !reduceMotion)
                                     .environment(\.coverFlowGlide, nil)  // the glide log counts the real strip only
@@ -187,6 +187,13 @@ struct PocketCoverFlow: View {
         .modifier(FlowFinger(state: state, input: input, on: fingerOn))  // CLA-306
         .onChange(of: panel, initial: true) { _, new in if let new { lastPanel = new } }
         .onChange(of: state.coverFlowLetterStrip) { _, strip in letterChanged(strip) }
+        // Codex on #986: Select, Play, MENU and leaving cut the letter strip also while it fades
+        // out or hands over (the store's strip is nil then, so the change above does not come).
+        .onChange(of: state.top.screen != .coverFlow || state.nowOverCovers) { _, away in
+            guard away, letters.running(now: now) else { return }
+            letters.end(.cut, sel: frame.sel, now: now)
+            letterBeat += 1
+        }
         // CLA-257: a tap on Now Playing's cover put this view under Now Playing, with the cover
         // on Now Playing's place. Now that the view is there, MENU flies it back into the panel.
         .onChange(of: state.coverTapToken, initial: true) { _, token in

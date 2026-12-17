@@ -234,6 +234,19 @@ import Testing
         }
     }
 
+    /// Codex on #986: Select or Play during the fade after a finger drag (or during a
+    /// hand-over) still cuts the letter strip at once.
+    @Test func aCutEndsAFadingLetterStripAndAHandOver() {
+        for first in [LetterGlide.End.fade, .handOver] {
+            let glide = LetterGlide()
+            glide.show(CoverFlowLetters.Strip(slots: [0, 5, 10], place: 1), sel: 5, now: 0, reduceMotion: false)
+            glide.end(first, sel: 5, now: 1)
+            #expect(glide.letterStrip(now: 1.1) != nil, "\(first): fading")
+            glide.end(.cut, sel: 5, now: 1.1)
+            #expect(glide.letterStrip(now: 1.1) == nil && glide.realPos(now: 1.1) == nil && !glide.running(now: 1.1), "\(first): cut")
+        }
+    }
+
     // MARK: The MATCH pictures
 
     /// The spec's states, on the Pro Max and the SE, White and Blue, 1x and 2x.

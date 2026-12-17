@@ -82,11 +82,17 @@ import SwiftUI
     }
 
     func end(_ how: End, sel: Int, now: Double) {
+        // Codex on #986: a cut also ends a letter strip that is fading out already (Select or
+        // Play during the fade after a finger drag) and a hand-over.
+        if how == .cut {
+            letter = nil
+            real = nil
+            return
+        }
         guard let letter, leftAt == nil else { return }
         switch how {
         case .cut:
-            self.letter = nil
-            real = nil
+            break
         case .fade:
             leftAt = now
         case .handOver:
