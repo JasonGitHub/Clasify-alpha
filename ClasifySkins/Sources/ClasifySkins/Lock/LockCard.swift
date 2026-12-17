@@ -258,7 +258,7 @@ public struct LockCard: View {
     /// The built tilted cover and its reflection, at 84 points.
     private var art: some View {
         // CLA-310: Off, the cover (or the notes placeholder) goes through the formula.
-        let image = sharpCover ?? content.coverImage
+        let image = content.card(sharp: sharpCover)  // CLA-359 way B: a HEIC is redrawn
         let art = CoverArt(image: off ? image.flatMap(LockDim.image) : image, notesSize: Self.cover * 80 / 150, dim: off)
         return VStack(spacing: 0) {
             art.frame(width: Self.cover, height: Self.cover).clipped()
@@ -435,7 +435,7 @@ public struct LockIslandCover: View {
 
     /// The expanded item: the sharp cover, or else the inline thumbnail.
     public init(content: LockCardContent, sharpCover: CGImage? = nil) {
-        image = sharpCover ?? content.coverImage
+        image = content.card(sharp: sharpCover)  // CLA-359 way B: a HEIC is redrawn
     }
 
     /// CLA-356: the compact and minimal items: `image` from `islandImage` as it is (nil: the

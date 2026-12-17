@@ -94,6 +94,9 @@ public struct Features: Equatable, Sendable {
     /// CLA-364: the app asks the screen for 120 Hz while a large move runs (`FrameRateRequest`).
     /// The phone only.
     public var fastFrames: Bool
+    /// CLA-365 way A (Jason "Sure" 12-17, log only): the downloaded-only library read and the
+    /// "downloaded:" play-log lines. The phone only.
+    public var downloadedProbe: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -128,6 +131,7 @@ public struct Features: Equatable, Sendable {
         playKeepsStart = !mac
         brightness = !mac
         fastFrames = !mac
+        downloadedProbe = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

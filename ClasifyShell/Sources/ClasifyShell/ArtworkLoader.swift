@@ -176,6 +176,20 @@ public final class ArtworkLoader {
     /// cover loads in flight.
     public var memoryCounts: (held: Int, loading: Int) { (kept.count, loading.count) }
 
+    /// CLA-365 (log only): where the best of the covers that may show is now (Now Playing takes
+    /// the large one or the default one standing in): in memory, as a file of the disk store
+    /// (the phone), or neither. Only looks: no use date, no move into `kept`, no load.
+    public func coverPlace(_ coverIDs: [String?]) -> DownloadedLines.Cover {
+        let ids = coverIDs.compactMap { $0 }
+        if ids.contains(where: { kept[$0] != nil || cache.object(forKey: $0 as NSString) != nil }) { return .memory }
+        if let disk = disk as? DiskCoverStore, ids.contains(where: {
+            CoverDisk.keeps($0) && FileManager.default.fileExists(atPath: disk.fileURL(for: $0).path)
+        }) {
+            return .disk
+        }
+        return .noCover
+    }
+
     /// Play log memory line (the phone): runs after Cover Flow's close lines.
     @ObservationIgnored public var onCoverFlowClosed: (@MainActor () -> Void)?
 
