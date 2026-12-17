@@ -106,7 +106,7 @@ public struct LockWatchCard: View {
 
     /// The built tilted cover and its reflection; wrist down, a plain multiply to 42 %.
     private func art(_ m: Metrics) -> some View {
-        let art = CoverArt(image: content.watchCoverImage, notesSize: m.cover * 80 / 150)  // CLA-359 way B: HEIC redrawn
+        let art = CoverArt(image: content.plainCoverImage, notesSize: m.cover * 80 / 150)  // CLA-359 way B: HEIC redrawn
         return VStack(spacing: 0) {
             art.frame(width: m.cover, height: m.cover).clipped()
             art.reflection(side: m.cover, height: m.reflection, strength: Metrics.reflectionStrength)

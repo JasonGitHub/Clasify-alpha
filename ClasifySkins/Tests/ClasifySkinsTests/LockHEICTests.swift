@@ -251,7 +251,7 @@ import Testing
         let heic = try #require(LockCardContent.heicThumbnail(of: try Self.photo()))
         let content = Self.content(heic.data)
         #expect(content.coverIsHEIC)
-        let image = try #require(content.watchCoverImage)
+        let image = try #require(content.plainCoverImage)
         // For the CTO: the raw decode's form on this Mac (on macOS CI it already passes the checks
         // below; the iPhone's hardware decode may differ, which only his watch shows).
         if let raw = content.coverImage {
@@ -274,11 +274,26 @@ import Testing
         let jpeg = try #require(LockCardContent.thumbnail(of: try Self.photo()))
         let content = Self.content(jpeg)
         #expect(!content.coverIsHEIC)
-        let watch = try #require(content.watchCoverImage), today = try #require(content.coverImage)
+        let watch = try #require(content.plainCoverImage), today = try #require(content.coverImage)
         #expect(watch.width == today.width && watch.height == today.height)
         #expect(watch.bitsPerComponent == today.bitsPerComponent && watch.bitsPerPixel == today.bitsPerPixel)
         #expect(watch.alphaInfo == today.alphaInfo && watch.colorSpace?.name == today.colorSpace?.name)
         #expect(watch.dataProvider?.data.map { $0 as Data } == today.dataProvider?.data.map { $0 as Data })
+    }
+
+    /// CTO on #978: the lock card's and the expanded island's fallback (no sharp file) take the
+    /// same redrawn image for a HEIC, and today's for a JPEG; a sharp file still wins.
+    @Test func theLockCardAndIslandFallbacksTakeThePlainCover() throws {
+        let photo = try Self.photo()
+        let heic = Self.content(try #require(LockCardContent.heicThumbnail(of: photo)).data)
+        let jpeg = Self.content(try #require(LockCardContent.thumbnail(of: photo)))
+        func bytes(_ image: CGImage?) -> Data? { image?.dataProvider?.data.map { $0 as Data } }
+        let plain = try #require(heic.plainCoverImage)
+        #expect(bytes(heic.card(sharp: nil)) == bytes(plain))
+        #expect(bytes(LockIslandCover(content: heic).image) == bytes(plain))
+        #expect(bytes(jpeg.card(sharp: nil)) == bytes(jpeg.coverImage))
+        #expect(bytes(LockIslandCover(content: jpeg).image) == bytes(jpeg.coverImage))
+        #expect(heic.card(sharp: photo) === photo)
     }
 
     /// His log says which cover the card got: "heic redrawn" or "jpeg".

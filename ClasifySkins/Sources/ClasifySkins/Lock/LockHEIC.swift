@@ -76,11 +76,12 @@ extension LockCardContent {
 // MARK: CLA-359 way B: the watch card redraws a HEIC cover
 
 extension LockCardContent {
-    /// The cover for the watch and CarPlay `.small` card. CLA-362 (build 117): with the raw HEIC
-    /// decode the whole card showed the system placeholder. A JPEG cover is today's image,
-    /// untouched (proven on his watch, builds 116 and 119). A HEIC cover is redrawn
-    /// (`plainBitmap`) before `Image` gets it. nil: the notes picture, never the system blank.
-    public var watchCoverImage: CGImage? {
+    /// The inline cover as every card draws it: the watch and CarPlay `.small` card, and the
+    /// lock card and expanded island when the sharp file is missing (`card(sharp:)`). CLA-362
+    /// (build 117): with the raw HEIC decode the whole watch card showed the system placeholder.
+    /// A JPEG cover is today's image, untouched (proven on his watch, builds 116 and 119). A HEIC
+    /// cover is redrawn (`plainBitmap`) before `Image` gets it. nil: the notes picture.
+    public var plainCoverImage: CGImage? {
         guard coverIsHEIC else { return coverImage }
         guard let cover, let source = CGImageSourceCreateWithData(cover as CFData, nil) else { return nil }
         return Self.plainBitmap(source)
@@ -107,6 +108,10 @@ extension LockCardContent {
               plainBitmap(source) != nil else { return nil }
         return data
     }
+
+    /// The lock card's and the expanded island's cover: the sharp file, or else the inline
+    /// cover as `plainCoverImage` gives it (CTO on #978: a raw HEIC decode never reaches a card).
+    func card(sharp: CGImage?) -> CGImage? { sharp ?? plainCoverImage }
 
     /// Whether the cover bytes are HEIC.
     var coverIsHEIC: Bool {
