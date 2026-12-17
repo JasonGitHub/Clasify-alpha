@@ -62,5 +62,9 @@ import Testing
         s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
         let fx = send(&s, .libraryStale, now: 1000)
         #expect(fx.contains(.refreshTracks(playlist: all)))
+        // CTO on #982: `.libraryStale` again while that read runs (a library change soon after)
+        // starts no second All read: `refreshing` holds it.
+        let again = send(&s, .libraryStale, now: 1001)
+        #expect(!again.contains(.refreshTracks(playlist: all)) && s.refreshing.contains(all))
     }
 }
