@@ -27,7 +27,23 @@ import Testing
         }
         let line = g.line() ?? ""
         #expect(line.hasPrefix("cover flow glide: 300 ms moving, 10 frames, 30 fps, longest gap 33 ms, gaps over 12 ms: 9, over 25 ms: 9, over 42 ms: 0;"))
-        #expect(line.contains("display ticks 19 every 17 ms, 10 with no new frame, 0 late, longest 17 ms"))
+        // The last tick (after the last frame) is not counted.
+        #expect(line.contains("display ticks 18 every 17 ms, 9 with no new frame, 0 late, longest 17 ms"))
+    }
+
+    /// Codex on #975: the ticks after a glide's last frame (the strip has stopped, the link runs
+    /// on for `pause`) are not counted, also not when the next glide starts.
+    @Test func ticksAfterTheLastFrameDoNotCount() {
+        var g = CoverFlowGlide()
+        for glide in [0.0, 5.0] {
+            for i in 0..<31 {
+                let t = glide + Double(i) / 60
+                g.frame(at: t, covers: 15)
+                g.tick(at: t + 0.001, period: 1.0 / 60)
+            }
+            for i in 1...6 { g.tick(at: glide + 0.501 + Double(i) / 60, period: 1.0 / 60) }
+        }
+        #expect(g.line()?.contains("display ticks 60 every 17 ms, 0 with no new frame, 0 late, longest 17 ms") == true)
     }
 
     /// A busy main thread: a late tick and a long gap.

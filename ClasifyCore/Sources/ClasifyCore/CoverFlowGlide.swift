@@ -11,6 +11,7 @@ import Foundation
 /// - display ticks: a display link that runs only while the strip moves. A tick with no frame
 ///   made since the tick before is a screen frame with no new picture. A tick that comes more
 ///   than 1.5 periods after the one before is late: the main thread was busy at that frame.
+///   The ticks after a glide's last frame (the strip has stopped) are not counted.
 /// - covers drawn per frame, the time the cover loader's lookups took between two frames, and the
 ///   cover loads that ended on the main actor between two frames.
 public struct CoverFlowGlide: Sendable, Equatable {
@@ -27,6 +28,9 @@ public struct CoverFlowGlide: Sendable, Equatable {
     private var lastTick: Double?
     private var longestTickGap = 0.0
     private var framesSinceTick = 0
+    /// Ticks since the last tick that saw a new frame. They count only once a later tick sees a
+    /// frame: the ticks after a glide's last frame (the strip has stopped) are not counted.
+    private var heldTicks = 0, heldNoNewFrame = 0, heldLate = 0, heldLongest = 0.0
     /// Cover lookup time per frame (the lookups after a frame count for it), in seconds.
     private var lookups: [Double] = []
     private var lookupNow = 0.0
@@ -45,6 +49,7 @@ public struct CoverFlowGlide: Sendable, Equatable {
             moving += time - last
         } else {
             lastTick = nil  // the display link starts again with the glide
+            dropHeldTicks()  // the last glide's ticks after its last frame
         }
         frames.append(time)
         coversMax = max(coversMax, covers)
@@ -71,12 +76,26 @@ public struct CoverFlowGlide: Sendable, Equatable {
             framesSinceTick = 0
             return
         }
-        ticks += 1
-        if framesSinceTick == 0 { noNewFrame += 1 }
-        framesSinceTick = 0
         let gap = time - last
-        longestTickGap = max(longestTickGap, gap)
-        if gap > 1.5 * period { late += 1 }
+        heldTicks += 1
+        if framesSinceTick == 0 { heldNoNewFrame += 1 }
+        if gap > 1.5 * period { heldLate += 1 }
+        heldLongest = max(heldLongest, gap)
+        if framesSinceTick > 0 {
+            ticks += heldTicks
+            noNewFrame += heldNoNewFrame
+            late += heldLate
+            longestTickGap = max(longestTickGap, heldLongest)
+            dropHeldTicks()
+        }
+        framesSinceTick = 0
+    }
+
+    private mutating func dropHeldTicks() {
+        heldTicks = 0
+        heldNoNewFrame = 0
+        heldLate = 0
+        heldLongest = 0
     }
 
     /// The cover loader looked up covers for `seconds` (while the strip moves).
