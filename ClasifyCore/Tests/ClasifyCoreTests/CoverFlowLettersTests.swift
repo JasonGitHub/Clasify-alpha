@@ -169,3 +169,62 @@ import Testing
     }
 }
 
+
+/// CLA-308 part 2, CTO point 7: during a letter spin no cover on screen is drawn empty, in
+/// flight and at the stop. On screen are the letter strip's covers within 7 places of its
+/// drawn place (which lies between the last place and the new one), and, while it fades in or
+/// out, the real strip's covers within 7 places of the middle. Every one of them must be a
+/// cover the loader keeps (`ArtworkLoader.wantedCovers`: `coverFlowCovers` and
+/// `coverFlowLetterCovers`). "Kept" stands for "drawn": a kept cover that has not come yet shows
+/// its small copy (part 1).
+@Suite struct CoverFlowLetterCoversTests {
+    @Test func noCoverOnScreenIsOutsideTheKeptCoversDuringALetterSpin() {
+        // 300 albums over 10 letters (30 each), each with its own small cover.
+        let letters = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
+        var s = withCoverFlow((0..<300).map { letters[$0 / 30] + String(format: "%03d", $0) })
+        s.library[0].tracks = s.library[0].tracks.enumerated().map { i, t in
+            var t = t
+            t.coverID = "c\(i)"
+            return t
+        }
+        s.platform = .phone
+        send(&s, .select, now: 150)
+        s.top.sel = 40  // B, not the letter's first: the start album holds the place
+        var lastPlace: Int?
+        var checked = 0
+        func check(_ s: AppState, _ when: String) {
+            let kept = s.coverFlowCovers(large: false).union(s.coverFlowLetterCovers)
+            let list = s.coverFlowAlbums
+            func onScreen(_ k: Int) -> String? { s.albumCovers[list[k].id] }
+            // The real strip (fading in or out, and at rest).
+            let sel = s.top.sel
+            for k in max(0, sel - 7)...min(list.count - 1, sel + 7) {
+                #expect(onScreen(k).map(kept.contains) ?? true, "\(when): real strip cover \(k) not kept")
+                checked += 1
+            }
+            guard let strip = s.coverFlowLetterStrip else { return }
+            let from = min(lastPlace ?? strip.place, strip.place), to = max(lastPlace ?? strip.place, strip.place)
+            for k in max(0, from - 7)...min(strip.slots.count - 1, to + 7) {
+                #expect(onScreen(strip.slots[k]).map(kept.contains) ?? true, "\(when): letter strip slot \(k) not kept")
+                checked += 1
+            }
+            lastPlace = strip.place
+        }
+        var t = 200.0
+        for i in 0..<40 {  // fast steps forward: the letter shows from the sixth
+            send(&s, .wheel(1), now: t)
+            check(s, "forward step \(i)")
+            t += 0.05
+        }
+        for i in 0..<20 {  // and back
+            send(&s, .wheel(-1), now: t)
+            check(s, "back step \(i)")
+            t += 0.05
+        }
+        #expect(s.coverFlowLetterStrip != nil)
+        send(&s, .tick, now: t + 5)  // the letter ends: the stop
+        #expect(s.coverFlowLetterStrip == nil)
+        check(s, "stop")
+        #expect(checked > 600)
+    }
+}

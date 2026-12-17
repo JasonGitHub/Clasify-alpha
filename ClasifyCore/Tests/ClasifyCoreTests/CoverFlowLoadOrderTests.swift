@@ -76,7 +76,7 @@ import Testing
 
     /// CLA-308 part 2: on the phone the letter strip's covers (the first album of each letter)
     /// stay in memory and load LAST, after every cover near the middle, the nearest letter
-    /// first. On the Mac there are none.
+    /// first, and the start album that holds a letter's place. On the Mac there are none.
     @Test func theLetterCoversLoadAfterEveryNearCover() {
         // 4 letters: A000-A024, B025-B049, C050-C074, D075-D099 (names by their first letter).
         var s = withCoverFlow((0..<100).map { "\(["A", "B", "C", "D"][$0 / 25])\($0 < 10 ? "0" : "")\($0)" })
@@ -98,6 +98,9 @@ import Testing
         #expect(Array(order.dropFirst(mac.count)) == ["c25", "c0"])  // c50, c75 are in the ring already
         let short = s.coverFlowLoadOrder(near: 0, ahead: 1)  // after a memory warning: no ring
         #expect(Array(short.suffix(3)) == ["c25", "c75", "c0"])
+        // A start album holds a place: it may be far from the middle, so it is kept too.
+        s.coverFlowLetterStart = s.coverFlowAlbums[30].id
+        #expect(s.coverFlowLetterCovers == ["c30", "c50", "c25", "c75", "c0"])
         s.stack.append(Frame(screen: .settings))
         #expect(s.coverFlowLetterCovers.isEmpty)  // Cover Flow does not show
     }
