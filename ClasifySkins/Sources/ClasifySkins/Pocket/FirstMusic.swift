@@ -425,9 +425,14 @@ struct FirstMusicView: View {
                 FirstMusic.drawLight(&context, size: size, opacity: still ? 1 : FirstMusic.light(at: t))
                 let silkLight = still ? 1 : FirstMusic.blend(at: t)
                 let silkOpacity = (still ? 1 : 1 + 0.25 * FirstHello.smooth(t / 1.1)) * fade
-                FirstHello.drawSilk(&context, clock: still ? 0 : FirstMusic.silkClock(clock, t: t), opacity: silkOpacity, light: silkLight)
-                drawFlow(&context, t: still ? FirstMusic.read + 1 : t, clock: clock, fade: fade, still: still,
-                         images: images, tiles: tileCovers, ambient: ambientCovers)
+                // The mock draws the silk, the pen and the covers on one clear canvas over the
+                // screens: its added light ('lighter') adds to that canvas only, so on the light
+                // screen it stays colored and never washes out to white.
+                context.drawLayer { layer in
+                    FirstHello.drawSilk(&layer, clock: still ? 0 : FirstMusic.silkClock(clock, t: t), opacity: silkOpacity, light: silkLight)
+                    drawFlow(&layer, t: still ? FirstMusic.read + 1 : t, clock: clock, fade: fade, still: still,
+                             images: images, tiles: tileCovers, ambient: ambientCovers)
+                }
                 recorder?.draw(CACurrentMediaTime() - started)
             }
             // Hello lets go of its light (the camera goes back to 1 as it does).
