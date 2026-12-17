@@ -55,7 +55,8 @@ import Testing
     static let origin = CGPoint(x: 40, y: 40)
 
     /// The cover as Now Playing draws it, through `FlatTilt`, or as #824 built it (`old`).
-    static func scene(_ m: PocketMeasures, old: Bool = false) -> some View {
+    /// `dim`: `AppState.screenDim`; below 1, the Brightness setting's `ScreenDim` lies over it (CLA-360).
+    static func scene(_ m: PocketMeasures, old: Bool = false, dim: Double = 1) -> some View {
         let image = PocketSnapshotTests.solidImage(red: dark / 255, green: dark / 255, blue: dark / 255)
         let art = CoverArt(image: image, notesSize: 80)
         let side = m.nowCoverSide
@@ -74,25 +75,31 @@ import Testing
             }
             .offset(x: origin.x, y: origin.y)
         }
+        .overlay { ScreenDim(dim: dim) }
     }
 
     /// The top edge's height in each column, from how much of the column above the cover's body
     /// is covered; then the change from each column to the next. A stair: 0, 0, ..., 1. A smooth
-    /// edge: about the slope (0.07) in every column.
-    static func edgeSteps(_ g: Grey, m: PocketMeasures) -> [Double] {
+    /// edge: about the slope (0.07) in every column. `scale`: the picture's pixels per point (CI's
+    /// window is 1x; a Retina Mac gives 2x), so the edge is read in pixels; `dim` scales both greys.
+    static func edgeSteps(_ g: Grey, m: PocketMeasures, scale: Double, dim: Double = 1) -> [Double] {
         let side = Double(m.nowCoverSide)
         // The tilted top edge runs from x 0 to 1.164835 side / (1 + p side); keep 3 points off each end.
         let right = 1.164835 * side / (1 + Double(m.nowTilt) * side)
-        let x0 = Int(origin.x) + 3, x1 = Int(origin.x + right) - 3
-        let top = Int(origin.y) - 2, bottom = Int(origin.y) + 16  // the edge drops 0.082 side at most
+        let x0 = Int((origin.x + 3) * scale), x1 = Int((origin.x + right - 3) * scale)
+        let top = Int((origin.y - 2) * scale), bottom = Int((origin.y + 16) * scale)  // the edge drops 0.082 side at most
+        let light = ground * dim, ink = dark * dim
         var heights: [Double] = []
         for x in x0..<x1 {
             var covered = 0.0
-            for y in top..<bottom { covered += min(1, max(0, (ground - g[x, y]) / (ground - dark))) }
+            for y in top..<bottom { covered += min(1, max(0, (light - g[x, y]) / (light - ink))) }
             heights.append(covered)
         }
         return zip(heights.dropFirst(), heights).map { abs($0 - $1) }
     }
+
+    /// The picture's pixels per point.
+    static func scale(_ image: CGImage, _ size: CGSize) -> Double { Double(image.width) / size.width }
 
     static func p95(_ v: [Double]) -> Double { v.sorted()[Int(Double(v.count - 1) * 0.95)] }
 
@@ -100,9 +107,29 @@ import Testing
         for (name, m) in [("phone", PocketMeasures.phone), ("mac", PocketMeasures())] {
             let size = CGSize(width: 260, height: 300)
             let image = try #require(Self.shown(Self.scene(m), size: size), "\(name): no window picture")
-            let steps = Self.edgeSteps(Grey(image), m: m)
+            let steps = Self.edgeSteps(Grey(image), m: m, scale: Self.scale(image, size))
             // #971: the stair measured 0.53 (phone), a smooth edge 0.08.
             #expect(Self.p95(steps) < 0.25, "\(name): top edge steps p95 \(Self.p95(steps)), max \(steps.max() ?? 0)")
+        }
+    }
+
+    /// CLA-360: with Brightness at 50 the dim layer lies over the cover. The top edge stays
+    /// smooth, and no pixel along it is lighter than the dimmed ground (no light fringe).
+    @Test func theEdgeStaysSmoothUnderTheBrightnessDim() throws {
+        var s = AppState()
+        s.brightness = 50
+        let dim = s.screenDim
+        for (name, m) in [("phone", PocketMeasures.phone), ("mac", PocketMeasures())] {
+            let size = CGSize(width: 260, height: 300)
+            let image = try #require(Self.shown(Self.scene(m, dim: dim), size: size), "\(name): no window picture")
+            let g = Grey(image), scale = Self.scale(image, size)
+            let steps = Self.edgeSteps(g, m: m, scale: scale, dim: dim)
+            #expect(Self.p95(steps) < 0.25, "\(name): top edge steps p95 \(Self.p95(steps)) at dim \(dim)")
+            var lightest = 0.0
+            for y in Int((Self.origin.y - 2) * scale)..<Int((Self.origin.y + 16) * scale) {
+                for x in Int((Self.origin.x + 3) * scale)..<Int((Self.origin.x + 150) * scale) { lightest = max(lightest, g[x, y]) }
+            }
+            #expect(lightest <= Self.ground * dim + 2, "\(name): an edge pixel at \(lightest), dimmed ground \(Self.ground * dim)")
         }
     }
 
@@ -129,27 +156,31 @@ import Testing
     }
 
     /// Real-size pictures for the MATCH: the whole phone in a window (1x, Core Animation), SE and
-    /// Pro Max, White and Blue, with a cover and with none, to `SNAPSHOT_DIR` as
-    /// `cla361-<phone>-<glass>-<cover>-window-1x.png`. Taken before and after the fix.
+    /// Pro Max, White and Blue, with a cover and with none, and White with a cover at Brightness
+    /// 50, to `SNAPSHOT_DIR` as `cla361-<phone>-<glass>-<cover>[-dim50]-window-1x.png`. Taken before and after the fix.
     @Test func phonePicturesInAWindow() throws {
         let cover = try #require(PocketSnapshotTests.solidImage(red: 0.85, green: 0.35, blue: 0.2))
         let snapshots = PocketSnapshotTests()
         for phone in PocketSnapshotTests.phones where phone.name != "16" {
-            for glass in [ScreenGlass.white, .blue] {
-                for (coverName, art) in [("cover", Artwork { _ in cover }), ("none", Artwork.none)] {
-                    var s = snapshots.phoneLibrary()
-                    s.stack = [Frame(screen: .main), Frame(screen: .now)]
-                    s.screenGlass = glass
-                    let skin = PocketSkin(state: s, interactive: false, phone: true)
-                        .environment(\.phoneSafeArea, phone.safe)
-                        .environment(\.artwork, art)
-                        .environment(\.animationTime, 1)
-                    let image = try #require(Self.shown(skin, size: phone.size), "\(phone.name): no window picture")
-                    guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
-                          let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { continue }
-                    try png.write(to: URL(fileURLWithPath: dir)
-                        .appendingPathComponent("cla361-\(phone.name)-\(glass)-\(coverName)-window-1x.png"))
-                }
+            // The last case: Brightness at 50 (CLA-360), White, with a cover.
+            let art = Artwork { _ in cover }
+            var cases: [(glass: ScreenGlass, cover: String, art: Artwork, level: Int)] = []
+            for glass in [ScreenGlass.white, .blue] { cases += [(glass, "cover", art, 100), (glass, "none", Artwork.none, 100)] }
+            cases.append((.white, "cover", art, 50))
+            for (glass, coverName, art, level) in cases {
+                var s = snapshots.phoneLibrary()
+                s.stack = [Frame(screen: .main), Frame(screen: .now)]
+                s.screenGlass = glass
+                s.brightness = level
+                let skin = PocketSkin(state: s, interactive: false, phone: true)
+                    .environment(\.phoneSafeArea, phone.safe)
+                    .environment(\.artwork, art)
+                    .environment(\.animationTime, 1)
+                let image = try #require(Self.shown(skin, size: phone.size), "\(phone.name): no window picture")
+                guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+                      let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { continue }
+                try png.write(to: URL(fileURLWithPath: dir)
+                    .appendingPathComponent("cla361-\(phone.name)-\(glass)-\(coverName)\(level < 100 ? "-dim\(level)" : "")-window-1x.png"))
             }
         }
     }
