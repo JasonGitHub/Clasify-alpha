@@ -117,4 +117,49 @@ import Testing
         send(&s, .wake)
         #expect(!s.backlightDark && s.brightness == 50)
     }
+
+    /// CTO on #968: Center does nothing on the Brightness screen (not a list, no row); Play,
+    /// Next and Prev do what they do on Settings with a song playing: the same effects.
+    @Test func centerDoesNothingAndPlayNextPrevWorkAsOnSettings() {
+        func playingOn(_ brightness: Bool) -> AppState {
+            var s = playing(2)
+            s.platform = .phone
+            s.stack.append(Frame(screen: .settings))
+            s.top.sel = s.rows(for: s.top).firstIndex(of: .brightness) ?? -1
+            if brightness { send(&s, .select) }
+            return s
+        }
+        var s = playingOn(true)
+        #expect(s.top.screen == .brightness)
+        let before = s
+        #expect(send(&s, .select).isEmpty && s == before)
+        for action in [Action.play, .next, .prev] {
+            var onScreen = playingOn(true), onSettings = playingOn(false)
+            let a = send(&onScreen, action), b = send(&onSettings, action)
+            #expect(!a.isEmpty && a == b, "\(action)")
+            #expect(onScreen.top.screen == .brightness && onScreen.isPlaying == onSettings.isPlaying)
+        }
+    }
+
+    /// CTO on #968: the Store writes `settings.brightness` at every wheel step (it saves the
+    /// settings whenever they change), and removes it at full. Leaving writes nothing more.
+    @Test func everyStepIsWrittenAtOnce() {
+        var start = phone()
+        start.stack += [Frame(screen: .settings), Frame(screen: .brightness)]
+        let saved = FakeSettings()
+        start.settings.save(to: saved)
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: start,
+                          env: Dependencies(now: { 100 }, random: { _ in 0 }), settings: saved, platform: .phone)
+        #expect(store.state.top.screen == .brightness && saved.values["settings.brightness"] == nil)
+        store.send(.wheel(-1))
+        #expect(saved.values["settings.brightness"] == "95")
+        store.send(.wheel(-1))
+        #expect(saved.values["settings.brightness"] == "90")
+        let writes = saved.writes
+        store.send(.menu)
+        #expect(saved.writes == writes && saved.values["settings.brightness"] == "90")
+        store.send(.select)
+        store.send(.wheel(2))
+        #expect(saved.values["settings.brightness"] == nil)  // full: the key goes
+    }
 }
