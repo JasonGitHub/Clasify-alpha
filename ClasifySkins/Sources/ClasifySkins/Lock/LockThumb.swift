@@ -28,7 +28,7 @@ public struct LockThumb {
     /// CLA-362 (build 117, Jason's watch photo): the watch card showed only the system placeholder
     /// while the cover went as HEIC. Until the cause is known, the card sends JPEG only, as in
     /// build 116. The HEIC code and its tests stay.
-    public static let heicOn = true  // CLA-362: test first
+    public static let heicOn = false
 
     /// Whether this thumb asks for HEIC; `heicOn` in the app, tests set it.
     let heic: Bool
@@ -101,7 +101,7 @@ public struct LockThumb {
 
     /// The source to encode as HEIC for `id`, once per song, unless the encoder failed this run.
     private mutating func ask(_ id: String, _ source: CGImage) -> CGImage? {
-        guard !heicFailed else { return nil }
+        guard heic, !heicFailed else { return nil }
         asked = (id, true)
         return source
     }
