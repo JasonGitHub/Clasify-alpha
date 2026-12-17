@@ -120,7 +120,8 @@ final class CoverFlowSpinModel {
     func prefetch() {
         let ids = s.coverFlowCovers(large: true)  // `wantedCovers`: no song, no half screen
         let sel = s.coverFlowFrame?.sel
-        log += flow.look(sel: sel, drawn: { s.coverFlowCovers(large: false) }, loading: loading.count, now: t)
+        log += flow.look(sel: sel, drawn: { s.coverFlowCovers(large: false) }, around: { s.coverFlowCovers(large: true) },
+                         loading: loading.count, now: t)
         let ring = sel == nil || flow.ringPaused ? [] : s.coverFlowPreload(near: near, ahead: flow.way)
         baseWanted = ids
         let all = ids.union(ring)

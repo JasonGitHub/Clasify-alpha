@@ -27,6 +27,9 @@ public struct CoverFlowLoads: Sendable {
     /// covers drawn empty, each counted once per stay in the drawn set.
     private var moves = 0
     private var drawn: Set<String> = []
+    /// The drawn small covers and the large ones around the middle (`coverFlowCovers(large: true)`):
+    /// a cover asked outside it is one the strip glides past.
+    private var around: Set<String> = []
     private var empty: Set<String> = []
     private var emptyCount = 0
     /// Why drawn covers were empty in this visit, the covers that were in memory in it, and when
@@ -58,10 +61,13 @@ public struct CoverFlowLoads: Sendable {
     public func lineLoads(_ coverID: String) -> Bool { lineLoading.contains(coverID) }
 
     /// The loader looked at the state: Cover Flow's middle (`coverFlowFrame?.sel`, nil when it
-    /// does not show), its drawn small covers (`coverFlowCovers(large: false)`, read only when it
-    /// shows), and the loads that run now. Returns the play log lines to write: three when Cover
+    /// does not show), its drawn small covers (`coverFlowCovers(large: false)`) and those with
+    /// the large covers around the middle (`coverFlowCovers(large: true)`), both read only when
+    /// it shows, and the loads that run now. Returns the play log lines to write: three when Cover
     /// Flow closed, else none.
-    public mutating func look(sel new: Int?, drawn newDrawn: () -> Set<String>, loading: Int, now: Double) -> [String] {
+    public mutating func look(
+        sel new: Int?, drawn newDrawn: () -> Set<String>, around newAround: () -> Set<String>, loading: Int, now: Double
+    ) -> [String] {
         guard let new else {
             if sel != nil { endStop(at: now) }
             let lines = sel == nil ? []
@@ -73,6 +79,7 @@ public struct CoverFlowLoads: Sendable {
             way = 0
             moves = 0
             drawn = []
+            around = []
             empty = []
             emptyCount = 0
             ringPaused = false
@@ -95,6 +102,7 @@ public struct CoverFlowLoads: Sendable {
             passedSince = []
         }
         sel = new
+        around = newAround()
         let covers = newDrawn()
         if covers != drawn {
             drawn = covers
@@ -146,7 +154,7 @@ public struct CoverFlowLoads: Sendable {
     public mutating func missed(_ coverID: String, loading: Bool, now: Double) -> Bool {
         let waits = lineSet.contains(coverID)
         if waits && !loading { lineAsked.insert(coverID) }
-        if inVisit, !drawn.contains(coverID), passedSince.insert(coverID).inserted { visit.passedEmpty() }
+        if inVisit, !around.contains(coverID), passedSince.insert(coverID).inserted { visit.passedEmpty() }
         if drawn.contains(coverID), empty.insert(coverID).inserted {
             emptyCount += 1
             if inVisit {
