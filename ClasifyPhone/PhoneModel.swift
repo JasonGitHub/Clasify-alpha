@@ -37,6 +37,7 @@ final class PhoneModel {
     @ObservationIgnored private var ticker: Task<Void, Never>?
     /// CLA-365 way A (log only): when the downloaded-only read and the no-network song line run.
     @ObservationIgnored private var downloadedGate = DownloadedLines.Gate()
+    @ObservationIgnored private var downloadedSession = DownloadedLines.SessionRead()
     /// CLA-365: the Cover Flow item count the launch read waits on (it may stay 0), and since when it holds.
     @ObservationIgnored private var downloadedCount: Int?
     @ObservationIgnored private var downloadedCountSince = ContinuousClock.now
@@ -225,6 +226,11 @@ final class PhoneModel {
         guard state.features.offlineMode else { return }
         if let ms = unknownClock.tick(offline: state.isOffline, known: state.downloaded != nil, now: Dependencies.live.now()) {
             PlayLog.shared.add(DownloadedLines.unknown(ms: ms))
+        }
+        // Codex on #1004: a new account reads its downloaded set again, once its library is read.
+        if downloadedSession.step(session: state.offlineSession, launchRan: downloadedCount == -1,
+                                  ready: state.signedIn && state.playlistsLoaded && !state.restoring) {
+            DownloadedRead.shared.run(why: .account, network: NetworkPathLog.shared.satisfied, session: state.offlineSession)
         }
     }
 
