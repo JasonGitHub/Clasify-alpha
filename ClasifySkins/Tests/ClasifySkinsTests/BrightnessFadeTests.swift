@@ -97,3 +97,60 @@ import Testing
         #expect(try render(true) == render(false))
     }
 }
+
+/// CLA-366 on the whole phone: the Brightness screen in `PocketSkin`, in a real window, from full
+/// to 0 in one step. Real-size (1x on CI) pictures for the look check go to `SNAPSHOT_DIR` as
+/// `phone-pro-max-cla366-<before|mid|after>.png`.
+extension PocketSnapshotTests {
+    final class FadeModel: ObservableObject {
+        @Published var state: AppState
+        init(_ state: AppState) { self.state = state }
+    }
+
+    struct FadeScene: View {
+        @ObservedObject var model: FadeModel
+        let phone: Phone
+        var body: some View {
+            PocketSkin(state: model.state, interactive: false, phone: true)
+                .environment(\.phoneSafeArea, phone.safe)
+                .frame(width: phone.size.width, height: phone.size.height)
+        }
+    }
+
+    @Test func thePhonesBrightnessScreenFades() throws {
+        let phone = Self.phones[2]
+        var s = phoneLibrary()
+        s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .brightness)]
+        let model = FadeModel(s)
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: phone.size), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: FadeScene(model: model, phone: phone))
+        window.orderFrontRegardless()
+        RunLoop.main.run(until: .now + 1.0)
+        defer { window.orderOut(nil); window.close() }
+        func shot(_ name: String) throws -> CoverEdgeTests.Grey {
+            let image = try #require(CoverEdgeTests.windowImage(window), "\(name): no window picture")
+            if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+               let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("phone-pro-max-cla366-\(name).png"))
+            }
+            return CoverEdgeTests.Grey(image)
+        }
+        let before = try shot("before")
+        model.state.brightness = 0
+        RunLoop.main.run(until: .now + 0.06)
+        let mid = try shot("mid")
+        RunLoop.main.run(until: .now + 0.4)
+        let after = try shot("after")
+        // A point on the screen's glass, under the bar's row.
+        let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
+        let scale = Double(before.width) / phone.size.width
+        let x = Int(look.screen.midX * scale), y = Int((look.screen.minY + look.screen.height * 0.85) * scale)
+        let full = before[x, y]
+        #expect(full > 150, "the glass at full: \(full)")
+        #expect(abs(after[x, y] - full * BrightnessFadeTests.lowest) <= 4, "after: \(after[x, y]), want \(full * BrightnessFadeTests.lowest)")
+        let part = mid[x, y] / full
+        #expect(part > BrightnessFadeTests.lowest + 0.06 && part < 0.94, "mid-fade: \(part) of full")
+    }
+}
