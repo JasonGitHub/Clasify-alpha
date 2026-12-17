@@ -2361,14 +2361,21 @@ public struct AppState: Equatable, Sendable {
         return playlist.coverID.map { ($0, playlist.largeCoverID) }
     }
 
-    /// The big letter that Cover Flow shows during a fast spin: the letter of the album in the
-    /// middle. Nil when it is hidden.
-    /// CLA-308 part 2: the letter strip while the big letter shows on Cover Flow, else nil.
+    /// CLA-308 part 2: the letter strip while the big letter shows on Cover Flow, else nil; also
+    /// nil while `Features.coverFlowLetters` is off. It walks the album list (`CoverFlowLetters.firsts`),
+    /// so the skin reads it once per state change, never per drawn frame.
     public var coverFlowLetterStrip: CoverFlowLetters.Strip? {
+        features.coverFlowLetters ? letterStripRules : nil
+    }
+
+    /// The letter strip by the rules, with the flag not asked (the tests, while the flag is off).
+    var letterStripRules: CoverFlowLetters.Strip? {
         guard letterUntil > 0, top.screen == .coverFlow else { return nil }
         return CoverFlowLetters.strip(coverFlowAlbums, sel: top.sel, start: coverFlowLetterStart)
     }
 
+    /// The big letter that Cover Flow shows during a fast spin: the letter of the album in the
+    /// middle. Nil when it is hidden.
     public var coverFlowLetter: String? {
         guard letterUntil > 0, top.screen == .coverFlow else { return nil }
         let list = coverFlowAlbums

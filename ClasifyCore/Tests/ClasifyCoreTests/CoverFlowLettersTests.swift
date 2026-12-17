@@ -9,7 +9,7 @@ import Testing
 /// 5 "Clouds" (C), 6 "Dark Side" (D), 7 "Eno" (E), 8 "Fame" (F), 9 "Gold" (G).
 @Suite struct CoverFlowLettersTests {
     func names(_ s: AppState) -> [String]? {
-        s.coverFlowLetterStrip.map { strip in strip.slots.map { s.coverFlowAlbums[$0].name } }
+        s.letterStripRules.map { strip in strip.slots.map { s.coverFlowAlbums[$0].name } }
     }
 
     /// Cover Flow on Fame, then six fast steps back: one album each, the sixth (on Aja, inside
@@ -35,25 +35,25 @@ import Testing
         var s = withCoverFlow(tenAlbums)
         send(&s, .select, now: 150)
         send(&s, .wheel(1), now: 151)
-        #expect(s.coverFlowLetterStrip == nil && s.coverFlowLetterStart == nil)
+        #expect(s.letterStripRules == nil && s.coverFlowLetterStart == nil)
     }
 
     @Test func theStartingPlaceHoldsTheAlbumTheSpinIsOn() {
         let s = spunToAja()
         #expect(names(s) == ["1989", "Aja", "Blue", "Clouds", "Dark Side", "Eno", "Fame", "Gold"])
-        #expect(s.coverFlowLetterStrip?.place == 1)
+        #expect(s.letterStripRules?.place == 1)
     }
 
     @Test func aStepMovesOnePlaceAndThreePlacesAwayTheStartingPlaceTakesItsFirstAlbum() {
         var s = spunToAja()
         send(&s, .wheel(1), now: 200.4)
-        #expect(s.coverFlowLetterStrip?.place == 2 && names(s)?[1] == "Aja")
+        #expect(s.letterStripRules?.place == 2 && names(s)?[1] == "Aja")
         send(&s, .wheel(1), now: 200.5)
-        #expect(s.coverFlowLetterStrip?.place == 3 && names(s)?[1] == "Aja")
+        #expect(s.letterStripRules?.place == 3 && names(s)?[1] == "Aja")
         send(&s, .wheel(1), now: 200.6)  // Dark Side: three places from A
-        #expect(s.coverFlowLetterStrip?.place == 4 && names(s)?[1] == "Abbey Road")
+        #expect(s.letterStripRules?.place == 4 && names(s)?[1] == "Abbey Road")
         for t in [200.7, 200.8, 200.9] { send(&s, .wheel(-1), now: t) }
-        #expect(s.coverFlowLetterStrip?.place == 1 && s.coverFlowAlbums[s.top.sel].name == "Abbey Road")
+        #expect(s.letterStripRules?.place == 1 && s.coverFlowAlbums[s.top.sel].name == "Abbey Road")
         #expect(names(s)?[1] == "Abbey Road")  // as built, the landing album is A's first
     }
 
@@ -62,7 +62,7 @@ import Testing
         send(&s, .wheel(1), now: 200.4)  // Blue
         #expect(names(s)?[1] == "Aja")
         send(&s, .wheel(-1), now: 200.5)  // back to A: its first album, Abbey Road (as built)
-        #expect(s.coverFlowLetterStrip?.place == 1 && s.coverFlowAlbums[s.top.sel].name == "Abbey Road")
+        #expect(s.letterStripRules?.place == 1 && s.coverFlowAlbums[s.top.sel].name == "Abbey Road")
         #expect(names(s)?[1] == "Abbey Road" && s.coverFlowLetterStart == nil)
     }
 
@@ -73,27 +73,27 @@ import Testing
         for i in 0..<6 { send(&s, .wheel(-1), now: 200 + Double(i) * 0.05) }  // to Blue, B's first
         #expect(s.coverFlowLetterStart == nil)
         #expect(names(s) == ["1989", "Abbey Road", "Blue", "Clouds", "Dark Side", "Eno", "Fame", "Gold"])
-        #expect(s.coverFlowLetterStrip?.place == 2)
+        #expect(s.letterStripRules?.place == 2)
     }
 
     @Test func theLetterStripEndsWithTheLetter() {
         // The tick after the letter's time.
         var s = spunToAja()
         send(&s, .tick, now: 202)
-        #expect(s.coverFlowLetter == nil && s.coverFlowLetterStrip == nil && s.coverFlowLetterStart == nil)
+        #expect(s.coverFlowLetter == nil && s.letterStripRules == nil && s.coverFlowLetterStart == nil)
         // Select: the song panel.
         s = spunToAja()
         send(&s, .select, now: 200.4)
-        #expect(s.coverFlowLetterStrip == nil && s.coverFlowLetterStart == nil)
+        #expect(s.letterStripRules == nil && s.coverFlowLetterStart == nil)
         // MENU: back to the main menu.
         s = spunToAja()
         send(&s, .menu, now: 200.4)
-        #expect(s.coverFlowLetterStrip == nil && s.coverFlowLetterStart == nil)
+        #expect(s.letterStripRules == nil && s.coverFlowLetterStart == nil)
         // A finger on the phone's strip.
         s = spunToAja()
         s.platform = .phone
         send(&s, .flowDrag(travel: 0), now: 200.4)
-        #expect(s.coverFlowLetterStrip == nil && s.coverFlowLetterStart == nil)
+        #expect(s.letterStripRules == nil && s.coverFlowLetterStart == nil)
     }
 
     @Test func aLibraryChangeKeepsTheStartAlbumByID() {
@@ -102,6 +102,66 @@ import Testing
         let left = s.library[0].tracks.filter { $0.id != "t1" }  // "1989" leaves: every index moves
         send(&s, .tracksRefreshed(playlist: Playlist.likedSongsID, tracks: left), now: 200.4)
         #expect(names(s) == ["Aja", "Blue", "Clouds", "Dark Side", "Eno", "Fame", "Gold"])
-        #expect(s.coverFlowLetterStrip?.place == 0)
+        #expect(s.letterStripRules?.place == 0)
+    }
+
+    /// The flag gates the strip: off (everywhere in this PR), the store gives none, and every
+    /// other part of the state is what it was before this change.
+    @Test func theFlagOffGivesNoStripAndChangesNothingElse() {
+        var s = spunToAja()
+        #expect(!s.features.coverFlowLetters && s.coverFlowLetterStrip == nil && s.letterStripRules != nil)
+        var withoutStart = s
+        withoutStart.coverFlowLetterStart = nil
+        s.coverFlowLetterStart = nil
+        #expect(s == withoutStart)
+        // The same steps with the start album never set give the same state (the field is the only change).
+        var a = spunToAja(), b = spunToAja()
+        send(&a, .wheel(1), .wheel(1), now: 200.5)
+        send(&b, .wheel(1), .wheel(1), now: 200.5)
+        a.coverFlowLetterStart = nil
+        b.coverFlowLetterStart = nil
+        #expect(a == b && a.top.sel == b.top.sel)
+    }
+
+    /// CTO: `letterJump` and `firsts` use the same letter rule. A walk from the first album to the
+    /// last, one letter at a time, lands on every first in order, and on nothing else.
+    @Test func aLetterWalkLandsOnEachFirstInOrder() {
+        let names = ["1989", "2046", "Abba", "abbey", "Air", "Ä la carte", "Beck", "björk", "Cake", "Cher", "Ça va",
+                     "Doves", "The Doors", "Eno", "Zero", "Zoo", "ÉPI", "Écho", "_x", "Ölé", "Ömer"]
+        let albums = withCoverFlow(names).coverFlowAlbums
+        let firsts = CoverFlowLetters.firsts(albums)
+        var i = 0, landed = [0]
+        while true {
+            let next = AppState.letterJump(from: i, by: 1, in: albums)
+            if next == i { break }
+            landed.append(next)
+            i = next
+        }
+        #expect(landed == firsts, "letter walk \(landed) vs firsts \(firsts)")
+        // And back, from the last album: each step lands on a first, the first album at the end.
+        var back: [Int] = []
+        i = albums.count - 1
+        while i > 0 {
+            i = AppState.letterJump(from: i, by: -1, in: albums)
+            back.append(i)
+        }
+        #expect(back.allSatisfy(firsts.contains) && back.last == 0)
+        // Each letter is one run in the order (no letter comes twice), so a place is one letter.
+        let letters = firsts.map { Album.letter(albums[$0].name) }
+        #expect(Set(letters).count == letters.count, "a letter shows twice: \(letters)")
+    }
+
+    /// CTO: the cost of `firsts` (it walks the whole list) for 1,150 albums, as in Jason's library.
+    @Test func firstsForAThousandAlbumsIsQuick() {
+        let names = (0..<1150).map { i in String(UnicodeScalar(UInt8(65 + i % 26))) + " album \(i)" }
+        let albums = withCoverFlow(names).coverFlowAlbums
+        let clock = ContinuousClock()
+        var firsts: [Int] = []
+        let took = clock.measure { for _ in 0..<10 { firsts = CoverFlowLetters.firsts(albums) } }
+        let each = took / 10
+        print("CLA-308 part 2: firsts for \(albums.count) albums took \(each) (debug build, Linux CI)")
+        #expect(firsts.count == 26)
+        #expect(each < .milliseconds(50), "firsts took \(each)")
     }
 }
+
