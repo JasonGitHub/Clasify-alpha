@@ -20,6 +20,20 @@ public struct LockThumbnail: Sendable, Equatable {
     }
 }
 
+/// CLA-359 (CTO on #966): why a HEIC encode gave no thumbnail, so a cover that is too detailed
+/// for the budget does not switch HEIC off for the run (only a failing encoder does).
+public enum LockHEICResult: Sendable, Equatable {
+    case made(LockThumbnail)
+    /// The encoder gave nil (error -16994 and the like): HEIC does not work in this run.
+    case encoderFailed
+    /// HEIC encoded, but no step fit the budget (a very detailed cover).
+    case noFit
+
+    public var thumbnail: LockThumbnail? {
+        if case .made(let thumb) = self { thumb } else { nil }
+    }
+}
+
 extension LockCardContent {
     /// The HEIC steps: at most 100 px (the watch card's 50 points at 2x; an image larger than
     /// needed is a risk on the watch, Apple forum 765871), then smaller sides.
@@ -32,6 +46,16 @@ extension LockCardContent {
     /// or no step fits (the caller keeps the JPEG). `encode`: for tests.
     public static func heicThumbnail(of image: CGImage, maxBytes: Int = maxCoverBytes,
                                      encode: ((CGImage, Double) -> Data?)? = nil) -> LockThumbnail? {
+        heicResult(of: image, maxBytes: maxBytes, encode: encode).thumbnail
+    }
+
+    /// The HEIC thumbnail with the reason when there is none.
+    public static func heicResult(of image: CGImage, maxBytes: Int = maxCoverBytes,
+                                  encode: ((CGImage, Double) -> Data?)? = nil) -> LockHEICResult {
+        heicSearch(of: image, maxBytes: maxBytes, encode: encode).map { .made($0) } ?? .encoderFailed  // CLA-359: test first
+    }
+
+    static func heicSearch(of image: CGImage, maxBytes: Int, encode: ((CGImage, Double) -> Data?)?) -> LockThumbnail? {
         let encode = encode ?? { heic($0, quality: $1) }
         for side in heicSides {
             guard let small = scaled(image, side: side) else { return nil }

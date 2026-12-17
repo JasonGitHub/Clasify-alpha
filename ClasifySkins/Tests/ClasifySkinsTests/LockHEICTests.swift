@@ -100,7 +100,7 @@ import Testing
         let jpeg = try #require(first.data)
         #expect(first.encode != nil, "a new thumbnail asks for its HEIC")
         let heic = try #require(LockCardContent.heicThumbnail(of: image))
-        let landed = thumb.landed(id: "a", heic, ms: 120)
+        let landed = thumb.landed(id: "a", .made(heic), ms: 120)
         #expect(landed.changed)
         #expect(landed.line == heic.line(ms: 120))
         let after = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 1)
@@ -114,7 +114,7 @@ import Testing
         _ = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0)
         let b = thumb.take(id: "b", small: LockThumbTests.picture(side: 300), large: nil, smallLoading: false, at: 1)
         let heicA = try #require(LockCardContent.heicThumbnail(of: image))
-        let landed = thumb.landed(id: "a", heicA, ms: 200)
+        let landed = thumb.landed(id: "a", .made(heicA), ms: 200)
         #expect(!landed.changed)
         let after = thumb.take(id: "b", small: nil, large: nil, smallLoading: false, at: 2)
         #expect(after.data == b.data)
@@ -125,12 +125,46 @@ import Testing
         let image = try Self.photo()
         var thumb = LockThumb()
         let first = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0)
-        let landed = thumb.landed(id: "a", nil, ms: 250)
+        let landed = thumb.landed(id: "a", .encoderFailed, ms: 250)
         #expect(!landed.changed)
         #expect(landed.line == "lock card thumbnail: heic failed, jpeg kept, 250 ms")
         #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 1).data == first.data)
         let next = thumb.take(id: "b", small: LockThumbTests.picture(side: 300), large: nil, smallLoading: false, at: 2)
         #expect(next.data != nil && next.encode == nil)
+    }
+
+    /// CTO on #966: a cover too detailed for the budget is not an encoder fault. HEIC stays on.
+    @Test func aCoverThatDoesNotFitKeepsHEICOnForTheNextSong() throws {
+        let image = try Self.photo()
+        #expect(LockCardContent.heicResult(of: image, maxBytes: 100) == .noFit)
+        #expect(LockCardContent.heicResult(of: image, encode: { _, _ in nil }) == .encoderFailed)
+        var thumb = LockThumb()
+        let first = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0)
+        let landed = thumb.landed(id: "a", .noFit, ms: 300)
+        #expect(!landed.changed)
+        #expect(landed.line == "lock card thumbnail: heic did not fit, jpeg kept, 300 ms")
+        #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 1).data == first.data)
+        let next = thumb.take(id: "b", small: LockThumbTests.picture(side: 300), large: nil, smallLoading: false, at: 2)
+        #expect(next.encode != nil, "the next song still asks for HEIC")
+    }
+
+    /// CTO on #966 (the CLA-354 case): no JPEG step fits, so HEIC is tried; the card has no cover
+    /// until it lands, as today, and then gets it. Asked once per song, not on every tick.
+    @Test func whenNoJPEGFitsHEICIsTried() throws {
+        let image = try Self.photo()
+        var thumb = LockThumb(jpeg: { _ in nil })
+        let first = thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0)
+        #expect(first.data == nil)
+        #expect(first.encode != nil)
+        #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0.25).encode == nil)
+        let heic = try #require(LockCardContent.heicThumbnail(of: image))
+        #expect(thumb.landed(id: "a", .made(heic), ms: 240).changed)
+        #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0.5).data == heic.data)
+        // An earlier song's HEIC does not land on a song with no JPEG either.
+        _ = thumb.take(id: "b", small: image, large: nil, smallLoading: false, at: 1)
+        _ = thumb.take(id: "c", small: image, large: nil, smallLoading: false, at: 2)
+        #expect(!thumb.landed(id: "b", .made(heic), ms: 240).changed)
+        #expect(thumb.take(id: "c", small: image, large: nil, smallLoading: false, at: 3).data == nil)
     }
 
     // MARK: Every reader decodes HEIC

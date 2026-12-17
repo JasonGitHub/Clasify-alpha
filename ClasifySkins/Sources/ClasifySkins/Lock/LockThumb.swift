@@ -18,7 +18,12 @@ public struct LockThumb {
     /// The second line comes this long after the first miss.
     public static let lateAfter: Double = 10
 
-    public init() {}
+    /// The JPEG maker; tests give one that never fits (CLA-359).
+    let jpegMaker: @Sendable (CGImage) -> LockThumbnail?
+
+    public init() { jpegMaker = { LockCardContent.jpegThumbnail(of: $0) } }
+
+    init(jpeg: @escaping @Sendable (CGImage) -> LockThumbnail?) { jpegMaker = jpeg }
 
     /// The thumbnail for the cover `id` (the song's small cover ID; nil: the song has none),
     /// with the small and large images if they are in memory. `smallLoading`: the small cover's
@@ -27,7 +32,7 @@ public struct LockThumb {
                               at now: Double) -> (data: Data?, line: String?, encode: CGImage?) {
         if let id, let kept, kept.id == id { return (kept.data, nil, nil) }
         let start = Date()
-        if let id, let source = small ?? large, let jpeg = LockCardContent.jpegThumbnail(of: source) {
+        if let id, let source = small ?? large, let jpeg = jpegMaker(source) {
             kept = (id, jpeg.data)
             missed = nil
             // CLA-359: the JPEG goes out now, as before; the HEIC is made off the main actor and
@@ -55,7 +60,11 @@ public struct LockThumb {
 
     /// CLA-359: the HEIC encode for `id` ended (nil: it failed or nothing fit). `changed`: the
     /// kept thumbnail is now the HEIC one, so the card must be sent again.
-    public mutating func landed(id: String, _ heic: LockThumbnail?, ms: Int) -> (changed: Bool, line: String) {
+    public mutating func landed(id: String, _ result: LockHEICResult, ms: Int) -> (changed: Bool, line: String) {
+        landed(id: id, result.thumbnail, ms: ms)  // CLA-359: test first
+    }
+
+    mutating func landed(id: String, _ heic: LockThumbnail?, ms: Int) -> (changed: Bool, line: String) {
         guard let kept, kept.id == id else { return (false, "lock card thumbnail: heic for an earlier song dropped, \(ms) ms") }
         guard let heic else {
             heicFailed = true
