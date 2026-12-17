@@ -26,6 +26,8 @@ import Testing
     }
 
     func on(_ body: () -> Void) { AppState.$firstRunFadeOn.withValue(true, operation: body) }
+    /// PR C: the phone has the look. The built setup is still there with the flag off.
+    func off(_ body: () -> Void) { AppState.$firstRunFadeOn.withValue(false, operation: body) }
 
     func close(_ a: Double?, _ b: Double) -> Bool { a.map { abs($0 - b) < 1e-9 } ?? false }
 
@@ -36,18 +38,34 @@ import Testing
         Track(id: "c1", title: "c1", artist: "z", duration: 10),
     ]
 
-    @Test func theFlagIsOffEverywhereUntilTheSkinIsBuilt() {
-        #expect(!Features(.phone).firstRunFade && !Features(.mac).firstRunFade && !Features(.macStore).firstRunFade)
-        // Off: the built setup, with its beat and no flow.
-        var s = newPhone()
-        let fx = allowed(&s)
-        #expect(!fx.contains(.firstRunCovers(limit: FirstRunFlow.coverLimit)) && s.firstRun.startAt == nil)
-        send(&s, .playlistsRefreshed([focusInfo]), now: 104)
-        read(&s, songs, now: 110)
-        if s.namesHold > 0 { send(&s, .tick, now: s.namesHold) }
-        #expect(s.setupDone && s.beatUntil > 0 && s.top.screen == .yourMusic)
-        send(&s, .tick, now: s.beatUntil)
-        #expect(s.stack == [Frame(screen: .main)] && s.navMove == .push)
+    @Test func onlyThePhoneHasTheLook() {
+        #expect(Features(.phone).firstRunFade && !Features(.mac).firstRunFade && !Features(.macStore).firstRunFade)
+        #expect(newPhone().firstRunFade && !AppState(platform: .mac).firstRunFade)
+    }
+
+    @Test func withTheFlagOffThePhoneKeepsTheBuiltSetup() {
+        off {
+            var s = newPhone()
+            let fx = allowed(&s)
+            #expect(!fx.contains(.firstRunCovers(limit: FirstRunFlow.coverLimit)) && s.firstRun.startAt == nil)
+            #expect(s.navMove != .fade)
+            send(&s, .playlistsRefreshed([focusInfo]), now: 104)
+            read(&s, songs, now: 110)
+            if s.namesHold > 0 { send(&s, .tick, now: s.namesHold) }
+            #expect(s.setupDone && s.beatUntil > 0 && s.top.screen == .yourMusic)
+            send(&s, .tick, now: s.beatUntil)
+            #expect(s.stack == [Frame(screen: .main)] && s.navMove == .push)
+        }
+    }
+
+    /// PR C: Hello does not slide away at Allow. The flow draws Hello letting go of its light,
+    /// so the move to the first read's screen is the fade (no slide, no animation).
+    @Test func allowLeavesHelloWithTheFadeNotASlide() {
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            #expect(s.top.screen == .yourMusic && s.navMove == .fade)
+        }
     }
 
     @Test func allowStartsTheFlowAndTheSmallCoversRead() {
@@ -253,9 +271,11 @@ import Testing
     /// Off: no opening, Hello as built. A Hello that starts later than the opening (a sign-out
     /// back to Hello) does not draw the device again.
     @Test func noOpeningWithTheFlagOffOrOnALaterHello() {
-        var off = newPhone()
-        send(&off, .launch, .restored(token: 1, ok: false), now: 100)
-        #expect(off.top.screen == .hello && off.firstRun.openingAt == nil && !off.helloOpens)
+        off {
+            var s = newPhone()
+            send(&s, .launch, .restored(token: 1, ok: false), now: 100)
+            #expect(s.top.screen == .hello && s.firstRun.openingAt == nil && !s.helloOpens)
+        }
         on {
             var s = newPhone()
             send(&s, .launch, .restored(token: 1, ok: false), now: 100)
