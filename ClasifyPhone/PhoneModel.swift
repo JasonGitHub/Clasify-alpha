@@ -95,7 +95,14 @@ final class PhoneModel {
         memoryWatch = NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
         ) { [artwork] _ in
-            MainActor.assumeIsolated { artwork.memoryWarning() }
+            MainActor.assumeIsolated {
+                artwork.memoryWarning()
+                PhoneMemory.log(MemoryLine.memoryWarning, artwork: artwork)  // play log: memory line
+            }
+        }
+        // Play log: a memory line after Cover Flow's close lines.
+        artwork.onCoverFlowClosed = { [weak artwork] in
+            if let artwork { PhoneMemory.log(MemoryLine.coverFlowClose, artwork: artwork) }
         }
         ticker = Task { [weak self, weak store, artwork, covers, lock, backlight, batteryLog, badgeLog] in
             let beat = Beat()  // tech debt step 2: the beat's rules and order are in the core
@@ -167,7 +174,7 @@ final class PhoneModel {
         store.onFlowMoved = { [weak store = self.store, artwork = self.artwork] in if let store { artwork.coverFlowMoved(in: store.state) } }
         self.haptics = haptics
         battery = PhoneBattery(store: store)
-        batteryLog.start()  // after PhoneBattery turns the battery reading on
+        batteryLog.start(artwork: artwork)  // after PhoneBattery turns the battery reading on
         accountWatch.start()
     }
 

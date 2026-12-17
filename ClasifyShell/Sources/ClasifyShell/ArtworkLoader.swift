@@ -159,6 +159,13 @@ public final class ArtworkLoader {
         Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
     }
 
+    /// Play log memory line: covers held by strong reference (the NSCache has no count) and
+    /// cover loads in flight.
+    public var memoryCounts: (held: Int, loading: Int) { (kept.count, loading.count) }
+
+    /// Play log memory line (the phone): runs after Cover Flow's close lines.
+    @ObservationIgnored public var onCoverFlowClosed: (@MainActor () -> Void)?
+
     /// CLA-308 (the phone): Cover Flow opened or its middle moved. Starts the loads at once,
     /// not on the next 250 ms tick. The Mac (no ring) does nothing here.
     public func coverFlowMoved(in state: AppState) {
@@ -169,10 +176,10 @@ public final class ArtworkLoader {
     /// The ring for this state, and the play log's Cover Flow counts. Writes two lines when Cover Flow closes.
     private func flowRing(in state: AppState) -> [String] {
         let sel = state.coverFlowFrame?.sel
-        for line in flow.look(sel: sel, drawn: { state.coverFlowCovers(large: false) }, around: { state.coverFlowCovers(large: true) },
-                              visible: { state.coverFlowVisibleCovers }, loading: loading.count, now: Self.now) {
-            PlayLog.shared.add(line)
-        }
+        let lines = flow.look(sel: sel, drawn: { state.coverFlowCovers(large: false) }, around: { state.coverFlowCovers(large: true) },
+                              visible: { state.coverFlowVisibleCovers }, loading: loading.count, now: Self.now)
+        for line in lines { PlayLog.shared.add(line) }
+        if sel == nil, !lines.isEmpty { onCoverFlowClosed?() }  // the close lines come only when Cover Flow closes
         guard sel != nil else { return [] }
         return flow.ringPaused ? [] : state.coverFlowPreload(near: preload, ahead: flow.way)
     }

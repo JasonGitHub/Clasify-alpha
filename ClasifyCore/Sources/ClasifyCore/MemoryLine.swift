@@ -8,8 +8,13 @@ public enum MemoryLine {
     /// `held`: covers the loader keeps by strong reference (its NSCache has no count).
     /// `loading`: cover loads in flight. `why`: what wrote the line.
     public static func line(footprint: UInt64?, available: Int, held: Int, loading: Int, why: String) -> String {
-        ""  // test first
+        let app = footprint.map { String(megabytes(Double($0))) } ?? "-"
+        let free = available > 0 ? String(megabytes(Double(available))) : "-"
+        return "memory: app \(app) MB, free before limit \(free) MB, covers held \(held), loading \(loading), why \(why)"
     }
+
+    /// Whole megabytes (1 MB = 1,048,576 bytes), rounded.
+    private static func megabytes(_ bytes: Double) -> Int { Int((bytes / 1_048_576).rounded()) }
 
     /// The `why` of the line that goes with a battery line ("battery 5 min", "battery app background").
     public static func battery(_ why: String) -> String { "battery " + why }
