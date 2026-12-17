@@ -65,7 +65,12 @@ struct ScreenDim: View {
     var fades = false
 
     /// The fade between two Brightness steps.
-    static let fade = Animation.linear(duration: 0.15)
+    static var fade: Animation { .linear(duration: fadeLength) }
+    /// Its length as shipped.
+    static let shippedFadeLength = 0.15
+    /// The length in use: `shippedFadeLength`. Only the fade tests set it (to 2 s), so a slow test
+    /// runner still sees the fade under way. Internal, not a setting.
+    @MainActor static var fadeLength = shippedFadeLength
 
     var body: some View {
         // Always drawn (opacity 0 at full), so a step to or from full fades too, with no insert.

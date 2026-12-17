@@ -75,13 +75,24 @@ import Testing
         return (ground, Int(Double(fill) / scale))
     }
 
+    /// The fade tests stretch the fade to this length, so a slow runner still reads it under way
+    /// (on 9cdffc7 a 0.06 s wait came back after the 0.15 s fade had ended). No test sets it back:
+    /// only these fade tests draw a fading dim.
+    static let testFadeLength = 2.0
+
+    @Test func theShippedFadeIsAHundredFiftyMilliseconds() {
+        #expect(ScreenDim.shippedFadeLength == 0.15)
+    }
+
     /// Part way through the fade, the ground is between full and the new dim, and so is the bar.
+    /// If the picture is already at its end value here, the fade does not run in the window.
     @Test func theDimAndTheBarFadeOnTheBrightnessScreen() async throws {
-        let mid = try await Self.read(fades: true, after: 0.06)
+        ScreenDim.fadeLength = Self.testFadeLength
+        let mid = try await Self.read(fades: true, after: 0.5)
         let low = 255 * Self.lowest
         #expect(mid.ground > low + 15 && mid.ground < 255 - 15, "ground \(mid.ground) mid-fade, ends 255 and \(low)")
         #expect(mid.fill > 20 && mid.fill < 180, "bar fill \(mid.fill) of 196 mid-fade")
-        let end = try await Self.read(fades: true, after: 0.4)
+        let end = try await Self.read(fades: true, after: Self.testFadeLength + 1)
         #expect(abs(end.ground - low) <= 3, "ground \(end.ground) after the fade, want \(low)")
         #expect(end.fill <= 2, "bar fill \(end.fill) after the fade")
     }
@@ -145,10 +156,11 @@ extension PocketSnapshotTests {
             return CoverEdgeTests.Grey(image)
         }
         let before = try shot("before")
+        ScreenDim.fadeLength = BrightnessFadeTests.testFadeLength
         model.state.brightness = 0
-        try await BrightnessFadeTests.wait(0.06)
+        try await BrightnessFadeTests.wait(0.5)
         let mid = try shot("mid")
-        try await BrightnessFadeTests.wait(0.4)
+        try await BrightnessFadeTests.wait(BrightnessFadeTests.testFadeLength + 0.5)
         let after = try shot("after")
         // A point on the screen's glass, under the bar's row.
         let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
