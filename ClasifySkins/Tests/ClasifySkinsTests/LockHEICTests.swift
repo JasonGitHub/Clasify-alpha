@@ -167,6 +167,18 @@ import Testing
         #expect(thumb.take(id: "c", small: image, large: nil, smallLoading: false, at: 3).data == nil)
     }
 
+    /// A song with no JPEG whose HEIC did not fit either is not encoded again on every tick.
+    @Test func aSongWithNoFitIsAskedOnlyOnce() throws {
+        let image = try Self.photo()
+        var thumb = LockThumb(jpeg: { _ in nil })
+        #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0).encode != nil)
+        #expect(!thumb.landed(id: "a", .noFit, ms: 250).changed)
+        #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0.25).encode == nil)
+        #expect(thumb.take(id: "a", small: image, large: nil, smallLoading: false, at: 0.5).encode == nil)
+        #expect(!thumb.landed(id: "a", .noFit, ms: 250).changed, "a second landing for the same ask is dropped")
+        #expect(thumb.take(id: "b", small: image, large: nil, smallLoading: false, at: 1).encode != nil)
+    }
+
     // MARK: Every reader decodes HEIC
 
     static func content(_ cover: Data) -> LockCardContent {
