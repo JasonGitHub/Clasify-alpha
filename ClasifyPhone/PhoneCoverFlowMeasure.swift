@@ -20,6 +20,8 @@ final class PhoneFrameRate: NSObject {
     private var update: UIUpdateLink?
     /// Move-120: the moving screen's drawn place at the last tick of the running move.
     private var lastPlace: CGPoint?
+    /// Move-120 probe (C): the clock marker's drawn place at the last tick of the running C move.
+    private var lastClock: CGPoint?
     /// First run 120: the app's one link, for the first run's log lines (`PhoneDevice.logFirstRun`).
     static weak var current: PhoneFrameRate?
 
@@ -59,6 +61,7 @@ final class PhoneFrameRate: NSObject {
         guard !requests.request.held else { return stop() }
         let period = link.targetTimestamp - link.timestamp
         countDrawnStep()
+        stepClock()
         let gliding = probe.tick(at: link.timestamp, period: period)
         let moving = requests.tick(at: link.timestamp, period: period, gliding: false)
         followKind()
@@ -70,6 +73,21 @@ final class PhoneFrameRate: NSObject {
         link = nil
         stopUpdate()
         lastPlace = nil
+        lastClock = nil
+    }
+
+    /// Move-120 probe (plan 2, S2/S3): during a C move, count a tick at which the clock marker
+    /// is drawn at a new place, then move it again (`MoveClock`, no animation).
+    private func stepClock() {
+        guard requests.moveKind == .c, let place = ClockMarkerView.current?.drawnPlace() else {
+            lastClock = nil
+            return
+        }
+        if let lastClock, lastClock != place { requests.ourStep() }
+        lastClock = place
+        var plain = Transaction()
+        plain.disablesAnimations = true
+        withTransaction(plain) { MoveClock.shared.step += 1 }
     }
 
     /// Move-120: a tick at which the moving screen's drawn place (`MoveMarkerView`, read from
@@ -109,8 +127,9 @@ final class PhoneFrameRate: NSObject {
         update = nil
     }
 
-    /// Way B asks for the UI update cycle at 120; it does no work of its own.
-    @objc private func updateTick(_ link: UIUpdateLink, _ info: UIUpdateInfo) {}
+    /// Way B asks for the UI update cycle at 120. Move-120 probe (S1): each callback is counted,
+    /// so the line shows whether B ran and how often.
+    @objc private func updateTick(_ link: UIUpdateLink, _ info: UIUpdateInfo) { requests.updateTick() }
 
     private static var keyWindow: UIWindow? {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first

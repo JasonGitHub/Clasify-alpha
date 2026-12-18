@@ -10,8 +10,10 @@ import UIKit
 final class MoveMarkerView: UIView {
     /// The newest marker: the screen that slid in last.
     @MainActor static weak var newest: MoveMarkerView?
+}
 
-    /// The drawn place in the window, from the presentation layers (nil: not on screen).
+extension UIView {
+    /// Move-120: the drawn place in the window, from the presentation layers (nil: not on screen).
     func drawnPlace() -> CGPoint? {
         guard let window else { return nil }
         let own = layer.presentation() ?? layer
@@ -33,4 +35,45 @@ struct MoveMarker: UIViewRepresentable {
     }
 
     func updateUIView(_ view: MoveMarkerView, context: Context) {}
+}
+
+/// Move-120 probe (plan 2, S2/S3; log only): during a C move the app's own display link moves
+/// this clear 1 x 1 view by 1 pt on each tick (`MoveClock`), through SwiftUI state with no
+/// animation. The app reads its drawn place at the next tick: if it moves on about every tick
+/// while the SwiftUI-animated screen moves on every second one, the app can draw at 120 and
+/// SwiftUI's animation clock holds 60; if it also moves on every second tick, the app as a whole
+/// gets 60. It draws nothing, takes no touch and is not in the accessibility tree.
+final class ClockMarkerView: UIView {
+    @MainActor static weak var current: ClockMarkerView?
+}
+
+/// Move-120 probe: the step our display link sets during a C move; the marker sits at x 0 or 1.
+@MainActor @Observable final class MoveClock {
+    static let shared = MoveClock()
+    var step = 0
+}
+
+struct ClockMarker: View {
+    var body: some View {
+        ClockMarkerRepresentable()
+            .frame(width: 1, height: 1)
+            .offset(x: CGFloat(MoveClock.shared.step % 2))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct ClockMarkerRepresentable: UIViewRepresentable {
+    func makeUIView(context: Context) -> ClockMarkerView {
+        let view = ClockMarkerView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.isUserInteractionEnabled = false
+        view.isAccessibilityElement = false
+        view.accessibilityElementsHidden = true
+        ClockMarkerView.current = view
+        return view
+    }
+
+    func updateUIView(_ view: ClockMarkerView, context: Context) {}
 }
