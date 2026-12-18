@@ -97,10 +97,10 @@ struct ClickWheel: View {
         static let centerScale: CGFloat = 0.965
         static let centerDown = [Color(hex: 0x000000), Color(hex: 0x060606)]
         /// Down in 50 ms; the release springs back in 160 ms with a small overshoot (the mock's
-        /// cubic-bezier(.3, 1.5, .5, 1)); the tilt follows a turning finger in 80 ms.
+        /// cubic-bezier(.3, 1.5, .5, 1)). A turning finger is followed in the same frame
+        /// (`turnAnimation`; was a linear 80 ms animation per event).
         static let down = Animation.easeOut(duration: 0.05)
         static let release = Animation.timingCurve(0.3, 1.5, 0.5, 1, duration: 0.16)
-        static let follow = Animation.linear(duration: 0.08)
         /// The ring's inner lines, 1 point: white 7 % at the top, black 50 % at the bottom.
         static var ringEdge: LinearGradient {
             LinearGradient(
@@ -168,17 +168,21 @@ struct ClickWheel: View {
     enum TurnBand {
         static let inner: CGFloat = 0.30, outer: CGFloat = Flat.spotOut, tau = 0.07
 
-        static func target(reach: CGFloat) -> CGFloat { Flat.spotOut }
+        static func target(reach: CGFloat) -> CGFloat { min(max(0.5 * reach, inner), outer) }
 
         /// The distance after `dt` seconds from `band` toward the finger's (`reach`). nil `band`:
         /// the turn starts, the shade starts at the finger's distance.
-        static func next(_ band: CGFloat?, reach: CGFloat, dt: Double) -> CGFloat { target(reach: reach) }
+        static func next(_ band: CGFloat?, reach: CGFloat, dt: Double) -> CGFloat {
+            let to = target(reach: reach)
+            guard let band else { return to }
+            return to + (band - to) * CGFloat(exp(-max(0, dt) / tau))
+        }
     }
 
     /// The animation of a lean change from a drag event: the press becoming a turn fades in
     /// (`Flat.down`); while the turn goes on, none, so the shade and the tilt follow the finger
     /// in the same frame.
-    static func turnAnimation(turning: Bool) -> Animation? { turning ? Flat.follow : Flat.down }
+    static func turnAnimation(turning: Bool) -> Animation? { turning ? nil : Flat.down }
 
     struct LabelGlow {
         var zones: [Zone]
@@ -351,6 +355,8 @@ struct ClickWheel: View {
     @State private var pressed: Zone?
     /// CLA-229: the iPhone wheel's lean (`flat` only).
     @State private var lean = Lean()
+    /// The last turn event's time, for the band distance's easing.
+    @State private var turnAt: Date?
     @State private var hovered: Zone?
     /// CLA-239: the iPhone's press look came from UIKit's touch-down (`touchDown`), so the drag
     /// leaves it alone until it ends. `lifted`: UIKit's lift came first, so the drag's late
@@ -584,8 +590,14 @@ struct ClickWheel: View {
             if lean.turn == 0, let t = turn {  // CLA-239: the press became a turn
                 PlayLog.shared.add("wheel turn starts \(Int(value.time.timeIntervalSince(t.down) * 1000)) ms after down")
             }
-            // CLA-229: a turn: the wheel follows the finger.
-            withAnimation(lean.turn > 0 ? Flat.follow : Flat.down) { lean = .turn(at: value.location, size: wheelSize) }
+            // CLA-229: a turn: the wheel follows the finger. Wheel band (12-18): in the same frame
+            // around the wheel; the shade's distance eases toward the finger's band.
+            let turning = lean.turn > 0
+            let dt = turning ? value.time.timeIntervalSince(turnAt ?? value.time) : 0
+            let next = Lean.turn(at: value.location, size: wheelSize,
+                                 band: TurnBand.next(turning ? lean.band : nil, reach: Lean.toward(value.location, size: wheelSize).2, dt: dt))
+            turnAt = value.time
+            withAnimation(Self.turnAnimation(turning: turning)) { lean = next }
         }
         var t = turn ?? Turn(last: angle(of: value.startLocation), down: value.time)
         let now = angle(of: value.location)
