@@ -234,9 +234,9 @@ public enum Action: Equatable, Sendable {
     case appStarted(ms: Int)
     /// CLA-194: the size of what the start's prefetch read (`Library.prefetch`), for `app_speed`.
     case libraryCounted(LibraryCount)
-    /// The iPhone first run: the cover IDs of the small albums read at Allow (`Effect.firstRunCovers`),
-    /// for the tiles that write "Music". Empty when the read failed or found none.
-    case firstRunCovers([String])
+    /// The iPhone first run: the albums of the small read at Allow (`Effect.firstRunCovers`), their
+    /// covers and keys, for the tiles that write "Music". Empty when the read failed or found none.
+    case firstRunCovers([FirstRunAlbum])
     /// CLA-97: the app quits normally. The exact day count is saved (`AppState.savedToday`).
     /// CLA-186: `openSeconds` since the process started, for `app_closed`; nil when the app could not read it.
     case willQuit(openSeconds: Double?)

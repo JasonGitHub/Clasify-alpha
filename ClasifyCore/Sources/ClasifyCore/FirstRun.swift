@@ -16,8 +16,10 @@ public struct FirstRunFlow: Equatable, Sendable {
     /// A center press after "You’re all set" starts the exit at once (CTO, case 12).
     public var skipAt: Double?
     /// The cover IDs of the first-run tiles, in order: the small albums read at Allow
-    /// (`Effect.firstRunCovers`), else the covers of the first read's songs.
+    /// (`Effect.firstRunCovers`), else the covers of the first read's songs. One per album.
     public var covers: [String] = []
+    /// The album key of each of `covers` (`FirstRunAlbum.key`): name + artist.
+    public var keys: [String] = []
     /// When the first covers came, for the log line.
     public var coversAt: Double?
     /// The tick at `exitAt` ran: the menu (or the error screen) is on the stack.
@@ -28,13 +30,23 @@ public struct FirstRunFlow: Equatable, Sendable {
 
     public init(startAt: Double? = nil) { self.startAt = startAt }
 
+    /// `covers` with their keys.
+    var albums: [FirstRunAlbum] {
+        zip(covers, keys).map { FirstRunAlbum(cover: $0, key: $1) }
+    }
+
     /// Mock 26 (`mock-26-app.js`): the writing (`READ`), "You’re all set" after it (`SET`), the calm
     /// hold (`HOLD`), the exit fade (1.0 s out, the menu in from +0.45 s over 1.15 s).
     public static let read = 5.8, setAfter = 0.3, hold = 2.3, exit = 1.6
     /// The spec: a late library shows "You’re all set" this long before the exit.
     public static let allSetHold = 1.5
-    /// The albums the small read at Allow asks for (CTO 21:00 UTC 12-17).
-    public static let coverLimit = 60
+    /// First run v2: the tile places along "Music" (Jason's handwriting, tiles 7.5 every 1.22 x
+    /// 7.5 with no second tile on a retraced stem; the i dot is a light, not a tile) and the covers
+    /// riding the silk. `FirstMusic` draws them; a skin test checks the counts.
+    public static let tilePlaces = 77, riders = 26
+    /// The albums the small read at Allow asks for: one for each tile place and each rider, so
+    /// no album needs to show twice (first run v2; was 60).
+    public static let coverLimit = tilePlaces + riders
 
     /// The end of the writing.
     public var writeEnd: Double? { startAt.map { $0 + Self.read } }
@@ -110,19 +122,22 @@ extension ReducerRun {
     }
 
     /// The small covers read answered. Its covers come first: they lead the tiles.
-    @inline(never) mutating func firstRunCovers(_ covers: [String]) {
-        guard s.firstRunFade, s.firstRunBox.value.startAt != nil, !s.firstRunBox.value.exited, !covers.isEmpty else { return }
-        let songs = s.firstRunBox.value.covers
-        s.firstRunBox.value.covers = Self.unique(covers + songs, limit: FirstRunFlow.coverLimit)
+    @inline(never) mutating func firstRunCovers(_ albums: [FirstRunAlbum]) {
+        guard s.firstRunFade, s.firstRunBox.value.startAt != nil, !s.firstRunBox.value.exited, !albums.isEmpty else { return }
+        // An album already known keeps its cover (a tile may show it): only its place moves up,
+        // so the same album never comes back under a second cover (Codex P2).
+        let known = Dictionary(s.firstRunBox.value.albums.map { ($0.key, $0.cover) }) { first, _ in first }
+        let leading = albums.map { album in known[album.key].map { FirstRunAlbum(cover: $0, key: album.key) } ?? album }
+        setFirstRunAlbums(leading + s.firstRunBox.value.albums)
         if s.firstRunBox.value.coversAt == nil { s.firstRunBox.value.coversAt = now }
     }
 
     /// The first read's songs: their covers fill the tiles after those of the small read.
     @inline(never) mutating func firstRunSongCovers(_ tracks: [Track]) {
         guard s.firstRunRuns, !s.firstRunBox.value.exited else { return }
-        let songs = tracks.compactMap(\.coverID)
+        let songs = tracks.compactMap(FirstRunAlbum.init)
         guard !songs.isEmpty else { return }
-        s.firstRunBox.value.covers = Self.unique(s.firstRunBox.value.covers + songs, limit: FirstRunFlow.coverLimit)
+        setFirstRunAlbums(s.firstRunBox.value.albums + songs)
         if s.firstRunBox.value.coversAt == nil { s.firstRunBox.value.coversAt = now }
     }
 
@@ -182,10 +197,19 @@ extension ReducerRun {
         return screen == .hello && top.screen == .yourMusic && s.firstRunBox.value.startAt != nil && !s.firstRunBox.value.exited
     }
 
-    /// The covers once each, in order, at most `limit`.
-    static func unique(_ covers: [String], limit: Int) -> [String] {
-        var seen = Set<String>(), out: [String] = []
-        for cover in covers where out.count < limit && seen.insert(cover).inserted { out.append(cover) }
+    private mutating func setFirstRunAlbums(_ albums: [FirstRunAlbum]) {
+        let kept = Self.unique(albums, limit: FirstRunFlow.coverLimit)
+        s.firstRunBox.value.covers = kept.map(\.cover)
+        s.firstRunBox.value.keys = kept.map(\.key)
+    }
+
+    /// The albums once each (by cover and by name + artist), in order, at most `limit`.
+    static func unique(_ albums: [FirstRunAlbum], limit: Int) -> [FirstRunAlbum] {
+        var covers = Set<String>(), keys = Set<String>(), out: [FirstRunAlbum] = []
+        for album in albums where out.count < limit && !covers.contains(album.cover) && !keys.contains(album.key) {
+            covers.insert(album.cover); keys.insert(album.key)
+            out.append(album)
+        }
         return out
     }
 }

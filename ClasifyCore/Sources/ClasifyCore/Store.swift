@@ -127,16 +127,17 @@ public protocol Library: AnyObject {
     func artists() async -> [Playlist]?
     /// The artists, read again past any cached read (CLA-179, On This Mac). nil when it fails.
     func rereadArtists() async -> [Playlist]?
-    /// The iPhone first run: the covers (`Track.coverID` form) of the first `limit` library
-    /// albums, for the tiles that write "Music" only. Read-only. `[]` when the read fails.
-    func firstRunCovers(limit: Int) async -> [String]
+    /// The iPhone first run: the first `limit` library albums with their covers (`Track.coverID`
+    /// form) and keys (name + artist), for the tiles that write "Music" only. Read-only. `[]` when
+    /// the read fails.
+    func firstRunCovers(limit: Int) async -> [FirstRunAlbum]
 }
 
 extension Library {
     public var words: LibraryWords { .spotify }
     public func artists() async -> [Playlist]? { [] }
     public func rereadArtists() async -> [Playlist]? { await artists() }
-    public func firstRunCovers(limit: Int) async -> [String] { [] }
+    public func firstRunCovers(limit: Int) async -> [FirstRunAlbum] { [] }
     public func failureStatus(of key: String) -> Int? { nil }
     public func restoreSession(asking: Bool) async -> LoginResult { await restoreSession() }
     public func resumeSong(_ id: String, in list: String) async -> [Track]? {
