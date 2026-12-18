@@ -460,7 +460,7 @@ struct FirstMusicView: View {
     private func pickCovers(_ ready: [String], t: Double, still: Bool) -> (tiles: [String?], ambient: [String?]) {
         let covers = flow.covers
         guard !covers.isEmpty else { return ([], []) }
-        let on = picks.places(albums: covers.count)  // fixed once set: later albums go to the riders
+        let on = picks.places(albums: flow.placeAlbums)  // fixed once set: later albums go to the riders
         let tileCount = on.filter { $0 }.count
         let tiles = FirstMusic.tiles.enumerated().map { i, tile -> String? in
             let entry = min(FirstMusic.shows(tile), tile.arrive - FirstMusic.fly)
@@ -489,7 +489,7 @@ struct FirstMusicView: View {
         if let came = flow.coversAt, let start = flow.startAt { knownMs = Int((max(0, came - start) * 1000).rounded()) }
         coverLog(FirstRunPicks.logLine(albums: flow.covers.count, knownMs: knownMs, atPen: picks.atPen ?? loaded,
                                        atPenOf: picks.atPen == nil ? listed.count : picks.atPenOf, atEnd: loaded))
-        let on = picks.places(albums: flow.covers.count).filter { $0 }.count
+        let on = picks.places(albums: flow.placeAlbums).filter { $0 }.count
         func ms(_ at: Double?) -> Int? {
             guard let at, let start = flow.startAt else { return nil }
             return Int((max(0, at - start) * 1000).rounded())

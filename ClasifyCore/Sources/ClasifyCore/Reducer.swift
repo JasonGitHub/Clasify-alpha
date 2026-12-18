@@ -236,7 +236,9 @@ public enum Action: Equatable, Sendable {
     case libraryCounted(LibraryCount)
     /// The iPhone first run: the albums of the small read at Allow (`Effect.firstRunCovers`), their
     /// covers and keys, for the tiles that write "Music". Empty when the read failed or found none.
-    case firstRunCovers([FirstRunAlbum])
+    /// `albums`: the library albums the read counted, at most the limit (0: not counted), so the
+    /// tile places are those of the whole library also when only some covers came (CTO, #1038).
+    case firstRunCovers([FirstRunAlbum], albums: Int = 0)
     /// CLA-97: the app quits normally. The exact day count is saved (`AppState.savedToday`).
     /// CLA-186: `openSeconds` since the process started, for `app_closed`; nil when the app could not read it.
     case willQuit(openSeconds: Double?)
@@ -781,7 +783,7 @@ extension ReducerRun {
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         case .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta: applyAccount()
-        case .firstRunCovers(let covers): firstRunCovers(covers)
+        case .firstRunCovers(let covers, let count): firstRunCovers(covers, albums: count)
         }
     }
     mutating func run() -> [Effect] {

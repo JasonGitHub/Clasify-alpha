@@ -272,6 +272,36 @@ import Testing
         #expect(close(planC.firstRun.coversAt, 103.6) && close(today.firstRun.coversAt, 104.1))  // known 0.5 s sooner
     }
 
+    /// CTO review of #1038: the small read sees only the albums of its first songs, but the tile
+    /// places are fixed at the first frame with albums. A large library (2000 songs in 200 albums,
+    /// 10 songs each, album order: 30 albums in the first 300 songs) still ends with all 77 places
+    /// on, as on main, where the first read fixed them.
+    @Test func aLargeLibraryKeepsAllTilePlacesOn() {
+        let library = (0..<2000).map { n in
+            Track(id: "s\(n)", title: "t\(n)", artist: "artist \(n / 10)", duration: 1, coverID: "cover-\(n / 10)",
+                  album: Album(id: "al\(n / 10)", name: "Album \(n / 10)", artist: "artist \(n / 10)"))
+        }
+        var main = newPhone(), planC = newPhone(), mainPicks = FirstRunPicks(), picks = FirstRunPicks(), picked: [Int] = []
+        let first = Array(library.prefix(FirstRunFlow.songLimit))
+        on {
+            _ = allowed(&main)
+            send(&main, .firstRunCovers([]), now: 103.2)
+            read(&main, library, now: 104.1)
+            _ = mainPicks.places(albums: main.firstRun.placeAlbums, places: FirstRunFlow.tilePlaces)
+            _ = allowed(&planC)
+            picked = FirstRunAlbum.onePerAlbum(first.map { ($0.album?.name, $0.artist) }, limit: FirstRunFlow.coverLimit)
+            let small = picked.map { FirstRunAlbum(cover: first[$0].coverID ?? "", name: first[$0].album?.name, artist: first[$0].artist) }
+            send(&planC, .firstRunCovers(small, albums: min(200, FirstRunFlow.coverLimit)), now: 103.6)
+            _ = picks.places(albums: planC.firstRun.placeAlbums, places: FirstRunFlow.tilePlaces)  // the first frame with albums
+            read(&planC, library, now: 104.1)
+        }
+        #expect(picked.count == 30)
+        let on = picks.places(albums: planC.firstRun.placeAlbums, places: FirstRunFlow.tilePlaces).filter { $0 }.count
+        let onMain = mainPicks.places(albums: main.firstRun.placeAlbums, places: FirstRunFlow.tilePlaces).filter { $0 }.count
+        #expect(onMain == FirstRunFlow.tilePlaces && on == onMain)
+        #expect(planC.firstRun.covers.count == FirstRunFlow.coverLimit)  // all covers still come with the first read
+    }
+
     /// First run v2 ("absolutely no duplicate"): the same album name and artist is one album, from
     /// the small read and from the songs alike, also when the cover IDs differ.
     @Test func anAlbumIsKeptOnceByItsNameAndArtist() {

@@ -35,6 +35,10 @@ public struct FirstRunFlow: Equatable, Sendable {
 
     public init(startAt: Double? = nil) { self.startAt = startAt }
 
+    /// How many albums the tile places are for (`FirstRunPicks.places`, fixed at the first frame
+    /// with albums).
+    public var placeAlbums: Int { covers.count }
+
     /// `covers` with their keys.
     var albums: [FirstRunAlbum] {
         zip(covers, keys).map { FirstRunAlbum(cover: $0, key: $1) }
@@ -52,6 +56,8 @@ public struct FirstRunFlow: Equatable, Sendable {
     /// The albums the small read at Allow asks for: one for each tile place and each rider, so
     /// no album needs to show twice (first run v2; was 60).
     public static let coverLimit = tilePlaces + riders
+    /// Plan C: the library songs the small read takes, to find its albums in (one song each).
+    public static let songLimit = 300
 
     /// First run 120 (Jason "2 yes figure it out", 12-18): the iPhone asks the screen for 120 Hz
     /// while the first run moves (`AppState.firstRunFastUntil`). Hello's part: its opening
@@ -174,7 +180,7 @@ extension ReducerRun {
     }
 
     /// The small covers read answered. Its covers come first: they lead the tiles.
-    @inline(never) mutating func firstRunCovers(_ albums: [FirstRunAlbum]) {
+    @inline(never) mutating func firstRunCovers(_ albums: [FirstRunAlbum], albums count: Int = 0) {
         guard s.firstRunFade, s.firstRunBox.value.startAt != nil, !s.firstRunBox.value.exited, !albums.isEmpty else { return }
         // An album already known keeps its cover (a tile may show it): only its place moves up,
         // so the same album never comes back under a second cover (Codex P2).
