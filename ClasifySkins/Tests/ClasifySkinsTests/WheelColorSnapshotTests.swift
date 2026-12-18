@@ -14,12 +14,12 @@ extension PocketSnapshotTests {
     /// The spec's table: ring top, ring bottom, labels.
     static let wheelTable: [WheelColor: (UInt32, UInt32, UInt32)] = [
         .black: (0x242424, 0x181818, 0x999999),
-        .silver: (0xbabec1, 0xaeb2b4, 0x3a4047)  // wheel-calm (Jason 12:28 JST 12-18): was fbfcfc, eceeef, 8d939a,
-        .red: (0x7c1211, 0x6d0609, 0xcdb8b6)  // wheel-calm: was cc0014, b20012, ececec,
+        .silver: (0xbabec1, 0xaeb2b4, 0x3a4047),  // wheel-calm (Jason 12:28 JST 12-18): was fbfcfc, eceeef, 8d939a
+        .red: (0x7c1211, 0x6d0609, 0xcdb8b6),  // wheel-calm: was cc0014, b20012, ececec
         .burgundy: (0x521a23, 0x48161f, 0xb99aa0),
         .midnight: (0x252d34, 0x21272e, 0x9aa3ad),
         .deepBlue: (0x363b4f, 0x2e3345, 0xa3a9bb),
-        .cosmicOrange: (0xa75a26, 0x98501f, 0xf6ece4)  // wheel-calm: was ff8730, e6752a, 3a1503,
+        .cosmicOrange: (0xa75a26, 0x98501f, 0xf6ece4),  // wheel-calm: was ff8730, e6752a, 3a1503
     ]
 
     static func fileName(_ color: WheelColor) -> String { color.rawValue.lowercased().replacingOccurrences(of: " ", with: "-") }
