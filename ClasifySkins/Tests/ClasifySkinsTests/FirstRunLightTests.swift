@@ -198,18 +198,25 @@ import Testing
 
     /// A square around `c` (160 pt: the wheel's button), contrast x4 (levels times 4, clamped).
     func contrast(_ b: NSBitmapImageRep, around c: CGPoint, scale: Int, side points: Int = 160) throws -> NSBitmapImageRep {
+        let image = try #require(b.cgImage)
+        let w = image.width, h = image.height
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!, info = CGImageAlphaInfo.premultipliedLast.rawValue
+        let context = try #require(CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                             space: space, bitmapInfo: info))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         let side = points * scale, x0 = Int(c.x) * scale - side / 2, y0 = Int(c.y) * scale - side / 2
-        let out = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8,
-                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        var out = [UInt8](repeating: 255, count: side * side * 4)
         for y in 0..<side {
             for x in 0..<side {
-                let c = b.colorAt(x: x0 + x, y: y0 + y)?.usingColorSpace(.sRGB) ?? .black
-                out.setColor(NSColor(srgbRed: min(1, c.redComponent * 4), green: min(1, c.greenComponent * 4),
-                                     blue: min(1, c.blueComponent * 4), alpha: 1), atX: x, y: y)
+                let sx = x0 + x, sy = y0 + y  // rows in `bytes` run from the top, as the picture's
+                guard sx >= 0, sx < w, sy >= 0, sy < h else { continue }
+                for ch in 0..<3 { out[(y * side + x) * 4 + ch] = UInt8(min(255, Int(bytes[(sy * w + sx) * 4 + ch]) * 4)) }
             }
         }
-        return out
+        let made = try #require(CGContext(data: &out, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                          space: space, bitmapInfo: info)?.makeImage())
+        return NSBitmapImageRep(cgImage: made)
     }
 
     @Test func theCenterAndPlayHintPictures() throws {
