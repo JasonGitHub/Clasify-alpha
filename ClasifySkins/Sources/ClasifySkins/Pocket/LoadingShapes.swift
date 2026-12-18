@@ -294,16 +294,41 @@ struct TextLineShape: View {
 
     var body: some View {
         // A shape's `.firstTextBaseline` is its bottom, so it stands on the hidden line's baseline.
-        // The hidden line and the shape are made together through `SharpText`, as the real line
-        // is, so on the phone the shape is placed and rounded to pixels where the sharp text is
-        // (the 2 px test, #1022). On the Mac (`b` = 1) it is drawn as before.
         SharpText { b in
             ZStack(alignment: Alignment(horizontal: alignment, vertical: .firstTextBaseline)) {
                 Text("H").font(.helvetica(size * b, bold: bold)).hidden()
-                RoundedRectangle(cornerRadius: 2 * b).fill(color)
-                    .frame(width: width * b, height: Self.capHeight(size * b, bold: bold))
+                if b == 1 {
+                    // The Mac and anything outside the phone screen: as built.
+                    RoundedRectangle(cornerRadius: 2).fill(color)
+                        .frame(width: width, height: Self.capHeight(size, bold: bold))
+                } else {
+                    sharpBar(b)
+                }
             }
         }
         .accessibilityHidden(true)
+    }
+
+    /// The phone (#1022, Jason picked "A: Sharp text"): the real line's glyphs are made at the
+    /// final pixels, where their top and baseline snap to pixels, so a plain rectangle stood up
+    /// to 1 pt off them. Here the shape's top and bottom come from text too: a capital "I" in
+    /// the line's font and size, stretched sideways, so its top and bottom are drawn exactly where
+    /// the line's capitals are. A rounded rectangle 1 unit taller than the cap height cuts it to
+    /// the shape's width and rounds its ends, as before.
+    private func sharpBar(_ b: CGFloat) -> some View {
+        let cap = Self.capHeight(size * b, bold: bold)
+        return Text("I").font(.helvetica(size * b, bold: bold)).foregroundStyle(color)
+            .fixedSize()
+            .scaleEffect(x: width * b, y: 1)  // far wider than the shape; the cut below sets the width
+            .frame(width: width * b)
+            .mask {
+                ZStack(alignment: Alignment(horizontal: .center, vertical: .firstTextBaseline)) {
+                    Text("I").font(.helvetica(size * b, bold: bold)).fixedSize().hidden()
+                    RoundedRectangle(cornerRadius: 2 * b)
+                        .frame(width: width * b, height: cap + b)
+                        .alignmentGuide(.firstTextBaseline) { d in d.height - b / 2 }
+                }
+                .frame(width: width * b)
+            }
     }
 }
