@@ -47,9 +47,49 @@ import Testing
         #expect(ClickWheel.Flat.pressSpot.opacity == 0.40 && ClickWheel.Flat.pressSpot.end == 0.58)
     }
 
-    @Test func theTurnDipStaysAt42Percent() {
-        let turn = ClickWheel.Lean.turn(at: CGPoint(x: r, y: r / 2), size: side)
-        #expect(near(Double(turn.turnSpot.y), 0.5 - 0.42) && near(Double(turn.turnSpot.x), 0.5))
+    /// Wheel band (12-18): the turn shade sits clamp(0.5 x reach, .30, .42) of the wheel's width
+    /// out, toward the finger: .42 near the rim, between at mid ring, .30 near the center button.
+    @Test func theTurnShadeSitsInABand() {
+        let rim = ClickWheel.Lean.turn(at: CGPoint(x: r, y: r - r * 0.95), size: side)  // k .95: .42
+        #expect(near(Double(rim.turnSpot.y), 0.5 - 0.42) && near(Double(rim.turnSpot.x), 0.5))
+        let mid = ClickWheel.Lean.turn(at: CGPoint(x: r + r * 0.7, y: r), size: side)  // k .7: .35
+        #expect(near(Double(mid.turnSpot.x), 0.5 + 0.35) && near(Double(mid.band), 0.35))
+        let inner = ClickWheel.Lean.turn(at: CGPoint(x: r, y: r + r * 0.45), size: side)  // k .45: .30
+        #expect(near(Double(inner.turnSpot.y), 0.5 + 0.30))
+        #expect(near(Double(ClickWheel.TurnBand.target(reach: 0.1)), 0.30) && near(Double(ClickWheel.TurnBand.target(reach: 1)), 0.42))
+    }
+
+    /// The distance eases with a 70 ms time constant; a turn starts at the finger's distance.
+    @Test func theBandDistanceEasesIn70ms() {
+        #expect(near(Double(ClickWheel.TurnBand.next(nil, reach: 0.7, dt: 0)), 0.35))  // no slide in from .42
+        let eased = ClickWheel.TurnBand.next(0.42, reach: 0.6, dt: 0.07)  // target .30
+        #expect(near(Double(eased), 0.30 + 0.12 * exp(-1)))
+        #expect(near(Double(ClickWheel.TurnBand.next(0.42, reach: 0.6, dt: 0)), 0.42))
+        #expect(abs(Double(ClickWheel.TurnBand.next(0.42, reach: 0.6, dt: 1)) - 0.30) < 1e-4)
+    }
+
+    /// The shade follows the finger around the wheel in the same frame: a fast turn (170 degrees
+    /// a second, an event every 8.3 ms at 120 Hz) through the wheel's own steps, with no
+    /// animation while the turn goes on, so the shade's angle is the finger's at every event.
+    /// Today: `Flat.follow`, a linear 80 ms animation started again on each event, so the shade
+    /// trailed by about 7 to 12 degrees at that speed (code reading: ~40 ms if SwiftUI adds the
+    /// restarted animations, ~72 ms if each restarts from where the last one is).
+    @Test func theShadeFollowsTheFingerInTheSameFrame() {
+        #expect(ClickWheel.turnAnimation(turning: true) == nil)
+        #expect(ClickWheel.turnAnimation(turning: false) == ClickWheel.Flat.down)  // the press becomes a turn
+        var band: CGFloat?, worst = 0.0
+        for i in 0..<60 {
+            let a = Double(i) * 170 * (1 / 120.0) * .pi / 180, k: CGFloat = 0.75
+            let finger = CGPoint(x: r + r * k * CGFloat(cos(a)), y: r + r * k * CGFloat(sin(a)))
+            let b = ClickWheel.TurnBand.next(band, reach: k, dt: 1 / 120.0)
+            band = b
+            let lean = ClickWheel.Lean.turn(at: finger, size: side, band: b)
+            let shade = atan2(Double(lean.turnSpot.y) - 0.5, Double(lean.turnSpot.x) - 0.5)
+            var gap = abs(shade - atan2(Double(finger.y - r), Double(finger.x - r))) * 180 / .pi
+            if gap > 180 { gap = 360 - gap }
+            worst = max(worst, gap)
+        }
+        #expect(worst < 0.01, "the shade trails by \(worst) degrees")
     }
 
     @Test func theRestKeepsTheSideAndDropsTheTilt() {
