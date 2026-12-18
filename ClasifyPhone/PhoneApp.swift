@@ -16,6 +16,7 @@ struct PhoneApp: App {
                 .environment(\.frameRateRequests, model.frameRate.requests)  // CLA-364
                 .background(PhoneWakeTouch(began: { model.touchBegan() }, ended: { model.touchesEnded() }))  // CLA-226
                 .statusBarHidden(true)
+                .overlay { GlowProbe() }  // PROBE ONLY (branch claude/glow-tail-probe)
         }
         // Back from the Settings app, Access is off checks again (as the Mac's didBecomeActive).
         .onChange(of: phase) { _, new in
