@@ -14,7 +14,7 @@ import Testing
 
     @Test func onlyThePhoneHasTheRowFirstInTheWheelGroup() {
         #expect(Features(.phone).wheelColor && !Features(.mac).wheelColor && !Features(.macStore).wheelColor)
-        #expect(phone().rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker])  // CLA-373
+        #expect(phone().rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker, .haptics])  // CLA-373
         #expect(!phone().rows(for: Frame(screen: .settings)).contains(.wheelColor))  // not in the top list
         #expect(!mainMenu().rows(for: Frame(screen: .settings)).contains(.wheelColor))
         var store = mainMenu()

@@ -334,6 +334,9 @@ public enum Row: Equatable, Sendable {
     case brightness
     /// The iPhone's wheel color row, "Color", the first row of Settings › Wheel (CLA-373): `WheelColor`.
     case wheelColor
+    /// The iPhone's "Haptics" row, the last of Settings › Wheel (Designer 3's haptics test build
+    /// spec, Jason 12-19): `HapticsLevel`.
+    case haptics
     /// CLA-373: the iPhone's group rows in Settings (Music, Screen, Wheel). Each opens
     /// `Screen.settingsGroup`.
     case settingsGroup(SettingsGroup)
@@ -573,6 +576,18 @@ public enum WheelColor: String, CaseIterable, Codable, Sendable {
     case deepBlue = "Deep Blue", cosmicOrange = "Cosmic Orange"
     /// The next color in the row's order, then back to Black.
     public var next: WheelColor {
+        let all = Self.allCases
+        return all[((all.firstIndex(of: self) ?? 0) + 1) % all.count]
+    }
+}
+
+/// The iPhone's Haptics setting (Designer 3's haptics-test-build-spec.md, Jason 👍 00:48 JST
+/// 12-19, a test build): how strong the wheel's and the buttons' taps are, in the row's order.
+/// Light is today's feel (`HapticFeel`, Jason 00:50 JST 12-19); Off has no taps. The Clicker setting is the sound only.
+public enum HapticsLevel: String, CaseIterable, Sendable {
+    case off = "Off", light = "Light", medium = "Medium", strong = "Strong"
+    /// The next level in the row's order, then back to Off.
+    public var next: HapticsLevel {
         let all = Self.allCases
         return all[((all.firstIndex(of: self) ?? 0) + 1) % all.count]
     }
@@ -1250,6 +1265,9 @@ public struct AppState: Equatable, Sendable {
     /// The iPhone's Wheel setting (`Features.wheelColor`). Black (the default) is today's wheel;
     /// always Black on the Mac.
     public var wheelColor = WheelColor.black
+    /// The iPhone's Haptics setting (`Features.haptics`). Light (the default) is today's taps;
+    /// always Light on the Mac, which keeps its Clicker for the sound and the tap.
+    public var haptics = HapticsLevel.light
     /// CLA-360: the factor the skin draws the whole screen at (`brightness` 0 = 0.40, 100 = 1).
     public var screenDim: Double { 0.40 + 0.60 * Double(clamp(brightness, 0, 100)) / 100 }
     /// CLA-226: the last touch (an input, a wake, the app's return or start), for the dark clock.
@@ -2337,9 +2355,10 @@ public struct AppState: Equatable, Sendable {
             if features.screenGlassChoice { rows.append(.screenGlass) }  // CLA-227
             if features.brightness { rows.append(.brightness) }  // CLA-360
             if features.keepScreenOn { rows.append(.keepScreenOn) }  // CLA-226
-        case .wheel:  // Color (the wheel's color), Clicker
+        case .wheel:  // Color (the wheel's color), Clicker, Haptics
             if features.wheelColor { rows.append(.wheelColor) }
             rows.append(.clicker)
+            if features.haptics { rows.append(.haptics) }
         }
         return rows
     }

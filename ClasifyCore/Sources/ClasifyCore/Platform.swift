@@ -135,6 +135,10 @@ public struct Features: Equatable, Sendable {
     /// Jason "Go with A and build" 03:31 JST 12-18 (Designer 2's spec): the Settings row "Wheel"
     /// picks the click wheel's color (`WheelColor`). The phone only; the Mac's wheel follows its body.
     public var wheelColor: Bool
+    /// Designer 3's haptics test build spec (Jason 👍 00:48 JST 12-19): Settings › Wheel ›
+    /// Haptics sets the taps (`HapticsLevel`), and Clicker the sound only. The phone only; the
+    /// Mac's Clicker keeps both.
+    public var haptics: Bool
     /// CLA-373 (Jason "Perfect. I like this one. Go build this." 03:40 JST 12-18): Settings in
     /// groups (Music, Screen, Wheel). The phone only; the Mac keeps its flat list.
     public var settingsGroups: Bool
@@ -187,6 +191,7 @@ public struct Features: Equatable, Sendable {
         messageMarks = !mac
         licenses = mac
         wheelColor = !mac
+        haptics = !mac
         settingsGroups = !mac
         firstRunFade = !mac
         clickLab = !mac

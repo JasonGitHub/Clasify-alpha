@@ -135,6 +135,7 @@ enum Labels {
             return RowText(label: state.features.settingsGroups ? "Stay On" : "Screen On", value: state.keepScreenOn ? "While Playing" : "Off")
         case .settingsGroup(let group): return RowText(label: group.title, opens: true)  // CLA-373: the chevron, no value
         case .wheelColor: return RowText(label: "Color", value: state.wheelColor.rawValue)  // CLA-373: Wheel › Color
+        case .haptics: return RowText(label: "Haptics", value: state.haptics.rawValue)  // Wheel › Haptics, the phone only
         case .offlineMode: return RowText(label: "Offline Mode", value: state.offlineSetting ? "On" : "Off")  // CLA-365
         case .brightness: return RowText(label: "Brightness", opens: true)  // CLA-360: no value, the chevron
         case .about: return RowText(label: "About", opens: true)
