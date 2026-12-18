@@ -85,9 +85,7 @@ final class PhoneFrameRate: NSObject {
         }
         if let lastClock, lastClock != place { requests.ourStep() }
         lastClock = place
-        var plain = Transaction()
-        plain.disablesAnimations = true
-        withTransaction(plain) { MoveClock.shared.step += 1 }
+        MoveClock.shared.step += 1  // a plain state change: no animation is in effect here
     }
 
     /// Move-120: a tick at which the moving screen's drawn place (`MoveMarkerView`, read from
