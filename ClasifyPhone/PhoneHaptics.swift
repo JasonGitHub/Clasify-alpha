@@ -23,8 +23,9 @@ final class PhoneHaptics {
     private let pressGenerator = UIImpactFeedbackGenerator(style: .medium)
     /// CLA-311 (Jason 09:34 JST 12-15): the Now Playing icons' tap is light.
     private let iconGenerator = UIImpactFeedbackGenerator(style: .light)
-    /// The heavy style of the Medium and Strong levels, made at its first tap.
+    /// The heavy and rigid styles of the Medium and Strong levels, each made at its first tap.
     private var heavyGenerator: UIImpactFeedbackGenerator?
+    private var rigidGenerator: UIImpactFeedbackGenerator?
 
     init(store: Store) {
         self.store = store
@@ -104,7 +105,7 @@ final class PhoneHaptics {
         return true
     }
 
-    /// Today's medium and light generators, or the heavy one, made at its first tap.
+    /// Today's medium and light generators, or the heavy or rigid one, made at its first tap.
     private func impactGenerator(for style: HapticFeel.Style) -> UIImpactFeedbackGenerator {
         switch style {
         case .medium: return pressGenerator
@@ -113,6 +114,11 @@ final class PhoneHaptics {
             if let heavyGenerator { return heavyGenerator }
             let made = UIImpactFeedbackGenerator(style: .heavy)
             heavyGenerator = made
+            return made
+        case .rigid:
+            if let rigidGenerator { return rigidGenerator }
+            let made = UIImpactFeedbackGenerator(style: .rigid)
+            rigidGenerator = made
             return made
         }
     }

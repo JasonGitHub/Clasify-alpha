@@ -11,7 +11,7 @@ public enum HapticFeel: Equatable, Sendable {
 
     /// `UIImpactFeedbackGenerator.FeedbackStyle`, with no UIKit here.
     public enum Style: Sendable, CaseIterable {
-        case light, medium, heavy
+        case light, medium, heavy, rigid
     }
 
     /// What taps: a wheel step or a cover tick, a press or a finger down on the wheel (CLA-249),
@@ -30,13 +30,14 @@ public enum HapticFeel: Equatable, Sendable {
         case (.light, .press): .impact(.medium, nil)
         case (.light, .lift): .impact(.medium, 0.5)
         case (.light, .icon): .impact(.light, nil)
-        case (.medium, .tick): .impact(.light, 0.8)
-        case (.medium, .press): .impact(.heavy, 0.75)
-        case (.medium, .lift): .impact(.heavy, 0.4)
+        // Jason "Ok" 00:52 JST 12-19 (CTO thread): firmer than today; to tune on his phone.
+        case (.medium, .tick): .impact(.rigid, 0.6)
+        case (.medium, .press): .impact(.heavy, 1.0)
+        case (.medium, .lift): .impact(.heavy, 0.5)
         case (.medium, .icon): .impact(.medium, 0.8)
-        case (.strong, .tick): .impact(.medium, 1.0)
+        case (.strong, .tick): .impact(.rigid, 1.0)
         case (.strong, .press): .impact(.heavy, 1.0)
-        case (.strong, .lift): .impact(.heavy, 0.55)
+        case (.strong, .lift): .impact(.heavy, 0.65)
         case (.strong, .icon): .impact(.medium, 1.0)
         }
     }

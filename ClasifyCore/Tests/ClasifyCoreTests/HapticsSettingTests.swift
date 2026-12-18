@@ -92,13 +92,13 @@ import Testing
     }
 
     @Test func mediumAndStrongAreTheSpecsTable() {
-        #expect(HapticFeel.feel(.tick, at: .medium) == .impact(.light, 0.8))
-        #expect(HapticFeel.feel(.press, at: .medium) == .impact(.heavy, 0.75))
-        #expect(HapticFeel.feel(.lift, at: .medium) == .impact(.heavy, 0.4))
+        #expect(HapticFeel.feel(.tick, at: .medium) == .impact(.rigid, 0.6))
+        #expect(HapticFeel.feel(.press, at: .medium) == .impact(.heavy, 1.0))
+        #expect(HapticFeel.feel(.lift, at: .medium) == .impact(.heavy, 0.5))
         #expect(HapticFeel.feel(.icon, at: .medium) == .impact(.medium, 0.8))
-        #expect(HapticFeel.feel(.tick, at: .strong) == .impact(.medium, 1.0))
+        #expect(HapticFeel.feel(.tick, at: .strong) == .impact(.rigid, 1.0))
         #expect(HapticFeel.feel(.press, at: .strong) == .impact(.heavy, 1.0))
-        #expect(HapticFeel.feel(.lift, at: .strong) == .impact(.heavy, 0.55))
+        #expect(HapticFeel.feel(.lift, at: .strong) == .impact(.heavy, 0.65))
         #expect(HapticFeel.feel(.icon, at: .strong) == .impact(.medium, 1.0))
     }
 
