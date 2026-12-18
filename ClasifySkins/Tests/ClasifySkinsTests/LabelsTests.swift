@@ -545,6 +545,29 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(abs(below - 90) < 0.001)  // a quarter turn clockwise
     }
 
+    #if DEBUG
+    @Test func speakerCalibrationOnlyAttenuatesAboveTarget() {
+        var lab = ClickCalibration()
+        #expect(lab.gain(volume: 1, speaker: true) == 1)
+        lab.mode = .reference
+        #expect(lab.gain(volume: 1, speaker: true) == 1)
+        lab.mode = .compensated
+        lab.target = 0.25
+        #expect(lab.gain(volume: 0, speaker: true) == 0)
+        #expect(lab.gain(volume: 0.2, speaker: true) == 1)
+        #expect(lab.gain(volume: 0.50, speaker: true) == 0.5)
+        #expect(lab.gain(volume: 1, speaker: false) == 1)
+        lab.readings = (1...20).map { String($0 * 2) }.joined(separator: " ")
+        #expect(lab.measured)
+        #expect(abs(lab.gain(volume: 0.375, speaker: true) - 0.5623413) < 0.00001)
+        for bad in ["1 2", "nan", String(repeating: "1 ", count: 20), lab.readings + " 42"] {
+            lab.readings = bad
+            #expect(!lab.measured)
+            #expect(lab.gain(volume: 1, speaker: true) == 1)
+        }
+    }
+    #endif
+
     @Test func clickIsAShortMonoWAV() {
         let wav = Clicker.wav()
         let samples = Clicker.samples
