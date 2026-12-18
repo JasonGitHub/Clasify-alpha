@@ -10,56 +10,59 @@ import SwiftUI
 public struct TextSharpProbe: View {
     public init() {}
 
-    /// Before 6 s (the 3 s picture): today's Now Playing. From 6 s (the 10 s picture): the same
-    /// phone drawn by `ImageRenderer` at the screen's scale, which draws text as shapes after the
-    /// `scaleEffect` (= text at its final pixels), shown as a picture. The grid fills the wheel's
-    /// place in both.
-    @State private var after: Image?
-    @Environment(\.displayScale) private var displayScale
+    let start = Date()
 
+    /// Three strips of the real Now Playing (title bar to badge), one above the other:
+    /// (1) a song with the Lossless badge, (2) a song with the Dolby Atmos badge, (3) the Lossless
+    /// song with the badge words as one shape (`WordPaths`), drawn as today in both pictures.
+    /// Before 6 s (the 3 s picture): strips 1 and 2 drawn as today (unit size under `scaleEffect`).
+    /// From 6 s (the 10 s picture): `PhoneBody` hosts strips 1 and 2 in a `UIHostingController`
+    /// whose display scale is the screen's x `look.scale` (`SharpScreen`). The grid fills the rest.
     public var body: some View {
-        GeometryReader { outer in
-            let safe = outer.safeAreaInsets
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            let after = context.date.timeIntervalSince(start) >= 6
             GeometryReader { geo in
+                let cut: CGFloat = 260
                 ZStack(alignment: .topLeading) {
-                    if let after {
-                        after.resizable().frame(width: geo.size.width, height: geo.size.height)
-                    } else {
-                        PocketSkin(phoneState: Self.nowPlaying, send: { _ in })
-                    }
+                    strip(Self.nowPlaying(.lossless, title: "Clair de Lune"), size: geo.size, cut: cut)
+                        .environment(\.textSharpProbe, after)
+                    strip(Self.nowPlaying(.dolbyAtmos, title: "So What"), size: geo.size, cut: cut)
+                        .environment(\.textSharpProbe, after)
+                        .offset(y: cut)
+                    strip(Self.nowPlaying(.lossless, title: "Clair de Lune"), size: geo.size, cut: cut)
+                        .environment(\.badgeWordsAsPath, true)
+                        .offset(y: 2 * cut)
                     grid(scale: geo.size.width * PhoneLook.screenShare / Pocket.screenWidth)
-                        .frame(width: geo.size.width, height: geo.size.height * 0.56, alignment: .topLeading)
+                        .frame(width: geo.size.width, height: geo.size.height - 3 * cut, alignment: .topLeading)
                         .background(Color.white)
-                        .offset(y: geo.size.height * 0.44)
-                }
-                .task {
-                    try? await Task.sleep(for: .seconds(6))
-                    let phone = PocketSkin(phoneState: Self.nowPlaying, send: { _ in })
-                        .environment(\.phoneSafeArea, safe)
-                        .frame(width: geo.size.width, height: geo.size.height)
-                    let renderer = ImageRenderer(content: phone)
-                    renderer.scale = displayScale
-                    if let cg = renderer.cgImage {
-                        after = Image(decorative: cg, scale: displayScale)
-                    }
+                        .clipped()
+                        .offset(y: 3 * cut)
                 }
             }
             .ignoresSafeArea()
         }
     }
 
-    /// Now Playing with a song and the Dolby Atmos mark, no cover.
-    static var nowPlaying: AppState {
+    /// The top `cut` points of the whole phone showing `state`.
+    private func strip(_ state: AppState, size: CGSize, cut: CGFloat) -> some View {
+        PocketSkin(phoneState: state, send: { _ in })
+            .frame(width: size.width, height: size.height)
+            .frame(width: size.width, height: cut, alignment: .top)
+            .clipped()
+    }
+
+    /// Now Playing with one song and `badge`, no cover.
+    static func nowPlaying(_ badge: AudioBadge, title: String) -> AppState {
         var s = AppState(platform: .phone)
         s.signedIn = true
         s.service = .appleMusic
         s.words = .appleMusic
-        let tracks = (1...773).map { Track(id: "t\($0)", title: "String Quartet in E-flat", artist: "Esmé Quartet", duration: 344) }
+        let tracks = (1...773).map { Track(id: "t\($0)", title: title, artist: "Esmé Quartet", duration: 344) }
         s.library = [Playlist(id: Playlist.libraryID, name: "Songs", tracks: tracks)]
         s.loadedTracks = [Playlist.libraryID]
         s.stack = [Frame(screen: .main), Frame(screen: .now)]
         s.current = TrackRef(playlist: Playlist.libraryID, track: "t615")
-        s.audioReport = AudioBadgeReport(.dolbyAtmos, track: "t615")
+        s.audioReport = AudioBadgeReport(badge, track: "t615")
         s.isPlaying = true
         s.t = 100
         return s
@@ -163,6 +166,45 @@ struct ScaleOnly: ViewModifier {
 #if canImport(UIKit)
 import UIKit
 
+/// PROBE ONLY: the phone screen, hosted in a `UIHostingController` whose display scale is the
+/// screen's x `boost` when `on`, so its text layers keep the pixels the later `scaleEffect` needs.
+struct SharpScreen<Content: View>: View {
+    let on: Bool, boost: CGFloat, env: EnvironmentValues
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if on {
+            HiResHost(boost: boost, env: env, content: content())
+        } else {
+            content()
+        }
+    }
+}
+
+/// PROBE ONLY: `content` in its own host at the screen's display scale x `boost`, with `env`.
+struct HiResHost<Content: View>: UIViewControllerRepresentable {
+    let boost: CGFloat, env: EnvironmentValues, content: Content
+
+    func makeUIViewController(context: Context) -> UIHostingController<AnyView> {
+        let host = UIHostingController(rootView: AnyView(EmptyView()))
+        host.view.backgroundColor = .clear
+        host.safeAreaRegions = []
+        update(host, screen: context.environment.displayScale)
+        return host
+    }
+
+    func updateUIViewController(_ host: UIHostingController<AnyView>, context: Context) {
+        update(host, screen: context.environment.displayScale)
+    }
+
+    private func update(_ host: UIHostingController<AnyView>, screen: CGFloat) {
+        var values = env
+        values.displayScale = screen * boost
+        host.rootView = AnyView(content.environment(\.self, values))
+        host.traitOverrides.displayScale = screen * boost
+    }
+}
+
 /// PROBE ONLY: a Text in its own `UIHostingController` whose trait display scale is the screen's
 /// x `boost`, so its layers keep `boost` times the pixels before the outer `scaleEffect`.
 struct HiResText: UIViewControllerRepresentable {
@@ -187,6 +229,13 @@ struct HiResText: UIViewControllerRepresentable {
     }
 }
 #else
+/// PROBE ONLY: on the Mac, the screen as it is.
+struct SharpScreen<Content: View>: View {
+    let on: Bool, boost: CGFloat, env: EnvironmentValues
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
+}
+
 /// PROBE ONLY: on the Mac, the plain Text.
 struct HiResText: View {
     let text: String, size: CGFloat, boost: CGFloat

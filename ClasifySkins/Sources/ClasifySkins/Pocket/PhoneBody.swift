@@ -52,6 +52,7 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
     @Environment(\.phoneSafeArea) private var safeArea
     /// PROBE ONLY (claude/text-sharpness-probe): draw the screen at its final pixels.
     @Environment(\.textSharpProbe) private var sharpProbe
+    @Environment(\.self) private var probeEnv  // PROBE ONLY: handed to the UIKit host
     /// The screen at its unit size, and the wheel at the size it is given.
     @ViewBuilder let screen: () -> Screen
     @ViewBuilder let wheel: (_ side: CGFloat, _ button: CGFloat) -> Wheel
@@ -72,11 +73,12 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
                 Color.black
                 PhoneBezel(screen: look.screen)
                     .modifier(OpeningPart(part: .screen))  // first run: the opening draws the device
-                screen()
-                    // The screens ask for covers by the pixels they take after this scale.
-                    .transformEnvironment(\.pocketMeasures) { $0.pointsPerUnit = look.scale }
+                SharpScreen(on: sharpProbe, boost: look.scale, env: probeEnv) {  // PROBE ONLY
+                    screen()
+                        // The screens ask for covers by the pixels they take after this scale.
+                        .transformEnvironment(\.pocketMeasures) { $0.pointsPerUnit = look.scale }
+                }
                     .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .topLeading)
-                    .modifier(SharpProbe(on: sharpProbe, scale: look.scale))  // PROBE ONLY
                     .scaleEffect(look.scale, anchor: .topLeading)
                     .frame(width: look.screen.width, height: look.screen.height, alignment: .topLeading)
                     .overlay { OpeningDark() }

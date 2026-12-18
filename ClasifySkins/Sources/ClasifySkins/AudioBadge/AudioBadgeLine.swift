@@ -9,6 +9,7 @@ import SwiftUI
 /// 17.9 right, the logo's top 8.31 down (set by an overlay of CI's picture on Designer 2's).
 struct AudioBadgeLine: View {
     let badge: AudioBadge
+    @Environment(\.badgeWordsAsPath) private var wordsAsPath  // PROBE ONLY
 
     static let ink = Color(hex: 0x292929), dolbyInk = Color(hex: 0x1e2227)
     static let waveTop: CGFloat = 7.18, wordsBaseline: CGFloat = 14.84, wordsLeft: CGFloat = 17.9
@@ -22,6 +23,7 @@ struct AudioBadgeLine: View {
         Color.clear.frame(width: 0, height: 0)
             .overlay(alignment: .topLeading) { mark }
             .overlay(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) { words }
+            .overlay(alignment: .topLeading) { pathWords }  // PROBE ONLY
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(badge.rawValue)
     }
@@ -43,10 +45,21 @@ struct AudioBadgeLine: View {
 
     /// "Lossless" or "Hi-Res Lossless"; the Dolby logos have their words in them.
     @ViewBuilder private var words: some View {
-        if badge == .lossless || badge == .hiResLossless {
+        if (badge == .lossless || badge == .hiResLossless) && !wordsAsPath {
             Text(badge.rawValue).font(.system(size: Self.wordsSize, weight: .semibold)).foregroundStyle(Self.ink)
                 .lineLimit(1).fixedSize()
                 .offset(x: Self.wordsLeft, y: Self.wordsBaseline)
+        }
+    }
+
+    /// PROBE ONLY: the words as one shape, its baseline at the words' place.
+    @ViewBuilder private var pathWords: some View {
+        if (badge == .lossless || badge == .hiResLossless) && wordsAsPath {
+            let w = WordPaths.words(badge.rawValue, size: Self.wordsSize)
+            ReadyShape(source: w.path).fill(Self.ink)
+                .frame(width: w.width, height: w.ascent + w.descent)
+                .fixedSize()
+                .offset(x: Self.wordsLeft, y: Self.wordsBaseline - w.ascent)
         }
     }
 
