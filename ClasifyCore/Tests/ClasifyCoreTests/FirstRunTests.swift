@@ -263,6 +263,19 @@ import Testing
             read(&s, tracks, now: 105)
             #expect(s.firstRun.covers == ["lib-1", "lib-2", "song-2"])
         }
+        // The songs first, the small read later with another cover for the same album: the album
+        // keeps the cover it had (a tile may already show it), and leads as the small read's.
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            read(&s, [Track(id: "s1", title: "s1", artist: "John Coltrane", duration: 10, coverID: "song-1",
+                            album: Album(id: "al1", name: "Blue Train"))], now: 104)
+            send(&s, .firstRunCovers([
+                FirstRunAlbum(cover: "lib-2", name: "Giant Steps", artist: "John Coltrane"),
+                FirstRunAlbum(cover: "lib-1", name: "Blue Train", artist: "John Coltrane"),
+            ]), now: 104.5)
+            #expect(s.firstRun.covers == ["lib-2", "song-1"])
+        }
     }
 
     @Test func thePlayHintComesAfterTheExitAsAfterTheBuiltPush() {
