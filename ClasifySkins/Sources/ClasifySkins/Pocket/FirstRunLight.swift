@@ -20,18 +20,110 @@ enum FirstRunLight {
     static let fadeIn = 0.6
     /// The wrap on the button edge: radial, (part of the radius, alpha).
     static let wrapStops: [(Double, Double)] = [(0.8, 0), (0.9, 0.06), (0.97, 0.2), (1, 0.34)]
-    /// The Play hint's white copy: a fixed glow, the mock's CSS `drop-shadow` 1.6 px
+    /// The Play hint's white copy: a fixed glow, the mock's CSS `drop-shadow` chain 1.6 px
     /// rgba(207,230,255,.85), 5 px rgba(159,208,255,.6), 10 px alpha .3 (mock wheel units).
-    static let playShadows: [(radius: CGFloat, opacity: Double, color: Color)] = [
-        (1.6, 0.85, Color(red: 207 / 255, green: 230 / 255, blue: 1)),
-        (5, 0.6, Color(red: 159 / 255, green: 208 / 255, blue: 1)),
-        (10, 0.3, Color(red: 159 / 255, green: 208 / 255, blue: 1)),
+    /// A CSS drop-shadow blur B is a Gaussian with deviation B (measured in Chromium, 13:55 JST
+    /// 12-18). SwiftUI's `.shadow` is narrower (deviation about radius / 2, macOS probe) and its
+    /// 8-bit tail shows rings at 4x contrast, so the glow is drawn once on the CPU (`playGlow`).
+    static let playShadows: [(blur: Double, opacity: Double, rgb: (Double, Double, Double))] = [
+        (1.6, 0.85, (207 / 255, 230 / 255, 1)),
+        (5, 0.6, (159 / 255, 208 / 255, 1)),
+        (10, 0.3, (159 / 255, 208 / 255, 1)),
     ]
 
-    /// SwiftUI's `.shadow(radius:)` per CSS `drop-shadow` blur length. Measured (CTO review,
-    /// 13:55 JST 12-18): CSS `drop-shadow(0 0 B)` is a Gaussian with sigma = B in Chromium;
-    /// SwiftUI's radius r gives sigma = about r / 2 (macOS CI probe: r 10 -> 5.4, r 5 -> 3.3).
-    static let shadowPerCSS: CGFloat = 2
+    /// The room the Play glow needs around the label, in points: 3.2 deviations of the widest
+    /// layer, plus the chain's two other layers.
+    static func playPad(unit: CGFloat) -> CGFloat { CGFloat(3.2 * (10 + 5 + 1.6)) * unit }
+
+    /// `values` (`width` x `height`, rows from the top) blurred by a Gaussian with deviation
+    /// `sigma` pixels, edges as 0. Three box blurs whose widths give that deviation (a close
+    /// Gaussian; the cost does not grow with `sigma`, so the glow draws in a few milliseconds).
+    static func blurred(_ values: [Double], width: Int, height: Int, sigma: Double) -> [Double] {
+        guard sigma > 0 else { return values }
+        let ideal = (12 * sigma * sigma / 3 + 1).squareRoot()
+        var low = Int(ideal)
+        if low % 2 == 0 { low -= 1 }
+        let lows = Int(((12 * sigma * sigma - Double(3 * low * low + 12 * low + 9)) / Double(-4 * low - 4)).rounded())
+        var out = values
+        for pass in 0..<3 {
+            let reach = ((pass < lows ? low : low + 2) - 1) / 2
+            box(&out, count: height, length: width, step: 1, stride: width, reach: reach)  // rows
+            box(&out, count: width, length: height, step: width, stride: 1, reach: reach)  // columns
+        }
+        return out
+    }
+
+    /// A box blur of `reach` pixels each side along `count` lines of `length` values.
+    private static func box(_ v: inout [Double], count: Int, length: Int, step: Int, stride: Int, reach: Int) {
+        guard reach > 0 else { return }
+        let scale = 1 / Double(2 * reach + 1)
+        var line = [Double](repeating: 0, count: length)
+        for n in 0..<count {
+            let start = n * stride
+            var sum = 0.0
+            for k in 0..<min(reach, length) { sum += v[start + k * step] }
+            for i in 0..<length {
+                if i + reach < length { sum += v[start + (i + reach) * step] }
+                if i - reach - 1 >= 0 { sum -= v[start + (i - reach - 1) * step] }
+                line[i] = sum * scale
+            }
+            for i in 0..<length { v[start + i * step] = line[i] }
+        }
+    }
+
+    /// The Play hint's white copy with its glow, drawn once: `mask` is the label's alpha
+    /// (`width` x `height` pixels at `scale`, rows from the top, the label centred with
+    /// `playPad` points around it). Each CSS drop-shadow goes under what is drawn so far, as in
+    /// the mock. Premultiplied, with the fine noise; 0 where the glow is 0.
+    static func playGlow(mask: [Double], width: Int, height: Int, scale: CGFloat, unit: CGFloat) -> CGImage? {
+        var r = mask, g = mask, b = mask, a = mask
+        for layer in playShadows {
+            let shadow = blurred(a, width: width, height: height, sigma: layer.blur * Double(unit * scale))
+            for i in 0..<a.count {
+                let under = shadow[i] * layer.opacity * (1 - a[i])
+                r[i] += layer.rgb.0 * under; g[i] += layer.rgb.1 * under; b[i] += layer.rgb.2 * under
+                a[i] += under
+            }
+        }
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let i = y * width + x, la = SoftGlow.level(min(1, a[i]), x: x, y: y)
+                guard la > 0 else { continue }
+                bytes[i * 4] = min(la, SoftGlow.level(min(1, r[i]), x: x, y: y))
+                bytes[i * 4 + 1] = min(la, SoftGlow.level(min(1, g[i]), x: x, y: y))
+                bytes[i * 4 + 2] = min(la, SoftGlow.level(min(1, b[i]), x: x, y: y))
+                bytes[i * 4 + 3] = la
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                       space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+
+    /// The Play glow for a label drawn by `label` in a `size` point frame: its mask comes from
+    /// `ImageRenderer`, then `playGlow`. Drawn once per size, unit and scale.
+    @MainActor static func playGlow(size: CGSize, unit: CGFloat, scale: CGFloat, label: some View) -> CGImage? {
+        guard size.width > 0, size.height > 0 else { return nil }
+        let key = "play-\(size.width)x\(size.height)-\(unit)-\(scale)"
+        if let drawn = images[key] { return drawn }
+        let pad = playPad(unit: unit)
+        let renderer = ImageRenderer(content: label.foregroundStyle(.white).frame(width: size.width, height: size.height).padding(pad))
+        renderer.scale = scale
+        guard let shape = renderer.cgImage else { return nil }
+        let w = shape.width, h = shape.height
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        guard let context = CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.draw(shape, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let mask = (0..<w * h).map { Double(bytes[$0 * 4 + 3]) / 255 }
+        let drawn = playGlow(mask: mask, width: w, height: h, scale: scale, unit: unit)
+        images[key] = drawn
+        return drawn
+    }
 
     /// The breath `v`, 0 to 1, `t` seconds from the start: cosine eased in 1.7 s, out in 2.6 s.
     static func breath(_ t: Double) -> Double {
@@ -170,20 +262,26 @@ struct PlayHintLabel<Label: View>: View {
     let label: Label
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 
     var body: some View {
-        ZStack {
-            label.foregroundStyle(base)
-            TimelineView(.animation(minimumInterval: effectInterval, paused: reduceMotion || fixedTime != nil)) { context in
-                label
-                    .foregroundStyle(.white)
-                    .shadow(color: FirstRunLight.playShadows[0].color.opacity(FirstRunLight.playShadows[0].opacity), radius: FirstRunLight.playShadows[0].radius * FirstRunLight.shadowPerCSS * unit)
-                    .shadow(color: FirstRunLight.playShadows[1].color.opacity(FirstRunLight.playShadows[1].opacity), radius: FirstRunLight.playShadows[1].radius * FirstRunLight.shadowPerCSS * unit)
-                    .shadow(color: FirstRunLight.playShadows[2].color.opacity(FirstRunLight.playShadows[2].opacity), radius: FirstRunLight.playShadows[2].radius * FirstRunLight.shadowPerCSS * unit)
-                    .opacity(FirstRunLight.play(at: (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from, reduceMotion: reduceMotion))
+        label.foregroundStyle(base)
+            .overlay {
+                GeometryReader { frame in
+                    let pad = FirstRunLight.playPad(unit: unit)
+                    if let glow = FirstRunLight.playGlow(size: frame.size, unit: unit, scale: displayScale, label: label) {
+                        TimelineView(.animation(minimumInterval: effectInterval, paused: reduceMotion || fixedTime != nil)) { context in
+                            Image(decorative: glow, scale: displayScale)
+                                .resizable()
+                                .frame(width: frame.size.width + 2 * pad, height: frame.size.height + 2 * pad)
+                                .opacity(FirstRunLight.play(at: (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from,
+                                                            reduceMotion: reduceMotion))
+                        }
+                        .offset(x: -pad, y: -pad)
+                    }
+                }
             }
-        }
-        .allowsHitTesting(false)
+            .allowsHitTesting(false)
     }
 }
