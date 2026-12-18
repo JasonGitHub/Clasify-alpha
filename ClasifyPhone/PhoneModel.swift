@@ -47,7 +47,7 @@ final class PhoneModel {
     @ObservationIgnored private var unknownClock = DownloadedLines.UnknownClock()
     /// Offline main menu: a downloaded read came, or the network came back, so the downloaded
     /// music's large covers go to disk at the next good moment (`offlineCovers`); one run at a time.
-    @ObservationIgnored private var offlineCoversDue = false
+    @ObservationIgnored private let offlineCoversDue: OfflineCoversDue
     @ObservationIgnored private var offlineCoversRunning = false
     /// CLA-226, CLA-316: the touch that lit the dark screen. Its inputs, taps and holds do
     /// nothing, also a press that SwiftUI sends after the lift (`WakeGate`).
@@ -113,10 +113,12 @@ final class PhoneModel {
         accountWatch = PhoneAccountWatch(store: store, library: library)
         // CLA-365 PR B: each downloaded-only read's set goes to the store (nil: a read that failed).
         // Codex on #1004: a read that an account change outlived is dropped (its session ended).
-        DownloadedRead.shared.onSet = { [weak self, weak store] set, session in
+        let coversDue = OfflineCoversDue()  // `self` is not ready here: the closure keeps the flag only
+        offlineCoversDue = coversDue
+        DownloadedRead.shared.onSet = { [weak store] set, session in
             guard let store, session == store.state.offlineSession else { return }
             store.send(.downloadedRead(set))
-            if set != nil { self?.offlineCoversDue = true }  // the large covers of the downloaded music
+            if set != nil { coversDue.on = true }  // the large covers of the downloaded music
         }
         // Codex on #1004: the player takes the set at the moment it reads a list, so a song picked
         // between two beats still gets the offline queue.
@@ -249,10 +251,10 @@ final class PhoneModel {
     private func offlineCovers(_ state: AppState) {
         guard state.features.offlineMode else { return }
         if let line = artwork.mainArtEmptyLine(in: state, network: NetworkPathLog.shared.satisfied) { PlayLog.shared.add(line) }
-        guard offlineCoversDue, state.signedIn, state.downloaded != nil, NetworkPathLog.shared.satisfied == true,
+        guard offlineCoversDue.on, state.signedIn, state.downloaded != nil, NetworkPathLog.shared.satisfied == true,
               NetworkPathLog.shared.constrained != true, state.top.screen != .coverFlow, state.startAskedAt == nil,
               !state.loadPending, !artwork.tinyBuilding, !offlineCoversRunning else { return }
-        offlineCoversDue = false
+        offlineCoversDue.on = false
         offlineCoversRunning = true
         let art = state.downloadedArt
         Task { [weak self, artwork] in
@@ -340,7 +342,7 @@ final class PhoneModel {
             NetworkPathLog.shared.onPath = { [weak self] satisfied in
                 guard let self else { return }
                 self.store.send(.networkPath(satisfied: satisfied))  // CLA-365 PR B: the 3 s rule
-                if satisfied { self.offlineCoversDue = true }  // a fetch that the lost network cut short
+                if satisfied { self.offlineCoversDue.on = true }  // a fetch that the lost network cut short
                 // CLA-365 way A: a read when the network goes.
                 guard self.downloadedGate.path(satisfied: satisfied) else { return }
                 DownloadedRead.shared.run(why: .noNetwork, network: satisfied, session: self.store.state.offlineSession)
@@ -493,4 +495,10 @@ final class PhoneModel {
     private static func open(_ page: String) {
         if let url = URL(string: page) { UIApplication.shared.open(url) }
     }
+}
+
+/// Offline main menu: the flag that says the downloaded music's large covers should go to disk.
+/// A class, so the downloaded read's callback, made in `init` before `self` is ready, can set it.
+@MainActor private final class OfflineCoversDue {
+    var on = false
 }
