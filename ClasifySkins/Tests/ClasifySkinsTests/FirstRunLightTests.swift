@@ -148,9 +148,9 @@ import Testing
         return bitmap
     }
 
-    /// The wheel's 160 pt square around the button, contrast x4 (levels times 4, clamped).
-    func contrast(_ b: NSBitmapImageRep, around c: CGPoint, scale: Int) throws -> NSBitmapImageRep {
-        let side = 160 * scale, x0 = Int(c.x) * scale - side / 2, y0 = Int(c.y) * scale - side / 2
+    /// A square around `c` (160 pt: the wheel's button), contrast x4 (levels times 4, clamped).
+    func contrast(_ b: NSBitmapImageRep, around c: CGPoint, scale: Int, side points: Int = 160) throws -> NSBitmapImageRep {
+        let side = points * scale, x0 = Int(c.x) * scale - side / 2, y0 = Int(c.y) * scale - side / 2
         let out = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8,
                                                  samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
                                                  bytesPerRow: 0, bitsPerPixel: 0))
@@ -192,11 +192,16 @@ import Testing
             var menu = AppState(platform: .phone)
             menu.service = .appleMusic
             menu.stack = [Frame(screen: .main)]
-            menu.hint = .playPause
+            menu.tourOn = true
+            menu.hint = .tourPlay  // the main menu Play hint
             menu.hintAt = 200
+            // The Play label's spot (`labelSpots` in `phoneBody`).
+            let play = CGPoint(x: look.wheel.midX,
+                               y: look.wheel.minY + (ClickWheel.size - 17 - 9.6 * ClickWheel.Flat.glyphScale / 2) * look.wheel.width / ClickWheel.size)
             for scale in [1, 3] {
                 _ = try render(menu, at: 200 + FirstRunLight.period, scale: scale, "play-low")
-                _ = try render(menu, at: 200 + FirstRunLight.period + FirstRunLight.breathIn, scale: scale, "play-high")
+                let high = try render(menu, at: 200 + FirstRunLight.period + FirstRunLight.breathIn, scale: scale, "play-high")
+                if scale == 3 { try save(try contrast(high, around: play, scale: 3, side: 70), "play-high-contrast4x@3x") }
             }
         }
     }
@@ -239,7 +244,7 @@ import Testing
             let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
             let row = (101..<200).map { (bitmap.colorAt(x: $0, y: 100)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 0) * 255 }
             let half = row.firstIndex { $0 < row[0] / 2 } ?? -1
-            print("CLA first run v2 shadow probe: radius \(radius) -> half at \(half + 1) px from the bar's centre; first \(row.prefix(14).map { Int($0) })")
+            print("CLA first run v2 shadow probe: radius \(radius) -> half at \(half + 1) px from the bar's centre; first \(row.prefix(30).map { Int($0) })")
             #expect(row[0] > 0)
         }
     }
