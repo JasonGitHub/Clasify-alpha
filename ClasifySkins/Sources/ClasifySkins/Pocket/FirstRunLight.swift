@@ -108,10 +108,11 @@ enum FirstRunLight {
     }
 
     /// The Play glow for a label drawn by `label` in a `size` point frame: its mask comes from
-    /// `ImageRenderer`, then `playGlow`. Drawn once per size, unit and scale.
-    @MainActor static func playGlow(size: CGSize, unit: CGFloat, scale: CGFloat, label: some View) -> CGImage? {
+    /// `ImageRenderer`, then `playGlow`. Drawn once per label `key`, size, unit and scale: Prev and
+    /// Next have the same size but not the same shape.
+    @MainActor static func playGlow(size: CGSize, unit: CGFloat, scale: CGFloat, key name: String, label: some View) -> CGImage? {
         guard size.width > 0, size.height > 0 else { return nil }
-        let key = "play-\(size.width)x\(size.height)-\(unit)-\(scale)"
+        let key = "play-\(name)-\(size.width)x\(size.height)-\(unit)-\(scale)"
         if let drawn = images[key] { return drawn }
         let pad = playPad(unit: unit)
         let renderer = ImageRenderer(content: label.foregroundStyle(.white).frame(width: size.width, height: size.height).padding(pad))
@@ -256,13 +257,15 @@ struct CenterWrap: View {
     }
 }
 
-/// The iPhone's Play hint on the main menu (spec section 3): the label as built, and over it a
-/// white copy with a fixed glow whose opacity breathes from time `from`.
+/// The iPhone's tour hints on the wheel (spec section 3; MENU and Next: Jason 07:27 JST 12-18): the
+/// label as built, and over it a white copy with a fixed glow whose opacity breathes from time `from`.
 struct PlayHintLabel<Label: View>: View {
     let from: Double
     let base: Color
     /// Points per mock wheel unit (the wheel's size / 225), as the labels.
     let unit: CGFloat
+    /// Which label: the drawn glow is kept per label.
+    let key: String
     let label: Label
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
@@ -274,7 +277,7 @@ struct PlayHintLabel<Label: View>: View {
             .overlay {
                 GeometryReader { frame in
                     let pad = FirstRunLight.playPad(unit: unit)
-                    if let glow = FirstRunLight.playGlow(size: frame.size, unit: unit, scale: displayScale, label: label) {
+                    if let glow = FirstRunLight.playGlow(size: frame.size, unit: unit, scale: displayScale, key: key, label: label) {
                         TimelineView(.animation(minimumInterval: effectInterval, paused: reduceMotion || fixedTime != nil)) { context in
                             Image(decorative: glow, scale: displayScale)
                                 .resizable()
