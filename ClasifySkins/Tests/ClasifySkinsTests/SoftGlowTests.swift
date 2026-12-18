@@ -31,6 +31,31 @@ import Testing
         #expect(m.r1 == 1 && m.g2 == 1 && m.b3 == 1)
     }
 
+    /// The fit keeps the mock's glow: after the cut, the peak and the half-height width are the
+    /// uncut glow's, and the tail reaches 0 where the uncut glow is still at the cut.
+    @Test func theFitKeepsTheMocksPeakAndWidth() {
+        func profile(_ w: Double, _ s: Double) -> (Double) -> Double {
+            { d in 0.5 * (erf((d + w / 2) / (s * 2.squareRoot())) - erf((d - w / 2) / (s * 2.squareRoot()))) }
+        }
+        func half(_ f: (Double) -> Double) -> Double {
+            let top = f(0)
+            var d = 0.0
+            while f(d) > top / 2 { d += 0.001 }
+            return d
+        }
+        for (w, s) in [(26.0, 12.0), (10, 3.5), (13, 3.2), (11, 3.2)] {
+            let fit = SoftGlow.Fit(width: w, blur: s, share: SoftGlow.deviceShare)
+            let mock = profile(w, s), wide = profile(w * fit.width, s)
+            let built = { (d: Double) in SoftGlow.tail(wide(d), cut: fit.cut) * fit.opacity }
+            #expect(abs(built(0) - mock(0)) < 0.002 * mock(0), "\(w)/\(s) peak")
+            #expect(abs(half(built) - half(mock)) < 0.01, "\(w)/\(s) half-height width")
+            #expect(fit.cut > 0 && fit.width > 1 && fit.width < 1.15 && fit.opacity > 0.9 && fit.opacity <= 1)
+            // It ends at 0 before the far tail.
+            #expect(built(w / 2 + 4 * s) == 0)
+        }
+        #expect(SoftGlow.Fit(width: 10, blur: 3, share: 0).cut == 0)
+    }
+
     @Test func theNoiseIsFineAndFixed() {
         var low = 1.0, high = -1.0, sum = 0.0
         for y in 0..<200 {
