@@ -11,18 +11,24 @@ public struct TextSharpProbe: View {
     let start = Date()
     public init() {}
 
+    /// Before 6 s (the 3 s picture): today's Now Playing. From 6 s (the 10 s picture): the same
+    /// screen with `SharpProbe` on (drawn at its final pixels). The grid fills the wheel's place
+    /// in both.
     public var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { context in
-            if context.date.timeIntervalSince(start) < 6 {
-                PocketSkin(phoneState: Self.nowPlaying, send: { _ in })
-            } else {
-                GeometryReader { geo in
+            let after = context.date.timeIntervalSince(start) >= 6
+            GeometryReader { geo in
+                ZStack(alignment: .topLeading) {
+                    PocketSkin(phoneState: Self.nowPlaying, send: { _ in })
+                        .environment(\.textSharpProbe, after)
                     grid(scale: geo.size.width * PhoneLook.screenShare / Pocket.screenWidth)
+                        .frame(width: geo.size.width, height: geo.size.height * 0.56, alignment: .topLeading)
+                        .background(Color.white)
+                        .offset(y: geo.size.height * 0.44)
                 }
-                .ignoresSafeArea()
             }
+            .ignoresSafeArea()
         }
-        .background(Color.white)
     }
 
     /// Now Playing with a song and the Dolby Atmos mark, no cover.
@@ -56,12 +62,12 @@ public struct TextSharpProbe: View {
                 .scaleEffect(scale, anchor: .topLeading)
                 .frame(width: size.width * scale, height: size.height * scale, alignment: .topLeading)
         }
-        .frame(height: 48, alignment: .topLeading)
+        .frame(height: 40, alignment: .topLeading)
     }
 
     private func grid(scale k: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Color.clear.frame(height: 80)
+            Color.clear.frame(height: 8)
             // 1: the title bar's 13 bold
             row(CGSize(width: 140, height: 16), scale: k) { f in
                 Text("Now Playing").font(.helvetica(13 * f, bold: true)).foregroundStyle(Self.ink).fixedSize()
@@ -87,8 +93,48 @@ public struct TextSharpProbe: View {
             row(CGSize(width: 140, height: 16), scale: k) { f in
                 Text("Now Playing").font(.helvetica(13 * f, bold: true)).foregroundStyle(Self.ink).fixedSize().drawingGroup()
             }
+            // 7: the title, its unit size at displayScale x scale, then enlarged (no drawingGroup)
+            row(CGSize(width: 140, height: 16), scale: k) { f in
+                Text("Now Playing").font(.helvetica(13 * f, bold: true)).foregroundStyle(Self.ink).fixedSize()
+                    .modifier(ScaleOnly(scale: f == 1 ? k : 1))
+            }
+            // 8: the title through SharpProbe (drawingGroup at displayScale x scale), then enlarged
+            row(CGSize(width: 140, height: 16), scale: k) { f in
+                Text("Now Playing").font(.helvetica(13 * f, bold: true)).foregroundStyle(Self.ink).fixedSize()
+                    .modifier(SharpProbe(on: f == 1, scale: k))
+            }
             Spacer()
         }
         .padding(.leading, 20)
+    }
+}
+
+/// PROBE ONLY: whether `PhoneBody` draws its screen at the final pixels (`SharpProbe`).
+extension EnvironmentValues {
+    @Entry var textSharpProbe = false
+}
+
+/// PROBE ONLY: the content drawn offscreen at `displayScale x scale`, so the later
+/// `scaleEffect(scale)` maps one texture pixel to one screen pixel.
+struct SharpProbe: ViewModifier {
+    let on: Bool, scale: CGFloat
+    @Environment(\.displayScale) private var displayScale
+
+    func body(content: Content) -> some View {
+        if on {
+            content.drawingGroup().environment(\.displayScale, displayScale * scale)
+        } else {
+            content
+        }
+    }
+}
+
+/// PROBE ONLY: the content at `displayScale x scale` with no drawingGroup.
+struct ScaleOnly: ViewModifier {
+    let scale: CGFloat
+    @Environment(\.displayScale) private var displayScale
+
+    func body(content: Content) -> some View {
+        content.environment(\.displayScale, displayScale * scale)
     }
 }

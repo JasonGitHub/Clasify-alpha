@@ -50,6 +50,8 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
     let screenHeight: CGFloat
     /// For picture tests, which have no safe area: the phone's own.
     @Environment(\.phoneSafeArea) private var safeArea
+    /// PROBE ONLY (claude/text-sharpness-probe): draw the screen at its final pixels.
+    @Environment(\.textSharpProbe) private var sharpProbe
     /// The screen at its unit size, and the wheel at the size it is given.
     @ViewBuilder let screen: () -> Screen
     @ViewBuilder let wheel: (_ side: CGFloat, _ button: CGFloat) -> Wheel
@@ -74,6 +76,7 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
                     // The screens ask for covers by the pixels they take after this scale.
                     .transformEnvironment(\.pocketMeasures) { $0.pointsPerUnit = look.scale }
                     .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .topLeading)
+                    .modifier(SharpProbe(on: sharpProbe, scale: look.scale))  // PROBE ONLY
                     .scaleEffect(look.scale, anchor: .topLeading)
                     .frame(width: look.screen.width, height: look.screen.height, alignment: .topLeading)
                     .overlay { OpeningDark() }
