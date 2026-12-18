@@ -20,6 +20,7 @@ struct PhoneDevice: View {
             .background(Color.black.ignoresSafeArea())
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
             .environment(\.firstRunFrames, Self.logFirstRun)  // first run "Fade in": log only
+            .environment(\.firstRunCoverLog) { PlayLog.shared.add($0) }  // first run v2: covers loaded, log only
     }
 
     /// First run "Fade in" (CTO: frame cost measured): one play log line per part of the first

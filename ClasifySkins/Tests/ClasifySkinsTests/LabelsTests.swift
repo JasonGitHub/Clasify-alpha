@@ -1,6 +1,7 @@
 import AppKit
 import ClasifyCore
 import CoreGraphics
+import CryptoKit
 import SwiftUI
 import Testing
 
@@ -546,25 +547,18 @@ func sampleState(platform: Platform = .mac) -> AppState {
 
     @Test func clickIsAShortMonoWAV() {
         let wav = Clicker.wav()
-        let samples = Clicker.samples()
+        let samples = Clicker.samples
         #expect(samples.count == 528)  // 11.979 ms at 44.1 kHz
         let size: Int = 44 + samples.count * 2  // the header, then 16-bit samples
         #expect(wav.count == size)
         #expect(wav.prefix(4) == Data("RIFF".utf8))
     }
 
-    /// CLA-87: the N24 click. The spot values come from the formula in the spec, worked out
-    /// apart from this code.
-    @Test func theN24ClickPeaksAt028AndFadesToZero() {
-        let samples = Clicker.samples()
-        #expect(Clicker.modes.count == 24)
-        let peak = samples.map { abs(Int($0)) }.max() ?? 0
-        #expect((9174...9175).contains(peak))  // peak 0.28 of 32767 (CLA-91)
-        #expect(Int(samples[48]) == peak)  // the peak is at 1.09 ms
-        #expect(samples.last == 0)  // the fade ends at 0
-        for (i, value) in [(0, 752), (10, 218), (24, 3495), (100, -1401), (300, -85)] {
-            #expect(abs(Int(samples[i]) - value) <= 1, "sample \(i)")
-        }
+    /// Pin the full WAV, including gain, sample rate and encoding, to the synthetic render.
+    @Test func clickMatchesSyntheticClassicRender() {
+        let digest = SHA256.hash(data: Clicker.wav())
+        let hex = digest.map { String(format: "%02x", $0) }.joined()
+        #expect(hex == "0f4129fdea098d7dd42c96dbcee78f7db6208b0f16d8e417d539a093063355cf")
     }
 
     /// CLA-121: a click that waited for the sound output more than 100 ms is dropped, so no burst
