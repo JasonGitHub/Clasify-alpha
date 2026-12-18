@@ -14,7 +14,7 @@ public struct HelloProbe: View {
 
     public var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { context in
-            if context.date.timeIntervalSince(start) < 6 { opening } else { grid }
+            if context.date.timeIntervalSince(start) < 600 { opening } else { grid }
         }
         .background(Color.black)
         .ignoresSafeArea()
