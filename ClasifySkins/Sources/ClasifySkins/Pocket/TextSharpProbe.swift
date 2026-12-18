@@ -8,23 +8,40 @@ import SwiftUI
 /// `scaleEffect(look.scale)`, as `PhoneBody` does. Jason 12:57 JST 12-18: the mark looks sharper
 /// than the text.
 public struct TextSharpProbe: View {
-    let start = Date()
     public init() {}
 
     /// Before 6 s (the 3 s picture): today's Now Playing. From 6 s (the 10 s picture): the same
-    /// screen with `SharpProbe` on (drawn at its final pixels). The grid fills the wheel's place
-    /// in both.
+    /// phone drawn by `ImageRenderer` at the screen's scale, which draws text as shapes after the
+    /// `scaleEffect` (= text at its final pixels), shown as a picture. The grid fills the wheel's
+    /// place in both.
+    @State private var after: Image?
+    @Environment(\.displayScale) private var displayScale
+
     public var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { context in
-            let after = context.date.timeIntervalSince(start) >= 6
+        GeometryReader { outer in
+            let safe = outer.safeAreaInsets
             GeometryReader { geo in
                 ZStack(alignment: .topLeading) {
-                    PocketSkin(phoneState: Self.nowPlaying, send: { _ in })
-                        .environment(\.textSharpProbe, after)
+                    if let after {
+                        after.resizable().frame(width: geo.size.width, height: geo.size.height)
+                    } else {
+                        PocketSkin(phoneState: Self.nowPlaying, send: { _ in })
+                    }
                     grid(scale: geo.size.width * PhoneLook.screenShare / Pocket.screenWidth)
                         .frame(width: geo.size.width, height: geo.size.height * 0.56, alignment: .topLeading)
                         .background(Color.white)
                         .offset(y: geo.size.height * 0.44)
+                }
+                .task {
+                    try? await Task.sleep(for: .seconds(6))
+                    let phone = PocketSkin(phoneState: Self.nowPlaying, send: { _ in })
+                        .environment(\.phoneSafeArea, safe)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                    let renderer = ImageRenderer(content: phone)
+                    renderer.scale = displayScale
+                    if let cg = renderer.cgImage {
+                        after = Image(decorative: cg, scale: displayScale)
+                    }
                 }
             }
             .ignoresSafeArea()
@@ -103,6 +120,10 @@ public struct TextSharpProbe: View {
                 Text("Now Playing").font(.helvetica(13 * f, bold: true)).foregroundStyle(Self.ink).fixedSize()
                     .modifier(SharpProbe(on: f == 1, scale: k))
             }
+            // 9: the title in a UIKit host whose display scale is the screen's x scale, then enlarged
+            row(CGSize(width: 140, height: 16), scale: k) { f in
+                HiResText(text: "Now Playing", size: 13 * f, boost: f == 1 ? k : 1)
+            }
             Spacer()
         }
         .padding(.leading, 20)
@@ -138,3 +159,39 @@ struct ScaleOnly: ViewModifier {
         content.environment(\.displayScale, displayScale * scale)
     }
 }
+
+#if canImport(UIKit)
+import UIKit
+
+/// PROBE ONLY: a Text in its own `UIHostingController` whose trait display scale is the screen's
+/// x `boost`, so its layers keep `boost` times the pixels before the outer `scaleEffect`.
+struct HiResText: UIViewControllerRepresentable {
+    let text: String, size: CGFloat, boost: CGFloat
+
+    func makeUIViewController(context: Context) -> UIHostingController<AnyView> {
+        let host = UIHostingController(rootView: AnyView(EmptyView()))
+        host.view.backgroundColor = .clear
+        update(host, screen: context.environment.displayScale)
+        return host
+    }
+
+    func updateUIViewController(_ host: UIHostingController<AnyView>, context: Context) {
+        update(host, screen: context.environment.displayScale)
+    }
+
+    private func update(_ host: UIHostingController<AnyView>, screen: CGFloat) {
+        host.rootView = AnyView(
+            Text(text).font(.helvetica(size, bold: true)).foregroundStyle(TextSharpProbe.ink).fixedSize()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+        host.traitOverrides.displayScale = screen * boost
+    }
+}
+#else
+/// PROBE ONLY: on the Mac, the plain Text.
+struct HiResText: View {
+    let text: String, size: CGFloat, boost: CGFloat
+    var body: some View {
+        Text(text).font(.helvetica(size, bold: true)).foregroundStyle(TextSharpProbe.ink).fixedSize()
+    }
+}
+#endif
