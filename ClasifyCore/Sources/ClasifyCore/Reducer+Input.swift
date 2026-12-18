@@ -471,8 +471,9 @@ extension ReducerRun {
     @inline(never) mutating func countClickLabPress() {
         guard s.features.clickLab else { return }
         guard top.off == 0 else { s.aboutPresses = []; return }
-        s.aboutPresses.append(now)
-        s.aboutPresses.removeAll { now - $0 > AppState.clickLabWindow }
+        let at = now  // a local: the closure must not read `self` while `s` is written
+        s.aboutPresses.append(at)
+        s.aboutPresses.removeAll { at - $0 > AppState.clickLabWindow }
         guard s.aboutPresses.count >= AppState.clickLabPresses else { return }
         s.aboutPresses = []
         s.clickLab.toggle()
