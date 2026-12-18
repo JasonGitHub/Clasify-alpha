@@ -1,10 +1,8 @@
 import ClasifyCore
 import ClasifySkins
 import SwiftUI
-#if DEBUG
 import AVFAudio
 import MediaPlayer
-#endif
 
 /// CLA-202, step 6: the iPhone app "myPod". Apple Music only, the 2D device only, portrait.
 /// It shows only the device: the iOS status bar is hidden (card CX).
@@ -20,13 +18,8 @@ struct PhoneApp: App {
                 .environment(\.frameRateRequests, model.frameRate.requests)  // CLA-364
                 .background(PhoneWakeTouch(began: { model.touchBegan() }, ended: { model.touchesEnded() }))  // CLA-226
                 .statusBarHidden(true)
-                #if DEBUG
-                .overlay(alignment: .topTrailing) {
-                    if ProcessInfo.processInfo.arguments.contains("-ClickCalibration") {
-                        ClickLab()
-                    }
-                }
-                #endif
+                // The hidden Click lab switch (`clicklab.on`, 7 Center presses on About). Remove before 1.0.
+                .overlay(alignment: .topTrailing) { ClickLabGate(store: model.store) }
         }
         // Back from the Settings app, Access is off checks again (as the Mac's didBecomeActive).
         .onChange(of: phase) { _, new in
@@ -47,7 +40,27 @@ struct PhoneApp: App {
     }
 }
 
-#if DEBUG
+/// The Click lab button, only while the hidden switch is on. Its own small view, so a change of
+/// the store redraws only this, and with the switch off the lab is never built.
+private struct ClickLabGate: View {
+    let store: Store
+
+    var body: some View {
+        #if DEBUG
+        let argument = ProcessInfo.processInfo.arguments.contains("-ClickCalibration")  // Xcode runs
+        #else
+        let argument = false
+        #endif
+        Group {
+            if store.state.clickLab || argument { ClickLab() }
+        }
+        // Switched off: the clicks go back to the original levels.
+        .onChange(of: store.state.clickLab) { _, on in
+            if !on { Clicker.shared.calibrate(ClickCalibration()) }
+        }
+    }
+}
+
 private struct ClickLab: View {
     @State private var visible = false
     @State private var settings = ClickCalibration()
@@ -148,4 +161,3 @@ private struct LabVolumeSlider: UIViewRepresentable {
     func makeUIView(context: Context) -> MPVolumeView { MPVolumeView() }
     func updateUIView(_ uiView: MPVolumeView, context: Context) {}
 }
-#endif

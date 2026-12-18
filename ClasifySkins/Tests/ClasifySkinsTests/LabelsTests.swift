@@ -545,7 +545,6 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(abs(below - 90) < 0.001)  // a quarter turn clockwise
     }
 
-    #if DEBUG
     @Test func speakerCalibrationOnlyAttenuatesAboveTarget() {
         var lab = ClickCalibration()
         #expect(lab.gain(volume: 1, speaker: true) == 1)
@@ -566,7 +565,23 @@ func sampleState(platform: Platform = .mac) -> AppState {
             #expect(lab.gain(volume: 1, speaker: true) == 1)
         }
     }
-    #endif
+
+    /// With the Click lab never shown, `calibrate` is never called and the click player's volume
+    /// is never set: the default calibration and the two other modes give no volume.
+    @Test func withNoLabTheClickVolumeIsNeverSet() {
+        var lab = ClickCalibration()
+        #expect(lab.mode == .original)
+        for mode in [ClickCalibration.Mode.original, .reference] {
+            lab.mode = mode
+            for volume in stride(from: 0.0, through: 1.0, by: 0.05) {
+                #expect(lab.playerVolume(volume: volume, speaker: true) == nil)
+                #expect(lab.playerVolume(volume: volume, speaker: false) == nil)
+            }
+        }
+        lab.mode = .compensated
+        lab.target = 0.25
+        #expect(lab.playerVolume(volume: 0.5, speaker: true) == 0.5)
+    }
 
     @Test func clickIsAShortMonoWAV() {
         let wav = Clicker.wav()
