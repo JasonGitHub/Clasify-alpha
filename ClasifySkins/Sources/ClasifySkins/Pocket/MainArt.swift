@@ -127,7 +127,7 @@ struct MainArt: View {
     /// The cover that a panel waits for before it shows a track: the default one, or the large
     /// one when the default may not stand in.
     static func firstCoverID(for track: ClasifyCore.Track, smallStandsIn: Bool) -> String? {
-        smallStandsIn ? track.coverID : track.largeCoverID ?? track.coverID
+        OfflineCovers.mainArtID(track, smallStandsIn: smallStandsIn)  // the phone's offline disk fetch asks the same
     }
 
     /// Each missing item takes the nearest one before it, wrapping around, so a cover that has
