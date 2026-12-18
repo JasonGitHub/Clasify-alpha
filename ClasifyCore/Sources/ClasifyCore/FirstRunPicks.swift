@@ -52,6 +52,11 @@ public struct FirstRunPicks: Equatable, Sendable {
         return on
     }
 
+    /// The tile places that show a cover on this screen (`onPlaces`).
+    public mutating func places(albums: Int, places: Int) -> [Bool] {
+        Self.onPlaces(albums: albums, places: places)
+    }
+
     /// The covers held now, by key.
     public var picks: [Int: String] { held }
 
