@@ -320,7 +320,9 @@ struct TextLineShape: View {
         let font = CTFontCreateWithName((bold ? "HelveticaNeue-Bold" : "HelveticaNeue") as CFString, size * b, nil)
         let stem = Self.stem(font)
         let step = stem.ink * 0.75  // each "I" moves on by 3/4 of its stem: the stems overlap
-        let count = Int((width * b / step).rounded(.up)) + 2
+        // Two advances spare on each side: the glyphs' side bearings must not bring a stem's
+        // square end inside the cut (Cover Flow's album shape showed one).
+        let count = Int(((width * b + 4 * stem.advance) / step).rounded(.up)) + 2
         let cap = CTFontGetCapHeight(font)
         let run = Text(String(repeating: "I", count: count)).font(.helvetica(size * b, bold: bold))
             .tracking(step - stem.advance)
