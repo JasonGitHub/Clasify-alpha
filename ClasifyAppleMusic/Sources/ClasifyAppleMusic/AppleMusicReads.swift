@@ -541,8 +541,9 @@ public enum AppleMusicReads {
     static func firstRunCovers(limit: Int) async throws -> [FirstRunAlbum] {
         var request = MusicLibraryRequest<MusicKit.Album>()
         request.limit = limit
-        return try await request.response().items.compactMap { album in
-            cover(album.artwork)?.small.map { FirstRunAlbum(cover: $0, name: album.title, artist: album.artistName) }
+        return try await request.response().items.compactMap { album -> FirstRunAlbum? in
+            guard let small = cover(album.artwork)?.small else { return nil }
+            return FirstRunAlbum(cover: small, name: album.title, artist: album.artistName)
         }
     }
 
