@@ -12,28 +12,24 @@ public struct TextSharpProbe: View {
 
     let start = Date()
 
-    /// Strips of the real Now Playing (title bar to badge), one above the other: (1) a song with
-    /// the Lossless badge, (2) Hi-Res Lossless, (3) Dolby Atmos, then (4) the window from the song
-    /// title to the badge of the Lossless song with the badge words as one shape (`WordPaths`),
-    /// drawn as today in both pictures. Before 6 s (the 3 s picture): strips 1-3 as built (unit
-    /// size under `scaleEffect`). From 6 s (the 10 s picture): `PhoneBody` hosts strips 1-3 in a
-    /// `UIHostingController` whose display scale is the screen's x `look.scale` (`SharpScreen`).
+    /// Round 4. Strips of the real Now Playing (title bar to badge), with #1020's badge words
+    /// as a shape: (1) Lossless, (2) Hi-Res Lossless, (3) Dolby Atmos. Below, a grid: left = at
+    /// final size, right = at unit size under `scaleEffect(k)`: row 1 a plain Text (today), rows
+    /// 2-4 through `SharpText` (font x k, a Layout reporting size / k, `scaleEffect(1/k)`).
     public var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { context in
-            let after = context.date.timeIntervalSince(start) >= 6
+        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
             GeometryReader { geo in
                 let cut: CGFloat = 260
                 ZStack(alignment: .topLeading) {
                     strip(Self.nowPlaying(.lossless, title: "Clair de Lune"), size: geo.size, top: 0, height: cut)
-                        .environment(\.textSharpProbe, after)
                     strip(Self.nowPlaying(.hiResLossless, title: "Clair de Lune"), size: geo.size, top: 0, height: cut)
-                        .environment(\.textSharpProbe, after)
                         .offset(y: cut)
                     strip(Self.nowPlaying(.dolbyAtmos, title: "So What"), size: geo.size, top: 0, height: cut)
-                        .environment(\.textSharpProbe, after)
                         .offset(y: 2 * cut)
-                    strip(Self.nowPlaying(.lossless, title: "Clair de Lune"), size: geo.size, top: 90, height: geo.size.height - 3 * cut)
-                        .environment(\.badgeWordsAsPath, true)
+                    grid(scale: geo.size.width * PhoneLook.screenShare / Pocket.screenWidth)
+                        .frame(width: geo.size.width, height: geo.size.height - 3 * cut, alignment: .topLeading)
+                        .background(Color.white)
+                        .clipped()
                         .offset(y: 3 * cut)
                 }
             }
@@ -87,48 +83,65 @@ public struct TextSharpProbe: View {
     private func grid(scale k: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 8)
-            // 1: the title bar's 13 bold
+            // 1: the title bar's 13 bold, plain (today)
             row(CGSize(width: 140, height: 16), scale: k) { f in
                 Text("Now Playing").font(.helvetica(13 * f, bold: true)).foregroundStyle(Self.ink).fixedSize()
             }
-            // 2: the count line's 11.7 bold
+            // 2: the same through SharpText
+            row(CGSize(width: 140, height: 16), scale: k) { f in
+                SharpText(boost: f == 1 ? k : 1) { b in
+                    Text("Now Playing").font(.helvetica(13 * f * b, bold: true)).foregroundStyle(Self.ink).fixedSize()
+                }
+            }
+            // 3: the count line's 11.7 bold through SharpText
             row(CGSize(width: 140, height: 14), scale: k) { f in
-                Text("615 of 773").font(.helvetica(11.7 * f, bold: true)).foregroundStyle(Self.ink).fixedSize()
+                SharpText(boost: f == 1 ? k : 1) { b in
+                    Text("615 of 773").font(.helvetica(11.7 * f * b, bold: true)).foregroundStyle(Self.ink).fixedSize()
+                }
             }
-            // 3: the mark's words, system semibold 9.52
+            // 4: system semibold 9.52 (optical size) through SharpText
             row(CGSize(width: 140, height: 12), scale: k) { f in
-                Text("Lossless").font(.system(size: AudioBadgeLine.wordsSize * f, weight: .semibold)).foregroundStyle(Self.ink).fixedSize()
-            }
-            // 4: the Dolby Atmos mark (a Path), 9 high
-            row(CGSize(width: 140, height: 10), scale: k) { f in
-                MarkShape(DolbyAtmosMark.fillPath, viewBox: DolbyAtmosMark.viewBox).fill(Self.ink, style: FillStyle(eoFill: true))
-                    .frame(width: 9 * f * DolbyAtmosMark.viewBox.width / DolbyAtmosMark.viewBox.height, height: 9 * f)
-            }
-            // 5: a plain rectangle (a Path), 40 x 8 at 0.5 unit
-            row(CGSize(width: 140, height: 10), scale: k) { f in
-                Rectangle().fill(Self.ink).frame(width: 40 * f, height: 8 * f).offset(x: 0.5 * f, y: 0.5 * f)
-            }
-            // 6: the title's 13 bold inside drawingGroup, then enlarged
-            row(CGSize(width: 140, height: 16), scale: k) { f in
-                Text("Now Playing").font(.helvetica(13 * f, bold: true)).foregroundStyle(Self.ink).fixedSize().drawingGroup()
-            }
-            // 7: the title, its unit size at displayScale x scale, then enlarged (no drawingGroup)
-            row(CGSize(width: 140, height: 16), scale: k) { f in
-                Text("Now Playing").font(.helvetica(13 * f, bold: true)).foregroundStyle(Self.ink).fixedSize()
-                    .modifier(ScaleOnly(scale: f == 1 ? k : 1))
-            }
-            // 8: the title through SharpProbe (drawingGroup at displayScale x scale), then enlarged
-            row(CGSize(width: 140, height: 16), scale: k) { f in
-                Text("Now Playing").font(.helvetica(13 * f, bold: true)).foregroundStyle(Self.ink).fixedSize()
-                    .modifier(SharpProbe(on: f == 1, scale: k))
-            }
-            // 9: the title in a UIKit host whose display scale is the screen's x scale, then enlarged
-            row(CGSize(width: 140, height: 16), scale: k) { f in
-                HiResText(text: "Now Playing", size: 13 * f, boost: f == 1 ? k : 1)
+                SharpText(boost: f == 1 ? k : 1) { b in
+                    Text("Audio Quality").font(.system(size: AudioBadgeLine.wordsSize * f * b, weight: .semibold)).foregroundStyle(Self.ink).fixedSize()
+                }
             }
             Spacer()
         }
         .padding(.leading, 20)
+    }
+}
+
+/// PROBE ONLY: `content` made with its font `boost` times larger, laid out at 1 / `boost`, and
+/// drawn at 1 / `boost`, so a later `scaleEffect(boost)` shows glyphs made at the final pixels.
+struct SharpText<Content: View>: View {
+    let boost: CGFloat
+    @ViewBuilder let content: (CGFloat) -> Content
+
+    var body: some View {
+        if boost == 1 {
+            content(1)
+        } else {
+            ShrinkLayout(k: boost) { content(boost) }
+                .scaleEffect(1 / boost, anchor: .topLeading)
+        }
+    }
+}
+
+/// PROBE ONLY: proposes `k` times the room to its one child and reports its size / `k`.
+struct ShrinkLayout: Layout {
+    let k: CGFloat
+
+    private func up(_ p: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: p.width.map { $0 * k }, height: p.height.map { $0 * k })
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(up(proposal)) ?? .zero
+        return CGSize(width: size.width / k, height: size.height / k)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: up(proposal))
     }
 }
 

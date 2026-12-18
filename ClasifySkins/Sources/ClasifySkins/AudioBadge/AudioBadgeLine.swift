@@ -7,9 +7,10 @@ import SwiftUI
 /// Atmos or Dolby Audio logo (9 high, #1e2227). Its top is the count line's baseline; the places
 /// below it are the pictures': the wave's top 7.18 down, the words' baseline 14.84 down and
 /// 17.9 right, the logo's top 8.31 down (set by an overlay of CI's picture on Designer 2's).
+/// Jason 13:44 JST 12-18: the words are a shape too (`BadgeWords`), drawn with the wave as one
+/// piece, so the phone's enlargement keeps them as sharp as the Dolby logos.
 struct AudioBadgeLine: View {
     let badge: AudioBadge
-    @Environment(\.badgeWordsAsPath) private var wordsAsPath  // PROBE ONLY
 
     static let ink = Color(hex: 0x292929), dolbyInk = Color(hex: 0x1e2227)
     static let waveTop: CGFloat = 7.18, wordsBaseline: CGFloat = 14.84, wordsLeft: CGFloat = 17.9
@@ -17,13 +18,11 @@ struct AudioBadgeLine: View {
     /// Designer 2's size: the system font's semibold at 9.52 has the pictures' cap height, 6.92.
     static let wordsSize: CGFloat = 9.52
 
-    /// A point with no size at the count's baseline; each part hangs from it. Overlays take no
-    /// room, so the words can sit by their baseline.
+    /// A point with no size at the count's baseline; each part hangs from it. The overlay
+    /// takes no room.
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
             .overlay(alignment: .topLeading) { mark }
-            .overlay(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) { words }
-            .overlay(alignment: .topLeading) { pathWords }  // PROBE ONLY
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(badge.rawValue)
     }
@@ -31,11 +30,7 @@ struct AudioBadgeLine: View {
     @ViewBuilder private var mark: some View {
         switch badge {
         case .lossless, .hiResLossless:
-            MarkShape(WaveMark.fillPath, viewBox: WaveMark.viewBox)
-                .fill(Self.ink, style: FillStyle(eoFill: true))
-                .frame(width: 14.3, height: 14.3 * WaveMark.viewBox.height / WaveMark.viewBox.width)
-                .fixedSize()
-                .offset(y: Self.waveTop)
+            lossless
         case .dolbyAtmos:
             dolby(DolbyAtmosMark.fillPath, viewBox: DolbyAtmosMark.viewBox)
         case .dolbyAudio:
@@ -43,24 +38,23 @@ struct AudioBadgeLine: View {
         }
     }
 
-    /// "Lossless" or "Hi-Res Lossless"; the Dolby logos have their words in them.
-    @ViewBuilder private var words: some View {
-        if (badge == .lossless || badge == .hiResLossless) && !wordsAsPath {
-            Text(badge.rawValue).font(.system(size: Self.wordsSize, weight: .semibold)).foregroundStyle(Self.ink)
-                .lineLimit(1).fixedSize()
-                .offset(x: Self.wordsLeft, y: Self.wordsBaseline)
+    /// The wave and "Lossless" or "Hi-Res Lossless" as one piece of shapes: the wave by its top,
+    /// the words by their baseline. The Dolby logos have their words in them.
+    private var lossless: some View {
+        let words = BadgeWords.shape(badge.rawValue)
+        let waveHeight = 14.3 * WaveMark.viewBox.height / WaveMark.viewBox.width
+        return ZStack(alignment: .topLeading) {
+            MarkShape(WaveMark.fillPath, viewBox: WaveMark.viewBox)
+                .fill(Self.ink, style: FillStyle(eoFill: true))  // the wave's rule
+                .frame(width: 14.3, height: waveHeight)
+                .offset(y: Self.waveTop)
+            PlacedShape(source: words.path)
+                .fill(Self.ink)  // nonzero: the font's rule
+                .frame(width: words.width, height: words.ascent + words.descent)
+                .offset(x: Self.wordsLeft, y: Self.wordsBaseline - words.ascent)
         }
-    }
-
-    /// PROBE ONLY: the words as one shape, its baseline at the words' place.
-    @ViewBuilder private var pathWords: some View {
-        if (badge == .lossless || badge == .hiResLossless) && wordsAsPath {
-            let w = WordPaths.words(badge.rawValue, size: Self.wordsSize)
-            ReadyShape(source: w.path).fill(Self.ink)
-                .frame(width: w.width, height: w.ascent + w.descent)
-                .fixedSize()
-                .offset(x: Self.wordsLeft, y: Self.wordsBaseline - w.ascent)
-        }
+        .frame(width: Self.wordsLeft + words.width, height: Self.wordsBaseline + words.descent, alignment: .topLeading)
+        .fixedSize()
     }
 
     private func dolby(_ fill: Path, viewBox: CGRect, lines: Path? = nil) -> some View {

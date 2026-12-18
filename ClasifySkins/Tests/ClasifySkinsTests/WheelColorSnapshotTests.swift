@@ -14,12 +14,12 @@ extension PocketSnapshotTests {
     /// The spec's table: ring top, ring bottom, labels.
     static let wheelTable: [WheelColor: (UInt32, UInt32, UInt32)] = [
         .black: (0x242424, 0x181818, 0x999999),
-        .silver: (0xfbfcfc, 0xeceeef, 0x8d939a),
-        .red: (0xcc0014, 0xb20012, 0xececec),
+        .silver: (0xbabec1, 0xaeb2b4, 0x3a4047),  // wheel-calm (Jason 12:28 JST 12-18): was fbfcfc, eceeef, 8d939a
+        .red: (0x7c1211, 0x6d0609, 0xcdb8b6),  // wheel-calm: was cc0014, b20012, ececec
         .burgundy: (0x521a23, 0x48161f, 0xb99aa0),
         .midnight: (0x252d34, 0x21272e, 0x9aa3ad),
         .deepBlue: (0x363b4f, 0x2e3345, 0xa3a9bb),
-        .cosmicOrange: (0xff8730, 0xe6752a, 0x3a1503),
+        .cosmicOrange: (0xa75a26, 0x98501f, 0xf6ece4),  // wheel-calm: was ff8730, e6752a, 3a1503
     ]
 
     static func fileName(_ color: WheelColor) -> String { color.rawValue.lowercased().replacingOccurrences(of: " ", with: "-") }
@@ -128,6 +128,42 @@ extension PocketSnapshotTests {
                 try renderColorWheel(color, "rest", scale: scale)
                 try renderColorWheel(color, "press-menu", pressed: .menu, lean: try pressLean(.menu), scale: scale)
                 try renderColorWheel(color, "press-center", pressed: .center, scale: scale)
+            }
+        }
+    }
+
+    /// Designer 3's MATCH for the calmer Silver, Red and Cosmic Orange (wheel-calm-build-spec.md,
+    /// Jason 12:28 JST 12-18): the whole phone, Pro Max and SE, White and Blue screen, the wheel at
+    /// rest, with a ring press (MENU) and with a center press, 2x and 1x:
+    /// `phone-<phone>-wheel-calm-<color>-<glass>-<rest|press-ring|press-center>.png` and `-1x`.
+    @Test func calmerWheelPicturesForTheDesignCheck() throws {
+        for color in [WheelColor.silver, .red, .cosmicOrange] {
+            for phone in Self.phones where phone.name != "16" {
+                for glass in [ScreenGlass.white, .blue] {
+                    var s = phoneLibrary()
+                    s.screenGlass = glass
+                    s.wheelColor = color
+                    s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .settingsGroup(.wheel))]
+                    s.top.sel = try #require(s.rows(for: s.top).firstIndex(of: .wheelColor))
+                    for (press, zone) in [("rest", ClickWheel.Zone?.none), ("press-ring", .menu), ("press-center", .center)] {
+                        let name = "wheel-calm-\(Self.fileName(color))-\(glass.rawValue.lowercased())-\(press)"
+                        for scale in [2, 1] {
+                            let skin = PocketSkin(state: s, interactive: false, pressed: zone, phone: true)
+                                .environment(\.phoneSafeArea, phone.safe)
+                                .environment(\.animationTime, 1)
+                                .frame(width: phone.size.width, height: phone.size.height)
+                            let renderer = ImageRenderer(content: skin)
+                            renderer.scale = CGFloat(scale)
+                            let image = try #require(renderer.cgImage)
+                            #expect(image.width == Int(phone.size.width) * scale)
+                            if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+                               let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                                let file = "phone-\(phone.name)-\(name)\(scale == 1 ? "-1x" : "").png"
+                                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent(file))
+                            }
+                        }
+                    }
+                }
             }
         }
     }
