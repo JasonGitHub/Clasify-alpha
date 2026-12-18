@@ -38,6 +38,11 @@ public struct FirstRunAlbum: Equatable, Sendable {
 public struct FirstRunPicks: Equatable, Sendable {
     public static let riderKey = 1000
     private var held: [Int: String] = [:]
+    /// Every cover ever held, with the key that showed it: a cover shows on one place or rider
+    /// for the whole run, also after it left memory and came back (CTO review of #1018).
+    private var owner: [String: Int] = [:]
+    /// The tile places, fixed the first time they were asked with albums.
+    private var fixed: [Bool]?
 
     public init() {}
 
@@ -52,25 +57,36 @@ public struct FirstRunPicks: Equatable, Sendable {
         return on
     }
 
-    /// The tile places that show a cover on this screen (`onPlaces`).
+    /// The tile places that show a cover on this screen (`onPlaces`), fixed the first time they
+    /// are asked with albums: albums that come later (the song covers after the small read, or a
+    /// late small read) never add or remove a place the pen may have passed; they go to the riders.
     public mutating func places(albums: Int, places: Int) -> [Bool] {
-        Self.onPlaces(albums: albums, places: places)
+        if let fixed, fixed.count == places { return fixed }
+        let on = Self.onPlaces(albums: albums, places: places)
+        if albums > 0 { fixed = on }
+        return on
     }
 
     /// The covers held now, by key.
     public var picks: [Int: String] { held }
 
     /// The cover for tile place `place`: the one it holds while that one is still loaded, else the
-    /// next loaded cover (in `ready` order) that no tile or rider holds. Nil when there is none.
+    /// next loaded cover (in `ready` order) that no other tile or rider ever showed. Nil when there
+    /// is none.
     public mutating func tile(_ place: Int, ready: [String]) -> String? {
         take(place, from: ready)
     }
 
-    /// The cover for silk rider `rider`: as a tile, but only from the albums past the first
-    /// `tiles` of `covers` (the albums the tiles show), so a rider never takes a tile's album.
+    /// The cover for silk rider `rider`: as a tile, but the riders leave the albums the empty tile
+    /// places still need: of the `tiles` places on, those with no cover yet keep the first albums
+    /// of `covers` that nothing showed, so the tiles still get min(albums, places).
     public mutating func rider(_ rider: Int, ready: [String], covers: [String], tiles: Int) -> String? {
-        let tileAlbums = Set(covers.prefix(max(0, tiles)))
-        return take(Self.riderKey + rider, from: ready.filter { !tileAlbums.contains($0) })
+        let key = Self.riderKey + rider
+        if let cover = held[key], ready.contains(cover) { return cover }
+        let empty = max(0, tiles - held.keys.filter { $0 < Self.riderKey }.count)
+        let owner = self.owner
+        let kept = Set(covers.filter { owner[$0] == nil }.prefix(empty))
+        return take(key, from: ready.filter { !kept.contains($0) })
     }
 
     private mutating func take(_ key: Int, from ready: [String]) -> String? {
@@ -78,9 +94,9 @@ public struct FirstRunPicks: Equatable, Sendable {
             if ready.contains(cover) { return cover }
             held[key] = nil  // its cover left memory: free it, and take the next free one
         }
-        let used = Set(held.values)
-        guard let next = ready.first(where: { !used.contains($0) }) else { return nil }
+        guard let next = ready.first(where: { owner[$0].map { $0 == key } ?? true }) else { return nil }
         held[key] = next
+        owner[next] = key
         return next
     }
 

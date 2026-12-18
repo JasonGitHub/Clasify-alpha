@@ -107,7 +107,11 @@ import Testing
                 }
             }
         }
-        #expect(owner.count >= min(albums, Self.places))
+        // At the end all is loaded: the fixed places and the riders show every album they can,
+        // less at most the one the dropped cover's place gave up (it keeps its new album).
+        let tiles = (on ?? []).filter { $0 }.count, held = Set(picks.picks.values).count
+        #expect(picks.picks.count == held)
+        #expect(held >= min(all.count, tiles + Self.riders) - 1 && held <= min(all.count, tiles + Self.riders))
     }
 
     @Test func notAllLoadedStillNoRepeat() {

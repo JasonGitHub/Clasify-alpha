@@ -348,6 +348,7 @@ enum FirstMusic {
     /// The loaded covers at the pen start; the line went out.
     var atPen: Int?, logged = false
 
+    func places(albums: Int) -> [Bool] { picks.places(albums: albums, places: FirstMusic.tiles.count) }
     func tile(_ place: Int, ready: [String]) -> String? { picks.tile(place, ready: ready) }
     func rider(_ i: Int, ready: [String], covers: [String], tiles: Int) -> String? {
         picks.rider(i, ready: ready, covers: covers, tiles: tiles)
@@ -432,13 +433,13 @@ struct FirstMusicView: View {
     }
 
     /// The cover for each tile place and each silk rider. The places on are min(albums, places),
-    /// spread evenly; a cover is picked (and kept) only once its tile shows, so a tile that comes
+    /// spread evenly, fixed the first time albums are known; a cover is picked (and kept) only once its tile shows, so a tile that comes
     /// later can still take a cover that arrives later (Codex P2). Riders take only the albums past
     /// the tile albums.
     private func pickCovers(_ ready: [String], t: Double, still: Bool) -> (tiles: [String?], ambient: [String?]) {
         let covers = flow.covers
         guard !covers.isEmpty else { return ([], []) }
-        let on = FirstRunPicks.onPlaces(albums: covers.count, places: FirstMusic.tiles.count)
+        let on = picks.places(albums: covers.count)  // fixed once set: later albums go to the riders
         let tileCount = on.filter { $0 }.count
         let tiles = FirstMusic.tiles.enumerated().map { i, tile -> String? in
             guard on[i], still || t >= min(FirstMusic.shows(tile), tile.arrive - FirstMusic.fly) else { return nil }  // on the silk, or in flight
