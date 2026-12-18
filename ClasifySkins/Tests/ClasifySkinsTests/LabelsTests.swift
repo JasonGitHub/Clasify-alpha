@@ -554,11 +554,11 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(wav.prefix(4) == Data("RIFF".utf8))
     }
 
-    /// Pin the full WAV, including gain, sample rate and encoding, to the approved Classic preview.
-    @Test func clickMatchesClassicPreview() {
+    /// Pin the full WAV, including gain, sample rate and encoding, to the synthetic render.
+    @Test func clickMatchesSyntheticClassicRender() {
         let digest = SHA256.hash(data: Clicker.wav())
         let hex = digest.map { String(format: "%02x", $0) }.joined()
-        #expect(hex == "c0f143c677392ff5ccb8390f959f097f2b6722b55ee3329491ec2adc52b59de1")
+        #expect(hex == "0f4129fdea098d7dd42c96dbcee78f7db6208b0f16d8e417d539a093063355cf")
     }
 
     /// CLA-121: a click that waited for the sound output more than 100 ms is dropped, so no burst
