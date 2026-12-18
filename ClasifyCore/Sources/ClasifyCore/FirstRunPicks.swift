@@ -41,6 +41,14 @@ public struct FirstRunAlbum: Equatable, Sendable {
         s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
+    /// CTO on #1038: the library albums the tile places are for, from the small count read (up to
+    /// `limit` albums, whether each has an artwork). Only albums that can get a cover count, so no
+    /// place waits for an album with no art. A read that reached its limit may have more albums
+    /// past it, so it counts as the limit, as on main, where the first read sees them all.
+    public static func placeCount(hasArt: [Bool], limit: Int) -> Int {
+        hasArt.count >= limit ? limit : hasArt.filter { $0 }.count
+    }
+
     /// Plan C (CTO OK 19:18 JST 12-18): the small read's songs to ask the catalog for: the first
     /// song of each album, at most `limit`, in order. An album is its name and the song's artist,
     /// the key the first read gives the same song (`init(_ track:)`). Songs with no album name

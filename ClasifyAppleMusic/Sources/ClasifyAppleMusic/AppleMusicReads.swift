@@ -547,7 +547,7 @@ public enum AppleMusicReads {
     /// tile places are for all of them (`FirstRunFlow.placeAlbums`), not only those found.
     static func firstRunCovers(limit: Int) async throws -> FirstRunSmallRead {
         let started = ContinuousClock.now
-        async let counted = libraryAlbumCount(limit: limit)
+        async let counted = libraryAlbumArt(limit: limit)
         var request = MusicLibraryRequest<Song>()
         request.limit = FirstRunFlow.songLimit
         let items = Array(try await request.response().items)
@@ -558,19 +558,23 @@ public enum AppleMusicReads {
             guard let small = (cover(song.artwork) ?? catalog[song.id])?.small else { return nil }
             return FirstRunAlbum(cover: small, name: song.albumTitle, artist: song.artistName)
         }
-        let library = await counted
+        let hasArt = await counted
+        let places = hasArt.map { FirstRunAlbum.placeCount(hasArt: $0, limit: limit) } ?? 0
+        let library = hasArt.map { art in "\(art.count) (limit \(limit)), \(art.filter { $0 }.count) with art, places for \(places)" }
         PlayLog.shared.add(firstRunArtLine(songs.map(\.artwork), covers: albums.count)
-            + "; library albums \(library.map { "\($0)" } ?? "not counted") (limit \(limit)); "
+            + "; library albums \(library ?? "not counted"); "
             + "\(items.count) songs read in \(read) ms, all in \(PlayLog.ms(since: started)) ms")
-        return FirstRunSmallRead(albums: albums, libraryAlbums: library ?? 0)
+        return FirstRunSmallRead(albums: albums, libraryAlbums: places)
     }
 
-    /// The library's albums, counted up to `limit` (one small read, no songs, no covers). nil when
+    /// The library's first `limit` albums, each as whether MusicKit gives it an artwork (one small
+    /// read, no songs, no covers). An album with no art (an upload or matched song with no
+    /// picture) has `artwork == nil` and never gets a cover, so it gets no tile place. nil when
     /// the read fails.
-    private static func libraryAlbumCount(limit: Int) async -> Int? {
+    private static func libraryAlbumArt(limit: Int) async -> [Bool]? {
         var request = MusicLibraryRequest<MusicKit.Album>()
         request.limit = limit
-        return try? await request.response().items.count
+        return try? await request.response().items.map { $0.artwork != nil }
     }
 
     /// The first run's small read, in the play log (12-18, log only, to prove why it gave no
