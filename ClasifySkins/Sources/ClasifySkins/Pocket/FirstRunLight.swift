@@ -54,6 +54,12 @@ enum FirstRunLight {
         (0.3 + 0.7 * breath(t)) * min(1, max(0, t / fadeIn))
     }
 
+    /// The Play hint's opacity: with Reduce Motion it holds still at full, as the built
+    /// `GlowingLabel` did (Codex on #1017).
+    static func play(at t: Double, reduceMotion: Bool) -> Double {
+        reduceMotion ? 1 : play(at: t)
+    }
+
     /// The drawn lights, by button radius and pixel scale: each is drawn once.
     @MainActor private static var images: [String: CGImage] = [:]
 
@@ -155,19 +161,20 @@ struct PlayHintLabel<Label: View>: View {
     let from: Double
     let base: Color
     let label: Label
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 
     var body: some View {
         ZStack {
             label.foregroundStyle(base)
-            TimelineView(.animation(minimumInterval: effectInterval, paused: fixedTime != nil)) { context in
+            TimelineView(.animation(minimumInterval: effectInterval, paused: reduceMotion || fixedTime != nil)) { context in
                 label
                     .foregroundStyle(.white)
                     .shadow(color: FirstRunLight.playShadows[0].color.opacity(FirstRunLight.playShadows[0].opacity), radius: FirstRunLight.playShadows[0].radius)
                     .shadow(color: FirstRunLight.playShadows[1].color.opacity(FirstRunLight.playShadows[1].opacity), radius: FirstRunLight.playShadows[1].radius)
                     .shadow(color: FirstRunLight.playShadows[2].color.opacity(FirstRunLight.playShadows[2].opacity), radius: FirstRunLight.playShadows[2].radius)
-                    .opacity(FirstRunLight.play(at: (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from))
+                    .opacity(FirstRunLight.play(at: (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from, reduceMotion: reduceMotion))
             }
         }
         .allowsHitTesting(false)
