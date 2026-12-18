@@ -185,8 +185,10 @@ struct PocketNowPlaying: View {
 
     /// CLA-272: the audio quality mark hangs from the count line's baseline. A hidden copy of
     /// the count, set as `line` sets it, gives that baseline; the count line itself is unchanged.
+    /// Set through `pocketFont` as the count line is (`FadeLine`, `SharpText`), so on the phone the
+    /// mark hangs from the sharp count's baseline (#1022).
     private func badgeLine(_ badge: AudioBadge, count: String) -> some View {
-        Text(count).font(.helvetica(11.7, bold: true)).lineLimit(1).fixedSize()
+        Text(count).pocketFont(11.7, bold: true).lineLimit(1).fixedSize()
             .frame(height: 11.7)
             .hidden()
             .overlay(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) { AudioBadgeLine(badge: badge) }
