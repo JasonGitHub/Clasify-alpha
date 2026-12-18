@@ -302,6 +302,8 @@ struct FirstHelloWord: View {
     static let pad: CGFloat = 20
 
     /// The glows' tail rule (`SoftGlow.tail`): the share of each glow's peak where its blur stops.
+    /// 0: measured on the iOS simulator at 3x (probe #1016), a glow in a Canvas layer falls to 0
+    /// with no step above 1 level (the last level before 0 is 1), so no cut is needed.
     static let glowCut = 0.0, shadeCut = 0.0, colorGlowCut = 0.0, glintCut = 0.0
 
     var body: some View {
@@ -512,6 +514,8 @@ struct OpeningLine: View {
     @State private var over = false
 
     /// The glows' tail rule (`SoftGlow.tail`): the share of each glow's peak where its blur stops.
+    /// 0: measured on the iOS simulator at 3x (probe #1016): wide 26/12 ends at 37 points, mid
+    /// 10/3.5 at 12 points, both 1 level then 0, with no step.
     static let wideCut = 0.0, midCut = 0.0
 
     var body: some View {
