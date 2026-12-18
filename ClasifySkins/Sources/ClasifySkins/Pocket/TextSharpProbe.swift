@@ -12,30 +12,28 @@ public struct TextSharpProbe: View {
 
     let start = Date()
 
-    /// Three strips of the real Now Playing (title bar to badge), one above the other:
-    /// (1) a song with the Lossless badge, (2) a song with the Dolby Atmos badge, (3) the Lossless
-    /// song with the badge words as one shape (`WordPaths`), drawn as today in both pictures.
-    /// Before 6 s (the 3 s picture): strips 1 and 2 drawn as today (unit size under `scaleEffect`).
-    /// From 6 s (the 10 s picture): `PhoneBody` hosts strips 1 and 2 in a `UIHostingController`
-    /// whose display scale is the screen's x `look.scale` (`SharpScreen`). The grid fills the rest.
+    /// Strips of the real Now Playing (title bar to badge), one above the other: (1) a song with
+    /// the Lossless badge, (2) Hi-Res Lossless, (3) Dolby Atmos, then (4) the window from the song
+    /// title to the badge of the Lossless song with the badge words as one shape (`WordPaths`),
+    /// drawn as today in both pictures. Before 6 s (the 3 s picture): strips 1-3 as built (unit
+    /// size under `scaleEffect`). From 6 s (the 10 s picture): `PhoneBody` hosts strips 1-3 in a
+    /// `UIHostingController` whose display scale is the screen's x `look.scale` (`SharpScreen`).
     public var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { context in
             let after = context.date.timeIntervalSince(start) >= 6
             GeometryReader { geo in
                 let cut: CGFloat = 260
                 ZStack(alignment: .topLeading) {
-                    strip(Self.nowPlaying(.lossless, title: "Clair de Lune"), size: geo.size, cut: cut)
+                    strip(Self.nowPlaying(.lossless, title: "Clair de Lune"), size: geo.size, top: 0, height: cut)
                         .environment(\.textSharpProbe, after)
-                    strip(Self.nowPlaying(.dolbyAtmos, title: "So What"), size: geo.size, cut: cut)
+                    strip(Self.nowPlaying(.hiResLossless, title: "Clair de Lune"), size: geo.size, top: 0, height: cut)
                         .environment(\.textSharpProbe, after)
                         .offset(y: cut)
-                    strip(Self.nowPlaying(.lossless, title: "Clair de Lune"), size: geo.size, cut: cut)
-                        .environment(\.badgeWordsAsPath, true)
+                    strip(Self.nowPlaying(.dolbyAtmos, title: "So What"), size: geo.size, top: 0, height: cut)
+                        .environment(\.textSharpProbe, after)
                         .offset(y: 2 * cut)
-                    grid(scale: geo.size.width * PhoneLook.screenShare / Pocket.screenWidth)
-                        .frame(width: geo.size.width, height: geo.size.height - 3 * cut, alignment: .topLeading)
-                        .background(Color.white)
-                        .clipped()
+                    strip(Self.nowPlaying(.lossless, title: "Clair de Lune"), size: geo.size, top: 90, height: geo.size.height - 3 * cut)
+                        .environment(\.badgeWordsAsPath, true)
                         .offset(y: 3 * cut)
                 }
             }
@@ -43,11 +41,12 @@ public struct TextSharpProbe: View {
         }
     }
 
-    /// The top `cut` points of the whole phone showing `state`.
-    private func strip(_ state: AppState, size: CGSize, cut: CGFloat) -> some View {
+    /// The part of the whole phone showing `state` from `top`, `height` points high.
+    private func strip(_ state: AppState, size: CGSize, top: CGFloat, height: CGFloat) -> some View {
         PocketSkin(phoneState: state, send: { _ in })
             .frame(width: size.width, height: size.height)
-            .frame(width: size.width, height: cut, alignment: .top)
+            .offset(y: -top)
+            .frame(width: size.width, height: height, alignment: .top)
             .clipped()
     }
 
