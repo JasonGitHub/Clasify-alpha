@@ -89,6 +89,7 @@ import Testing
     /// smooth change of the float model in one frame: 8-bit levels must not jump together (a
     /// band). Each ring is the mean of its pixels (0.5 pt wide), so the fine noise of the drawn
     /// light, which moves a little with the reach, does not count; a band does.
+    /// Only rings outside the button count: the button covers the light's flat middle.
     @Test func theBreathHasNoStepAboveOneLevelPerFrame() throws {
         let side = 140, radius: CGFloat = 40, k = Double(radius) / FirstRunLight.mockButton
         func blue(_ t: Double) throws -> [UInt8] {
@@ -172,7 +173,7 @@ import Testing
         var worst = 0.0, worstRing = 0
         for i in 1...Int(4.3 * 60) {
             let now = try rings(4.3 + 0.6 + Double(i) / 60)
-            for b in 0..<bins {
+            for b in Int(radius * 2)..<bins {  // what shows: the button covers r < 40
                 let step = abs((now.measured[b] - before.measured[b]) - (now.model[b] - before.model[b]))
                 if step > worst { (worst, worstRing) = (step, b) }
             }
