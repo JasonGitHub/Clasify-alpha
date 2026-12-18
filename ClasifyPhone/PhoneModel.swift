@@ -211,7 +211,8 @@ final class PhoneModel {
     }
 
     /// CLA-365 way A (log only). The launch read: once the library is read and the Cover Flow
-    /// item count (0 too) held for 15 s, so after the tiny cover measure; never while a song
+    /// item count (0 too) held for 15 s, so after the tiny cover measure (with no network at
+    /// once: build 131, `Gate.launchDue`); never while a song
     /// starts. The song line: each new song on screen while the path is unsatisfied, with where
     /// its Now Playing cover is.
     private func downloadedProbe(_ state: AppState) {
@@ -228,7 +229,9 @@ final class PhoneModel {
             downloadedCount = count
             downloadedCountSince = .now
         }
-        guard ContinuousClock.now - downloadedCountSince >= .seconds(15),
+        let held = ContinuousClock.now - downloadedCountSince
+        let heldSeconds = Double(held.components.seconds) + Double(held.components.attoseconds) / 1e18
+        guard DownloadedLines.Gate.launchDue(heldFor: heldSeconds, satisfied: satisfied),
               state.startAskedAt == nil, !state.loadPending, downloadedGate.launch() else { return }
         downloadedCount = -1
         DownloadedRead.shared.run(why: .launch, network: satisfied, session: state.offlineSession)
