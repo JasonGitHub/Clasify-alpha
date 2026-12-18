@@ -446,6 +446,7 @@ extension ReducerRun {
         case .artTracksRead(let token, let id, let answer):
             guard s.artReads[id] == token else { return }  // a read from before a logout or reset
             s.artReads[id] = nil
+            if id == Playlist.allSongsID { firstRunAllAnswered(answer) }  // log only
             // CLA-335: Cover Flow waited for the All list: it shows its covers now (also on a failed read).
             // CLA-367: it ran when the network came back (runs last). The All list for Albums and
             // Cover Flow (CLA-250) is not the list on screen, so `refreshShown` does not read it.
@@ -465,6 +466,7 @@ extension ReducerRun {
                     let i = read.firstIndex(where: { $0.id == ref.track }) { kept?[i] = shown }
             }
             guard let read = kept, !s.loadedTracks.contains(id) else { return }
+            if id == Playlist.allSongsID { firstRunSongCovers(read, all: true) }  // the All read at Allow: after the first read's
             let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
             let oldAlbums = id == Playlist.allSongsID && s.albumsHaveAll ? s.rows(for: Frame(screen: .albums)) : nil  // CLA-250
             let oldArtists = oldAlbums == nil ? nil : s.rows(for: Frame(screen: .artists))  // step E

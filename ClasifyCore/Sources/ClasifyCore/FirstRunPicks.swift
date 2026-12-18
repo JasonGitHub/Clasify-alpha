@@ -100,6 +100,31 @@ public struct FirstRunPicks: Equatable, Sendable {
         return next
     }
 
+    /// When each tile place was first drawn, and whether that was on time: at its entry on the
+    /// silk (it rode in) or later, when its cover loaded late (it popped in). For the log line.
+    private var firstDrawn: [Int: Bool] = [:]
+
+    /// Tile place `place` is drawn at `t`; it enters the silk at `entry`. Counted once.
+    public mutating func drawn(_ place: Int, at t: Double, entry: Double) {
+        guard firstDrawn[place] == nil else { return }
+        firstDrawn[place] = t <= entry + Self.onTime
+    }
+    /// A tile first drawn within this time after its entry rode in (two frames at 60 Hz).
+    public static let onTime = 2.0 / 60
+
+    /// The tile places drawn so far that rode in, and those that popped in late.
+    public var rodeIn: Int { firstDrawn.values.filter { $0 }.count }
+    public var poppedLate: Int { firstDrawn.values.filter { !$0 }.count }
+
+    /// The second play log line at the end of the writing (counts and times only): the tile
+    /// places on, how they came, and when the reads answered after Allow, in ms ("-": not yet).
+    /// "first run tiles: 77 places, 29 on, 3 rode in, 26 popped late; reads: first 1290 ms, all 2410 ms"
+    public static func tilesLine(places: Int, on: Int, rodeIn: Int, popped: Int, firstMs: Int?, allMs: Int?, allFailed: Bool) -> String {
+        let all = allFailed ? "failed" : allMs.map { "\($0) ms" } ?? "-"
+        return "first run tiles: \(places) places, \(on) on, \(rodeIn) rode in, \(popped) popped late; "
+            + "reads: first \(firstMs.map { "\($0) ms" } ?? "-"), all \(all)"
+    }
+
     /// The play log line at the end of the writing (counts and times only, no names, no IDs):
     /// "first run covers: 185 albums read, 40 loaded at the pen start, 103 at the end, read 640 ms".
     /// `readMs` nil: no covers came.

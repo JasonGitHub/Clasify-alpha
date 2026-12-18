@@ -365,6 +365,10 @@ enum FirstMusic {
 
     func places(albums: Int) -> [Bool] { picks.places(albums: albums, places: FirstMusic.tiles.count) }
     func tile(_ place: Int, ready: [String]) -> String? { picks.tile(place, ready: ready) }
+    /// Tile place `place` is drawn at `t` (log only: rode in or popped late).
+    func drawn(_ place: Int, at t: Double, entry: Double) { picks.drawn(place, at: t, entry: entry) }
+    var rodeIn: Int { picks.rodeIn }
+    var poppedLate: Int { picks.poppedLate }
     func rider(_ i: Int, ready: [String], covers: [String], tiles: Int) -> String? {
         picks.rider(i, ready: ready, covers: covers, tiles: tiles)
     }
@@ -457,8 +461,11 @@ struct FirstMusicView: View {
         let on = picks.places(albums: covers.count)  // fixed once set: later albums go to the riders
         let tileCount = on.filter { $0 }.count
         let tiles = FirstMusic.tiles.enumerated().map { i, tile -> String? in
-            guard on[i], still || t >= min(FirstMusic.shows(tile), tile.arrive - FirstMusic.fly) else { return nil }  // on the silk, or in flight
-            return picks.tile(i, ready: ready)
+            let entry = min(FirstMusic.shows(tile), tile.arrive - FirstMusic.fly)
+            guard on[i], still || t >= entry else { return nil }  // on the silk, or in flight
+            let cover = picks.tile(i, ready: ready)
+            if cover != nil, !still, fixedTime == nil { picks.drawn(i, at: t, entry: entry) }  // log only
+            return cover
         }
         let ambient = FirstMusic.ambient.enumerated().map { i, a -> String? in
             guard !still, t >= a.born, FirstMusic.ridersFade(at: t) > 0 else { return nil }
@@ -479,6 +486,13 @@ struct FirstMusicView: View {
         var readMs: Int?
         if let came = flow.coversAt, let start = flow.startAt { readMs = Int((max(0, came - start) * 1000).rounded()) }
         coverLog(FirstRunPicks.logLine(albums: flow.covers.count, atPen: picks.atPen ?? loaded, atEnd: loaded, readMs: readMs))
+        let on = picks.places(albums: flow.covers.count).filter { $0 }.count
+        func ms(_ at: Double?) -> Int? {
+            guard let at, let start = flow.startAt else { return nil }
+            return Int((max(0, at - start) * 1000).rounded())
+        }
+        coverLog(FirstRunPicks.tilesLine(places: FirstMusic.tiles.count, on: on, rodeIn: picks.rodeIn, popped: picks.poppedLate,
+                                         firstMs: ms(flow.readyAt), allMs: ms(flow.allAt), allFailed: flow.allFailed))
     }
 
     private func scene(now: Double, t: Double) -> some View {
