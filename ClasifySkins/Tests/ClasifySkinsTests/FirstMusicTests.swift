@@ -30,9 +30,10 @@ import Testing
         }
         // No tile on the i dot: the dot is a light.
         #expect(tiles.allSatisfy { !(abs($0.x - 2 * (Double(FirstMusic.origin.x) + 495.8 * 0.37)) < 4 && $0.y < 2 * (Double(FirstMusic.origin.y) + 95.3 * 0.37)) })
-        // The writing order: the tiles land along the pen, a little shuffled (+-0.05 s), by ~4.6 s.
+        // The writing order: the tiles land along the pen, a little shuffled (+-0.05 s), from 1.6 s
+        // over READ - 2.6 = 3.2 s (`c.arr`), the last by ~4.8 s.
         for (a, b) in zip(tiles, tiles.dropFirst()) { #expect(b.arrive > a.arrive - 0.1 && b.u > a.u) }
-        #expect(tiles.allSatisfy { $0.arrive >= 1.55 && $0.arrive <= 4.65 })
+        #expect(tiles.allSatisfy { $0.arrive >= 1.55 && $0.arrive <= 1.6 + (FirstRunFlow.read - 2.6) + 0.05 })
         #expect(tiles.allSatisfy { $0.xd <= 600 && $0.xd > $0.x && (0...600).contains($0.x) })
         // A tile shows before it lands, and at most 1.2 s before its flight starts.
         #expect(tiles.allSatisfy { FirstMusic.shows($0) >= FirstMusic.w0 && FirstMusic.shows($0) < $0.arrive })
