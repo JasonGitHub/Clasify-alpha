@@ -26,10 +26,7 @@ public struct TextSharpProbe: View {
                         .offset(y: cut)
                     strip(Self.nowPlaying(.dolbyAtmos, title: "So What"), size: geo.size, top: 0, height: cut)
                         .offset(y: 2 * cut)
-                    grid(scale: geo.size.width * PhoneLook.screenShare / Pocket.screenWidth)
-                        .frame(width: geo.size.width, height: geo.size.height - 3 * cut, alignment: .topLeading)
-                        .background(Color.white)
-                        .clipped()
+                    strip(Self.mainMenu, size: geo.size, top: 0, height: geo.size.height - 3 * cut)
                         .offset(y: 3 * cut)
                 }
             }
@@ -44,6 +41,13 @@ public struct TextSharpProbe: View {
             .offset(y: -top)
             .frame(width: size.width, height: height, alignment: .top)
             .clipped()
+    }
+
+    /// The main menu, for the list rows.
+    static var mainMenu: AppState {
+        var s = nowPlaying(.lossless, title: "Clair de Lune")
+        s.stack = [Frame(screen: .main)]
+        return s
     }
 
     /// Now Playing with one song and `badge`, no cover.
@@ -80,69 +84,6 @@ public struct TextSharpProbe: View {
         .frame(height: 40, alignment: .topLeading)
     }
 
-    private func grid(scale k: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Color.clear.frame(height: 8)
-            // 1: the title bar's 13 bold, plain (today)
-            row(CGSize(width: 140, height: 16), scale: k) { f in
-                Text("Now Playing").font(.helvetica(13 * f, bold: true)).foregroundStyle(Self.ink).fixedSize()
-            }
-            // 2: the same through SharpText
-            row(CGSize(width: 140, height: 16), scale: k) { f in
-                SharpText(boost: f == 1 ? k : 1) { b in
-                    Text("Now Playing").font(.helvetica(13 * f * b, bold: true)).foregroundStyle(Self.ink).fixedSize()
-                }
-            }
-            // 3: the count line's 11.7 bold through SharpText
-            row(CGSize(width: 140, height: 14), scale: k) { f in
-                SharpText(boost: f == 1 ? k : 1) { b in
-                    Text("615 of 773").font(.helvetica(11.7 * f * b, bold: true)).foregroundStyle(Self.ink).fixedSize()
-                }
-            }
-            // 4: system semibold 9.52 (optical size) through SharpText
-            row(CGSize(width: 140, height: 12), scale: k) { f in
-                SharpText(boost: f == 1 ? k : 1) { b in
-                    Text("Audio Quality").font(.system(size: AudioBadgeLine.wordsSize * f * b, weight: .semibold)).foregroundStyle(Self.ink).fixedSize()
-                }
-            }
-            Spacer()
-        }
-        .padding(.leading, 20)
-    }
-}
-
-/// PROBE ONLY: `content` made with its font `boost` times larger, laid out at 1 / `boost`, and
-/// drawn at 1 / `boost`, so a later `scaleEffect(boost)` shows glyphs made at the final pixels.
-struct SharpText<Content: View>: View {
-    let boost: CGFloat
-    @ViewBuilder let content: (CGFloat) -> Content
-
-    var body: some View {
-        if boost == 1 {
-            content(1)
-        } else {
-            ShrinkLayout(k: boost) { content(boost) }
-                .scaleEffect(1 / boost, anchor: .topLeading)
-        }
-    }
-}
-
-/// PROBE ONLY: proposes `k` times the room to its one child and reports its size / `k`.
-struct ShrinkLayout: Layout {
-    let k: CGFloat
-
-    private func up(_ p: ProposedViewSize) -> ProposedViewSize {
-        ProposedViewSize(width: p.width.map { $0 * k }, height: p.height.map { $0 * k })
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let size = subviews.first?.sizeThatFits(up(proposal)) ?? .zero
-        return CGSize(width: size.width / k, height: size.height / k)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: up(proposal))
-    }
 }
 
 /// PROBE ONLY: whether `PhoneBody` draws its screen at the final pixels (`SharpProbe`).
