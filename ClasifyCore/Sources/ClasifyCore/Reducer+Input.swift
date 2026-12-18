@@ -401,6 +401,7 @@ extension ReducerRun {
             case .offlineMode: s.offlineSetting.toggle()  // CLA-365: no toast; open lists change at once
             case .brightness: s.stack.append(Frame(screen: .brightness))  // CLA-360: MENU comes back
             case .wheelColor: s.wheelColor = s.wheelColor.next  // the skin redraws the wheel at once
+            case .haptics: s.haptics = s.haptics.next  // the next tap uses it (PhoneHaptics)
             case .settingsGroup(let group): s.stack.append(Frame(screen: .settingsGroup(group)))  // CLA-373: MENU comes back
             case .coverFlowShows: s.coverFlowShows = s.coverFlowShows.next  // CLA-220
             case .artistShows: s.artistShows = s.artistShows.next  // CLA-259: the next artist open uses it

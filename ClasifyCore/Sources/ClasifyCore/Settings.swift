@@ -62,6 +62,10 @@ public struct Settings: Equatable, Sendable {
     /// The iPhone's Wheel setting. Saved only when not Black: Black removes the key, so existing
     /// installs and the Mac, which has no such row, write nothing new; an unknown value reads as Black.
     public var wheelColor = WheelColor.black
+    /// The iPhone's Haptics setting. Saved only when not Light (today's taps): Light removes the
+    /// key, so existing installs and the Mac, which has no such row, write nothing new; an unknown
+    /// value reads as Light. No migration from Clicker (Jason 00:49 JST 12-19): everyone starts at Light.
+    public var haptics = HapticsLevel.light
     /// CLA-220: the Cover Flow setting (Apple Music).
     public var coverFlowShows = CoverFlowShows.all
     /// CLA-259: what an artist opens as (Apple Music). My songs by default: an absent key.
@@ -126,6 +130,7 @@ public struct Settings: Equatable, Sendable {
         static let offlineMode = "settings.offlineMode"
         static let clickLab = "clicklab.on"
         static let wheelColor = "settings.wheelColor"
+        static let haptics = "settings.haptics"
         static let coverFlowShows = "settings.coverFlow"
         static let artistShows = "settings.artists"
         static let nowPlayingBar = "settings.nowPlayingBar"
@@ -175,6 +180,7 @@ public struct Settings: Equatable, Sendable {
         // CLA-360: an unknown or too high value reads as full; a low one as the lowest step.
         brightness = store.string(forKey: Key.brightness).flatMap { Int($0) }.map { $0 > 100 ? 100 : max($0, 0) } ?? 100
         wheelColor = store.string(forKey: Key.wheelColor).flatMap(WheelColor.init(rawValue:)) ?? .black
+        haptics = store.string(forKey: Key.haptics).flatMap(HapticsLevel.init(rawValue:)) ?? .light
         if let v = store.string(forKey: Key.coverFlowShows).flatMap(CoverFlowShows.init(rawValue:)) { coverFlowShows = v }
         if let v = store.string(forKey: Key.artistShows).flatMap(ArtistShows.init(rawValue:)) { artistShows = v }
         if let v = store.string(forKey: Key.nowPlayingBar).flatMap({ Bool($0) }) { nowPlayingBar = v }
@@ -251,6 +257,7 @@ public struct Settings: Equatable, Sendable {
         store.set(clickLab ? "true" : nil, forKey: Key.clickLab)
         store.set(brightness < 100 ? String(brightness) : nil, forKey: Key.brightness)  // CLA-360: absent = full
         store.set(wheelColor == .black ? nil : wheelColor.rawValue, forKey: Key.wheelColor)  // absent = Black
+        store.set(haptics == .light ? nil : haptics.rawValue, forKey: Key.haptics)  // absent = Light
         store.set(coverFlowShows.rawValue, forKey: Key.coverFlowShows)
         store.set(artistShows.rawValue, forKey: Key.artistShows)
         store.set(String(nowPlayingBar), forKey: Key.nowPlayingBar)
@@ -301,6 +308,7 @@ extension AppState {
             v.clickLab = clickLab
             v.brightness = brightness
             v.wheelColor = features.wheelColor ? wheelColor : .black  // the Mac saves nothing
+            v.haptics = features.haptics ? haptics : .light  // the Mac saves nothing
             v.songsScope = songsScope
             v.coverFlowShows = coverFlowShows
             v.artistShows = artistShows
@@ -334,6 +342,7 @@ extension AppState {
             clickLab = features.clickLab && newValue.clickLab  // never on the Mac
             brightness = features.brightness ? newValue.brightness : 100  // CLA-360: the Mac is always full
             wheelColor = features.wheelColor ? newValue.wheelColor : .black  // the Mac's wheel follows its body
+            haptics = features.haptics ? newValue.haptics : .light  // the Mac keeps its Clicker
             songsScope = newValue.songsScope
             coverFlowShows = newValue.coverFlowShows
             artistShows = newValue.artistShows
