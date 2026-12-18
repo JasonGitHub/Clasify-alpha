@@ -20,6 +20,11 @@ public struct FirstRunFlow: Equatable, Sendable {
     public var covers: [String] = []
     /// The album key of each of `covers` (`FirstRunAlbum.key`): name + artist.
     public var keys: [String] = []
+    /// When the All read at Allow answered, and whether it failed (for the log line).
+    public var allAt: Double?
+    public var allFailed = false
+    /// The keys in `keys` that only the All read gave (they stay after the first read's).
+    public var allKeys: [String] = []
     /// When the first covers came, for the log line.
     public var coversAt: Double?
     /// The tick at `exitAt` ran: the menu (or the error screen) is on the stack.
@@ -121,6 +126,25 @@ extension ReducerRun {
         fx.append(.firstRunCovers(limit: FirstRunFlow.coverLimit))
     }
 
+    /// Jason "1 ok" (16:56 JST 12-18): at Allow the All list (library + playlist songs) reads too,
+    /// the same quiet read the main menu starts later (`readAheads`), so its playlist covers can
+    /// ride in on the first run and the menu's lists are ready sooner. Its answer is kept as
+    /// any quiet read's (`.artTracksRead`), so the menu does not read it again.
+    @inline(never) mutating func startFirstRunAllRead() {
+        let all = Playlist.allSongsID
+        guard s.firstRunRuns, s.features.readAhead, s.words.libraryRows, !s.offline,
+              s.artReads[all] == nil, !s.loadedTracks.contains(all) else { return }
+        s.artTok += 1; s.artReads[all] = s.artTok
+        fx.append(.readArtTracks(token: s.artTok, playlist: all))
+    }
+
+    /// The All read at Allow answered (`tracks` nil: it failed): the time for the log line.
+    @inline(never) mutating func firstRunAllAnswered(_ tracks: [Track]?) {
+        guard s.firstRunRuns, !s.firstRunBox.value.exited, s.firstRunBox.value.allAt == nil else { return }
+        s.firstRunBox.value.allAt = now
+        s.firstRunBox.value.allFailed = tracks == nil
+    }
+
     /// The small covers read answered. Its covers come first: they lead the tiles.
     @inline(never) mutating func firstRunCovers(_ albums: [FirstRunAlbum]) {
         guard s.firstRunFade, s.firstRunBox.value.startAt != nil, !s.firstRunBox.value.exited, !albums.isEmpty else { return }
@@ -132,12 +156,26 @@ extension ReducerRun {
         if s.firstRunBox.value.coversAt == nil { s.firstRunBox.value.coversAt = now }
     }
 
-    /// The first read's songs: their covers fill the tiles after those of the small read.
-    @inline(never) mutating func firstRunSongCovers(_ tracks: [Track]) {
+    /// The first read's songs: their covers fill the tiles after those of the small read. The All
+    /// read's (`all`) come after both, also when the All read answers first.
+    @inline(never) mutating func firstRunSongCovers(_ tracks: [Track], all: Bool = false) {
         guard s.firstRunRuns, !s.firstRunBox.value.exited else { return }
         let songs = tracks.compactMap(FirstRunAlbum.init)
         guard !songs.isEmpty else { return }
-        setFirstRunAlbums(s.firstRunBox.value.albums + songs)
+        var flow = s.firstRunBox.value
+        let later = Set(flow.allKeys)
+        let lead = flow.albums.filter { !later.contains($0.key) }, tail = flow.albums.filter { later.contains($0.key) }
+        if all {
+            setFirstRunAlbums(lead + tail + songs)
+            flow = s.firstRunBox.value
+            let first = Set(lead.map(\.key))
+            flow.allKeys = flow.keys.filter { !first.contains($0) }
+            s.firstRunBox.value = flow
+        } else {
+            setFirstRunAlbums(lead + songs + tail)
+            let first = Set((lead + songs).map(\.key))
+            s.firstRunBox.value.allKeys.removeAll { first.contains($0) }
+        }
         if s.firstRunBox.value.coversAt == nil { s.firstRunBox.value.coversAt = now }
     }
 

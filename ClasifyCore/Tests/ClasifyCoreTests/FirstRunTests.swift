@@ -393,6 +393,7 @@ import Testing
             send(&s, .artTracksRead(token: token, playlist: Playlist.allSongsID, tracks: songs + playlistSongs), now: 105.5)
             #expect(s.firstRun.covers == ["cover-a", "cover-b", "cover-p", "cover-q"])  // once each, after the first read's
             #expect(s.loadedTracks.contains(Playlist.allSongsID) && s.artReads.isEmpty)
+            #expect(close(s.firstRun.allAt, 105.5) && !s.firstRun.allFailed)  // for the log line
             // The menu's read-ahead finds the All list read: no second All read.
             send(&s, .playlistsRefreshed([focusInfo]), now: 106)
             send(&s, .tick, now: 111.1)
@@ -410,9 +411,17 @@ import Testing
             var s = newPhone()
             let token = allRead(allowed(&s)) ?? -1
             send(&s, .artTracksRead(token: token, playlist: Playlist.allSongsID, tracks: nil), now: 104)
+            #expect(close(s.firstRun.allAt, 104) && s.firstRun.allFailed)
             read(&s, songs, now: 105)
             #expect(s.firstRun.covers == ["cover-a", "cover-b"] && s.firstRun.failedAt == nil)
             #expect(close(s.firstRun.allSetAt, 109.1) && close(s.firstRun.exitAt, 111.1))
+            // An All read that answers before the first read: the first read's albums still lead.
+            var early = newPhone()
+            let earlyToken = allRead(allowed(&early)) ?? -1
+            send(&early, .artTracksRead(token: earlyToken, playlist: Playlist.allSongsID, tracks: playlistSongs), now: 104)
+            #expect(early.firstRun.covers == ["cover-p", "cover-q", "cover-b"])
+            read(&early, songs, now: 105)
+            #expect(early.firstRun.covers == ["cover-a", "cover-b", "cover-p", "cover-q"])
             var late = newPhone()
             let lateToken = allRead(allowed(&late)) ?? -1
             read(&late, songs, now: 105)
