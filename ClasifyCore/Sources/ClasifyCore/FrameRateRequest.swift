@@ -26,6 +26,8 @@ public struct FrameRateRequest: Sendable, Equatable {
         case held
         /// First run: the request covered only part of the phase.
         case part
+        /// First run (move-120): the app was away or dark for part of the phase only.
+        case heldPart
         /// First run: no request covered the phase.
         case notAsked
 
@@ -36,6 +38,7 @@ public struct FrameRateRequest: Sendable, Equatable {
             case .switchOff: "asked 120 no (switch off)"
             case .held: "asked 120 no (app away or dark)"
             case .part: "asked 120 part"
+            case .heldPart: "asked 120 yes, app away or dark for part"
             case .notAsked: "asked 120 no"
             }
         }
@@ -50,12 +53,27 @@ public struct FrameRateRequest: Sendable, Equatable {
         public var asked: Asked
         public var period: Double?
         public var ticks: Int?
+        /// Move-120: how the move asked (A or B), nil for a first-run phase.
+        public var kind: LinkKind?
+        /// Move-120: the link ticks at which the moving screen's drawn place had changed; nil
+        /// when not measured.
+        public var drawn: Int?
 
-        public init(asked: Asked, period: Double?, ticks: Int? = nil) {
+        public init(asked: Asked, period: Double?, ticks: Int? = nil, kind: LinkKind? = nil, drawn: Int? = nil) {
             self.asked = asked
             self.period = period
             self.ticks = ticks
+            self.kind = kind
+            self.drawn = drawn
         }
+    }
+
+    /// Move-120 (CTO plan review 12-18, a test build: log only): screen moves take turns between
+    /// two ways of asking for 120 Hz, so one log tells which one reaches SwiftUI's animation.
+    /// A: the display link alone (as since CLA-364). B: the display link plus a UIKit update
+    /// link on the window (`UIUpdateLink`, iOS 18), only while the move runs.
+    public enum LinkKind: String, Sendable, Equatable {
+        case a = "A", b = "B"
     }
 
     /// First run 120: one span of time, seconds on the display link's clock.
@@ -79,6 +97,8 @@ public struct FrameRateRequest: Sendable, Equatable {
         var capHit = false
         var held = false
         var periods: [Double] = []
+        var kind: LinkKind = .a
+        var drawn = 0
     }
 
     /// `Features.fastFrames`: off, nothing is ever asked (the moves still get their line).
@@ -88,6 +108,8 @@ public struct FrameRateRequest: Sendable, Equatable {
     /// Center). It lasts until the app is in front and lit again.
     public private(set) var held = false
     private var move: Move?
+    /// Move-120: the screen moves begun so far; even ones ask A, odd ones B.
+    private var moves = 0
     /// First run 120 (Jason "2 yes figure it out", 12-18): the first run asks until this time
     /// (`AppState.firstRunFastUntil`). Always a time, never open: it cannot stick.
     public private(set) var fastUntil: Double?
@@ -101,7 +123,9 @@ public struct FrameRateRequest: Sendable, Equatable {
     /// A screen move with an animation of `length` seconds began at `now`. A move that was still
     /// on has ended before (`moveEnded`), so the new one owns the request.
     public mutating func moveBegan(seq: Int, length: Double, at now: Double) {
-        move = Move(seq: seq, until: now + min(length + Self.capExtra, Self.capMax), held: held)
+        move = Move(seq: seq, until: now + min(length + Self.capExtra, Self.capMax), held: held,
+                    kind: moves % 2 == 0 ? .a : .b)
+        moves += 1
     }
 
     /// The move `seq` ended: its report. Nil when another move owns the request now (an old
@@ -110,7 +134,8 @@ public struct FrameRateRequest: Sendable, Equatable {
         guard let move, move.seq == seq else { return nil }
         self.move = nil
         let asked: Asked = !enabled ? .switchOff : move.held ? .held : move.capHit ? .capHit : .yes
-        return MoveReport(asked: asked, period: Self.median(move.periods), ticks: move.periods.count)
+        return MoveReport(asked: asked, period: Self.median(move.periods), ticks: move.periods.count,
+                          kind: move.kind, drawn: move.drawn)
     }
 
     /// A display link tick at `now`, with the link's frame period. It counts for the running move,
@@ -129,6 +154,19 @@ public struct FrameRateRequest: Sendable, Equatable {
             move = running
         }
         return wanted(at: now, gliding: gliding)
+    }
+
+    /// Move-120: the running move's way of asking, while it asks (nil: no move asks now).
+    public func moveKind(at now: Double) -> LinkKind? {
+        guard enabled, !held, let move, !move.capHit, !move.held, now <= move.until else { return nil }
+        return move.kind
+    }
+
+    /// Move-120: at a link tick during the running move, the moving screen's drawn place changed.
+    public mutating func drawnStep() {
+        guard var running = move, !running.capHit, !running.held else { return }
+        running.drawn += 1
+        move = running
     }
 
     /// Ask for the fast rate now: a screen move runs (under its cap) or the strip glides.
@@ -184,11 +222,16 @@ public struct FrameRateRequest: Sendable, Equatable {
     public func phase(from: Double, to: Double) -> MoveReport {
         let inside = ticks.filter { $0.at >= from && $0.at <= to }
         let asked: Asked
-        let wasHeld = heldSpans.contains { $0.from <= to && $0.to >= from } || heldSince.map { $0 <= to } == true
+        var spans = heldSpans
+        if let heldSince { spans.append(Span(from: heldSince, to: .infinity)) }
+        let wasHeld = spans.contains { $0.from <= to && $0.to >= from }
+        let heldAll = spans.contains { $0.from <= from && $0.to >= to }
         if !enabled {
             asked = .switchOff
-        } else if wasHeld {
+        } else if heldAll {
             asked = .held
+        } else if wasHeld {
+            asked = .heldPart
         } else if fastSpans.contains(where: { $0.from <= from + 0.001 && $0.to >= to - 0.001 }) {
             asked = .yes
         } else if fastSpans.contains(where: { $0.from <= to && $0.to >= from }) {
@@ -250,4 +293,10 @@ public final class FrameRateRequests {
 
     /// First run 120: one phase's report (`FrameRateRequest.phase`).
     public func phase(from: Double, to: Double) -> FrameRateRequest.MoveReport { request.phase(from: from, to: to) }
+
+    /// Move-120: the running move's way of asking now (nil: none).
+    public var moveKind: FrameRateRequest.LinkKind? { request.moveKind(at: now()) }
+
+    /// Move-120: the moving screen's drawn place changed at this link tick.
+    public func drawnStep() { request.drawnStep() }
 }
