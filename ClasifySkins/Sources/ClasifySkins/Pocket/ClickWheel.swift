@@ -52,16 +52,19 @@ struct ClickWheel: View {
             label: Color(hex: 0x999999))
         /// The iPhone's Wheel setting (Designer 2's spec wheel-color-build-spec.md): only the ring's
         /// two colors and the labels change; the center, the edge lines, the tilt and the spots stay.
-        /// The swatch colors: top = swatch x 1.07, bottom = swatch x 0.93.
+        /// Black, Burgundy, Midnight, Deep Blue: top = swatch x 1.07, bottom = swatch x 0.93.
+        /// Silver, Red, Cosmic Orange (wheel-calm-build-spec.md, Jason 12:28 JST 12-18): Designer 3's
+        /// calmer values, OKLab lightness and chroma lowered with the same hue, so the ring stays
+        /// darker than the screen and less colorful than the selection bar.
         static func phone(color: WheelColor) -> Flat {
             let (top, bottom, label): (UInt32, UInt32, UInt32) = switch color {
             case .black: (0x242424, 0x181818, 0x999999)
-            case .silver: (0xfbfcfc, 0xeceeef, 0x8d939a)
-            case .red: (0xcc0014, 0xb20012, 0xececec)
+            case .silver: (0xbabec1, 0xaeb2b4, 0x3a4047)
+            case .red: (0x7c1211, 0x6d0609, 0xcdb8b6)
             case .burgundy: (0x521a23, 0x48161f, 0xb99aa0)
             case .midnight: (0x252d34, 0x21272e, 0x9aa3ad)
             case .deepBlue: (0x363b4f, 0x2e3345, 0xa3a9bb)
-            case .cosmicOrange: (0xff8730, 0xe6752a, 0x3a1503)
+            case .cosmicOrange: (0xa75a26, 0x98501f, 0xf6ece4)
             }
             return Flat(ring: [Color(hex: top), Color(hex: bottom)], center: Self.phone.center, label: Color(hex: label))
         }
