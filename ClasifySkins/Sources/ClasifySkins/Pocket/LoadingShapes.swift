@@ -314,8 +314,9 @@ struct TextLineShape: View {
     /// to 1 pt off them. Here the shape's top and bottom come from text too: a run of capital
     /// "I"s in the line's font and size, drawn as plain text (no transform, so they snap as the
     /// line does) with their stems overlapping into one bar. That bar is the mask of the shape's
-    /// color; a rounded rectangle 1 unit taller than the cap height cuts it to the shape's width
-    /// and rounds its ends, as before.
+    /// color; a rounded rectangle a quarter unit taller than the cap height (about half a pixel
+    /// over each edge, where the glyphs may snap) cuts it to the shape's width and rounds its
+    /// ends with the whole corner, as before.
     private func sharpBar(_ b: CGFloat) -> some View {
         let font = CTFontCreateWithName((bold ? "HelveticaNeue-Bold" : "HelveticaNeue") as CFString, size * b, nil)
         let stem = Self.stem(font)
@@ -336,8 +337,8 @@ struct TextLineShape: View {
                 ZStack(alignment: Alignment(horizontal: .center, vertical: .firstTextBaseline)) {
                     Text("I").font(.helvetica(size * b, bold: bold)).fixedSize().hidden()
                     RoundedRectangle(cornerRadius: 2 * b)
-                        .frame(width: width * b, height: cap + b)
-                        .alignmentGuide(.firstTextBaseline) { d in d.height - b / 2 }
+                        .frame(width: width * b, height: cap + b / 4)
+                        .alignmentGuide(.firstTextBaseline) { d in d.height - b / 8 }
                 }
                 .frame(width: width * b)
             }
