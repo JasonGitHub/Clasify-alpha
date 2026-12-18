@@ -571,6 +571,8 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     // CLA-257: a cover tap whose stack or song changed never flies back: it goes, so it no
     // longer hides the panel's cover under a later Now Playing.
     if let tap = s.coverTap, tap.stack != s.stack || tap.current != s.current { s.coverTap = nil }
+    // The hidden Click lab switch counts presses only while About shows.
+    if !s.aboutPresses.isEmpty && s.stack.last?.screen != .about { s.aboutPresses = [] }
     return fx
 }
 

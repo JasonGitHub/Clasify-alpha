@@ -251,6 +251,7 @@ extension ReducerRun {
                 // `aboutLicensesStep` it opens Licenses (change 213); at `aboutStatusStep`,
                 // Activation when the Status row opens (card BF.2).
                 let pose = s.aboutPose(at: now)
+                countClickLabPress()  // the hidden switch; the press acts below as it did before
                 if pose.pose == .sleep {
                     s.aboutWaveAt = now
                 } else if top.off == AppState.aboutStatusStep && s.features.mailReport {
@@ -460,5 +461,21 @@ extension ReducerRun {
             }
         default: break
         }
+    }
+}
+
+extension ReducerRun {
+    /// The hidden Click lab switch (phone only): 7 Center presses on About's top step within 3 s
+    /// turn `clickLab` on or off, with a toast. It counts only; the press still wakes or waves
+    /// the capybara as before.
+    @inline(never) mutating func countClickLabPress() {
+        guard s.features.clickLab else { return }
+        guard top.off == 0 else { s.aboutPresses = []; return }
+        s.aboutPresses.append(now)
+        s.aboutPresses.removeAll { now - $0 > AppState.clickLabWindow }
+        guard s.aboutPresses.count >= AppState.clickLabPresses else { return }
+        s.aboutPresses = []
+        s.clickLab.toggle()
+        toast(s.clickLab ? "Click lab on" : "Click lab off")
     }
 }
