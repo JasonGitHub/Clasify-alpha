@@ -114,7 +114,14 @@ enum FirstRunLight {
         guard size.width > 0, size.height > 0 else { return nil }
         let key = "play-\(name)-\(size.width)x\(size.height)-\(unit)-\(scale)"
         if let drawn = images[key] { return drawn }
-        let pad = playPad(unit: unit)
+        guard let shape = labelMask(size: size, pad: playPad(unit: unit), scale: scale, label: label) else { return nil }
+        let drawn = playGlow(mask: shape.mask, width: shape.width, height: shape.height, scale: scale, unit: unit)
+        images[key] = drawn
+        return drawn
+    }
+
+    /// The label's white copy as a mask, 0 to 1, in a `size` point frame with `pad` points around.
+    @MainActor static func labelMask(size: CGSize, pad: CGFloat, scale: CGFloat, label: some View) -> (mask: [Double], width: Int, height: Int)? {
         let renderer = ImageRenderer(content: label.foregroundStyle(.white).frame(width: size.width, height: size.height).padding(pad))
         renderer.scale = scale
         guard let shape = renderer.cgImage else { return nil }
@@ -124,10 +131,7 @@ enum FirstRunLight {
                                       space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.draw(shape, in: CGRect(x: 0, y: 0, width: w, height: h))
-        let mask = (0..<w * h).map { Double(bytes[$0 * 4 + 3]) / 255 }
-        let drawn = playGlow(mask: mask, width: w, height: h, scale: scale, unit: unit)
-        images[key] = drawn
-        return drawn
+        return ((0..<w * h).map { Double(bytes[$0 * 4 + 3]) / 255 }, w, h)
     }
 
     /// The breath `v`, 0 to 1, `t` seconds from the start: cosine eased in 1.7 s, out in 2.6 s.
