@@ -82,7 +82,9 @@ struct SharpTextTests {
         func png(_ view: some View) throws -> Data {
             let renderer = ImageRenderer(content: view.frame(width: 200, height: 40, alignment: .topLeading))
             renderer.scale = 2
-            return try #require(NSBitmapImageRep(cgImage: try #require(renderer.cgImage)).representation(using: .png, properties: [:]))
+            let image = try #require(renderer.cgImage)
+            let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+            return try #require(data)
         }
         #expect(try png(Text("Now Playing").pocketFont(13, bold: true)) == png(Text("Now Playing").font(.helvetica(13, bold: true))))
         #expect(try png(Text("Settings").pocketFont(11, weight: .medium)) == png(Text("Settings").font(.helvetica(11, weight: .medium))))
