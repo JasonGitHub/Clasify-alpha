@@ -1,6 +1,7 @@
 import AppKit
 import ClasifyCore
 import CoreGraphics
+import CryptoKit
 import SwiftUI
 import Testing
 
@@ -544,27 +545,58 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(abs(below - 90) < 0.001)  // a quarter turn clockwise
     }
 
+    @Test func speakerCalibrationOnlyAttenuatesAboveTarget() {
+        var lab = ClickCalibration()
+        #expect(lab.gain(volume: 1, speaker: true) == 1)
+        lab.mode = .reference
+        #expect(lab.gain(volume: 1, speaker: true) == 1)
+        lab.mode = .compensated
+        lab.target = 0.25
+        #expect(lab.gain(volume: 0, speaker: true) == 0)
+        #expect(lab.gain(volume: 0.2, speaker: true) == 1)
+        #expect(lab.gain(volume: 0.50, speaker: true) == 0.5)
+        #expect(lab.gain(volume: 1, speaker: false) == 1)
+        lab.readings = (1...20).map { String($0 * 2) }.joined(separator: " ")
+        #expect(lab.measured)
+        #expect(abs(lab.gain(volume: 0.375, speaker: true) - 0.5623413) < 0.00001)
+        for bad in ["1 2", "nan", String(repeating: "1 ", count: 20), lab.readings + " 42"] {
+            lab.readings = bad
+            #expect(!lab.measured)
+            #expect(lab.gain(volume: 1, speaker: true) == 1)
+        }
+    }
+
+    /// With the Click lab never shown, `calibrate` is never called and the click player's volume
+    /// is never set: the default calibration and the two other modes give no volume.
+    @Test func withNoLabTheClickVolumeIsNeverSet() {
+        var lab = ClickCalibration()
+        #expect(lab.mode == .original)
+        for mode in [ClickCalibration.Mode.original, .reference] {
+            lab.mode = mode
+            for volume in stride(from: 0.0, through: 1.0, by: 0.05) {
+                #expect(lab.playerVolume(volume: volume, speaker: true) == nil)
+                #expect(lab.playerVolume(volume: volume, speaker: false) == nil)
+            }
+        }
+        lab.mode = .compensated
+        lab.target = 0.25
+        #expect(lab.playerVolume(volume: 0.5, speaker: true) == 0.5)
+    }
+
     @Test func clickIsAShortMonoWAV() {
         let wav = Clicker.wav()
-        let samples = Clicker.samples()
+        let samples = Clicker.samples
         #expect(samples.count == 528)  // 11.979 ms at 44.1 kHz
         let size: Int = 44 + samples.count * 2  // the header, then 16-bit samples
         #expect(wav.count == size)
         #expect(wav.prefix(4) == Data("RIFF".utf8))
     }
 
-    /// CLA-87: the N24 click. The spot values come from the formula in the spec, worked out
-    /// apart from this code.
-    @Test func theN24ClickPeaksAt028AndFadesToZero() {
-        let samples = Clicker.samples()
-        #expect(Clicker.modes.count == 24)
-        let peak = samples.map { abs(Int($0)) }.max() ?? 0
-        #expect((9174...9175).contains(peak))  // peak 0.28 of 32767 (CLA-91)
-        #expect(Int(samples[48]) == peak)  // the peak is at 1.09 ms
-        #expect(samples.last == 0)  // the fade ends at 0
-        for (i, value) in [(0, 752), (10, 218), (24, 3495), (100, -1401), (300, -85)] {
-            #expect(abs(Int(samples[i]) - value) <= 1, "sample \(i)")
-        }
+    /// Pin the full WAV, including gain, sample rate and encoding, to the synthetic render.
+    @Test func clickMatchesSyntheticClassicRender() {
+        let digest = SHA256.hash(data: Clicker.wav())
+        let hex = digest.map { String(format: "%02x", $0) }.joined()
+        #expect(hex == "0f4129fdea098d7dd42c96dbcee78f7db6208b0f16d8e417d539a093063355cf")
     }
 
     /// CLA-121: a click that waited for the sound output more than 100 ms is dropped, so no burst

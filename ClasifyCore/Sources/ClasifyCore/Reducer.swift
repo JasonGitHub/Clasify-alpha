@@ -234,9 +234,9 @@ public enum Action: Equatable, Sendable {
     case appStarted(ms: Int)
     /// CLA-194: the size of what the start's prefetch read (`Library.prefetch`), for `app_speed`.
     case libraryCounted(LibraryCount)
-    /// The iPhone first run: the cover IDs of the small albums read at Allow (`Effect.firstRunCovers`),
-    /// for the tiles that write "Music". Empty when the read failed or found none.
-    case firstRunCovers([String])
+    /// The iPhone first run: the albums of the small read at Allow (`Effect.firstRunCovers`), their
+    /// covers and keys, for the tiles that write "Music". Empty when the read failed or found none.
+    case firstRunCovers([FirstRunAlbum])
     /// CLA-97: the app quits normally. The exact day count is saved (`AppState.savedToday`).
     /// CLA-186: `openSeconds` since the process started, for `app_closed`; nil when the app could not read it.
     case willQuit(openSeconds: Double?)
@@ -571,6 +571,9 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     // CLA-257: a cover tap whose stack or song changed never flies back: it goes, so it no
     // longer hides the panel's cover under a later Now Playing.
     if let tap = s.coverTap, tap.stack != s.stack || tap.current != s.current { s.coverTap = nil }
+    // The hidden Click lab switch counts presses only while About shows its top step: a close or
+    // a turn to another step starts the count again (Codex P3 on #1027).
+    if !s.aboutPresses.isEmpty, let last = s.stack.last, last.screen != .about || last.off != 0 { s.aboutPresses = [] }
     return fx
 }
 

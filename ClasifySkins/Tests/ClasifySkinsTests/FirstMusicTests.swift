@@ -10,48 +10,76 @@ import Testing
 @Suite struct FirstMusicTests {
     func close(_ a: Double, _ b: Double, _ within: Double = 1e-6) -> Bool { abs(a - b) <= within }
 
-    @Test func theMusicPathIsTheMockStandIn() {
-        // `MUS` is a stand-in until Designer 2 sends our own path: one constant to swap.
-        #expect(FirstMusic.musicPath.hasPrefix("M35 128 C22 130 18 100 30 80"))
-        #expect(FirstMusic.musicPath.hasSuffix("M475 101 L477 100"))
+    @Test func theMusicPathIsJasonsHandwriting() {
+        // `MUS` of mock chip 6: his handwriting, then his i dot (a short dash).
+        #expect(FirstMusic.musicPath.hasPrefix("M24.8 57.7 C28.7 54.7 39.7 46.1 48.3 39.8"))
+        #expect(FirstMusic.musicPath.hasSuffix("C584.9 224.7 594.7 215.3 598.2 212.8 M494.8 87.3 L496.8 86.3"))
         let length = FirstMusic.shape.length
-        #expect(length > 2000 && length < 2400)  // the mock's getTotalLength is ~2180
+        #expect(length > 2500 && length < 2700)  // ~2592
         #expect(FirstMusic.shape.mainLength < length && length - FirstMusic.shape.mainLength < 2.3)
     }
 
-    @Test func theTilesFollowThePenInWritingOrderAndTheDotComesLast() {
+    @Test func theTilePlacesFollowThePenAndSkipRetracedStems() {
         let tiles = FirstMusic.tiles
-        let n = Int(FirstMusic.shape.length * 0.37 / (5.6 * 0.78))
-        #expect(tiles.count == n + 1 && tiles.count > 170 && tiles.count < 200)  // ~184 + the dot
-        let dot = tiles.last!
-        #expect(dot.dot && dot.u == 1 && tiles.dropLast().allSatisfy { !$0.dot })
-        #expect(close(dot.arrive, FirstRunFlow.read - 0.25))
-        #expect(tiles.dropLast().allSatisfy { $0.arrive < dot.arrive && $0.arrive >= 1.55 })
-        // The writing order: the tiles land along the pen, a little shuffled (+-0.05 s).
-        for (a, b) in zip(tiles.dropLast(), tiles.dropLast().dropFirst()) { #expect(b.arrive > a.arrive - 0.1) }
-        // No tile rides in after the writing.
-        #expect(tiles.allSatisfy { $0.arrive <= FirstRunFlow.read })
+        // Core asks for one album per place (`FirstRunFlow.coverLimit`): the counts must agree.
+        #expect(tiles.count == FirstRunFlow.tilePlaces && FirstMusic.ambient.count == FirstRunFlow.riders)
+        #expect(FirstMusic.tileSize == 7.5 && FirstMusic.tileStep == 1.22)
+        // No tile closer than 2 x 7.5 x 0.82 px to another one (the hand retraces its stems).
+        for (i, a) in tiles.enumerated() {
+            for b in tiles[(i + 1)...] { #expect(hypot(a.x - b.x, a.y - b.y) >= 2 * 7.5 * 0.82) }
+        }
+        // No tile on the i dot: the dot is a light.
+        #expect(tiles.allSatisfy { !(abs($0.x - 2 * (Double(FirstMusic.origin.x) + 495.8 * 0.37)) < 4 && $0.y < 2 * (Double(FirstMusic.origin.y) + 95.3 * 0.37)) })
+        // The writing order: the tiles land along the pen, a little shuffled (+-0.05 s), from 1.6 s
+        // over READ - 2.6 = 3.2 s (`c.arr`), the last by ~4.8 s.
+        for (a, b) in zip(tiles, tiles.dropFirst()) { #expect(b.arrive > a.arrive - 0.1 && b.u > a.u) }
+        #expect(tiles.allSatisfy { $0.arrive >= 1.55 && $0.arrive <= 1.6 + (FirstRunFlow.read - 2.6) + 0.05 })
         #expect(tiles.allSatisfy { $0.xd <= 600 && $0.xd > $0.x && (0...600).contains($0.x) })
-        #expect(tiles.allSatisfy { abs($0.angle) <= .pi / 2 + 1e-9 })
-        // A tile shows (and takes its cover) from the silk's start, and before it lands.
+        // A tile shows before it lands, and at most 1.2 s before its flight starts.
         #expect(tiles.allSatisfy { FirstMusic.shows($0) >= FirstMusic.w0 && FirstMusic.shows($0) < $0.arrive })
-        #expect(FirstMusic.ambient.count == 26 && FirstMusic.ambient.allSatisfy { $0.born < FirstRunFlow.read - 1.4 + 0.5 })
+        #expect(tiles.allSatisfy { FirstMusic.shows($0) >= $0.arrive - FirstMusic.fly - 1.2 - 1e-9 })
+        // The silk covers start by 3.1 s and are gone by 3.4 s.
+        #expect(FirstMusic.ambient.allSatisfy { $0.born < FirstRunFlow.read - 3.2 + 0.5 })
+        #expect(FirstMusic.ridersFade(at: 2.5) == 1 && FirstMusic.ridersFade(at: 3.4) == 0)
     }
 
-    @Test func thePenWritesFrom1_15sToTheEndOfTheWriting() {
+    @Test func thePenWritesFrom1_15sFor3_2s() {
         #expect(FirstMusic.written(at: 1.15) == 0 && FirstMusic.written(at: 0.5) == 0)
-        #expect(FirstMusic.written(at: FirstRunFlow.read) == 1)
+        #expect(FirstMusic.written(at: FirstRunFlow.read - 1.45) == 1)
         #expect(FirstMusic.written(at: 3) > 0.1 && FirstMusic.written(at: 3) < 0.9)
-        // The i dot shows only at the end of the writing.
-        #expect(FirstMusic.dot(at: 4.5) == 0 && close(FirstMusic.dot(at: FirstRunFlow.read), 1, 1e-6))
+        // The i dot comes last.
+        #expect(FirstMusic.dot(at: 4.0) == 0 && close(FirstMusic.dot(at: FirstRunFlow.read - 1.45), 1, 1e-6))
     }
 
     @Test func theScreenTurnsLightAndTheTextTurnsDark() {
-        #expect(FirstMusic.light(at: 1.6) == 0 && close(FirstMusic.light(at: FirstRunFlow.read + 1), 1))
+        #expect(FirstMusic.light(at: 1.8) == 0 && close(FirstMusic.light(at: FirstRunFlow.read + 1), 1))
         #expect(FirstMusic.blend(at: 1.6) == 0 && FirstMusic.blend(at: FirstRunFlow.read + 1) == 1)
         #expect(FirstMusic.tone(at: 2) == 0 && FirstMusic.tone(at: FirstRunFlow.read + 1) == 1)
         let half = (1...600).map { Double($0) / 100 }.first { FirstMusic.tone(at: $0) >= 0.5 }!
         #expect(half > 3 && half < 5)
+        // The color snaps: it is all on one side of the turn within 0.2 s of the middle.
+        #expect(FirstMusic.tone(at: half - 0.2) < 0.5 && FirstMusic.tone(at: half + 0.2) > 0.5)
+    }
+
+    /// A press while Hello's camera still moves (the tip shows at 3.0 s, the camera rests later):
+    /// the first Music frame has the word at the scale and place of the last Hello frame.
+    @Test(arguments: [3.0, 3.5, 4.0, 6.0, 20.0])
+    func theWordDoesNotJumpAtAllow(helloTime: Double) {
+        let height = PocketMeasures.phone.screenHeight
+        var flow = FirstRunFlow(startAt: 200 + FirstHello.opening + helloTime)
+        flow.openingAt = 200
+        #expect(abs(FirstMusic.helloTime(flow, helloAt: 200) - helloTime) < 1e-9)
+        let hello = FirstHello.camera(at: helloTime, screenHeight: height)
+        let music = FirstMusic.letGoCamera(FirstMusic.letGo(at: 0), helloTime: FirstMusic.helloTime(flow, helloAt: 200), screenHeight: height)
+        #expect(abs(music.scale - hello.scale) < 1e-9)
+        #expect(abs(music.offset.width - hello.offset.width) < 1e-9 && abs(music.offset.height - hello.offset.height) < 1e-9)
+        // And it comes to rest at scale 1 with no offset.
+        let rest = FirstMusic.letGoCamera(FirstMusic.letGo(at: 1.1), helloTime: helloTime, screenHeight: height)
+        #expect(abs(rest.scale - 1) < 1e-9 && abs(rest.offset.width) < 1e-9 && abs(rest.offset.height) < 1e-9)
+        // A Hello with no opening (a later Hello): its time starts at Hello.
+        var later = FirstRunFlow(startAt: 300 + helloTime)
+        later.openingAt = 100
+        #expect(abs(FirstMusic.helloTime(later, helloAt: 300) - helloTime) < 1e-9)
     }
 
     @Test func theSilkSlowsToAboutHalfSpeedInTheHold() {
@@ -92,22 +120,22 @@ import Testing
         #expect(close(FirstMusic.line(at: 106.8, failed).opacity, 0))
     }
 
-    @Test @MainActor func aTileWithNoCoverYetTakesOneThatCameAndKeepsIt() {
+    @Test @MainActor func aTileTakesTheNextFreeCoverAndKeepsIt() {
         let picks = FirstMusicPicks()
-        #expect(picks.pick(4, wish: "w", ready: []) == nil)  // no cover at all: no tile
-        #expect(picks.pick(4, wish: "w", ready: ["a", "b"]) == "a" || picks.pick(4, wish: "w", ready: ["a", "b"]) == "b")
-        let first = picks.pick(4, wish: "w", ready: ["a", "b"])
-        #expect(picks.pick(4, wish: "w", ready: ["a", "b", "w"]) == first)  // no swap in flight
-        #expect(picks.pick(5, wish: "w", ready: ["a", "b", "w"]) == "w")  // its own when it came
+        #expect(picks.tile(4, ready: []) == nil)  // no cover at all: no tile
+        #expect(picks.tile(4, ready: ["a", "b"]) == "a")
+        #expect(picks.tile(5, ready: ["a", "b"]) == "b")  // never the same album twice
+        #expect(picks.tile(6, ready: ["a", "b"]) == nil)
+        #expect(picks.tile(4, ready: ["w", "a", "b"]) == "a")  // no swap in flight
     }
 
     @Test @MainActor func aTakenCoverStaysWhenALaterReadPushesItOutOfTheList() {
         let picks = FirstMusicPicks()
-        #expect(picks.pick(0, wish: "song", ready: ["song"]) == "song")
+        #expect(picks.tile(0, ready: ["song"]) == "song")
         // The small read came later, went first and cut the list: "song" left it.
         let sources = picks.sources(["album-1", "album-2"])
         #expect(sources == ["album-1", "album-2", "song"])
-        #expect(picks.pick(0, wish: "album-1", ready: sources) == "song")  // no swap
+        #expect(picks.tile(0, ready: sources) == "song")  // no swap
         #expect(picks.sources(["song", "album-1"]) == ["song", "album-1"])  // listed once
     }
 }
@@ -136,11 +164,29 @@ import Testing
         return out
     }()
 
-    static let artwork = Artwork { covers[$0] }
+    /// First run v2 MATCH: libraries of 15, 60, 185 and 400 albums, each album its own color
+    /// (golden-angle hues) with a light corner, so a repeat would show as two same squares.
+    static let library: [String: CGImage] = {
+        var out: [String: CGImage] = [:]
+        for i in 0..<400 {
+            let c = CGContext(data: nil, width: 60, height: 60, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            let color = NSColor(hue: (Double(i) * 0.381966).truncatingRemainder(dividingBy: 1), saturation: 0.55 + 0.4 * Double(i % 3) / 2,
+                                brightness: 0.45 + 0.45 * Double(i % 4) / 3, alpha: 1)
+            c.setFillColor(color.cgColor)
+            c.fill(CGRect(x: 0, y: 0, width: 60, height: 60))
+            c.setFillColor(gray: 1, alpha: 0.35)
+            c.fill(CGRect(x: 0, y: 30, width: 30, height: 30))
+            out["album-\(i)"] = c.makeImage()!
+        }
+        return out
+    }()
+
+    static let artwork = Artwork { covers[$0] ?? library[$0] }
 
     /// Hello (the device arrived at 100), the press at 101, Allow at 103, the covers at 103.5,
     /// the library at 104: the normal path. The exit is due at 111.1.
-    func allowed() -> AppState {
+    func allowed(albums: Int? = nil) -> AppState {
         var s = AppState(platform: .phone)
         s.service = .appleMusic
         let env = { (now: Double) in Dependencies(now: { now }, random: { _ in 0 }) }
@@ -149,8 +195,9 @@ import Testing
         _ = reduce(&s, .restored(token: 1, ok: false), env(100))
         _ = reduce(&s, .select, env(101))
         _ = reduce(&s, .authDone(token: s.top.token, ok: true), env(103))
-        _ = reduce(&s, .firstRunCovers(Self.ids), env(103.5))
-        let songs = Self.ids.enumerated().map { Track(id: "t\($0.offset)", title: "Song \($0.offset)", artist: "Artist", duration: 200, coverID: $0.element) }
+        let ids = albums.map { n in (0..<n).map { "album-\($0)" } } ?? Self.ids
+        _ = reduce(&s, .firstRunCovers(ids.map { FirstRunAlbum(cover: $0) }), env(103.5))
+        let songs = ids.enumerated().map { Track(id: "t\($0.offset)", title: "Song \($0.offset)", artist: "Artist", duration: 200, coverID: $0.element) }
         _ = reduce(&s, .tracksLoaded(token: s.top.token, playlist: s.albumsList, tracks: songs), env(104))
         return s
     }
@@ -227,7 +274,8 @@ import Testing
         #expect(out.top.screen == .main && out.navMove == .fade)
         let look = PhoneLook(size: Self.proMax, safe: Self.safe, screenHeight: PocketMeasures.phone.screenHeight)
         let shots: [(String, AppState, Double)] = [
-            ("music-2s", s, 105), ("music-4s", s, 107), ("music-end", s, 103 + FirstRunFlow.read),
+            ("music-2s", s, 105), ("music-3.5s", s, 106.5), ("music-end", s, 103 + FirstRunFlow.read),
+            ("line-switch-before", s, 103 + 4.0), ("line-switch-after", s, 103 + 4.2),
             ("hold", s, 103 + FirstRunFlow.read + 1.5), ("exit-mid", out, exitAt + 0.8), ("menu", out, exitAt + FirstRunFlow.exit + 0.2),
         ]
         for scale in [1, 3] {
@@ -241,12 +289,26 @@ import Testing
                     let px = rgb(b, look.screen.minX + 4, look.screen.minY + 4, scale)
                     #expect(min(px.r, px.g, px.b) > 180)
                     // The pen's light stays colored on the light screen, as in the mock: no white
-                    // rim around "Music" and no white disc at the i dot (MATCH 1090f9f). Nothing
-                    // may be lighter than the light screen's top, #f4f8fb (sum 743): 1090f9f had
-                    // about 1,400 such points here at 1x, the mock has none.
-                    let white = try lighterPoints(b, than: 748, in: look.screen, scale)
-                    #expect(white == 0, "\(white) points lighter than the screen at the hold")
+                    // disc at the i dot (MATCH 1090f9f). v2: the tiles have white frames, so only
+                    // the i dot's light is read: nothing there may be lighter than #f4f8fb.
+                    let dot = CGPoint(x: look.screen.minX + FirstMusic.origin.x + FirstMusic.dotAt.x * 0.37,
+                                      y: look.screen.minY + FirstMusic.origin.y + FirstMusic.dotAt.y * 0.37)
+                    let white = try lighterPoints(b, than: 748, in: CGRect(x: dot.x - 6, y: dot.y - 6, width: 12, height: 12), scale)
+                    #expect(white == 0, "\(white) points lighter than the screen at the i dot")
                 }
+            }
+        }
+    }
+
+    /// First run v2 MATCH: "Music" at 2 s, 3.5 s and the end for the four library sizes, 1x and 3x.
+    /// Fewer albums than tile places: the other places stay empty (the ribbon shows there).
+    @Test(arguments: [15, 60, 185, 400])
+    func theLibrarySizes(albums: Int) throws {
+        let s = allowed(albums: albums)
+        #expect(s.firstRun.covers.count == min(albums, FirstRunFlow.coverLimit))
+        for scale in [1, 3] {
+            for (name, time) in [("2s", 105.0), ("3.5s", 106.5), ("end", 103 + FirstRunFlow.read)] {
+                _ = try render(s, at: time, scale: scale, "first-run-v2/albums-\(albums)-music-\(name)@\(scale)x.png")
             }
         }
     }
