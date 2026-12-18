@@ -462,6 +462,7 @@ final class PhoneModel {
         default: break
         }
         store.send(action)
+        haptics?.readyFirmer()  // the Haptics row may have changed to Medium or Strong
         // CLA-308: Cover Flow opened or its middle moved: its covers start loading now, not on
         // the next 250 ms tick.
         // CLA-306: not on each finger move (up to 120 a second): the store's `onFlowMoved` starts

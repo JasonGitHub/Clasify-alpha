@@ -23,7 +23,8 @@ final class PhoneHaptics {
     private let pressGenerator = UIImpactFeedbackGenerator(style: .medium)
     /// CLA-311 (Jason 09:34 JST 12-15): the Now Playing icons' tap is light.
     private let iconGenerator = UIImpactFeedbackGenerator(style: .light)
-    /// The heavy and rigid styles of the Medium and Strong levels, each made at its first tap.
+    /// The heavy and rigid styles of the Medium and Strong levels, made and prepared once the
+    /// level needs them (`readyFirmer`), so their first tap is not late.
     private var heavyGenerator: UIImpactFeedbackGenerator?
     private var rigidGenerator: UIImpactFeedbackGenerator?
 
@@ -32,6 +33,18 @@ final class PhoneHaptics {
         generator.prepare()
         pressGenerator.prepare()
         iconGenerator.prepare()
+        readyFirmer()
+    }
+
+    /// Medium and Strong: makes and prepares the heavy and rigid generators, once. `PhoneModel`
+    /// calls it after each input it sends, so a change of the Haptics row readies them before the
+    /// next tap. Light and Off change nothing here.
+    func readyFirmer() {
+        guard let level = store?.state.haptics, level == .medium || level == .strong, heavyGenerator == nil else { return }
+        let heavy = UIImpactFeedbackGenerator(style: .heavy), rigid = UIImpactFeedbackGenerator(style: .rigid)
+        heavy.prepare()
+        rigid.prepare()
+        (heavyGenerator, rigidGenerator) = (heavy, rigid)
     }
 
     /// CLA-311: the tap of Now Playing's shuffle and repeat icons, lighter than a press (Jason
@@ -105,7 +118,8 @@ final class PhoneHaptics {
         return true
     }
 
-    /// Today's medium and light generators, or the heavy or rigid one, made at its first tap.
+    /// Today's medium and light generators, or the heavy or rigid one (made by `readyFirmer`, or
+    /// here if a tap comes first).
     private func impactGenerator(for style: HapticFeel.Style) -> UIImpactFeedbackGenerator {
         switch style {
         case .medium: return pressGenerator
