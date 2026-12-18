@@ -647,7 +647,7 @@ struct PocketScreen: View {
     /// text, at most 272 points wide, centered `bottom` points above the screen's bottom: 16,
     /// and 44 on Now Playing, over the time bar. The text wraps, with no "…". A first-time
     /// hint's tip has the same look (card BA, change 195).
-    nonisolated static func toast(_ text: String, bottom: CGFloat) -> some View {
+    static func toast(_ text: String, bottom: CGFloat) -> some View {
         toastBox(bottom: bottom) {
             Text(text).pocketFont(Pocket.toastType).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
