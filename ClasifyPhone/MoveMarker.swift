@@ -38,7 +38,7 @@ struct MoveMarker: UIViewRepresentable {
 }
 
 /// Move-120 probe (plan 2, S2/S3; log only): during a C move the app's own display link moves
-/// this clear 1 x 1 view by 1 pt on each tick (`MoveClock`), through SwiftUI state with no
+/// this clear 1 x 1 view on by 1 pt on each tick (`MoveClock`), through SwiftUI state with no
 /// animation. The app reads its drawn place at the next tick: if it moves on about every tick
 /// while the SwiftUI-animated screen moves on every second one, the app can draw at 120 and
 /// SwiftUI's animation clock holds 60; if it also moves on every second tick, the app as a whole
@@ -47,7 +47,9 @@ final class ClockMarkerView: UIView {
     @MainActor static weak var current: ClockMarkerView?
 }
 
-/// Move-120 probe: the step our display link sets during a C move; the marker sits at x 0 or 1.
+/// Move-120 probe: the step our display link sets during a C move. The marker sits at x = step
+/// mod 64 pt (Codex on #1043: with only 0 and 1, two steps that SwiftUI joins into one update
+/// would leave it in place, and a 60 Hz update path would read as none).
 @MainActor @Observable final class MoveClock {
     static let shared = MoveClock()
     var step = 0
@@ -57,7 +59,7 @@ struct ClockMarker: View {
     var body: some View {
         ClockMarkerRepresentable()
             .frame(width: 1, height: 1)
-            .offset(x: CGFloat(MoveClock.shared.step % 2))
+            .offset(x: CGFloat(MoveClock.shared.step % 64))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
