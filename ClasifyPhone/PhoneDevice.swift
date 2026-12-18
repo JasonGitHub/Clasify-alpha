@@ -21,6 +21,7 @@ struct PhoneDevice: View {
             .background(Color.black.ignoresSafeArea())
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
             .environment(\.moveMarker) { AnyView(MoveMarker()) }  // move-120: log only
+            .overlay(alignment: .topLeading) { ClockMarker() }  // move-120 probe: log only, clear 1 x 1
             .environment(\.firstRunFrames, Self.logFirstRun)  // first run "Fade in": log only
             .environment(\.firstRunCoverLog) { PlayLog.shared.add($0) }  // first run v2: covers loaded, log only
             .environment(\.firstRunMark) { Self.marks[$0] = CACurrentMediaTime() }  // first run 120: log only
@@ -54,7 +55,21 @@ struct PhoneDevice: View {
         // and doors move parts it is not in, so their drawn steps are not measured (no field).
         var request = request
         if name != "push" && name != "pop" { request?.drawn = nil }
+        let device = MoveFrames.Device(thermal: Self.thermal(ProcessInfo.processInfo.thermalState),
+                                       reduceMotion: UIAccessibility.isReduceMotionEnabled)
         PlayLog.shared.add(MoveFrames.line(name, times: times, screenMax: screen?.maximumFramesPerSecond ?? 0,
-                                               lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, request: request))
+                                               lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, device: device,
+                                               request: request))
+    }
+
+    /// Move-120 probe: the phone's heat in the move line's words.
+    nonisolated static func thermal(_ state: ProcessInfo.ThermalState) -> String {
+        switch state {
+        case .nominal: "nominal"
+        case .fair: "fair"
+        case .serious: "serious"
+        case .critical: "critical"
+        @unknown default: "unknown"
+        }
     }
 }

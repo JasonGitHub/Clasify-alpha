@@ -58,13 +58,24 @@ public struct FrameRateRequest: Sendable, Equatable {
         /// Move-120: the link ticks at which the moving screen's drawn place had changed; nil
         /// when not measured.
         public var drawn: Int?
+        /// Move-120 probe (plan 2, S1): way B's update link callbacks in the move, and the median
+        /// time between them (seconds; nil with fewer than 2). Nil for an A move.
+        public var updateTicks: Int?
+        public var updateEvery: Double?
+        /// Move-120 probe (plan 2, S2/S3): the link ticks at which the marker that the app's own
+        /// display link moves (one step per tick, no SwiftUI animation) was drawn at a new place.
+        public var ourSteps: Int?
 
-        public init(asked: Asked, period: Double?, ticks: Int? = nil, kind: LinkKind? = nil, drawn: Int? = nil) {
+        public init(asked: Asked, period: Double?, ticks: Int? = nil, kind: LinkKind? = nil, drawn: Int? = nil,
+                    updateTicks: Int? = nil, updateEvery: Double? = nil, ourSteps: Int? = nil) {
             self.asked = asked
             self.period = period
             self.ticks = ticks
             self.kind = kind
             self.drawn = drawn
+            self.updateTicks = updateTicks
+            self.updateEvery = updateEvery
+            self.ourSteps = ourSteps
         }
     }
 
@@ -72,8 +83,10 @@ public struct FrameRateRequest: Sendable, Equatable {
     /// two ways of asking for 120 Hz, so one log tells which one reaches SwiftUI's animation.
     /// A: the display link alone (as since CLA-364). B: the display link plus a UIKit update
     /// link on the window (`UIUpdateLink`, iOS 18), only while the move runs.
+    /// Move-120 probe (plan 2, S2/S3): C: the display link alone, and on each of its ticks it
+    /// moves a clear 1 x 1 marker by 1 pt with no SwiftUI animation (`ourStep`).
     public enum LinkKind: String, Sendable, Equatable {
-        case a = "A", b = "B"
+        case a = "A", b = "B", c = "C"
     }
 
     /// First run 120: one span of time, seconds on the display link's clock.
@@ -99,6 +112,8 @@ public struct FrameRateRequest: Sendable, Equatable {
         var periods: [Double] = []
         var kind: LinkKind = .a
         var drawn = 0
+        var updates: [Double] = []
+        var ours = 0
     }
 
     /// `Features.fastFrames`: off, nothing is ever asked (the moves still get their line).
@@ -108,7 +123,7 @@ public struct FrameRateRequest: Sendable, Equatable {
     /// Center). It lasts until the app is in front and lit again.
     public private(set) var held = false
     private var move: Move?
-    /// Move-120: the screen moves begun so far; even ones ask A, odd ones B.
+    /// Move-120: the screen moves begun so far; they take turns A, B, C.
     private var moves = 0
     /// First run 120 (Jason "2 yes figure it out", 12-18): the first run asks until this time
     /// (`AppState.firstRunFastUntil`). Always a time, never open: it cannot stick.
@@ -124,7 +139,7 @@ public struct FrameRateRequest: Sendable, Equatable {
     /// on has ended before (`moveEnded`), so the new one owns the request.
     public mutating func moveBegan(seq: Int, length: Double, at now: Double) {
         move = Move(seq: seq, until: now + min(length + Self.capExtra, Self.capMax), held: held,
-                    kind: moves % 2 == 0 ? .a : .b)
+                    kind: [LinkKind.a, .b, .c][moves % 3])
         moves += 1
     }
 
@@ -134,8 +149,12 @@ public struct FrameRateRequest: Sendable, Equatable {
         guard let move, move.seq == seq else { return nil }
         self.move = nil
         let asked: Asked = !enabled ? .switchOff : move.held ? .held : move.capHit ? .capHit : .yes
+        let gaps = zip(move.updates, move.updates.dropFirst()).map { $1 - $0 }
         return MoveReport(asked: asked, period: Self.median(move.periods), ticks: move.periods.count,
-                          kind: move.kind, drawn: move.drawn)
+                          kind: move.kind, drawn: move.drawn,
+                          updateTicks: move.kind == .b ? move.updates.count : nil,
+                          updateEvery: move.kind == .b ? Self.median(gaps) : nil,
+                          ourSteps: move.kind == .c ? move.ours : nil)
     }
 
     /// A display link tick at `now`, with the link's frame period. It counts for the running move,
@@ -166,6 +185,21 @@ public struct FrameRateRequest: Sendable, Equatable {
     public mutating func drawnStep() {
         guard var running = move, !running.capHit, !running.held else { return }
         running.drawn += 1
+        move = running
+    }
+
+    /// Move-120 probe (S1): way B's update link called back at `now` during the running move.
+    public mutating func updateTick(at now: Double) {
+        guard var running = move, running.kind == .b, !running.capHit, !running.held else { return }
+        running.updates.append(now)
+        move = running
+    }
+
+    /// Move-120 probe (S2/S3): at a link tick of a C move, the marker our own link moves was
+    /// drawn at a new place.
+    public mutating func ourStep() {
+        guard var running = move, running.kind == .c, !running.capHit, !running.held else { return }
+        running.ours += 1
         move = running
     }
 
@@ -299,4 +333,10 @@ public final class FrameRateRequests {
 
     /// Move-120: the moving screen's drawn place changed at this link tick.
     public func drawnStep() { request.drawnStep() }
+
+    /// Move-120 probe: way B's update link called back now.
+    public func updateTick() { request.updateTick(at: now()) }
+
+    /// Move-120 probe: the marker our own link moves was drawn at a new place at this tick.
+    public func ourStep() { request.ourStep() }
 }
