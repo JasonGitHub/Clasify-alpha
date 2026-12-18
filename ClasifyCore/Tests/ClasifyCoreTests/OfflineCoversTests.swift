@@ -172,6 +172,14 @@ struct OfflineCoversTests {
         let more = s.offlineCoversReadKey
         s.library.append(Playlist(id: "gym", name: "Gym", tracks: []))
         #expect(OfflineCovers.rearm(ranWith: more, now: s.offlineCoversReadKey))
+        // Codex on #1036: a read again that only brings covers (the same lists and songs, as
+        // after `askRereadForCovers`) also runs again.
+        let covers = s.offlineCoversReadKey
+        var road = s.library[1]
+        road.tracks[0].largeCoverID = Self.cover("R-new", 640)
+        s.library[1] = road
+        #expect(OfflineCovers.rearm(ranWith: covers, now: s.offlineCoversReadKey))
+        #expect(s.downloadedArt.ids.contains(Self.cover("R-new", 640)))
     }
 
     @Test func theLogLines() {

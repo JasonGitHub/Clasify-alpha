@@ -89,10 +89,11 @@ public enum OfflineCovers {
 }
 
 extension OfflineCovers {
-    /// What the reads gave so far, in counts only, so the phone can check it on each state
-    /// change for little cost: the lists, the lists read, and the songs in all lists.
+    /// What the reads gave so far, in two numbers, so the phone can check it on each state
+    /// change for no cost: `AppState.albumListsGeneration` (changes with each change of the
+    /// library, also a read again that only brings covers, Codex on #1036) and the lists read.
     public struct ReadKey: Equatable, Sendable {
-        public var lists: Int, read: Int, songs: Int
+        public var generation: Int, read: Int
     }
 
     /// Codex on set 130 (#1034): a playlist or library read that lands after the downloaded
@@ -112,10 +113,9 @@ public struct DownloadedArt: Equatable, Sendable {
 }
 
 extension AppState {
-    /// The reads so far in counts (`OfflineCovers.ReadKey`); one pass over the lists, no covers.
+    /// The reads so far (`OfflineCovers.ReadKey`): two numbers, no pass over the lists.
     public var offlineCoversReadKey: OfflineCovers.ReadKey {
-        OfflineCovers.ReadKey(lists: library.count, read: loadedTracks.count,
-                              songs: library.reduce(0) { $0 + $1.tracks.count })
+        OfflineCovers.ReadKey(generation: albumListsGeneration, read: loadedTracks.count)
     }
 
     /// The covers that the phone's main menu asks (`OfflineCovers.mainArtID`, large) for the
