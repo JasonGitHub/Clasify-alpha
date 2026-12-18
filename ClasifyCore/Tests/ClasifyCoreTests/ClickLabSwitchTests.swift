@@ -61,6 +61,18 @@ import Testing
         #expect(!s.clickLab)
     }
 
+    /// Codex P3 on #1027: a turn away from the top step and back starts the count again, also
+    /// with no press on the other step.
+    @Test func aTurnAwayAndBackStartsTheCountAgain() {
+        var s = phoneAbout()
+        press(&s, 6, from: 1002, gap: 0.2)
+        send(&s, .wheel(1), now: 1003.1)
+        #expect(s.aboutPresses.isEmpty)
+        send(&s, .wheel(-1), now: 1003.2)
+        press(&s, 1, from: 1003.3)
+        #expect(!s.clickLab)
+    }
+
     /// The capybara wakes and waves on each press as before: the same state as a count that never
     /// reaches 7 (`without` drops its count before each press), but for the switch's own parts.
     @Test func eachPressActsOnTheCapybaraAsBefore() {
