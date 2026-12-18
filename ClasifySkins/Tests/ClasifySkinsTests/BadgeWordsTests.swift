@@ -42,10 +42,19 @@ struct BadgeWordsTests {
         }
         let renderer = ImageRenderer(content: canvas)
         renderer.scale = Self.scale
-        let bits = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+        let image = try #require(renderer.cgImage)
+        // Drawn again into known bytes (RGBA, 8 bits) so the alpha reads are fast.
+        let w = image.width, h = image.height
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        try bytes.withUnsafeMutableBytes { raw in
+            let context = try #require(CGContext(
+                data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
         var minX = Int.max, minY = Int.max, maxX = -1, maxY = -1
-        for y in 0..<bits.pixelsHigh {
-            for x in 0..<bits.pixelsWide where (bits.colorAt(x: x, y: y)?.alphaComponent ?? 0) >= 0.5 {
+        for y in 0..<h {
+            for x in 0..<w where bytes[(y * w + x) * 4 + 3] >= 128 {
                 minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
             }
         }
@@ -54,20 +63,29 @@ struct BadgeWordsTests {
                       width: CGFloat(maxX + 1 - minX) / Self.scale, height: CGFloat(maxY + 1 - minY) / Self.scale)
     }
 
+    /// Within 0.1 pt: one pixel at 10x.
     func expectClose(_ a: CGRect, _ b: CGRect, _ what: String) {
         for (x, y, edge) in [(a.minX, b.minX, "left"), (a.maxX, b.maxX, "right"), (a.minY, b.minY, "top"), (a.maxY, b.maxY, "bottom")] {
-            #expect(abs(x - y) <= 0.1, "\(what) \(edge): \(x) vs \(y)")
+            #expect(abs(x - y) <= 0.1 + 1e-6, "\(what) \(edge): \(x) vs \(y)")
         }
+    }
+
+    /// The words as `AudioBadgeLine` now draws them: the shape by its baseline.
+    func shapeWords(_ text: String) -> some View {
+        let words = BadgeWords.shape(text)
+        return Color.clear.frame(width: 0, height: 0)
+            .overlay(alignment: .topLeading) {
+                PlacedShape(source: words.path).fill(AudioBadgeLine.ink)
+                    .frame(width: words.width, height: words.ascent + words.descent)
+                    .offset(x: AudioBadgeLine.wordsLeft, y: AudioBadgeLine.wordsBaseline - words.ascent)
+            }
     }
 
     @Test func theWordShapeHasTheTextsPlaceAndSize() throws {
         for badge in [AudioBadge.lossless, .hiResLossless] {
-            let words = BadgeWords.shape(badge.rawValue)
-            let shape = words.path.boundingRect
-                .offsetBy(dx: AudioBadgeLine.wordsLeft, dy: AudioBadgeLine.wordsBaseline - words.ascent)
-            expectClose(shape, try ink(textWords(badge.rawValue)), "\(badge) words")
+            expectClose(try ink(shapeWords(badge.rawValue)), try ink(textWords(badge.rawValue)), "\(badge) words")
             // Made once: the same shape again.
-            #expect(BadgeWords.shape(badge.rawValue).path.boundingRect == words.path.boundingRect)
+            #expect(BadgeWords.shape(badge.rawValue).path.boundingRect == BadgeWords.shape(badge.rawValue).path.boundingRect)
         }
     }
 
