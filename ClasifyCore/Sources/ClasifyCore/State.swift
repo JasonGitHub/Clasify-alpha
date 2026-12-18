@@ -1762,10 +1762,14 @@ public struct AppState: Equatable, Sendable {
     /// Kept in `albumLists` until an input changes, as `albums` is: `refreshArt` runs often.
     var artPool: [Track] { albumLists.artPool { makeArtPool() } }
     private func makeArtPool() -> [Track] {
+        makeArtPool(offline: features.offlineMode ? offlineBox.value.filter : nil, playlists: coverFlowPlaylists)  // CLA-365 (Codex on #1000)
+    }
+    /// The pool with these downloaded songs only (nil: all) and these playlists. `downloadedArt`
+    /// asks it with the downloaded set while online too.
+    func makeArtPool(offline: DownloadedSet?, playlists: [Playlist]) -> [Track] {
         var seen: Set<String> = []
         var albums: Set<String> = []
         var pool: [Track] = []
-        let offline = features.offlineMode ? offlineBox.value.filter : nil  // CLA-365 (Codex on #1000)
         for track in albumTracks where offline?.has(track) ?? true {
             // An album's cover is its first song's with one, as in Cover Flow (`albumCoverIDs`).
             guard let id = track.coverID else { continue }
@@ -1773,7 +1777,7 @@ public struct AppState: Equatable, Sendable {
             guard seen.insert(id).inserted else { continue }
             pool.append(track)
         }
-        for playlist in coverFlowPlaylists {
+        for playlist in playlists {
             guard let cover = Self.coverFlowCover(playlist), seen.insert(cover.small).inserted else { continue }
             pool.append(Track(id: playlist.id, title: playlist.name, artist: "", duration: 0, coverID: cover.small, largeCoverID: cover.large))
         }
@@ -2150,9 +2154,12 @@ public struct AppState: Equatable, Sendable {
     /// CLA-220: the playlists that Cover Flow shows: none with Albums only or where the service
     /// has no playlist covers (Spotify, On This Mac).
     var coverFlowPlaylists: [Playlist] {
-        guard words.coverFlowPlaylists, coverFlowShows == .all else { return [] }
+        guard coverFlowPlaylistsShown else { return [] }
         return library.filter { !Playlist.isHidden($0.id) && showsOffline(playlist: $0.id) }  // CLA-365
     }
+
+    /// Cover Flow shows playlists at all (Apple Music, the setting All).
+    var coverFlowPlaylistsShown: Bool { words.coverFlowPlaylists && coverFlowShows == .all }
 
     /// A Cover Flow cover by its ID: an album (`album(_:)`), or a playlist that Cover Flow shows.
     public func coverFlowItem(_ id: String) -> Album? {
