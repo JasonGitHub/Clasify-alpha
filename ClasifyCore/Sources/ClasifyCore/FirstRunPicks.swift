@@ -28,6 +28,20 @@ public struct FirstRunAlbum: Equatable, Sendable {
     private static func fold(_ s: String) -> String {
         s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
+
+    /// Plan C (CTO OK 19:18 JST 12-18): the small read's songs to ask the catalog for: the first
+    /// song of each album, at most `limit`, in order. An album is its name and the song's artist,
+    /// the key the first read gives the same song (`init(_ track:)`). Songs with no album name
+    /// are left to the first read.
+    public static func onePerAlbum(_ songs: [(album: String?, artist: String)], limit: Int) -> [Int] {
+        var keys = Set<String>(), out: [Int] = []
+        for (i, song) in songs.enumerated() where out.count < limit {
+            guard let name = song.album, !fold(name).isEmpty else { continue }
+            let key = FirstRunAlbum(cover: "", name: name, artist: song.artist).key
+            if keys.insert(key).inserted { out.append(i) }
+        }
+        return out
+    }
 }
 
 /// Which album each tile place and each silk rider of the first run shows (first run v2, Jason's
@@ -126,10 +140,10 @@ public struct FirstRunPicks: Equatable, Sendable {
     }
 
     /// The play log line at the end of the writing (counts and times only, no names, no IDs):
-    /// "first run covers: 185 albums read, 40 loaded at the pen start, 103 at the end, read 640 ms".
-    /// `readMs` nil: no covers came.
-    public static func logLine(albums: Int, atPen: Int, atEnd: Int, readMs: Int?) -> String {
-        "first run covers: \(albums) album\(albums == 1 ? "" : "s") read, \(atPen) loaded at the pen start, "
-            + "\(atEnd) at the end, read \(readMs.map { "\($0) ms" } ?? "-")"
+    /// "first run covers: 185 albums read, known at 640 ms, loaded at the pen start 40 of 103, 103 at the end".
+    /// `knownMs`: the first covers after Allow, nil when none came. `atPenOf`: the covers known at the pen start.
+    public static func logLine(albums: Int, knownMs: Int?, atPen: Int, atPenOf: Int, atEnd: Int) -> String {
+        "first run covers: \(albums) album\(albums == 1 ? "" : "s") read, known at \(knownMs.map { "\($0) ms" } ?? "-"), "
+            + "loaded at the pen start \(atPen) of \(atPenOf), \(atEnd) at the end"
     }
 }

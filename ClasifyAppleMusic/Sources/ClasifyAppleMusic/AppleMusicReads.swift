@@ -535,20 +535,32 @@ public enum AppleMusicReads {
     // MARK: Artists and Songs (card BN)
 
     /// The iPhone first run (CTO 21:00 UTC 12-17): the covers of the first `limit` library albums,
-    /// for the tiles that write "Music" only. One small read-only request, before the full song read
-    /// ends. Albums with no cover that `cover(_:)` allows are left out. Each album carries its name
-    /// and artist, so the first run shows an album once (first run v2).
+    /// for the tiles that write "Music" only, before the full song read ends. Plan C (CTO OK 19:18
+    /// JST 12-18): on the iPhone a library album's own artwork is a `musicKit://` URL that
+    /// `cover(_:)` does not take (build 130: 0 of 29), so the read takes the first `songLimit`
+    /// library songs, one song per album (`FirstRunAlbum.onePerAlbum`), and asks the catalog for
+    /// their covers in one read (`catalogCovers`, as the first read does): Apple's image server
+    /// only, no new cover source. Each album has the first read's key (album name + song artist),
+    /// so a tile never shows it twice. Albums with no cover are left out. Read-only.
     static func firstRunCovers(limit: Int) async throws -> [FirstRunAlbum] {
-        var request = MusicLibraryRequest<MusicKit.Album>()
-        request.limit = limit
-        let items = try await request.response().items
-        let albums = items.compactMap { album -> FirstRunAlbum? in
-            guard let small = cover(album.artwork)?.small else { return nil }
-            return FirstRunAlbum(cover: small, name: album.title, artist: album.artistName)
+        let started = ContinuousClock.now
+        var request = MusicLibraryRequest<Song>()
+        request.limit = firstRunSongLimit
+        let items = Array(try await request.response().items)
+        let songs = FirstRunAlbum.onePerAlbum(items.map { ($0.albumTitle, $0.artistName) }, limit: limit).map { items[$0] }
+        let read = PlayLog.ms(since: started)
+        let catalog = await catalogCovers(songs).covers
+        let albums = songs.compactMap { song -> FirstRunAlbum? in
+            guard let small = (cover(song.artwork) ?? catalog[song.id])?.small else { return nil }
+            return FirstRunAlbum(cover: small, name: song.albumTitle, artist: song.artistName)
         }
-        PlayLog.shared.add(firstRunArtLine(items.map(\.artwork), covers: albums.count))
+        PlayLog.shared.add(firstRunArtLine(songs.map(\.artwork), covers: albums.count)
+            + "; \(items.count) songs read in \(read) ms, all in \(PlayLog.ms(since: started)) ms")
         return albums
     }
+
+    /// The songs the first run's small read takes, to find up to 103 albums in them.
+    static let firstRunSongLimit = 300
 
     /// The first run's small read, in the play log (12-18, log only, to prove why it gave no
     /// covers): its albums, the usable covers, and the artworks' URL schemes and hosts, counted.

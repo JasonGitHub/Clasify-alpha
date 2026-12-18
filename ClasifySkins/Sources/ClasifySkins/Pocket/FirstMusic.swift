@@ -360,8 +360,8 @@ enum FirstMusic {
 /// in memory, no swap in flight). Also counts the loaded covers for the play log line.
 @MainActor final class FirstMusicPicks {
     private(set) var picks = FirstRunPicks()
-    /// The loaded covers at the pen start; the line went out.
-    var atPen: Int?, logged = false
+    /// The loaded covers at the pen start, of the covers known then; the line went out.
+    var atPen: Int?, atPenOf = 0, logged = false
 
     func places(albums: Int) -> [Bool] { picks.places(albums: albums, places: FirstMusic.tiles.count) }
     func tile(_ place: Int, ready: [String]) -> String? { picks.tile(place, ready: ready) }
@@ -480,12 +480,13 @@ struct FirstMusicView: View {
         guard fixedTime == nil, let coverLog, !picks.logged else { return }
         let listed = Set(flow.covers)
         let loaded = ready.filter { listed.contains($0) }.count
-        if picks.atPen == nil, t >= 1.15 { picks.atPen = loaded }
+        if picks.atPen == nil, t >= 1.15 { picks.atPen = loaded; picks.atPenOf = listed.count }
         guard t >= FirstMusic.read else { return }
         picks.logged = true
-        var readMs: Int?
-        if let came = flow.coversAt, let start = flow.startAt { readMs = Int((max(0, came - start) * 1000).rounded()) }
-        coverLog(FirstRunPicks.logLine(albums: flow.covers.count, atPen: picks.atPen ?? loaded, atEnd: loaded, readMs: readMs))
+        var knownMs: Int?
+        if let came = flow.coversAt, let start = flow.startAt { knownMs = Int((max(0, came - start) * 1000).rounded()) }
+        coverLog(FirstRunPicks.logLine(albums: flow.covers.count, knownMs: knownMs, atPen: picks.atPen ?? loaded,
+                                       atPenOf: picks.atPen == nil ? listed.count : picks.atPenOf, atEnd: loaded))
         let on = picks.places(albums: flow.covers.count).filter { $0 }.count
         func ms(_ at: Double?) -> Int? {
             guard let at, let start = flow.startAt else { return nil }
