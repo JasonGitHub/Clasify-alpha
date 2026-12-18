@@ -45,20 +45,22 @@ enum TrakProbe {
         #endif
     }
 
-    static func resolved(size: CGFloat, weight: Font.Weight) -> String {
-        guard #available(iOS 26, macOS 26, *) else { return "n/a" }
-        let font = Font.helvetica(size, weight: weight).resolve(in: EnvironmentValues().fontResolutionContext)
-        let ct = font.ctFont
-        let name = CTFontCopyPostScriptName(ct) as String
-        let traits = CTFontCopyTraits(ct) as NSDictionary
-        return "\(name) \(f(CTFontGetSize(ct))) asc \(f(CTFontGetAscent(ct))) desc \(f(CTFontGetDescent(ct))) lead \(f(CTFontGetLeading(ct))) traits \(traits[kCTFontWeightTrait as String] ?? "-")"
+    /// The system font (SF) at the weight, as Core Text measures it.
+    static func systemWidth(_ text: String, size: CGFloat, bold: Bool) -> CGFloat {
+        #if canImport(UIKit)
+        let font = UIFont.systemFont(ofSize: size, weight: bold ? .bold : .medium) as CTFont
+        #else
+        let font = NSFont.systemFont(ofSize: size, weight: bold ? .bold : .medium) as CTFont
+        #endif
+        let string = CFAttributedStringCreate(nil, text as CFString, [kCTFontAttributeName: font] as CFDictionary)!
+        return CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(string), nil, nil, nil))
     }
 
-    static func resolvedWidth(_ text: String, size: CGFloat, weight: Font.Weight) -> CGFloat {
-        guard #available(iOS 26, macOS 26, *) else { return -1 }
-        let ct = Font.helvetica(size, weight: weight).resolve(in: EnvironmentValues().fontResolutionContext).ctFont
-        let string = CFAttributedStringCreate(nil, text as CFString, [kCTFontAttributeName: ct] as CFDictionary)!
-        return CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(string), nil, nil, nil))
+    static func metrics(_ name: String, _ size: CGFloat, _ k: CGFloat) -> String {
+        let a = CTFontCreateWithName(name as CFString, size, nil), b = CTFontCreateWithName(name as CFString, size * k, nil)
+        let ha = CTFontGetAscent(a) + CTFontGetDescent(a) + CTFontGetLeading(a)
+        let hb = (CTFontGetAscent(b) + CTFontGetDescent(b) + CTFontGetLeading(b)) / k
+        return "line h \(f(ha)) vs \(f(hb)) asc \(f(CTFontGetAscent(a))) vs \(f(CTFontGetAscent(b) / k)) lead \(f(CTFontGetLeading(a)))"
     }
 
     @MainActor static func round7(k: CGFloat) -> [String] {
@@ -67,8 +69,8 @@ enum TrakProbe {
                                      ("Clair de Lune", 17.0, .bold), ("Settings", 11.0, .medium)] as [(String, CGFloat, Font.Weight)] {
             let a = swiftUISize(text, size: size, weight: weight), b = swiftUISize(text, size: size * k, weight: weight)
             out.append("R7 \(text): SwiftUI w \(f(a.width)) vs \(f(b.width / k)) h \(f(a.height)) vs \(f(b.height / k)); "
-                       + "resolved CT w \(f(resolvedWidth(text, size: size, weight: weight))) vs \(f(resolvedWidth(text, size: size * k, weight: weight) / k))")
-            out.append("R7   font \(resolved(size: size, weight: weight)) | \(resolved(size: size * k, weight: weight))")
+                       + "SF w \(f(systemWidth(text, size: size, bold: weight == .bold))) vs \(f(systemWidth(text, size: size * k, bold: weight == .bold) / k))")
+            out.append("R7   HN " + metrics(weight == .bold ? "HelveticaNeue-Bold" : "HelveticaNeue-Medium", size, k))
         }
         return out
     }
