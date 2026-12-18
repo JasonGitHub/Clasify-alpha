@@ -172,6 +172,10 @@ extension ReducerRun {
             flow.allKeys = flow.keys.filter { !first.contains($0) }
             s.firstRunBox.value = flow
         } else {
+            // An album the All read gave keeps its cover (a tile may show it): only its place moves
+            // up, so it never shows twice under a second cover (Codex P2 on #1033).
+            let known = Dictionary(tail.map { ($0.key, $0.cover) }) { first, _ in first }
+            let songs = songs.map { album in known[album.key].map { FirstRunAlbum(cover: $0, key: album.key) } ?? album }
             setFirstRunAlbums(lead + songs + tail)
             let first = Set((lead + songs).map(\.key))
             s.firstRunBox.value.allKeys.removeAll { first.contains($0) }

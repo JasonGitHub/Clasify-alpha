@@ -422,6 +422,18 @@ import Testing
             #expect(early.firstRun.covers == ["cover-p", "cover-q", "cover-b"])
             read(&early, songs, now: 105)
             #expect(early.firstRun.covers == ["cover-a", "cover-b", "cover-p", "cover-q"])
+            // Codex P2 on #1033: the same album with another cover ID in the first read keeps the
+            // cover the All read gave (a tile may already show it), so it never shows twice.
+            var other = newPhone()
+            let otherToken = allRead(allowed(&other)) ?? -1
+            let album = Album(id: "b", name: "B", artist: "y")
+            var allB = playlistSongs, firstB = songs
+            allB[2].coverID = "cover-b-all"
+            allB[2].album = album
+            firstB[2].album = album
+            send(&other, .artTracksRead(token: otherToken, playlist: Playlist.allSongsID, tracks: allB), now: 104)
+            read(&other, firstB, now: 105)
+            #expect(other.firstRun.covers == ["cover-a", "cover-b-all", "cover-p", "cover-q"])
             var late = newPhone()
             let lateToken = allRead(allowed(&late)) ?? -1
             read(&late, songs, now: 105)
