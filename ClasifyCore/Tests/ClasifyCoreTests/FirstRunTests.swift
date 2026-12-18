@@ -260,7 +260,7 @@ import Testing
             _ = allowed(&planC)
             picked = FirstRunAlbum.onePerAlbum(library.map { ($0.album?.name, $0.artist) }, limit: FirstRunFlow.coverLimit)
             let small = picked.map { FirstRunAlbum(cover: library[$0].coverID ?? "", name: library[$0].album?.name, artist: library[$0].artist) }
-            send(&planC, .firstRunCovers(small), now: 103.6)
+            send(&planC, .firstRunCovers(small, albums: 29), now: 103.6)
             read(&planC, library, now: 104.1)
         }
         #expect(picked.count == 29)

@@ -3,6 +3,18 @@ import Foundation
 /// One album of the iPhone first run: its cover (`Track.coverID` form) and its key. Two entries
 /// with the same album name and artist are one album (Jason, 12-18: "absolutely no duplicate"),
 /// even when their cover IDs differ (a library album and the same album from a song).
+/// The first run's small read (`Library.firstRunCovers`): its albums with covers, and how many
+/// albums the library has, counted up to the read's limit (0: not counted).
+public struct FirstRunSmallRead: Equatable, Sendable {
+    public var albums: [FirstRunAlbum]
+    public var libraryAlbums: Int
+
+    public init(albums: [FirstRunAlbum] = [], libraryAlbums: Int = 0) {
+        self.albums = albums
+        self.libraryAlbums = libraryAlbums
+    }
+}
+
 public struct FirstRunAlbum: Equatable, Sendable {
     public var cover: String
     public var key: String

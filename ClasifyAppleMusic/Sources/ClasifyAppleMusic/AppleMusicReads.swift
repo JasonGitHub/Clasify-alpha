@@ -542,10 +542,14 @@ public enum AppleMusicReads {
     /// their covers in one read (`catalogCovers`, as the first read does): Apple's image server
     /// only, no new cover source. Each album has the first read's key (album name + song artist),
     /// so a tile never shows it twice. Albums with no cover are left out. Read-only.
-    static func firstRunCovers(limit: Int) async throws -> [FirstRunAlbum] {
+    /// CTO review of #1038: the songs read can hold only some of the albums of a large library, so
+    /// the library's albums are also counted (the read of before, up to `limit`, no covers): the
+    /// tile places are for all of them (`FirstRunFlow.placeAlbums`), not only those found.
+    static func firstRunCovers(limit: Int) async throws -> FirstRunSmallRead {
         let started = ContinuousClock.now
+        async let counted = libraryAlbumCount(limit: limit)
         var request = MusicLibraryRequest<Song>()
-        request.limit = firstRunSongLimit
+        request.limit = FirstRunFlow.songLimit
         let items = Array(try await request.response().items)
         let songs = FirstRunAlbum.onePerAlbum(items.map { ($0.albumTitle, $0.artistName) }, limit: limit).map { items[$0] }
         let read = PlayLog.ms(since: started)
@@ -554,13 +558,20 @@ public enum AppleMusicReads {
             guard let small = (cover(song.artwork) ?? catalog[song.id])?.small else { return nil }
             return FirstRunAlbum(cover: small, name: song.albumTitle, artist: song.artistName)
         }
+        let library = await counted
         PlayLog.shared.add(firstRunArtLine(songs.map(\.artwork), covers: albums.count)
-            + "; \(items.count) songs read in \(read) ms, all in \(PlayLog.ms(since: started)) ms")
-        return albums
+            + "; library albums \(library.map { "\($0)" } ?? "not counted") (limit \(limit)); "
+            + "\(items.count) songs read in \(read) ms, all in \(PlayLog.ms(since: started)) ms")
+        return FirstRunSmallRead(albums: albums, libraryAlbums: library ?? 0)
     }
 
-    /// The songs the first run's small read takes, to find up to 103 albums in them.
-    static let firstRunSongLimit = 300
+    /// The library's albums, counted up to `limit` (one small read, no songs, no covers). nil when
+    /// the read fails.
+    private static func libraryAlbumCount(limit: Int) async -> Int? {
+        var request = MusicLibraryRequest<MusicKit.Album>()
+        request.limit = limit
+        return try? await request.response().items.count
+    }
 
     /// The first run's small read, in the play log (12-18, log only, to prove why it gave no
     /// covers): its albums, the usable covers, and the artworks' URL schemes and hosts, counted.
