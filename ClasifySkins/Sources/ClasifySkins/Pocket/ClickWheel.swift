@@ -492,7 +492,7 @@ struct ClickWheel: View {
             if let glow = self.label, glow.breathes, glow.zones.contains(zone), let flat, zone == .play {
                 // First run v2 (spec section 3): the iPhone's Play hint breathes with the center
                 // light. When it shows and stops is as built.
-                PlayHintLabel(from: glow.from, base: flat.label, label: label)
+                PlayHintLabel(from: glow.from, base: flat.label, unit: wheelSize / Self.size, label: label)
             } else if let glow = self.label, glow.zones.contains(zone) {
                 GlowingLabel(from: glow.from, label: label)
             } else if let flat {

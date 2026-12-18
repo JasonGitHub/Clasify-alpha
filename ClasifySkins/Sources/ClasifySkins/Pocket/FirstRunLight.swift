@@ -20,13 +20,18 @@ enum FirstRunLight {
     static let fadeIn = 0.6
     /// The wrap on the button edge: radial, (part of the radius, alpha).
     static let wrapStops: [(Double, Double)] = [(0.8, 0), (0.9, 0.06), (0.97, 0.2), (1, 0.34)]
-    /// The Play hint's white copy: a fixed glow, 1.6 pt rgba(207,230,255,.85), 5 pt
-    /// rgba(159,208,255,.6), 10 pt alpha .3.
+    /// The Play hint's white copy: a fixed glow, the mock's CSS `drop-shadow` 1.6 px
+    /// rgba(207,230,255,.85), 5 px rgba(159,208,255,.6), 10 px alpha .3 (mock wheel units).
     static let playShadows: [(radius: CGFloat, opacity: Double, color: Color)] = [
         (1.6, 0.85, Color(red: 207 / 255, green: 230 / 255, blue: 1)),
         (5, 0.6, Color(red: 159 / 255, green: 208 / 255, blue: 1)),
         (10, 0.3, Color(red: 159 / 255, green: 208 / 255, blue: 1)),
     ]
+
+    /// SwiftUI's `.shadow(radius:)` per CSS `drop-shadow` blur length. Measured (CTO review,
+    /// 13:55 JST 12-18): CSS `drop-shadow(0 0 B)` is a Gaussian with sigma = B in Chromium;
+    /// SwiftUI's radius r gives sigma = about r / 2 (macOS CI probe: r 10 -> 5.4, r 5 -> 3.3).
+    static let shadowPerCSS: CGFloat = 2
 
     /// The breath `v`, 0 to 1, `t` seconds from the start: cosine eased in 1.7 s, out in 2.6 s.
     static func breath(_ t: Double) -> Double {
@@ -160,6 +165,8 @@ struct CenterWrap: View {
 struct PlayHintLabel<Label: View>: View {
     let from: Double
     let base: Color
+    /// Points per mock wheel unit (the wheel's size / 225), as the labels.
+    let unit: CGFloat
     let label: Label
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
@@ -171,9 +178,9 @@ struct PlayHintLabel<Label: View>: View {
             TimelineView(.animation(minimumInterval: effectInterval, paused: reduceMotion || fixedTime != nil)) { context in
                 label
                     .foregroundStyle(.white)
-                    .shadow(color: FirstRunLight.playShadows[0].color.opacity(FirstRunLight.playShadows[0].opacity), radius: FirstRunLight.playShadows[0].radius)
-                    .shadow(color: FirstRunLight.playShadows[1].color.opacity(FirstRunLight.playShadows[1].opacity), radius: FirstRunLight.playShadows[1].radius)
-                    .shadow(color: FirstRunLight.playShadows[2].color.opacity(FirstRunLight.playShadows[2].opacity), radius: FirstRunLight.playShadows[2].radius)
+                    .shadow(color: FirstRunLight.playShadows[0].color.opacity(FirstRunLight.playShadows[0].opacity), radius: FirstRunLight.playShadows[0].radius * FirstRunLight.shadowPerCSS * unit)
+                    .shadow(color: FirstRunLight.playShadows[1].color.opacity(FirstRunLight.playShadows[1].opacity), radius: FirstRunLight.playShadows[1].radius * FirstRunLight.shadowPerCSS * unit)
+                    .shadow(color: FirstRunLight.playShadows[2].color.opacity(FirstRunLight.playShadows[2].opacity), radius: FirstRunLight.playShadows[2].radius * FirstRunLight.shadowPerCSS * unit)
                     .opacity(FirstRunLight.play(at: (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from, reduceMotion: reduceMotion))
             }
         }
