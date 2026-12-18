@@ -123,41 +123,33 @@ enum FirstHello {
         return (Double(lo) + (u - table[lo]) / (table[hi] - table[lo])) / Double(table.count - 1)
     }
 
-    // MARK: The camera: one camera for the word, close on the pen while it starts.
-
-    /// The word's points, smoothed (the mock's `PS`), in path units.
-    static let smoothed: [CGPoint] = {
-        let pt = resample(polyline, count: 600).points
-        return pt.indices.map { i in
-            var x: CGFloat = 0, y: CGFloat = 0
-            for q in -45...45 {
-                let p = pt[min(600, max(0, i + q))]
-                x += p.x; y += p.y
-            }
-            return CGPoint(x: x / 91, y: y / 91)
-        }
-    }()
+    // MARK: The camera: one slow move for the word.
 
     /// The word's top left on the screen, in units.
     static func wordOrigin(screenHeight: CGFloat) -> CGPoint {
         CGPoint(x: (Pocket.screenWidth - Hello.size.width) / 2, y: screenHeight / 2 - Hello.size.height / 2 + wordDrop)
     }
 
+    /// The pen path's points, evenly along its length (the mock's `PT`), in path units.
+    static let even: [CGPoint] = resample(polyline, count: 600).points
+
+    /// The mean height of the pen path's points on the screen, in units (the mock's `CAMY`).
+    static func camY(screenHeight: CGFloat) -> CGFloat {
+        let mean = even.reduce(0) { $0 + $1.y } / CGFloat(even.count)
+        return wordOrigin(screenHeight: screenHeight).y + mean * CGFloat(Hello.unit)
+    }
+
     /// The camera at `t`: the word's scale and its offset (a point p of the screen goes to
-    /// offset + scale x p).
+    /// offset + scale x p). Version 2, "one slow move" (Jason 12-18: the way hello moved felt
+    /// weird): it starts a little close and left, and drifts back to rest at 1.24 around the
+    /// screen's middle. It never follows the pen.
     static func camera(at t: Double, screenHeight: CGFloat) -> (scale: CGFloat, offset: CGSize) {
-        let ce = min(max((t - lead) / (write + 0.3), 0), 1)
-        let bb = CGFloat(smooth(ce / 0.2) * (1 - smooth((ce - 0.3) / 0.7)))
-        let z = zoom * (1 + 1.35 * bb)
-        let at = min(max(written(at: t), 0), 1) * 600, i = min(599, Int(at)), f = CGFloat(at - Double(i))
-        let a = smoothed[i], b = smoothed[i + 1], o = wordOrigin(screenHeight: screenHeight)
-        let unit = CGFloat(Hello.unit)
-        let px: CGFloat = a.x + (b.x - a.x) * f, py: CGFloat = a.y + (b.y - a.y) * f
-        let focus = CGPoint(x: o.x + px * unit, y: o.y + py * unit)
+        let ce = CGFloat(smooth((t - lead) / (write + 1.5)))
+        let z = zoom * (1 + 0.5 * (1 - ce))
         let (mx, my) = (Pocket.screenWidth / 2, screenHeight / 2)
-        let rx = mx + (focus.x - mx) * zoom, ry = my + (focus.y - my) * zoom
-        let cx = rx + (mx - rx) * bb * 0.9, cy = ry + (my - ry) * bb * 0.9
-        return (z, CGSize(width: cx - z * focus.x, height: cy - z * focus.y))
+        let wx = mx + (126 - mx) * CGFloat(1 - smooth((t - lead) / (write + 0.2)))
+        let wy = my + (camY(screenHeight: screenHeight) - my) * (1 - ce)
+        return (z, CGSize(width: mx - z * wx, height: my - z * wy))
     }
 
     // MARK: The silk
@@ -293,42 +285,63 @@ struct FirstHelloView: View {
     }
 }
 
-/// The word in the mock's mode N layers (`#L4`), in path units: a soft color glow under it, a
-/// shadow, the rainbow line with a darker edge, a white shine and a thin top line; the glint.
+/// The word, first run version 2 (spec section 2; the mock's `#L4` after its "sharper hello"
+/// step), in path units: the soft color glow and the shade as built, a new soft color glow, then
+/// crisp strokes only (no blur: blurred strokes looked "non retina" on Jason's phone): the
+/// rainbow line, its dark rim, the rainbow top, three faint white strokes and a two-stroke
+/// white core; the glint. One Canvas, larger than the word by `pad` on each side, so no glow is
+/// cut at the word's frame; its layout size is the word's.
 struct FirstHelloWord: View {
     let written: Double
     let glint: ClosedRange<Double>?
     /// PR C: Hello lets go of its light from its start (the mock's dash offset in `ym()`).
     var from: Double = 0
 
+    /// The room around the word for the glows, in points: past the widest glow's tail
+    /// (13 units wide, blur 3.2, 7 down: 6.5 + 7 + 4 x 3.2 = 26.3 units = 17.5 points).
+    static let pad: CGFloat = 20
+
+    /// The glows' tail rule (`SoftGlow.tail`): the share of each glow's peak where its blur stops.
+    static let glowCut = 0.0, shadeCut = 0.0, colorGlowCut = 0.0, glintCut = 0.0
+
     var body: some View {
-        let rainbow = HelloGlass.across(PocketHello.nano)
-        ZStack {
+        let pad = Self.pad
+        SwiftUI.Canvas { context, _ in
+            guard written > from || glint != nil else { return }
+            let u = CGFloat(Hello.unit)
+            let word = HelloWord().path(in: CGRect(x: pad, y: pad, width: Hello.size.width, height: Hello.size.height))
+            let line = word.trimmedPath(from: from, to: written)
+            let rainbow = GraphicsContext.Shading.linearGradient(
+                Gradient(colors: PocketHello.nano),
+                startPoint: CGPoint(x: pad + 20 * u, y: 0), endPoint: CGPoint(x: pad + 282 * u, y: 0))
+            func moved(_ y: Double) -> Path { line.offsetBy(dx: 0, dy: CGFloat(y) * u) }
+            func crisp(_ shading: GraphicsContext.Shading, _ width: Double, _ opacity: Double, y: Double = 0) {
+                var c = context
+                c.opacity = opacity
+                c.stroke(moved(y), with: shading, style: StrokeStyle(lineWidth: CGFloat(width) * u, lineCap: .round, lineJoin: .round))
+            }
             if written > from {
-                layer(rainbow, opacity: 0.5, width: 13, y: 7, blur: 3.2)
-                layer(Color(hex: 0x1b2a40), opacity: 0.16, width: 11, y: 3.5, blur: 3.2)
-                layer(rainbow, opacity: 1, width: 11, blur: 0.35)
-                layer(Color(hex: 0x0c1830), opacity: 0.24, width: 11, blur: 0.35)
-                layer(rainbow, opacity: 1, width: 9.2, y: -0.3, blur: 0.35)
-                layer(Color.white, opacity: 0.22, width: 4.5, y: -2.2, blur: 1.1)
-                layer(Color.white, opacity: 0.75, width: 1.7, y: -3, blur: 1.1)
+                SoftGlow.stroke(&context, moved(7), with: rainbow, width: 13 * u, blur: 3.2 * u, opacity: 0.5, cut: Self.glowCut)
+                SoftGlow.stroke(&context, moved(3.5), with: .color(Color(hex: 0x1b2a40)), width: 11 * u, blur: 3.2 * u,
+                                opacity: 0.16, cut: Self.shadeCut)
+                SoftGlow.stroke(&context, line, with: rainbow, width: 14 * u, blur: 1.6 * u, opacity: 0.45, cut: Self.colorGlowCut)
+                crisp(rainbow, 11, 1)
+                crisp(.color(Color(hex: 0x0c1830)), 11, 0.13)
+                crisp(rainbow, 9.6, 1, y: -0.3)
+                crisp(.color(.white), 5.6, 0.07, y: -2.2)
+                crisp(.color(.white), 3.2, 0.08, y: -2.2)
+                crisp(.color(.white), 4.4, 0.10, y: -2.2)
+                crisp(.color(.white), 2.6, 0.20, y: -3)
+                crisp(.color(.white), 1.5, 0.62, y: -3)
             }
             if let glint {
-                HelloWord().trim(from: glint.lowerBound, to: glint.upperBound)
-                    .stroke(Color.white, style: StrokeStyle(lineWidth: 5 * Hello.unit, lineCap: .butt, lineJoin: .round))
-                    .offset(y: -2 * Hello.unit)
-                    .blur(radius: 1.1 * Hello.unit)
+                let drop = word.trimmedPath(from: glint.lowerBound, to: glint.upperBound).offsetBy(dx: 0, dy: -2 * u)
+                SoftGlow.stroke(&context, drop, with: .color(.white), width: 5 * u, blur: 1.1 * u, opacity: 1, cut: Self.glintCut, cap: .butt)
             }
         }
+        .frame(width: Hello.size.width + 2 * pad, height: Hello.size.height + 2 * pad)
+        .padding(-pad)
         .frame(width: Hello.size.width, height: Hello.size.height)
-    }
-
-    private func layer(_ style: some ShapeStyle, opacity: Double, width: Double, y: Double = 0, blur: Double) -> some View {
-        HelloWord().trim(from: from, to: written)
-            .stroke(style, style: StrokeStyle(lineWidth: width * Hello.unit, lineCap: .round, lineJoin: .round))
-            .opacity(opacity)
-            .offset(y: y * Hello.unit)
-            .blur(radius: blur * Hello.unit)
     }
 }
 
@@ -487,7 +500,10 @@ struct OpeningDark: View {
     }
 }
 
-/// The line of light, over the whole phone: a wide soft glow, the rainbow line and a thin white core.
+/// The line of light, over the whole phone. First run version 2 (spec section 1, the mock's
+/// "light line" step): two glows (`SoftGlow`: a fixed blur, a tail that ends at 0), then five
+/// crisp strokes with no blur: the outer tube, the tube, the rainbow core, a soft white and a
+/// hot white line. Widths in the mock's units (its Pro Max wheel is 308 points).
 struct OpeningLine: View {
     let look: PhoneLook
     let size: CGSize
@@ -495,21 +511,17 @@ struct OpeningLine: View {
     @Environment(\.animationTime) private var fixedTime
     @State private var over = false
 
+    /// The glows' tail rule (`SoftGlow.tail`): the share of each glow's peak where its blur stops.
+    static let wideCut = 0.0, midCut = 0.0
+
     var body: some View {
         if let opening, !over {
             TimelineView(.animation(paused: fixedTime != nil || opening.waiting)) { context in
                 let t = opening.time(at: fixedTime ?? context.date.timeIntervalSinceReferenceDate)
-                let drawn = Opening.drawn(at: t), k = look.wheel.width / 308  // the mock's Pro Max wheel
-                let line = Opening.path(look).trimmedPath(from: 0, to: drawn)
-                let rainbow = LinearGradient(colors: FirstHello.colors,
-                                             startPoint: UnitPoint(x: (size.width / 2 - 200 * k) / size.width, y: 0),
-                                             endPoint: UnitPoint(x: (size.width / 2 + 200 * k) / size.width, y: 0))
-                ZStack {
-                    if drawn > 0 {
-                        line.stroke(rainbow, style: StrokeStyle(lineWidth: 12 * k, lineCap: .round)).blur(radius: 7 * k).opacity(0.75)
-                        line.stroke(rainbow, style: StrokeStyle(lineWidth: 4.5 * k, lineCap: .round))
-                        line.stroke(Color.white.opacity(0.8), style: StrokeStyle(lineWidth: 1.4 * k, lineCap: .round))
-                    }
+                let drawn = Opening.drawn(at: t)
+                SwiftUI.Canvas { context, size in
+                    guard drawn > 0 else { return }
+                    Self.draw(&context, look: look, size: size, drawn: drawn)
                 }
                 .frame(width: size.width, height: size.height)
                 .opacity(Opening.line(at: t))
@@ -517,6 +529,23 @@ struct OpeningLine: View {
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+        }
+    }
+
+    /// The seven layers, back to front, of the line drawn up to `drawn` (0...1).
+    static func draw(_ context: inout GraphicsContext, look: PhoneLook, size: CGSize, drawn: Double) {
+        let k = look.wheel.width / 308  // the mock's Pro Max wheel
+        let line = Opening.path(look).trimmedPath(from: 0, to: drawn)
+        let rainbow = GraphicsContext.Shading.linearGradient(
+            Gradient(colors: FirstHello.colors),
+            startPoint: CGPoint(x: size.width / 2 - 200 * k, y: 0), endPoint: CGPoint(x: size.width / 2 + 200 * k, y: 0))
+        SoftGlow.stroke(&context, line, with: rainbow, width: 26 * k, blur: 12 * k, opacity: 0.4, cut: wideCut)
+        SoftGlow.stroke(&context, line, with: rainbow, width: 10 * k, blur: 3.5 * k, opacity: 0.75, cut: midCut)
+        for (shading, width, opacity) in [(rainbow, 6.0, 0.3), (rainbow, 4.6, 0.55), (rainbow, 3.4, 1),
+                                          (.color(.white), 2.3, 0.3), (.color(.white), 1.2, 0.8)] as [(GraphicsContext.Shading, CGFloat, Double)] {
+            var c = context
+            c.opacity = opacity
+            c.stroke(line, with: shading, style: StrokeStyle(lineWidth: width * k, lineCap: .round))
         }
     }
 }
@@ -539,12 +568,18 @@ struct OpeningLabel<Label: View>: View {
                 let t = opening.time(at: fixedTime ?? context.date.timeIntervalSinceReferenceDate)
                 let dt = t - Opening.labelTime(Opening.share(zone), circle: opening.circle) - (zone == .menu ? 0.03 : 0)
                 let light = Opening.label(at: dt)
+                // Version 2 (the mock's `WTW`): a white copy with a FIXED glow over the label;
+                // only its opacity follows the light (a changing glow moved in steps).
                 label.foregroundStyle(base)
                     .overlay { label.foregroundStyle(Color.white.opacity(light.glow)) }
-                    .shadow(color: .white.opacity(light.glow), radius: 0.6 * unit)
-                    .shadow(color: .white.opacity(0.9 * light.glow), radius: 2.1 * unit)
-                    .shadow(color: .white.opacity(0.5 * light.glow), radius: 5 * unit)
                     .opacity(light.opacity)
+                    .overlay {
+                        label.foregroundStyle(Color.white)
+                            .shadow(color: .white, radius: 0.6 * unit)
+                            .shadow(color: .white.opacity(0.9), radius: 2.1 * unit)
+                            .shadow(color: .white.opacity(0.5), radius: 5 * unit)
+                            .opacity(light.glow)
+                    }
                     .task(id: t >= Opening.labelsEnd) { if fixedTime == nil, t >= Opening.labelsEnd { over = true } }
             }
         } else {

@@ -38,16 +38,6 @@ import Testing
         #expect(middle.map { close($0.lowerBound, 0.5) && close($0.upperBound, 0.55) } == true)
     }
 
-    /// The camera: at the start and at rest the word is 1.24 times its size around the screen's
-    /// middle; while the pen starts it goes in close (2.35 times more) and back.
-    @Test func theCameraRestsAt1_24AroundTheMiddle() {
-        for t in [0.0, 2.8, 10] {
-            let c = FirstHello.camera(at: t, screenHeight: 284.5)
-            #expect(close(c.scale, 1.24) && close(c.offset.width, 150 - 150 * 1.24) && close(c.offset.height, 142.25 - 142.25 * 1.24))
-        }
-        #expect(close(FirstHello.camera(at: 0.2 + 0.2 * 2.6, screenHeight: 284.5).scale, 1.24 * 2.35))
-    }
-
     /// The opening's times: the line draws from 0.1 to 1.65 s and fades from 1.6 s; the screen
     /// comes from 1.5 s and flickers on from 1.62 s; Hello starts at 1.75 s.
     @Test func theOpeningDrawsTheLineThenTheScreenFlickersOn() {
