@@ -13,6 +13,8 @@ import AVFoundation
     public private(set) var line: String?
     /// CLA-365 (log only): whether the last path was satisfied, or nil before the first path.
     public private(set) var satisfied: Bool?
+    /// Offline main menu: the last path is in Low Data Mode (`NWPath.isConstrained`); nil before one.
+    public private(set) var constrained: Bool?
     /// CLA-365 (log only): called with each path's `satisfied`, the first path too.
     public var onPath: (@MainActor (Bool) -> Void)?
     private var monitor: NWPathMonitor?
@@ -33,17 +35,19 @@ import AVFoundation
             let text = AudioLogLines.network(satisfied: ok, interface: interface,
                                              constrained: path.isConstrained, expensive: path.isExpensive,
                                              ipv4: path.supportsIPv4, ipv6: path.supportsIPv6, dns: path.supportsDNS)
-            Task { @MainActor in NetworkPathLog.shared.seen(text, satisfied: ok) }
+            let constrained = path.isConstrained
+            Task { @MainActor in NetworkPathLog.shared.seen(text, satisfied: ok, constrained: constrained) }
         }
         monitor.start(queue: DispatchQueue(label: "clasify.network-path"))
         self.monitor = monitor
     }
 
     /// CLA-321 study 2: a line when the path differs from the last one (not for the first).
-    private func seen(_ text: String, satisfied ok: Bool) {
+    private func seen(_ text: String, satisfied ok: Bool, constrained low: Bool) {
         if let line, line != text { PlayLog.shared.add(AudioLogLines.networkChanged(text)) }
         line = text
         satisfied = ok
+        constrained = low
         onPath?(ok)
         if gate.path(satisfied: ok) { onBack?() }  // CLA-367
     }

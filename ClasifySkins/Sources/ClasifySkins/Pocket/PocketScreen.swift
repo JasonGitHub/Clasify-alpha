@@ -274,6 +274,7 @@ struct PocketScreen: View {
     private var top: Frame { state.top }
 
     @Environment(\.pocketPreview) private var preview
+    @Environment(\.firstRunMark) private var firstRunMark  // first run 120: log only
     /// PR C: the iPhone first run's flow ("Fade in", mock 26), from Allow on. Nil on the Mac and
     /// in previews.
     private var firstRunFlow: FirstRunFlow? {
@@ -463,7 +464,11 @@ struct PocketScreen: View {
                 FirstMusicView(flow: flow, helloAt: state.helloAt).zIndex(-1)
             }
             Group {
-                if let flow = firstRunFlow, !flow.exited { Color.clear } else { parts }
+                if let flow = firstRunFlow, !flow.exited {
+                    Color.clear
+                } else {
+                    parts.onAppear { if firstRunFlow != nil { firstRunMark?("menu built") } }  // first run 120: log only
+                }
             }
                 .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .leading)
                 .background { if top.screen == .coverFlow { Pocket.glass(state.screenGlass) } }

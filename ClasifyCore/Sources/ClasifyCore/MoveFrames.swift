@@ -29,6 +29,7 @@ public enum MoveFrames {
         if let request {
             let display = request.period.map { String(format: "%.1f", $0 * 1000) } ?? "-"
             end += ", \(request.asked.text), display \(display) ms"
+            if let ticks = request.ticks { end += ", link ticks \(ticks)" }
         }
         let count = "\(times.count) frame\(times.count == 1 ? "" : "s")"
         guard let first = times.first, let last = times.last, times.count > 1, last > first else {
