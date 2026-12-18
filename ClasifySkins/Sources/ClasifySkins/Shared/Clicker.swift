@@ -6,7 +6,7 @@ import AVFoundation
 import Foundation
 
 /// The click that the wheel and the buttons make when the Clicker setting is on.
-/// It is the N24 click, made in memory from a table of numbers. Nothing is written to disk.
+/// The Classic click is stored as mono PCM and wrapped in a WAV header in memory.
 ///
 /// The click plays on its own serial queue, never on the main actor (CLA-121). The first play after
 /// some seconds of silence waits about 0.4 s for macOS to start the sound output. On the main actor
@@ -73,68 +73,58 @@ public final class Clicker: Sendable {
 
     static let sampleRate = 44_100
 
-    /// The N24 click (CLA-87, Jason approved 2026-11-10 21:52 JST): 24 damped sine modes, fitted
-    /// to a recording of a real click wheel. Each mode is
-    /// (sin · sin 2πfτ + cos · cos 2πfτ) · e^(−τ / decay), with τ = t − start, and 0 before start.
-    /// Times in the table are in milliseconds. The fit was made at 48 kHz, but t is in seconds,
-    /// so the sum works at any sample rate.
-    static let modes: [(freq: Double, decay: Double, start: Double, sin: Double, cos: Double)] = [
-        (5466.094, 2.0, 0.0, -0.034104926, 0.012543953),
-        (4843.477, 0.5, 1.0833, 0.082100485, 0.23688523),
-        (5579.648, 2.0, 0.5417, -0.12120239, 0.11858789),
-        (3978.398, 0.5, 0.5417, 0.42106389, 0.094172305),
-        (5266.875, 2.0, 0.0, -0.3187809, 0.013414332),
-        (7094.297, 0.8, 0.5417, -0.090198074, -0.00094888167),
-        (5581.758, 3.0, 0.0, 0.037737431, -0.050732058),
-        (1850.742, 1.2, 0.0, 0.020342489, -0.023383024),
-        (3995.977, 0.8, 1.0833, -0.031467745, -0.11416756),
-        (2970.586, 0.2, 0.5417, -0.14526883, -0.1614728),
-        (5263.945, 3.0, 1.0833, -0.057661, -0.098248513),
-        (3541.992, 2.0, 0.0, -0.013889274, -0.023649778),
-        (5534.883, 1.2, 0.0, 0.30049462, 0.10773596),
-        (58.711, 2.0, 0.0, 0.022151353, -0.0074022469),
-        (4817.109, 3.0, 0.5417, -0.011179509, -0.0075742991),
-        (7136.719, 2.0, 0.0, 0.021955387, 0.0011786142),
-        (5352.539, 5.0, 0.5417, -0.0056676113, -0.0088210317),
-        (2616.211, 0.8, 0.5417, 0.036331536, -0.022587552),
-        (9839.297, 0.8, 0.5417, -0.0045209919, -0.018289717),
-        (5940.586, 2.0, 1.0833, -0.0007974394, -0.010551631),
-        (6618.047, 0.8, 1.0833, 0.016739293, -0.010460895),
-        (4491.211, 2.0, 0.0, -0.015288144, 0.011633289),
-        (5260.195, 12.0, 1.0833, 0.0054601935, 0.0051602339),
-        (1758.516, 3.0, 1.0833, -0.001542385, -0.0039482167),
+    /// Classic, reconstructed from 11 aligned wheel clicks in the reference recording.
+    /// The 12 ms waveform includes the fade and gain. Keep the original sample rate.
+    static let samples: [Int16] = [
+        0, 0, 0, 0, 0, 0, 0, 0, 1, 0, -2, -4,
+        -1, 4, 6, 0, -8, -11, -6, -2, 0, 8, 14, 16,
+        30, 27, -1, -9, 34, 72, 60, 16, -18, -49, -109, -174,
+        -135, 2, 103, 126, 140, 114, -12, -203, -312, -204, 89, 401,
+        600, 541, 152, -419, -917, -1108, -916, -498, 42, 578, 745, 174,
+        -1087, -2216, -1835, 610, 3914, 5953, 5270, 2136, -1588, -3896, -3926, -2302,
+        -613, 7, -194, -462, -460, -10, 699, 731, -405, -1805, -2323, -1885,
+        -1149, -241, 1458, 3805, 5261, 4476, 1655, -1788, -4196, -4492, -2697, 76,
+        2348, 3127, 2340, 780, -617, -1456, -1541, -521, 1602, 3830, 4249, 1524,
+        -3307, -7285, -8078, -5681, -1599, 2529, 4990, 4741, 2788, 1069, 287, -170,
+        -875, -1529, -1568, -780, 951, 2986, 3941, 3644, 2880, 1379, -1456, -4952,
+        -7382, -7050, -3816, 463, 3837, 5549, 5248, 2994, 33, -2265, -3328, -2741,
+        -690, 1336, 1948, 1147, -183, -1302, -1954, -1947, -1095, 320, 1636, 2215,
+        1908, 1151, 382, -151, -345, -388, -324, -54, 201, 261, 123, -213,
+        -545, -757, -903, -841, -487, 71, 681, 1045, 994, 527, -258, -873,
+        -903, -476, 103, 471, 399, 52, -309, -564, -682, -593, -64, 842,
+        1524, 1510, 857, -21, -686, -977, -889, -509, -80, 284, 573, 628,
+        388, -4, -411, -731, -870, -733, -268, 368, 871, 1019, 733, 141,
+        -447, -782, -815, -616, -260, 265, 871, 1201, 993, 365, -391, -956,
+        -1061, -737, -220, 286, 606, 650, 460, 103, -286, -504, -461, -235,
+        28, 246, 395, 407, 220, -89, -361, -461, -353, -128, 83, 237,
+        363, 434, 341, 88, -174, -347, -377, -217, 37, 241, 359, 348,
+        157, -140, -388, -462, -353, -142, 103, 271, 255, 109, -56, -165,
+        -168, -107, -15, 124, 225, 227, 170, 83, -8, -84, -156, -193,
+        -168, -85, 37, 135, 174, 142, 51, -4, -16, -59, -81, -54,
+        -29, -7, -24, -40, 27, 76, 55, 12, -64, -86, -6, 64,
+        87, 37, -73, -104, -60, -4, 58, 72, 86, 112, 31, -73,
+        -104, -123, -109, -72, -27, 65, 96, 56, 46, 9, -24, -5,
+        -15, -18, -2, 21, 128, 181, 64, -76, -179, -184, -56, 46,
+        100, 133, 73, 11, -18, -71, -95, -111, -103, -2, 57, 40,
+        31, 11, 18, 23, -32, -28, 14, 12, 35, 44, 33, 68,
+        65, 26, -16, -104, -127, -63, -27, 11, 33, 25, 57, 58,
+        14, 0, -22, -20, 15, 3, -9, -11, -39, -21, 12, 8,
+        -2, -31, -16, 64, 74, 13, -52, -113, -125, -98, -52, 52,
+        137, 147, 125, 56, -17, -39, -50, -37, -5, 6, 36, 57,
+        28, -5, -53, -94, -65, -20, 8, 7, -34, -24, 33, 58,
+        78, 80, 51, 43, 24, 1, 11, -10, -49, -84, -130, -105,
+        -42, -39, -36, -14, 3, 34, 18, -12, 6, 9, 30, 84,
+        78, 58, 59, 55, 46, -16, -76, -30, 6, -3, -4, -20,
+        -3, 41, 55, 88, 74, -20, -80, -120, -164, -154, -133, -57,
+        62, 94, 75, 65, 46, 44, 27, -2, 13, 17, 1, 8,
+        -5, -30, -39, -31, 9, 44, 39, 18, -13, -36, -32, -18,
+        4, 25, 20, 3, -8, -6, 3, 6, 2, 0, -1, -3,
+        -2, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     ]
 
-    /// The click is 11.979 ms long.
-    static let length = 0.011979
-    /// A linear fade to 0 over the last 2 ms.
-    static let fade = 0.002
-
-    /// The sum of the modes at t seconds, before the fade and the gain.
-    static func wave(at t: Double) -> Double {
-        modes.reduce(0.0) { sum, mode in
-            let tau = t - mode.start / 1000
-            guard tau >= 0 else { return sum }
-            let phase = 2 * Double.pi * mode.freq * tau
-            return sum + (mode.sin * sin(phase) + mode.cos * cos(phase)) * exp(-tau / (mode.decay / 1000))
-        }
-    }
-
-    /// The click with the fade, scaled so the peak is 0.28: 5 dB under the old 0.5 (CLA-91, card BE
-    /// change 219, Jason 00:35 JST 11-11). Returns 16-bit mono samples.
-    static func samples() -> [Int16] {
-        let rate = Double(sampleRate)
-        let count = Int(rate * length), fadeCount = Double(Int(rate * fade))
-        let levels = (0..<count).map { i in
-            wave(at: Double(i) / rate) * min(1, Double(count - 1 - i) / fadeCount)
-        }
-        let gain = 0.28 / (levels.map { abs($0) }.max() ?? 1)
-        return levels.map { Int16(($0 * gain * Double(Int16.max)).rounded()) }
-    }
-
-    /// The samples as a WAV file in memory, for NSSound.
+    /// The samples as a WAV file in memory, for both platforms.
     static func wav() -> Data {
-        let pcm = samples()
+        let pcm = samples
         var data = Data()
         func put<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
         let bytes = UInt32(pcm.count * 2)
