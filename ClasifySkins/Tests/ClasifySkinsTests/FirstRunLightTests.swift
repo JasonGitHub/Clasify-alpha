@@ -353,6 +353,20 @@ import Testing
         }
     }
 
+    /// Jason (07:52 JST 12-18, "4 yes fix"; Designer 2's mock chip 7): on the iPhone the tour's
+    /// "Press Next" step lights only Next. The Mac keeps Prev and Next as built. A press of Prev
+    /// still ends the step (`Reducer`): only the light changes.
+    @Test func theToursNextStepLightsOnlyNextOnThePhone() {
+        #expect(PocketSkin.hintZones(.tourNext, phone: true) == [.next])
+        #expect(PocketSkin.hintZones(.tourNext, phone: false) == [.prev, .next])
+        for phone in [true, false] {
+            #expect(PocketSkin.hintZones(.tourMenu, phone: phone) == [.menu])
+            #expect(PocketSkin.hintZones(.tourPlay, phone: phone) == [.play])
+            #expect(PocketSkin.hintZones(.next, phone: phone) == [.next])
+            #expect(PocketSkin.hintZones(.tourTurn, phone: phone).isEmpty)
+        }
+    }
+
     @Test func onlyHelloTakesTheCenterLight() {
         #expect(PocketSkin.centerLight(on: .hello))
         for screen in [Screen.pay, .color, .pickBody, .main] {
@@ -398,7 +412,7 @@ extension FirstRunLightPictures {
             let p = spots[zone] ?? .zero
             return CGPoint(x: look.wheel.minX + p.x, y: look.wheel.minY + p.y)
         }
-        for (hint, name, zones) in [(Hint.tourMenu, "menu", [ClickWheel.Zone.menu]), (.tourNext, "next", [.prev, .next])] {
+        for (hint, name, zones) in [(Hint.tourMenu, "menu", [ClickWheel.Zone.menu]), (.tourNext, "next", [.next])]  // the phone lights only Next (Jason 07:52 JST 12-18) {
             s.hint = hint
             for scale in [1, 3] {
                 let low = try render(s, at: 200 + FirstRunLight.period, scale: scale, "tour-\(name)-low")
@@ -408,6 +422,15 @@ extension FirstRunLightPictures {
                     try save(try contrast(high, around: spot(zone), scale: 3, side: 70), "tour-\(name)-\(zone)-high-contrast4x@3x")
                     try save(try contrast(low, around: spot(zone), scale: 3, side: 70), "tour-\(name)-\(zone)-low-contrast4x@3x")
                 }
+                guard hint == .tourNext else { continue }
+                // Prev stays as built at the top of the breath: the same pixels as with no hint.
+                let prev = try contrast(high, around: spot(.prev), scale: 3, side: 70)
+                try save(prev, "tour-next-prev-high-contrast4x@3x")
+                var plain = s
+                plain.hint = nil
+                let none = try render(plain, at: 200 + FirstRunLight.period + FirstRunLight.breathIn, scale: 3, "tour-none")
+                let unlit = try contrast(none, around: spot(.prev), scale: 3, side: 70)
+                #expect(prev.tiffRepresentation == unlit.tiffRepresentation)
             }
         }
     }
