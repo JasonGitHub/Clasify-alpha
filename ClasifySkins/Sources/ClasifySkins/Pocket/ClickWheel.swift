@@ -121,6 +121,9 @@ struct ClickWheel: View {
         var scale: CGFloat = 1
         var press = 0.0, turn = 0.0
         var reach: CGFloat = 0
+        /// The turn shade's centre distance from the middle, as a share of the wheel's width
+        /// (`TurnBand`).
+        var band: CGFloat = Flat.spotOut
 
         /// CLA-249: the ring pressed at `point` on a wheel of `size` points: the wheel tips
         /// toward the finger, more the nearer the rim. A center press does not tip (`ClickWheel`
@@ -131,9 +134,11 @@ struct ClickWheel: View {
         }
 
         /// A turn with the finger at `point` on a wheel of `size` points: the wheel tips toward it.
-        static func turn(at point: CGPoint, size: CGFloat) -> Lean {
+        /// `band`: the shade's distance (`TurnBand.next`); nil: the finger's band distance.
+        static func turn(at point: CGPoint, size: CGFloat, band: CGFloat? = nil) -> Lean {
             let (dx, dy, k) = toward(point, size: size)
-            return Lean(dx: dx, dy: dy, degrees: Flat.turnTilt * Double(k), turn: 1, reach: k)
+            return Lean(dx: dx, dy: dy, degrees: Flat.turnTilt * Double(k), turn: 1, reach: k,
+                        band: band ?? TurnBand.target(reach: k))
         }
 
         /// The unit direction from the wheel's middle to `point`, and k, at most 1.
@@ -148,12 +153,32 @@ struct ClickWheel: View {
             UnitPoint(x: 0.5 + Flat.pressOut * reach * dx, y: 0.5 + Flat.pressOut * reach * dy)
         }
 
-        /// The turn dip's center: 42 % out toward the finger, as before.
-        var turnSpot: UnitPoint { UnitPoint(x: 0.5 + Flat.spotOut * dx, y: 0.5 + Flat.spotOut * dy) }
+        /// The turn dip's center: `band` out toward the finger.
+        var turnSpot: UnitPoint { UnitPoint(x: 0.5 + band * dx, y: 0.5 + band * dy) }
 
-        /// Back at rest, toward the same side, so the release does not swing.
-        var rest: Lean { Lean(dx: dx, dy: dy) }
+        /// Back at rest, toward the same side and at the same distance, so the release does not swing.
+        var rest: Lean { Lean(dx: dx, dy: dy, band: band) }
     }
+
+    /// The turn shade in a band (Jason's build OK 14:34 JST 12-18, Designer 2's spec
+    /// wheel-band-build-spec.md): its centre sits `clamp(0.5 x reach, 0.30, 0.42)` of the wheel's
+    /// width from the middle, toward the finger, and moves to a new distance eased with a ~70 ms
+    /// time constant, so the thumb's wobble does not shake it. Around the wheel it follows the
+    /// finger at once (no animation, `turnAnimation`).
+    enum TurnBand {
+        static let inner: CGFloat = 0.30, outer: CGFloat = Flat.spotOut, tau = 0.07
+
+        static func target(reach: CGFloat) -> CGFloat { Flat.spotOut }
+
+        /// The distance after `dt` seconds from `band` toward the finger's (`reach`). nil `band`:
+        /// the turn starts, the shade starts at the finger's distance.
+        static func next(_ band: CGFloat?, reach: CGFloat, dt: Double) -> CGFloat { target(reach: reach) }
+    }
+
+    /// The animation of a lean change from a drag event: the press becoming a turn fades in
+    /// (`Flat.down`); while the turn goes on, none, so the shade and the tilt follow the finger
+    /// in the same frame.
+    static func turnAnimation(turning: Bool) -> Animation? { turning ? Flat.follow : Flat.down }
 
     struct LabelGlow {
         var zones: [Zone]
