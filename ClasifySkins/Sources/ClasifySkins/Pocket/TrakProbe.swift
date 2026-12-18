@@ -63,6 +63,17 @@ enum TrakProbe {
         return "line h \(f(ha)) vs \(f(hb)) asc \(f(CTFontGetAscent(a))) vs \(f(CTFontGetAscent(b) / k)) lead \(f(CTFontGetLeading(a)))"
     }
 
+    /// Round 8: the string-drawing (TextKit) size, which applies more than plain Core Text.
+    static func drawingSize(_ text: String, name: String, size: CGFloat) -> CGSize {
+        #if canImport(UIKit)
+        let font = UIFont(name: name, size: size)!
+        #else
+        let font = NSFont(name: name, size: size)!
+        #endif
+        let string = NSAttributedString(string: text, attributes: [.font: font])
+        return string.boundingRect(with: CGSize(width: 2000, height: 2000), options: [.usesLineFragmentOrigin], context: nil).size
+    }
+
     @MainActor static func round7(k: CGFloat) -> [String] {
         var out: [String] = []
         for (text, size, weight) in [("Now Playing", 11.7, Font.Weight.bold), ("615 of 773", 11.7, .bold),
@@ -70,6 +81,9 @@ enum TrakProbe {
             let a = swiftUISize(text, size: size, weight: weight), b = swiftUISize(text, size: size * k, weight: weight)
             out.append("R7 \(text): SwiftUI w \(f(a.width)) vs \(f(b.width / k)) h \(f(a.height)) vs \(f(b.height / k)); "
                        + "SF w \(f(systemWidth(text, size: size, bold: weight == .bold))) vs \(f(systemWidth(text, size: size * k, bold: weight == .bold) / k))")
+            let name = weight == .bold ? "HelveticaNeue-Bold" : "HelveticaNeue-Medium"
+            let da = drawingSize(text, name: name, size: size), db = drawingSize(text, name: name, size: size * k)
+            out.append("R8 \(text): drawing w \(f(da.width)) vs \(f(db.width / k)) h \(f(da.height)) vs \(f(db.height / k))")
             out.append("R7   HN " + metrics(weight == .bold ? "HelveticaNeue-Bold" : "HelveticaNeue-Medium", size, k))
         }
         return out
