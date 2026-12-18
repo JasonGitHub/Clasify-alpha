@@ -113,9 +113,10 @@ import Testing
             let dx = Double(i % side) + 0.5 - Double(side) / 2, dy = Double(i / side) + 0.5 - Double(side) / 2
             return (dx * dx + dy * dy).squareRoot()
         }
-        // The model is the drawn light itself (its 8-bit alpha along the row through its
-        // centre, joined straight as a resample does), so the 8-bit image and its knee at
-        // r 38.5 count as smooth; only a step the breath adds counts.
+        // The model is the drawn light itself (its 8-bit alpha, averaged over every pixel at
+        // the same distance so its fine noise cancels, joined straight as a resample does), so
+        // the 8-bit image and its knee at r 38.5 count as smooth; only a step the breath adds
+        // counts.
         let light = try #require(FirstRunLight.cached(button: radius, scale: 1))
         let width = light.width
         var lightBytes = [UInt8](repeating: 0, count: width * light.height * 4)
@@ -123,21 +124,37 @@ import Testing
                                                   bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         lightContext.draw(light, in: CGRect(x: 0, y: 0, width: width, height: light.height))
-        let row = light.height / 2
-        var profile: [(Double, Double)] = []
-        for x in width / 2..<width {
-            let d: Double = Double(x) + 0.5 - Double(width) / 2
-            let a: Double = Double(lightBytes[(row * width + x) * 4 + 3]) / 255
-            profile.append((d, a))
+        // Quarter-pixel distance bins from the image's centre.
+        let binCount = width * 2 + 4
+        var binSum = [Double](repeating: 0, count: binCount), binCount2 = binSum
+        for y in 0..<light.height {
+            for x in 0..<width {
+                let dx: Double = Double(x) + 0.5 - Double(width) / 2
+                let dy: Double = Double(y) + 0.5 - Double(light.height) / 2
+                let bin = min(binCount - 1, Int(((dx * dx + dy * dy).squareRoot() * 4).rounded()))
+                binSum[bin] += Double(lightBytes[(y * width + x) * 4 + 3]) / 255
+                binCount2[bin] += 1
+            }
         }
+        var profile: [(Double, Double)] = []
+        for bin in 0..<binCount where binCount2[bin] > 0 { profile.append((Double(bin) / 4, binSum[bin] / binCount2[bin])) }
         // Pixels of the drawn light per point of the view (the image is sized 2 x 65 x k points).
         let stretch = Double(width) / (2 * FirstRunLight.end * k)
-        func drawn(_ d: Double) -> Double {  // the profile's distances are 1 px apart
-            let place = d - profile[0].0
-            guard place > 0 else { return profile[0].1 }
-            let i = Int(place)
-            guard i + 1 < profile.count else { return 0 }
-            return profile[i].1 + (profile[i + 1].1 - profile[i].1) * (place - Double(i))
+        // The profile by quarter pixel (bins with no pixel are skipped, so search near `d`).
+        var lookup = [Int](repeating: 0, count: binCount + 1)
+        var at = 0
+        for q in 0...binCount {
+            while at + 1 < profile.count && profile[at + 1].0 * 4 <= Double(q) { at += 1 }
+            lookup[q] = at
+        }
+        func drawn(_ d: Double) -> Double {
+            guard d > profile[0].0 else { return profile[0].1 }
+            let q = Int(d * 4)
+            guard q < binCount else { return 0 }
+            let i = lookup[q]
+            guard i + 1 < profile.count else { return profile[i].1 }
+            let (d0, a0) = profile[i], (d1, a1) = profile[i + 1]
+            return a0 + (a1 - a0) * (d - d0) / (d1 - d0)
         }
         // Measured and model ring means at `t` (model: light x the drawn alpha at r / reach).
         func rings(_ t: Double) throws -> (measured: [Double], model: [Double]) {
