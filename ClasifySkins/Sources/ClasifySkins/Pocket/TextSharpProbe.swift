@@ -18,10 +18,11 @@ public struct TextSharpProbe: View {
                 let m = PocketMeasures.phone
                 let look = PhoneLook(size: geo.size, safe: safe, screenHeight: m.screenHeight)
                 let gap: CGFloat = 4, at = { (unit: CGFloat) in look.screen.minY + unit * look.scale }
-                let lines = at(72), now: CGFloat = 137, top = look.screen.minY - 2, rows: CGFloat = 90
-                let names = at(m.flowTop + m.flowSide + 14), name: CGFloat = 50
-                let timeRow = at(m.screenHeight - 13.6 - m.nowRowLift - 41), time: CGFloat = 28
+                let lines = at(72), now: CGFloat = 130, top = look.screen.minY - 2, rows: CGFloat = 90
+                let names = at(m.flowTop + m.flowSide + 39), name: CGFloat = 50
+                let timeRow = at(m.screenHeight - 13.6 - m.nowRowLift - 24), time: CGFloat = 28
                 VStack(spacing: gap) {
+                    Color.white.frame(height: 40)  // under the Dynamic Island
                     strip(Self.empty, safe: safe, size: geo.size, top: lines, height: now, before: true)
                     strip(Self.empty, safe: safe, size: geo.size, top: lines, height: now, before: false)
                     strip(Self.filled, safe: safe, size: geo.size, top: lines, height: now, before: true)
