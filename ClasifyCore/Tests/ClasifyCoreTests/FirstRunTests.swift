@@ -356,4 +356,70 @@ import Testing
         #expect(FirstRunFrames.dropped([0, 0.05], interval: 1.0 / 60) == 2)  // a 50 ms step: 2 frames lost
         #expect(FirstRunFrames.percentile([], 0.5) == nil)
     }
+
+    // MARK: The All read at Allow (Jason "1 ok" 16:56 JST 12-18: start the playlist covers at Allow)
+
+    /// The All read's token, from the effects at Allow.
+    func allRead(_ fx: [Effect]) -> Int? {
+        fx.compactMap { if case .readArtTracks(let token, Playlist.allSongsID) = $0 { token } else { nil } }.first
+    }
+
+    let playlistSongs = [
+        Track(id: "p1", title: "p1", artist: "v", duration: 10, coverID: "cover-p"),
+        Track(id: "q1", title: "q1", artist: "w", duration: 10, coverID: "cover-q"),
+        Track(id: "b2", title: "b2", artist: "y", duration: 10, coverID: "cover-b"),  // an album the first read has
+    ]
+
+    @Test func theAllReadStartsAtAllow() {
+        on {
+            var s = newPhone()
+            let fx = allowed(&s)
+            let token = allRead(fx)
+            #expect(token != nil && s.artReads[Playlist.allSongsID] == token)
+            #expect(fx.contains(.fetchTracks(token: s.top.token, playlist: s.albumsList)))
+        }
+        off {
+            var s = newPhone()
+            #expect(allRead(allowed(&s)) == nil)  // the built setup: the menu reads it, as before
+        }
+    }
+
+    @Test func theAllReadCoversFollowTheFirstRead() {
+        on {
+            var s = newPhone()
+            let token = allRead(allowed(&s)) ?? -1
+            read(&s, songs, now: 104.3)
+            #expect(s.firstRun.covers == ["cover-a", "cover-b"])
+            send(&s, .artTracksRead(token: token, playlist: Playlist.allSongsID, tracks: songs + playlistSongs), now: 105.5)
+            #expect(s.firstRun.covers == ["cover-a", "cover-b", "cover-p", "cover-q"])  // once each, after the first read's
+            #expect(s.loadedTracks.contains(Playlist.allSongsID) && s.artReads.isEmpty)
+            // The menu's read-ahead finds the All list read: no second All read.
+            send(&s, .playlistsRefreshed([focusInfo]), now: 106)
+            send(&s, .tick, now: 111.1)
+            #expect(s.top.screen == .main)
+            var reads: [Effect] = []
+            for t in stride(from: 111.2, to: 113, by: 0.1) { reads += send(&s, .tick, now: t) }
+            #expect(!reads.contains { if case .readArtTracks(_, Playlist.allSongsID) = $0 { true } else { false } })
+        }
+    }
+
+    /// An All read that ends first still leads with no first-read album twice; one that fails, or
+    /// that ends after the exit, changes nothing in the flow.
+    @Test func aFailedOrLateAllReadChangesNothingElse() {
+        on {
+            var s = newPhone()
+            let token = allRead(allowed(&s)) ?? -1
+            send(&s, .artTracksRead(token: token, playlist: Playlist.allSongsID, tracks: nil), now: 104)
+            read(&s, songs, now: 105)
+            #expect(s.firstRun.covers == ["cover-a", "cover-b"] && s.firstRun.failedAt == nil)
+            #expect(close(s.firstRun.allSetAt, 109.1) && close(s.firstRun.exitAt, 111.1))
+            var late = newPhone()
+            let lateToken = allRead(allowed(&late)) ?? -1
+            read(&late, songs, now: 105)
+            send(&late, .tick, now: 111.1)
+            #expect(late.firstRun.exited)
+            send(&late, .artTracksRead(token: lateToken, playlist: Playlist.allSongsID, tracks: playlistSongs), now: 112)
+            #expect(late.firstRun.covers == ["cover-a", "cover-b"] && late.loadedTracks.contains(Playlist.allSongsID))
+        }
+    }
 }
