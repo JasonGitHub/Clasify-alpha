@@ -152,6 +152,20 @@ import Testing
             == "first run covers: 0 albums read, known at -, loaded at the pen start 0 of 0, 0 at the end")
     }
 
+    /// CTO on #1038 (3d3e383): the tile places count only library albums that can get a cover
+    /// (MusicKit gives them an artwork), so no place waits for an album with no art. A count read
+    /// that reached its limit may have more albums past it: then the limit counts, as on main
+    /// where the first read sees them all.
+    @Test func theAlbumCountForThePlacesLeavesOutAlbumsWithNoArt() {
+        let sixty = (0..<60).map { $0 % 3 != 0 }  // 20 of 60 with no artwork
+        #expect(FirstRunAlbum.placeCount(hasArt: sixty, limit: 103) == 40)
+        #expect(FirstRunAlbum.placeCount(hasArt: Array(repeating: true, count: 29), limit: 103) == 29)
+        #expect(FirstRunAlbum.placeCount(hasArt: (0..<103).map { $0 % 2 == 0 }, limit: 103) == 103)  // more may follow
+        #expect(FirstRunAlbum.placeCount(hasArt: [], limit: 103) == 0)
+        var picks = FirstRunPicks()
+        #expect(picks.places(albums: FirstRunAlbum.placeCount(hasArt: sixty, limit: 103), places: 77).filter { $0 }.count == 40)
+    }
+
     /// Plan C (CTO OK 19:18 JST 12-18): the small read takes one song per album, in order, with
     /// the key the first read gives the same song's album (album name + song artist). Songs with
     /// no album name are left to the first read.
