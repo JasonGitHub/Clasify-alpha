@@ -85,41 +85,66 @@ import Testing
         #expect((bitmap.colorAt(x: 0, y: 0)?.alphaComponent ?? 1) == 0)
     }
 
-    /// Over one breath at 60 fps, no pixel of the drawn light steps more than 1 level above the
-    /// smooth change of the float model in one frame (8-bit levels must not jump together).
+    /// Over one breath at 60 fps, no ring of the drawn light steps more than 1 level beyond the
+    /// smooth change of the float model in one frame: 8-bit levels must not jump together (a
+    /// band). Each ring is the mean of its pixels (0.5 pt wide), so the fine noise of the drawn
+    /// light, which moves a little with the reach, does not count; a band does.
     @Test func theBreathHasNoStepAboveOneLevelPerFrame() throws {
-        let size = CGSize(width: 140, height: 140)
-        func frame(_ t: Double) throws -> NSBitmapImageRep {
-            let view = CenterLight(from: 0, radius: 40).environment(\.animationTime, t)
-                .frame(width: size.width, height: size.height).background(Color.black)
+        let side = 140, radius: CGFloat = 40, k = Double(radius) / FirstRunLight.mockButton
+        func blue(_ t: Double) throws -> [UInt8] {
+            let view = CenterLight(from: 0, radius: radius).environment(\.animationTime, t)
+                .frame(width: CGFloat(side), height: CGFloat(side)).background(Color.black)
             let renderer = ImageRenderer(content: view)
             renderer.scale = 1
-            return NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+            let image = try #require(renderer.cgImage)
+            var bytes = [UInt8](repeating: 0, count: side * side * 4)
+            let context = try #require(CGContext(data: &bytes, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return stride(from: 2, to: bytes.count, by: 4).map { bytes[$0] }  // blue = the light's top channel
         }
-        // The steepest part of the breath and its turn (after the fade in).
-        var before = try frame(4.3 + 0.6)
-        var worst = 0.0
+        let bins = side  // 0.5 pt rings out to 70 pt
+        let ring: [Int] = (0..<side * side).map { i in
+            let dx = Double(i % side) + 0.5 - Double(side) / 2, dy = Double(i / side) + 0.5 - Double(side) / 2
+            return min(bins - 1, Int((dx * dx + dy * dy).squareRoot() * 2))
+        }
+        let distance: [Double] = (0..<side * side).map { i in
+            let dx = Double(i % side) + 0.5 - Double(side) / 2, dy = Double(i / side) + 0.5 - Double(side) / 2
+            return (dx * dx + dy * dy).squareRoot()
+        }
+        // Measured and model ring means at `t` (model: light x alpha at r / reach, 0...255).
+        func rings(_ t: Double) throws -> (measured: [Double], model: [Double]) {
+            let pixels = try blue(t), now = FirstRunLight.center(at: t)
+            var measured = [Double](repeating: 0, count: bins), model = measured, count = measured
+            for i in 0..<pixels.count {
+                measured[ring[i]] += Double(pixels[i])
+                model[ring[i]] += now.light * FirstRunLight.alpha(r: distance[i] / now.reach / k) * 255
+                count[ring[i]] += 1
+            }
+            return (zip(measured, count).map { $1 > 0 ? $0 / $1 : 0 }, zip(model, count).map { $1 > 0 ? $0 / $1 : 0 })
+        }
+        // The whole breath after the fade in.
+        var before = try rings(4.3 + 0.6)
+        var worst = 0.0, worstRing = 0
         for i in 1...Int(4.3 * 60) {
-            let t = 4.3 + 0.6 + Double(i) / 60
-            let now = try frame(t)
-            let model = FirstRunLight.center(at: t), was = FirstRunLight.center(at: t - 1.0 / 60)
-            let smooth = abs(model.light - was.light) * 255 + abs(model.reach - was.reach) * 255 * 8
-            for y in stride(from: 0, to: Int(size.height), by: 2) {
-                for x in stride(from: 0, to: Int(size.width), by: 2) {
-                    let a = (now.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 0) * 255
-                    let b = (before.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 0) * 255
-                    worst = max(worst, abs(a - b) - smooth)
-                }
+            let now = try rings(4.3 + 0.6 + Double(i) / 60)
+            for b in 0..<bins {
+                let step = abs((now.measured[b] - before.measured[b]) - (now.model[b] - before.model[b]))
+                if step > worst { (worst, worstRing) = (step, b) }
             }
             before = now
         }
-        #expect(worst <= 1, "worst step above the smooth change: \(worst) levels")
+        print("CLA first run v2 breath steps: worst \(worst) levels beyond the model, at r \(Double(worstRing) / 2) pt")
+        #expect(worst <= 1, "worst ring step beyond the smooth change: \(worst) levels at r \(Double(worstRing) / 2) pt")
     }
 
     /// The Play hint's glow has fixed radii: only the white copy's opacity changes.
     @Test func thePlayHintGlowIsFixedAndOnlyItsOpacityBreathes() {
         #expect(FirstRunLight.playShadows.map { $0.radius } == [1.6, 5, 10])
         #expect(FirstRunLight.playShadows.map { $0.opacity } == [0.85, 0.6, 0.3])
+        // CSS drop-shadow sigma = B; SwiftUI sigma = radius / 2 (the probe below).
+        #expect(FirstRunLight.shadowPerCSS == 2)
     }
 }
 
