@@ -88,11 +88,15 @@ enum FirstRunLight {
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         for y in 0..<height {
             for x in 0..<width {
-                let i = y * width + x, la = SoftGlow.level(min(1, a[i]), x: x, y: y)
+                // The tail rule at 1 level: the blur's far tail (far under 1 level) is 0, and
+                // the glow grows from there with no step, so the noise does not speckle it.
+                let i = y * width + x, alpha = min(1, a[i]), cut = SoftGlow.tail(alpha, cut: 1.0 / 255)
+                guard cut > 0 else { continue }
+                let keep = cut / alpha, la = SoftGlow.level(cut, x: x, y: y)
                 guard la > 0 else { continue }
-                bytes[i * 4] = min(la, SoftGlow.level(min(1, r[i]), x: x, y: y))
-                bytes[i * 4 + 1] = min(la, SoftGlow.level(min(1, g[i]), x: x, y: y))
-                bytes[i * 4 + 2] = min(la, SoftGlow.level(min(1, b[i]), x: x, y: y))
+                bytes[i * 4] = min(la, SoftGlow.level(min(1, r[i]) * keep, x: x, y: y))
+                bytes[i * 4 + 1] = min(la, SoftGlow.level(min(1, g[i]) * keep, x: x, y: y))
+                bytes[i * 4 + 2] = min(la, SoftGlow.level(min(1, b[i]) * keep, x: x, y: y))
                 bytes[i * 4 + 3] = la
             }
         }
