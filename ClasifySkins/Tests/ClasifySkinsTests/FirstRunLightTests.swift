@@ -340,13 +340,16 @@ import Testing
     }
 }
 
-/// CTO review (a): only the first run's Center hint (Hello) and the main menu Play hint (the
-/// tour's Play step) take the new look. Every other hint keeps the built look.
+/// CTO review (a): only the first run's Center hint (Hello) and the tour's wheel hints take the
+/// new look. Jason (07:27 JST 12-18): the tour's MENU and Next hints get the same light and breath
+/// as its Play hint. The Now Playing Play hint and the other hints keep the built look.
 @Suite struct FirstRunLightCallSites {
-    @Test func onlyTheToursPlayStepBreathes() {
-        #expect(PocketSkin.playBreathes(.tourPlay))
-        for hint in [Hint.playPause, .next, .menu, .tourNext, .tourMenu, .tourMenuBar, .tourTurn] {
-            #expect(!PocketSkin.playBreathes(hint), "\(hint)")
+    @Test func theToursPlayNextAndMenuStepsBreathe() {
+        for hint in [Hint.tourPlay, .tourNext, .tourMenu] {
+            #expect(PocketSkin.hintBreathes(hint), "\(hint)")
+        }
+        for hint in [Hint.playPause, .next, .menu, .tourMenuBar, .tourTurn] {
+            #expect(!PocketSkin.hintBreathes(hint), "\(hint)")
         }
     }
 
@@ -358,3 +361,54 @@ import Testing
     }
 }
 
+
+/// The tour's Next hint lights Prev and Next. Their icons have the same size, so the drawn glow
+/// is kept per label, not per size: each icon gets the glow of its own shape.
+@Suite @MainActor struct HintGlowKeys {
+    func bytes(_ image: CGImage?) -> Data? { image?.dataProvider?.data as Data? }
+
+    @Test func prevAndNextOfOneSizeGetTheirOwnGlow() throws {
+        let size = CGSize(width: 19.8, height: 10.2)
+        let prev = FirstRunLight.playGlow(size: size, unit: 1, scale: 2, key: "prev",
+                                          label: IconView(.prev, width: 19.8, height: 10.2))
+        let next = FirstRunLight.playGlow(size: size, unit: 1, scale: 2, key: "next",
+                                          label: IconView(.next, width: 19.8, height: 10.2))
+        let a = try #require(bytes(prev)), b = try #require(bytes(next))
+        #expect(a != b)
+    }
+}
+
+/// Designer 2's MATCH pictures for the tour's MENU and Next hints (Jason 07:27 JST 12-18: the same
+/// light and breath as the Play hint): Pro Max 1x and 3x on Now Playing, breath low and high, and
+/// a 4x-contrast crop around each label.
+extension FirstRunLightPictures {
+    @Test func theTourMenuAndNextHintPictures() throws {
+        var s = sampleState(platform: .phone)
+        s.service = .appleMusic
+        if let first = s.library.first, let track = first.tracks.first {
+            s.current = TrackRef(playlist: first.id, track: track.id)
+        }
+        s.isPlaying = true
+        s.stack = [Frame(screen: .main), Frame(screen: .now)]
+        s.tourOn = true
+        s.hintAt = 200
+        let look = PhoneLook(size: Self.proMax, safe: Self.safe, screenHeight: PocketMeasures.phone.screenHeight)
+        let spots = ClickWheel.labelSpots(size: look.wheel.width)
+        func spot(_ zone: ClickWheel.Zone) -> CGPoint {
+            let p = spots[zone] ?? .zero
+            return CGPoint(x: look.wheel.minX + p.x, y: look.wheel.minY + p.y)
+        }
+        for (hint, name, zones) in [(Hint.tourMenu, "menu", [ClickWheel.Zone.menu]), (.tourNext, "next", [.prev, .next])] {
+            s.hint = hint
+            for scale in [1, 3] {
+                let low = try render(s, at: 200 + FirstRunLight.period, scale: scale, "tour-\(name)-low")
+                let high = try render(s, at: 200 + FirstRunLight.period + FirstRunLight.breathIn, scale: scale, "tour-\(name)-high")
+                guard scale == 3 else { continue }
+                for zone in zones {
+                    try save(try contrast(high, around: spot(zone), scale: 3, side: 70), "tour-\(name)-\(zone)-high-contrast4x@3x")
+                    try save(try contrast(low, around: spot(zone), scale: 3, side: 70), "tour-\(name)-\(zone)-low-contrast4x@3x")
+                }
+            }
+        }
+    }
+}
