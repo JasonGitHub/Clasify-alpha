@@ -124,7 +124,11 @@ extension ReducerRun {
     /// The small covers read answered. Its covers come first: they lead the tiles.
     @inline(never) mutating func firstRunCovers(_ albums: [FirstRunAlbum]) {
         guard s.firstRunFade, s.firstRunBox.value.startAt != nil, !s.firstRunBox.value.exited, !albums.isEmpty else { return }
-        setFirstRunAlbums(albums + s.firstRunBox.value.albums)
+        // An album already known keeps its cover (a tile may show it): only its place moves up,
+        // so the same album never comes back under a second cover (Codex P2).
+        let known = Dictionary(s.firstRunBox.value.albums.map { ($0.key, $0.cover) }) { first, _ in first }
+        let leading = albums.map { album in known[album.key].map { FirstRunAlbum(cover: $0, key: album.key) } ?? album }
+        setFirstRunAlbums(leading + s.firstRunBox.value.albums)
         if s.firstRunBox.value.coversAt == nil { s.firstRunBox.value.coversAt = now }
     }
 
