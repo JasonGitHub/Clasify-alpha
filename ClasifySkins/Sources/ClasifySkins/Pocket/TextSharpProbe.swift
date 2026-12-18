@@ -29,8 +29,8 @@ public struct TextSharpProbe: View {
                     strip(Self.mainMenu, size: geo.size, top: 0, height: geo.size.height - 3 * cut)
                         .offset(y: 3 * cut)
                     VStack(alignment: .leading, spacing: 2) {
-                        ForEach(TrakProbe.lines(k: geo.size.width * PhoneLook.screenShare / Pocket.screenWidth), id: \.self) {
-                            Text($0).font(.system(size: 9, design: .monospaced)).foregroundStyle(.black)
+                        ForEach(TrakProbe.round7(k: geo.size.width * PhoneLook.screenShare / Pocket.screenWidth), id: \.self) {
+                            Text($0).font(.system(size: 7, design: .monospaced)).foregroundStyle(.black)
                         }
                     }
                     .padding(4)
