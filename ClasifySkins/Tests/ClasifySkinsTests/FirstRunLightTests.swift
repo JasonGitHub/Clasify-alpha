@@ -164,10 +164,53 @@ import Testing
 
     /// The Play hint's glow has fixed radii: only the white copy's opacity changes.
     @Test func thePlayHintGlowIsFixedAndOnlyItsOpacityBreathes() {
-        #expect(FirstRunLight.playShadows.map { $0.radius } == [1.6, 5, 10])
+        #expect(FirstRunLight.playShadows.map { $0.blur } == [1.6, 5, 10])
         #expect(FirstRunLight.playShadows.map { $0.opacity } == [0.85, 0.6, 0.3])
-        // CSS drop-shadow sigma = B; SwiftUI sigma = radius / 2 (the probe below).
-        #expect(FirstRunLight.shadowPerCSS == 2)
+    }
+
+    /// CTO review (b, c): the Play glow is drawn once on the CPU as the mock's CSS
+    /// `drop-shadow` chain (a Gaussian with deviation = the blur length; measured in Chromium),
+    /// not with SwiftUI shadows, whose 8-bit tail showed rings at 4x contrast.
+    @Test func theGaussianHasTheCSSDeviation() {
+        // One lit pixel: its blur's deviation along the middle row is sigma.
+        let n = 101
+        var dot = [Double](repeating: 0, count: n * n)
+        dot[50 * n + 50] = 1
+        let out = FirstRunLight.blurred(dot, width: n, height: n, sigma: 10)
+        let row = Array(out[50 * n..<51 * n]), total = row.reduce(0, +)
+        let deviation = ((0..<n).map { row[$0] * Double(($0 - 50) * ($0 - 50)) }.reduce(0, +) / total).squareRoot()
+        #expect(abs(deviation - 10) < 0.5)
+        #expect(abs(out.reduce(0, +) - 1) < 0.001)  // nothing lost
+    }
+
+    /// The Play glow's picture ends in a smooth tail to 0 with no ring: at 4x contrast, going
+    /// out from the label, no level rises more than the fine noise (4 x 1 level), and the
+    /// picture's edge is 0.
+    @Test func thePlayGlowEndsInATailWithNoRing() throws {
+        let unit: CGFloat = 1.6, scale: CGFloat = 3
+        // A 30 x 12 pt block for the label, in a frame with the glow's room around it.
+        let pad = FirstRunLight.playPad(unit: unit)
+        let w = Int(((30 + 2 * pad) * scale).rounded(.up)), h = Int(((12 + 2 * pad) * scale).rounded(.up))
+        var mask = [Double](repeating: 0, count: w * h)
+        for y in 0..<h where abs(Double(y) + 0.5 - Double(h) / 2) < 6 * Double(scale) {
+            for x in 0..<w where abs(Double(x) + 0.5 - Double(w) / 2) < 15 * Double(scale) { mask[y * w + x] = 1 }
+        }
+        let image = try #require(FirstRunLight.playGlow(mask: mask, width: w, height: h, scale: scale, unit: unit))
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let context = try #require(CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        // The 9 middle rows' mean, so the fine noise does not count; a ring would.
+        let mid = h / 2
+        var last = 255.0 * 4
+        for x in (w / 2 + Int(15 * scale))..<w {  // from the block's edge out to the frame's edge
+            let level = Double((mid - 4...mid + 4).map { Int(bytes[($0 * w + x) * 4 + 3]) }.reduce(0, +)) / 9 * 4
+            #expect(level <= last + 4, "ring at \(x): \(level) after \(last)")
+            last = min(last, level)
+        }
+        #expect(bytes[(mid * w + w - 1) * 4 + 3] == 0)
+        #expect(bytes[3] == 0)
     }
 }
 
@@ -290,27 +333,3 @@ import Testing
     }
 }
 
-/// CTO review (c): the unit of SwiftUI's `.shadow(radius:)` against the mock's CSS
-/// `drop-shadow(0 0 B px)`. In Chromium (measured 13:55 JST 12-18, a 2 x 80 px white bar on
-/// black) the glow falls to half at 6 px from the bar's centre for B 5 and 12 px for B 10:
-/// Gaussian sigma = B. This prints SwiftUI's half distance for the same bar, so the Play glow's
-/// radii are set to the same widths.
-@Suite @MainActor struct ShadowUnitProbe {
-    @Test func swiftUIShadowHalfDistance() throws {
-        for radius in [2.5, 5.0, 10.0] {
-            let view = ZStack(alignment: .topLeading) {
-                Color.black
-                Rectangle().fill(.white).frame(width: 2, height: 80)
-                    .shadow(color: .white, radius: radius)
-                    .offset(x: 99, y: 60)
-            }.frame(width: 200, height: 200)
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = 1
-            let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
-            let row = (101..<200).map { (bitmap.colorAt(x: $0, y: 100)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 0) * 255 }
-            let half = row.firstIndex { $0 < row[0] / 2 } ?? -1
-            print("CLA first run v2 shadow probe: radius \(radius) -> half at \(half + 1) px from the bar's centre; first \(row.prefix(30).map { Int($0) })")
-            #expect(row[0] > 0)
-        }
-    }
-}
