@@ -41,6 +41,22 @@ public struct FirstRunAlbum: Equatable, Sendable {
         s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
+    /// Codex P2 on #1038: the songs of the small read with the artist the first read keys their
+    /// album by. The first read gives a library song its library album (title + album artist,
+    /// `AppleMusicReads.tracks(of:)`), so a compilation is one album. A song takes the album artist
+    /// of the album with its title in `albums` (the small album read): the only one, else the one
+    /// whose artist is the song's. Else (not read, or no match) it keeps the song's artist.
+    public static func withLibraryArtists(_ songs: [(album: String?, artist: String)],
+                                          albums: [(name: String, artist: String)]) -> [(album: String?, artist: String)] {
+        var byTitle: [String: [String]] = [:]
+        for album in albums { byTitle[fold(album.name), default: []].append(album.artist) }
+        return songs.map { song in
+            guard let name = song.album, let artists = byTitle[fold(name)] else { return song }
+            if artists.count == 1 { return (name, artists[0]) }
+            return (name, artists.first { fold($0) == fold(song.artist) } ?? song.artist)
+        }
+    }
+
     /// CTO on #1038: the library albums the tile places are for, from the small count read (up to
     /// `limit` albums, whether each has an artwork). Only albums that can get a cover count, so no
     /// place waits for an album with no art. A read that reached its limit may have more albums
@@ -50,8 +66,9 @@ public struct FirstRunAlbum: Equatable, Sendable {
     }
 
     /// Plan C (CTO OK 19:18 JST 12-18): the small read's songs to ask the catalog for: the first
-    /// song of each album, at most `limit`, in order. An album is its name and the song's artist,
-    /// the key the first read gives the same song (`init(_ track:)`). Songs with no album name
+    /// song of each album, at most `limit`, in order. An album is its name and the artist given
+    /// (`withLibraryArtists`: the album artist), the key the first read gives the same song
+    /// (`init(_ track:)`). Songs with no album name
     /// are left to the first read.
     public static func onePerAlbum(_ songs: [(album: String?, artist: String)], limit: Int) -> [Int] {
         var keys = Set<String>(), out: [Int] = []

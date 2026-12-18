@@ -164,7 +164,7 @@ import Testing
             ("Greatest Hits", "ABBA"), ("Greatest Hits", "Someone"), ("Not Read", "X"), (nil, "Y"),
         ]
         let keyed = FirstRunAlbum.withLibraryArtists(songs, albums: albums)
-        #expect(keyed.map(\.artist) == ["Various Artists", "Various Artists", "Joni Mitchell", "ABBA", "Someone", "X", "Y"])
+        #expect(keyed.map { $0.artist } == ["Various Artists", "Various Artists", "Joni Mitchell", "ABBA", "Someone", "X", "Y"])
         #expect(FirstRunAlbum.onePerAlbum(keyed, limit: 103) == [0, 2, 3, 4, 5])
         let track = Track(id: "t", title: "Song", artist: "Artist B", duration: 1, coverID: "c",
                           album: Album(id: "al", name: "Now 100", artist: "Various Artists"))
