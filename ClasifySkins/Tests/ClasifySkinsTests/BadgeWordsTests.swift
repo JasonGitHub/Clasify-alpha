@@ -78,3 +78,34 @@ struct BadgeWordsTests {
         }
     }
 }
+
+/// Pictures for the design check: Now Playing with Lossless and Hi-Res Lossless (words as a
+/// shape) and Dolby Atmos (unchanged), Pro Max and SE, White and Blue screen, 3x, 2x and 1x:
+/// `phone-<phone>-badge-words-<badge>-<glass>-<n>x.png`.
+extension PocketSnapshotTests {
+    @Test func badgeWordsPicturesForTheDesignCheck() throws {
+        for badge in [AudioBadge.lossless, .hiResLossless, .dolbyAtmos] {
+            for phone in Self.phones where phone.name != "16" {
+                for glass in [ScreenGlass.white, .blue] {
+                    var s = badgeNow(badge)
+                    s.screenGlass = glass
+                    for scale in [3, 2, 1] {
+                        let skin = PocketSkin(state: s, interactive: false, phone: true)
+                            .environment(\.phoneSafeArea, phone.safe)
+                            .environment(\.animationTime, 1)
+                            .frame(width: phone.size.width, height: phone.size.height)
+                        let renderer = ImageRenderer(content: skin)
+                        renderer.scale = CGFloat(scale)
+                        let image = try #require(renderer.cgImage)
+                        #expect(image.width == Int(phone.size.width) * scale)
+                        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+                           let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                            let file = "phone-\(phone.name)-badge-words-\(Self.badgeNames[badge]!)-\(glass.rawValue.lowercased())-\(scale)x.png"
+                            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent(file))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
