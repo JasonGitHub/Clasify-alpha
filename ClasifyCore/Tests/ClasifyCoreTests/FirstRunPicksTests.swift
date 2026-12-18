@@ -152,6 +152,25 @@ import Testing
             == "first run covers: 0 albums read, known at -, loaded at the pen start 0 of 0, 0 at the end")
     }
 
+    /// Codex P2 on #1038: the first read keys a library song by its LIBRARY album (album artist),
+    /// so a compilation with songs by several artists is one album. The small read gives each
+    /// song the album artist of the album of that title in its album read, so it keys the same
+    /// and takes one song of the compilation. A title with no album read keeps the song artist.
+    @Test func aCompilationIsOneAlbumWithTheFirstReadsKey() {
+        let albums: [(name: String, artist: String)] = [("Now 100", "Various Artists"), ("Blue", "Joni Mitchell"),
+                                                        ("Greatest Hits", "Queen"), ("Greatest Hits", "ABBA")]
+        let songs: [(album: String?, artist: String)] = [
+            ("Now 100", "Artist A"), ("now 100 ", "Artist B"), ("Blue", "Joni Mitchell"),
+            ("Greatest Hits", "ABBA"), ("Greatest Hits", "Someone"), ("Not Read", "X"), (nil, "Y"),
+        ]
+        let keyed = FirstRunAlbum.withLibraryArtists(songs, albums: albums)
+        #expect(keyed.map(\.artist) == ["Various Artists", "Various Artists", "Joni Mitchell", "ABBA", "Someone", "X", "Y"])
+        #expect(FirstRunAlbum.onePerAlbum(keyed, limit: 103) == [0, 2, 3, 4, 5])
+        let track = Track(id: "t", title: "Song", artist: "Artist B", duration: 1, coverID: "c",
+                          album: Album(id: "al", name: "Now 100", artist: "Various Artists"))
+        #expect(FirstRunAlbum(cover: "c", name: keyed[1].album, artist: keyed[1].artist).key == FirstRunAlbum(track)?.key)
+    }
+
     /// CTO on #1038 (3d3e383): the tile places count only library albums that can get a cover
     /// (MusicKit gives them an artwork), so no place waits for an album with no art. A count read
     /// that reached its limit may have more albums past it: then the limit counts, as on main
