@@ -208,12 +208,13 @@ public struct PocketSkin: View {
         case .tourNext: [.prev, .next]
         case .tourMenuBar, .tourTurn: []  // not on the device (`onDevice`)
         }
-        return ClickWheel.LabelGlow(zones: zones, from: state.hintAt, breathes: Self.playBreathes(hint))
+        return ClickWheel.LabelGlow(zones: zones, from: state.hintAt, breathes: Self.hintBreathes(hint))
     }
 
-    /// First run v2 (spec section 3): only the main menu Play hint (the tour's Play step)
-    /// breathes. The Now Playing Play hint and the other hints keep the built glow.
-    nonisolated static func playBreathes(_ hint: Hint) -> Bool { hint == .tourPlay }
+    /// First run v2 (spec section 3): the tour's Play step breathes, and (Jason 07:27 JST 12-18)
+    /// its Next and MENU steps with the same light and breath. The Now Playing Play hint and the
+    /// other hints keep the built glow.
+    nonisolated static func hintBreathes(_ hint: Hint) -> Bool { hint == .tourPlay || hint == .tourNext || hint == .tourMenu }
 
     /// First run v2 (spec section 3): only the first run's Center hint on Hello takes the cool
     /// white light and wrap. The pay join hint and the color pick keep the built glow.

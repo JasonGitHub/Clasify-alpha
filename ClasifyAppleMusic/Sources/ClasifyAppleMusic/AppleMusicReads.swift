@@ -541,10 +541,32 @@ public enum AppleMusicReads {
     static func firstRunCovers(limit: Int) async throws -> [FirstRunAlbum] {
         var request = MusicLibraryRequest<MusicKit.Album>()
         request.limit = limit
-        return try await request.response().items.compactMap { album -> FirstRunAlbum? in
+        let items = try await request.response().items
+        let albums = items.compactMap { album -> FirstRunAlbum? in
             guard let small = cover(album.artwork)?.small else { return nil }
             return FirstRunAlbum(cover: small, name: album.title, artist: album.artistName)
         }
+        PlayLog.shared.add(firstRunArtLine(items.map(\.artwork), covers: albums.count))
+        return albums
+    }
+
+    /// The first run's small read, in the play log (12-18, log only, to prove why it gave no
+    /// covers): its albums, the usable covers, and the artworks' URL schemes and hosts, counted.
+    /// No names, no IDs, no URLs. "first run small read: 29 albums, 0 covers (art: musickit 29)"
+    static func firstRunArtLine(_ artworks: [Artwork?], covers: Int) -> String {
+        var kinds: [String: Int] = [:]
+        for artwork in artworks {
+            var kind = "none"
+            if let artwork {
+                let url = artwork.url(width: 300, height: 300)
+                kind = [url?.scheme?.lowercased(), url?.host?.hasSuffix("mzstatic.com") == true ? "mzstatic" : nil]
+                    .compactMap { $0 }.joined(separator: " ")
+                if kind.isEmpty { kind = "no url" }
+            }
+            kinds[kind, default: 0] += 1
+        }
+        let art = kinds.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
+        return "first run small read: \(artworks.count) albums, \(covers) covers (art: \(art.isEmpty ? "-" : art))"
     }
 
     /// The library's artists (`MusicLibraryRequest<Artist>`, as the Music app's Library >

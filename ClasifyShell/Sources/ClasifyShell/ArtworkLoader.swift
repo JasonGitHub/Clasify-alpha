@@ -297,7 +297,7 @@ public final class ArtworkLoader {
         guard state.isHalf(state.top.screen) else {
             let left = leftMainAt ?? .now
             leftMainAt = left
-            // The 0.22 s slide, with a margin. The old set only while its fade still runs.
+            // The slide (0.22 s on the Mac, 0.28 s on the phone), with a margin. The old set only while its fade still runs.
             if ContinuousClock.now - left < .milliseconds(500) {
                 return ContinuousClock.now < fadeEnds ? mainShown.union(mainFading) : mainShown
             }

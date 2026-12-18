@@ -5,6 +5,51 @@ import AVFoundation
 #endif
 import Foundation
 
+/// The Click lab (Jason's TestFlight test, 12-18): shown only behind the hidden switch
+/// `clicklab.on`; remove before 1.0.
+/// Speaker-only calibration. Measurements are dB levels for the same click at 5%, 10%, ... 100%.
+public struct ClickCalibration: Sendable, Equatable {
+    public enum Mode: String, CaseIterable, Sendable { case original, reference, compensated }
+    public var mode: Mode = .original
+    public var target = 0.35
+    public var readings = "" {
+        didSet { levels = Self.parse(readings) }
+    }
+    private var levels: [Double]?
+    public init() {}
+
+    private static func parse(_ readings: String) -> [Double]? {
+        let fields = readings.split { $0.isWhitespace || $0 == "," }
+        let values = fields.compactMap { Double($0) }
+        guard fields.count == 20, values.count == 20, values.allSatisfy({ $0.isFinite }),
+              zip(values, values.dropFirst()).allSatisfy({ $0.0 <= $0.1 }),
+              values[0] < values[19] else { return nil }
+        return values
+    }
+
+    public var measured: Bool { levels != nil }
+
+    public func gain(volume: Double, speaker: Bool) -> Float {
+        guard speaker, mode == .compensated else { return 1 }
+        guard volume > 0 else { return 0 }
+        guard target > 0, volume > target else { return 1 }
+        // Only an audition aid until the device has been measured.
+        guard let levels else { return readings.isEmpty ? Float(target / volume) : 1 }
+        func level(_ fraction: Double) -> Double {
+            let index = min(19.0, max(0.0, 20 * fraction - 1))
+            let i = min(18, Int(index))
+            return levels[i] + (index - Double(i)) * (levels[i + 1] - levels[i])
+        }
+        return Float(pow(10.0, (level(target) - level(volume)) / 20))
+    }
+
+    /// The click player's volume: nil (the player keeps its own, as before the lab) unless the
+    /// lab chose Compensated.
+    public func playerVolume(volume: Double, speaker: Bool) -> Float? {
+        mode == .compensated ? gain(volume: volume, speaker: speaker) : nil
+    }
+}
+
 /// The click that the wheel and the buttons make when the Clicker setting is on.
 /// Both platforms synthesize Classic once and reuse its mono PCM samples.
 ///
@@ -50,10 +95,17 @@ public final class Clicker: Sendable {
         }
     }
     #else
+    /// The Click lab only (behind `clicklab.on`). With the lab never shown it is never called,
+    /// and every click plays as before.
+    public func calibrate(_ settings: ClickCalibration) {
+        queue.async { [output] in output.calibration = settings }
+    }
+
     /// CLA-202: the same click on iOS, from the same WAV in memory. AVAudioPlayer is not
     /// Sendable. This is safe for the same reason: `Clicker` touches `Output` only in blocks on
     /// its one serial queue. The audio session belongs to the app, not to the skins.
     private final class Output: @unchecked Sendable {
+        var calibration = ClickCalibration()
         private var wav: Data?
         /// The clicks that still play. A player stops when it is let go, so it is kept until it ends.
         private var players: [AVAudioPlayer] = []
@@ -65,6 +117,14 @@ public final class Clicker: Sendable {
             players.removeAll { !$0.isPlaying }
             // A new player for each click, so a fast turn of the wheel can play clicks that overlap.
             guard let player = try? AVAudioPlayer(data: wav) else { return }
+            if calibration.mode == .compensated {
+                let session = AVAudioSession.sharedInstance()
+                let outputs = session.currentRoute.outputs
+                let speaker = outputs.count == 1 && outputs.first?.portType == .builtInSpeaker
+                if let volume = calibration.playerVolume(volume: Double(session.outputVolume), speaker: speaker) {
+                    player.volume = volume
+                }
+            }
             player.play()
             players.append(player)
         }

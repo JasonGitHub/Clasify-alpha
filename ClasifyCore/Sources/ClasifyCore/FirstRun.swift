@@ -20,6 +20,11 @@ public struct FirstRunFlow: Equatable, Sendable {
     public var covers: [String] = []
     /// The album key of each of `covers` (`FirstRunAlbum.key`): name + artist.
     public var keys: [String] = []
+    /// When the All read at Allow answered, and whether it failed (for the log line).
+    public var allAt: Double?
+    public var allFailed = false
+    /// The keys in `keys` that only the All read gave (they stay after the first read's).
+    public var allKeys: [String] = []
     /// When the first covers came, for the log line.
     public var coversAt: Double?
     /// The tick at `exitAt` ran: the menu (or the error screen) is on the stack.
@@ -47,6 +52,16 @@ public struct FirstRunFlow: Equatable, Sendable {
     /// The albums the small read at Allow asks for: one for each tile place and each rider, so
     /// no album needs to show twice (first run v2; was 60).
     public static let coverLimit = tilePlaces + riders
+
+    /// First run 120 (Jason "2 yes figure it out", 12-18): the iPhone asks the screen for 120 Hz
+    /// while the first run moves (`AppState.firstRunFastUntil`). Hello's part: its opening
+    /// (`FirstHello.opening`), then the writing and the slow camera until it rests at 4.0 s, and
+    /// the tip's glow (`FirstHello.glowAt` + 0.4 is the "hello" log phase): 4.4 s. After that
+    /// Hello waits for a press with only the slow silk, at the built rate.
+    public static let opening = 1.75, helloFast = 4.4
+    /// The flow's part ends at `doneAt` (the fade's end), and never later than this after Allow
+    /// (a library that never answers): so the request cannot stick.
+    public static let fastCap = 30.0
 
     /// The end of the writing.
     public var writeEnd: Double? { startAt.map { $0 + Self.read } }
@@ -79,6 +94,24 @@ extension AppState {
     public var helloOpens: Bool {
         firstRunFade && firstRunBox.value.openingAt.map { $0 == helloAt } == true
     }
+    /// First run 120: the time (this state's clock, `Dependencies.now`) until which the first
+    /// run asks for 120 Hz, or nil: it asks nothing now. Always a time, so it never sticks:
+    /// - the flow, from Allow to the end of its fade (`doneAt`: the main menu, or the built error
+    ///   screen after a failed first read), at most `fastCap` after Allow;
+    /// - Hello, from the moment the device lands (`arrived`), for its opening and `helloFast`.
+    /// A sign-out (an account change) empties the flow, so its part ends at once.
+    public func firstRunFastUntil(at now: Double) -> Double? {
+        guard firstRunFade else { return nil }
+        let flow = firstRunBox.value
+        if let startAt = flow.startAt {
+            let until = min(flow.doneAt ?? .infinity, startAt + FirstRunFlow.fastCap)
+            return now < until ? until : nil
+        }
+        guard top.screen == .hello, arrived else { return nil }
+        let until = helloAt + (helloOpens ? FirstRunFlow.opening : 0) + FirstRunFlow.helloFast
+        return now < until ? until : nil
+    }
+
     /// A test's override of `Features.firstRunFade`, for its own task only: the built setup stays
     /// tested on the phone with it off. A task local, not a state field: a bigger `AppState`
     /// overflows the macOS test threads' stack (CLA-306).
@@ -121,6 +154,25 @@ extension ReducerRun {
         fx.append(.firstRunCovers(limit: FirstRunFlow.coverLimit))
     }
 
+    /// Jason "1 ok" (16:56 JST 12-18): at Allow the All list (library + playlist songs) reads too,
+    /// the same quiet read the main menu starts later (`readAheads`), so its playlist covers can
+    /// ride in on the first run and the menu's lists are ready sooner. Its answer is kept as
+    /// any quiet read's (`.artTracksRead`), so the menu does not read it again.
+    @inline(never) mutating func startFirstRunAllRead() {
+        let all = Playlist.allSongsID
+        guard s.firstRunRuns, s.features.readAhead, s.words.libraryRows, !s.offline,
+              s.artReads[all] == nil, !s.loadedTracks.contains(all) else { return }
+        s.artTok += 1; s.artReads[all] = s.artTok
+        fx.append(.readArtTracks(token: s.artTok, playlist: all))
+    }
+
+    /// The All read at Allow answered (`tracks` nil: it failed): the time for the log line.
+    @inline(never) mutating func firstRunAllAnswered(_ tracks: [Track]?) {
+        guard s.firstRunRuns, !s.firstRunBox.value.exited, s.firstRunBox.value.allAt == nil else { return }
+        s.firstRunBox.value.allAt = now
+        s.firstRunBox.value.allFailed = tracks == nil
+    }
+
     /// The small covers read answered. Its covers come first: they lead the tiles.
     @inline(never) mutating func firstRunCovers(_ albums: [FirstRunAlbum]) {
         guard s.firstRunFade, s.firstRunBox.value.startAt != nil, !s.firstRunBox.value.exited, !albums.isEmpty else { return }
@@ -132,12 +184,30 @@ extension ReducerRun {
         if s.firstRunBox.value.coversAt == nil { s.firstRunBox.value.coversAt = now }
     }
 
-    /// The first read's songs: their covers fill the tiles after those of the small read.
-    @inline(never) mutating func firstRunSongCovers(_ tracks: [Track]) {
+    /// The first read's songs: their covers fill the tiles after those of the small read. The All
+    /// read's (`all`) come after both, also when the All read answers first.
+    @inline(never) mutating func firstRunSongCovers(_ tracks: [Track], all: Bool = false) {
         guard s.firstRunRuns, !s.firstRunBox.value.exited else { return }
         let songs = tracks.compactMap(FirstRunAlbum.init)
         guard !songs.isEmpty else { return }
-        setFirstRunAlbums(s.firstRunBox.value.albums + songs)
+        var flow = s.firstRunBox.value
+        let later = Set(flow.allKeys)
+        let lead = flow.albums.filter { !later.contains($0.key) }, tail = flow.albums.filter { later.contains($0.key) }
+        if all {
+            setFirstRunAlbums(lead + tail + songs)
+            flow = s.firstRunBox.value
+            let first = Set(lead.map(\.key))
+            flow.allKeys = flow.keys.filter { !first.contains($0) }
+            s.firstRunBox.value = flow
+        } else {
+            // An album the All read gave keeps its cover (a tile may show it): only its place moves
+            // up, so it never shows twice under a second cover (Codex P2 on #1033).
+            let known = Dictionary(tail.map { ($0.key, $0.cover) }) { first, _ in first }
+            let songs = songs.map { album in known[album.key].map { FirstRunAlbum(cover: $0, key: album.key) } ?? album }
+            setFirstRunAlbums(lead + songs + tail)
+            let first = Set((lead + songs).map(\.key))
+            s.firstRunBox.value.allKeys.removeAll { first.contains($0) }
+        }
         if s.firstRunBox.value.coversAt == nil { s.firstRunBox.value.coversAt = now }
     }
 

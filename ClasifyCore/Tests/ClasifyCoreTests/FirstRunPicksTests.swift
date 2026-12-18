@@ -152,3 +152,21 @@ import Testing
             == "first run covers: 0 albums read, 0 loaded at the pen start, 0 at the end, read -")
     }
 }
+
+/// 12-18 (log only): each tile place counts once, as ridden in (drawn at its entry, within two
+/// frames) or popped in late (its cover loaded after its entry).
+@Test func eachTilePlaceCountsOnceAsRiddenInOrPoppedLate() {
+    var picks = FirstRunPicks()
+    picks.drawn(0, at: 1.0, entry: 1.0)
+    picks.drawn(1, at: 1.03, entry: 1.0)  // within two frames
+    picks.drawn(2, at: 2.4, entry: 1.0)  // its cover came late
+    picks.drawn(2, at: 2.5, entry: 1.0)
+    picks.drawn(0, at: 3.0, entry: 1.0)  // drawn again: counted once
+    #expect(picks.rodeIn == 2 && picks.poppedLate == 1)
+    #expect(FirstRunPicks.tilesLine(places: 77, on: 29, rodeIn: 3, popped: 26, firstMs: 1290, allMs: 2410, allFailed: false)
+        == "first run tiles: 77 places, 29 on, 3 rode in, 26 popped late; reads: first 1290 ms, all 2410 ms")
+    #expect(FirstRunPicks.tilesLine(places: 77, on: 0, rodeIn: 0, popped: 0, firstMs: nil, allMs: nil, allFailed: false)
+        == "first run tiles: 77 places, 0 on, 0 rode in, 0 popped late; reads: first -, all -")
+    #expect(FirstRunPicks.tilesLine(places: 77, on: 5, rodeIn: 5, popped: 0, firstMs: 900, allMs: 1500, allFailed: true)
+        .hasSuffix("all failed"))
+}
