@@ -124,6 +124,9 @@ struct PocketMeasures: Equatable, Sendable {
     /// effects (glows, hints, the setup and About animations). nil on the Mac, where each keeps
     /// its own rate (30 or 60 a second). The phone asks for 120, as for `scrollInterval`.
     var effectInterval: Double? = nil
+    /// The screen push's time and curve: the Mac keeps the mockup's, the phone takes its own
+    /// (version 2 "Softer start", Jason 15:45 JST 12-18).
+    var push: PushTiming = .mac
 
     /// The pixels across a cover of `side` units on a display of `displayScale`.
     func coverPixels(_ side: CGFloat, displayScale: CGFloat) -> CGFloat { side * pointsPerUnit * max(displayScale, 1) }
@@ -159,7 +162,8 @@ struct PocketMeasures: Equatable, Sendable {
         panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,
         sliderDrop: 284.5 - Pocket.screenHeight, nowRowLift: 6,
         artSide: 284.5 + 25,
-        scrollInterval: 1.0 / 120, effectInterval: 1.0 / 120)
+        scrollInterval: 1.0 / 120, effectInterval: 1.0 / 120,
+        push: .phone)
 
     /// The room for Now Playing's text lines: from their left edge, right of the cover, to 8 points
     /// from the right. CLA-219: the cover always shows.
@@ -273,6 +277,8 @@ struct PocketScreen: View {
     private var top: Frame { state.top }
 
     @Environment(\.pocketPreview) private var preview
+    @Environment(\.firstRunMark) private var firstRunMark  // first run 120: log only
+    @Environment(\.moveMarker) private var moveMarker  // move-120: log only
     /// PR C: the iPhone first run's flow ("Fade in", mock 26), from Allow on. Nil on the Mac and
     /// in previews.
     private var firstRunFlow: FirstRunFlow? {
@@ -288,7 +294,8 @@ struct PocketScreen: View {
         return Labels.title(.coverFlow, in: state)
     }
 
-    /// The mockup's push and pop over 0.22 s. The new screen slides in from the right when it
+    /// The mockup's push and pop (`PocketMeasures.push`: 0.22 s on the Mac, 0.28 s on the
+    /// phone). The new screen slides in from the right when it
     /// opens and from the left on a way back, and pushes the old screen out to the other side.
     /// The pane's width moves in the same animation. No slide with Reduce Motion.
     private var slide: AnyTransition {
@@ -297,8 +304,8 @@ struct PocketScreen: View {
                            removal: .modifier(active: Push(side: -1), identity: Push(side: 0)))
     }
 
-    static let slideTime = 0.22
-    static let slideAnimation = Animation.timingCurve(0.2, 0.7, 0.3, 1, duration: slideTime)
+    /// The slide's time and curve come from the drawn body (`PocketMeasures.push`).
+    @Environment(\.pocketMeasures.push) private var push
 
     /// A whole-screen move: a push, or the doors between the main menu and Cover Flow.
     private var whole: AnyTransition {
@@ -319,7 +326,7 @@ struct PocketScreen: View {
         case .doors: return .linear(duration: state.navForward ? DoorsStage.openTime : DoorsStage.closeTime)
         case .flip: return Self.flipAnimation
         case .fly: return leap ? PocketCoverFlow.leapAnimation : PocketCoverFlow.flyAnimation
-        case .push: return Self.slideAnimation
+        case .push: return push.animation
         case .fade: return nil  // the iPhone first run draws its own fade (`FirstRunFlow`)
         }
     }
@@ -330,7 +337,7 @@ struct PocketScreen: View {
         case .doors: state.navForward ? DoorsStage.openTime : DoorsStage.closeTime
         case .flip: Self.flipTime
         case .fly: leap ? PocketCoverFlow.leapTime : PocketCoverFlow.flyTime
-        case .push: Self.slideTime
+        case .push: Self.pushLength(push)
         case .fade: FirstRunFlow.exit
         }
     }
@@ -350,10 +357,16 @@ struct PocketScreen: View {
         return -1 - i
     }
 
+    /// CLA-364: a push's length, for the 120 Hz request's cap.
+    nonisolated static func pushLength(_ push: PushTiming) -> Double { push.time }
+
+    /// How long a part that does not slide stays after its screen leaves: until the slide ends.
+    nonisolated static func stayTime(_ push: PushTiming) -> Double { push.time }
+
     /// Shows at once, and on removal stays until the slide ends.
     private var stay: AnyTransition {
         if reduceMotion { return .identity }
-        return .asymmetric(insertion: .identity, removal: .opacity.animation(.linear(duration: 0).delay(0.22)))
+        return .asymmetric(insertion: .identity, removal: .opacity.animation(.linear(duration: 0).delay(Self.stayTime(push))))
     }
 
     /// The screen's parts: the title bar, the content and the bar, and on a half screen (the
@@ -393,6 +406,12 @@ struct PocketScreen: View {
                 ZStack(alignment: .leading) {
                     // Each screen keeps its own width while it slides, so its text does not reflow.
                     content.frame(width: width).frame(maxHeight: .infinity)
+                        .overlay(alignment: .topLeading) {
+                            // Move-120 (log only): the phone's marker rides with the sliding screen.
+                            if let moveMarker {
+                                moveMarker().frame(width: 1, height: 1).allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                        }
                         .id(contentID)
                         .transition(slide)
                 }
@@ -455,7 +474,11 @@ struct PocketScreen: View {
                 FirstMusicView(flow: flow, helloAt: state.helloAt).zIndex(-1)
             }
             Group {
-                if let flow = firstRunFlow, !flow.exited { Color.clear } else { parts }
+                if let flow = firstRunFlow, !flow.exited {
+                    Color.clear
+                } else {
+                    parts.onAppear { if firstRunFlow != nil { firstRunMark?("menu built") } }  // first run 120: log only
+                }
             }
                 .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .leading)
                 .background { if top.screen == .coverFlow { Pocket.glass(state.screenGlass) } }

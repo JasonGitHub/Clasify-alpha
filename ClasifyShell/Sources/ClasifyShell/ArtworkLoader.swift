@@ -297,7 +297,7 @@ public final class ArtworkLoader {
         guard state.isHalf(state.top.screen) else {
             let left = leftMainAt ?? .now
             leftMainAt = left
-            // The 0.22 s slide, with a margin. The old set only while its fade still runs.
+            // The slide (0.22 s on the Mac, 0.28 s on the phone), with a margin. The old set only while its fade still runs.
             if ContinuousClock.now - left < .milliseconds(500) {
                 return ContinuousClock.now < fadeEnds ? mainShown.union(mainFading) : mainShown
             }
@@ -428,6 +428,48 @@ public final class ArtworkLoader {
         }
         return true
     }
+
+    /// Offline main menu (Jason 16:40 JST 12-18): puts the downloaded music's large covers
+    /// (`AppState.downloadedArt`) on disk while online, `OfflineCovers.parallel` at a time.
+    /// Straight to the disk store: no image goes to memory, so nothing that Cover Flow or the
+    /// main menu holds is pushed out of the NSCache. Nil with no disk store (the Mac) or when a
+    /// run is still going. The bytes must be an image (its header only, no decode). `go` is asked
+    /// before each batch: the run stops when the network is no longer fit.
+    public func keepOnDisk(_ ids: [String], go: @escaping @Sendable () async -> Bool) async -> OfflineCovers.Kept? {
+        guard let disk, !keeping else { return nil }
+        keeping = true
+        defer { keeping = false }
+        let session = session
+        return await OfflineCovers.keep(ids, disk: disk, go: go, fetch: { id in
+            guard let url = CoverURL.url(for: id) else { return nil }
+            return await Self.fetch(url, with: session).data
+        }, valid: { data in
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
+            return CGImageSourceGetCount(source) > 0 && CGImageSourceGetType(source) != nil
+        })
+    }
+    @ObservationIgnored private var keeping = false
+
+    /// Offline main menu (log only): the main menu shows the notes mark: none of the covers its
+    /// set asks (`MainArt.firstCoverID`) is in memory or loading, 2 s after the set came. One
+    /// line per set at most. Numbers and fixed words only.
+    public func mainArtEmptyLine(in state: AppState, network: Bool?) -> String? {
+        guard state.isHalf(state.top.screen), !state.mainArt.isEmpty else { emptySet = nil; return nil }
+        let asked = state.mainArt.compactMap { OfflineCovers.mainArtID($0, smallStandsIn: !largeCovers) }
+        let key = asked.joined(separator: "\n")
+        if emptySet?.key != key { emptySet = (key, .now, false) }
+        guard let set = emptySet, !set.logged, ContinuousClock.now - set.since >= .seconds(2) else { return nil }
+        let memory = asked.filter { cached($0) != nil }.count
+        let busy = asked.filter { loading.contains($0) }.count
+        guard memory == 0, busy == 0 else { return nil }
+        emptySet?.logged = true
+        let large = state.mainArt.filter { t in t.largeCoverID != nil && asked.contains(t.largeCoverID ?? "") }.count
+        let onDisk = (disk as? DiskCoverStore).map { store in
+            asked.filter { CoverDisk.keeps($0) && FileManager.default.fileExists(atPath: store.fileURL(for: $0).path) }.count
+        } ?? 0
+        return OfflineCovers.emptyLine(covers: asked.count, large: large, memory: 0, disk: onDisk, loading: 0, network: network)
+    }
+    @ObservationIgnored private var emptySet: (key: String, since: ContinuousClock.Instant, logged: Bool)?
 
     /// The first image in `data`, or nil when it does not decode.
     private static func decode(_ data: Data) -> CGImage? {

@@ -1,6 +1,7 @@
 import ClasifyCore
 import Foundation
 import QuartzCore
+import UIKit
 
 /// CLA-308, CLA-364: the app's one display link. It runs only while the Cover Flow strip glides
 /// (the probe starts it at a glide's first frame; it stops at the first tick after the strip rests,
@@ -15,13 +16,31 @@ final class PhoneFrameRate: NSObject {
     let probe = CoverFlowGlideProbe()
     let requests: FrameRateRequests
     private var link: CADisplayLink?
+    /// Move-120 (log only, a test): way B's UIKit update link, only while a B move runs.
+    private var update: UIUpdateLink?
+    /// Move-120: the moving screen's drawn place at the last tick of the running move.
+    private var lastPlace: CGPoint?
+    /// First run 120: the app's one link, for the first run's log lines (`PhoneDevice.logFirstRun`).
+    static weak var current: PhoneFrameRate?
 
     init(fastFrames: Bool) {
         requests = FrameRateRequests(enabled: fastFrames, now: { CACurrentMediaTime() })
         super.init()
         probe.asked = requests.request.glideAsked
         probe.onGlideStart = { [weak self] in self?.start() }
-        requests.onMoveStart = { [weak self] in self?.start() }
+        requests.onMoveStart = { [weak self] in
+            self?.start()
+            self?.followKind()  // move-120: way B starts with the move, not a tick later
+        }
+        Self.current = self
+    }
+
+    /// First run 120 (Jason "2 yes figure it out", 12-18): the first run asks until `until`
+    /// (`AppState.firstRunFastUntil`, on the state's clock, read at `now` on it); nil asks no more.
+    /// The link starts when the request asks; it stops by itself at the first tick after `until`.
+    func firstRun(until: Double?, now: Double) {
+        let media = CACurrentMediaTime()
+        if requests.fast(until: until.map { media + ($0 - now) }) { start() }
     }
 
     private func start() {
@@ -39,14 +58,62 @@ final class PhoneFrameRate: NSObject {
     @objc private func step(_ link: CADisplayLink) {
         guard !requests.request.held else { return stop() }
         let period = link.targetTimestamp - link.timestamp
+        countDrawnStep()
         let gliding = probe.tick(at: link.timestamp, period: period)
         let moving = requests.tick(at: link.timestamp, period: period, gliding: false)
+        followKind()
         if !gliding && !moving { stop() }
     }
 
     private func stop() {
         link?.invalidate()
         link = nil
+        stopUpdate()
+        lastPlace = nil
+    }
+
+    /// Move-120: a tick at which the moving screen's drawn place (`MoveMarkerView`, read from
+    /// its presentation layer) is not where it was at the last tick counts as a drawn step.
+    private func countDrawnStep() {
+        guard requests.moveKind != nil, let place = MoveMarkerView.newest?.drawnPlace() else {
+            lastPlace = nil
+            return
+        }
+        if let lastPlace, lastPlace != place { requests.drawnStep() }
+        lastPlace = place
+    }
+
+    /// Move-120: way B's update link runs exactly while a B move asks, and never in Low Power
+    /// Mode (the same rules as way A: app in front, screen lit, switch on, under the cap).
+    private func followKind() {
+        if requests.moveKind == .b && !ProcessInfo.processInfo.isLowPowerModeEnabled {
+            startUpdate()
+        } else {
+            stopUpdate()
+        }
+    }
+
+    private func startUpdate() {
+        guard update == nil, let window = MoveMarkerView.newest?.window ?? Self.keyWindow else { return }
+        let update = UIUpdateLink(view: window, actionTarget: self, selector: #selector(updateTick(_:_:)))
+        update.preferredFrameRateRange = CAFrameRateRange(minimum: Float(FrameRateRequest.minimum),
+                                                          maximum: Float(FrameRateRequest.maximum),
+                                                          preferred: Float(FrameRateRequest.preferred))
+        update.requiresContinuousUpdates = true
+        update.isEnabled = true
+        self.update = update
+    }
+
+    private func stopUpdate() {
+        update?.isEnabled = false
+        update = nil
+    }
+
+    /// Way B asks for the UI update cycle at 120; it does no work of its own.
+    @objc private func updateTick(_ link: UIUpdateLink, _ info: UIUpdateInfo) {}
+
+    private static var keyWindow: UIWindow? {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
     }
 
     /// True while the app is not in front or the screen is dark (Screen On): no request and no
@@ -56,8 +123,8 @@ final class PhoneFrameRate: NSObject {
         requests.setHeld(held)
         if held {
             stop()
-        } else if probe.moving(at: CACurrentMediaTime()) {
-            start()  // Codex on #977: a glide that went on while held gets its link back
+        } else if probe.moving(at: CACurrentMediaTime()) || requests.request.fastOn(at: CACurrentMediaTime()) {
+            start()  // Codex on #977: a glide that went on while held gets its link back; first run 120: so does the first run
         }
     }
 }

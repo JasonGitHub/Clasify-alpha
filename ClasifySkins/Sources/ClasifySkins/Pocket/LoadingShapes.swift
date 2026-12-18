@@ -294,8 +294,10 @@ struct TextLineShape: View {
 
     var body: some View {
         // A shape's `.firstTextBaseline` is its bottom, so it stands on the hidden line's baseline.
+        // The hidden line is set like the real line (`pocketFont`, through `SharpText`), so on
+        // the phone the shape stands where the sharp text stands (the 2 px test, #1022).
         ZStack(alignment: Alignment(horizontal: alignment, vertical: .firstTextBaseline)) {
-            Text("H").font(.helvetica(size, bold: bold)).hidden()
+            Text("H").pocketFont(size, bold: bold).hidden()
             RoundedRectangle(cornerRadius: 2).fill(color)
                 .frame(width: width, height: Self.capHeight(size, bold: bold))
         }

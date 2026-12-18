@@ -43,20 +43,29 @@ struct SharpTextTests {
         return CGRect(x: CGFloat(minX) / 4, y: CGFloat(minY) / 4, width: CGFloat(maxX + 1 - minX) / 4, height: CGFloat(maxY + 1 - minY) / 4)
     }
 
-    func expectSame(_ a: CGRect, _ b: CGRect, _ what: String) {
+    /// The sharp ink `a` against today's enlarged ink `b`, edge by edge. `sharp` gives the edges
+    /// where the sharp text differs on purpose, with the new value (final points).
+    func expectSame(_ a: CGRect, _ b: CGRect, _ what: String, sharp: [String: CGFloat] = [:]) {
         for (x, y, edge) in [(a.minX, b.minX, "left"), (a.maxX, b.maxX, "right"), (a.minY, b.minY, "top"), (a.maxY, b.maxY, "bottom")] {
-            #expect(abs(x - y) <= 0.5, "\(what) \(edge): \(x) vs \(y)")
+            let want = sharp[edge] ?? y
+            #expect(abs(x - want) <= 0.5, "\(what) \(edge): \(x) vs \(want) (enlarged \(y))")
         }
     }
 
     /// Each kind of phone text: a title, the count, a padded row label, a truncated line, a
     /// wrapped message with line spacing, kerned words, and text by its baseline next to other text.
+    ///
+    /// Jason picked "A: Sharp text" (00:48 JST 12-19, Designer 3's A/B card): sharp text set at
+    /// the final size, which SwiftUI sets up to 4.5 % narrower at the small sizes and up to about
+    /// 1 pt higher or lower than today's enlarged text. With the CTO's word, the new values below
+    /// (`sharp:`) are the ones the first CI run of #1022 measured; every other edge keeps today's place.
     @Test func phoneTextKeepsItsPlaceAndSize() throws {
         let ink = Color(hex: 0x292929)
         expectSame(try self.ink(Text("Now Playing").pocketFont(13, bold: true).padding(.leading, 8.5)),
                    try self.ink(Text("Now Playing").font(.helvetica(13, bold: true)).padding(.leading, 8.5)), "title")
         expectSame(try self.ink(Text("615 of 773").pocketFont(11.7, bold: true).lineLimit(1).fixedSize().padding(10)),
-                   try self.ink(Text("615 of 773").font(.helvetica(11.7, bold: true)).lineLimit(1).fixedSize().padding(10)), "count")
+                   try self.ink(Text("615 of 773").font(.helvetica(11.7, bold: true)).lineLimit(1).fixedSize().padding(10)), "count",
+                   sharp: ["right": 85.0])
         let long = "The Longest Song Title That Never Seems to End at All"
         expectSame(try self.ink(Text(long).pocketFont(13, bold: true).lineLimit(1).frame(width: 120, alignment: .leading)),
                    try self.ink(Text(long).font(.helvetica(13, bold: true)).lineLimit(1).frame(width: 120, alignment: .leading)), "truncated")
@@ -64,9 +73,10 @@ struct SharpTextTests {
         expectSame(try self.ink(SharpText { b in Text(message).font(.helvetica(11 * b)).lineSpacing(2 * b) }
                                     .multilineTextAlignment(.center).frame(width: 180)),
                    try self.ink(Text(message).font(.helvetica(11)).lineSpacing(2).multilineTextAlignment(.center).frame(width: 180)),
-                   "message")
+                   "message", sharp: ["left": 8.0, "right": 226.5])
         expectSame(try self.ink(SharpText { b in Text("Keep listening.").font(.helvetica(17 * b, bold: true)).kerning(-0.2 * b) }),
-                   try self.ink(Text("Keep listening.").font(.helvetica(17, bold: true)).kerning(-0.2)), "kerned")
+                   try self.ink(Text("Keep listening.").font(.helvetica(17, bold: true)).kerning(-0.2)), "kerned",
+                   sharp: ["right": 150.5, "top": 5.25, "bottom": 25.25])
         expectSame(try self.ink(HStack(alignment: .firstTextBaseline, spacing: 4) {
                        Text("1:40").font(.helvetica(20, bold: true)).foregroundStyle(ink).hidden()
                        Text("Lossless").pocketFont(9.52, weight: .semibold)
@@ -74,7 +84,7 @@ struct SharpTextTests {
                    try self.ink(HStack(alignment: .firstTextBaseline, spacing: 4) {
                        Text("1:40").font(.helvetica(20, bold: true)).foregroundStyle(ink).hidden()
                        Text("Lossless").font(.helvetica(9.52, weight: .semibold))
-                   }), "baseline")
+                   }), "baseline", sharp: ["right": 104.25, "top": 17.5])
     }
 
     /// k = 1 (the Mac, and anything outside the phone screen): the very same picture.

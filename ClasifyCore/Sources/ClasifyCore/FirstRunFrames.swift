@@ -9,16 +9,44 @@ public enum FirstRunFrames {
     /// 2.1 ms, p95 3.4 ms, screen max 120, low power no". `times` are the frame times in seconds,
     /// oldest first; `draws` each frame's draw time in seconds. A step is the time between two
     /// frames. `dropped` counts the frames a clock of `interval` seconds missed.
+    ///
+    /// First run 120 (CTO, 12-18): with `link` (the phone's display link in the same time) the
+    /// line also has the longest step and when it came after the first frame, the dropped frames
+    /// counted twice (against 60 Hz as before, for build 128's logs, and against the display
+    /// period seen), what was asked, the display period and the link's ticks, and `marks`
+    /// (seconds on the frames' clock, e.g. "menu built") as times after the first frame:
+    /// "..., longest 27.3 ms at +12 ms, dropped 16 (60 Hz) / 40 (display), draw ..., low power no,
+    /// asked 120 yes, display 8.3 ms, link ticks 190, menu built at +4 ms".
     public static func line(_ phase: String, times: [Double], draws: [Double], interval: Double,
-                            screenMax: Int, lowPower: Bool) -> String {
+                            screenMax: Int, lowPower: Bool,
+                            link: FrameRateRequest.MoveReport? = nil, marks: [(String, Double)] = []) -> String {
         let steps = zip(times, times.dropFirst()).map { $1 - $0 }
         let length = (times.last ?? 0) - (times.first ?? 0)
         let count = "\(times.count) frame\(times.count == 1 ? "" : "s")"
+        var drops = "dropped \(dropped(times, interval: interval))"
+        var longest = ""
+        if let link {
+            let display = link.period.map { "\(dropped(times, interval: $0))" } ?? "-"
+            drops += " (60 Hz) / \(display) (display)"
+            if let i = steps.indices.max(by: { steps[$0] < steps[$1] }), let first = times.first {
+                longest = "longest \(ms(steps[i])) ms at +\(Int(((times[i + 1] - first) * 1000).rounded())) ms, "
+            } else {
+                longest = "longest - ms, "
+            }
+        }
+        var end = "screen max \(screenMax), low power \(lowPower ? "yes" : "no")"
+        if let link {
+            end += ", \(link.asked.text), display \(ms(link.period)) ms, link ticks \(link.ticks.map { "\($0)" } ?? "-")"
+            for (name, at) in marks {
+                let after = times.first.map { Int(((at - $0) * 1000).rounded()) }
+                end += ", \(name) at " + (after.map { ($0 < 0 ? "" : "+") + "\($0) ms" } ?? "-")
+            }
+        }
         return "first run \(phase): \(Int((max(0, length) * 1000).rounded())) ms, \(count), "
             + "step p50 \(ms(percentile(steps, 0.5))) ms, p95 \(ms(percentile(steps, 0.95))) ms, "
-            + "dropped \(dropped(times, interval: interval)), "
+            + longest + drops + ", "
             + "draw p50 \(ms(percentile(draws, 0.5))) ms, p95 \(ms(percentile(draws, 0.95))) ms, "
-            + "screen max \(screenMax), low power \(lowPower ? "yes" : "no")"
+            + end
     }
 
     /// The frames a clock of `interval` seconds missed: a step of 2.4 intervals missed 1, a step

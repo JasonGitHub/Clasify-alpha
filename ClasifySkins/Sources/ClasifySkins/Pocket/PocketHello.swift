@@ -5,9 +5,11 @@ import SwiftUI
 /// are in seconds since Hello opened (`AppState.helloAt`). These functions only shape time.
 enum Hello {
     /// Our own hand-lettered "hello" (HP in round13/gen.py): one path in a 300 x 120 space.
+    /// First run version 2 (Jason 12-18, iPhone and Mac): the h runs into the e's loop with no
+    /// corner (was `C84 98 92 88 96 80 C110 78 122 72 118 64 C114 56 98 62 98 78`).
     static let pathData = """
         M20 80 C40 70 60 40 62 20 C63 8 52 8 50 20 C47 40 44 70 42 95 C50 70 70 62 74 72 C77 80 72 92 78 95 \
-        C84 98 92 88 96 80 C110 78 122 72 118 64 C114 56 98 62 98 78 C98 92 112 98 128 88 C145 75 160 45 160 25 \
+        C86 99 98 90 108 80 C116 72 121 64 115 60 C107 55 98 64 98 78 C98 92 112 98 128 88 C145 75 160 45 160 25 \
         C160 10 148 12 148 28 C148 50 146 80 152 92 C156 98 166 94 172 86 C188 70 200 45 200 25 C200 10 188 12 \
         188 28 C188 50 186 80 192 92 C196 98 206 94 212 86 C218 74 226 66 238 68 C250 70 254 86 244 94 \
         C234 100 220 94 222 82 C224 72 236 66 250 70 C262 73 272 70 282 62

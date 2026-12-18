@@ -37,6 +37,9 @@ public final class AppleMusicLibrary: Library {
     /// the usual reread and their covers fill with no user action. One ask per sign-in, never
     /// a loop.
     public var onRereadForCovers: (@MainActor () -> Void)?
+    /// Build 131: the cover IDs remembered from the last launches (the iPhone), by song, for a
+    /// playlist's song cover after a start with no network. Nil: none.
+    public var rememberedCover: (@MainActor (String) -> (small: String, large: String?)?)?
     private var coverReread: Task<Void, Never>?
     private var coverRereadAsked = false
 
@@ -108,9 +111,13 @@ public final class AppleMusicLibrary: Library {
                 let tracks = try? await self.readShared(id)
                 guard !Task.isCancelled else { return }  // a log out
                 if let tracks {
-                    self.songCovers[id] = ClasifyCore.Playlist.songCover(tracks)
+                    // Build 130: offline the reread's songs come with no cover; keep the known one.
+                    let remembered = self.rememberedCover
+                    let found = ClasifyCore.Playlist.songCover(tracks, known: nil, remembered: { remembered?($0) })
+                    self.songCovers[id] = found ?? ClasifyCore.Playlist.songCover(tracks, known: self.songCovers[id])
                     self.songCoverEnded.insert(id)
-                    PlayLog.shared.add("playlist \(name): " + (self.songCovers[id] == nil ? "no song with a cover" : "cover from its first song"))
+                    PlayLog.shared.add("playlist \(name): " + (found != nil ? "cover from its first song"
+                        : self.songCovers[id] != nil ? "cover kept from the last read" : "no song with a cover"))
                 } else {
                     self.songCoverReads[id] = nil  // the next list read tries again
                 }
@@ -467,7 +474,7 @@ public final class AppleMusicLibrary: Library {
     }
 
     /// The iPhone first run's tiles: the first library albums' covers. `[]` when the read fails.
-    public func firstRunCovers(limit: Int) async -> [String] {
+    public func firstRunCovers(limit: Int) async -> [FirstRunAlbum] {
         (try? await AppleMusicReads.firstRunCovers(limit: limit)) ?? []
     }
 
