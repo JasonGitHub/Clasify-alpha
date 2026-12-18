@@ -152,6 +152,12 @@ public struct Playlist: Equatable, Sendable {
         guard let song = tracks.first(where: { $0.coverID != nil }), let small = song.coverID else { return nil }
         return (small, song.largeCoverID)
     }
+    /// A reread's song cover: as `songCover`, but songs that came with no cover at all (offline,
+    /// the catalog read was skipped or failed) keep the `known` cover. An empty playlist has none.
+    public static func songCover(_ tracks: [Track], known: (small: String, large: String?)?) -> (small: String, large: String?)? {
+        guard !tracks.isEmpty else { return nil }
+        return songCover(tracks) ?? known
+    }
     /// The songs of the library's albums, each carrying its album (Apple Music only, where
     /// Albums and Cover Flow show the library's own albums, as the Music app's Library does). It is never a Playlists row, a play context or a playlist count.
     public static let libraryID = "library:all"

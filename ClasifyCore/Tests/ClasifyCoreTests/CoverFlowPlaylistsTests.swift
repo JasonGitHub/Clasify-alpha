@@ -176,6 +176,18 @@ import Testing
         #expect(Playlist.songCover([]) == nil)
     }
 
+    /// Build 130 (Jason 19:23 JST 12-18): offline, the playlist reread skips the catalog read, so
+    /// the songs come with no cover, and "Purchased Music" lost the cover of its first song.
+    /// A reread that finds no song cover keeps the known one; an empty playlist has none.
+    @Test func aRereadWithNoSongCoverKeepsTheKnownCover() {
+        let known: (small: String, large: String?) = ("s1-small", "s1-large")
+        let kept = Playlist.songCover([song("s1", cover: nil), song("s2", cover: nil)], known: known)
+        #expect(kept?.small == "s1-small" && kept?.large == "s1-large")
+        #expect(Playlist.songCover([song("s9", cover: "s9-small")], known: known)?.small == "s9-small")
+        #expect(Playlist.songCover([], known: known) == nil)
+        #expect(Playlist.songCover([song("s1", cover: nil)], known: nil) == nil)
+    }
+
     @Test func theSongCoverFollowsAReread() {
         var s = appleMusic()
         abbaSongs(&s, [song("s1", cover: "s1-small")])
