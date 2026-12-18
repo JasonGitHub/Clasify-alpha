@@ -113,13 +113,36 @@ import Testing
             let dx = Double(i % side) + 0.5 - Double(side) / 2, dy = Double(i / side) + 0.5 - Double(side) / 2
             return (dx * dx + dy * dy).squareRoot()
         }
-        // Measured and model ring means at `t` (model: light x alpha at r / reach, 0...255).
+        // The model is the drawn light itself (its 8-bit alpha along the row through its
+        // centre, joined straight as a resample does), so the 8-bit image and its knee at
+        // r 38.5 count as smooth; only a step the breath adds counts.
+        let light = try #require(FirstRunLight.cached(button: radius, scale: 1))
+        let width = light.width
+        var lightBytes = [UInt8](repeating: 0, count: width * light.height * 4)
+        let lightContext = try #require(CGContext(data: &lightBytes, width: width, height: light.height, bitsPerComponent: 8,
+                                                  bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        lightContext.draw(light, in: CGRect(x: 0, y: 0, width: width, height: light.height))
+        let row = light.height / 2
+        let profile: [(Double, Double)] = (width / 2..<width).map { x in
+            (Double(x) + 0.5 - Double(width) / 2, Double(lightBytes[(row * width + x) * 4 + 3]) / 255)
+        }
+        // Pixels of the drawn light per point of the view (the image is sized 2 x 65 x k points).
+        let stretch = Double(width) / (2 * FirstRunLight.end * k)
+        func drawn(_ d: Double) -> Double {  // the profile's distances are 1 px apart
+            let place = d - profile[0].0
+            guard place > 0 else { return profile[0].1 }
+            let i = Int(place)
+            guard i + 1 < profile.count else { return 0 }
+            return profile[i].1 + (profile[i + 1].1 - profile[i].1) * (place - Double(i))
+        }
+        // Measured and model ring means at `t` (model: light x the drawn alpha at r / reach).
         func rings(_ t: Double) throws -> (measured: [Double], model: [Double]) {
             let pixels = try blue(t), now = FirstRunLight.center(at: t)
             var measured = [Double](repeating: 0, count: bins), model = measured, count = measured
             for i in 0..<pixels.count {
                 measured[ring[i]] += Double(pixels[i])
-                model[ring[i]] += now.light * FirstRunLight.alpha(r: distance[i] / now.reach / k) * 255
+                model[ring[i]] += now.light * drawn(distance[i] / now.reach * stretch) * 255
                 count[ring[i]] += 1
             }
             return (zip(measured, count).map { $1 > 0 ? $0 / $1 : 0 }, zip(model, count).map { $1 > 0 ? $0 / $1 : 0 })
