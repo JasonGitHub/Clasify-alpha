@@ -5,13 +5,22 @@ import SwiftUI
 /// Playing (card AA). Use it for every skin text that can be too long, so all screens match.
 struct FadeLine: View {
     let text: Text
+    /// With a type: the text in it at final pixels on the phone (`SharpText`).
+    let type: PocketType?
 
-    init(_ text: Text) { self.text = text }
+    init(_ text: Text, type: PocketType? = nil) {
+        self.text = text
+        self.type = type
+    }
+
+    @ViewBuilder private var line: some View {
+        if let type { text.pocketFont(type) } else { text }
+    }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            text.lineLimit(1).fixedSize()
-            text.lineLimit(1).fixedSize()
+            line.lineLimit(1).fixedSize()
+            line.lineLimit(1).fixedSize()
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)  // starts at the left
                 .clipped()
                 .mask { FadeMask() }

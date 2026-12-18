@@ -197,7 +197,10 @@ enum Pocket {
     static let line = Color(hex: 0x8f99a3)
     /// A two-line row's detail line (Round 10 card AI): Helvetica Neue Medium 11, light gray, or
     /// pale blue on the selected row.
-    static let detailFont = Font.helvetica(11, weight: .medium)
+    static let detailType = PocketType(11, weight: .medium)
+    /// The row label, the title bar and the toast, for `SharpText`.
+    static let rowType = PocketType(13, bold: true), headerType = PocketType(11.7, bold: true)
+    static let toastType = PocketType(11, weight: .medium)
     static let detail = Color(hex: 0x9ba3ad)
     static let detailSelected = Color(hex: 0xe3efff)
     /// Card CR: a missing song's title and artist, and the same row selected.
@@ -522,10 +525,10 @@ struct PocketScreen: View {
     private var header: some View {
         // The title on the left; OFF and the blue play or pause mark on the right.
         HStack(spacing: 6) {
-            FadeLine(Text(title))
+            FadeLine(Text(title), type: Pocket.headerType)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if state.offline {
-                Text("OFF").font(.helvetica(9, bold: true)).foregroundStyle(Pocket.offline)
+                Text("OFF").pocketFont(9, bold: true).foregroundStyle(Pocket.offline)
             }
             if Labels.betaTag(on: top.screen, in: state) { BetaTag() }
             // CLA-365: offline (the setting or no network), the airplane mark left of the play
@@ -552,7 +555,7 @@ struct PocketScreen: View {
                 BatteryView(battery: battery).padding(.leading, 1)
             }
         }
-        .font(.helvetica(11.7, bold: true))
+        .font(Pocket.headerType.font())
         .padding(EdgeInsets(top: 1, leading: 9, bottom: 0, trailing: 8))
         .frame(height: Pocket.headerHeight)  // 19 with the line under it, as in the mockup
         .background(LinearGradient.vertical(.white, Color(hex: 0xc9d2db)))
@@ -561,9 +564,7 @@ struct PocketScreen: View {
     /// Card BI v2, change 279: the grey BETA pill, 11 points tall, before the play mark.
     struct BetaTag: View {
         var body: some View {
-            Text("BETA")
-                .font(.helvetica(7.6, bold: true))
-                .kerning(0.6)
+            SharpText { b in Text("BETA").font(.helvetica(7.6 * b, bold: true)).kerning(0.6 * b) }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 3.5)
                 .frame(height: 11)
@@ -648,14 +649,14 @@ struct PocketScreen: View {
     /// hint's tip has the same look (card BA, change 195).
     nonisolated static func toast(_ text: String, bottom: CGFloat) -> some View {
         toastBox(bottom: bottom) {
-            Text(text).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            Text(text).pocketFont(Pocket.toastType).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     /// The toast's box around any content, such as a tip with a wheel mark in its words.
     nonisolated static func toastBox<Content: View>(bottom: CGFloat, @ViewBuilder content: () -> Content) -> some View {
         content()
-            .font(.helvetica(11, weight: .medium))
+            .font(Pocket.toastType.font())  // the content's Texts take `Pocket.toastType` for the phone
             .foregroundStyle(.white)
             .padding(.vertical, 6)
             .padding(.horizontal, 13)
@@ -698,11 +699,11 @@ struct HintTip: View {
             let words = Labels.hintTip(hint)
             PocketScreen.toastBox(bottom: Self.bottom(hint, onNow: onNow) + (onNow ? nowRowLift : 0)) {
                 HStack(spacing: 4) {
-                    Text(words.lead)
+                    Text(words.lead).pocketFont(Pocket.toastType)
                     if let mark = words.mark {
                         // The wheel's marks at 7 points tall.
                         IconView(mark, width: mark == .playPause ? 17.5 : 13.3, height: 7)
-                        Text(words.rest)
+                        Text(words.rest).pocketFont(Pocket.toastType)
                     }
                 }
             }
@@ -785,7 +786,7 @@ struct PocketList: View {
             let footnote = top.screen == .pickMusic ? Labels.pickMusicFootnote : words?.footnote
             if let footnote, !footnote.isEmpty {  // at the bottom, as on the color pick
                 Text(footnote)
-                    .font(.helvetica(10))
+                    .pocketFont(10)
                     .foregroundStyle(Color(hex: 0x5d6772))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -872,19 +873,18 @@ struct PocketRow: View {
     var body: some View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
-                let label = Text(text.label).font(.helvetica(13, bold: true))
+                let label = Text(text.label)
                 if selected {
                     // The label as it is when it fits the room left by the row's other parts, else the marquee.
                     ViewThatFits(in: .horizontal) {
-                        label.lineLimit(1)
-                        Marquee(text: label, loop: Labels.marqueeLoop(text.label))
+                        label.pocketFont(Pocket.rowType).lineLimit(1)
+                        Marquee(text: label, loop: Labels.marqueeLoop(text.label), type: Pocket.rowType)
                     }
                 } else {
-                    FadeLine(label)
+                    FadeLine(label, type: Pocket.rowType)
                 }
                 if !text.detail.isEmpty {
-                    FadeLine(Text(text.detail))
-                        .font(Pocket.detailFont)
+                    FadeLine(Text(text.detail), type: Pocket.detailType)
                         .foregroundStyle(detailColor)
                 }
             }
@@ -892,7 +892,7 @@ struct PocketRow: View {
             HStack(spacing: text.opens && !text.value.isEmpty ? 6 : 4) {  // card BF.2: 6 pt from "Activated"
                 if !text.value.isEmpty {
                     // A setting's value: bold and blue (gray for "Not activated"), or white on the selected row.
-                    Text(text.value).font(.helvetica(12, bold: true))
+                    Text(text.value).pocketFont(12, bold: true)
                         .foregroundStyle(selected ? Color.white : text.grayValue ? Pocket.grayValue : Pocket.blue)
                 }
                 if text.playing {
@@ -955,6 +955,8 @@ struct RowDivider: View {
 struct Marquee: View {
     let text: Text
     let loop: Double
+    /// With a type: the copies at final pixels on the phone (`SharpText`).
+    var type: PocketType?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.scrollInterval) private var scrollInterval
@@ -969,20 +971,26 @@ struct Marquee: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: scrollInterval, paused: reduceMotion || fixedTime != nil)) { context in
             let t = reduceMotion ? 0 : fixedTime ?? context.date.timeIntervalSinceReferenceDate - start
-            Self.copies(text, shift: Self.shift(at: t, loop: loop))
+            Self.copies(text, shift: Self.shift(at: t, loop: loop), type: type)
         }
         .clipped()
     }
 
     /// The two copies, moved left by `shift` of one copy's width, in a frame as wide as its room.
-    static func copies(_ text: Text, shift: Double) -> some View {
+    static func copies(_ text: Text, shift: Double, type: PocketType? = nil) -> some View {
         HStack(spacing: 0) {
-            text.padding(.trailing, 28)
-            text.padding(.trailing, 28).accessibilityHidden(true)
+            copy(text, type).padding(.trailing, 28)
+            copy(text, type).padding(.trailing, 28).accessibilityHidden(true)
         }
         .fixedSize()
         .visualEffect { content, geo in content.offset(x: -shift * geo.size.width / 2) }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)  // minWidth 0: else the frame is as wide as both copies
+    }
+}
+
+extension Marquee {
+    @ViewBuilder static func copy(_ text: Text, _ type: PocketType?) -> some View {
+        if let type { text.pocketFont(type) } else { text }
     }
 }
 
@@ -993,11 +1001,9 @@ struct MessageView: View {
     var body: some View {
         VStack(spacing: 8) {
             if message.spinner { Spinner() }
-            Text(message.title).font(.helvetica(14, bold: true))
+            Text(message.title).pocketFont(14, bold: true)
             if !message.body.isEmpty {
-                Text(message.body)
-                    .font(.helvetica(11))
-                    .lineSpacing(2)
+                SharpText { b in Text(message.body).font(.helvetica(11 * b)).lineSpacing(2 * b) }
                     .foregroundStyle(Pocket.gray)
             }
         }

@@ -284,7 +284,7 @@ struct FirstHelloView: View {
                 .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .topLeading)
                 .scaleEffect(camera.scale, anchor: .topLeading)
                 .offset(camera.offset)
-            PocketScreen.toastBox(bottom: 16) { Text("Press center button to begin") }
+            PocketScreen.toastBox(bottom: 16) { Text("Press center button to begin").pocketFont(Pocket.toastType) }
                 .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .bottom)
                 .opacity(still ? Hello.text(at: t, reduceMotion: true) : FirstHello.tip(at: t))
         }
