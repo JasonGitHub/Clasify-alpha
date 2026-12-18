@@ -29,6 +29,9 @@ import Testing
     /// PR C: the phone has the look. The built setup is still there with the flag off.
     func off(_ body: () -> Void) { AppState.$firstRunFadeOn.withValue(false, operation: body) }
 
+    /// Albums known by their covers only.
+    func albums(_ covers: String...) -> [FirstRunAlbum] { covers.map { FirstRunAlbum(cover: $0) } }
+
     func close(_ a: Double?, _ b: Double) -> Bool { a.map { abs($0 - b) < 1e-9 } ?? false }
 
     let songs = [
@@ -74,7 +77,7 @@ import Testing
             let fx = allowed(&s)
             #expect(s.top.screen == .yourMusic && s.top.loading)
             #expect(s.firstRun.startAt == 103 && close(s.firstRun.writeEnd, 108.8))
-            #expect(fx.contains(.firstRunCovers(limit: 60)) && fx.contains(.fetchTracks(token: s.top.token, playlist: s.albumsList)))
+            #expect(fx.contains(.firstRunCovers(limit: FirstRunFlow.coverLimit)) && fx.contains(.fetchTracks(token: s.top.token, playlist: s.albumsList)))
             #expect(s.firstRun.allSetAt == nil && s.firstRun.exitAt == nil && !s.firstRunDue(at: 200))
         }
     }
@@ -211,12 +214,12 @@ import Testing
         on {
             var s = newPhone()
             _ = allowed(&s)
-            send(&s, .firstRunCovers(["cover-b", "cover-x", "cover-x"]), now: 104.2)
+            send(&s, .firstRunCovers(albums("cover-b", "cover-x", "cover-x")), now: 104.2)
             #expect(s.firstRun.covers == ["cover-b", "cover-x"] && s.firstRun.coversAt == 104.2)
             read(&s, songs, now: 105)
             #expect(s.firstRun.covers == ["cover-b", "cover-x", "cover-a"] && s.firstRun.coversAt == 104.2)
             send(&s, .tick, now: 111.1)
-            send(&s, .firstRunCovers(["late"]), now: 112)  // after the exit: nothing
+            send(&s, .firstRunCovers(albums("late")), now: 112)  // after the exit: nothing
             #expect(!s.firstRun.covers.contains("late"))
         }
         // The songs first, the small read later: the small read's covers still lead.
@@ -224,19 +227,41 @@ import Testing
             var s = newPhone()
             _ = allowed(&s)
             read(&s, songs, now: 104)
-            send(&s, .firstRunCovers(["cover-x", "cover-a"]), now: 104.5)
+            send(&s, .firstRunCovers(albums("cover-x", "cover-a")), now: 104.5)
             #expect(s.firstRun.covers == ["cover-x", "cover-a", "cover-b"] && s.firstRun.coversAt == 104)
-            #expect(FirstRunFlow.coverLimit == 60)
-            let many = (0..<80).map { "c\($0)" }
+            let many = (0..<130).map { FirstRunAlbum(cover: "c\($0)") }
             send(&s, .firstRunCovers(many), now: 105)
-            #expect(s.firstRun.covers.count == 60)
+            #expect(s.firstRun.covers.count == FirstRunFlow.coverLimit)
         }
         // Flag off: the action changes nothing.
         off {
             var s = newPhone()
             _ = allowed(&s)
-            send(&s, .firstRunCovers(["cover-x"]), now: 104)
+            send(&s, .firstRunCovers(albums("cover-x")), now: 104)
             #expect(s.firstRun.covers.isEmpty)
+        }
+    }
+
+    /// First run v2 ("absolutely no duplicate"): the same album name and artist is one album, from
+    /// the small read and from the songs alike, also when the cover IDs differ.
+    @Test func anAlbumIsKeptOnceByItsNameAndArtist() {
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            send(&s, .firstRunCovers([
+                FirstRunAlbum(cover: "lib-1", name: "Blue Train", artist: "John Coltrane"),
+                FirstRunAlbum(cover: "lib-1b", name: "Blue Train", artist: "John Coltrane"),
+                FirstRunAlbum(cover: "lib-2", name: "Giant Steps", artist: "John Coltrane"),
+            ]), now: 104)
+            #expect(s.firstRun.covers == ["lib-1", "lib-2"])
+            let tracks = [
+                Track(id: "s1", title: "s1", artist: "John Coltrane", duration: 10, coverID: "song-1",
+                      album: Album(id: "al1", name: "Blue Train")),
+                Track(id: "s2", title: "s2", artist: "x", duration: 10, coverID: "song-2",
+                      album: Album(id: "al2", name: "Kind of Blue", artist: "Miles Davis")),
+            ]
+            read(&s, tracks, now: 105)
+            #expect(s.firstRun.covers == ["lib-1", "lib-2", "song-2"])
         }
     }
 

@@ -33,6 +33,10 @@ public struct FirstRunFlow: Equatable, Sendable {
     public static let read = 5.8, setAfter = 0.3, hold = 2.3, exit = 1.6
     /// The spec: a late library shows "You’re all set" this long before the exit.
     public static let allSetHold = 1.5
+    /// First run v2: the tile places along "Music" (Jason's handwriting, tiles 7.5 every 1.22 x
+    /// 7.5 with no second tile on a retraced stem; the i dot is a light, not a tile) and the covers
+    /// riding the silk. `FirstMusic` draws them; a skin test checks the counts.
+    public static let tilePlaces = 77, riders = 26
     /// The albums the small read at Allow asks for (CTO 21:00 UTC 12-17).
     public static let coverLimit = 60
 
@@ -110,7 +114,8 @@ extension ReducerRun {
     }
 
     /// The small covers read answered. Its covers come first: they lead the tiles.
-    @inline(never) mutating func firstRunCovers(_ covers: [String]) {
+    @inline(never) mutating func firstRunCovers(_ albums: [FirstRunAlbum]) {
+        let covers = albums.map(\.cover)
         guard s.firstRunFade, s.firstRunBox.value.startAt != nil, !s.firstRunBox.value.exited, !covers.isEmpty else { return }
         let songs = s.firstRunBox.value.covers
         s.firstRunBox.value.covers = Self.unique(covers + songs, limit: FirstRunFlow.coverLimit)

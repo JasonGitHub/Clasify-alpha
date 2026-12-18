@@ -467,7 +467,7 @@ public final class AppleMusicLibrary: Library {
     }
 
     /// The iPhone first run's tiles: the first library albums' covers. `[]` when the read fails.
-    public func firstRunCovers(limit: Int) async -> [String] {
+    public func firstRunCovers(limit: Int) async -> [FirstRunAlbum] {
         (try? await AppleMusicReads.firstRunCovers(limit: limit)) ?? []
     }
 

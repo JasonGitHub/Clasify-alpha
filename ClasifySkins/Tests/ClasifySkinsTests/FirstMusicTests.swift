@@ -149,7 +149,7 @@ import Testing
         _ = reduce(&s, .restored(token: 1, ok: false), env(100))
         _ = reduce(&s, .select, env(101))
         _ = reduce(&s, .authDone(token: s.top.token, ok: true), env(103))
-        _ = reduce(&s, .firstRunCovers(Self.ids), env(103.5))
+        _ = reduce(&s, .firstRunCovers(Self.ids.map { FirstRunAlbum(cover: $0) }), env(103.5))
         let songs = Self.ids.enumerated().map { Track(id: "t\($0.offset)", title: "Song \($0.offset)", artist: "Artist", duration: 200, coverID: $0.element) }
         _ = reduce(&s, .tracksLoaded(token: s.top.token, playlist: s.albumsList, tracks: songs), env(104))
         return s
