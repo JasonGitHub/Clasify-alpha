@@ -176,7 +176,7 @@ enum SearchMark: Equatable {
     }
 
     /// The mark at `size` points. `line` is the stroke width in view box units, where the SVG has one.
-    @ViewBuilder func view(size: CGFloat, line: CGFloat = 2.4, color: Color) -> some View {
+    @MainActor @ViewBuilder func view(size: CGFloat, line: CGFloat = 2.4, color: Color) -> some View {
         let k = size / 24
         let scale = CGAffineTransform(scaleX: k, y: k)
         ZStack {
