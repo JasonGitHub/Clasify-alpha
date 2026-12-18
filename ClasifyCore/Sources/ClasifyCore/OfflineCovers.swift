@@ -88,6 +88,24 @@ public enum OfflineCovers {
     }
 }
 
+extension OfflineCovers {
+    /// What the reads gave so far, in two numbers, so the phone can check it on each state
+    /// change for no cost: `AppState.albumListsGeneration` (changes with each change of the
+    /// library, also a read again that only brings covers, Codex on #1036) and the lists read.
+    public struct ReadKey: Equatable, Sendable {
+        public var generation: Int, read: Int
+    }
+
+    /// Codex on set 130 (#1034): a playlist or library read that lands after the downloaded
+    /// read, or during a run, brings covers the last run did not have. True when the reads
+    /// changed since the last run started; false before the first run (the downloaded read
+    /// starts that one).
+    public static func rearm(ranWith: ReadKey?, now: ReadKey) -> Bool {
+        guard let ranWith else { return false }
+        return ranWith != now
+    }
+}
+
 /// The covers to keep on disk for the downloaded music, with the counts for the log line.
 public struct DownloadedArt: Equatable, Sendable {
     public var ids: [String]
@@ -95,6 +113,11 @@ public struct DownloadedArt: Equatable, Sendable {
 }
 
 extension AppState {
+    /// The reads so far (`OfflineCovers.ReadKey`): two numbers, no pass over the lists.
+    public var offlineCoversReadKey: OfflineCovers.ReadKey {
+        OfflineCovers.ReadKey(generation: albumListsGeneration, read: loadedTracks.count)
+    }
+
     /// The covers that the phone's main menu asks (`OfflineCovers.mainArtID`, large) for the
     /// downloaded music, offline or not: the playing song, one per downloaded album and each
     /// playlist that Cover Flow shows offline (the default rows' pool, `artPool`), and the

@@ -150,6 +150,38 @@ struct OfflineCoversTests {
         #expect(OfflineCovers.line(albums: 6, playlists: 0, kept: kept).hasSuffix(", left 4"))
     }
 
+    /// Codex on set 130 (#1034): a playlist or library read that lands after the downloaded read
+    /// (or during a run) brings covers that the last run did not have. The read key changes, so
+    /// the phone runs again; with no new read it does not.
+    @Test func aReadAfterTheRunBringsItsCoversToDiskToo() {
+        var s = phone()
+        s.loadedTracks = [Playlist.libraryID]  // Road is not read yet
+        let first = s.downloadedArt
+        let ran = s.offlineCoversReadKey
+        #expect(!OfflineCovers.rearm(ranWith: nil, now: ran))  // before a run, the downloaded read arms it
+        #expect(!OfflineCovers.rearm(ranWith: ran, now: s.offlineCoversReadKey))  // nothing new: no run
+        s.loadedTracks.insert("road")  // the Road read lands
+        #expect(OfflineCovers.rearm(ranWith: ran, now: s.offlineCoversReadKey))
+        #expect(s.downloadedArt.ids.count > first.ids.count)
+        #expect(s.downloadedArt.ids.contains(Self.cover("R", 640)))
+        // A read again of a list with more songs (the same lists, all read) also runs again.
+        let again = s.offlineCoversReadKey
+        s.library[1].tracks.append(Self.song("r2", album: "R2"))
+        #expect(OfflineCovers.rearm(ranWith: again, now: s.offlineCoversReadKey))
+        // A new playlist in the library too.
+        let more = s.offlineCoversReadKey
+        s.library.append(Playlist(id: "gym", name: "Gym", tracks: []))
+        #expect(OfflineCovers.rearm(ranWith: more, now: s.offlineCoversReadKey))
+        // Codex on #1036: a read again that only brings covers (the same lists and songs, as
+        // after `askRereadForCovers`) also runs again.
+        let covers = s.offlineCoversReadKey
+        var road = s.library[1]
+        road.tracks[0].largeCoverID = Self.cover("R-new", 640)
+        s.library[1] = road
+        #expect(OfflineCovers.rearm(ranWith: covers, now: s.offlineCoversReadKey))
+        #expect(s.downloadedArt.ids.contains(Self.cover("R-new", 640)))
+    }
+
     @Test func theLogLines() {
         #expect(OfflineCovers.line(albums: 2, playlists: 1, kept: .init(onDisk: 0, fetched: 2, failed: 0, bytes: 210_000))
                 == "offline covers: downloaded albums 2, playlists 1, large on disk 0, fetched 2, failed 0, 0.2 MB")

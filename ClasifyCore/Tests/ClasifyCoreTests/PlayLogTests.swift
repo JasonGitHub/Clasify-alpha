@@ -44,6 +44,8 @@ import Testing
             "playlist cover Road Trip: loaded, catalog",
             "playlist Road Trip: no song with a cover",
             "playlist Road Trip: cover from its first song",
+            "playlist Road Trip: cover kept from the last read",
+            "playlist list in: 20 playlists: cover kept from the last read",
             "playlist Road Trip: art is1-ssl.mzstatic.com, params catalogId=pl.,id",
             "playlist list in: 20 playlists: art x, params y",  // a name that starts like a fixed line
             "playlist list in: 20 playlists: no song with a cover",

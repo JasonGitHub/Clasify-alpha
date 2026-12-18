@@ -154,3 +154,21 @@ import Testing
         #expect(s.offlineSession != before && s.downloaded == nil)
     }
 }
+
+/// Build 131 (Jason 20:55 JST 12-18): after a start with no network, the app did not know which
+/// songs are downloaded for 13 s ("offline: downloaded set unknown for 13083 ms"). The launch read
+/// waits until the Cover Flow count held for 15 s; with no network it must not wait.
+@Suite struct DownloadedLaunchWaitTests {
+    @Test func withNoNetworkTheLaunchReadDoesNotWait() {
+        #expect(DownloadedLines.Gate.launchDue(heldFor: 0, satisfied: false))
+        #expect(DownloadedLines.Gate.launchDue(heldFor: 0.2, satisfied: false))
+    }
+
+    @Test func withANetworkOrAnUnknownPathItWaits15Seconds() {
+        for satisfied in [true, nil] as [Bool?] {
+            #expect(!DownloadedLines.Gate.launchDue(heldFor: 14.9, satisfied: satisfied))
+            #expect(DownloadedLines.Gate.launchDue(heldFor: 15, satisfied: satisfied))
+        }
+        #expect(DownloadedLines.Gate.launchHold == 15)
+    }
+}

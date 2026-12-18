@@ -94,6 +94,8 @@ final class PhoneModel {
         player.send = { [weak store] action in store?.send(action) }
         // CLA-202: one reread after a catalog cover read that still failed, so covers fill.
         library.onRereadForCovers = { [weak store] in store?.send(.libraryStale) }
+        // Build 131: after a start with no network, a playlist's song cover from the remembered IDs.
+        library.rememberedCover = { [weak store] song in store?.state.rememberedCover(of: song) }
         // CLA-367: the network came back after skipped catalog asks: the lists read again.
         NetworkPathLog.shared.onBack = { [weak library] in library?.networkBack() }
         player.setActive(true)  // the one service, so it is always the active one
@@ -209,7 +211,8 @@ final class PhoneModel {
     }
 
     /// CLA-365 way A (log only). The launch read: once the library is read and the Cover Flow
-    /// item count (0 too) held for 15 s, so after the tiny cover measure; never while a song
+    /// item count (0 too) held for 15 s, so after the tiny cover measure (with no network at
+    /// once: build 131, `Gate.launchDue`); never while a song
     /// starts. The song line: each new song on screen while the path is unsatisfied, with where
     /// its Now Playing cover is.
     private func downloadedProbe(_ state: AppState) {
@@ -226,7 +229,9 @@ final class PhoneModel {
             downloadedCount = count
             downloadedCountSince = .now
         }
-        guard ContinuousClock.now - downloadedCountSince >= .seconds(15),
+        let held = ContinuousClock.now - downloadedCountSince
+        let heldSeconds = Double(held.components.seconds) + Double(held.components.attoseconds) / 1e18
+        guard DownloadedLines.Gate.launchDue(heldFor: heldSeconds, satisfied: satisfied),
               state.startAskedAt == nil, !state.loadPending, downloadedGate.launch() else { return }
         downloadedCount = -1
         DownloadedRead.shared.run(why: .launch, network: satisfied, session: state.offlineSession)
@@ -254,9 +259,13 @@ final class PhoneModel {
     private func offlineCovers(_ state: AppState) {
         guard state.features.offlineMode else { return }
         if let line = artwork.mainArtEmptyLine(in: state, network: NetworkPathLog.shared.satisfied) { PlayLog.shared.add(line) }
+        // Codex on set 130: a read that lands after the last run started brings new covers.
+        let reads = state.offlineCoversReadKey
+        if OfflineCovers.rearm(ranWith: offlineCoversDue.ranWith, now: reads) { offlineCoversDue.on = true }
         guard offlineCoversDue.on, state.signedIn, state.downloaded != nil, Self.coversNetworkFit, state.top.screen != .coverFlow, state.startAskedAt == nil,
               !state.loadPending, !artwork.tinyBuilding, !offlineCoversRunning else { return }
         offlineCoversDue.on = false
+        offlineCoversDue.ranWith = reads
         offlineCoversRunning = true
         let art = state.downloadedArt
         Task { [weak self, artwork] in
@@ -511,4 +520,6 @@ final class PhoneModel {
 /// A class, so the downloaded read's callback, made in `init` before `self` is ready, can set it.
 @MainActor private final class OfflineCoversDue {
     var on = false
+    /// The reads when the last run started; a change re-arms `on` (`OfflineCovers.rearm`).
+    var ranWith: OfflineCovers.ReadKey?
 }
