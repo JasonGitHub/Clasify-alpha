@@ -11,13 +11,8 @@ import SwiftUI
 struct SharpText<Content: View>: View {
     /// The content, with every length that belongs to the text (font size, kerning, line
     /// spacing) times `boost`.
-    let content: (_ boost: CGFloat) -> Content
+    @ViewBuilder let content: (_ boost: CGFloat) -> Content
     @Environment(\.pocketMeasures.pointsPerUnit) private var k
-
-    /// Nonisolated, as `Text` and `font` are, so static view builders can use it.
-    nonisolated init(@ViewBuilder content: @escaping (_ boost: CGFloat) -> Content) {
-        self.content = content
-    }
 
     var body: some View {
         if k == 1 || k <= 0 {
@@ -45,15 +40,15 @@ struct PocketType: Equatable, Sendable {
 extension View {
     /// The pocket font at final pixels on the phone (`SharpText`). Put it on the `Text` itself,
     /// before any padding or frame: those stay in unit points.
-    nonisolated func pocketFont(_ size: CGFloat, bold: Bool = false) -> some View {
+    func pocketFont(_ size: CGFloat, bold: Bool = false) -> some View {
         pocketFont(PocketType(size, bold: bold))
     }
 
-    nonisolated func pocketFont(_ size: CGFloat, weight: Font.Weight) -> some View {
+    func pocketFont(_ size: CGFloat, weight: Font.Weight) -> some View {
         pocketFont(PocketType(size, weight: weight))
     }
 
-    nonisolated func pocketFont(_ type: PocketType) -> some View {
+    func pocketFont(_ type: PocketType) -> some View {
         SharpText { k in self.font(type.font(k)) }
     }
 }
