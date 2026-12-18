@@ -5,8 +5,9 @@ import SwiftUI
 /// over the player, so the simulator job's screenshots (3x) show the pictures for Designer 3's
 /// MATCH of #1022 (Jason picked "A: Sharp text", 00:48 JST 12-19). "Before" strips set
 /// `sharpTextOff`, so `SharpText` draws as main does today. One fixed layout, top to bottom:
-/// Now Playing before, after; the empty loading form (after) at the same place; the main menu
-/// rows before, after; the time row of the empty form and of the filled Now Playing (after).
+/// the empty Now Playing lines before, after; the filled lines before, after (same place); the
+/// main menu rows before, after; Cover Flow's loading names before, after; the time row of the
+/// empty form and of the filled Now Playing (after).
 public struct TextSharpProbe: View {
     public init() {}
 
@@ -16,15 +17,19 @@ public struct TextSharpProbe: View {
             GeometryReader { geo in
                 let m = PocketMeasures.phone
                 let look = PhoneLook(size: geo.size, safe: safe, screenHeight: m.screenHeight)
-                let lines = look.screen.minY - 2, gap: CGFloat = 4
-                let now: CGFloat = 232, rows: CGFloat = 90, time: CGFloat = 28
-                let timeRow = look.screen.minY + (m.screenHeight - 13.6 - m.nowRowLift - 30) * look.scale
+                let gap: CGFloat = 4, at = { (unit: CGFloat) in look.screen.minY + unit * look.scale }
+                let lines = at(72), now: CGFloat = 137, top = look.screen.minY - 2, rows: CGFloat = 90
+                let names = at(m.flowTop + m.flowSide + 14), name: CGFloat = 50
+                let timeRow = at(m.screenHeight - 13.6 - m.nowRowLift - 41), time: CGFloat = 28
                 VStack(spacing: gap) {
+                    strip(Self.empty, safe: safe, size: geo.size, top: lines, height: now, before: true)
+                    strip(Self.empty, safe: safe, size: geo.size, top: lines, height: now, before: false)
                     strip(Self.filled, safe: safe, size: geo.size, top: lines, height: now, before: true)
                     strip(Self.filled, safe: safe, size: geo.size, top: lines, height: now, before: false)
-                    strip(Self.empty, safe: safe, size: geo.size, top: lines, height: now, before: false)
-                    strip(Self.menu, safe: safe, size: geo.size, top: lines, height: rows, before: true)
-                    strip(Self.menu, safe: safe, size: geo.size, top: lines, height: rows, before: false)
+                    strip(Self.menu, safe: safe, size: geo.size, top: top, height: rows, before: true)
+                    strip(Self.menu, safe: safe, size: geo.size, top: top, height: rows, before: false)
+                    strip(Self.flowLoading, safe: safe, size: geo.size, top: names, height: name, before: true)
+                    strip(Self.flowLoading, safe: safe, size: geo.size, top: names, height: name, before: false)
                     strip(Self.empty, safe: safe, size: geo.size, top: timeRow, height: time, before: false)
                     strip(Self.filled, safe: safe, size: geo.size, top: timeRow, height: time, before: false)
                 }
@@ -77,6 +82,13 @@ public struct TextSharpProbe: View {
         s.stack = [Frame(screen: .main), Frame(screen: .nowLoading(list: "applemusic:playlist:hello"), loading: true)]
         s.current = nil
         s.isPlaying = false
+        return s
+    }
+
+    /// Cover Flow while its list loads: the name shapes.
+    static var flowLoading: AppState {
+        var s = hello
+        s.stack = [Frame(screen: .main), Frame(screen: .coverFlow, loading: true)]
         return s
     }
 
