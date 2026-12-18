@@ -481,7 +481,11 @@ struct ClickWheel: View {
     /// A key's label at rest, under the pointer or pressed, or glowing for a hint.
     private func keyLabel<Label: View>(_ zone: Zone, _ label: Label) -> some View {
         Group {
-            if let glow = self.label, glow.zones.contains(zone) {
+            if let glow = self.label, glow.zones.contains(zone), let flat, zone == .play {
+                // First run v2 (spec section 3): the iPhone's Play hint breathes with the center
+                // light. When it shows and stops is as built.
+                PlayHintLabel(from: glow.from, base: flat.label, label: label)
+            } else if let glow = self.label, glow.zones.contains(zone) {
                 GlowingLabel(from: glow.from, label: label)
             } else if let flat {
                 // CLA-229: the iPhone's labels never light, except as the first run's opening line
@@ -504,10 +508,14 @@ struct ClickWheel: View {
             Circle()
                 .fill(LinearGradient(colors: down ? Flat.centerDown : flat.center, startPoint: .top, endPoint: .bottom)
                     .shadow(.inner(color: .black.opacity(down ? 0.9 : 0.8), radius: down ? 3.5 * u : 2, y: down ? 3 * u : 1)))
+                // First run v2 (spec section 3): the light's soft wrap on the button edge.
+                .overlay { if let glowFrom { CenterWrap(from: glowFrom, radius: buttonRadius) } }
                 .scaleEffect(down ? Flat.centerScale : 1)
                 .animation(down ? Flat.down : Flat.release, value: down)
                 .frame(width: buttonRadius * 2, height: buttonRadius * 2)
-                .background { if let glowFrom { CenterGlow(from: glowFrom, radius: buttonRadius) } }
+                // First run v2: a cool white light behind the button replaces the blue disc and
+                // its border on the iPhone. Same moment as before; the Mac keeps `CenterGlow`.
+                .background { if let glowFrom { CenterLight(from: glowFrom, radius: buttonRadius) } }
                 .offset(x: wheelSize / 2 - buttonRadius, y: wheelSize / 2 - buttonRadius)
         } else {
             blCenter

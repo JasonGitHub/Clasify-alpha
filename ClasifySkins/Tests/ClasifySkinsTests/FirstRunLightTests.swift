@@ -122,3 +122,82 @@ import Testing
         #expect(FirstRunLight.playShadows.map { $0.opacity } == [0.85, 0.6, 0.3])
     }
 }
+
+/// Designer 2's MATCH pictures (spec "MATCH"): Pro Max 1x and 3x, the center hint at breath low
+/// and high plus a 4x-contrast crop, and the Play hint low and high. The Mac look is unchanged.
+@Suite @MainActor struct FirstRunLightPictures {
+    static let proMax = CGSize(width: 440, height: 956)
+    static let safe = EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0)
+
+    func save(_ bitmap: NSBitmapImageRep, _ name: String) throws {
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+           let png = bitmap.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("first-run-v2-\(name).png"))
+        }
+    }
+
+    func render(_ state: AppState, at time: Double, scale: Int, _ name: String) throws -> NSBitmapImageRep {
+        let skin = PocketSkin(state: state, interactive: false, phone: true)
+            .environment(\.phoneSafeArea, Self.safe)
+            .environment(\.animationTime, time)
+            .frame(width: Self.proMax.width, height: Self.proMax.height)
+        let renderer = ImageRenderer(content: skin)
+        renderer.scale = CGFloat(scale)
+        let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+        try save(bitmap, "\(name)@\(scale)x")
+        return bitmap
+    }
+
+    /// The wheel's 160 pt square around the button, contrast x4 (levels times 4, clamped).
+    func contrast(_ b: NSBitmapImageRep, around c: CGPoint, scale: Int) throws -> NSBitmapImageRep {
+        let side = 160 * scale, x0 = Int(c.x) * scale - side / 2, y0 = Int(c.y) * scale - side / 2
+        let out = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8,
+                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                                 bytesPerRow: 0, bitsPerPixel: 0))
+        for y in 0..<side {
+            for x in 0..<side {
+                let c = b.colorAt(x: x0 + x, y: y0 + y)?.usingColorSpace(.sRGB) ?? .black
+                out.setColor(NSColor(srgbRed: min(1, c.redComponent * 4), green: min(1, c.greenComponent * 4),
+                                     blue: min(1, c.blueComponent * 4), alpha: 1), atX: x, y: y)
+            }
+        }
+        return out
+    }
+
+    @Test func theCenterAndPlayHintPictures() throws {
+        try AppState.$firstRunFadeOn.withValue(true) {
+            var s = AppState(platform: .phone)
+            s.service = .appleMusic
+            s.arrived = false
+            s.stack = [Frame(screen: .hello)]
+            _ = reduce(&s, .arrived, Dependencies(now: { 100 }, random: { _ in 0 }))
+            let from = s.helloAt + (s.helloOpens ? FirstHello.opening : 0) + FirstHello.glowAt
+            let look = PhoneLook(size: Self.proMax, safe: Self.safe, screenHeight: PocketMeasures.phone.screenHeight)
+            let center = CGPoint(x: look.wheel.midX, y: look.wheel.midY)
+            for scale in [1, 3] {
+                // Breath low (v = 0 after the fade in) and high (v = 1).
+                let low = try render(s, at: from + FirstRunLight.period, scale: scale, "center-low")
+                let high = try render(s, at: from + FirstRunLight.period + FirstRunLight.breathIn, scale: scale, "center-high")
+                if scale == 3 {
+                    try save(try contrast(high, around: center, scale: 3), "center-high-contrast4x@3x")
+                    try save(try contrast(low, around: center, scale: 3), "center-low-contrast4x@3x")
+                }
+                // The light shows just outside the button, brighter at the top of the breath.
+                func level(_ b: NSBitmapImageRep) -> CGFloat {
+                    let c = b.colorAt(x: Int((center.x + look.wheel.width * PhoneLook.buttonShare / 2 + 3) * CGFloat(scale)), y: Int(center.y * CGFloat(scale)))?.usingColorSpace(.sRGB)
+                    return c?.brightnessComponent ?? 0
+                }
+                #expect(level(high) > level(low))
+            }
+            var menu = AppState(platform: .phone)
+            menu.service = .appleMusic
+            menu.stack = [Frame(screen: .main)]
+            menu.hint = .playPause
+            menu.hintAt = 200
+            for scale in [1, 3] {
+                _ = try render(menu, at: 200 + FirstRunLight.period, scale: scale, "play-low")
+                _ = try render(menu, at: 200 + FirstRunLight.period + FirstRunLight.breathIn, scale: scale, "play-high")
+            }
+        }
+    }
+}
