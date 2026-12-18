@@ -201,3 +201,46 @@ import Testing
         }
     }
 }
+
+/// CTO review (a): only the first run's Center hint (Hello) and the main menu Play hint (the
+/// tour's Play step) take the new look. Every other hint keeps the built look.
+@Suite struct FirstRunLightCallSites {
+    @Test func onlyTheToursPlayStepBreathes() {
+        #expect(PocketSkin.playBreathes(.tourPlay))
+        for hint in [Hint.playPause, .next, .menu, .tourNext, .tourMenu, .tourMenuBar, .tourTurn] {
+            #expect(!PocketSkin.playBreathes(hint), "\(hint)")
+        }
+    }
+
+    @Test func onlyHelloTakesTheCenterLight() {
+        #expect(PocketSkin.centerLight(on: .hello))
+        for screen in [Screen.pay, .color, .pickBody, .main] {
+            #expect(!PocketSkin.centerLight(on: screen), "\(screen)")
+        }
+    }
+}
+
+/// CTO review (c): the unit of SwiftUI's `.shadow(radius:)` against the mock's CSS
+/// `drop-shadow(0 0 B px)`. In Chromium (measured 13:55 JST 12-18, a 2 x 80 px white bar on
+/// black) the glow falls to half at 6 px from the bar's centre for B 5 and 12 px for B 10:
+/// Gaussian sigma = B. This prints SwiftUI's half distance for the same bar, so the Play glow's
+/// radii are set to the same widths.
+@Suite @MainActor struct ShadowUnitProbe {
+    @Test func swiftUIShadowHalfDistance() throws {
+        for radius in [2.5, 5.0, 10.0] {
+            let view = ZStack(alignment: .topLeading) {
+                Color.black
+                Rectangle().fill(.white).frame(width: 2, height: 80)
+                    .shadow(color: .white, radius: radius)
+                    .offset(x: 99, y: 60)
+            }.frame(width: 200, height: 200)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 1
+            let bitmap = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+            let row = (101..<200).map { (bitmap.colorAt(x: $0, y: 100)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 0) * 255 }
+            let half = row.firstIndex { $0 < row[0] / 2 } ?? -1
+            print("CLA first run v2 shadow probe: radius \(radius) -> half at \(half + 1) px from the bar's centre; first \(row.prefix(14).map { Int($0) })")
+            #expect(row[0] > 0)
+        }
+    }
+}
