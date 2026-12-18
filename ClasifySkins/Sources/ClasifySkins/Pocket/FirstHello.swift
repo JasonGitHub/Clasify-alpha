@@ -301,10 +301,13 @@ struct FirstHelloWord: View {
     /// (13 units wide, blur 3.2, 7 down: 6.5 + 7 + 4 x 3.2 = 26.3 units = 17.5 points).
     static let pad: CGFloat = 20
 
-    /// The glows' tail rule (`SoftGlow.tail`): the share of each glow's peak where its blur stops.
-    /// 0: measured on the iOS simulator at 3x (probe #1016), a glow in a Canvas layer falls to 0
-    /// with no step above 1 level (the last level before 0 is 1), so no cut is needed.
-    static let glowCut = 0.0, shadeCut = 0.0, colorGlowCut = 0.0, glintCut = 0.0
+    /// The glows' tail rule (`SoftGlow.Fit`): insurance for a device blur that stops early.
+    /// Jason's screenshot of build 126 (IMG_4994) shows the opening glow's tail ending 2 to 4
+    /// levels above 0 next to a peak of 46: a share of 0.05 of the peak (2.3 / 46, rounded up).
+    /// The simulator does not show this end (probes #1012, #1016). The two wide glows are cut;
+    /// the narrow color glow (blur 1.6) and the glint are not.
+    static let glowFit = SoftGlow.Fit(width: 13, blur: 3.2, share: SoftGlow.deviceShare)
+    static let shadeFit = SoftGlow.Fit(width: 11, blur: 3.2, share: SoftGlow.deviceShare)
 
     var body: some View {
         let pad = Self.pad
@@ -323,10 +326,10 @@ struct FirstHelloWord: View {
                 c.stroke(moved(y), with: shading, style: StrokeStyle(lineWidth: CGFloat(width) * u, lineCap: .round, lineJoin: .round))
             }
             if written > from {
-                SoftGlow.stroke(&context, moved(7), with: rainbow, width: 13 * u, blur: 3.2 * u, opacity: 0.5, cut: Self.glowCut)
+                SoftGlow.stroke(&context, moved(7), with: rainbow, width: 13 * u, blur: 3.2 * u, opacity: 0.5, fit: Self.glowFit)
                 SoftGlow.stroke(&context, moved(3.5), with: .color(Color(hex: 0x1b2a40)), width: 11 * u, blur: 3.2 * u,
-                                opacity: 0.16, cut: Self.shadeCut)
-                SoftGlow.stroke(&context, line, with: rainbow, width: 14 * u, blur: 1.6 * u, opacity: 0.45, cut: Self.colorGlowCut)
+                                opacity: 0.16, fit: Self.shadeFit)
+                SoftGlow.stroke(&context, line, with: rainbow, width: 14 * u, blur: 1.6 * u, opacity: 0.45)
                 crisp(rainbow, 11, 1)
                 crisp(.color(Color(hex: 0x0c1830)), 11, 0.13)
                 crisp(rainbow, 9.6, 1, y: -0.3)
@@ -338,7 +341,7 @@ struct FirstHelloWord: View {
             }
             if let glint {
                 let drop = word.trimmedPath(from: glint.lowerBound, to: glint.upperBound).offsetBy(dx: 0, dy: -2 * u)
-                SoftGlow.stroke(&context, drop, with: .color(.white), width: 5 * u, blur: 1.1 * u, opacity: 1, cut: Self.glintCut, cap: .butt)
+                SoftGlow.stroke(&context, drop, with: .color(.white), width: 5 * u, blur: 1.1 * u, opacity: 1, cap: .butt)
             }
         }
         .frame(width: Hello.size.width + 2 * pad, height: Hello.size.height + 2 * pad)
@@ -513,10 +516,10 @@ struct OpeningLine: View {
     @Environment(\.animationTime) private var fixedTime
     @State private var over = false
 
-    /// The glows' tail rule (`SoftGlow.tail`): the share of each glow's peak where its blur stops.
-    /// 0: measured on the iOS simulator at 3x (probe #1016): wide 26/12 ends at 37 points, mid
-    /// 10/3.5 at 12 points, both 1 level then 0, with no step.
-    static let wideCut = 0.0, midCut = 0.0
+    /// The glows' tail rule (`SoftGlow.Fit`, see `FirstHelloWord.glowFit`): both glows are cut
+    /// at 0.05 of their peak, with the mock's peak and half-height width kept.
+    static let wideFit = SoftGlow.Fit(width: 26, blur: 12, share: SoftGlow.deviceShare)
+    static let midFit = SoftGlow.Fit(width: 10, blur: 3.5, share: SoftGlow.deviceShare)
 
     var body: some View {
         if let opening, !over {
@@ -543,8 +546,8 @@ struct OpeningLine: View {
         let rainbow = GraphicsContext.Shading.linearGradient(
             Gradient(colors: FirstHello.colors),
             startPoint: CGPoint(x: size.width / 2 - 200 * k, y: 0), endPoint: CGPoint(x: size.width / 2 + 200 * k, y: 0))
-        SoftGlow.stroke(&context, line, with: rainbow, width: 26 * k, blur: 12 * k, opacity: 0.4, cut: wideCut)
-        SoftGlow.stroke(&context, line, with: rainbow, width: 10 * k, blur: 3.5 * k, opacity: 0.75, cut: midCut)
+        SoftGlow.stroke(&context, line, with: rainbow, width: 26 * k, blur: 12 * k, opacity: 0.4, fit: wideFit)
+        SoftGlow.stroke(&context, line, with: rainbow, width: 10 * k, blur: 3.5 * k, opacity: 0.75, fit: midFit)
         for (shading, width, opacity) in [(rainbow, 6.0, 0.3), (rainbow, 4.6, 0.55), (rainbow, 3.4, 1),
                                           (.color(.white), 2.3, 0.3), (.color(.white), 1.2, 0.8)] as [(GraphicsContext.Shading, CGFloat, Double)] {
             var c = context

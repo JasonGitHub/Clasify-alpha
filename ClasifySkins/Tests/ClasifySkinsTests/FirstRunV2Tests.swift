@@ -73,20 +73,20 @@ import Testing
 /// The glow rule, in a real window on black and on the light screen (CI's window is 1x), and
 /// at 2x with `ImageRenderer`: straight lines with each glow's values, measured across.
 @MainActor @Suite struct FirstRunV2GlowTests {
-    /// A glow: width and blur in points, opacity, and the tail rule's cut.
+    /// A glow: width and blur in points, opacity, and its tail rule.
     struct Glow {
-        let name: String, width: CGFloat, blur: CGFloat, opacity: Double, cut: Double
+        let name: String, width: CGFloat, blur: CGFloat, opacity: Double, fit: SoftGlow.Fit
     }
 
     /// The Pro Max's hello scale: path units in points (2/3) x the camera at rest (1.24) x the
     /// LCD's scale (1.304).
     static let hello: CGFloat = 2.0 / 3.0 * 1.24 * 1.304
     static let glows = [
-        Glow(name: "opening wide", width: 26, blur: 12, opacity: 0.4, cut: OpeningLine.wideCut),
-        Glow(name: "opening mid", width: 10, blur: 3.5, opacity: 0.75, cut: OpeningLine.midCut),
-        Glow(name: "hello glow", width: 13 * hello, blur: 3.2 * hello, opacity: 0.5, cut: FirstHelloWord.glowCut),
-        Glow(name: "hello shade", width: 11 * hello, blur: 3.2 * hello, opacity: 0.16, cut: FirstHelloWord.shadeCut),
-        Glow(name: "hello color glow", width: 14 * hello, blur: 1.6 * hello, opacity: 0.45, cut: FirstHelloWord.colorGlowCut),
+        Glow(name: "opening wide", width: 26, blur: 12, opacity: 0.4, fit: OpeningLine.wideFit),
+        Glow(name: "opening mid", width: 10, blur: 3.5, opacity: 0.75, fit: OpeningLine.midFit),
+        Glow(name: "hello glow", width: 13 * hello, blur: 3.2 * hello, opacity: 0.5, fit: FirstHelloWord.glowFit),
+        Glow(name: "hello shade", width: 11 * hello, blur: 3.2 * hello, opacity: 0.16, fit: FirstHelloWord.shadeFit),
+        Glow(name: "hello color glow", width: 14 * hello, blur: 1.6 * hello, opacity: 0.45, fit: .plain),
     ]
     /// The hello's blue (`PocketHello.nano[1]`) and the light screen.
     static let blue = (r: 45.0, g: 139.0, b: 224.0), light = (r: 223.0, g: 230.0, b: 238.0)
@@ -105,7 +105,7 @@ import Testing
                         p.addLine(to: CGPoint(x: size.width - 20, y: size.height / 2))
                     }
                     SoftGlow.stroke(&context, line, with: .color(Self.strokeColor),
-                                    width: glow.width, blur: glow.blur, opacity: glow.opacity, cut: glow.cut, cap: .butt)
+                                    width: glow.width, blur: glow.blur, opacity: glow.opacity, fit: glow.fit, cap: .butt)
                 }
             case .built:  // build 126's way: a shape view with `.blur`
                 Path { p in
