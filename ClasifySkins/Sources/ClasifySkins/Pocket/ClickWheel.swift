@@ -22,6 +22,9 @@ struct ClickWheel: View {
     /// The labels that glow for a first-time hint (card BA, change 151), and when they started.
     /// The tour's step 2 lights Previous and Next together (card BA.1, change 199).
     var label: LabelGlow?
+    /// First run v2 (spec section 3): the iPhone's Hello takes the cool white light and wrap.
+    /// Every other center glow keeps the built look.
+    var centerLight: Bool
     /// CLA-196: the wheel's size and its center button's radius, in points. The classic's are
     /// the mockup's. The nano has its own: `K3DTry.wheel`.
     var wheelSize = ClickWheel.size, buttonRadius = ClickWheel.centerRadius
@@ -158,6 +161,9 @@ struct ClickWheel: View {
     struct LabelGlow {
         var zones: [Zone]
         var from: Double
+        /// First run v2 (spec section 3): the main menu Play hint (the tour's Play step) breathes
+        /// on the iPhone. Every other hint keeps the built glow.
+        var breathes = false
 
         /// The glow's strength `t` seconds after the hint shows (CLA-86): 0 at the start, 1 at
         /// 1.2 s and 0 again at 2.4 s, then again. Each half is eased as CSS ease-in-out,
@@ -190,8 +196,10 @@ struct ClickWheel: View {
         glowFrom: Double? = nil, fingerFrom: Double? = nil, label: LabelGlow? = nil,
         pressed: Zone? = nil, hovered: Zone? = nil, wheelSize: CGFloat = ClickWheel.size,
         buttonRadius: CGFloat = ClickWheel.centerRadius, labelSpots: [Zone: CGPoint] = [:], buttonTint: Color? = nil,
-        flat: Flat? = nil, pressAreas: PressAreas = .labels, lean: Lean = Lean(), holdsCenter: Bool = false
+        flat: Flat? = nil, pressAreas: PressAreas = .labels, lean: Lean = Lean(), holdsCenter: Bool = false,
+        centerLight: Bool = false
     ) {
+        self.centerLight = centerLight
         self.holdsCenter = holdsCenter
         self.flat = flat
         self.pressAreas = pressAreas
@@ -481,7 +489,11 @@ struct ClickWheel: View {
     /// A key's label at rest, under the pointer or pressed, or glowing for a hint.
     private func keyLabel<Label: View>(_ zone: Zone, _ label: Label) -> some View {
         Group {
-            if let glow = self.label, glow.zones.contains(zone) {
+            if let glow = self.label, glow.breathes, glow.zones.contains(zone), let flat, zone == .play {
+                // First run v2 (spec section 3): the iPhone's Play hint breathes with the center
+                // light. When it shows and stops is as built.
+                PlayHintLabel(from: glow.from, base: flat.label, unit: wheelSize / Self.size, label: label)
+            } else if let glow = self.label, glow.zones.contains(zone) {
                 GlowingLabel(from: glow.from, label: label)
             } else if let flat {
                 // CLA-229: the iPhone's labels never light, except as the first run's opening line
@@ -504,10 +516,19 @@ struct ClickWheel: View {
             Circle()
                 .fill(LinearGradient(colors: down ? Flat.centerDown : flat.center, startPoint: .top, endPoint: .bottom)
                     .shadow(.inner(color: .black.opacity(down ? 0.9 : 0.8), radius: down ? 3.5 * u : 2, y: down ? 3 * u : 1)))
+                // First run v2 (spec section 3): the light's soft wrap on the button edge.
+                .overlay { if let glowFrom, centerLight { CenterWrap(from: glowFrom, radius: buttonRadius) } }
                 .scaleEffect(down ? Flat.centerScale : 1)
                 .animation(down ? Flat.down : Flat.release, value: down)
                 .frame(width: buttonRadius * 2, height: buttonRadius * 2)
-                .background { if let glowFrom { CenterGlow(from: glowFrom, radius: buttonRadius) } }
+                // First run v2: on Hello a cool white light behind the button replaces the blue
+                // disc and its border on the iPhone. Same moment as before. Other center glows
+                // and the Mac keep `CenterGlow`.
+                .background {
+                    if let glowFrom {
+                        if centerLight { CenterLight(from: glowFrom, radius: buttonRadius) } else { CenterGlow(from: glowFrom, radius: buttonRadius) }
+                    }
+                }
                 .offset(x: wheelSize / 2 - buttonRadius, y: wheelSize / 2 - buttonRadius)
         } else {
             blCenter
