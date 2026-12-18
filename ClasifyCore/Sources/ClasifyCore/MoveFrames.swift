@@ -23,15 +23,23 @@ public enum MoveFrames {
     /// and no gap ("-").
     /// CLA-364: with `request`, the line ends with what the move asked and the display link's
     /// frame period seen during it: "..., asked 120 yes, display 8.3 ms".
+    /// Move-120 probe (plan 2, S3): with `device`, the phone's heat and Reduce Motion follow
+    /// low power: "..., low power no, thermal nominal, reduce motion no".
     public static func line(_ name: String, times: [Double], screenMax: Int, lowPower: Bool,
-                            request: FrameRateRequest.MoveReport? = nil) -> String {
+                            device: Device? = nil, request: FrameRateRequest.MoveReport? = nil) -> String {
         var end = "screen max \(screenMax), low power \(lowPower ? "yes" : "no")"
+        if let device { end += ", thermal \(device.thermal), reduce motion \(device.reduceMotion ? "yes" : "no")" }
         if let request {
             let display = request.period.map { String(format: "%.1f", $0 * 1000) } ?? "-"
             end += ", \(request.asked.text), display \(display) ms"
             if let ticks = request.ticks { end += ", link ticks \(ticks)" }
             if let kind = request.kind { end += ", link kind \(kind.rawValue)" }
             if let drawn = request.drawn { end += ", drawn steps \(drawn)" }
+            if let updates = request.updateTicks {
+                let every = request.updateEvery.map { String(format: "%.1f", $0 * 1000) } ?? "-"
+                end += ", update ticks \(updates) every \(every) ms"
+            }
+            if let ours = request.ourSteps { end += ", our clock steps \(ours)" }
         }
         let count = "\(times.count) frame\(times.count == 1 ? "" : "s")"
         guard let first = times.first, let last = times.last, times.count > 1, last > first else {
@@ -41,6 +49,18 @@ public enum MoveFrames {
         let gap = zip(times, times.dropFirst()).map { $1 - $0 }.max() ?? 0
         let fps = Int((Double(times.count - 1) / length).rounded())
         return "move \(name): \(ms(length)) ms, \(count), \(fps) fps, longest gap \(ms(gap)) ms, \(end)"
+    }
+
+    /// Move-120 probe: the phone's state that can hold the screen at 60 besides Low Power Mode.
+    public struct Device: Sendable, Equatable {
+        /// "nominal", "fair", "serious" or "critical" (`ProcessInfo.thermalState`).
+        public var thermal: String
+        public var reduceMotion: Bool
+
+        public init(thermal: String, reduceMotion: Bool) {
+            self.thermal = thermal
+            self.reduceMotion = reduceMotion
+        }
     }
 
     private static func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }

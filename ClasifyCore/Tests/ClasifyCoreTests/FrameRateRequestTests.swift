@@ -52,7 +52,8 @@ import Testing
         #expect(v7 == .init(asked: .yes, period: 1.0 / 60, ticks: 5, kind: .a, drawn: 0))
         r.moveBegan(seq: 4, length: 0.3, at: 1)
         let v8 = r.moveEnded(seq: 4)
-        #expect(v8 == .init(asked: .yes, period: nil, ticks: 0, kind: .b, drawn: 0))  // no tick yet
+        #expect(v8 == .init(asked: .yes, period: nil, ticks: 0, kind: .b, drawn: 0,
+                             updateTicks: 0, updateEvery: nil))  // no tick yet
     }
 
     @Test func theCapLetsGoOfAMoveThatNeverEnds() {
@@ -188,7 +189,7 @@ import Testing
 /// Move-120 (CTO plan review 12-18, log only): screen moves take turns between the two ways of
 /// asking (A, B), and each move's line says which one it was and how many drawn steps it had.
 @Suite struct MoveLinkKindTests {
-    @Test func movesTakeTurnsAThenB() {
+    @Test func movesTakeTurnsAThenBThenC() {
         var r = FrameRateRequest(enabled: true)
         var kinds: [FrameRateRequest.LinkKind?] = []
         for seq in 1...4 {
@@ -196,11 +197,11 @@ import Testing
             kinds.append(r.moveKind(at: Double(seq) + 0.1))
             _ = r.moveEnded(seq: seq)
         }
-        #expect(kinds == [.a, .b, .a, .b])
+        #expect(kinds == [.a, .b, .c, .a])
         // A move that a new one cut short still counts: the turns go on.
         r.moveBegan(seq: 5, length: 0.3, at: 10)
         r.moveBegan(seq: 6, length: 0.3, at: 10.1)
-        #expect(r.moveKind(at: 10.2) == .b)
+        #expect(r.moveKind(at: 10.2) == .c)
     }
 
     @Test func noKindWhenNoMoveAsks() {
@@ -232,6 +233,69 @@ import Testing
         let line = MoveFrames.line("push", times: times, screenMax: 120, lowPower: false,
                                    request: .init(asked: .yes, period: 1.0 / 120, ticks: 35, kind: .b, drawn: 34))
         #expect(line.hasSuffix("asked 120 yes, display 8.3 ms, link ticks 35, link kind B, drawn steps 34"))
+    }
+
+    // Move-120 probe (plan 2): S1 update link ticks, S2/S3 our clock steps, S3 device state.
+    @Test func bCountsItsUpdateTicksAndTheirSpacing() {
+        var r = FrameRateRequest(enabled: true)
+        r.moveBegan(seq: 1, length: 0.3, at: 0)  // A
+        r.updateTick(at: 0.01)  // an A move has no update link: not counted
+        let a = r.moveEnded(seq: 1)
+        #expect(a?.updateTicks == nil)
+        #expect(a?.updateEvery == nil)
+        r.moveBegan(seq: 2, length: 0.3, at: 1)  // B
+        for i in 0..<4 { r.updateTick(at: 1 + Double(i) / 120) }
+        let b = r.moveEnded(seq: 2)
+        #expect(b?.updateTicks == 4)
+        let every = b?.updateEvery ?? 0
+        #expect(abs(every - 1.0 / 120) < 0.000_001)
+    }
+
+    @Test func ourClockStepsCountForTheRunningCMoveOnly() {
+        var r = FrameRateRequest(enabled: true)
+        r.ourStep()  // no move: nothing
+        r.moveBegan(seq: 1, length: 0.3, at: 0)  // A
+        r.ourStep()
+        #expect(r.moveEnded(seq: 1)?.ourSteps == nil)
+        r.moveBegan(seq: 2, length: 0.3, at: 1)  // B
+        #expect(r.moveEnded(seq: 2)?.ourSteps == nil)
+        r.moveBegan(seq: 3, length: 0.3, at: 2)  // C
+        #expect(r.moveKind(at: 2.1) == .c)
+        r.ourStep()
+        r.ourStep()
+        r.ourStep()
+        let c = r.moveEnded(seq: 3)
+        #expect(c?.ourSteps == 3)
+        #expect(c?.updateTicks == nil)
+        r.moveBegan(seq: 4, length: 0.3, at: 3)  // A
+        r.moveBegan(seq: 5, length: 0.3, at: 4)  // B
+        r.moveBegan(seq: 6, length: 0.3, at: 5)  // C
+        r.setHeld(true)
+        r.ourStep()  // away or dark: not counted
+        #expect(r.moveEnded(seq: 6)?.ourSteps == 0)
+    }
+
+    @Test func theMoveLineSaysTheUpdateTicksAndOurClockSteps() {
+        let times = (0..<17).map { 10 + Double($0) / 60 }
+        let report = FrameRateRequest.MoveReport(asked: .yes, period: 1.0 / 120, ticks: 35, kind: .b, drawn: 16,
+                                                 updateTicks: 33, updateEvery: 1.0 / 120, ourSteps: 34)
+        let line = MoveFrames.line("push", times: times, screenMax: 120, lowPower: false, request: report)
+        #expect(line.hasSuffix("link kind B, drawn steps 16, update ticks 33 every 8.3 ms, our clock steps 34"))
+        #expect(FrameRateRequest.LinkKind.c.rawValue == "C")
+        let one = FrameRateRequest.MoveReport(asked: .yes, period: 1.0 / 120, ticks: 2, kind: .b, drawn: 1,
+                                              updateTicks: 1, updateEvery: nil, ourSteps: 1)
+        let short = MoveFrames.line("pop", times: times, screenMax: 120, lowPower: false, request: one)
+        #expect(short.hasSuffix("update ticks 1 every - ms, our clock steps 1"))
+    }
+
+    @Test func theMoveLineSaysTheDeviceState() {
+        let times = (0..<17).map { 10 + Double($0) / 60 }
+        let device = MoveFrames.Device(thermal: "fair", reduceMotion: false)
+        let line = MoveFrames.line("push", times: times, screenMax: 120, lowPower: false, device: device,
+                                   request: .init(asked: .yes, period: 1.0 / 120, ticks: 35, kind: .a, drawn: 16))
+        #expect(line.contains("screen max 120, low power no, thermal fair, reduce motion no, asked 120 yes"))
+        let plain = MoveFrames.line("push", times: times, screenMax: 120, lowPower: false)
+        #expect(!plain.contains("thermal"))
     }
 
     @Test func aPhaseHeldOnlyInPartSaysSo() {
