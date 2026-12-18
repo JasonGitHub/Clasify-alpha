@@ -275,6 +275,7 @@ struct PocketScreen: View {
 
     @Environment(\.pocketPreview) private var preview
     @Environment(\.firstRunMark) private var firstRunMark  // first run 120: log only
+    @Environment(\.moveMarker) private var moveMarker  // move-120: log only
     /// PR C: the iPhone first run's flow ("Fade in", mock 26), from Allow on. Nil on the Mac and
     /// in previews.
     private var firstRunFlow: FirstRunFlow? {
@@ -402,6 +403,12 @@ struct PocketScreen: View {
                 ZStack(alignment: .leading) {
                     // Each screen keeps its own width while it slides, so its text does not reflow.
                     content.frame(width: width).frame(maxHeight: .infinity)
+                        .overlay(alignment: .topLeading) {
+                            // Move-120 (log only): the phone's marker rides with the sliding screen.
+                            if let moveMarker {
+                                moveMarker().frame(width: 1, height: 1).allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                        }
                         .id(contentID)
                         .transition(slide)
                 }

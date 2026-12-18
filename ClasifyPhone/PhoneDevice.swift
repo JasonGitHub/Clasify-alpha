@@ -20,6 +20,7 @@ struct PhoneDevice: View {
             .environment(\.wheelFeel, feel)
             .background(Color.black.ignoresSafeArea())
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
+            .environment(\.moveMarker) { AnyView(MoveMarker()) }  // move-120: log only
             .environment(\.firstRunFrames, Self.logFirstRun)  // first run "Fade in": log only
             .environment(\.firstRunCoverLog) { PlayLog.shared.add($0) }  // first run v2: covers loaded, log only
             .environment(\.firstRunMark) { Self.marks[$0] = CACurrentMediaTime() }  // first run 120: log only
@@ -49,6 +50,10 @@ struct PhoneDevice: View {
     /// CLA-364: with what the move asked for and the display period seen during it.
     @MainActor static func logMove(_ name: String, _ times: [Double], _ request: FrameRateRequest.MoveReport?) {
         let screen = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
+        // Move-120 (Codex on #1037): the marker rides only with the sliding screen; flips, flights
+        // and doors move parts it is not in, so their drawn steps are not measured (no field).
+        var request = request
+        if name != "push" && name != "pop" { request?.drawn = nil }
         PlayLog.shared.add(MoveFrames.line(name, times: times, screenMax: screen?.maximumFramesPerSecond ?? 0,
                                                lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, request: request))
     }

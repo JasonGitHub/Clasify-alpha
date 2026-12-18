@@ -600,6 +600,8 @@ struct OpeningLabel<Label: View>: View {
 /// after Allow (PR C) the writing ("music"), the hold and the exit.
 @MainActor final class FirstRunFrameRecorder {
     private var phase = "", times: [Double] = [], draws: [Double] = [], done: Set<String> = []
+    /// Move-120: the last frame date recorded; a body run with the same date is the same frame.
+    private var lastDate: Double?
 
     func frame(clock: Double, t: Double, opens: Bool,
                report: (@MainActor @Sendable (_ phase: String, _ times: [Double], _ draws: [Double]) -> Void)?) {
@@ -609,7 +611,7 @@ struct OpeningLabel<Label: View>: View {
 
     /// PR C: the phase that shows now (nil: none measured), for the flow's "music", "hold" and
     /// "exit". A phase reports once, when the next one starts.
-    func frame(phase now: String?,
+    func frame(phase now: String?, date: Double? = nil,
                report: (@MainActor @Sendable (_ phase: String, _ times: [Double], _ draws: [Double]) -> Void)?) {
         if now != phase {
             if !phase.isEmpty, !done.contains(phase), let report {
@@ -619,6 +621,10 @@ struct OpeningLabel<Label: View>: View {
             (phase, times, draws) = (now ?? "", [], [])
         }
         guard let now, !done.contains(now) else { return }
+        if let date {
+            if date == lastDate { return }
+            lastDate = date
+        }
         times.append(CACurrentMediaTime())
     }
 

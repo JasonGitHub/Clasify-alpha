@@ -254,9 +254,13 @@ final class PhoneModel {
     private func offlineCovers(_ state: AppState) {
         guard state.features.offlineMode else { return }
         if let line = artwork.mainArtEmptyLine(in: state, network: NetworkPathLog.shared.satisfied) { PlayLog.shared.add(line) }
+        // Codex on set 130: a read that lands after the last run started brings new covers.
+        let reads = state.offlineCoversReadKey
+        if OfflineCovers.rearm(ranWith: offlineCoversDue.ranWith, now: reads) { offlineCoversDue.on = true }
         guard offlineCoversDue.on, state.signedIn, state.downloaded != nil, Self.coversNetworkFit, state.top.screen != .coverFlow, state.startAskedAt == nil,
               !state.loadPending, !artwork.tinyBuilding, !offlineCoversRunning else { return }
         offlineCoversDue.on = false
+        offlineCoversDue.ranWith = reads
         offlineCoversRunning = true
         let art = state.downloadedArt
         Task { [weak self, artwork] in
@@ -511,4 +515,6 @@ final class PhoneModel {
 /// A class, so the downloaded read's callback, made in `init` before `self` is ready, can set it.
 @MainActor private final class OfflineCoversDue {
     var on = false
+    /// The reads when the last run started; a change re-arms `on` (`OfflineCovers.rearm`).
+    var ranWith: OfflineCovers.ReadKey?
 }

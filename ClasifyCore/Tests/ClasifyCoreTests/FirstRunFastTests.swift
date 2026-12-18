@@ -131,7 +131,8 @@ import Testing
         #expect(r.fastOn(at: 3))  // still on: back in front, the app restarts the link
         r.setHeld(false, at: 4)
         #expect(r.wanted(at: 4, gliding: false))
-        #expect(r.phase(from: 1.5, to: 2.5).asked == .held)
+        #expect(r.phase(from: 1.5, to: 2.5).asked == .heldPart)  // move-120: away for part of it only
+        #expect(r.phase(from: 2.5, to: 3.5).asked == .held)
         #expect(r.phase(from: 5, to: 6).asked == .yes)
     }
 

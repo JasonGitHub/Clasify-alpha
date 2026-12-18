@@ -429,9 +429,11 @@ struct FirstMusicView: View {
         }
     }
 
-    private func record(phase: String?) {
+    /// `date`: the timeline's frame date. Move-120: the body runs several times in one frame
+    /// (the exit builds the menu, covers load), and only a new date is a new frame.
+    private func record(phase: String?, date: Double? = nil) {
         guard fixedTime == nil, report != nil else { return }
-        frames.frame(phase: phase, report: report)
+        frames.frame(phase: phase, date: date, report: report)
     }
 
     private func phase(now: Double, t: Double) -> String? {
@@ -498,7 +500,7 @@ struct FirstMusicView: View {
     private func scene(now: Double, t: Double) -> some View {
         let still = reduceMotion
         let live = fixedTime == nil
-        if live { record(phase: phase(now: now, t: t)) }
+        if live { record(phase: phase(now: now, t: t), date: now) }
         let fade = FirstMusic.fade(at: now, exitAt: flow.exitAt)
         let (ready, images) = loadedCovers()
         let (tileCovers, ambientCovers) = pickCovers(ready, t: t, still: still)
