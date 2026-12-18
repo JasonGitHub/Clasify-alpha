@@ -38,7 +38,7 @@ public final class ServiceLibrary: Library {
     public func resumeSong(_ id: String, in list: String) async -> [Track]? { await active.resumeSong(id, in: list) }  // CLA-338
     public func artists() async -> [Playlist]? { await active.artists() }
     public func rereadArtists() async -> [Playlist]? { await active.rereadArtists() }
-    public func firstRunCovers(limit: Int) async -> [FirstRunAlbum] { await active.firstRunCovers(limit: limit) }
+    public func firstRunCovers(limit: Int) async -> FirstRunSmallRead { await active.firstRunCovers(limit: limit) }
     public func prefetch() async -> LibraryCount { await active.prefetch() }
     public func logIn(page: String?) async -> LoginResult { await active.logIn(page: page) }
     public func cancelLogIn() async { await active.cancelLogIn() }

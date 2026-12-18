@@ -38,7 +38,7 @@ import Testing
         #expect(s.rows(for: Frame(screen: .settings))
             == [.shuffle, .repeatMode, .offlineMode, .settingsGroup(.music), .settingsGroup(.screen), .settingsGroup(.wheel), .lockScreen, .about])
         #expect(s.rows(for: Frame(screen: .settingsGroup(.screen))) == [.screenGlass, .brightness, .keepScreenOn])
-        #expect(s.rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker])  // the Wheel row: Wheel › Color
+        #expect(s.rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker, .haptics])  // the Wheel row: Wheel › Color
         #expect(!s.rows(for: Frame(screen: .main)).contains(.search))
     }
 

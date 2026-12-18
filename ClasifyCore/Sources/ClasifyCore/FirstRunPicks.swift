@@ -3,6 +3,18 @@ import Foundation
 /// One album of the iPhone first run: its cover (`Track.coverID` form) and its key. Two entries
 /// with the same album name and artist are one album (Jason, 12-18: "absolutely no duplicate"),
 /// even when their cover IDs differ (a library album and the same album from a song).
+/// The first run's small read (`Library.firstRunCovers`): its albums with covers, and how many
+/// albums the library has, counted up to the read's limit (0: not counted).
+public struct FirstRunSmallRead: Equatable, Sendable {
+    public var albums: [FirstRunAlbum]
+    public var libraryAlbums: Int
+
+    public init(albums: [FirstRunAlbum] = [], libraryAlbums: Int = 0) {
+        self.albums = albums
+        self.libraryAlbums = libraryAlbums
+    }
+}
+
 public struct FirstRunAlbum: Equatable, Sendable {
     public var cover: String
     public var key: String
@@ -27,6 +39,45 @@ public struct FirstRunAlbum: Equatable, Sendable {
 
     private static func fold(_ s: String) -> String {
         s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    /// Codex P2 on #1038: the songs of the small read with the artist the first read keys their
+    /// album by. The first read gives a library song its library album (title + album artist,
+    /// `AppleMusicReads.tracks(of:)`), so a compilation is one album. A song takes the album artist
+    /// of the album with its title in `albums` (the small album read): the only one, else the one
+    /// whose artist is the song's. Else (not read, or no match) it keeps the song's artist.
+    public static func withLibraryArtists(_ songs: [(album: String?, artist: String)],
+                                          albums: [(name: String, artist: String)]) -> [(album: String?, artist: String)] {
+        var byTitle: [String: [String]] = [:]
+        for album in albums { byTitle[fold(album.name), default: []].append(album.artist) }
+        return songs.map { song in
+            guard let name = song.album, let artists = byTitle[fold(name)] else { return song }
+            if artists.count == 1 { return (name, artists[0]) }
+            return (name, artists.first { fold($0) == fold(song.artist) } ?? song.artist)
+        }
+    }
+
+    /// CTO on #1038: the library albums the tile places are for, from the small count read (up to
+    /// `limit` albums, whether each has an artwork). Only albums that can get a cover count, so no
+    /// place waits for an album with no art. A read that reached its limit may have more albums
+    /// past it, so it counts as the limit, as on main, where the first read sees them all.
+    public static func placeCount(hasArt: [Bool], limit: Int) -> Int {
+        hasArt.count >= limit ? limit : hasArt.filter { $0 }.count
+    }
+
+    /// Plan C (CTO OK 19:18 JST 12-18): the small read's songs to ask the catalog for: the first
+    /// song of each album, at most `limit`, in order. An album is its name and the artist given
+    /// (`withLibraryArtists`: the album artist), the key the first read gives the same song
+    /// (`init(_ track:)`). Songs with no album name
+    /// are left to the first read.
+    public static func onePerAlbum(_ songs: [(album: String?, artist: String)], limit: Int) -> [Int] {
+        var keys = Set<String>(), out: [Int] = []
+        for (i, song) in songs.enumerated() where out.count < limit {
+            guard let name = song.album, !fold(name).isEmpty else { continue }
+            let key = FirstRunAlbum(cover: "", name: name, artist: song.artist).key
+            if keys.insert(key).inserted { out.append(i) }
+        }
+        return out
     }
 }
 
@@ -126,10 +177,10 @@ public struct FirstRunPicks: Equatable, Sendable {
     }
 
     /// The play log line at the end of the writing (counts and times only, no names, no IDs):
-    /// "first run covers: 185 albums read, 40 loaded at the pen start, 103 at the end, read 640 ms".
-    /// `readMs` nil: no covers came.
-    public static func logLine(albums: Int, atPen: Int, atEnd: Int, readMs: Int?) -> String {
-        "first run covers: \(albums) album\(albums == 1 ? "" : "s") read, \(atPen) loaded at the pen start, "
-            + "\(atEnd) at the end, read \(readMs.map { "\($0) ms" } ?? "-")"
+    /// "first run covers: 185 albums read, known at 640 ms, loaded at the pen start 40 of 103, 103 at the end".
+    /// `knownMs`: the first covers after Allow, nil when none came. `atPenOf`: the covers known at the pen start.
+    public static func logLine(albums: Int, knownMs: Int?, atPen: Int, atPenOf: Int, atEnd: Int) -> String {
+        "first run covers: \(albums) album\(albums == 1 ? "" : "s") read, known at \(knownMs.map { "\($0) ms" } ?? "-"), "
+            + "loaded at the pen start \(atPen) of \(atPenOf), \(atEnd) at the end"
     }
 }

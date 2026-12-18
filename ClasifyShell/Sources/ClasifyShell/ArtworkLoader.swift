@@ -43,6 +43,8 @@ public final class ArtworkLoader {
     /// CLA-235 (log only): the playlists' cover IDs with each playlist's name, so the play log
     /// tells how each playlist cover load ended. Set by `prefetchNext`.
     @ObservationIgnored private var playlistCovers: [String: String] = [:]
+    /// CTO 12-18 (log only, the phone): the same covers loading again and again (`CoverReloads`).
+    @ObservationIgnored private var reloads = CoverReloads()
     /// CLA-308 (the phone): Cover Flow's small covers read ahead around the middle, in load
     /// order (`AppState.coverFlowPreload`). Empty when the ring is off or Cover Flow is closed.
     @ObservationIgnored private var ring: [String] = []
@@ -208,6 +210,7 @@ public final class ArtworkLoader {
     /// Keeps the playing track's cover, and loads the cover of the track after it, so it shows
     /// at once on Next. The app's ticker calls it every 250 ms.
     public func prefetchNext(in state: AppState) {
+        if preload > 0, let line = reloads.tick(now: Date.timeIntervalSinceReferenceDate) { PlayLog.shared.add(line) }
         var ids = Self.wantedCovers(in: state, large: largeCovers)
         if state.playlistsLoaded {  // CLA-235
             var names: [String: String] = [:]
@@ -372,6 +375,10 @@ public final class ArtworkLoader {
         }
         loading.insert(coverID)
         flow.started(loading: loading.count)
+        if preload > 0, let line = reloads.started(coverID, now: Date.timeIntervalSinceReferenceDate,
+                                                   arrivedAt: arrivedAt[coverID], wanted: wanted.contains(coverID)) {
+            PlayLog.shared.add(line)
+        }
         let started = ContinuousClock.now
         Task {
             defer {

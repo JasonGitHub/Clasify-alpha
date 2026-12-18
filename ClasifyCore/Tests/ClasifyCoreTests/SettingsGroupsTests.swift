@@ -33,7 +33,7 @@ import Testing
         let s = phoneSettings()
         #expect(s.rows(for: Frame(screen: .settingsGroup(.music))) == [.songsScope, .artistShows, .coverFlowShows, .audioQuality])
         #expect(s.rows(for: Frame(screen: .settingsGroup(.screen))) == [.screenGlass, .brightness, .keepScreenOn])
-        #expect(s.rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker])  // Wheel › Color
+        #expect(s.rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker, .haptics])  // Wheel › Color
         #expect(SettingsGroup.allCases.allSatisfy { Screen.settingsGroup($0).isList })
     }
 

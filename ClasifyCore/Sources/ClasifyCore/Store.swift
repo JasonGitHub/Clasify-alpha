@@ -128,16 +128,16 @@ public protocol Library: AnyObject {
     /// The artists, read again past any cached read (CLA-179, On This Mac). nil when it fails.
     func rereadArtists() async -> [Playlist]?
     /// The iPhone first run: the first `limit` library albums with their covers (`Track.coverID`
-    /// form) and keys (name + artist), for the tiles that write "Music" only. Read-only. `[]` when
-    /// the read fails.
-    func firstRunCovers(limit: Int) async -> [FirstRunAlbum]
+    /// form) and keys (name + artist), for the tiles that write "Music" only, and the library's
+    /// album count up to `limit`. Read-only. No albums when the read fails.
+    func firstRunCovers(limit: Int) async -> FirstRunSmallRead
 }
 
 extension Library {
     public var words: LibraryWords { .spotify }
     public func artists() async -> [Playlist]? { [] }
     public func rereadArtists() async -> [Playlist]? { await artists() }
-    public func firstRunCovers(limit: Int) async -> [FirstRunAlbum] { [] }
+    public func firstRunCovers(limit: Int) async -> FirstRunSmallRead { FirstRunSmallRead() }
     public func failureStatus(of key: String) -> Int? { nil }
     public func restoreSession(asking: Bool) async -> LoginResult { await restoreSession() }
     public func resumeSong(_ id: String, in list: String) async -> [Track]? {
@@ -693,10 +693,10 @@ public final class Store {
                 let library = self.library, gen = serviceGen
                 Task(priority: .userInitiated) { [weak self] in
                     let started = ContinuousClock.now
-                    let covers = await library.firstRunCovers(limit: limit)
+                    let read = await library.firstRunCovers(limit: limit)
                     guard let self, self.serviceGen == gen else { return }  // another service's covers
-                    self.playLog.add("first run: covers \(covers.count) at \(PlayLog.ms(since: started)) ms")
-                    self.send(.firstRunCovers(covers))
+                    self.playLog.add("first run: covers \(read.albums.count) of \(read.libraryAlbums) albums at \(PlayLog.ms(since: started)) ms")
+                    self.send(.firstRunCovers(read.albums, albums: read.libraryAlbums))
                 }
             case .logIn(let token): logIn(token, activating: false)
             case .logInActivating(let token): logIn(token, activating: true)

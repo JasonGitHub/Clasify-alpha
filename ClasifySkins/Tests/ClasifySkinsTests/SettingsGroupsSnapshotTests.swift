@@ -26,7 +26,7 @@ extension PocketSnapshotTests {
         }
         #expect(labels(.music) == ["Library", "Artists", "Cover Flow", "Audio Quality"])
         #expect(labels(.screen) == ["Color", "Brightness", "Stay On"])
-        #expect(labels(.wheel) == ["Color", "Clicker"])  // Wheel › Color
+        #expect(labels(.wheel) == ["Color", "Clicker", "Haptics"])  // Wheel › Color; Haptics last (the phone only)
         // The Mac keeps its words: "Screen" and "Screen On" never show there, and it has no group.
         var mac = sampleState()
         mac.stack = [Frame(screen: .main), Frame(screen: .settings)]

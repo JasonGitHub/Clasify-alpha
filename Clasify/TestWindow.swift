@@ -196,6 +196,7 @@ private struct TestPanel: View {
         case .offlineMode: "Offline Mode: \(state.offlineSetting ? "On" : "Off")"  // CLA-365
         case .brightness: "Brightness"  // CLA-360: the phone only
         case .wheelColor: "Wheel: \(state.wheelColor.rawValue)"  // the phone only
+        case .haptics: "Haptics: \(state.haptics.rawValue)"  // the phone only
         case .settingsGroup(let group): group.rawValue.capitalized  // CLA-373: the phone only
         case .about: "About"
         case .logOut: "Log Out"

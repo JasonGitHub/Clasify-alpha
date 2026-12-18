@@ -535,19 +535,53 @@ public enum AppleMusicReads {
     // MARK: Artists and Songs (card BN)
 
     /// The iPhone first run (CTO 21:00 UTC 12-17): the covers of the first `limit` library albums,
-    /// for the tiles that write "Music" only. One small read-only request, before the full song read
-    /// ends. Albums with no cover that `cover(_:)` allows are left out. Each album carries its name
-    /// and artist, so the first run shows an album once (first run v2).
-    static func firstRunCovers(limit: Int) async throws -> [FirstRunAlbum] {
+    /// for the tiles that write "Music" only, before the full song read ends. Plan C (CTO OK 19:18
+    /// JST 12-18): on the iPhone a library album's own artwork is a `musicKit://` URL that
+    /// `cover(_:)` does not take (build 130: 0 of 29), so the read takes the first `songLimit`
+    /// library songs, one song per album (`FirstRunAlbum.onePerAlbum`), and asks the catalog for
+    /// their covers in one read (`catalogCovers`, as the first read does): Apple's image server
+    /// only, no new cover source. Each album has the first read's key (album name + album artist,
+    /// `FirstRunAlbum.withLibraryArtists`), so a tile never shows it twice. Albums with no cover
+    /// are left out. Read-only.
+    /// CTO review of #1038: the songs read can hold only some of the albums of a large library, so
+    /// the library's albums are also counted (the read of before, up to `limit`, no covers): the
+    /// tile places are for all of them (`FirstRunFlow.placeAlbums`), not only those found.
+    static func firstRunCovers(limit: Int) async throws -> FirstRunSmallRead {
+        let started = ContinuousClock.now
+        async let counted = libraryAlbumArt(limit: limit)
+        var request = MusicLibraryRequest<Song>()
+        request.limit = FirstRunFlow.songLimit
+        let items = Array(try await request.response().items)
+        let read = PlayLog.ms(since: started)
+        let library = await counted
+        // Codex P2: each song keyed by its library album, as the first read keys it.
+        let keyed = FirstRunAlbum.withLibraryArtists(items.map { ($0.albumTitle, $0.artistName) },
+                                                     albums: (library ?? []).map { ($0.name, $0.artist) })
+        let picked = FirstRunAlbum.onePerAlbum(keyed, limit: limit)
+        let songs = picked.map { items[$0] }
+        let catalog = await catalogCovers(songs).covers
+        let albums = zip(picked, songs).compactMap { index, song -> FirstRunAlbum? in
+            guard let small = (cover(song.artwork) ?? catalog[song.id])?.small else { return nil }
+            return FirstRunAlbum(cover: small, name: keyed[index].album, artist: keyed[index].artist)
+        }
+        let places = library.map { FirstRunAlbum.placeCount(hasArt: $0.map { $0.art }, limit: limit) } ?? 0
+        let counts = library.map { all in
+            "\(all.count) (limit \(limit)), \(all.filter { $0.art }.count) with art, places for \(places)"
+        }
+        PlayLog.shared.add(firstRunArtLine(songs.map(\.artwork), covers: albums.count)
+            + "; library albums \(counts ?? "not counted"); "
+            + "\(items.count) songs read in \(read) ms, all in \(PlayLog.ms(since: started)) ms")
+        return FirstRunSmallRead(albums: albums, libraryAlbums: places)
+    }
+
+    /// The library's first `limit` albums (one small read, no songs, no covers): each one's title
+    /// and album artist (for the songs' keys) and whether MusicKit gives it an artwork. An album
+    /// with no art (an upload or matched song with no picture) has `artwork == nil` and never
+    /// gets a cover, so it gets no tile place. nil when the read fails.
+    private static func libraryAlbumArt(limit: Int) async -> [(name: String, artist: String, art: Bool)]? {
         var request = MusicLibraryRequest<MusicKit.Album>()
         request.limit = limit
-        let items = try await request.response().items
-        let albums = items.compactMap { album -> FirstRunAlbum? in
-            guard let small = cover(album.artwork)?.small else { return nil }
-            return FirstRunAlbum(cover: small, name: album.title, artist: album.artistName)
-        }
-        PlayLog.shared.add(firstRunArtLine(items.map(\.artwork), covers: albums.count))
-        return albums
+        return try? await request.response().items.map { ($0.title, $0.artistName, $0.artwork != nil) }
     }
 
     /// The first run's small read, in the play log (12-18, log only, to prove why it gave no
