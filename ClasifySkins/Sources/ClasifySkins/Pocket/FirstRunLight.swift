@@ -1,4 +1,3 @@
-import CoreGraphics
 import SwiftUI
 
 /// iPhone first run version 2, spec section 3 (mock chip 6, `mock-chip6-app.js`): the cool white
@@ -7,7 +6,7 @@ import SwiftUI
 /// blue `CenterGlow` and `GlowingLabel`.
 ///
 /// Glow rules (spec): the light is drawn ONCE at a fixed radius, as one smooth curve with fine
-/// noise, in float, with a tail to 0. Over time only its opacity and its scale change.
+/// noise (`SoftGlow.radial`), with a tail to 0. Over time only its opacity and scale change.
 enum FirstRunLight {
     /// The color: cool white rgb(205, 228, 255).
     static let color = (r: 205.0 / 255, g: 228.0 / 255, b: 1.0)
@@ -58,45 +57,41 @@ enum FirstRunLight {
     /// The drawn lights, by button radius and pixel scale: each is drawn once.
     @MainActor private static var images: [String: CGImage] = [:]
 
-    @MainActor static func cached(button: CGFloat, scale: CGFloat) -> CGImage? {
-        let key = "\(button)-\(scale)"
+    /// The light (`wrap` false) or the wrap, drawn once per button radius and pixel scale.
+    @MainActor static func cached(button: CGFloat, scale: CGFloat, wrap: Bool = false) -> CGImage? {
+        let key = "\(wrap)-\(button)-\(scale)"
         if let drawn = images[key] { return drawn }
-        let drawn = image(button: button, scale: scale)
+        let drawn = wrap ? wrapImage(button: button, scale: scale) : image(button: button, scale: scale)
         images[key] = drawn
         return drawn
     }
 
-    /// The light for a button of radius `button` points, at `scale` pixels a point: a square
-    /// of 2 x 65 mock points, color rgb(205,228,255), alpha from `alpha(r:)` plus fine noise
-    /// (+-0.9 level, fixed seed), drawn in 32-bit float. Drawn once; the view only changes its
-    /// opacity and scale.
+    /// The light for a button of radius `button` points, at `scale` pixels a point: 2 x 65
+    /// mock points across, color rgb(205,228,255), alpha from `alpha(r:)`. Drawn once by
+    /// `SoftGlow.radial` (curve plus fine noise, 0 where the curve is 0); the view only changes
+    /// its opacity and scale.
     static func image(button: CGFloat, scale: CGFloat) -> CGImage? {
         let k = Double(button) / mockButton
-        let n = Int((2 * end * k * Double(scale)).rounded(.up))
-        guard n > 0, let space = CGColorSpace(name: CGColorSpace.extendedSRGB) else { return nil }
-        var pixels = [Float](repeating: 0, count: n * n * 4)
-        var seed: UInt64 = 7
-        func random() -> Double {  // a fixed sequence: the same picture every time
-            seed = seed &* 6364136223846793005 &+ 1442695040888963407
-            return Double(seed >> 11) / Double(1 << 53)
+        return SoftGlow.radial(radius: CGFloat(end * k), scale: scale, red: color.r, green: color.g, blue: color.b) { r in
+            alpha(r: r / k)
         }
-        let mid = Double(n) / 2, perPoint = k * Double(scale)
-        for y in 0..<n {
-            for x in 0..<n {
-                let r = hypot(Double(x) + 0.5 - mid, Double(y) + 0.5 - mid) / perPoint
-                var a = alpha(r: r)
-                if a > 0 { a = min(1, max(0, a + (random() + random() - 1) * 0.9 / 255)) }
-                let o = (y * n + x) * 4
-                // Premultiplied.
-                pixels[o] = Float(color.r * a); pixels[o + 1] = Float(color.g * a); pixels[o + 2] = Float(color.b * a)
-                pixels[o + 3] = Float(a)
-            }
+    }
+
+    /// The wrap's alpha at part `f` of the button radius: the stops of `wrapStops`, joined
+    /// straight (as the mock's CSS gradient); 0 inside 80 % and outside the button.
+    static func wrap(_ f: Double) -> Double {
+        guard f >= wrapStops[0].0, f <= 1 else { return 0 }
+        for (a, b) in zip(wrapStops, wrapStops.dropFirst()) where f <= b.0 {
+            return a.1 + (b.1 - a.1) * (f - a.0) / (b.0 - a.0)
         }
-        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents.rawValue
-            | CGBitmapInfo.byteOrder32Little.rawValue)
-        guard let provider = CGDataProvider(data: Data(bytes: pixels, count: pixels.count * 4) as CFData) else { return nil }
-        return CGImage(width: n, height: n, bitsPerComponent: 32, bitsPerPixel: 128, bytesPerRow: n * 16, space: space,
-                       bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        return wrapStops[wrapStops.count - 1].1
+    }
+
+    /// The wrap for a button of radius `button` points, drawn once by `SoftGlow.radial`.
+    static func wrapImage(button: CGFloat, scale: CGFloat) -> CGImage? {
+        SoftGlow.radial(radius: button, scale: scale, red: color.r, green: color.g, blue: color.b) { r in
+            wrap(r / Double(button))
+        }
     }
 }
 
@@ -137,15 +132,16 @@ struct CenterWrap: View {
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
 
+    @Environment(\.displayScale) private var displayScale
+
     var body: some View {
+        let image = FirstRunLight.cached(button: radius, scale: displayScale, wrap: true)
         TimelineView(.animation(minimumInterval: effectInterval, paused: fixedTime != nil)) { context in
-            Circle()
-                .fill(RadialGradient(
-                    stops: FirstRunLight.wrapStops.map {
-                        .init(color: Color(red: FirstRunLight.color.r, green: FirstRunLight.color.g, blue: 1, opacity: $0.1), location: $0.0)
-                    },
-                    center: .center, startRadius: 0, endRadius: radius))
-                .opacity(FirstRunLight.center(at: (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from).wrap)
+            if let image {
+                Image(decorative: image, scale: displayScale)
+                    .resizable()
+                    .opacity(FirstRunLight.center(at: (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - from).wrap)
+            }
         }
         .frame(width: radius * 2, height: radius * 2)
         .allowsHitTesting(false)
