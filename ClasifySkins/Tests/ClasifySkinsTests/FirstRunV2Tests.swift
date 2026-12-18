@@ -154,13 +154,29 @@ import Testing
     }
 
     /// The largest jump off a straight line between neighbours (|v - (left + right) / 2|), in
-    /// levels, outside the stroke: a hard end of the tail shows here; the smooth fall does not.
-    func step(_ v: [Double], from: Int) -> Double {
+    /// levels, outside the stroke, above what the mock's own smooth curve has there (`curve`, in
+    /// levels, top row first): a hard end of the tail shows here; the smooth fall does not. A
+    /// narrow glow at 1x bends by more than a level near its edge by itself.
+    func step(_ v: [Double], from: Int, curve: [Double]) -> Double {
         var most = 0.0
         for i in 1..<(v.count - 1) where abs(i - v.count / 2) > from {
-            most = max(most, abs(v[i] - (v[i - 1] + v[i + 1]) / 2))
+            let own = abs(curve[i] - (curve[i - 1] + curve[i + 1]) / 2)
+            most = max(most, abs(v[i] - (v[i - 1] + v[i + 1]) / 2) - own)
         }
         return most
+    }
+
+    /// The mock's glow across the line at `scale`, in levels, with `top` at the middle row (the
+    /// blur of the stroke, as `feGaussianBlur`), top row first. Each pixel's mean over its height.
+    func curve(_ glow: Glow, scale: Int, rows: Int, top: Double) -> [Double] {
+        let w = Double(glow.width) * glow.fit.width, s = Double(glow.blur)
+        func f(_ d: Double) -> Double { 0.5 * (erf((d + w / 2) / (s * 2.squareRoot())) - erf((d - w / 2) / (s * 2.squareRoot()))) }
+        func pixel(_ i: Int) -> Double {
+            let d = (Double(i - rows / 2)) / Double(scale)
+            return (0..<8).map { f(d + (Double($0) + 0.5) / 8 / Double(scale)) }.reduce(0, +) / 8
+        }
+        let peak = pixel(rows / 2)
+        return (0..<rows).map { top * pixel($0) / peak }
     }
 
     func shots(_ view: some View) throws -> [(scale: Int, image: CGImage)] {
@@ -177,14 +193,15 @@ import Testing
             for (scale, image) in try shots(scene(glow, ground: .black, way: .soft)) {
                 let p = profile(image), lum = p.map { 0.299 * $0.r + 0.587 * $0.g + 0.114 * $0.b }
                 let edge = Int((glow.width / 2 + 1) * CGFloat(scale))
-                let jump = step(lum, from: edge)
+                let jump = step(lum, from: edge, curve: curve(glow, scale: scale, rows: lum.count, top: lum[lum.count / 2]))
                 #expect(jump <= 1, "\(glow.name) @\(scale)x: a step of \(jump) levels in its tail")
                 #expect(lum[2] < 1 && lum[lum.count - 3] < 1, "\(glow.name) @\(scale)x: the tail does not reach 0 in the window")
                 print("first run v2 glow: \(glow.name) @\(scale)x soft: largest step \(String(format: "%.2f", jump)), peak \(String(format: "%.1f", lum.max() ?? 0))")
             }
             for (scale, image) in try shots(scene(glow, ground: .black, way: .built)) {
                 let p = profile(image), lum = p.map { 0.299 * $0.r + 0.587 * $0.g + 0.114 * $0.b }
-                let jump = step(lum, from: Int((glow.width / 2 + 1) * CGFloat(scale)))
+                let jump = step(lum, from: Int((glow.width / 2 + 1) * CGFloat(scale)),
+                                curve: curve(glow, scale: scale, rows: lum.count, top: lum[lum.count / 2]))
                 print("first run v2 glow: \(glow.name) @\(scale)x built .blur: largest step \(String(format: "%.2f", jump))")
             }
         }
@@ -227,7 +244,8 @@ import Testing
                 let top = blue.max() ?? 0
                 let above = blue.filter { $0 > top / 2 }.count
                 let width = Double(above) / Double(scale)
-                #expect(abs(top - peak) <= 0.03 * peak, "\(glow.name) @\(scale)x: peak \(top) vs the mock's \(peak)")
+                // 3 %, plus 1.5 levels: the reading's own precision in 8 bits (rounding, sRGB read back).
+                #expect(abs(top - peak) <= 0.03 * peak + 1.5 / full, "\(glow.name) @\(scale)x: peak \(top) vs the mock's \(peak)")
                 #expect(abs(width - 2 * half) <= 0.03 * 2 * half + 1 / Double(scale),
                         "\(glow.name) @\(scale)x: half-height width \(width) vs the mock's \(2 * half)")
                 print("first run v2 glow: \(glow.name) @\(scale)x peak \(String(format: "%.3f", top)) (mock \(String(format: "%.3f", peak))), half-height width \(String(format: "%.2f", width)) (mock \(String(format: "%.2f", 2 * half)))")
@@ -241,7 +259,8 @@ import Testing
         let glow = Self.glows[0]
         for (scale, image) in try shots(scene(glow, ground: .black, way: .soft)) {
             let blue = profile(image).map(\.b)
-            let jump = step(blue, from: Int((glow.width / 2 + 1) * CGFloat(scale)))
+            let jump = step(blue, from: Int((glow.width / 2 + 1) * CGFloat(scale)),
+                            curve: curve(glow, scale: scale, rows: blue.count, top: blue[blue.count / 2]))
             #expect(jump * 4 <= 4, "\(glow.name) @\(scale)x: a band of \(jump * 4) levels at 4x contrast")
             if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
                 // The picture at 4x contrast, for the MATCH.
