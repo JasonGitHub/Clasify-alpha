@@ -146,10 +146,26 @@ import Testing
     }
 
     @Test func theLogLineHasCountsAndTimesOnly() {
-        #expect(FirstRunPicks.logLine(albums: 185, atPen: 40, atEnd: 103, readMs: 640)
-            == "first run covers: 185 albums read, 40 loaded at the pen start, 103 at the end, read 640 ms")
-        #expect(FirstRunPicks.logLine(albums: 0, atPen: 0, atEnd: 0, readMs: nil)
-            == "first run covers: 0 albums read, 0 loaded at the pen start, 0 at the end, read -")
+        #expect(FirstRunPicks.logLine(albums: 185, knownMs: 640, atPen: 40, atPenOf: 103, atEnd: 103)
+            == "first run covers: 185 albums read, known at 640 ms, loaded at the pen start 40 of 103, 103 at the end")
+        #expect(FirstRunPicks.logLine(albums: 0, knownMs: nil, atPen: 0, atPenOf: 0, atEnd: 0)
+            == "first run covers: 0 albums read, known at -, loaded at the pen start 0 of 0, 0 at the end")
+    }
+
+    /// Plan C (CTO OK 19:18 JST 12-18): the small read takes one song per album, in order, with
+    /// the key the first read gives the same song's album (album name + song artist). Songs with
+    /// no album name are left to the first read.
+    @Test func theSmallSongReadTakesOneSongPerAlbumWithTheFirstReadsKey() {
+        let songs: [(album: String?, artist: String)] = [
+            ("Blue Train", "John Coltrane"), (" blue train", "JOHN COLTRANE "), (nil, "x"), ("", "x"),
+            ("Kind of Blue", "Miles Davis"), ("Blue Train", "Lee Morgan"), ("Giant Steps", "John Coltrane"),
+        ]
+        #expect(FirstRunAlbum.onePerAlbum(songs, limit: 103) == [0, 4, 5, 6])
+        #expect(FirstRunAlbum.onePerAlbum(songs, limit: 2) == [0, 4])
+        #expect(FirstRunAlbum.onePerAlbum([], limit: 2).isEmpty)
+        let track = Track(id: "t", title: "Moment's Notice", artist: "John Coltrane", duration: 1, coverID: "c",
+                          album: Album(id: "al", name: "Blue Train", artist: "John Coltrane"))
+        #expect(FirstRunAlbum(cover: "c", name: songs[1].album, artist: songs[1].artist).key == FirstRunAlbum(track)?.key)
     }
 }
 

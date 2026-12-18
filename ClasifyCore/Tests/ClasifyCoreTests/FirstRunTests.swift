@@ -242,6 +242,36 @@ import Testing
         }
     }
 
+    /// Plan C (CTO OK 19:18 JST 12-18): the small read gives the library albums' covers (one
+    /// song per album, its catalog cover) before the pen. The tiles keep today's albums, keys and
+    /// places (build 130: the small read gave none and the first read filled them).
+    @Test func theSmallSongReadKeepsTheFirstReadsAlbumsKeysAndPlaces() {
+        let library = (0..<29).flatMap { i in
+            (0..<5).map { j in
+                Track(id: "s\(i)-\(j)", title: "t\(j)", artist: "artist \(i % 7)", duration: 1, coverID: "cover-\(i)",
+                      album: Album(id: "al\(i)", name: "Album \(i)", artist: "artist \(i % 7)"))
+            }
+        }
+        var today = newPhone(), planC = newPhone(), picked: [Int] = []
+        on {
+            _ = allowed(&today)
+            send(&today, .firstRunCovers([]), now: 103.2)
+            read(&today, library, now: 104.1)
+            _ = allowed(&planC)
+            picked = FirstRunAlbum.onePerAlbum(library.map { ($0.album?.name, $0.artist) }, limit: FirstRunFlow.coverLimit)
+            let small = picked.map { FirstRunAlbum(cover: library[$0].coverID ?? "", name: library[$0].album?.name, artist: library[$0].artist) }
+            send(&planC, .firstRunCovers(small), now: 103.6)
+            read(&planC, library, now: 104.1)
+        }
+        #expect(picked.count == 29)
+        #expect(planC.firstRun.covers.count == 29 && today.firstRun.covers.count == 29)
+        #expect(Set(planC.firstRun.keys) == Set(today.firstRun.keys) && Set(planC.firstRun.covers) == Set(today.firstRun.covers))
+        var a = FirstRunPicks(), b = FirstRunPicks()
+        #expect(a.places(albums: today.firstRun.covers.count, places: FirstRunFlow.tilePlaces)
+            == b.places(albums: planC.firstRun.covers.count, places: FirstRunFlow.tilePlaces))
+        #expect(close(planC.firstRun.coversAt, 103.6) && close(today.firstRun.coversAt, 104.1))  // known 0.5 s sooner
+    }
+
     /// First run v2 ("absolutely no duplicate"): the same album name and artist is one album, from
     /// the small read and from the songs alike, also when the cover IDs differ.
     @Test func anAlbumIsKeptOnceByItsNameAndArtist() {
