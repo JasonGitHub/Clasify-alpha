@@ -47,10 +47,8 @@ struct MessageMarkView: View {
                         }
                         .offset(y: box.height)
                 }
-            Text(line)
-                .font(.helvetica(Self.fontSize, bold: true))
+            SharpText { b in Text(line).font(.helvetica(Self.fontSize * b, bold: true)).lineSpacing(extra * b) }
                 .foregroundStyle(Pocket.ink)
-                .lineSpacing(extra)
                 .padding(.vertical, extra / 2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, gap)

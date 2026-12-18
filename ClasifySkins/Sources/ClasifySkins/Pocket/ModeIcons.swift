@@ -90,7 +90,7 @@ struct ModeIcon: View {
         return ZStack {
             Circle().fill(.foreground)
             cut(Circle().stroke(.black, lineWidth: 0.9))
-            Text("1").font(.helvetica(6, bold: true)).foregroundStyle(.white).fixedSize()
+            Text("1").pocketFont(6, bold: true).foregroundStyle(.white).fixedSize()
         }
         .frame(width: 2 * r, height: 2 * r)
         .offset(x: 3.73 - r, y: 11.23 - r)

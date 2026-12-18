@@ -71,14 +71,14 @@ struct ColorPickWords: View {
                 let now = fixedTime ?? context.date.timeIntervalSinceReferenceDate
                 let hint = ColorPick.hint(openedAt: state.colorAt, turnedAt: state.colorTurnAt, now: now)
                 Text(hint.text)
-                    .font(.helvetica(11))
+                    .pocketFont(11)
                     .foregroundStyle(Color(hex: 0x5d6772))
                     .opacity(hint.opacity)
             }
             .padding(.top, 8)
             Spacer(minLength: 0)
             Text("You can always change it in Settings.")
-                .font(.helvetica(10))
+                .pocketFont(10)
                 .foregroundStyle(Color(hex: 0x5d6772))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.trailing, 6)

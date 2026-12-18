@@ -196,7 +196,7 @@ struct PocketHello: View {
                     .opacity(Hello.opacity(look: Hello.glass, at: loop))
             }
             Text("Press center button to begin")
-                .font(.helvetica(11))
+                .pocketFont(11)
                 .foregroundStyle(Color(hex: 0x5d6772))
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 14)
