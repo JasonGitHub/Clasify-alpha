@@ -94,6 +94,8 @@ final class PhoneModel {
         player.send = { [weak store] action in store?.send(action) }
         // CLA-202: one reread after a catalog cover read that still failed, so covers fill.
         library.onRereadForCovers = { [weak store] in store?.send(.libraryStale) }
+        // Build 131: after a start with no network, a playlist's song cover from the remembered IDs.
+        library.rememberedCover = { [weak store] song in store?.state.rememberedCover(of: song) }
         // CLA-367: the network came back after skipped catalog asks: the lists read again.
         NetworkPathLog.shared.onBack = { [weak library] in library?.networkBack() }
         player.setActive(true)  // the one service, so it is always the active one
