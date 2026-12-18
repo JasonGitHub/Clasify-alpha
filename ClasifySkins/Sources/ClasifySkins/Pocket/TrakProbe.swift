@@ -46,6 +46,7 @@ enum TrakProbe {
     }
 
     static func resolved(size: CGFloat, weight: Font.Weight) -> String {
+        guard #available(iOS 26, macOS 26, *) else { return "n/a" }
         let font = Font.helvetica(size, weight: weight).resolve(in: EnvironmentValues().fontResolutionContext)
         let ct = font.ctFont
         let name = CTFontCopyPostScriptName(ct) as String
@@ -54,6 +55,7 @@ enum TrakProbe {
     }
 
     static func resolvedWidth(_ text: String, size: CGFloat, weight: Font.Weight) -> CGFloat {
+        guard #available(iOS 26, macOS 26, *) else { return -1 }
         let ct = Font.helvetica(size, weight: weight).resolve(in: EnvironmentValues().fontResolutionContext).ctFont
         let string = CFAttributedStringCreate(nil, text as CFString, [kCTFontAttributeName: ct] as CFDictionary)!
         return CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(string), nil, nil, nil))
