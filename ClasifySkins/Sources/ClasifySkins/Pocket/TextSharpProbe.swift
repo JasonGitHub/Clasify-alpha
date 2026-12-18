@@ -2,47 +2,36 @@ import ClasifyCore
 import SwiftUI
 
 /// PROBE ONLY (branch claude/text-sharpness-probe, never for main). The iPhone app shows this
-/// over the player, so the simulator job's screenshots (3 s and 10 s after the launch, 3x) show
-/// the final pictures for Designer 3's MATCH of #1022 (Jason picked "A: Sharp text", 00:48 JST
-/// 12-19). "Before" strips set `sharpTextOff`, so `SharpText` draws as main does today.
-/// Before 6 s: Now Playing before, after, then the empty loading form (after), all at the
-/// lines. From 6 s: the main menu rows before, after, then the time row of the loading form
-/// and of the filled Now Playing (after).
+/// over the player, so the simulator job's screenshots (3x) show the pictures for Designer 3's
+/// MATCH of #1022 (Jason picked "A: Sharp text", 00:48 JST 12-19). "Before" strips set
+/// `sharpTextOff`, so `SharpText` draws as main does today. One fixed layout, top to bottom:
+/// Now Playing before, after; the empty loading form (after) at the same place; the main menu
+/// rows before, after; the time row of the empty form and of the filled Now Playing (after).
 public struct TextSharpProbe: View {
     public init() {}
 
-    let start = Date()
-
     public var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { context in
-            GeometryReader { outer in
-                let safe = outer.safeAreaInsets
-                GeometryReader { geo in
-                    let m = PocketMeasures.phone
-                    let look = PhoneLook(size: geo.size, safe: safe, screenHeight: m.screenHeight)
-                    let lines = look.screen.minY - 4, cut = (geo.size.height - 12) / 3
-                    let timeRow = look.screen.minY + (m.screenHeight - 13.6 - m.nowRowLift - 30) * look.scale
-                    ZStack(alignment: .topLeading) {
-                        Color.white
-                        if context.date.timeIntervalSince(start) < 6 {
-                            strip(Self.filled, safe: safe, size: geo.size, top: lines, height: cut, before: true)
-                            strip(Self.filled, safe: safe, size: geo.size, top: lines, height: cut, before: false)
-                                .offset(y: cut + 6)
-                            strip(Self.empty, safe: safe, size: geo.size, top: lines, height: cut, before: false)
-                                .offset(y: 2 * cut + 12)
-                        } else {
-                            strip(Self.menu, safe: safe, size: geo.size, top: lines, height: cut, before: true)
-                            strip(Self.menu, safe: safe, size: geo.size, top: lines, height: cut, before: false)
-                                .offset(y: cut + 6)
-                            strip(Self.empty, safe: safe, size: geo.size, top: timeRow, height: cut / 2 - 3, before: false)
-                                .offset(y: 2 * cut + 12)
-                            strip(Self.filled, safe: safe, size: geo.size, top: timeRow, height: cut / 2 - 3, before: false)
-                                .offset(y: 2.5 * cut + 15)
-                        }
-                    }
+        GeometryReader { outer in
+            let safe = outer.safeAreaInsets
+            GeometryReader { geo in
+                let m = PocketMeasures.phone
+                let look = PhoneLook(size: geo.size, safe: safe, screenHeight: m.screenHeight)
+                let lines = look.screen.minY - 2, gap: CGFloat = 4
+                let now: CGFloat = 232, rows: CGFloat = 90, time: CGFloat = 28
+                let timeRow = look.screen.minY + (m.screenHeight - 13.6 - m.nowRowLift - 30) * look.scale
+                VStack(spacing: gap) {
+                    strip(Self.filled, safe: safe, size: geo.size, top: lines, height: now, before: true)
+                    strip(Self.filled, safe: safe, size: geo.size, top: lines, height: now, before: false)
+                    strip(Self.empty, safe: safe, size: geo.size, top: lines, height: now, before: false)
+                    strip(Self.menu, safe: safe, size: geo.size, top: lines, height: rows, before: true)
+                    strip(Self.menu, safe: safe, size: geo.size, top: lines, height: rows, before: false)
+                    strip(Self.empty, safe: safe, size: geo.size, top: timeRow, height: time, before: false)
+                    strip(Self.filled, safe: safe, size: geo.size, top: timeRow, height: time, before: false)
                 }
-                .ignoresSafeArea()
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                .background(Color.white)
             }
+            .ignoresSafeArea()
         }
     }
 
@@ -65,10 +54,11 @@ public struct TextSharpProbe: View {
         s.words = .appleMusic
         let album = Album(id: "applemusic:album:9", name: "Hello Mix", artist: "Eno")
         let list = "applemusic:playlist:hello"
-        s.library = [Playlist(id: list, name: "Hello Mix", tracks: (0..<3).map { i in
+        let tracks = (0..<3).map { i in
             Track(id: "h\(i)", title: i == 0 ? "Hello" : "Hello \(i)", artist: "Eno", duration: 200, coverID: nil, album: album)
-        })]
-        s.loadedTracks = [list]
+        }
+        s.library = [Playlist(id: Playlist.libraryID, name: "Songs", tracks: tracks), Playlist(id: list, name: "Hello Mix", tracks: tracks)]
+        s.loadedTracks = [Playlist.libraryID, list]
         s.current = TrackRef(playlist: list, track: "h0")
         s.audioReport = AudioBadgeReport(.lossless, track: "h0")
         s.isPlaying = true
