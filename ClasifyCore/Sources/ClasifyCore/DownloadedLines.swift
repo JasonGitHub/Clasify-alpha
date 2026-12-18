@@ -94,6 +94,17 @@ public enum DownloadedLines {
 
         public init() {}
 
+        /// The launch read waits until the Cover Flow count held this long (after the tiny cover
+        /// measure), seconds.
+        public static let launchHold = 15.0
+
+        /// Whether the launch read may run, the count having held `heldFor` seconds. Build 131:
+        /// with no network (`satisfied` false) it does not wait: offline, the app needs the
+        /// downloaded set at once. An unknown path waits as with a network.
+        public static func launchDue(heldFor seconds: Double, satisfied: Bool?) -> Bool {
+            satisfied == false || seconds >= launchHold
+        }
+
         /// True once: the launch read.
         public mutating func launch() -> Bool {
             defer { launched = true }
