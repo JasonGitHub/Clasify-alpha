@@ -11,6 +11,17 @@ import Testing
 @Suite struct FirstHelloTests {
     func close(_ a: Double, _ b: Double, _ e: Double = 0.001) -> Bool { abs(a - b) < e }
 
+    /// First run 120: the core's request times match the skin's. The opening is as long, and the
+    /// 120 Hz part of Hello lasts past the camera's rest (4.0 s) and the "hello" log phase.
+    @Test func theFastPartCoversHellosMoves() {
+        #expect(FirstRunFlow.opening == FirstHello.opening)
+        #expect(FirstRunFlow.helloFast >= 4.0)
+        #expect(FirstRunFlow.helloFast >= FirstHello.glowAt + 0.4)
+        let rest = FirstHello.camera(at: 4.0, screenHeight: 284.5)
+        let later = FirstHello.camera(at: FirstRunFlow.helloFast, screenHeight: 284.5)
+        #expect(abs(rest.scale - later.scale) < 1e-9)
+    }
+
     @Test func theHandStartsAndEndsAndNeverGoesBack() {
         #expect(FirstHello.hand(0) == 0 && FirstHello.hand(-1) == 0 && FirstHello.hand(1) == 1 && FirstHello.hand(2) == 1)
         var last = 0.0

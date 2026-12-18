@@ -48,6 +48,16 @@ public struct FirstRunFlow: Equatable, Sendable {
     /// no album needs to show twice (first run v2; was 60).
     public static let coverLimit = tilePlaces + riders
 
+    /// First run 120 (Jason "2 yes figure it out", 12-18): the iPhone asks the screen for 120 Hz
+    /// while the first run moves (`AppState.firstRunFastUntil`). Hello's part: its opening
+    /// (`FirstHello.opening`), then the writing and the slow camera until it rests at 4.0 s, and
+    /// the tip's glow (`FirstHello.glowAt` + 0.4 is the "hello" log phase): 4.4 s. After that
+    /// Hello waits for a press with only the slow silk, at the built rate.
+    public static let opening = 1.75, helloFast = 4.4
+    /// The flow's part ends at `doneAt` (the fade's end), and never later than this after Allow
+    /// (a library that never answers): so the request cannot stick.
+    public static let fastCap = 30.0
+
     /// The end of the writing.
     public var writeEnd: Double? { startAt.map { $0 + Self.read } }
     /// "You’re all set" shows from here; nil while the library is not ready, or after a failure.
@@ -79,6 +89,24 @@ extension AppState {
     public var helloOpens: Bool {
         firstRunFade && firstRunBox.value.openingAt.map { $0 == helloAt } == true
     }
+    /// First run 120: the time (this state's clock, `Dependencies.now`) until which the first
+    /// run asks for 120 Hz, or nil: it asks nothing now. Always a time, so it never sticks:
+    /// - the flow, from Allow to the end of its fade (`doneAt`: the main menu, or the built error
+    ///   screen after a failed first read), at most `fastCap` after Allow;
+    /// - Hello, from the moment the device lands (`arrived`), for its opening and `helloFast`.
+    /// A sign-out (an account change) empties the flow, so its part ends at once.
+    public func firstRunFastUntil(at now: Double) -> Double? {
+        guard firstRunFade else { return nil }
+        let flow = firstRunBox.value
+        if let startAt = flow.startAt {
+            let until = min(flow.doneAt ?? .infinity, startAt + FirstRunFlow.fastCap)
+            return now < until ? until : nil
+        }
+        guard top.screen == .hello, arrived else { return nil }
+        let until = helloAt + (helloOpens ? FirstRunFlow.opening : 0) + FirstRunFlow.helloFast
+        return now < until ? until : nil
+    }
+
     /// A test's override of `Features.firstRunFade`, for its own task only: the built setup stays
     /// tested on the phone with it off. A task local, not a state field: a bigger `AppState`
     /// overflows the macOS test threads' stack (CLA-306).

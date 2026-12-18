@@ -49,10 +49,10 @@ import Testing
             _ = r.tick(at: Double(i) * 0.02, period: p, gliding: false)
         }
         let v7 = r.moveEnded(seq: 3)
-        #expect(v7 == .init(asked: .yes, period: 1.0 / 60))
+        #expect(v7 == .init(asked: .yes, period: 1.0 / 60, ticks: 5))
         r.moveBegan(seq: 4, length: 0.3, at: 1)
         let v8 = r.moveEnded(seq: 4)
-        #expect(v8 == .init(asked: .yes, period: nil))  // no tick yet
+        #expect(v8 == .init(asked: .yes, period: nil, ticks: 0))  // no tick yet
     }
 
     @Test func theCapLetsGoOfAMoveThatNeverEnds() {
@@ -108,7 +108,7 @@ import Testing
         let v1 = r.tick(at: 0.1, period: 1.0 / 120, gliding: true)
         #expect(!v1)
         let v2 = r.moveEnded(seq: 1)
-        #expect(v2 == .init(asked: .held, period: nil))
+        #expect(v2 == .init(asked: .held, period: nil, ticks: 0))
         // Codex on #977: a move that begins while held (Now Playing opening by itself behind
         // Control Center) asks nothing.
         r.moveBegan(seq: 2, length: 0.3, at: 1)
@@ -129,7 +129,7 @@ import Testing
         let v22 = r.tick(at: 0.1, period: 1.0 / 60, gliding: true)
         #expect(!v22)
         let v23 = r.moveEnded(seq: 1)
-        #expect(v23 == .init(asked: .switchOff, period: nil))
+        #expect(v23 == .init(asked: .switchOff, period: nil, ticks: 0))
         #expect(r.glideAsked == .switchOff)
     }
 
@@ -172,7 +172,7 @@ import Testing
         #expect(starts == 1 && on.request.wanted(at: clock, gliding: false))
         clock = 10.1
         #expect(on.tick(at: clock, period: 1.0 / 120, gliding: false))
-        #expect(on.moveEnded(seq: 1) == .init(asked: .yes, period: 1.0 / 120))
+        #expect(on.moveEnded(seq: 1) == .init(asked: .yes, period: 1.0 / 120, ticks: 1))
         let off = FrameRateRequests(enabled: false, now: { clock })
         off.onMoveStart = { starts += 1 }
         off.moveBegan(seq: 1, length: 0.22)

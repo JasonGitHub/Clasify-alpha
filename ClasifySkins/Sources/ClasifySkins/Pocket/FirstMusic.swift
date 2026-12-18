@@ -663,4 +663,7 @@ extension EnvironmentValues {
     /// First run v2: one play log line at the end of the writing, with the albums read and the
     /// covers loaded (counts and times only). The phone sets it; nil elsewhere.
     @Entry public var firstRunCoverLog: (@MainActor @Sendable (String) -> Void)? = nil
+    /// First run 120 (log only): a named moment of the first run, e.g. "menu built" (the main
+    /// menu under the flow is first built, at the exit). The phone keeps its time; nil elsewhere.
+    @Entry public var firstRunMark: (@MainActor @Sendable (String) -> Void)? = nil
 }

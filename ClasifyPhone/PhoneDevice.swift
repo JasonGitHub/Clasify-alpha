@@ -1,5 +1,6 @@
 import ClasifyCore
 import ClasifySkins
+import QuartzCore
 import SwiftUI
 import UIKit
 
@@ -21,16 +22,28 @@ struct PhoneDevice: View {
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
             .environment(\.firstRunFrames, Self.logFirstRun)  // first run "Fade in": log only
             .environment(\.firstRunCoverLog) { PlayLog.shared.add($0) }  // first run v2: covers loaded, log only
+            .environment(\.firstRunMark) { Self.marks[$0] = CACurrentMediaTime() }  // first run 120: log only
     }
 
     /// First run "Fade in" (CTO: frame cost measured): one play log line per part of the first
     /// run, with its frame steps, dropped frames and draw times.
+    /// First run 120: with what the phase asked, the display period, the link's ticks, and for
+    /// the exit when the main menu was first built.
     @MainActor static func logFirstRun(_ phase: String, _ times: [Double], _ draws: [Double]) {
         let screen = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
+        let link = times.first.flatMap { first in
+            PhoneFrameRate.current?.requests.phase(from: first, to: times.last ?? first)
+        }
+        var marks: [(String, Double)] = []
+        if phase == "exit", let built = Self.marks["menu built"] { marks.append(("menu built", built)) }
         PlayLog.shared.add(FirstRunFrames.line(phase, times: times, draws: draws, interval: 1.0 / 60,
                                                screenMax: screen?.maximumFramesPerSecond ?? 0,
-                                               lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled))
+                                               lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
+                                               link: link, marks: marks))
     }
+
+    /// First run 120 (log only): the times of the first run's marks, on the frames' clock.
+    @MainActor static var marks: [String: Double] = [:]
 
     /// CLA-304: one play log line per screen move, with the screen's highest rate.
     /// CLA-364: with what the move asked for and the display period seen during it.
