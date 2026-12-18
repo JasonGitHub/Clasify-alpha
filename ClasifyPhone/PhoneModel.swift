@@ -251,18 +251,25 @@ final class PhoneModel {
     private func offlineCovers(_ state: AppState) {
         guard state.features.offlineMode else { return }
         if let line = artwork.mainArtEmptyLine(in: state, network: NetworkPathLog.shared.satisfied) { PlayLog.shared.add(line) }
-        guard offlineCoversDue.on, state.signedIn, state.downloaded != nil, NetworkPathLog.shared.satisfied == true,
-              NetworkPathLog.shared.constrained != true, state.top.screen != .coverFlow, state.startAskedAt == nil,
+        guard offlineCoversDue.on, state.signedIn, state.downloaded != nil, Self.coversNetworkFit, state.top.screen != .coverFlow, state.startAskedAt == nil,
               !state.loadPending, !artwork.tinyBuilding, !offlineCoversRunning else { return }
         offlineCoversDue.on = false
         offlineCoversRunning = true
         let art = state.downloadedArt
         Task { [weak self, artwork] in
-            if let kept = await artwork.keepOnDisk(art.ids) {
+            // Codex on #1029: Low Data Mode or a lost network during the run stops it; the rest waits.
+            let kept = await artwork.keepOnDisk(art.ids, go: { await MainActor.run { NetworkPathLog.shared.satisfied == true && NetworkPathLog.shared.constrained != true } })
+            if let kept {
                 PlayLog.shared.add(OfflineCovers.line(albums: art.albums, playlists: art.playlists, kept: kept))
+                if kept.left > 0 { self?.offlineCoversDue.on = true }
             }
             self?.offlineCoversRunning = false
         }
+    }
+
+    /// A network for the offline covers: satisfied and not in Low Data Mode.
+    private static var coversNetworkFit: Bool {
+        NetworkPathLog.shared.satisfied == true && NetworkPathLog.shared.constrained != true
     }
 
     /// CLA-365 PR B: a downloaded-only read again, after the launch read ran (a library change,

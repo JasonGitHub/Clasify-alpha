@@ -133,6 +133,23 @@ struct OfflineCoversTests {
         #expect(await net.most <= OfflineCovers.parallel)
     }
 
+    actor Calls {
+        var n = 0
+        func next() -> Int { n += 1; return n }
+    }
+
+    /// Codex on #1029: Low Data Mode (or no network) during a run stops it before the next batch.
+    @Test func aRunStopsWhenTheNetworkIsNoLongerFit() async {
+        let ids = (0..<6).map { Self.cover("N\($0)", 640) }
+        let net = Network()
+        let calls = Calls()
+        let kept = await OfflineCovers.keep(ids, disk: FakeStore(), go: { await calls.next() <= 1 },
+                                            fetch: { await net.fetch($0) }, valid: { _ in true })
+        #expect(kept.fetched == OfflineCovers.parallel && kept.left == 6 - OfflineCovers.parallel)
+        #expect(await net.asked.count == OfflineCovers.parallel)
+        #expect(OfflineCovers.line(albums: 6, playlists: 0, kept: kept).hasSuffix(", left 4"))
+    }
+
     @Test func theLogLines() {
         #expect(OfflineCovers.line(albums: 2, playlists: 1, kept: .init(onDisk: 0, fetched: 2, failed: 0, bytes: 210_000))
                 == "offline covers: downloaded albums 2, playlists 1, large on disk 0, fetched 2, failed 0, 0.2 MB")

@@ -21,16 +21,21 @@ public enum OfflineCovers {
     /// What one keep run did.
     public struct Kept: Equatable, Sendable {
         public var onDisk = 0, fetched = 0, failed = 0, bytes = 0
-        public init(onDisk: Int = 0, fetched: Int = 0, failed: Int = 0, bytes: Int = 0) {
-            self.onDisk = onDisk; self.fetched = fetched; self.failed = failed; self.bytes = bytes
+        /// Not fetched: the network stopped being fit (`go`) before their turn.
+        public var left = 0
+        public init(onDisk: Int = 0, fetched: Int = 0, failed: Int = 0, bytes: Int = 0, left: Int = 0) {
+            self.onDisk = onDisk; self.fetched = fetched; self.failed = failed; self.bytes = bytes; self.left = left
         }
     }
 
     /// Puts each cover that is not on disk yet on disk, from `fetch` (the network), `parallel` at
     /// a time. A cover already there is only marked as used. Bytes that `valid` refuses are not
-    /// kept. Only Apple Music covers (`CoverDisk.keeps`). Nothing goes to memory.
+    /// kept. Only Apple Music covers (`CoverDisk.keeps`). Nothing goes to memory. Before each
+    /// batch `go` says whether the network is still fit (Codex on #1029: Low Data Mode can come
+    /// during a run); when not, the rest is left (`Kept.left`) for the next run.
     public static func keep(
         _ ids: [String], disk: any CoverStore, parallel: Int = Self.parallel,
+        go: @escaping @Sendable () async -> Bool = { true },
         fetch: @escaping @Sendable (String) async -> Data?, valid: @escaping @Sendable (Data) -> Bool
     ) async -> Kept {
         var kept = Kept()
@@ -41,6 +46,10 @@ public enum OfflineCovers {
         }
         var start = 0
         while start < missing.count {
+            guard await go() else {
+                kept.left = missing.count - start
+                break
+            }
             let part = missing[start..<min(start + max(parallel, 1), missing.count)]
             start += part.count
             let got = await withTaskGroup(of: Data?.self) { group in
@@ -62,10 +71,12 @@ public enum OfflineCovers {
         return kept
     }
 
-    /// "offline covers: downloaded albums 2, playlists 1, large on disk 0, fetched 2, failed 0, 0.2 MB".
+    /// "offline covers: downloaded albums 2, playlists 1, large on disk 0, fetched 2, failed 0, 0.2 MB",
+    /// and ", left 5" when the network stopped being fit during the run.
     public static func line(albums: Int, playlists: Int, kept: Kept) -> String {
         "offline covers: downloaded albums \(albums), playlists \(playlists), large on disk \(kept.onDisk), "
             + "fetched \(kept.fetched), failed \(kept.failed), " + String(format: "%.1f MB", Double(kept.bytes) / 1_000_000)
+            + (kept.left > 0 ? ", left \(kept.left)" : "")
     }
 
     /// "main art: empty, covers 1, asked large 1 default 0, in memory 0, on disk 0, loading 0,

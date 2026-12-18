@@ -433,13 +433,14 @@ public final class ArtworkLoader {
     /// (`AppState.downloadedArt`) on disk while online, `OfflineCovers.parallel` at a time.
     /// Straight to the disk store: no image goes to memory, so nothing that Cover Flow or the
     /// main menu holds is pushed out of the NSCache. Nil with no disk store (the Mac) or when a
-    /// run is still going. The bytes must be an image (its header only, no decode).
-    public func keepOnDisk(_ ids: [String]) async -> OfflineCovers.Kept? {
+    /// run is still going. The bytes must be an image (its header only, no decode). `go` is asked
+    /// before each batch: the run stops when the network is no longer fit.
+    public func keepOnDisk(_ ids: [String], go: @escaping @Sendable () async -> Bool) async -> OfflineCovers.Kept? {
         guard let disk, !keeping else { return nil }
         keeping = true
         defer { keeping = false }
         let session = session
-        return await OfflineCovers.keep(ids, disk: disk, fetch: { id in
+        return await OfflineCovers.keep(ids, disk: disk, go: go, fetch: { id in
             guard let url = CoverURL.url(for: id) else { return nil }
             return await Self.fetch(url, with: session).data
         }, valid: { data in
