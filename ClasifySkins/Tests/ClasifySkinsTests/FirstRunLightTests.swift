@@ -207,6 +207,16 @@ import Testing
     }
 }
 
+/// Codex on #1017: with Reduce Motion the Play hint holds still at full, as the built glow did.
+@Suite struct FirstRunLightReduceMotion {
+    @Test func thePlayHintHoldsFullWithReduceMotion() {
+        for t in [0.0, 0.3, 1.7, 3.0, 4.3, 9.9] {
+            #expect(FirstRunLight.play(at: t, reduceMotion: true) == 1)
+            #expect(FirstRunLight.play(at: t, reduceMotion: false) == FirstRunLight.play(at: t))
+        }
+    }
+}
+
 /// CTO review (a): only the first run's Center hint (Hello) and the main menu Play hint (the
 /// tour's Play step) take the new look. Every other hint keeps the built look.
 @Suite struct FirstRunLightCallSites {
