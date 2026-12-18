@@ -13,9 +13,10 @@ struct SharpText<Content: View>: View {
     /// spacing) times `boost`.
     @ViewBuilder let content: (_ boost: CGFloat) -> Content
     @Environment(\.pocketMeasures.pointsPerUnit) private var k
+    @Environment(\.sharpTextOff) private var off  // PROBE ONLY (never for main)
 
     var body: some View {
-        if k == 1 || k <= 0 {
+        if off || k == 1 || k <= 0 {
             content(1)
         } else {
             ShrinkLayout(k: k) { content(k) }

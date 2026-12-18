@@ -99,6 +99,11 @@ struct RememberedCoverIDs: Equatable, Sendable {
 
 extension AppState {
     /// CLA-367 PR 3: the remembered cover IDs from the last launches (`.coverIDsRemembered`).
+    /// Build 131: a song's remembered cover addresses, for the library's playlist covers.
+    public func rememberedCover(of song: String) -> (small: String, large: String?)? {
+        rememberedCoverIDs.covers(of: song)
+    }
+
     var rememberedCoverIDs: RememberedCoverIDs {
         get { coverIDsBox.value }
         set { coverIDsBox.value = newValue }

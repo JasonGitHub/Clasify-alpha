@@ -2,76 +2,98 @@ import ClasifyCore
 import SwiftUI
 
 /// PROBE ONLY (branch claude/text-sharpness-probe, never for main). The iPhone app shows this
-/// over the player, so the simulator job's screenshots (3 s and 10 s after the launch, 3x) show:
-/// before 6 s, the real Now Playing (Dolby Atmos mark) as `PhoneBody` draws it; from 6 s, a grid
-/// on white: each item drawn at its final size and the same item drawn at unit size under
-/// `scaleEffect(look.scale)`, as `PhoneBody` does. Jason 12:57 JST 12-18: the mark looks sharper
-/// than the text.
+/// over the player, so the simulator job's screenshots (3 s and 10 s after the launch, 3x) show
+/// the final pictures for Designer 3's MATCH of #1022 (Jason picked "A: Sharp text", 00:48 JST
+/// 12-19). "Before" strips set `sharpTextOff`, so `SharpText` draws as main does today.
+/// Before 6 s: Now Playing before, after, then the empty loading form (after), all at the
+/// lines. From 6 s: the main menu rows before, after, then the time row of the loading form
+/// and of the filled Now Playing (after).
 public struct TextSharpProbe: View {
     public init() {}
 
     let start = Date()
 
-    /// Round 4. Strips of the real Now Playing (title bar to badge), with #1020's badge words
-    /// as a shape: (1) Lossless, (2) Hi-Res Lossless, (3) Dolby Atmos. Below, a grid: left = at
-    /// final size, right = at unit size under `scaleEffect(k)`: row 1 a plain Text (today), rows
-    /// 2-4 through `SharpText` (font x k, a Layout reporting size / k, `scaleEffect(1/k)`).
     public var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-            GeometryReader { geo in
-                let cut: CGFloat = 260
-                ZStack(alignment: .topLeading) {
-                    strip(Self.nowPlaying(.lossless, title: "Clair de Lune"), size: geo.size, top: 0, height: cut)
-                    strip(Self.nowPlaying(.hiResLossless, title: "Clair de Lune"), size: geo.size, top: 0, height: cut)
-                        .offset(y: cut)
-                    strip(Self.nowPlaying(.dolbyAtmos, title: "So What"), size: geo.size, top: 0, height: cut)
-                        .offset(y: 2 * cut)
-                    strip(Self.mainMenu, size: geo.size, top: 0, height: geo.size.height - 3 * cut)
-                        .offset(y: 3 * cut)
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(TrakProbe.round7(k: geo.size.width * PhoneLook.screenShare / Pocket.screenWidth), id: \.self) {
-                            Text($0).font(.system(size: 7, design: .monospaced)).foregroundStyle(.black)
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            GeometryReader { outer in
+                let safe = outer.safeAreaInsets
+                GeometryReader { geo in
+                    let m = PocketMeasures.phone
+                    let look = PhoneLook(size: geo.size, safe: safe, screenHeight: m.screenHeight)
+                    let lines = look.screen.minY - 4, cut = (geo.size.height - 12) / 3
+                    let timeRow = look.screen.minY + (m.screenHeight - 13.6 - m.nowRowLift - 30) * look.scale
+                    ZStack(alignment: .topLeading) {
+                        Color.white
+                        if context.date.timeIntervalSince(start) < 6 {
+                            strip(Self.filled, safe: safe, size: geo.size, top: lines, height: cut, before: true)
+                            strip(Self.filled, safe: safe, size: geo.size, top: lines, height: cut, before: false)
+                                .offset(y: cut + 6)
+                            strip(Self.empty, safe: safe, size: geo.size, top: lines, height: cut, before: false)
+                                .offset(y: 2 * cut + 12)
+                        } else {
+                            strip(Self.menu, safe: safe, size: geo.size, top: lines, height: cut, before: true)
+                            strip(Self.menu, safe: safe, size: geo.size, top: lines, height: cut, before: false)
+                                .offset(y: cut + 6)
+                            strip(Self.empty, safe: safe, size: geo.size, top: timeRow, height: cut / 2 - 3, before: false)
+                                .offset(y: 2 * cut + 12)
+                            strip(Self.filled, safe: safe, size: geo.size, top: timeRow, height: cut / 2 - 3, before: false)
+                                .offset(y: 2.5 * cut + 15)
                         }
                     }
-                    .padding(4)
-                    .background(Color.white)
-                    .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomLeading)
                 }
+                .ignoresSafeArea()
             }
-            .ignoresSafeArea()
         }
     }
 
     /// The part of the whole phone showing `state` from `top`, `height` points high.
-    private func strip(_ state: AppState, size: CGSize, top: CGFloat, height: CGFloat) -> some View {
+    private func strip(_ state: AppState, safe: EdgeInsets, size: CGSize, top: CGFloat, height: CGFloat, before: Bool) -> some View {
         PocketSkin(phoneState: state, send: { _ in })
+            .environment(\.phoneSafeArea, safe)
+            .environment(\.sharpTextOff, before)
             .frame(width: size.width, height: size.height)
             .offset(y: -top)
             .frame(width: size.width, height: height, alignment: .top)
             .clipped()
     }
 
-    /// The main menu, for the list rows.
-    static var mainMenu: AppState {
-        var s = nowPlaying(.lossless, title: "Clair de Lune")
-        s.stack = [Frame(screen: .main)]
-        return s
-    }
-
-    /// Now Playing with one song and `badge`, no cover.
-    static func nowPlaying(_ badge: AudioBadge, title: String) -> AppState {
+    /// The library of the loading test (`helloState`): lines that start with flat-topped capitals.
+    static var hello: AppState {
         var s = AppState(platform: .phone)
         s.signedIn = true
         s.service = .appleMusic
         s.words = .appleMusic
-        let tracks = (1...773).map { Track(id: "t\($0)", title: title, artist: "Esmé Quartet", duration: 344) }
-        s.library = [Playlist(id: Playlist.libraryID, name: "Songs", tracks: tracks)]
-        s.loadedTracks = [Playlist.libraryID]
-        s.stack = [Frame(screen: .main), Frame(screen: .now)]
-        s.current = TrackRef(playlist: Playlist.libraryID, track: "t615")
-        s.audioReport = AudioBadgeReport(badge, track: "t615")
+        let album = Album(id: "applemusic:album:9", name: "Hello Mix", artist: "Eno")
+        let list = "applemusic:playlist:hello"
+        s.library = [Playlist(id: list, name: "Hello Mix", tracks: (0..<3).map { i in
+            Track(id: "h\(i)", title: i == 0 ? "Hello" : "Hello \(i)", artist: "Eno", duration: 200, coverID: nil, album: album)
+        })]
+        s.loadedTracks = [list]
+        s.current = TrackRef(playlist: list, track: "h0")
+        s.audioReport = AudioBadgeReport(.lossless, track: "h0")
         s.isPlaying = true
-        s.t = 100
+        s.t = 79
+        return s
+    }
+
+    static var filled: AppState {
+        var s = hello
+        s.stack = [Frame(screen: .main), Frame(screen: .now)]
+        return s
+    }
+
+    static var empty: AppState {
+        var s = hello
+        s.stack = [Frame(screen: .main), Frame(screen: .nowLoading(list: "applemusic:playlist:hello"), loading: true)]
+        s.current = nil
+        s.isPlaying = false
+        return s
+    }
+
+    /// The main menu, for the list rows.
+    static var menu: AppState {
+        var s = hello
+        s.stack = [Frame(screen: .main)]
         return s
     }
 
@@ -97,6 +119,8 @@ public struct TextSharpProbe: View {
 /// PROBE ONLY: whether `PhoneBody` draws its screen at the final pixels (`SharpProbe`).
 extension EnvironmentValues {
     @Entry var textSharpProbe = false
+    /// PROBE ONLY: `SharpText` draws as main does today (the "before" strips).
+    @Entry var sharpTextOff = false
 }
 
 /// PROBE ONLY: the content drawn offscreen at `displayScale x scale`, so the later

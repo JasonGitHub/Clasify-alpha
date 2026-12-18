@@ -11,6 +11,9 @@ extension EnvironmentValues {
     /// CLA-364: the iPhone's 120 Hz request; the probe begins and ends each screen move in it. Nil on
     /// the Mac and in the tests.
     @Entry public var frameRateRequests: FrameRateRequests? = nil
+    /// Move-120 (log only): a 1 x 1 marker the phone reads to see where the moving screen is
+    /// drawn at each display tick. Nil on the Mac and in the tests: then nothing is added.
+    @Entry public var moveMarker: (@MainActor @Sendable () -> AnyView)? = nil
     /// CLA-308 (log only): the iPhone's Cover Flow glide measure (`CoverFlowGlideProbe`). Nil on
     /// the Mac and in the tests: then the strip measures nothing.
     @Entry public var coverFlowGlide: CoverFlowGlideProbe? = nil

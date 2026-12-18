@@ -152,6 +152,24 @@ public struct Playlist: Equatable, Sendable {
         guard let song = tracks.first(where: { $0.coverID != nil }), let small = song.coverID else { return nil }
         return (small, song.largeCoverID)
     }
+    /// A reread's song cover: as `songCover`, but songs that came with no cover at all (offline,
+    /// the catalog read was skipped or failed) keep the `known` cover. An empty playlist has none.
+    public static func songCover(_ tracks: [Track], known: (small: String, large: String?)?) -> (small: String, large: String?)? {
+        guard !tracks.isEmpty else { return nil }
+        return songCover(tracks) ?? known
+    }
+    /// Build 131: as `songCover(_:known:)`, and a song whose cover the read could not say
+    /// (`coverUnknown`, a start with no network) gives its `remembered` cover. The first song with
+    /// a cover, found or remembered, wins.
+    public static func songCover(_ tracks: [Track], known: (small: String, large: String?)?,
+                                 remembered: (String) -> (small: String, large: String?)?) -> (small: String, large: String?)? {
+        guard !tracks.isEmpty else { return nil }
+        for t in tracks {
+            if let small = t.coverID { return (small, t.largeCoverID) }
+            if t.coverUnknown, let cover = remembered(t.id) { return cover }
+        }
+        return known
+    }
     /// The songs of the library's albums, each carrying its album (Apple Music only, where
     /// Albums and Cover Flow show the library's own albums, as the Music app's Library does). It is never a Playlists row, a play context or a playlist count.
     public static let libraryID = "library:all"
@@ -1219,6 +1237,8 @@ public struct AppState: Equatable, Sendable {
     public var screenGlass = ScreenGlass.blue
     /// CLA-226: the Keep Screen On setting (iPhone only, `Features.keepScreenOn`). Off by default.
     public var keepScreenOn = false
+    /// The hidden Click lab switch (iPhone only, `Features.clickLab`; `Settings.clickLab`).
+    public var clickLab = false
     /// CLA-226: when playback last stopped (nil while a song plays). Two minutes after it, the
     /// phone may lock again (`keepAwake(at:)`). Memory only.
     public var playStoppedAt: Double?
@@ -1308,6 +1328,9 @@ public struct AppState: Equatable, Sendable {
     /// selected when it opens; from step 2 Licenses is selected, and a press opens Licenses.
     /// Card CC (change 370): the Version row shows at step 0, so there is one step less.
     public static let aboutSteps = 3, aboutStatusStep = 1, aboutLicensesStep = 2
+    /// The hidden Click lab switch: this many Center presses on About's top step, all within
+    /// `clickLabWindow` seconds, turn `clickLab` on or off.
+    public static let clickLabPresses = 7, clickLabWindow = 3.0
     /// The last step of About here: `aboutSteps` on the Mac; one less on the iPhone, which has no
     /// Third-Party Licenses row (`Features.licenses`), so its end follows the Status row.
     public var aboutLastStep: Int { features.licenses ? Self.aboutSteps : Self.aboutSteps - 1 }
@@ -1329,6 +1352,9 @@ public struct AppState: Equatable, Sendable {
     /// The last About input that restarted the idle clock, and the pose at that moment.
     public var aboutIdleAt: Double = 0
     public var aboutIdleHold = AboutPoseNow(pose: .stand, since: 0, from: .stand, cut: true)
+    /// The times of the last Center presses on About's top step, for the hidden Click lab switch
+    /// (`clickLabPresses`). Empty again when About closes. Memory only.
+    var aboutPresses: [Double] = []
     /// nil when the Mac has no battery, or before the app reads it.
     public var battery: Battery?
     public var nowMode = NowMode.volume
@@ -1762,10 +1788,14 @@ public struct AppState: Equatable, Sendable {
     /// Kept in `albumLists` until an input changes, as `albums` is: `refreshArt` runs often.
     var artPool: [Track] { albumLists.artPool { makeArtPool() } }
     private func makeArtPool() -> [Track] {
+        makeArtPool(offline: features.offlineMode ? offlineBox.value.filter : nil, playlists: coverFlowPlaylists)  // CLA-365 (Codex on #1000)
+    }
+    /// The pool with these downloaded songs only (nil: all) and these playlists. `downloadedArt`
+    /// asks it with the downloaded set while online too.
+    func makeArtPool(offline: DownloadedSet?, playlists: [Playlist]) -> [Track] {
         var seen: Set<String> = []
         var albums: Set<String> = []
         var pool: [Track] = []
-        let offline = features.offlineMode ? offlineBox.value.filter : nil  // CLA-365 (Codex on #1000)
         for track in albumTracks where offline?.has(track) ?? true {
             // An album's cover is its first song's with one, as in Cover Flow (`albumCoverIDs`).
             guard let id = track.coverID else { continue }
@@ -1773,7 +1803,7 @@ public struct AppState: Equatable, Sendable {
             guard seen.insert(id).inserted else { continue }
             pool.append(track)
         }
-        for playlist in coverFlowPlaylists {
+        for playlist in playlists {
             guard let cover = Self.coverFlowCover(playlist), seen.insert(cover.small).inserted else { continue }
             pool.append(Track(id: playlist.id, title: playlist.name, artist: "", duration: 0, coverID: cover.small, largeCoverID: cover.large))
         }
@@ -2150,9 +2180,12 @@ public struct AppState: Equatable, Sendable {
     /// CLA-220: the playlists that Cover Flow shows: none with Albums only or where the service
     /// has no playlist covers (Spotify, On This Mac).
     var coverFlowPlaylists: [Playlist] {
-        guard words.coverFlowPlaylists, coverFlowShows == .all else { return [] }
+        guard coverFlowPlaylistsShown else { return [] }
         return library.filter { !Playlist.isHidden($0.id) && showsOffline(playlist: $0.id) }  // CLA-365
     }
+
+    /// Cover Flow shows playlists at all (Apple Music, the setting All).
+    var coverFlowPlaylistsShown: Bool { words.coverFlowPlaylists && coverFlowShows == .all }
 
     /// A Cover Flow cover by its ID: an album (`album(_:)`), or a playlist that Cover Flow shows.
     public func coverFlowItem(_ id: String) -> Album? {

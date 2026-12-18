@@ -54,6 +54,11 @@ public struct Settings: Equatable, Sendable {
     /// CLA-365: the iPhone's Offline Mode setting. Off by default. Saved only as "true": Off
     /// removes the key, so a Mac, which has no such row, writes nothing new.
     public var offlineMode = false
+    /// The iPhone's hidden Click lab switch (Jason's TestFlight test of the speaker click
+    /// calibration, 12-18): UserDefaults `clicklab.on`, off by default. 7 Center presses within
+    /// 3 s on About turn it on or off. Saved only as "true": off removes the key, so the Mac and
+    /// every phone that never turns it on write nothing new. Remove before 1.0.
+    public var clickLab = false
     /// The iPhone's Wheel setting. Saved only when not Black: Black removes the key, so existing
     /// installs and the Mac, which has no such row, write nothing new; an unknown value reads as Black.
     public var wheelColor = WheelColor.black
@@ -119,6 +124,7 @@ public struct Settings: Equatable, Sendable {
         static let keepScreenOn = "settings.keepScreenOn"
         static let brightness = "settings.brightness"
         static let offlineMode = "settings.offlineMode"
+        static let clickLab = "clicklab.on"
         static let wheelColor = "settings.wheelColor"
         static let coverFlowShows = "settings.coverFlow"
         static let artistShows = "settings.artists"
@@ -165,6 +171,7 @@ public struct Settings: Equatable, Sendable {
         screenGlass = store.string(forKey: Key.screenGlass).flatMap(ScreenGlass.init(rawValue:))
         keepScreenOn = store.string(forKey: Key.keepScreenOn) == "true"
         offlineMode = store.string(forKey: Key.offlineMode) == "true"  // CLA-365
+        clickLab = store.string(forKey: Key.clickLab) == "true"
         // CLA-360: an unknown or too high value reads as full; a low one as the lowest step.
         brightness = store.string(forKey: Key.brightness).flatMap { Int($0) }.map { $0 > 100 ? 100 : max($0, 0) } ?? 100
         wheelColor = store.string(forKey: Key.wheelColor).flatMap(WheelColor.init(rawValue:)) ?? .black
@@ -241,6 +248,7 @@ public struct Settings: Equatable, Sendable {
         store.set(screenGlass?.rawValue, forKey: Key.screenGlass)  // CLA-227: Blue is saved too
         store.set(keepScreenOn ? "true" : nil, forKey: Key.keepScreenOn)  // CLA-226
         store.set(offlineMode ? "true" : nil, forKey: Key.offlineMode)  // CLA-365
+        store.set(clickLab ? "true" : nil, forKey: Key.clickLab)
         store.set(brightness < 100 ? String(brightness) : nil, forKey: Key.brightness)  // CLA-360: absent = full
         store.set(wheelColor == .black ? nil : wheelColor.rawValue, forKey: Key.wheelColor)  // absent = Black
         store.set(coverFlowShows.rawValue, forKey: Key.coverFlowShows)
@@ -290,6 +298,7 @@ extension AppState {
             v.screenGlass = features.screenGlassChoice ? screenGlass : nil  // CLA-227: the Mac saves nothing
             v.keepScreenOn = keepScreenOn
             v.offlineMode = offlineSetting
+            v.clickLab = clickLab
             v.brightness = brightness
             v.wheelColor = features.wheelColor ? wheelColor : .black  // the Mac saves nothing
             v.songsScope = songsScope
@@ -322,6 +331,7 @@ extension AppState {
             screenGlass = features.screenGlassChoice ? newValue.screenGlass ?? .white : .blue
             keepScreenOn = features.keepScreenOn && newValue.keepScreenOn  // CLA-226: never on the Mac
             offlineSetting = features.offlineMode && newValue.offlineMode  // CLA-365: never on the Mac
+            clickLab = features.clickLab && newValue.clickLab  // never on the Mac
             brightness = features.brightness ? newValue.brightness : 100  // CLA-360: the Mac is always full
             wheelColor = features.wheelColor ? newValue.wheelColor : .black  // the Mac's wheel follows its body
             songsScope = newValue.songsScope

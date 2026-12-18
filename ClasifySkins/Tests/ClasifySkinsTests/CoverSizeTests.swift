@@ -85,6 +85,23 @@ import Testing
         #expect(MainArt.firstCoverID(for: none, smallStandsIn: false) == "small")
     }
 
+    /// Offline main menu (Jason 16:40 JST 12-18): the phone keeps on disk the cover that its
+    /// main menu asks (`OfflineCovers.mainArtID` with no stand-in). This ties the two: on a Pro
+    /// Max and an SE the default cover may not stand in there, and the panel asks that same ID.
+    /// A later size change that lets it stand in fails here, so the disk fetch is looked at too.
+    @Test func thePhoneMainMenuAsksTheCoverThatIsKeptOnDisk() {
+        let track = ClasifyCore.Track(id: "t", title: "", artist: "", duration: 1, coverID: "small", largeCoverID: "large")
+        for (width, scale) in [(440.0, 3.0), (375.0, 2.0)] {  // Pro Max, SE
+            var m = PocketMeasures.phone
+            m.pointsPerUnit = width * PhoneLook.screenShare / 300
+            let standsIn = CoverSize.smallStandsIn(m.coverPixels(m.artSide, displayScale: scale))
+            #expect(!standsIn, "width \(width)")
+            #expect(MainArt.firstCoverID(for: track, smallStandsIn: standsIn) == OfflineCovers.mainArtID(track, smallStandsIn: false))
+            #expect(MainArt.coverID(for: track, turnStart: 0, smallStandsIn: standsIn, loaded: { _ in true }, loadedAt: { _ in 0 })
+                    == OfflineCovers.mainArtID(track, smallStandsIn: false))
+        }
+    }
+
     @Test func nowPlayingTextCarriesTheLargeCover() {
         var s = sampleState()
         s.library[0].tracks[0].coverID = "s"

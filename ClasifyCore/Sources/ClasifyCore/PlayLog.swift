@@ -63,7 +63,8 @@ public final class PlayLog: Sendable {
         // fixed line stays private.
         if event.hasPrefix("playlist cover ") { return true }  // ArtworkLoader: "playlist cover <name>: …"
         if event.contains(": art ") && event.contains(", params ") { return true }
-        if event.hasSuffix(": no song with a cover") || event.hasSuffix(": cover from its first song") { return true }
+        if event.hasSuffix(": no song with a cover") || event.hasSuffix(": cover from its first song")
+            || event.hasSuffix(": cover kept from the last read") { return true }
         return !playlistWords.contains { event.hasPrefix($0) }
     }
 

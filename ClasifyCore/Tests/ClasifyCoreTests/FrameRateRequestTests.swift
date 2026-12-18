@@ -49,10 +49,10 @@ import Testing
             _ = r.tick(at: Double(i) * 0.02, period: p, gliding: false)
         }
         let v7 = r.moveEnded(seq: 3)
-        #expect(v7 == .init(asked: .yes, period: 1.0 / 60))
+        #expect(v7 == .init(asked: .yes, period: 1.0 / 60, ticks: 5, kind: .a, drawn: 0))
         r.moveBegan(seq: 4, length: 0.3, at: 1)
         let v8 = r.moveEnded(seq: 4)
-        #expect(v8 == .init(asked: .yes, period: nil))  // no tick yet
+        #expect(v8 == .init(asked: .yes, period: nil, ticks: 0, kind: .b, drawn: 0))  // no tick yet
     }
 
     @Test func theCapLetsGoOfAMoveThatNeverEnds() {
@@ -108,7 +108,7 @@ import Testing
         let v1 = r.tick(at: 0.1, period: 1.0 / 120, gliding: true)
         #expect(!v1)
         let v2 = r.moveEnded(seq: 1)
-        #expect(v2 == .init(asked: .held, period: nil))
+        #expect(v2 == .init(asked: .held, period: nil, ticks: 0, kind: .a, drawn: 0))
         // Codex on #977: a move that begins while held (Now Playing opening by itself behind
         // Control Center) asks nothing.
         r.moveBegan(seq: 2, length: 0.3, at: 1)
@@ -129,7 +129,7 @@ import Testing
         let v22 = r.tick(at: 0.1, period: 1.0 / 60, gliding: true)
         #expect(!v22)
         let v23 = r.moveEnded(seq: 1)
-        #expect(v23 == .init(asked: .switchOff, period: nil))
+        #expect(v23 == .init(asked: .switchOff, period: nil, ticks: 0, kind: .a, drawn: 0))
         #expect(r.glideAsked == .switchOff)
     }
 
@@ -172,7 +172,7 @@ import Testing
         #expect(starts == 1 && on.request.wanted(at: clock, gliding: false))
         clock = 10.1
         #expect(on.tick(at: clock, period: 1.0 / 120, gliding: false))
-        #expect(on.moveEnded(seq: 1) == .init(asked: .yes, period: 1.0 / 120))
+        #expect(on.moveEnded(seq: 1) == .init(asked: .yes, period: 1.0 / 120, ticks: 1, kind: .a, drawn: 0))
         let off = FrameRateRequests(enabled: false, now: { clock })
         off.onMoveStart = { starts += 1 }
         off.moveBegan(seq: 1, length: 0.22)
@@ -182,5 +182,66 @@ import Testing
         on.moveBegan(seq: 2, length: 0.22)
         #expect(starts == 1)  // held: the link does not start
         #expect(on.moveEnded(seq: 2)?.asked == .held)
+    }
+}
+
+/// Move-120 (CTO plan review 12-18, log only): screen moves take turns between the two ways of
+/// asking (A, B), and each move's line says which one it was and how many drawn steps it had.
+@Suite struct MoveLinkKindTests {
+    @Test func movesTakeTurnsAThenB() {
+        var r = FrameRateRequest(enabled: true)
+        var kinds: [FrameRateRequest.LinkKind?] = []
+        for seq in 1...4 {
+            r.moveBegan(seq: seq, length: 0.3, at: Double(seq))
+            kinds.append(r.moveKind(at: Double(seq) + 0.1))
+            _ = r.moveEnded(seq: seq)
+        }
+        #expect(kinds == [.a, .b, .a, .b])
+        // A move that a new one cut short still counts: the turns go on.
+        r.moveBegan(seq: 5, length: 0.3, at: 10)
+        r.moveBegan(seq: 6, length: 0.3, at: 10.1)
+        #expect(r.moveKind(at: 10.2) == .b)
+    }
+
+    @Test func noKindWhenNoMoveAsks() {
+        var r = FrameRateRequest(enabled: true)
+        #expect(r.moveKind(at: 0) == nil)
+        r.moveBegan(seq: 1, length: 0.3, at: 0)
+        #expect(r.moveKind(at: 0.7) == nil)  // past its cap
+        r.moveBegan(seq: 2, length: 0.3, at: 1)
+        r.setHeld(true)
+        #expect(r.moveKind(at: 1.1) == nil)  // away or dark: B is never asked either
+        var off = FrameRateRequest(enabled: false)
+        off.moveBegan(seq: 1, length: 0.3, at: 0)
+        #expect(off.moveKind(at: 0.1) == nil)
+    }
+
+    @Test func theDrawnStepsCountForTheRunningMove() {
+        var r = FrameRateRequest(enabled: true)
+        r.drawnStep()  // no move: nothing
+        r.moveBegan(seq: 1, length: 0.3, at: 0)
+        r.drawnStep()
+        r.drawnStep()
+        let report = r.moveEnded(seq: 1)
+        #expect(report?.drawn == 2)
+        #expect(report?.kind == .a)
+    }
+
+    @Test func theMoveLineSaysTheKindAndTheDrawnSteps() {
+        let times = (0..<17).map { 10 + Double($0) / 60 }
+        let line = MoveFrames.line("push", times: times, screenMax: 120, lowPower: false,
+                                   request: .init(asked: .yes, period: 1.0 / 120, ticks: 35, kind: .b, drawn: 34))
+        #expect(line.hasSuffix("asked 120 yes, display 8.3 ms, link ticks 35, link kind B, drawn steps 34"))
+    }
+
+    @Test func aPhaseHeldOnlyInPartSaysSo() {
+        var r = FrameRateRequest(enabled: true)
+        r.fast(until: 20, at: 0)
+        r.setHeld(true, at: 1)
+        r.setHeld(false, at: 2)
+        #expect(r.phase(from: 0.5, to: 5).asked == .heldPart)
+        #expect(FrameRateRequest.Asked.heldPart.text == "asked 120 yes, app away or dark for part")
+        #expect(r.phase(from: 1.2, to: 1.8).asked == .held)
+        #expect(r.phase(from: 3, to: 5).asked == .yes)
     }
 }
