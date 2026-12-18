@@ -15,6 +15,8 @@ final class PhoneFrameRate: NSObject {
     let probe = CoverFlowGlideProbe()
     let requests: FrameRateRequests
     private var link: CADisplayLink?
+    /// First run 120: the app's one link, for the first run's log lines (`PhoneDevice.logFirstRun`).
+    static weak var current: PhoneFrameRate?
 
     init(fastFrames: Bool) {
         requests = FrameRateRequests(enabled: fastFrames, now: { CACurrentMediaTime() })
@@ -22,6 +24,15 @@ final class PhoneFrameRate: NSObject {
         probe.asked = requests.request.glideAsked
         probe.onGlideStart = { [weak self] in self?.start() }
         requests.onMoveStart = { [weak self] in self?.start() }
+        Self.current = self
+    }
+
+    /// First run 120 (Jason "2 yes figure it out", 12-18): the first run asks until `until`
+    /// (`AppState.firstRunFastUntil`, on the state's clock, read at `now` on it); nil asks no more.
+    /// The link starts when the request asks; it stops by itself at the first tick after `until`.
+    func firstRun(until: Double?, now: Double) {
+        let media = CACurrentMediaTime()
+        if requests.fast(until: until.map { media + ($0 - now) }) { start() }
     }
 
     private func start() {
@@ -56,8 +67,8 @@ final class PhoneFrameRate: NSObject {
         requests.setHeld(held)
         if held {
             stop()
-        } else if probe.moving(at: CACurrentMediaTime()) {
-            start()  // Codex on #977: a glide that went on while held gets its link back
+        } else if probe.moving(at: CACurrentMediaTime()) || requests.request.fastOn(at: CACurrentMediaTime()) {
+            start()  // Codex on #977: a glide that went on while held gets its link back; first run 120: so does the first run
         }
     }
 }

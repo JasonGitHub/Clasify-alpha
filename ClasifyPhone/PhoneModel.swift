@@ -197,6 +197,9 @@ final class PhoneModel {
                     if case .backlight = step, after == nil { backlight.follow(dark: false); continue }
                     run(step, state)
                 }
+                // First run 120: the first run asks for 120 Hz until its time (never open).
+                frameRate.firstRun(until: (store?.state ?? state).firstRunFastUntil(at: Dependencies.live.now()),
+                                   now: Dependencies.live.now())
                 self?.buildTinyCovers(state)  // CLA-308 part 1
                 self?.downloadedProbe(state)  // CLA-365 way A (log only)
                 self?.offlineMode(store?.state ?? state)  // CLA-365 PR B
