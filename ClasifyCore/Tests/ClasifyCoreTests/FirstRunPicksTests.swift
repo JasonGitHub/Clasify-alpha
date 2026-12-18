@@ -92,4 +92,11 @@ import Testing
         #expect(FirstRunFlow.tilePlaces == 77 && FirstRunFlow.riders == 26)
         #expect(FirstRunFlow.coverLimit == 103)
     }
+
+    @Test func theLogLineHasCountsAndTimesOnly() {
+        #expect(FirstRunPicks.logLine(albums: 185, atPen: 40, atEnd: 103, readMs: 640)
+            == "first run covers: 185 albums read, 40 loaded at the pen start, 103 at the end, read 640 ms")
+        #expect(FirstRunPicks.logLine(albums: 0, atPen: 0, atEnd: 0, readMs: nil)
+            == "first run covers: 0 albums read, 0 loaded at the pen start, 0 at the end, read -")
+    }
 }

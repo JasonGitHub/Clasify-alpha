@@ -17,6 +17,8 @@ public struct FirstRunAlbum: Equatable, Sendable {
         }
     }
 
+    init(cover: String, key: String) { self.cover = cover; self.key = key }
+
     /// A song's album: its album name and artist (else the song's artist). Nil with no cover.
     public init?(_ track: Track) {
         guard let cover = track.coverID else { return nil }
@@ -42,7 +44,12 @@ public struct FirstRunPicks: Equatable, Sendable {
     /// The tile places that show a cover: min(albums, places), spread evenly along the word in
     /// writing order (the first and the last place always on when two or more are).
     public static func onPlaces(albums: Int, places: Int) -> [Bool] {
-        Array(repeating: albums > 0, count: places)
+        var on = Array(repeating: false, count: max(0, places))
+        let m = min(max(0, albums), on.count)
+        for k in 0..<m {
+            on[m == 1 ? 0 : Int((Double(k) * Double(on.count - 1) / Double(m - 1)).rounded())] = true
+        }
+        return on
     }
 
     /// The covers held now, by key.
@@ -51,16 +58,32 @@ public struct FirstRunPicks: Equatable, Sendable {
     /// The cover for tile place `place`: the one it holds while that one is still loaded, else the
     /// next loaded cover (in `ready` order) that no tile or rider holds. Nil when there is none.
     public mutating func tile(_ place: Int, ready: [String]) -> String? {
-        if let cover = held[place], ready.contains(cover) { return cover }
-        guard !ready.isEmpty else { return nil }
-        let take = ready[abs(place &* 7 &+ 3) % ready.count]
-        held[place] = take
-        return take
+        take(place, from: ready)
     }
 
     /// The cover for silk rider `rider`: as a tile, but only from the albums past the first
-    /// `tiles` of `covers` (the albums the tiles show).
+    /// `tiles` of `covers` (the albums the tiles show), so a rider never takes a tile's album.
     public mutating func rider(_ rider: Int, ready: [String], covers: [String], tiles: Int) -> String? {
-        tile(Self.riderKey + rider, ready: ready)
+        let tileAlbums = Set(covers.prefix(max(0, tiles)))
+        return take(Self.riderKey + rider, from: ready.filter { !tileAlbums.contains($0) })
+    }
+
+    private mutating func take(_ key: Int, from ready: [String]) -> String? {
+        if let cover = held[key] {
+            if ready.contains(cover) { return cover }
+            held[key] = nil  // its cover left memory: free it, and take the next free one
+        }
+        let used = Set(held.values)
+        guard let next = ready.first(where: { !used.contains($0) }) else { return nil }
+        held[key] = next
+        return next
+    }
+
+    /// The play log line at the end of the writing (counts and times only, no names, no IDs):
+    /// "first run covers: 185 albums read, 40 loaded at the pen start, 103 at the end, read 640 ms".
+    /// `readMs` nil: no covers came.
+    public static func logLine(albums: Int, atPen: Int, atEnd: Int, readMs: Int?) -> String {
+        "first run covers: \(albums) album\(albums == 1 ? "" : "s") read, \(atPen) loaded at the pen start, "
+            + "\(atEnd) at the end, read \(readMs.map { "\($0) ms" } ?? "-")"
     }
 }
