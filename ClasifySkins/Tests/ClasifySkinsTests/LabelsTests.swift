@@ -545,6 +545,44 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(abs(below - 90) < 0.001)  // a quarter turn clockwise
     }
 
+    @Test func speakerCalibrationOnlyAttenuatesAboveTarget() {
+        var lab = ClickCalibration()
+        #expect(lab.gain(volume: 1, speaker: true) == 1)
+        lab.mode = .reference
+        #expect(lab.gain(volume: 1, speaker: true) == 1)
+        lab.mode = .compensated
+        lab.target = 0.25
+        #expect(lab.gain(volume: 0, speaker: true) == 0)
+        #expect(lab.gain(volume: 0.2, speaker: true) == 1)
+        #expect(lab.gain(volume: 0.50, speaker: true) == 0.5)
+        #expect(lab.gain(volume: 1, speaker: false) == 1)
+        lab.readings = (1...20).map { String($0 * 2) }.joined(separator: " ")
+        #expect(lab.measured)
+        #expect(abs(lab.gain(volume: 0.375, speaker: true) - 0.5623413) < 0.00001)
+        for bad in ["1 2", "nan", String(repeating: "1 ", count: 20), lab.readings + " 42"] {
+            lab.readings = bad
+            #expect(!lab.measured)
+            #expect(lab.gain(volume: 1, speaker: true) == 1)
+        }
+    }
+
+    /// With the Click lab never shown, `calibrate` is never called and the click player's volume
+    /// is never set: the default calibration and the two other modes give no volume.
+    @Test func withNoLabTheClickVolumeIsNeverSet() {
+        var lab = ClickCalibration()
+        #expect(lab.mode == .original)
+        for mode in [ClickCalibration.Mode.original, .reference] {
+            lab.mode = mode
+            for volume in stride(from: 0.0, through: 1.0, by: 0.05) {
+                #expect(lab.playerVolume(volume: volume, speaker: true) == nil)
+                #expect(lab.playerVolume(volume: volume, speaker: false) == nil)
+            }
+        }
+        lab.mode = .compensated
+        lab.target = 0.25
+        #expect(lab.playerVolume(volume: 0.5, speaker: true) == 0.5)
+    }
+
     @Test func clickIsAShortMonoWAV() {
         let wav = Clicker.wav()
         let samples = Clicker.samples

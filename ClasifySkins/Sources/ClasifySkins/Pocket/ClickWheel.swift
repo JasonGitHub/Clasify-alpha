@@ -190,8 +190,8 @@ struct ClickWheel: View {
     struct LabelGlow {
         var zones: [Zone]
         var from: Double
-        /// First run v2 (spec section 3): the main menu Play hint (the tour's Play step) breathes
-        /// on the iPhone. Every other hint keeps the built glow.
+        /// First run v2 (spec section 3): the tour's Play, Next and MENU hints breathe on the
+        /// iPhone. Every other hint keeps the built glow.
         var breathes = false
 
         /// The glow's strength `t` seconds after the hint shows (CLA-86): 0 at the start, 1 at
@@ -520,10 +520,10 @@ struct ClickWheel: View {
     /// A key's label at rest, under the pointer or pressed, or glowing for a hint.
     private func keyLabel<Label: View>(_ zone: Zone, _ label: Label) -> some View {
         Group {
-            if let glow = self.label, glow.breathes, glow.zones.contains(zone), let flat, zone == .play {
-                // First run v2 (spec section 3): the iPhone's Play hint breathes with the center
-                // light. When it shows and stops is as built.
-                PlayHintLabel(from: glow.from, base: flat.label, unit: wheelSize / Self.size, label: label)
+            if let glow = self.label, glow.breathes, glow.zones.contains(zone), let flat {
+                // First run v2 (spec section 3): the iPhone's tour hints breathe with the center
+                // light. When they show and stop is as built.
+                PlayHintLabel(from: glow.from, base: flat.label, unit: wheelSize / Self.size, key: "\(zone)", label: label)
             } else if let glow = self.label, glow.zones.contains(zone) {
                 GlowingLabel(from: glow.from, label: label)
             } else if let flat {

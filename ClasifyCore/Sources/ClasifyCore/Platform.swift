@@ -142,6 +142,9 @@ public struct Features: Equatable, Sendable {
     /// of light writes "Music" with the person's covers, then the main menu fades in. The phone
     /// only; tests turn it off (or on) with `AppState.firstRunFadeOn`.
     public var firstRunFade: Bool
+    /// The hidden Click lab switch (`Settings.clickLab`): 7 Center presses within 3 s on About.
+    /// The phone only. Remove before 1.0.
+    public var clickLab: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -186,6 +189,7 @@ public struct Features: Equatable, Sendable {
         wheelColor = !mac
         settingsGroups = !mac
         firstRunFade = !mac
+        clickLab = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
