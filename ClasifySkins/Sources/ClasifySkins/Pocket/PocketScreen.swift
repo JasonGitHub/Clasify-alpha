@@ -353,10 +353,10 @@ struct PocketScreen: View {
     }
 
     /// CLA-364: a push's length, for the 120 Hz request's cap.
-    static func pushLength(_ push: PushTiming) -> Double { push.time }
+    nonisolated static func pushLength(_ push: PushTiming) -> Double { push.time }
 
     /// How long a part that does not slide stays after its screen leaves: until the slide ends.
-    static func stayTime(_ push: PushTiming) -> Double { push.time }
+    nonisolated static func stayTime(_ push: PushTiming) -> Double { push.time }
 
     /// Shows at once, and on removal stays until the slide ends.
     private var stay: AnyTransition {
