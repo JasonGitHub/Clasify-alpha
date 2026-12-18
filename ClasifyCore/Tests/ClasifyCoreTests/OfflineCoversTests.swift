@@ -166,5 +166,12 @@ struct OfflineCoversTests {
         #expect(await !store.has(r))
         await store.store(Data("image".utf8), for: r)
         #expect(await store.has(r))
+        // Codex on #1029: iOS emptied the Caches folder while the app slept: fetched again.
+        try FileManager.default.removeItem(at: store.fileURL(for: r))
+        #expect(await !store.has(r))
+        let net = Network()
+        let kept = await OfflineCovers.keep([r], disk: store, fetch: { await net.fetch($0) }, valid: { _ in true })
+        #expect(kept.fetched == 1 && kept.onDisk == 0)
+        #expect(FileManager.default.fileExists(atPath: store.fileURL(for: r).path))
     }
 }

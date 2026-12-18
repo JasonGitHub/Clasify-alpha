@@ -102,11 +102,18 @@ public actor DiskCoverStore: CoverStore {
         return data
     }
 
-    /// From the index, with no file read: a use date only (nothing counted for the log).
+    /// From the index, with no file read: a use date only (nothing counted for the log). Codex on
+    /// #1029: iOS can empty the Caches folder while the app sleeps, so the file must still be
+    /// there; a stale index entry goes, and the cover is fetched again.
     public func has(_ coverID: String) async -> Bool {
         let name = Self.fileName(coverID)
         loadIndex()
-        guard files?[name] != nil else { return false }
+        guard let size = files?[name]?.size else { return false }
+        guard FileManager.default.fileExists(atPath: url(name).path) else {
+            files?[name] = nil
+            total -= size
+            return false
+        }
         let used = now()
         files?[name]?.used = used
         try? FileManager.default.setAttributes([.modificationDate: used], ofItemAtPath: url(name).path)
