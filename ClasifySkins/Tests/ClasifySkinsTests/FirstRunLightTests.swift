@@ -1,0 +1,124 @@
+import AppKit
+import ClasifyCore
+import SwiftUI
+import Testing
+
+@testable import ClasifySkins
+
+/// iPhone first run version 2, spec section 3 (mock chip 6, `mock-chip6-app.js`: `paint`,
+/// `__breath`, `__ring`, `PTW`, `hint`): the cool white light behind the center button, its soft
+/// wrap on the button edge, the breath, and the Play hint on the main menu. Look only.
+@Suite @MainActor struct FirstRunLightTests {
+    func close(_ a: Double, _ b: Double, _ e: Double = 0.001) -> Bool { abs(a - b) < e }
+
+    /// `__breath`: 4.3 s, 1.7 s in and 2.6 s out, both cosine eased; 0 before the start.
+    @Test func theBreathIsFourPointThreeSecondsInAndOut() {
+        #expect(FirstRunLight.period == 4.3)
+        #expect(FirstRunLight.breath(-1) == 0 && close(FirstRunLight.breath(0), 0))
+        #expect(close(FirstRunLight.breath(0.85), 0.5) && close(FirstRunLight.breath(1.7), 1))
+        #expect(close(FirstRunLight.breath(1.7 + 1.3), 0.5) && close(FirstRunLight.breath(4.3), 0))
+        #expect(close(FirstRunLight.breath(4.3 + 0.85), 0.5))
+        // Smooth: no jump at the top or at the turn of the period.
+        for t in stride(from: 0.0, to: 8.6, by: 1.0 / 240) {
+            #expect(abs(FirstRunLight.breath(t + 1.0 / 240) - FirstRunLight.breath(t)) < 0.01)
+        }
+    }
+
+    /// `paint`: alpha = exp(-max(0, r - 38.5) / 5.6) x (1 - smoothstep((r - 50) / 15)), 0 from
+    /// r 65 (mock points from the button centre, button 80.325).
+    @Test func theLightFallsOffInOneSmoothCurveToZeroAt65() {
+        #expect(close(FirstRunLight.alpha(r: 38.5), 1) && close(FirstRunLight.alpha(r: 30), 1))
+        #expect(close(FirstRunLight.alpha(r: 44.1), exp(-1)))
+        #expect(close(FirstRunLight.alpha(r: 57.5), exp(-19 / 5.6) * 0.5))
+        #expect(FirstRunLight.alpha(r: 65) == 0 && FirstRunLight.alpha(r: 80) == 0)
+        var last = 1.0
+        for i in 0...300 {
+            let a = FirstRunLight.alpha(r: 38.5 + Double(i) * 0.1)
+            #expect(a <= last)
+            last = a
+        }
+    }
+
+    /// `__ring`: light opacity .42 + .58 v and reach .955 + .085 v, wrap .4 + .6 v; a .6 s fade
+    /// in multiplies both. The Play hint (`hint`): (.3 + .7 v) x the same fade in.
+    @Test func theBreathDrivesOpacityAndReachOnly() {
+        let low = FirstRunLight.center(at: 0)
+        #expect(close(low.light, 0) && close(low.wrap, 0) && close(low.reach, 0.955))
+        let top = FirstRunLight.center(at: 1.7)  // the first top: the fade in is done
+        #expect(close(top.light, 1) && close(top.reach, 1.04) && close(top.wrap, 1))
+        #expect(close(FirstRunLight.center(at: 0.3).light, 0.5 * (0.42 + 0.58 * FirstRunLight.breath(0.3))))
+        let quiet = FirstRunLight.center(at: 4.3)
+        #expect(close(quiet.light, 0.42) && close(quiet.reach, 0.955) && close(quiet.wrap, 0.4))
+        #expect(close(FirstRunLight.play(at: 0.3), 0.5 * (0.3 + 0.7 * FirstRunLight.breath(0.3))))
+        #expect(close(FirstRunLight.play(at: 1.7), 1) && close(FirstRunLight.play(at: 4.3), 0.3))
+        #expect(FirstRunLight.wrapStops.map { $0.0 } == [0.8, 0.9, 0.97, 1] && FirstRunLight.wrapStops.map { $0.1 } == [0, 0.06, 0.2, 0.34])
+    }
+
+    /// The light is drawn once, at a fixed radius: one image for all frames. Boosted 4x, its
+    /// profile out from the button edge falls with no ring (no rise above 1 level), and it is 0
+    /// from r 65.
+    @Test func theLightImageHasNoRingAt4xContrast() throws {
+        let scale = 3.0
+        let image = try #require(FirstRunLight.image(button: 40, scale: scale))
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        let n = bitmap.pixelsWide, mid = Double(n) / 2
+        #expect(n == Int((2 * 65 * 40 / FirstRunLight.mockButton * scale).rounded(.up)))
+        // Mean alpha per ring of half a pixel, boosted 4x, from the button edge out.
+        var sums = [Double](repeating: 0, count: n), counts = [Double](repeating: 0, count: n)
+        for y in 0..<n {
+            for x in 0..<n {
+                let r = hypot(Double(x) + 0.5 - mid, Double(y) + 0.5 - mid)
+                let bin = Int(r * 2)
+                guard bin < n else { continue }
+                sums[bin] += Double(bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) * 255 * 4
+                counts[bin] += 1
+            }
+        }
+        let edge = Int(40 * scale * 2), end = Int(65 * 40 / FirstRunLight.mockButton * scale * 2)
+        var last = Double.infinity
+        for bin in edge..<min(end, n) where counts[bin] > 0 {
+            let level = sums[bin] / counts[bin]
+            #expect(level <= last + 4, "ring at r \(Double(bin) / 2 / scale) pt: \(level) after \(last)")
+            last = level
+        }
+        // 0 beyond r 65 (the corners).
+        #expect((bitmap.colorAt(x: 0, y: 0)?.alphaComponent ?? 1) == 0)
+    }
+
+    /// Over one breath at 60 fps, no pixel of the drawn light steps more than 1 level above the
+    /// smooth change of the float model in one frame (8-bit levels must not jump together).
+    @Test func theBreathHasNoStepAboveOneLevelPerFrame() throws {
+        let size = CGSize(width: 140, height: 140)
+        func frame(_ t: Double) throws -> NSBitmapImageRep {
+            let view = CenterLight(from: 0, radius: 40).environment(\.animationTime, t)
+                .frame(width: size.width, height: size.height).background(Color.black)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 1
+            return NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+        }
+        // The steepest part of the breath and its turn (after the fade in).
+        var before = try frame(4.3 + 0.6)
+        var worst = 0.0
+        for i in 1...Int(4.3 * 60) {
+            let t = 4.3 + 0.6 + Double(i) / 60
+            let now = try frame(t)
+            let model = FirstRunLight.center(at: t), was = FirstRunLight.center(at: t - 1.0 / 60)
+            let smooth = abs(model.light - was.light) * 255 + abs(model.reach - was.reach) * 255 * 8
+            for y in stride(from: 0, to: Int(size.height), by: 2) {
+                for x in stride(from: 0, to: Int(size.width), by: 2) {
+                    let a = (now.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 0) * 255
+                    let b = (before.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 0) * 255
+                    worst = max(worst, abs(a - b) - smooth)
+                }
+            }
+            before = now
+        }
+        #expect(worst <= 1, "worst step above the smooth change: \(worst) levels")
+    }
+
+    /// The Play hint's glow has fixed radii: only the white copy's opacity changes.
+    @Test func thePlayHintGlowIsFixedAndOnlyItsOpacityBreathes() {
+        #expect(FirstRunLight.playShadows.map { $0.radius } == [1.6, 5, 10])
+        #expect(FirstRunLight.playShadows.map { $0.opacity } == [0.85, 0.6, 0.3])
+    }
+}
