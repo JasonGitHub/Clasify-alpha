@@ -186,7 +186,7 @@ struct PocketAbout: View {
     /// line under it and a faint dark line over it.
     private var plate: some View {
         ZStack(alignment: .top) {
-            Self.engraved(Text("myPod").font(.helvetica(20, bold: true)), height: 23, Self.nameSteel)
+            Self.engraved(Text("myPod"), PocketType(20, bold: true), height: 23, Self.nameSteel)
             signature.offset(y: 37)
         }
         .shadow(color: .white.opacity(0.9), radius: 0, y: 1)
@@ -200,9 +200,9 @@ struct PocketAbout: View {
     private var signature: some View {
         func words(heart: Bool) -> some View {
             HStack(spacing: 4) {
-                Text("Made with").font(.helvetica(14)).opacity(heart ? 0 : 1)
+                Text("Made with").pocketFont(14).opacity(heart ? 0 : 1)
                 Heart().fill(Color(hex: 0xe0565b)).frame(width: 12, height: 11).opacity(heart ? 1 : 0)
-                Text("by Cappy").font(.helvetica(14)).opacity(heart ? 0 : 1)
+                Text("by Cappy").pocketFont(14).opacity(heart ? 0 : 1)
             }
             .lineLimit(1).fixedSize().frame(height: 16)
         }
@@ -259,7 +259,7 @@ struct PocketAbout: View {
             // Only the website's Mac app has Spotify, so only it names Spotify. The store app and
             // the iPhone (CLA-261, Jason OK 19:55 JST 12-13) show the 3 lines with no Spotify.
             ForEach(Self.legalLines(spotify: state.features.services.contains(.spotify)), id: \.self) { line in
-                Self.engraved(Text(line).font(.helvetica(10)), height: 14, Self.lineSteel)
+                Self.engraved(Text(line), PocketType(10), height: 14, Self.lineSteel)
             }
         }
         .shadow(color: .white.opacity(0.85), radius: 0, y: 1)
@@ -268,8 +268,8 @@ struct PocketAbout: View {
     }
 
     /// The text in a steel gradient that spans its line box, as CSS background-clip: text.
-    private static func engraved(_ text: Text, height: CGFloat, _ steel: LinearGradient) -> some View {
-        let line = text.lineLimit(1).fixedSize().frame(height: height)
+    private static func engraved(_ text: Text, _ type: PocketType, height: CGFloat, _ steel: LinearGradient) -> some View {
+        let line = text.pocketFont(type).lineLimit(1).fixedSize().frame(height: height)
         return line.hidden().overlay { steel.mask { line } }
     }
 

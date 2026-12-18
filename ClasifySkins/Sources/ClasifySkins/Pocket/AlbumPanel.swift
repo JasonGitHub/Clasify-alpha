@@ -178,9 +178,9 @@ struct AlbumPanel: View {
         VStack(spacing: 0) {
             // CLA-329 (Jason 12:40 JST 12-15): softer text shadows (were 45 % and 40 %, no blur).
             VStack(alignment: .leading, spacing: 0) {
-                FadeLine(Text(text.album)).font(.helvetica(15, bold: true)).foregroundStyle(.white)
+                FadeLine(Text(text.album), type: PocketType(15, bold: true)).font(.helvetica(15, bold: true)).foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.25), radius: 0.5, y: -1)
-                FadeLine(Text(text.artist)).font(.helvetica(12, bold: true)).foregroundStyle(.white.opacity(0.88))
+                FadeLine(Text(text.artist), type: PocketType(12, bold: true)).font(.helvetica(12, bold: true)).foregroundStyle(.white.opacity(0.88))
                     .shadow(color: .black.opacity(0.22), radius: 0.5, y: -1)
             }
             .padding(.horizontal, 11)
@@ -267,6 +267,8 @@ struct AlbumPanel: View {
             .overlay(alignment: .bottom) { Color.black.opacity(0.06 * (1 - arrived)).frame(height: 1) }
     }
 
+    static let rowType = PocketType(13, bold: true)
+
     /// A song row: bold 13, the title on the left and the length on the right, 11 points in
     /// from each side. The selected row has our blue bar and white text, and a long title scrolls.
     private func row(_ song: Labels.PanelText.Song, selected: Bool) -> some View {
@@ -274,16 +276,16 @@ struct AlbumPanel: View {
             let label = Text(song.title)
             if selected {
                 ViewThatFits(in: .horizontal) {
-                    label.lineLimit(1)
-                    Marquee(text: label, loop: Labels.marqueeLoop(song.title))
+                    label.pocketFont(Self.rowType).lineLimit(1)
+                    Marquee(text: label, loop: Labels.marqueeLoop(song.title), type: Self.rowType)
                 }
             } else {
-                FadeLine(label)
+                FadeLine(label, type: Self.rowType)
             }
             Spacer(minLength: 0)
-            Text(song.length).monospacedDigit().fixedSize()
+            SharpText { b in Text(song.length).font(Self.rowType.font(b)).monospacedDigit() }.fixedSize()
         }
-        .font(.helvetica(13, bold: true))
+        .font(Self.rowType.font())
         .padding(.horizontal, 11)
         .frame(height: Self.rowHeight)
         .foregroundStyle(selected ? Color.white : Pocket.ink)

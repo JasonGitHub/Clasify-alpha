@@ -61,7 +61,7 @@ struct ServiceLogo: View {
                 ZStack {
                     Color(hex: 0x1b1f24)
                     Text(item.rawValue)
-                        .font(.helvetica(13, bold: true))
+                        .pocketFont(13, bold: true)
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.center)
                         .padding(6)

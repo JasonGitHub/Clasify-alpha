@@ -294,11 +294,62 @@ struct TextLineShape: View {
 
     var body: some View {
         // A shape's `.firstTextBaseline` is its bottom, so it stands on the hidden line's baseline.
-        ZStack(alignment: Alignment(horizontal: alignment, vertical: .firstTextBaseline)) {
-            Text("H").font(.helvetica(size, bold: bold)).hidden()
-            RoundedRectangle(cornerRadius: 2).fill(color)
-                .frame(width: width, height: Self.capHeight(size, bold: bold))
+        SharpText { b in
+            ZStack(alignment: Alignment(horizontal: alignment, vertical: .firstTextBaseline)) {
+                Text("H").font(.helvetica(size * b, bold: bold)).hidden()
+                if b == 1 {
+                    // The Mac and anything outside the phone screen: as built.
+                    RoundedRectangle(cornerRadius: 2).fill(color)
+                        .frame(width: width, height: Self.capHeight(size, bold: bold))
+                } else {
+                    sharpBar(b)
+                }
+            }
         }
         .accessibilityHidden(true)
+    }
+
+    /// The phone (#1022, Jason picked "A: Sharp text"): the real line's glyphs are made at the
+    /// final pixels, where their top and baseline snap to pixels, so a plain rectangle stood up
+    /// to 1 pt off them. Here the shape's top and bottom come from text too: a run of capital
+    /// "I"s in the line's font and size, drawn as plain text (no transform, so they snap as the
+    /// line does) with their stems overlapping into one bar. That bar is the mask of the shape's
+    /// color; a rounded rectangle 1 unit taller than the cap height cuts it to the shape's width
+    /// and rounds its ends, as before.
+    private func sharpBar(_ b: CGFloat) -> some View {
+        let font = CTFontCreateWithName((bold ? "HelveticaNeue-Bold" : "HelveticaNeue") as CFString, size * b, nil)
+        let stem = Self.stem(font)
+        let step = stem.ink * 0.75  // each "I" moves on by 3/4 of its stem: the stems overlap
+        // Two advances spare on each side: the glyphs' side bearings must not bring a stem's
+        // square end inside the cut (Cover Flow's album shape showed one).
+        let count = Int(((width * b + 4 * stem.advance) / step).rounded(.up)) + 2
+        let cap = CTFontGetCapHeight(font)
+        let run = Text(String(repeating: "I", count: count)).font(.helvetica(size * b, bold: bold))
+            .tracking(step - stem.advance)
+        // The hidden run gives the frame its height and the text's baseline (for the ZStack).
+        return run.fixedSize().hidden()
+            .frame(width: width * b)
+            .overlay {
+                Rectangle().fill(color).mask { run.fixedSize() }
+            }
+            .mask {
+                ZStack(alignment: Alignment(horizontal: .center, vertical: .firstTextBaseline)) {
+                    Text("I").font(.helvetica(size * b, bold: bold)).fixedSize().hidden()
+                    RoundedRectangle(cornerRadius: 2 * b)
+                        .frame(width: width * b, height: cap + b)
+                        .alignmentGuide(.firstTextBaseline) { d in d.height - b / 2 }
+                }
+                .frame(width: width * b)
+            }
+    }
+
+    /// A capital "I"'s advance and its ink width, from the font.
+    static func stem(_ font: CTFont) -> (advance: CGFloat, ink: CGFloat) {
+        var chars: [UniChar] = Array("I".utf16), glyphs = [CGGlyph](repeating: 0, count: 1)
+        CTFontGetGlyphsForCharacters(font, &chars, &glyphs, 1)
+        var advance = CGSize.zero
+        CTFontGetAdvancesForGlyphs(font, .horizontal, glyphs, &advance, 1)
+        let ink = CTFontGetBoundingRectsForGlyphs(font, .horizontal, glyphs, nil, 1).width
+        return (advance.width, max(ink, 0.1))
     }
 }

@@ -171,17 +171,24 @@ struct PocketNowPlaying: View {
         bottom(now).opacity(LoadArrival.row(0, since: age))
     }
 
+    /// The time bar's times: bold 11.7 with even digits, at final pixels on the phone.
+    static func timeText(_ time: String) -> some View {
+        SharpText { b in Text(time).font(.helvetica(11.7 * b, bold: true)).monospacedDigit() }
+    }
+
     /// One line of the track's text. The mockup sets each line's box to its font size, at `top`.
     private func line(_ text: String, size: CGFloat, color: Color, top: CGFloat) -> some View {
-        FadeLine(Text(text)).font(.helvetica(size, bold: true)).foregroundStyle(color)
+        FadeLine(Text(text), type: PocketType(size, bold: true)).font(.helvetica(size, bold: true)).foregroundStyle(color)
             .frame(height: size)
             .offset(y: top)
     }
 
     /// CLA-272: the audio quality mark hangs from the count line's baseline. A hidden copy of
     /// the count, set as `line` sets it, gives that baseline; the count line itself is unchanged.
+    /// Set through `pocketFont` as the count line is (`FadeLine`, `SharpText`), so on the phone the
+    /// mark hangs from the sharp count's baseline (#1022).
     private func badgeLine(_ badge: AudioBadge, count: String) -> some View {
-        Text(count).font(.helvetica(11.7, bold: true)).lineLimit(1).fixedSize()
+        Text(count).pocketFont(11.7, bold: true).lineLimit(1).fixedSize()
             .frame(height: 11.7)
             .hidden()
             .overlay(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline)) { AudioBadgeLine(badge: badge) }
@@ -259,15 +266,15 @@ struct PocketNowPlaying: View {
         } else {
             let fraction = now.duration > 0 ? state.t / now.duration : 0
             barRow {
-                Text(Labels.time(state.t))
+                Self.timeText(Labels.time(state.t))
             } bar: {
                 if state.nowMode == .scrub { ScrubTrack(fraction: fraction) } else { SoftBar(fraction: fraction) }
             } trailing: {
-                Text("-" + Labels.time(now.duration - state.t))
+                Self.timeText("-" + Labels.time(now.duration - state.t))
             }
             .font(.helvetica(11.7, bold: true))
             .foregroundStyle(.black)
-            .monospacedDigit()
+            .monospacedDigit()  // the Mac's; `timeText` has its own
             // Card BA, change 195: a play/pause or next tip takes the time bar's place. The bar
             // fades out over 0.4 s, and comes back after the tip.
             .opacity(tipShows ? 0 : 1)
@@ -318,7 +325,7 @@ struct SliderView: View {
             ForEach(Array(slider.stops.enumerated()), id: \.offset) { i, stop in
                 let x = left + width * (count > 1 ? CGFloat(i) / CGFloat(count - 1) : 0)
                 Text(stop)
-                    .font(.helvetica(11.7, bold: true))
+                    .pocketFont(11.7, bold: true)
                     .foregroundStyle(i == slider.index ? Color.black : Color(hex: 0x8a9099))
                     .fixedSize()
                     .frame(width: 0, height: 11.7)  // centered on x
@@ -338,7 +345,7 @@ struct SliderView: View {
                 }
                 .offset(x: left, y: 174.8 + down)
             Text(slider.name)
-                .font(.helvetica(11.7, bold: true))
+                .pocketFont(11.7, bold: true)
                 .foregroundStyle(Color(hex: 0x1e1e1e))
                 .frame(width: Pocket.screenWidth, height: 11.7)
                 .offset(y: 191.5 + down)
@@ -500,15 +507,16 @@ struct NowLines: View {
 
     @ViewBuilder
     private func line(_ text: String, size: Double, color: Color, top: CGFloat, long: Bool, shift: Double) -> some View {
-        let label = Text(text).font(.helvetica(size, bold: true)).foregroundStyle(color)
+        let label = Text(text).foregroundStyle(color)
+        let type = PocketType(size, bold: true)
         Group {
             if long {
                 // Cut, not truncated, and it starts at the left.
-                Marquee.copies(label, shift: shift)
+                Marquee.copies(label, shift: shift, type: type)
                     .clipped()
                     .mask { FadeMask() }
             } else {
-                label.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                label.pocketFont(type).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .frame(height: size)

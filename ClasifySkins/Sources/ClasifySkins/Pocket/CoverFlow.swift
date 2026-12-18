@@ -399,7 +399,7 @@ struct CoverFlowStrip: View, Animatable {
 
     /// One line under the covers: bold 14, centered, 10 points in from each side.
     private func name(_ text: String, color: Color) -> some View {
-        FadeLine(Text(text)).font(.helvetica(14, bold: true)).foregroundStyle(color)
+        FadeLine(Text(text), type: PocketType(14, bold: true)).font(.helvetica(14, bold: true)).foregroundStyle(color)
             .frame(height: 17)
             .frame(width: Pocket.screenWidth - 20)
             .padding(.horizontal, 10)
@@ -523,7 +523,7 @@ struct LetterBox: View {
 
     var body: some View {
         Text(letter ?? last)
-            .font(.helvetica(40, bold: true)).foregroundStyle(.white)
+            .pocketFont(40, bold: true).foregroundStyle(.white)
             .frame(width: 62, height: 62)
             .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x1c2026).opacity(0.78)))
             .opacity(letter == nil ? 0 : 1)

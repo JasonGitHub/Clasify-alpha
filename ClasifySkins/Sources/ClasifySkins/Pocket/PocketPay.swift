@@ -129,9 +129,7 @@ struct PocketPay: View {
         let words = Labels.payWords(state)
         return ZStack(alignment: .top) {
             square
-            Text(words.line)
-                .font(.helvetica(13, bold: true))
-                .kerning(-0.1)
+            SharpText { b in Text(words.line).font(.helvetica(13 * b, bold: true)).kerning(-0.1 * b) }
                 .foregroundStyle(state.payStep == .join ? .white : Self.line)
                 .frame(width: Pocket.screenWidth)
                 .offset(y: 128)
@@ -194,7 +192,7 @@ struct PocketPay: View {
         // only one thing looks selected.
         let outlined = state.features.storePurchase && state.top.sel == AppState.payRestoreRow
         return Text(word)
-            .font(.helvetica(12, bold: true))
+            .pocketFont(12, bold: true)
             .foregroundStyle(outlined ? Color(hex: 0xdfe6ed) : .white)
             .frame(width: 127, height: 25)
             .background {
@@ -234,10 +232,13 @@ struct PocketPay: View {
     private var restoreLine: some View {
         let on = state.top.sel == AppState.payRestoreRow
         let words = Labels.payRestore
-        let ask = Text(words.ask).font(.helvetica(11, bold: on)).foregroundStyle(on ? Color.white : Self.gray)
-        // Designer 2: with Join selected, "Restore" is bold and a little brighter (#d5dde5).
-        let word = Text(words.word).font(.helvetica(11, bold: true)).foregroundStyle(on ? Color.white : Color(hex: 0xd5dde5))
-        return Text("\(ask)\(word)")
+        let gray = Self.gray
+        return SharpText { b in
+            let ask = Text(words.ask).font(.helvetica(11 * b, bold: on)).foregroundStyle(on ? Color.white : gray)
+            // Designer 2: with Join selected, "Restore" is bold and a little brighter (#d5dde5).
+            let word = Text(words.word).font(.helvetica(11 * b, bold: true)).foregroundStyle(on ? Color.white : Color(hex: 0xd5dde5))
+            Text("\(ask)\(word)")
+        }
             .padding(.horizontal, 10).padding(.vertical, 3)
             .contentShape(Rectangle())
             .onTapGesture { input(.wheel(1)); input(.select) }  // row 1, then the press
@@ -250,7 +251,7 @@ struct PocketPay: View {
     private func wait(_ word: String) -> some View {
         HStack(spacing: 7) {
             BarSpinner()
-            Text(word).font(.helvetica(12, weight: .semibold)).foregroundStyle(Self.gray)
+            Text(word).pocketFont(12, weight: .semibold).foregroundStyle(Self.gray)
         }
         .frame(width: Pocket.screenWidth, height: 25)
     }
@@ -259,7 +260,7 @@ struct PocketPay: View {
     /// 9 from the bottom: the mock's container at 6 plus its 3 padding (Designer 2's check).
     private func foot(_ text: String, tappable: Bool) -> some View {
         Text(text)
-            .font(.helvetica(10.5))
+            .pocketFont(10.5)
             .foregroundStyle(Self.gray)
             .padding(.horizontal, 10).padding(.vertical, 3)
             .contentShape(Rectangle())
@@ -274,7 +275,7 @@ struct PocketPay: View {
         TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 30, paused: fixedTime != nil || !state.payRejoin)) { context in
             let t = (fixedTime ?? context.date.timeIntervalSinceReferenceDate) - state.payOpenedAt
             Text(text)
-                .font(.helvetica(11))
+                .pocketFont(11)
                 .foregroundStyle(Self.gray)
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 8)
@@ -296,8 +297,9 @@ struct PocketPay: View {
                 .stroke(.white, style: StrokeStyle(lineWidth: 9.5 * 44 / 94, lineCap: .round, lineJoin: .round))
             }
             .frame(width: 44, height: 44)
-            Text(words.line).font(.helvetica(17, bold: true)).kerning(-0.2).foregroundStyle(Self.line).padding(.top, 10)
-            Text(words.under).font(.helvetica(11)).foregroundStyle(Self.gray).padding(.top, 4)
+            SharpText { b in Text(words.line).font(.helvetica(17 * b, bold: true)).kerning(-0.2 * b) }
+                .foregroundStyle(Self.line).padding(.top, 10)
+            Text(words.under).pocketFont(11).foregroundStyle(Self.gray).padding(.top, 4)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.bottom, 11)

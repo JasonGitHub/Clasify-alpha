@@ -17,12 +17,12 @@ struct PocketLicense: View {
         let license = License.all.indices.contains(index) ? License.all[index] : nil
         ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(license?.name ?? "").font(.helvetica(14, bold: true)).foregroundStyle(Pocket.ink)
+                Text(license?.name ?? "").pocketFont(14, bold: true).foregroundStyle(Pocket.ink)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity)
                     .frame(height: Self.line * CGFloat(AppState.licenseNameLines))
                 ForEach(Array((license?.lines ?? []).enumerated()), id: \.offset) { _, text in
-                    Text(text).font(.helvetica(11)).foregroundStyle(Pocket.gray)
+                    Text(text).pocketFont(11).foregroundStyle(Pocket.gray)
                         .lineLimit(1)
                         .frame(height: Self.line)
                 }

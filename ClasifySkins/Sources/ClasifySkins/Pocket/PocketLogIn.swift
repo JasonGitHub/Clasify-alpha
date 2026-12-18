@@ -86,14 +86,12 @@ struct SetupMessage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(words.headline)
-                .font(.helvetica(14, bold: true))
+                .pocketFont(14, bold: true)
                 .foregroundStyle(Color(hex: 0x1b1f24))
-            Text(words.line)
-                .font(.helvetica(11))
-                .lineSpacing(2)
+            SharpText { b in Text(words.line).font(.helvetica(11 * b)).lineSpacing(2 * b) }
                 .foregroundStyle(Color(hex: 0x5d6772))
             if !words.email.isEmpty {  // card BW: a long address fades at the end, as every cut line
-                FadeLine(Text(words.email).font(.helvetica(11)).foregroundStyle(Color(hex: 0x5d6772)))
+                FadeLine(Text(words.email).foregroundStyle(Color(hex: 0x5d6772)), type: PocketType(11))
                     .padding(.top, -1)
             }
         }
@@ -167,7 +165,7 @@ struct PreviewScreenContent: View {
                 ForEach(list.indices, id: \.self) { i in
                     let shown = AppState.nameOpacity(i, of: list.count, at: t, songs: songs, late: late)
                     Text(list[i])
-                        .font(.helvetica(17, bold: true))
+                        .pocketFont(17, bold: true)
                         .foregroundStyle(Pocket.ink)
                         .lineLimit(1)
                         .frame(height: 27)
@@ -209,9 +207,7 @@ struct PreviewScreenContent: View {
             .frame(width: 110, height: 110)
             .scaleEffect(84.0 / 110)
             .frame(width: 84, height: 84)
-            Text(word)
-                .font(.helvetica(38, bold: true))
-                .kerning(-0.5)
+            SharpText { b in Text(word).font(.helvetica(38 * b, bold: true)).kerning(-0.5 * b) }
                 .foregroundStyle(Color(hex: 0x1f6fd1))
         }
     }
@@ -255,9 +251,7 @@ struct PreviewScreenContent: View {
             .frame(width: 110, height: 110)
             .scaleEffect(84.0 / 110)
             .frame(width: 84, height: 84)
-            Text(word)
-                .font(.helvetica(38, bold: true))
-                .kerning(-0.5)
+            SharpText { b in Text(word).font(.helvetica(38 * b, bold: true)).kerning(-0.5 * b) }
                 .foregroundStyle(Color(hex: blue ? 0x1f6fd1 : 0x5d6772))
         }
     }
@@ -284,9 +278,7 @@ struct PreviewScreenContent: View {
             .frame(width: 110, height: 110)
             .scaleEffect(84.0 / 110)
             .frame(width: 84, height: 84)
-            Text(word)
-                .font(.helvetica(38, bold: true))
-                .kerning(-0.5)
+            SharpText { b in Text(word).font(.helvetica(38 * b, bold: true)).kerning(-0.5 * b) }
                 .foregroundStyle(Color(hex: ok ? 0x248a3d : 0x5d6772))
         }
     }
@@ -520,10 +512,10 @@ struct SetupProgress: View {
                     GridRow {
                         ZStack(alignment: .trailing) {
                             Text(widest).hidden()
-                            Text(counts[i]?.number ?? "0")
+                            SharpText { b in Text(counts[i]?.number ?? "0").font(.helvetica(11 * b)).monospacedDigit() }
                         }
                         .gridColumnAlignment(.trailing)
-                        Text(counts[i]?.words ?? "")
+                        Text(counts[i]?.words ?? "").pocketFont(11)
                     }
                     .opacity(counts[i] == nil ? 0 : 1)
                 }
