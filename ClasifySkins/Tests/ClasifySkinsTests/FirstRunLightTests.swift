@@ -459,3 +459,47 @@ extension FirstRunLightPictures {
         }
     }
 }
+
+/// The CTO's ask after build 129: the hint labels as the screen draws them (window read-back, not
+/// `ImageRenderer`), MENU and Next on Now Playing and Play on the main menu, for the before and
+/// after pictures. The white copy must sit on the label.
+@MainActor @Suite(.serialized) struct HintCopyWindow {
+    @Test func theHintLabelsOnScreen() async throws {
+        let phone = PocketSnapshotTests.phones[2]
+        let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: PocketMeasures.phone.screenHeight)
+        var s = sampleState(platform: .phone)
+        s.service = .appleMusic
+        if let first = s.library.first, let track = first.tracks.first {
+            s.current = TrackRef(playlist: first.id, track: track.id)
+        }
+        s.isPlaying = true
+        s.tourOn = true
+        for (hint, name) in [(Hint.tourMenu, "menu"), (.tourNext, "next"), (.tourPlay, "play")] {
+            s.hint = hint
+            s.stack = hint == .tourPlay ? [Frame(screen: .main)] : [Frame(screen: .main), Frame(screen: .now)]
+            // At the top of the breath about 1 s from now, when the picture is taken.
+            s.hintAt = Date().timeIntervalSinceReferenceDate + 1.0 - FirstRunLight.period - FirstRunLight.breathIn
+            let view = PocketSkin(state: s, interactive: false, phone: true)
+                .environment(\.phoneSafeArea, phone.safe)
+                .frame(width: phone.size.width, height: phone.size.height)
+            let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: phone.size), styleMask: [.borderless],
+                                  backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: view)
+            window.contentView?.wantsLayer = true
+            window.orderFrontRegardless()
+            try await BrightnessFadeTests.wait(1.0)
+            let image = try #require(CoverEdgeTests.windowImage(window), "\(name): no window picture")
+            window.orderOut(nil)
+            window.close()
+            let scale = CGFloat(image.width) / phone.size.width
+            // The wheel: MENU, Prev, Next and Play.
+            let crop = CGRect(x: look.wheel.minX * scale, y: look.wheel.minY * scale,
+                              width: look.wheel.width * scale, height: look.wheel.height * scale).integral
+            if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"], let part = image.cropping(to: crop),
+               let png = NSBitmapImageRep(cgImage: part).representation(using: .png, properties: [:]) {
+                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("hint-window-\(name)@\(Int(scale))x.png"))
+            }
+        }
+    }
+}

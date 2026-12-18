@@ -110,19 +110,28 @@ enum FirstRunLight {
     /// The Play glow for a label drawn by `label` in a `size` point frame: its mask comes from
     /// `ImageRenderer`, then `playGlow`. Drawn once per label `key`, size, unit and scale: Prev and
     /// Next have the same size but not the same shape.
-    @MainActor static func playGlow(size: CGSize, unit: CGFloat, scale: CGFloat, key name: String, label: some View) -> CGImage? {
+    @MainActor static func playGlow(size: CGSize, unit: CGFloat, scale: CGFloat, key name: String,
+                                    text: TextLook = TextLook(), label: some View) -> CGImage? {
         guard size.width > 0, size.height > 0 else { return nil }
-        let key = "play-\(name)-\(size.width)x\(size.height)-\(unit)-\(scale)"
+        let key = "play-\(name)-\(size.width)x\(size.height)-\(unit)-\(scale)-\(text)"
         if let drawn = images[key] { return drawn }
-        guard let shape = labelMask(size: size, pad: playPad(unit: unit), scale: scale, label: label) else { return nil }
+        guard let shape = labelMask(size: size, pad: playPad(unit: unit), scale: scale, text: text, label: label) else { return nil }
         let drawn = playGlow(mask: shape.mask, width: shape.width, height: shape.height, scale: scale, unit: unit)
         images[key] = drawn
         return drawn
     }
 
     /// The label's white copy as a mask, 0 to 1, in a `size` point frame with `pad` points around.
-    @MainActor static func labelMask(size: CGSize, pad: CGFloat, scale: CGFloat, label: some View) -> (mask: [Double], width: Int, height: Int)? {
-        let renderer = ImageRenderer(content: label.foregroundStyle(.white).frame(width: size.width, height: size.height).padding(pad))
+    /// The copy takes its own size (`fixedSize`), centered in the frame: in a frame a hair
+    /// narrower than the text, `Text` cuts the word ("ME…" over MENU in build 129).
+    /// It is laid out with the screen's text settings (`text`), as the label under it.
+    @MainActor static func labelMask(size: CGSize, pad: CGFloat, scale: CGFloat, text: TextLook = TextLook(),
+                                     label: some View) -> (mask: [Double], width: Int, height: Int)? {
+        let copy = label.foregroundStyle(.white).fixedSize().frame(width: size.width, height: size.height).padding(pad)
+            .environment(\.displayScale, scale)
+            .environment(\.dynamicTypeSize, text.size)
+            .environment(\.legibilityWeight, text.weight)
+        let renderer = ImageRenderer(content: copy)
         renderer.scale = scale
         guard let shape = renderer.cgImage else { return nil }
         let w = shape.width, h = shape.height
@@ -272,6 +281,8 @@ struct PlayHintLabel<Label: View>: View {
     let key: String
     let label: Label
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.displayScale) private var displayScale
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
@@ -281,7 +292,8 @@ struct PlayHintLabel<Label: View>: View {
             .overlay {
                 GeometryReader { frame in
                     let pad = FirstRunLight.playPad(unit: unit)
-                    if let glow = FirstRunLight.playGlow(size: frame.size, unit: unit, scale: displayScale, key: key, label: label) {
+                    if let glow = FirstRunLight.playGlow(size: frame.size, unit: unit, scale: displayScale, key: key,
+                                                             text: .init(size: dynamicTypeSize, weight: legibilityWeight), label: label) {
                         TimelineView(.animation(minimumInterval: effectInterval, paused: reduceMotion || fixedTime != nil)) { context in
                             Image(decorative: glow, scale: displayScale)
                                 .resizable()
@@ -295,4 +307,12 @@ struct PlayHintLabel<Label: View>: View {
             }
             .allowsHitTesting(false)
     }
+}
+
+/// The screen's text settings that change how a label lays out: the copy of a hint label is laid
+/// out with the same ones (`FirstRunLight.labelMask`).
+struct TextLook: Equatable, CustomStringConvertible {
+    var size: DynamicTypeSize = .large
+    var weight: LegibilityWeight? = nil
+    var description: String { "\(size)-\(weight.map { "\($0)" } ?? "none")" }
 }
