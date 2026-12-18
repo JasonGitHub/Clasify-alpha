@@ -93,7 +93,7 @@ struct SearchField: View {
     /// The typed text and the caret after it, at their own width.
     private var typed: some View {
         HStack(spacing: 0) {
-            Text(query).font(.helvetica(13, bold: true)).foregroundStyle(Pocket.ink).lineLimit(1)
+            Text(query).pocketFont(13, bold: true).foregroundStyle(Pocket.ink).lineLimit(1)
             TimelineView(.periodic(from: .distantPast, by: 0.525)) { context in
                 let t = fixedTime ?? context.date.timeIntervalSinceReferenceDate
                 // `@keyframes bl{50%{opacity:0}}` with steps(1): on for the first half of 1.05 s.
@@ -118,8 +118,8 @@ struct SearchRow: View {
         HStack(spacing: 7) {
             SearchMark(result.kind).view(size: 12, color: selected ? .white : PocketSearch.mutedInk)
             VStack(alignment: .leading, spacing: 0) {
-                FadeLine(Text(result.name).font(.helvetica(13, bold: true)))
-                FadeLine(Text(result.detail).font(.helvetica(11)))
+                FadeLine(Text(result.name), type: PocketType(13, bold: true))
+                FadeLine(Text(result.detail), type: PocketType(11))
                     .foregroundStyle(selected ? Pocket.detailSelected : PocketSearch.faint)
             }
             Spacer(minLength: 0)
@@ -147,8 +147,8 @@ struct SearchMessage: View {
         VStack(spacing: 0) {
             mark.view(size: 34, line: 2.2, color: PocketSearch.faint)
                 .padding(.bottom, 6)
-            Text(words.title).font(.helvetica(14, bold: true)).foregroundStyle(Pocket.ink)
-            Text(words.line).font(.helvetica(11)).foregroundStyle(PocketSearch.mutedInk)
+            Text(words.title).pocketFont(14, bold: true).foregroundStyle(Pocket.ink)
+            Text(words.line).pocketFont(11).foregroundStyle(PocketSearch.mutedInk)
                 .multilineTextAlignment(.center)
                 .padding(.top, 4)
         }
@@ -176,7 +176,7 @@ enum SearchMark: Equatable {
     }
 
     /// The mark at `size` points. `line` is the stroke width in view box units, where the SVG has one.
-    @ViewBuilder func view(size: CGFloat, line: CGFloat = 2.4, color: Color) -> some View {
+    @MainActor @ViewBuilder func view(size: CGFloat, line: CGFloat = 2.4, color: Color) -> some View {
         let k = size / 24
         let scale = CGAffineTransform(scaleX: k, y: k)
         ZStack {
@@ -199,7 +199,7 @@ enum SearchMark: Equatable {
             case .key:
                 Path(roundedRect: CGRect(x: 3, y: 3, width: 18, height: 18), cornerRadius: 4).applying(scale)
                     .stroke(color, lineWidth: line * k)
-                Text("A").font(.helvetica(10.5 * k, bold: true)).foregroundStyle(color)
+                Text("A").pocketFont(10.5 * k, bold: true).foregroundStyle(color)
             }
         }
         .frame(width: size, height: size)
@@ -302,7 +302,7 @@ struct StripLetters: View, Animatable {
                 let x: CGFloat = 150 - Self.cell / 2 + CGFloat(Double(k) - place) * Self.cell
                 let letter = String(letters[((k % n) + n) % n])
                 Text(letter)
-                    .font(.helvetica(size, bold: true))
+                    .pocketFont(size, bold: true)
                     .foregroundStyle(color)
                     .opacity(fade)
                     .frame(width: Self.cell, height: 34)

@@ -19,7 +19,7 @@ struct NowBar: View {
                     .id("\(now.title)\u{1F}\(now.artist)")  // a new song starts its turns again
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(Labels.time(t)).monospacedDigit()
+            SharpText { b in Text(Labels.time(t)).font(.helvetica(10.5 * b, bold: true)).monospacedDigit() }
         }
         // The note, the song, " — artist" and the time all share one style: 10.5 bold gray.
         .font(.helvetica(10.5, bold: true))
@@ -55,9 +55,9 @@ struct OnceLine: View {
                         let t = reduceMotion ? 0 : fixedTime ?? context.date.timeIntervalSinceReferenceDate - start
                         let shift = long && !reduceMotion ? Labels.nowScroll(widths: [width], room: room, at: t)?.shift ?? 0 : 0
                         if long {
-                            Marquee.copies(Text(text), shift: shift).clipped().mask { FadeMask() }
+                            Marquee.copies(Text(text), shift: shift, type: PocketType(size, bold: true)).clipped().mask { FadeMask() }
                         } else {
-                            Text(text).lineLimit(1)
+                            Text(text).pocketFont(size, bold: true).lineLimit(1)
                         }
                     }
                 }
