@@ -190,6 +190,21 @@ enum FirstMusic {
     static func dot(at t: Double) -> Double { FirstHello.smooth((written(at: t) - 0.965) / 0.035) }
     /// Hello lets go of its light and the camera goes back from 1.24 to 1, in 1.1 s.
     static func letGo(at t: Double) -> Double { Hello.ease(clamp(t / 1.1)) }
+
+    /// Hello's own time (`FirstHelloView`'s `t`) at Allow, when Music takes over: since Hello
+    /// started, less the opening when this Hello opened with it.
+    static func helloTime(_ flow: FirstRunFlow, helloAt: Double) -> Double {
+        let opens = flow.openingAt.map { $0 == helloAt } == true
+        return max(0, (flow.startAt ?? helloAt) - helloAt - (opens ? FirstHello.opening : 0))
+    }
+
+    /// The word's camera while Hello lets go: it starts from Hello's camera at Allow (so a press
+    /// before Hello's camera came to rest does not make the word jump; CTO, Codex P2 on #1019)
+    /// and goes back to rest (scale 1, no offset). Anchor: the screen's top left.
+    static func letGoCamera(_ letGo: Double, helloTime: Double, screenHeight: CGFloat) -> (scale: CGFloat, offset: CGSize) {
+        let from = FirstHello.camera(at: helloTime, screenHeight: screenHeight), k = CGFloat(letGo)
+        return (from.scale + (1 - from.scale) * k, CGSize(width: from.offset.width * (1 - k), height: from.offset.height * (1 - k)))
+    }
     /// The light screen comes in (`wh`): a doubled smoothstep.
     static func light(at t: Double) -> Double { FirstHello.smooth(FirstHello.smooth((t - 1.8) / (read - 1.2))) }
     /// The silk and the pen turn from added light to normal color (`SW`).
@@ -476,7 +491,7 @@ struct FirstMusicView: View {
         countCovers(ready, t: t)
         let clock = max(0, now - helloAt)
         let letGo = still ? 1 : FirstMusic.letGo(at: t)
-        let zoom = FirstHello.zoom + (1 - FirstHello.zoom) * CGFloat(letGo)
+        let camera = FirstMusic.letGoCamera(letGo, helloTime: FirstMusic.helloTime(flow, helloAt: helloAt), screenHeight: screenHeight)
         let tone = still ? 1 : FirstMusic.tone(at: t)
         let line = FirstMusic.line(at: now, flow)
         let recorder = live && report != nil ? frames : nil
@@ -502,7 +517,8 @@ struct FirstMusicView: View {
                 FirstHelloWord(written: 1, glint: nil, from: still ? 0 : letGo)
                     .offset(x: FirstHello.wordOrigin(screenHeight: screenHeight).x, y: FirstHello.wordOrigin(screenHeight: screenHeight).y)
                     .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .topLeading)
-                    .scaleEffect(still ? FirstHello.zoom : zoom, anchor: .center)
+                    .scaleEffect(still ? FirstHello.zoom : camera.scale, anchor: still ? .center : .topLeading)
+                    .offset(still ? .zero : camera.offset)
                     .opacity(still ? 1 - FirstHello.smooth(t / 1.1) : 1)
                     .background {
                         if still {  // Reduce Motion: Hello's dark screen cross-fades away too

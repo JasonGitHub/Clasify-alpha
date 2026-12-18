@@ -60,6 +60,27 @@ import Testing
         #expect(FirstMusic.tone(at: half - 0.2) < 0.5 && FirstMusic.tone(at: half + 0.2) > 0.5)
     }
 
+    /// A press while Hello's camera still moves (the tip shows at 3.0 s, the camera rests later):
+    /// the first Music frame has the word at the scale and place of the last Hello frame.
+    @Test(arguments: [3.0, 3.5, 4.0, 6.0, 20.0])
+    func theWordDoesNotJumpAtAllow(helloTime: Double) {
+        let height = PocketMeasures.phone.screenHeight
+        var flow = FirstRunFlow(startAt: 200 + FirstHello.opening + helloTime)
+        flow.openingAt = 200
+        #expect(abs(FirstMusic.helloTime(flow, helloAt: 200) - helloTime) < 1e-9)
+        let hello = FirstHello.camera(at: helloTime, screenHeight: height)
+        let music = FirstMusic.letGoCamera(FirstMusic.letGo(at: 0), helloTime: FirstMusic.helloTime(flow, helloAt: 200), screenHeight: height)
+        #expect(abs(music.scale - hello.scale) < 1e-9)
+        #expect(abs(music.offset.width - hello.offset.width) < 1e-9 && abs(music.offset.height - hello.offset.height) < 1e-9)
+        // And it comes to rest at scale 1 with no offset.
+        let rest = FirstMusic.letGoCamera(FirstMusic.letGo(at: 1.1), helloTime: helloTime, screenHeight: height)
+        #expect(abs(rest.scale - 1) < 1e-9 && abs(rest.offset.width) < 1e-9 && abs(rest.offset.height) < 1e-9)
+        // A Hello with no opening (a later Hello): its time starts at Hello.
+        var later = FirstRunFlow(startAt: 300 + helloTime)
+        later.openingAt = 100
+        #expect(abs(FirstMusic.helloTime(later, helloAt: 300) - helloTime) < 1e-9)
+    }
+
     @Test func theSilkSlowsToAboutHalfSpeedInTheHold() {
         let read = FirstRunFlow.read
         #expect(FirstMusic.silkClock(100, t: read) == 100)  // full speed until the writing ends
