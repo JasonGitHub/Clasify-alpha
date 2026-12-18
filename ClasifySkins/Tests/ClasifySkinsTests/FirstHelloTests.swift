@@ -21,7 +21,12 @@ import Testing
         }
         // The hand is slower in the tight turns: it is not the plain time.
         // (v2: with the joined h and e the hand is near the plain time at 0.5, so look at all of it.)
-        #expect((1..<100).map { abs(FirstHello.hand(Double($0) / 100) - Double($0) / 100) }.max() ?? 0 > 0.02)
+        var most = 0.0
+        for step in 1..<100 {
+            let u = Double(step) / 100
+            most = max(most, abs(FirstHello.hand(u) - u))
+        }
+        #expect(most > 0.02)
     }
 
     @Test func theWordWritesOnceIn2_3sThenGlowsAndTheTipShows() {

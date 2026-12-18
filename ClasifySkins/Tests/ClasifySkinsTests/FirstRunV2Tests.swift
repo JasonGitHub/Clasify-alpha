@@ -167,13 +167,17 @@ import Testing
     }
 
     /// The mock's glow across the line at `scale`, in levels, with `top` at the middle row (the
-    /// blur of the stroke, as `feGaussianBlur`), top row first. Each pixel's mean over its height.
+    /// blur of the stroke, as `feGaussianBlur`, then the glow's own tail cut), top row first.
+    /// Each pixel's mean over its height. The cut bends the tail where it ends (no jump in value),
+    /// so the curve carries it too: a step is only what is not in the designed shape.
     func curve(_ glow: Glow, scale: Int, rows: Int, top: Double) -> [Double] {
         let w = Double(glow.width) * glow.fit.width, s = Double(glow.blur)
         func f(_ d: Double) -> Double { 0.5 * (erf((d + w / 2) / (s * 2.squareRoot())) - erf((d - w / 2) / (s * 2.squareRoot()))) }
         func pixel(_ i: Int) -> Double {
             let d = (Double(i - rows / 2)) / Double(scale)
-            return (0..<8).map { f(d + (Double($0) + 0.5) / 8 / Double(scale)) }.reduce(0, +) / 8
+            var sum = 0.0
+            for k in 0..<8 { sum += SoftGlow.tail(f(d + (Double(k) + 0.5) / 8 / Double(scale)), cut: glow.fit.cut) }
+            return sum / 8
         }
         let peak = pixel(rows / 2)
         return (0..<rows).map { top * pixel($0) / peak }
