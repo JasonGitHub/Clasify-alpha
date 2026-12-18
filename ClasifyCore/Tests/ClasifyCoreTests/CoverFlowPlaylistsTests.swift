@@ -188,6 +188,29 @@ import Testing
         #expect(Playlist.songCover([song("s1", cover: nil)], known: nil) == nil)
     }
 
+    /// Build 131 (Jason 20:56 JST 12-18): after a start with no network, "Purchased Music" and
+    /// "Today's Country" had no cover. The library's song read could not say the songs' covers
+    /// (`coverUnknown`) and did not look at the cover IDs remembered from the last launches.
+    /// The first song with a cover, found or remembered, gives the playlist's cover.
+    @Test func anOfflineStartTakesTheFirstSongsRememberedCover() {
+        func unknown(_ id: String) -> Track {
+            var t = song(id, cover: nil)
+            t.coverUnknown = true
+            return t
+        }
+        let remembered: [String: (small: String, large: String?)] = ["s2": ("s2-small", "s2-large"), "s3": ("s3-small", nil)]
+        let look: (String) -> (small: String, large: String?)? = { remembered[$0] }
+        let first = Playlist.songCover([unknown("s1"), unknown("s2"), unknown("s3")], known: nil, remembered: look)
+        #expect(first?.small == "s2-small" && first?.large == "s2-large")
+        // A cover the read found, before it, wins.
+        #expect(Playlist.songCover([song("s0", cover: "s0-small"), unknown("s2")], known: nil, remembered: look)?.small == "s0-small")
+        // A song the read answered with no cover takes no remembered one.
+        #expect(Playlist.songCover([song("s2", cover: nil)], known: nil, remembered: look) == nil)
+        // Nothing found or remembered: the known cover stays (#1039); an empty playlist has none.
+        #expect(Playlist.songCover([unknown("s9")], known: ("k", nil), remembered: look)?.small == "k")
+        #expect(Playlist.songCover([], known: ("k", nil), remembered: look) == nil)
+    }
+
     @Test func theSongCoverFollowsAReread() {
         var s = appleMusic()
         abbaSongs(&s, [song("s1", cover: "s1-small")])
