@@ -124,8 +124,11 @@ import Testing
                                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         lightContext.draw(light, in: CGRect(x: 0, y: 0, width: width, height: light.height))
         let row = light.height / 2
-        let profile: [(Double, Double)] = (width / 2..<width).map { x in
-            (Double(x) + 0.5 - Double(width) / 2, Double(lightBytes[(row * width + x) * 4 + 3]) / 255)
+        var profile: [(Double, Double)] = []
+        for x in width / 2..<width {
+            let d: Double = Double(x) + 0.5 - Double(width) / 2
+            let a: Double = Double(lightBytes[(row * width + x) * 4 + 3]) / 255
+            profile.append((d, a))
         }
         // Pixels of the drawn light per point of the view (the image is sized 2 x 65 x k points).
         let stretch = Double(width) / (2 * FirstRunLight.end * k)
@@ -178,7 +181,9 @@ import Testing
         dot[50 * n + 50] = 1
         let out = FirstRunLight.blurred(dot, width: n, height: n, sigma: 10)
         let row = Array(out[50 * n..<51 * n]), total = row.reduce(0, +)
-        let deviation = ((0..<n).map { row[$0] * Double(($0 - 50) * ($0 - 50)) }.reduce(0, +) / total).squareRoot()
+        var spread = 0.0
+        for i in 0..<n { spread += row[i] * Double((i - 50) * (i - 50)) }
+        let deviation = (spread / total).squareRoot()
         #expect(abs(deviation - 10) < 0.5)
         #expect(abs(out.reduce(0, +) - 1) < 0.001)  // nothing lost
     }
@@ -205,7 +210,9 @@ import Testing
         let mid = h / 2
         var last = 255.0 * 4
         for x in (w / 2 + Int(15 * scale))..<w {  // from the block's edge out to the frame's edge
-            let level = Double((mid - 4...mid + 4).map { Int(bytes[($0 * w + x) * 4 + 3]) }.reduce(0, +)) / 9 * 4
+            var sum = 0
+            for y in mid - 4...mid + 4 { sum += Int(bytes[(y * w + x) * 4 + 3]) }
+            let level = Double(sum) / 9 * 4
             #expect(level <= last + 4, "ring at \(x): \(level) after \(last)")
             last = min(last, level)
         }
