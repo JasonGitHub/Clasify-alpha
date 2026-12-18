@@ -201,14 +201,20 @@ public struct PocketSkin: View {
     /// The wheel label of the first-time hint that shows (card BA, change 151).
     private var labelGlow: ClickWheel.LabelGlow? {
         guard !preview, let hint = state.hint, hint.onDevice else { return nil }
-        let zones: [ClickWheel.Zone] = switch hint {
+        return ClickWheel.LabelGlow(zones: Self.hintZones(hint, phone: phone), from: state.hintAt, breathes: Self.hintBreathes(hint))
+    }
+
+    /// The wheel labels a hint lights. The tour's Next step lights Prev and Next on the Mac; on the
+    /// iPhone only Next (Jason 07:52 JST 12-18, Designer 2's mock chip 7). A press of Prev still
+    /// ends that step.
+    nonisolated static func hintZones(_ hint: Hint, phone: Bool) -> [ClickWheel.Zone] {
+        switch hint {
         case .menu, .tourMenu: [.menu]
         case .playPause, .tourPlay: [.play]
         case .next: [.next]
-        case .tourNext: [.prev, .next]
+        case .tourNext: phone ? [.next] : [.prev, .next]
         case .tourMenuBar, .tourTurn: []  // not on the device (`onDevice`)
         }
-        return ClickWheel.LabelGlow(zones: zones, from: state.hintAt, breathes: Self.hintBreathes(hint))
     }
 
     /// First run v2 (spec section 3): the tour's Play step breathes, and (Jason 07:27 JST 12-18)
