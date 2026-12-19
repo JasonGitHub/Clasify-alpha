@@ -67,9 +67,9 @@ public enum AppleMusicReads {
     /// CLA-352 (log only): the songs of the last merged Songs list that only a playlist has (not
     /// in the library's Songs list), for the play log's queue kinds (`QueueKinds`). Safe under
     /// strict concurrency: `AppleMusicReads` is `@MainActor`, so this is main-actor state; only
-    /// `allSongs()` writes it and only `AppleMusicPlayer` (also `@MainActor`) reads it. It keeps
-    /// the last merged read, so a later queue of another list (Liked, an album) is checked against
-    /// it too: a song of that list that only a playlist has still shows lower case.
+    /// the merged list's build (`buildAll`) writes it and only `AppleMusicPlayer` (also
+    /// `@MainActor`) reads it. It keeps the last merged read, so a later queue of another list
+    /// (Liked, an album) is checked against it too: a song of that list that only a playlist has still shows lower case.
     static var playlistOnly: Set<MusicItemID> = []
 
     /// CLA-223: the Songs setting All: the Songs list's songs, then each library playlist's songs
@@ -78,14 +78,43 @@ public enum AppleMusicReads {
     /// follow the list on screen. The playlist list and each playlist's songs are the shared
     /// reads that the Songs screen and the read-ahead made (`libraryPlaylists`, `songs(ofPlaylist:)`),
     /// so a play start reads no playlist again. A playlist that can't be read is left out; nil
-    /// when the Songs list or the playlist list can't be read.
-    static func allSongs() async -> [Song]? {
+    /// when the Songs list or the playlist list can't be read. Kept until a read it came from is
+    /// forgotten (song-start stall, `mergedAll`).
+    static func allSongs() async -> [Song]? { await mergedAll()?.songs }
+
+    /// Song-start stall (build 139): the merged All list with its keys, both in title order,
+    /// kept for the generation of the reads it came from (`KeptMerge`), so a play or an open
+    /// from an outside artist builds it once, not each time. Every forget of a read it came
+    /// from bumps the generation (`forgetMerged`).
+    struct MergedForPlay: Sendable {
+        let songs: [Song]
+        let keys: [ClasifyCore.Track]
+    }
+    private static let mergedForPlay = KeptMerge<MergedForPlay>()
+    private struct MergeFailed: Error {}
+
+    /// A read that the merged All list came from was forgotten (a playlist, the playlist list,
+    /// the library, a sign-out, a library add, the network back): the next ask builds it again.
+    static func forgetMerged() { mergedForPlay.bump() }
+
+    private static func mergedAll() async -> MergedForPlay? {
+        let started = ContinuousClock.now
+        guard let merged = try? await mergedForPlay.value(build: buildAll) else { return nil }
+        if merged.kept {  // song-start stall (log only): the kept list was used
+            PlayLog.shared.add("merged songs for play: kept (generation \(mergedForPlay.generation)), "
+                + "\(merged.value.songs.count) songs, \(PlayLog.ms(since: started)) ms")
+        }
+        return merged.value
+    }
+
+    /// The build of the merged All list. Throws when the Songs list or the playlist list can't
+    /// be read, so nothing is kept.
+    private static func buildAll() async throws -> MergedForPlay {
         let started = ContinuousClock.now  // song-start stall (log only): where the time goes
-        guard var all = await songs(for: ClasifyCore.Playlist.songsID),
-              let lists = try? await libraryPlaylists() else { return nil }
+        guard let library = await songs(for: ClasifyCore.Playlist.songsID),
+              let lists = try? await libraryPlaylists() else { throw MergeFailed() }
         let libraryMs = PlayLog.ms(since: started)
         let reading = ContinuousClock.now
-        var seen = Set(all.map { AppleMusicID.song($0.id) })
         let reads = PlaylistReads()
         reads.lists = lists.filter { $0.name != favoritesName }
         await withTaskGroup(of: Void.self) { group in  // four at a time, as the album reads
@@ -96,27 +125,21 @@ public enum AppleMusicReads {
         }
         let readsMs = PlayLog.ms(since: reading)
         let merging = ContinuousClock.now
-        let library = all.count
-        for i in reads.lists.indices {
-            guard let songs = reads.songs[i] else { continue }
-            for song in songs where seen.insert(AppleMusicID.song(song.id)).inserted { all.append(song) }
-        }
-        playlistOnly = Set(all[library...].map(\.id))  // CLA-352 (log only)
-        PlayLog.shared.add("merged songs for play: \(library) library + \(all.count - library) from playlists, "  // CLA-230
+        let all = MergedSongs.merge(library: library, playlists: reads.lists.indices.map { reads.songs[$0] },
+                                    id: { AppleMusicID.song($0.id) })
+        playlistOnly = Set(all[library.count...].map(\.id))  // CLA-352 (log only)
+        PlayLog.shared.add("merged songs for play: \(library.count) library + \(all.count - library.count) from playlists, "  // CLA-230
             + "\(reads.songs.count) of \(reads.lists.count) playlists read")
         let mergeMs = PlayLog.ms(since: merging)
         let keying = ContinuousClock.now
-        let keys = all.enumerated().map { index, song in
-            var key = track(song)  // no covers: only the title counts
-            key.id = String(index)
-            return key
-        }
+        let keys = all.map { track($0) }  // no covers: only the title counts
         let keysMs = PlayLog.ms(since: keying)
         let ordering = ContinuousClock.now
-        let ordered = ClasifyCore.Track.titleOrder(keys).compactMap { Int($0.id) }.map { all[$0] }
+        let order = MergedSongs.titleOrder(keys)
+        let merged = MergedForPlay(songs: order.map { all[$0] }, keys: order.map { keys[$0] })
         PlayLog.shared.add("merged songs for play times: songs \(libraryMs) ms, playlists \(readsMs) ms, merge \(mergeMs) ms, "
             + "keys \(keysMs) ms, order \(PlayLog.ms(since: ordering)) ms, all \(PlayLog.ms(since: started)) ms")
-        return ordered
+        return merged
     }
 
     /// The library's playlists, with every batch read, so a large library loses none. Read once
@@ -135,6 +158,7 @@ public enum AppleMusicReads {
             if !PlaylistReadCheck.keep(names: lists.map(\.name)) {
                 PlayLog.shared.add("playlist list not kept: \(lists.filter { $0.name.isEmpty }.count) of \(lists.count) with no name")
                 playlistList.forget("")
+                forgetMerged()  // song-start stall: a merge from this list is not kept either
             }
             return lists
         }
@@ -156,7 +180,7 @@ public enum AppleMusicReads {
                 PlayLog.shared.add("playlist read with no name or no songs: \(found.name.isEmpty ? "no name" : "has name"), \(songs.count) songs")
             }
             // CLA-274: a playlist with no name is not ready yet; this read is used, not kept.
-            if !PlaylistReadCheck.keep(name: found.name) { playlistSongs.forget(id) }
+            if !PlaylistReadCheck.keep(name: found.name) { playlistSongs.forget(id); forgetMerged() }
             return songs
         }
     }
@@ -170,6 +194,7 @@ public enum AppleMusicReads {
     static func forgetPlaylists(songs: Bool) {
         playlistList.forgetAll()
         if songs { playlistSongs.forgetAll() }
+        forgetMerged()  // song-start stall
     }
 
     /// CLA-223: a song of the kept playlist reads, by store ID, or nil. The merged Songs queue
@@ -191,7 +216,7 @@ public enum AppleMusicReads {
     static var playing = PlayingEntry<Song>()
 
     /// Forgets the songs of playlist `id`, so the next read asks MusicKit again.
-    static func forgetPlaylist(_ id: String) { playlistSongs.forget(id) }
+    static func forgetPlaylist(_ id: String) { playlistSongs.forget(id); forgetMerged() }
 
     /// All songs of a playlist, in order, with every batch read. Music videos are left out.
     /// Throws when a read fails, so a long list is never cut short.
@@ -330,18 +355,13 @@ public enum AppleMusicReads {
     /// both use this, so they match. nil when the All list can't be read.
     static func outsideArtist(_ id: String) async -> [Song]? {
         let started = ContinuousClock.now  // song-start stall (log only)
-        guard let name = ClasifyCore.Playlist.outsideArtistName(id), let all = await allSongs() else { return nil }
+        guard let name = ClasifyCore.Playlist.outsideArtistName(id), let all = await mergedAll() else { return nil }
         let allMs = PlayLog.ms(since: started)
-        let keying = ContinuousClock.now
-        let keys = all.enumerated().map { i, song in var key = track(song); key.id = String(i); return key }
-        let keysMs = PlayLog.ms(since: keying)
         let ordering = ContinuousClock.now
-        let mine = keys.filter {
-            ClasifyCore.Playlist.isOutsideArtist(name, $0.artist) || ClasifyCore.Playlist.isOutsideArtist(name, $0.album?.artist)
-        }
-        let ordered = ClasifyCore.Track.artistOrder(mine).compactMap { Int($0.id) }.map { all[$0] }
+        // Song-start stall: the kept keys, not a second key pass over the whole list.
+        let ordered = OutsideArtistPick.pick(name: name, keys: all.keys).map { all.songs[$0] }
         // Counts and times only, never the name.
-        PlayLog.shared.add("outside artist songs: \(ordered.count) of \(all.count), all list \(allMs) ms, keys \(keysMs) ms, "
+        PlayLog.shared.add("outside artist songs: \(ordered.count) of \(all.songs.count), all list \(allMs) ms, "
             + "order \(PlayLog.ms(since: ordering)) ms")
         return ordered
     }
@@ -397,6 +417,7 @@ public enum AppleMusicReads {
         catalogAlbums.forgetAll()
         catalogSongs.forgetAll()
         outsideKeys.forgetAll()  // CLA-333: the picture keys fixed for the last account
+        forgetMerged()  // song-start stall: its keys came from the old picture keys
     }
 
     /// CLA-320: the catalog songs that the outside album reads gave in this session, for the
@@ -548,6 +569,7 @@ public enum AppleMusicReads {
     /// Forgets the library read, so that the next read asks MusicKit again.
     static func forgetLibrary() {
         libraryRead = nil
+        forgetMerged()  // song-start stall: the Songs list came from this read
         artistNames = [:]
         popularArtists.forgetAll()  // CLA-259
         popularOrder = []
