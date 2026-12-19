@@ -57,11 +57,13 @@ public enum CoverFlowTiny {
 }
 
 extension CoverFlowTiny {
-    /// Way A (tiny on disk plan): the Cover Flow list is whole: the playlist list is in and, when
+    /// Way A (tiny on disk plan): the Cover Flow list is whole: the playlist list and the album
+    /// list (`albumsList`; Library Only reads it apart from the playlists) are in and, when
     /// the albums take in the All list (`albumsHaveAll`), the All list is in too (the same reads
     /// Cover Flow's open waits for, CLA-247, CLA-335). Its outside albums come with the All list.
     public static func listsComplete(_ state: AppState) -> Bool {
-        state.playlistsLoaded && (!state.albumsHaveAll || state.loadedTracks.contains(Playlist.allSongsID))
+        state.playlistsLoaded && state.loadedTracks.contains(state.albumsList)
+            && (!state.albumsHaveAll || state.loadedTracks.contains(Playlist.allSongsID))
     }
 
     /// When the phone builds the small copies (CTO review of #983). A build starts once the Cover
