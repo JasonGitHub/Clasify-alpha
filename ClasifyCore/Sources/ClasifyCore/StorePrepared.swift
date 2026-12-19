@@ -46,10 +46,14 @@ extension Store {
         copied.artMoves = { moves }
         let env2 = copied
         let fade = AppState.firstRunFadeOn  // a test's override: a detached task does not inherit it
-        _ = (env2, fade)
-        var copy = snapshot  // red first: on the main actor, no lists built
-        let effects = reduce(&copy, action, env2)
-        let prepared = Prepared(state: copy, effects: effects, onMain: Prepared.onMainThread())
+        let prepared = await Task.detached(priority: .userInitiated) {
+            AppState.$firstRunFadeOn.withValue(fade) {
+                var copy = snapshot
+                let effects = reduce(&copy, action, env2)
+                copy.warmLists()
+                return Prepared(state: copy, effects: effects, onMain: Prepared.onMainThread())
+            }
+        }.value
         return (prepared, mark)
     }
 
