@@ -134,3 +134,75 @@ private extension Action {
         return nil
     }
 }
+
+/// Way A, PR 5 (plan builder2/reads-off-main/pr5-plan.md): when a write came meanwhile, the result
+/// is reduced again on the main actor, and the copy's built lists are kept when no list input
+/// changed. The first writes are the 5 of Jason's build 150 logs.
+@MainActor
+struct StorePreparedListsTests {
+    typealias T = StorePreparedTests
+
+    /// The writes that came first between prepare and land in the build 150 logs.
+    static func writes(_ s: AppState, _ id: String) -> [(Action, mustReuse: Bool?)] {
+        [
+            (.select, nil),
+            (.tick, true),
+            (.readProgress(id, done: 1, total: 2, albums: 1), true),
+            (.artTracksRead(token: 999, playlist: Playlist.allSongsID, tracks: []), true),  // an old read: no change
+            (.artTracksRead(token: 7, playlist: Playlist.allSongsID, tracks: s.library.first?.tracks ?? []), nil),
+            (.artistsRefreshed([Playlist(id: "applemusic:artist:a", name: "A", tracks: [])]), false),
+        ]
+    }
+
+    @Test func aWriteMeanwhileKeepsTheCopysListsWhenNoListInputChanged() async {
+        let (s, id) = T.start()
+        let action = T.results(s, id)[0]
+        for (write, mustReuse) in Self.writes(s, id) {
+            var probe = s
+            _ = reduce(&probe, write, T.env)
+            let inputChanged = probe.albumLists !== s.albumLists  // a list input's setter ran
+            if let mustReuse { #expect(inputChanged != mustReuse, "\(Store.caseName(write))") }
+            let plain = T.store(s)
+            plain.send(write)
+            plain.send(action)
+            let store = T.store(s)
+            let log = PlayLog()
+            log.start()
+            store.playLog = log
+            let (prepared, mark) = await store.prepare(action)
+            store.send(write)
+            store.land(action, prepared, since: mark)
+            let name = Store.caseName(write)
+            #expect(store.state == plain.state, "\(name)")
+            #expect((store.state.albumLists === prepared.state.albumLists) == !inputChanged, "\(name)")
+            #expect(log.text.contains(inputChanged ? "lists built" : "lists reused"), "\(name)")
+            #expect(store.state.albums == plain.state.albums, "\(name)")
+            #expect(store.state.coverFlowAlbums == plain.state.coverFlowAlbums, "\(name)")
+            #expect(store.state.artistRows == plain.state.artistRows, "\(name)")
+        }
+    }
+
+    /// The plan's 2 ms gate on check (b): the library compare at 20,000 songs, two equal arrays
+    /// with their own storage (as a reduce on main and one on the copy make). The ms goes to the
+    /// test output for the CTO; debug builds are slower than the phone's release build.
+    @Test func theInputCheckAt20000Songs() {
+        func library() -> [Playlist] {
+            (0..<20).map { p in
+                Playlist(id: "p\(p)", name: "P\(p)", tracks: (0..<1000).map { i in
+                    Track(id: "applemusic:song:\(p)-\(i)", title: "Song \(i)", artist: "Artist \(i % 50)", duration: 200,
+                          album: Album(id: "applemusic:album:\(p)-\(i / 12)", name: "Album \(i / 12)", artist: "Artist \(i % 50)"))
+                })
+            }
+        }
+        let a = library(), b = library()
+        var best = Duration.seconds(1)
+        var same = false
+        for _ in 0..<5 {
+            let start = ContinuousClock.now
+            same = a == b
+            best = min(best, ContinuousClock.now - start)
+        }
+        #expect(same)
+        print("PR5 input check at 20000 songs: \(ReadSteps.text(ReadSteps.ms(best))) ms")
+    }
+}
