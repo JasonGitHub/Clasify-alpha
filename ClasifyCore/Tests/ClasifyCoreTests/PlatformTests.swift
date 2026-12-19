@@ -226,4 +226,12 @@ import Testing
         #expect(Store(player: FakePlayer(), library: FakeLibrary()).state.platform == .mac)
         #expect(Store(player: FakePlayer(), library: FakeLibrary(), platform: .phone).state.platform == .phone)
     }
+
+    /// Flow glide 120, 60 Hz fault (build 140): the strip moves on the clock only above 60 Hz.
+    @Test func theStripMovesOnTheClockOnlyAbove60Hz() {
+        #expect(Features.stripOnClock(screenMax: 120, lowPower: false))
+        #expect(!Features.stripOnClock(screenMax: 120, lowPower: true))  // Low Power Mode holds 60
+        #expect(!Features.stripOnClock(screenMax: 60, lowPower: false))  // no ProMotion
+        #expect(!Features.stripOnClock(screenMax: 0, lowPower: false))  // unknown: as on 139
+    }
 }

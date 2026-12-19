@@ -35,6 +35,27 @@ final class PhoneFrameRate: NSObject {
         requests.onMoveStart = { [weak self] in self?.start() }
         driver.onBegin = { [weak self] in self?.clockBegan() }
         Self.current = self
+        // 60 Hz fault (build 140): the strip moves on the clock only above 60 Hz, so read the
+        // screen now and again when Low Power Mode turns on or off.
+        stripWay()
+        power = NotificationCenter.default.addObserver(
+            forName: ProcessInfo.powerStateDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stripWay() }
+        }
+    }
+
+    /// The Low Power Mode watch (`stripWay`).
+    private var power: (any NSObjectProtocol)?
+
+    /// 60 Hz fault (build 140): `MoveDriver.stripClock` from the screen's top rate and Low Power Mode.
+    /// With no screen yet (the app starts before its scene) it keeps the way it has.
+    private func stripWay() {
+        guard let screen = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.screen }).first
+        else { return }
+        let on = Features.stripOnClock(screenMax: screen.maximumFramesPerSecond,
+                                       lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+        if driver.stripClock != on { driver.stripClock = on }
     }
 
     /// Move-120 plan 3: a clocked move began: the link runs for it, and the watch ends it at its
@@ -112,6 +133,7 @@ final class PhoneFrameRate: NSObject {
     /// held the glide line gets no display ticks.
     func hold(_ held: Bool) {
         requests.setHeld(held)
+        if !held { stripWay() }  // 60 Hz fault: the scene is there now
         if held {
             stop()
         } else if probe.moving(at: CACurrentMediaTime()) || requests.request.fastOn(at: CACurrentMediaTime()) {

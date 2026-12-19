@@ -58,7 +58,8 @@ struct PocketCoverFlow: View {
         // Flow glide 120 (CTO-approved plan 19-12): on the phone the strip's place comes from the
         // app's own 120 Hz clock with the same curves, not from SwiftUI's schedule (60 Hz).
         // Without a driver (the Mac, tests, previews) or with Reduce Motion: exactly as before.
-        let clocked = state.features.clockStrip && moveDriver != nil && !reduceMotion
+        // 60 Hz fault (build 140): at 60 Hz the strip moves as on 139 (`MoveDriver.stripClock`).
+        let clocked = state.features.clockStrip && moveDriver?.stripClock == true && !reduceMotion
         // The clock is read only while the strip moves on it: a thumb or finger that holds the
         // strip still draws no frames, as the paused TimelineView did.
         let readsClock = clocked && (state.flowCoasting || followMoves || glideClock.spring != nil)
