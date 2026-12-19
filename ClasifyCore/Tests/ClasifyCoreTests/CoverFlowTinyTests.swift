@@ -95,6 +95,64 @@ import Testing
         #expect(!tick(700, 200, false))
     }
 
+    /// Tiny on disk plan, way A (Jason 15:34 JST 12-19): his build 139 log built the copies 10 s
+    /// after the All list came in. The first build of a launch starts at once when the lists
+    /// are whole; a later change of the list still waits the hold.
+    @Test func theFirstBuildStartsAtOnceWhenTheListsAreWhole() {
+        var b = CoverFlowTiny.Builds()
+        func tick(_ count: Int, _ now: Double, building: Bool = false, complete: Bool = true) -> Bool {
+            b.tick(count: count, now: now, building: building, complete: complete)
+        }
+        #expect(!tick(500, 0, complete: false))  // not whole yet: waits as before
+        #expect(tick(600, 1))  // whole: at once
+        #expect(!tick(600, 2))  // once for this count
+        #expect(!tick(610, 3))  // a later change waits
+        #expect(!tick(610, 12.9))
+        #expect(tick(610, 13))
+        var busy = CoverFlowTiny.Builds()
+        func busyTick(_ now: Double, building: Bool) -> Bool { busy.tick(count: 600, now: now, building: building, complete: true) }
+        #expect(!busyTick(0, building: true))  // one build at a time
+        #expect(busyTick(0.5, building: false))
+    }
+
+    /// Whole: the playlist list is in, and the All list too when the albums take it in.
+    @Test func theListsAreWholeWithThePlaylistListAndTheAllList() {
+        var s = mainMenu()
+        s.words = .appleMusic
+        s.songsScope = .all
+        s.playlistsLoaded = false
+        s.loadedTracks = []
+        #expect(!CoverFlowTiny.listsComplete(s))
+        s.playlistsLoaded = true
+        #expect(!CoverFlowTiny.listsComplete(s))  // the album list is still read
+        s.loadedTracks.insert(s.albumsList)
+        #expect(!CoverFlowTiny.listsComplete(s))  // the All list is still read
+        s.loadedTracks.insert(Playlist.allSongsID)
+        #expect(CoverFlowTiny.listsComplete(s))
+        s.loadedTracks = []
+        s.songsScope = .libraryOnly
+        #expect(!CoverFlowTiny.listsComplete(s))  // Library Only: the album list is still read
+        s.loadedTracks.insert(s.albumsList)
+        #expect(CoverFlowTiny.listsComplete(s))  // Library Only: no All list in the albums
+    }
+
+    /// Copies that come in redraw at once; during a glide at most every 100 ms, the rest at the
+    /// app's tick (before: only at the glide's end).
+    @Test func newCopiesRedrawDuringAGlideAtMostEvery100ms() {
+        var r = CoverFlowTiny.Redraws()
+        func added(_ now: Double, _ gliding: Bool) -> Bool { r.added(now: now, gliding: gliding) }
+        func flush(_ now: Double, _ gliding: Bool) -> Bool { r.flush(now: now, gliding: gliding) }
+        #expect(added(0, false))
+        #expect(added(0.01, false))  // not gliding: always at once
+        #expect(added(1, true))
+        #expect(!added(1.05, true))  // held
+        #expect(!flush(1.08, true))
+        #expect(flush(1.1, true))  // 100 ms on: drawn while it glides
+        #expect(!flush(1.5, true))  // nothing held
+        #expect(!added(1.15, true))
+        #expect(flush(1.16, false))  // the glide ended
+    }
+
     @Test func theSignatureChangesWhenOnlyACoverChanges() {
         let a = CoverFlowTiny.signature(count: 3, small: ["x": "1", "y": "2"], large: [:])
         #expect(a == CoverFlowTiny.signature(count: 3, small: ["y": "2", "x": "1"], large: [:]))
