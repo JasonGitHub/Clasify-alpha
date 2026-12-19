@@ -78,9 +78,9 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
                     .frame(width: look.screen.width, height: look.screen.height, alignment: .topLeading)
                     .overlay { PhoneBezel.GlassShadow() }
                     .clipShape(RoundedRectangle(cornerRadius: PhoneBezel.glassRadius))
-                    .modifier(OpeningPart(part: .screen))
-                    // The black goes over the faded screen, not inside it: SwiftUI fades each
-                    // layer on its own, so a black inside the fade let the screen show through.
+                    // The opening fades the screen on with one black over it, not with `.opacity`:
+                    // SwiftUI fades each layer on its own, so the light glass under Hello showed
+                    // through a faded Hello (no blink, CTO 12-19).
                     .overlay { OpeningDark().clipShape(RoundedRectangle(cornerRadius: PhoneBezel.glassRadius)) }
                     .offset(x: look.screen.minX, y: look.screen.minY)
                 wheel(look.wheel.width, look.wheel.width * PhoneLook.buttonShare / 2)

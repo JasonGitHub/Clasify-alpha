@@ -371,6 +371,9 @@ enum Opening {
     /// The black over the screen; it fades off from 1.55 s to 2.15 s, before `end` (no blink:
     /// Jason's build OK 11:54 JST 12-19, mock chip 9).
     static func dark(at t: Double) -> Double { 1 - FirstHello.smooth((t - 1.55) / 0.6) }
+    /// The one black over the screen (`OpeningDark`): the screen shows `screen(at:)` x
+    /// (1 - `dark(at:)`) of itself, as if the whole screen faded in under the dark layer.
+    static func cover(at t: Double) -> Double { 1 - screen(at: t) * (1 - dark(at: t)) }
     /// The wheel shows as the line closes its circle (`circle`: the circle's share of the line).
     static func wheel(drawn: Double, circle: Double) -> Double { FirstHello.smooth((drawn - circle * 0.82) / (circle * 0.3)) }
 
@@ -454,7 +457,8 @@ extension EnvironmentValues {
     @Entry public var firstRunFrames: (@MainActor @Sendable (_ phase: String, _ times: [Double], _ draws: [Double]) -> Void)? = nil
 }
 
-/// A part of the phone during the opening: the screen and its frame fade in; the wheel fades in
+/// A part of the phone during the opening: the screen's frame fades in (the screen itself comes
+/// on under `OpeningDark`, one black, so its layers do not show through each other); the wheel fades in
 /// and grows from 94 %. After the opening, the part as built; the clock stops.
 struct OpeningPart: ViewModifier {
     enum Part { case screen, wheel }
@@ -479,7 +483,7 @@ struct OpeningPart: ViewModifier {
     }
 }
 
-/// The black over the screen until it fades on.
+/// The one black over the screen until it has come on (`Opening.cover`).
 struct OpeningDark: View {
     @Environment(\.firstRunOpening) private var opening
     @Environment(\.animationTime) private var fixedTime
@@ -489,7 +493,7 @@ struct OpeningDark: View {
         if let opening, !over {
             TimelineView(.animation(paused: fixedTime != nil || opening.waiting)) { context in
                 let t = opening.time(at: fixedTime ?? context.date.timeIntervalSinceReferenceDate)
-                Color.black.opacity(Opening.dark(at: t))
+                Color.black.opacity(Opening.cover(at: t))
                     .task(id: t >= Opening.end) { if fixedTime == nil, t >= Opening.end { over = true } }
             }
             .allowsHitTesting(false)
