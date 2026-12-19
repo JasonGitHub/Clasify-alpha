@@ -18,6 +18,11 @@ import SwiftUI
     /// The place the strip drew last: a glide starts there. Not observed: it draws nothing.
     @ObservationIgnored private(set) var lastDrawn: Double?
 
+    /// The motion `change` saw last. Until `change` sees a new one, the strip stays where it
+    /// was (`heldPlace`): SwiftUI runs the body for a new state before its `onChange`. Observed,
+    /// so the body draws again once `change` has run, also when the change starts no glide.
+    private(set) var seen: Key?
+
     /// The clock ticks for at least this long after a change of the strip's motion. Then the
     /// glide probe keeps the link on while the strip draws frames (`PhoneFrameRate`).
     static let kick = 0.15
@@ -56,6 +61,7 @@ import SwiftUI
     ///   speed 0 (the place before was not animated, so SwiftUI's spring had no speed);
     /// - a new middle cover at rest: the glide retargets from its place and speed now.
     func change(from old: Key, to new: Key, now: Double) {
+        defer { seen = new }
         guard new.resting else {
             spring = nil  // the follow or the finger draws the strip
             return
@@ -75,6 +81,14 @@ import SwiftUI
             let from = old.resting ? Double(old.sel) : lastDrawn ?? Double(old.sel)
             spring = from == target ? nil : CoverFlowSpring(at: from, target: target, now: now)
         }
+    }
+
+    /// Where the strip stays while the body draws a state whose change has not run yet (one
+    /// frame): on the old middle cover, or where the finger or thumb left it. Nil when the change
+    /// has run, for a new strip (CLA-343), and while a finger or the thumb moves the strip.
+    func heldPlace(for key: Key) -> Double? {
+        guard let seen, seen != key, seen.strip == key.strip, key.resting else { return nil }
+        return seen.resting ? Double(seen.sel) : lastDrawn ?? Double(seen.sel)
     }
 
     /// The time at which `spring` rests (`CoverFlowSpring.rests`), found in steps of 1/240 s,

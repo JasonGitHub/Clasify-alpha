@@ -64,6 +64,8 @@ struct PocketCoverFlow: View {
         let readsClock = clocked && (state.flowCoasting || followMoves || glideClock.spring != nil)
         // The reducer's times are `Date` seconds; the clock's are `CACurrentMediaTime`.
         let dateOffset = Date.timeIntervalSinceReferenceDate - CACurrentMediaTime()
+        let glideKey = FlowGlideClock.Key(state, sel: frame.sel, middle: middle, resting: resting,
+                                          strip: Self.stripKey(frame, in: state))
         ZStack(alignment: .topLeading) {
             CoverFlowTurn(turn: panel == nil ? 0 : 1, panel: panel ?? lastPanel, state: state) { spread in
                 // Fast steps retarget the glide, so the covers stream and then ease to a stop.
@@ -82,8 +84,10 @@ struct PocketCoverFlow: View {
                         if clocked {
                             // Flow glide 120: the place at the clock's time (now, while it is not read).
                             FlowClockReader(reads: readsClock) { now in
-                                let place = Self.clockedPlace(state, sel: frame.sel, glide: glideClock.spring,
-                                                              now: now ?? CACurrentMediaTime(), dateOffset: dateOffset, flowClock: flowClock)
+                                let held = glideClock.heldPlace(for: glideKey)
+                                let place = held.map { (pos: $0, source: CoverFlowGlide.Source.glide, moving: false) }
+                                    ?? Self.clockedPlace(state, sel: frame.sel, glide: glideClock.spring,
+                                                         now: now ?? CACurrentMediaTime(), dateOffset: dateOffset, flowClock: flowClock)
                                 let _ = place.moving ? glideClock.drew(place.pos) : ()
                                 make(place.pos, part, place.source)
                             }
@@ -191,8 +195,7 @@ struct PocketCoverFlow: View {
         .modifier(FlowFinger(state: state, input: input, on: fingerOn))  // CLA-306
         .onChange(of: panel, initial: true) { _, new in if let new { lastPanel = new } }
         // Flow glide 120: the strip's motion changed: the glide retargets, and the clock ticks.
-        .onChange(of: FlowGlideClock.Key(state, sel: frame.sel, middle: middle, resting: resting,
-                                         strip: Self.stripKey(frame, in: state))) { old, new in
+        .onChange(of: glideKey, initial: true) { old, new in
             guard clocked, let moveDriver else { glideClock.spring = nil; return }
             let now = CACurrentMediaTime()
             glideClock.change(from: old, to: new, now: now)

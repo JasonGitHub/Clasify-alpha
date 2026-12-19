@@ -245,3 +245,31 @@ import Testing
         return (try #require(out.cgImage), count)
     }
 }
+
+/// Flow glide 120: SwiftUI runs the body for a new state before its `onChange`: until the change
+/// has run, the strip stays where it was, so no frame shows the new middle cover before the glide.
+@MainActor @Suite struct FlowGlideHoldTests {
+    func key(sel: Int, resting: Bool = true, strip: Bool = false) -> FlowGlideClock.Key {
+        var s = AppState()
+        s.top.sel = sel
+        return FlowGlideClock.Key(s, sel: sel, middle: "album \(sel)", resting: resting, strip: strip)
+    }
+
+    @Test func theStripStaysUntilTheChangeHasRun() {
+        let g = FlowGlideClock()
+        #expect(g.heldPlace(for: key(sel: 3)) == nil)  // nothing seen yet
+        g.change(from: key(sel: 3), to: key(sel: 3), now: 0)
+        #expect(g.heldPlace(for: key(sel: 3)) == nil)
+        #expect(g.heldPlace(for: key(sel: 4)) == 3)  // the body's frame before the change
+        g.change(from: key(sel: 3), to: key(sel: 4), now: 1)
+        #expect(g.heldPlace(for: key(sel: 4)) == nil)
+        // A lift: where the finger left it.
+        g.change(from: key(sel: 4), to: key(sel: 4, resting: false), now: 2)
+        g.drew(5.6)
+        #expect(g.heldPlace(for: key(sel: 6)) == 5.6)
+        // A new strip (CLA-343) and a moving finger are not held.
+        #expect(g.heldPlace(for: key(sel: 4, resting: false)) == nil)
+        g.change(from: key(sel: 4, resting: false), to: key(sel: 6), now: 3)
+        #expect(g.heldPlace(for: key(sel: 6, strip: true)) == nil)
+    }
+}
