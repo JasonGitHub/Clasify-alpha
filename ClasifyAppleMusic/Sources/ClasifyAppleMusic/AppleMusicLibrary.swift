@@ -67,6 +67,7 @@ public final class AppleMusicLibrary: Library {
         PlayLog.shared.add("network back after skipped catalog reads: lists read again")
         backs += 1
         libraryReadAt = nil
+        AppleMusicReads.forgetMerged()  // song-start stall: the reads from before build again
         onRereadForCovers?()
     }
 
