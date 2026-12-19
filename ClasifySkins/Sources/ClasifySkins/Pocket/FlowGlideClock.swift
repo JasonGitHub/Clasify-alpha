@@ -150,10 +150,18 @@ struct FlowClockReader<Content: View>: View {
         }
     }
 
+    /// Root fix of the 60 Hz fault: the clock's time for a strip body run at `now`.
+    /// A tick's body run gets the tick's frame time (as before); a run that no tick caused (a thumb
+    /// touch) gets the next frame's time (`FrameTime.next`), so it draws a new place.
+    static func time(_ clock: MoveClock, now: Double) -> Double {
+        FrameTime.next(now: now, lastTarget: clock.now > 0 ? clock.now : nil, period: clock.period)
+    }
+
     private struct Reader: View {
         let content: (Double?) -> Content
         @Environment(\.moveClock) private var clock
 
-        var body: some View { content(clock?.now) }
+        // Read only while the strip moves on the clock (`reads`): no body run at rest reads the time.
+        var body: some View { content(clock.map { FlowClockReader.time($0, now: CACurrentMediaTime()) }) }
     }
 }

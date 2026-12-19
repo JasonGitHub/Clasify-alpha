@@ -67,6 +67,8 @@ private struct ClickLab: View {
     @State private var switching = false
     @State private var rapid = false
     @State private var message = ""
+    /// Root fix proof (CTO 12-19): keeps the Cover Flow strip on the clock at 60 Hz. Remove before 1.0.
+    @AppStorage(PhoneFrameRate.clock60Key) private var clock60 = false
     @State private var burst: Task<Void, Never>?
     @Environment(\.scenePhase) private var phase
 
@@ -107,6 +109,10 @@ private struct ClickLab: View {
                                 if burst == nil { play() } else { stop() }
                             }
                             .disabled(switching)
+                        }
+                        Section("Cover Flow") {
+                            Toggle("Strip on clock at 60 Hz", isOn: $clock60)
+                                .onChange(of: clock60) { PhoneFrameRate.current?.stripWay() }
                         }
                         Section("Listen on the phone") {
                             Text("Compare A and B at 25%, zero and full media volume. Repeat with Silent Mode on. Tap Done to try the selected player on the wheel.")
