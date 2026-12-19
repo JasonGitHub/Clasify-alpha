@@ -120,6 +120,32 @@ import Testing
         #expect(Self.keyNow(&keys, "a") == joined)
     }
 
+    /// CTO on #1095: a song with no picture in this read takes the key it had before. If another
+    /// build fixed its picture key after this copy was taken, a serial make would give that key:
+    /// `take` gives it back, so the caller can put it on the song.
+    @Test func aSongWithNoPictureGetsTheKeyAnotherBuildFixedMeanwhile() {
+        var keys = OutsideAlbumKeys()
+        let base = keys
+        var slow = base, fast = base
+        slow.fellBack = []
+        let stale = Self.keyNow(&slow, "a")  // no picture in this read
+        #expect(stale == "T" + Self.sep + "A")
+        let picture = Self.pictureKey(&fast, "a", "1/a.jpg")
+        keys.take(fast, since: base)
+        #expect(keys.take(slow, since: base) == ["a": picture])
+    }
+
+    @Test func aSongWithNoPictureAndNoNewerKeyNeedsNoFix() {
+        var keys = OutsideAlbumKeys()
+        _ = Self.pictureKey(&keys, "a", "1/a.jpg")
+        let base = keys
+        var build = base
+        build.fellBack = []
+        _ = Self.keyNow(&build, "a")  // the copy already had the picture key
+        _ = Self.keyNow(&build, "b")  // no key anywhere
+        #expect(keys.take(build, since: base).isEmpty)
+    }
+
     /// A log out while a build runs: its keys are from the last account and do not join.
     @Test func aBuildFromBeforeALogOutJoinsNothing() {
         var keys = OutsideAlbumKeys()

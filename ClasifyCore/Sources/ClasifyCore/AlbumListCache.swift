@@ -33,6 +33,9 @@ final class AlbumListCache: Sendable, Equatable {
     let generation = AlbumListCache.next.add(1, ordering: .relaxed).newValue
     private static let next = Atomic<Int>(0)
 
+    /// Tests (way A, PR 4): the album and Cover Flow lists are built (a prepared landing built them).
+    var warmed: Bool { lists.withLock { $0.albums != nil && $0.coverFlow != nil } }
+
     /// CLA-365: `AppState.tracks(in:)` offline, by list ID.
     func downloaded(_ id: String, _ make: () -> [Track]) -> [Track] {
         if let kept = lists.withLock({ $0.downloaded[id] }) { return kept }

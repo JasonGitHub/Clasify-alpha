@@ -585,15 +585,19 @@ public final class AppleMusicLibrary: Library {
     /// or else the cover of the catalog playlist it came from (`AppleMusicReads.catalogCovers`).
     private static func readPlaylists() async throws -> [ClasifyCore.Playlist] {
         let all = try await AppleMusicReads.libraryPlaylists()
-        // CLA-230: one line per playlist, at most 60, so the log keeps room for play lines.
-        for item in all.prefix(60) { PlayLog.shared.add(AppleMusicReads.logLine(item)) }
-        if all.count > 60 { PlayLog.shared.add("... and \(all.count - 60) more playlists") }
-        let items = all.filter { $0.name != AppleMusicReads.favoritesName }
+        let items = AppleMusicReads.named("playlist lines") {  // stall names (log only)
+            // CLA-230: one line per playlist, at most 60, so the log keeps room for play lines.
+            for item in all.prefix(60) { PlayLog.shared.add(AppleMusicReads.logLine(item)) }
+            if all.count > 60 { PlayLog.shared.add("... and \(all.count - 60) more playlists") }
+            return all.filter { $0.name != AppleMusicReads.favoritesName }
+        }
         let catalog = await AppleMusicReads.catalogCovers(items, limit: .seconds(2))  // CLA-235: never holds the list long
-        let playlists = items.map {
-            let cover = AppleMusicReads.cover($0.artwork) ?? catalog[$0.id]
-            return ClasifyCore.Playlist(id: AppleMusicID.playlist($0.id), name: $0.name, tracks: [],
-                                        coverID: cover?.small, largeCoverID: cover?.large)
+        let playlists = AppleMusicReads.named("playlists") {  // stall names (log only)
+            items.map {
+                let cover = AppleMusicReads.cover($0.artwork) ?? catalog[$0.id]
+                return ClasifyCore.Playlist(id: AppleMusicID.playlist($0.id), name: $0.name, tracks: [],
+                                            coverID: cover?.small, largeCoverID: cover?.large)
+            }
         }
         // CLA-235: how many playlists go to the store with a cover.
         PlayLog.shared.add("playlists to the store: \(playlists.filter { $0.coverID != nil }.count) of "

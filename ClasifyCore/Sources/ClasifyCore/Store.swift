@@ -228,7 +228,7 @@ public final class Store {
     public private(set) var state: AppState
     @ObservationIgnored private let player: any Player
     @ObservationIgnored private let library: any Library
-    @ObservationIgnored private let env: Dependencies
+    @ObservationIgnored let env: Dependencies  // internal: the prepared landing copies it (way A, PR 4)
     @ObservationIgnored private var fetches: [Int: Task<Void, Never>] = [:]  // in flight, by token
     /// Counts service switches. A background read with no token that ends after a switch is
     /// dropped, so the old service's lists never show on the new one (CLA-103).
@@ -259,6 +259,10 @@ public final class Store {
     @ObservationIgnored var artLog = MainArtLog()
     /// CLA-336: the play log line per Cover Flow finger gesture.
     @ObservationIgnored var flowLog = FlowGestureLog()
+    /// Way A, PR 4: every write of `state` (each send, the library writer) and the case names of
+    /// the last ones, so a prepared landing knows whether the state moved since its copy.
+    @ObservationIgnored var writes = 0
+    @ObservationIgnored var lastWrites = [String](repeating: "", count: Store.writesKept)
 
     /// CLA-336: the phone asked the Taptic Engine for a flow step's tap (in `onFlowTick`), for
     /// the play log's "taps" count.
@@ -267,7 +271,7 @@ public final class Store {
     /// where the library stays read-only. With none, the center does not hold
     /// (`AppState.hasLibraryWriter`), and an add that still comes ends as `.failed`.
     @ObservationIgnored public var libraryWriter: (any LibraryWriter)? {
-        didSet { state.hasLibraryWriter = libraryWriter != nil }
+        didSet { wrote("libraryWriter"); state.hasLibraryWriter = libraryWriter != nil }
     }
     /// Opens the Spotify app's download page in the browser (card BB). The app sets it.
     @ObservationIgnored public var onGetSpotifyApp: (@MainActor () -> Void)?
@@ -328,13 +332,14 @@ public final class Store {
     public init(
         player: any Player, library: any Library, state: AppState = AppState(), env: Dependencies = .live,
         settings: (any SettingsStore)? = nil, betaFeed: (any BetaFeed)? = nil, activator: (any Activator)? = nil,
-        platform: Platform = .mac
+        platform: Platform = .mac, labs: Bool = true
     ) {
         self.player = player; self.library = library; self.state = state; self.env = env
         settingsStore = settings
         self.betaFeed = betaFeed
         self.activator = activator
         self.state.platform = platform  // CLA-202
+        self.state.labsAllowed = labs  // the store build: before the settings load below
         self.state.hasLibraryWriter = false  // #809: none until the app sets `libraryWriter`
         self.state.words = library.words
         library.onProgress = { [weak self] playlist, done, total, albums in
@@ -542,21 +547,30 @@ public final class Store {
         Mirror(reflecting: action).children.first?.label ?? "\(action)"
     }
 
-    public func send(_ action: Action) {
+    public func send(_ action: Action) { send(action, prepared: nil) }
+
+    func send(_ action: Action, prepared: Prepared?) {
         // First-run freezes (log only): the reducer and the store's own steps, while the first run
         // moves on the phone; off it only sends.
         // Read steps (log only): a library read's result is timed: "read applied: <case> 7.2 ms"
         // (from `ListBuilds.logFrom` ms).
         let timed = ListBuilds.isReadResult(action) && playLog.isOn
         let start = ContinuousClock.now
-        MainWork.shared.measure(MainWork.send(action)) { sendNow(action) }
+        MainWork.shared.measure(MainWork.send(action)) { sendNow(action, prepared: prepared) }
         let ms = timed ? ReadSteps.ms(ContinuousClock.now - start) : 0
         if ms >= ListBuilds.logFrom { playLog.add("read applied: \(Self.caseName(action)) \(ReadSteps.text(ms)) ms") }
     }
 
-    private func sendNow(_ action: Action) {
+    private func sendNow(_ action: Action, prepared: Prepared?) {
+        wrote(playLog.isOn ? Self.caseName(action) : "")
         let before = state
-        let effects = reduce(&state, action, env)
+        let effects: [Effect]
+        if let prepared {  // way A, PR 4: the same reduce, done on a copy off the main thread
+            state = prepared.state
+            effects = prepared.effects
+        } else {
+            effects = reduce(&state, action, env)
+        }
         let now = env.now()
         // How long the state before this action held: read before the action changes it.
         let stateSeconds = timeline.stateSeconds(at: now)
@@ -614,7 +628,7 @@ public final class Store {
                     log.add("read playlists end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
                     self?.fetches[token] = nil
                     if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: ""))) }
-                    self?.send(.playlistsLoaded(token: token, playlists: result))
+                    await self?.sendPrepared(.playlistsLoaded(token: token, playlists: result))
                 }
             case .fetchArtists(let token):
                 let (library, log) = (self.library, playLog)
@@ -625,7 +639,7 @@ public final class Store {
                     log.add("read artists \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
                     self?.fetches[token] = nil
                     if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: AppState.artistsKey))) }
-                    self?.send(.artistsLoaded(token: token, artists: result))
+                    await self?.sendPrepared(.artistsLoaded(token: token, artists: result))
                 }
             case .fetchTracks(let token, let id):
                 let (library, log, cause) = (self.library, playLog, Self.caseName(action))
@@ -636,7 +650,7 @@ public final class Store {
                     log.add("read list \(id) end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
                     self?.fetches[token] = nil
                     if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: id))) }
-                    self?.send(.tracksLoaded(token: token, playlist: id, tracks: result))
+                    await self?.sendPrepared(.tracksLoaded(token: token, playlist: id, tracks: result))
                 }
             case .refreshPlaylists:
                 // CLA-235: which action asks for a quiet reread of the playlist list (a start
@@ -646,7 +660,7 @@ public final class Store {
                 Task(priority: .utility) { [weak self] in
                     let result = await library.rereadPlaylists()
                     guard let self, self.serviceGen == gen else { return }
-                    self.send(.playlistsRefreshed(result))
+                    await self.sendPrepared(.playlistsRefreshed(result)) { [weak self] in self?.serviceGen == gen }
                 }
             case .refreshTracks(let id):
                 playLog.add("list \(id) reread, from \(Self.caseName(action))")  // CLA-235
@@ -654,7 +668,7 @@ public final class Store {
                 Task(priority: .utility) { [weak self] in
                     let result = await library.reread(id)
                     guard let self, self.serviceGen == gen else { return }
-                    self.send(.tracksRefreshed(playlist: id, tracks: result))
+                    await self.sendPrepared(.tracksRefreshed(playlist: id, tracks: result)) { [weak self] in self?.serviceGen == gen }
                 }
             case .refreshArtists:
                 playLog.add("artists reread, from \(Self.caseName(action))")  // CLA-235
@@ -669,7 +683,7 @@ public final class Store {
                 let library = self.library
                 Task(priority: .utility) { [weak self] in
                     let result = await library.tracks(of: id)
-                    self?.send(.artTracksRead(token: token, playlist: id, tracks: result))
+                    await self?.sendPrepared(.artTracksRead(token: token, playlist: id, tracks: result))
                 }
             case .readResumeSong(let list, let id):  // CLA-331
                 let (library, gen) = (self.library, serviceGen)

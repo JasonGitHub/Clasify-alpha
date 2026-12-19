@@ -31,9 +31,18 @@ final class PhoneModel {
     var moveDriver: MoveDriver? { Features(.phone).clockMoves ? frameRate.driver : nil }
     /// CLA-375 proof (CTO 12-19): the hidden Click lab row "Screen moves off the clock", off by
     /// default; on, the screen moves animate as SwiftUI draws them (`PhoneApp`). Remove before 1.0.
-    static let movesOffKey = "moveclock.off"
+    static let movesOffKey = LabSwitches.movesOffKey
+    /// The store build (Jason 23:57 JST 12-19): the archive with `PHONE_STORE` set has no hidden Click
+    /// lab. Every lab switch goes through this gate (`LabSwitches`), so a stored one has no effect.
+    #if PHONE_STORE
+    nonisolated static let labs = LabSwitches(allowed: false)
+    #else
+    nonisolated static let labs = LabSwitches(allowed: true)
+    #endif
     /// Log only (CTO 12-19): the Click lab switches' states, at each activation and each change.
+    /// The store build has no lab, so no line.
     static func logClickLabSwitches() {
+        guard labs.allowed else { return }
         let defaults = UserDefaults.standard
         PlayLog.shared.add(MoveFrames.switchesLine(clock60: defaults.bool(forKey: PhoneFrameRate.clock60Key),
                                                    movesOff: defaults.bool(forKey: movesOffKey)))
@@ -113,7 +122,8 @@ final class PhoneModel {
                 !UIAccessibility.isReduceMotionEnabled && UIApplication.shared.applicationState == .active
             }
         }
-        let store = Store(player: player, library: library, env: env, settings: UserDefaults.standard, platform: .phone)
+        let store = Store(player: player, library: library, env: env, settings: UserDefaults.standard, platform: .phone,
+                          labs: Self.labs.allowed)
         player.send = { [weak store] action in store?.send(action) }
         // CLA-202: one reread after a catalog cover read that still failed, so covers fill.
         library.onRereadForCovers = { [weak store] in

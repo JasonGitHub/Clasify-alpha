@@ -1560,6 +1560,9 @@ public struct AppState: Equatable, Sendable {
     /// #809: the store has a `LibraryWriter` (only the iPhone gives one). The store sets it;
     /// `.reset` keeps it.
     public internal(set) var hasLibraryWriter = false
+    /// The store build's gate for the hidden Click lab (`LabSwitches`, `Store(labs:)`): false = no
+    /// lab, whatever is stored. Set once, before the saved settings load.
+    public internal(set) var labsAllowed = true
     /// CLA-320: the songs whose add runs now, each with true once its "Added to Library" showed
     /// (`.libraryAddStarted`). A second hold of such a song starts no second add.
     public var addsRunning: [String: Bool] = [:]

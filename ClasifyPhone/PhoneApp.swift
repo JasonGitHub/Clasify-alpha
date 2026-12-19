@@ -16,13 +16,16 @@ struct PhoneApp: App {
     var body: some Scene {
         WindowGroup {
             PhoneDevice(store: model.store, artwork: model.artwork.artwork, feel: model.wheelFeel,
-                        send: { model.send($0) }, moveDriver: movesOff ? nil : model.moveDriver)
+                        send: { model.send($0) }, moveDriver: PhoneModel.labs.movesOff(stored: movesOff) ? nil : model.moveDriver)
                 .environment(\.coverFlowGlide, model.frameRate.probe)  // CLA-308 (log only)
                 .environment(\.frameRateRequests, model.frameRate.requests)  // CLA-364
                 .background(PhoneWakeTouch(began: { model.touchBegan() }, ended: { model.touchesEnded() }))  // CLA-226
                 .statusBarHidden(true)
                 // The hidden Click lab switch (`clicklab.on`, 7 Center presses on About). Remove before 1.0.
+                // The store build (`PHONE_STORE`) has no lab: no button, no sheet, no click player choice.
+                #if !PHONE_STORE
                 .overlay(alignment: .topTrailing) { ClickLabGate(store: model.store) }
+                #endif
         }
         // Back from the Settings app, Access is off checks again (as the Mac's didBecomeActive).
         .onChange(of: phase) { _, new in
@@ -46,6 +49,7 @@ struct PhoneApp: App {
     }
 }
 
+#if !PHONE_STORE
 /// The Click lab button, only while the hidden switch is on. Its own small view, so a change of
 /// the store redraws only this, and with the switch off the lab is never built.
 private struct ClickLabGate: View {
@@ -174,3 +178,4 @@ private struct LabVolumeSlider: UIViewRepresentable {
     func makeUIView(context: Context) -> MPVolumeView { MPVolumeView() }
     func updateUIView(_ uiView: MPVolumeView, context: Context) {}
 }
+#endif

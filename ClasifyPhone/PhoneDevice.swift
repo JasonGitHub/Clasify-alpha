@@ -73,7 +73,7 @@ struct PhoneDevice: View {
                                                lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, device: device,
                                                request: request,
                                                note: work.on ? { work.note(from: $0, to: $1, top: 3) } : nil,
-                                               movesOff: Self.measured.contains(name)
+                                               movesOff: PhoneModel.labs.allowed && Self.measured.contains(name)  // no field in the store build
                                                    ? UserDefaults.standard.bool(forKey: PhoneModel.movesOffKey) : nil))
     }
 
