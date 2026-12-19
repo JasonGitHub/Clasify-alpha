@@ -56,12 +56,15 @@ import Testing
     }
 
     /// The opening's times: the line draws from 0.1 to 1.65 s and fades from 1.6 s; the screen
-    /// comes from 1.5 s and flickers on from 1.62 s; Hello starts at 1.75 s.
-    @Test func theOpeningDrawsTheLineThenTheScreenFlickersOn() {
+    /// comes from 1.5 s and fades on from 1.55 s to 2.15 s with no blink; Hello starts at 1.75 s.
+    @Test func theOpeningDrawsTheLineThenTheScreenFadesOn() {
         #expect(close(Opening.drawn(at: 0.1), 0) && close(Opening.drawn(at: 1.65), 1))
         #expect(Opening.line(at: 1.6) == 1 && close(Opening.line(at: 2.05), 0))
         #expect(Opening.screen(at: 1.5) == 0 && close(Opening.screen(at: 1.85), 1))
-        #expect(Opening.dark(at: 1.6) == 1 && close(Opening.dark(at: 1.62 + 0.5 * 0.05), 0.45) && close(Opening.dark(at: 2.2), 0))
+        #expect(Opening.dark(at: 1.55) == 1 && close(Opening.dark(at: 1.85), 0.5) && Opening.dark(at: 2.15) == 0)
+        let darks = stride(from: 1.3, through: 2.4, by: 1.0 / 60).map { Opening.dark(at: $0) }
+        #expect(zip(darks, darks.dropFirst()).allSatisfy { $1 <= $0 })  // only lighter, no blink
+        #expect(Opening.dark(at: Opening.end) == 0)
         #expect(FirstHello.opening == 1.75 && Opening.end <= FirstHello.opening + 0.5)
         // The wheel shows as the line closes its circle.
         #expect(Opening.wheel(drawn: 0.3, circle: 0.4) == 0 && close(Opening.wheel(drawn: 0.4 * 1.12, circle: 0.4), 1))
@@ -149,5 +152,48 @@ import Testing
             // Phase 2 end: the word written, the glow and the tip.
             _ = try render(s, at: 100 + FirstHello.opening + FirstHello.glowAt + 0.6, scale: scale, "hello-end")
         }
+    }
+
+    /// No blink (Jason's build OK 11:54 JST 12-19, mock chip 9): from 1.3 to 2.4 s the screen
+    /// only gets brighter, frame by frame at 60 fps (it went bright, dark, bright, dark). The
+    /// frames are the film for Designer 2's MATCH: `first-run-no-blink-<frame>@<n>x.png`, frame
+    /// 0 = 1.3 s, and `first-run-no-blink-brightness@<n>x.txt`.
+    @Test func theScreenOnlyGetsBrighterAsItComesOn() throws {
+        try AppState.$firstRunFadeOn.withValue(true) { try screenComesOn() }
+    }
+
+    func screenComesOn() throws {
+        let s = hello()
+        let look = PhoneLook(size: Self.proMax, safe: Self.safe, screenHeight: PocketMeasures.phone.screenHeight)
+        for scale in [1, 3] {
+            var means: [Double] = []
+            for frame in 0...66 {
+                let t = 1.3 + Double(frame) / 60
+                let shot = try render(s, at: 100 + t, scale: scale, String(format: "no-blink-%02d", frame))
+                means.append(meanBrightness(shot, in: look.screen.insetBy(dx: 6, dy: 6), scale))  // clear of the line round the frame
+            }
+            let lines = means.enumerated().map { String(format: "%.3f s  %.2f", 1.3 + Double($0.offset) / 60, $0.element) }
+            if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
+                try lines.joined(separator: "\n").write(toFile: dir + "/first-run-no-blink-brightness@\(scale)x.txt",
+                                                        atomically: true, encoding: .utf8)
+            }
+            for i in 1..<means.count {
+                #expect(means[i] >= means[i - 1] - 0.05, "the screen got darker at \(lines[i]) (was \(lines[i - 1]))")
+            }
+            #expect(means.last ?? 0 > (means.first ?? 0) + 1)  // it does come on
+        }
+    }
+
+    /// The mean of r, g and b (0-255) over `rect`, every 2 points.
+    func meanBrightness(_ b: NSBitmapImageRep, in rect: CGRect, _ scale: Int) -> Double {
+        var sum = 0.0, n = 0.0
+        for y in stride(from: rect.minY + 1, to: rect.maxY, by: 2) {
+            for x in stride(from: rect.minX + 1, to: rect.maxX, by: 2) {
+                let c = rgb(b, x, y, scale)
+                sum += Double(c.r + c.g + c.b) / 3
+                n += 1
+            }
+        }
+        return n > 0 ? sum / n : 0
     }
 }
