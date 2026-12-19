@@ -130,11 +130,15 @@ import Testing
         s.loadedTracks = []
         #expect(!CoverFlowTiny.listsComplete(s))
         s.playlistsLoaded = true
+        #expect(!CoverFlowTiny.listsComplete(s))  // the album list is still read
+        s.loadedTracks.insert(s.albumsList)
         #expect(!CoverFlowTiny.listsComplete(s))  // the All list is still read
         s.loadedTracks.insert(Playlist.allSongsID)
         #expect(CoverFlowTiny.listsComplete(s))
         s.loadedTracks = []
         s.songsScope = .libraryOnly
+        #expect(!CoverFlowTiny.listsComplete(s))  // Library Only: the album list is still read
+        s.loadedTracks.insert(s.albumsList)
         #expect(CoverFlowTiny.listsComplete(s))  // Library Only: no All list in the albums
     }
 
