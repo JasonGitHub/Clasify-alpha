@@ -13,8 +13,11 @@ public final class KeptMerge<Value: Sendable> {
 
     public nonisolated init() {}
 
-    /// The kept or running build of this generation (`kept` true), or else a new one.
-    public func value(build: @escaping @MainActor () async throws -> Value) async throws -> (value: Value, kept: Bool) {
+    /// The kept or running build of this generation (`kept` true), or else a new one. A value
+    /// for which `keep` says no (a part of it could not be read) goes to those that wait for it,
+    /// but is not kept, so the next ask builds again (Codex on #1063).
+    public func value(keep: @escaping @MainActor (Value) -> Bool = { _ in true },
+                      build: @escaping @MainActor () async throws -> Value) async throws -> (value: Value, kept: Bool) {
         let task: Task<Value, any Error>
         let wasKept: Bool
         if let kept, kept.generation == generation {
@@ -25,7 +28,9 @@ public final class KeptMerge<Value: Sendable> {
             wasKept = false
         }
         do {
-            return (try await task.value, wasKept)
+            let value = try await task.value
+            if !keep(value), kept?.build == task { kept = nil }
+            return (value, wasKept)
         } catch {
             if kept?.build == task { kept = nil }
             throw error

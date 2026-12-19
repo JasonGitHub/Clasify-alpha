@@ -89,6 +89,9 @@ public enum AppleMusicReads {
     struct MergedForPlay: Sendable {
         let songs: [Song]
         let keys: [ClasifyCore.Track]
+        /// Every playlist read worked. A merge with a playlist left out is used but not kept,
+        /// so the next ask reads that playlist again, as before (Codex on #1063).
+        let complete: Bool
     }
     private static let mergedForPlay = KeptMerge<MergedForPlay>()
     private struct MergeFailed: Error {}
@@ -99,7 +102,7 @@ public enum AppleMusicReads {
 
     private static func mergedAll() async -> MergedForPlay? {
         let started = ContinuousClock.now
-        guard let merged = try? await mergedForPlay.value(build: buildAll) else { return nil }
+        guard let merged = try? await mergedForPlay.value(keep: { $0.complete }, build: buildAll) else { return nil }
         if merged.kept {  // song-start stall (log only): the kept list was used
             PlayLog.shared.add("merged songs for play: kept (generation \(mergedForPlay.generation)), "
                 + "\(merged.value.songs.count) songs, \(PlayLog.ms(since: started)) ms")
@@ -136,7 +139,8 @@ public enum AppleMusicReads {
         let keysMs = PlayLog.ms(since: keying)
         let ordering = ContinuousClock.now
         let order = MergedSongs.titleOrder(keys)
-        let merged = MergedForPlay(songs: order.map { all[$0] }, keys: order.map { keys[$0] })
+        let merged = MergedForPlay(songs: order.map { all[$0] }, keys: order.map { keys[$0] },
+                                   complete: reads.songs.count == reads.lists.count)
         PlayLog.shared.add("merged songs for play times: songs \(libraryMs) ms, playlists \(readsMs) ms, merge \(mergeMs) ms, "
             + "keys \(keysMs) ms, order \(PlayLog.ms(since: ordering)) ms, all \(PlayLog.ms(since: started)) ms")
         return merged

@@ -70,6 +70,17 @@ import Testing
         #expect(next.value == ["run 2"] && !next.kept && builds.runs == 2)
     }
 
+    /// Codex on #1063: a merge with a playlist that could not be read is used, not kept.
+    @Test func aValueWithAMissingPartIsUsedButNotKept() async throws {
+        let merge = KeptMerge<[String]>(), builds = Builds()
+        let first = try await merge.value(keep: { _ in builds.runs > 1 }) { try await builds.build() }
+        #expect(first.value == ["run 1"] && !first.kept)
+        let second = try await merge.value(keep: { _ in builds.runs > 1 }) { try await builds.build() }
+        #expect(second.value == ["run 2"] && !second.kept)
+        let third = try await merge.value(keep: { _ in builds.runs > 1 }) { try await builds.build() }
+        #expect(third.value == ["run 2"] && third.kept && builds.runs == 2)
+    }
+
     @Test func aFailedBuildIsNotKept() async throws {
         let merge = KeptMerge<[String]>(), builds = Builds()
         builds.fails = true
