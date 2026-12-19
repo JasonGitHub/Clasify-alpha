@@ -1309,6 +1309,9 @@ public struct AppState: Equatable, Sendable {
     /// CLA-367 PR 3: the cover IDs remembered from the last launches (`RememberedCoverIDs`), on
     /// the heap as Search's.
     var coverIDsBox = Heap(RememberedCoverIDs())
+    /// Saved library lists (Jason 15:34 JST 12-19): the lists shown from the file until a read
+    /// answers them (`SavedListsState`), on the heap as Search's.
+    var savedListsBox = Heap(SavedListsState())
     /// What is typed on Search. `searchResults` follows it and the library (the reducer computes
     /// it in one place). `searchPicked`: a row is selected; until the wheel or Return, none is,
     /// and `Frame.sel` stays 0.

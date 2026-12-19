@@ -248,7 +248,9 @@ import Testing
             if i.isMultiple(of: 2) { g.tick(at: t + 0.001, period: 1.0 / 60) }
         }
         // 0.15 s moving: 5 new places = 33 per s; 4 counted ticks (the first starts the count) = 27.
-        #expect(g.line()?.hasSuffix("; places 5 of frames 10, moves per s 33, ticks per s 27") == true)
+        #expect(g.line()?.hasSuffix("; places 5 of frames 10, moves per s 33, ticks per s 27; way clock, clock at 60 Hz switch off") == true)
+        g.clock60 = true
+        #expect(g.line()?.hasSuffix("; way clock, clock at 60 Hz switch on") == true)
         var none = CoverFlowGlide()
         none.frame(at: 0, covers: 1)
         #expect(none.line()?.contains("places") == false)

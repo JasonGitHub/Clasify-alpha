@@ -111,6 +111,10 @@ public struct Features: Equatable, Sendable {
     /// Cover Flow cover in memory (`CoverFlowTiny`), drawn while the real cover is not in memory.
     /// The phone only.
     public var coverFlowTiny: Bool
+    /// Saved library lists (Jason "yes do this" 15:34 JST 12-19): the lists of the last launches
+    /// show at once from a file in Caches (`SavedLists`), and the launch reads replace them. The
+    /// phone only.
+    public var savedLists: Bool
     /// CLA-365 way A (Jason "Sure" 12-17, log only): the downloaded-only library read and the
     /// "downloaded:" play-log lines. The phone only.
     public var downloadedProbe: Bool
@@ -193,6 +197,7 @@ public struct Features: Equatable, Sendable {
         brightness = !mac
         fastFrames = !mac
         coverFlowTiny = !mac
+        savedLists = !mac
         downloadedProbe = !mac
         fastSpin = mac ? .mac : .phone
         coverFlowFollow = !mac
@@ -215,8 +220,10 @@ public struct Features: Equatable, Sendable {
     /// Hz now. At 60 Hz (Low Power Mode, no ProMotion, or `screenMax` unknown) it moves as on 139,
     /// on SwiftUI's schedule. `period`: the display link's frame time at its last tick, if it ran;
     /// over 1/90 s the screen draws at 60 (also when heat holds it there).
-    public static func stripOnClock(screenMax: Int, lowPower: Bool, period: Double? = nil) -> Bool {
-        !lowPower && screenMax > 60 && (period.map { $0 < 1.0 / 90 } ?? true)
+    /// `force`: the hidden Click lab switch `flowclock60.on` (root fix proof; remove before 1.0)
+    /// keeps the strip on the clock at every rate.
+    public static func stripOnClock(screenMax: Int, lowPower: Bool, period: Double? = nil, force: Bool = false) -> Bool {
+        force || (!lowPower && screenMax > 60 && (period.map { $0 < 1.0 / 90 } ?? true))
     }
 
     /// The Settings Service row's next value: `MusicService.next`, past the services that this

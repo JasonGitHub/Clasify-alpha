@@ -107,7 +107,10 @@ extension ReducerRun {
             return fx.append(.refreshArtists)
         }
         let key = s.readKey(screen)
-        guard !s.offline, now - (s.readAt[key] ?? 0) >= limit, !s.refreshing.contains(key) else { return }
+        // Saved lists: a list shown from the file was never read in this launch: it reads now,
+        // whatever the clock says.
+        let old = s.savedListsBox.value.fromFile.contains(key) || now - (s.readAt[key] ?? 0) >= limit
+        guard !s.offline, old, !s.refreshing.contains(key) else { return }
         s.refreshing.insert(key)
         fx.append(key.isEmpty ? .refreshPlaylists : .refreshTracks(playlist: key))
     }
@@ -262,7 +265,7 @@ extension ReducerRun {
         case .playlistsLoaded(let token, let playlists):
             guard top.loading, top.token == token else { return }  // stale load
             defer { readAgainIfOld(AppState.readKey(.playlists)) }  // CLA-367
-            if let playlists { setPlaylists(playlists); keepCoverFlow() }
+            if let playlists { setPlaylists(playlists); savedPlaylistsAnswered(); keepCoverFlow() }
             finishLoad(token, ok: playlists != nil)
 
         case .playlistsRefreshed(let playlists):
@@ -278,8 +281,9 @@ extension ReducerRun {
                 return
             }
             let old = s.rows(for: Frame(screen: .playlists))
-            let again = s.playlistsLoaded
+            let again = s.playlistsLoaded && !s.savedListsBox.value.fromFile.contains(AppState.readKey(.playlists))
             setPlaylists(playlists)
+            savedPlaylistsAnswered()  // saved lists: the read list replaces the file's
             firstRunPlaylists(again: again)  // covers flow: the "playlists with covers" part
             keepSelection(on: .playlists, old: old)
             keepCoverFlow()
@@ -320,6 +324,8 @@ extension ReducerRun {
             s.rememberedCoverIDs = RememberedCoverIDs(table)
             s.fillRememberedCovers()
 
+        case .listsRemembered(let lists): listsRemembered(lists)
+
         case .tracksRefreshed, .artTracksRead: applyRefresh()
 
         case .tracksLoaded(let token, let id, let tracks):
@@ -343,6 +349,7 @@ extension ReducerRun {
                 }
                 s.loadedTracks.insert(id)
                 s.readAt[id] = now
+                noteSavedListRead(id, read)  // saved lists
             }
             if late { return firstRunLateRead(ok: tracks != nil) }
             if underNow {
@@ -391,8 +398,10 @@ extension ReducerRun {
             guard s.refreshing.remove(id) != nil else { return }
             // CLA-367 (Codex on #982): All is not the list on screen; it reads again by itself.
             defer { if readAgainIfOld(id), id == Playlist.allSongsID { readAllForAlbums() } }
-            guard let read = tracks, let i = s.library.firstIndex(where: { $0.id == id })  // the playlist is gone
-            else { return }
+            guard let read = tracks, s.library.contains(where: { $0.id == id }) else { return }  // the playlist is gone
+            // Saved lists: first, as another account's file lists leave `library` (Codex on #1077).
+            if s.savedListsBox.value.fromFile.contains(id) { savedListAnswered(id, read) }
+            guard let i = s.library.firstIndex(where: { $0.id == id }) else { return }
             let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
             // The screens that show this list: the song list, and for Liked Songs, Albums and its albums.
             var screens = [Screen.tracks(playlist: id)]
@@ -444,6 +453,7 @@ extension ReducerRun {
             }
             if let ref = s.current, let playing, s.track(ref) == nil { keepExtra(playing) }
             s.readAt[id] = now
+            noteSavedListRead(id, read)  // saved lists
             for (screen, rows) in zip(screens, old) { keepSelection(on: screen, old: rows) }
             if let oldAlbums { keepAlbums(old: oldAlbums) }  // CLA-250
             if let oldArtists { keepSelection(on: .artists, old: oldArtists) }
@@ -475,10 +485,15 @@ extension ReducerRun {
                 if let ref = s.current, ref.playlist == id, let shown = s.extraTracks.last(where: { $0.id == ref.track }),
                     let i = read.firstIndex(where: { $0.id == ref.track }) { kept?[i] = shown }
             }
-            guard let read = kept, !s.loadedTracks.contains(id) else { return }
+            // Saved lists: a list shown from the file takes its first read in place.
+            let file = s.savedListsBox.value.fromFile.contains(id)
+            guard let read = kept, !s.loadedTracks.contains(id) || file else { return }
+            if file { savedListAnswered(id, read) }
+            let oldSongs = file ? s.rows(for: Frame(screen: .tracks(playlist: id))) : nil
             if id == Playlist.allSongsID { firstRunSongCovers(read, all: true) }  // the All read at Allow: after the first read's
             let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
-            let oldAlbums = id == Playlist.allSongsID && s.albumsHaveAll ? s.rows(for: Frame(screen: .albums)) : nil  // CLA-250
+            let albumsFrom = id == Playlist.allSongsID && s.albumsHaveAll || file && id == Playlist.libraryID
+            let oldAlbums = albumsFrom ? s.rows(for: Frame(screen: .albums)) : nil  // CLA-250
             let oldArtists = oldAlbums == nil ? nil : s.rows(for: Frame(screen: .artists))  // step E
             // Kept like an open's read, so opening the playlist later needs no read.
             if let i = s.library.firstIndex(where: { $0.id == id }) {
@@ -496,8 +511,10 @@ extension ReducerRun {
             }
             s.loadedTracks.insert(id)
             s.readAt[id] = now
+            noteSavedListRead(id, read)  // saved lists
             if let oldAlbums { keepAlbums(old: oldAlbums) }
             if let oldArtists { keepSelection(on: .artists, old: oldArtists) }
+            if let oldSongs { keepSelection(on: .tracks(playlist: id), old: oldSongs); keepCoverFlow() }
         default: break
         }
     }

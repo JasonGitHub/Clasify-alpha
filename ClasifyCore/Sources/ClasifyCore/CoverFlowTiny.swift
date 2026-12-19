@@ -2,7 +2,8 @@
 /// a small copy of every Cover Flow cover, kept in memory on the phone and drawn whenever the real
 /// cover is not in memory, so a cover on screen shows a picture in flight and at the stop. The
 /// copies are made in the background from the cover files on disk, and from each cover that loads.
-/// Nothing new goes to disk. The rules here are plain values, so they test on Linux.
+/// Tiny on disk (Jason decided 2026-12-19 15:34 JST): they are also kept in one file in Caches
+/// (`TinyCoverPack`), read at launch. The rules here are plain values, so they test on Linux.
 public enum CoverFlowTiny {
     /// Codex on #983: changes when the Cover Flow list changes, also when only its covers do (a
     /// reread that brings missing covers keeps the album count). Order-free, so equal lists give
@@ -114,6 +115,10 @@ extension CoverFlowTiny {
         /// A build started in this launch (the first one may skip the hold).
         var started = false
 
+        /// Tiny on disk: cover files came to disk (a first run's fetch): the next tick builds
+        /// their copies (the build makes only the missing ones).
+        public mutating func filesCame() { builtFor = nil }
+
         /// Cover Flow opened, or the app became active.
         public mutating func visit() {
             guard waitsForVisit else { return }
@@ -157,5 +162,22 @@ extension CoverFlowTiny {
             lastAt = now
             return true
         }
+    }
+}
+
+extension CoverFlowTiny {
+    /// Tiny on disk (Jason 15:34 JST 12-19): the cover files a first run fetches for the small
+    /// copies: each item's first file (the small cover, else the large one), the nearest to the
+    /// selected item first. Only Apple Music covers go to disk (`CoverDisk.keeps`, in the fetch).
+    public static func fetchIDs(in state: AppState) -> [String] {
+        items(in: state).compactMap(\.sources.first)
+    }
+
+    /// "cover flow small files: asked 601, on disk 113, fetched 486, failed 2, 9.8 MB, 41.2 s",
+    /// and ", left 5" when the network stopped being fit during the run.
+    public static func fetchLine(asked: Int, kept: OfflineCovers.Kept, seconds: Double) -> String {
+        "cover flow small files: asked \(asked), on disk \(kept.onDisk), fetched \(kept.fetched), failed \(kept.failed), "
+            + String(format: "%.1f MB, %.1f s", Double(kept.bytes) / 1_000_000, max(seconds, 0))
+            + (kept.left > 0 ? ", left \(kept.left)" : "")
     }
 }
