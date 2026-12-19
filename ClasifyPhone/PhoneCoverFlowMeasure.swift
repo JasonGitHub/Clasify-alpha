@@ -31,8 +31,15 @@ final class PhoneFrameRate: NSObject {
         requests = FrameRateRequests(enabled: fastFrames, now: { CACurrentMediaTime() })
         super.init()
         probe.asked = requests.request.glideAsked
-        probe.onGlideStart = { [weak self] in self?.start() }
-        requests.onMoveStart = { [weak self] in self?.start() }
+        probe.onGlideStart = { [weak self] in
+            self?.start()
+            self?.timeWork(at: CACurrentMediaTime())  // smooth moves PR 1 (log only)
+        }
+        requests.onMoveStart = { [weak self] in
+            self?.start()
+            self?.timeWork(at: CACurrentMediaTime())
+        }
+        probe.note = { MainWork.shared.note(from: $0, to: $1, top: 3) }  // smooth moves PR 1: the gaps line
         driver.onBegin = { [weak self] in self?.clockBegan() }
         Self.current = self
         // 60 Hz fault (build 140): the strip moves on the clock only above 60 Hz, so read the
@@ -72,6 +79,7 @@ final class PhoneFrameRate: NSObject {
     /// end place if no tick comes for `MoveDriver.stall` (link held, app away, main thread late).
     private func clockBegan() {
         start()
+        timeWork(at: CACurrentMediaTime())  // smooth moves PR 1 (log only)
         guard watch == nil else { return }
         watch = Task { @MainActor [weak self] in
             while !Task.isCancelled {
@@ -115,7 +123,15 @@ final class PhoneFrameRate: NSObject {
         countDrawnStep(at: link.timestamp)
         let gliding = probe.tick(at: link.timestamp, period: period)
         let moving = requests.tick(at: link.timestamp, period: period, gliding: false)
+        timeWork(at: link.timestamp)  // smooth moves PR 1 (log only)
         if !gliding && !moving && !driver.running { stop() }
+    }
+
+    /// Smooth moves PR 1 (log only): `MainWork` times the main thread while a screen move, a move
+    /// clock hold or a Cover Flow glide runs, and `MainWork.linger` after. The link's ticks, a
+    /// move's or glide's start and the app's beat call it, so it also turns off with no link.
+    func timeWork(at now: Double) {
+        MainWork.shared.active(driver.running || probe.moving(at: now) || requests.moveAsks, now: now)
     }
 
     private func stop() {

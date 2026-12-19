@@ -545,7 +545,13 @@ public final class Store {
     public func send(_ action: Action) {
         // First-run freezes (log only): the reducer and the store's own steps, while the first run
         // moves on the phone; off it only sends.
-        FirstRunWork.shared.measure(FirstRunWork.send(action)) { sendNow(action) }
+        // Read steps (log only): a library read's result is timed: "read applied: <case> 7.2 ms"
+        // (from `ListBuilds.logFrom` ms).
+        let timed = ListBuilds.isReadResult(action) && playLog.isOn
+        let start = ContinuousClock.now
+        MainWork.shared.measure(MainWork.send(action)) { sendNow(action) }
+        let ms = timed ? ReadSteps.ms(ContinuousClock.now - start) : 0
+        if ms >= ListBuilds.logFrom { playLog.add("read applied: \(Self.caseName(action)) \(ReadSteps.text(ms)) ms") }
     }
 
     private func sendNow(_ action: Action) {

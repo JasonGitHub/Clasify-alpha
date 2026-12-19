@@ -41,7 +41,7 @@ struct PhoneDevice: View {
         var marks: [(String, Double)] = []
         if phase == "exit", let built = Self.marks["menu built"] { marks.append(("menu built", built)) }
         // First-run freezes (log only): the work inside each of the two longest steps.
-        let notes = FirstRunFrames.longestSteps(times, count: 2).map { FirstRunWork.shared.note(from: times[$0], to: times[$0 + 1]) }
+        let notes = FirstRunFrames.longestSteps(times, count: 2).map { MainWork.shared.note(from: times[$0], to: times[$0 + 1]) }
         PlayLog.shared.add(FirstRunFrames.line(phase, times: times, draws: draws, interval: 1.0 / 60,
                                                screenMax: screen?.maximumFramesPerSecond ?? 0,
                                                lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
@@ -65,9 +65,12 @@ struct PhoneDevice: View {
         }
         let device = MoveFrames.Device(thermal: Self.thermal(ProcessInfo.processInfo.thermalState),
                                        reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        // Smooth moves PR 1 (log only): the work in the move's two longest steps (`MainWork`).
+        let work = MainWork.shared
         PlayLog.shared.add(MoveFrames.line(name, times: times, screenMax: screen?.maximumFramesPerSecond ?? 0,
                                                lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, device: device,
-                                               request: request))
+                                               request: request,
+                                               note: work.on ? { work.note(from: $0, to: $1, top: 3) } : nil))
     }
 
     /// Move-120: the moves whose drawn steps the markers measure.

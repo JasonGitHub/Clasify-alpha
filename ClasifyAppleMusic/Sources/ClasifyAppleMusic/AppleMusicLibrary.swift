@@ -242,18 +242,26 @@ public final class AppleMusicLibrary: Library {
         }
         let readsMs = PlayLog.ms(since: reading)
         let merging = ContinuousClock.now
-        var seen = Set(all.map(\.id))
-        for tracks in reads.compactMap({ $0 }) {
-            for track in tracks where seen.insert(track.id).inserted { all.append(track) }
+        var steps = ReadSteps("all songs", songs: 0)  // read steps (log only)
+        var seen = Set<String>()
+        AppleMusicReads.step(&steps, "merge") {
+            seen = Set(all.map(\.id))
+            for tracks in reads.compactMap({ $0 }) {
+                for track in tracks where seen.insert(track.id).inserted { all.append(track) }
+            }
         }
         PlayLog.shared.add("merged Songs list: \(seen.count) songs, \(reads.compactMap { $0 }.count) of \(lists.count) playlists read")  // CLA-230
-        PlayLog.shared.add(ClasifyCore.OutsideAlbum.countLine(all))  // CLA-333: counts only
-        PlayLog.shared.add(ClasifyCore.LibraryJoin.countLine(all))  // CLA-340: counts only
+        AppleMusicReads.step(&steps, "counts") {
+            PlayLog.shared.add(ClasifyCore.OutsideAlbum.countLine(all))  // CLA-333: counts only
+            PlayLog.shared.add(ClasifyCore.LibraryJoin.countLine(all))  // CLA-340: counts only
+        }
         let mergeMs = PlayLog.ms(since: merging)
         let ordering = ContinuousClock.now
-        let ordered = ClasifyCore.Track.titleOrder(all)
+        let ordered = AppleMusicReads.step(&steps, "order") { ClasifyCore.Track.titleOrder(all) }
         PlayLog.shared.add("merged Songs list times: songs \(songsMs) ms, playlists \(readsMs) ms, merge \(mergeMs) ms, "
             + "order \(PlayLog.ms(since: ordering)) ms")
+        steps.songs = all.count
+        PlayLog.shared.add(steps.line)
         return ordered
     }
 

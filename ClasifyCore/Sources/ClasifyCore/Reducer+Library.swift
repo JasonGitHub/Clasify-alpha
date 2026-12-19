@@ -339,6 +339,8 @@ extension ReducerRun {
             guard onCovers || underNow || late || (top.loading && top.token == token) else { return }  // stale load
             defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
             if let read = tracks {
+                // Saved lists: the file came in while this read ran (Codex on #1080).
+                if s.savedListsBox.value.fromFile.contains(id) { savedListAnswered(id, read) }
                 let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
                 if let i = s.library.firstIndex(where: { $0.id == id }) {
                     s.library[i].tracks = tracks; s.library[i].trackCount = tracks.count
