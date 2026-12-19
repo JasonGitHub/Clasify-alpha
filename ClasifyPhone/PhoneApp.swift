@@ -54,16 +54,17 @@ private struct ClickLabGate: View {
         Group {
             if store.state.clickLab || argument { ClickLab() }
         }
-        // Switched off: the clicks go back to the original levels.
-        .onChange(of: store.state.clickLab) { _, on in
-            if !on { Clicker.shared.calibrate(ClickCalibration()) }
+        .onChange(of: store.state.clickLab || argument) { _, active in
+            if !active { Clicker.shared.useSystemSound(false) }
         }
     }
 }
 
 private struct ClickLab: View {
     @State private var visible = false
-    @State private var settings = ClickCalibration()
+    @State private var systemSound = false
+    @State private var switching = false
+    @State private var rapid = false
     @State private var message = ""
     @State private var burst: Task<Void, Never>?
     @Environment(\.scenePhase) private var phase
@@ -81,72 +82,63 @@ private struct ClickLab: View {
             .sheet(isPresented: $visible, onDismiss: stop) {
                 NavigationStack {
                     Form {
-                        Picker("Mode", selection: $settings.mode) {
-                            ForEach(ClickCalibration.Mode.allCases, id: \.self) { mode in
-                                Text(mode.rawValue.capitalized).tag(mode)
+                        Section("Playback") {
+                            Picker("Player", selection: Binding(get: { systemSound }, set: selectPlayer)) {
+                                Text("A · Media").tag(false)
+                                Text("B · System").tag(true)
                             }
+                            .pickerStyle(.segmented)
+                            .disabled(switching)
+                            Text("Both use the same Classic click. System may sound through the phone speaker even with headphones connected.")
+                            if !message.isEmpty { Text(message) }
                         }
-                        .pickerStyle(.segmented)
-                        Section("System volume • affects music too") {
+                        Section("Media volume • affects music too") {
                             LabVolumeSlider().frame(height: 34)
                             TimelineView(.periodic(from: .now, by: 0.2)) { _ in
                                 let volume = Double(session.outputVolume)
-                                let gain = settings.gain(volume: volume, speaker: speaker)
-                                Text("Volume \(volume, format: .percent) · Click gain \(Double(gain), format: .percent)")
+                                Text("Media \(volume, format: .percent)")
                                     .monospacedDigit()
-                                if !speaker { Text("Speaker disconnected. Using original levels.") }
+                                if !speaker { Text("External audio route active.") }
                             }
-                            if settings.mode == .reference {
-                                Text("Choose the sound you like at 20–40% volume. Save it as the target for Compensated.")
-                                Button("Use current speaker volume as target") {
-                                    let volume = Double(session.outputVolume)
-                                    guard speaker, (0.20...0.40).contains(volume) else {
-                                        message = "Select the iPhone speaker and set volume to 20–40%."
-                                        return
-                                    }
-                                    message = ""
-                                    settings.target = volume
-                                }
-                            }
-                            if !message.isEmpty { Text(message) }
-                            Text("Target \(settings.target, format: .percent)")
+                            Toggle("Rapid clicks (25 ms apart)", isOn: $rapid)
+                                .disabled(burst != nil)
                             Button(burst == nil ? "Play 20 clicks" : "Stop") {
                                 if burst == nil { play() } else { stop() }
                             }
+                            .disabled(switching)
                         }
-                        Section("Speaker measurements") {
-                            Text("In Original, measure each burst externally at 5%, 10%, … 100%. Paste 20 increasing median dB levels, separated by spaces.")
-                            TextField("Optional dB levels", text: $settings.readings, axis: .vertical)
-                            Text(settings.measured ? "Measured curve ready." : settings.readings.isEmpty
-                                 ? "Compensated uses an uncalibrated estimate."
-                                 : "Invalid curve. Using original levels.")
+                        Section("Listen on the phone") {
+                            Text("Compare A and B at 25%, zero and full media volume. Repeat with Silent Mode on. Tap Done to try the selected player on the wheel.")
                         }
                     }
-                    .navigationTitle("Click calibration")
+                    .navigationTitle("Click lab")
                     .toolbar { Button("Done") { visible = false } }
                 }
             }
-            .onChange(of: settings) { _, value in
-                stop()
-                Clicker.shared.calibrate(value)
-            }
+            .onDisappear(perform: stop)
             .onChange(of: phase) { _, value in
                 if value != .active { stop() }
             }
     }
 
-    private func play() {
-        guard speaker, session.outputVolume > 0 else {
-            message = "Use the iPhone speaker with volume above zero."
-            return
+    private func selectPlayer(_ enabled: Bool) {
+        stop()
+        switching = true
+        Clicker.shared.useSystemSound(enabled) { success in
+            systemSound = success && enabled
+            message = success ? "" : "Could not register the system sound. Media is active."
+            switching = false
         }
-        message = ""
+    }
+
+    private func play() {
+        let interval = Duration.milliseconds(rapid ? 25 : 150)
         burst = Task { @MainActor in
             defer { if !Task.isCancelled { burst = nil } }
             for _ in 0..<20 {
-                guard !Task.isCancelled, speaker, phase == .active else { return }
+                guard !Task.isCancelled, phase == .active else { return }
                 Clicker.shared.click()
-                do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+                do { try await Task.sleep(for: interval) } catch { return }
             }
         }
     }

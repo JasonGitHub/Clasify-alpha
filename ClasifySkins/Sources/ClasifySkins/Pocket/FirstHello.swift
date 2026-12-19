@@ -353,9 +353,9 @@ struct FirstHelloWord: View {
 // MARK: - The opening (mock 26 `intro()` with `IV=2`)
 
 /// One line of light draws the wheel, then the screen's frame; the wheel labels light up as it
-/// passes; the screen flickers on. Times in seconds since the opening started.
+/// passes; the screen fades on. Times in seconds since the opening started.
 enum Opening {
-    /// Everything has its built look from here (the flicker ends at 2.12 s).
+    /// Everything has its built look from here (the screen is on at 2.15 s).
     static let end = 2.2
     /// The labels' light has died down by here.
     static let labelsEnd = 4.0
@@ -368,19 +368,14 @@ enum Opening {
     static func line(at t: Double) -> Double { 1 - FirstHello.smooth((t - 1.6) / 0.45) }
     /// The screen and its frame come in from 1.5 s in 0.35 s.
     static func screen(at t: Double) -> Double { FirstHello.smooth((t - 1.5) / 0.35) }
-    /// The black over the screen; it flickers off from 1.62 s.
-    static func dark(at t: Double) -> Double { 1 - flick((t - 1.62) / 0.5) }
+    /// The black over the screen; it fades off from 1.55 s to 2.15 s, before `end` (no blink:
+    /// Jason's build OK 11:54 JST 12-19, mock chip 9).
+    static func dark(at t: Double) -> Double { 1 - FirstHello.smooth((t - 1.55) / 0.6) }
+    /// The one black over the screen (`OpeningDark`): the screen shows `screen(at:)` x
+    /// (1 - `dark(at:)`) of itself, as if the whole screen faded in under the dark layer.
+    static func cover(at t: Double) -> Double { 1 - screen(at: t) * (1 - dark(at: t)) }
     /// The wheel shows as the line closes its circle (`circle`: the circle's share of the line).
     static func wheel(drawn: Double, circle: Double) -> Double { FirstHello.smooth((drawn - circle * 0.82) / (circle * 0.3)) }
-
-    static func flick(_ u: Double) -> Double {
-        if u <= 0 { return 0 }
-        if u < 0.12 { return 0.55 }
-        if u < 0.26 { return 0.12 }
-        if u < 0.36 { return 0.7 }
-        if u < 0.44 { return 0.4 }
-        return 0.4 + 0.6 * FirstHello.smooth((u - 0.44) / 0.56)
-    }
 
     /// When the line passes the label at share `f` of the circle (the mock's `LT`).
     static func labelTime(_ f: Double, circle: Double) -> Double {
@@ -462,7 +457,8 @@ extension EnvironmentValues {
     @Entry public var firstRunFrames: (@MainActor @Sendable (_ phase: String, _ times: [Double], _ draws: [Double]) -> Void)? = nil
 }
 
-/// A part of the phone during the opening: the screen and its frame fade in; the wheel fades in
+/// A part of the phone during the opening: the screen's frame fades in (the screen itself comes
+/// on under `OpeningDark`, one black, so its layers do not show through each other); the wheel fades in
 /// and grows from 94 %. After the opening, the part as built; the clock stops.
 struct OpeningPart: ViewModifier {
     enum Part { case screen, wheel }
@@ -487,7 +483,7 @@ struct OpeningPart: ViewModifier {
     }
 }
 
-/// The black over the screen until it flickers on.
+/// The one black over the screen until it has come on (`Opening.cover`).
 struct OpeningDark: View {
     @Environment(\.firstRunOpening) private var opening
     @Environment(\.animationTime) private var fixedTime
@@ -497,7 +493,7 @@ struct OpeningDark: View {
         if let opening, !over {
             TimelineView(.animation(paused: fixedTime != nil || opening.waiting)) { context in
                 let t = opening.time(at: fixedTime ?? context.date.timeIntervalSinceReferenceDate)
-                Color.black.opacity(Opening.dark(at: t))
+                Color.black.opacity(Opening.cover(at: t))
                     .task(id: t >= Opening.end) { if fixedTime == nil, t >= Opening.end { over = true } }
             }
             .allowsHitTesting(false)
