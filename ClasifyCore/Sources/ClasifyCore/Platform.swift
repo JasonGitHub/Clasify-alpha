@@ -154,6 +154,10 @@ public struct Features: Equatable, Sendable {
     /// 120 Hz clock (`MoveDriver`), not from SwiftUI's animation, which the phone draws at 60. The
     /// phone only; the Mac moves as before.
     public var clockMoves: Bool
+    /// Flow glide 120 (CTO-approved plan 19-12): the Cover Flow strip (thumb follow, coast and
+    /// glide) takes its place from the same clock, with the same curves. Its own switch, so a
+    /// strip fault never turns the screen moves' clock off. The phone only.
+    public var clockStrip: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -201,6 +205,7 @@ public struct Features: Equatable, Sendable {
         firstRunFade = !mac
         clickLab = !mac
         clockMoves = !mac
+        clockStrip = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }

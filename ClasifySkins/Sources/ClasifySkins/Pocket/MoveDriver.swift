@@ -28,8 +28,23 @@ import SwiftUI
     var moves: [MoveClock.Move] { clock.moves }
     public var now: Double { clock.now }
 
-    /// True while a move begun so far is not at its end yet.
-    public var running: Bool { clock.moves.contains { !$0.done && $0.start + $0.length > clock.now } }
+    /// True while a move begun so far is not at its end yet, or a hold (`hold(until:)`) lasts.
+    public var running: Bool {
+        heldUntil > clock.now || clock.moves.contains { !$0.done && $0.start + $0.length > clock.now }
+    }
+
+    /// Flow glide 120: the Cover Flow strip moves on this clock too (thumb follow, coast, glide),
+    /// for a time no move length gives. Its time is not kept: the strip renews the hold at each
+    /// change of its motion, and the glide probe keeps the link on while the strip draws frames.
+    @ObservationIgnored private var heldUntil = 0.0
+
+    /// Flow glide 120: the clock ticks until `time` at least (the strip began to move). Apart from
+    /// the moves: `check` and `finish` end moves only, and a hold never moves the time.
+    public func hold(until time: Double) {
+        guard time > heldUntil else { return }
+        heldUntil = time
+        onBegin?()
+    }
 
     /// The screen move `seq` (`AppState.navSeq`) of `length` seconds on `curve` began at `at`.
     /// The skin gives the move's own curve (`PocketScreen.moveCurve`), so a screen that leaves
