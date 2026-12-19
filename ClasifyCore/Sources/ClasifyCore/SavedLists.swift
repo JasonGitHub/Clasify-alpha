@@ -133,6 +133,20 @@ public struct SavedLists: Equatable, Sendable, Codable {
         private var albumAt: [Album: Int] = [:]
         private var artistAt: [Artist: Int] = [:]
         private var songAt: [Song: Int] = [:]
+        /// Each added song by its fields, so `fits` counts new songs with no copy (CTO on #1069).
+        private var known: Set<Key> = []
+
+        /// A track's kept fields (not `missing`, not `coverUnknown`), as the file keeps them.
+        struct Key: Hashable {
+            let id: String, title: String, artist: String, duration: Double
+            let coverID: String?, largeCoverID: String?, album: ClasifyCore.Album?, disc: Int?, number: Int?
+            let artists: [String]
+            init(_ t: Track) {
+                (id, title, artist, duration) = (t.id, t.title, t.artist, t.duration)
+                (coverID, largeCoverID, album, disc, number) = (t.coverID, t.largeCoverID, t.album, t.disc, t.number)
+                artists = t.artists.flatMap { [$0.id, $0.name] }
+            }
+        }
 
         /// The song as the file keeps it (its cover, album and artists join their tables).
         private mutating func song(_ t: Track) -> Song {
@@ -158,17 +172,22 @@ public struct SavedLists: Equatable, Sendable, Codable {
 
         /// The song's place, added when it is new.
         mutating func add(_ t: Track) -> Int {
+            known.insert(Key(t))
             let s = song(t)
             if let i = songAt[s] { return i }
             songAt[s] = value.songs.count; value.songs.append(s); return value.songs.count - 1
         }
 
-        /// True when the songs of one list, with the songs kept already, stay within `cap`. A
-        /// copy does the count, so a list that does not fit adds nothing.
+        /// True when the songs of one list, with the songs kept already, stay within `cap`. It
+        /// counts the new songs by their fields and adds nothing.
         func fits(_ tracks: [Track], cap: Int) -> Bool {
             if value.songs.count + tracks.count <= cap { return true }
-            var copy = self
-            for t in tracks { _ = copy.add(t); if copy.value.songs.count > cap { return false } }
+            var new: Set<Key> = []
+            for t in tracks {
+                let key = Key(t)
+                guard !known.contains(key), new.insert(key).inserted else { continue }
+                if value.songs.count + new.count > cap { return false }
+            }
             return true
         }
     }
@@ -195,6 +214,8 @@ public struct SavedListWrites: Sendable {
     private var pending: SavedLists?
     private var wasSignedIn = false
     private var launchDone = false
+    /// The file was removed once because the launch ended signed out.
+    private var removedSignedOut = false
 
     public init() {}
 
@@ -207,11 +228,19 @@ public struct SavedListWrites: Sendable {
     }
 
     /// One look at the store (the app's beat, and `leaving` when the app leaves the front).
-    /// `build` makes the lists to keep; it runs only when a read answered.
+    /// `build` makes the lists to keep; it runs only when a read answered. `loginChecked`: the
+    /// launch's check of the stored login has ended (`AppState.restoring` is over).
     public mutating func step(signedIn: Bool, readAt: [String: Double], now: Double, leaving: Bool = false,
-                              build: () -> SavedLists) -> Step {
+                              loginChecked: Bool = false, build: () -> SavedLists) -> Step {
         guard signedIn else {
-            guard wasSignedIn else { return .none }  // the stored login check at launch keeps the file
+            guard wasSignedIn else {
+                // The stored login check at launch keeps the file while it runs. CTO on #1069: a
+                // launch that ends signed out removes it, so no other account's lists stay.
+                guard loginChecked, !removedSignedOut else { return .none }
+                removedSignedOut = true
+                forget()
+                return .remove(.signOut)
+            }
             wasSignedIn = false
             forget()
             return .remove(.signOut)

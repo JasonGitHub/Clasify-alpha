@@ -93,6 +93,10 @@ public enum Action: Equatable, Sendable {
     /// read with no network keep their covers. A song in a read list whose cover the read could
     /// not find (`Track.coverUnknown`) takes its remembered one now; a cover ID a read found wins.
     case coverIDsRemembered(CoverIDTable)
+    /// Saved library lists (Jason 15:34 JST 12-19, the iPhone): the lists of the last launches,
+    /// from the app's file (`SavedListsFile`). They show at once where no read answered yet; the
+    /// reads of today still run and replace them in place.
+    case listsRemembered(SavedLists)
     /// The app started. It tries to log in again with the stored login. Before the first
     /// launch setup ends, it shows Hello (card AT) first.
     case launch
@@ -786,7 +790,7 @@ extension ReducerRun {
             fx.append(.addToLibrary(track: id))
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
         case .tick, .position, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackEnded, .trackChanged, .trackRead, .resumeRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
-        case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
+        case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .listsRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         case .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta: applyAccount()
         case .firstRunCovers(let covers, let count): firstRunCovers(covers, albums: count)
@@ -1180,6 +1184,8 @@ private func readAheads(_ s: inout AppState) -> [Effect] {
         key == playlists || key == artists ? s.refreshing.contains(key) : s.artReads[key] != nil
     }
     func isRead(_ key: String) -> Bool {
+        // Saved lists: a list shown from the file is not read yet: its read runs as today.
+        if s.savedListsBox.value.fromFile.contains(key) { return false }
         switch key {
         case playlists: s.playlistsLoaded
         case artists: s.artistsLoaded
@@ -1245,6 +1251,8 @@ private func searchReads(_ s: inout AppState) -> [Effect] {
         key == playlists || key == artists ? s.refreshing.contains(key) : s.artReads[key] != nil
     }
     func isRead(_ key: String) -> Bool {
+        // Saved lists: a list shown from the file is not read yet: its read runs as today.
+        if s.savedListsBox.value.fromFile.contains(key) { return false }
         switch key {
         case playlists: s.playlistsLoaded
         case artists: s.artistsLoaded
