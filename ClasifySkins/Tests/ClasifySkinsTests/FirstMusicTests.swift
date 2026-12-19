@@ -4,9 +4,9 @@ import SwiftUI
 import Testing
 @testable import ClasifySkins
 
-/// iPhone first run "Fade in", PR C (mock 26 `ym()`, `flow()`, `pen()`): after Allow a pen of
-/// light writes "Music", the person's covers ride the silk onto it, the screen turns light, then
-/// all fades and the main menu fades in. Times in seconds since Allow (`FirstRunFlow.startAt`).
+/// iPhone first run "Fade in" (mock 26 `ym()`, `pen()`), covers flow (mock chip 10 `flow()`,
+/// `halo()`): after Allow a pen of light writes "Music", the person's covers flow along the silk
+/// behind it, the screen turns light, then all fades in order and the main menu fades in. Times in seconds since Allow (`FirstRunFlow.startAt`).
 @Suite struct FirstMusicTests {
     func close(_ a: Double, _ b: Double, _ within: Double = 1e-6) -> Bool { abs(a - b) <= within }
 
@@ -19,28 +19,17 @@ import Testing
         #expect(FirstMusic.shape.mainLength < length && length - FirstMusic.shape.mainLength < 2.3)
     }
 
-    @Test func theTilePlacesFollowThePenAndSkipRetracedStems() {
-        let tiles = FirstMusic.tiles
-        // Core asks for one album per place (`FirstRunFlow.coverLimit`): the counts must agree.
-        #expect(tiles.count == FirstRunFlow.tilePlaces && FirstMusic.ambient.count == FirstRunFlow.riders)
-        #expect(FirstMusic.tileSize == 7.5 && FirstMusic.tileStep == 1.22)
-        // No tile closer than 2 x 7.5 x 0.82 px to another one (the hand retraces its stems).
-        for (i, a) in tiles.enumerated() {
-            for b in tiles[(i + 1)...] { #expect(hypot(a.x - b.x, a.y - b.y) >= 2 * 7.5 * 0.82) }
-        }
-        // No tile on the i dot: the dot is a light.
-        #expect(tiles.allSatisfy { !(abs($0.x - 2 * (Double(FirstMusic.origin.x) + 495.8 * 0.37)) < 4 && $0.y < 2 * (Double(FirstMusic.origin.y) + 95.3 * 0.37)) })
-        // The writing order: the tiles land along the pen, a little shuffled (+-0.05 s), from 1.6 s
-        // over READ - 2.6 = 3.2 s (`c.arr`), the last by ~4.8 s.
-        for (a, b) in zip(tiles, tiles.dropFirst()) { #expect(b.arrive > a.arrive - 0.1 && b.u > a.u) }
-        #expect(tiles.allSatisfy { $0.arrive >= 1.55 && $0.arrive <= 1.6 + (FirstRunFlow.read - 2.6) + 0.05 })
-        #expect(tiles.allSatisfy { $0.xd <= 600 && $0.xd > $0.x && (0...600).contains($0.x) })
-        // A tile shows before it lands, and at most 1.2 s before its flight starts.
-        #expect(tiles.allSatisfy { FirstMusic.shows($0) >= FirstMusic.w0 && FirstMusic.shows($0) < $0.arrive })
-        #expect(tiles.allSatisfy { FirstMusic.shows($0) >= $0.arrive - FirstMusic.fly - 1.2 - 1e-9 })
-        // The silk covers start by 3.1 s and are gone by 3.4 s.
-        #expect(FirstMusic.ambient.allSatisfy { $0.born < FirstRunFlow.read - 3.2 + 0.5 })
-        #expect(FirstMusic.ridersFade(at: 2.5) == 1 && FirstMusic.ridersFade(at: 3.4) == 0)
+    /// Covers flow (mock chip 10 `flow()`): 85 units a second right to left, 15 to 19 points,
+    /// fading in over 0.5 s from 0.5 s (or from their birth), gone past x -60.
+    @Test func theCoversFlowAsInTheMock() {
+        let slot = FirstRunPicks.slots[10]
+        #expect(slot.born > FirstRunPicks.w0)
+        #expect(FirstMusic.fadeIn(slot, at: slot.born) == 0 && close(FirstMusic.fadeIn(slot, at: slot.born + 0.25), 0.5))
+        #expect(FirstMusic.fadeIn(slot, at: slot.born + 0.5) == 1)
+        let early = FirstRunPicks.slots[0]  // born before 0.5 s: already across the screen, fades in from 0.5 s
+        #expect(early.born < FirstRunPicks.w0 && FirstMusic.fadeIn(early, at: 0.5) == 0 && FirstMusic.fadeIn(early, at: 1.0) == 1)
+        #expect(close(early.x(at: 0.5), 650 - 85 * (0.5 - early.born)))
+        #expect(FirstRunPicks.slots.allSatisfy { $0.size / 2 >= 15 && $0.size / 2 <= 19 })  // points
     }
 
     @Test func thePenWritesFrom1_15sFor3_2s() {
@@ -129,22 +118,15 @@ import Testing
         #expect(close(FirstMusic.line(at: 105.6, failed).opacity, 0))
     }
 
-    @Test @MainActor func aTileTakesTheNextFreeCoverAndKeepsIt() {
+    @Test @MainActor func aSlotKeepsItsCoverWhenALaterReadPushesItOutOfTheList() {
         let picks = FirstMusicPicks()
-        #expect(picks.tile(4, ready: []) == nil)  // no cover at all: no tile
-        #expect(picks.tile(4, ready: ["a", "b"]) == "a")
-        #expect(picks.tile(5, ready: ["a", "b"]) == "b")  // never the same album twice
-        #expect(picks.tile(6, ready: ["a", "b"]) == nil)
-        #expect(picks.tile(4, ready: ["w", "a", "b"]) == "a")  // no swap in flight
-    }
-
-    @Test @MainActor func aTakenCoverStaysWhenALaterReadPushesItOutOfTheList() {
-        let picks = FirstMusicPicks()
-        #expect(picks.tile(0, ready: ["song"]) == "song")
+        let first = picks.frame(at: 1, covers: ["song"], ready: ["song"])
+        #expect(first.count == 1 && first[0].cover == "song")
         // The small read came later, went first and cut the list: "song" left it.
         let sources = picks.sources(["album-1", "album-2"])
         #expect(sources == ["album-1", "album-2", "song"])
-        #expect(picks.tile(0, ready: sources) == "song")  // no swap
+        let later = picks.frame(at: 1.1, covers: ["album-1", "album-2"], ready: Set(sources))
+        #expect(later.first { $0.slot == first[0].slot }?.cover == "song")  // no swap
         #expect(picks.sources(["song", "album-1"]) == ["song", "album-1"])  // listed once
     }
 }
@@ -226,11 +208,12 @@ import Testing
         return s
     }
 
-    func render(_ state: AppState, at time: Double, scale: Int, _ name: String?, screenOnly: Bool = false) throws -> NSBitmapImageRep {
+    func render(_ state: AppState, at time: Double, scale: Int, _ name: String?, screenOnly: Bool = false,
+                artwork: Artwork = Self.artwork) throws -> NSBitmapImageRep {
         let skin = PocketSkin(state: state, interactive: false, phone: true)
             .environment(\.phoneSafeArea, Self.safe)
             .environment(\.animationTime, time)
-            .environment(\.artwork, Self.artwork)
+            .environment(\.artwork, artwork)
             .frame(width: Self.proMax.width, height: Self.proMax.height)
         let renderer = ImageRenderer(content: skin)
         renderer.scale = CGFloat(scale)
@@ -320,31 +303,67 @@ import Testing
         }
     }
 
-    /// First run v2 MATCH: "Music" at 2 s, 3.5 s and the end for the four library sizes, 1x and 3x.
-    /// Fewer albums than tile places: the other places stay empty (the ribbon shows there).
+    /// Covers flow MATCH: the flow at 2 s, 3.5 s, the end of the writing and 7 s for the four
+    /// library sizes, 1x and 3x. Never an album twice on the screen: fewer albums than covers on
+    /// the screen leave slots empty.
     @Test(arguments: [15, 60, 185, 400])
     func theLibrarySizes(albums: Int) throws {
         let s = allowed(albums: albums)
         #expect(s.firstRun.covers.count == min(albums, FirstRunFlow.coverLimit))
         for scale in [1, 3] {
-            for (name, time) in [("2s", 105.0), ("3.5s", 106.5), ("end", 103 + FirstRunFlow.read)] {
-                _ = try render(s, at: time, scale: scale, "first-run-v2/albums-\(albums)-music-\(name)@\(scale)x.png")
+            for (name, time) in [("2s", 105.0), ("3.5s", 106.5), ("end", 103 + FirstRunFlow.writeDone), ("7s", 110.0)] {
+                _ = try render(s, at: time, scale: scale, "covers-flow/albums-\(albums)-\(name)@\(scale)x.png")
             }
         }
     }
 
-    /// Phases 4 to 6 at 60 frames a second, the screen only at 1x, for the frame film. Only
-    /// with `SNAPSHOT_DIR` (CI), to keep the plain test run short.
-    @Test func theFilmOfPhasesFourToSix() throws {
+    /// The word stays at full strength until 0.2 s after the fade starts (no dim after "You’re all
+    /// set"), then fades out in one fall. Read at the middle of the pen line, with no covers (none
+    /// in memory), as its distance from the screen under it (the same point once all is gone).
+    /// Ready at 10 s: the screen is fully light by then (6.4 s), so only the word changes.
+    @Test func theWordStaysFullUntilItsOneFade() throws {
+        let s = allowed(ready: 113)
+        let set = try #require(s.firstRun.allSetAt), doors = try #require(s.firstRun.exitAt)
+        #expect(abs(set - 113) < 1e-9 && abs(doors - set - FirstRunFlow.doorsAfter) < 1e-9)
+        let look = PhoneLook(size: Self.proMax, safe: Self.safe, screenHeight: PocketMeasures.phone.screenHeight)
+        let shape = FirstMusic.shape
+        let a = shape.point(at: shape.mainLength * 0.55)
+        let x = look.screen.minX + FirstMusic.origin.x + a.x * FirstMusic.scale
+        let y = look.screen.minY + FirstMusic.origin.y + a.y * FirstMusic.scale
+        let none = Artwork { _ in nil }
+        let bare = rgb(try render(s, at: doors + 1.25, scale: 1, nil, artwork: none), x, y, 1)
+        func ink(_ time: Double) throws -> Int {
+            let c = rgb(try render(s, at: time, scale: 1, nil, artwork: none), x, y, 1)
+            return abs(c.r - bare.r) + abs(c.g - bare.g) + abs(c.b - bare.b)
+        }
+        let full = try ink(set)
+        #expect(full > 60, "the pen line at \(x), \(y): \(full)")
+        var held: [Int] = []
+        for k in 0...Int(((doors + 0.2 - set) / 0.1).rounded()) { held.append(try ink(set + Double(k) * 0.1)) }
+        print("covers flow ink from all set to doors + 0.2 s:", held)
+        #expect(held.allSatisfy { abs($0 - full) <= 6 })
+        var fall: [Int] = []
+        for k in 0...10 { fall.append(try ink(doors + 0.2 + Double(k) * 0.1)) }
+        print("covers flow ink from doors + 0.2 s, 0.1 s steps:", fall)
+        #expect(zip(fall, fall.dropFirst()).allSatisfy { $1 <= $0 + 2 } && fall.last! <= 3)
+    }
+
+    /// The MATCH films (screen only, 1x): ready at 3 s, 10 s and never (the 12 s cap). 20 frames
+    /// a second around "You’re all set" (±0.5 s) and from the fade's start to its end + 0.05 s,
+    /// 2 a second elsewhere. Only with `SNAPSHOT_DIR` (CI), to keep the plain test run short.
+    @Test(arguments: [3.0, 10.0, -1.0])
+    func theFilms(ready: Double) throws {
         guard ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] != nil else { return }
-        let s = allowed(ready: 104), out = exited(s)
-        let exitAt = try #require(s.firstRun.exitAt)
-        let end = exitAt + FirstRunFlow.exit
-        let count = Int(((end - 103) * 60).rounded(.up))
-        for k in 0...count {
-            let time = 103 + Double(k) / 60
-            _ = try render(time < exitAt ? s : out, at: time, scale: 1,
-                           String(format: "first-run-film/frame-%04d.png", k), screenOnly: true)
+        let s = allowed(albums: 185, ready: ready < 0 ? nil : 103 + ready), out = exited(s)
+        let set = try #require(s.firstRun.allSetAt), doors = try #require(s.firstRun.exitAt)
+        let end = doors + FirstRunFlow.exit + 0.05
+        let steps = Array(stride(from: 103.0, through: end, by: 0.5)) + Array(stride(from: set - 0.5, through: set + 0.5, by: 0.05))
+            + Array(stride(from: doors, through: end, by: 0.05))
+        let times = Set(steps.map { ($0 * 100).rounded() / 100 }).sorted()
+        let name = ready < 0 ? "never" : "ready-\(Int(ready))s"
+        for time in times {
+            _ = try render(time < doors ? s : out, at: time, scale: 1,
+                           String(format: "covers-flow/film-\(name)/t-%06.2f.png", time - 103), screenOnly: true)
         }
     }
 }

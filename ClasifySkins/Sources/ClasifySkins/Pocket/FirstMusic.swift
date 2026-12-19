@@ -2,23 +2,19 @@ import ClasifyCore
 import QuartzCore
 import SwiftUI
 
-/// iPhone first run "Fade in", phases 4 to 6 (mock 26 `ym()`, `flow()`, `pen()`; Jason's build OK
-/// 05:55 JST 12-18). First run v2 (mock chip 6 `OPT` D; Jason's build OK 12:58 JST 12-18; spec
-/// first-run/v2/first-run-v2-build-spec.md): Jason's own handwriting, flat framed tiles on a rainbow
-/// ribbon, the i dot a light, each album once. After Allow, Hello lets go of its light into the
-/// silk; a pen of light writes "Music"; the person's covers ride the silk and fly onto the pen line
-/// in writing order, the i dot last; the screen turns light. Then a calm hold, and the exit: all fades out and the main menu
-/// fades in. Times `t` are seconds since Allow (`FirstRunFlow.startAt`). Positions of the covers
+/// iPhone first run "Fade in", phases 4 to 6 (mock 26 `ym()`, `pen()`; Jason's build OK 05:55 JST
+/// 12-18). Covers flow (mock chip 10 `flow()`, `halo()`; Jason's build OK 12:26 JST 12-19; spec
+/// first-run/covers-flow/covers-flow-build-spec.md): after Allow, Hello lets go of its light into
+/// the silk; a pen of light writes "Music" in Jason's own handwriting; the person's covers flow
+/// right to left along the two silk waves, behind the word, each album once on the screen; the
+/// screen turns light. "You’re all set" when the app is ready, then the exit in order: the covers
+/// and the silk, then the word, fade out and the main menu fades in. Times `t` are seconds since
+/// Allow (`FirstRunFlow.startAt`). Positions of the covers
 /// are the mock's canvas pixels (2 a unit), as `FirstHello.ribbon`.
 enum FirstMusic {
     static let read = FirstRunFlow.read
-    /// The covers on the silk start here (`W0`); a cover flies 0.75 s from the silk to its place
-    /// (`FLY`) and rides the silk at 95 px a second (`RIDE`).
-    static let w0 = 0.5, fly = 0.75, ride = 95.0
-    /// "Music" at 0.37 of its path size (`SM`), placed by `MX`, `MY`; a tile 7.5 px wide (`MTS`)
-    /// every 1.22 x 7.5 px of the scaled line (`GAP`). Under the tiles a rainbow ribbon 5.5 px wider
-    /// than a tile (`RW`).
-    static let scale = 0.37, tileSize = 7.5, tileStep = 1.22, ribbonWidth = 5.5
+    /// "Music" at 0.37 of its path size (`SM`), placed by `MX`, `MY`.
+    static let scale = 0.37
     static let origin = CGPoint(x: 150 - 311.5 * 0.37, y: 142 - 127 * 0.37)
 
     /// "Music" in Jason's own handwriting (`MUS`): a Catmull-Rom curve through 93 points traced from
@@ -123,66 +119,9 @@ enum FirstMusic {
         }
     }
 
-    // MARK: The tiles (`MSL`) and the covers on the silk (`AMB`)
-
-    /// One tile place on the pen line: `u` its share of the path, `x`, `y` (px), when it lands
-    /// (`arrive`), where it leaves the silk (`xd`), its silk band (`lane`, `f`). Tiles lie flat.
-    struct Tile {
-        var u: Double, x: Double, y: Double
-        var r: Double, lane: Int, f: Double
-        var arrive = 0.0, xd = 0.0
-    }
-
-    /// The tile places (`MSL` without its i dot tile, which never shows): one every 1.22 tiles
-    /// along the line, but none closer than 2 x 7.5 x 0.82 px to an earlier one, so the stems
-    /// the hand retraces get no second tile. `FirstRunFlow.tilePlaces` of them.
-    static let tiles: [Tile] = {
-        let total = shape.length
-        let n = Int(total * scale / (tileSize * tileStep))
-        var rnd = Seeded(s: 5), out: [(tile: Tile, dot: Bool)] = []
-        for i in 0..<n {
-            let u = (Double(i) + 0.5) / Double(n)
-            let a = shape.point(at: total * u)
-            let x = 2 * (Double(origin.x) + Double(a.x) * scale), y = 2 * (Double(origin.y) + Double(a.y) * scale)
-            if out.contains(where: { hypot($0.tile.x - x, $0.tile.y - y) < 2 * tileSize * 0.82 }) { continue }
-            let dot = abs(Double(a.x) - Double(dotAt.x)) < 5 && Double(a.y) < 95.3
-            let r = rnd.next(), lane = rnd.next() < 0.5 ? 0 : 1, f = 0.2 + 0.6 * rnd.next()
-            out.append((Tile(u: u, x: x, y: y, r: r, lane: lane, f: f), dot))
-        }
-        return out.filter { !$0.dot }.map { place in
-            var tile = place.tile
-            tile.arrive = 1.6 + tile.u * (read - 2.6) + (tile.r - 0.5) * 0.1
-            tile.xd = min(600, tile.x + 70 + 60 * tile.r)
-            return tile
-        }
-    }()
-
-    /// A cover that rides the silk across the screen and is gone by ~3.4 s.
-    struct Ambient {
-        var born: Double, band: Int, f: Double, x0: Double, z: Double
-    }
-
-    static let ambient: [Ambient] = {
-        var rnd = Seeded(s: 9)
-        return (0..<FirstRunFlow.riders).map { i in
-            let born = w0 + Double(i) * (read - 3.2) / Double(FirstRunFlow.riders)
-            let band = rnd.next() < 0.5 ? 0 : 1, f = rnd.next() < 0.5 ? 0.15 : 0.85
-            let x0 = 560 + 80 * rnd.next(), z = 0.25 + 0.3 * rnd.next()
-            return Ambient(born: born, band: band, f: f, x0: x0, z: z)
-        }
-    }()
-
     // MARK: Times
 
-    /// When a tile first shows: it comes in on the silk (`born` in `flow()`), at most 1.2 s
-    /// before it leaves the silk.
-    static func shows(_ c: Tile) -> Double {
-        let td = c.arrive - fly, ts = td - (600 - c.xd) / ride
-        return max(ts, w0 + 0.1 + c.r * 0.6, td - 1.2)
-    }
-
     static func clamp(_ x: Double) -> Double { min(max(x, 0), 1) }
-    static func out3(_ x: Double) -> Double { 1 - pow(1 - clamp(x), 3) }
 
     /// How much of "Music" is written (`pen()`): the hello hand, from 1.15 s for `read` - 2.6 s.
     static func written(at t: Double) -> Double { FirstHello.hand(clamp((t - 1.15) / (read - 2.6))) }
@@ -212,8 +151,8 @@ enum FirstMusic {
     /// The bottom line's turn (`tc`): its color snaps from white to #1b1f24 at 0.5, in the middle
     /// of the dark-to-light turn, so it never blends into the screen.
     static func tone(at t: Double) -> Double { FirstHello.smooth((light(at: t) - 0.47) / 0.06) }
-    /// The silk covers fade out from 2.5 s and are gone by 3.4 s.
-    static func ridersFade(at t: Double) -> Double { 1 - FirstHello.smooth((t - 2.5) / 0.9) }
+    /// A flowing cover fades in over 0.5 s from its slot's `fadeInAt`.
+    static func fadeIn(_ slot: FirstRunPicks.Slot, at t: Double) -> Double { clamp((t - slot.fadeInAt) / 0.5) }
     /// The silk's clock (`T`, seconds since the opening) slows to ~45 % from 0.3 s before "You’re
     /// all set" (`setAt`, s since Allow; covers flow: `hx` from `SET - .3`).
     static func silkClock(_ clock: Double, t: Double, setAt: Double) -> Double {
@@ -327,27 +266,20 @@ enum FirstMusic {
         }
     }
 
-    /// Under the tiles (`under()`): two strokes in the screen's color hide the silk along the
-    /// written line, then the rainbow ribbon, 5.5 px wider than a tile; the i dot is a round light
-    /// of the ribbon (no tile). Widths are px (2 a point), drawn in path units.
-    static func drawUnder(_ context: GraphicsContext, _ path: Path, dot: Double, fade: Double, light: Double, blend: Double) {
-        guard fade > 0 else { return }
+    /// The clear cut (`halo()`): the written line, stroked out of the layer (the screen shows
+    /// through), 30 path units wide at 0.45, then 20 at 0.9, so the covers and the silk part
+    /// around the word drawn on top. It fades with the word (`wordFade`).
+    static func drawCut(_ context: GraphicsContext, _ path: Path, opacity o: Double) {
+        guard o > 0 else { return }
         var c = context
         c.translateBy(x: origin.x, y: origin.y)
         c.scaleBy(x: scale, y: scale)
-        let k = 1 / (2 * scale), tile = tileSize * 2
-        let screen = Color(red: (14 + 224 * light) / 255, green: (19 + 224 * light) / 255, blue: (28 + 220 * light) / 255)
-        let rainbow = GraphicsContext.Shading.linearGradient(penGradient, startPoint: CGPoint(x: 18, y: 0), endPoint: CGPoint(x: 605, y: 0))
-        func stroke(_ p: Path, _ width: Double, _ style: GraphicsContext.Shading, _ alpha: Double) {
-            guard alpha > 0 else { return }
+        c.blendMode = .destinationOut
+        for (width, alpha) in [(30.0, 0.45), (20.0, 0.9)] {
             var s = c
-            s.opacity = alpha * fade
-            s.stroke(p, with: style, style: StrokeStyle(lineWidth: width * k, lineCap: .round, lineJoin: .round))
+            s.opacity = alpha * o
+            s.stroke(path, with: .color(.black), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
         }
-        stroke(path, tile + 20, .color(screen), 0.35)
-        stroke(path, tile + 10, .color(screen), 0.7)
-        stroke(path, tile + ribbonWidth, rainbow, 0.35 + 0.65 * blend)
-        if dot > 0 { stroke(shape.dot, tile * 0.9, rainbow, dot) }
     }
 
     /// The light screen (`#hlight`): linear-gradient(#f4f8fb, #d6e2ec).
@@ -361,27 +293,22 @@ enum FirstMusic {
     }
 }
 
-/// Which cover each tile place and each silk rider shows (`FirstRunPicks`): each album at most
-/// once on the screen, a cover kept for good once drawn (CTO: draw a tile only once its picture is
-/// in memory, no swap in flight). Also counts the loaded covers for the play log line.
+/// Which cover each flowing slot shows (`FirstRunPicks`): each album at most once on the screen,
+/// fixed as the slot fades in (CTO: no pop-in, no swap in flight). Also counts the loaded covers
+/// for the play log lines.
 @MainActor final class FirstMusicPicks {
     private(set) var picks = FirstRunPicks()
-    /// The loaded covers at the pen start, of the covers known then; the line went out.
-    var atPen: Int?, atPenOf = 0, logged = false
+    /// The loaded covers at the pen start, of the covers known then; the lines went out.
+    var atPen: Int?, atPenOf = 0, logged = false, flowLogged = false
 
-    func places(albums: Int) -> [Bool] { picks.places(albums: albums, places: FirstMusic.tiles.count) }
-    func tile(_ place: Int, ready: [String]) -> String? { picks.tile(place, ready: ready) }
-    /// Tile place `place` is drawn at `t` (log only: rode in or popped late).
-    func drawn(_ place: Int, at t: Double, entry: Double) { picks.drawn(place, at: t, entry: entry) }
-    var rodeIn: Int { picks.rodeIn }
-    var poppedLate: Int { picks.poppedLate }
-    func rider(_ i: Int, ready: [String], covers: [String], tiles: Int) -> String? {
-        picks.rider(i, ready: ready, covers: covers, tiles: tiles)
+    /// The slots on the screen at `t` with their covers.
+    func frame(at t: Double, covers: [String], ready: Set<String>) -> [(slot: Int, cover: String)] {
+        picks.frame(at: t, covers: covers, ready: ready)
     }
 
-    /// The covers to look up: the flow's list, then the covers already taken that left the list
-    /// (a later small read comes first and cuts the list), so a drawn tile keeps its picture while
-    /// the cover is in memory (Codex P2).
+    /// The covers to look up: the flow's list, then the covers slots hold that left the list (a
+    /// later small read comes first and cuts the list), so a slot keeps its picture while the
+    /// cover is in memory (Codex P2 of first run v2).
     func sources(_ covers: [String]) -> [String] {
         let listed = Set(covers)
         var out = covers, added = listed
@@ -397,7 +324,7 @@ enum FirstMusic {
 /// Phases 4 to 6 over the whole screen: the dark screen with Hello letting go, the silk, the light
 /// screen, the covers, the pen and the bottom line; after the exit all fades out over the main
 /// menu (or the built error screen) that fades in on top (`FirstRunFadeIn`). With Reduce Motion:
-/// "Music" stands written with its covers on the light screen, and Hello cross-fades to it.
+/// "Music" stands written on the light screen with no flowing covers, and Hello cross-fades to it.
 struct FirstMusicView: View {
     let flow: FirstRunFlow
     /// The silk's clock goes on from the opening's (Hello's) start.
@@ -447,8 +374,7 @@ struct FirstMusicView: View {
         return t < FirstMusic.read ? "music" : "hold"
     }
 
-    /// The person's covers that are in memory, in the flow's order, and the ones tiles already
-    /// took.
+    /// The person's covers that are in memory, in the flow's order, and the ones slots hold.
     private func loadedCovers() -> (ready: [String], images: [String: CGImage]) {
         var ready: [String] = [], images: [String: CGImage] = [:]
         for id in picks.sources(flow.covers) {
@@ -459,49 +385,25 @@ struct FirstMusicView: View {
         return (ready, images)
     }
 
-    /// The cover for each tile place and each silk rider. The places on are min(albums, places),
-    /// spread evenly, fixed the first time albums are known; a cover is picked (and kept) only once its tile shows, so a tile that comes
-    /// later can still take a cover that arrives later (Codex P2). Riders take only the albums past
-    /// the tile albums.
-    private func pickCovers(_ ready: [String], t: Double, still: Bool) -> (tiles: [String?], ambient: [String?]) {
-        let covers = flow.covers
-        guard !covers.isEmpty else { return ([], []) }
-        let on = picks.places(albums: flow.placeAlbums)  // fixed once set: later albums go to the riders
-        let tileCount = on.filter { $0 }.count
-        let tiles = FirstMusic.tiles.enumerated().map { i, tile -> String? in
-            let entry = min(FirstMusic.shows(tile), tile.arrive - FirstMusic.fly)
-            guard on[i], still || t >= entry else { return nil }  // on the silk, or in flight
-            let cover = picks.tile(i, ready: ready)
-            if cover != nil, !still, fixedTime == nil { picks.drawn(i, at: t, entry: entry) }  // log only
-            return cover
-        }
-        let ambient = FirstMusic.ambient.enumerated().map { i, a -> String? in
-            guard !still, t >= a.born, FirstMusic.ridersFade(at: t) > 0 else { return nil }
-            return picks.rider(i, ready: ready, covers: covers, tiles: tileCount)
-        }
-        return (tiles, ambient)
-    }
-
-    /// The play log line (counts and times only): the loaded covers at the pen start (1.15 s) and
-    /// at the end of the writing, sent once at the end.
-    private func countCovers(_ ready: [String], t: Double) {
-        guard fixedTime == nil, let coverLog, !picks.logged else { return }
+    /// The play log lines (counts and times only): the loaded covers at the pen start (1.15 s) and
+    /// at the end of the writing; the flow's covers as the exit starts.
+    private func countCovers(_ ready: [String], now: Double, t: Double) {
+        guard fixedTime == nil, let coverLog else { return }
         let listed = Set(flow.covers)
         let loaded = ready.filter { listed.contains($0) }.count
         if picks.atPen == nil, t >= 1.15 { picks.atPen = loaded; picks.atPenOf = listed.count }
-        guard t >= FirstMusic.read else { return }
-        picks.logged = true
-        var knownMs: Int?
-        if let came = flow.coversAt, let start = flow.startAt { knownMs = Int((max(0, came - start) * 1000).rounded()) }
-        coverLog(FirstRunPicks.logLine(albums: flow.covers.count, knownMs: knownMs, atPen: picks.atPen ?? loaded,
-                                       atPenOf: picks.atPen == nil ? listed.count : picks.atPenOf, atEnd: loaded))
-        let on = picks.places(albums: flow.placeAlbums).filter { $0 }.count
-        func ms(_ at: Double?) -> Int? {
-            guard let at, let start = flow.startAt else { return nil }
-            return Int((max(0, at - start) * 1000).rounded())
+        if !picks.logged, t >= FirstMusic.read {
+            picks.logged = true
+            var knownMs: Int?
+            if let came = flow.coversAt, let start = flow.startAt { knownMs = Int((max(0, came - start) * 1000).rounded()) }
+            coverLog(FirstRunPicks.logLine(albums: flow.covers.count, knownMs: knownMs, atPen: picks.atPen ?? loaded,
+                                           atPenOf: picks.atPen == nil ? listed.count : picks.atPenOf, atEnd: loaded))
         }
-        coverLog(FirstRunPicks.tilesLine(places: FirstMusic.tiles.count, on: on, rodeIn: picks.rodeIn, popped: picks.poppedLate,
-                                         firstMs: ms(flow.libraryAt), allMs: ms(flow.allAt), allFailed: flow.allFailed))
+        if !picks.flowLogged, let exitAt = flow.exitAt, now >= exitAt {
+            picks.flowLogged = true
+            let p = picks.picks
+            coverLog(FirstRunPicks.flowLine(albums: flow.covers.count, shown: p.drawn, empty: p.empty, again: p.repeats))
+        }
     }
 
     private func scene(now: Double, t: Double) -> some View {
@@ -510,8 +412,8 @@ struct FirstMusicView: View {
         if live { record(phase: phase(now: now, t: t), date: now) }
         let fade = FirstMusic.fade(at: now, exitAt: flow.exitAt)
         let (ready, images) = loadedCovers()
-        let (tileCovers, ambientCovers) = pickCovers(ready, t: t, still: still)
-        countCovers(ready, t: t)
+        let shown: [(slot: Int, cover: String)] = still ? [] : picks.frame(at: t, covers: flow.covers, ready: Set(ready))
+        countCovers(ready, now: now, t: t)
         let clock = max(0, now - helloAt)
         let letGo = still ? 1 : FirstMusic.letGo(at: t)
         let camera = FirstMusic.letGoCamera(letGo, helloTime: FirstMusic.helloTime(flow, helloAt: helloAt), screenHeight: screenHeight)
@@ -533,7 +435,7 @@ struct FirstMusicView: View {
                     FirstHello.drawSilk(&layer, clock: still ? 0 : FirstMusic.silkClock(clock, t: t, setAt: setAt), opacity: silkOpacity, light: silkLight)
                     drawFlow(&layer, t: still ? FirstMusic.read + 1 : t, clock: clock, fade: fade,
                              wordFade: FirstMusic.wordFade(at: now, exitAt: flow.exitAt), still: still,
-                             images: images, tiles: tileCovers, ambient: ambientCovers)
+                             images: images, shown: shown)
                 }
                 recorder?.draw(CACurrentMediaTime() - started)
             }
@@ -578,83 +480,38 @@ struct FirstMusicView: View {
             .opacity(line.opacity)
     }
 
-    /// The ambient covers on the silk, the tiles riding and flying onto the pen line, and the pen.
+    /// The flowing covers along the silk waves, the clear cut, then the pen (`flow()`), on the
+    /// layer the silk is on.
     private func drawFlow(_ context: inout GraphicsContext, t: Double, clock: Double, fade: Double, wordFade: Double, still: Bool,
-                          images: [String: CGImage], tiles: [String?], ambient: [String?]) {
-        var resolved: [String: GraphicsContext.ResolvedImage] = [:]
-        for (id, image) in images { resolved[id] = context.resolve(Image(decorative: image, scale: 1)) }
-        let glows = FirstMusic.glows.map { context.resolve(Image(decorative: $0, scale: 1)) }
-        // The pen (`pen()`), in path units: the part written, then the i dot at the end.
-        let written = FirstMusic.written(at: t)
-        let penOpacity = wordFade  // covers flow: no dim after "You’re all set"; full until its one fade
-        let light = FirstMusic.blend(at: t)
-        if written > 0 {
-            let shape = FirstMusic.shape
-            let share = min(1, written * shape.length / max(shape.mainLength, 1))
-            let line = share >= 1 ? shape.main : shape.main.trimmedPath(from: 0, to: share)
-            let dot = FirstMusic.dot(at: t)
-            FirstMusic.drawUnder(context, line, dot: dot, fade: fade, light: still ? 1 : FirstMusic.light(at: t), blend: light)
-            FirstMusic.drawPen(context, line, opacity: penOpacity, light: light)
-            if dot > 0 { FirstMusic.drawPen(context, shape.dot, opacity: penOpacity * dot, light: light) }
-        }
-        // The covers, in the mock's canvas pixels.
-        var px = context
-        px.scaleBy(x: 0.5, y: 0.5)
-        if !still {
-            for (a, id) in zip(FirstMusic.ambient, ambient) {
-                guard let id, let image = resolved[id] else { continue }
-                let age = t - a.born
-                guard age >= 0 else { continue }
-                let x = a.x0 - (40 + 40 * a.z) * age
-                guard x >= -40 else { continue }
-                let y = FirstHello.ribbon(a.band, a.f, x: x, clock: clock)
-                let y2 = FirstHello.ribbon(a.band, a.f, x: x + 6, clock: clock)
-                let size = (14 + 22 * a.z) * (0.3 + 0.7 * FirstMusic.out3(age / 0.5))
-                let alpha = 0.55 * FirstMusic.clamp(age / 0.3) * fade * FirstMusic.ridersFade(at: t)
-                FirstMusic.drawCover(px, image, glows: glows, x: x, y: y, angle: atan2(y2 - y, 6) * 0.55, size: size, alpha: alpha,
-                                     flash: age < 0.5 ? 0.8 * (1 - age / 0.5) : 0, glow: 0.22)
+                          images: [String: CGImage], shown: [(slot: Int, cover: String)]) {
+        // The covers, in the mock's canvas pixels, the small ones (low z) first.
+        if !still, t >= FirstRunPicks.w0 {
+            let glows = FirstMusic.glows.map { context.resolve(Image(decorative: $0, scale: 1)) }
+            var px = context
+            px.scaleBy(x: 0.5, y: 0.5)
+            let slots = FirstRunPicks.slots
+            for (i, id) in shown.sorted(by: { slots[$0.slot].z < slots[$1.slot].z }) {
+                guard let image = images[id] else { continue }  // it left memory: none drawn
+                let slot = slots[i], x = slot.x(at: t)
+                let y = FirstHello.ribbon(slot.lane, slot.f, x: x, clock: clock)
+                let y2 = FirstHello.ribbon(slot.lane, slot.f, x: x + 6, clock: clock)
+                FirstMusic.drawCover(px, context.resolve(Image(decorative: image, scale: 1)), glows: glows, x: x, y: y,
+                                     angle: atan2(y2 - y, 6) * 0.55, size: slot.size,
+                                     alpha: (0.75 + 0.25 * slot.z) * FirstMusic.fadeIn(slot, at: t) * fade, flash: 0, glow: 0.18)
             }
         }
-        for (tile, id) in zip(FirstMusic.tiles, tiles) {
-            guard let id, let image = resolved[id] else { continue }
-            drawTile(px, tile, image, glows: glows, t: t, clock: clock, fade: fade, still: still)
-        }
-    }
-
-    /// One tile (`flow()`): it rides the silk in from the right, then flies on a curve to its
-    /// place, turning flat, and lands with a short flash.
-    private func drawTile(_ context: GraphicsContext, _ c: FirstMusic.Tile, _ image: GraphicsContext.ResolvedImage,
-                          glows: [GraphicsContext.ResolvedImage], t: Double, clock: Double, fade: Double, still: Bool) {
-        let size = FirstMusic.tileSize * 2
-        if still {
-            FirstMusic.drawCover(context, image, glows: [], x: c.x, y: c.y, angle: 0, size: size, alpha: fade, flash: 0, glow: 0)
-            return
-        }
-        let td = c.arrive - FirstMusic.fly
-        if t < td {
-            let age = t - FirstMusic.shows(c)
-            guard age >= 0 else { return }
-            let x = c.xd + FirstMusic.ride * (td - t)
-            let y = FirstHello.ribbon(c.lane, c.f, x: x, clock: clock)
-            let y2 = FirstHello.ribbon(c.lane, c.f, x: x + 6, clock: clock)
-            FirstMusic.drawCover(context, image, glows: glows, x: x, y: y, angle: atan2(y2 - y, 6) * 0.55,
-                                 size: 20 * (0.3 + 0.7 * FirstMusic.out3(age / 0.5)), alpha: FirstMusic.clamp(age / 0.25) * fade,
-                                 flash: age < 0.5 ? 0.8 * (1 - age / 0.5) : 0, glow: 0.24)
-            return
-        }
-        let q = FirstMusic.out3((t - td) / FirstMusic.fly)
-        let sx = c.xd, sy = FirstHello.ribbon(c.lane, c.f, x: sx, clock: clock)
-        let sy2 = FirstHello.ribbon(c.lane, c.f, x: sx + 6, clock: clock)
-        let a0 = atan2(sy2 - sy, 6) * 0.55
-        let mx = (sx + c.x) / 2, my = min(sy, c.y) - 40 - 30 * c.r
-        let m: Double = 1 - q
-        let (k0, k1, k2): (Double, Double, Double) = (m * m, 2 * m * q, q * q)
-        let x: Double = k0 * sx + k1 * mx + k2 * c.x
-        let y: Double = k0 * sy + k1 * my + k2 * c.y
-        let land = t - c.arrive
-        let flash = land > -0.08 && land < 0.4 ? 0.7 * (1 - FirstMusic.clamp((land + 0.08) / 0.48)) : 0
-        FirstMusic.drawCover(context, image, glows: glows, x: x, y: y, angle: a0 * (1 - q), size: 20 + (size - 20) * q,
-                             alpha: fade, flash: flash, glow: 0.24 * (1 - q))
+        // The word in front: the clear cut, then the pen (`pen()`), in path units: the part
+        // written, then the i dot at the end. No dim after "You’re all set": full until its one fade.
+        let written = FirstMusic.written(at: t)
+        guard written > 0 else { return }
+        let light = FirstMusic.blend(at: t)
+        let shape = FirstMusic.shape
+        let share = min(1, written * shape.length / max(shape.mainLength, 1))
+        let line = share >= 1 ? shape.main : shape.main.trimmedPath(from: 0, to: share)
+        let dot = FirstMusic.dot(at: t)
+        FirstMusic.drawCut(context, line, opacity: wordFade)
+        FirstMusic.drawPen(context, line, opacity: wordFade, light: light)
+        if dot > 0 { FirstMusic.drawPen(context, shape.dot, opacity: wordFade * dot, light: light) }
     }
 }
 

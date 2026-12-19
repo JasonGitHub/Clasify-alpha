@@ -58,12 +58,6 @@ public struct FirstRunFlow: Equatable, Sendable {
     /// The library albums the small read counted (at most `coverLimit`), 0 before it answered.
     public var libraryAlbums = 0
 
-    /// How many albums the tile places are for (`FirstRunPicks.places`, fixed at the first frame
-    /// with albums): the covers known, or the library albums the small read counted when more
-    /// (CTO review of #1038: its covers come from the first `songLimit` songs only, so a large
-    /// library would fix too few places; the other covers come with the first read).
-    public var placeAlbums: Int { max(covers.count, libraryAlbums) }
-
     /// `covers` with their keys.
     var albums: [FirstRunAlbum] {
         zip(covers, keys).map { FirstRunAlbum(cover: $0, key: $1) }
@@ -76,13 +70,9 @@ public struct FirstRunFlow: Equatable, Sendable {
     /// fade (`DOORS`) starts `doorsAfter` later and ends `exit` later (the covers out in 0.6 s, the
     /// word from +0.2 s in 1.0 s, the main menu in from +1.0 s in 1.15 s).
     public static let writeDone = 4.35, setMin = writeDone + 0.6, setCap = 12.0, doorsAfter = 1.5, exit = 2.15
-    /// First run v2: the tile places along "Music" (Jason's handwriting, tiles 7.5 every 1.22 x
-    /// 7.5 with no second tile on a retraced stem; the i dot is a light, not a tile) and the covers
-    /// riding the silk. `FirstMusic` draws them; a skin test checks the counts.
-    public static let tilePlaces = 77, riders = 26
-    /// The albums the small read at Allow asks for: one for each tile place and each rider, so
-    /// no album needs to show twice (first run v2; was 60).
-    public static let coverLimit = tilePlaces + riders
+    /// The albums the small read at Allow asks for: more than the covers flow has slots
+    /// (`FirstMusic.slots`, 90), so no album needs to show twice (first run v2: 103).
+    public static let coverLimit = 103
     /// Plan C: the library songs the small read takes, to find its albums in (one song each).
     public static let songLimit = 300
 

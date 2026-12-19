@@ -81,99 +81,99 @@ public struct FirstRunAlbum: Equatable, Sendable {
     }
 }
 
-/// Which album each tile place and each silk rider of the first run shows (first run v2, Jason's
-/// build OK 12:58 JST 12-18). Each album shows at most once on the whole screen: a tile place takes
-/// the next loaded cover that nothing uses yet, and keeps it for good while it stays in memory (no
-/// swap in flight). The silk riders take only albums past the tile albums. A place with no free
-/// cover stays empty. Keys: a tile place's index, a rider's index + `riderKey`.
+/// Covers flow (Jason's build OK 12:26 JST 12-19, spec covers-flow-build-spec.md 2): which album
+/// each flowing cover (a slot) shows. A slot fixes its album as its fade-in starts: the next album
+/// in list order whose picture is in memory and that no other slot on the screen shows. The list
+/// goes round: an album comes again only after the others had their turn. With no such album the
+/// slot stays empty for its whole crossing (CTO: no pop-in, no swap in flight).
 public struct FirstRunPicks: Equatable, Sendable {
-    public static let riderKey = 1000
     private var held: [Int: String] = [:]
-    /// Every cover ever held, with the key that showed it: a cover shows on one place or rider
-    /// for the whole run, also after it left memory and came back (CTO review of #1018).
-    private var owner: [String: Int] = [:]
-    /// The tile places, fixed the first time they were asked with albums.
-    private var fixed: [Bool]?
+    private var decided: Set<Int> = []
+    private var cursor = 0
+    private var shown: Set<String> = []
+    /// For the log line: the slots that came empty, and the covers that came again.
+    public private(set) var empty = 0, repeats = 0
 
     public init() {}
 
-    /// The tile places that show a cover: min(albums, places), spread evenly along the word in
-    /// writing order (the first and the last place always on when two or more are).
-    public static func onPlaces(albums: Int, places: Int) -> [Bool] {
-        var on = Array(repeating: false, count: max(0, places))
-        let m = min(max(0, albums), on.count)
-        for k in 0..<m {
-            on[m == 1 ? 0 : Int((Double(k) * Double(on.count - 1) / Double(m - 1)).rounded())] = true
+    /// One flowing cover (mock chip 10 `FLW`), in the mock's canvas units (600 = the screen's
+    /// width, 2 a point): born at `born` (s from Allow), on silk wave `lane` at `f` across it,
+    /// depth `z` (size and alpha). It moves right to left at 85 units a second.
+    public struct Slot: Equatable, Sendable {
+        public let born: Double, lane: Int, f: Double, z: Double
+        /// Its middle's x at `t`.
+        public func x(at t: Double) -> Double { 650 - 85 * (t - born) }
+        /// It fades in over 0.5 s from here: no cover shows before `w0`.
+        public var fadeInAt: Double { max(born, FirstRunPicks.w0) }
+        /// It is on the screen at `t` (gone at x < -60).
+        public func shows(at t: Double) -> Bool { t >= fadeInAt && x(at: t) >= -60 }
+        /// Its size in canvas units (15 to 19 points).
+        public var size: Double { 30 + 8 * z }
+    }
+
+    /// The covers start to show at 0.5 s (mock `W0`).
+    public static let w0 = 0.5
+
+    /// The 90 slots (mock `FLW`, seed 31): lanes take turns; on each lane the first is born at
+    /// `w0` - 1.6 s plus a gap, then every 0.34 + 0.5 x rnd s, so the gaps are uneven and the
+    /// slots born before `w0` are already across the screen when they fade in.
+    public static let slots: [Slot] = {
+        var s: Int64 = 31
+        func rnd() -> Double {
+            s = s * 16807 % 2_147_483_647
+            return Double(s) / 2_147_483_647
         }
-        return on
+        var born = [FirstRunPicks.w0 - 1.6, FirstRunPicks.w0 - 1.6]
+        return (0..<90).map { i in
+            let z = rnd(), lane = i % 2
+            born[lane] += 0.34 + 0.5 * rnd()
+            return Slot(born: born[lane], lane: lane, f: 0.22 + 0.56 * rnd(), z: z)
+        }
+    }()
+
+    /// The slots in the order they are born.
+    static let order: [Int] = slots.indices.sorted { slots[$0].born < slots[$1].born }
+
+    /// The slots on the screen at `t` that show a cover, with it. A slot that starts to show
+    /// picks its cover now (`pick`), in the order the slots are born, so a frame at any time
+    /// gives the same picks.
+    public mutating func frame(at t: Double, covers: [String], ready: Set<String>) -> [(slot: Int, cover: String)] {
+        let visible = Self.order.filter { Self.slots[$0].shows(at: t) }
+        var onScreen: [Int: String] = [:]
+        for i in visible where decided.contains(i) { onScreen[i] = held[i] }
+        for i in visible where !decided.contains(i) {
+            onScreen[i] = pick(i, covers: covers, ready: ready, onScreen: Set(onScreen.values))
+        }
+        return visible.compactMap { i in onScreen[i].map { (slot: i, cover: $0) } }
     }
 
-    /// The tile places that show a cover on this screen (`onPlaces`), fixed the first time they
-    /// are asked with albums: albums that come later (the song covers after the small read, or a
-    /// late small read) never add or remove a place the pen may have passed; they go to the riders.
-    public mutating func places(albums: Int, places: Int) -> [Bool] {
-        if let fixed, fixed.count == places { return fixed }
-        let on = Self.onPlaces(albums: albums, places: places)
-        if albums > 0 { fixed = on }
-        return on
-    }
-
-    /// The covers held now, by key.
+    /// The covers the slots hold, by slot.
     public var picks: [Int: String] { held }
+    /// The slots that showed a cover.
+    public var drawn: Int { held.count }
 
-    /// The cover for tile place `place`: the one it holds while that one is still loaded, else the
-    /// next loaded cover (in `ready` order) that no other tile or rider ever showed. Nil when there
-    /// is none.
-    public mutating func tile(_ place: Int, ready: [String]) -> String? {
-        take(place, from: ready)
-    }
-
-    /// The cover for silk rider `rider`: as a tile, but the riders leave the albums the empty tile
-    /// places still need: of the `tiles` places on, those with no cover yet keep the first albums
-    /// of `covers` that nothing showed, so the tiles still get min(albums, places).
-    public mutating func rider(_ rider: Int, ready: [String], covers: [String], tiles: Int) -> String? {
-        let key = Self.riderKey + rider
-        if let cover = held[key], ready.contains(cover) { return cover }
-        let empty = max(0, tiles - held.keys.filter { $0 < Self.riderKey }.count)
-        let owner = self.owner
-        let kept = Set(covers.filter { owner[$0] == nil }.prefix(empty))
-        return take(key, from: ready.filter { !kept.contains($0) })
-    }
-
-    private mutating func take(_ key: Int, from ready: [String]) -> String? {
-        if let cover = held[key] {
-            if ready.contains(cover) { return cover }
-            held[key] = nil  // its cover left memory: free it, and take the next free one
+    /// Slot `slot` starts to fade in. `covers`: the albums' covers in list order; `ready`: the
+    /// ones in memory; `onScreen`: the covers that the other slots on the screen show. Asked
+    /// again, a slot keeps its answer (also nil).
+    public mutating func pick(_ slot: Int, covers: [String], ready: Set<String>, onScreen: Set<String>) -> String? {
+        guard decided.insert(slot).inserted else { return held[slot] }
+        for step in 0..<covers.count {
+            let i = (cursor + step) % covers.count
+            let cover = covers[i]
+            guard ready.contains(cover), !onScreen.contains(cover) else { continue }
+            held[slot] = cover
+            cursor = i + 1
+            if !shown.insert(cover).inserted { repeats += 1 }
+            return cover
         }
-        guard let next = ready.first(where: { owner[$0].map { $0 == key } ?? true }) else { return nil }
-        held[key] = next
-        owner[next] = key
-        return next
+        empty += 1
+        return nil
     }
 
-    /// When each tile place was first drawn, and whether that was on time: at its entry on the
-    /// silk (it rode in) or later, when its cover loaded late (it popped in). For the log line.
-    private var firstDrawn: [Int: Bool] = [:]
-
-    /// Tile place `place` is drawn at `t`; it enters the silk at `entry`. Counted once.
-    public mutating func drawn(_ place: Int, at t: Double, entry: Double) {
-        guard firstDrawn[place] == nil else { return }
-        firstDrawn[place] = t <= entry + Self.onTime
-    }
-    /// A tile first drawn within this time after its entry rode in (two frames at 60 Hz).
-    public static let onTime = 2.0 / 60
-
-    /// The tile places drawn so far that rode in, and those that popped in late.
-    public var rodeIn: Int { firstDrawn.values.filter { $0 }.count }
-    public var poppedLate: Int { firstDrawn.values.filter { !$0 }.count }
-
-    /// The second play log line at the end of the writing (counts and times only): the tile
-    /// places on, how they came, and when the reads answered after Allow, in ms ("-": not yet).
-    /// "first run tiles: 77 places, 29 on, 3 rode in, 26 popped late; reads: first 1290 ms, all 2410 ms"
-    public static func tilesLine(places: Int, on: Int, rodeIn: Int, popped: Int, firstMs: Int?, allMs: Int?, allFailed: Bool) -> String {
-        let all = allFailed ? "failed" : allMs.map { "\($0) ms" } ?? "-"
-        return "first run tiles: \(places) places, \(on) on, \(rodeIn) rode in, \(popped) popped late; "
-            + "reads: first \(firstMs.map { "\($0) ms" } ?? "-"), all \(all)"
+    /// The flow's play log line, once at the fade (counts only):
+    /// "first run flow: 185 albums, 24 covers shown, 0 empty, 0 again".
+    public static func flowLine(albums: Int, shown: Int, empty: Int, again: Int) -> String {
+        "first run flow: \(albums) album\(albums == 1 ? "" : "s"), \(shown) covers shown, \(empty) empty, \(again) again"
     }
 
     /// The play log line at the end of the writing (counts and times only, no names, no IDs):

@@ -544,8 +544,8 @@ public enum AppleMusicReads {
     /// `FirstRunAlbum.withLibraryArtists`), so a tile never shows it twice. Albums with no cover
     /// are left out. Read-only.
     /// CTO review of #1038: the songs read can hold only some of the albums of a large library, so
-    /// the library's albums are also counted (the read of before, up to `limit`, no covers): the
-    /// tile places are for all of them (`FirstRunFlow.placeAlbums`), not only those found.
+    /// the library's albums are also counted (the read of before, up to `limit`, no covers), for
+    /// the play log (`FirstRunFlow.libraryAlbums`).
     static func firstRunCovers(limit: Int) async throws -> FirstRunSmallRead {
         let started = ContinuousClock.now
         async let counted = libraryAlbumArt(limit: limit)

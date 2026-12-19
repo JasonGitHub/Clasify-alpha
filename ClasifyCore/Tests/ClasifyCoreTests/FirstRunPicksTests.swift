@@ -2,131 +2,97 @@ import Testing
 
 @testable import ClasifyCore
 
-/// First run v2 (Jason, 12-18: "absolutely no duplicate"): each album shows at most once on the
-/// whole screen, at the four library sizes of the spec's MATCH list.
+/// Covers flow (Jason's build OK 12:26 JST 12-19, spec covers-flow-build-spec.md 2): the covers
+/// flow along the silk in 90 slots; each slot fixes its album as it fades in, never an album that
+/// is on the screen already, in list order, round again only after every album had its turn.
 @Suite struct FirstRunPicksTests {
-    static let places = FirstRunFlow.tilePlaces, riders = FirstRunFlow.riders
-
-    /// Every tile place and every rider asks, in a mixed order (tiles show along the word while
-    /// riders come in on the silk), with all of `albums` loaded.
-    static func screen(_ albums: Int, ready loaded: Set<Int>? = nil) -> (tiles: [String?], riders: [String?]) {
+    /// A run frame by frame (60 a second) from Allow to 16 s: the covers on the screen each frame.
+    static func run(_ albums: Int, ready: (Double) -> Set<Int> = { _ in Set(0..<1000) })
+        -> (picks: FirstRunPicks, frames: [[(slot: Int, cover: String)]], covers: [String]) {
         let covers = (0..<min(albums, FirstRunFlow.coverLimit)).map { "album-\($0)" }
-        let ready = covers.enumerated().filter { loaded?.contains($0.offset) ?? true }.map(\.element)
-        let on = FirstRunPicks.onPlaces(albums: covers.count, places: places)
-        let tileCount = on.filter { $0 }.count
-        var picks = FirstRunPicks()
-        var tiles = [String?](repeating: nil, count: places), riders = [String?](repeating: nil, count: Self.riders)
-        for step in 0..<max(places, Self.riders) {
-            if step < Self.riders { riders[step] = picks.rider(step, ready: ready, covers: covers, tiles: tileCount) }
-            if step < places, on[step] { tiles[step] = picks.tile(step, ready: ready) }
+        var picks = FirstRunPicks(), frames: [[(slot: Int, cover: String)]] = []
+        for f in 0...(16 * 60) {
+            let t = Double(f) / 60, loaded = ready(t)
+            let now = Set(covers.enumerated().filter { loaded.contains($0.offset) }.map(\.element))
+            frames.append(picks.frame(at: t, covers: covers, ready: now))
         }
-        return (tiles, riders)
+        return (picks, frames, covers)
     }
 
-    @Test(arguments: [15, 60, 185, 400])
-    func noAlbumShowsTwice(albums: Int) {
-        let (tiles, riders) = Self.screen(albums)
-        let shown = (tiles + riders).compactMap { $0 }
-        #expect(Set(shown).count == shown.count, "a repeat with \(albums) albums")
-        let tileCount = min(albums, Self.places)
-        #expect(tiles.compactMap { $0 }.count == tileCount)
-        #expect(riders.compactMap { $0 }.count == min(Self.riders, max(0, albums - Self.places)))
-        // The riders show only albums no tile shows.
-        #expect(Set(riders.compactMap { $0 }).isDisjoint(with: Set(tiles.compactMap { $0 })))
-    }
-
-    @Test func theTilePlacesSpreadEvenlyAlongTheWord() {
-        #expect(FirstRunPicks.onPlaces(albums: 0, places: 77).allSatisfy { !$0 })
-        let one = FirstRunPicks.onPlaces(albums: 1, places: 77)
-        #expect(one.filter { $0 }.count == 1 && one[0])
-        for albums in [2, 15, 60, 76, 77, 185] {
-            let on = FirstRunPicks.onPlaces(albums: albums, places: 77)
-            let idx = on.indices.filter { on[$0] }
-            #expect(idx.count == min(albums, 77) && idx.first == 0 && idx.last == 76)
-            // Even: the gaps differ by at most one place.
-            let gaps = zip(idx, idx.dropFirst()).map { $1 - $0 }
-            #expect((gaps.max() ?? 0) - (gaps.min() ?? 0) <= 1)
+    @Test func theSlotsAreTheMocks() {
+        let slots = FirstRunPicks.slots
+        #expect(slots.count == 90 && slots.enumerated().allSatisfy { $0.element.lane == $0.offset % 2 })
+        // Seed 31: the mock's first slot.
+        #expect(abs(slots[0].born - -0.72116428) < 1e-6 && abs(slots[0].f - 0.45730839) < 1e-6 && abs(slots[0].z - 0.00024262) < 1e-6)
+        for lane in 0..<2 {
+            let born = slots.filter { $0.lane == lane }.map(\.born)
+            #expect(born.first! > -1.1 + 0.34 - 1e-9 && born.first! < -1.1 + 0.84)
+            #expect(zip(born, born.dropFirst()).allSatisfy { $1 - $0 >= 0.34 - 1e-9 && $1 - $0 <= 0.84 + 1e-9 })
         }
+        #expect(slots.allSatisfy { $0.f >= 0.22 && $0.f <= 0.78 && $0.size >= 30 && $0.size <= 38 })
+        let s = slots[5]
+        #expect(s.x(at: s.born) == 650 && abs(s.x(at: s.born + 2) - 480) < 1e-9)
+        #expect(!s.shows(at: s.born + (710 + 1) / 85.0))  // gone past x -60
+        #expect(!slots[0].shows(at: 0.49) && slots[0].shows(at: 0.5) && slots[0].fadeInAt == 0.5)  // none before 0.5 s
     }
 
-    @Test func aTileTakesTheNextLoadedUnusedCoverAndKeepsIt() {
-        var picks = FirstRunPicks()
-        #expect(picks.tile(0, ready: []) == nil)  // nothing loaded: the place stays empty
-        #expect(picks.tile(0, ready: ["a", "b"]) == "a")
-        #expect(picks.tile(1, ready: ["a", "b"]) == "b")
-        #expect(picks.tile(2, ready: ["a", "b"]) == nil)  // all used: empty, never a repeat
-        #expect(picks.tile(0, ready: ["c", "a", "b"]) == "a")  // no swap in flight
-        #expect(picks.tile(2, ready: ["c", "a", "b"]) == "c")  // a cover that came later
-        // A held cover that left memory: the place takes the next one never shown. Its old one
-        // never goes to another place, also when it comes back (zero repeats over the run).
-        #expect(picks.tile(0, ready: ["b", "c", "d"]) == "d")
-        #expect(picks.tile(3, ready: ["a", "b", "c", "d"]) == nil)
-        #expect(picks.tile(3, ready: ["a", "b", "c", "d", "e"]) == "e")
-    }
-
-    /// The tile places are fixed the first time they are asked with albums: later albums (the
-    /// song covers after the small read, or a late small read) never add or remove a place the
-    /// pen may have passed; they go to the riders.
-    @Test func thePlacesAreFixedOnceSet() {
-        var picks = FirstRunPicks()
-        #expect(picks.places(albums: 0, places: 77).allSatisfy { !$0 })  // nothing yet: not fixed
-        let first = picks.places(albums: 12, places: 77)
-        #expect(first.filter { $0 }.count == 12)
-        #expect(picks.places(albums: 103, places: 77) == first)
-        #expect(picks.places(albums: 5, places: 77) == first)
-    }
-
-    /// A run over time, frame by frame, for each library size: covers come late (a third at the
-    /// start, the rest later), the album count grows (songs, then the small read), one held cover
-    /// leaves memory and comes back. Over the whole run each album is on at most one place or
-    /// rider, a place never changes on/off, and a tile never changes its album while it holds one.
-    @Test(arguments: [15, 60, 185, 400])
-    func noAlbumOnTwoPlacesOverTheWholeRun(albums: Int) {
-        let all = (0..<min(albums, FirstRunFlow.coverLimit)).map { "album-\($0)" }
-        var picks = FirstRunPicks(), owner: [String: Int] = [:], on: [Bool]?
-        var dropped: String?
-        for frame in 0..<60 {
-            // The songs' albums first (a quarter), then the small read's full list from frame 10.
-            let covers = frame < 10 ? Array(all.prefix(max(1, all.count / 4))) : all
-            // A third loaded at the start, all by frame 30.
-            var ready = covers.enumerated().filter { frame >= 30 || $0.offset % 3 == 0 }.map(\.element)
-            if frame == 20 { dropped = picks.picks[2] ?? picks.picks[0] }  // a held cover leaves memory...
-            if frame >= 20 && frame < 40, let dropped { ready.removeAll { $0 == dropped } }  // ...and comes back at 40
-            let now = picks.places(albums: covers.count, places: Self.places)
-            if let on { #expect(now == on, "the places changed at frame \(frame)") } else if covers.count > 0 { on = now }
-            let tiles = now.filter { $0 }.count
-            for i in 0..<max(Self.places, Self.riders) {
-                let shown = min(Self.places + Self.riders, frame * 4)  // places and riders show over time
-                if i < Self.riders, Self.places + i < shown, let c = picks.rider(i, ready: ready, covers: covers, tiles: tiles) {
-                    #expect(owner[c, default: FirstRunPicks.riderKey + i] == FirstRunPicks.riderKey + i, "\(c) on two places")
-                    owner[c] = FirstRunPicks.riderKey + i
-                }
-                if i < Self.places, now[i], i < shown, let c = picks.tile(i, ready: ready) {
-                    #expect(owner[c, default: i] == i, "\(c) on two places")
-                    owner[c] = i
-                }
+    /// No album twice on the screen in any frame, and a slot never changes its cover.
+    @Test(arguments: [0, 1, 15, 60, 185, 400])
+    func noAlbumShowsTwiceOnTheScreen(albums: Int) {
+        let (picks, frames, covers) = Self.run(albums)
+        var held: [Int: String] = [:]
+        for frame in frames {
+            let shown = frame.map(\.cover)
+            #expect(Set(shown).count == shown.count, "a repeat on the screen with \(albums) albums")
+            for (slot, cover) in frame {
+                #expect(held[slot, default: cover] == cover)
+                held[slot] = cover
             }
         }
-        // At the end all is loaded: the fixed places and the riders show every album they can,
-        // less at most the one the dropped cover's place gave up (it keeps its new album).
-        let tiles = (on ?? []).filter { $0 }.count, held = Set(picks.picks.values).count
-        #expect(picks.picks.count == held)
-        #expect(held >= min(all.count, tiles + Self.riders) - 1 && held <= min(all.count, tiles + Self.riders))
+        // In list order: the first slots take the first albums.
+        if albums >= 3 { #expect(Array(FirstRunPicks.order.compactMap { picks.picks[$0] }.prefix(3)) == Array(covers.prefix(3))) }
+        if albums >= 60 {  // enough albums: no slot empty, none again
+            #expect(picks.empty == 0 && picks.repeats == 0 && picks.drawn == 59)
+        }
+        if albums == 15 {  // ~31 slots on the screen: half stay empty, the albums come round again
+            #expect(picks.empty > 0 && picks.repeats > 0 && frames.allSatisfy { $0.count <= 15 })
+        }
+        if albums == 0 { #expect(picks.drawn == 0 && frames.allSatisfy(\.isEmpty)) }
     }
 
-    @Test func notAllLoadedStillNoRepeat() {
-        let (tiles, riders) = Self.screen(185, ready: Set(stride(from: 0, to: 103, by: 3)))
-        let shown = (tiles + riders).compactMap { $0 }
-        #expect(Set(shown).count == shown.count && !shown.isEmpty)
+    /// A picture that comes late never pops into a slot on the screen: the slot that found none
+    /// stays empty; the next slots take the albums that are in by then, in list order.
+    @Test func aLatePictureDoesNotPopIn() {
+        let (picks, frames, _) = Self.run(185) { t in t < 3 ? Set(stride(from: 0, to: 103, by: 3)) : Set(0..<103) }
+        let early = frames[Int(2.9 * 60)].map(\.cover)
+        #expect(!early.isEmpty && early.allSatisfy { Int($0.dropFirst(6))! % 3 == 0 })
+        var held: [Int: String] = [:]
+        for frame in frames {
+            for (slot, cover) in frame {
+                #expect(held[slot, default: cover] == cover)
+                held[slot] = cover
+            }
+        }
+        // Slots that showed before 3 s and stayed on the screen still show the same cover after.
+        let before = Dictionary(uniqueKeysWithValues: frames[Int(2.9 * 60)].map { ($0.slot, $0.cover) })
+        for (slot, cover) in frames[Int(3.5 * 60)] where before[slot] != nil { #expect(before[slot] == cover) }
+        #expect(picks.repeats == 0)
     }
 
-    @Test func ridersUseOnlyAlbumsPastTheTiles() {
+    @Test func aSlotKeepsItsAnswer() {
         var picks = FirstRunPicks()
-        let covers = ["t0", "t1", "r0", "r1"]
-        #expect(picks.rider(0, ready: covers, covers: covers, tiles: 2) == "r0")
-        #expect(picks.rider(1, ready: ["t0", "t1", "r1"], covers: covers, tiles: 2) == "r1")
-        #expect(picks.rider(2, ready: covers, covers: covers, tiles: 2) == nil)  // none left: no rider
-        #expect(picks.tile(0, ready: covers) == "t0")
+        #expect(picks.pick(0, covers: ["a", "b"], ready: ["b"], onScreen: []) == "b")
+        #expect(picks.pick(0, covers: ["a", "b"], ready: ["a", "b"], onScreen: []) == "b")
+        #expect(picks.pick(1, covers: ["a", "b"], ready: [], onScreen: []) == nil)
+        #expect(picks.pick(1, covers: ["a", "b"], ready: ["a"], onScreen: []) == nil)  // empty for good
+        #expect(picks.pick(2, covers: ["a", "b"], ready: ["a", "b"], onScreen: ["b"]) == "a")  // round, not on the screen
+        #expect(picks.empty == 1 && picks.repeats == 0 && picks.drawn == 2)
+    }
+
+    @Test func theFlowLineHasCountsOnly() {
+        #expect(FirstRunPicks.flowLine(albums: 185, shown: 24, empty: 0, again: 0)
+            == "first run flow: 185 albums, 24 covers shown, 0 empty, 0 again")
+        #expect(FirstRunPicks.flowLine(albums: 1, shown: 2, empty: 9, again: 1) == "first run flow: 1 album, 2 covers shown, 9 empty, 1 again")
     }
 
     @Test func theSameAlbumNameAndArtistIsOneAlbum() {
@@ -140,9 +106,8 @@ import Testing
         #expect(FirstRunAlbum(song)?.key == a.key)
     }
 
-    @Test func theReadAsksForEveryPlaceAndRider() {
-        #expect(FirstRunFlow.tilePlaces == 77 && FirstRunFlow.riders == 26)
-        #expect(FirstRunFlow.coverLimit == 103)
+    @Test func theReadAsksForMoreAlbumsThanSlots() {
+        #expect(FirstRunFlow.coverLimit == 103 && FirstRunPicks.slots.count < FirstRunFlow.coverLimit)
     }
 
     @Test func theLogLineHasCountsAndTimesOnly() {
@@ -181,8 +146,6 @@ import Testing
         #expect(FirstRunAlbum.placeCount(hasArt: Array(repeating: true, count: 29), limit: 103) == 29)
         #expect(FirstRunAlbum.placeCount(hasArt: (0..<103).map { $0 % 2 == 0 }, limit: 103) == 103)  // more may follow
         #expect(FirstRunAlbum.placeCount(hasArt: [], limit: 103) == 0)
-        var picks = FirstRunPicks()
-        #expect(picks.places(albums: FirstRunAlbum.placeCount(hasArt: sixty, limit: 103), places: 77).filter { $0 }.count == 40)
     }
 
     /// Plan C (CTO OK 19:18 JST 12-18): the small read takes one song per album, in order, with
@@ -200,22 +163,4 @@ import Testing
                           album: Album(id: "al", name: "Blue Train", artist: "John Coltrane"))
         #expect(FirstRunAlbum(cover: "c", name: songs[1].album, artist: songs[1].artist).key == FirstRunAlbum(track)?.key)
     }
-}
-
-/// 12-18 (log only): each tile place counts once, as ridden in (drawn at its entry, within two
-/// frames) or popped in late (its cover loaded after its entry).
-@Test func eachTilePlaceCountsOnceAsRiddenInOrPoppedLate() {
-    var picks = FirstRunPicks()
-    picks.drawn(0, at: 1.0, entry: 1.0)
-    picks.drawn(1, at: 1.03, entry: 1.0)  // within two frames
-    picks.drawn(2, at: 2.4, entry: 1.0)  // its cover came late
-    picks.drawn(2, at: 2.5, entry: 1.0)
-    picks.drawn(0, at: 3.0, entry: 1.0)  // drawn again: counted once
-    #expect(picks.rodeIn == 2 && picks.poppedLate == 1)
-    #expect(FirstRunPicks.tilesLine(places: 77, on: 29, rodeIn: 3, popped: 26, firstMs: 1290, allMs: 2410, allFailed: false)
-        == "first run tiles: 77 places, 29 on, 3 rode in, 26 popped late; reads: first 1290 ms, all 2410 ms")
-    #expect(FirstRunPicks.tilesLine(places: 77, on: 0, rodeIn: 0, popped: 0, firstMs: nil, allMs: nil, allFailed: false)
-        == "first run tiles: 77 places, 0 on, 0 rode in, 0 popped late; reads: first -, all -")
-    #expect(FirstRunPicks.tilesLine(places: 77, on: 5, rodeIn: 5, popped: 0, firstMs: 900, allMs: 1500, allFailed: true)
-        .hasSuffix("all failed"))
 }
