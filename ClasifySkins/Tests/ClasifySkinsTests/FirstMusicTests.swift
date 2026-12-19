@@ -453,3 +453,13 @@ import Testing
         }
     }
 }
+
+/// Set 139 fault 1: the flow asks for its covers until they have faded out (the exit + 0.6 s), then
+/// for none: each lookup of a cover the cache dropped started a load (~1700 a second in 139).
+@Test func theFlowAsksForNoCoverOnceTheCoversFadedOut() {
+    #expect(FirstMusic.asksCovers(at: 50, exitAt: nil))
+    #expect(FirstMusic.asksCovers(at: 100, exitAt: 100))
+    #expect(FirstMusic.asksCovers(at: 100.59, exitAt: 100))
+    #expect(!FirstMusic.asksCovers(at: 100.61, exitAt: 100))
+    #expect(!FirstMusic.asksCovers(at: 102, exitAt: 100))
+}

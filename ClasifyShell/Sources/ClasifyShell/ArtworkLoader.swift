@@ -45,6 +45,8 @@ public final class ArtworkLoader {
     @ObservationIgnored private var playlistCovers: [String: String] = [:]
     /// CTO 12-18 (log only, the phone): the same covers loading again and again (`CoverReloads`).
     @ObservationIgnored private var reloads = CoverReloads()
+    /// Set 139 fault 1 (log only, the phone): the cover loads of the first run's exit.
+    @ObservationIgnored private var exitLoads = FirstRunExitLoads()
     /// CLA-308 (the phone): Cover Flow's small covers read ahead around the middle, in load
     /// order (`AppState.coverFlowPreload`). Empty when the ring is off or Cover Flow is closed.
     @ObservationIgnored private var ring: [String] = []
@@ -211,6 +213,9 @@ public final class ArtworkLoader {
     /// at once on Next. The app's ticker calls it every 250 ms.
     public func prefetchNext(in state: AppState) {
         if preload > 0, let line = reloads.tick(now: Date.timeIntervalSinceReferenceDate) { PlayLog.shared.add(line) }
+        if preload > 0, let line = exitLoads.exit(Self.firstRunExits(state, now: Date.timeIntervalSinceReferenceDate)) {
+            PlayLog.shared.add(line)
+        }
         var ids = Self.wantedCovers(in: state, large: largeCovers)
         if state.playlistsLoaded {  // CLA-235
             var names: [String: String] = [:]
@@ -369,6 +374,11 @@ public final class ArtworkLoader {
         return ids
     }
 
+    /// Set 139 (log only): the first run's exit fade runs, from the exit to its end (`doneAt`).
+    static func firstRunExits(_ state: AppState, now: Double) -> Bool {
+        state.firstRunFade && state.firstRun.exited && state.firstRun.doneAt.map { now < $0 } == true
+    }
+
     /// The cover from `kept` or the NSCache. A wanted cover found only in the NSCache goes into `kept`.
     private func cached(_ coverID: String) -> CGImage? {
         if let image = kept[coverID] { return image }
@@ -392,6 +402,7 @@ public final class ArtworkLoader {
         }
         loading.insert(coverID)
         flow.started(loading: loading.count)
+        exitLoads.started(coverID)  // set 139 (log only): counts only while the first run's exit runs
         if preload > 0, let line = reloads.started(coverID, now: Date.timeIntervalSinceReferenceDate,
                                                    arrivedAt: arrivedAt[coverID], wanted: wanted.contains(coverID)) {
             PlayLog.shared.add(line)

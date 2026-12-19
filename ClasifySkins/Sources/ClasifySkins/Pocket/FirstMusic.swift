@@ -172,6 +172,11 @@ enum FirstMusic {
         guard let exitAt else { return 1 }
         return 1 - FirstHello.smooth((now - exitAt) / 0.6)
     }
+    /// Set 139 fault 1: the flow looks up its covers until they have faded out (`fade` at 0, the
+    /// exit + 0.6 s). After that it draws none, so it asks for none.
+    static func asksCovers(at now: Double, exitAt: Double?) -> Bool {
+        fade(at: now, exitAt: exitAt) > 0
+    }
     /// The word (the pen) stays full until it fades out from 0.2 s after the exit, in 1.0 s.
     static func wordFade(at now: Double, exitAt: Double?) -> Double {
         guard let exitAt else { return 1 }
@@ -462,8 +467,11 @@ struct FirstMusicView: View {
         let live = fixedTime == nil
         if live { record(phase: phase(now: now, t: t), date: now) }
         let fade = FirstMusic.fade(at: now, exitAt: flow.exitAt)
-        let (ready, images) = loadedCovers()
-        let shown: [(slot: Int, cover: String)] = still ? [] : picks.frame(at: t, covers: flow.covers, ready: Set(ready))
+        // Set 139 fault 1: once the covers have faded out, the flow asks for none (each lookup of a
+        // cover the cache dropped starts a load) and starts no slot.
+        let asks = FirstMusic.asksCovers(at: now, exitAt: flow.exitAt)
+        let (ready, images) = asks ? loadedCovers() : ([], [:])
+        let shown: [(slot: Int, cover: String)] = still || !asks ? [] : picks.frame(at: t, covers: flow.covers, ready: Set(ready))
         let places = Dictionary(uniqueKeysWithValues: shown.map { ($0.slot, picks.x($0.slot, at: t, albums: flow.covers.count)) })
         countCovers(ready, now: now, t: t)
         let clock = max(0, now - helloAt)
