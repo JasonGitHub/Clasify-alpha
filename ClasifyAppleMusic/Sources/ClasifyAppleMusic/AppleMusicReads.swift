@@ -167,14 +167,14 @@ public enum AppleMusicReads {
     static func libraryPlaylists() async throws -> [MusicKit.Playlist] {
         try await playlistList.value("") {
             var batch = try await MusicLibraryRequest<MusicKit.Playlist>().response().items
-            var lists = Array(batch)
+            var lists = named("playlist list") { Array(batch) }
             while batch.hasNextBatch {
                 guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
-                lists += next
+                named("playlist list") { lists += next }
                 batch = next
             }
             // CLA-274: a list with a playlist that has no name is not ready yet: used, not kept.
-            if !PlaylistReadCheck.keep(names: lists.map(\.name)) {
+            if !named("playlist list", { PlaylistReadCheck.keep(names: lists.map(\.name)) }) {
                 PlayLog.shared.add("playlist list not kept: \(lists.filter { $0.name.isEmpty }.count) of \(lists.count) with no name")
                 playlistList.forget("")
                 forgetMerged()  // song-start stall: a merge from this list is not kept either
@@ -283,14 +283,16 @@ public enum AppleMusicReads {
     /// `AppleMusicReadError.noList` when MusicKit gave no list, and a batch read's error.
     fileprivate static func songs(in first: MusicItemCollection<MusicKit.Track>?) async throws -> [Song] {
         guard var batch = first else { throw AppleMusicReadError.noList }
-        var tracks = Array(batch)
+        var tracks = named("songs of a list") { Array(batch) }
         while batch.hasNextBatch {
             guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
-            tracks += next
+            named("songs of a list") { tracks += next }
             batch = next
         }
-        return tracks.compactMap { track -> Song? in
-            if case .song(let song) = track { song } else { nil }
+        return named("songs of a list") {
+            tracks.compactMap { track -> Song? in
+                if case .song(let song) = track { song } else { nil }
+            }
         }
     }
 
@@ -705,22 +707,24 @@ public enum AppleMusicReads {
     /// Throws when a read fails.
     static func artists() async throws -> [ClasifyCore.Playlist] {
         var batch = try await MusicLibraryRequest<MusicKit.Artist>().response().items
-        var all = Array(batch)
+        var all = named("artists") { Array(batch) }
         while batch.hasNextBatch {
             guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
-            all += next
+            named("artists") { all += next }
             batch = next
         }
         // Only artists with a song in the library albums, so that no artist opens on "No songs":
         // the request can give many more artists than those albums hold (CTO, 11-14).
         let albums = try await libraryAlbums()
-        var names = Set(albums.filter { !$0.songs.isEmpty }.compactMap { $0.album.artist })  // an empty album gives no artist
-        for entry in albums { for song in entry.songs { names.insert(song.artistName) } }
-        let list = all.filter { names.contains($0.name) }.map {
-            ClasifyCore.Playlist(id: AppleMusicID.artistPrefix + $0.id.rawValue, name: $0.name, tracks: [])
+        return named("artists") {
+            var names = Set(albums.filter { !$0.songs.isEmpty }.compactMap { $0.album.artist })  // an empty album gives no artist
+            for entry in albums { for song in entry.songs { names.insert(song.artistName) } }
+            let list = all.filter { names.contains($0.name) }.map {
+                ClasifyCore.Playlist(id: AppleMusicID.artistPrefix + $0.id.rawValue, name: $0.name, tracks: [])
+            }
+            artistNames = Dictionary(list.map { ($0.id, $0.name) }) { first, _ in first }
+            return list
         }
-        artistNames = Dictionary(list.map { ($0.id, $0.name) }) { first, _ in first }
-        return list
     }
 
     /// The names of the artists that `artists()` read, by store ID.
@@ -732,28 +736,35 @@ public enum AppleMusicReads {
     /// screen and the player's queue both use this, so they always match. nil for an artist
     /// that the artists read can't find. Throws when the artists read fails.
     static func order(of list: String, in albums: [LibraryAlbum]) async throws -> [Int]? {
-        var keys: [ClasifyCore.Track] = []
-        for entry in albums {
-            for song in entry.songs {
-                var key = track(song)  // no covers: only the order's fields count
-                key.album = entry.album
-                key.id = String(keys.count)
-                keys.append(key)
+        let keys = named("list order") { () -> [ClasifyCore.Track] in
+            var keys: [ClasifyCore.Track] = []
+            for entry in albums {
+                for song in entry.songs {
+                    var key = track(song)  // no covers: only the order's fields count
+                    key.album = entry.album
+                    key.id = String(keys.count)
+                    keys.append(key)
+                }
             }
+            return keys
         }
-        if list == ClasifyCore.Playlist.songsID { return ClasifyCore.Track.titleOrder(keys).compactMap { Int($0.id) } }
+        if list == ClasifyCore.Playlist.songsID { return named("list order") { ClasifyCore.Track.titleOrder(keys).compactMap { Int($0.id) } } }
         if artistNames[list] == nil { _ = try await artists() }  // after a relaunch or a library read again
         guard let name = artistNames[list] else { return nil }
-        let mine = keys.filter { $0.artist == name || $0.album?.artist == name }
-        return ClasifyCore.Track.artistOrder(mine).compactMap { Int($0.id) }
+        return named("list order") {
+            let mine = keys.filter { $0.artist == name || $0.album?.artist == name }
+            return ClasifyCore.Track.artistOrder(mine).compactMap { Int($0.id) }
+        }
     }
 
     /// Store `Track`s for library albums, in order, each carrying its album.
     static func tracks(of albums: [LibraryAlbum]) async -> [ClasifyCore.Track] {
-        var tracks = await self.tracks(albums.flatMap { $0.songs })
-        var i = 0
-        for entry in albums {
-            for _ in entry.songs { tracks[i].album = entry.album; i += 1 }
+        var tracks = await self.tracks(named("album songs") { albums.flatMap { $0.songs } })
+        named("album songs") {
+            var i = 0
+            for entry in albums {
+                for _ in entry.songs { tracks[i].album = entry.album; i += 1 }
+            }
         }
         return tracks
     }
@@ -766,10 +777,10 @@ public enum AppleMusicReads {
         let started = ContinuousClock.now
         var batch = try await MusicLibraryRequest<MusicKit.Album>().response().items
         let reads = AlbumReads()
-        reads.albums = Array(batch)
+        reads.albums = named("album list") { Array(batch) }
         while batch.hasNextBatch {
             guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
-            reads.albums += next
+            named("album list") { reads.albums += next }
             batch = next
         }
         await withTaskGroup(of: Void.self) { group in
@@ -778,16 +789,18 @@ public enum AppleMusicReads {
                 group.addTask { @Sendable @MainActor in await reads.read(i) }
             }
         }
-        var albums: [LibraryAlbum] = []
-        for (i, album) in reads.albums.enumerated() {
-            guard let songs = reads.songs[i] else { continue }
-            let key = ClasifyCore.Album(id: AppleMusicID.albumPrefix + album.id.rawValue, name: album.title, artist: album.artistName)
-            albums.append((key, inOrder(songs)))
+        return named("library albums") {
+            var albums: [LibraryAlbum] = []
+            for (i, album) in reads.albums.enumerated() {
+                guard let songs = reads.songs[i] else { continue }
+                let key = ClasifyCore.Album(id: AppleMusicID.albumPrefix + album.id.rawValue, name: album.title, artist: album.artistName)
+                albums.append((key, inOrder(songs)))
+            }
+            PlayLog.shared.add("library read \(albums.count) of \(reads.albums.count) albums, "
+                + "\(albums.reduce(0) { $0 + $1.songs.count }) songs, \(PlayLog.ms(since: started)) ms")  // CLA-230
+            logAlbumYears(reads.albums)
+            return albums
         }
-        PlayLog.shared.add("library read \(albums.count) of \(reads.albums.count) albums, "
-            + "\(albums.reduce(0) { $0 + $1.songs.count }) songs, \(PlayLog.ms(since: started)) ms")  // CLA-230
-        logAlbumYears(reads.albums)
-        return albums
     }
 
     /// CLA-341: once per app run, on the iPhone only, the library albums counted by the year
@@ -890,6 +903,15 @@ public enum AppleMusicReads {
         return try MainWork.shared.measure("reads:" + name, work)
     }
 
+    /// Stall names (log only, CTO 12-19): one main-actor part of a read between its awaits, as a
+    /// `reads:<name>` span, so the slow-step and Cover Flow gap lines name it, not "main tasks".
+    /// For the parts with no `ReadSteps` line. Off (the Mac, and the phone outside moves), it
+    /// only runs `work`.
+    @discardableResult
+    static func named<T>(_ name: String, _ work: () throws -> T) rethrows -> T {
+        try MainWork.shared.measure("reads:" + name, work)
+    }
+
     /// Song-start stall (log only): the smallest list that gets a "tracks made" line.
     static let timedTracks = 100
 
@@ -957,27 +979,33 @@ public enum AppleMusicReads {
     /// failed read leaves those songs without a cover; the list is never lost.
     private static func catalogCovers(_ songs: [Song]) async -> (covers: [MusicItemID: Cover], unknown: Set<MusicItemID>) {
         var byID: [String: [Song]] = [:], byISRC: [String: [Song]] = [:]
-        for song in songs where cover(song.artwork) == nil {
-            if let id = catalogID(song) { byID[id, default: []].append(song) }
-            else if let isrc = song.isrc, !isrc.isEmpty { byISRC[isrc, default: []].append(song) }
+        named("catalog keys") {
+            for song in songs where cover(song.artwork) == nil {
+                if let id = catalogID(song) { byID[id, default: []].append(song) }
+                else if let isrc = song.isrc, !isrc.isEmpty { byISRC[isrc, default: []].append(song) }
+            }
         }
         var covers: [MusicItemID: Cover] = [:]
         let (ids, idsComplete) = await catalogRead(Array(byID.keys)) {
             MusicCatalogResourceRequest<Song>(matching: \.id, memberOf: $0.map { MusicItemID($0) })
         }
-        for item in ids {
-            for song in byID[item.id.rawValue] ?? [] where covers[song.id] == nil { covers[song.id] = cover(item.artwork) }
+        named("catalog covers") {
+            for item in ids {
+                for song in byID[item.id.rawValue] ?? [] where covers[song.id] == nil { covers[song.id] = cover(item.artwork) }
+            }
         }
         let (byRecording, recordingsComplete) = await catalogRead(Array(byISRC.keys)) {
             MusicCatalogResourceRequest<Song>(matching: \.isrc, memberOf: $0)
         }
-        for (isrc, mine) in byISRC {
-            let found = byRecording.filter { $0.isrc == isrc }
-            guard let any = found.first else { continue }
-            for song in mine {
-                let same = found.first { $0.albumTitle?.lowercased() == song.albumTitle?.lowercased() }
-                if let same, foundCatalogIDs[song.id] == nil { foundCatalogIDs[song.id] = same.id.rawValue }
-                if covers[song.id] == nil { covers[song.id] = cover((same ?? any).artwork) }
+        named("catalog covers") {
+            for (isrc, mine) in byISRC {
+                let found = byRecording.filter { $0.isrc == isrc }
+                guard let any = found.first else { continue }
+                for song in mine {
+                    let same = found.first { $0.albumTitle?.lowercased() == song.albumTitle?.lowercased() }
+                    if let same, foundCatalogIDs[song.id] == nil { foundCatalogIDs[song.id] = same.id.rawValue }
+                    if covers[song.id] == nil { covers[song.id] = cover((same ?? any).artwork) }
+                }
             }
         }
         // CLA-367 PR 3: a read that was skipped (no network) or failed after its tries cannot say
@@ -996,11 +1024,13 @@ public enum AppleMusicReads {
     /// so it keeps the notes. 100 per read, like the songs.
     static func catalogCovers(_ playlists: [MusicKit.Playlist]) async -> [MusicItemID: Cover] {
         var byID: [String: [MusicItemID]] = [:]
-        for playlist in playlists where cover(playlist.artwork) == nil {
-            guard let params = playlist.playParameters, let data = try? JSONEncoder().encode(params),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let id = CatalogPlaylist.id(playParameters: json) else { continue }
-            byID[id, default: []].append(playlist.id)
+        named("playlist catalog keys") {
+            for playlist in playlists where cover(playlist.artwork) == nil {
+                guard let params = playlist.playParameters, let data = try? JSONEncoder().encode(params),
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let id = CatalogPlaylist.id(playParameters: json) else { continue }
+                byID[id, default: []].append(playlist.id)
+            }
         }
         // One try, no waits: the playlist list never waits for covers (CTO). A failed read gives no covers.
         // CLA-235: the API answer's artwork URL, not MusicKit's `Playlist`, whose catalog
@@ -1048,7 +1078,9 @@ public enum AppleMusicReads {
             guard let url = parts.url else { failed += 1; continue }
             do {
                 let answer = try await MusicDataRequest(urlRequest: URLRequest(url: url)).response()
-                templates.merge(CatalogPlaylist.artworkTemplates(fromResponse: answer.data)) { a, _ in a }
+                named("playlist catalog answer") {
+                    templates.merge(CatalogPlaylist.artworkTemplates(fromResponse: answer.data)) { a, _ in a }
+                }
             } catch {
                 failed += 1
             }
@@ -1168,7 +1200,7 @@ public enum AppleMusicReads {
                 + (read.failed ? ", some failed" : "") + ", \(PlayLog.ms(since: started)) ms"
                 + (NetworkPathLog.shared.gate.satisfied == nil ? ", network not known yet" : ""))  // CLA-367
         }
-        return (read.values.flatMap { Array($0) }, !read.failed)
+        return named("catalog answer") { (items: read.values.flatMap { Array($0) }, complete: !read.failed) }
     }
 
     /// CLA-314: an error's kind for the play log: its NSError domain and code only, never its text.
