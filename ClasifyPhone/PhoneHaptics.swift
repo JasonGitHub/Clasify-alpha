@@ -27,6 +27,12 @@ final class PhoneHaptics {
     /// level needs them (`readyFirmer`), so their first tap is not late.
     private var heavyGenerator: UIImpactFeedbackGenerator?
     private var rigidGenerator: UIImpactFeedbackGenerator?
+    /// Jason 👍 11:27 JST 12-19 (log only): one play log line per wheel touch and per app phase,
+    /// to find why the taps fall behind and then stop in a long fast spin. Changes no tap.
+    private var turnLog = HapticsTurnLog()
+    private let startedAt = ProcessInfo.processInfo.systemUptime
+    private static var now: Double { ProcessInfo.processInfo.systemUptime }
+    private var appUp: Double { Self.now - startedAt }
 
     init(store: Store) {
         self.store = store
@@ -65,6 +71,7 @@ final class PhoneHaptics {
 
     /// CLA-249 (Jason 14:00 JST 12-13): a finger touches the wheel, center included: the firm tap.
     func wheelDown() {
+        turnLog.down(at: Self.now)
         play(.press)
     }
 
@@ -72,6 +79,15 @@ final class PhoneHaptics {
     func wheelLift() {
         liftedAt = ContinuousClock.now
         play(.lift)
+        if let level = store?.state.haptics, let line = turnLog.lift(at: Self.now, level: level, uptime: appUp) {
+            PlayLog.shared.add(line)
+        }
+    }
+
+    /// The app became active, inactive or went to the background: the haptics line (log only).
+    func phase(_ name: String) {
+        guard let level = store?.state.haptics else { return }
+        PlayLog.shared.add(turnLog.phase(name, at: Self.now, level: level, firmerMade: heavyGenerator != nil, uptime: appUp))
     }
 
     /// The press follows the lift in the same run of the main thread; this only keeps a lost
@@ -79,7 +95,9 @@ final class PhoneHaptics {
     private static let liftWindow = Duration.milliseconds(250)
 
     func step() {
-        if store?.state.clicker == true { Clicker.shared.click() }
+        let clicked = store?.state.clicker == true
+        if clicked { Clicker.shared.click() }
+        turnLog.step(at: Self.now, clicked: clicked)
         tick()
     }
 
@@ -88,7 +106,9 @@ final class PhoneHaptics {
     /// click on every finger move went, `PocketSkin.fingerMoves`). The store sends at most one
     /// per `Store.flowTickGap`. Clicker sets the click, Haptics the tap.
     func flowTick() {
-        if store?.state.clicker == true { Clicker.shared.click() }
+        let clicked = store?.state.clicker == true
+        if clicked { Clicker.shared.click() }
+        turnLog.step(at: Self.now, clicked: clicked)
         if tick() { store?.flowTapped() }  // CLA-336: counted in the play log's gesture line
     }
 
@@ -96,8 +116,12 @@ final class PhoneHaptics {
     @discardableResult private func tick() -> Bool {
         guard let level = store?.state.haptics, HapticFeel.feel(.tick, at: level) != nil else { return false }
         let now = ContinuousClock.now
-        if let lastTick, now - lastTick < Self.minGap { return false }
+        if let lastTick, now - lastTick < Self.minGap {
+            turnLog.tap(at: Self.now, played: false)
+            return false
+        }
         lastTick = now
+        turnLog.tap(at: Self.now, played: true)
         return play(.tick)
     }
 
