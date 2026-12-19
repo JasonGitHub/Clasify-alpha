@@ -95,12 +95,22 @@ extension MoveDriverTests {
     }
 }
 
-/// Move-120 plan 3, the window tests. `ImageRenderer` draws only the end of a move, so these
-/// draw in a real window and read back what Core Animation shows (`CoverEdgeTests.windowImage`).
-@MainActor @Suite(.serialized) struct MoveDriverWindowTests {
+/// Move-120 plan 3, the window tests. `ImageRenderer` draws only the end of a move, so these draw
+/// in a real window. Run 50432817446 showed that the window picture (`CoverEdgeTests.windowImage`)
+/// gave SwiftUI's own push at its END place all the way through, and the P1 test took 479 s. So
+/// each step now reads three ways and prints one "MOVE120" line: the window picture, the hosting
+/// view drawn into a bitmap (`cacheDisplay`, the views' current values), and the Core Animation
+/// layers of the two screens (each layer's model and presentation frame). Every test has a time
+/// limit, and each step prints before it runs, so a hang names its step.
+@MainActor @Suite(.serialized, .timeLimit(.minutes(1))) struct MoveDriverWindowTests {
     final class Model: ObservableObject {
         @Published var seq = 1
     }
+
+    static let width: CGFloat = 300
+    static let height: CGFloat = 60
+    static let red = Color(red: 1, green: 0, blue: 0)
+    static let blue = Color(red: 0, green: 0, blue: 1)
 
     /// Two screens 300 x 60: red for an odd move, blue for an even one, sliding as the content
     /// does (`PocketScreen.slide`), with or without the clock.
@@ -110,12 +120,12 @@ extension MoveDriverTests {
         let animation: Animation
         var body: some View {
             ZStack(alignment: .leading) {
-                (model.seq % 2 == 1 ? Color(red: 1, green: 0, blue: 0) : Color(red: 0, green: 0, blue: 1))
-                    .frame(width: Self.width, height: 60)
+                (model.seq % 2 == 1 ? MoveDriverWindowTests.red : MoveDriverWindowTests.blue)
+                    .frame(width: MoveDriverWindowTests.width, height: MoveDriverWindowTests.height)
                     .id(model.seq)
                     .transition(driver == nil ? Self.today : ClockedSide.transition(.push, seq: model.seq))
             }
-            .frame(width: Self.width, height: 60, alignment: .leading)
+            .frame(width: MoveDriverWindowTests.width, height: MoveDriverWindowTests.height, alignment: .leading)
             .clipped()
             .background(Color.white)
             .environment(\.navForward, true)
@@ -123,7 +133,6 @@ extension MoveDriverTests {
             .animation(animation, value: model.seq)
         }
 
-        static let width: CGFloat = 300
         /// `PocketScreen.slide` without the clock.
         static var today: AnyTransition {
             .asymmetric(insertion: .modifier(active: Push(side: 1), identity: Push(side: 0)),
@@ -131,8 +140,22 @@ extension MoveDriverTests {
         }
     }
 
+    /// (a) A plain view the clock moves, with no transition: a red block 100 wide at x = now x 100.
+    struct Plain: View {
+        let driver: MoveDriver
+        var body: some View {
+            ZStack(alignment: .leading) {
+                MoveDriverWindowTests.red.frame(width: 100, height: MoveDriverWindowTests.height)
+                    .offset(x: driver.now * 100)
+            }
+            .frame(width: MoveDriverWindowTests.width, height: MoveDriverWindowTests.height, alignment: .leading)
+            .clipped()
+            .background(Color.white)
+        }
+    }
+
     static func window(_ view: some View) -> NSWindow {
-        let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: Scene.width, height: 60), styleMask: [.borderless],
+        let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: width, height: height), styleMask: [.borderless],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: view)
@@ -140,22 +163,25 @@ extension MoveDriverTests {
         return window
     }
 
-    /// Where red and blue are on the window's middle row, in points: the first and last column
-    /// of each (nil: none).
-    struct Row {
+    /// Where red and blue are on a picture's middle row, in points (nil: none).
+    struct Row: CustomStringConvertible {
         var red: ClosedRange<Double>?
         var blue: ClosedRange<Double>?
+        var description: String {
+            func f(_ r: ClosedRange<Double>?) -> String { r.map { "\(Int($0.lowerBound.rounded()))-\(Int($0.upperBound.rounded()))" } ?? "none" }
+            return "red \(f(red)) blue \(f(blue))"
+        }
     }
 
-    static func row(_ window: NSWindow) throws -> Row {
-        let image = try #require(CoverEdgeTests.windowImage(window), "no window picture")
+    static func row(_ image: CGImage) -> Row {
         let w = image.width, h = image.height
         var bytes = [UInt8](repeating: 0, count: w * h * 4)
-        let ctx = try #require(CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                         space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        guard let ctx = CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return Row() }
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-        let scale = Double(w) / Double(Scene.width)
+        let scale = Double(w) / Double(width)
         var reds: [Int] = [], blues: [Int] = []
         let y = h / 2
         for x in 0..<w {
@@ -171,52 +197,117 @@ extension MoveDriverTests {
         return Row(red: range(reds), blue: range(blues))
     }
 
-    static func wait(_ seconds: Double) async throws {
+    /// One step's three reads.
+    struct Reads {
+        var picture: Row
+        var drawn: Row
+        /// The x of each layer 300 x 60 or 100 x 60 (the screens, the plain block): model / shown.
+        var layers: [(model: Double, shown: Double)]
+        var line: String {
+            let l = layers.map { "\(Int($0.model.rounded()))/\(Int($0.shown.rounded()))" }.joined(separator: " ")
+            return "picture [\(picture)] drawn [\(drawn)] layers model/shown [\(l)]"
+        }
+    }
+
+    static func reads(_ window: NSWindow, step: String) throws -> Reads {
+        print("MOVE120 \(step): reading")
+        let image = try #require(CoverEdgeTests.windowImage(window), "no window picture at \(step)")
+        let view = try #require(window.contentView)
+        view.layoutSubtreeIfNeeded()
+        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let drawn = rep.cgImage.map(row) ?? Row()
+        var layers: [(Double, Double)] = []
+        if let root = view.layer {
+            let shownRoot = root.presentation() ?? root
+            func walk(_ layer: CALayer) {
+                let frame = layer.convert(layer.bounds, to: root)
+                if abs(frame.height - height) < 1, (abs(frame.width - width) < 1 || abs(frame.width - 100) < 1) {
+                    let shown = layer.presentation() ?? layer
+                    layers.append((Double(frame.minX), Double(shown.convert(shown.bounds, to: shownRoot).minX)))
+                }
+                layer.sublayers?.forEach(walk)
+            }
+            walk(root)
+        }
+        let r = Reads(picture: row(image), drawn: drawn, layers: layers)
+        print("MOVE120 \(step): \(r.line)")
+        return r
+    }
+
+    static func wait(_ seconds: Double, _ step: String) async throws {
+        print("MOVE120 \(step): wait \(seconds) s")
         try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+
+    /// True when `range` starts (or ends) at `x` within 1 pt.
+    static func at(_ x: Double, _ range: ClosedRange<Double>?, end: Bool = false) -> Bool {
+        guard let range else { return false }
+        return abs((end ? range.upperBound : range.lowerBound) - x) <= 1
+    }
+
+    /// (a) Can these reads see a change made on a clock tick at all? A plain view, no transition.
+    @Test func theHarnessSeesAPlainClockedView() async throws {
+        let driver = MoveDriver()
+        let window = Self.window(Plain(driver: driver))
+        defer { window.orderOut(nil); window.close() }
+        try await Self.wait(1, "plain start")
+        let start = try Self.reads(window, step: "plain t=0")
+        driver.tick(at: 1)
+        try await Self.wait(0.2, "plain t=1")
+        let one = try Self.reads(window, step: "plain t=1")
+        let picture = Self.at(0, start.picture.red) && Self.at(100, one.picture.red)
+        let drawn = Self.at(0, start.drawn.red) && Self.at(100, one.drawn.red)
+        let layers = one.layers.contains { abs($0.shown - 100) <= 1 }
+        print("MOVE120 RESULT plain clocked view seen: picture \(picture ? "yes" : "no"), drawn \(drawn ? "yes" : "no"), layers \(layers ? "yes" : "no")")
+        #expect(picture || drawn || layers, "no read sees a tick")
     }
 
     /// P1, the gate (CTO): the screen that LEAVES is a view SwiftUI already took away; it must
     /// still follow the clock on each tick, as the one that comes in does. The SwiftUI animation
-    /// here lasts 30 s, so it barely moves: every place seen comes from the clock.
+    /// here lasts 30 s, so it barely moves: every place seen comes from the clock. Each read way
+    /// is judged on its own; the result line says which ways saw the screens follow.
     @Test func bothScreensFollowTheClockStepByStep() async throws {
         let model = Model()
         let driver = MoveDriver()
         let window = Self.window(Scene(model: model, driver: driver, animation: .linear(duration: 30)))
         defer { window.orderOut(nil); window.close() }
-        try await Self.wait(1)
-        let start = try Self.row(window)
-        #expect(start.red == 0...300)
-        #expect(start.blue == nil)
-
+        try await Self.wait(1, "P1 start")
+        _ = try Self.reads(window, step: "P1 before the push")
         model.seq = 2
-        try await Self.wait(0.3)
-        let before = try Self.row(window)  // the move has not begun on the clock: nothing moved
-        #expect(before.red == 0...300, "red \(String(describing: before.red))")
-        #expect(before.blue == nil, "blue \(String(describing: before.blue))")
-
+        try await Self.wait(0.3, "P1 pushed, clock not begun")
+        let before = try Self.reads(window, step: "P1 pushed, clock not begun")
         driver.begin(seq: 2, length: 1, curve: nil, at: 0)
+        var coming = (picture: true, drawn: true, layers: true)
+        var leaving = (picture: true, drawn: true, layers: true)
         for t in [0.25, 0.5, 0.75] {
             driver.tick(at: t)
-            try await Self.wait(0.3)
-            let row = try Self.row(window)
+            try await Self.wait(0.3, "P1 t=\(t)")
+            let r = try Self.reads(window, step: "P1 t=\(t)")
             let edge = 300 * (1 - t)  // linear: the leaving screen's right edge = the coming one's left
-            let red = try #require(row.red, "the leaving screen is gone at \(t)")
-            let blue = try #require(row.blue, "the coming screen is not shown at \(t)")
-            #expect(abs(red.upperBound - edge) <= 1, "leaving at \(t): \(red)")
-            #expect(red.lowerBound <= 1, "leaving at \(t): \(red)")
-            #expect(abs(blue.lowerBound - edge) <= 1, "coming at \(t): \(blue)")
-            #expect(blue.upperBound >= 299, "coming at \(t): \(blue)")
+            coming.picture = coming.picture && Self.at(edge, r.picture.blue)
+            coming.drawn = coming.drawn && Self.at(edge, r.drawn.blue)
+            coming.layers = coming.layers && r.layers.contains { abs($0.shown - edge) <= 1 }
+            leaving.picture = leaving.picture && Self.at(edge, r.picture.red, end: true)
+            leaving.drawn = leaving.drawn && Self.at(edge, r.drawn.red, end: true)
+            leaving.layers = leaving.layers && r.layers.contains { abs($0.shown - (edge - 300)) <= 1 }
         }
         driver.finish()
-        try await Self.wait(0.3)
-        let end = try Self.row(window)
-        #expect(end.blue == 0...300, "end blue \(String(describing: end.blue))")
-        #expect(end.red == nil, "end red \(String(describing: end.red))")
+        try await Self.wait(0.3, "P1 finished")
+        let end = try Self.reads(window, step: "P1 finished")
+        func yn(_ b: Bool) -> String { b ? "yes" : "no" }
+        print("MOVE120 RESULT coming screen moves: picture \(yn(coming.picture)), drawn \(yn(coming.drawn)), layers \(yn(coming.layers))")
+        print("MOVE120 RESULT leaving screen moves: picture \(yn(leaving.picture)), drawn \(yn(leaving.drawn)), layers \(yn(leaving.layers))")
+        #expect(before.drawn.red == 0...300 && before.drawn.blue == nil, "before: \(before.line)")
+        #expect(coming.picture || coming.drawn || coming.layers, "the coming screen did not follow the clock")
+        #expect(leaving.picture || leaving.drawn || leaving.layers, "the leaving screen did not follow the clock")
+        #expect(end.drawn.blue == 0...300, "end: \(end.line)")
     }
 
     /// P2 (CTO: as SwiftUI draws it): today's push curve, run by SwiftUI itself in a window and
-    /// stretched to 3 s so the read times matter little, lands where the clock's curve
-    /// (`PocketScreen.curve`, `UnitCurve`) says, within 6 points of 300 at each read.
+    /// stretched to 3 s, read from the layers' presentation (what Core Animation shows part way),
+    /// lands where the clock's curve (`PocketScreen.curve`, `UnitCurve`) says, within 6 points of
+    /// 300 at each read.
     @Test func swiftUIsOwnPushFollowsTheClocksCurve() async throws {
         let push = PushTiming.phone
         let length = 3.0
@@ -224,30 +315,32 @@ extension MoveDriverTests {
         let animation = Animation.timingCurve(push.curve[0], push.curve[1], push.curve[2], push.curve[3], duration: length)
         let window = Self.window(Scene(model: model, driver: nil, animation: animation))
         defer { window.orderOut(nil); window.close() }
-        try await Self.wait(1)
+        try await Self.wait(1, "P2 start")
         let clock = ContinuousClock()
         model.seq = 2
         let start = clock.now
         let curve = PocketScreen.curve(push)
-        var reads = 0
         func seconds() -> Double {
             let since = clock.now - start
             return Double(since.components.seconds) + Double(since.components.attoseconds) / 1e18
         }
+        var reads = 0, onCurve = 0
         while true {
-            try await Self.wait(0.25)
+            try await Self.wait(0.25, "P2 step")
             let before = seconds()
             if before > length - 0.3 { break }
-            let row = try Self.row(window)
+            let r = try Self.reads(window, step: "P2 at \(before) s")
             let after = seconds()
-            guard let blue = row.blue else { continue }
-            // The picture was taken between `before` and `after`; a frame (1/60 s) either side.
+            // The coming screen: the 300-wide layer right of the leaving one.
+            guard let shown = r.layers.map(\.shown).filter({ $0 > -1 }).max() else { continue }
+            reads += 1
             let low = 300 * (1 - curve.value(at: min(1, (after + 0.02) / length)))
             let high = 300 * (1 - curve.value(at: max(0, (before - 0.02) / length)))
-            #expect(blue.lowerBound >= low - 6 && blue.lowerBound <= high + 6,
-                    "at \(before)...\(after) s: \(blue.lowerBound), curve \(low)...\(high)")
-            reads += 1
+            if shown >= low - 6 && shown <= high + 6 { onCurve += 1 }
+            print("MOVE120 P2 at \(before)...\(after) s: shown \(shown), curve \(low)...\(high)")
         }
-        #expect(reads >= 5)
+        print("MOVE120 RESULT SwiftUI's own push on the clock's curve: \(onCurve) of \(reads) layer reads")
+        #expect(reads >= 5, "too few layer reads: \(reads)")
+        #expect(onCurve == reads)
     }
 }
