@@ -293,17 +293,11 @@ public final class AppleMusicLibrary: Library {
     public func reread(_ playlist: String) async -> [ClasifyCore.Track]? {
         let library = ClasifyCore.Playlist.libraryID
         if playlist == ClasifyCore.Playlist.allSongsID {
-            // CLA-223: the merged Songs list is built from Songs and each playlist, so all of
-            // them are read again (Songs keeps a library read younger than `libraryFresh`).
-            PlayLog.shared.add("all list reread: every playlist read again")  // repeat work (log only)
-            guard await reread(ClasifyCore.Playlist.songsID) != nil else {
-                failures[playlist] = failures[ClasifyCore.Playlist.songsID]
-                return nil
-            }
-            listRead = nil
-            for id in trackReads.keys where id.hasPrefix(AppleMusicID.playlistPrefix) { trackReads[id] = nil }
-            AppleMusicReads.forgetPlaylists(songs: true)
-            return await tracks(of: playlist)
+            // CLA-377: asks that come together (library:all, an outside album, an outside
+            // artist) share one run, so no ask clears the playlist reads under a running one.
+            return await allReread.run({ await self.rereadAll() }, joined: {
+                PlayLog.shared.add("all list reread: joined the running one")  // repeat work (log only)
+            })
         }
         if let base = ClasifyCore.Playlist.popularArtistBase(playlist) {
             // CLA-259: the artist's own songs again first (they lead to the catalog artist and
@@ -347,6 +341,25 @@ public final class AppleMusicLibrary: Library {
         }
         trackReads[playlist] = nil  // sorted again from the new read
         return await tracks(of: playlist)
+    }
+
+    /// CLA-377: the running All list reread. All callers share it (`rereadAll`).
+    private let allReread = SharedRun<[ClasifyCore.Track]>()
+
+    /// CLA-223: the merged Songs list is built from Songs and each playlist, so all of them are
+    /// read again (Songs keeps a library read younger than `libraryFresh`). Runs only inside
+    /// `allReread`, so `failures` for the All list is set once for all that wait on it.
+    private func rereadAll() async -> [ClasifyCore.Track]? {
+        let all = ClasifyCore.Playlist.allSongsID
+        PlayLog.shared.add("all list reread: every playlist read again")  // repeat work (log only)
+        guard await reread(ClasifyCore.Playlist.songsID) != nil else {
+            failures[all] = failures[ClasifyCore.Playlist.songsID]
+            return nil
+        }
+        listRead = nil
+        for id in trackReads.keys where id.hasPrefix(AppleMusicID.playlistPrefix) { trackReads[id] = nil }
+        AppleMusicReads.forgetPlaylists(songs: true)
+        return await tracks(of: all)
     }
 
     /// The running library read again. All callers share it, so Albums, Songs and the artists
@@ -488,6 +501,7 @@ public final class AppleMusicLibrary: Library {
         listRead = nil
         for id in trackReads.keys where id.hasPrefix(AppleMusicID.playlistPrefix) { trackReads[id] = nil }
         trackReads[ClasifyCore.Playlist.allSongsID] = nil
+        allReread.changed()  // CLA-377: the next All reread starts a new run
         AppleMusicReads.forgetPlaylists(songs: true)
     }
 
@@ -541,6 +555,7 @@ public final class AppleMusicLibrary: Library {
     /// Only the user can take MusicKit access away, in System Settings. This forgets the reads.
     public func logOut() {
         allBuilds.reset()
+        allReread.reset()  // CLA-377
         listRead = nil
         libraryReread = nil
         libraryReadAt = nil
