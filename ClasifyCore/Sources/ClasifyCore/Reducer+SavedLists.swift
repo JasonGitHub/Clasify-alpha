@@ -16,6 +16,9 @@ struct SavedListsState: Equatable, Sendable {
     /// PR 3 (plan point 1): the lists whose newest answer came with catalog parts skipped (no
     /// network, or a song whose cover the read could not say). The file keeps their older entry.
     var partRead: Set<String> = []
+    /// A test's switch over `Features.savedLists` (off everywhere since 19:38 JST 12-19), so the
+    /// code stays tested. In the heap box: a bigger `AppState` overflows the macOS test stack.
+    var testOn: Bool?
 }
 
 extension AppState {
@@ -23,6 +26,8 @@ extension AppState {
     public var listsFromFile: Set<String> { savedListsBox.value.fromFile }
     /// Saved lists: how many times the file's lists were dropped as another account's.
     public var savedListsDropped: Int { savedListsBox.value.dropped }
+    /// The saved lists are in use: `Features.savedLists`, or a test's switch.
+    public var savedListsUsed: Bool { savedListsBox.value.testOn ?? features.savedLists }
     /// Saved lists: the lists whose newest answer was not whole (no network).
     public var savedListsPartRead: Set<String> { savedListsBox.value.partRead }
 
@@ -60,7 +65,7 @@ public struct SavedListsSnapshot: Sendable {
 extension ReducerRun {
     /// The file's lists came in (`.listsRemembered`).
     @inline(never) mutating func listsRemembered(_ lists: SavedLists) {
-        guard s.features.savedLists else { return }
+        guard s.savedListsUsed else { return }
         guard s.signedIn else { s.savedListsBox.value.pending = lists; return }  // after the login check
         applySavedLists(lists)
     }
@@ -138,7 +143,7 @@ extension ReducerRun {
     /// The playlist list was read: it replaces the file's; file lists that left go with it.
     /// A list's answer came: whole, or with catalog parts skipped (`partRead`).
     mutating func noteSavedListRead(_ id: String, _ read: [Track]) {
-        guard s.features.savedLists else { return }
+        guard s.savedListsUsed else { return }
         if s.offline || read.contains(where: \.coverUnknown) {
             s.savedListsBox.value.partRead.insert(id)
         } else if s.savedListsBox.value.partRead.contains(id) {

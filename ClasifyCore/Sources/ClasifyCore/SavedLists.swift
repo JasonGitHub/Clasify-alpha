@@ -359,6 +359,14 @@ public actor SavedListsFile {
         }
     }
 
+    /// The saved lists are off: a file from an earlier build goes, unread. Nil when there is none.
+    public func removeLeftOver() -> String? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+        try? FileManager.default.removeItem(at: url)
+        return "saved lists file: removed, saved lists off (\(CoverIDFile.kb(bytes)) KB)"
+    }
+
     public func remove(_ why: SavedListWrites.Why) -> String {
         try? FileManager.default.removeItem(at: url)
         return why == .signOut ? "saved lists file: removed at sign-out" : "saved lists file: removed, new account"

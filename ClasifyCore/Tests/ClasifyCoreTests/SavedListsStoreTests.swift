@@ -16,6 +16,7 @@ import Testing
         s.setupDone = true; s.signedIn = true
         s.service = .appleMusic; s.words = .appleMusic
         s.stack = [Frame(screen: .main)]
+        if platform == .phone { s.savedListsBox.value.testOn = true }  // off in the app since 19:38 JST 12-19; the code stays tested
         return s
     }
 
@@ -36,12 +37,30 @@ import Testing
         return send(&s, .artTracksRead(token: s.artReads[id] ?? -1, playlist: id, tracks: tracks))
     }
 
-    @Test func onlyThePhoneKeepsItsLists() {
-        #expect(Features(.phone).savedLists)
+    /// Jason 19:38 JST 12-19: the saved lists are off on the iPhone too (no gain for the slow
+    /// screens, and the row swap after the fresh read looks bad). The code stays, tested with
+    /// the switch on (`launched()`).
+    @Test func theSavedListsAreOffEverywhere() {
+        #expect(!Features(.phone).savedLists)
         #expect(!Features(.mac).savedLists && !Features(.macStore).savedLists)
         var s = launched(.mac)
         send(&s, .listsRemembered(Self.file))
         #expect(s.library.isEmpty && !s.playlistsLoaded && s.listsFromFile.isEmpty)
+    }
+
+    /// Off: a launch with a file present shows the loading screens as before build 142, not the
+    /// file's lists, and the reads of today run.
+    @Test func withTheSwitchOffALaunchWithAFileShowsLoading() {
+        var s = AppState(platform: .phone)
+        s.setupDone = true; s.signedIn = true
+        s.service = .appleMusic; s.words = .appleMusic
+        s.stack = [Frame(screen: .main)]
+        let fx = send(&s, .listsRemembered(Self.file))
+        #expect(s.library.isEmpty && !s.playlistsLoaded && s.loadedTracks.isEmpty && s.listsFromFile.isEmpty)
+        #expect(fx.contains { if case .readArtTracks(_, Playlist.libraryID) = $0 { true } else { false } })
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .playlists) ?? -1
+        send(&s, .select)
+        #expect(s.top.screen == .playlists && s.top.loading)
     }
 
     @Test func theFileIsNotUserInput() {

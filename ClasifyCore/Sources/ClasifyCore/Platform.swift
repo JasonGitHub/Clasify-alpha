@@ -197,7 +197,7 @@ public struct Features: Equatable, Sendable {
         brightness = !mac
         fastFrames = !mac
         coverFlowTiny = !mac
-        savedLists = !mac
+        savedLists = false  // Jason 19:38 JST 12-19: off on the iPhone too; the code stays (tests turn it on)
         downloadedProbe = !mac
         fastSpin = mac ? .mac : .phone
         coverFlowFollow = !mac
