@@ -900,11 +900,16 @@ extension ReducerRun {
         if case .reset = action {} else if s.isHalf(top.screen) {
             let opened = before.1 != top.screen || before.0 != s.stack.count
             if opened && top.screen == .main {
-                // Covers flow: from the first run, the main menu keeps the set whose covers it loaded.
-                if !(before.1 == .yourMusic && firstRunKeepsMenuSeed()) { s.artSeed = env.random(1 << 30) }
+                // Covers flow: from the first run, the main menu keeps the set whose covers it loaded:
+                // its seed, and the set itself while its covers are still in the pool (CLA-315's
+                // keep rule in `refreshArt`), also when a late reread changed the pool (Codex P2).
+                let kept = before.1 == .yourMusic && firstRunKeepsMenuSeed()
+                if !kept { s.artSeed = env.random(1 << 30) }
                 s.artRow = s.mainRow; s.artUntil = 0
-                s.artSkip = []; s.artAvoid = nil  // CLA-303: a fresh set, as before
-                s.artPicked = nil  // CLA-315: and picked again
+                if !kept {
+                    s.artSkip = []; s.artAvoid = nil  // CLA-303: a fresh set, as before
+                    s.artPicked = nil  // CLA-315: and picked again
+                }
             } else if s.halfRow != rowBefore || opened {
                 s.artUntil = now + artDelay
             }

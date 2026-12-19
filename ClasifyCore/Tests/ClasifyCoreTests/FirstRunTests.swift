@@ -276,6 +276,22 @@ import Testing
             #expect(s.top.screen == .main && s.artSeed == s.firstRun.menuSeed)
             #expect(Set(s.mainArt.compactMap(\.coverID)) == Set(covers))
         }
+        on {  // Codex P2: a late reread changes the pool before the exit: the loaded set stays
+            var s = newPhone()
+            _ = allowed(&s)
+            let many = (0..<12).map { Track(id: "m\($0)", title: "m\($0)", artist: "a\($0)", duration: 10, coverID: "cover-m\($0)") }
+            read(&s, many, now: 104)
+            send(&s, .playlistsRefreshed([covered]), now: 104)
+            send(&s, .artTracksRead(token: s.artReads[Playlist.allSongsID] ?? -1, playlist: Playlist.allSongsID, tracks: many), now: 104)
+            let covers = s.firstRun.menuCovers ?? []
+            #expect(covers.count == 8)
+            send(&s, .firstRunMenuCoversLoaded, now: 105)
+            send(&s, .libraryStale, now: 105.5)
+            let more = (0..<6).map { Playlist(id: "p\($0)", name: "P\($0)", tracks: [], trackCount: 3, coverID: "cover-p\($0)") }
+            send(&s, .playlistsRefreshed([covered] + more), now: 106)
+            send(&s, .tick, now: 109.45)
+            #expect(s.top.screen == .main && Set(s.mainArt.compactMap(\.coverID)) == Set(covers))
+        }
         off {  // the flag off: the action changes nothing
             var s = newPhone()
             _ = allowed(&s)
