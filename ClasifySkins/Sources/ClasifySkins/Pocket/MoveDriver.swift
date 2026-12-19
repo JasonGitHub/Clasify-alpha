@@ -1,0 +1,143 @@
+import SwiftUI
+
+/// Move-120 plan 3 (CTO-approved 12-19): on the iPhone a screen move that SwiftUI animates is
+/// drawn at 60 Hz whatever the app asks (build 135: "drawn steps 16" of ~35 link ticks), while a
+/// view the app changes on each display link tick is drawn at 120 ("our clock steps 32-35").
+/// So with a driver, the push, the pop and the whole-screen moves (doors too) take their place
+/// from the app's own clock: the phone sets `now` on each display link tick, and the skin turns
+/// the time into the place with the curve it uses today. Without a driver (the Mac, previews,
+/// tests, the switch off) nothing changes.
+///
+/// The driver holds plain times, in seconds on one clock (the phone: `CACurrentMediaTime`).
+@MainActor @Observable public final class MoveDriver {
+    struct Move {
+        var seq: Int
+        var start: Double
+        var length: Double
+        /// The move's curve over its time; nil is linear (the doors: `DoorsStage` shapes them).
+        var curve: UnitCurve?
+    }
+
+    /// The moves begun last, oldest first (a few: a move ends in at most half a second).
+    private(set) var moves: [Move] = []
+    /// The time now, set on each display link tick and at a move's end.
+    public private(set) var now: Double = 0
+    static let keep = 8
+
+    public init() {}
+
+    /// The screen move `seq` (`AppState.navSeq`) of `length` seconds on `curve` began at `at`.
+    /// The skin gives the move's own curve (`PocketScreen.moveCurve`), so a screen that leaves
+    /// moves on the new move's curve, as SwiftUI's animation did.
+    public func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double) {
+        moves.removeAll { $0.seq == seq }
+        moves.append(Move(seq: seq, start: at, length: max(length, 0.001), curve: curve))
+        if moves.count > Self.keep { moves.removeFirst(moves.count - Self.keep) }
+        now = max(now, at)
+    }
+
+    /// A display link tick at `time`.
+    public func tick(at time: Double) {
+        if time > now { now = time }
+    }
+
+    /// Every move begun so far is at its end: for the move's end, the app leaving the front, or
+    /// a link that stopped. A move never stays part way.
+    public func finish() {
+        let end = moves.map { $0.start + $0.length }.max() ?? now
+        if end > now { now = end }
+    }
+
+    /// How far the screen that comes in with move `seq` is on its way, 0...1: the move's curve
+    /// at the part of its time gone.
+    /// 0 while that move has not begun yet (the first frame can come before the phone's begin);
+    /// 1 once a newer move has begun and this one is no longer kept.
+    public func progress(entering seq: Int) -> Double {
+        if let move = moves.first(where: { $0.seq == seq }) { return progress(of: move) }
+        return moves.contains { $0.seq > seq } ? 1 : 0
+    }
+
+    /// How far a screen that leaves, and was last shown at `seq`, is on its way, 0...1: by the
+    /// first move begun after it. 0 while no such move has begun.
+    public func progress(leaving seq: Int) -> Double {
+        guard let move = moves.filter({ $0.seq > seq }).min(by: { $0.seq < $1.seq }) else { return 0 }
+        return progress(of: move)
+    }
+
+    private func progress(of move: Move) -> Double {
+        let part = min(max((now - move.start) / move.length, 0), 1)
+        guard let curve = move.curve else { return part }
+        return part >= 1 ? 1 : curve.value(at: part)
+    }
+}
+
+extension EnvironmentValues {
+    /// Move-120 plan 3: the iPhone's move clock. Nil on the Mac, in previews and tests, and with
+    /// `Features.clockMoves` off: then moves animate as before.
+    @Entry public var moveDriver: MoveDriver? = nil
+}
+
+/// Move-120 plan 3: which modifier a clocked move drives, with its own drawing as today.
+enum ClockedKind: Equatable {
+    case push
+    case screen
+}
+
+/// Move-120 plan 3: one side of a clocked screen move. The SwiftUI transition still puts it in
+/// and takes it away, and its animation (the same as today) still keeps a leaving screen until
+/// the move ends; but `moving` is only "in the move or not" (1 in motion, 0 at rest), and the
+/// place comes from the driver: `side` = `from` + (`to` - `from`) x the move's progress (its
+/// curve at the part of its time gone). `Push` and `ScreenMove` then draw that side as today.
+struct ClockedSide: ViewModifier, Animatable {
+    var moving: Double
+    let kind: ClockedKind
+    /// `AppState.navSeq` when the transition was made: for a screen that comes in, its own move;
+    /// for one that leaves, the last move that showed it.
+    let seq: Int
+    let entering: Bool
+    let from: Double
+    let to: Double
+    @Environment(\.moveDriver) private var driver
+
+    nonisolated var animatableData: Double {
+        get { moving }
+        set { moving = newValue }
+    }
+
+    /// The side at `progress` of the move.
+    static func side(progress: Double, from: Double, to: Double) -> Double {
+        from + (to - from) * progress
+    }
+
+    func body(content: Content) -> some View {
+        let side: Double
+        if moving <= 0 {
+            side = entering ? to : from  // at rest: in place before it leaves, home once it came
+        } else if let driver {
+            let progress = entering ? driver.progress(entering: seq) : driver.progress(leaving: seq)
+            side = Self.side(progress: progress, from: from, to: to)
+        } else {
+            side = to
+        }
+        switch kind {
+        case .push: content.modifier(Push(side: side))
+        case .screen: content.modifier(ScreenMove(side: side))
+        }
+    }
+
+    /// The clocked transition for one kind of move: the screen that comes in goes from side 1
+    /// to 0, the one that leaves from 0 to -1 (as `PocketScreen.slide` and `whole`).
+    static func transition(_ kind: ClockedKind, seq: Int) -> AnyTransition {
+        .asymmetric(insertion: entering(kind, seq: seq, from: 1, to: 0),
+                    removal: .modifier(
+                        active: ClockedSide(moving: 1, kind: kind, seq: seq, entering: false, from: 0, to: -1),
+                        identity: ClockedSide(moving: 0, kind: kind, seq: seq, entering: false, from: 0, to: -1)))
+    }
+
+    /// The clocked insertion of a screen that goes from side `from` to `to` (the doors' copy of
+    /// the main menu opens from 0 to -1: `PocketScreen.doorsOpen`).
+    static func entering(_ kind: ClockedKind, seq: Int, from: Double, to: Double) -> AnyTransition {
+        .modifier(active: ClockedSide(moving: 1, kind: kind, seq: seq, entering: true, from: from, to: to),
+                  identity: ClockedSide(moving: 0, kind: kind, seq: seq, entering: true, from: from, to: to))
+    }
+}

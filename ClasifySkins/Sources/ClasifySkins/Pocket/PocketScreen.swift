@@ -279,6 +279,7 @@ struct PocketScreen: View {
     @Environment(\.pocketPreview) private var preview
     @Environment(\.firstRunMark) private var firstRunMark  // first run 120: log only
     @Environment(\.moveMarker) private var moveMarker  // move-120: log only
+    @Environment(\.moveDriver) private var moveDriver  // move-120 plan 3: the phone's move clock
     /// PR C: the iPhone first run's flow ("Fade in", mock 26), from Allow on. Nil on the Mac and
     /// in previews.
     private var firstRunFlow: FirstRunFlow? {
@@ -300,6 +301,8 @@ struct PocketScreen: View {
     /// The pane's width moves in the same animation. No slide with Reduce Motion.
     private var slide: AnyTransition {
         if reduceMotion { return .identity }
+        // Move-120 plan 3: with the phone's move clock the same slide takes its place from it.
+        if moveDriver != nil { return ClockedSide.transition(.push, seq: state.navSeq) }
         return .asymmetric(insertion: .modifier(active: Push(side: 1), identity: Push(side: 0)),
                            removal: .modifier(active: Push(side: -1), identity: Push(side: 0)))
     }
@@ -310,6 +313,7 @@ struct PocketScreen: View {
     /// A whole-screen move: a push, or the doors between the main menu and Cover Flow.
     private var whole: AnyTransition {
         if reduceMotion { return .identity }
+        if moveDriver != nil { return ClockedSide.transition(.screen, seq: state.navSeq) }  // move-120 plan 3
         return .asymmetric(insertion: .modifier(active: ScreenMove(side: 1), identity: ScreenMove(side: 0)),
                            removal: .modifier(active: ScreenMove(side: -1), identity: ScreenMove(side: 0)))
     }
@@ -329,6 +333,23 @@ struct PocketScreen: View {
         case .push: return push.animation
         case .fade: return nil  // the iPhone first run draws its own fade (`FirstRunFlow`)
         }
+    }
+
+    /// Move-120 plan 3: `moveAnimation`'s curve over its time, for the phone's move clock
+    /// (`MoveDriver`); nil is linear. The same numbers as the animations above.
+    var moveCurve: UnitCurve? {
+        switch state.navMove {
+        case .doors, .fade: nil
+        case .flip: .easeInOut
+        case .fly: leap ? .bezier(startControlPoint: UnitPoint(x: 0.3, y: 0), endControlPoint: UnitPoint(x: 0.2, y: 1)) : .easeInOut
+        case .push: Self.curve(push)
+        }
+    }
+
+    /// Move-120 plan 3: a push's curve as SwiftUI's `UnitCurve` (`PushTiming.animation`'s numbers).
+    nonisolated static func curve(_ push: PushTiming) -> UnitCurve {
+        .bezier(startControlPoint: UnitPoint(x: push.curve[0], y: push.curve[1]),
+                endControlPoint: UnitPoint(x: push.curve[2], y: push.curve[3]))
     }
 
     /// CLA-364: `moveAnimation`'s length in seconds, for the 120 Hz request's cap.
@@ -449,8 +470,11 @@ struct PocketScreen: View {
     }
 
     /// The doors open as the main menu's removal did: from closed (`side` 0) to open (-1).
-    private static var doorsOpen: AnyTransition {
-        .asymmetric(insertion: .modifier(active: ScreenMove(side: 0), identity: ScreenMove(side: -1)), removal: .identity)
+    private var doorsOpen: AnyTransition {
+        if moveDriver != nil {  // move-120 plan 3: from the phone's move clock
+            return .asymmetric(insertion: ClockedSide.entering(.screen, seq: state.navSeq, from: 0, to: -1), removal: .identity)
+        }
+        return .asymmetric(insertion: .modifier(active: ScreenMove(side: 0), identity: ScreenMove(side: -1)), removal: .identity)
     }
 
     @ViewBuilder var body: some View {
@@ -489,7 +513,7 @@ struct PocketScreen: View {
             if let menu = doorsMenu {
                 PocketScreen(state: menu, doorsOnly: true)
                     .id(state.wholeSeq)
-                    .transition(Self.doorsOpen)
+                    .transition(doorsOpen)
                     .zIndex(Double(state.wholeSeq) + 0.5)
                     .accessibilityHidden(true)
             }
