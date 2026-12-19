@@ -108,6 +108,18 @@ import Testing
         #expect(Self.keyNow(&keys, "a") == newer)
     }
 
+    /// Codex on #1095: two builds fix the same song with different pictures; the first to join wins.
+    @Test func aSecondBuildDoesNotOverwriteASongTheFirstJoined() {
+        var keys = OutsideAlbumKeys()
+        let base = keys
+        var first = base, second = base
+        let joined = Self.pictureKey(&first, "a", "1/a.jpg")
+        _ = Self.pictureKey(&second, "a", "2/a.jpg")
+        keys.take(first, since: base)
+        keys.take(second, since: base)
+        #expect(Self.keyNow(&keys, "a") == joined)
+    }
+
     /// A log out while a build runs: its keys are from the last account and do not join.
     @Test func aBuildFromBeforeALogOutJoinsNothing() {
         var keys = OutsideAlbumKeys()
