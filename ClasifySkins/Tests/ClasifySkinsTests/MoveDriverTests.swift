@@ -374,13 +374,20 @@ final class Watchdog: @unchecked Sendable {
     private var lastBeat = Date()
     private var running = false
     private var armed = false
+    /// Seconds the step has run while the main thread answered. Time
+    /// while other suites hold the main thread does not count: then our
+    /// test only waits for its turn, it does not hang.
+    private var freeTime: TimeInterval = 0
     static let limit: TimeInterval = 20
+    /// A step that waits this long for the main thread ends the process too.
+    static let waitLimit: TimeInterval = 300
 
     func step(_ name: String) {
         print("MOVE120 \(name)")
         lock.lock()
         current = name
         since = Date()
+        freeTime = 0
         lock.unlock()
     }
 
@@ -395,6 +402,7 @@ final class Watchdog: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         since = Date()
+        freeTime = 0
         armed = true
         guard !running else { return }
         running = true
@@ -408,10 +416,11 @@ final class Watchdog: @unchecked Sendable {
                 }
                 lock.lock()
                 let name = current, long = Date().timeIntervalSince(since), beat = Date().timeIntervalSince(lastBeat)
-                let on = armed
+                if beat < 1.5 { freeTime += 0.5 }
+                let free = freeTime, on = armed
                 lock.unlock()
-                if on, long > Self.limit {
-                    print("MOVE120 HANG: step '\(name)' has run \(Int(long)) s; the main thread last answered \(String(format: "%.1f", beat)) s ago. Ending the test process.")
+                if on, free > Self.limit || long > Self.waitLimit {
+                    print("MOVE120 HANG: step '\(name)' has run \(Int(long)) s, \(Int(free)) s of it with the main thread free; the main thread last answered \(String(format: "%.1f", beat)) s ago. Ending the test process.")
                     fflush(nil)
                     exit(1)
                 }
