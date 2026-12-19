@@ -492,7 +492,7 @@ struct CoverFlowStrip: View, Animatable {
         if let restsAt, abs(pos - restsAt) <= 0.0005 {
             glideProbe.rest()
         } else if abs(pos - pos.rounded()) > 0.0005 {
-            glideProbe.frame(at: CACurrentMediaTime(), covers: covers, source: source, clocked: clocked)
+            glideProbe.frame(at: CACurrentMediaTime(), covers: covers, source: source, clocked: clocked, pos: pos)
         }
     }
 

@@ -201,4 +201,20 @@ import Testing
         off.frame(at: 0, covers: 1)
         #expect(off.line()?.contains("clock") == false)
     }
+
+    /// 60 Hz fault (build 140): frames that drew the same place as the frame before moved nothing.
+    /// Here a new place comes only with a tick (every other frame), as on 140 at 60 Hz.
+    @Test func framesAtTheSamePlaceDoNotCountAsMoves() {
+        var g = CoverFlowGlide()
+        for i in 0..<10 {
+            let t = Double(i) / 60
+            g.frame(at: t, covers: 15, source: .follow, clocked: true, pos: 0.1 * Double(i / 2) + 0.05)
+            if i.isMultiple(of: 2) { g.tick(at: t + 0.001, period: 1.0 / 60) }
+        }
+        // 0.15 s moving: 5 new places = 33 per s; 4 counted ticks (the first starts the count) = 27.
+        #expect(g.line()?.hasSuffix("; places 5 of frames 10, moves per s 33, ticks per s 27") == true)
+        var none = CoverFlowGlide()
+        none.frame(at: 0, covers: 1)
+        #expect(none.line()?.contains("places") == false)
+    }
 }
