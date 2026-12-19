@@ -126,6 +126,28 @@ import Testing
         #expect(!s.listsFromFile.contains(M.mix.id))
     }
 
+    /// Codex on #1080: the file comes in while a playlist's own read (on screen) runs. Its answer
+    /// is the list's first read: the file's copy ends, and the next write keeps the new songs.
+    @Test func aForegroundReadThatEndsAfterTheFileReplacesTheFilesList() {
+        var s = launched()
+        s.library = [Playlist(id: M.mix.id, name: "Mix", tracks: [], trackCount: 2), M.unread]
+        s.playlistsLoaded = true
+        s.stack.append(Frame(screen: .playlists))
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .playlist(M.mix.id)) ?? -1
+        let fx = send(&s, .select)
+        let token = fx.compactMap { if case .fetchTracks(let t, M.mix.id) = $0 { t } else { nil } }.first
+        #expect(token != nil && s.top.loading)
+        send(&s, .listsRemembered(Self.file))  // the file comes in while the read runs
+        #expect(s.listsFromFile.contains(M.mix.id))
+        let newer = [M.c1, M.b1, M.a1]
+        send(&s, .tracksLoaded(token: token ?? -1, playlist: M.mix.id, tracks: newer))
+        #expect(s.tracks(in: M.mix.id) == newer)
+        #expect(!s.listsFromFile.contains(M.mix.id))
+        let snap = s.savedListsSnapshot(keys: nil)
+        #expect(snap.read.contains(M.mix.id))
+        #expect(snap.build(old: Self.file).tracks(of: M.mix.id) == newer)
+    }
+
     @Test func coverFlowKeepsItsMiddleAlbum() {
         var s = launched()
         s.coverFlowShows = .albumsOnly
