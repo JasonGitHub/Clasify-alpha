@@ -107,7 +107,10 @@ extension ReducerRun {
             return fx.append(.refreshArtists)
         }
         let key = s.readKey(screen)
-        guard !s.offline, now - (s.readAt[key] ?? 0) >= limit, !s.refreshing.contains(key) else { return }
+        // Saved lists: a list shown from the file was never read in this launch: it reads now,
+        // whatever the clock says.
+        let old = s.savedListsBox.value.fromFile.contains(key) || now - (s.readAt[key] ?? 0) >= limit
+        guard !s.offline, old, !s.refreshing.contains(key) else { return }
         s.refreshing.insert(key)
         fx.append(key.isEmpty ? .refreshPlaylists : .refreshTracks(playlist: key))
     }
@@ -346,6 +349,7 @@ extension ReducerRun {
                 }
                 s.loadedTracks.insert(id)
                 s.readAt[id] = now
+                noteSavedListRead(id, read)  // saved lists
             }
             if late { return firstRunLateRead(ok: tracks != nil) }
             if underNow {
@@ -449,6 +453,7 @@ extension ReducerRun {
             }
             if let ref = s.current, let playing, s.track(ref) == nil { keepExtra(playing) }
             s.readAt[id] = now
+            noteSavedListRead(id, read)  // saved lists
             for (screen, rows) in zip(screens, old) { keepSelection(on: screen, old: rows) }
             if let oldAlbums { keepAlbums(old: oldAlbums) }  // CLA-250
             if let oldArtists { keepSelection(on: .artists, old: oldArtists) }
@@ -506,6 +511,7 @@ extension ReducerRun {
             }
             s.loadedTracks.insert(id)
             s.readAt[id] = now
+            noteSavedListRead(id, read)  // saved lists
             if let oldAlbums { keepAlbums(old: oldAlbums) }
             if let oldArtists { keepSelection(on: .artists, old: oldArtists) }
             if let oldSongs { keepSelection(on: .tracks(playlist: id), old: oldSongs); keepCoverFlow() }

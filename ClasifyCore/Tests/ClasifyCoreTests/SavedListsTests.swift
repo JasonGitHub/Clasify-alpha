@@ -3,7 +3,7 @@ import Testing
 @testable import ClasifyCore
 
 /// Saved library lists (Jason 15:34 JST 12-19): the model, the write rules and the file
-/// (`SavedLists`, `SavedListWrites`, `SavedListsFile`). Not wired into the app yet.
+/// (`SavedLists`, `SavedListWrites`, `SavedListsFile`). The iPhone wiring: `PhoneSavedLists`.
 @Suite struct SavedListsTests {
     static func small(_ c: String) -> String { "https://is1-ssl.mzstatic.com/image/thumb/Music/\(c)/300x300bb.jpg" }
     static func large(_ c: String) -> String { "https://is1-ssl.mzstatic.com/image/thumb/Music/\(c)/640x640bb.jpg" }
