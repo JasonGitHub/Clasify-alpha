@@ -222,6 +222,7 @@ final class PhoneModel {
                 let fastUntil = (store?.state ?? state).firstRunFastUntil(at: Dependencies.live.now())
                 frameRate.firstRun(until: fastUntil, now: Dependencies.live.now())
                 self?.buildTinyCovers(state)  // CLA-308 part 1
+                self?.fetchTinyFiles(state)  // tiny on disk: a first run's Cover Flow covers
                 self?.downloadedProbe(state)  // CLA-365 way A (log only)
                 self?.offlineMode(store?.state ?? state)  // CLA-365 PR B
                 self?.offlineCovers(store?.state ?? state)  // offline main menu (Jason 16:40 JST 12-18)
@@ -347,6 +348,42 @@ final class PhoneModel {
         artwork.buildTiny(in: state, file: { id in CoverDisk.keeps(id) ? disk.fileURL(for: id) : nil }) { [artwork] in
             PhoneMemory.log(MemoryLine.smallCopiesStart, artwork: artwork)
         }
+    }
+
+    /// Tiny on disk (Jason 15:34 JST 12-19: "the rest download and build in the background after
+    /// the menu"): after a first run's exit to the menu, Cover Flow's cover files that are not on
+    /// disk come from the network (`CoverFlowTiny.fetchIDs`: the nearest first, 2 at a time,
+    /// into the disk store and its 300 MB limit, nothing to memory), and the small copies are
+    /// built from them. Once per launch. Not in Low Data Mode or with no network; it waits while
+    /// Cover Flow glides or a screen move runs (CTO 12-19). One play-log line.
+    private func fetchTinyFiles(_ state: AppState) {
+        guard !tinyFetchDone, state.features.coverFlowTiny, state.firstRun.startAt != nil, state.firstRun.exited,
+              state.signedIn, CoverFlowTiny.listsComplete(state), Self.coversNetworkFit, !offlineCoversRunning else { return }
+        tinyFetchDone = true
+        let ids = CoverFlowTiny.fetchIDs(in: state)
+        let started = Dependencies.live.now()
+        let frameRate = frameRate
+        Task { [weak self, artwork] in
+            // Before each pair: while the strip glides or the screen moves, the fetch waits.
+            let kept = await artwork.keepOnDisk(ids, go: { await Self.waitStill(frameRate) })
+            guard let self else { return }
+            guard let kept else {
+                self.tinyFetchDone = false  // another keep run was going: again at a later beat
+                return
+            }
+            PlayLog.shared.add(CoverFlowTiny.fetchLine(asked: ids.count, kept: kept, seconds: Dependencies.live.now() - started))
+            if kept.fetched > 0 { self.tinyBuilds.filesCame() }  // the next beat builds their copies
+        }
+    }
+    @ObservationIgnored private var tinyFetchDone = false
+
+    /// Waits until no glide and no screen move runs (checked every 100 ms), then says whether the
+    /// network is fit.
+    private static func waitStill(_ frameRate: PhoneFrameRate) async -> Bool {
+        while frameRate.probe.moving(at: CACurrentMediaTime()) || frameRate.driver.running {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return coversNetworkFit
     }
 
     /// CLA-308 part 1: a memory warning dropped the small copies (`ArtworkLoader.memoryWarning`).
