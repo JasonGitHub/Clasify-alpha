@@ -32,6 +32,12 @@ final class PhoneModel {
     /// CLA-375 proof (CTO 12-19): the hidden Click lab row "Screen moves off the clock", off by
     /// default; on, the screen moves animate as SwiftUI draws them (`PhoneApp`). Remove before 1.0.
     static let movesOffKey = "moveclock.off"
+    /// Log only (CTO 12-19): the Click lab switches' states, at each activation and each change.
+    static func logClickLabSwitches() {
+        let defaults = UserDefaults.standard
+        PlayLog.shared.add(MoveFrames.switchesLine(clock60: defaults.bool(forKey: PhoneFrameRate.clock60Key),
+                                                   movesOff: defaults.bool(forKey: movesOffKey)))
+    }
     /// CLA-308 part 1: when the small copies are built (`CoverFlowTiny.Builds`), whether Cover
     /// Flow showed at the last tick (an opening is a visit), and whether the account was signed in.
     @ObservationIgnored private var tinyBuilds = CoverFlowTiny.Builds()
