@@ -1,0 +1,72 @@
+import Foundation
+import Testing
+@testable import ClasifyCore
+
+/// Read steps (log only, plan builder2/reads-off-main PR 0): one line per read with each
+/// main-thread step named and timed. Fixed words, counts and ms only.
+@Test func theReadStepsLineNamesEachStepAndTheLongest() {
+    var steps = ReadSteps("all songs", songs: 0)
+    steps.add("merge", ms: 9.04)
+    steps.add("order", ms: 20)
+    steps.add("order", ms: 5)  // a second part of the same step adds to it
+    steps.songs = 775
+    #expect(steps.line == "read steps: all songs, 775 songs: merge 9.0, order 25.0 (main 34.0 ms, longest order 25.0 ms)")
+    #expect(ReadSteps("tracks", songs: 1).line == "read steps: tracks, 1 song: - (main 0.0 ms)")
+}
+
+@Test func theStoreTimesOnlyTheReadResults() {
+    #expect(ListBuilds.isReadResult(.tracksRefreshed(playlist: "p", tracks: [])))
+    #expect(ListBuilds.isReadResult(.artTracksRead(token: 1, playlist: "p", tracks: nil)))
+    #expect(ListBuilds.isReadResult(.playlistsLoaded(token: 1, playlists: nil)))
+    #expect(!ListBuilds.isReadResult(.select))
+    #expect(!ListBuilds.isReadResult(.tick))
+}
+
+/// The baseline for plan builder2/reads-off-main (PR 0): a made library of `songs` songs in
+/// `albums` albums, with accents, "The " and numbers in the names, as the app reads it. It runs
+/// the pure steps that the app runs on the main thread and prints their ms (Linux or Mac CI, not
+/// the phone: a baseline to compare, not a gate). The gates of PR 1-4 are work counts.
+enum MadeLibrary {
+    static let words = ["Été", "The Blue", "1989", "Ångström", "the end", "Zoë", "Aja", "Mañana", "Gold", "#1 Hits"]
+
+    static func tracks(songs: Int, albums: Int, prefix: String = "t") -> [Track] {
+        (0..<songs).map { i in
+            let a = i % albums
+            return Track(id: "\(prefix)\(i)", title: "\(words[i % words.count]) song \(i * 7919 % songs)", artist: "artist \(a % 97)",
+                         duration: 200, album: Album(id: "applemusic:album:\(a)", name: "\(words[a % words.count]) album \(a)"))
+        }
+    }
+}
+
+@Suite struct ReadBenchTests {
+    static func ms(_ work: () -> Void) -> Double {
+        let start = ContinuousClock.now
+        work()
+        return ReadSteps.ms(ContinuousClock.now - start)
+    }
+
+    func bench(songs: Int, albums: Int) -> String {
+        let library = MadeLibrary.tracks(songs: songs, albums: albums)
+        let playlists = (0..<40).map { p in Array(library[(p * 37 % songs)...].prefix(songs / 40)) + MadeLibrary.tracks(songs: 25, albums: 5, prefix: "p\(p)-") }
+        var merged: [Track] = []
+        let merge = Self.ms { merged = MergedSongs.merge(library: library, playlists: playlists, id: \.id) }
+        var ordered: [Track] = []
+        let order = Self.ms { ordered = Track.titleOrder(merged) }
+        var s = mainMenu()
+        s.library = [Playlist(id: Playlist.likedSongsID, name: "Liked Songs", tracks: ordered)]
+        s.loadedTracks = [Playlist.likedSongsID]
+        s.readAt[Playlist.likedSongsID] = 100
+        let lists = Self.ms { _ = s.albums; _ = s.coverFlowAlbums }
+        s.refreshing = [Playlist.likedSongsID]
+        let apply = Self.ms { _ = send(&s, .tracksRefreshed(playlist: Playlist.likedSongsID, tracks: ordered.reversed()), now: 200) }
+        let after = Self.ms { _ = s.albums; _ = s.coverFlowAlbums }
+        #expect(s.library[0].tracks.count == ordered.count)
+        return "\(songs) songs: merge \(ReadSteps.text(merge)), order \(ReadSteps.text(order)), lists \(ReadSteps.text(lists)), "
+            + "apply \(ReadSteps.text(apply)), lists after apply \(ReadSteps.text(after)) ms (\(merged.count) merged)"
+    }
+
+    @Test func theBaselineAt775And10000Songs() {
+        print("read bench: " + bench(songs: 775, albums: 60))
+        print("read bench: " + bench(songs: 10_000, albums: 900))
+    }
+}
