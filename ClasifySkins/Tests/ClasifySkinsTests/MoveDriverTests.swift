@@ -112,15 +112,15 @@ import Testing
         #expect(own < 0.2)
     }
 
-    /// A single move: the probe's part and the time agree (build 151: 44 ms gives 0.26), and every
-    /// place after it is as before, at each 1/240 s.
+    /// A single move: the probe's part and the time agree (44 ms: the curve at 44/280, about 0.35),
+    /// and every place after it is as before, at each 1/240 s.
     @Test func aSingleMoveStartsAtTheSamePlacesAsBefore() {
         let curve = PocketScreen.curve(.phone)
         let d = MoveDriver()
         d.begin(seq: 6, length: 0.28, curve: curve, at: 10, pending: true)
         d.tick(at: 10.044)
         d.started(seq: 6, at: 10.044, part: 0.044 / 0.28)  // the probe's part on a single move (curve undone)
-        #expect(abs(d.progress(entering: 6) - 0.26) < 0.02)
+        #expect(abs(d.progress(entering: 6) - curve.value(at: 0.044 / 0.28)) < 1e-9)  // 0.35 (red run: 0.346)
         var t = 10.044
         while t < 10.4 {
             d.tick(at: t)
