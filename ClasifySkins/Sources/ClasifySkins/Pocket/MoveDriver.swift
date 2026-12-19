@@ -112,6 +112,9 @@ public struct MoveClock: Sendable {
     public internal(set) var period: Double = 0
     static let keep = 8
 
+    /// CLA-375 (log only): the seqs of the moves it holds.
+    var seqs: [Int] { moves.map(\.seq) }
+
     mutating func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double) {
         moves.removeAll { $0.seq == seq }
         moves.append(Move(seq: seq, start: at, length: max(length, 0.001), curve: curve))
@@ -200,6 +203,7 @@ struct ClockedSide: ViewModifier, Animatable {
     let from: Double
     let to: Double
     @Environment(\.moveClock) private var clock
+    @Environment(\.moveTrace) private var trace  // CLA-375: log only
 
     nonisolated var animatableData: Double {
         get { moving }
@@ -221,10 +225,19 @@ struct ClockedSide: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         let side = side
+        let _ = report(side)  // CLA-375: log only
         switch kind {
         case .push: content.modifier(Push(side: side))
         case .screen: content.modifier(ScreenMove(side: side))
         }
+    }
+
+    /// CLA-375 (log only): what this side computed now, to the phone's move trace.
+    private func report(_ side: Double) {
+        guard let trace else { return }
+        let progress = moving <= 0 ? nil : clock.map { entering ? $0.progress(entering: seq) : $0.progress(leaving: seq) }
+        trace.side(MoveSideSample(push: kind == .push, seq: seq, entering: entering, moving: moving, progress: progress,
+                                  side: side, clockNow: clock?.now, clockSeqs: clock?.seqs ?? []))
     }
 
     /// The clocked transition for one kind of move: the screen that comes in goes from side 1

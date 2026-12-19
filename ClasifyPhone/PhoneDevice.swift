@@ -24,6 +24,8 @@ struct PhoneDevice: View {
             .environment(\.moveDriver, moveDriver)  // move-120 plan 3: nil = today's moves
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
             .environment(\.moveMarker) { AnyView(MoveMarker()) }  // move-120: log only
+            .environment(\.moveTrace, MoveTrace.shared.sink)  // CLA-375: log only
+            .environment(\.paneEdgeMarker) { AnyView(PaneEdgeMarker()) }  // CLA-375: log only
             .environment(\.firstRunFrames, Self.logFirstRun)  // first run "Fade in": log only
             .environment(\.firstRunCoverLog) { PlayLog.shared.add($0) }  // first run v2: covers loaded, log only
             .environment(\.firstRunMark) { Self.marks[$0] = CACurrentMediaTime() }  // first run 120: log only

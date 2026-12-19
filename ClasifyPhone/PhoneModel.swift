@@ -29,6 +29,9 @@ final class PhoneModel {
     /// Move-120 plan 3 (Jason "Yes quite smooth" 14:23 JST 12-19, build 138): the push, the pop
     /// and the doors take their place from the app's own 120 Hz clock (`frameRate.driver`).
     var moveDriver: MoveDriver? { Features(.phone).clockMoves ? frameRate.driver : nil }
+    /// CLA-375 proof (CTO 12-19): the hidden Click lab row "Screen moves off the clock", off by
+    /// default; on, the screen moves animate as SwiftUI draws them (`PhoneApp`). Remove before 1.0.
+    static let movesOffKey = "moveclock.off"
     /// CLA-308 part 1: when the small copies are built (`CoverFlowTiny.Builds`), whether Cover
     /// Flow showed at the last tick (an opening is a visit), and whether the account was signed in.
     @ObservationIgnored private var tinyBuilds = CoverFlowTiny.Builds()
@@ -129,6 +132,9 @@ final class PhoneModel {
         self.store = store
         self.player = player  // CLA-365 PR B
         artwork.glide = frameRate.probe  // CLA-308 (log only)
+        // Smooth moves C2: while the display link runs, cover arrivals redraw once per frame.
+        artwork.framed = { [weak frameRate] in frameRate?.linkRuns ?? false }
+        frameRate.onFrame = { [weak artwork] in artwork?.flushArrivals() }
         let batteryLog = PhoneBatteryLog(store: store)
         self.batteryLog = batteryLog
         accountWatch = PhoneAccountWatch(store: store, library: library)

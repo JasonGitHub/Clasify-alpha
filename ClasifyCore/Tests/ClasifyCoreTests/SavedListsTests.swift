@@ -223,6 +223,16 @@ import Testing
         return SavedListsFile(url: folder.appendingPathComponent(SavedListsFile.name))
     }
 
+    /// Off since 19:38 JST 12-19: a file left by builds 142-143 is removed at launch, unread.
+    @Test func aLeftOverFileIsRemoved() async throws {
+        let disk = try file()
+        #expect(await disk.removeLeftOver() == nil)  // none: no line
+        _ = await disk.write(Self.saved)
+        let line = try #require(await disk.removeLeftOver())
+        #expect(line.hasPrefix("saved lists file: removed, saved lists off"))
+        #expect(!FileManager.default.fileExists(atPath: disk.url.path))
+    }
+
     @Test func noFileIsNoLists() async throws {
         let read = try await file().read()
         #expect(read.lists == nil)

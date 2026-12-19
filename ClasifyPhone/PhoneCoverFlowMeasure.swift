@@ -17,6 +17,10 @@ final class PhoneFrameRate: NSObject {
     let probe = CoverFlowGlideProbe()
     let requests: FrameRateRequests
     private var link: CADisplayLink?
+    /// Smooth moves C2: the link runs; cover arrivals wait for its next tick (`onFrame`).
+    var linkRuns: Bool { link != nil }
+    /// Smooth moves C2: each link tick, and the link's end (the cover loader's `flushArrivals`).
+    var onFrame: (@MainActor () -> Void)?
     /// Move-120: each marker's drawn place at the last tick of the running move.
     private var lastPlaces: [ObjectIdentifier: CGPoint] = [:]
     /// First run 120: the app's one link, for the first run's log lines (`PhoneDevice.logFirstRun`).
@@ -119,6 +123,7 @@ final class PhoneFrameRate: NSObject {
             self.period = period
             stripWay()
         }
+        onFrame?()  // smooth moves C2: the covers that arrived since the last tick, in this frame
         driver.tick(at: link.targetTimestamp, period: period)  // move-120 plan 3: the frame this tick prepares
         countDrawnStep(at: link.timestamp)
         let gliding = probe.tick(at: link.timestamp, period: period)
@@ -138,6 +143,7 @@ final class PhoneFrameRate: NSObject {
         link?.invalidate()
         link = nil
         lastPlaces = [:]
+        onFrame?()  // smooth moves C2: no arrival waits for a tick that will not come
     }
 
     /// Move-120: a tick at which a marker (`MoveMarkerView`, read from its presentation layer)
