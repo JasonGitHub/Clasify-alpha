@@ -76,7 +76,7 @@ struct StorePreparedTests {
         store.land(action, prepared, since: mark)
         #expect(store.state == plain.state)
         #expect(log.text.contains("read prepared: tracksRefreshed"))
-        #expect(log.text.contains("sent again, 1 writes meanwhile, first wheel"))
+        #expect(log.text.contains("sent again after 1 tries, 1 writes meanwhile, first wheel"))
     }
 
     @Test func aLogOutWhilePreparingDropsTheCopy() async {
@@ -132,5 +132,90 @@ private extension Action {
     var tracksForTest: [Track]? {
         if case .tracksRefreshed(_, let tracks) = self { return tracks }
         return nil
+    }
+}
+
+
+/// Way A, PR 5 (plan builder2/reads-off-main/pr5-plan.md, way A): a write meanwhile makes a new
+/// copy off the main thread, at most 2 more times, then the plain send. Results land in the order
+/// they were sent. The writes are the first writes of Jason's build 150 logs.
+@MainActor
+struct StorePreparedRetryTests {
+    typealias T = StorePreparedTests
+
+    static func writes(_ s: AppState, _ id: String) -> [Action] {
+        [
+            .select,
+            .tick,
+            .readProgress(id, done: 1, total: 2, albums: 1),
+            .artTracksRead(token: 7, playlist: Playlist.allSongsID, tracks: s.library.first?.tracks ?? []),
+            .artistsRefreshed([Playlist(id: "applemusic:artist:a", name: "A", tracks: [])]),
+        ]
+    }
+
+    static func logged(_ store: Store) -> PlayLog {
+        let log = PlayLog()
+        log.start()
+        store.playLog = log
+        return log
+    }
+
+    @Test func aWriteOnTheFirstTryIsUsedOnTheSecond() async {
+        let (s, id) = T.start()
+        let action = T.results(s, id)[0]
+        for write in Self.writes(s, id) {
+            let plain = T.store(s)
+            plain.send(write)
+            plain.send(action)
+            let store = T.store(s)
+            let log = Self.logged(store)
+            store.afterPrepare = { [weak store] _, attempt in if attempt == 1 { store?.send(write) } }
+            await store.sendPrepared(action)
+            let name = Store.caseName(write)
+            #expect(store.state == plain.state, "\(name)")
+            #expect(log.text.contains("read prepared: tracksRefreshed"), "\(name)")
+            #expect(log.text.contains("off main, used on try 2"), "\(name)")
+            #expect(store.state.albumLists.warmed, "\(name)")  // the copy's lists came with it
+        }
+    }
+
+    @Test func aWriteOnEveryTryGivesThePlainSend() async {
+        let (s, id) = T.start()
+        let action = T.results(s, id)[0]
+        let plain = T.store(s)
+        for _ in 0..<3 { plain.send(.tick) }
+        plain.send(action)
+        let store = T.store(s)
+        let log = Self.logged(store)
+        var tries: [Int] = []
+        store.afterPrepare = { [weak store] _, attempt in tries.append(attempt); store?.send(.tick) }
+        await store.sendPrepared(action)
+        #expect(tries == [1, 2, 3])
+        #expect(store.state == plain.state)
+        #expect(log.text.contains("sent again after 3 tries, 1 writes meanwhile, first tick"))
+    }
+
+    @Test func resultsLandInTheOrderTheyWereSentAlsoWithRetries() async {
+        let (s, id) = T.start()
+        let results = T.results(s, id)
+        let one = results[0], two = results[2]  // tracksRefreshed, then playlistsRefreshed
+        let plain = T.store(s)
+        plain.send(.tick)
+        plain.send(one)
+        plain.send(two)
+        let store = T.store(s)
+        let log = Self.logged(store)
+        store.afterPrepare = { [weak store] action, attempt in
+            if Store.caseName(action) == "tracksRefreshed", attempt == 1 { store?.send(.tick) }  // result 1 tries again
+        }
+        let first = Task { await store.sendPrepared(one) }
+        let second = Task { await store.sendPrepared(two) }  // ready first if it does not wait
+        await first.value
+        await second.value
+        let lines = log.text.components(separatedBy: "\n").filter { $0.contains("read prepared:") }
+        #expect(lines.count == 2)
+        #expect(lines.first?.contains("tracksRefreshed") == true)
+        #expect(lines.last?.contains("playlistsRefreshed") == true)
+        #expect(store.state == plain.state)
     }
 }
