@@ -13,6 +13,9 @@ struct SavedListsState: Equatable, Sendable {
     /// Times the file's lists were dropped: the first library read shared no song with them
     /// (another account). The app removes the file when it grows (`SavedListWrites.newAccount`).
     var dropped = 0
+    /// PR 3 (plan point 1): the lists whose newest answer came with catalog parts skipped (no
+    /// network, or a song whose cover the read could not say). The file keeps their older entry.
+    var partRead: Set<String> = []
 }
 
 extension AppState {
@@ -20,6 +23,38 @@ extension AppState {
     public var listsFromFile: Set<String> { savedListsBox.value.fromFile }
     /// Saved lists: how many times the file's lists were dropped as another account's.
     public var savedListsDropped: Int { savedListsBox.value.dropped }
+    /// Saved lists: the lists whose newest answer was not whole (no network).
+    public var savedListsPartRead: Set<String> { savedListsBox.value.partRead }
+
+    /// Saved lists, PR 3: the lists the file keeps, taken on the main actor (value copies; the
+    /// songs are shared, copy on write). The build runs off the main actor
+    /// (`SavedListsSnapshot.build(old:)`).
+    public func savedListsSnapshot(keys: Set<String>?) -> SavedListsSnapshot {
+        let lists = library.filter { SavedListsSnapshot.keeps($0.id) }
+        let box = savedListsBox.value
+        let read = Set(lists.map(\.id)).intersection(loadedTracks).subtracting(box.fromFile)
+        return SavedListsSnapshot(lists: lists, read: read, partRead: box.partRead, readAt: readAt, keys: keys)
+    }
+}
+
+/// Saved lists, PR 3: what the file keeps, taken from the store on the main actor; `build`
+/// runs anywhere.
+public struct SavedListsSnapshot: Sendable {
+    public var lists: [Playlist]
+    /// The lists a read answered in this launch (not the ones still from the file).
+    public var read: Set<String>
+    public var partRead: Set<String>
+    public var readAt: [String: Double]
+    public var keys: Set<String>?
+
+    /// Not kept: albums kept hidden for a panel (CLA-348), artists' songs and outside artists.
+    static func keeps(_ id: String) -> Bool {
+        !Album.isID(id) && !Playlist.isArtistID(id) && Playlist.outsideArtistName(id) == nil
+    }
+
+    public func build(old: SavedLists?) -> SavedLists {
+        SavedLists.build(lists, read: read, fullRead: { !partRead.contains($0) }, newest: readAt, old: old, keys: keys)
+    }
 }
 
 extension ReducerRun {
@@ -101,6 +136,16 @@ extension ReducerRun {
     }
 
     /// The playlist list was read: it replaces the file's; file lists that left go with it.
+    /// A list's answer came: whole, or with catalog parts skipped (`partRead`).
+    mutating func noteSavedListRead(_ id: String, _ read: [Track]) {
+        guard s.features.savedLists else { return }
+        if s.offline || read.contains(where: \.coverUnknown) {
+            s.savedListsBox.value.partRead.insert(id)
+        } else if s.savedListsBox.value.partRead.contains(id) {
+            s.savedListsBox.value.partRead.remove(id)
+        }
+    }
+
     mutating func savedPlaylistsAnswered() {
         var box = s.savedListsBox.value
         guard !box.fromFile.isEmpty || !box.fileOnly.isEmpty else { return }

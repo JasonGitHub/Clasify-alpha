@@ -31,6 +31,8 @@ extension Store {
         default: break
         }
         if state.savedListsDropped > before.savedListsDropped { log.add("saved lists: dropped, another account") }
+        if case .launch = action { launchedAt = now; firstListLogged = false }
+        if let line = firstListLine(now: now) { log.add(line) }
         for effect in effects {
             switch effect {
             case .load(let id, let context, let autoplay, let gen):
@@ -129,5 +131,17 @@ extension Settings {
     public var playValues: String {
         "settings library \(songsScope.rawValue), cover flow \(coverFlowShows.rawValue), "
             + "shuffle \(shuffle), repeat \(repeatMode.rawValue)"
+    }
+}
+
+extension Store {
+    /// Saved lists, PR 3 (CTO point 3): once per launch, when the first list is in the store, how
+    /// long after `.launch`, and whether it came from the file or from a read. Counts only.
+    func firstListLine(now: Double) -> String? {
+        guard state.features.savedLists, !firstListLogged, let at = launchedAt,
+              state.playlistsLoaded || !state.loadedTracks.isEmpty else { return nil }
+        firstListLogged = true
+        let ms = Int(((now - at) * 1000).rounded())
+        return "saved lists: first list ready \(ms) ms after launch, " + (state.listsFromFile.isEmpty ? "from a read" : "from the file")
     }
 }

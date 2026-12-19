@@ -3,7 +3,7 @@ import Foundation
 /// Saved library lists (Jason 15:34 JST 12-19, "yes do this"): the iPhone keeps the library lists
 /// it shows in one file in its Caches folder (`lists.json`), so the next launch shows them at
 /// once, and the launch reads then replace them. This file holds the model, the write rules and
-/// the file only; nothing reads or writes it yet.
+/// the file; the iPhone app reads and writes it (`PhoneSavedLists`).
 ///
 /// The file is one value: each cover address once, each album once, each artist once, each song
 /// once (with the places of its cover, album and artists), and the lists in the store's order
@@ -14,6 +14,8 @@ public struct SavedLists: Equatable, Sendable, Codable {
     public static let version = 1
     /// At most 20,000 songs, as `CoverIDTable.cap`.
     public static let cap = 20_000
+    /// At most this many account keys (the watch reads 50 playlists and 50 songs).
+    public static let keyCap = 100
 
     /// A song: its fields, and the places of its covers, album and artists. Short keys keep the
     /// file small.
@@ -36,6 +38,10 @@ public struct SavedLists: Equatable, Sendable, Codable {
     public private(set) var artists: [Artist] = []
     public private(set) var songs: [Song] = []
     public private(set) var lists: [List] = []
+    /// PR 3 (CTO point 1): the account watch's keys of this account's library ("p:" and "s:"
+    /// library IDs, at most 100), so the next launch checks the account at once. Optional, so a
+    /// file written before has none.
+    public private(set) var w: [String]?
 
     public init() {}
 
@@ -45,6 +51,8 @@ public struct SavedLists: Equatable, Sendable, Codable {
     public var readCount: Int { lists.reduce(0) { $0 + ($1.s == nil ? 0 : 1) } }
     public var songCount: Int { songs.count }
     public var coverCount: Int { covers.count }
+    /// The account keys kept in the file (`AccountCheck`), or nil.
+    public var accountKeys: Set<String>? { w.map(Set.init) }
 
     /// The lists as the store holds them, in order, and the IDs of the lists kept with songs.
     public struct Restored: Equatable, Sendable {
@@ -79,7 +87,7 @@ public struct SavedLists: Equatable, Sendable, Codable {
     /// A value whose parts fit together, or nil (the file is then treated as absent).
     var checked: SavedLists? {
         func fits(_ i: Int?, _ count: Int) -> Bool { i.map { $0 >= 0 && $0 < count } ?? true }
-        guard v == Self.version, songs.count <= Self.cap, Set(lists.map(\.i)).count == lists.count,
+        guard v == Self.version, songs.count <= Self.cap, (w?.count ?? 0) <= Self.keyCap, Set(lists.map(\.i)).count == lists.count,
               songs.allSatisfy({ s in
                   fits(s.c, covers.count) && fits(s.l, covers.count) && fits(s.b, albums.count)
                       && (s.r ?? []).allSatisfy { fits($0, artists.count) }
@@ -99,7 +107,8 @@ public struct SavedLists: Equatable, Sendable, Codable {
     ///   most recently stay whole; a list that does not fit is kept with no songs.
     /// Name, count and covers of each list always come from `lists`.
     public static func build(_ lists: [Playlist], read: Set<String>, fullRead: (String) -> Bool = { _ in true },
-                             newest: [String: Double] = [:], old: SavedLists? = nil, cap: Int = cap) -> SavedLists {
+                             newest: [String: Double] = [:], old: SavedLists? = nil, cap: Int = cap,
+                             keys: Set<String>? = nil) -> SavedLists {
         var songsOf: [String: [Track]] = [:]
         for p in lists {
             if read.contains(p.id) && fullRead(p.id) {
@@ -123,6 +132,8 @@ public struct SavedLists: Equatable, Sendable, Codable {
             List(i: p.id, n: p.name, k: p.trackCount, c: p.coverID, l: p.largeCoverID,
                  f: p.coverFromSong ? true : nil, s: places[p.id])
         }
+        let kept = keys.flatMap { $0.isEmpty ? nil : $0 }.map { $0.sorted() } ?? old?.w  // an empty read keeps the old base
+        b.value.w = kept.map { Array($0.prefix(Self.keyCap)) }
         return b.value
     }
 
@@ -204,6 +215,9 @@ public struct SavedListWrites: Sendable {
 
     public enum Step: Equatable, Sendable {
         case none
+        /// A read answered: build the lists (off the main actor, PR 3) and give them to
+        /// `built(_:generation:now:leaving:)` with this generation.
+        case build(generation: Int)
         case write(SavedLists)
         case remove(Why)
     }
@@ -216,6 +230,8 @@ public struct SavedListWrites: Sendable {
     private var launchDone = false
     /// The file was removed once because the launch ended signed out.
     private var removedSignedOut = false
+    /// Grows at each sign-out and new account: a build from before is dropped.
+    private var generation = 0
 
     public init() {}
 
@@ -227,11 +243,20 @@ public struct SavedListWrites: Sendable {
         readsSeen = nil
     }
 
-    /// One look at the store (the app's beat, and `leaving` when the app leaves the front).
-    /// `build` makes the lists to keep; it runs only when a read answered. `loginChecked`: the
-    /// launch's check of the stored login has ended (`AppState.restoring` is over).
+    /// One look at the store, with the build done at once (tests; the app builds off the main
+    /// actor with the two steps below).
     public mutating func step(signedIn: Bool, readAt: [String: Double], now: Double, leaving: Bool = false,
                               loginChecked: Bool = false, build: () -> SavedLists) -> Step {
+        let look = self.step(signedIn: signedIn, readAt: readAt, now: now, leaving: leaving, loginChecked: loginChecked)
+        guard case .build(generation: let generation) = look else { return look }
+        return built(build(), generation: generation, now: now, leaving: leaving)
+    }
+
+    /// One look at the store (the app's beat, and `leaving` when the app leaves the front).
+    /// `.build` when a read answered since the last look. `loginChecked`: the launch's check of
+    /// the stored login has ended (`AppState.restoring` is over).
+    public mutating func step(signedIn: Bool, readAt: [String: Double], now: Double, leaving: Bool = false,
+                              loginChecked: Bool = false) -> Step {
         guard signedIn else {
             guard wasSignedIn else {
                 // The stored login check at launch keeps the file while it runs. CTO on #1069: a
@@ -252,15 +277,29 @@ public struct SavedListWrites: Sendable {
         guard !readAt.isEmpty else { return .none }
         if readAt != readsSeen {
             readsSeen = readAt
-            let lists = build()
-            if lists == written {
-                pending = nil
-            } else if lists.isEmpty {
-                pending = written?.isEmpty == false ? lists : nil  // empty replaces a file, never no file
-            } else {
-                pending = lists
-            }
+            return .build(generation: generation)
         }
+        return due(now: now, leaving: leaving)
+    }
+
+    /// A build was due while one ran: the next look builds again.
+    public mutating func buildLater() { readsSeen = nil }
+
+    /// The lists built for `.build(generation:)`. A build from before a sign-out or a new
+    /// account is dropped.
+    public mutating func built(_ lists: SavedLists, generation: Int, now: Double, leaving: Bool = false) -> Step {
+        guard generation == self.generation, wasSignedIn else { return .none }
+        if lists == written {
+            pending = nil
+        } else if lists.isEmpty {
+            pending = written?.isEmpty == false ? lists : nil  // empty replaces a file, never no file
+        } else {
+            pending = lists
+        }
+        return due(now: now, leaving: leaving)
+    }
+
+    private mutating func due(now: Double, leaving: Bool) -> Step {
         guard let lists = pending, leaving || now - writtenAt >= Self.every else { return .none }
         pending = nil
         written = lists
@@ -276,7 +315,7 @@ public struct SavedListWrites: Sendable {
     }
 
     private mutating func forget() {
-        readsSeen = nil; written = nil; pending = nil; writtenAt = -.infinity
+        readsSeen = nil; written = nil; pending = nil; writtenAt = -.infinity; generation += 1
     }
 }
 
