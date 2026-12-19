@@ -80,6 +80,7 @@ enum MadeLibrary {
     var calls = 0
     work.clock = { calls += 1; return times[min(calls, times.count) - 1] }
     work.set(on: true)
+    calls = 0  // `set(on:)` reads the clock too
     let log = PlayLog()
     log.start()
     let made = ListBuilds.time("cover flow", log: log, work: work, onMain: true) {
