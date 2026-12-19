@@ -251,7 +251,7 @@ import Testing
             _ = allowed(&s)
             let bare = [Track(id: "n1", title: "n1", artist: "x", duration: 10)]
             read(&s, bare, now: 104)
-            send(&s, .playlistsRefreshed([covered]), now: 104)
+            send(&s, .playlistsRefreshed([focusInfo]), now: 104)  // no cover anywhere (the All list ends the part)
             let fx = send(&s, .artTracksRead(token: s.artReads[Playlist.allSongsID] ?? -1, playlist: Playlist.allSongsID, tracks: bare), now: 104)
             #expect(s.firstRun.menuCovers == [] && close(s.firstRun.menuCoversAt, 104) && close(s.firstRun.readyAt, 104))
             #expect(!fx.contains { if case .firstRunMenuCovers = $0 { true } else { false } })
