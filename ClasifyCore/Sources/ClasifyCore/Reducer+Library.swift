@@ -390,9 +390,10 @@ extension ReducerRun {
             guard s.refreshing.remove(id) != nil else { return }
             // CLA-367 (Codex on #982): All is not the list on screen; it reads again by itself.
             defer { if readAgainIfOld(id), id == Playlist.allSongsID { readAllForAlbums() } }
-            guard let read = tracks, let i = s.library.firstIndex(where: { $0.id == id })  // the playlist is gone
-            else { return }
-            if s.savedListsBox.value.fromFile.contains(id) { savedListAnswered(id, read) }  // saved lists
+            guard let read = tracks, s.library.contains(where: { $0.id == id }) else { return }  // the playlist is gone
+            // Saved lists: first, as another account's file lists leave `library` (Codex on #1077).
+            if s.savedListsBox.value.fromFile.contains(id) { savedListAnswered(id, read) }
+            guard let i = s.library.firstIndex(where: { $0.id == id }) else { return }
             let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
             // The screens that show this list: the song list, and for Liked Songs, Albums and its albums.
             var screens = [Screen.tracks(playlist: id)]
