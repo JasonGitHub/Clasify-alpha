@@ -38,6 +38,7 @@ public struct OutsideAlbumKeys: Sendable {
     /// that the copy fixed since (`newer`) join these; a key fixed here meanwhile by another
     /// build stays. Nothing joins after a `forgetAll()` (a log out) since `base` was copied.
     public mutating func take(_ newer: OutsideAlbumKeys, since base: OutsideAlbumKeys) {
-        self = newer  // red first: the whole copy, as a plain write back would
+        guard base.generation == generation else { return }
+        for (song, key) in newer.fixed where base.fixed[song] != key { fixed[song] = key }
     }
 }
