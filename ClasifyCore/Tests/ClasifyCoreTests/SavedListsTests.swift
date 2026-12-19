@@ -134,6 +134,17 @@ import Testing
         #expect(writes.step(signedIn: true, readAt: ["x": 2], now: 3000) { changed } == .write(changed))
     }
 
+    /// Codex on #1069: right after the launch read, with no read answered, an empty store does
+    /// not replace the file. A read that answered before the launch read still writes.
+    @Test func noReadAnsweredKeepsTheFile() {
+        var writes = SavedListWrites()
+        writes.launchRead(Self.saved)
+        #expect(writes.step(signedIn: true, readAt: [:], now: 1000) { SavedLists() } == .none)
+        #expect(writes.step(signedIn: true, readAt: [:], now: 2000, leaving: true) { SavedLists() } == .none)
+        let first = SavedLists.build([Self.albums], read: [Self.albums.id])
+        #expect(writes.step(signedIn: true, readAt: [Self.albums.id: 1500], now: 2001) { first } == .write(first))
+    }
+
     @Test func aChangeWaitsAMinuteOrTheAppLeavingTheFront() {
         var writes = SavedListWrites()
         writes.launchRead(nil)
@@ -285,6 +296,14 @@ import Testing
         let restoreMs = PlayLog.ms(since: restoredAt)
         #expect(back.lists == lists)
         let bytes = try Data(contentsOf: disk.url).count
+        // CTO: the cost of one `fits` near the cap (it copies the whole builder).
+        var b = SavedLists.Builder()
+        for t in lists[0].tracks.dropLast() { _ = b.add(t) }
+        let fitsAt = ContinuousClock.now
+        let fits = b.fits(lists[1].tracks, cap: songs)
+        let fitsMs = PlayLog.ms(since: fitsAt)
+        #expect(fits)
+        print("saved lists measure \(songs): fits near the cap \(fitsMs) ms")
         print("saved lists measure \(songs): build \(buildMs) ms; \(wrote); \(read.line); restore \(restoreMs) ms; file \(bytes) bytes")
         #expect(bytes < limit)
     }

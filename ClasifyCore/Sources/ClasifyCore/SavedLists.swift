@@ -218,6 +218,9 @@ public struct SavedListWrites: Sendable {
         }
         wasSignedIn = true
         guard launchDone else { return .none }
+        // Codex on #1069: no read answered yet (also right after the launch read): the lists in
+        // the store are not read data, so nothing is built and the file stays.
+        guard !readAt.isEmpty else { return .none }
         if readAt != readsSeen {
             readsSeen = readAt
             let lists = build()
