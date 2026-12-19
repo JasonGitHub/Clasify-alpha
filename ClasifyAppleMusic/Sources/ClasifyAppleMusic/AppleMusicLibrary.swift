@@ -16,6 +16,8 @@ public final class AppleMusicLibrary: Library {
     /// The reads of this session, done or running. A failed read leaves.
     private var listRead: Task<[ClasifyCore.Playlist], any Error>?
     private var trackReads: [String: Task<[ClasifyCore.Track], any Error>] = [:]
+    /// Way A, PR 2: the All list's builds off the main thread, with the log out and newest-result guards.
+    private let allBuilds = OffMainBuilds<ClasifyCore.MergedSongs.AllSongs>()
     /// Library sync fix A: the MusicKit error code of the newest failed read of each list (""
     /// is the playlist list, `AppState.artistsKey` the artists), for `use_error`, as Spotify
     /// does. A number only, never the message. Memory only.
@@ -227,7 +229,7 @@ public final class AppleMusicLibrary: Library {
     /// playlist that can't be read is left out, so the rest still shows.
     private func readAllSongs() async throws -> [ClasifyCore.Track] {
         let started = ContinuousClock.now  // song-start stall (log only): where the time goes
-        var all = try await readShared(ClasifyCore.Playlist.songsID)
+        let all = try await readShared(ClasifyCore.Playlist.songsID)
         guard let lists = await playlists() else { throw AppleMusicReadError.noList }
         let songsMs = PlayLog.ms(since: started)
         let reading = ContinuousClock.now
@@ -241,28 +243,18 @@ public final class AppleMusicLibrary: Library {
             for await done in group { reads[done.0] = done.1 }
         }
         let readsMs = PlayLog.ms(since: reading)
-        let merging = ContinuousClock.now
-        var steps = ReadSteps("all songs", songs: 0)  // read steps (log only)
-        var seen = Set<String>()
-        AppleMusicReads.step(&steps, "merge") {
-            seen = Set(all.map(\.id))
-            for tracks in reads.compactMap({ $0 }) {
-                for track in tracks where seen.insert(track.id).inserted { all.append(track) }
-            }
-        }
-        PlayLog.shared.add("merged Songs list: \(seen.count) songs, \(reads.compactMap { $0 }.count) of \(lists.count) playlists read")  // CLA-230
-        AppleMusicReads.step(&steps, "counts") {
-            PlayLog.shared.add(ClasifyCore.OutsideAlbum.countLine(all))  // CLA-333: counts only
-            PlayLog.shared.add(ClasifyCore.LibraryJoin.countLine(all))  // CLA-340: counts only
-        }
-        let mergeMs = PlayLog.ms(since: merging)
-        let ordering = ContinuousClock.now
-        let ordered = AppleMusicReads.step(&steps, "order") { ClasifyCore.Track.titleOrder(all) }
-        PlayLog.shared.add("merged Songs list times: songs \(songsMs) ms, playlists \(readsMs) ms, merge \(mergeMs) ms, "
-            + "order \(PlayLog.ms(since: ordering)) ms")
-        steps.songs = all.count
-        PlayLog.shared.add(steps.line)
-        return ordered
+        // Way A, PR 2: merge, counts and order run off the main thread, on plain values.
+        let building = ContinuousClock.now
+        let library = all, listSongs = reads
+        guard let built = await allBuilds.run(ClasifyCore.Playlist.allSongsID, {
+            ClasifyCore.MergedSongs.allSongs(library: library, playlists: listSongs)
+        }) else { throw AppleMusicReadError.changed }  // a log out during the build: its data is old
+        PlayLog.shared.add("merged Songs list: \(built.seen) songs, \(reads.compactMap { $0 }.count) of \(lists.count) playlists read")  // CLA-230
+        for line in built.lines { PlayLog.shared.add(line) }  // CLA-333, CLA-340: counts only
+        PlayLog.shared.add("merged Songs list times: songs \(songsMs) ms, playlists \(readsMs) ms, "
+            + "build \(PlayLog.ms(since: building)) ms off main")
+        PlayLog.shared.add(built.steps.line)
+        return built.tracks
     }
 
     /// Card BN: all library songs (`Playlist.songsID`) or one artist's songs are the library
@@ -548,6 +540,7 @@ public final class AppleMusicLibrary: Library {
 
     /// Only the user can take MusicKit access away, in System Settings. This forgets the reads.
     public func logOut() {
+        allBuilds.reset()
         listRead = nil
         libraryReread = nil
         libraryReadAt = nil

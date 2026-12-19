@@ -73,6 +73,64 @@ import Testing
         #expect(keys.key(song: "s1", title: "T", artist: "A", own: nil, catalog: nil, catalogExact: false) == "T" + Self.sep + "A")
     }
 
+    // MARK: Builds off the main thread (way A, PR 3)
+
+    static func pictureKey(_ keys: inout OutsideAlbumKeys, _ song: String, _ picture: String) -> String {
+        keys.key(song: song, title: "T", artist: "A", own: nil, catalog: Self.cover(picture), catalogExact: true)
+    }
+    static func keyNow(_ keys: inout OutsideAlbumKeys, _ song: String) -> String {
+        keys.key(song: song, title: "T", artist: "A", own: nil, catalog: nil, catalogExact: false)
+    }
+
+    /// Two reads make songs at the same time, each on its own copy: both copies' keys join.
+    @Test func twoBuildsFromOneCopyKeepBothKeys() {
+        var keys = OutsideAlbumKeys()
+        let base = keys
+        var one = base, two = base
+        let a = Self.pictureKey(&one, "a", "1/a.jpg")
+        let b = Self.pictureKey(&two, "b", "2/b.jpg")
+        keys.take(one, since: base)
+        keys.take(two, since: base)
+        #expect(Self.keyNow(&keys, "a") == a)
+        #expect(Self.keyNow(&keys, "b") == b)
+    }
+
+    /// A key that another build fixed meanwhile stays: an older copy does not write it back.
+    @Test func anOlderCopyDoesNotUndoANewerKey() {
+        var keys = OutsideAlbumKeys()
+        _ = Self.pictureKey(&keys, "a", "1/a.jpg")
+        let base = keys
+        var slow = base, fast = base
+        _ = Self.pictureKey(&slow, "b", "2/b.jpg")  // the slow build fixes another song only
+        let newer = Self.pictureKey(&fast, "a", "3/a.jpg")
+        keys.take(fast, since: base)
+        keys.take(slow, since: base)
+        #expect(Self.keyNow(&keys, "a") == newer)
+    }
+
+    /// Codex on #1095: two builds fix the same song with different pictures; the first to join wins.
+    @Test func aSecondBuildDoesNotOverwriteASongTheFirstJoined() {
+        var keys = OutsideAlbumKeys()
+        let base = keys
+        var first = base, second = base
+        let joined = Self.pictureKey(&first, "a", "1/a.jpg")
+        _ = Self.pictureKey(&second, "a", "2/a.jpg")
+        keys.take(first, since: base)
+        keys.take(second, since: base)
+        #expect(Self.keyNow(&keys, "a") == joined)
+    }
+
+    /// A log out while a build runs: its keys are from the last account and do not join.
+    @Test func aBuildFromBeforeALogOutJoinsNothing() {
+        var keys = OutsideAlbumKeys()
+        let base = keys
+        var build = base
+        _ = Self.pictureKey(&build, "a", "1/a.jpg")
+        keys.forgetAll()
+        keys.take(build, since: base)
+        #expect(Self.keyNow(&keys, "a") == "T" + Self.sep + "A")
+    }
+
     // MARK: Old IDs (resume spot, open album panel)
 
     static let prefix = "applemusic:album:"
