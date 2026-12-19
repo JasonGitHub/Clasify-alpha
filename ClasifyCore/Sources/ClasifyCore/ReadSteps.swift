@@ -9,6 +9,8 @@ public struct ReadSteps: Sendable {
     /// The songs the read gave (a merge knows them only at its end).
     public var songs: Int
     public private(set) var parts: [Part] = []
+    /// Where the steps ran: "main", or "off main" for a build on a background task (PR 2).
+    public var place = "main"
 
     public struct Part: Equatable, Sendable {
         public var name: String
@@ -35,7 +37,7 @@ public struct ReadSteps: Sendable {
         let each = parts.map { "\($0.name) \(Self.text($0.ms))" }.joined(separator: ", ")
         let longest = parts.max { $0.ms < $1.ms }.map { ", longest \($0.name) \(Self.text($0.ms)) ms" } ?? ""
         return "read steps: \(kind), \(songs) song\(songs == 1 ? "" : "s"): \(each.isEmpty ? "-" : each) "
-            + "(main \(Self.text(main)) ms\(longest))"
+            + "(\(place) \(Self.text(main)) ms\(longest))"
     }
 
     static func ms(_ d: Duration) -> Double {
