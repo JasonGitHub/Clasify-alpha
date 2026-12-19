@@ -31,10 +31,14 @@ import Testing
     static let songs: [Track] = {
         let titles = ["Été", "ete", "The Blue", "the blue", "Blue", "1989", "#1", "Ångström", "angstrom", "Zoë", "zoe",
                       "The", "the end", "Aja", "", "Mañana", "Gold", "gold", "Ünder", "The The"]
-        return (0..<10_000).map { i in
-            Track(id: "t\(i)", title: titles[i * 7 % titles.count] + (i % 3 == 0 ? "" : " \(i % 41)"), artist: "a",
-                  duration: 100, album: i % 13 == 0 ? nil : Album(id: "al\(i % 300)", name: titles[i % titles.count] + " \(i % 17)"),
-                  disc: i % 5 == 0 ? nil : i % 2 + 1, number: i % 7 == 0 ? nil : i % 23)
+        return (0..<10_000).map { i -> Track in
+            let suffix: String = i % 3 == 0 ? "" : " \(i % 41)"
+            let title: String = titles[i * 7 % titles.count] + suffix
+            let albumName: String = titles[i % titles.count] + " \(i % 17)"
+            let album: Album? = i % 13 == 0 ? nil : Album(id: "al\(i % 300)", name: albumName)
+            let disc: Int? = i % 5 == 0 ? nil : i % 2 + 1
+            let number: Int? = i % 7 == 0 ? nil : i % 23
+            return Track(id: "t\(i)", title: title, artist: "a", duration: 100, album: album, disc: disc, number: number)
         }
     }()
 
