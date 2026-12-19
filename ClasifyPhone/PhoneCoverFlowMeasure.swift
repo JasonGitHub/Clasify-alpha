@@ -39,7 +39,7 @@ final class PhoneFrameRate: NSObject {
         // screen now and again when Low Power Mode turns on or off.
         stripWay()
         power = NotificationCenter.default.addObserver(
-            forName: ProcessInfo.powerStateDidChangeNotification, object: nil, queue: .main
+            forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.stripWay() }
         }
