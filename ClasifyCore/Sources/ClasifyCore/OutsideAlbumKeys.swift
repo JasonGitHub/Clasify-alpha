@@ -39,6 +39,7 @@ public struct OutsideAlbumKeys: Sendable {
     /// build stays. Nothing joins after a `forgetAll()` (a log out) since `base` was copied.
     public mutating func take(_ newer: OutsideAlbumKeys, since base: OutsideAlbumKeys) {
         guard base.generation == generation else { return }
-        for (song, key) in newer.fixed where base.fixed[song] != key { fixed[song] = key }
+        // Only where the copy changed the key and no other build changed it here (Codex on #1095).
+        for (song, key) in newer.fixed where base.fixed[song] != key && fixed[song] == base.fixed[song] { fixed[song] = key }
     }
 }
