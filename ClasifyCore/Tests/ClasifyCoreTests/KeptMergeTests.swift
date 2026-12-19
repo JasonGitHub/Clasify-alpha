@@ -70,6 +70,27 @@ import Testing
         #expect(next.value == ["run 2"] && !next.kept && builds.runs == 2)
     }
 
+    /// Build 140 (14:43:59): a play while a playlist reread was in flight. The reread forgot
+    /// the old reads first (the bump), so a merge that starts after it waits for the new reads
+    /// (here: held) and is kept. Asks while it waits share it, and later asks build nothing.
+    @Test func aMergeThatWaitsForARereadInFlightIsKept() async throws {
+        let merge = KeptMerge<[String]>(), builds = Builds()
+        _ = try await merge.value { try await builds.build() }
+        merge.bump()  // the reread starts: the old playlist reads are forgotten
+        builds.hold = true
+        let waiting = Task { try await merge.value { try await builds.build() } }
+        while builds.held == nil { await Task.yield() }
+        let alsoWaiting = Task { try await merge.value { try await builds.build() } }
+        await Task.yield()
+        builds.hold = false
+        builds.letGo()  // the reread ends
+        let (a, b) = try await (waiting.value, alsoWaiting.value)
+        #expect(a.value == ["run 2"] && !a.kept)
+        #expect(b.value == ["run 2"] && b.kept)
+        let later = try await merge.value { try await builds.build() }
+        #expect(later.value == ["run 2"] && later.kept && builds.runs == 2)
+    }
+
     /// Codex on #1063: a merge with a playlist that could not be read is used, not kept.
     @Test func aValueWithAMissingPartIsUsedButNotKept() async throws {
         let merge = KeptMerge<[String]>(), builds = Builds()
