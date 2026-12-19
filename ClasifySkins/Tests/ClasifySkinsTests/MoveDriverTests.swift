@@ -102,7 +102,10 @@ extension MoveDriverTests {
 /// view drawn into a bitmap (`cacheDisplay`, the views' current values), and the Core Animation
 /// layers of the two screens (each layer's model and presentation frame). Every test has a time
 /// limit, and each step prints before it runs, so a hang names its step.
-@MainActor @Suite(.serialized, .timeLimit(.minutes(1))) struct MoveDriverWindowTests {
+// No time limit: the main thread is held by other suites for minutes
+// (CI 9f30323: not one answer in 300 s), and that wait runs beside them,
+// not after them. The watchdog below ends a real hang.
+@MainActor @Suite(.serialized) struct MoveDriverWindowTests {
     final class Model: ObservableObject {
         @Published var seq = 1
     }
@@ -380,7 +383,8 @@ final class Watchdog: @unchecked Sendable {
     private var freeTime: TimeInterval = 0
     static let limit: TimeInterval = 20
     /// A step that waits this long for the main thread ends the process too.
-    static let waitLimit: TimeInterval = 300
+    /// Long: in CI the main thread comes free only when the other suites end.
+    static let waitLimit: TimeInterval = 900
 
     func step(_ name: String) {
         print("MOVE120 \(name)")
