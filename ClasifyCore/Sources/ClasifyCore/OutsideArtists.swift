@@ -34,7 +34,7 @@ extension AppState {
             outside.append(Playlist(id: Playlist.outsideArtistID(track.artist), name: track.artist, tracks: []))
         }
         guard !outside.isEmpty else { return artists }
-        return (artists + outside).sorted { Playlist.nameOrder($0.name, $1.name) }
+        return Playlist.byName(artists + outside, \.name)
     }
 
     /// The songs of an artist that only playlist songs have: the All list's songs whose artist
