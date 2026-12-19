@@ -10,21 +10,22 @@ import UIKit
 /// start to `after` seconds past its end: the drawn x of the list box's right edge
 /// (`PaneEdgeMarkerView`) and of each screen (`MoveMarkerView`), and what each clocked side
 /// computed (`MoveSideSample`). Play log lines "move trace <name> ...". Places are
-/// window points (the screen is drawn scaled). A header line, then the ticks and the sides in lines of at most 800 characters; at most `cap` moves per launch.
+/// window points (the screen is drawn scaled). A header line, then the ticks and the sides in lines of at most 800 characters; at most `cap` moves per launch for each name and clock way.
 /// LIMIT: its own link may keep the display at its high rate for `after` seconds past a move.
 @MainActor
 final class MoveTrace: NSObject {
     static let shared = MoveTrace()
     /// How long past the move's end it traces: the bounce lasts about 7 frames after it.
     static let after = 0.35
-    /// The most lines in one launch.
-    static let cap = 6
+    /// The most traced moves per launch for each name and clock way (Codex on #1092: the pops with
+    /// the clock off still get their traces after the pushes and pops with it on).
+    static let cap = 3
 
     private var link: CADisplayLink?
     private var name = "", seq = 0, length = 0.0, clocked = false, start = 0.0
     private var ticks: [String] = []
     private var sides: [String] = []
-    private var lines = 0
+    private var traced: [String: Int] = [:]
 
     var sink: MoveTraceSink {
         MoveTraceSink(began: { MoveTrace.shared.began($0, seq: $1, length: $2, clocked: $3) },
@@ -33,7 +34,9 @@ final class MoveTrace: NSObject {
 
     func began(_ name: String, seq: Int, length: Double, clocked: Bool) {
         flush()
-        guard lines < Self.cap else { return }
+        let key = "\(name) \(clocked)"
+        guard traced[key, default: 0] < Self.cap else { return }
+        traced[key, default: 0] += 1
         self.name = name; self.seq = seq; self.length = length; self.clocked = clocked
         start = CACurrentMediaTime()
         let link = CADisplayLink(target: self, selector: #selector(step(_:)))
@@ -63,7 +66,6 @@ final class MoveTrace: NSObject {
         link?.invalidate()
         link = nil
         guard !ticks.isEmpty || !sides.isEmpty else { return }
-        lines += 1
         PlayLog.shared.add("move trace \(name): seq \(seq), clocked \(clocked ? "yes" : "no"), length \(Self.ms(length)) ms, "
             + "ticks \(ticks.count), sides \(sides.count)")
         for (part, text) in [("ticks", ticks), ("sides", sides)] {
