@@ -767,12 +767,15 @@ public enum AppleMusicReads {
         let catalogMs = PlayLog.ms(since: started)
         var covers = catalog.covers
         let checking = ContinuousClock.now
-        let missing = songs.filter { cover($0.artwork) == nil && covers[$0.id] == nil }
+        // First-run freezes (log only): the main-actor parts, between the awaits.
+        let missing = FirstRunWork.shared.measure("reads") { songs.filter { cover($0.artwork) == nil && covers[$0.id] == nil } }
         let checkMs = PlayLog.ms(since: checking)
         let more = await libraryCovers(missing)
         covers.merge(more) { first, _ in first }
         let making = ContinuousClock.now
-        let made = songs.map { track($0, cover: covers[$0.id], coverUnknown: catalog.unknown.contains($0.id)) }
+        let made = FirstRunWork.shared.measure("reads") {
+            songs.map { track($0, cover: covers[$0.id], coverUnknown: catalog.unknown.contains($0.id)) }
+        }
         // Only for long lists (the library, the larger playlists), so short reads add no lines.
         if songs.count >= Self.timedTracks {
             PlayLog.shared.add("tracks made: \(songs.count) songs, catalog covers \(catalogMs) ms, own cover check \(checkMs) ms, "

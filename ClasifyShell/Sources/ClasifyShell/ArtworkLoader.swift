@@ -432,6 +432,7 @@ public final class ArtworkLoader {
             if let name = playlistCovers[coverID] {  // CLA-235: never the URL
                 PlayLog.shared.add("playlist cover \(name): " + (image == nil ? "failed, \(how)" : "loaded, \(how)"))
             }
+            FirstRunWork.shared.measure("covers") {  // first-run freezes (log only): the arrival's own work
             if let image {
                 cache.setObject(image, forKey: coverID as NSString,
                                 cost: CoverMemory.cost(bytesPerRow: image.bytesPerRow, height: image.height))
@@ -446,6 +447,7 @@ public final class ArtworkLoader {
                 }
             } else {
                 failedAt[coverID] = (.now, (failedAt[coverID]?.count ?? 0) + 1)
+            }
             }
         }
         return true
