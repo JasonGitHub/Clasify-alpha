@@ -28,8 +28,12 @@ public enum MoveFrames {
     /// Move-120 plan 3b (CTO 12-19): when the move's drawn steps were measured (`drawnTimes`, at
     /// least 2), the frames, fps and longest gap count those: what the screen drew, not the frames
     /// SwiftUI made for the move (build 138: "17 frames, 60 fps" while 33 steps were drawn).
+    /// Smooth moves PR 1 (log only): with `note` (`MainWork.note`), the line ends with the two
+    /// longest steps and the work in each: "...; slow steps 96 ms at +120 ms (send tracksRefreshed
+    /// 41.2 ms, draw 30.1 ms, main tasks 12.0 ms, other 0.4 ms), 17 ms at +300 ms (...)".
     public static func line(_ name: String, times: [Double], screenMax: Int, lowPower: Bool,
-                            device: Device? = nil, request: FrameRateRequest.MoveReport? = nil) -> String {
+                            device: Device? = nil, request: FrameRateRequest.MoveReport? = nil,
+                            note: ((Double, Double) -> String)? = nil) -> String {
         let times = (request?.drawnTimes).flatMap { $0.count >= 2 ? $0 : nil } ?? times
         var end = "screen max \(screenMax), low power \(lowPower ? "yes" : "no")"
         if let device { end += ", thermal \(device.thermal), reduce motion \(device.reduceMotion ? "yes" : "no")" }
@@ -47,7 +51,14 @@ public enum MoveFrames {
         let length = last - first
         let gap = zip(times, times.dropFirst()).map { $1 - $0 }.max() ?? 0
         let fps = Int((Double(times.count - 1) / length).rounded())
-        return "move \(name): \(ms(length)) ms, \(count), \(fps) fps, longest gap \(ms(gap)) ms, \(end)"
+        var slow = ""
+        if let note {
+            let steps = FirstRunFrames.longestSteps(times, count: 2).map { i in
+                "\(ms(times[i + 1] - times[i])) ms at +\(ms(times[i + 1] - first)) ms \(note(times[i], times[i + 1]))"
+            }
+            slow = "; slow steps " + steps.joined(separator: ", ")
+        }
+        return "move \(name): \(ms(length)) ms, \(count), \(fps) fps, longest gap \(ms(gap)) ms, \(end)" + slow
     }
 
     /// Move-120 probe: the phone's state that can hold the screen at 60 besides Low Power Mode.

@@ -128,21 +128,27 @@ public enum AppleMusicReads {
         }
         let readsMs = PlayLog.ms(since: reading)
         let merging = ContinuousClock.now
-        let all = MergedSongs.merge(library: library, playlists: reads.lists.indices.map { reads.songs[$0] },
-                                    id: { AppleMusicID.song($0.id) })
-        playlistOnly = Set(all[library.count...].map(\.id))  // CLA-352 (log only)
+        var steps = ReadSteps("play list", songs: library.count)  // read steps (log only)
+        let all = step(&steps, "merge") {
+            MergedSongs.merge(library: library, playlists: reads.lists.indices.map { reads.songs[$0] },
+                              id: { AppleMusicID.song($0.id) })
+        }
+        step(&steps, "merge") { playlistOnly = Set(all[library.count...].map(\.id)) }  // CLA-352 (log only)
         PlayLog.shared.add("merged songs for play: \(library.count) library + \(all.count - library.count) from playlists, "  // CLA-230
             + "\(reads.songs.count) of \(reads.lists.count) playlists read")
         let mergeMs = PlayLog.ms(since: merging)
         let keying = ContinuousClock.now
-        let keys = all.map { track($0) }  // no covers: only the title counts
+        let keys = step(&steps, "keys") { all.map { track($0) } }  // no covers: only the title counts
         let keysMs = PlayLog.ms(since: keying)
         let ordering = ContinuousClock.now
-        let order = MergedSongs.titleOrder(keys)
-        let merged = MergedForPlay(songs: order.map { all[$0] }, keys: order.map { keys[$0] },
-                                   complete: reads.songs.count == reads.lists.count)
+        let order = step(&steps, "order") { MergedSongs.titleOrder(keys) }
+        let merged = step(&steps, "order") {
+            MergedForPlay(songs: order.map { all[$0] }, keys: order.map { keys[$0] }, complete: reads.songs.count == reads.lists.count)
+        }
         PlayLog.shared.add("merged songs for play times: songs \(libraryMs) ms, playlists \(readsMs) ms, merge \(mergeMs) ms, "
             + "keys \(keysMs) ms, order \(PlayLog.ms(since: ordering)) ms, all \(PlayLog.ms(since: started)) ms")
+        steps.songs = all.count
+        PlayLog.shared.add(steps.line)
         return merged
     }
 
@@ -828,21 +834,32 @@ public enum AppleMusicReads {
         let catalogMs = PlayLog.ms(since: started)
         var covers = catalog.covers
         let checking = ContinuousClock.now
-        // First-run freezes (log only): the main-actor parts, between the awaits.
-        let missing = FirstRunWork.shared.measure("reads") { songs.filter { cover($0.artwork) == nil && covers[$0.id] == nil } }
+        // First-run freezes and read steps (log only): the main-actor parts, between the awaits.
+        var steps = ReadSteps("tracks", songs: songs.count)
+        let missing = step(&steps, "check") { songs.filter { cover($0.artwork) == nil && covers[$0.id] == nil } }
         let checkMs = PlayLog.ms(since: checking)
         let more = await libraryCovers(missing)
-        covers.merge(more) { first, _ in first }
+        step(&steps, "cover merge") { covers.merge(more) { first, _ in first } }
         let making = ContinuousClock.now
-        let made = FirstRunWork.shared.measure("reads") {
+        let made = step(&steps, "make") {
             songs.map { track($0, cover: covers[$0.id], coverUnknown: catalog.unknown.contains($0.id)) }
         }
         // Only for long lists (the library, the larger playlists), so short reads add no lines.
         if songs.count >= Self.timedTracks {
             PlayLog.shared.add("tracks made: \(songs.count) songs, catalog covers \(catalogMs) ms, own cover check \(checkMs) ms, "
                 + "keys \(PlayLog.ms(since: making)) ms")
+            PlayLog.shared.add(steps.line)
         }
         return made
+    }
+
+    /// Read steps (log only, plan builder2/reads-off-main PR 0): times one main-actor step of a
+    /// read, as a `reads:<name>` span and a part of `steps`.
+    @discardableResult
+    static func step<T>(_ steps: inout ReadSteps, _ name: String, _ work: () throws -> T) rethrows -> T {
+        let start = ContinuousClock.now
+        defer { steps.add(name, since: start) }
+        return try MainWork.shared.measure("reads:" + name, work)
     }
 
     /// Song-start stall (log only): the smallest list that gets a "tracks made" line.

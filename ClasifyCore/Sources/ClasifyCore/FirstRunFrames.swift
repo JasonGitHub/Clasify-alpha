@@ -31,7 +31,7 @@ public enum FirstRunFrames {
             drops += " (60 Hz) / \(display) (display)"
             let top = Self.longestSteps(times, count: notes.isEmpty ? 1 : 2)
             if let first = times.first, !top.isEmpty {
-                // First-run freezes: with `notes` (`FirstRunWork`), each of the two longest steps
+                // First-run freezes: with `notes` (`MainWork`), each of the two longest steps
                 // says the work in it: "longest 98.2 ms at +1427 ms (reads 61.0 ms, other 30.2 ms),
                 // second 50.1 ms at +1890 ms (other 50.1 ms), ".
                 for (k, i) in top.enumerated() {

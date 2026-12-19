@@ -33,42 +33,42 @@ final class AlbumListCache: Sendable, Equatable {
     /// CLA-365: `AppState.tracks(in:)` offline, by list ID.
     func downloaded(_ id: String, _ make: () -> [Track]) -> [Track] {
         if let kept = lists.withLock({ $0.downloaded[id] }) { return kept }
-        let made = make()
+        let made = ListBuilds.time("downloaded", make)
         lists.withLock { $0.downloaded[id] = made }
         return made
     }
     /// `outsideTracks`.
     func outside(_ make: () -> [Track]) -> [Track] {
         if let kept = lists.withLock({ $0.outside }) { return kept }
-        let made = make()
+        let made = ListBuilds.time("outside", make)
         lists.withLock { $0.outside = made }
         return made
     }
     /// `outsideTracks` by album ID, each album's songs in the All list's order.
     func outsideByAlbum(_ make: () -> [String: [Track]]) -> [String: [Track]] {
         if let kept = lists.withLock({ $0.outsideByAlbum }) { return kept }
-        let made = make()
+        let made = ListBuilds.time("outside by album", make)
         lists.withLock { $0.outsideByAlbum = made }
         return made
     }
     /// `albumsList`'s songs by album ID, in the list's order.
     func libraryByAlbum(_ make: () -> [String: [Track]]) -> [String: [Track]] {
         if let kept = lists.withLock({ $0.libraryByAlbum }) { return kept }
-        let made = make()
+        let made = ListBuilds.time("library by album", make)
         lists.withLock { $0.libraryByAlbum = made }
         return made
     }
     /// `albums`.
     func albums(_ make: () -> [Album]) -> [Album] {
         if let kept = lists.withLock({ $0.albums }) { return kept }
-        let made = make()
+        let made = ListBuilds.time("albums", make)
         lists.withLock { $0.albums = made }
         return made
     }
     /// `coverFlowAlbums`.
     func coverFlow(_ make: () -> [Album]) -> [Album] {
         if let kept = lists.withLock({ $0.coverFlow }) { return kept }
-        let made = make()
+        let made = ListBuilds.time("cover flow", make)
         lists.withLock { $0.coverFlow = made }
         return made
     }
@@ -76,7 +76,7 @@ final class AlbumListCache: Sendable, Equatable {
     /// `artistRows` (CLA-250 step E).
     func artistRows(_ make: () -> [Playlist]) -> [Playlist] {
         if let kept = lists.withLock({ $0.artistRows }) { return kept }
-        let made = make()
+        let made = ListBuilds.time("artist rows", make)
         lists.withLock { $0.artistRows = made }
         return made
     }
@@ -84,7 +84,7 @@ final class AlbumListCache: Sendable, Equatable {
     /// The All list's songs by artist name key (CLA-250 step E, `outsideArtistSongs`).
     func allByArtist(_ make: () -> [String: [Track]]) -> [String: [Track]] {
         if let kept = lists.withLock({ $0.allByArtist }) { return kept }
-        let made = make()
+        let made = ListBuilds.time("all by artist", make)
         lists.withLock { $0.allByArtist = made }
         return made
     }
@@ -92,7 +92,7 @@ final class AlbumListCache: Sendable, Equatable {
     /// CLA-257: `coverFlowAlbums`' places by album ID.
     func coverFlowIndex(_ make: () -> [String: Int]) -> [String: Int] {
         if let kept = lists.withLock({ $0.coverFlowIndex }) { return kept }
-        let made = make()
+        let made = ListBuilds.time("cover flow index", make)
         lists.withLock { $0.coverFlowIndex = made }
         return made
     }
@@ -100,7 +100,7 @@ final class AlbumListCache: Sendable, Equatable {
     /// CLA-257: the library albums by their join key (`Album.joinKey`).
     func albumJoins(_ make: () -> [String: String]) -> [String: String] {
         if let kept = lists.withLock({ $0.albumJoins }) { return kept }
-        let made = make()
+        let made = ListBuilds.time("album joins", make)
         lists.withLock { $0.albumJoins = made }
         return made
     }
@@ -108,7 +108,7 @@ final class AlbumListCache: Sendable, Equatable {
     /// CLA-340: the library albums that show as an outside album (`libraryJoins`).
     func libraryJoins(_ make: () -> [String: LibraryJoin.Join]) -> [String: LibraryJoin.Join] {
         if let kept = lists.withLock({ $0.libraryJoins }) { return kept }
-        let made = make()
+        let made = ListBuilds.time("library joins", make)
         lists.withLock { $0.libraryJoins = made }
         return made
     }
@@ -116,7 +116,7 @@ final class AlbumListCache: Sendable, Equatable {
     /// CLA-303: the main menu's default covers (`artPool`).
     func artPool(_ make: () -> [Track]) -> [Track] {
         if let kept = lists.withLock({ $0.artPool }) { return kept }
-        let made = make()
+        let made = ListBuilds.time("art pool", make)
         lists.withLock { $0.artPool = made }
         return made
     }
