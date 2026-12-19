@@ -45,13 +45,28 @@ public struct CoverFlowGlide: Sendable, Equatable {
     /// CLA-364: what the glide asked for (the display link's range); nil before CLA-364 ran.
     public var asked: FrameRateRequest.Asked?
 
+    /// Flow glide 120 (log only): what moved the strip in a frame. `follow`: the thumb on the
+    /// wheel and its lift glide (CLA-370); `finger`: a drag or a flick's coast (CLA-306); `glide`:
+    /// the glide to a new middle cover.
+    public enum Source: Sendable, Equatable { case follow, finger, glide }
+    private var follow = 0, finger = 0, glided = 0
+    /// Frames placed by the app's own clock (`Features.clockStrip`), not by SwiftUI's schedule.
+    private var clocked = 0
+
     public init() {}
 
     /// Nothing measured yet.
     public var isEmpty: Bool { frames.isEmpty }
 
-    /// SwiftUI made a glide frame at `time`, with `covers` covers drawn.
-    public mutating func frame(at time: Double, covers: Int) {
+    /// SwiftUI made a glide frame at `time`, with `covers` covers drawn; `source` moved the strip,
+    /// and `clocked` says the app's clock placed it (flow glide 120).
+    public mutating func frame(at time: Double, covers: Int, source: Source = .glide, clocked: Bool = false) {
+        switch source {
+        case .follow: follow += 1
+        case .finger: finger += 1
+        case .glide: glided += 1
+        }
+        if clocked { self.clocked += 1 }
         endLookups()
         if !resting, let last = frames.last, time - last <= Self.idle {
             gaps.append(time - last)
@@ -150,6 +165,16 @@ public struct CoverFlowGlide: Sendable, Equatable {
             + "loads landed \(landed), at most \(max(landedMax, landedNow)) in one frame, in \(framesWithLanding + (landedNow > 0 ? 1 : 0)) frames"
             + "; gaps over 25 ms with a landing \(slowWithLanding), without \(slowWithout)"
             + (asked.map { "; \($0.text)" } ?? "")  // CLA-364
+            + clockPart
+    }
+
+    /// Flow glide 120: with frames placed by the app's clock, "; clock on: drawn steps 70 of
+    /// ticks 72; source follow 50, finger 0, glide 20" ("clock 30 of 40 frames" when only some
+    /// were). Without such frames nothing: the line is as before.
+    private var clockPart: String {
+        guard clocked > 0 else { return "" }
+        let clock = clocked == frames.count ? "clock on" : "clock \(clocked) of \(frames.count) frames"
+        return "; \(clock): drawn steps \(ticks - noNewFrame) of ticks \(ticks); source follow \(follow), finger \(finger), glide \(glided)"
     }
 
     private func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
@@ -171,9 +196,9 @@ public final class CoverFlowGlideProbe {
     public init() {}
 
     /// The strip is between two places: SwiftUI made a frame.
-    public func frame(at time: Double, covers: Int) {
+    public func frame(at time: Double, covers: Int, source: CoverFlowGlide.Source = .glide, clocked: Bool = false) {
         let starts = !moving(at: time)
-        glide.frame(at: time, covers: covers)
+        glide.frame(at: time, covers: covers, source: source, clocked: clocked)
         lastFrame = time
         gliding = true
         if starts { onGlideStart?() }

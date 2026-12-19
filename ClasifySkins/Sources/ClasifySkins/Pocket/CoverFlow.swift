@@ -22,6 +22,11 @@ struct PocketCoverFlow: View {
     /// The song panel that showed last, so it can turn back into the cover after MENU.
     @State private var lastPanel: AlbumPanel.Shown?
     @Environment(\.flowClock) private var flowClock  // CLA-370, tests only
+    /// Flow glide 120: the phone's move clock (`MoveDriver`); nil on the Mac and in the tests.
+    @Environment(\.moveDriver) private var moveDriver
+    /// Flow glide 120: the glide to a new middle cover on the clock (`FlowGlideClock`), and the
+    /// place the strip drew last, where a glide starts.
+    @State private var glideClock = FlowGlideClock()
 
     var body: some View {
         let albums = state.coverFlowAlbums  // CLA-220: with the playlists too
@@ -50,6 +55,15 @@ struct PocketCoverFlow: View {
         let glide = reduceMotion || !resting ? nil : CoverFlowStrip.glide
         // CLA-370: frames while the follow's spring moves; none while the thumb holds it still.
         let followMoves = state.wheelFollow.map { !$0.still } ?? false
+        // Flow glide 120 (CTO-approved plan 19-12): on the phone the strip's place comes from the
+        // app's own 120 Hz clock with the same curves, not from SwiftUI's schedule (60 Hz).
+        // Without a driver (the Mac, tests, previews) or with Reduce Motion: exactly as before.
+        let clocked = state.features.clockStrip && moveDriver != nil && !reduceMotion
+        // The clock is read only while the strip moves on it: a thumb or finger that holds the
+        // strip still draws no frames, as the paused TimelineView did.
+        let readsClock = clocked && (state.flowCoasting || followMoves || glideClock.spring != nil)
+        // The reducer's times are `Date` seconds; the clock's are `CACurrentMediaTime`.
+        let dateOffset = Date.timeIntervalSinceReferenceDate - CACurrentMediaTime()
         ZStack(alignment: .topLeading) {
             CoverFlowTurn(turn: panel == nil ? 0 : 1, panel: panel ?? lastPanel, state: state) { spread in
                 // Fast steps retarget the glide, so the covers stream and then ease to a stop.
@@ -57,17 +71,31 @@ struct PocketCoverFlow: View {
                 // place: when the playlist list comes in under an open Cover Flow, the same
                 // cover stays in the middle at a new place, and the strip moves there at once.
                 // CLA-306: a lift glides from the finger's place.
+                let make = { (pos: Double, part: CoverFlowStrip.Part, source: CoverFlowGlide.Source) in
+                    CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers, pos: pos,
+                                   spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping, part: part,
+                                   restsAt: resting ? Double(frame.sel) : nil, softCovers: state.features.coverFlowTiny,
+                                   source: source, clocked: clocked)
+                }
                 let strip = { (part: CoverFlowStrip.Part) in
-                    TimelineView(.animation(paused: !state.flowCoasting && !followMoves)) { time in
-                        CoverFlowStrip(albums: albums, covers: covers, largeCovers: largeCovers,
-                                       pos: state.flowShownPos(at: time.date.timeIntervalSinceReferenceDate)
-                                           ?? state.wheelShownPos(at: flowClock?() ?? time.date.timeIntervalSinceReferenceDate)
-                                           ?? Double(frame.sel),
-                                       spread: spread, hidesMiddle: spread > 0 || leapingBack, hidesMiddleCover: leaping, part: part,
-                                       restsAt: resting ? Double(frame.sel) : nil, softCovers: state.features.coverFlowTiny)
+                    TimelineView(.animation(paused: clocked || (!state.flowCoasting && !followMoves))) { time in
+                        if clocked {
+                            // Flow glide 120: the place at the clock's time (now, while it is not read).
+                            FlowClockReader(reads: readsClock) { now in
+                                let place = Self.clockedPlace(state, sel: frame.sel, glide: glideClock.spring,
+                                                              now: now ?? CACurrentMediaTime(), dateOffset: dateOffset, flowClock: flowClock)
+                                let _ = glideClock.drew(place.pos)
+                                make(place.pos, part, place.source)
+                            }
+                        } else {
+                            let date = time.date.timeIntervalSinceReferenceDate
+                            let finger = state.flowShownPos(at: date)
+                            let follow = finger == nil ? state.wheelShownPos(at: flowClock?() ?? date) : nil
+                            make(finger ?? follow ?? Double(frame.sel), part, finger != nil ? .finger : follow != nil ? .follow : .glide)
+                        }
                     }
-                    .animation(glide, value: middle)
-                    .animation(glide, value: resting)
+                    .animation(clocked ? nil : glide, value: middle)
+                    .animation(clocked ? nil : glide, value: resting)
                 }
                 // CLA-337: on the iPhone, empty covers and a sweep while the albums load. The
                 // switch is fixed per platform, so the Mac keeps one strip as before.
@@ -162,6 +190,21 @@ struct PocketCoverFlow: View {
         .clipped()
         .modifier(FlowFinger(state: state, input: input, on: fingerOn))  // CLA-306
         .onChange(of: panel, initial: true) { _, new in if let new { lastPanel = new } }
+        // Flow glide 120: the strip's motion changed: the glide retargets, and the clock ticks.
+        .onChange(of: FlowGlideClock.Key(state, sel: frame.sel, middle: middle, resting: resting,
+                                         strip: Self.stripKey(frame, in: state))) { old, new in
+            guard clocked, let moveDriver else { glideClock.spring = nil; return }
+            let now = CACurrentMediaTime()
+            glideClock.change(from: old, to: new, now: now)
+            moveDriver.hold(until: now + FlowGlideClock.kick)
+        }
+        .task(id: glideClock.spring.map { FlowGlideClock.restTime($0) }) {
+            // Flow glide 120: the glide has come to rest: the clock is not read any more.
+            guard let spring = glideClock.spring else { return }
+            let left = FlowGlideClock.restTime(spring) - CACurrentMediaTime()
+            if left > 0 { try? await Task.sleep(for: .seconds(left)) }
+            if !Task.isCancelled, glideClock.spring == spring { glideClock.spring = nil }
+        }
         // CLA-257: a tap on Now Playing's cover put this view under Now Playing, with the cover
         // on Now Playing's place. Now that the view is there, MENU flies it back into the panel.
         .onChange(of: state.coverTapToken, initial: true) { _, token in
@@ -300,6 +343,9 @@ struct CoverFlowStrip: View, Animatable {
     var restsAt: Double?
     /// CLA-308 part 1: the covers' small copies (`Features.coverFlowTiny`, the phone).
     var softCovers = false
+    /// Flow glide 120 (log only): what moved the strip to `pos`, and whether the app's clock placed it.
+    var source = CoverFlowGlide.Source.glide
+    var clocked = false
     @Environment(\.artwork) private var artwork
     /// The doors move hides the names until they fade in (card AE, change 82).
     @Environment(\.doorsStage) private var doors
@@ -442,7 +488,7 @@ struct CoverFlowStrip: View, Animatable {
         if let restsAt, abs(pos - restsAt) <= 0.0005 {
             glideProbe.rest()
         } else if abs(pos - pos.rounded()) > 0.0005 {
-            glideProbe.frame(at: CACurrentMediaTime(), covers: covers)
+            glideProbe.frame(at: CACurrentMediaTime(), covers: covers, source: source, clocked: clocked)
         }
     }
 

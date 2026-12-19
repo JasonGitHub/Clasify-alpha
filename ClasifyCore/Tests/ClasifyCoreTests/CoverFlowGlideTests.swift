@@ -180,4 +180,25 @@ import Testing
         g.frame(at: 0.100, covers: 15)  // 16 ms, a landing in it
         #expect(g.line()?.hasSuffix("loads landed 2, at most 1 in one frame, in 2 frames; gaps over 25 ms with a landing 1, without 1") == true)
     }
+
+    /// Flow glide 120: frames placed by the app's clock add what moved the strip and the drawn
+    /// steps at the end of the line; with none, the line is as before.
+    @Test func clockedFramesAddTheirSourceAndDrawnSteps() {
+        var g = CoverFlowGlide()
+        for i in 0..<10 {
+            let t = Double(i) / 120
+            g.frame(at: t, covers: 15, source: i < 6 ? .follow : .glide, clocked: true)
+            g.tick(at: t + 0.001, period: 1.0 / 120)
+            if i == 4 { g.tick(at: t + 0.005, period: 1.0 / 120) }  // a tick with no new frame
+        }
+        let line = g.line() ?? ""
+        #expect(line.hasSuffix("; clock on: drawn steps 9 of ticks 10; source follow 6, finger 0, glide 4"))
+        var plain = CoverFlowGlide()
+        plain.frame(at: 0, covers: 1, source: .finger)
+        plain.frame(at: 0.01, covers: 1, source: .finger, clocked: true)
+        #expect(plain.line()?.hasSuffix("; clock 1 of 2 frames: drawn steps 0 of ticks 0; source follow 0, finger 2, glide 0") == true)
+        var off = CoverFlowGlide()
+        off.frame(at: 0, covers: 1)
+        #expect(off.line()?.contains("clock") == false)
+    }
 }

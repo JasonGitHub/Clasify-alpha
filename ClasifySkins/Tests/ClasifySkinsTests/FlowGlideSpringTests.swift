@@ -56,3 +56,96 @@ import Testing
         }
     }
 }
+
+/// Flow glide 120: the glide on the clock starts, retargets and stops as SwiftUI's
+/// `.animation(glide)` on the middle cover and on `resting` did; the strip's place at the clock's
+/// time; the move clock's hold.
+@MainActor @Suite struct FlowGlideClockTests {
+    let letters = CoverFlowSpinSnapshotTests()
+
+    func key(sel: Int, resting: Bool = true, strip: Bool = false) -> FlowGlideClock.Key {
+        var s = AppState()
+        s.top.sel = sel
+        return FlowGlideClock.Key(s, sel: sel, middle: "album \(sel)", resting: resting, strip: strip)
+    }
+
+    @Test func aNewMiddleCoverGlidesFromTheDrawnPlaceAndARetargetKeepsTheSpeed() throws {
+        let g = FlowGlideClock()
+        g.drew(3)
+        g.change(from: key(sel: 3), to: key(sel: 4), now: 10)
+        let first = try #require(g.spring)
+        #expect(first.pos(at: 10) == 3 && first.target == 4)
+        // A fast second step 50 ms later: from the place and the speed then, as SwiftUI's spring.
+        let place = first.pos(at: 10.05), speed = first.speed(at: 10.05)
+        g.change(from: key(sel: 4), to: key(sel: 5), now: 10.05)
+        let second = try #require(g.spring)
+        #expect(abs(second.pos(at: 10.05) - place) < 1e-9 && abs(second.speed(at: 10.05) - speed) < 1e-9 && second.target == 5)
+    }
+
+    @Test func theLiftGlidesFromTheDrawnPlaceWithNoSpeed() throws {
+        let g = FlowGlideClock()
+        g.drew(6.4)
+        g.change(from: key(sel: 6, resting: false), to: key(sel: 6), now: 2)
+        let spring = try #require(g.spring)
+        #expect(spring.pos(at: 2) == 6.4 && spring.speed(at: 2) == 0 && spring.target == 6)
+    }
+
+    @Test func aFollowOrAFingerHasNoGlide() {
+        let g = FlowGlideClock()
+        g.drew(3)
+        g.change(from: key(sel: 3), to: key(sel: 4), now: 0)
+        g.change(from: key(sel: 4), to: key(sel: 4, resting: false), now: 0.1)
+        #expect(g.spring == nil)
+    }
+
+    /// CLA-247: the same middle cover at a new place moves there at once; CLA-343: a new strip too.
+    @Test func aNewPlaceOfTheSameCoverOrANewStripHasNoGlide() {
+        let g = FlowGlideClock()
+        g.drew(3)
+        g.change(from: key(sel: 3), to: key(sel: 4), now: 0)
+        var moved = key(sel: 9)
+        moved.middle = "album 4"
+        g.change(from: key(sel: 4), to: moved, now: 0.1)
+        #expect(g.spring == nil)
+        g.drew(9)
+        g.change(from: key(sel: 9), to: key(sel: 10), now: 1)
+        g.change(from: key(sel: 10), to: key(sel: 10, strip: true), now: 1.1)
+        #expect(g.spring == nil)
+    }
+
+    @Test func theGlideRestsAtItsRestTime() {
+        let spring = CoverFlowSpring(at: 0, target: 5, now: 100)
+        let end = FlowGlideClock.restTime(spring)
+        #expect(spring.rests(at: end) && !spring.rests(at: end - 1.0 / 240) && end < 101.5)
+    }
+
+    @Test func theStripsPlaceAtTheClocksTime() {
+        let (s, _) = letters.letterLibrary()
+        var state = s
+        state.top.sel = 7
+        let glide = CoverFlowSpring(at: 6, target: 7, now: 50)
+        let mid = PocketCoverFlow.clockedPlace(state, sel: 7, glide: glide, now: 50.1, dateOffset: 0, flowClock: nil)
+        #expect(mid.source == .glide && abs(mid.pos - glide.pos(at: 50.1)) < 1e-12 && mid.pos > 6 && mid.pos < 7)
+        let end = PocketCoverFlow.clockedPlace(state, sel: 7, glide: glide, now: 52, dateOffset: 0, flowClock: nil)
+        #expect(end.pos == 7)
+        let none = PocketCoverFlow.clockedPlace(state, sel: 7, glide: nil, now: 50.1, dateOffset: 0, flowClock: nil)
+        #expect(none.pos == 7)
+    }
+
+    /// The strip's hold keeps the clock ticking apart from the moves: `finish` ends moves only, and
+    /// a hold never moves the time.
+    @Test func aHoldKeepsTheClockRunningApartFromTheMoves() {
+        let d = MoveDriver()
+        let begun = Count()
+        d.onBegin = { begun.n += 1 }
+        d.tick(at: 10)
+        d.hold(until: 10.15)
+        #expect(d.running && begun.n == 1 && d.now == 10)
+        d.hold(until: 10.1)  // an earlier end changes nothing
+        #expect(begun.n == 1)
+        d.finish()
+        #expect(d.running)
+        d.tick(at: 10.2)
+        #expect(!d.running)
+    }
+}

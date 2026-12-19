@@ -1,0 +1,119 @@
+import ClasifyCore
+import QuartzCore
+import SwiftUI
+
+/// Flow glide 120 (CTO-approved plan 19-12, /mnt/project-files/builder1/flow-glide-120/plan.md):
+/// on the iPhone, SwiftUI draws its animations and an `.animation` TimelineView at 60 Hz, but a
+/// view the app changes on each display link tick at 120 (move-120, build 135/138). So the Cover
+/// Flow strip takes its place from the app's move clock (`MoveDriver`), with the curves it has
+/// today: the thumb follow (`wheelShownPos`, CLA-370), the finger's drag and coast
+/// (`flowShownPos`, CLA-306), and the glide to a new middle cover, `CoverFlowStrip.glide`, as its
+/// closed form `CoverFlowSpring` (the same curve, `FlowGlideSpringTests`).
+///
+/// This holds the glide: it starts where the strip drew last and keeps its speed when a new
+/// middle cover retargets it, as SwiftUI's spring does. Times are `CACurrentMediaTime` seconds.
+@MainActor @Observable final class FlowGlideClock {
+    /// The glide running now; nil when the strip rests (the clock is not read then).
+    var spring: CoverFlowSpring?
+    /// The place the strip drew last: a glide starts there. Not observed: it draws nothing.
+    @ObservationIgnored private(set) var lastDrawn: Double?
+
+    /// The clock ticks for at least this long after a change of the strip's motion. Then the
+    /// glide probe keeps the link on while the strip draws frames (`PhoneFrameRate`).
+    static let kick = 0.15
+
+    /// What changes the strip's motion. A change starts or retargets the glide and kicks the clock.
+    struct Key: Equatable {
+        var sel: Int
+        var middle: String?
+        var resting: Bool
+        /// CLA-343: the strip is built new when the albums' load ends (`PocketCoverFlow.stripKey`).
+        var strip: Bool
+        /// The thumb follow's spring and the finger's gesture: each step of them kicks the clock.
+        var follow: CoverFlowSpring?
+        var coasting: Bool
+
+        init(_ state: AppState, sel: Int, middle: String?, resting: Bool, strip: Bool) {
+            self.sel = sel
+            self.middle = middle
+            self.resting = resting
+            self.strip = strip
+            follow = state.wheelFollow?.spring
+            coasting = state.flowCoasting
+        }
+    }
+
+    /// The strip drew `pos`.
+    func drew(_ pos: Double) {
+        lastDrawn = pos
+    }
+
+    /// The strip's motion changed from `old` to `new` at `now`. As SwiftUI's `.animation(glide)`
+    /// on the middle cover and on `resting` did:
+    /// - a new strip (CLA-343), or a new place of the same middle cover (CLA-247): no glide;
+    /// - the finger or thumb lets go (`resting` turns true): a glide from the place drawn last, at
+    ///   speed 0 (the place before was not animated, so SwiftUI's spring had no speed);
+    /// - a new middle cover at rest: the glide retargets from its place and speed now.
+    func change(from old: Key, to new: Key, now: Double) {
+        guard new.resting else {
+            spring = nil  // the follow or the finger draws the strip
+            return
+        }
+        let target = Double(new.sel)
+        if old.strip != new.strip || (old.middle == new.middle && old.resting) {
+            if old.sel != new.sel || old.strip != new.strip { spring = nil }
+            return
+        }
+        if var running = spring {
+            running.retarget(target, now: now)
+            spring = running
+        } else {
+            let from = lastDrawn ?? Double(old.sel)
+            spring = from == target ? nil : CoverFlowSpring(at: from, target: target, now: now)
+        }
+    }
+
+    /// The time at which `spring` rests (`CoverFlowSpring.rests`), found in steps of 1/240 s,
+    /// at most 3 s after it starts.
+    static func restTime(_ spring: CoverFlowSpring) -> Double {
+        var t = spring.start
+        while t < spring.start + 3, !spring.rests(at: t) { t += 1.0 / 240 }
+        return t
+    }
+}
+
+extension PocketCoverFlow {
+    /// Flow glide 120: where the strip is at the clock's time `now`, and what moves it there:
+    /// the finger (drag or coast), the thumb follow, the glide, or nothing (the middle cover).
+    /// `dateOffset` turns the clock's time into the reducer's (`Date` seconds).
+    static func clockedPlace(_ state: AppState, sel: Int, glide: CoverFlowSpring?, now: Double, dateOffset: Double,
+                             flowClock: (@MainActor @Sendable () -> Double)?) -> (pos: Double, source: CoverFlowGlide.Source) {
+        let date = now + dateOffset
+        if let pos = state.flowShownPos(at: date) { return (pos, .finger) }
+        if let pos = state.wheelShownPos(at: flowClock?() ?? date) { return (pos, .follow) }
+        if let glide, !glide.rests(at: now) { return (glide.pos(at: now), .glide) }
+        return (Double(sel), .glide)
+    }
+}
+
+/// Flow glide 120: reads the move clock's time only while `reads`, so a strip at rest (or held
+/// still by a thumb or finger) is not drawn again on each tick of a screen move.
+struct FlowClockReader<Content: View>: View {
+    let reads: Bool
+    @ViewBuilder let content: (Double?) -> Content
+
+    var body: some View {
+        if reads {
+            Reader(content: content)
+        } else {
+            content(nil)
+        }
+    }
+
+    private struct Reader: View {
+        let content: (Double?) -> Content
+        @Environment(\.moveClock) private var clock
+
+        var body: some View { content(clock?.now) }
+    }
+}
