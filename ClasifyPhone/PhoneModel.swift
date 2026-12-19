@@ -38,6 +38,14 @@ final class PhoneModel {
     /// read from (`AppState.albumListsGeneration`).
     @ObservationIgnored private var tinySignature = 0
     @ObservationIgnored private var tinyListsGeneration = -1
+    /// Tiny on disk (Jason decided 2026-12-19 15:34 JST): the small copies' file in Caches, read
+    /// once at launch (and at the visit after a memory warning) before any build, written by
+    /// `TinyCoverWrites`' rules, removed at a sign-out.
+    @ObservationIgnored private let tinyFile = TinyCoverFile.inCaches()
+    @ObservationIgnored private var tinyWrites = TinyCoverWrites()
+    @ObservationIgnored private var tinyFileNeedsRead = true
+    @ObservationIgnored private var tinyFileReading = false
+    @ObservationIgnored private var tinyFileAfterWarning = false
     @ObservationIgnored private var ticker: Task<Void, Never>?
     /// CLA-365 way A (log only): when the downloaded-only read and the no-network song line run.
     @ObservationIgnored private var downloadedGate = DownloadedLines.Gate()
@@ -323,14 +331,17 @@ final class PhoneModel {
         if tinySignedIn && !state.signedIn {
             artwork.dropTiny()
             tinyBuilds = CoverFlowTiny.Builds()
+            removeTinyFile()
         }
         tinySignedIn = state.signedIn
         let onCoverFlow = state.top.screen == .coverFlow
-        if onCoverFlow && !tinyOnCoverFlow { tinyBuilds.visit() }
+        if onCoverFlow && !tinyOnCoverFlow { tinyVisit() }
         tinyOnCoverFlow = onCoverFlow
         artwork.flushTiny()
-        guard TinyCoverMeasure.ready(state) else { return }
+        readTinyFile(state)
+        guard TinyCoverMeasure.ready(state), !tinyFileReading else { return }
         artwork.tinyOn = tinyBuilds.on
+        writeTinyFile(state, leaving: false)
         // Codex on #983: the list's signature also changes when only its covers change. It walks
         // the songs (~24 ms for 1,150 albums and 9,200 songs, measured on Linux), so it is read
         // only when an input of the album lists changed: the store puts in new lists for each
@@ -391,6 +402,57 @@ final class PhoneModel {
     /// warning turns them off until the next launch.
     private func tinyCopiesDropped() {
         if let line = tinyBuilds.memoryWarning() { PlayLog.shared.add(line) }
+        tinyFileAfterWarning = !tinyBuilds.off  // the next visit reads the file first
+    }
+
+    /// CLA-308 part 1: Cover Flow opened, or the app came back. After a memory warning the
+    /// file is read again first (tiny on disk), then the build makes what is missing.
+    private func tinyVisit() {
+        tinyBuilds.visit()
+        if tinyFileAfterWarning {
+            tinyFileAfterWarning = false
+            tinyFileNeedsRead = true
+        }
+    }
+
+    /// Tiny on disk: reads the file once (signed in), off the main actor. The build waits for it,
+    /// so it makes only the copies the file did not have.
+    private func readTinyFile(_ state: AppState) {
+        guard tinyFileNeedsRead, state.signedIn, let file = tinyFile else { return }
+        tinyFileNeedsRead = false
+        tinyFileReading = true
+        Task { [weak self, artwork] in
+            let line = await artwork.readTiny(from: file)
+            PlayLog.shared.add(line)
+            self?.tinyFileReading = false
+        }
+    }
+
+    /// Tiny on disk: writes the copies when `TinyCoverWrites` says so: they changed and held still 30 s, no build
+    /// runs, nothing moves on screen (no glide, no screen move: CTO 12-19) and a minute passed,
+    /// or the app leaves the front. Never an empty file, never before the file was read.
+    private func writeTinyFile(_ state: AppState, leaving: Bool) {
+        guard let file = tinyFile, state.signedIn, !tinyFileNeedsRead, !tinyFileReading, artwork.tinyBytes > 0,
+              TinyCoverMeasure.ready(state) else { return }
+        let now = CACurrentMediaTime()
+        let still = !frameRate.probe.moving(at: now) && !frameRate.driver.running
+        guard tinyWrites.step(version: artwork.tinyVersion, now: now, building: artwork.tinyBuilding, still: still,
+                              leaving: leaving) else { return }
+        Task { [artwork] in
+            if let line = await artwork.writeTiny(to: file, in: state) { PlayLog.shared.add(line) }
+        }
+    }
+
+    /// Tiny on disk: a sign-out removes the file (the next account has other covers).
+    private func removeTinyFile() {
+        tinyWrites.removed()
+        tinyFileNeedsRead = false
+        tinyFileAfterWarning = false
+        guard let file = tinyFile else { return }
+        Task {
+            let line = await file.remove()
+            PlayLog.shared.add(line)
+        }
     }
 
     /// CLA-226: Keep Screen On. iOS does not lock the phone by itself while the idle timer is
@@ -450,7 +512,7 @@ final class PhoneModel {
 
     /// CLA-269: back on the screen. The account may have changed while the app was away.
     func appActive() {
-        tinyBuilds.visit()  // CLA-308 part 1: an activation is a visit
+        tinyVisit()  // CLA-308 part 1: an activation is a visit
         guard haptics != nil else { return }  // the first start checks in `startDevice`
         accountWatch.notice("app active")
         readDownloadedAgain(.active)  // CLA-365 PR B: downloads may have changed while away
@@ -503,6 +565,7 @@ final class PhoneModel {
         store.send(active ? .appActive : .appInactive)
         if !active { coverIDs.update(from: store.state, leaving: true) }  // CLA-367 PR 3: a changed table goes to disk now
         if !active { savedLists.update(from: store.state, leaving: true) }  // saved lists PR 3: the same
+        if !active { writeTinyFile(store.state, leaving: true) }  // tiny on disk: changed copies go to disk now
     }
 
     /// An input from the skin. A press of the center button or of the ring (MENU, play, next,
