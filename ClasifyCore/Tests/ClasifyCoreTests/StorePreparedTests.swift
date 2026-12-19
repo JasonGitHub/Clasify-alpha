@@ -83,10 +83,12 @@ struct StorePreparedTests {
         let (s, id) = Self.start()
         let action = Self.results(s, id)[0]
         let plain = Self.store(s)
-        plain.send(.accountChanged)
-        plain.send(action)
         let store = Self.store(s)
         let (prepared, mark) = await store.prepare(action)
+        // No await from here on: the log-out's own reads (fake library) must not run in one
+        // store and not in the other before the two states are compared.
+        plain.send(.accountChanged)
+        plain.send(action)
         store.send(.accountChanged)
         store.land(action, prepared, since: mark)
         #expect(store.state == plain.state)
