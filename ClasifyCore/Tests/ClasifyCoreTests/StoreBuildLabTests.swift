@@ -34,6 +34,20 @@ import Testing
         #expect(!s.clickLab && s.toast.isEmpty)
     }
 
+    /// CTO on #1105: a reset makes a new state; the store build's gate stays over it.
+    @Test func theGateStaysOverAReset() {
+        var s = ClickLabSwitchTests().phoneAbout()
+        s.labsAllowed = false
+        send(&s, .reset)
+        #expect(!s.labsAllowed && !s.features.clickLab)
+        s = ClickLabSwitchTests().phoneAbout()
+        s.labsAllowed = false
+        send(&s, .reset)
+        s.stack = ClickLabSwitchTests().phoneAbout().stack  // About again, gate as after the reset
+        ClickLabSwitchTests().press(&s, 7, from: 1002)
+        #expect(!s.clickLab && s.toast.isEmpty && !s.settings.clickLab)
+    }
+
     @Test func theStoreBuildIgnoresTheStoredPhoneSwitches() {
         let store = LabSwitches(allowed: false)
         #expect(!store.clock60(stored: true) && !store.movesOff(stored: true))
