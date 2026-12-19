@@ -246,7 +246,7 @@ extension ReducerRun {
         case .artistsLoaded(let token, let artists):
             guard top.loading, top.token == token else { return }  // stale load
             if let artists {
-                s.artists = artists.sorted { Playlist.nameOrder($0.name, $1.name) }
+                s.artists = Playlist.byName(artists, \.name)
                 s.artistsLoaded = true
                 s.readAt[AppState.artistsKey] = now
             }
@@ -257,7 +257,7 @@ extension ReducerRun {
             defer { readAgainIfOld(AppState.artistsKey) }
             guard let artists else { return }
             let old = s.rows(for: Frame(screen: .artists))
-            s.artists = artists.sorted { Playlist.nameOrder($0.name, $1.name) }
+            s.artists = Playlist.byName(artists, \.name)
             s.artistsLoaded = true  // CLA-183: Search's quiet read can be the first one
             s.readAt[AppState.artistsKey] = now
             keepSelection(on: .artists, old: old)

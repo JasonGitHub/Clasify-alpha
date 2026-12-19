@@ -205,13 +205,22 @@ public struct Playlist: Equatable, Sendable {
     /// case or accents, and a leading "The " left out, so "The Lowlights" sorts under L.
     public static func nameOrder(_ a: String, _ b: String) -> Bool { Album.SortKey(dropThe(a)) < Album.SortKey(dropThe(b)) }
 
-    /// Red-first commit: the sort as today (two folds at each compare); the next commit makes one key per item.
+    /// `items` in `nameOrder` of `name`, equal names in their order. Reads off main, PR 1: one
+    /// key (one fold) per item, made before the sort, where the sort with `nameOrder` folds two
+    /// names at each compare (Jason's 141 log: "order 25 ms" for 775 songs).
     public static func byName<T>(_ items: [T], _ name: (T) -> String) -> [T] {
-        items.enumerated().sorted { a, b in
-            if nameOrder(name(a.element), name(b.element)) { return true }
-            if nameOrder(name(b.element), name(a.element)) { return false }
+        byName(items, name) { _, _ in false }
+    }
+
+    /// As `byName`, and `then` orders the items with equal names before their order in `items`.
+    static func byName<T>(_ items: [T], _ name: (T) -> String, then: (T, T) -> Bool) -> [T] {
+        let keyed = items.enumerated().map { (key: Album.SortKey(dropThe(name($0.element))), offset: $0.offset, item: $0.element) }
+        return keyed.sorted { a, b in
+            if a.key != b.key { return a.key < b.key }
+            if then(a.item, b.item) { return true }
+            if then(b.item, a.item) { return false }
             return a.offset < b.offset
-        }.map(\.element)
+        }.map(\.item)
     }
     static func dropThe(_ name: String) -> String {
         name.lowercased().hasPrefix("the ") && name.count > 4 ? String(name.dropFirst(4)) : name
@@ -2604,25 +2613,16 @@ extension Track {
     /// their order. The `Library` gives `Playlist.songsID` in this order, so the list and the
     /// player's queue match.
     public static func titleOrder(_ tracks: [Track]) -> [Track] {
-        tracks.enumerated().sorted { a, b in
-            let (x, y) = (a.element.title, b.element.title)
-            if Playlist.nameOrder(x, y) { return true }
-            if Playlist.nameOrder(y, x) { return false }
-            return a.offset < b.offset
-        }.map(\.element)
+        Playlist.byName(tracks, \.title)  // reads off main, PR 1: one key per song
     }
 
     /// One artist's songs (card BN): by album name in `Playlist.nameOrder`, then disc, then
     /// track number; songs with no number keep their order after the numbered ones.
     public static func artistOrder(_ tracks: [Track]) -> [Track] {
-        tracks.enumerated().sorted { a, b in
-            let (x, y) = (a.element.album?.name ?? "", b.element.album?.name ?? "")
-            if Playlist.nameOrder(x, y) { return true }
-            if Playlist.nameOrder(y, x) { return false }
-            let ka = (a.element.disc ?? 1, a.element.number ?? Int.max, a.offset)
-            let kb = (b.element.disc ?? 1, b.element.number ?? Int.max, b.offset)
-            return ka < kb
-        }.map(\.element)
+        // Reads off main, PR 1: one key per song. Equal albums: disc, then track number, then their order.
+        Playlist.byName(tracks, { $0.album?.name ?? "" }) { a, b in
+            (a.disc ?? 1, a.number ?? Int.max) < (b.disc ?? 1, b.number ?? Int.max)
+        }
     }
 }
 
