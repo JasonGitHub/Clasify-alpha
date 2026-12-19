@@ -107,7 +107,10 @@ extension ReducerRun {
             return fx.append(.refreshArtists)
         }
         let key = s.readKey(screen)
-        guard !s.offline, now - (s.readAt[key] ?? 0) >= limit, !s.refreshing.contains(key) else { return }
+        // Saved lists: a list shown from the file was never read in this launch: it reads now,
+        // whatever the clock says.
+        let old = s.savedListsBox.value.fromFile.contains(key) || now - (s.readAt[key] ?? 0) >= limit
+        guard !s.offline, old, !s.refreshing.contains(key) else { return }
         s.refreshing.insert(key)
         fx.append(key.isEmpty ? .refreshPlaylists : .refreshTracks(playlist: key))
     }
