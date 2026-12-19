@@ -2,9 +2,10 @@ import Testing
 @testable import ClasifyCore
 
 /// iPhone first run "Fade in" (Jason's build OK 05:55 JST 12-18, mock 26; CTO plan review
-/// 21:00 UTC 12-17). The writing runs 5.8 s from Allow; "You’re all set" shows 0.3 s after it,
-/// or when the library is ready; the exit starts 2.3 s after the writing, or 1.5 s after a late
-/// "You’re all set"; the main menu comes with a fade. All on state times.
+/// 21:00 UTC 12-17). Covers flow (Jason's build OK 12:26 JST 12-19, CTO plan review): "You’re
+/// all set" shows when the app is ready (library, playlists with covers, All list and its covers,
+/// first main menu covers), at the earliest 4.95 s and at the latest 12 s after Allow; the fade
+/// starts 1.5 s later and lasts 2.15 s; the main menu comes with a fade. All on state times.
 @Suite struct FirstRunTests {
     /// A new phone with Apple Music, as the Store gives it.
     func newPhone() -> AppState {
@@ -23,6 +24,20 @@ import Testing
 
     func read(_ s: inout AppState, _ tracks: [Track]?, now: Double) {
         send(&s, .tracksLoaded(token: s.top.token, playlist: s.albumsList, tracks: tracks), now: now)
+    }
+
+    /// A playlist with its cover.
+    let covered = Playlist(id: "focus", name: "Focus", tracks: [], trackCount: 8, coverID: "cover-f")
+
+    /// Covers flow: the parts of ready after the library's read, at `now`: the playlist list with
+    /// its covers, the All list, then the first main menu's covers (asked once the first three are
+    /// in).
+    func otherParts(_ s: inout AppState, now: Double) {
+        send(&s, .playlistsRefreshed([covered]), now: now)
+        if let all = s.artReads[Playlist.allSongsID] {
+            send(&s, .artTracksRead(token: all, playlist: Playlist.allSongsID, tracks: songs), now: now)
+        }
+        send(&s, .firstRunMenuCoversLoaded, now: now)
     }
 
     func on(_ body: () -> Void) { AppState.$firstRunFadeOn.withValue(true, operation: body) }
@@ -76,9 +91,11 @@ import Testing
             var s = newPhone()
             let fx = allowed(&s)
             #expect(s.top.screen == .yourMusic && s.top.loading)
-            #expect(s.firstRun.startAt == 103 && close(s.firstRun.writeEnd, 108.8))
+            #expect(s.firstRun.startAt == 103 && close(s.firstRun.writeEnd, 107.35))
             #expect(fx.contains(.firstRunCovers(limit: FirstRunFlow.coverLimit)) && fx.contains(.fetchTracks(token: s.top.token, playlist: s.albumsList)))
-            #expect(s.firstRun.allSetAt == nil && s.firstRun.exitAt == nil && !s.firstRunDue(at: 200))
+            // Covers flow: nothing is ready yet, so the times are the cap's.
+            #expect(s.firstRun.readyAt == nil && close(s.firstRun.allSetAt, 115) && close(s.firstRun.exitAt, 116.5))
+            #expect(!s.firstRunDue(at: 116.4) && s.firstRunDue(at: 116.5))
         }
     }
 
@@ -90,55 +107,212 @@ import Testing
             var s = newPhone()
             _ = allowed(&s)
             read(&s, songs, now: 105)
-            #expect(s.setupDone && s.signedIn && close(s.firstRun.exitAt, 111.1))
+            otherParts(&s, now: 105)
+            #expect(s.setupDone && s.signedIn && close(s.firstRun.exitAt, 109.45))
             send(&s, .accountChanged, now: 106)
             send(&s, .accessDenied(token: s.authAttempt), now: 107)
             #expect(s.top.screen == .accessOff && !s.signedIn)
-            #expect(!s.firstRunDue(at: 111.1))
-            send(&s, .tick, now: 111.1)
+            #expect(!s.firstRunDue(at: 109.45))
+            send(&s, .tick, now: 109.45)
             #expect(s.top.screen == .accessOff && !s.signedIn)
         }
     }
 
-    @Test func aLibraryReadyDuringTheWritingSaysAllSetAfterItAndLeavesAt8_1s() {
+    /// Ready at 3 s: "You’re all set" at the earliest, 4.95 s; the fade at 6.45 s, over at 8.6 s.
+    @Test func anAppReadyAt3sSaysAllSetAt4_95sAndFadesAt6_45s() {
         on {
             var s = newPhone()
             _ = allowed(&s)
             read(&s, songs, now: 105)  // the playlist list is still read: no names hold in the flow
-            #expect(s.setupDone && s.beatUntil == 0 && s.namesHold == 0 && s.firstRun.readyAt == 105)
-            #expect(close(s.firstRun.allSetAt, 109.1) && close(s.firstRun.exitAt, 111.1) && close(s.firstRun.doneAt, 112.7))
-            #expect(!s.firstRunSaysAllSet(at: 109) && s.firstRunSaysAllSet(at: 109.1))
-            send(&s, .tick, now: 110)
-            #expect(s.top.screen == .yourMusic && !s.firstRunDue(at: 111) && s.tickDue(at: 111.1))
-            send(&s, .tick, now: 111.1)
+            #expect(s.setupDone && s.beatUntil == 0 && s.namesHold == 0 && s.firstRun.libraryAt == 105)
+            #expect(s.firstRun.readyAt == nil && close(s.firstRun.allSetAt, 115))  // the other parts still run
+            otherParts(&s, now: 106)
+            #expect(close(s.firstRun.playlistsAt, 106) && close(s.firstRun.allAt, 106) && close(s.firstRun.menuCoversAt, 106))
+            #expect(close(s.firstRun.readyAt, 106) && !s.firstRun.capped)
+            #expect(close(s.firstRun.allSetAt, 107.95) && close(s.firstRun.exitAt, 109.45) && close(s.firstRun.doneAt, 111.6))
+            #expect(!s.firstRunSaysAllSet(at: 107.9) && s.firstRunSaysAllSet(at: 107.95))
+            send(&s, .tick, now: 108)
+            #expect(s.top.screen == .yourMusic && !s.firstRunDue(at: 109.4) && s.tickDue(at: 109.45))
+            send(&s, .tick, now: 109.45)
             #expect(s.stack == [Frame(screen: .main)] && s.navMove == .fade && s.firstRun.exited && !s.firstRunDue(at: 300))
+            #expect(s.firstRun.lateRead == nil)  // the library was in
         }
     }
 
-    @Test func aLateLibraryHoldsThenSaysAllSetForOneAndAHalfSeconds() {
+    /// Ready at 10 s: "You’re all set" then, the fade 1.5 s later.
+    @Test func anAppReadyAt10sSaysAllSetThenAndFades1_5sLater() {
         on {
             var s = newPhone()
             _ = allowed(&s)
-            send(&s, .tick, now: 130)
-            #expect(s.top.screen == .yourMusic && s.top.loading && !s.setupDone)  // the calm hold
-            read(&s, songs, now: 130)
-            #expect(close(s.firstRun.allSetAt, 130) && close(s.firstRun.exitAt, 131.5))
-            send(&s, .tick, now: 131.4)
+            send(&s, .tick, now: 110)
+            #expect(s.top.screen == .yourMusic && s.top.loading && !s.setupDone)  // the flow waits
+            read(&s, songs, now: 113)
+            otherParts(&s, now: 113)
+            #expect(close(s.firstRun.readyAt, 113) && close(s.firstRun.allSetAt, 113) && close(s.firstRun.exitAt, 114.5))
+            #expect(close(s.firstRun.doneAt, 116.65))
+            send(&s, .tick, now: 114.4)
             #expect(s.top.screen == .yourMusic)
-            send(&s, .tick, now: 131.5)
+            send(&s, .tick, now: 114.5)
             #expect(s.stack == [Frame(screen: .main)] && s.navMove == .fade)
+            read(&s, songs, now: 114.6)  // a late second answer changes nothing
+            #expect(s.firstRun.libraryAt == 113)
         }
     }
 
-    @Test func aLibraryReadyBetweenTheWritingAndAllSetKeepsTheNormalTimes() {
+    /// Never ready: "You’re all set" at the 12 s cap, the main menu at 13.5 s while the first read
+    /// goes on. Its late answer fills the library and ends setup quietly (CTO 12-19).
+    @Test func anAppNeverReadyLeavesAtTheCapAndItsLateReadFillsTheLibrary() {
         on {
             var s = newPhone()
             _ = allowed(&s)
-            read(&s, songs, now: 108.9)
-            #expect(close(s.firstRun.allSetAt, 109.1) && close(s.firstRun.exitAt, 111.1))
-            read(&s, songs, now: 109.5)  // a late second answer changes nothing
-            #expect(s.firstRun.readyAt == 108.9)
+            let token = s.top.token
+            #expect(close(s.firstRun.allSetAt, 115) && close(s.firstRun.exitAt, 116.5) && close(s.firstRun.doneAt, 118.65))
+            #expect(!s.firstRunSaysAllSet(at: 114.9) && s.firstRunSaysAllSet(at: 115) && s.firstRun.capped)
+            send(&s, .tick, now: 116.5)
+            #expect(s.stack == [Frame(screen: .main)] && s.navMove == .fade && s.firstRun.exited)
+            #expect(s.firstRun.lateRead == token && !s.setupDone)
+            send(&s, .tracksLoaded(token: token, playlist: s.albumsList, tracks: songs), now: 120)
+            #expect(s.setupDone && s.loadedTracks.contains(s.albumsList) && s.firstRun.lateRead == nil)
+            #expect(s.stack == [Frame(screen: .main)] && !s.top.error && !s.top.loading && s.beatUntil == 0)
+            #expect(s.tourOn)  // Codex P2: the tour starts once setup is done (the cap skipped its start)
         }
+        // A late failure: the main menu stays, with no error screen.
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            let token = s.top.token
+            send(&s, .tick, now: 116.5)
+            send(&s, .tracksLoaded(token: token, playlist: s.albumsList, tracks: nil), now: 120)
+            #expect(s.stack == [Frame(screen: .main)] && !s.top.error && !s.setupDone && s.firstRun.lateRead == nil && !s.tourOn)
+        }
+    }
+
+    /// Each part can be the last one: ready is the last of them.
+    @Test func readyIsTheLastPart() {
+        on {  // the library last
+            var s = newPhone()
+            _ = allowed(&s)
+            send(&s, .playlistsRefreshed([covered]), now: 104)
+            send(&s, .artTracksRead(token: s.artReads[Playlist.allSongsID] ?? -1, playlist: Playlist.allSongsID, tracks: songs), now: 105)
+            #expect(s.firstRun.menuCovers == nil)  // asked only once the library is in too
+            read(&s, songs, now: 110)
+            #expect(s.firstRun.menuCovers?.isEmpty == false && s.firstRun.readyAt == nil)
+            send(&s, .firstRunMenuCoversLoaded, now: 110.5)
+            #expect(close(s.firstRun.readyAt, 110.5) && close(s.firstRun.allSetAt, 110.5))
+        }
+        on {  // a playlist list with a playlist with no cover yet waits for the All list
+            var s = newPhone()
+            _ = allowed(&s)
+            read(&s, songs, now: 104)
+            send(&s, .playlistsRefreshed([focusInfo]), now: 104.5)
+            #expect(s.firstRun.playlistsAt == nil && s.firstRun.readyAt == nil)
+        }
+        on {  // the All list ends the playlists part too (it read every playlist's songs)
+            var s = newPhone()
+            _ = allowed(&s)
+            read(&s, songs, now: 104)
+            send(&s, .playlistsRefreshed([focusInfo]), now: 104.5)
+            send(&s, .artTracksRead(token: s.artReads[Playlist.allSongsID] ?? -1, playlist: Playlist.allSongsID, tracks: songs), now: 108)
+            #expect(close(s.firstRun.playlistsAt, 108) && close(s.firstRun.allAt, 108))
+            #expect(s.firstRun.menuCovers?.isEmpty == false)  // asked at once
+        }
+    }
+
+    /// A part that failed, or was not started, counts as ended.
+    @Test func aFailedOrSkippedPartCountsAsEnded() {
+        on {  // the playlist list and the All read failed
+            var s = newPhone()
+            _ = allowed(&s)
+            read(&s, songs, now: 104)
+            send(&s, .playlistsRefreshed(nil), now: 104.2)
+            send(&s, .artTracksRead(token: s.artReads[Playlist.allSongsID] ?? -1, playlist: Playlist.allSongsID, tracks: nil), now: 104.4)
+            #expect(close(s.firstRun.playlistsAt, 104.2) && close(s.firstRun.allAt, 104.4) && s.firstRun.allFailed)
+            send(&s, .firstRunMenuCoversLoaded, now: 104.6)
+            #expect(close(s.firstRun.readyAt, 104.6) && close(s.firstRun.allSetAt, 107.95))
+        }
+        on {  // Codex P2: the All read failed before the playlist list came, with a playlist with no cover
+            var s = newPhone()
+            _ = allowed(&s)
+            read(&s, songs, now: 104)
+            send(&s, .artTracksRead(token: s.artReads[Playlist.allSongsID] ?? -1, playlist: Playlist.allSongsID, tracks: nil), now: 104.2)
+            send(&s, .playlistsRefreshed([focusInfo]), now: 104.5)
+            #expect(close(s.firstRun.playlistsAt, 104.5) && s.firstRun.menuCovers != nil)
+        }
+        on {  // offline at Allow: the All read is not started
+            var s = newPhone()
+            send(&s, .launch, .restored(token: 1, ok: false), now: 100)
+            send(&s, .select, now: 101)
+            s.offline = true
+            let fx = send(&s, .authDone(token: s.top.token, ok: true), now: 103)
+            #expect(allRead(fx) == nil && close(s.firstRun.allAt, 103) && s.firstRun.allSkipped)
+        }
+        on {  // no main menu covers to load: that part ends at once
+            var s = newPhone()
+            _ = allowed(&s)
+            let bare = [Track(id: "n1", title: "n1", artist: "x", duration: 10)]
+            read(&s, bare, now: 104)
+            send(&s, .playlistsRefreshed([focusInfo]), now: 104)  // no cover anywhere (the All list ends the part)
+            let fx = send(&s, .artTracksRead(token: s.artReads[Playlist.allSongsID] ?? -1, playlist: Playlist.allSongsID, tracks: bare), now: 104)
+            #expect(s.firstRun.menuCovers == [] && close(s.firstRun.menuCoversAt, 104) && close(s.firstRun.readyAt, 104))
+            #expect(!fx.contains { if case .firstRunMenuCovers = $0 { true } else { false } })
+        }
+    }
+
+    /// The first main menu's covers load before it shows (`Effect.firstRunMenuCovers`), and the
+    /// main menu keeps that set when it opens from the flow.
+    @Test func theMainMenuOpensWithTheCoversItLoaded() {
+        on {
+            var s = newPhone()
+            _ = allowed(&s)
+            read(&s, songs, now: 104)
+            send(&s, .playlistsRefreshed([covered]), now: 104)
+            let fx = send(&s, .artTracksRead(token: s.artReads[Playlist.allSongsID] ?? -1, playlist: Playlist.allSongsID, tracks: songs), now: 104)
+            let covers = s.firstRun.menuCovers ?? []
+            #expect(!covers.isEmpty && fx.contains(.firstRunMenuCovers(covers)) && s.firstRun.menuCoversAt == nil)
+            send(&s, .firstRunMenuCoversLoaded, now: 105)
+            send(&s, .firstRunMenuCoversLoaded, now: 106)  // a second answer keeps the time
+            #expect(close(s.firstRun.menuCoversAt, 105))
+            send(&s, .tick, now: 109.45)
+            #expect(s.top.screen == .main && s.artSeed == s.firstRun.menuSeed)
+            #expect(Set(s.mainArt.compactMap(\.coverID)) == Set(covers))
+        }
+        on {  // Codex P2: a late reread changes the pool before the exit: the loaded set stays
+            var s = newPhone()
+            _ = allowed(&s)
+            let many = (0..<12).map { Track(id: "m\($0)", title: "m\($0)", artist: "a\($0)", duration: 10, coverID: "cover-m\($0)") }
+            read(&s, many, now: 104)
+            send(&s, .playlistsRefreshed([covered]), now: 104)
+            send(&s, .artTracksRead(token: s.artReads[Playlist.allSongsID] ?? -1, playlist: Playlist.allSongsID, tracks: many), now: 104)
+            let covers = s.firstRun.menuCovers ?? []
+            #expect(covers.count == 8)
+            send(&s, .firstRunMenuCoversLoaded, now: 105)
+            send(&s, .libraryStale, now: 105.5)
+            let more = (0..<6).map { Playlist(id: "p\($0)", name: "P\($0)", tracks: [], trackCount: 3, coverID: "cover-p\($0)") }
+            send(&s, .playlistsRefreshed([covered] + more), now: 106)
+            send(&s, .tick, now: 109.45)
+            #expect(s.top.screen == .main && Set(s.mainArt.compactMap(\.coverID)) == Set(covers))
+        }
+        off {  // the flag off: the action changes nothing
+            var s = newPhone()
+            _ = allowed(&s)
+            send(&s, .firstRunMenuCoversLoaded, now: 104)
+            #expect(s.firstRun.menuCoversAt == nil)
+        }
+    }
+
+    /// The play log line at the fade's start: each part's time, ready, all set and the cap.
+    @Test func theReadyLineGivesEachPartsTime() {
+        var flow = FirstRunFlow(startAt: 100)
+        flow.libraryAt = 101.2; flow.playlistsAt = 101.5; flow.allAt = 102; flow.menuCoversAt = 102.5
+        var exited = flow
+        exited.exited = true
+        #expect(exited.readyLine(before: flow) == "first run ready: library 1200 ms, playlists 1500 ms, all 2000 ms, cover list 2000 ms, menu covers 2500 ms, ready 2500 ms, all set 4950 ms, capped no")
+        #expect(exited.readyLine(before: exited) == nil && flow.readyLine(before: flow) == nil)
+        var capped = FirstRunFlow(startAt: 100)
+        capped.libraryAt = 101; capped.allAt = 101; capped.allSkipped = true
+        var cappedOut = capped
+        cappedOut.exited = true
+        #expect(cappedOut.readyLine(before: capped) == "first run ready: library 1000 ms, playlists -, all 1000 ms (not started), cover list 1000 ms, menu covers -, ready -, all set 12000 ms, capped yes")
     }
 
     @Test func aFailedReadFadesToTheBuiltErrorScreenAtTheEndOfTheWriting() {
@@ -147,11 +321,11 @@ import Testing
             _ = allowed(&s)
             read(&s, nil, now: 105)
             #expect(s.top.screen == .yourMusic && s.top.error && s.firstRun.failedAt == 105)
-            #expect(s.firstRun.allSetAt == nil && close(s.firstRun.exitAt, 108.8) && !s.firstRunSaysAllSet(at: 200))
+            #expect(s.firstRun.allSetAt == nil && close(s.firstRun.exitAt, 107.95) && !s.firstRunSaysAllSet(at: 200))
             // The writing still covers the error screen: Center does not retry yet (Codex P2).
             let fx = send(&s, .select, now: 106)
             #expect(s.top.error && !s.top.loading && !fx.contains { if case .fetchTracks = $0 { true } else { false } })
-            send(&s, .tick, now: 108.8)
+            send(&s, .tick, now: 107.95)
             #expect(s.top.screen == .yourMusic && s.top.error && s.firstRun.exited && !s.firstRunDue(at: 300))
             // A retry on the built screen is the built setup: its beat, then the push. The
             // playlist list is read, so the names hold ends.
@@ -179,10 +353,11 @@ import Testing
             send(&s, .select, .menu, now: 104)  // the writing runs its full time
             #expect(s.top.screen == .yourMusic && s.firstRun.skipAt == nil)
             read(&s, songs, now: 105)
-            send(&s, .select, .menu, now: 109)  // ready, but "You’re all set" is not shown yet
+            otherParts(&s, now: 105)
+            send(&s, .select, .menu, now: 107.9)  // ready, but "You’re all set" is not shown yet
             #expect(s.top.screen == .yourMusic && s.firstRun.skipAt == nil)
-            send(&s, .select, now: 109.5)
-            #expect(s.stack == [Frame(screen: .main)] && s.navMove == .fade && s.firstRun.exitAt == 109.5)
+            send(&s, .select, now: 108)
+            #expect(s.stack == [Frame(screen: .main)] && s.navMove == .fade && s.firstRun.exitAt == 108)
         }
     }
 
@@ -206,7 +381,7 @@ import Testing
             _ = allowed(&s)
             send(&s, .firstRunCovers([]), now: 104)
             read(&s, [], now: 105)
-            #expect(s.setupDone && s.firstRun.covers.isEmpty && s.firstRun.coversAt == nil && close(s.firstRun.exitAt, 111.1))
+            #expect(s.setupDone && s.firstRun.covers.isEmpty && s.firstRun.coversAt == nil && close(s.firstRun.exitAt, 116.5))
         }
     }
 
@@ -218,8 +393,8 @@ import Testing
             #expect(s.firstRun.covers == ["cover-b", "cover-x"] && s.firstRun.coversAt == 104.2)
             read(&s, songs, now: 105)
             #expect(s.firstRun.covers == ["cover-b", "cover-x", "cover-a"] && s.firstRun.coversAt == 104.2)
-            send(&s, .tick, now: 111.1)
-            send(&s, .firstRunCovers(albums("late")), now: 112)  // after the exit: nothing
+            send(&s, .tick, now: 116.5)
+            send(&s, .firstRunCovers(albums("late")), now: 117)  // after the exit: nothing
             #expect(!s.firstRun.covers.contains("late"))
         }
         // The songs first, the small read later: the small read's covers still lead.
@@ -266,40 +441,7 @@ import Testing
         #expect(picked.count == 29)
         #expect(planC.firstRun.covers.count == 29 && today.firstRun.covers.count == 29)
         #expect(Set(planC.firstRun.keys) == Set(today.firstRun.keys) && Set(planC.firstRun.covers) == Set(today.firstRun.covers))
-        var a = FirstRunPicks(), b = FirstRunPicks()
-        #expect(a.places(albums: today.firstRun.covers.count, places: FirstRunFlow.tilePlaces)
-            == b.places(albums: planC.firstRun.covers.count, places: FirstRunFlow.tilePlaces))
         #expect(close(planC.firstRun.coversAt, 103.6) && close(today.firstRun.coversAt, 104.1))  // known 0.5 s sooner
-    }
-
-    /// CTO review of #1038: the small read sees only the albums of its first songs, but the tile
-    /// places are fixed at the first frame with albums. A large library (2000 songs in 200 albums,
-    /// 10 songs each, album order: 30 albums in the first 300 songs) still ends with all 77 places
-    /// on, as on main, where the first read fixed them.
-    @Test func aLargeLibraryKeepsAllTilePlacesOn() {
-        let library = (0..<2000).map { n in
-            Track(id: "s\(n)", title: "t\(n)", artist: "artist \(n / 10)", duration: 1, coverID: "cover-\(n / 10)",
-                  album: Album(id: "al\(n / 10)", name: "Album \(n / 10)", artist: "artist \(n / 10)"))
-        }
-        var main = newPhone(), planC = newPhone(), mainPicks = FirstRunPicks(), picks = FirstRunPicks(), picked: [Int] = []
-        let first = Array(library.prefix(FirstRunFlow.songLimit))
-        on {
-            _ = allowed(&main)
-            send(&main, .firstRunCovers([]), now: 103.2)
-            read(&main, library, now: 104.1)
-            _ = mainPicks.places(albums: main.firstRun.placeAlbums, places: FirstRunFlow.tilePlaces)
-            _ = allowed(&planC)
-            picked = FirstRunAlbum.onePerAlbum(first.map { ($0.album?.name, $0.artist) }, limit: FirstRunFlow.coverLimit)
-            let small = picked.map { FirstRunAlbum(cover: first[$0].coverID ?? "", name: first[$0].album?.name, artist: first[$0].artist) }
-            send(&planC, .firstRunCovers(small, albums: min(200, FirstRunFlow.coverLimit)), now: 103.6)
-            _ = picks.places(albums: planC.firstRun.placeAlbums, places: FirstRunFlow.tilePlaces)  // the first frame with albums
-            read(&planC, library, now: 104.1)
-        }
-        #expect(picked.count == 30)
-        let on = picks.places(albums: planC.firstRun.placeAlbums, places: FirstRunFlow.tilePlaces).filter { $0 }.count
-        let onMain = mainPicks.places(albums: main.firstRun.placeAlbums, places: FirstRunFlow.tilePlaces).filter { $0 }.count
-        #expect(onMain == FirstRunFlow.tilePlaces && on == onMain)
-        #expect(planC.firstRun.covers.count == FirstRunFlow.coverLimit)  // all covers still come with the first read
     }
 
     /// First run v2 ("absolutely no duplicate"): the same album name and artist is one album, from
@@ -353,8 +495,9 @@ import Testing
             var s = newPhone()
             _ = allowed(&s)
             read(&s, songs, now: 105)
-            send(&s, .tick, now: 111.1)
-            #expect(s.top.screen == .main && built.tourOn && s.tourOn && s.tourRestAt == 111.1)
+            otherParts(&s, now: 105)
+            send(&s, .tick, now: 109.45)
+            #expect(s.top.screen == .main && built.tourOn && s.tourOn && s.tourRestAt == 109.45)
         }
     }
 
@@ -456,10 +599,10 @@ import Testing
             #expect(close(s.firstRun.allAt, 105.5) && !s.firstRun.allFailed)  // for the log line
             // The menu's read-ahead finds the All list read: no second All read.
             send(&s, .playlistsRefreshed([focusInfo]), now: 106)
-            send(&s, .tick, now: 111.1)
+            send(&s, .tick, now: 116.5)
             #expect(s.top.screen == .main)
             var reads: [Effect] = []
-            for t in stride(from: 111.2, to: 113, by: 0.1) { reads += send(&s, .tick, now: t) }
+            for t in stride(from: 116.6, to: 118, by: 0.1) { reads += send(&s, .tick, now: t) }
             #expect(!reads.contains { if case .readArtTracks(_, Playlist.allSongsID) = $0 { true } else { false } })
         }
     }
@@ -474,7 +617,7 @@ import Testing
             #expect(close(s.firstRun.allAt, 104) && s.firstRun.allFailed)
             read(&s, songs, now: 105)
             #expect(s.firstRun.covers == ["cover-a", "cover-b"] && s.firstRun.failedAt == nil)
-            #expect(close(s.firstRun.allSetAt, 109.1) && close(s.firstRun.exitAt, 111.1))
+            #expect(close(s.firstRun.allSetAt, 115) && close(s.firstRun.exitAt, 116.5))  // the playlists are not in
             // An All read that answers before the first read: the first read's albums still lead.
             var early = newPhone()
             let earlyToken = allRead(allowed(&early)) ?? -1
@@ -497,9 +640,9 @@ import Testing
             var late = newPhone()
             let lateToken = allRead(allowed(&late)) ?? -1
             read(&late, songs, now: 105)
-            send(&late, .tick, now: 111.1)
+            send(&late, .tick, now: 116.5)
             #expect(late.firstRun.exited)
-            send(&late, .artTracksRead(token: lateToken, playlist: Playlist.allSongsID, tracks: playlistSongs), now: 112)
+            send(&late, .artTracksRead(token: lateToken, playlist: Playlist.allSongsID, tracks: playlistSongs), now: 117)
             #expect(late.firstRun.covers == ["cover-a", "cover-b"] && late.loadedTracks.contains(Playlist.allSongsID))
         }
     }

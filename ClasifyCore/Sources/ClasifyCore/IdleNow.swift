@@ -51,7 +51,7 @@ extension Action {
             .expire, .accountChanged, .reset, .position, .trackEnded, .trackChanged, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackRead, .resumeRead, .adopted,
             .playbackFailed, .loadFailed, .libraryWords, .catalogPlays, .accessDenied, .betaBuild, .latestBeta, .activation,
             .loginCarriesActivate, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .checkActivation, .arrived,
-            .controlLost, .controlBack, .outsideMusic, .note, .used, .appStarted, .libraryCounted, .firstRunCovers, .willQuit, .daySend,
+            .controlLost, .controlBack, .outsideMusic, .note, .used, .appStarted, .libraryCounted, .firstRunCovers, .firstRunMenuCoversLoaded, .willQuit, .daySend,
             .inputUsed, .window, .analyticsOn, .hintsTrial, .appProblems, .wake, .touchDown, .appInactive, .appActive, .flowStep:
             return false
         }

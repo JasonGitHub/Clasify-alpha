@@ -268,12 +268,15 @@ extension ReducerRun {
             // CLA-74: Liked Songs was read first, and "Getting your music" waits for the list.
             let waiting = s.namesHold == .infinity
             guard let playlists else {
+                firstRunPlaylists(failed: true)  // covers flow: a failed part counts as ended
                 if waiting { endHeldRead() }  // no names to show: setup goes on
                 endCoverFlowHold()  // CLA-247: a failed read: Cover Flow opens with the albums
                 return
             }
             let old = s.rows(for: Frame(screen: .playlists))
+            let again = s.playlistsLoaded
             setPlaylists(playlists)
+            firstRunPlaylists(again: again)  // covers flow: the "playlists with covers" part
             keepSelection(on: .playlists, old: old)
             keepCoverFlow()
             endCoverFlowHold()  // CLA-247: the playlists are in
@@ -321,7 +324,9 @@ extension ReducerRun {
             // CLA-257: the panel that a cover tap opened, read while Now Playing is still over it.
             let n = s.stack.count
             let underNow = s.panelSong != nil && n >= 2 && top.screen == .now && s.stack[n - 2].loading && s.stack[n - 2].token == token
-            guard onCovers || underNow || (top.loading && top.token == token) else { return }  // stale load
+            // Covers flow: the first read, after the flow faded to the main menu at its cap.
+            let late = s.firstRunBox.value.lateRead == token && !(top.loading && top.token == token)
+            guard onCovers || underNow || late || (top.loading && top.token == token) else { return }  // stale load
             defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
             if let read = tracks {
                 let tracks = s.keepingKnownCovers(read, in: id)  // CLA-367: a read with no network keeps the covers
@@ -335,6 +340,7 @@ extension ReducerRun {
                 s.loadedTracks.insert(id)
                 s.readAt[id] = now
             }
+            if late { return firstRunLateRead(ok: tracks != nil) }
             if underNow {
                 s.stack[n - 2].loading = false
                 s.stack[n - 2].error = s.offline || tracks == nil

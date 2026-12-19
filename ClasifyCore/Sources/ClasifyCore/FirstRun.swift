@@ -2,14 +2,33 @@ import Foundation
 
 /// iPhone first run "Fade in" (mock 26; Jason's build OK 05:55 JST 12-18, Designer 2 thread;
 /// spec first-run-build-spec.md). After Allow, a pen of light writes "Music" while the person's
-/// covers ride in on the silk. The writing always runs `read` seconds. The flow then holds until
-/// the first library read ended, says "You’re all set", and fades to the main menu. All times are
-/// state times (`now`), so the skin only draws them. On the heap (`AppState.firstRunBox`).
+/// covers flow on the silk. Covers flow (Jason's build OK 12:26 JST 12-19, mock chip 10, spec
+/// covers-flow-build-spec.md): the flow says "You’re all set" when the app is ready (`readyAt`),
+/// at the earliest `setMin` and at the latest `setCap` after Allow, and fades to the main menu
+/// `doorsAfter` later. All times are state times (`now`), so the skin only draws them. On the
+/// heap (`AppState.firstRunBox`).
 public struct FirstRunFlow: Equatable, Sendable {
     /// Allow: the writing starts (phase 4). nil when the flow did not start.
     public var startAt: Double?
-    /// The first library read ended and setup is done.
-    public var readyAt: Double?
+    /// Covers flow: the five parts of "ready" (CTO list 12-19). A part that failed or was not
+    /// started (offline, no read ahead) counts as ended. The first library read ended and setup
+    /// is done.
+    public var libraryAt: Double?
+    /// The playlist list is in with its covers (its first song's, for a playlist with none): the
+    /// list came with a cover for each playlist, or it came again (the late song covers' one
+    /// reread), or the All list came (it reads every playlist's songs).
+    public var playlistsAt: Double?
+    /// The first main menu's covers (`menuCovers`, 8 at most) are on disk, or their loads failed.
+    public var menuCoversAt: Double?
+    /// The first main menu's covers, asked once the library, the playlists and the All list are
+    /// in, with the seed the main menu keeps when it opens (`menuSeed`).
+    public var menuCovers: [String]?
+    public var menuSeed: Int?
+    /// The All read was not started at Allow (offline, no read ahead): it counts as ended.
+    public var allSkipped = false
+    /// The flow faded to the main menu before the first library read ended (the 12 s cap): that
+    /// read's token, so its late answer still fills the library, with no error screen.
+    public var lateRead: Int?
     /// The first read failed (or the phone was offline): the flow fades out to the built error
     /// screen at the end of the writing, with no "You’re all set" (CTO, case 7).
     public var failedAt: Double?
@@ -20,7 +39,8 @@ public struct FirstRunFlow: Equatable, Sendable {
     public var covers: [String] = []
     /// The album key of each of `covers` (`FirstRunAlbum.key`): name + artist.
     public var keys: [String] = []
-    /// When the All read at Allow answered, and whether it failed (for the log line).
+    /// When the All read at Allow answered, and whether it failed. Also the "cover list" part of
+    /// ready: the All read answers only after its catalog cover reads ended (`AppleMusicReads.tracks`).
     public var allAt: Double?
     public var allFailed = false
     /// The keys in `keys` that only the All read gave (they stay after the first read's).
@@ -38,29 +58,21 @@ public struct FirstRunFlow: Equatable, Sendable {
     /// The library albums the small read counted (at most `coverLimit`), 0 before it answered.
     public var libraryAlbums = 0
 
-    /// How many albums the tile places are for (`FirstRunPicks.places`, fixed at the first frame
-    /// with albums): the covers known, or the library albums the small read counted when more
-    /// (CTO review of #1038: its covers come from the first `songLimit` songs only, so a large
-    /// library would fix too few places; the other covers come with the first read).
-    public var placeAlbums: Int { max(covers.count, libraryAlbums) }
-
     /// `covers` with their keys.
     var albums: [FirstRunAlbum] {
         zip(covers, keys).map { FirstRunAlbum(cover: $0, key: $1) }
     }
 
-    /// Mock 26 (`mock-26-app.js`): the writing (`READ`), "You’re all set" after it (`SET`), the calm
-    /// hold (`HOLD`), the exit fade (1.0 s out, the menu in from +0.45 s over 1.15 s).
-    public static let read = 5.8, setAfter = 0.3, hold = 2.3, exit = 1.6
-    /// The spec: a late library shows "You’re all set" this long before the exit.
-    public static let allSetHold = 1.5
-    /// First run v2: the tile places along "Music" (Jason's handwriting, tiles 7.5 every 1.22 x
-    /// 7.5 with no second tile on a retraced stem; the i dot is a light, not a tile) and the covers
-    /// riding the silk. `FirstMusic` draws them; a skin test checks the counts.
-    public static let tilePlaces = 77, riders = 26
-    /// The albums the small read at Allow asks for: one for each tile place and each rider, so
-    /// no album needs to show twice (first run v2; was 60).
-    public static let coverLimit = tilePlaces + riders
+    /// Mock 26 (`mock-26-app.js`): the pen writes from 1.15 s for `read` - 2.6 s (`READ`).
+    public static let read = 5.8
+    /// Covers flow (mock chip 10 `WDONE`, `CAP`): the writing ends at `writeDone`; "You’re all set"
+    /// (`SET`) shows when the app is ready, at the earliest `setMin` and at the latest `setCap`; the
+    /// fade (`DOORS`) starts `doorsAfter` later and ends `exit` later (the covers out in 0.6 s, the
+    /// word from +0.2 s in 1.0 s, the main menu in from +1.0 s in 1.15 s).
+    public static let writeDone = 4.35, setMin = writeDone + 0.6, setCap = 12.0, doorsAfter = 1.5, exit = 2.15
+    /// The albums the small read at Allow asks for: more than the covers flow has slots
+    /// (`FirstMusic.slots`, 90), so no album needs to show twice (first run v2: 103).
+    public static let coverLimit = 103
     /// Plan C: the library songs the small read takes, to find its albums in (one song each).
     public static let songLimit = 300
 
@@ -75,22 +87,49 @@ public struct FirstRunFlow: Equatable, Sendable {
     public static let fastCap = 30.0
 
     /// The end of the writing.
-    public var writeEnd: Double? { startAt.map { $0 + Self.read } }
-    /// "You’re all set" shows from here; nil while the library is not ready, or after a failure.
-    public var allSetAt: Double? {
-        guard let startAt, let readyAt, failedAt == nil else { return nil }
-        return max(startAt + Self.read + Self.setAfter, readyAt)
+    public var writeEnd: Double? { startAt.map { $0 + Self.writeDone } }
+    /// The app is ready: the last of the five parts ended. nil while one still runs.
+    public var readyAt: Double? {
+        guard let libraryAt, let playlistsAt, let allAt, let menuCoversAt else { return nil }
+        return max(libraryAt, playlistsAt, allAt, menuCoversAt)
     }
-    /// The exit fade starts here; nil while the flow waits for the library.
+    /// "You’re all set" shows from here: when the app is ready, at the earliest `setMin` and at
+    /// the latest `setCap` after Allow (so it is always known: the cap, until ready comes
+    /// sooner). nil after a failure.
+    public var allSetAt: Double? {
+        guard let startAt, failedAt == nil else { return nil }
+        let ready = readyAt.map { $0 - startAt } ?? .infinity
+        return startAt + max(Self.setMin, min(ready, Self.setCap))
+    }
+    /// "You’re all set" came from the cap, not from ready (log only).
+    public var capped: Bool {
+        guard let startAt else { return false }
+        return readyAt.map { $0 - startAt > Self.setCap } ?? true
+    }
+    /// The fade starts here (`DOORS`): `doorsAfter` after "You’re all set", or at once on a
+    /// Center press after it. After a failed first read: at the end of the writing's `setMin`, or
+    /// when it failed (no "You’re all set").
     public var exitAt: Double? {
         guard let startAt else { return nil }
-        if let failedAt { return max(startAt + Self.read, failedAt) }
+        if let failedAt { return max(startAt + Self.setMin, failedAt) }
         guard let allSetAt else { return nil }
-        let at = max(startAt + Self.read + Self.hold, allSetAt + Self.allSetHold)
+        let at = allSetAt + Self.doorsAfter
         return skipAt.map { min($0, at) } ?? at
     }
     /// The exit fade has ended.
     public var doneAt: Double? { exitAt.map { $0 + Self.exit } }
+
+    /// Covers flow (log only: times, no names): once, as the fade starts, each part of ready in ms
+    /// from Allow ("-": not ended), ready, "You’re all set", and whether the cap set it.
+    public func readyLine(before: FirstRunFlow) -> String? {
+        guard exited, !before.exited, let startAt else { return nil }
+        func ms(_ at: Double?) -> String { at.map { "\(Int((max(0, $0 - startAt) * 1000).rounded())) ms" } ?? "-" }
+        let all = ms(allAt) + (allSkipped ? " (not started)" : allFailed ? " (failed)" : "")
+        let parts = "library \(ms(libraryAt)), playlists \(ms(playlistsAt)), all \(all), cover list \(ms(allAt)), "
+            + "menu covers \(ms(menuCoversAt))"
+        if failedAt != nil { return "first run ready: first read failed at \(ms(failedAt)); \(parts)" }
+        return "first run ready: \(parts), ready \(ms(readyAt)), all set \(ms(allSetAt)), capped \(capped ? "yes" : "no")"
+    }
 }
 
 extension AppState {
@@ -171,8 +210,14 @@ extension ReducerRun {
     /// any quiet read's (`.artTracksRead`), so the menu does not read it again.
     @inline(never) mutating func startFirstRunAllRead() {
         let all = Playlist.allSongsID
-        guard s.firstRunRuns, s.features.readAhead, s.words.libraryRows, !s.offline,
-              s.artReads[all] == nil, !s.loadedTracks.contains(all) else { return }
+        guard s.firstRunRuns else { return }
+        if s.loadedTracks.contains(all) { s.firstRunBox.value.allAt = now; return }  // in already
+        guard s.artReads[all] == nil else { return }  // its answer is on the way
+        guard s.features.readAhead, s.words.libraryRows, !s.offline else {
+            // Covers flow: not started counts as ended, so "You’re all set" does not wait for it.
+            s.firstRunBox.value.allAt = now; s.firstRunBox.value.allSkipped = true
+            return
+        }
         s.artTok += 1; s.artReads[all] = s.artTok
         fx.append(.readArtTracks(token: s.artTok, playlist: all))
     }
@@ -182,6 +227,71 @@ extension ReducerRun {
         guard s.firstRunRuns, !s.firstRunBox.value.exited, s.firstRunBox.value.allAt == nil else { return }
         s.firstRunBox.value.allAt = now
         s.firstRunBox.value.allFailed = tracks == nil
+        firstRunPlaylists(allIn: true)  // it read every playlist's songs: their covers are known
+    }
+
+    /// Covers flow: the "playlists with covers" part of ready (`FirstRunFlow.playlistsAt`), looked
+    /// at when the playlist list comes (`again`: it came before in this flow), when it failed
+    /// (`failed`), at Allow, and when the All list came (`allIn`).
+    @inline(never) mutating func firstRunPlaylists(again: Bool = false, failed: Bool = false, allIn: Bool = false) {
+        guard s.firstRunRuns, !s.firstRunBox.value.exited, s.firstRunBox.value.playlistsAt == nil else { return }
+        guard s.playlistsLoaded || failed else { return }
+        let lists = s.library.filter { !Playlist.isHidden($0.id) && !Album.isID($0.id) }
+        // The All read ended (now or before the list came, also failed or not started): it was
+        // the last chance for the covers (Codex P2).
+        let allEnded = allIn || s.firstRunBox.value.allAt != nil
+        if failed || again || allEnded || lists.allSatisfy({ $0.coverID != nil }) { s.firstRunBox.value.playlistsAt = now }
+    }
+
+    /// Covers flow: once the library, the playlists and the All list are in, the first main
+    /// menu's covers are picked (with the seed the main menu keeps when it opens) and the app
+    /// loads them (`Effect.firstRunMenuCovers`); with none to load, the part ends at once.
+    @inline(never) mutating func firstRunAskMenuCovers() {
+        let flow = s.firstRunBox.value
+        guard s.firstRunRuns, !flow.exited, flow.menuCovers == nil,
+              flow.libraryAt != nil, flow.playlistsAt != nil, flow.allAt != nil else { return }
+        s.artSeed = env.random(1 << 30)
+        s.artRow = s.rows(for: Frame(screen: .main)).first
+        s.artSkip = []; s.artAvoid = nil; s.artPicked = nil
+        s.refreshArt()
+        var seen = Set<String>()
+        // The covers the phone's main menu draws: the large one, else the small one (as
+        // `ArtworkLoader.heldMainCovers` with `largeCovers`).
+        let covers = s.mainArt.compactMap { $0.largeCoverID ?? $0.coverID }.filter { seen.insert($0).inserted }
+        s.firstRunBox.value.menuCovers = covers
+        s.firstRunBox.value.menuSeed = s.artSeed
+        if covers.isEmpty {
+            s.firstRunBox.value.menuCoversAt = now
+        } else {
+            fx.append(.firstRunMenuCovers(covers))
+        }
+    }
+
+    /// The first main menu's covers are on disk, or their loads failed.
+    @inline(never) mutating func firstRunMenuCoversLoaded() {
+        let flow = s.firstRunBox.value
+        guard s.firstRunRuns, flow.menuCovers != nil, flow.menuCoversAt == nil else { return }
+        s.firstRunBox.value.menuCoversAt = now
+    }
+
+    /// The main menu opens from the flow with the covers it loaded: it keeps their seed.
+    @inline(never) mutating func firstRunKeepsMenuSeed() -> Bool {
+        let flow = s.firstRunBox.value
+        return s.firstRunFade && flow.exited && flow.menuSeed != nil && flow.menuSeed == s.artSeed
+    }
+
+    /// The first library read answered after the flow faded to the main menu (the cap): the
+    /// library is in, setup is done, and a failure shows no error screen (CTO 12-19).
+    @inline(never) mutating func firstRunLateRead(ok: Bool) {
+        s.firstRunBox.value.lateRead = nil
+        guard ok && !s.offline else { return }
+        endFirstRead()
+        // Codex P2: the tour starts as the main menu opens from setup (`tour()` in the reducer);
+        // the cap opened it before setup was done, so it starts now, on the main menu.
+        let steps: Set<Hint> = [.tourPlay, .tourNext, .tourMenu]
+        if s.setupDone, !s.tourOn, s.top.screen == .main, s.hintsDone.isDisjoint(with: steps) {
+            s.tourOn = true; s.tourRestAt = now
+        }
     }
 
     /// The small covers read answered. Its covers come first: they lead the tiles.
@@ -227,7 +337,7 @@ extension ReducerRun {
     /// The first read ended: setup is done. True when the flow runs, so the built beat does not.
     @inline(never) mutating func firstRunReady() -> Bool {
         guard s.firstRunRuns else { return false }
-        if s.firstRunBox.value.readyAt == nil { s.firstRunBox.value.readyAt = now }  // a late second answer keeps the time
+        if s.firstRunBox.value.libraryAt == nil { s.firstRunBox.value.libraryAt = now }  // a late second answer keeps the time
         return true
     }
 
@@ -264,7 +374,10 @@ extension ReducerRun {
     @inline(never) mutating func firstRunExit() {
         guard s.firstRunDue(at: now) else { return }
         s.firstRunBox.value.exited = true
-        if s.firstRunBox.value.failedAt == nil && top.screen == .yourMusic { s.stack = [Frame(screen: .main)] }
+        if s.firstRunBox.value.failedAt == nil && top.screen == .yourMusic {
+            if top.loading { s.firstRunBox.value.lateRead = top.token }  // the cap: the read goes on
+            s.stack = [Frame(screen: .main)]
+        }
     }
 
     /// The flow runs (`AppState.firstRunRuns`), read in its own frame: a computed `AppState`

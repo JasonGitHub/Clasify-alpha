@@ -191,8 +191,12 @@ public final class AppleMusicLibrary: Library {
                 // CLA-250 step E: an artist that only playlist songs have: its songs in the All
                 // list, in the order the player queues them (`outsideArtist`). Not kept here: the
                 // All list's reads are, so each open sorts the newest of them.
+                let started = ContinuousClock.now  // song-start stall (log only)
                 guard let songs = await AppleMusicReads.outsideArtist(id) else { throw AppleMusicReadError.noList }
+                let songsMs = PlayLog.ms(since: started)
+                let making = ContinuousClock.now
                 tracks = await AppleMusicReads.tracks(songs)
+                PlayLog.shared.add("outside artist list read: songs \(songsMs) ms, tracks \(PlayLog.ms(since: making)) ms")
             } else {
                 tracks = try await readShared(id)
             }
@@ -221,8 +225,11 @@ public final class AppleMusicLibrary: Library {
     /// kept itself, so a sync that adds or removes a playlist or a song shows in the next one. A
     /// playlist that can't be read is left out, so the rest still shows.
     private func readAllSongs() async throws -> [ClasifyCore.Track] {
+        let started = ContinuousClock.now  // song-start stall (log only): where the time goes
         var all = try await readShared(ClasifyCore.Playlist.songsID)
         guard let lists = await playlists() else { throw AppleMusicReadError.noList }
+        let songsMs = PlayLog.ms(since: started)
+        let reading = ContinuousClock.now
         // Four playlists at a time, as the library's album reads, so many playlists load sooner.
         var reads = [[ClasifyCore.Track]?](repeating: nil, count: lists.count)
         await withTaskGroup(of: (Int, [ClasifyCore.Track]?).self) { group in
@@ -232,6 +239,8 @@ public final class AppleMusicLibrary: Library {
             }
             for await done in group { reads[done.0] = done.1 }
         }
+        let readsMs = PlayLog.ms(since: reading)
+        let merging = ContinuousClock.now
         var seen = Set(all.map(\.id))
         for tracks in reads.compactMap({ $0 }) {
             for track in tracks where seen.insert(track.id).inserted { all.append(track) }
@@ -239,7 +248,12 @@ public final class AppleMusicLibrary: Library {
         PlayLog.shared.add("merged Songs list: \(seen.count) songs, \(reads.compactMap { $0 }.count) of \(lists.count) playlists read")  // CLA-230
         PlayLog.shared.add(ClasifyCore.OutsideAlbum.countLine(all))  // CLA-333: counts only
         PlayLog.shared.add(ClasifyCore.LibraryJoin.countLine(all))  // CLA-340: counts only
-        return ClasifyCore.Track.titleOrder(all)
+        let mergeMs = PlayLog.ms(since: merging)
+        let ordering = ContinuousClock.now
+        let ordered = ClasifyCore.Track.titleOrder(all)
+        PlayLog.shared.add("merged Songs list times: songs \(songsMs) ms, playlists \(readsMs) ms, merge \(mergeMs) ms, "
+            + "order \(PlayLog.ms(since: ordering)) ms")
+        return ordered
     }
 
     /// Card BN: all library songs (`Playlist.songsID`) or one artist's songs are the library

@@ -49,13 +49,15 @@ import Testing
         on {
             var s = base.newPhone()
             _ = base.allowed(&s)
-            #expect(s.firstRunFastUntil(at: 103) == 103 + FirstRunFlow.fastCap)  // the library is not read yet
+            // Covers flow: the fade's end is always known (the 12 s cap, until ready comes sooner).
+            #expect(base.close(s.firstRunFastUntil(at: 103), 103 + 12 + 1.5 + 2.15))
             base.read(&s, base.songs, now: 105)
-            let done = 112.7
+            base.otherParts(&s, now: 105)  // ready at 2 s: "You’re all set" at 4.95 s
+            let done = 103 + 4.95 + 1.5 + 2.15
             #expect(base.close(s.firstRunFastUntil(at: 105), done))
-            send(&s, .tick, now: 111.1)  // the exit: the main menu fades in
+            send(&s, .tick, now: 109.45)  // the exit: the main menu fades in
             #expect(s.top.screen == .main)
-            #expect(base.close(s.firstRunFastUntil(at: 111.2), done))
+            #expect(base.close(s.firstRunFastUntil(at: 109.5), done))
             #expect(s.firstRunFastUntil(at: done + 1e-6) == nil)  // the fade is over
         }
     }
@@ -65,9 +67,9 @@ import Testing
             var s = base.newPhone()
             _ = base.allowed(&s)
             base.read(&s, nil, now: 105)
-            let done = 108.8 + FirstRunFlow.exit
+            let done = 107.95 + FirstRunFlow.exit
             #expect(base.close(s.firstRunFastUntil(at: 106), done))
-            send(&s, .tick, now: 108.8)
+            send(&s, .tick, now: 107.95)
             #expect(s.top.error)
             #expect(s.firstRunFastUntil(at: done + 1e-6) == nil)
         }
@@ -91,8 +93,11 @@ import Testing
         on {
             var s = base.newPhone()
             _ = base.allowed(&s)
-            #expect(s.firstRunFastUntil(at: 103 + FirstRunFlow.fastCap - 0.1) != nil)
-            #expect(s.firstRunFastUntil(at: 103 + FirstRunFlow.fastCap) == nil)
+            // Covers flow: the 12 s cap ends the flow, well before `fastCap`.
+            let done = 103 + FirstRunFlow.setCap + FirstRunFlow.doorsAfter + FirstRunFlow.exit
+            #expect(done < 103 + FirstRunFlow.fastCap)
+            #expect(base.close(s.firstRunFastUntil(at: done - 0.1), done))
+            #expect(s.firstRunFastUntil(at: done) == nil)
         }
     }
 
