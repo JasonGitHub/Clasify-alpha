@@ -41,6 +41,16 @@ public struct CoverFlowGlide: Sendable, Equatable {
     private var landed = 0, landedMax = 0, framesWithLanding = 0, landedNow = 0
     /// CTO 12-18 (build 122 log): the gaps over 25 ms with a cover load landed in them, and without.
     private var slowWithLanding = 0, slowWithout = 0
+    /// Build 139 log (429 ms gap with display ticks never later than 179 ms): each gap over 25 ms
+    /// (from, to), and each display tick with its period, so `gapsLine` can tell a busy main
+    /// thread from a strip that did not move.
+    private var slowGaps: [Span] = []
+    private var tickTimes: [TickTime] = []
+    /// Codex on #1066: each gap and tick knows its glide, so a gap is judged by its own glide's
+    /// ticks only (not by the pause between two glides).
+    struct Span: Equatable, Sendable { let from, to: Double; let glide: Int }
+    struct TickTime: Equatable, Sendable { let time, period: Double; let glide: Int }
+    private var glideCount = 0
 
     /// CLA-364: what the glide asked for (the display link's range); nil before CLA-364 ran.
     public var asked: FrameRateRequest.Asked?
@@ -52,6 +62,10 @@ public struct CoverFlowGlide: Sendable, Equatable {
     private var follow = 0, finger = 0, glided = 0
     /// Frames placed by the app's own clock (`Features.clockStrip`), not by SwiftUI's schedule.
     private var clocked = 0
+    /// 60 Hz fault (build 140, log only): frames that drew the strip at a new place, of the frames
+    /// that gave their place. A frame at the same place as the frame before moved nothing.
+    private var places = 0, placed = 0
+    private var lastPos: Double?
 
     public init() {}
 
@@ -60,7 +74,13 @@ public struct CoverFlowGlide: Sendable, Equatable {
 
     /// SwiftUI made a glide frame at `time`, with `covers` covers drawn; `source` moved the strip,
     /// and `clocked` says the app's clock placed it (flow glide 120).
-    public mutating func frame(at time: Double, covers: Int, source: Source = .glide, clocked: Bool = false) {
+    public mutating func frame(at time: Double, covers: Int, source: Source = .glide, clocked: Bool = false,
+                               pos: Double? = nil) {
+        if let pos {
+            placed += 1
+            if lastPos.map({ abs($0 - pos) > 0.000_001 }) ?? true { places += 1 }
+        }
+        lastPos = pos
         switch source {
         case .follow: follow += 1
         case .finger: finger += 1
@@ -73,8 +93,10 @@ public struct CoverFlowGlide: Sendable, Equatable {
             moving += time - last
             if time - last > 0.025 {
                 if landedNow > 0 { slowWithLanding += 1 } else { slowWithout += 1 }
+                slowGaps.append(Span(from: last, to: time, glide: glideCount))
             }
         } else {
+            glideCount += 1
             lastTick = nil  // the display link starts again with the glide
             dropHeldTicks()  // the last glide's ticks after its last frame
         }
@@ -106,6 +128,7 @@ public struct CoverFlowGlide: Sendable, Equatable {
     /// A display tick at `time`; `period` is the screen's frame time then.
     public mutating func tick(at time: Double, period: Double) {
         self.period = period
+        tickTimes.append(TickTime(time: time, period: period, glide: glideCount))
         defer { lastTick = time }
         guard let last = lastTick else {
             framesSinceTick = 0
@@ -165,7 +188,16 @@ public struct CoverFlowGlide: Sendable, Equatable {
             + "loads landed \(landed), at most \(max(landedMax, landedNow)) in one frame, in \(framesWithLanding + (landedNow > 0 ? 1 : 0)) frames"
             + "; gaps over 25 ms with a landing \(slowWithLanding), without \(slowWithout)"
             + (asked.map { "; \($0.text)" } ?? "")  // CLA-364
-            + clockPart
+            + clockPart + placesPart
+    }
+
+    /// 60 Hz fault (build 140): "; places 350 of frames 709, moves per s 20, ticks per s 19":
+    /// frames that drew a new place, new places and display ticks per second moving. On and off
+    /// the clock, so two builds compare. Nothing when no frame gave its place.
+    private var placesPart: String {
+        guard placed > 0 else { return "" }
+        func perSecond(_ n: Int) -> String { moving > 0 ? "\(Int((Double(n) / moving).rounded()))" : "-" }
+        return "; places \(places) of frames \(placed), moves per s \(perSecond(places)), ticks per s \(perSecond(ticks))"
     }
 
     /// Flow glide 120: with frames placed by the app's clock, "; clock on: drawn steps 70 of
@@ -175,6 +207,28 @@ public struct CoverFlowGlide: Sendable, Equatable {
         guard clocked > 0 else { return "" }
         let clock = clocked == frames.count ? "clock on" : "clock \(clocked) of \(frames.count) frames"
         return "; \(clock): drawn steps \(ticks - noNewFrame) of ticks \(ticks); source follow \(follow), finger \(finger), glide \(glided)"
+    }
+
+    /// Build 139 log (CTO yes 15:34 JST 12-19, log only): the gaps over 25 ms, split by what the
+    /// display link saw in them. "main thread late": a tick in the gap came more than 1.5 periods
+    /// after the one before (the main thread was busy). "strip still": the ticks came on time, so
+    /// the strip did not move (a thumb pause, a hold on a cover). "no ticks": the link did not run.
+    /// "cover flow gaps: over 25 ms 70; main thread late 12, longest 179 ms; strip still 57,
+    /// longest 429 ms; no ticks 1". Nil with no frame.
+    public func gapsLine() -> String? {
+        guard !frames.isEmpty else { return nil }
+        var late: [Double] = [], still: [Double] = [], none = 0
+        for gap in slowGaps {
+            // The gap's own glide's ticks that overlap it: from the last at or before it to the first after.
+            let ticks = tickTimes.filter { $0.glide == gap.glide }
+            let start = ticks.lastIndex { $0.time <= gap.from } ?? 0
+            let end = ticks.firstIndex { $0.time >= gap.to } ?? ticks.count - 1
+            guard start < end else { none += 1; continue }
+            let busy = (start + 1...end).contains { ticks[$0].time - ticks[$0 - 1].time > 1.5 * ticks[$0].period }
+            if busy { late.append(gap.to - gap.from) } else { still.append(gap.to - gap.from) }
+        }
+        return "cover flow gaps: over 25 ms \(slowGaps.count); main thread late \(late.count), longest \(ms(late.max() ?? 0)) ms; "
+            + "strip still \(still.count), longest \(ms(still.max() ?? 0)) ms; no ticks \(none)"
     }
 
     private func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
@@ -196,9 +250,10 @@ public final class CoverFlowGlideProbe {
     public init() {}
 
     /// The strip is between two places: SwiftUI made a frame.
-    public func frame(at time: Double, covers: Int, source: CoverFlowGlide.Source = .glide, clocked: Bool = false) {
+    public func frame(at time: Double, covers: Int, source: CoverFlowGlide.Source = .glide, clocked: Bool = false,
+                      pos: Double? = nil) {
         let starts = !moving(at: time)
-        glide.frame(at: time, covers: covers, source: source, clocked: clocked)
+        glide.frame(at: time, covers: covers, source: source, clocked: clocked, pos: pos)
         lastFrame = time
         gliding = true
         if starts { onGlideStart?() }

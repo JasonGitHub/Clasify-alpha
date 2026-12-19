@@ -48,6 +48,24 @@ import SwiftUI
         }
     }
 
+    /// 60 Hz fault (build 140): the strip changes between the clock and the 139 way only after it
+    /// has rested this long: SwiftUI's glide (0.3 s response, no bounce) has ended by then.
+    static let settle = 1.0
+
+    /// 60 Hz fault: what restarts the wait before the strip changes its way.
+    struct WayKey: Equatable {
+        var wants: Bool
+        var motion: Key
+        var gliding: Bool
+    }
+
+    /// 60 Hz fault: the strip moves off the clock (the 139 way): no glide here, but the motion is
+    /// noted, so `heldPlace` holds nothing once the strip is back on the clock.
+    func reset(to key: Key) {
+        spring = nil
+        seen = key
+    }
+
     /// A finger, the thumb follow or the glide drew the strip at `pos` (a strip at rest is not
     /// recorded: the body draws the new state before `change` runs).
     func drew(_ pos: Double) {

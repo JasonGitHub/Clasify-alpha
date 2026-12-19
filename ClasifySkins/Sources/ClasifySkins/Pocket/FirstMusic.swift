@@ -172,6 +172,11 @@ enum FirstMusic {
         guard let exitAt else { return 1 }
         return 1 - FirstHello.smooth((now - exitAt) / 0.6)
     }
+    /// Set 139 fault 1: the flow looks up its covers until they have faded out (`fade` at 0, the
+    /// exit + 0.6 s). After that it draws none, so it asks for none.
+    static func asksCovers(at now: Double, exitAt: Double?) -> Bool {
+        fade(at: now, exitAt: exitAt) > 0
+    }
     /// The word (the pen) stays full until it fades out from 0.2 s after the exit, in 1.0 s.
     static func wordFade(at now: Double, exitAt: Double?) -> Double {
         guard let exitAt else { return 1 }
@@ -348,6 +353,8 @@ enum FirstMusic {
     private(set) var picks = FirstRunPicks()
     /// The loaded covers at the pen start, of the covers known then; the lines went out.
     var atPen: Int?, atPenOf = 0, logged = false, flowLogged = false
+    /// Build 140 (log only): the exit fade's frames with a card drawn empty.
+    var exitFrames = FirstRunExitFrames()
 
     /// The slots on the screen at `t` with their covers.
     func frame(at t: Double, covers: [String], ready: Set<String>) -> [(slot: Int, cover: String)] {
@@ -457,15 +464,30 @@ struct FirstMusicView: View {
         }
     }
 
+    /// Build 140 (log only): in each frame of the exit until the cards have faded out, the cards
+    /// that show a cover with no picture in memory (drawn empty); the line once they have faded.
+    private func countExitFrames(_ shown: [(slot: Int, cover: String)], images: [String: CGImage], now: Double, asks: Bool) {
+        guard fixedTime == nil, let coverLog, let exitAt = flow.exitAt, now >= exitAt, !picks.exitFrames.logged else { return }
+        if asks {
+            picks.exitFrames.frame(at: now, emptyCards: shown.filter { images[$0.cover] == nil }.count)
+        } else if let line = picks.exitFrames.end() {
+            coverLog(line)
+        }
+    }
+
     private func scene(now: Double, t: Double) -> some View {
         let still = reduceMotion
         let live = fixedTime == nil
         if live { record(phase: phase(now: now, t: t), date: now) }
         let fade = FirstMusic.fade(at: now, exitAt: flow.exitAt)
-        let (ready, images) = loadedCovers()
-        let shown: [(slot: Int, cover: String)] = still ? [] : picks.frame(at: t, covers: flow.covers, ready: Set(ready))
+        // Set 139 fault 1: once the covers have faded out, the flow asks for none (each lookup of a
+        // cover the cache dropped starts a load) and starts no slot.
+        let asks = FirstMusic.asksCovers(at: now, exitAt: flow.exitAt)
+        let (ready, images) = asks ? loadedCovers() : ([], [:])
+        let shown: [(slot: Int, cover: String)] = still || !asks ? [] : picks.frame(at: t, covers: flow.covers, ready: Set(ready))
         let places = Dictionary(uniqueKeysWithValues: shown.map { ($0.slot, picks.x($0.slot, at: t, albums: flow.covers.count)) })
         countCovers(ready, now: now, t: t)
+        countExitFrames(shown, images: images, now: now, asks: asks)
         let clock = max(0, now - helloAt)
         let letGo = still ? 1 : FirstMusic.letGo(at: t)
         let camera = FirstMusic.letGoCamera(letGo, helloTime: FirstMusic.helloTime(flow, helloAt: helloAt), screenHeight: screenHeight)
