@@ -855,14 +855,23 @@ public enum AppleMusicReads {
         step(&steps, "cover merge") { covers.merge(more) { first, _ in first } }
         let making = ContinuousClock.now
         let base = outsideKeys, found = foundCatalogIDs, all = covers, unknown = catalog.unknown
-        let (made, keys) = await offMain(&off, "make") {
+        let (built, keys) = await offMain(&off, "make") {
             var keys = base
+            keys.fellBack = []  // CTO on #1095: the songs with no picture in this read
             let made = songs.map {
                 track($0, cover: all[$0.id], coverUnknown: unknown.contains($0.id), keys: &keys, found: found)
             }
             return (made, keys)
         }
-        outsideKeys.take(keys, since: base)  // CLA-333: the keys this build fixed join (none after a log out)
+        // CLA-333: the keys this build fixed join (none after a log out). A song with no picture
+        // whose key another build fixed meanwhile gets that key, as a serial make gave it.
+        let fixes = outsideKeys.take(keys, since: base)
+        var made = built
+        if !fixes.isEmpty {
+            for i in songs.indices {
+                if let key = fixes[songs[i].id.rawValue] { made[i].album?.id = AppleMusicID.albumPrefix + key }
+            }
+        }
         // Only for long lists (the library, the larger playlists), so short reads add no lines.
         if songs.count >= Self.timedTracks {
             PlayLog.shared.add("tracks made: \(songs.count) songs, catalog covers \(catalogMs) ms, own cover check \(checkMs) ms, "
