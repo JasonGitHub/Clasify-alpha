@@ -91,6 +91,7 @@ extension ReducerRun {
         s.rememberedArt = []  // CLA-202: the last account's covers do not show for the next one
         s.rememberedCoverIDs = RememberedCoverIDs()  // CLA-367: nor its cover IDs (the app removes the file)
         s.firstRunBox.value = FirstRunFlow()  // the first run's flow was that account's: no exit after it (Codex on set #1011)
+        s.savedListsBox.value = SavedListsState(dropped: s.savedListsBox.value.dropped)  // saved lists: that account's
     }
     /// Makes `service` the active one. CLA-168: `volume` is the active service's volume; on
     /// Apple Music it is the Mac's output volume. Spotify's waits in `spotifyVolume` and comes
@@ -161,9 +162,11 @@ extension ReducerRun {
             let onMain = !s.signedIn && s.setupDone && s.stack.first?.screen == .main
             guard ok else {
                 if onMain { s.stack = [Frame(screen: .login)] }
+                s.savedListsBox.value.pending = nil  // saved lists: no account, nothing shows (the app removes the file)
                 return
             }
             s.signedIn = true; fx.append(.prefetch)
+            applyPendingSavedLists()  // saved lists: the file came in during the check
             if onMain && top.loading {  // a list opened meanwhile: its read starts now
                 s.tok += 1
                 if s.shuffleToken == top.token { s.shuffleToken = s.tok }

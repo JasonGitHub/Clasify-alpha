@@ -22,10 +22,15 @@ extension Store {
                 : found ? "another song showed first" : "song gone"))
         case .libraryAddEnded(let result, let id) where before.addsRunning[id] == true && state.current?.track != id:
             log.add("library add: ended \(result) after the song changed, no toast")  // CLA-320 (d), no IDs
+        case .listsRemembered(let lists):  // saved lists: counts only
+            let shown = state.listsFromFile.count - before.listsFromFile.count
+            log.add("saved lists: " + (state.savedListsBox.value.pending != nil ? "\(lists.listCount) lists wait for the login"
+                : shown > 0 ? "\(shown) of \(lists.listCount) lists shown from the file, \(lists.songCount) songs" : "none used"))
         case .accountChanged:  // CLA-269: the decision the reducer took
             log.add("account changed: " + (state.restoring && !before.restoring ? "lists and queue forgotten, reading again" : "nothing done"))
         default: break
         }
+        if state.savedListsDropped > before.savedListsDropped { log.add("saved lists: dropped, another account") }
         for effect in effects {
             switch effect {
             case .load(let id, let context, let autoplay, let gen):

@@ -177,6 +177,31 @@ import Testing
         #expect(writes.step(signedIn: true, readAt: ["x": 1], now: 1003) { Self.saved } == .write(Self.saved))
     }
 
+    /// CTO on #1069: a launch whose login check ends signed out removes the file once, so no
+    /// other account's lists stay on the phone. While the check runs, the file stays.
+    @Test func aLaunchThatEndsSignedOutRemovesTheFileOnce() {
+        var writes = SavedListWrites()
+        writes.launchRead(Self.saved)
+        #expect(writes.step(signedIn: false, readAt: [:], now: 1000) { Self.saved } == .none)  // the check runs
+        #expect(writes.step(signedIn: false, readAt: [:], now: 1001, loginChecked: true) { Self.saved } == .remove(.signOut))
+        #expect(writes.step(signedIn: false, readAt: [:], now: 1002, loginChecked: true) { Self.saved } == .none)
+        // Signed in later: the new lists are written (the old ones are not taken as written).
+        #expect(writes.step(signedIn: true, readAt: ["x": 1], now: 1003, loginChecked: true) { Self.saved } == .write(Self.saved))
+    }
+
+    /// CTO on #1069: `fits` counts the new songs by their fields, with no copy of the builder.
+    @Test func fitsCountsOnlyNewSongs() {
+        var b = SavedLists.Builder()
+        for t in [Self.a1, Self.a2] { _ = b.add(t) }
+        var gone = Self.a1; gone.missing = true  // the same song as the file keeps it
+        #expect(b.fits([Self.a1, gone, Self.a2, Self.b1], cap: 3))  // one new song
+        #expect(b.fits([Self.b1, Self.b1], cap: 3))  // twice is one
+        #expect(!b.fits([Self.b1, Self.c1], cap: 3))
+        #expect(b.value.songs.count == 2)  // nothing added
+        var other = Self.a1; other.title = "another title"
+        #expect(!b.fits([Self.b1, other], cap: 3))  // other fields: another song
+    }
+
     @Test func aNewAccountRemovesTheFileAndTheNextReadWritesTheNewLists() {
         var writes = SavedListWrites()
         writes.launchRead(Self.saved)
@@ -296,7 +321,7 @@ import Testing
         let restoreMs = PlayLog.ms(since: restoredAt)
         #expect(back.lists == lists)
         let bytes = try Data(contentsOf: disk.url).count
-        // CTO: the cost of one `fits` near the cap (it copies the whole builder).
+        // CTO: the cost of one `fits` near the cap (a key lookup per song, no copy).
         var b = SavedLists.Builder()
         for t in lists[0].tracks.dropLast() { _ = b.add(t) }
         let fitsAt = ContinuousClock.now
