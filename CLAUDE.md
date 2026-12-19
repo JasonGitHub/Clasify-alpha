@@ -88,7 +88,7 @@ When you push the final head of a PR, comment `@codex review` on it. Then work t
 - If you decline a finding, say why in its thread.
 - After a fix, push and comment `@codex review` again. Stop when a review has no significant findings.
 - After 3 rounds that still have significant findings, stop and ask the CTO thread. The CTO decides whether to merge, fix more, or escalate to Jason.
-- When Codex fails to review a commit (it refuses, errors or does not answer), the asking thread adds a checkbox (pull request + commit) to the "Codex review backlog" issue in the same turn. It ticks the box when Codex has reviewed that commit and its findings are handled.
+- When Codex fails to review a commit (it refuses, errors or does not answer), the asking thread adds a checkbox (pull request + commit) to the "Codex review backlog" issue in the same turn. It removes the line when Codex has reviewed that commit and its findings are handled.
 
 ## Merging
 
