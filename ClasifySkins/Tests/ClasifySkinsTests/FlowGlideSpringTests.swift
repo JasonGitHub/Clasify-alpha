@@ -1,3 +1,4 @@
+import AppKit
 import ClasifyCore
 import SwiftUI
 import Testing
@@ -147,5 +148,90 @@ import Testing
         #expect(d.running)
         d.tick(at: 10.2)
         #expect(!d.running)
+    }
+}
+
+/// Flow glide 120: pictures for the design check. Each frame of a glide is drawn twice on the
+/// Pro Max: where SwiftUI's spring puts the strip today (`CoverFlowStrip.glide`) and where the
+/// clocked strip puts it (`PocketCoverFlow.clockedPlace` with `FlowGlideClock`), side by side with
+/// their difference x8 (`phone-pro-max-flow120-<glide>-<frame>.png`, every 4th frame of 120 a
+/// second, 1x), and `flow120-<glide>.txt`: frame, time, the two places in covers, the gap in
+/// points, and the pixels that differ.
+@MainActor @Suite struct FlowGlidePictureTests {
+    let letters = CoverFlowSpinSnapshotTests()
+
+    /// A 1-cover glide, and 3 fast steps 60 ms apart, from album 20.
+    @Test(arguments: [("one", [0.0]), ("three", [0.0, 0.06, 0.12])])
+    func aGlideDrawsAsTodayOnTheClock(name: String, steps: [Double]) throws {
+        let (library, art) = letters.letterLibrary()
+        var state = library
+        state.top.sel = 20
+        let phone = try #require(PocketSnapshotTests.phones.first { $0.name == "pro-max" })
+        let clock = FlowGlideClock()
+        clock.drew(20)
+        // SwiftUI's side, piece by piece, as `FlowGlideSpringTests` does.
+        var from = 20.0, speed = 0.0, to = 20.0, start = 0.0
+        var left = steps
+        var lines = ["frame t(s) today clocked gap(pt) pixels-differing"]
+        let ptPerCover = 28.6 * 1.304
+        for n in 0...60 {
+            let t = Double(n) / 120
+            while let next = left.first, t >= next {
+                left.removeFirst()
+                let place = from + FlowGlideSpringTests.swiftUI.value(target: to - from, initialVelocity: speed, time: next - start)
+                speed = FlowGlideSpringTests.swiftUI.velocity(target: to - from, initialVelocity: speed, time: next - start)
+                from = place
+                to += 1
+                start = next
+                let old = FlowGlideClock.Key(state, sel: Int(to) - 1, middle: "m\(Int(to) - 1)", resting: true, strip: false)
+                let new = FlowGlideClock.Key(state, sel: Int(to), middle: "m\(Int(to))", resting: true, strip: false)
+                clock.change(from: old, to: new, now: next)
+            }
+            let today = from + FlowGlideSpringTests.swiftUI.value(target: to - from, initialVelocity: speed, time: t - start)
+            var s = state
+            s.top.sel = Int(to)
+            let clocked = PocketCoverFlow.clockedPlace(s, sel: Int(to), glide: clock.spring, now: t, dateOffset: 0, flowClock: nil).pos
+            let gap = abs(today - clocked) * ptPerCover
+            #expect(gap <= 0.25, "\(name) at \(t) s: \(gap) pt apart")
+            var differing = 0
+            if n % 4 == 0 {
+                let a = try letters.picture(letters.screen(s, realPos: today, phone: phone, art: art), scale: 1)
+                let b = try letters.picture(letters.screen(s, realPos: clocked, phone: phone, art: art), scale: 1)
+                let (sheet, count) = try Self.sideBySide(a, b)
+                differing = count
+                try letters.save(sheet, "phone-pro-max-flow120-\(name)-\(String(format: "%02d", n))")
+            }
+            lines.append(String(format: "%d %.4f %.4f %.4f %.3f %d", n, t, today, clocked, gap, differing))
+        }
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
+            try lines.joined(separator: "\n").write(toFile: dir + "/flow120-\(name).txt", atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// Today | clocked | their difference x8, and the count of pixels that differ by more than 8.
+    static func sideBySide(_ a: CGImage, _ b: CGImage) throws -> (CGImage, Int) {
+        let w = a.width, h = a.height
+        let ra = NSBitmapImageRep(cgImage: a), rb = NSBitmapImageRep(cgImage: b)
+        let out = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w * 3, pixelsHigh: h, bitsPerSample: 8,
+                                                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                                bytesPerRow: 0, bitsPerPixel: 0))
+        let ctx = try #require(NSGraphicsContext(bitmapImageRep: out))
+        ctx.cgContext.draw(a, in: CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.cgContext.draw(b, in: CGRect(x: w, y: 0, width: w, height: h))
+        var count = 0
+        var pa = [Int](repeating: 0, count: 4), pb = [Int](repeating: 0, count: 4), px = [0, 0, 0, 255]
+        for y in 0..<h {
+            for x in 0..<w {
+                ra.getPixel(&pa, atX: x, y: y)
+                rb.getPixel(&pb, atX: x, y: y)
+                let d = (0..<3).map { abs(pa[$0] - pb[$0]) }.max() ?? 0
+                if d > 8 { count += 1 }
+                px[0] = min(255, d * 8)
+                px[1] = px[0]
+                px[2] = px[0]
+                out.setPixel(&px, atX: 2 * w + x, y: y)
+            }
+        }
+        return (try #require(out.cgImage), count)
     }
 }
