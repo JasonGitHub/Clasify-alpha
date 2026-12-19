@@ -106,15 +106,19 @@ import Testing
     /// are whole; a later change of the list still waits the hold.
     @Test func theFirstBuildStartsAtOnceWhenTheListsAreWhole() {
         var b = CoverFlowTiny.Builds()
-        #expect(!b.tick(count: 500, now: 0, building: false))  // not whole yet: waits as before
-        #expect(b.tick(count: 600, now: 1, building: false, complete: true))  // whole: at once
-        #expect(!b.tick(count: 600, now: 2, building: false, complete: true))  // once for this count
-        #expect(!b.tick(count: 610, now: 3, building: false, complete: true))  // a later change waits
-        #expect(!b.tick(count: 610, now: 12.9, building: false, complete: true))
-        #expect(b.tick(count: 610, now: 13, building: false, complete: true))
+        func tick(_ count: Int, _ now: Double, building: Bool = false, complete: Bool = true) -> Bool {
+            b.tick(count: count, now: now, building: building, complete: complete)
+        }
+        #expect(!tick(500, 0, complete: false))  // not whole yet: waits as before
+        #expect(tick(600, 1))  // whole: at once
+        #expect(!tick(600, 2))  // once for this count
+        #expect(!tick(610, 3))  // a later change waits
+        #expect(!tick(610, 12.9))
+        #expect(tick(610, 13))
         var busy = CoverFlowTiny.Builds()
-        #expect(!busy.tick(count: 600, now: 0, building: true, complete: true))  // one build at a time
-        #expect(busy.tick(count: 600, now: 0.5, building: false, complete: true))
+        func busyTick(_ now: Double, building: Bool) -> Bool { busy.tick(count: 600, now: now, building: building, complete: true) }
+        #expect(!busyTick(0, building: true))  // one build at a time
+        #expect(busyTick(0.5, building: false))
     }
 
     /// Whole: the playlist list is in, and the All list too when the albums take it in.
@@ -138,15 +142,17 @@ import Testing
     /// app's tick (before: only at the glide's end).
     @Test func newCopiesRedrawDuringAGlideAtMostEvery100ms() {
         var r = CoverFlowTiny.Redraws()
-        #expect(r.added(now: 0, gliding: false))
-        #expect(r.added(now: 0.01, gliding: false))  // not gliding: always at once
-        #expect(r.added(now: 1, gliding: true))
-        #expect(!r.added(now: 1.05, gliding: true))  // held
-        #expect(!r.flush(now: 1.08, gliding: true))
-        #expect(r.flush(now: 1.1, gliding: true))  // 100 ms on: drawn while it glides
-        #expect(!r.flush(now: 1.5, gliding: true))  // nothing held
-        #expect(!r.added(now: 1.15, gliding: true))
-        #expect(r.flush(now: 1.16, gliding: false))  // the glide ended
+        func added(_ now: Double, _ gliding: Bool) -> Bool { r.added(now: now, gliding: gliding) }
+        func flush(_ now: Double, _ gliding: Bool) -> Bool { r.flush(now: now, gliding: gliding) }
+        #expect(added(0, false))
+        #expect(added(0.01, false))  // not gliding: always at once
+        #expect(added(1, true))
+        #expect(!added(1.05, true))  // held
+        #expect(!flush(1.08, true))
+        #expect(flush(1.1, true))  // 100 ms on: drawn while it glides
+        #expect(!flush(1.5, true))  // nothing held
+        #expect(!added(1.15, true))
+        #expect(flush(1.16, false))  // the glide ended
     }
 
     /// Tiny on disk: cover files that came to disk (a first run's fetch) start a build of their
