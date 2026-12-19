@@ -109,16 +109,16 @@ struct ClockedSide: ViewModifier, Animatable {
         from + (to - from) * progress
     }
 
+    /// The side to draw now.
+    private var side: Double {
+        if moving <= 0 { return entering ? to : from }  // at rest: in place before it leaves, home once it came
+        guard let driver else { return to }
+        let progress = entering ? driver.progress(entering: seq) : driver.progress(leaving: seq)
+        return Self.side(progress: progress, from: from, to: to)
+    }
+
     func body(content: Content) -> some View {
-        let side: Double
-        if moving <= 0 {
-            side = entering ? to : from  // at rest: in place before it leaves, home once it came
-        } else if let driver {
-            let progress = entering ? driver.progress(entering: seq) : driver.progress(leaving: seq)
-            side = Self.side(progress: progress, from: from, to: to)
-        } else {
-            side = to
-        }
+        let side = side
         switch kind {
         case .push: content.modifier(Push(side: side))
         case .screen: content.modifier(ScreenMove(side: side))
