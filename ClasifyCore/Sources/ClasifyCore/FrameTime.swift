@@ -11,6 +11,10 @@ public enum FrameTime {
     /// The time of the frame that a body run at `now` shows in, on the grid of the last tick's
     /// target `lastTarget` and the frame time `period`.
     public static func next(now: Double, lastTarget: Double?, period: Double?) -> Double {
-        lastTarget ?? now  // TODO(root fix): today's way, the last tick's time
+        guard let lastTarget, lastTarget.isFinite else { return now }
+        if now <= lastTarget { return lastTarget }  // the tick's own frame
+        // No frame time, or a stale tick (the link stopped): no frame grid, the time now.
+        guard let period, period.isFinite, period > 0, now - lastTarget <= stale else { return now }
+        return lastTarget + ((now - lastTarget) / period).rounded(.up) * period
     }
 }

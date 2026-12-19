@@ -215,8 +215,10 @@ public struct Features: Equatable, Sendable {
     /// Hz now. At 60 Hz (Low Power Mode, no ProMotion, or `screenMax` unknown) it moves as on 139,
     /// on SwiftUI's schedule. `period`: the display link's frame time at its last tick, if it ran;
     /// over 1/90 s the screen draws at 60 (also when heat holds it there).
-    public static func stripOnClock(screenMax: Int, lowPower: Bool, period: Double? = nil) -> Bool {
-        !lowPower && screenMax > 60 && (period.map { $0 < 1.0 / 90 } ?? true)
+    /// `force`: the hidden Click lab switch `flowclock60.on` (root fix proof; remove before 1.0)
+    /// keeps the strip on the clock at every rate.
+    public static func stripOnClock(screenMax: Int, lowPower: Bool, period: Double? = nil, force: Bool = false) -> Bool {
+        force || (!lowPower && screenMax > 60 && (period.map { $0 < 1.0 / 90 } ?? true))
     }
 
     /// The Settings Service row's next value: `MusicService.next`, past the services that this
