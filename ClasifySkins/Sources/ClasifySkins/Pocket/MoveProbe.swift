@@ -50,7 +50,7 @@ struct MoveProbe: View {
             .onChange(of: seq) {
                 // A move that has not ended yet ends here, with the frames it has: two moves
                 // never share a line.
-                recorder.finish(report, requests)
+                let interrupted = recorder.finish(report, requests)
                 guard let animation else {
                     value = Double(seq)  // no move (Reduce Motion): no line, no request
                     return
@@ -62,7 +62,8 @@ struct MoveProbe: View {
                     let curve = curve
                     first = { f, at in moveDriver.started(seq: seq, at: at, part: curve?.inverse.value(at: f) ?? f) }
                 }
-                recorder.start(name, seq: seq, from: value, first: first)
+                recorder.start(name, seq: seq, from: recorder.baseline(interrupted: interrupted, model: value),
+                               first: first)
                 requests?.moveBegan(seq: seq, length: length, clocked: clocked)
                 withAnimation(animation, completionCriteria: .logicallyComplete) {
                     value = Double(seq)
@@ -117,6 +118,14 @@ struct MoveProbe: View {
                 // Not inside this body: the driver is observed. The time is this frame's.
                 Task { @MainActor in first(part, now) }
             }
+        }
+
+        /// CLA-375: where the next move's value starts. After a move that ended, the model value
+        /// (the frames after its logical end are not kept). When a running move was cut off, the
+        /// value drawn last: the model value is already that move's end, so the new move's
+        /// frames below it would count as no part at all.
+        func baseline(interrupted: Bool, model: Double) -> Double {
+            interrupted ? (last ?? model) : model
         }
 
         /// CLA-375: how far the animated value is from `from` to `to`, 0...1; nil with no way.

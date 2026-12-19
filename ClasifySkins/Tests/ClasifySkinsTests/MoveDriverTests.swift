@@ -102,6 +102,18 @@ import Testing
         #expect(MoveProbe.Recorder.part(5.5, from: 7, to: 5) == 0.75)  // a way back from a later seq
     }
 
+    @Test func aMoveThatCutsOffAnotherStartsFromTheValueDrawnLast() {
+        let r = MoveProbe.Recorder()
+        r.start("push", seq: 1, from: 0)
+        r.tick(0.2)  // seq 1 is drawn at 0.2 when seq 2 begins; the model value is already 1
+        let interrupted = r.finish({ _, _, _ in }, nil)
+        #expect(interrupted)
+        let from = r.baseline(interrupted: interrupted, model: 1)
+        #expect(from == 0.2)
+        #expect(MoveProbe.Recorder.part(0.4, from: from, to: 2) ?? 0 > 0)  // its first frames count
+        #expect(r.baseline(interrupted: false, model: 1) == 1)  // after a move that ended: as before
+    }
+
     @Test func finishPutsEveryMoveAtItsEnd() {
         let d = MoveDriver()
         d.begin(seq: 1, length: 0.28, curve: PocketScreen.curve(.phone), at: 3)
