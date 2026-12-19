@@ -162,33 +162,44 @@ import Testing
         try AppState.$firstRunFadeOn.withValue(true) { try screenComesOn() }
     }
 
+    /// The asserted measure is the centre half of the screen (inset 25 %): near the frame the
+    /// light line's glow fades out over the same time (1.6 to 2.05 s, unchanged), so the whole
+    /// screen dips a little there. The whole screen and the band by the frame are printed (CTO
+    /// 03:33 UTC 12-19), so Designer 2 can compare the band with the mock's.
     func screenComesOn() throws {
         let s = hello()
         let look = PhoneLook(size: Self.proMax, safe: Self.safe, screenHeight: PocketMeasures.phone.screenHeight)
+        let whole = look.screen.insetBy(dx: 6, dy: 6)  // clear of the line round the frame
+        let centre = look.screen.insetBy(dx: look.screen.width / 4, dy: look.screen.height / 4)
+        let inner = look.screen.insetBy(dx: 40, dy: 40)  // the band by the frame = whole minus this
         for scale in [1, 3] {
             var means: [Double] = []
+            var lines = ["time  centre-half  whole-screen  edge-band"]
             for frame in 0...66 {
                 let t = 1.3 + Double(frame) / 60
                 let shot = try render(s, at: 100 + t, scale: scale, String(format: "no-blink-%02d", frame))
-                means.append(meanBrightness(shot, in: look.screen.insetBy(dx: 6, dy: 6), scale))  // clear of the line round the frame
+                let mid = meanBrightness(shot, in: centre, scale)
+                means.append(mid)
+                lines.append(String(format: "%.3f s  %.2f  %.2f  %.2f", t, mid, meanBrightness(shot, in: whole, scale),
+                                    meanBrightness(shot, in: whole, outside: inner, scale)))
             }
-            let lines = means.enumerated().map { String(format: "%.3f s  %.2f", 1.3 + Double($0.offset) / 60, $0.element) }
+            print("no blink @\(scale)x\n" + lines.joined(separator: "\n"))
             if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
                 try lines.joined(separator: "\n").write(toFile: dir + "/first-run-no-blink-brightness@\(scale)x.txt",
                                                         atomically: true, encoding: .utf8)
             }
             for i in 1..<means.count {
-                #expect(means[i] >= means[i - 1] - 0.05, "the screen got darker at \(lines[i]) (was \(lines[i - 1]))")
+                #expect(means[i] >= means[i - 1] - 0.05, "the screen got darker at \(lines[i + 1]) (was \(lines[i]))")
             }
             #expect(means.last ?? 0 > (means.first ?? 0) + 1)  // it does come on
         }
     }
 
-    /// The mean of r, g and b (0-255) over `rect`, every 2 points.
-    func meanBrightness(_ b: NSBitmapImageRep, in rect: CGRect, _ scale: Int) -> Double {
+    /// The mean of r, g and b (0-255) over `rect`, every 2 points. Points inside `outside` are left out.
+    func meanBrightness(_ b: NSBitmapImageRep, in rect: CGRect, outside: CGRect = .null, _ scale: Int) -> Double {
         var sum = 0.0, n = 0.0
         for y in stride(from: rect.minY + 1, to: rect.maxY, by: 2) {
-            for x in stride(from: rect.minX + 1, to: rect.maxX, by: 2) {
+            for x in stride(from: rect.minX + 1, to: rect.maxX, by: 2) where !outside.contains(CGPoint(x: x, y: y)) {
                 let c = rgb(b, x, y, scale)
                 sum += Double(c.r + c.g + c.b) / 3
                 n += 1
