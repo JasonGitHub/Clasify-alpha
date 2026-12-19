@@ -1,3 +1,4 @@
+import ClasifyCore
 import SwiftUI
 import Testing
 
