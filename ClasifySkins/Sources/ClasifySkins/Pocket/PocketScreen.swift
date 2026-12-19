@@ -281,6 +281,8 @@ struct PocketScreen: View {
     @Environment(\.firstRunMark) private var firstRunMark  // first run 120: log only
     @Environment(\.moveMarker) private var moveMarker  // move-120: log only
     @Environment(\.moveDriver) private var moveDriver  // move-120 plan 3: the phone's move clock
+    @Environment(\.moveTrace) private var moveTrace  // CLA-375: log only
+    @Environment(\.paneEdgeMarker) private var paneEdgeMarker  // CLA-375: log only
     /// PR C: the iPhone first run's flow ("Fade in", mock 26), from Allow on. Nil on the Mac and
     /// in previews.
     private var firstRunFlow: FirstRunFlow? {
@@ -466,6 +468,12 @@ struct PocketScreen: View {
                 }
             }
             .frame(width: width)
+            .overlay(alignment: .topTrailing) {
+                // CLA-375 (log only): the phone reads where the list box's right edge is drawn.
+                if let paneEdgeMarker {
+                    paneEdgeMarker().frame(width: 1, height: 1).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
             .background {
                 if split {
                     // Like the covers, the pane's glass stays while it widens over them.
@@ -561,6 +569,11 @@ struct PocketScreen: View {
             // the animation's own time and curve. Without a driver nothing happens.
             guard let moveDriver, moveAnimation != nil else { return }
             moveDriver.begin(seq: state.navSeq, length: moveLength, curve: moveCurve, at: CACurrentMediaTime())
+        }
+        .onChange(of: state.navSeq) {
+            // CLA-375 (log only): trace each push and pop, on the clock or not.
+            guard let moveTrace, moveAnimation != nil, state.navMove == .push else { return }
+            moveTrace.began(MoveFrames.name(state.navMove, forward: state.navForward), state.navSeq, moveLength, clocked)
         }
         .background {
             // CLA-304 (iPhone, log only): the frames of each screen move. Draws nothing.

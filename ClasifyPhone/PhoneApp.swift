@@ -10,11 +10,13 @@ import MediaPlayer
 struct PhoneApp: App {
     @State private var model = PhoneModel()
     @Environment(\.scenePhase) private var phase
+    /// CLA-375 proof (log only): the hidden Click lab row "Screen moves off the clock". Remove before 1.0.
+    @AppStorage(PhoneModel.movesOffKey) private var movesOff = false
 
     var body: some Scene {
         WindowGroup {
             PhoneDevice(store: model.store, artwork: model.artwork.artwork, feel: model.wheelFeel,
-                        send: { model.send($0) }, moveDriver: model.moveDriver)
+                        send: { model.send($0) }, moveDriver: movesOff ? nil : model.moveDriver)
                 .environment(\.coverFlowGlide, model.frameRate.probe)  // CLA-308 (log only)
                 .environment(\.frameRateRequests, model.frameRate.requests)  // CLA-364
                 .background(PhoneWakeTouch(began: { model.touchBegan() }, ended: { model.touchesEnded() }))  // CLA-226
@@ -69,6 +71,8 @@ private struct ClickLab: View {
     @State private var message = ""
     /// Root fix proof (CTO 12-19): keeps the Cover Flow strip on the clock at 60 Hz. Remove before 1.0.
     @AppStorage(PhoneFrameRate.clock60Key) private var clock60 = false
+    /// CLA-375 proof: push, pop and doors as SwiftUI animates them (no move clock). Remove before 1.0.
+    @AppStorage(PhoneModel.movesOffKey) private var movesOff = false
     @State private var burst: Task<Void, Never>?
     @Environment(\.scenePhase) private var phase
 
@@ -113,6 +117,9 @@ private struct ClickLab: View {
                         Section("Cover Flow") {
                             Toggle("Strip on clock at 60 Hz", isOn: $clock60)
                                 .onChange(of: clock60) { PhoneFrameRate.current?.stripWay() }
+                        }
+                        Section("Screen moves") {
+                            Toggle("Screen moves off the clock", isOn: $movesOff)
                         }
                         Section("Listen on the phone") {
                             Text("Compare A and B at 25%, zero and full media volume. Repeat with Silent Mode on. Tap Done to try the selected player on the wheel.")
