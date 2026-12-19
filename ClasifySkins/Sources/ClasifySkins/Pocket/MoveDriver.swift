@@ -17,6 +17,12 @@ import SwiftUI
 
     public init() {}
 
+    /// Flow glide 120, 60 Hz fault (build 140): the Cover Flow strip moves on this clock only
+    /// while the screen draws above 60 Hz (`Features.stripOnClock`); the phone sets it at start
+    /// and when Low Power Mode turns on or off. False: the strip moves as on 139. The screen moves
+    /// stay on the clock either way. Observed: the strip changes its way when it does.
+    public var stripClock = true
+
     /// A move began: the phone starts its display link and its no-tick watch (`check`).
     @ObservationIgnored public var onBegin: (@MainActor () -> Void)?
     /// The time of the last begin or tick, for `check`. Not observed: it draws nothing.

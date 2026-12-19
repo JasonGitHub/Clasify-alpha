@@ -35,6 +35,29 @@ final class PhoneFrameRate: NSObject {
         requests.onMoveStart = { [weak self] in self?.start() }
         driver.onBegin = { [weak self] in self?.clockBegan() }
         Self.current = self
+        // 60 Hz fault (build 140): the strip moves on the clock only above 60 Hz, so read the
+        // screen now and again when Low Power Mode turns on or off.
+        stripWay()
+        power = NotificationCenter.default.addObserver(
+            forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stripWay() }
+        }
+    }
+
+    /// The Low Power Mode watch (`stripWay`).
+    private var power: (any NSObjectProtocol)?
+    /// 60 Hz fault: the link's frame time at its last tick, with the fast range asked (`stripWay`).
+    private var period: Double?
+
+    /// 60 Hz fault (build 140): `MoveDriver.stripClock` from the screen's top rate and Low Power Mode.
+    /// With no screen yet (the app starts before its scene) it keeps the way it has.
+    private func stripWay() {
+        guard let screen = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.screen }).first
+        else { return }
+        let on = Features.stripOnClock(screenMax: screen.maximumFramesPerSecond,
+                                       lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, period: period)
+        if driver.stripClock != on { driver.stripClock = on }
     }
 
     /// Move-120 plan 3: a clocked move began: the link runs for it, and the watch ends it at its
@@ -75,6 +98,11 @@ final class PhoneFrameRate: NSObject {
     @objc private func step(_ link: CADisplayLink) {
         guard !requests.request.held else { return stop() }
         let period = link.targetTimestamp - link.timestamp
+        // 60 Hz fault: heat or Low Power Mode hold the screen at 60 (frame time over 1/90 s).
+        if requests.request.enabled, (period < 1.0 / 90) != (self.period.map { $0 < 1.0 / 90 }) {
+            self.period = period
+            stripWay()
+        }
         driver.tick(at: link.targetTimestamp)  // move-120 plan 3: the frame this tick prepares
         countDrawnStep(at: link.timestamp)
         let gliding = probe.tick(at: link.timestamp, period: period)
@@ -112,6 +140,7 @@ final class PhoneFrameRate: NSObject {
     /// held the glide line gets no display ticks.
     func hold(_ held: Bool) {
         requests.setHeld(held)
+        if !held { stripWay() }  // 60 Hz fault: the scene is there now
         if held {
             stop()
         } else if probe.moving(at: CACurrentMediaTime()) || requests.request.fastOn(at: CACurrentMediaTime()) {
