@@ -54,6 +54,33 @@ import Testing
         #expect(read.count == TinyCoverPack.maxCopies && read.last?.key == "k1999")
     }
 
+    /// CTO on #1070: the streamed write gives the same bytes as `encode`, one copy at a time; a
+    /// copy whose pixels do not come stops it.
+    @Test func theStreamedFileIsTheSameAsTheWholeOne() throws {
+        let copies = [Self.copy("a", fill: 1), Self.copy("b", 96, 128, fill: 2), Self.copy("big", 1, 1, fill: 3)]
+            + [TinyCoverPack.Copy(key: "", width: 1, height: 1, bytesPerRow: 4, pixels: Data(count: 4))]
+        let heads = TinyCoverPack.kept(copies.map {
+            TinyCoverPack.Head(key: $0.key, width: $0.width, height: $0.height, bytesPerRow: $0.bytesPerRow)
+        })
+        var out = Data()
+        var pieces = 0, largest = 0
+        let written = try TinyCoverPack.stream(heads, pixels: { head in copies.first { $0.key == head.key }?.pixels }) {
+            out.append($0)
+            pieces += 1
+            largest = max(largest, $0.count)
+        }
+        #expect(out == TinyCoverPack.encode(copies) && written == out.count)
+        #expect(pieces == 4 && largest == 128 * 4 * 128)  // the index, then one copy at a time
+        let many = (0..<2003).map { TinyCoverPack.Head(key: "k\($0)", width: 1, height: 1, bytesPerRow: 4) }
+        #expect(TinyCoverPack.kept(many).count == TinyCoverPack.maxCopies)
+        #expect(throws: TinyCoverPack.StreamFault.self) {
+            try TinyCoverPack.stream(heads, pixels: { $0.key == "b" ? nil : Data(count: $0.length) }) { _ in }
+        }
+        #expect(throws: TinyCoverPack.StreamFault.self) {
+            try TinyCoverPack.stream(heads, pixels: { _ in Data(count: 3) }) { _ in }
+        }
+    }
+
     /// The rules of the writes: changed copies only, never during a build, once a minute while
     /// nothing moves on screen, at once when the app leaves the front.
     @Test func theFileIsWrittenWhenTheCopiesChangedAndTheScreenIsStill() {
@@ -64,12 +91,15 @@ import Testing
         #expect(!step(0, 0))  // nothing changed
         #expect(!step(3, 1, building: true))  // a build runs
         #expect(!step(3, 2, still: false))  // a glide or a move runs
-        #expect(step(3, 3))
+        #expect(!step(3, 20))  // CTO on #1070: copies came 19 s ago, more may still come
+        #expect(step(3, 31))
         #expect(!step(3, 100))  // written
         #expect(!step(4, 62))  // within a minute
-        #expect(step(4, 63))
-        #expect(step(5, 64, still: false, leaving: true))  // leaving: at once
+        #expect(!step(4, 91))  // a minute, but the copies changed 29 s ago
+        #expect(step(4, 92))
+        #expect(step(5, 93, still: false, leaving: true))  // leaving: at once
         w.removed()  // a sign-out removed the file
-        #expect(step(5, 65))
+        #expect(!step(5, 94))
+        #expect(step(5, 124))
     }
 }

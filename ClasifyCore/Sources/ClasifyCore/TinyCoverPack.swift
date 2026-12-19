@@ -36,6 +36,22 @@ public enum TinyCoverPack {
         }
     }
 
+    /// One copy's numbers, without its pixels: what the streamed write (`stream`) knows first.
+    public struct Head: Equatable, Sendable {
+        public let key: String
+        public let width: Int
+        public let height: Int
+        public let bytesPerRow: Int
+        public var length: Int { bytesPerRow * height }
+
+        public init(key: String, width: Int, height: Int, bytesPerRow: Int) {
+            self.key = key
+            self.width = width
+            self.height = height
+            self.bytesPerRow = bytesPerRow
+        }
+    }
+
     /// One copy in a file: where its pixels are, from the file's start.
     public struct Entry: Equatable, Sendable {
         public let key: String
@@ -65,6 +81,43 @@ public enum TinyCoverPack {
         for copy in kept { out.append(copy.pixels) }
         return out
     }
+
+    /// The heads the file keeps: those that fit, at most `maxCopies`, in order (as `encode`).
+    public static func kept(_ heads: [Head]) -> [Head] {
+        Array(heads.filter { !$0.key.isEmpty && $0.key.utf8.count <= Int(UInt16.max)
+            && fits(width: $0.width, height: $0.height, bytesPerRow: $0.bytesPerRow) }.prefix(maxCopies))
+    }
+
+    /// CTO on #1070: the same bytes as `encode`, written in pieces, so only one copy's pixels are
+    /// in memory at a time: the index of `heads` (give `kept(heads)`), then each copy's pixels
+    /// from `pixels`. A copy whose pixels do not come, or are not its length, stops the write
+    /// (`StreamFault`): the old file stays. The number of bytes written.
+    @discardableResult
+    public static func stream(_ heads: [Head], pixels: (Head) -> Data?, write: (Data) throws -> Void) throws -> Int {
+        var index = Data(magic)
+        put(&index, version)
+        put(&index, UInt16(CoverFlowTiny.side))
+        put(&index, UInt32(heads.count))
+        for head in heads {
+            let key = Data(head.key.utf8)
+            put(&index, UInt16(key.count))
+            index.append(key)
+            put(&index, UInt16(head.width))
+            put(&index, UInt16(head.height))
+            put(&index, UInt32(head.bytesPerRow))
+        }
+        try write(index)
+        var written = index.count
+        for head in heads {
+            guard let data = pixels(head), data.count == head.length else { throw StreamFault() }
+            try write(data)
+            written += data.count
+        }
+        return written
+    }
+
+    /// A copy's pixels did not come while the file was written.
+    public struct StreamFault: Error {}
 
     /// The copies in `bytes`, or nil when anything is wrong (the file is then as absent).
     public static func index(_ bytes: UnsafeRawBufferPointer) -> [Entry]? {
@@ -120,20 +173,31 @@ public enum TinyCoverPack {
 }
 
 /// When the phone writes the small copies' file (the rules of `CoverIDWrites`): only when the
-/// copies changed since the last write, never while a build runs, at most once a minute, and
+/// copies changed since the last write and then held still for `settle`, never while a build
+/// runs, at most once a minute, and
 /// only while nothing moves on screen (no glide, no screen move; CTO 12-19), or at once when
 /// the app leaves the front.
 public struct TinyCoverWrites: Equatable, Sendable {
     public static let every = 60.0
+    /// CTO on #1070: no write while copies still come in (a build or the first-run fetch adds
+    /// them): the copies must have held still this long first (not when leaving).
+    public static let settle = 30.0
     var written = 0
     var writtenAt = -Double.infinity
+    var seen = 0
+    var seenAt = -Double.infinity
 
     public init() {}
 
     /// `version` counts the changes of the copies in memory (0: none since launch or the read).
     /// True: write now (the copies of `version`).
     public mutating func step(version: Int, now: Double, building: Bool, still: Bool, leaving: Bool) -> Bool {
-        guard version != written, !building, leaving || (still && now - writtenAt >= Self.every) else { return false }
+        if version != seen {
+            seen = version
+            seenAt = now
+        }
+        guard version != written, !building,
+              leaving || (still && now - writtenAt >= Self.every && now - seenAt >= Self.settle) else { return false }
         written = version
         writtenAt = now
         return true

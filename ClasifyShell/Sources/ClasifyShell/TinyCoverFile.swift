@@ -5,8 +5,8 @@ import Foundation
 /// Tiny on disk (Jason decided 2026-12-19 15:34 JST): the iPhone's small Cover Flow copies in one
 /// file in the Caches folder (`TinyCoverPack.name`, layout there), beside the cover files. Read at
 /// launch, mapped: only the index is read then, and each copy's pixels come in when it is first
-/// drawn (no decode, no copy). Written whole (a new file takes the old one's place), removed at a
-/// sign-out. If iOS empties the Caches folder, the copies are built again as before. An actor,
+/// drawn (no decode, no copy). Written in pieces to a new file that then takes the old one's
+/// place, removed at a sign-out. If iOS empties the Caches folder, the copies are built again as before. An actor,
 /// so the work runs off the main actor and one write ends before the next. Each call gives its
 /// play-log line: counts, sizes and times only.
 public actor TinyCoverFile {
@@ -48,26 +48,45 @@ public actor TinyCoverFile {
         return (copies, "small copies file: read \(copies.count) copies, " + Self.mb(mapped.length) + ", \(PlayLog.ms(since: started)) ms")
     }
 
-    /// Writes `images` (in order, at most `TinyCoverPack.maxCopies`) whole, as raw pixels; the old
-    /// file stays if the write fails.
+    /// Writes `images` (in order, at most `TinyCoverPack.maxCopies`) as raw pixels. CTO on #1070:
+    /// streamed (`TinyCoverPack.stream`): the index, then one copy's pixels at a time, drawn just
+    /// before they go to a temporary file beside the old one; then the temporary file takes the
+    /// old one's place in one step (`rename`). So only one copy (64 KB) is in memory beside the
+    /// copies themselves, also when the app goes to the background. The old file stays if the
+    /// write fails.
     func write(_ images: [(key: String, image: TinyCoverTier.TinyImage)]) -> String {
         let started = ContinuousClock.now
-        var copies: [TinyCoverPack.Copy] = []
-        copies.reserveCapacity(min(images.count, TinyCoverPack.maxCopies))
-        for (key, tiny) in images.prefix(TinyCoverPack.maxCopies) {
-            if let copy = TinyCoverTier.pixels(of: tiny.image, key: key) { copies.append(copy) }
-        }
-        let data = TinyCoverPack.encode(copies)
+        let byKey = Dictionary(images.map { ($0.key, $0.image.image) }, uniquingKeysWith: { first, _ in first })
+        // `pixels(of:)` draws each copy at its own size, 4 bytes a pixel.
+        let heads = TinyCoverPack.kept(images.map {
+            TinyCoverPack.Head(key: $0.key, width: $0.image.image.width, height: $0.image.image.height,
+                               bytesPerRow: $0.image.image.width * 4)
+        })
+        let temp = url.appendingPathExtension("part")
         do {
-            try data.write(to: url, options: .atomic)
-            return "small copies file: wrote \(copies.count) copies, " + Self.mb(data.count) + ", \(PlayLog.ms(since: started)) ms"
+            guard FileManager.default.createFile(atPath: temp.path, contents: nil) else { return "small copies file: write failed" }
+            let handle = try FileHandle(forWritingTo: temp)
+            let bytes: Int
+            do {
+                bytes = try TinyCoverPack.stream(heads, pixels: { head in
+                    autoreleasepool { byKey[head.key].flatMap { TinyCoverTier.pixels(of: $0, key: head.key)?.pixels } }
+                }, write: { try handle.write(contentsOf: $0) })
+                try handle.close()
+            } catch {
+                try? handle.close()
+                throw error
+            }
+            guard rename(temp.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+            return "small copies file: wrote \(heads.count) copies, " + Self.mb(bytes) + ", \(PlayLog.ms(since: started)) ms"
         } catch {
+            try? FileManager.default.removeItem(at: temp)
             return "small copies file: write failed"
         }
     }
 
     public func remove() -> String {
         try? FileManager.default.removeItem(at: url)
+        try? FileManager.default.removeItem(at: url.appendingPathExtension("part"))  // a write cut short
         return "small copies file: removed at sign-out"
     }
 

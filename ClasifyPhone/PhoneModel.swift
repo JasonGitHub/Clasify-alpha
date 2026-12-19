@@ -373,7 +373,7 @@ final class PhoneModel {
         }
     }
 
-    /// Tiny on disk: writes the copies when `TinyCoverWrites` says so: they changed, no build
+    /// Tiny on disk: writes the copies when `TinyCoverWrites` says so: they changed and held still 30 s, no build
     /// runs, nothing moves on screen (no glide, no screen move: CTO 12-19) and a minute passed,
     /// or the app leaves the front. Never an empty file, never before the file was read.
     private func writeTinyFile(_ state: AppState, leaving: Bool) {
