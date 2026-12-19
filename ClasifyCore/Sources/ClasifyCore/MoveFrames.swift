@@ -33,7 +33,7 @@ public enum MoveFrames {
     /// 41.2 ms, draw 30.1 ms, main tasks 12.0 ms, other 0.4 ms), 17 ms at +300 ms (...)".
     public static func line(_ name: String, times: [Double], screenMax: Int, lowPower: Bool,
                             device: Device? = nil, request: FrameRateRequest.MoveReport? = nil,
-                            note: ((Double, Double) -> String)? = nil) -> String {
+                            note: ((Double, Double) -> String)? = nil, movesOff: Bool? = nil) -> String {
         let times = (request?.drawnTimes).flatMap { $0.count >= 2 ? $0 : nil } ?? times
         var end = "screen max \(screenMax), low power \(lowPower ? "yes" : "no")"
         if let device { end += ", thermal \(device.thermal), reduce motion \(device.reduceMotion ? "yes" : "no")" }
@@ -59,6 +59,13 @@ public enum MoveFrames {
             slow = "; slow steps " + steps.joined(separator: ", ")
         }
         return "move \(name): \(ms(length)) ms, \(count), \(fps) fps, longest gap \(ms(gap)) ms, \(end)" + slow
+    }
+
+    /// The hidden Click lab switches (log only, CTO 12-19, after a log with pushes at 60 fps and
+    /// "Screen moves off the clock" left on). One line when the app becomes active and when a
+    /// switch changes. Remove with the switches before 1.0.
+    public static func switchesLine(clock60: Bool, movesOff: Bool) -> String {
+        ""
     }
 
     /// Move-120 probe: the phone's state that can hold the screen at 60 besides Low Power Mode.
