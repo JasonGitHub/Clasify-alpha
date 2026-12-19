@@ -218,9 +218,13 @@ extension ReducerRun {
         // brings no change, and a refresh only when its songs changed.
         // `-.infinity`: stale at any time, also soon after launch.
         switch action {
-        case .playlistsLoaded where s.loadedTracks.contains(Playlist.allSongsID),
-             .playlistsRefreshed where s.loadedTracks.contains(Playlist.allSongsID):
+        case .playlistsLoaded where s.loadedTracks.contains(Playlist.allSongsID):
             s.readAt[Playlist.allSongsID] = -.infinity
+        case .playlistsRefreshed(let lists?) where s.loadedTracks.contains(Playlist.allSongsID):
+            // Repeat work (build 138: 5 playlist rereads in 16 s, all the same): the same
+            // playlists (IDs, names, order) are no change. A playlist's songs that changed come
+            // with its own reread (`tracksRefreshed` below) or a library change (`libraryStale`).
+            if s.playlistListChanged(lists) { s.readAt[Playlist.allSongsID] = -.infinity }
         case .tracksRefreshed(let id, let tracks) where s.loadedTracks.contains(Playlist.allSongsID):
             if id != Playlist.allSongsID, let tracks, s.keepingKnownCovers(tracks, in: id) != s.allTracks(in: id) {
                 s.readAt[Playlist.allSongsID] = -.infinity  // CLA-367: kept cover IDs are no change
