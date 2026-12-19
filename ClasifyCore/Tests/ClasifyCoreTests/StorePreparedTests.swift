@@ -76,7 +76,7 @@ struct StorePreparedTests {
         store.land(action, prepared, since: mark)
         #expect(store.state == plain.state)
         #expect(log.text.contains("read prepared: tracksRefreshed"))
-        #expect(log.text.contains("sent again, 1 writes meanwhile, first wheel"))
+        #expect(log.text.contains("sent again after 1 tries, 1 writes meanwhile, first wheel"))
     }
 
     @Test func aLogOutWhilePreparingDropsTheCopy() async {
@@ -135,74 +135,87 @@ private extension Action {
     }
 }
 
-/// Way A, PR 5 (plan builder2/reads-off-main/pr5-plan.md): when a write came meanwhile, the result
-/// is reduced again on the main actor, and the copy's built lists are kept when no list input
-/// changed. The first writes are the 5 of Jason's build 150 logs.
+
+/// Way A, PR 5 (plan builder2/reads-off-main/pr5-plan.md, way A): a write meanwhile makes a new
+/// copy off the main thread, at most 2 more times, then the plain send. Results land in the order
+/// they were sent. The writes are the first writes of Jason's build 150 logs.
 @MainActor
-struct StorePreparedListsTests {
+struct StorePreparedRetryTests {
     typealias T = StorePreparedTests
 
-    /// The writes that came first between prepare and land in the build 150 logs.
-    static func writes(_ s: AppState, _ id: String) -> [(Action, mustReuse: Bool?)] {
+    static func writes(_ s: AppState, _ id: String) -> [Action] {
         [
-            (.select, nil),
-            (.tick, true),
-            (.readProgress(id, done: 1, total: 2, albums: 1), true),
-            (.artTracksRead(token: 999, playlist: Playlist.allSongsID, tracks: []), true),  // an old read: no change
-            (.artTracksRead(token: 7, playlist: Playlist.allSongsID, tracks: s.library.first?.tracks ?? []), nil),
-            (.artistsRefreshed([Playlist(id: "applemusic:artist:a", name: "A", tracks: [])]), false),
+            .select,
+            .tick,
+            .readProgress(id, done: 1, total: 2, albums: 1),
+            .artTracksRead(token: 7, playlist: Playlist.allSongsID, tracks: s.library.first?.tracks ?? []),
+            .artistsRefreshed([Playlist(id: "applemusic:artist:a", name: "A", tracks: [])]),
         ]
     }
 
-    @Test func aWriteMeanwhileKeepsTheCopysListsWhenNoListInputChanged() async {
+    static func logged(_ store: Store) -> PlayLog {
+        let log = PlayLog()
+        log.start()
+        store.playLog = log
+        return log
+    }
+
+    @Test func aWriteOnTheFirstTryIsUsedOnTheSecond() async {
         let (s, id) = T.start()
         let action = T.results(s, id)[0]
-        for (write, mustReuse) in Self.writes(s, id) {
-            var probe = s
-            _ = reduce(&probe, write, T.env)
-            let inputChanged = probe.albumLists !== s.albumLists  // a list input's setter ran
-            if let mustReuse { #expect(inputChanged != mustReuse, "\(Store.caseName(write))") }
+        for write in Self.writes(s, id) {
             let plain = T.store(s)
             plain.send(write)
             plain.send(action)
             let store = T.store(s)
-            let log = PlayLog()
-            log.start()
-            store.playLog = log
-            let (prepared, mark) = await store.prepare(action)
-            store.send(write)
-            store.land(action, prepared, since: mark)
+            let log = Self.logged(store)
+            store.afterPrepare = { [weak store] _, attempt in if attempt == 1 { store?.send(write) } }
+            await store.sendPrepared(action)
             let name = Store.caseName(write)
             #expect(store.state == plain.state, "\(name)")
-            #expect((store.state.albumLists === prepared.state.albumLists) == !inputChanged, "\(name)")
-            #expect(log.text.contains(inputChanged ? "lists built" : "lists reused"), "\(name)")
-            #expect(store.state.albums == plain.state.albums, "\(name)")
-            #expect(store.state.coverFlowAlbums == plain.state.coverFlowAlbums, "\(name)")
-            #expect(store.state.artistRows == plain.state.artistRows, "\(name)")
+            #expect(log.text.contains("read prepared: tracksRefreshed"), "\(name)")
+            #expect(log.text.contains("off main, used on try 2"), "\(name)")
+            #expect(store.state.albumLists.warmed, "\(name)")  // the copy's lists came with it
         }
     }
 
-    /// The plan's 2 ms gate on check (b): the library compare at 20,000 songs, two equal arrays
-    /// with their own storage (as a reduce on main and one on the copy make). The ms goes to the
-    /// test output for the CTO; debug builds are slower than the phone's release build.
-    @Test func theInputCheckAt20000Songs() {
-        func library() -> [Playlist] {
-            (0..<20).map { p in
-                Playlist(id: "p\(p)", name: "P\(p)", tracks: (0..<1000).map { i in
-                    Track(id: "applemusic:song:\(p)-\(i)", title: "Song \(i)", artist: "Artist \(i % 50)", duration: 200,
-                          album: Album(id: "applemusic:album:\(p)-\(i / 12)", name: "Album \(i / 12)", artist: "Artist \(i % 50)"))
-                })
-            }
+    @Test func aWriteOnEveryTryGivesThePlainSend() async {
+        let (s, id) = T.start()
+        let action = T.results(s, id)[0]
+        let plain = T.store(s)
+        for _ in 0..<3 { plain.send(.tick) }
+        plain.send(action)
+        let store = T.store(s)
+        let log = Self.logged(store)
+        var tries: [Int] = []
+        store.afterPrepare = { [weak store] _, attempt in tries.append(attempt); store?.send(.tick) }
+        await store.sendPrepared(action)
+        #expect(tries == [1, 2, 3])
+        #expect(store.state == plain.state)
+        #expect(log.text.contains("sent again after 3 tries, 1 writes meanwhile, first tick"))
+    }
+
+    @Test func resultsLandInTheOrderTheyWereSentAlsoWithRetries() async {
+        let (s, id) = T.start()
+        let results = T.results(s, id)
+        let one = results[0], two = results[2]  // tracksRefreshed, then playlistsRefreshed
+        let plain = T.store(s)
+        plain.send(.tick)
+        plain.send(one)
+        plain.send(two)
+        let store = T.store(s)
+        let log = Self.logged(store)
+        store.afterPrepare = { [weak store] action, attempt in
+            if Store.caseName(action) == "tracksRefreshed", attempt == 1 { store?.send(.tick) }  // result 1 tries again
         }
-        let a = library(), b = library()
-        var best = Duration.seconds(1)
-        var same = false
-        for _ in 0..<5 {
-            let start = ContinuousClock.now
-            same = a == b
-            best = min(best, ContinuousClock.now - start)
-        }
-        #expect(same)
-        print("PR5 input check at 20000 songs: \(ReadSteps.text(ReadSteps.ms(best))) ms")
+        let first = Task { await store.sendPrepared(one) }
+        let second = Task { await store.sendPrepared(two) }  // ready first if it does not wait
+        await first.value
+        await second.value
+        let lines = log.text.components(separatedBy: "\n").filter { $0.contains("read prepared:") }
+        #expect(lines.count == 2)
+        #expect(lines.first?.contains("tracksRefreshed") == true)
+        #expect(lines.last?.contains("playlistsRefreshed") == true)
+        #expect(store.state == plain.state)
     }
 }

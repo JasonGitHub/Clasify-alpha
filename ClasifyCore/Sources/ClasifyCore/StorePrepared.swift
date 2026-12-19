@@ -33,6 +33,7 @@ extension Store {
     func sendPrepared(_ action: Action, valid: @MainActor () -> Bool = { true }) async {
         let start = ContinuousClock.now
         let (prepared, mark) = await prepare(action)
+        afterPrepare?(action, 1)
         guard valid() else { return }
         land(action, prepared, since: mark, start: start)
     }

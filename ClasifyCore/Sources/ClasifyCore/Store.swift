@@ -263,6 +263,8 @@ public final class Store {
     /// the last ones, so a prepared landing knows whether the state moved since its copy.
     @ObservationIgnored var writes = 0
     @ObservationIgnored var lastWrites = [String](repeating: "", count: Store.writesKept)
+    /// Tests (way A, PR 5): runs after each try's copy is made, with the try number from 1.
+    @ObservationIgnored var afterPrepare: (@MainActor (Action, Int) -> Void)?
 
     /// CLA-336: the phone asked the Taptic Engine for a flow step's tap (in `onFlowTick`), for
     /// the play log's "taps" count.
