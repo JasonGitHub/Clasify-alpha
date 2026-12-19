@@ -58,7 +58,7 @@ final class PhoneFrameRate: NSObject {
 
     /// Root fix proof (CTO 12-19): the hidden Click lab row "Strip on clock at 60 Hz", off by
     /// default. Remove before 1.0.
-    static let clock60Key = "flowclock60.on"
+    static let clock60Key = LabSwitches.clock60Key
 
     /// The Low Power Mode watch (`stripWay`).
     private var power: (any NSObjectProtocol)?
@@ -69,7 +69,7 @@ final class PhoneFrameRate: NSObject {
     /// With no screen yet (the app starts before its scene) it keeps the way it has.
     func stripWay() {
         // Root fix proof: the hidden Click lab switch keeps the strip on the clock at 60 Hz.
-        let force = UserDefaults.standard.bool(forKey: Self.clock60Key)
+        let force = PhoneModel.labs.clock60(stored: UserDefaults.standard.bool(forKey: Self.clock60Key))  // off in the store build
         probe.clock60 = force
         guard let screen = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.screen }).first
         else { return }

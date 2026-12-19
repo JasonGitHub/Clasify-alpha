@@ -241,7 +241,11 @@ extension AppState {
         self.platform = platform
     }
 
-    public var features: Features { Features(platform) }
+    public var features: Features {
+        var features = Features(platform)
+        if !labsAllowed { features.clickLab = false }  // the store build: no hidden Click lab
+        return features
+    }
 
     /// The screen that the music service's login prompt shows over: Pick Your Music, or with one
     /// service (no pick) the color pick, whose press starts the login. On the phone, with no

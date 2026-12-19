@@ -336,8 +336,9 @@ extension ReducerRun {
             let words = s.words  // the active service's library, which a reset does not change
             let use = s.launchUse  // CLA-203: this launch's counts go on (Codex on #531)
             let writer = s.hasLibraryWriter  // #809: the app's library writer stays
+            let labs = s.labsAllowed  // the store build stays without the Click lab
             s = AppState(platform: s.platform)  // CLA-202: the device stays
-            s.launchUse = use; s.hasLibraryWriter = writer
+            s.launchUse = use; s.hasLibraryWriter = writer; s.labsAllowed = labs  // before the settings below
             s.tok = tok; s.playGen = gen; s.authAttempt = auth; s.artTok = art; (s.navSeq, s.wholeSeq) = nav; s.settings = settings
             s.battery = battery; s.spotifyApp = spotifyApp; s.beta = beta; s.words = words
         default: break
