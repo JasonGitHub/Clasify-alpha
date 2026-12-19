@@ -43,7 +43,8 @@ final class PhoneFrameRate: NSObject {
             self?.start()
             self?.timeWork(at: CACurrentMediaTime())
         }
-        probe.note = { MainWork.shared.note(from: $0, to: $1, top: 3) }  // smooth moves PR 1: the gaps line
+        // Smooth moves PR 1: the gaps line. Gap fields (CTO 12-20, log only): with the thermal state.
+        probe.note = { MainWork.shared.note(from: $0, to: $1, top: 3) + " thermal " + PhoneThermal.word(ProcessInfo.processInfo.thermalState) }
         driver.onBegin = { [weak self] in self?.clockBegan() }
         Self.current = self
         // 60 Hz fault (build 140): the strip moves on the clock only above 60 Hz, so read the
@@ -175,6 +176,19 @@ final class PhoneFrameRate: NSObject {
             stop()
         } else if probe.moving(at: CACurrentMediaTime()) || requests.request.fastOn(at: CACurrentMediaTime()) {
             start()  // Codex on #977: a glide that went on while held gets its link back; first run 120: so does the first run
+        }
+    }
+}
+
+/// Gap fields (CTO 12-20, log only): the device's thermal state in one word for the gaps line.
+enum PhoneThermal {
+    static func word(_ state: ProcessInfo.ThermalState) -> String {
+        switch state {
+        case .nominal: "nominal"
+        case .fair: "fair"
+        case .serious: "serious"
+        case .critical: "critical"
+        @unknown default: "unknown"
         }
     }
 }

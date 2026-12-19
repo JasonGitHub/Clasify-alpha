@@ -51,6 +51,10 @@ public struct CoverFlowGlide: Sendable, Equatable {
     /// Smooth moves PR 1: `note` is the work in the gap (`MainWork.note`), set when it ends.
     struct Span: Equatable, Sendable { let from, to: Double; let glide: Int; var note: String? = nil }
     struct TickTime: Equatable, Sendable { let time, period: Double; let glide: Int }
+    /// Gap fields (CTO 12-20, log only): each cover load that landed while the strip moved, with
+    /// its decoded bytes (a new texture to draw), so a late gap says what landed in it.
+    struct Landing: Equatable, Sendable { let time: Double; let bytes: Int }
+    private var landings: [Landing] = []
     private var glideCount = 0
 
     /// CLA-364: what the glide asked for (the display link's range); nil before CLA-364 ran.
@@ -162,10 +166,12 @@ public struct CoverFlowGlide: Sendable, Equatable {
     /// The cover loader looked up covers for `seconds` (while the strip moves).
     public mutating func lookedUp(_ seconds: Double) { lookupNow += seconds }
 
-    /// A cover load ended on the main actor while the strip moves.
-    public mutating func loadLanded() {
+    /// A cover load ended on the main actor while the strip moves, at `time` with `bytes`
+    /// decoded (gap fields: kept only with a time).
+    public mutating func loadLanded(at time: Double? = nil, bytes: Int = 0) {
         landed += 1
         landedNow += 1
+        if let time { landings.append(Landing(time: time, bytes: bytes)) }
     }
 
     /// "cover flow glide: 4310 ms moving, 255 frames, 59 fps, longest gap 50 ms, gaps over
@@ -232,7 +238,7 @@ public struct CoverFlowGlide: Sendable, Equatable {
             let busy = (start + 1...end).contains { ticks[$0].time - ticks[$0 - 1].time > 1.5 * ticks[$0].period }
             if busy {
                 late.append(gap.to - gap.from)
-                if let note = gap.note { lateNotes.append((gap.to - gap.from, note)) }
+                if let note = gap.note { lateNotes.append((gap.to - gap.from, note + " " + fields(gap, ticks: ticks, from: start, to: end))) }
             } else {
                 still.append(gap.to - gap.from)
             }
@@ -243,6 +249,20 @@ public struct CoverFlowGlide: Sendable, Equatable {
         let named = worst.isEmpty ? "" : "; late gaps " + worst.joined(separator: ", ")
         return "cover flow gaps: over 25 ms \(slowGaps.count); main thread late \(late.count), longest \(ms(late.max() ?? 0)) ms; "
             + "strip still \(still.count), longest \(ms(still.max() ?? 0)) ms; no ticks \(none)" + named
+    }
+
+    /// Gap fields (CTO 12-20, log only; build 150: "late gaps 367 ms (... other 179.3 ms)"): what
+    /// the display link and the cover loads did in a late gap. "[link ticks 3 of 23, largest step
+    /// 100 ms, covers landed 2 (3.5 MB)]": the ticks that came in the gap of those its length holds
+    /// at the screen's rate, the largest step between two ticks (the link itself stopped), and the
+    /// cover loads that landed in it with their decoded MB (new textures for the GPU).
+    private func fields(_ gap: Span, ticks: [TickTime], from start: Int, to end: Int) -> String {
+        let came = ticks[start...end].filter { $0.time > gap.from && $0.time <= gap.to }.count
+        let should = Int(((gap.to - gap.from) / ticks[end].period).rounded())
+        let step = (start + 1...end).map { ticks[$0].time - ticks[$0 - 1].time }.max() ?? 0
+        let landed = landings.filter { $0.time > gap.from && $0.time <= gap.to }
+        let mb = String(format: "%.1f", Double(landed.reduce(0) { $0 + $1.bytes }) / 1_000_000)
+        return "[link ticks \(came) of \(should), largest step \(ms(step)) ms, covers landed \(landed.count) (\(mb) MB)]"
     }
 
     /// Smooth moves PR 1: the number of gaps over 25 ms so far, and the note of the last one.
@@ -309,8 +329,9 @@ public final class CoverFlowGlideProbe {
         if moving(at: time) { glide.lookedUp(seconds) }
     }
 
-    public func loadLanded(at time: Double) {
-        if moving(at: time) { glide.loadLanded() }
+    /// `bytes`: the cover's decoded size (gap fields, log only).
+    public func loadLanded(at time: Double, bytes: Int = 0) {
+        if moving(at: time) { glide.loadLanded(at: time, bytes: bytes) }
     }
 
     /// Cover Flow closed: the visit's line, and a new measure for the next visit.

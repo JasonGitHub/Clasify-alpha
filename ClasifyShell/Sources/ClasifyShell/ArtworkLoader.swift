@@ -516,7 +516,7 @@ public final class ArtworkLoader {
                 if wanted.contains(coverID) { kept[coverID] = image }
                 failedAt[coverID] = nil
                 flow.arrived(coverID, now: Self.now)
-                glide?.loadLanded(at: CACurrentMediaTime())  // CLA-308 (log only)
+                glide?.loadLanded(at: CACurrentMediaTime(), bytes: cost)  // CLA-308, gap fields (log only)
                 // CLA-308 part 1: a Cover Flow cover with no small copy gets one from this image.
                 if tinyOn, let key = tinyKey[coverID] {
                     tiny.add(key, from: image) { [weak self] in self?.tinyAdded() }
