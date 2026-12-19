@@ -171,11 +171,12 @@ final class PhoneModel {
         artwork.onCoverFlowClosed = { [weak artwork] in
             if let artwork { PhoneMemory.log(MemoryLine.coverFlowClose, artwork: artwork) }
         }
-        FirstRunWork.shared.clock = { CACurrentMediaTime() }  // first-run freezes: the frames' clock
+        MainWork.shared.clock = { CACurrentMediaTime() }  // first-run freezes: the frames' clock
+        MainWork.shared.onChange = { PhoneRunLoopWork.shared.set(on: $0) }  // smooth moves PR 1: "draw", "main tasks"
         ticker = Task { [weak self, weak store, artwork, covers, coverIDs, lock, backlight, batteryLog, badgeLog, frameRate] in
             let beat = Beat()  // tech debt step 2: the beat's rules and order are in the core
             // One step; `state` is the copy read at the top of the beat.
-            @MainActor func run(_ step: BeatStep, _ state: AppState) {
+            @MainActor func runStep(_ step: BeatStep, _ state: AppState) {
                 switch step {
                 case .send(let action): store?.send(action)
                 case .prefetchCovers: artwork.prefetchNext(in: state)
@@ -192,11 +193,15 @@ final class PhoneModel {
                 case .spotifyWarm, .lookForSpotifyApp, .raiseWindow: break  // the Mac's
                 }
             }
+            // Smooth moves PR 1 (log only): one span per beat step, by its case name.
+            @MainActor func run(_ step: BeatStep, _ state: AppState) {
+                MainWork.shared.measure("beat:" + MainWork.caseName(step)) { runStep(step, state) }
+            }
             while !Task.isCancelled {
                 try? await Task.sleep(for: Beat.every)
                 guard let state = store?.state else { return }
                 // First-run freezes (log only): the beat's own work is one span while the first run moves.
-                FirstRunWork.shared.measure("beat") {
+                MainWork.shared.measure("beat") {
                 // From the copy read above: covers, lock card, a held finger, `.tick`, the badge line.
                 for step in beat.phone(state, now: Dependencies.live.now(), fingerDown: self?.fingerDown == true) {
                     run(step, state)
@@ -214,11 +219,13 @@ final class PhoneModel {
                 // First run 120: the first run asks for 120 Hz until its time (never open).
                 let fastUntil = (store?.state ?? state).firstRunFastUntil(at: Dependencies.live.now())
                 frameRate.firstRun(until: fastUntil, now: Dependencies.live.now())
-                self?.buildTinyCovers(state)  // CLA-308 part 1
-                self?.downloadedProbe(state)  // CLA-365 way A (log only)
-                self?.offlineMode(store?.state ?? state)  // CLA-365 PR B
-                self?.offlineCovers(store?.state ?? state)  // offline main menu (Jason 16:40 JST 12-18)
-                FirstRunWork.shared.set(on: fastUntil != nil)  // first-run freezes: on while the first run moves
+                let work = MainWork.shared  // smooth moves PR 1 (log only): one span per step
+                work.measure("beat:tinyCovers") { self?.buildTinyCovers(state) }  // CLA-308 part 1
+                work.measure("beat:downloadedProbe") { self?.downloadedProbe(state) }  // CLA-365 way A (log only)
+                work.measure("beat:offlineMode") { self?.offlineMode(store?.state ?? state) }  // CLA-365 PR B
+                work.measure("beat:offlineCovers") { self?.offlineCovers(store?.state ?? state) }  // offline main menu (Jason 16:40 JST 12-18)
+                MainWork.shared.set(on: fastUntil != nil)  // first-run freezes: on while the first run moves
+                frameRate.timeWork(at: CACurrentMediaTime())  // smooth moves PR 1: off `MainWork.linger` after the last move
                 }
             }
         }
@@ -330,7 +337,9 @@ final class PhoneModel {
         // words or the Cover Flow setting (`albumListsGeneration`).
         if state.albumListsGeneration != tinyListsGeneration {
             tinyListsGeneration = state.albumListsGeneration
-            tinySignature = CoverFlowTiny.signature(count: state.coverFlowAlbums.count, small: state.albumCovers, large: state.albumLargeCovers)
+            tinySignature = MainWork.shared.measure("beat:tinySignature") {  // smooth moves PR 1 (log only)
+                CoverFlowTiny.signature(count: state.coverFlowAlbums.count, small: state.albumCovers, large: state.albumLargeCovers)
+            }
         }
         guard tinyBuilds.tick(count: tinySignature, now: Dependencies.live.now(), building: artwork.tinyBuilding,
                               complete: CoverFlowTiny.listsComplete(state)) else { return }

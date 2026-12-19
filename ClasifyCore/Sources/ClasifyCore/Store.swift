@@ -541,7 +541,7 @@ public final class Store {
     public func send(_ action: Action) {
         // First-run freezes (log only): the reducer and the store's own steps, while the first run
         // moves on the phone; off it only sends.
-        FirstRunWork.shared.measure(FirstRunWork.send(action)) { sendNow(action) }
+        MainWork.shared.measure(MainWork.send(action)) { sendNow(action) }
     }
 
     private func sendNow(_ action: Action) {

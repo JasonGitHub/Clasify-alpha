@@ -48,7 +48,8 @@ public struct CoverFlowGlide: Sendable, Equatable {
     private var tickTimes: [TickTime] = []
     /// Codex on #1066: each gap and tick knows its glide, so a gap is judged by its own glide's
     /// ticks only (not by the pause between two glides).
-    struct Span: Equatable, Sendable { let from, to: Double; let glide: Int }
+    /// Smooth moves PR 1: `note` is the work in the gap (`MainWork.note`), set when it ends.
+    struct Span: Equatable, Sendable { let from, to: Double; let glide: Int; var note: String? = nil }
     struct TickTime: Equatable, Sendable { let time, period: Double; let glide: Int }
     private var glideCount = 0
 
@@ -217,7 +218,7 @@ public struct CoverFlowGlide: Sendable, Equatable {
     /// longest 429 ms; no ticks 1". Nil with no frame.
     public func gapsLine() -> String? {
         guard !frames.isEmpty else { return nil }
-        var late: [Double] = [], still: [Double] = [], none = 0
+        var late: [Double] = [], still: [Double] = [], none = 0, lateNotes: [(Double, String)] = []
         for gap in slowGaps {
             // The gap's own glide's ticks that overlap it: from the last at or before it to the first after.
             let ticks = tickTimes.filter { $0.glide == gap.glide }
@@ -225,10 +226,26 @@ public struct CoverFlowGlide: Sendable, Equatable {
             let end = ticks.firstIndex { $0.time >= gap.to } ?? ticks.count - 1
             guard start < end else { none += 1; continue }
             let busy = (start + 1...end).contains { ticks[$0].time - ticks[$0 - 1].time > 1.5 * ticks[$0].period }
-            if busy { late.append(gap.to - gap.from) } else { still.append(gap.to - gap.from) }
+            if busy {
+                late.append(gap.to - gap.from)
+                if let note = gap.note { lateNotes.append((gap.to - gap.from, note)) }
+            } else {
+                still.append(gap.to - gap.from)
+            }
         }
+        // Smooth moves PR 1: the two longest late gaps with the work in them, when noted.
+        let worst = lateNotes.enumerated().sorted { $0.element.0 != $1.element.0 ? $0.element.0 > $1.element.0 : $0.offset < $1.offset }
+            .prefix(2).map { "\(ms($0.element.0)) ms \($0.element.1)" }
+        let named = worst.isEmpty ? "" : "; late gaps " + worst.joined(separator: ", ")
         return "cover flow gaps: over 25 ms \(slowGaps.count); main thread late \(late.count), longest \(ms(late.max() ?? 0)) ms; "
-            + "strip still \(still.count), longest \(ms(still.max() ?? 0)) ms; no ticks \(none)"
+            + "strip still \(still.count), longest \(ms(still.max() ?? 0)) ms; no ticks \(none)" + named
+    }
+
+    /// Smooth moves PR 1: the number of gaps over 25 ms so far, and the note of the last one.
+    var slowGapCount: Int { slowGaps.count }
+    mutating func noteLastSlowGap(_ note: (Double, Double) -> String) {
+        guard let last = slowGaps.indices.last else { return }
+        slowGaps[last].note = note(slowGaps[last].from, slowGaps[last].to)
     }
 
     private func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
@@ -246,6 +263,9 @@ public final class CoverFlowGlideProbe {
     public var onGlideStart: (() -> Void)?
     /// A glide runs: from its first frame until the strip rests.
     public private(set) var gliding = false
+    /// Smooth moves PR 1 (log only): the work in a gap over 25 ms, asked when the gap ends
+    /// (the phone: `MainWork.note`). Nil: the gaps line names no work.
+    public var note: ((Double, Double) -> String)?
 
     public init() {}
 
@@ -253,7 +273,9 @@ public final class CoverFlowGlideProbe {
     public func frame(at time: Double, covers: Int, source: CoverFlowGlide.Source = .glide, clocked: Bool = false,
                       pos: Double? = nil) {
         let starts = !moving(at: time)
+        let slow = glide.slowGapCount
         glide.frame(at: time, covers: covers, source: source, clocked: clocked, pos: pos)
+        if let note, glide.slowGapCount > slow { glide.noteLastSlowGap(note) }  // smooth moves PR 1
         lastFrame = time
         gliding = true
         if starts { onGlideStart?() }
