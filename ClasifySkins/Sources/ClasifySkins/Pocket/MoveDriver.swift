@@ -225,15 +225,19 @@ struct ClockedSide: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         let side = side
-        if let trace {  // CLA-375 (log only): what this side computed now
-            let progress = moving <= 0 ? nil : clock.map { entering ? $0.progress(entering: seq) : $0.progress(leaving: seq) }
-            trace.side(MoveSideSample(push: kind == .push, seq: seq, entering: entering, moving: moving, progress: progress,
-                                      side: side, clockNow: clock?.now, clockSeqs: clock?.seqs ?? []))
-        }
+        let _ = report(side)  // CLA-375: log only
         switch kind {
         case .push: content.modifier(Push(side: side))
         case .screen: content.modifier(ScreenMove(side: side))
         }
+    }
+
+    /// CLA-375 (log only): what this side computed now, to the phone's move trace.
+    private func report(_ side: Double) {
+        guard let trace else { return }
+        let progress = moving <= 0 ? nil : clock.map { entering ? $0.progress(entering: seq) : $0.progress(leaving: seq) }
+        trace.side(MoveSideSample(push: kind == .push, seq: seq, entering: entering, moving: moving, progress: progress,
+                                  side: side, clockNow: clock?.now, clockSeqs: clock?.seqs ?? []))
     }
 
     /// The clocked transition for one kind of move: the screen that comes in goes from side 1
