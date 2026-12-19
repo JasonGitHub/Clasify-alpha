@@ -29,7 +29,7 @@ import SwiftUI
     public var now: Double { clock.now }
 
     /// True while a move begun so far is not at its end yet.
-    public var running: Bool { clock.moves.contains { $0.start + $0.length > clock.now } }
+    public var running: Bool { clock.moves.contains { !$0.done && $0.start + $0.length > clock.now } }
 
     /// The screen move `seq` (`AppState.navSeq`) of `length` seconds on `curve` began at `at`.
     /// The skin gives the move's own curve (`PocketScreen.moveCurve`), so a screen that leaves
@@ -60,9 +60,9 @@ import SwiftUI
 
     /// Every move begun so far is at its end: for the move's end, the app leaving the front, or
     /// a link that stopped. A move never stays part way.
+    /// The clock's time stays where it is (Codex on #1053): a move begun next starts at its start.
     public func finish() {
-        let end = clock.moves.map { $0.start + $0.length }.max() ?? clock.now
-        if end > clock.now { clock.now = end }
+        clock.finish()
     }
 
     public func progress(entering seq: Int) -> Double { clock.progress(entering: seq) }
@@ -77,6 +77,8 @@ public struct MoveClock: Sendable {
         var length: Double
         /// The move's curve over its time; nil is linear (the doors: `DoorsStage` shapes them).
         var curve: UnitCurve?
+        /// Ended early by `MoveDriver.finish`: at its end place, whatever the time.
+        var done = false
     }
 
     /// The moves begun last, oldest first (a few: a move ends in at most half a second).
@@ -90,6 +92,11 @@ public struct MoveClock: Sendable {
         moves.append(Move(seq: seq, start: at, length: max(length, 0.001), curve: curve))
         if moves.count > Self.keep { moves.removeFirst(moves.count - Self.keep) }
         now = max(now, at)
+    }
+
+    /// Every move begun so far is at its end, without moving the time.
+    mutating func finish() {
+        for i in moves.indices { moves[i].done = true }
     }
 
     /// How far the screen that comes in with move `seq` is on its way, 0...1: the move's curve
@@ -109,6 +116,7 @@ public struct MoveClock: Sendable {
     }
 
     private func progress(of move: Move) -> Double {
+        if move.done { return 1 }
         let part = min(max((now - move.start) / move.length, 0), 1)
         guard let curve = move.curve else { return part }
         return part >= 1 ? 1 : curve.value(at: part)

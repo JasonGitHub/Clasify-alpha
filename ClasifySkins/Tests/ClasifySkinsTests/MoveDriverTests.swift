@@ -112,6 +112,20 @@ extension MoveDriverTests {
         #expect(!d.running)
     }
 
+    /// Codex on #1053: an early end does not move the time ahead, so the next move gets its
+    /// whole time.
+    @Test func aMoveAfterAStalledOneGetsItsWholeTime() {
+        let d = MoveDriver()
+        d.begin(seq: 1, length: 0.5, curve: nil, at: 10)  // doors
+        #expect(!d.check(at: 10.11))  // no tick: ended
+        #expect(d.progress(entering: 1) == 1)
+        d.begin(seq: 2, length: 0.28, curve: nil, at: 10.2)  // a push
+        #expect(d.progress(entering: 2) == 0)
+        d.tick(at: 10.34)
+        #expect(abs(d.progress(entering: 2) - 0.5) < 1e-9)
+        #expect(d.progress(leaving: 1) < 1)
+    }
+
     @Test func aMoveWithTicksRunsToItsEndAndStops() {
         let d = MoveDriver()
         let began = Count()
