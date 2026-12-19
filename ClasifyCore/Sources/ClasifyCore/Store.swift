@@ -269,6 +269,9 @@ public final class Store {
     @ObservationIgnored public var onGetSpotifyApp: (@MainActor () -> Void)?
     /// Opens Spotify's Premium page in the browser (card AX, screen 135). The app sets it.
     @ObservationIgnored public var onGetPremium: (@MainActor () -> Void)?
+    /// Covers flow: the iPhone loads these covers to its disk cache and returns when all are in
+    /// or failed (`Effect.firstRunMenuCovers`). nil (the Mac, tests): they count as in at once.
+    @ObservationIgnored public var onPrefetchCovers: (@MainActor @Sendable ([String]) async -> Void)?
     /// Opens the Mac's privacy settings for Apple Music (card BM, change 258). The app sets it.
     @ObservationIgnored public var onOpenPrivacy: (@MainActor () -> Void)?
     /// Card CX: About's Report a Problem. The phone app sets it to share the play log (CLA-230);
@@ -697,6 +700,15 @@ public final class Store {
                     guard let self, self.serviceGen == gen else { return }  // another service's covers
                     self.playLog.add("first run: covers \(read.albums.count) of \(read.libraryAlbums) albums at \(PlayLog.ms(since: started)) ms")
                     self.send(.firstRunCovers(read.albums, albums: read.libraryAlbums))
+                }
+            case .firstRunMenuCovers(let covers):
+                let prefetch = onPrefetchCovers, gen = serviceGen
+                Task(priority: .userInitiated) { [weak self] in
+                    let started = ContinuousClock.now
+                    await prefetch?(covers)
+                    guard let self, self.serviceGen == gen else { return }  // another service's covers
+                    self.playLog.add("first run: menu covers \(covers.count) in at \(PlayLog.ms(since: started)) ms")
+                    self.send(.firstRunMenuCoversLoaded)
                 }
             case .logIn(let token): logIn(token, activating: false)
             case .logInActivating(let token): logIn(token, activating: true)

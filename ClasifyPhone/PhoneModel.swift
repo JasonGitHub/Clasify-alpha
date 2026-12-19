@@ -25,13 +25,9 @@ final class PhoneModel {
     /// CLA-308, CLA-364: the one display link: the Cover Flow glide measure and the 120 Hz request
     /// of the large moves.
     let frameRate = PhoneFrameRate(fastFrames: Features(.phone).fastFrames)
-    /// Move-120 plan 3 (a test build, CTO 12-19): the Click lab switch "Clock moves (test)". Off at
-    /// each start, memory only. On: the push, the pop and the doors take their place from the
-    /// app's own clock (`frameRate.driver`). Remove before 1.0 if the proof fails.
-    var clockMoves = false
-
-    /// The skin's move clock: only with the switch on (`Features.clockMoves`, the phone).
-    var moveDriver: MoveDriver? { Features(.phone).clockMoves && clockMoves ? frameRate.driver : nil }
+    /// Move-120 plan 3 (Jason "Yes quite smooth" 14:23 JST 12-19, build 138): the push, the pop
+    /// and the doors take their place from the app's own 120 Hz clock (`frameRate.driver`).
+    var moveDriver: MoveDriver? { Features(.phone).clockMoves ? frameRate.driver : nil }
     /// CLA-308 part 1: when the small copies are built (`CoverFlowTiny.Builds`), whether Cover
     /// Flow showed at the last tick (an opening is a visit), and whether the account was signed in.
     @ObservationIgnored private var tinyBuilds = CoverFlowTiny.Builds()
@@ -112,6 +108,8 @@ final class PhoneModel {
         // CLA-230: About's Report a Problem shares the play log (memory only) as plain text
         // through the iOS share sheet, so a play fault on this iPhone can reach us.
         store.onOpenMail = { Self.shareLog() }
+        // Covers flow: the first run's main menu covers load before "You’re all set".
+        store.onPrefetchCovers = { [artwork] ids in await artwork.prefetch(ids) }
         // #809: a hold of the center on Now Playing adds the playing song to the library.
         store.libraryWriter = AppleMusicLibraryWriter()
         self.store = store

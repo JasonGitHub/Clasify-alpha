@@ -100,6 +100,7 @@ extension ReducerRun {
             s.namesAt = 0
             fx.append(.refreshPlaylists)
         }
+        firstRunPlaylists()  // covers flow: a list already in may end that part at once
     }
     /// `ask` false: the launch's restore, which must never show an access prompt (CLA-202: on a
     /// fresh iPhone, Apple's prompt came over Hello; it comes only after the Hello press).

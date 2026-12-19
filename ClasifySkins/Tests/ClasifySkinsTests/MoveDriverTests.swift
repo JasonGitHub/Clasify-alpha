@@ -97,7 +97,7 @@ extension MoveDriverTests {
     var n = 0
 }
 
-/// Move-120 plan 3, the phone test build (CTO 12-19): the no-tick safety and the switch-off path.
+/// Move-120 plan 3 (CTO 12-19): the no-tick safety, a move cut short, and the no-driver path.
 @MainActor @Suite struct MoveDriverSafetyTests {
     @Test func aMoveThatHearsNoTickFor100msEndsAtItsEnd() {
         let d = MoveDriver()
@@ -142,7 +142,30 @@ extension MoveDriverTests {
         #expect(!d.check(at: 5))  // at rest no watch ends anything
     }
 
-    /// With no driver (the Mac, previews, tests, the phone with the switch off) every move uses
+    /// Build 138 (CTO 12-19): the first pop was cut at 135 ms by a quick second press. Every
+    /// screen still ends at its place: the screen that left first ends with its own move, the
+    /// one the pop brought in leaves with the second move, and the newest comes home.
+    @Test func aMoveCutShortBySecondPressEndsEveryScreenAtItsPlace() {
+        let d = MoveDriver()
+        let curve = PocketScreen.curve(.phone)
+        d.begin(seq: 1, length: 0.28, curve: curve, at: 0)  // the pop: screen 0 leaves, screen 1 comes
+        d.tick(at: 0.135)
+        let cut = ClockedSide.side(progress: d.progress(entering: 1), from: 1, to: 0)
+        #expect(cut > 0 && cut < 1)  // part way at the second press
+        d.begin(seq: 2, length: 0.28, curve: curve, at: 0.135)  // screen 1 leaves, screen 2 comes
+        var t = 0.135
+        while t < 0.135 + 0.28 {
+            t += 1.0 / 120
+            d.tick(at: t)
+            #expect(d.check(at: t) == (t < 0.135 + 0.28))
+        }
+        #expect(ClockedSide.side(progress: d.progress(leaving: 0), from: 0, to: -1) == -1)
+        #expect(ClockedSide.side(progress: d.progress(leaving: 1), from: 0, to: -1) == -1)
+        #expect(ClockedSide.side(progress: d.progress(entering: 2), from: 1, to: 0) == 0)
+        #expect(!d.running)
+    }
+
+    /// With no driver (the Mac, previews, tests) every move uses
     /// today's transitions; Reduce Motion has none, with or without the clock.
     @Test func noDriverIsTodaysPath() {
         #expect(MoveWay.of(reduceMotion: false, driver: false) == .today)

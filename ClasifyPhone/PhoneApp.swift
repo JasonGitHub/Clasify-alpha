@@ -20,7 +20,7 @@ struct PhoneApp: App {
                 .background(PhoneWakeTouch(began: { model.touchBegan() }, ended: { model.touchesEnded() }))  // CLA-226
                 .statusBarHidden(true)
                 // The hidden Click lab switch (`clicklab.on`, 7 Center presses on About). Remove before 1.0.
-                .overlay(alignment: .topTrailing) { ClickLabGate(store: model.store, clockMoves: $model.clockMoves) }
+                .overlay(alignment: .topTrailing) { ClickLabGate(store: model.store) }
         }
         // Back from the Settings app, Access is off checks again (as the Mac's didBecomeActive).
         .onChange(of: phase) { _, new in
@@ -45,8 +45,6 @@ struct PhoneApp: App {
 /// the store redraws only this, and with the switch off the lab is never built.
 private struct ClickLabGate: View {
     let store: Store
-    /// Move-120 plan 3: the "Clock moves (test)" switch (`PhoneModel.clockMoves`).
-    @Binding var clockMoves: Bool
 
     var body: some View {
         #if DEBUG
@@ -55,19 +53,15 @@ private struct ClickLabGate: View {
         let argument = false
         #endif
         Group {
-            if store.state.clickLab || argument { ClickLab(clockMoves: $clockMoves) }
+            if store.state.clickLab || argument { ClickLab() }
         }
         .onChange(of: store.state.clickLab || argument) { _, active in
-            if !active {
-                Clicker.shared.useSystemSound(false)
-                clockMoves = false  // move-120 plan 3: the lab off turns the test moves off too
-            }
+            if !active { Clicker.shared.useSystemSound(false) }
         }
     }
 }
 
 private struct ClickLab: View {
-    @Binding var clockMoves: Bool
     @State private var visible = false
     @State private var systemSound = false
     @State private var switching = false
@@ -113,12 +107,6 @@ private struct ClickLab: View {
                                 if burst == nil { play() } else { stop() }
                             }
                             .disabled(switching)
-                        }
-                        if Features(.phone).clockMoves {
-                            Section("Screen moves") {
-                                Toggle("Clock moves (test)", isOn: $clockMoves)
-                                Text("Push, pop and the doors move on the app's own 120 Hz clock. Off at each start.")
-                            }
                         }
                         Section("Listen on the phone") {
                             Text("Compare A and B at 25%, zero and full media volume. Repeat with Silent Mode on. Tap Done to try the selected player on the wheel.")

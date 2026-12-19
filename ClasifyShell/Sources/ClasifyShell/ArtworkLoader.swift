@@ -236,6 +236,18 @@ public final class ArtworkLoader {
         startLine()
     }
 
+    /// Covers flow (first run, `Effect.firstRunMenuCovers`): loads the first main menu's covers
+    /// into memory (and, on the phone, onto disk) and returns when each one is in memory or its
+    /// load ended (also a failure, or an ID that never loads). They are kept while the main menu
+    /// holds them (`heldMainCovers`), so it opens with them drawn. The flow never waits past its
+    /// cap: the reducer ends the part when the cap comes, whatever this returns.
+    public func prefetch(_ ids: [String]) async {
+        for id in ids where cached(id) == nil { load(id) }
+        while ids.contains(where: { loading.contains($0) }) {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
     /// CLA-308: the cover neither loads nor is in memory.
     private func idle(_ coverID: String) -> Bool { !loading.contains(coverID) && cached(coverID) == nil }
 
@@ -337,7 +349,10 @@ public final class ArtworkLoader {
         // behind the song panel.
         ids.formUnion(state.coverFlowCovers(large: large))  // CLA-202, CLA-235: playlists too
         // The iPhone first run (PR C): the person's covers that ride in while "Music" is written.
-        if state.firstRunFade, state.firstRun.startAt != nil, !state.firstRun.exited { ids.formUnion(state.firstRun.covers) }
+        if state.firstRunFade, state.firstRun.startAt != nil, !state.firstRun.exited {
+            ids.formUnion(state.firstRun.covers)
+            ids.formUnion(state.firstRun.menuCovers ?? [])  // covers flow: kept until the main menu holds them
+        }
         // Pay screen 2b: the cover of the song that waits.
         if state.top.screen == .pay, let id = state.payTrack?.coverID { ids.insert(id) }
         guard let ref = state.current else { return ids }

@@ -325,8 +325,8 @@ struct PocketScreen: View {
         }
     }
 
-    /// Move-120 plan 3: the moves that take their place from the phone's clock with the test switch
-    /// on (the push, the pop and the doors), for the move line's "clocked yes".
+    /// Move-120 plan 3: the moves that take their place from the phone's clock (the push, the pop
+    /// and the doors), for the move line's "clocked yes".
     private var clocked: Bool {
         MoveWay.of(reduceMotion: reduceMotion, driver: moveDriver != nil) == .clocked
             && (state.navMove == .push || state.navMove == .doors)
@@ -435,6 +435,13 @@ struct PocketScreen: View {
                     VStack(spacing: 0) {
                         header
                         Pocket.line.frame(height: 1)
+                    }
+                    .overlay(alignment: .topLeading) {
+                        // Move-120 (log only): a marker rides with the title bar too, which the
+                        // doors move on their own after the panes (Codex on #1059).
+                        if let moveMarker {
+                            moveMarker().frame(width: 1, height: 1).allowsHitTesting(false).accessibilityHidden(true)
+                        }
                     }
                     .modifier(DoorsHeader())
                 }
@@ -550,7 +557,7 @@ struct PocketScreen: View {
         }
         .animation(moveAnimation, value: state.navSeq)
         .onChange(of: state.navSeq) {
-            // Move-120 plan 3: the phone's move clock (switch on) starts each animated move, with
+            // Move-120 plan 3: the phone's move clock starts each animated move, with
             // the animation's own time and curve. Without a driver nothing happens.
             guard let moveDriver, moveAnimation != nil else { return }
             moveDriver.begin(seq: state.navSeq, length: moveLength, curve: moveCurve, at: CACurrentMediaTime())
