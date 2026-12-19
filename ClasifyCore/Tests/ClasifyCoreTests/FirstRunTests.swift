@@ -174,6 +174,7 @@ import Testing
             send(&s, .tracksLoaded(token: token, playlist: s.albumsList, tracks: songs), now: 120)
             #expect(s.setupDone && s.loadedTracks.contains(s.albumsList) && s.firstRun.lateRead == nil)
             #expect(s.stack == [Frame(screen: .main)] && !s.top.error && !s.top.loading && s.beatUntil == 0)
+            #expect(s.tourOn)  // Codex P2: the tour starts once setup is done (the cap skipped its start)
         }
         // A late failure: the main menu stays, with no error screen.
         on {
@@ -182,7 +183,7 @@ import Testing
             let token = s.top.token
             send(&s, .tick, now: 116.5)
             send(&s, .tracksLoaded(token: token, playlist: s.albumsList, tracks: nil), now: 120)
-            #expect(s.stack == [Frame(screen: .main)] && !s.top.error && !s.setupDone && s.firstRun.lateRead == nil)
+            #expect(s.stack == [Frame(screen: .main)] && !s.top.error && !s.setupDone && s.firstRun.lateRead == nil && !s.tourOn)
         }
     }
 
@@ -229,10 +230,20 @@ import Testing
             send(&s, .firstRunMenuCoversLoaded, now: 104.6)
             #expect(close(s.firstRun.readyAt, 104.6) && close(s.firstRun.allSetAt, 107.95))
         }
-        on {  // no read ahead: the All read is not started
+        on {  // Codex P2: the All read failed before the playlist list came, with a playlist with no cover
             var s = newPhone()
-            s.features.readAhead = false
-            let fx = allowed(&s)
+            _ = allowed(&s)
+            read(&s, songs, now: 104)
+            send(&s, .artTracksRead(token: s.artReads[Playlist.allSongsID] ?? -1, playlist: Playlist.allSongsID, tracks: nil), now: 104.2)
+            send(&s, .playlistsRefreshed([focusInfo]), now: 104.5)
+            #expect(close(s.firstRun.playlistsAt, 104.5) && s.firstRun.menuCovers != nil)
+        }
+        on {  // offline at Allow: the All read is not started
+            var s = newPhone()
+            send(&s, .launch, .restored(token: 1, ok: false), now: 100)
+            send(&s, .select, now: 101)
+            s.offline = true
+            let fx = send(&s, .authDone(token: s.top.token, ok: true), now: 103)
             #expect(allRead(fx) == nil && close(s.firstRun.allAt, 103) && s.firstRun.allSkipped)
         }
         on {  // no main menu covers to load: that part ends at once

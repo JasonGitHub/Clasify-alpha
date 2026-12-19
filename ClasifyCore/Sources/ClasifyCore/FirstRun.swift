@@ -247,7 +247,10 @@ extension ReducerRun {
         guard s.firstRunRuns, !s.firstRunBox.value.exited, s.firstRunBox.value.playlistsAt == nil else { return }
         guard s.playlistsLoaded || failed else { return }
         let lists = s.library.filter { !Playlist.isHidden($0.id) && !Album.isID($0.id) }
-        if failed || again || allIn || lists.allSatisfy({ $0.coverID != nil }) { s.firstRunBox.value.playlistsAt = now }
+        // The All read ended (now or before the list came, also failed or not started): it was
+        // the last chance for the covers (Codex P2).
+        let allEnded = allIn || s.firstRunBox.value.allAt != nil
+        if failed || again || allEnded || lists.allSatisfy({ $0.coverID != nil }) { s.firstRunBox.value.playlistsAt = now }
     }
 
     /// Covers flow: once the library, the playlists and the All list are in, the first main
@@ -291,7 +294,14 @@ extension ReducerRun {
     /// library is in, setup is done, and a failure shows no error screen (CTO 12-19).
     @inline(never) mutating func firstRunLateRead(ok: Bool) {
         s.firstRunBox.value.lateRead = nil
-        if ok && !s.offline { endFirstRead() }
+        guard ok && !s.offline else { return }
+        endFirstRead()
+        // Codex P2: the tour starts as the main menu opens from setup (`tour()` in the reducer);
+        // the cap opened it before setup was done, so it starts now, on the main menu.
+        let steps: Set<Hint> = [.tourPlay, .tourNext, .tourMenu]
+        if s.setupDone, !s.tourOn, s.top.screen == .main, s.hintsDone.isDisjoint(with: steps) {
+            s.tourOn = true; s.tourRestAt = now
+        }
     }
 
     /// The small covers read answered. Its covers come first: they lead the tiles.
