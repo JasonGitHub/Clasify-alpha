@@ -41,6 +41,13 @@ public struct CoverFlowGlide: Sendable, Equatable {
     private var landed = 0, landedMax = 0, framesWithLanding = 0, landedNow = 0
     /// CTO 12-18 (build 122 log): the gaps over 25 ms with a cover load landed in them, and without.
     private var slowWithLanding = 0, slowWithout = 0
+    /// Build 139 log (429 ms gap with display ticks never later than 179 ms): each gap over 25 ms
+    /// (from, to), and each display tick with its period, so `gapsLine` can tell a busy main
+    /// thread from a strip that did not move.
+    private var slowGaps: [Span] = []
+    private var tickTimes: [TickTime] = []
+    struct Span: Equatable, Sendable { let from, to: Double }
+    struct TickTime: Equatable, Sendable { let time, period: Double }
 
     /// CLA-364: what the glide asked for (the display link's range); nil before CLA-364 ran.
     public var asked: FrameRateRequest.Asked?
@@ -73,6 +80,7 @@ public struct CoverFlowGlide: Sendable, Equatable {
             moving += time - last
             if time - last > 0.025 {
                 if landedNow > 0 { slowWithLanding += 1 } else { slowWithout += 1 }
+                slowGaps.append(Span(from: last, to: time))
             }
         } else {
             lastTick = nil  // the display link starts again with the glide
@@ -106,6 +114,7 @@ public struct CoverFlowGlide: Sendable, Equatable {
     /// A display tick at `time`; `period` is the screen's frame time then.
     public mutating func tick(at time: Double, period: Double) {
         self.period = period
+        tickTimes.append(TickTime(time: time, period: period))
         defer { lastTick = time }
         guard let last = lastTick else {
             framesSinceTick = 0
@@ -175,6 +184,27 @@ public struct CoverFlowGlide: Sendable, Equatable {
         guard clocked > 0 else { return "" }
         let clock = clocked == frames.count ? "clock on" : "clock \(clocked) of \(frames.count) frames"
         return "; \(clock): drawn steps \(ticks - noNewFrame) of ticks \(ticks); source follow \(follow), finger \(finger), glide \(glided)"
+    }
+
+    /// Build 139 log (CTO yes 15:34 JST 12-19, log only): the gaps over 25 ms, split by what the
+    /// display link saw in them. "main thread late": a tick in the gap came more than 1.5 periods
+    /// after the one before (the main thread was busy). "strip still": the ticks came on time, so
+    /// the strip did not move (a thumb pause, a hold on a cover). "no ticks": the link did not run.
+    /// "cover flow gaps: over 25 ms 70; main thread late 12, longest 179 ms; strip still 57,
+    /// longest 429 ms; no ticks 1". Nil with no frame.
+    public func gapsLine() -> String? {
+        guard !frames.isEmpty else { return nil }
+        var late: [Double] = [], still: [Double] = [], none = 0
+        for gap in slowGaps {
+            // The tick steps that overlap the gap: from the last tick at or before it to the first after.
+            let start = tickTimes.lastIndex { $0.time <= gap.from } ?? 0
+            let end = tickTimes.firstIndex { $0.time >= gap.to } ?? tickTimes.count - 1
+            guard start < end else { none += 1; continue }
+            let busy = (start + 1...end).contains { tickTimes[$0].time - tickTimes[$0 - 1].time > 1.5 * tickTimes[$0].period }
+            if busy { late.append(gap.to - gap.from) } else { still.append(gap.to - gap.from) }
+        }
+        return "cover flow gaps: over 25 ms \(slowGaps.count); main thread late \(late.count), longest \(ms(late.max() ?? 0)) ms; "
+            + "strip still \(still.count), longest \(ms(still.max() ?? 0)) ms; no ticks \(none)"
     }
 
     private func ms(_ seconds: Double) -> Int { Int((seconds * 1000).rounded()) }
