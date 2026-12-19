@@ -25,21 +25,20 @@ public enum MoveFrames {
     /// frame period seen during it: "..., asked 120 yes, display 8.3 ms".
     /// Move-120 probe (plan 2, S3): with `device`, the phone's heat and Reduce Motion follow
     /// low power: "..., low power no, thermal nominal, reduce motion no".
+    /// Move-120 plan 3b (CTO 12-19): when the move's drawn steps were measured (`drawnTimes`, at
+    /// least 2), the frames, fps and longest gap count those: what the screen drew, not the frames
+    /// SwiftUI made for the move (build 138: "17 frames, 60 fps" while 33 steps were drawn).
     public static func line(_ name: String, times: [Double], screenMax: Int, lowPower: Bool,
                             device: Device? = nil, request: FrameRateRequest.MoveReport? = nil) -> String {
+        let times = (request?.drawnTimes).flatMap { $0.count >= 2 ? $0 : nil } ?? times
         var end = "screen max \(screenMax), low power \(lowPower ? "yes" : "no")"
         if let device { end += ", thermal \(device.thermal), reduce motion \(device.reduceMotion ? "yes" : "no")" }
         if let request {
             let display = request.period.map { String(format: "%.1f", $0 * 1000) } ?? "-"
             end += ", \(request.asked.text), display \(display) ms"
             if let ticks = request.ticks { end += ", link ticks \(ticks)" }
-            if let kind = request.kind { end += ", link kind \(kind.rawValue)" }
             if let drawn = request.drawn { end += ", drawn steps \(drawn)" }
-            if let updates = request.updateTicks {
-                let every = request.updateEvery.map { String(format: "%.1f", $0 * 1000) } ?? "-"
-                end += ", update ticks \(updates) every \(every) ms"
-            }
-            if let ours = request.ourSteps { end += ", our clock steps \(ours)" }
+            if request.clocked { end += ", clocked yes" }  // move-120 plan 3
         }
         let count = "\(times.count) frame\(times.count == 1 ? "" : "s")"
         guard let first = times.first, let last = times.last, times.count > 1, last > first else {

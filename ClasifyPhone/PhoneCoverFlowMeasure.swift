@@ -1,4 +1,5 @@
 import ClasifyCore
+import ClasifySkins
 import Foundation
 import QuartzCore
 import UIKit
@@ -16,25 +17,39 @@ final class PhoneFrameRate: NSObject {
     let probe = CoverFlowGlideProbe()
     let requests: FrameRateRequests
     private var link: CADisplayLink?
-    /// Move-120 (log only, a test): way B's UIKit update link, only while a B move runs.
-    private var update: UIUpdateLink?
-    /// Move-120: the moving screen's drawn place at the last tick of the running move.
-    private var lastPlace: CGPoint?
-    /// Move-120 probe (C): the clock marker's drawn place at the last tick of the running C move.
-    private var lastClock: CGPoint?
+    /// Move-120: each marker's drawn place at the last tick of the running move.
+    private var lastPlaces: [ObjectIdentifier: CGPoint] = [:]
     /// First run 120: the app's one link, for the first run's log lines (`PhoneDevice.logFirstRun`).
     static weak var current: PhoneFrameRate?
+    /// Move-120 plan 3: the move clock the push, the pop and the doors take their place from
+    /// (`PhoneModel.moveDriver`); each link tick sets its time.
+    let driver = MoveDriver()
+    /// Move-120 plan 3: the watch that ends a clocked move with no tick for `MoveDriver.stall`.
+    private var watch: Task<Void, Never>?
 
     init(fastFrames: Bool) {
         requests = FrameRateRequests(enabled: fastFrames, now: { CACurrentMediaTime() })
         super.init()
         probe.asked = requests.request.glideAsked
         probe.onGlideStart = { [weak self] in self?.start() }
-        requests.onMoveStart = { [weak self] in
-            self?.start()
-            self?.followKind()  // move-120: way B starts with the move, not a tick later
-        }
+        requests.onMoveStart = { [weak self] in self?.start() }
+        driver.onBegin = { [weak self] in self?.clockBegan() }
         Self.current = self
+    }
+
+    /// Move-120 plan 3: a clocked move began: the link runs for it, and the watch ends it at its
+    /// end place if no tick comes for `MoveDriver.stall` (link held, app away, main thread late).
+    private func clockBegan() {
+        start()
+        guard watch == nil else { return }
+        watch = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(25))
+                guard let self else { return }
+                if !self.driver.check(at: CACurrentMediaTime()) { break }
+            }
+            self?.watch = nil
+        }
     }
 
     /// First run 120 (Jason "2 yes figure it out", 12-18): the first run asks until `until`
@@ -60,77 +75,36 @@ final class PhoneFrameRate: NSObject {
     @objc private func step(_ link: CADisplayLink) {
         guard !requests.request.held else { return stop() }
         let period = link.targetTimestamp - link.timestamp
-        countDrawnStep()
-        stepClock()
+        driver.tick(at: link.targetTimestamp)  // move-120 plan 3: the frame this tick prepares
+        countDrawnStep(at: link.timestamp)
         let gliding = probe.tick(at: link.timestamp, period: period)
         let moving = requests.tick(at: link.timestamp, period: period, gliding: false)
-        followKind()
-        if !gliding && !moving { stop() }
+        if !gliding && !moving && !driver.running { stop() }
     }
 
     private func stop() {
         link?.invalidate()
         link = nil
-        stopUpdate()
-        lastPlace = nil
-        lastClock = nil
+        lastPlaces = [:]
     }
 
-    /// Move-120 probe (plan 2, S2/S3): during a C move, count a tick at which the clock marker
-    /// is drawn at a new place, then move it again (`MoveClock`, no animation).
-    private func stepClock() {
-        guard requests.moveKind == .c, let place = ClockMarkerView.current?.drawnPlace() else {
-            lastClock = nil
+    /// Move-120: a tick at which a marker (`MoveMarkerView`, read from its presentation layer)
+    /// is not where it was at the last tick counts as one drawn step of the running move.
+    private func countDrawnStep(at time: Double) {
+        guard requests.moveAsks else {
+            lastPlaces = [:]
             return
         }
-        if let lastClock, lastClock != place { requests.ourStep() }
-        lastClock = place
-        MoveClock.shared.step += 1  // a plain state change: no animation is in effect here
-    }
-
-    /// Move-120: a tick at which the moving screen's drawn place (`MoveMarkerView`, read from
-    /// its presentation layer) is not where it was at the last tick counts as a drawn step.
-    private func countDrawnStep() {
-        guard requests.moveKind != nil, let place = MoveMarkerView.newest?.drawnPlace() else {
-            lastPlace = nil
-            return
+        var places: [ObjectIdentifier: CGPoint] = [:]
+        var moved = false
+        for marker in MoveMarkerView.all.allObjects {
+            guard let place = marker.drawnPlace() else { continue }
+            let id = ObjectIdentifier(marker)
+            if let last = lastPlaces[id], last != place { moved = true }
+            places[id] = place
         }
-        if let lastPlace, lastPlace != place { requests.drawnStep() }
-        lastPlace = place
-    }
-
-    /// Move-120: way B's update link runs exactly while a B move asks, and never in Low Power
-    /// Mode (the same rules as way A: app in front, screen lit, switch on, under the cap).
-    private func followKind() {
-        if requests.moveKind == .b && !ProcessInfo.processInfo.isLowPowerModeEnabled {
-            startUpdate()
-        } else {
-            stopUpdate()
-        }
-    }
-
-    private func startUpdate() {
-        guard update == nil, let window = MoveMarkerView.newest?.window ?? Self.keyWindow else { return }
-        let update = UIUpdateLink(view: window, actionTarget: self, selector: #selector(updateTick(_:_:)))
-        update.preferredFrameRateRange = CAFrameRateRange(minimum: Float(FrameRateRequest.minimum),
-                                                          maximum: Float(FrameRateRequest.maximum),
-                                                          preferred: Float(FrameRateRequest.preferred))
-        update.requiresContinuousUpdates = true
-        update.isEnabled = true
-        self.update = update
-    }
-
-    private func stopUpdate() {
-        update?.isEnabled = false
-        update = nil
-    }
-
-    /// Way B asks for the UI update cycle at 120. Move-120 probe (S1): each callback is counted,
-    /// so the line shows whether B ran and how often.
-    @objc private func updateTick(_ link: UIUpdateLink, _ info: UIUpdateInfo) { requests.updateTick() }
-
-    private static var keyWindow: UIWindow? {
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        if moved { requests.drawnStep(at: time) }
+        lastPlaces = places
     }
 
     /// True while the app is not in front or the screen is dark (Screen On): no request and no

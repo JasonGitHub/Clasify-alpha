@@ -25,6 +25,9 @@ final class PhoneModel {
     /// CLA-308, CLA-364: the one display link: the Cover Flow glide measure and the 120 Hz request
     /// of the large moves.
     let frameRate = PhoneFrameRate(fastFrames: Features(.phone).fastFrames)
+    /// Move-120 plan 3 (Jason "Yes quite smooth" 14:23 JST 12-19, build 138): the push, the pop
+    /// and the doors take their place from the app's own 120 Hz clock (`frameRate.driver`).
+    var moveDriver: MoveDriver? { Features(.phone).clockMoves ? frameRate.driver : nil }
     /// CLA-308 part 1: when the small copies are built (`CoverFlowTiny.Builds`), whether Cover
     /// Flow showed at the last tick (an opening is a visit), and whether the account was signed in.
     @ObservationIgnored private var tinyBuilds = CoverFlowTiny.Builds()

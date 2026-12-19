@@ -13,15 +13,17 @@ struct PhoneDevice: View {
     let feel: WheelFeel
     /// The skin's inputs, by way of the model (the center button's haptic tap).
     let send: (Action) -> Void
+    /// Move-120 plan 3: the phone's move clock (`PhoneModel.moveDriver`).
+    var moveDriver: MoveDriver? = nil
 
     var body: some View {
         PocketSkin(phoneState: store.state) { send($0) }
             .environment(\.artwork, artwork)
             .environment(\.wheelFeel, feel)
             .background(Color.black.ignoresSafeArea())
+            .environment(\.moveDriver, moveDriver)  // move-120 plan 3: nil = today's moves
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
             .environment(\.moveMarker) { AnyView(MoveMarker()) }  // move-120: log only
-            .overlay(alignment: .topLeading) { ClockMarker() }  // move-120 probe: log only, clear 1 x 1
             .environment(\.firstRunFrames, Self.logFirstRun)  // first run "Fade in": log only
             .environment(\.firstRunCoverLog) { PlayLog.shared.add($0) }  // first run v2: covers loaded, log only
             .environment(\.firstRunMark) { Self.marks[$0] = CACurrentMediaTime() }  // first run 120: log only
@@ -51,16 +53,23 @@ struct PhoneDevice: View {
     /// CLA-364: with what the move asked for and the display period seen during it.
     @MainActor static func logMove(_ name: String, _ times: [Double], _ request: FrameRateRequest.MoveReport?) {
         let screen = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
-        // Move-120 (Codex on #1037): the marker rides only with the sliding screen; flips, flights
-        // and doors move parts it is not in, so their drawn steps are not measured (no field).
+        // Move-120 (Codex on #1037, #1059): the markers ride with the sliding screens and, in the
+        // doors, with the pane's door and the title bar; flips and flights move parts they are not in, so their drawn
+        // steps are not measured (no field, SwiftUI's frames).
         var request = request
-        if name != "push" && name != "pop" { request?.drawn = nil }
+        if !Self.measured.contains(name) {
+            request?.drawn = nil
+            request?.drawnTimes = nil
+        }
         let device = MoveFrames.Device(thermal: Self.thermal(ProcessInfo.processInfo.thermalState),
                                        reduceMotion: UIAccessibility.isReduceMotionEnabled)
         PlayLog.shared.add(MoveFrames.line(name, times: times, screenMax: screen?.maximumFramesPerSecond ?? 0,
                                                lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, device: device,
                                                request: request))
     }
+
+    /// Move-120: the moves whose drawn steps the markers measure.
+    nonisolated static let measured: Set<String> = ["push", "pop", "doors open", "doors close"]
 
     /// Move-120 probe: the phone's heat in the move line's words.
     nonisolated static func thermal(_ state: ProcessInfo.ThermalState) -> String {

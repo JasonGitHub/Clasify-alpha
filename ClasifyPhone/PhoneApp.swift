@@ -13,7 +13,8 @@ struct PhoneApp: App {
 
     var body: some Scene {
         WindowGroup {
-            PhoneDevice(store: model.store, artwork: model.artwork.artwork, feel: model.wheelFeel) { model.send($0) }
+            PhoneDevice(store: model.store, artwork: model.artwork.artwork, feel: model.wheelFeel,
+                        send: { model.send($0) }, moveDriver: model.moveDriver)
                 .environment(\.coverFlowGlide, model.frameRate.probe)  // CLA-308 (log only)
                 .environment(\.frameRateRequests, model.frameRate.requests)  // CLA-364
                 .background(PhoneWakeTouch(began: { model.touchBegan() }, ended: { model.touchesEnded() }))  // CLA-226
