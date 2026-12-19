@@ -383,7 +383,10 @@ final class PhoneModel {
     }
 
     /// CLA-226: the app's state changed: a battery line.
-    func appPhase(_ name: String) { batteryLog.appState(name) }
+    func appPhase(_ name: String) {
+        batteryLog.appState(name)
+        haptics?.phase(name)  // log only (Jason 👍 11:27 JST 12-19)
+    }
 
     /// CLA-269: back on the screen. The account may have changed while the app was away.
     func appActive() {
