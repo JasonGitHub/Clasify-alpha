@@ -22,6 +22,10 @@ final class PhoneSavedLists {
     private var leftWhileBuilding = false
     /// The store's drop count already handled (`AppState.savedListsDropped`).
     private var dropsSeen = 0
+    /// The account session seen last (`AppState.offlineSession`, which grows at each sign-out and
+    /// account change). Codex on #1078: a change and its new sign-in can both fall between two
+    /// beats, so the signed-in state alone can miss it.
+    private var sessionSeen: Int?
     /// The account watch's base keys, kept in the file (CTO point 1).
     var accountKeys: () -> Set<String>? = { nil }
 
@@ -43,6 +47,10 @@ final class PhoneSavedLists {
     /// The beat, and `leaving` when the app leaves the front.
     func update(from state: AppState, leaving: Bool = false) {
         guard file != nil, state.features.savedLists else { return }
+        if let seen = sessionSeen, seen != state.offlineSession {  // another session: that account's file goes
+            run(writes.newAccount(), leaving: leaving)
+        }
+        sessionSeen = state.offlineSession
         if state.savedListsDropped > dropsSeen {  // the first library read was another account's
             dropsSeen = state.savedListsDropped
             run(writes.newAccount(), leaving: leaving)
@@ -59,7 +67,7 @@ final class PhoneSavedLists {
         case .none: break
         case .build(generation: let generation):
             guard let state else { return }
-            if building { writes.buildLater(); return }  // the next look after it builds again  // the next beat after it builds again
+            if building { writes.buildLater(); return }  // the next look after it builds again
             build(state, generation: generation, leaving: leaving)
         case .write(let lists):
             onDisk = lists

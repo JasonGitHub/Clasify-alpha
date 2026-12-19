@@ -191,6 +191,17 @@ import Testing
         #expect(s.listsFromFile.isEmpty && s.savedListsDropped == 1 && s.library.isEmpty)
     }
 
+    /// Codex on #1078: the phone removes the file when the account session changes, also when
+    /// the change and the new sign-in come between two beats (`offlineSession` grows).
+    @Test func anAccountChangeStartsANewSession() {
+        var s = SavedListsStoreTests().launched()
+        send(&s, .listsRemembered(Self.file))
+        let before = s.offlineSession
+        send(&s, .accountChanged)
+        send(&s, .restored(token: s.authAttempt, ok: true))
+        #expect(s.signedIn && s.offlineSession != before && s.listsFromFile.isEmpty)
+    }
+
     // MARK: - The play log: counts only
 
     @MainActor @Test func thePlayLogSaysHowManyListsShowedWithNoNames() {
