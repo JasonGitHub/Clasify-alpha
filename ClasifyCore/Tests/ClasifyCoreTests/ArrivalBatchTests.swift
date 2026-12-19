@@ -11,9 +11,10 @@ import Testing
     /// No link: each arrival redraws at once, as before.
     @Test func withNoFramesEachArrivalRedrawsAtOnce() {
         var b = ArrivalBatch()
-        #expect(b.landed(at: 0, framed: false))
-        #expect(b.landed(at: 0.001, framed: false))
-        #expect(!b.frame())  // nothing waits
+        let first = b.landed(at: 0, framed: false), second = b.landed(at: 0.001, framed: false)
+        #expect(first && second)
+        let frame = b.frame()
+        #expect(!frame)  // nothing waits
     }
 
     /// Three arrivals in one frame: one redraw, at the frame.
@@ -24,10 +25,13 @@ import Testing
         #expect(redraws == 0 && b.waiting)
         if b.frame() { redraws += 1 }
         #expect(redraws == 1 && !b.waiting)
-        #expect(!b.frame())  // a frame with no arrival: no redraw
+        let empty = b.frame()
+        #expect(!empty)  // a frame with no arrival: no redraw
         // An arrival after the frame waits for the next one.
-        #expect(!b.landed(at: 0.010, framed: true))
-        #expect(b.frame() && !b.waiting)
+        let later = b.landed(at: 0.010, framed: true)
+        #expect(!later)
+        let next = b.frame()
+        #expect(next && !b.waiting)
     }
 
     /// The hard rule over a run: no arrival is left without its redraw. After every frame
@@ -54,10 +58,12 @@ import Testing
     /// The link stops, or a frame does not come: the arrivals wait at most `maxWait`.
     @Test func aLateFrameNeverHoldsAnArrivalPastTheMaxWait() {
         var b = ArrivalBatch()
-        #expect(!b.landed(at: 1.000, framed: true))
+        let landed = b.landed(at: 1.000, framed: true)
+        #expect(!landed)
         #expect(!b.overdue(at: 1.000 + ArrivalBatch.maxWait - 0.001))
         #expect(b.overdue(at: 1.000 + ArrivalBatch.maxWait))
-        #expect(b.frame())  // the loader's own timer redraws
+        let timer = b.frame()
+        #expect(timer)  // the loader's own timer redraws
         #expect(!b.overdue(at: 9))  // nothing waits: nothing overdue
         #expect(ArrivalBatch.maxWait <= 0.034)  // two 60 Hz frames
     }
@@ -66,8 +72,9 @@ import Testing
     /// redraws at once, and the waiting one with it.
     @Test func anArrivalWithNoFramesAlsoRedrawsTheWaitingOnes() {
         var b = ArrivalBatch()
-        #expect(!b.landed(at: 0, framed: true))
-        #expect(b.landed(at: 0.002, framed: false))
-        #expect(!b.waiting && !b.frame())
+        let framed = b.landed(at: 0, framed: true), unframed = b.landed(at: 0.002, framed: false)
+        #expect(!framed && unframed)
+        let frame = b.frame()
+        #expect(!b.waiting && !frame)
     }
 }
