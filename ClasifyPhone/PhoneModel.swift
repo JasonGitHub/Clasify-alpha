@@ -129,6 +129,9 @@ final class PhoneModel {
         self.store = store
         self.player = player  // CLA-365 PR B
         artwork.glide = frameRate.probe  // CLA-308 (log only)
+        // Smooth moves C2: while the display link runs, cover arrivals redraw once per frame.
+        artwork.framed = { [weak frameRate] in frameRate?.linkRuns ?? false }
+        frameRate.onFrame = { [weak artwork] in artwork?.flushArrivals() }
         let batteryLog = PhoneBatteryLog(store: store)
         self.batteryLog = batteryLog
         accountWatch = PhoneAccountWatch(store: store, library: library)

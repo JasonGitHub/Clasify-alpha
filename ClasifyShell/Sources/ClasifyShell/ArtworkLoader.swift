@@ -190,6 +190,33 @@ public final class ArtworkLoader {
 
     @ObservationIgnored private var tinyRedraws = CoverFlowTiny.Redraws()
 
+    /// Smooth moves C2 (Jason's OK 19:38 JST 12-19): true while the phone's display link runs
+    /// (a screen move, a hold, a glide). Then cover arrivals redraw once per frame (`flushArrivals`
+    /// at each link tick and at its end), never later than `ArrivalBatch.maxWait`. Nil (the Mac):
+    /// each arrival redraws at once, as before.
+    @ObservationIgnored public var framed: (@MainActor () -> Bool)?
+    @ObservationIgnored private var arrivals = ArrivalBatch()
+
+    /// A load ended (its picture is in memory, or it failed): the skins redraw now, or at the
+    /// next frame while the link runs.
+    private func landedArrival() {
+        let waited = arrivals.waiting
+        if arrivals.landed(at: CACurrentMediaTime(), framed: framed?() == true) {
+            arrived += 1
+        } else if !waited {
+            // A frame that does not come (the link stopped) never holds the redraw past `maxWait`.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(ArrivalBatch.maxWait))
+                self?.flushArrivals()
+            }
+        }
+    }
+
+    /// Smooth moves C2: a display link frame or its end: the arrivals that waited redraw now.
+    public func flushArrivals() {
+        if arrivals.frame() { arrived += 1 }
+    }
+
     /// Sign-out: the copies and their keys go (the next account has other covers).
     public func dropTiny() {
         tiny.drop()
@@ -435,7 +462,7 @@ public final class ArtworkLoader {
         Task {
             defer {
                 loading.remove(coverID)
-                arrived += 1
+                landedArrival()  // smooth moves C2: once per frame while the display link runs
                 // CLA-308: a line load ended, so the next cover in the line can start.
                 if flow.loadEnded(coverID) { startLine() }
             }
