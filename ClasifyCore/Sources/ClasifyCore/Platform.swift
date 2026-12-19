@@ -149,9 +149,10 @@ public struct Features: Equatable, Sendable {
     /// The hidden Click lab switch (`Settings.clickLab`): 7 Center presses within 3 s on About.
     /// The phone only. Remove before 1.0.
     public var clickLab: Bool
-    /// Move-120 plan 3 (CTO 12-19, a test build): the Click lab's switch "Clock moves (test)", off
-    /// at each start, lets the push, the pop and the doors take their place from the app's own
-    /// 120 Hz clock (`MoveDriver`). The phone only. Remove before 1.0 if the proof fails.
+    /// Move-120 plan 3 (Jason "Yes quite smooth" 14:23 JST 12-19, build 138: 32-34 drawn steps of
+    /// ~35 ticks, was 16): the push, the pop and the doors take their place from the app's own
+    /// 120 Hz clock (`MoveDriver`), not from SwiftUI's animation, which the phone draws at 60. The
+    /// phone only; the Mac moves as before.
     public var clockMoves: Bool
 
     public init(_ platform: Platform) {

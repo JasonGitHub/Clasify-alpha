@@ -6,7 +6,7 @@ import SwiftUI
 /// So with a driver, the push, the pop and the whole-screen moves (doors too) take their place
 /// from the app's own clock: the phone sets `now` on each display link tick, and the skin turns
 /// the time into the place with the curve it uses today. Without a driver (the Mac, previews,
-/// tests, the switch off) nothing changes.
+/// tests) nothing changes.
 ///
 /// The driver holds plain times, in seconds on one clock (the phone: `CACurrentMediaTime`).
 @MainActor @Observable public final class MoveDriver {
@@ -143,7 +143,7 @@ extension EnvironmentValues {
 }
 
 /// Move-120 plan 3: how a screen move is drawn. `.today` (no driver: the Mac, previews, tests, the
-/// phone with the test switch off) is exactly the transitions as before the clock.
+/// iPhone app without its clock) is exactly the transitions as before the clock.
 enum MoveWay: Equatable {
     case none  // Reduce Motion: no move
     case today
