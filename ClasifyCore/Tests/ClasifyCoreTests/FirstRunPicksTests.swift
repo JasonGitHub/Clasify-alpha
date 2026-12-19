@@ -29,10 +29,12 @@ import Testing
             #expect(born.first! > -1.1 + 0.34 - 1e-9 && born.first! < -1.1 + 0.84)
             #expect(zip(born, born.dropFirst()).allSatisfy { $1 - $0 >= 0.34 - 1e-9 && $1 - $0 <= 0.84 + 1e-9 })
         }
-        #expect(slots.allSatisfy { $0.f >= 0.22 && $0.f <= 0.78 && $0.size >= 30 && $0.size <= 38 })
+        #expect(slots.allSatisfy { $0.f >= 0.22 && $0.f <= 0.78 && $0.size >= 26 && $0.size <= 40 })
+        // Glossy cards (chip 11): 70 + 30 z units a second, 26 + 14 z units, `ff` across the wave.
         let s = slots[5]
-        #expect(s.x(at: s.born) == 650 && abs(s.x(at: s.born + 2) - 480) < 1e-9)
-        #expect(!s.shows(at: s.born + (710 + 1) / 85.0))  // gone past x -60
+        #expect(s.x(at: s.born) == 650 && abs(s.x(at: s.born + 2) - (650 - 2 * (70 + 30 * s.z))) < 1e-9)
+        #expect(abs(s.size - (26 + 14 * s.z)) < 1e-9 && abs(s.across - (0.5 + (s.f - 0.5) * 1.2)) < 1e-9)
+        #expect(!s.shows(at: s.born + (710 + 1) / s.speed))  // gone past x -60
         #expect(!slots[0].shows(at: 0.49) && slots[0].shows(at: 0.5) && slots[0].fadeInAt == 0.5)  // none before 0.5 s
     }
 

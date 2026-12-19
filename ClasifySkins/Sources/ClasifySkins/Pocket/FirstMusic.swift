@@ -156,8 +156,8 @@ enum FirstMusic {
     /// A flowing cover's height and tilt at `x` on its silk wave, at the silk's own (slowed)
     /// clock `waves`, so it stays on the line it rides through the hold and the exit.
     static func onWave(_ slot: FirstRunPicks.Slot, x: Double, waves: Double) -> (y: Double, angle: Double) {
-        let y = FirstHello.ribbon(slot.lane, slot.f, x: x, clock: waves)
-        let y2 = FirstHello.ribbon(slot.lane, slot.f, x: x + 6, clock: waves)
+        let y = FirstHello.ribbon(slot.lane, slot.across, x: x, clock: waves)
+        let y2 = FirstHello.ribbon(slot.lane, slot.across, x: x + 6, clock: waves)
         return (y, atan2(y2 - y, 6) * 0.55)
     }
     /// The silk's clock (`T`, seconds since the opening) slows to ~45 % from 0.3 s before "You’re
@@ -201,53 +201,94 @@ enum FirstMusic {
 
     // MARK: Drawing
 
-    /// The hello colors' glow under a flying cover (the mock draws a radial gradient per cover):
-    /// 7 sprites, one per color, made once.
-    @MainActor static let glows: [CGImage] = {
-        let side = 64, space = CGColorSpace(name: CGColorSpace.sRGB)!
-        return ([0x8e5cc6, 0x2d8be0, 0x3fb6c9, 0x5cc24a, 0xf2c230, 0xf28a30, 0xe65c9c] as [UInt32]).compactMap { v in
-            guard let c = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-            let (r, g, b) = (CGFloat(v >> 16 & 255) / 255, CGFloat(v >> 8 & 255) / 255, CGFloat(v & 255) / 255)
-            let colors = [CGColor(srgbRed: r, green: g, blue: b, alpha: 1), CGColor(srgbRed: r, green: g, blue: b, alpha: 0)] as CFArray
-            guard let gradient = CGGradient(colorsSpace: space, colors: colors, locations: [0, 1]) else { return nil }
-            let mid = CGPoint(x: Double(side) / 2, y: Double(side) / 2), unit = Double(side) / 2.2  // the square is 2.2 x size
-            c.drawRadialGradient(gradient, startCenter: mid, startRadius: 0.3 * unit, endCenter: mid, endRadius: 1.05 * unit,
-                                 options: [.drawsBeforeStartLocation])
-            return c.makeImage()
-        }
-    }()
+    /// A glossy card's soft shadow (chip 11 `card()`: `shadowBlur` 5 + 9 z canvas pixels, 2 to a
+    /// unit), made once per slot at its size before it grows: the blurred rounded square in the
+    /// shadow color (16, 26, 46), drawn with the shadow's alpha. No blur runs per frame (glow rules).
+    /// `pad`: units of blur round the square.
+    @MainActor static let shadows: [(image: CGImage, pad: Double)?] = FirstRunPicks.slots.map { shadowSprite(z: $0.z, size: $0.size) }
 
-    /// The pen's rainbow (`MG`), along the path from x 18 to 605.
-    static let penGradient = Gradient(colors: FirstHello.colors)
+    static func shadowSprite(z: Double, size: Double) -> (image: CGImage, pad: Double)? {
+        let k = 4.0  // bitmap pixels a unit
+        let blur = (5 + 9 * z) / 2  // in units (the mock's canvas has 2 pixels a unit)
+        let pad = 1.5 * blur + 1  // 3 sigma (sigma = blur / 2)
+        let side = Int(((size + 2 * pad) * k).rounded(.up)), space = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let c = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        // The square is drawn one bitmap to the left; its shadow, moved one bitmap right, lands inside.
+        let away = CGFloat(side)
+        c.setShadow(offset: CGSize(width: away, height: 0), blur: blur * k,
+                    color: CGColor(srgbRed: 16 / 255, green: 26 / 255, blue: 46 / 255, alpha: 1))
+        let square = CGRect(x: pad * k - away, y: pad * k, width: size * k, height: size * k)
+        c.addPath(CGPath(roundedRect: square, cornerWidth: 0.09 * size * k, cornerHeight: 0.09 * size * k, transform: nil))
+        c.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+        c.fillPath()
+        return c.makeImage().map { ($0, pad) }
+    }
 
-    /// One cover (`cover()`): its glow, the cover, and a white flash, at (x, y) px, turned by
-    /// `angle`, `size` px wide.
-    static func drawCover(_ context: GraphicsContext, _ image: GraphicsContext.ResolvedImage, glows: [GraphicsContext.ResolvedImage],
-                          x: Double, y: Double, angle: Double, size: Double, alpha: Double, flash: Double, glow: Double) {
+    /// A glossy card's look at `t` (chip 11 `flow()`): its size (it grows as it comes forward to
+    /// the left), its alpha (soft at the screen edges, no glow behind), its 3D turn with the wave
+    /// (`yaw`, radians) and where the sheen is across it (it sweeps once near the middle).
+    static func cardLook(_ slot: FirstRunPicks.Slot, index k: Int, t: Double, x: Double, angle: Double)
+        -> (size: Double, alpha: Double, yaw: Double, sheen: Double) {
+        let grow = 0.82 + 0.3 * (1 - x / 600)
+        let edge = FirstHello.smooth(x / 80) * FirstHello.smooth((600 - x) / 80)
+        let yaw = min(1, max(-1, angle * 2.4 + 0.28 * sin(0.9 * t + 1.7 * Double(k))))
+        return (slot.size * grow, (0.9 + 0.1 * slot.z) * fadeIn(slot, at: t) * edge, yaw, (x - 330 + 60 * slot.z) / 170)
+    }
+
+    static let cardBase = Color(red: 0x20 / 255, green: 0x24 / 255, blue: 0x2b / 255)
+    static func shade(_ alpha: Double) -> Color { Color(red: 8 / 255, green: 12 / 255, blue: 20 / 255).opacity(alpha) }
+    static let sheenGradient = Gradient(stops: [.init(color: .white.opacity(0), location: 0), .init(color: .white.opacity(0.26), location: 0.5),
+                                                .init(color: .white.opacity(0), location: 1)])
+
+    /// One glossy card (chip 11 `card()`), in canvas units: at (x, y), turned by `angle`, then
+    /// turned in 3D by `yaw` (drawn flat: x times cos, y sheared by 0.16 sin), `size` wide with
+    /// corners of 0.09 size. Under it its soft shadow, then the base color, the cover in its true
+    /// colors, the far side a little darker, the sheen (added light) and a white edge line.
+    static func drawCard(_ context: GraphicsContext, _ image: GraphicsContext.ResolvedImage,
+                         shadow: (image: GraphicsContext.ResolvedImage, pad: Double, base: Double)?,
+                         x: Double, y: Double, angle: Double, size: Double, alpha: Double, yaw: Double, sheen: Double,
+                         z: Double, light: Double) {
         guard alpha > 0.001, size > 0 else { return }
+        let h = size / 2, box = CGRect(x: -h, y: -h, width: size, height: size), radius = 0.09 * size
+        let turn = CGAffineTransform(a: cos(yaw), b: 0.16 * sin(yaw), c: 0, d: 1, tx: 0, ty: 0)
+        if let shadow {  // the canvas shadow's offset is on the screen, 1 + 1.5 z units down
+            var s = context
+            s.translateBy(x: x, y: y + 1 + 1.5 * z)
+            s.rotate(by: .radians(angle))
+            s.concatenate(turn)
+            s.opacity = alpha * (0.16 + 0.2 * z + 0.12 * (1 - light))
+            let pad = shadow.pad * size / shadow.base
+            s.draw(shadow.image, in: box.insetBy(dx: -pad, dy: -pad))
+        }
         var c = context
         c.translateBy(x: x, y: y)
         c.rotate(by: .radians(angle))
-        if glow > 0, !glows.isEmpty {
-            let i = min(glows.count - 1, max(0, Int((clamp(x / 600) * 6).rounded())))
-            var g = c
-            g.blendMode = .plusLighter
-            g.opacity = glow * alpha
-            g.draw(glows[i], in: CGRect(x: -size * 1.1, y: -size * 1.1, width: size * 2.2, height: size * 2.2))
-        }
-        let square = CGRect(x: -size / 2, y: -size / 2, width: size, height: size)
+        c.concatenate(turn)
         c.opacity = alpha
-        if size < 20 {  // a small cover gets a white frame, 1.2 px each side (`OPT` D)
-            c.fill(Path(square.insetBy(dx: -1.2, dy: -1.2)), with: .color(.white.opacity(0.95)))
+        let card = Path(roundedRect: box, cornerRadius: radius, style: .circular)
+        c.fill(card, with: .color(cardBase))
+        var inner = c
+        inner.clip(to: card)
+        inner.draw(image, in: box)
+        let dark = abs(sin(yaw)) * 0.28
+        if dark > 0 {  // the side turned away
+            inner.fill(Path(box), with: .linearGradient(Gradient(colors: [shade(dark), shade(0)]),
+                                                         startPoint: CGPoint(x: yaw > 0 ? -h : h, y: 0),
+                                                         endPoint: CGPoint(x: yaw > 0 ? h : -h, y: 0)))
         }
-        c.draw(image, in: square)
-        if flash > 0 {
-            c.blendMode = .plusLighter
-            c.opacity = alpha * flash
-            c.fill(Path(square), with: .color(.white))
+        if sheen > -1.2, sheen < 1.2 {
+            let p = sheen * size * 1.1
+            var gloss = inner
+            gloss.blendMode = .plusLighter
+            gloss.fill(Path(box), with: .linearGradient(sheenGradient, startPoint: CGPoint(x: p - h, y: -h), endPoint: CGPoint(x: p + h, y: h)))
         }
+        c.stroke(Path(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), cornerRadius: radius, style: .circular),
+                 with: .color(.white.opacity(0.55)), lineWidth: 1)
     }
+
+    /// The pen's rainbow (`MG`), along the path from x 18 to 605.
+    static let penGradient = Gradient(colors: FirstHello.colors)
 
     /// The pen of light: a wide soft line, the rainbow line and a white core, added as light; on
     /// the light screen (`light`) the rainbow is drawn normally too (`penPath()`).
@@ -494,19 +535,21 @@ struct FirstMusicView: View {
     /// layer the silk is on.
     private func drawFlow(_ context: inout GraphicsContext, t: Double, clock: Double, fade: Double, wordFade: Double, still: Bool,
                           images: [String: CGImage], shown: [(slot: Int, cover: String)]) {
-        // The covers, in the mock's canvas pixels, the small ones (low z) first.
+        // The covers as glossy cards (chip 11), in the mock's canvas units, the far ones (low z)
+        // first: near cards pass far ones on top.
         if !still, t >= FirstRunPicks.w0 {
-            let glows = FirstMusic.glows.map { context.resolve(Image(decorative: $0, scale: 1)) }
             var px = context
             px.scaleBy(x: 0.5, y: 0.5)
-            let slots = FirstRunPicks.slots
+            let slots = FirstRunPicks.slots, shadows = FirstMusic.shadows, light = FirstMusic.light(at: t)
             for (i, id) in shown.sorted(by: { slots[$0.slot].z < slots[$1.slot].z }) {
                 guard let image = images[id] else { continue }  // it left memory: none drawn
                 let slot = slots[i], x = slot.x(at: t)
                 let (y, angle) = FirstMusic.onWave(slot, x: x, waves: clock)
-                FirstMusic.drawCover(px, context.resolve(Image(decorative: image, scale: 1)), glows: glows, x: x, y: y,
-                                     angle: angle, size: slot.size,
-                                     alpha: (0.75 + 0.25 * slot.z) * FirstMusic.fadeIn(slot, at: t) * fade, flash: 0, glow: 0.18)
+                let look = FirstMusic.cardLook(slot, index: i, t: t, x: x, angle: angle)
+                let shadow = shadows[i].map { (image: context.resolve(Image(decorative: $0.image, scale: 1)), pad: $0.pad, base: slot.size) }
+                FirstMusic.drawCard(px, context.resolve(Image(decorative: image, scale: 1)), shadow: shadow, x: x, y: y,
+                                    angle: angle, size: look.size, alpha: look.alpha * fade, yaw: look.yaw, sheen: look.sheen,
+                                    z: slot.z, light: light)
             }
         }
         // The word in front: the clear cut, then the pen (`pen()`), in path units: the part

@@ -102,17 +102,22 @@ public struct FirstRunPicks: Equatable, Sendable {
 
     /// One flowing cover (mock chip 10 `FLW`), in the mock's canvas units (600 = the screen's
     /// width, 2 a point): born at `born` (s from Allow), on silk wave `lane` at `f` across it,
-    /// depth `z` (size and alpha). It moves right to left at 85 units a second.
+    /// depth `z` (speed, size, alpha). Glossy cards (mock chip 11, Jason's build OK 14:16 JST
+    /// 12-19): it moves right to left at 70 + 30 z units a second, so near cards pass far ones.
     public struct Slot: Equatable, Sendable {
         public let born: Double, lane: Int, f: Double, z: Double
+        /// Units a second, right to left.
+        public var speed: Double { 70 + 30 * z }
         /// Its middle's x at `t`.
-        public func x(at t: Double) -> Double { 650 - 85 * (t - born) }
+        public func x(at t: Double) -> Double { 650 - speed * (t - born) }
         /// It fades in over 0.5 s from here: no cover shows before `w0`.
         public var fadeInAt: Double { max(born, FirstRunPicks.w0) }
         /// It is on the screen at `t` (gone at x < -60).
         public func shows(at t: Double) -> Bool { t >= fadeInAt && x(at: t) >= -60 }
-        /// Its size in canvas units (15 to 19 points).
-        public var size: Double { 30 + 8 * z }
+        /// Its size in canvas units before it grows (13 to 20 points; chip 11 `26 + 14 z`).
+        public var size: Double { 26 + 14 * z }
+        /// Its place across its wave (chip 11 `ff`): a little wider than `f`.
+        public var across: Double { 0.5 + (f - 0.5) * 1.2 }
     }
 
     /// The covers start to show at 0.5 s (mock `W0`).

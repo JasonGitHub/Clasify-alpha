@@ -19,8 +19,8 @@ import Testing
         #expect(FirstMusic.shape.mainLength < length && length - FirstMusic.shape.mainLength < 2.3)
     }
 
-    /// Covers flow (mock chip 10 `flow()`): 85 units a second right to left, 15 to 19 points,
-    /// fading in over 0.5 s from 0.5 s (or from their birth), gone past x -60.
+    /// Covers flow (mock chip 10 `flow()`, glossy cards chip 11): 70 + 30 z units a second right
+    /// to left, fading in over 0.5 s from 0.5 s (or from their birth), gone past x -60.
     @Test func theCoversFlowAsInTheMock() {
         let slot = FirstRunPicks.slots[10]
         #expect(slot.born > FirstRunPicks.w0)
@@ -28,8 +28,39 @@ import Testing
         #expect(FirstMusic.fadeIn(slot, at: slot.born + 0.5) == 1)
         let early = FirstRunPicks.slots[0]  // born before 0.5 s: already across the screen, fades in from 0.5 s
         #expect(early.born < FirstRunPicks.w0 && FirstMusic.fadeIn(early, at: 0.5) == 0 && FirstMusic.fadeIn(early, at: 1.0) == 1)
-        #expect(close(early.x(at: 0.5), 650 - 85 * (0.5 - early.born)))
-        #expect(FirstRunPicks.slots.allSatisfy { $0.size / 2 >= 15 && $0.size / 2 <= 19 })  // points
+        #expect(close(early.x(at: 0.5), 650 - (70 + 30 * early.z) * (0.5 - early.born)))
+        #expect(FirstRunPicks.slots.allSatisfy { $0.size / 2 >= 13 && $0.size / 2 <= 20 })  // points
+    }
+
+    /// Glossy cards (chip 11 `flow()`): size (26 + 14 z) x (.82 + .3 (1 - x/600)), alpha
+    /// (.9 + .1 z) x fade-in x soft screen edges (80 units), yaw = clamp(angle x 2.4 +
+    /// .28 sin(.9 t + 1.7 k), +-1), sheen at (x - 330 + 60 z) / 170.
+    @Test func theCardsAsInTheMock() {
+        let k = 10, slot = FirstRunPicks.slots[k], t = slot.born + 3, x = slot.x(at: t)
+        let look = FirstMusic.cardLook(slot, index: k, t: t, x: x, angle: 0.1)
+        #expect(close(look.size, (26 + 14 * slot.z) * (0.82 + 0.3 * (1 - x / 600))))
+        #expect(close(look.yaw, 0.24 + 0.28 * sin(0.9 * t + 17)) && close(look.sheen, (x - 330 + 60 * slot.z) / 170))
+        #expect(close(look.alpha, (0.9 + 0.1 * slot.z) * FirstHello.smooth(x / 80) * FirstHello.smooth((600 - x) / 80)))
+        #expect(FirstMusic.cardLook(slot, index: k, t: t, x: 0, angle: 0).alpha == 0)  // soft at the edges
+        #expect(FirstMusic.cardLook(slot, index: k, t: t, x: 600, angle: 0).alpha == 0)
+        #expect(FirstMusic.cardLook(slot, index: k, t: t, x: x, angle: 2).yaw == 1)  // at most 1 radian
+        let left = FirstMusic.cardLook(slot, index: k, t: t, x: 40, angle: 0).size, right = FirstMusic.cardLook(slot, index: k, t: t, x: 560, angle: 0).size
+        #expect(left > right)  // it grows as it comes forward
+    }
+
+    /// The shadow is made once per slot (no blur per frame): the blurred square fills the middle
+    /// and fades out to nothing inside the sprite's edge.
+    @Test @MainActor func theCardShadowIsMadeOnce() throws {
+        let sprite = try #require(FirstMusic.shadowSprite(z: 0.5, size: 33))
+        #expect(abs(sprite.pad - (1.5 * 4.75 + 1)) < 1e-9)
+        let w = sprite.image.width, h = sprite.image.height
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let ctx = try #require(CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                         space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.draw(sprite.image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        func alpha(_ x: Int, _ y: Int) -> UInt8 { bytes[(y * w + x) * 4 + 3] }
+        #expect(alpha(w / 2, h / 2) > 240 && alpha(0, 0) < 3 && alpha(1, h / 2) < 20)
+        #expect(FirstMusic.shadows.count == 90 && FirstMusic.shadows.allSatisfy { $0 != nil })
     }
 
     @Test func thePenWritesFrom1_15sFor3_2s() {
@@ -125,7 +156,7 @@ import Testing
         for t in [5.0, 5.8, 6.5, 7.5, 8.5] {
             let waves = FirstMusic.silkClock(clock + t, t: t, setAt: set)
             let on = FirstMusic.onWave(slot, x: 300, waves: waves)
-            #expect(abs(on.y - FirstHello.ribbon(slot.lane, slot.f, x: 300, clock: waves)) < 1e-9)
+            #expect(abs(on.y - FirstHello.ribbon(slot.lane, slot.across, x: 300, clock: waves)) < 1e-9)
             if t < set - 0.3 { #expect(waves == clock + t) } else if t > set { #expect(waves < clock + t - 0.05) }
         }
     }
@@ -187,6 +218,35 @@ import Testing
     }()
 
     static let artwork = Artwork { covers[$0] ?? library[$0] }
+
+    /// Glossy cards MATCH (CTO: flat squares hide the sheen and the far-side shade): album covers
+    /// with detail, drawn here (the repo is public, so no real album art): a two-color gradient, a
+    /// big disc, thin stripes and a dark title bar, different for each album.
+    static let textured: [String: CGImage] = {
+        var out: [String: CGImage] = [:]
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        for i in 0..<400 {
+            let side = 120
+            let c = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            let hue = (Double(i) * 0.381966).truncatingRemainder(dividingBy: 1)
+            let a = NSColor(hue: hue, saturation: 0.75, brightness: 0.35 + 0.15 * Double(i % 3), alpha: 1).cgColor
+            let b = NSColor(hue: (hue + 0.12).truncatingRemainder(dividingBy: 1), saturation: 0.55, brightness: 0.95, alpha: 1).cgColor
+            let gradient = CGGradient(colorsSpace: space, colors: [a, b] as CFArray, locations: [0, 1])!
+            c.drawLinearGradient(gradient, start: CGPoint(x: 0, y: 0), end: CGPoint(x: Double(side), y: Double(side)), options: [])
+            c.setFillColor(NSColor(hue: (hue + 0.5).truncatingRemainder(dividingBy: 1), saturation: 0.6, brightness: 0.9, alpha: 0.85).cgColor)
+            let r = 22.0 + Double(i % 5) * 6
+            c.fillEllipse(in: CGRect(x: 30 + Double(i % 7) * 6 - r / 2, y: 40 + Double(i % 4) * 8 - r / 2, width: r, height: r))
+            c.setFillColor(gray: 1, alpha: 0.18)
+            for k in 0..<6 { c.fill(CGRect(x: 0, y: 8 + Double(k) * (6 + Double(i % 3)), width: Double(side), height: 1.5)) }
+            c.setFillColor(gray: 0.05, alpha: 0.8)
+            c.fill(CGRect(x: 10, y: 96, width: 60 + Double(i % 4) * 10, height: 10))
+            out["album-\(i)"] = c.makeImage()!
+        }
+        return out
+    }()
+
+    static let texturedArtwork = Artwork { textured[$0] }
 
     /// Hello (the device arrived at 100), the press at 101, Allow at 103, the covers at 103.5,
     /// the library at 104: the normal path. Covers flow: with `ready`, the playlists, the All list
@@ -368,23 +428,28 @@ import Testing
         #expect(zip(fall.dropFirst(3), fall.dropFirst(4)).allSatisfy { $1 <= $0 + 2 } && fall.last! <= 3)
     }
 
-    /// The MATCH films (screen only, 1x): ready at 3 s, 10 s and never (the 12 s cap) with 185
-    /// albums, and ready at 3 s with 15 albums (the covers loop, Jason 14:05 JST 12-19). 20 frames
-    /// a second around "You’re all set" (±0.5 s) and from the fade's start to its end + 0.05 s,
-    /// 2 a second elsewhere. Only with `SNAPSHOT_DIR` (CI), to keep the plain test run short.
-    @Test(arguments: zip([3.0, 10.0, -1.0, 3.0], [185, 185, 185, 15]))
+    /// The MATCH films (screen only, 1x), glossy cards with detailed covers (`textured`): ready at
+    /// 3 s and 10 s with 400 and 15 albums, and never (the 12 s cap) with 400. 20 frames a second
+    /// while the cards cross the middle (2.5 to 4 s: the sheen), around "You’re all set" (±0.5 s)
+    /// and from the fade's start to its end + 0.05 s, 4 a second elsewhere; 3x stills at 3 s and
+    /// the end of the writing. Only with `SNAPSHOT_DIR` (CI), to keep the plain test run short.
+    @Test(arguments: zip([3.0, 10.0, 3.0, 10.0, -1.0], [400, 400, 15, 15, 400]))
     func theFilms(ready: Double, albums: Int) throws {
         guard ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] != nil else { return }
         let s = allowed(albums: albums, ready: ready < 0 ? nil : 103 + ready), out = exited(s)
         let set = try #require(s.firstRun.allSetAt), doors = try #require(s.firstRun.exitAt)
         let end = doors + FirstRunFlow.exit + 0.05
-        let steps = Array(stride(from: 103.0, through: end, by: 0.5)) + Array(stride(from: set - 0.5, through: set + 0.5, by: 0.05))
-            + Array(stride(from: doors, through: end, by: 0.05))
+        let steps = Array(stride(from: 103.0, through: end, by: 0.25)) + Array(stride(from: 105.5, through: 107, by: 0.05))
+            + Array(stride(from: set - 0.5, through: set + 0.5, by: 0.05)) + Array(stride(from: doors, through: end, by: 0.05))
         let times = Set(steps.map { ($0 * 100).rounded() / 100 }).sorted()
-        let name = (ready < 0 ? "never" : "ready-\(Int(ready))s") + (albums == 185 ? "" : "-\(albums)-albums")
+        let name = (ready < 0 ? "never" : "ready-\(Int(ready))s") + "-\(albums)-albums"
         for time in times {
             _ = try render(time < doors ? s : out, at: time, scale: 1,
-                           String(format: "covers-flow/film-\(name)/t-%06.2f.png", time - 103), screenOnly: true)
+                           String(format: "glossy-cards/film-\(name)/t-%06.2f.png", time - 103), screenOnly: true,
+                           artwork: Self.texturedArtwork)
+        }
+        for (still, time) in [("3s", 106.0), ("end", 103 + FirstRunFlow.writeDone)] {
+            _ = try render(s, at: time, scale: 3, "glossy-cards/\(name)-\(still)@3x.png", artwork: Self.texturedArtwork)
         }
     }
 }
