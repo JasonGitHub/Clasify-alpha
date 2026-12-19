@@ -62,9 +62,11 @@ import SwiftUI
     }
 
     /// A display link tick at `time`.
-    public func tick(at time: Double) {
+    /// `period`: the link's frame time then (root fix: the frame grid for `FlowClockReader`).
+    public func tick(at time: Double, period: Double = 0) {
         heard = max(heard, time)
         if time > clock.now { clock.now = time }
+        if period > 0 { clock.period = period }
     }
 
     /// The phone's watch, at `time`: a running move that heard no begin or tick for `stall`
@@ -106,6 +108,8 @@ public struct MoveClock: Sendable {
     private(set) var moves: [Move] = []
     /// The time now, set on each display link tick and at a move's end.
     public internal(set) var now: Double = 0
+    /// The display link's frame time at its last tick; 0 before one (root fix of the 60 Hz fault).
+    public internal(set) var period: Double = 0
     static let keep = 8
 
     mutating func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double) {

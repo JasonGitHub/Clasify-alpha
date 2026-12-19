@@ -150,6 +150,11 @@ struct FlowClockReader<Content: View>: View {
         }
     }
 
+    /// Root fix of the 60 Hz fault: the clock's time for a strip body run at `now`.
+    static func time(_ clock: MoveClock, now: Double) -> Double {
+        clock.now  // TODO(root fix): today's way, the last tick's time
+    }
+
     private struct Reader: View {
         let content: (Double?) -> Content
         @Environment(\.moveClock) private var clock

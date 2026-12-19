@@ -143,6 +143,25 @@ import Testing
         #expect(none.pos == 7 && !none.moving)
     }
 
+    /// Root fix of the 60 Hz fault (build 140): a thumb touch between two ticks retargets the
+    /// strip; its body run must draw the next frame's place, not the last tick's (the same place).
+    @Test func aTouchBetweenTwoTicksMovesTheStrip() {
+        let (s, _) = letters.letterLibrary()
+        var state = s
+        state.top.sel = 4
+        let d = MoveDriver()
+        d.tick(at: 1.0, period: 1.0 / 60)
+        let touch = CoverFlowSpring(at: 3, target: 4, now: 1.005)  // starts at the touch's time
+        let t = FlowClockReader<EmptyView>.time(d.clock, now: 1.005)
+        let place = PocketCoverFlow.clockedPlace(state, sel: 4, glide: touch, now: t, dateOffset: 0, flowClock: nil)
+        #expect(place.pos > 3)  // on main: 3, the same place as at the last tick
+        // The tick's own body run, and a touch run for the same frame, give the same place.
+        let tick = FlowClockReader<EmptyView>.time(d.clock, now: 0.99)
+        #expect(tick == 1.0)
+        d.tick(at: 1.0 + 1.0 / 60, period: 1.0 / 60)
+        #expect(FlowClockReader<EmptyView>.time(d.clock, now: 1.01) == d.clock.now)
+    }
+
     /// The strip's hold keeps the clock ticking apart from the moves: `finish` ends moves only, and
     /// a hold never moves the time.
     @Test func aHoldKeepsTheClockRunningApartFromTheMoves() {
