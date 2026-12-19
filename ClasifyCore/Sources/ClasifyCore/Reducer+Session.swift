@@ -91,7 +91,7 @@ extension ReducerRun {
         s.rememberedArt = []  // CLA-202: the last account's covers do not show for the next one
         s.rememberedCoverIDs = RememberedCoverIDs()  // CLA-367: nor its cover IDs (the app removes the file)
         s.firstRunBox.value = FirstRunFlow()  // the first run's flow was that account's: no exit after it (Codex on set #1011)
-        s.savedListsBox.value = SavedListsState(dropped: s.savedListsBox.value.dropped)  // saved lists: that account's
+        s.savedListsBox.value = SavedListsState(dropped: s.savedListsBox.value.dropped, testOn: s.savedListsBox.value.testOn)  // saved lists: that account's
     }
     /// Makes `service` the active one. CLA-168: `volume` is the active service's volume; on
     /// Apple Music it is the Mac's output volume. Spotify's waits in `spotifyVolume` and comes

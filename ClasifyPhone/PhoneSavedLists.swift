@@ -30,8 +30,16 @@ final class PhoneSavedLists {
     var accountKeys: () -> Set<String>? = { nil }
 
     /// Reads the file and gives its lists to the store, and its account keys to `seed`.
+    /// Off (`Features.savedLists`, Jason 19:38 JST 12-19): the file is not read, and a file left
+    /// by builds 142-143 is removed.
     func load(into store: Store, seed: @escaping @MainActor (Set<String>) -> Void) {
         guard let file else { return }
+        guard store.state.savedListsUsed else {
+            Task {
+                if let line = await file.removeLeftOver() { PlayLog.shared.add(line) }
+            }
+            return
+        }
         Task { [weak self, weak store] in
             let read = await file.read()
             PlayLog.shared.add(read.line)
@@ -46,7 +54,7 @@ final class PhoneSavedLists {
 
     /// The beat, and `leaving` when the app leaves the front.
     func update(from state: AppState, leaving: Bool = false) {
-        guard file != nil, state.features.savedLists else { return }
+        guard file != nil, state.savedListsUsed else { return }
         if let seen = sessionSeen, seen != state.offlineSession {  // another session: that account's file goes
             run(writes.newAccount(), leaving: leaving)
         }

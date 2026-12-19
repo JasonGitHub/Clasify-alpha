@@ -16,6 +16,7 @@ import Testing
         s.setupDone = true; s.signedIn = true
         s.service = .appleMusic; s.words = .appleMusic
         s.stack = [Frame(screen: .main)]
+        if platform == .phone { s.savedListsBox.value.testOn = true }  // off in the app since 19:38 JST 12-19; the code stays tested
         return s
     }
 
