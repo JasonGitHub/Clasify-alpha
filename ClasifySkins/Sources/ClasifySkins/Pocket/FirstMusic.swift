@@ -153,6 +153,13 @@ enum FirstMusic {
     static func tone(at t: Double) -> Double { FirstHello.smooth((light(at: t) - 0.47) / 0.06) }
     /// A flowing cover fades in over 0.5 s from its slot's `fadeInAt`.
     static func fadeIn(_ slot: FirstRunPicks.Slot, at t: Double) -> Double { clamp((t - slot.fadeInAt) / 0.5) }
+    /// A flowing cover's height and tilt at `x` on its silk wave, at the silk's own (slowed)
+    /// clock `waves`, so it stays on the line it rides through the hold and the exit.
+    static func onWave(_ slot: FirstRunPicks.Slot, x: Double, waves: Double) -> (y: Double, angle: Double) {
+        let y = FirstHello.ribbon(slot.lane, slot.f, x: x, clock: waves)
+        let y2 = FirstHello.ribbon(slot.lane, slot.f, x: x + 6, clock: waves)
+        return (y, atan2(y2 - y, 6) * 0.55)
+    }
     /// The silk's clock (`T`, seconds since the opening) slows to ~45 % from 0.3 s before "You’re
     /// all set" (`setAt`, s since Allow; covers flow: `hx` from `SET - .3`).
     static func silkClock(_ clock: Double, t: Double, setAt: Double) -> Double {
@@ -432,8 +439,11 @@ struct FirstMusicView: View {
                 // screen it stays colored and never washes out to white.
                 context.drawLayer { layer in
                     let setAt = (flow.allSetAt ?? flow.exitAt ?? now) - (flow.startAt ?? now)
-                    FirstHello.drawSilk(&layer, clock: still ? 0 : FirstMusic.silkClock(clock, t: t, setAt: setAt), opacity: silkOpacity, light: silkLight)
-                    drawFlow(&layer, t: still ? FirstMusic.read + 1 : t, clock: clock, fade: fade,
+                    // The covers ride the same (slowed) waves as the silk; only their x moves on
+                    // the plain clock (Designer 2, 12-19: the mock had them on the plain clock).
+                    let waves = still ? 0 : FirstMusic.silkClock(clock, t: t, setAt: setAt)
+                    FirstHello.drawSilk(&layer, clock: waves, opacity: silkOpacity, light: silkLight)
+                    drawFlow(&layer, t: still ? FirstMusic.read + 1 : t, clock: waves, fade: fade,
                              wordFade: FirstMusic.wordFade(at: now, exitAt: flow.exitAt), still: still,
                              images: images, shown: shown)
                 }
@@ -493,10 +503,9 @@ struct FirstMusicView: View {
             for (i, id) in shown.sorted(by: { slots[$0.slot].z < slots[$1.slot].z }) {
                 guard let image = images[id] else { continue }  // it left memory: none drawn
                 let slot = slots[i], x = slot.x(at: t)
-                let y = FirstHello.ribbon(slot.lane, slot.f, x: x, clock: clock)
-                let y2 = FirstHello.ribbon(slot.lane, slot.f, x: x + 6, clock: clock)
+                let (y, angle) = FirstMusic.onWave(slot, x: x, waves: clock)
                 FirstMusic.drawCover(px, context.resolve(Image(decorative: image, scale: 1)), glows: glows, x: x, y: y,
-                                     angle: atan2(y2 - y, 6) * 0.55, size: slot.size,
+                                     angle: angle, size: slot.size,
                                      alpha: (0.75 + 0.25 * slot.z) * FirstMusic.fadeIn(slot, at: t) * fade, flash: 0, glow: 0.18)
             }
         }

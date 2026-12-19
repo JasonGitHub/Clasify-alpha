@@ -118,6 +118,18 @@ import Testing
         #expect(close(FirstMusic.line(at: 105.6, failed).opacity, 0))
     }
 
+    /// A flowing cover rides the silk's slowed wave clock through the hold and the exit
+    /// (Designer 2, 12-19), so it stays on its line; before the slowdown both clocks are one.
+    @Test @MainActor func aCoverStaysOnItsSilkLine() {
+        let slot = FirstRunPicks.slots[0], set = 6.0, clock = 9.0
+        for t in [5.0, 5.8, 6.5, 7.5, 8.5] {
+            let waves = FirstMusic.silkClock(clock + t, t: t, setAt: set)
+            let on = FirstMusic.onWave(slot, x: 300, waves: waves)
+            #expect(abs(on.y - FirstHello.ribbon(slot.lane, slot.f, x: 300, clock: waves)) < 1e-9)
+            if t < set - 0.3 { #expect(waves == clock + t) } else if t > set { #expect(waves < clock + t - 0.05) }
+        }
+    }
+
     @Test @MainActor func aSlotKeepsItsCoverWhenALaterReadPushesItOutOfTheList() {
         let picks = FirstMusicPicks()
         let first = picks.frame(at: 1, covers: ["song"], ready: ["song"])
