@@ -49,6 +49,10 @@ public struct OutsideAlbumKeys: Sendable {
         guard base.generation == generation else { return [:] }
         // Only where the copy changed the key and no other build changed it here (Codex on #1095).
         for (song, key) in newer.fixed where base.fixed[song] != key && fixed[song] == base.fixed[song] { fixed[song] = key }
-        return [:]  // red first
+        var fixes: [String: String] = [:]
+        for song in newer.fellBack ?? [] {
+            if let live = fixed[song], live != newer.fixed[song] { fixes[song] = live }
+        }
+        return fixes
     }
 }
