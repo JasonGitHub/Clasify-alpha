@@ -168,15 +168,28 @@ public enum AppleMusicReads {
     /// Play), for the library change line: does a play move the library's change time?
     public static var lastPlayingAt: Date?
 
+    /// Repeat work (log only): the library's playlists, every batch, with no kept read.
+    private static func allPlaylistBatches() async throws -> [MusicKit.Playlist] {
+        var batch = try await MusicLibraryRequest<MusicKit.Playlist>().response().items
+        var lists = Array(batch)
+        while batch.hasNextBatch {
+            guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
+            lists += next
+            batch = next
+        }
+        return lists
+    }
+
     /// Repeat work (log only): before a library change forgets the playlist reads, one fresh
-    /// read of the playlist list (first batch), compared with the kept one by ID and
+    /// read of the playlist list (every batch), compared with the kept one by ID and
     /// `lastModifiedDate`: did a playlist really change? One line, counts only.
     static func logPlaylistChange() {
         let kept = playlistList.kept("")
         Task { @MainActor in
             let old = try? await kept?.value
             let started = ContinuousClock.now
-            guard let new = try? await MusicLibraryRequest<MusicKit.Playlist>().response().items else {
+            // Every batch, as `libraryPlaylists`, so a playlist past the first is not "gone" (Codex on #1067).
+            guard let new = try? await allPlaylistBatches() else {
                 return PlayLog.shared.add("library change detail: playlist list read failed")
             }
             let line = LibraryChangeLine.playlists(
