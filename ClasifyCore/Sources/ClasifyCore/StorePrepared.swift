@@ -28,13 +28,39 @@ extension Store {
         writes - mark <= Self.writesKept ? lastWrites[(mark + 1) % Self.writesKept] : ""
     }
 
-    /// Sends `action` (a read result) prepared off the main thread. `valid` is asked after the
-    /// copy is made: false drops the result, as the caller's own guard did before it.
+    /// Sends `action` (a read result) prepared off the main thread. `valid` is asked after each
+    /// copy is made: false drops the result, as the caller's own guard did before it. PR 5: a
+    /// write meanwhile makes a new copy of the live state, at most `retries` more times, then
+    /// the plain send. Results land in the order their sends started: each waits for the one
+    /// before it to land or drop before it makes its copy.
     func sendPrepared(_ action: Action, valid: @MainActor () -> Bool = { true }) async {
+        await waitTurn()
+        defer { endTurn() }
         let start = ContinuousClock.now
-        let (prepared, mark) = await prepare(action)
-        guard valid() else { return }
-        land(action, prepared, since: mark, start: start)
+        var attempt = 0
+        while true {
+            attempt += 1
+            let (prepared, mark) = await prepare(action)
+            afterPrepare?(action, attempt)
+            guard valid() else { return }
+            if writes == mark || attempt > Self.retries {
+                return land(action, prepared, since: mark, start: start, attempt: attempt)
+            }
+        }
+    }
+
+    /// PR 5: new copies after the first one, when a write came meanwhile.
+    static let retries = 2
+
+    /// PR 5: waits until every prepared send that started before this one has landed or dropped.
+    func waitTurn() async {
+        guard landingBusy else { landingBusy = true; return }
+        await withCheckedContinuation { landingLine.append($0) }  // the turn is handed over busy
+    }
+
+    /// PR 5: the next prepared send in line goes on.
+    func endTurn() {
+        if landingLine.isEmpty { landingBusy = false } else { landingLine.removeFirst().resume() }
     }
 
     /// The copy: the state now, reduced by `action` off the main thread, with its lists built;
@@ -58,11 +84,11 @@ extension Store {
     }
 
     /// Sends `action` with the copy when no write came since `mark`, else as before.
-    func land(_ action: Action, _ prepared: Prepared, since mark: Int, start: ContinuousClock.Instant = .now) {
+    func land(_ action: Action, _ prepared: Prepared, since mark: Int, start: ContinuousClock.Instant = .now, attempt: Int = 1) {
         let used = writes == mark
         if playLog.isOn {  // fixed words, the case names and ms only
             let ms = ReadSteps.text(ReadSteps.ms(ContinuousClock.now - start))
-            let how = used ? "used" : "sent again, \(writes - mark) writes meanwhile, first \(firstWrite(after: mark))"
+            let how = used ? "used on try \(attempt)" : "sent again after \(attempt) tries, \(writes - mark) writes meanwhile, first \(firstWrite(after: mark))"
             playLog.add("read prepared: \(Self.caseName(action)) \(ms) ms off main, \(how)")
         }
         send(action, prepared: used ? prepared : nil)

@@ -884,7 +884,7 @@ extension ReducerRun {
             // Between a half screen and a full one, the whole screen moves; otherwise only the content.
             // Hello has no title bar, so the whole screen moves to and from it too (CLA-62).
             let whole = s.isHalf(before.1) != s.isHalf(top.screen) || before.1 == .hello || top.screen == .hello
-            if whole { s.wholeSeq += 1 }
+            if whole { s.wholeSeq += 1; s.wholeCame = s.navSeq }
             // The cover flies only to and from a Now Playing that shows the panel's album, or the
             // middle album of the covers (card CI).
             let fly = before.1 == .now ? wasOverPanel : s.nowOverPanel || s.nowOverCovers

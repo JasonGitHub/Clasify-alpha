@@ -1,3 +1,4 @@
+import ClasifyCore
 import SwiftUI
 import Testing
 
@@ -252,5 +253,133 @@ extension MoveDriverTests {
         #expect(MoveWay.of(reduceMotion: false, driver: true) == .clocked)
         #expect(MoveWay.of(reduceMotion: true, driver: false) == .none)
         #expect(MoveWay.of(reduceMotion: true, driver: true) == .none)
+    }
+}
+
+/// CLA-375 part 2 (build 150, CTO-approved plan cause-2.md): a move begun while another still
+/// runs. Places are in points on a 300 pt screen; the list box's right edge on a half screen is
+/// 150 pt plus the whole screen's offset.
+@MainActor @Suite struct MoveOverlapTests {
+    let length = 0.28
+    let curve = PocketScreen.curve(.phone)
+    let step = 1.0 / 120
+
+    /// The offset in screen widths, as `Push` and `ScreenMove` draw it.
+    func offset(_ p: (side: Double, forward: Bool)) -> Double { Push.offset(side: p.side, forward: p.forward) }
+
+    /// SwiftUI's `moving` of a side that came in with a move begun at `start`: in motion until its end.
+    func moving(_ t: Double, start: Double) -> Double { t < start + length ? 1 - (t - start) / length * 0.999 : 0 }
+
+    /// Build 150, three fast Backs: pop seq 5 (whole, list to Playlists) begun at 0, pop seq 6
+    /// (half to half) at 0.15. The whole screen that came with seq 5 stays and gets seq 6 in its
+    /// transition. Its box edge must move exactly as with seq 5 alone: from its place at 0.15
+    /// only toward the rest (150 pt), never past it, never back (build 150: 203 -> 382 -> 218,
+    /// and a step back up at 131-148 ms).
+    @Test func threeFastBacksKeepTheBoxEdgeBetweenItsPlaceAndItsRest() {
+        let alone = MoveDriver(), both = MoveDriver()
+        for d in [alone, both] { d.begin(seq: 5, length: length, curve: curve, at: 0, forward: false) }
+        var t = 0.0, last = -Double.infinity, edges: [Double] = []
+        while t < 0.6 {
+            if t >= 0.15 && both.moves.count == 1 {
+                both.begin(seq: 6, length: length, curve: curve, at: 0.15, pending: true, forward: false)
+            }
+            if t >= 0.154 { both.started(seq: 6, at: 0.154) }
+            alone.tick(at: t); both.tick(at: t)
+            let seq = t >= 0.15 ? 6 : 5  // the transition's seq: `navSeq` at the last update
+            let m = moving(t, start: 0)
+            let mine = ClockedSide.place(clock: both.clock, moving: m, entering: true, seq: seq, came: 5,
+                                         from: 1, to: 0, forward: false)
+            let lone = ClockedSide.place(clock: alone.clock, moving: m, entering: true, seq: 5, came: 5,
+                                         from: 1, to: 0, forward: false)
+            let edge = 150 + offset(mine) * 300
+            #expect(abs(edge - (150 + offset(lone) * 300)) < 1e-6, "t \(t): \(edge) pt, alone \(150 + offset(lone) * 300) pt")
+            #expect(edge <= 150 + 1e-9, "t \(t): \(edge) pt is past the rest")
+            #expect(edge >= last - 1e-9, "t \(t): \(edge) pt went back from \(last) pt")
+            last = edge
+            edges.append(edge)
+            t += step
+        }
+        #expect(edges.last == 150)
+    }
+
+    /// Two earlier moves: content that came with push seq 4 is cut at 100 ms by push seq 5 and
+    /// leaves from where it is drawn, then only toward its end (-1), never past it.
+    @Test func aSideCutWhileComingLeavesFromWhereItIs() {
+        let d = MoveDriver()
+        d.begin(seq: 4, length: length, curve: curve, at: 0)
+        d.tick(at: 0.1)
+        let cut = offset(ClockedSide.place(clock: d.clock, moving: 0.6, entering: true, seq: 4, came: 4,
+                                           from: 1, to: 0, forward: true))
+        #expect(cut > 0.1 && cut < 0.9)
+        d.begin(seq: 5, length: length, curve: curve, at: 0.1, pending: true)
+        var t = 0.1, last = cut, first = true
+        while t < 0.6 {
+            if t >= 0.104 { d.started(seq: 5, at: 0.104) }
+            d.tick(at: t)
+            let now = offset(ClockedSide.place(clock: d.clock, moving: t < 0.1 + length ? 0.5 : 0.0001, entering: false,
+                                               seq: 4, came: 4, from: 0, to: -1, forward: true))
+            if first { #expect(abs(now - cut) < 1e-9, "leaves from \(now), drawn at \(cut)"); first = false }
+            #expect(now <= last + 1e-9, "t \(t): \(now) went back from \(last)")
+            #expect(now >= -1 - 1e-9, "t \(t): \(now) is past the end")
+            last = now
+            t += step
+        }
+        #expect(abs(last + 1) < 1e-9)
+    }
+
+    /// A pop cut by a push: the screen still coming in keeps the pop's way; the one leaving
+    /// starts where the pop had drawn it.
+    @Test func aPopCutByAPushKeepsItsWay() {
+        let d = MoveDriver()
+        d.begin(seq: 5, length: length, curve: curve, at: 0, forward: false)
+        d.tick(at: 0.1)
+        let drawn = offset(ClockedSide.place(clock: d.clock, moving: 0.6, entering: true, seq: 5, came: 5,
+                                             from: 1, to: 0, forward: false))
+        #expect(drawn < -0.1)  // from the left
+        d.begin(seq: 6, length: length, curve: curve, at: 0.1, forward: true)
+        // Still coming in (a whole screen that stays): the pop's way, though the push goes the other way.
+        let staying = ClockedSide.place(clock: d.clock, moving: 0.6, entering: true, seq: 6, came: 5,
+                                        from: 1, to: 0, forward: true)
+        #expect(!staying.forward && abs(offset(staying) - drawn) < 1e-9)
+        // Leaving (list content): from where it is drawn, then to the push's end (-1).
+        let leaving = ClockedSide.place(clock: d.clock, moving: 1, entering: false, seq: 5, came: 5,
+                                        from: 0, to: -1, forward: true)
+        #expect(abs(offset(leaving) - drawn) < 1e-9)
+        d.tick(at: 0.5)
+        #expect(abs(offset(ClockedSide.place(clock: d.clock, moving: 1, entering: false, seq: 5, came: 5,
+                                             from: 0, to: -1, forward: true)) + 1) < 1e-9)
+    }
+
+    /// No change for a single move: a lone push and a lone pop give today's place at each tick
+    /// (`side(progress:)` of the move, the environment's way) for the screen that comes and the
+    /// one that goes.
+    @Test func aSingleMoveIsPlaceByPlaceAsBefore() {
+        for forward in [true, false] {
+            let d = MoveDriver()
+            d.begin(seq: 3, length: 0.28, curve: curve, at: 10, forward: true)  // an older move, long over
+            d.tick(at: 11)
+            d.begin(seq: 4, length: length, curve: curve, at: 20, forward: forward)
+            var t = 20.0
+            while t < 20.5 {
+                d.tick(at: t)
+                let m = t < 20 + length ? 0.5 : 0
+                let coming = ClockedSide.place(clock: d.clock, moving: m, entering: true, seq: 4, came: 4,
+                                               from: 1, to: 0, forward: forward)
+                let going = ClockedSide.place(clock: d.clock, moving: m, entering: false, seq: 3, came: 3,
+                                              from: 0, to: -1, forward: forward)
+                let today = m <= 0 ? (0.0, -0.0) : (ClockedSide.side(progress: d.progress(entering: 4), from: 1, to: 0),
+                                                    ClockedSide.side(progress: d.progress(leaving: 3), from: 0, to: -1))
+                #expect(coming.side == today.0 && coming.forward == forward)
+                #expect(going.side == (m <= 0 ? 0 : today.1) && going.forward == forward)
+                t += 1.0 / 240
+            }
+        }
+    }
+
+    @Test func theListContentCameWithTheMoveOfItsIdentity() {
+        var s = AppState()
+        s.navSeq = 9
+        #expect(PocketScreen.contentCame(7, s) == 7)
+        #expect(PocketScreen.contentCame(-2, s) == 9)  // Cover Flow's content: the move now, as before
     }
 }

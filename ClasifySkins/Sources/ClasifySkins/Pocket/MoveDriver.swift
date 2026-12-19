@@ -61,8 +61,11 @@ import SwiftUI
     /// sides' `moving`, the parts that stay). Build 145: SwiftUI's first frame came about 40 ms
     /// after the state change. A pending move with no first frame starts at the first tick
     /// `stall` seconds after its begin (`tick`).
-    public func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double, pending: Bool = false) {
-        clock.begin(seq: seq, length: length, curve: curve, at: at, pending: pending)
+    /// CLA-375 part 2: `forward` is the move's way (`AppState.navForward`), so a screen still
+    /// coming in keeps its own way when the next move goes the other way.
+    public func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double, pending: Bool = false,
+                      forward: Bool = true) {
+        clock.begin(seq: seq, length: length, curve: curve, at: at, pending: pending, forward: forward)
         heard = at
         onBegin?()
     }
@@ -120,6 +123,8 @@ public struct MoveClock: Sendable {
         /// CLA-375: waits for SwiftUI's first animated frame (`start(seq:at:part:)`): at its
         /// start place until then. `start` holds the begin time meanwhile.
         var pending = false
+        /// CLA-375 part 2: the move's way (`AppState.navForward`).
+        var forward = true
     }
 
     /// The moves begun last, oldest first (a few: a move ends in at most half a second).
@@ -133,9 +138,11 @@ public struct MoveClock: Sendable {
     /// CLA-375 (log only): the seqs of the moves it holds.
     var seqs: [Int] { moves.map(\.seq) }
 
-    mutating func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double, pending: Bool = false) {
+    mutating func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double, pending: Bool = false,
+                        forward: Bool = true) {
         moves.removeAll { $0.seq == seq }
-        moves.append(Move(seq: seq, start: at, length: max(length, 0.001), curve: curve, pending: pending))
+        moves.append(Move(seq: seq, start: at, length: max(length, 0.001), curve: curve, pending: pending,
+                          forward: forward))
         if moves.count > Self.keep { moves.removeFirst(moves.count - Self.keep) }
         now = max(now, at)
     }
@@ -182,6 +189,9 @@ public struct MoveClock: Sendable {
         guard let move = moves.filter({ $0.seq > seq }).min(by: { $0.seq < $1.seq }) else { return 0 }
         return progress(of: move)
     }
+
+    /// CLA-375 part 2: the way of move `seq`; nil when it is not kept.
+    func forward(of seq: Int) -> Bool? { moves.first { $0.seq == seq }?.forward }
 
     private func progress(of move: Move) -> Double {
         if move.done { return 1 }
@@ -240,10 +250,16 @@ struct ClockedSide: ViewModifier, Animatable {
     /// `AppState.navSeq` when the transition was made: for a screen that comes in, its own move;
     /// for one that leaves, the last move that showed it.
     let seq: Int
+    /// CLA-375 part 2: the move this screen came in with. SwiftUI reads a screen's transition
+    /// again at each update while it stays, so `seq` becomes the newest move; `came` does not.
+    let came: Int
     let entering: Bool
     let from: Double
     let to: Double
+    /// CLA-375 part 2: where a leaving screen's own insertion started (1 for `transition`).
+    var comeFrom: Double = 1
     @Environment(\.moveClock) private var clock
+    @Environment(\.navForward) private var forward
     @Environment(\.moveTrace) private var trace  // CLA-375: log only
 
     nonisolated var animatableData: Double {
@@ -256,44 +272,62 @@ struct ClockedSide: ViewModifier, Animatable {
         from + (to - from) * progress
     }
 
-    /// The side to draw now.
-    private var side: Double {
-        if moving <= 0 { return entering ? to : from }  // at rest: in place before it leaves, home once it came
-        guard let clock else { return to }
-        let progress = entering ? clock.progress(entering: seq) : clock.progress(leaving: seq)
-        return Self.side(progress: progress, from: from, to: to)
+    /// The side to draw now, and the way it is drawn in.
+    /// CLA-375 part 2 (build 150): a screen coming in takes the place of the move it came with
+    /// (`came`), in that move's way. A screen that leaves starts from where it is drawn: the part
+    /// of its own coming in still left, plus the leaving move's part. Each part only goes one way,
+    /// so no place passes its end or turns back. For a single move it is the place as before.
+    static func place(clock: MoveClock?, moving: Double, entering: Bool, seq: Int, came: Int,
+                                  from: Double, to: Double, comeFrom: Double = 1,
+                                  forward: Bool) -> (side: Double, forward: Bool) {
+        if moving <= 0 { return (entering ? to : from, forward) }  // at rest: in place before it leaves, home once it came
+        guard let clock else { return (to, forward) }
+        let cameForward = clock.forward(of: came) ?? forward
+        if entering { return (side(progress: clock.progress(entering: came), from: from, to: to), cameForward) }
+        let leave = clock.progress(leaving: seq)
+        // The coming in that is left, never behind the leaving move: at its end both are done.
+        let left = side(progress: max(clock.progress(entering: came), leave), from: comeFrom, to: from) - from
+        return (side(progress: leave, from: from, to: to) + (cameForward == forward ? left : -left), forward)
+    }
+
+    private var place: (side: Double, forward: Bool) {
+        Self.place(clock: clock, moving: moving, entering: entering, seq: seq, came: came, from: from, to: to,
+                   comeFrom: comeFrom, forward: forward)
     }
 
     func body(content: Content) -> some View {
-        let side = side
-        let _ = report(side)  // CLA-375: log only
+        let place = place
+        let _ = report(place.side)  // CLA-375: log only
         switch kind {
-        case .push: content.modifier(Push(side: side))
-        case .screen: content.modifier(ScreenMove(side: side))
+        case .push: content.modifier(Push(side: place.side)).environment(\.navForward, place.forward)
+        case .screen: content.modifier(ScreenMove(side: place.side)).environment(\.navForward, place.forward)
         }
     }
 
     /// CLA-375 (log only): what this side computed now, to the phone's move trace.
     private func report(_ side: Double) {
         guard let trace else { return }
-        let progress = moving <= 0 ? nil : clock.map { entering ? $0.progress(entering: seq) : $0.progress(leaving: seq) }
-        trace.side(MoveSideSample(push: kind == .push, seq: seq, entering: entering, moving: moving, progress: progress,
+        let progress = moving <= 0 ? nil : clock.map { entering ? $0.progress(entering: came) : $0.progress(leaving: seq) }
+        trace.side(MoveSideSample(push: kind == .push, seq: entering ? came : seq, entering: entering, moving: moving, progress: progress,
                                   side: side, clockNow: clock?.now, clockSeqs: clock?.seqs ?? []))
     }
 
     /// The clocked transition for one kind of move: the screen that comes in goes from side 1
     /// to 0, the one that leaves from 0 to -1 (as `PocketScreen.slide` and `whole`).
-    static func transition(_ kind: ClockedKind, seq: Int) -> AnyTransition {
-        .asymmetric(insertion: entering(kind, seq: seq, from: 1, to: 0),
-                    removal: .modifier(
-                        active: ClockedSide(moving: 1, kind: kind, seq: seq, entering: false, from: 0, to: -1),
-                        identity: ClockedSide(moving: 0, kind: kind, seq: seq, entering: false, from: 0, to: -1)))
+    /// CLA-375 part 2: `came` is the move the screen came in with (nil: `seq`).
+    static func transition(_ kind: ClockedKind, seq: Int, came: Int? = nil) -> AnyTransition {
+        let came = came ?? seq
+        return .asymmetric(insertion: entering(kind, seq: seq, came: came, from: 1, to: 0),
+                           removal: .modifier(
+                               active: ClockedSide(moving: 1, kind: kind, seq: seq, came: came, entering: false, from: 0, to: -1),
+                               identity: ClockedSide(moving: 0, kind: kind, seq: seq, came: came, entering: false, from: 0, to: -1)))
     }
 
     /// The clocked insertion of a screen that goes from side `from` to `to` (the doors' copy of
     /// the main menu opens from 0 to -1: `PocketScreen.doorsOpen`).
-    static func entering(_ kind: ClockedKind, seq: Int, from: Double, to: Double) -> AnyTransition {
-        .modifier(active: ClockedSide(moving: 1, kind: kind, seq: seq, entering: true, from: from, to: to),
-                  identity: ClockedSide(moving: 0, kind: kind, seq: seq, entering: true, from: from, to: to))
+    static func entering(_ kind: ClockedKind, seq: Int, came: Int? = nil, from: Double, to: Double) -> AnyTransition {
+        let came = came ?? seq
+        return .modifier(active: ClockedSide(moving: 1, kind: kind, seq: seq, came: came, entering: true, from: from, to: to),
+                         identity: ClockedSide(moving: 0, kind: kind, seq: seq, came: came, entering: true, from: from, to: to))
     }
 }

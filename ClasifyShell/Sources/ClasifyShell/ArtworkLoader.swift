@@ -13,7 +13,8 @@ import QuartzCore
 public final class ArtworkLoader {
     /// Bumped when a cover arrives. `image(for:)` reads it, so a skin that asked redraws.
     private var arrived = 0
-    private let cache = NSCache<NSString, CGImage>()
+    /// The decoded covers: one cache on the Mac, small and large apart on the phone (`CoverCaches`).
+    @ObservationIgnored private let caches: CoverCaches<CGImage>
     /// The covers on screen or next to show, held outside the NSCache. NSCache can
     /// drop any cover at any time, for example under memory pressure. When it dropped the playing
     /// cover, each redraw loaded it again and showed the square for a moment: the blink.
@@ -45,9 +46,6 @@ public final class ArtworkLoader {
     @ObservationIgnored private var playlistCovers: [String: String] = [:]
     /// CTO 12-18 (log only, the phone): the same covers loading again and again (`CoverReloads`).
     @ObservationIgnored private var reloads = CoverReloads()
-    /// Cover reloads field (CTO 12-19, log only, the phone): the NSCache's covers, bytes and the
-    /// drops we did not ask for, at the end of each "cover reloads" line (`CoverCacheCount`).
-    @ObservationIgnored private let cacheWatch = CoverCacheWatch()
     /// Set 139 fault 1 (log only, the phone): the cover loads of the first run's exit.
     @ObservationIgnored private var exitLoads = FirstRunExitLoads()
     /// CLA-308 (the phone): Cover Flow's small covers read ahead around the middle, in load
@@ -118,10 +116,7 @@ public final class ArtworkLoader {
         self.disk = disk
         self.preload = preload
         // CLA-308: the phone (the one with a Cover Flow ring) counts bytes, the Mac 50 covers.
-        let limits = CoverMemory.limits(phone: preload > 0)
-        cache.countLimit = limits.count
-        cache.totalCostLimit = limits.bytes
-        if preload > 0 { cache.delegate = cacheWatch }  // cover reloads field (log only)
+        caches = CoverCaches(phone: preload > 0)  // cover memory way B: small and large apart on the phone
     }
 
     /// For the skins: `.environment(\.artwork, loader.artwork)`.
@@ -321,7 +316,7 @@ public final class ArtworkLoader {
     /// (the phone), or neither. Only looks: no use date, no move into `kept`, no load.
     public func coverPlace(_ coverIDs: [String?]) -> DownloadedLines.Cover {
         let ids = coverIDs.compactMap { $0 }
-        if ids.contains(where: { kept[$0] != nil || cache.object(forKey: $0 as NSString) != nil }) { return .memory }
+        if ids.contains(where: { kept[$0] != nil || caches.object($0) != nil }) { return .memory }
         if let disk = disk as? DiskCoverStore, ids.contains(where: {
             CoverDisk.keeps($0) && FileManager.default.fileExists(atPath: disk.fileURL(for: $0).path)
         }) {
@@ -437,14 +432,14 @@ public final class ArtworkLoader {
     /// The cover from `kept` or the NSCache. A wanted cover found only in the NSCache goes into `kept`.
     private func cached(_ coverID: String) -> CGImage? {
         if let image = kept[coverID] { return image }
-        guard let image = cache.object(forKey: coverID as NSString) else { return nil }
+        guard let image = caches.object(coverID) else { return nil }
         if wanted.contains(coverID) { kept[coverID] = image }
         return image
     }
 
     /// Cover reloads field (log only): the reloads line with the NSCache's count at its end.
     private func withCache(_ line: String) -> String {
-        line + ", " + cacheWatch.count.line(limit: cache.totalCostLimit)
+        line + ", " + caches.line()
     }
 
     /// Starts the cover's load. False when it does not start: already loading, an ID that
@@ -508,15 +503,13 @@ public final class ArtworkLoader {
             MainWork.shared.measure("cover arrived") {  // first-run freezes, smooth moves (log only): the arrival's own work
             if let image {
                 let cost = CoverMemory.cost(bytesPerRow: image.bytesPerRow, height: image.height)
-                // Cover reloads field: counted before the store, so a cover the store pushes out
-                // (or the one it replaces) is already known to the count.
-                if preload > 0 { cacheWatch.count.stored(coverID, object: ObjectIdentifier(image), cost: cost) }
-                cache.setObject(image, forKey: coverID as NSString, cost: cost)
+                // Cover memory way B: the phone keeps small and large covers apart (`CoverCaches`).
+                caches.store(image, key: coverID, width: image.width, height: image.height, cost: cost)
                 arrivedAt[coverID] = Date.timeIntervalSinceReferenceDate
                 if wanted.contains(coverID) { kept[coverID] = image }
                 failedAt[coverID] = nil
                 flow.arrived(coverID, now: Self.now)
-                glide?.loadLanded(at: CACurrentMediaTime())  // CLA-308 (log only)
+                glide?.loadLanded(at: CACurrentMediaTime(), bytes: cost)  // CLA-308, gap fields (log only)
                 // CLA-308 part 1: a Cover Flow cover with no small copy gets one from this image.
                 if tinyOn, let key = tinyKey[coverID] {
                     tiny.add(key, from: image) { [weak self] in self?.tinyAdded() }
@@ -660,14 +653,3 @@ private final class CoverNetMetrics: NSObject, URLSessionTaskDelegate, Sendable 
     }
 }
 #endif
-
-/// Cover reloads field (CTO 12-19, log only, the phone): the cover NSCache's delegate. NSCache
-/// calls it on any thread; it only passes each drop on to `CoverCacheCount`, which keeps its
-/// count in a `Mutex`. NSCache holds its delegate weakly, so `ArtworkLoader` keeps this one.
-final class CoverCacheWatch: NSObject, NSCacheDelegate, Sendable {
-    let count = CoverCacheCount()
-
-    func cache(_ cache: NSCache<AnyObject, AnyObject>, willEvictObject obj: Any) {
-        count.evicted(ObjectIdentifier(obj as AnyObject))
-    }
-}

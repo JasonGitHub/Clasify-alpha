@@ -825,6 +825,23 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(move(.menu) == 1)
     }
 
+    /// CLA-375 part 2 (build 150, three fast Backs): the whole screen keeps the move it came in
+    /// with while later half-to-half moves run, and a reset keeps it, as `navSeq`.
+    @Test func theWholeScreenKeepsTheMoveItCameWith() {
+        var s = mainMenu()
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .playlists) ?? -1
+        send(&s, .select, .playlistsLoaded(token: 1, playlists: [focusInfo]))  // main to Playlists: half to half
+        send(&s, .select, .tracksLoaded(token: 2, playlist: "focus", tracks: focus.tracks))  // to the list: whole
+        #expect(s.wholeCame == s.navSeq)
+        send(&s, .menu)  // back to Playlists: whole (pop seq 5 in the log)
+        let came = s.navSeq
+        #expect(s.wholeCame == came && s.top.screen == .playlists)
+        send(&s, .menu)  // back to the main menu: half to half (pop seq 6), the same whole screen
+        #expect(s.top.screen == .main && s.navSeq == came + 1 && s.wholeCame == came)
+        send(&s, .reset)
+        #expect(s.wholeCame == came)
+    }
+
     @Test func tickExpiresToastAndOverlay() {
         var s = playing()
         s.toast = "hi"; s.toastUntil = 101; s.overlayUntil = 101
@@ -1366,7 +1383,7 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(send(&s, .reset) == [.stop])
         var fresh = afterSetup()
         fresh.tok = s.tok; fresh.playGen = s.playGen; fresh.authAttempt = s.authAttempt; fresh.artTok = s.artTok
-        (fresh.navSeq, fresh.wholeSeq) = (s.navSeq, s.wholeSeq)
+        (fresh.navSeq, fresh.wholeSeq, fresh.wholeCame) = (s.navSeq, s.wholeSeq, s.wholeCame)  // CLA-375 part 2: kept too
         fresh.launchUse = s.launchUse  // CLA-203: this launch's counts go on over a reset
         #expect(s == fresh && s.tok == 2 && s.navSeq > 0)  // the reset keeps the screen identity: no slide
         send(&s, .select, .authDone(token: 2, ok: true), .select, .wheel(1), .select, .playlistsLoaded(token: 1, playlists: [focusInfo]))  // late load from before reset
