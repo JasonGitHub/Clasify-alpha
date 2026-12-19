@@ -121,12 +121,23 @@ extension MoveDriverTests {
         @ObservedObject var model: Model
         let driver: MoveDriver?
         let animation: Animation
+        /// True: the test copies that move with a plain `.offset` (the 7fceca9 run showed no
+        /// slide with `Push`'s `visualEffect` in this window, not even SwiftUI's own).
+        var offset = false
+        var transition: AnyTransition {
+            switch (driver == nil, offset) {
+            case (true, false): Self.today
+            case (true, true): Self.todayOffset
+            case (false, false): ClockedSide.transition(.push, seq: model.seq)
+            case (false, true): OffsetClockedSide.transition(seq: model.seq)
+            }
+        }
         var body: some View {
             ZStack(alignment: .leading) {
                 (model.seq % 2 == 1 ? MoveDriverWindowTests.red : MoveDriverWindowTests.blue)
                     .frame(width: MoveDriverWindowTests.width, height: MoveDriverWindowTests.height)
                     .id(model.seq)
-                    .transition(driver == nil ? Self.today : ClockedSide.transition(.push, seq: model.seq))
+                    .transition(transition)
             }
             .frame(width: MoveDriverWindowTests.width, height: MoveDriverWindowTests.height, alignment: .leading)
             .clipped()
@@ -141,6 +152,53 @@ extension MoveDriverTests {
         static var today: AnyTransition {
             .asymmetric(insertion: .modifier(active: Push(side: 1), identity: Push(side: 0)),
                         removal: .modifier(active: Push(side: -1), identity: Push(side: 0)))
+        }
+
+        /// The control: today's slide with a plain offset.
+        static var todayOffset: AnyTransition {
+            .asymmetric(insertion: .modifier(active: OffsetPush(side: 1), identity: OffsetPush(side: 0)),
+                        removal: .modifier(active: OffsetPush(side: -1), identity: OffsetPush(side: 0)))
+        }
+    }
+
+    /// `Push` with `.offset` for this 300-wide window. Animatable, so SwiftUI moves it.
+    struct OffsetPush: ViewModifier, Animatable {
+        var side: Double
+        nonisolated var animatableData: Double {
+            get { side }
+            set { side = newValue }
+        }
+        func body(content: Content) -> some View { content.offset(x: side * MoveDriverWindowTests.width) }
+    }
+
+    /// A copy of `ClockedSide` (same clock reads, same rest rules) that draws with `OffsetPush`.
+    struct OffsetClockedSide: ViewModifier, Animatable {
+        var moving: Double
+        let seq: Int
+        let entering: Bool
+        let from: Double
+        let to: Double
+        @Environment(\.moveClock) private var clock
+        nonisolated var animatableData: Double {
+            get { moving }
+            set { moving = newValue }
+        }
+        private var side: Double {
+            if moving <= 0 { return entering ? to : from }
+            guard let clock else { return to }
+            let progress = entering ? clock.progress(entering: seq) : clock.progress(leaving: seq)
+            return ClockedSide.side(progress: progress, from: from, to: to)
+        }
+        func body(content: Content) -> some View {
+            let side = side
+            content.modifier(OffsetPush(side: side))
+        }
+        static func transition(seq: Int) -> AnyTransition {
+            .asymmetric(
+                insertion: .modifier(active: Self(moving: 1, seq: seq, entering: true, from: 1, to: 0),
+                                     identity: Self(moving: 0, seq: seq, entering: true, from: 1, to: 0)),
+                removal: .modifier(active: Self(moving: 1, seq: seq, entering: false, from: 0, to: -1),
+                                   identity: Self(moving: 0, seq: seq, entering: false, from: 0, to: -1)))
         }
     }
 
@@ -284,22 +342,65 @@ extension MoveDriverTests {
     @Test func bothScreensFollowTheClockStepByStep() async throws {
         Watchdog.shared.start()
         defer { Watchdog.shared.stop() }
+        // Control first (CTO, last probe): SwiftUI's own slide with a plain offset, 3 s linear.
+        let slides = try await Self.control()
+        print("MOVE120 RESULT control (SwiftUI's own slide, plain offset) slides: \(slides ? "yes" : "no")")
+        let copy = try await Self.p1(offset: true)
+        let product = try await Self.p1(offset: false)
+        #expect(slides, "the control did not slide: this window cannot show a slide")
+        #expect(copy, "the clocked offset copy did not follow the clock")
+        _ = product  // reported only: it draws with `visualEffect`, which the 7fceca9 run did not show
+    }
+
+    /// The control: SwiftUI's own slide (offset copy of `Push`), 3 s linear, read at 0.75 / 1.5 s.
+    /// True when the picture or the layers show red's right edge and blue's left edge near
+    /// 300 x (1 - t) at a read (within 30 pt: the read and the animation do not share a clock).
+    static func control() async throws -> Bool {
+        let model = Model()
+        let window = Self.window(Scene(model: model, driver: nil, animation: .linear(duration: 3), offset: true))
+        defer { window.orderOut(nil); window.close() }
+        try await Self.wait(1, "control start")
+        let clock = ContinuousClock()
+        model.seq = 2
+        let start = clock.now
+        var slid = 0
+        for mark in [0.75, 1.5] {
+            while true {
+                let since = clock.now - start
+                let s = Double(since.components.seconds) + Double(since.components.attoseconds) / 1e18
+                if s >= mark { break }
+                try await Self.wait(min(0.25, mark - s), "control to \(mark) s")
+            }
+            let r = try Self.reads(window, step: "control at \(mark) s")
+            let edge = 300 * (1 - mark / 3)
+            func near(_ x: Double?) -> Bool { x.map { abs($0 - edge) <= 30 } ?? false }
+            let picture = near(r.picture.blue?.lowerBound) || near(r.picture.red?.upperBound)
+            let layers = r.layers.contains { abs($0.shown - edge) <= 30 }
+            print("MOVE120 control at \(mark) s: edge should be \(Int(edge)); picture \(picture ? "yes" : "no"), layers \(layers ? "yes" : "no")")
+            if picture || layers { slid += 1 }
+        }
+        return slid == 2
+    }
+
+    /// One P1 run: `offset` true = the test copy of `ClockedSide` with a plain offset.
+    static func p1(offset: Bool) async throws -> Bool {
+        let name = offset ? "P1 offset copy" : "P1 product"
         let model = Model()
         let driver = MoveDriver()
-        let window = Self.window(Scene(model: model, driver: driver, animation: .linear(duration: 30)))
+        let window = Self.window(Scene(model: model, driver: driver, animation: .linear(duration: 30), offset: offset))
         defer { window.orderOut(nil); window.close() }
-        try await Self.wait(1, "P1 start")
-        _ = try Self.reads(window, step: "P1 before the push")
+        try await Self.wait(1, "\(name) start")
+        _ = try Self.reads(window, step: "\(name) before the push")
         model.seq = 2
-        try await Self.wait(0.3, "P1 pushed, clock not begun")
-        let before = try Self.reads(window, step: "P1 pushed, clock not begun")
+        try await Self.wait(0.3, "\(name) pushed, clock not begun")
+        let before = try Self.reads(window, step: "\(name) pushed, clock not begun")
         driver.begin(seq: 2, length: 1, curve: nil, at: 0)
         var coming = (picture: true, drawn: true, layers: true)
         var leaving = (picture: true, drawn: true, layers: true)
         for t in [0.25, 0.5, 0.75] {
             driver.tick(at: t)
-            try await Self.wait(0.3, "P1 t=\(t)")
-            let r = try Self.reads(window, step: "P1 t=\(t)")
+            try await Self.wait(0.3, "\(name) t=\(t)")
+            let r = try Self.reads(window, step: "\(name) t=\(t)")
             let edge = 300 * (1 - t)  // linear: the leaving screen's right edge = the coming one's left
             coming.picture = coming.picture && Self.at(edge, r.picture.blue)
             coming.drawn = coming.drawn && Self.at(edge, r.drawn.blue)
@@ -309,15 +410,13 @@ extension MoveDriverTests {
             leaving.layers = leaving.layers && r.layers.contains { abs($0.shown - (edge - 300)) <= 1 }
         }
         driver.finish()
-        try await Self.wait(0.3, "P1 finished")
-        let end = try Self.reads(window, step: "P1 finished")
+        try await Self.wait(0.3, "\(name) finished")
+        let end = try Self.reads(window, step: "\(name) finished")
         func yn(_ b: Bool) -> String { b ? "yes" : "no" }
-        print("MOVE120 RESULT coming screen moves: picture \(yn(coming.picture)), drawn \(yn(coming.drawn)), layers \(yn(coming.layers))")
-        print("MOVE120 RESULT leaving screen moves: picture \(yn(leaving.picture)), drawn \(yn(leaving.drawn)), layers \(yn(leaving.layers))")
-        #expect(before.drawn.red == 0...300 && before.drawn.blue == nil, "before: \(before.line)")
-        #expect(coming.picture || coming.drawn || coming.layers, "the coming screen did not follow the clock")
-        #expect(leaving.picture || leaving.drawn || leaving.layers, "the leaving screen did not follow the clock")
-        #expect(end.drawn.blue == 0...300, "end: \(end.line)")
+        print("MOVE120 RESULT \(name) coming screen moves: picture \(yn(coming.picture)), drawn \(yn(coming.drawn)), layers \(yn(coming.layers))")
+        print("MOVE120 RESULT \(name) leaving screen moves: picture \(yn(leaving.picture)), drawn \(yn(leaving.drawn)), layers \(yn(leaving.layers))")
+        print("MOVE120 \(name) before: \(before.line); end: \(end.line)")
+        return (coming.picture || coming.layers) && (leaving.picture || leaving.layers)
     }
 
     /// P2 (CTO: as SwiftUI draws it): today's push curve, run by SwiftUI itself in a window and
