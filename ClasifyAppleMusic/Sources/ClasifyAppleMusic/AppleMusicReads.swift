@@ -281,18 +281,19 @@ public enum AppleMusicReads {
 
     /// The songs of a track list, with every batch read. Music videos are left out. Throws
     /// `AppleMusicReadError.noList` when MusicKit gave no list, and a batch read's error.
-    fileprivate static func songs(in first: MusicItemCollection<MusicKit.Track>?) async throws -> [Song] {
+    /// Not on the main actor (build 150 log: "reads:songs of a list" took 36 to 77.6 ms of one
+    /// main step during a reread of all playlists): the batch reads, the copies and the filter
+    /// run in this one task, in order, and the caller awaits the songs at the same point.
+    nonisolated fileprivate static func songs(in first: MusicItemCollection<MusicKit.Track>?) async throws -> [Song] {
         guard var batch = first else { throw AppleMusicReadError.noList }
-        var tracks = named("songs of a list") { Array(batch) }
+        var tracks = Array(batch)
         while batch.hasNextBatch {
             guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
-            named("songs of a list") { tracks += next }
+            tracks += next
             batch = next
         }
-        return named("songs of a list") {
-            tracks.compactMap { track -> Song? in
-                if case .song(let song) = track { song } else { nil }
-            }
+        return tracks.compactMap { track -> Song? in
+            if case .song(let song) = track { song } else { nil }
         }
     }
 
