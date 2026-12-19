@@ -203,6 +203,18 @@ import Testing
         g.frame(at: 0.70, covers: 15)  // 60 ms, no tick after it
         #expect(g.gapsLine() == "cover flow gaps: over 25 ms 3; main thread late 1, longest 183 ms; strip still 1, longest 429 ms; no ticks 1")
         #expect(CoverFlowGlide().gapsLine() == nil)
+        // Codex on #1066: the pause between two glides is not a late tick of the next one.
+        var two = CoverFlowGlide()
+        two.frame(at: 0, covers: 15)
+        two.tick(at: 0.001, period: period)
+        two.frame(at: 0.008, covers: 15)
+        two.tick(at: 0.009, period: period)
+        two.rest()
+        two.frame(at: 5, covers: 15)  // a new glide
+        var t = 5.001
+        while t < 5.06 { two.tick(at: t, period: period); t += period }
+        two.frame(at: 5.04, covers: 15)  // 40 ms, ticks on time
+        #expect(two.gapsLine() == "cover flow gaps: over 25 ms 1; main thread late 0, longest 0 ms; strip still 1, longest 40 ms; no ticks 0")
     }
 
     /// Flow glide 120: frames placed by the app's clock add what moved the strip and the drawn

@@ -46,8 +46,11 @@ public struct CoverFlowGlide: Sendable, Equatable {
     /// thread from a strip that did not move.
     private var slowGaps: [Span] = []
     private var tickTimes: [TickTime] = []
-    struct Span: Equatable, Sendable { let from, to: Double }
-    struct TickTime: Equatable, Sendable { let time, period: Double }
+    /// Codex on #1066: each gap and tick knows its glide, so a gap is judged by its own glide's
+    /// ticks only (not by the pause between two glides).
+    struct Span: Equatable, Sendable { let from, to: Double; let glide: Int }
+    struct TickTime: Equatable, Sendable { let time, period: Double; let glide: Int }
+    private var glideCount = 0
 
     /// CLA-364: what the glide asked for (the display link's range); nil before CLA-364 ran.
     public var asked: FrameRateRequest.Asked?
@@ -80,9 +83,10 @@ public struct CoverFlowGlide: Sendable, Equatable {
             moving += time - last
             if time - last > 0.025 {
                 if landedNow > 0 { slowWithLanding += 1 } else { slowWithout += 1 }
-                slowGaps.append(Span(from: last, to: time))
+                slowGaps.append(Span(from: last, to: time, glide: glideCount))
             }
         } else {
+            glideCount += 1
             lastTick = nil  // the display link starts again with the glide
             dropHeldTicks()  // the last glide's ticks after its last frame
         }
@@ -114,7 +118,7 @@ public struct CoverFlowGlide: Sendable, Equatable {
     /// A display tick at `time`; `period` is the screen's frame time then.
     public mutating func tick(at time: Double, period: Double) {
         self.period = period
-        tickTimes.append(TickTime(time: time, period: period))
+        tickTimes.append(TickTime(time: time, period: period, glide: glideCount))
         defer { lastTick = time }
         guard let last = lastTick else {
             framesSinceTick = 0
@@ -196,11 +200,12 @@ public struct CoverFlowGlide: Sendable, Equatable {
         guard !frames.isEmpty else { return nil }
         var late: [Double] = [], still: [Double] = [], none = 0
         for gap in slowGaps {
-            // The tick steps that overlap the gap: from the last tick at or before it to the first after.
-            let start = tickTimes.lastIndex { $0.time <= gap.from } ?? 0
-            let end = tickTimes.firstIndex { $0.time >= gap.to } ?? tickTimes.count - 1
+            // The gap's own glide's ticks that overlap it: from the last at or before it to the first after.
+            let ticks = tickTimes.filter { $0.glide == gap.glide }
+            let start = ticks.lastIndex { $0.time <= gap.from } ?? 0
+            let end = ticks.firstIndex { $0.time >= gap.to } ?? ticks.count - 1
             guard start < end else { none += 1; continue }
-            let busy = (start + 1...end).contains { tickTimes[$0].time - tickTimes[$0 - 1].time > 1.5 * tickTimes[$0].period }
+            let busy = (start + 1...end).contains { ticks[$0].time - ticks[$0 - 1].time > 1.5 * ticks[$0].period }
             if busy { late.append(gap.to - gap.from) } else { still.append(gap.to - gap.from) }
         }
         return "cover flow gaps: over 25 ms \(slowGaps.count); main thread late \(late.count), longest \(ms(late.max() ?? 0)) ms; "
