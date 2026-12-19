@@ -262,7 +262,9 @@ extension ReducerRun {
         s.artSkip = []; s.artAvoid = nil; s.artPicked = nil
         s.refreshArt()
         var seen = Set<String>()
-        let covers = s.mainArt.compactMap(\.coverID).filter { seen.insert($0).inserted }
+        // The covers the phone's main menu draws: the large one, else the small one (as
+        // `ArtworkLoader.heldMainCovers` with `largeCovers`).
+        let covers = s.mainArt.compactMap { $0.largeCoverID ?? $0.coverID }.filter { seen.insert($0).inserted }
         s.firstRunBox.value.menuCovers = covers
         s.firstRunBox.value.menuSeed = s.artSeed
         if covers.isEmpty {
