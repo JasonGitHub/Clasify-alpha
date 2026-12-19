@@ -112,6 +112,10 @@ extension CoverFlowTiny {
         /// A build started in this launch (the first one may skip the hold).
         var started = false
 
+        /// Tiny on disk: cover files came to disk (a first run's fetch): the next tick builds
+        /// their copies (the build makes only the missing ones).
+        public mutating func filesCame() { builtFor = nil }
+
         /// Cover Flow opened, or the app became active.
         public mutating func visit() {
             guard waitsForVisit else { return }
@@ -155,5 +159,22 @@ extension CoverFlowTiny {
             lastAt = now
             return true
         }
+    }
+}
+
+extension CoverFlowTiny {
+    /// Tiny on disk (Jason 15:34 JST 12-19): the cover files a first run fetches for the small
+    /// copies: each item's first file (the small cover, else the large one), the nearest to the
+    /// selected item first. Only Apple Music covers go to disk (`CoverDisk.keeps`, in the fetch).
+    public static func fetchIDs(in state: AppState) -> [String] {
+        items(in: state).compactMap(\.sources.first)
+    }
+
+    /// "cover flow small files: asked 601, on disk 113, fetched 486, failed 2, 9.8 MB, 41.2 s",
+    /// and ", left 5" when the network stopped being fit during the run.
+    public static func fetchLine(asked: Int, kept: OfflineCovers.Kept, seconds: Double) -> String {
+        "cover flow small files: asked \(asked), on disk \(kept.onDisk), fetched \(kept.fetched), failed \(kept.failed), "
+            + String(format: "%.1f MB, %.1f s", Double(kept.bytes) / 1_000_000, max(seconds, 0))
+            + (kept.left > 0 ? ", left \(kept.left)" : "")
     }
 }

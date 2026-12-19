@@ -40,6 +40,12 @@ import Testing
         #expect(CoverFlowTiny.items(in: state(sel: 1)).map(\.key) == ["b", "a", "d"])
     }
 
+    /// Tiny on disk: a first run fetches each item's first file, the nearest first.
+    @Test func theFetchAsksEachItemsFirstFileNearestFirst() {
+        #expect(CoverFlowTiny.fetchIDs(in: state(sel: 0)) == ["a", "b", "d"])
+        #expect(CoverFlowTiny.fetchIDs(in: state(sel: 3)) == ["d", "b", "a"])
+    }
+
     /// The phone draws the small copies; the Mac does not.
     @Test func onlyThePhoneHasTheSmallCopies() {
         #expect(Features(.phone).coverFlowTiny)
@@ -141,6 +147,26 @@ import Testing
         #expect(!r.flush(now: 1.5, gliding: true))  // nothing held
         #expect(!r.added(now: 1.15, gliding: true))
         #expect(r.flush(now: 1.16, gliding: false))  // the glide ended
+    }
+
+    /// Tiny on disk: cover files that came to disk (a first run's fetch) start a build of their
+    /// copies at the next tick, once.
+    @Test func filesThatCameStartABuildOnce() {
+        var b = CoverFlowTiny.Builds()
+        #expect(!b.tick(count: 600, now: 0, building: false) && b.tick(count: 600, now: 10, building: false))
+        #expect(!b.tick(count: 600, now: 20, building: false))
+        b.filesCame()
+        #expect(b.tick(count: 600, now: 21, building: false))
+        #expect(!b.tick(count: 600, now: 22, building: false))
+    }
+
+    @Test func theFetchLineHasCountsSizeAndTime() {
+        let kept = OfflineCovers.Kept(onDisk: 113, fetched: 486, failed: 2, bytes: 9_800_000)
+        #expect(CoverFlowTiny.fetchLine(asked: 601, kept: kept, seconds: 41.23)
+            == "cover flow small files: asked 601, on disk 113, fetched 486, failed 2, 9.8 MB, 41.2 s")
+        var left = kept
+        left.left = 5
+        #expect(CoverFlowTiny.fetchLine(asked: 601, kept: left, seconds: 3).hasSuffix("3.0 s, left 5"))
     }
 
     @Test func theSignatureChangesWhenOnlyACoverChanges() {
