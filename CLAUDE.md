@@ -77,11 +77,11 @@ When you reply to Jason or explain something, make readability the first priorit
 
 - One fix or feature per PR, ideally under 200 changed lines, with a description of what changed and why.
 - PR titles become CHANGELOG lines, so write each title as a one-line changelog entry.
-- CI must be green (build with zero warnings, all tests pass) before merging.
+- CI must be green (build with zero warnings, all tests pass) on the set that carries the PR to main. A PR's own CI run is not a gate.
 
 ## Code review with Codex
 
-When a PR is ready to merge, comment `@codex review` on it. Then work through what Codex reports:
+When you push the final head of a PR, comment `@codex review` on it. Then work through what Codex reports:
 
 - Fix significant findings: bugs, data loss, security problems, or a mismatch with the design doc or mockup. Verify each finding against the code before you change anything.
 - Don't push only for style nits. Answer them in their thread.
@@ -91,12 +91,14 @@ When a PR is ready to merge, comment `@codex review` on it. Then work through wh
 
 ## Merging
 
-A thread squash-merges its own PR only when all of these are true. Otherwise it asks Jason.
+Changes reach main as sets. Workflow: https://claude.ai/artifact/4XTmW8KwF9MUJwq6cLhVTi
 
-- CI is green on the latest commit.
-- The Codex loop has ended with no significant findings on the latest commit, or the CTO thread decided to merge after 3 rounds.
-- The CTO thread has approved the latest commit. A rebase that does not change the PR's diff keeps the approval.
-- No question for Jason is open, such as a new dependency, a product choice, or a step that needs his Mac.
-- Every PR it depends on has merged.
+- Before any CI run, build or merge, check that the repository is public (`gh api repos/JasonGitHub/Clasify-alpha -q .visibility`). If it is private, stop and ask Jason. Never change it.
+- A builder thread does not merge. It pushes one final head and reports "final head <sha>" to the CTO thread. It does not merge main into its PR unless GitHub shows a conflict.
+- The CTO thread reads each PR's diff in the turn its push is reported, at the same time as CI and Codex. It does not wait for the PR's own CI or Codex.
+- A PR is ready when the CTO thread has approved its latest commit, no question for Jason is open (a new dependency, a product choice, a step that needs his Mac), a look change has the designer's MATCH, and every PR it depends on is merged or in the same set.
+- The CTO thread builds a set as soon as the planned PRs are read: the newest main plus every ready head, one PR, one check run. Codex reviews the set.
+- When the set's CI is green and Codex has no significant finding, the CTO thread squash-merges the set, closes the member PRs with a note, and starts one TestFlight build for the set.
+- One PR may merge alone only when its CI ran on the current main.
 
 The CTO thread can escalate any PR to Jason. An escalated PR waits for Jason to merge it.
