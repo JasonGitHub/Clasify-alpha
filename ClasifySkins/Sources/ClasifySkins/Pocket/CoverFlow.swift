@@ -84,7 +84,7 @@ struct PocketCoverFlow: View {
                             FlowClockReader(reads: readsClock) { now in
                                 let place = Self.clockedPlace(state, sel: frame.sel, glide: glideClock.spring,
                                                               now: now ?? CACurrentMediaTime(), dateOffset: dateOffset, flowClock: flowClock)
-                                let _ = glideClock.drew(place.pos)
+                                let _ = place.moving ? glideClock.drew(place.pos) : ()
                                 make(place.pos, part, place.source)
                             }
                         } else {

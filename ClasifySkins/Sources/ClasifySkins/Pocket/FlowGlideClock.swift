@@ -43,7 +43,8 @@ import SwiftUI
         }
     }
 
-    /// The strip drew `pos`.
+    /// A finger, the thumb follow or the glide drew the strip at `pos` (a strip at rest is not
+    /// recorded: the body draws the new state before `change` runs).
     func drew(_ pos: Double) {
         lastDrawn = pos
     }
@@ -68,7 +69,10 @@ import SwiftUI
             running.retarget(target, now: now)
             spring = running
         } else {
-            let from = lastDrawn ?? Double(old.sel)
+            // At rest the strip stood on the old middle cover; after a finger or thumb it stands
+            // where they drew it last (Codex on #1060: not the place drawn for the new state, which
+            // the body draws before this change runs).
+            let from = old.resting ? Double(old.sel) : lastDrawn ?? Double(old.sel)
             spring = from == target ? nil : CoverFlowSpring(at: from, target: target, now: now)
         }
     }
@@ -84,15 +88,17 @@ import SwiftUI
 
 extension PocketCoverFlow {
     /// Flow glide 120: where the strip is at the clock's time `now`, and what moves it there:
-    /// the finger (drag or coast), the thumb follow, the glide, or nothing (the middle cover).
+    /// the finger (drag or coast), the thumb follow, the glide, or nothing (the middle cover:
+    /// `moving` false).
     /// `dateOffset` turns the clock's time into the reducer's (`Date` seconds).
     static func clockedPlace(_ state: AppState, sel: Int, glide: CoverFlowSpring?, now: Double, dateOffset: Double,
-                             flowClock: (@MainActor @Sendable () -> Double)?) -> (pos: Double, source: CoverFlowGlide.Source) {
+                             flowClock: (@MainActor @Sendable () -> Double)?)
+        -> (pos: Double, source: CoverFlowGlide.Source, moving: Bool) {
         let date = now + dateOffset
-        if let pos = state.flowShownPos(at: date) { return (pos, .finger) }
-        if let pos = state.wheelShownPos(at: flowClock?() ?? date) { return (pos, .follow) }
-        if let glide, !glide.rests(at: now) { return (glide.pos(at: now), .glide) }
-        return (Double(sel), .glide)
+        if let pos = state.flowShownPos(at: date) { return (pos, .finger, true) }
+        if let pos = state.wheelShownPos(at: flowClock?() ?? date) { return (pos, .follow, true) }
+        if let glide, !glide.rests(at: now) { return (glide.pos(at: now), .glide, true) }
+        return (Double(sel), .glide, false)
     }
 }
 

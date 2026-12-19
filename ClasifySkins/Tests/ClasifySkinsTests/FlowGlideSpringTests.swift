@@ -91,6 +91,16 @@ import Testing
         #expect(spring.pos(at: 2) == 6.4 && spring.speed(at: 2) == 0 && spring.target == 6)
     }
 
+    /// Codex on #1060: the body draws the new middle cover before the change runs, so a glide
+    /// at rest starts on the old middle cover, not on a place drawn later or long ago.
+    @Test func aGlideAtRestStartsOnTheOldMiddleCover() throws {
+        let g = FlowGlideClock()
+        g.drew(9.7)  // an old finger place
+        g.change(from: key(sel: 3), to: key(sel: 4), now: 5)
+        let spring = try #require(g.spring)
+        #expect(spring.pos(at: 5) == 3 && spring.target == 4)
+    }
+
     @Test func aFollowOrAFingerHasNoGlide() {
         let g = FlowGlideClock()
         g.drew(3)
@@ -128,9 +138,9 @@ import Testing
         let mid = PocketCoverFlow.clockedPlace(state, sel: 7, glide: glide, now: 50.1, dateOffset: 0, flowClock: nil)
         #expect(mid.source == .glide && abs(mid.pos - glide.pos(at: 50.1)) < 1e-12 && mid.pos > 6 && mid.pos < 7)
         let end = PocketCoverFlow.clockedPlace(state, sel: 7, glide: glide, now: 52, dateOffset: 0, flowClock: nil)
-        #expect(end.pos == 7)
+        #expect(end.pos == 7 && !end.moving && mid.moving)
         let none = PocketCoverFlow.clockedPlace(state, sel: 7, glide: nil, now: 50.1, dateOffset: 0, flowClock: nil)
-        #expect(none.pos == 7)
+        #expect(none.pos == 7 && !none.moving)
     }
 
     /// The strip's hold keeps the clock ticking apart from the moves: `finish` ends moves only, and
