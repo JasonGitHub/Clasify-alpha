@@ -45,6 +45,9 @@ public final class ArtworkLoader {
     @ObservationIgnored private var playlistCovers: [String: String] = [:]
     /// CTO 12-18 (log only, the phone): the same covers loading again and again (`CoverReloads`).
     @ObservationIgnored private var reloads = CoverReloads()
+    /// Cover reloads field (CTO 12-19, log only, the phone): the NSCache's covers, bytes and the
+    /// drops we did not ask for, at the end of each "cover reloads" line (`CoverCacheCount`).
+    @ObservationIgnored private let cacheWatch = CoverCacheWatch()
     /// Set 139 fault 1 (log only, the phone): the cover loads of the first run's exit.
     @ObservationIgnored private var exitLoads = FirstRunExitLoads()
     /// CLA-308 (the phone): Cover Flow's small covers read ahead around the middle, in load
@@ -118,6 +121,7 @@ public final class ArtworkLoader {
         let limits = CoverMemory.limits(phone: preload > 0)
         cache.countLimit = limits.count
         cache.totalCostLimit = limits.bytes
+        if preload > 0 { cache.delegate = cacheWatch }  // cover reloads field (log only)
     }
 
     /// For the skins: `.environment(\.artwork, loader.artwork)`.
@@ -259,7 +263,7 @@ public final class ArtworkLoader {
     /// Keeps the playing track's cover, and loads the cover of the track after it, so it shows
     /// at once on Next. The app's ticker calls it every 250 ms.
     public func prefetchNext(in state: AppState) {
-        if preload > 0, let line = reloads.tick(now: Date.timeIntervalSinceReferenceDate) { PlayLog.shared.add(line) }
+        if preload > 0, let line = reloads.tick(now: Date.timeIntervalSinceReferenceDate) { PlayLog.shared.add(withCache(line)) }
         if preload > 0, let line = exitLoads.exit(Self.firstRunExits(state, now: Date.timeIntervalSinceReferenceDate)) {
             PlayLog.shared.add(line)
         }
@@ -438,6 +442,11 @@ public final class ArtworkLoader {
         return image
     }
 
+    /// Cover reloads field (log only): the reloads line with the NSCache's count at its end.
+    private func withCache(_ line: String) -> String {
+        line + ", " + cacheWatch.count.line(limit: cache.totalCostLimit)
+    }
+
     /// Starts the cover's load. False when it does not start: already loading, an ID that
     /// never loads, or a failure too recent to try again.
     @discardableResult
@@ -456,7 +465,7 @@ public final class ArtworkLoader {
         exitLoads.started(coverID)  // set 139 (log only): counts only while the first run's exit runs
         if preload > 0, let line = reloads.started(coverID, now: Date.timeIntervalSinceReferenceDate,
                                                    arrivedAt: arrivedAt[coverID], wanted: wanted.contains(coverID)) {
-            PlayLog.shared.add(line)
+            PlayLog.shared.add(withCache(line))
         }
         let started = ContinuousClock.now
         Task {
@@ -498,8 +507,11 @@ public final class ArtworkLoader {
             }
             MainWork.shared.measure("cover arrived") {  // first-run freezes, smooth moves (log only): the arrival's own work
             if let image {
-                cache.setObject(image, forKey: coverID as NSString,
-                                cost: CoverMemory.cost(bytesPerRow: image.bytesPerRow, height: image.height))
+                let cost = CoverMemory.cost(bytesPerRow: image.bytesPerRow, height: image.height)
+                // Cover reloads field: counted before the store, so a cover the store pushes out
+                // (or the one it replaces) is already known to the count.
+                if preload > 0 { cacheWatch.count.stored(coverID, object: ObjectIdentifier(image), cost: cost) }
+                cache.setObject(image, forKey: coverID as NSString, cost: cost)
                 arrivedAt[coverID] = Date.timeIntervalSinceReferenceDate
                 if wanted.contains(coverID) { kept[coverID] = image }
                 failedAt[coverID] = nil
@@ -648,3 +660,14 @@ private final class CoverNetMetrics: NSObject, URLSessionTaskDelegate, Sendable 
     }
 }
 #endif
+
+/// Cover reloads field (CTO 12-19, log only, the phone): the cover NSCache's delegate. NSCache
+/// calls it on any thread; it only passes each drop on to `CoverCacheCount`, which keeps its
+/// count in a `Mutex`. NSCache holds its delegate weakly, so `ArtworkLoader` keeps this one.
+final class CoverCacheWatch: NSObject, NSCacheDelegate, Sendable {
+    let count = CoverCacheCount()
+
+    func cache(_ cache: NSCache<AnyObject, AnyObject>, willEvictObject obj: Any) {
+        count.evicted(ObjectIdentifier(obj as AnyObject))
+    }
+}
