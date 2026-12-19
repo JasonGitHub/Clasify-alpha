@@ -330,7 +330,7 @@ extension ReducerRun {
         case .reset:
             stop()
             let (tok, gen, auth, art) = (s.tok, s.playGen, s.authAttempt, s.artTok)  // keep counters so callbacks from before the reset stay stale
-            let nav = (s.navSeq, s.wholeSeq)  // keep the screen's identity, so the skin does not slide the reset screen in
+            let nav = (s.navSeq, s.wholeSeq, s.wholeCame)  // keep the screen's identity, so the skin does not slide the reset screen in
             let settings = s.settings  // saved settings stay
             let (battery, spotifyApp, beta) = (s.battery, s.spotifyApp, s.beta)  // the Mac and the build, which a reset does not change
             let words = s.words  // the active service's library, which a reset does not change
@@ -339,7 +339,7 @@ extension ReducerRun {
             let labs = s.labsAllowed  // the store build stays without the Click lab
             s = AppState(platform: s.platform)  // CLA-202: the device stays
             s.launchUse = use; s.hasLibraryWriter = writer; s.labsAllowed = labs  // before the settings below
-            s.tok = tok; s.playGen = gen; s.authAttempt = auth; s.artTok = art; (s.navSeq, s.wholeSeq) = nav; s.settings = settings
+            s.tok = tok; s.playGen = gen; s.authAttempt = auth; s.artTok = art; (s.navSeq, s.wholeSeq, s.wholeCame) = nav; s.settings = settings
             s.battery = battery; s.spotifyApp = spotifyApp; s.beta = beta; s.words = words
         default: break
         }

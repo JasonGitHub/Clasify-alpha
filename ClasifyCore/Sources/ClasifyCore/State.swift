@@ -1420,6 +1420,9 @@ public struct AppState: Equatable, Sendable {
     /// On those, a skin pushes the whole screen, with its title bar; on other moves only the
     /// content slides.
     public var wholeSeq = 0
+    /// CLA-375 part 2: `navSeq` when `wholeSeq` last changed: the move the whole screen came in
+    /// with. A screen still coming in when the next move starts keeps that move's place.
+    public var wholeCame = 0
     /// How the last screen change moves, so a skin can draw it (Round 9, cards AE, AF, AH).
     public var navMove = NavMove.push
     /// Quick wheel steps on a list move more rows.
