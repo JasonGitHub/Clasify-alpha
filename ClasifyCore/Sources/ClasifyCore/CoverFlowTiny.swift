@@ -2,7 +2,8 @@
 /// a small copy of every Cover Flow cover, kept in memory on the phone and drawn whenever the real
 /// cover is not in memory, so a cover on screen shows a picture in flight and at the stop. The
 /// copies are made in the background from the cover files on disk, and from each cover that loads.
-/// Nothing new goes to disk. The rules here are plain values, so they test on Linux.
+/// Tiny on disk (Jason decided 2026-12-19 15:34 JST): they are also kept in one file in Caches
+/// (`TinyCoverPack`), read at launch. The rules here are plain values, so they test on Linux.
 public enum CoverFlowTiny {
     /// Codex on #983: changes when the Cover Flow list changes, also when only its covers do (a
     /// reread that brings missing covers keeps the album count). Order-free, so equal lists give

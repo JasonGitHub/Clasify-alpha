@@ -137,6 +137,27 @@ public final class ArtworkLoader {
     /// The small copies' decoded bytes (for the memory line).
     public var tinyBytes: Int { tiny.bytes }
 
+    /// Tiny on disk (Jason decided 2026-12-19 15:34 JST): reads the copies' file (off the main
+    /// actor) and keeps its copies where there is none yet; the skins redraw. Copies dropped
+    /// during the read (a sign-out, a memory warning) are not brought back. The play-log line.
+    public func readTiny(from file: TinyCoverFile) async -> String {
+        let generation = tiny.generation
+        let read = await file.read()
+        if let copies = read.copies, generation == tiny.generation, tiny.load(copies) > 0 { arrived += 1 }
+        return read.line
+    }
+
+    /// Counts the changes of the copies in memory (`TinyCoverWrites`).
+    public var tinyVersion: Int { tiny.version }
+
+    /// Writes the copies of `state`'s Cover Flow items, the nearest first, to the file (off the
+    /// main actor; here only the list of keys is made). The play-log line; nil with no copy.
+    public func writeTiny(to file: TinyCoverFile, in state: AppState) async -> String? {
+        let copies = tiny.copies(for: CoverFlowTiny.items(in: state).map(\.key))
+        guard !copies.isEmpty else { return nil }
+        return await file.write(copies)
+    }
+
     /// CLA-308 part 1: makes the small copies of `state`'s Cover Flow covers that are not made
     /// yet, from their files on disk (`file`: the file of a cover ID, nil when it has none).
     /// The app calls it when `CoverFlowTiny.Builds` says so. `starting` runs just before a build
@@ -149,6 +170,7 @@ public final class ArtworkLoader {
         for item in items {
             for id in item.sources { tinyKey[id] = item.key }
         }
+        tiny.keepOnly(Set(items.map(\.key)))  // tiny on disk: a changed cover's old copy goes
         let missing = items.filter { tiny.image($0.key) == nil }
         guard !missing.isEmpty else { return false }
         starting()

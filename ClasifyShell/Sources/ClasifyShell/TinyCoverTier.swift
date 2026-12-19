@@ -5,9 +5,10 @@ import ImageIO
 import QuartzCore
 
 /// CLA-308 part 1 (the phone, `Features.coverFlowTiny`): the small copy of every Cover Flow cover
-/// (`CoverFlowTiny.side` pixels), in memory only. Made in the background from the cover files on
-/// disk (read only: no use date is written) and from each cover that loads. Nothing goes to disk.
-/// On a memory warning the copies go; the app builds them again a moment later.
+/// (`CoverFlowTiny.side` pixels), in memory. Made in the background from the cover files on
+/// disk (read only: no use date is written) and from each cover that loads. Tiny on disk (Jason
+/// decided 2026-12-19 15:34 JST): the copies are also kept in one file (`TinyCoverFile`), read at
+/// launch. On a memory warning the copies go; the app reads the file and builds the rest again.
 @MainActor
 final class TinyCoverTier {
     private(set) var images: [String: CGImage] = [:]
@@ -15,9 +16,39 @@ final class TinyCoverTier {
     private(set) var bytes = 0
     private var building: Task<Void, Never>?
     /// Bumped by `drop`, so a build or a copy that was under way when the copies went is not kept.
-    private var generation = 0
+    private(set) var generation = 0
 
     func image(_ key: String) -> CGImage? { images[key] }
+
+    /// Counts the changes of the copies (a copy kept, copies dropped), not the ones read from the
+    /// file: the file is written only when this moved since the last write (`TinyCoverWrites`).
+    private(set) var version = 0
+
+    /// Copies read from the file: kept where there is no copy yet. They are no change to write.
+    func load(_ copies: [String: TinyImage]) -> Int {
+        var count = 0
+        for (key, tiny) in copies where images[key] == nil {
+            images[key] = tiny.image
+            bytes += tiny.image.bytesPerRow * tiny.image.height
+            count += 1
+        }
+        return count
+    }
+
+    /// Only the copies of `keys` stay (a cover that changed has a new key: its old copy goes).
+    func keepOnly(_ keys: Set<String>) {
+        let gone = images.keys.filter { !keys.contains($0) }
+        guard !gone.isEmpty else { return }
+        for key in gone {
+            if let image = images.removeValue(forKey: key) { bytes -= image.bytesPerRow * image.height }
+        }
+        version += 1
+    }
+
+    /// The copies of `keys`, in that order, for the file.
+    func copies(for keys: [String]) -> [(key: String, image: TinyImage)] {
+        keys.compactMap { key in images[key].map { (key, TinyImage(image: $0)) } }
+    }
 
     var isBuilding: Bool { building != nil }
 
@@ -79,6 +110,7 @@ final class TinyCoverTier {
         for (key, tiny) in batch where images[key] == nil {
             images[key] = tiny.image
             bytes += tiny.image.bytesPerRow * tiny.image.height
+            version += 1
         }
         added()
     }
@@ -108,6 +140,7 @@ final class TinyCoverTier {
         building = nil
         images = [:]
         bytes = 0
+        version += 1
     }
 
     /// A decoded image. CGImage is immutable, so it is safe to hand between actors; the wrapper
@@ -134,10 +167,27 @@ final class TinyCoverTier {
         let w = max(1, Int((Double(image.width) * f).rounded())), h = max(1, Int((Double(image.height) * f).rounded()))
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+                                      bitmapInfo: bitmapInfo.rawValue)
         else { return nil }
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         return context.makeImage()
+    }
+
+    /// The pixel format of `scaled` and of the file: 8-bit BGRA, premultiplied, sRGB.
+    nonisolated static let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+
+    /// A copy's pixels for the file, in `bitmapInfo`'s format at its own size (drawn again, so a
+    /// copy decoded in another format is stored the same way). Nil if it is larger than a copy.
+    nonisolated static func pixels(of image: CGImage, key: String) -> TinyCoverPack.Copy? {
+        let w = image.width, h = image.height
+        guard (1...CoverFlowTiny.side).contains(w), (1...CoverFlowTiny.side).contains(h),
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space,
+                                      bitmapInfo: bitmapInfo.rawValue),
+              let data = context.data
+        else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return TinyCoverPack.Copy(key: key, width: w, height: h, bytesPerRow: w * 4, pixels: Data(bytes: data, count: w * 4 * h))
     }
 }
