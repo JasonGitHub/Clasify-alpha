@@ -52,6 +52,10 @@ public struct CoverFlowGlide: Sendable, Equatable {
     private var follow = 0, finger = 0, glided = 0
     /// Frames placed by the app's own clock (`Features.clockStrip`), not by SwiftUI's schedule.
     private var clocked = 0
+    /// 60 Hz fault (build 140, log only): frames that drew the strip at a new place, of the frames
+    /// that gave their place. A frame at the same place as the frame before moved nothing.
+    private var places = 0, placed = 0
+    private var lastPos: Double?
 
     public init() {}
 
@@ -60,7 +64,13 @@ public struct CoverFlowGlide: Sendable, Equatable {
 
     /// SwiftUI made a glide frame at `time`, with `covers` covers drawn; `source` moved the strip,
     /// and `clocked` says the app's clock placed it (flow glide 120).
-    public mutating func frame(at time: Double, covers: Int, source: Source = .glide, clocked: Bool = false) {
+    public mutating func frame(at time: Double, covers: Int, source: Source = .glide, clocked: Bool = false,
+                               pos: Double? = nil) {
+        if let pos {
+            placed += 1
+            if lastPos.map({ abs($0 - pos) > 0.000_001 }) ?? true { places += 1 }
+        }
+        lastPos = pos
         switch source {
         case .follow: follow += 1
         case .finger: finger += 1
@@ -165,7 +175,16 @@ public struct CoverFlowGlide: Sendable, Equatable {
             + "loads landed \(landed), at most \(max(landedMax, landedNow)) in one frame, in \(framesWithLanding + (landedNow > 0 ? 1 : 0)) frames"
             + "; gaps over 25 ms with a landing \(slowWithLanding), without \(slowWithout)"
             + (asked.map { "; \($0.text)" } ?? "")  // CLA-364
-            + clockPart
+            + clockPart + placesPart
+    }
+
+    /// 60 Hz fault (build 140): "; places 350 of frames 709, moves per s 20, ticks per s 19":
+    /// frames that drew a new place, new places and display ticks per second moving. On and off
+    /// the clock, so two builds compare. Nothing when no frame gave its place.
+    private var placesPart: String {
+        guard placed > 0 else { return "" }
+        func perSecond(_ n: Int) -> String { moving > 0 ? "\(Int((Double(n) / moving).rounded()))" : "-" }
+        return "; places \(places) of frames \(placed), moves per s \(perSecond(places)), ticks per s \(perSecond(ticks))"
     }
 
     /// Flow glide 120: with frames placed by the app's clock, "; clock on: drawn steps 70 of
@@ -196,9 +215,10 @@ public final class CoverFlowGlideProbe {
     public init() {}
 
     /// The strip is between two places: SwiftUI made a frame.
-    public func frame(at time: Double, covers: Int, source: CoverFlowGlide.Source = .glide, clocked: Bool = false) {
+    public func frame(at time: Double, covers: Int, source: CoverFlowGlide.Source = .glide, clocked: Bool = false,
+                      pos: Double? = nil) {
         let starts = !moving(at: time)
-        glide.frame(at: time, covers: covers, source: source, clocked: clocked)
+        glide.frame(at: time, covers: covers, source: source, clocked: clocked, pos: pos)
         lastFrame = time
         gliding = true
         if starts { onGlideStart?() }
