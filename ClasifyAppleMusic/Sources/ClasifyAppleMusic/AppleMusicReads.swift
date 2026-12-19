@@ -80,8 +80,11 @@ public enum AppleMusicReads {
     /// so a play start reads no playlist again. A playlist that can't be read is left out; nil
     /// when the Songs list or the playlist list can't be read.
     static func allSongs() async -> [Song]? {
+        let started = ContinuousClock.now  // song-start stall (log only): where the time goes
         guard var all = await songs(for: ClasifyCore.Playlist.songsID),
               let lists = try? await libraryPlaylists() else { return nil }
+        let libraryMs = PlayLog.ms(since: started)
+        let reading = ContinuousClock.now
         var seen = Set(all.map { AppleMusicID.song($0.id) })
         let reads = PlaylistReads()
         reads.lists = lists.filter { $0.name != favoritesName }
@@ -91,6 +94,8 @@ public enum AppleMusicReads {
                 group.addTask { @Sendable @MainActor in await reads.read(i) }
             }
         }
+        let readsMs = PlayLog.ms(since: reading)
+        let merging = ContinuousClock.now
         let library = all.count
         for i in reads.lists.indices {
             guard let songs = reads.songs[i] else { continue }
@@ -99,12 +104,19 @@ public enum AppleMusicReads {
         playlistOnly = Set(all[library...].map(\.id))  // CLA-352 (log only)
         PlayLog.shared.add("merged songs for play: \(library) library + \(all.count - library) from playlists, "  // CLA-230
             + "\(reads.songs.count) of \(reads.lists.count) playlists read")
+        let mergeMs = PlayLog.ms(since: merging)
+        let keying = ContinuousClock.now
         let keys = all.enumerated().map { index, song in
             var key = track(song)  // no covers: only the title counts
             key.id = String(index)
             return key
         }
-        return ClasifyCore.Track.titleOrder(keys).compactMap { Int($0.id) }.map { all[$0] }
+        let keysMs = PlayLog.ms(since: keying)
+        let ordering = ContinuousClock.now
+        let ordered = ClasifyCore.Track.titleOrder(keys).compactMap { Int($0.id) }.map { all[$0] }
+        PlayLog.shared.add("merged songs for play times: songs \(libraryMs) ms, playlists \(readsMs) ms, merge \(mergeMs) ms, "
+            + "keys \(keysMs) ms, order \(PlayLog.ms(since: ordering)) ms, all \(PlayLog.ms(since: started)) ms")
+        return ordered
     }
 
     /// The library's playlists, with every batch read, so a large library loses none. Read once
@@ -317,12 +329,21 @@ public enum AppleMusicReads {
     /// as the core's `outsideArtistSongs` orders them. The list screen and the player's queue
     /// both use this, so they match. nil when the All list can't be read.
     static func outsideArtist(_ id: String) async -> [Song]? {
+        let started = ContinuousClock.now  // song-start stall (log only)
         guard let name = ClasifyCore.Playlist.outsideArtistName(id), let all = await allSongs() else { return nil }
+        let allMs = PlayLog.ms(since: started)
+        let keying = ContinuousClock.now
         let keys = all.enumerated().map { i, song in var key = track(song); key.id = String(i); return key }
+        let keysMs = PlayLog.ms(since: keying)
+        let ordering = ContinuousClock.now
         let mine = keys.filter {
             ClasifyCore.Playlist.isOutsideArtist(name, $0.artist) || ClasifyCore.Playlist.isOutsideArtist(name, $0.album?.artist)
         }
-        return ClasifyCore.Track.artistOrder(mine).compactMap { Int($0.id) }.map { all[$0] }
+        let ordered = ClasifyCore.Track.artistOrder(mine).compactMap { Int($0.id) }.map { all[$0] }
+        // Counts and times only, never the name.
+        PlayLog.shared.add("outside artist songs: \(ordered.count) of \(all.count), all list \(allMs) ms, keys \(keysMs) ms, "
+            + "order \(PlayLog.ms(since: ordering)) ms")
+        return ordered
     }
 
     /// The songs of an album that only playlist songs have (its ID is its title and artist,
