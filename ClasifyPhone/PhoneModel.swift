@@ -39,6 +39,14 @@ final class PhoneModel {
     #else
     nonisolated static let labs = LabSwitches(allowed: true)
     #endif
+    /// Log only (CTO 12-19): the Click lab switches' states, at each activation and each change.
+    /// The store build has no lab, so no line.
+    static func logClickLabSwitches() {
+        guard labs.allowed else { return }
+        let defaults = UserDefaults.standard
+        PlayLog.shared.add(MoveFrames.switchesLine(clock60: defaults.bool(forKey: PhoneFrameRate.clock60Key),
+                                                   movesOff: defaults.bool(forKey: movesOffKey)))
+    }
     /// CLA-308 part 1: when the small copies are built (`CoverFlowTiny.Builds`), whether Cover
     /// Flow showed at the last tick (an opening is a visit), and whether the account was signed in.
     @ObservationIgnored private var tinyBuilds = CoverFlowTiny.Builds()
