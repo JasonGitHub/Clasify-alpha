@@ -34,6 +34,74 @@ import Testing
         #expect(abs(d.progress(entering: 6) - 0.25) < 1e-9)
     }
 
+    // MARK: - CLA-375: the move starts at SwiftUI's first animated frame
+
+    /// Build 145, pop seq 8: SwiftUI drew its first frame about 40 ms after the state change. A
+    /// pending move keeps both sides at their start places until then, and the clock keeps ticking.
+    @Test func aPendingMoveKeepsBothSidesAtTheirStart() {
+        let d = MoveDriver()
+        d.begin(seq: 5, length: 0.4, curve: nil, at: 10, pending: true)
+        d.tick(at: 10.01)
+        d.tick(at: 10.024)
+        #expect(d.progress(entering: 5) == 0)
+        #expect(d.progress(leaving: 4) == 0)
+        #expect(d.running)
+    }
+
+    @Test func aStartedMoveFollowsItsTimeFromTheFirstFrame() {
+        let d = MoveDriver()
+        d.begin(seq: 5, length: 0.4, curve: nil, at: 10, pending: true)
+        d.tick(at: 10.03)
+        d.started(seq: 5, at: 10.04)
+        #expect(d.progress(entering: 5) == 0)  // the last tick is before its start
+        d.tick(at: 10.14)
+        #expect(abs(d.progress(entering: 5) - 0.25) < 1e-9)
+        #expect(abs(d.progress(leaving: 4) - 0.25) < 1e-9)
+        d.tick(at: 10.5)
+        #expect(d.progress(entering: 5) == 1)
+        #expect(!d.running)
+    }
+
+    /// The first frame already shows part of the animation: the clock starts that much earlier,
+    /// so the slide and SwiftUI's parts are at the same place.
+    @Test func aFirstFrameAlreadyPartWayStartsTheClockEarlier() {
+        let d = MoveDriver()
+        d.begin(seq: 5, length: 0.4, curve: nil, at: 10, pending: true)
+        d.started(seq: 5, at: 10.04, part: 0.1)  // started at 10.0
+        d.tick(at: 10.14)
+        #expect(abs(d.progress(entering: 5) - 0.35) < 1e-9)
+        d.started(seq: 5, at: 11, part: 0)  // once only: a started move keeps its start
+        #expect(abs(d.progress(entering: 5) - 0.35) < 1e-9)
+    }
+
+    /// No first frame (no probe, or SwiftUI drew none): the move starts at the first tick
+    /// `stall` seconds after its begin, so no screen waits for ever.
+    @Test func aPendingMoveWithNoFirstFrameStartsAtTheStall() {
+        let d = MoveDriver()
+        d.begin(seq: 5, length: 0.4, curve: nil, at: 10, pending: true)
+        d.tick(at: 10.05)
+        #expect(d.progress(entering: 5) == 0)
+        d.tick(at: 10.11)  // `stall` (0.1 s) after its begin: starts here
+        #expect(d.progress(entering: 5) == 0)
+        d.tick(at: 10.21)
+        #expect(abs(d.progress(entering: 5) - 0.25) < 1e-9)
+    }
+
+    @Test func aMoveWithNoWaitStartsAtItsBeginAsBefore() {
+        let d = MoveDriver()
+        d.begin(seq: 5, length: 0.4, curve: nil, at: 10)
+        d.tick(at: 10.1)
+        #expect(abs(d.progress(entering: 5) - 0.25) < 1e-9)
+    }
+
+    @Test func theProbesPartIsHowFarItsValueWent() {
+        #expect(MoveProbe.Recorder.part(7.5, from: 7, to: 8) == 0.5)
+        #expect(MoveProbe.Recorder.part(8.5, from: 7, to: 8) == 1)
+        #expect(MoveProbe.Recorder.part(6.5, from: 7, to: 8) == 0)
+        #expect(MoveProbe.Recorder.part(7, from: 7, to: 7) == nil)
+        #expect(MoveProbe.Recorder.part(5.5, from: 7, to: 5) == 0.75)  // a way back from a later seq
+    }
+
     @Test func finishPutsEveryMoveAtItsEnd() {
         let d = MoveDriver()
         d.begin(seq: 1, length: 0.28, curve: PocketScreen.curve(.phone), at: 3)

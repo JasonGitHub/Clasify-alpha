@@ -568,7 +568,10 @@ struct PocketScreen: View {
             // Move-120 plan 3: the phone's move clock starts each animated move, with
             // the animation's own time and curve. Without a driver nothing happens.
             guard let moveDriver, moveAnimation != nil else { return }
-            moveDriver.begin(seq: state.navSeq, length: moveLength, curve: moveCurve, at: CACurrentMediaTime())
+            // CLA-375: with the probe, the move waits for SwiftUI's first frame (`MoveProbe`), so
+            // the slide and the parts SwiftUI animates (the list box width) start and end together.
+            moveDriver.begin(seq: state.navSeq, length: moveLength, curve: moveCurve, at: CACurrentMediaTime(),
+                             pending: moveFrames != nil)
         }
         .onChange(of: state.navSeq) {
             // CLA-375 (log only): trace each push and pop, on the clock or not.
@@ -579,7 +582,7 @@ struct PocketScreen: View {
             // CLA-304 (iPhone, log only): the frames of each screen move. Draws nothing.
             if let moveFrames {
                 MoveProbe(seq: state.navSeq, name: MoveFrames.name(state.navMove, forward: state.navForward),
-                          animation: moveAnimation, length: moveLength, clocked: clocked, report: moveFrames)
+                          animation: moveAnimation, length: moveLength, clocked: clocked, curve: moveCurve, report: moveFrames)
             }
         }
         .overlay(alignment: .bottom) {

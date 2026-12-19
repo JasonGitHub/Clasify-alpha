@@ -34,8 +34,12 @@ struct MoveProbe: View {
     let length: Double
     /// Move-120 plan 3: the move takes its place from the phone's clock (the line says "clocked yes").
     var clocked = false
+    /// CLA-375: the move's curve over its time (`PocketScreen.moveCurve`; nil is linear), to undo
+    /// it at SwiftUI's first animated frame for the move clock's start.
+    var curve: UnitCurve? = nil
     let report: @MainActor @Sendable (_ name: String, _ times: [Double], _ request: FrameRateRequest.MoveReport?) -> Void
     @Environment(\.frameRateRequests) private var requests
+    @Environment(\.moveDriver) private var moveDriver  // CLA-375: its move starts at the first frame
     @State private var value = 0.0
     @State private var recorder = Recorder()
 
@@ -51,9 +55,15 @@ struct MoveProbe: View {
                     value = Double(seq)  // no move (Reduce Motion): no line, no request
                     return
                 }
-                recorder.start(name, seq: seq)
-                requests?.moveBegan(seq: seq, length: length, clocked: clocked)
                 let seq = seq
+                // CLA-375: SwiftUI's first animated frame starts the move clock's pending move.
+                var first: (@MainActor @Sendable (_ part: Double, _ at: Double) -> Void)?
+                if let moveDriver {
+                    let curve = curve
+                    first = { f, at in moveDriver.started(seq: seq, at: at, part: curve?.inverse.value(at: f) ?? f) }
+                }
+                recorder.start(name, seq: seq, from: value, first: first)
+                requests?.moveBegan(seq: seq, length: length, clocked: clocked)
                 withAnimation(animation, completionCriteria: .logicallyComplete) {
                     value = Double(seq)
                 } completion: { [recorder, report, requests] in
@@ -85,16 +95,34 @@ struct MoveProbe: View {
         private var name = "", seq = -1, on = false
         private var times: [Double] = []
         private var last: Double?
+        /// CLA-375: the value the move animates from, and the call for its first animated frame
+        /// (with the part of the animation done then, 0...1, and its time), once.
+        private var from = 0.0
+        private var first: (@MainActor @Sendable (_ part: Double, _ at: Double) -> Void)?
 
-        func start(_ name: String, seq: Int) {
+        func start(_ name: String, seq: Int, from: Double = 0,
+                   first: (@MainActor @Sendable (_ part: Double, _ at: Double) -> Void)? = nil) {
             (self.name, self.seq, on, times) = (name, seq, true, [])
+            (self.from, self.first) = (from, first)
         }
 
         /// One frame, only when the value moved: a body asked again in the same frame does not count.
         func tick(_ value: Double) {
             guard on, value != last else { return }
             last = value
-            times.append(CACurrentMediaTime())
+            let now = CACurrentMediaTime()
+            times.append(now)
+            if let first, let part = Self.part(value, from: from, to: Double(seq)), part > 0 {
+                self.first = nil
+                // Not inside this body: the driver is observed. The time is this frame's.
+                Task { @MainActor in first(part, now) }
+            }
+        }
+
+        /// CLA-375: how far the animated value is from `from` to `to`, 0...1; nil with no way.
+        nonisolated static func part(_ value: Double, from: Double, to: Double) -> Double? {
+            guard to != from else { return nil }
+            return min(max((value - from) / (to - from), 0), 1)
         }
 
         /// Ends the move and reports it. With `seq`, only if that move still runs. True when a

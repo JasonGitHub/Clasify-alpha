@@ -1,3 +1,4 @@
+import ClasifyCore
 import SwiftUI
 
 /// Move-120 plan 3 (CTO-approved 12-19): on the iPhone a screen move that SwiftUI animates is
@@ -36,7 +37,7 @@ import SwiftUI
 
     /// True while a move begun so far is not at its end yet, or a hold (`hold(until:)`) lasts.
     public var running: Bool {
-        heldUntil > clock.now || clock.moves.contains { !$0.done && $0.start + $0.length > clock.now }
+        heldUntil > clock.now || clock.moves.contains { !$0.done && ($0.pending || $0.start + $0.length > clock.now) }
     }
 
     /// Flow glide 120: the Cover Flow strip moves on this clock too (thumb follow, coast, glide),
@@ -55,10 +56,22 @@ import SwiftUI
     /// The screen move `seq` (`AppState.navSeq`) of `length` seconds on `curve` began at `at`.
     /// The skin gives the move's own curve (`PocketScreen.moveCurve`), so a screen that leaves
     /// moves on the new move's curve, as SwiftUI's animation did.
-    public func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double) {
-        clock.begin(seq: seq, length: length, curve: curve, at: at)
+    /// CLA-375: with `pending`, the move waits for SwiftUI's first animated frame (`started`),
+    /// so the slide starts and ends with the parts SwiftUI animates (the list box width, the
+    /// sides' `moving`, the parts that stay). Build 145: SwiftUI's first frame came about 40 ms
+    /// after the state change. A pending move with no first frame starts at the first tick
+    /// `stall` seconds after its begin (`tick`).
+    public func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double, pending: Bool = false) {
+        clock.begin(seq: seq, length: length, curve: curve, at: at, pending: pending)
         heard = at
         onBegin?()
+    }
+
+    /// CLA-375: SwiftUI drew the first frame of move `seq` at `at`, at `part` (0...1) of its time
+    /// (the move's curve undone): a pending move starts at `at - part x length`.
+    public func started(seq: Int, at: Double, part: Double = 0) {
+        guard let waited = clock.start(seq: seq, at: at, part: part) else { return }
+        PlayLog.shared.add("move start: waited \(Int((waited * 1000).rounded())) ms for the first frame")
     }
 
     /// A display link tick at `time`.
@@ -67,6 +80,8 @@ import SwiftUI
         heard = max(heard, time)
         if time > clock.now { clock.now = time }
         if period > 0 { clock.period = period }
+        // CLA-375: a pending move with no first frame for `stall` seconds starts now.
+        if clock.startStalled(at: time, after: Self.stall) { PlayLog.shared.add("move start: started at stall") }
     }
 
     /// The phone's watch, at `time`: a running move that heard no begin or tick for `stall`
@@ -102,6 +117,9 @@ public struct MoveClock: Sendable {
         var curve: UnitCurve?
         /// Ended early by `MoveDriver.finish`: at its end place, whatever the time.
         var done = false
+        /// CLA-375: waits for SwiftUI's first animated frame (`start(seq:at:part:)`): at its
+        /// start place until then. `start` holds the begin time meanwhile.
+        var pending = false
     }
 
     /// The moves begun last, oldest first (a few: a move ends in at most half a second).
@@ -115,11 +133,33 @@ public struct MoveClock: Sendable {
     /// CLA-375 (log only): the seqs of the moves it holds.
     var seqs: [Int] { moves.map(\.seq) }
 
-    mutating func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double) {
+    mutating func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double, pending: Bool = false) {
         moves.removeAll { $0.seq == seq }
-        moves.append(Move(seq: seq, start: at, length: max(length, 0.001), curve: curve))
+        moves.append(Move(seq: seq, start: at, length: max(length, 0.001), curve: curve, pending: pending))
         if moves.count > Self.keep { moves.removeFirst(moves.count - Self.keep) }
         now = max(now, at)
+    }
+
+    /// CLA-375: the pending move `seq` starts at `at - part x length` (`part` clamped to 0...1).
+    /// The seconds it waited since its begin; nil when no such move is pending.
+    mutating func start(seq: Int, at: Double, part: Double = 0) -> Double? {
+        guard let i = moves.firstIndex(where: { $0.seq == seq && $0.pending }) else { return nil }
+        let begun = moves[i].start
+        moves[i].start = at - min(max(part, 0), 1) * moves[i].length
+        moves[i].pending = false
+        return at - begun
+    }
+
+    /// CLA-375: pending moves begun `after` seconds or more before `time` start at `time`.
+    /// True when one started.
+    mutating func startStalled(at time: Double, after: Double) -> Bool {
+        var any = false
+        for i in moves.indices where moves[i].pending && time - moves[i].start >= after {
+            moves[i].start = time
+            moves[i].pending = false
+            any = true
+        }
+        return any
     }
 
     /// Every move begun so far is at its end, without moving the time.
@@ -145,6 +185,7 @@ public struct MoveClock: Sendable {
 
     private func progress(of move: Move) -> Double {
         if move.done { return 1 }
+        if move.pending { return 0 }  // CLA-375: SwiftUI has not drawn its first frame yet
         let part = min(max((now - move.start) / move.length, 0), 1)
         guard let curve = move.curve else { return part }
         return part >= 1 ? 1 : curve.value(at: part)
