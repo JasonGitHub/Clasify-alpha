@@ -119,6 +119,12 @@ public struct FirstRunFlow: Equatable, Sendable {
     /// The exit fade has ended.
     public var doneAt: Double? { exitAt.map { $0 + Self.exit } }
 
+    /// The cover loader holds the flow's covers (`covers`, `menuCovers`) at `now`, so the NSCache
+    /// cannot drop a cover the flow still draws: from Allow while the flow runs.
+    public func holdsCovers(at now: Double) -> Bool {
+        startAt != nil && !exited
+    }
+
     /// Covers flow (log only: times, no names): once, as the fade starts, each part of ready in ms
     /// from Allow ("-": not ended), ready, "You’re all set", and whether the cap set it.
     public func readyLine(before: FirstRunFlow) -> String? {

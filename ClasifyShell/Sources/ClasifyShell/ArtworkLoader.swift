@@ -338,7 +338,9 @@ public final class ArtworkLoader {
     /// The cover IDs of the playing track and of the track after it, on a half screen the
     /// covers that take turns there, and on Cover Flow the covers it draws, so none of them
     /// drops out of memory and blinks.
-    static func wantedCovers(in state: AppState, large: Bool = false) -> Set<String> {
+    /// `now`: the skins' clock (`Date.timeIntervalSinceReferenceDate`), as the first run's times.
+    static func wantedCovers(in state: AppState, large: Bool = false,
+                             now: Double = Date.timeIntervalSinceReferenceDate) -> Set<String> {
         var ids: Set<String> = []
         // The large covers too, which load in the background when the menu opens.
         if state.isHalf(state.top.screen) {
@@ -349,7 +351,7 @@ public final class ArtworkLoader {
         // behind the song panel.
         ids.formUnion(state.coverFlowCovers(large: large))  // CLA-202, CLA-235: playlists too
         // The iPhone first run (PR C): the person's covers that ride in while "Music" is written.
-        if state.firstRunFade, state.firstRun.startAt != nil, !state.firstRun.exited {
+        if state.firstRunFade, state.firstRun.holdsCovers(at: now) {
             ids.formUnion(state.firstRun.covers)
             ids.formUnion(state.firstRun.menuCovers ?? [])  // covers flow: kept until the main menu holds them
         }
