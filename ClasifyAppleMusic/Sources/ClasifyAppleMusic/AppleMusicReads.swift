@@ -163,6 +163,28 @@ public enum AppleMusicReads {
 
     /// CLA-223: the shared playlist reads (`libraryPlaylists`, `songs(ofPlaylist:)`).
     private static let playlistList = SharedReads<String, [MusicKit.Playlist]>()
+
+    /// Repeat work (log only): when the player last showed a song playing (a new song or a
+    /// Play), for the library change line: does a play move the library's change time?
+    public static var lastPlayingAt: Date?
+
+    /// Repeat work (log only): before a library change forgets the playlist reads, one fresh
+    /// read of the playlist list (first batch), compared with the kept one by ID and
+    /// `lastModifiedDate`: did a playlist really change? One line, counts only.
+    static func logPlaylistChange() {
+        let kept = playlistList.kept("")
+        Task { @MainActor in
+            let old = try? await kept?.value
+            let started = ContinuousClock.now
+            guard let new = try? await MusicLibraryRequest<MusicKit.Playlist>().response().items else {
+                return PlayLog.shared.add("library change detail: playlist list read failed")
+            }
+            let line = LibraryChangeLine.playlists(
+                old: old.map { $0.map { (id: $0.id.rawValue, modified: $0.lastModifiedDate) } },
+                new: new.map { (id: $0.id.rawValue, modified: $0.lastModifiedDate) })
+            PlayLog.shared.add("library change detail: \(line), read \(PlayLog.ms(since: started)) ms")
+        }
+    }
     private static let playlistSongs = SharedReads<String, [Song]>()
 
     /// Forgets the playlist list, and with `songs` each playlist's songs too, so the next read
