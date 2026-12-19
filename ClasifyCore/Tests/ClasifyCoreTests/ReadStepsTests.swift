@@ -70,3 +70,28 @@ enum MadeLibrary {
         print("read bench: " + bench(songs: 10_000, albums: 900))
     }
 }
+
+/// Codex on set #1083: a list built inside another list's build (Cover Flow reads the albums on a
+/// cold cache) is a child span of it, so its time is not named twice.
+@MainActor @Test func aListBuiltInsideAnotherIsItsChildSpan() {
+    let work = MainWork()
+    work.set(on: true)
+    let log = PlayLog()
+    log.start()
+    let made = ListBuilds.time("cover flow", log: log, work: work, onMain: true) {
+        Thread.sleep(forTimeInterval: 0.01)
+        return ListBuilds.time("albums", log: log, work: work, onMain: true) {
+            Thread.sleep(forTimeInterval: 0.02)
+            return 7
+        }
+    }
+    #expect(made == 7)
+    let outer = work.spans.firstIndex { $0.kind == "lists:cover flow" }
+    let inner = work.spans.firstIndex { $0.kind == "lists:albums" }
+    #expect(outer != nil && inner != nil)
+    #expect(work.spans[outer ?? 0].parent == nil && work.spans[inner ?? 0].parent == outer)
+    // The inner build has the most own time: ~20 ms, the outer's own ~10 ms (not 30 - 20 - 20).
+    let a = work.spans[outer ?? 0].start, b = work.spans[outer ?? 0].end
+    #expect(work.note(from: a, to: b).hasPrefix("(lists:albums "))
+    #expect(log.text.contains("list built: albums ") && log.text.contains("list built: cover flow "))
+}
