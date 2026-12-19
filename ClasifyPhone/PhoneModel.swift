@@ -297,8 +297,9 @@ final class PhoneModel {
     }
 
     /// CLA-308 part 1: the small copies of the Cover Flow covers are made in the background when
-    /// `CoverFlowTiny.Builds` says so: once the library is read and the item count has held for
-    /// 10 s, again for new items, and after a memory warning at most once, at the next visit.
+    /// `CoverFlowTiny.Builds` says so: at once when the lists are whole (way A, 12-19; on a first
+    /// run inside the wait before "You're all set"), else once the item count has held for 10 s,
+    /// again for new items, and after a memory warning at most once, at the next visit.
     /// Sign-out drops them. Copies that came in during a glide are drawn after it.
     private func buildTinyCovers(_ state: AppState) {
         guard state.features.coverFlowTiny, let disk = Self.coverStore else { return }
@@ -322,7 +323,8 @@ final class PhoneModel {
             tinyListsGeneration = state.albumListsGeneration
             tinySignature = CoverFlowTiny.signature(count: state.coverFlowAlbums.count, small: state.albumCovers, large: state.albumLargeCovers)
         }
-        guard tinyBuilds.tick(count: tinySignature, now: Dependencies.live.now(), building: artwork.tinyBuilding) else { return }
+        guard tinyBuilds.tick(count: tinySignature, now: Dependencies.live.now(), building: artwork.tinyBuilding,
+                              complete: CoverFlowTiny.listsComplete(state)) else { return }
         // The memory lines before and after show what the copies cost in the app's footprint;
         // neither is written when nothing is left to build.
         artwork.tinyBuilt = { [artwork] in PhoneMemory.log(MemoryLine.smallCopiesBuilt, artwork: artwork) }

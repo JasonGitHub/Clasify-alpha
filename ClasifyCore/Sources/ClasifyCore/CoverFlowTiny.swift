@@ -57,6 +57,13 @@ public enum CoverFlowTiny {
 }
 
 extension CoverFlowTiny {
+    /// Way A (tiny on disk plan): the Cover Flow list is whole: the playlist list is in and, when
+    /// the albums take in the All list (`albumsHaveAll`), the All list is in too (the same reads
+    /// Cover Flow's open waits for, CLA-247, CLA-335). Its outside albums come with the All list.
+    public static func listsComplete(_ state: AppState) -> Bool {
+        state.playlistsLoaded && (!state.albumsHaveAll || state.loadedTracks.contains(Playlist.allSongsID))
+    }
+
     /// When the phone builds the small copies (CTO review of #983). A build starts once the Cover
     /// Flow item count has held still for `hold` seconds, and again when the count changes and
     /// holds. A memory warning drops them; there is no rebuild by timer after it, so a build can
@@ -87,15 +94,23 @@ extension CoverFlowTiny {
         /// Each tick, with a value that changes when the Cover Flow list or its covers change
         /// (`signature`), and whether a build still runs. True: start a build now (for the items
         /// that have no copy).
-        public mutating func tick(count: Int, now: Double, building: Bool) -> Bool {
+        /// Tiny on disk plan (Jason 15:34 JST 12-19, way A): `complete` says the Cover Flow
+        /// list is whole (`CoverFlowTiny.listsComplete`). The first build of a launch then starts
+        /// at once, with no `hold`: his build 139 log waited 10 s after the All list came in.
+        /// Later changes of the list still wait `hold`.
+        public mutating func tick(count: Int, now: Double, building: Bool, complete: Bool = false) -> Bool {
             if count != self.count {
                 self.count = count
                 since = now
             }
-            guard on, !building, builtFor != count, now - since >= Self.hold else { return false }
+            let first = complete && !started
+            guard on, !building, builtFor != count, first || now - since >= Self.hold else { return false }
             builtFor = count
+            started = true
             return true
         }
+        /// A build started in this launch (the first one may skip the hold).
+        var started = false
 
         /// Cover Flow opened, or the app became active.
         public mutating func visit() {
@@ -111,6 +126,34 @@ extension CoverFlowTiny {
             if off { return Self.offLine }
             waitsForVisit = true
             return nil
+        }
+    }
+}
+
+extension CoverFlowTiny {
+    /// Tiny on disk plan (12-19): when new copies redraw the skins. Before, copies that came in
+    /// during a glide waited for its end; a strip that draws frames reads them itself, but a
+    /// strip that stands still in a glide (a thumb pause) showed them only at the stop. Now: at
+    /// once, and during a glide at most every `every` seconds; the rest at the app's tick.
+    public struct Redraws: Equatable, Sendable {
+        public static let every = 0.1
+        var held = false
+        var lastAt = -Double.infinity
+
+        public init() {}
+
+        /// Copies came in at `now`. True: redraw now.
+        public mutating func added(now: Double, gliding: Bool) -> Bool {
+            held = true
+            return flush(now: now, gliding: gliding)
+        }
+
+        /// The app's tick. True: redraw now for copies held so far.
+        public mutating func flush(now: Double, gliding: Bool) -> Bool {
+            guard held, !gliding || now - lastAt >= Self.every else { return false }
+            held = false
+            lastAt = now
+            return true
         }
     }
 }

@@ -95,6 +95,54 @@ import Testing
         #expect(!tick(700, 200, false))
     }
 
+    /// Tiny on disk plan, way A (Jason 15:34 JST 12-19): his build 139 log built the copies 10 s
+    /// after the All list came in. The first build of a launch starts at once when the lists
+    /// are whole; a later change of the list still waits the hold.
+    @Test func theFirstBuildStartsAtOnceWhenTheListsAreWhole() {
+        var b = CoverFlowTiny.Builds()
+        #expect(!b.tick(count: 500, now: 0, building: false))  // not whole yet: waits as before
+        #expect(b.tick(count: 600, now: 1, building: false, complete: true))  // whole: at once
+        #expect(!b.tick(count: 600, now: 2, building: false, complete: true))  // once for this count
+        #expect(!b.tick(count: 610, now: 3, building: false, complete: true))  // a later change waits
+        #expect(!b.tick(count: 610, now: 12.9, building: false, complete: true))
+        #expect(b.tick(count: 610, now: 13, building: false, complete: true))
+        var busy = CoverFlowTiny.Builds()
+        #expect(!busy.tick(count: 600, now: 0, building: true, complete: true))  // one build at a time
+        #expect(busy.tick(count: 600, now: 0.5, building: false, complete: true))
+    }
+
+    /// Whole: the playlist list is in, and the All list too when the albums take it in.
+    @Test func theListsAreWholeWithThePlaylistListAndTheAllList() {
+        var s = mainMenu()
+        s.words = .appleMusic
+        s.songsScope = .all
+        s.playlistsLoaded = false
+        s.loadedTracks = []
+        #expect(!CoverFlowTiny.listsComplete(s))
+        s.playlistsLoaded = true
+        #expect(!CoverFlowTiny.listsComplete(s))  // the All list is still read
+        s.loadedTracks.insert(Playlist.allSongsID)
+        #expect(CoverFlowTiny.listsComplete(s))
+        s.loadedTracks = []
+        s.songsScope = .libraryOnly
+        #expect(CoverFlowTiny.listsComplete(s))  // Library Only: no All list in the albums
+    }
+
+    /// Copies that come in redraw at once; during a glide at most every 100 ms, the rest at the
+    /// app's tick (before: only at the glide's end).
+    @Test func newCopiesRedrawDuringAGlideAtMostEvery100ms() {
+        var r = CoverFlowTiny.Redraws()
+        #expect(r.added(now: 0, gliding: false))
+        #expect(r.added(now: 0.01, gliding: false))  // not gliding: always at once
+        #expect(r.added(now: 1, gliding: true))
+        #expect(!r.added(now: 1.05, gliding: true))  // held
+        #expect(!r.flush(now: 1.08, gliding: true))
+        #expect(r.flush(now: 1.1, gliding: true))  // 100 ms on: drawn while it glides
+        #expect(!r.flush(now: 1.5, gliding: true))  // nothing held
+        #expect(!r.added(now: 1.15, gliding: true))
+        #expect(r.flush(now: 1.16, gliding: false))  // the glide ended
+    }
+
     @Test func theSignatureChangesWhenOnlyACoverChanges() {
         let a = CoverFlowTiny.signature(count: 3, small: ["x": "1", "y": "2"], large: [:])
         #expect(a == CoverFlowTiny.signature(count: 3, small: ["y": "2", "x": "1"], large: [:]))

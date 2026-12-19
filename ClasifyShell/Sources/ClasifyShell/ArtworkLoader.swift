@@ -64,9 +64,6 @@ public final class ArtworkLoader {
     /// The app turns the small copies on (`Features.coverFlowTiny`, `CoverFlowTiny.Builds.on`).
     /// Off, no copy is made from a loaded cover either. A memory warning turns it off.
     @ObservationIgnored public var tinyOn = false
-    /// New copies came in while the strip glided: the redraw waits for the glide's end
-    /// (`flushTiny`). While it glides the strip is drawn every frame anyway and shows them.
-    @ObservationIgnored private var tinyHeld = false
     /// A build of the small copies runs.
     public var tinyBuilding: Bool { tiny.isBuilding }
     /// Runs when a build of the small copies ends (the app writes its memory line then).
@@ -156,24 +153,25 @@ public final class ArtworkLoader {
         return true
     }
 
-    /// New copies are in: the skins redraw now, or at the end of a glide.
+    /// New copies are in: the skins redraw now, during a glide at most every 100 ms
+    /// (`CoverFlowTiny.Redraws`); the rest at the app's tick (`flushTiny`).
     private func tinyAdded() {
-        if glide?.gliding == true { tinyHeld = true } else { arrived += 1 }
+        if tinyRedraws.added(now: Self.now, gliding: glide?.gliding == true) { arrived += 1 }
     }
 
-    /// The app's tick: copies that came in during a glide are drawn once it has ended.
+    /// The app's tick: copies held in a glide are drawn, at most every 100 ms while it runs.
     public func flushTiny() {
-        guard tinyHeld, glide?.gliding != true else { return }
-        tinyHeld = false
-        arrived += 1
+        if tinyRedraws.flush(now: Self.now, gliding: glide?.gliding == true) { arrived += 1 }
     }
+
+    @ObservationIgnored private var tinyRedraws = CoverFlowTiny.Redraws()
 
     /// Sign-out: the copies and their keys go (the next account has other covers).
     public func dropTiny() {
         tiny.drop()
         tinyKey = [:]
         tinyOn = false
-        tinyHeld = false
+        tinyRedraws = CoverFlowTiny.Redraws()
     }
 
     /// The cover if it is in memory. Else it starts the load and returns nil.
@@ -522,7 +520,7 @@ public final class ArtworkLoader {
             PlayLog.shared.add("cover flow: memory warning, small copies dropped (" + String(format: "%.1f MB", Double(tiny.bytes) / 1_000_000) + ")")
             tiny.drop()
             tinyOn = false
-            tinyHeld = false
+            tinyRedraws = CoverFlowTiny.Redraws()
         }
         // Codex on #843: a ring cover that is also the playing or next song's stays.
         let ring = Set(self.ring).subtracting(baseWanted)
