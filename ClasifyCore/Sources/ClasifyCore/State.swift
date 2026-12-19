@@ -111,9 +111,18 @@ extension Album {
         var letter: Bool, name: String
 
         init(_ name: String) {
+            #if DEBUG
+            Self.folds?.add()  // reads off main, PR 1 (tests only): counts the folds of a sort
+            #endif
             self.name = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             letter = self.name.first?.isLetter ?? false
         }
+
+        #if DEBUG
+        /// Reads off main, PR 1 (tests only, not in a release build): counts the keys made, each
+        /// one fold of a name. Nil outside the test that sets it.
+        @TaskLocal static var folds: FoldCount?
+        #endif
 
         static func < (a: SortKey, b: SortKey) -> Bool { (a.letter ? 1 : 0, a.name) < (b.letter ? 1 : 0, b.name) }
     }
@@ -195,6 +204,15 @@ public struct Playlist: Equatable, Sendable {
     /// Names in list order (card BN): numbers and symbols first, then A to Z, with no regard to
     /// case or accents, and a leading "The " left out, so "The Lowlights" sorts under L.
     public static func nameOrder(_ a: String, _ b: String) -> Bool { Album.SortKey(dropThe(a)) < Album.SortKey(dropThe(b)) }
+
+    /// Red-first commit: the sort as today (two folds at each compare); the next commit makes one key per item.
+    public static func byName<T>(_ items: [T], _ name: (T) -> String) -> [T] {
+        items.enumerated().sorted { a, b in
+            if nameOrder(name(a.element), name(b.element)) { return true }
+            if nameOrder(name(b.element), name(a.element)) { return false }
+            return a.offset < b.offset
+        }.map(\.element)
+    }
     static func dropThe(_ name: String) -> String {
         name.lowercased().hasPrefix("the ") && name.count > 4 ? String(name.dropFirst(4)) : name
     }
