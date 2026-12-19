@@ -306,7 +306,7 @@ struct PocketScreen: View {
         switch MoveWay.of(reduceMotion: reduceMotion, driver: moveDriver != nil) {
         case .none: return .identity
         // Move-120 plan 3: with the phone's move clock the same slide takes its place from it.
-        case .clocked: return ClockedSide.transition(.push, seq: state.navSeq)
+        case .clocked: return ClockedSide.transition(.push, seq: state.navSeq, came: Self.contentCame(contentID, state))
         case .today:
             return .asymmetric(insertion: .modifier(active: Push(side: 1), identity: Push(side: 0)),
                                removal: .modifier(active: Push(side: -1), identity: Push(side: 0)))
@@ -320,7 +320,7 @@ struct PocketScreen: View {
     private var whole: AnyTransition {
         switch MoveWay.of(reduceMotion: reduceMotion, driver: moveDriver != nil) {
         case .none: return .identity
-        case .clocked: return ClockedSide.transition(.screen, seq: state.navSeq)  // move-120 plan 3
+        case .clocked: return ClockedSide.transition(.screen, seq: state.navSeq, came: state.wholeCame)  // move-120 plan 3
         case .today:
             return .asymmetric(insertion: .modifier(active: ScreenMove(side: 1), identity: ScreenMove(side: 0)),
                                removal: .modifier(active: ScreenMove(side: -1), identity: ScreenMove(side: 0)))
@@ -392,6 +392,12 @@ struct PocketScreen: View {
             return state.navSeq
         }
         return -1 - i
+    }
+
+    /// CLA-375 part 2: the move the list content came in with: its identity is that move's
+    /// `navSeq`; Cover Flow's content (a negative identity) takes the move now, as before.
+    nonisolated static func contentCame(_ contentID: Int, _ state: AppState) -> Int {
+        contentID >= 0 ? contentID : state.navSeq
     }
 
     /// CLA-364: a push's length, for the 120 Hz request's cap.
@@ -502,7 +508,8 @@ struct PocketScreen: View {
     private var doorsOpen: AnyTransition {
         // `doorsMenu` is nil with Reduce Motion, so the way never is `.none` here.
         if MoveWay.of(reduceMotion: false, driver: moveDriver != nil) == .clocked {  // move-120 plan 3
-            return .asymmetric(insertion: ClockedSide.entering(.screen, seq: state.navSeq, from: 0, to: -1), removal: .identity)
+            return .asymmetric(insertion: ClockedSide.entering(.screen, seq: state.navSeq, came: state.wholeCame, from: 0, to: -1),
+                               removal: .identity)
         }
         return .asymmetric(insertion: .modifier(active: ScreenMove(side: 0), identity: ScreenMove(side: -1)), removal: .identity)
     }
@@ -571,7 +578,7 @@ struct PocketScreen: View {
             // CLA-375: with the probe, the move waits for SwiftUI's first frame (`MoveProbe`), so
             // the slide and the parts SwiftUI animates (the list box width) start and end together.
             moveDriver.begin(seq: state.navSeq, length: moveLength, curve: moveCurve, at: CACurrentMediaTime(),
-                             pending: moveFrames != nil)
+                             pending: moveFrames != nil, forward: state.navForward)
         }
         .onChange(of: state.navSeq) {
             // CLA-375 (log only): trace each push and pop, on the clock or not.
