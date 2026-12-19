@@ -159,11 +159,13 @@ import Testing
     /// copies at the next tick, once.
     @Test func filesThatCameStartABuildOnce() {
         var b = CoverFlowTiny.Builds()
-        #expect(!b.tick(count: 600, now: 0, building: false) && b.tick(count: 600, now: 10, building: false))
-        #expect(!b.tick(count: 600, now: 20, building: false))
+        func tick(_ now: Double) -> Bool { b.tick(count: 600, now: now, building: false) }
+        #expect(!tick(0))
+        #expect(tick(10))
+        #expect(!tick(20))
         b.filesCame()
-        #expect(b.tick(count: 600, now: 21, building: false))
-        #expect(!b.tick(count: 600, now: 22, building: false))
+        #expect(tick(21))
+        #expect(!tick(22))
     }
 
     @Test func theFetchLineHasCountsSizeAndTime() {
