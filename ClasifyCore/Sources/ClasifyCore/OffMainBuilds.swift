@@ -28,8 +28,14 @@ public final class OffMainBuilds<Value: Sendable> {
 
     /// Runs `work` off the main thread. nil when a `reset()` came while it ran.
     public func run(_ id: String, _ work: @escaping @Sendable () async -> Value) async -> Value? {
-        started[id] = startedCount(id) + 1
-        return await work()  // red first: on the caller's actor, no guards
+        let mine = session
+        let seq = startedCount(id) + 1
+        started[id] = seq
+        let value = await Task.detached(priority: .userInitiated, operation: work).value
+        guard session == mine else { return nil }
+        if let newer = landed[id], newer.seq > seq { return newer.value }
+        landed[id] = (seq, value)
+        return value
     }
 }
 
