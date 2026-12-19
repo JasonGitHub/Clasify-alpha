@@ -193,3 +193,179 @@ import Testing
         #expect(!log.text.contains("Mix") && !log.text.contains("t a1"))
     }
 }
+
+/// Saved lists, PR 3: the phone's wiring rules that test on Linux (same reads, the snapshot,
+/// whole and part answers, the first list line, the two-step writes).
+@Suite struct SavedListsPhoneTests {
+    typealias M = SavedListsTests
+    static let file = SavedListsStoreTests.file
+
+    func launched() -> AppState { SavedListsStoreTests().launched() }
+
+    /// The list each read effect reads ("playlists", "artists", or the list's ID).
+    func readKeys(_ fx: [Effect]) -> [String] {
+        fx.compactMap { e -> String? in
+            switch e {
+            case .readArtTracks(_, let id), .refreshTracks(let id), .fetchTracks(_, let id): id
+            case .refreshPlaylists, .fetchPlaylists: "playlists"
+            case .refreshArtists, .fetchArtists: "artists"
+            default: nil
+            }
+        }
+    }
+
+    /// Answers every read in `fx` as the library would, until no read is left; the read keys.
+    func answerAll(_ s: inout AppState, _ fx: [Effect]) -> [String] {
+        var queue = fx, keys: [String] = []
+        var n = 0
+        while !queue.isEmpty && n < 50 {
+            n += 1
+            let e = queue.removeFirst()
+            keys += readKeys([e])
+            switch e {
+            case .readArtTracks(let token, let id):
+                queue += send(&s, .artTracksRead(token: token, playlist: id, tracks: M.lists.first { $0.id == id }?.tracks ?? []))
+            case .refreshPlaylists:
+                queue += send(&s, .playlistsRefreshed([M.mix, M.unread]))
+            case .refreshArtists:
+                queue += send(&s, .artistsRefreshed([]))
+            case .refreshTracks(let id):
+                queue += send(&s, .tracksRefreshed(playlist: id, tracks: M.lists.first { $0.id == id }?.tracks ?? []))
+            case .fetchTracks(let token, let id):
+                queue += send(&s, .tracksLoaded(token: token, playlist: id, tracks: M.lists.first { $0.id == id }?.tracks ?? []))
+            default: break
+            }
+        }
+        return keys
+    }
+
+    /// CTO on PR 3, point 2: a launch with the file starts the same reads as a launch with no
+    /// file: Albums, All, the playlist list and the artists, and a playlist's songs when it opens.
+    @Test func aLaunchWithTheFileStartsTheSameReads() {
+        func run(file: Bool) -> (launch: [String], open: [String], s: AppState) {
+            var s = launched()
+            var fx = file ? send(&s, .listsRemembered(Self.file)) : []
+            fx += send(&s, .tick)
+            let launch = answerAll(&s, fx)
+            // Playlists, then the playlist Mix.
+            s.top.sel = s.rows(for: s.top).firstIndex(of: .playlists) ?? -1
+            var open = answerAll(&s, send(&s, .select))
+            s.top.sel = s.rows(for: s.top).firstIndex(of: .playlist(M.mix.id)) ?? -1
+            open += answerAll(&s, send(&s, .select))
+            return (launch, open, s)
+        }
+        let none = run(file: false), withFile = run(file: true)
+        #expect(Set(withFile.launch) == Set(none.launch))
+        #expect(Set(none.launch).isSuperset(of: [Playlist.libraryID, Playlist.allSongsID, "playlists"]))
+        #expect(none.open.contains(M.mix.id) && withFile.open.contains(M.mix.id))  // its songs read in both
+        #expect(withFile.s.tracks(in: M.mix.id) == none.s.tracks(in: M.mix.id))
+        #expect(withFile.s.listsFromFile.isEmpty)
+    }
+
+    // MARK: - Whole and part answers
+
+    @Test func anAnswerWithNoNetworkIsPartAndTheNextWholeOneClearsIt() {
+        var s = launched()
+        var offline = M.mix.tracks
+        offline[0].coverID = nil; offline[0].largeCoverID = nil; offline[0].coverUnknown = true
+        s.artTok += 1; s.artReads[M.mix.id] = s.artTok
+        s.library.append(Playlist(id: M.mix.id, name: "Mix", tracks: []))
+        send(&s, .artTracksRead(token: s.artTok, playlist: M.mix.id, tracks: offline))
+        #expect(s.savedListsPartRead == [M.mix.id])
+        s.refreshing.insert(M.mix.id)
+        send(&s, .tracksRefreshed(playlist: M.mix.id, tracks: M.mix.tracks))
+        #expect(s.savedListsPartRead.isEmpty)
+        s.offline = true; s.refreshing.insert(M.mix.id)
+        send(&s, .tracksRefreshed(playlist: M.mix.id, tracks: M.mix.tracks))
+        #expect(s.savedListsPartRead == [M.mix.id])  // no network: not whole
+    }
+
+    // MARK: - The snapshot
+
+    @Test func theSnapshotKeepsTheLibraryListsAndTheirReads() {
+        var s = launched()
+        send(&s, .listsRemembered(Self.file))
+        let album = Playlist(id: M.albumA.id, name: "", tracks: [M.a1])  // kept hidden for a panel
+        s.library.append(album); s.loadedTracks.insert(album.id)
+        let snap = s.savedListsSnapshot(keys: ["p:1"])
+        #expect(snap.lists.map(\.id) == M.lists.map(\.id))
+        #expect(snap.read.isEmpty)  // the lists from the file were not answered in this launch
+        // The build keeps the file's entries for them.
+        let built = snap.build(old: Self.file)
+        #expect(built.tracks(of: M.mix.id) == M.mix.tracks && built.accountKeys == ["p:1"])
+        // With no old file they have no songs.
+        #expect(snap.build(old: nil).readCount == 0)
+    }
+
+    @Test func theAccountKeysStayWhenTheWatchHasNone() {
+        let old = SavedLists.build(M.lists, read: M.read, keys: ["s:1", "s:2"])
+        #expect(old.accountKeys == ["s:1", "s:2"])
+        #expect(SavedLists.build(M.lists, read: M.read, old: old).accountKeys == ["s:1", "s:2"])
+        #expect(SavedLists.build(M.lists, read: M.read, old: old, keys: []).accountKeys == ["s:1", "s:2"])
+        #expect(SavedLists.build(M.lists, read: M.read, old: old, keys: ["s:3"]).accountKeys == ["s:3"])
+        let many = Set((0..<300).map { "s:\($0)" })
+        #expect(SavedLists.build(M.lists, read: M.read, keys: many).accountKeys?.count == SavedLists.keyCap)
+        #expect(SavedLists.build(M.lists, read: M.read).accountKeys == nil)
+    }
+
+    /// CTO on PR 3, point 4: the main actor's part of a write is the snapshot (value copies).
+    @Test(arguments: [775, 20_000]) func theSnapshotCost(songs: Int) {
+        var s = launched()
+        let lists = M().library(songs: songs, albums: songs / 10, playlists: 10)
+        s.library = lists
+        s.loadedTracks = Set(lists.map(\.id))
+        for p in lists { s.readAt[p.id] = 100 }
+        let started = ContinuousClock.now
+        let snap = s.savedListsSnapshot(keys: nil)
+        let ms = PlayLog.ms(since: started)
+        let builtAt = ContinuousClock.now
+        let built = snap.build(old: nil)
+        let buildMs = PlayLog.ms(since: builtAt)
+        #expect(built.songCount == songs)
+        print("saved lists measure \(songs): snapshot on main \(ms) ms, build off main \(buildMs) ms")
+        #expect(ms < 50)
+    }
+
+    // MARK: - Two-step writes
+
+    @Test func aBuildFromBeforeASignOutIsDropped() {
+        var writes = SavedListWrites()
+        writes.launchRead(nil)
+        let step = writes.step(signedIn: true, readAt: ["x": 1], now: 1000)
+        guard case .build(generation: let generation) = step else { Issue.record("no build"); return }
+        #expect(writes.step(signedIn: false, readAt: [:], now: 1001) == .remove(.signOut))
+        #expect(writes.built(M.saved, generation: generation, now: 1002) == .none)
+        // Signed in again: a new build is asked and written.
+        guard case .build(generation: let next) = writes.step(signedIn: true, readAt: ["x": 2], now: 1003) else { Issue.record("no build"); return }
+        #expect(next != generation)
+        #expect(writes.built(M.saved, generation: next, now: 1003) == .write(M.saved))
+    }
+
+    @Test func aBuildDueWhileOneRunsComesAtTheNextLook() {
+        var writes = SavedListWrites()
+        writes.launchRead(nil)
+        guard case .build = writes.step(signedIn: true, readAt: ["x": 1], now: 1000) else { Issue.record("no build"); return }
+        #expect(writes.step(signedIn: true, readAt: ["x": 1], now: 1000) == .none)  // the same reads
+        writes.buildLater()
+        guard case .build = writes.step(signedIn: true, readAt: ["x": 1], now: 1001) else { Issue.record("no build"); return }
+    }
+
+    // MARK: - The play log
+
+    @MainActor @Test func theFirstListLineSaysWhenAndFromWhere() {
+        let clock = CoverFlowFollowTests.Clock()
+        clock.set(0)
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: launched(),
+                          env: Dependencies(now: { clock.now }, random: { _ in 0 }), platform: .phone)
+        let log = PlayLog()
+        log.start()
+        store.playLog = log
+        store.send(.launch)  // signed in already: only the time is taken
+        clock.set(0.25)
+        store.send(.listsRemembered(Self.file))
+        clock.set(0.5)
+        store.send(.tick)
+        #expect(log.text.contains("saved lists: first list ready 250 ms after launch, from the file"))
+        #expect(log.text.components(separatedBy: "first list ready").count == 2)  // once
+    }
+}
