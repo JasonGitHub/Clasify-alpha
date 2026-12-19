@@ -58,15 +58,18 @@ import Testing
     /// nothing moves on screen, at once when the app leaves the front.
     @Test func theFileIsWrittenWhenTheCopiesChangedAndTheScreenIsStill() {
         var w = TinyCoverWrites()
-        #expect(!w.step(version: 0, now: 0, building: false, still: true, leaving: false))  // nothing changed
-        #expect(!w.step(version: 3, now: 1, building: true, still: true, leaving: false))  // a build runs
-        #expect(!w.step(version: 3, now: 2, building: false, still: false, leaving: false))  // a glide or a move runs
-        #expect(w.step(version: 3, now: 3, building: false, still: true, leaving: false))
-        #expect(!w.step(version: 3, now: 100, building: false, still: true, leaving: false))  // written
-        #expect(!w.step(version: 4, now: 62, building: false, still: true, leaving: false))  // within a minute
-        #expect(w.step(version: 4, now: 63, building: false, still: true, leaving: false))
-        #expect(w.step(version: 5, now: 64, building: false, still: false, leaving: true))  // leaving: at once
+        func step(_ version: Int, _ now: Double, building: Bool = false, still: Bool = true, leaving: Bool = false) -> Bool {
+            w.step(version: version, now: now, building: building, still: still, leaving: leaving)
+        }
+        #expect(!step(0, 0))  // nothing changed
+        #expect(!step(3, 1, building: true))  // a build runs
+        #expect(!step(3, 2, still: false))  // a glide or a move runs
+        #expect(step(3, 3))
+        #expect(!step(3, 100))  // written
+        #expect(!step(4, 62))  // within a minute
+        #expect(step(4, 63))
+        #expect(step(5, 64, still: false, leaving: true))  // leaving: at once
         w.removed()  // a sign-out removed the file
-        #expect(w.step(version: 5, now: 65, building: false, still: true, leaving: false))
+        #expect(step(5, 65))
     }
 }
