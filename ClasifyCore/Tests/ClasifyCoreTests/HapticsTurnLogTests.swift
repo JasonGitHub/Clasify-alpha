@@ -87,7 +87,7 @@ import Testing
     /// The app's phase line: taps since start and since the app was last active.
     @Test func thePhaseLine() {
         var log = HapticsTurnLog()
-        log.phase("active", at: 0, level: .medium, firmerMade: true, uptime: 1)
+        _ = log.phase("active", at: 0, level: .medium, firmerMade: true, uptime: 1)
         log.down(at: 1)
         for i in 0..<3 { log.step(at: 1 + Double(i) * 0.1, clicked: true); log.tap(at: 1 + Double(i) * 0.1, played: true) }
         _ = log.lift(at: 2, level: .medium, uptime: 2)
