@@ -68,6 +68,17 @@ import Testing
         #expect(ArrivalBatch.maxWait <= 0.034)  // two 60 Hz frames
     }
 
+    /// Codex on #1091: an older batch's timer finds the newer batch not overdue, so it leaves
+    /// it for its frame; the newer batch's own timer is still there.
+    @Test func anOldTimerDoesNotFlushANewBatch() {
+        var b = ArrivalBatch()
+        _ = b.landed(at: 0, framed: true)  // batch 1, its timer fires at maxWait
+        _ = b.frame()  // flushed by the 8 ms frame
+        _ = b.landed(at: 0.033, framed: true)  // batch 2
+        #expect(!b.overdue(at: ArrivalBatch.maxWait))  // batch 1's timer: nothing to do
+        #expect(b.overdue(at: 0.033 + ArrivalBatch.maxWait))  // batch 2's own timer
+    }
+
     /// The link stopped with an arrival waiting, and the next arrival comes with no link: it
     /// redraws at once, and the waiting one with it.
     @Test func anArrivalWithNoFramesAlsoRedrawsTheWaitingOnes() {

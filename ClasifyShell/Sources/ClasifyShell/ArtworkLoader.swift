@@ -205,9 +205,12 @@ public final class ArtworkLoader {
             arrived += 1
         } else if !waited {
             // A frame that does not come (the link stopped) never holds the redraw past `maxWait`.
+            // Codex on #1091: the timer flushes only a batch that waited `maxWait`, so an older
+            // batch's timer never flushes a newer batch off its frame.
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(ArrivalBatch.maxWait))
-                self?.flushArrivals()
+                guard let self, self.arrivals.overdue(at: CACurrentMediaTime()) else { return }
+                self.flushArrivals()
             }
         }
     }
