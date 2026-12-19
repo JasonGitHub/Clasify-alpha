@@ -647,3 +647,19 @@ import Testing
         }
     }
 }
+
+/// Set 139 fault 1 (CTO OK 12-19): at the exit the flow still draws its covers until its fade ends
+/// (`doneAt`, exit + 2.15 s). Jason's 139 log: once the loader let them go at `exited`, the NSCache
+/// dropped them and they loaded again from disk ~1700 times a second ("0 of them wanted").
+@Test func theFlowHoldsItsCoversUntilItsFadeEnds() {
+    var flow = FirstRunFlow(startAt: 100)
+    #expect(flow.holdsCovers(at: 101))  // the flow runs
+    flow.libraryAt = 101; flow.playlistsAt = 101; flow.allAt = 101; flow.menuCoversAt = 101
+    let exitAt = 100 + FirstRunFlow.setMin + FirstRunFlow.doorsAfter
+    #expect(flow.exitAt == exitAt)
+    flow.exited = true
+    #expect(flow.holdsCovers(at: exitAt))
+    #expect(flow.holdsCovers(at: exitAt + 2.1))  // still drawn: the fade runs
+    #expect(!flow.holdsCovers(at: exitAt + FirstRunFlow.exit))  // the fade ended
+    #expect(!FirstRunFlow().holdsCovers(at: 101))  // no flow
+}
