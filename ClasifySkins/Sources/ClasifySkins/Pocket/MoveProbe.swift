@@ -32,6 +32,8 @@ struct MoveProbe: View {
     let animation: Animation?
     /// The animation's length in seconds (CLA-364: the request's cap).
     let length: Double
+    /// Move-120 plan 3: the move takes its place from the phone's clock (the line says "clocked yes").
+    var clocked = false
     let report: @MainActor @Sendable (_ name: String, _ times: [Double], _ request: FrameRateRequest.MoveReport?) -> Void
     @Environment(\.frameRateRequests) private var requests
     @State private var value = 0.0
@@ -50,7 +52,7 @@ struct MoveProbe: View {
                     return
                 }
                 recorder.start(name, seq: seq)
-                requests?.moveBegan(seq: seq, length: length)
+                requests?.moveBegan(seq: seq, length: length, clocked: clocked)
                 let seq = seq
                 withAnimation(animation, completionCriteria: .logicallyComplete) {
                     value = Double(seq)

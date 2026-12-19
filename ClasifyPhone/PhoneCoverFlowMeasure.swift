@@ -1,4 +1,5 @@
 import ClasifyCore
+import ClasifySkins
 import Foundation
 import QuartzCore
 import UIKit
@@ -24,6 +25,11 @@ final class PhoneFrameRate: NSObject {
     private var lastClock: CGPoint?
     /// First run 120: the app's one link, for the first run's log lines (`PhoneDevice.logFirstRun`).
     static weak var current: PhoneFrameRate?
+    /// Move-120 plan 3 (a test build, CTO 12-19): the move clock. The skin gets it only while the
+    /// Click lab switch "Clock moves (test)" is on (`PhoneModel.clockMoves`); each link tick sets its time.
+    let driver = MoveDriver()
+    /// Move-120 plan 3: the watch that ends a clocked move with no tick for `MoveDriver.stall`.
+    private var watch: Task<Void, Never>?
 
     init(fastFrames: Bool) {
         requests = FrameRateRequests(enabled: fastFrames, now: { CACurrentMediaTime() })
@@ -34,7 +40,23 @@ final class PhoneFrameRate: NSObject {
             self?.start()
             self?.followKind()  // move-120: way B starts with the move, not a tick later
         }
+        driver.onBegin = { [weak self] in self?.clockBegan() }
         Self.current = self
+    }
+
+    /// Move-120 plan 3: a clocked move began: the link runs for it, and the watch ends it at its
+    /// end place if no tick comes for `MoveDriver.stall` (link held, app away, main thread late).
+    private func clockBegan() {
+        start()
+        guard watch == nil else { return }
+        watch = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(25))
+                guard let self else { return }
+                if !self.driver.check(at: CACurrentMediaTime()) { break }
+            }
+            self?.watch = nil
+        }
     }
 
     /// First run 120 (Jason "2 yes figure it out", 12-18): the first run asks until `until`
@@ -60,12 +82,13 @@ final class PhoneFrameRate: NSObject {
     @objc private func step(_ link: CADisplayLink) {
         guard !requests.request.held else { return stop() }
         let period = link.targetTimestamp - link.timestamp
+        driver.tick(at: link.targetTimestamp)  // move-120 plan 3: the frame this tick prepares
         countDrawnStep()
         stepClock()
         let gliding = probe.tick(at: link.timestamp, period: period)
         let moving = requests.tick(at: link.timestamp, period: period, gliding: false)
         followKind()
-        if !gliding && !moving { stop() }
+        if !gliding && !moving && !driver.running { stop() }
     }
 
     private func stop() {

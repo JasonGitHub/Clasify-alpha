@@ -1,0 +1,153 @@
+import SwiftUI
+import Testing
+
+@testable import ClasifySkins
+
+/// Move-120 plan 3 (CTO-approved 12-19): screen moves can take their place from the phone's own
+/// 120 Hz clock (`MoveDriver`) instead of a SwiftUI animation, which the phone draws at 60 Hz.
+@MainActor @Suite struct MoveDriverTests {
+    @Test func aComingScreenWaitsForItsMoveAndEndsAtItsEnd() {
+        let d = MoveDriver()
+        #expect(d.progress(entering: 5) == 0)  // its move has not begun yet: still at the start
+        d.begin(seq: 5, length: 0.4, curve: nil, at: 10)
+        #expect(d.progress(entering: 5) == 0)
+        d.tick(at: 10.1)
+        #expect(abs(d.progress(entering: 5) - 0.25) < 1e-9)
+        d.tick(at: 10.05)  // a late, older time never moves it back
+        #expect(abs(d.progress(entering: 5) - 0.25) < 1e-9)
+        d.tick(at: 11)
+        #expect(d.progress(entering: 5) == 1)
+    }
+
+    @Test func aLeavingScreenFollowsTheFirstMoveAfterIt() {
+        let d = MoveDriver()
+        #expect(d.progress(leaving: 4) == 0)  // the move that takes it away has not begun
+        d.begin(seq: 5, length: 0.4, curve: nil, at: 10)
+        d.tick(at: 10.2)
+        #expect(abs(d.progress(leaving: 4) - 0.5) < 1e-9)
+        // A newer move begins before the old one ends: the screen that left with move 5 keeps
+        // move 5's time; the screen of move 5 now leaves with move 6, from its start.
+        d.begin(seq: 6, length: 0.4, curve: nil, at: 10.2)
+        d.tick(at: 10.3)
+        #expect(abs(d.progress(leaving: 4) - 0.75) < 1e-9)
+        #expect(abs(d.progress(leaving: 5) - 0.25) < 1e-9)
+        #expect(abs(d.progress(entering: 6) - 0.25) < 1e-9)
+    }
+
+    @Test func finishPutsEveryMoveAtItsEnd() {
+        let d = MoveDriver()
+        d.begin(seq: 1, length: 0.28, curve: PocketScreen.curve(.phone), at: 3)
+        d.finish()  // no tick came at all (the link stopped, the app left): never stuck part way
+        #expect(d.progress(entering: 1) == 1)
+        #expect(d.progress(leaving: 0) == 1)
+    }
+
+    @Test func onlyTheLastFewMovesAreKept() {
+        let d = MoveDriver()
+        for seq in 1...20 { d.begin(seq: seq, length: 0.28, curve: nil, at: Double(seq)) }
+        #expect(d.moves.count == MoveDriver.keep)
+        #expect(d.progress(entering: 2) == 1)  // long gone: home
+    }
+
+    /// P2: the clocked push uses SwiftUI's own curve type with today's numbers, and it agrees
+    /// with the push's curve (`PushTiming.progress`) within 0.25 pt on a Pro Max (430 pt wide)
+    /// at every 1/240 s.
+    @Test func theClockedPushIsTodaysCurve() {
+        let push = PushTiming.phone
+        let curve = PocketScreen.curve(push)
+        let d = MoveDriver()
+        d.begin(seq: 1, length: push.time, curve: curve, at: 0)
+        var worst = 0.0
+        for i in 0...Int(push.time * 240) {
+            let t = Double(i) / 240
+            d.tick(at: t)
+            let clocked = ClockedSide.side(progress: d.progress(entering: 1), from: 1, to: 0)
+            let today = 1 - push.progress(at: t)
+            worst = max(worst, abs(clocked - today) * 430)
+        }
+        #expect(worst < 0.25, "worst \(worst) pt")
+    }
+
+    /// P2: the doors' time is linear in the clock, as their SwiftUI animation (`.linear`), and
+    /// `DoorsStage` shapes it the same way at every 1/240 s.
+    @Test func theClockedDoorsAreTodaysStages() {
+        for forward in [true, false] {
+            let length = forward ? DoorsStage.openTime : DoorsStage.closeTime
+            let d = MoveDriver()
+            d.begin(seq: 1, length: length, curve: nil, at: 0)
+            for i in 0..<Int((length * 240).rounded()) {  // the end itself: `finish` and the tests above
+                let t = Double(i) / 240
+                d.tick(at: t)
+                let coming = ClockedSide.side(progress: d.progress(entering: 1), from: 1, to: 0)
+                let going = ClockedSide.side(progress: d.progress(leaving: 0), from: 0, to: -1)
+                #expect(Self.close(DoorsStage(side: coming, forward: forward), DoorsStage(side: 1 - t / length, forward: forward)))
+                #expect(Self.close(DoorsStage(side: going, forward: forward), DoorsStage(side: -t / length, forward: forward)))
+            }
+        }
+    }
+}
+
+extension MoveDriverTests {
+    static func close(_ a: DoorsStage, _ b: DoorsStage) -> Bool {
+        abs(a.open - b.open) < 1e-9 && abs(a.headerY - b.headerY) < 1e-9 && abs(a.names - b.names) < 1e-9
+    }
+}
+
+@MainActor final class Count {
+    var n = 0
+}
+
+/// Move-120 plan 3, the phone test build (CTO 12-19): the no-tick safety and the switch-off path.
+@MainActor @Suite struct MoveDriverSafetyTests {
+    @Test func aMoveThatHearsNoTickFor100msEndsAtItsEnd() {
+        let d = MoveDriver()
+        d.begin(seq: 1, length: 0.28, curve: nil, at: 10)
+        #expect(d.check(at: 10.05))  // 50 ms: still running
+        d.tick(at: 10.08)
+        #expect(d.check(at: 10.17))  // 90 ms after the last tick: still running
+        #expect(d.progress(entering: 1) < 1)
+        #expect(!d.check(at: 10.19))  // 110 ms with no tick: ended
+        #expect(d.progress(entering: 1) == 1)
+        #expect(d.progress(leaving: 0) == 1)
+        #expect(!d.running)
+    }
+
+    /// Codex on #1053: an early end does not move the time ahead, so the next move gets its
+    /// whole time.
+    @Test func aMoveAfterAStalledOneGetsItsWholeTime() {
+        let d = MoveDriver()
+        d.begin(seq: 1, length: 0.5, curve: nil, at: 10)  // doors
+        #expect(!d.check(at: 10.11))  // no tick: ended
+        #expect(d.progress(entering: 1) == 1)
+        d.begin(seq: 2, length: 0.28, curve: nil, at: 10.2)  // a push
+        #expect(d.progress(entering: 2) == 0)
+        d.tick(at: 10.34)
+        #expect(abs(d.progress(entering: 2) - 0.5) < 1e-9)
+        #expect(d.progress(leaving: 1) < 1)
+    }
+
+    @Test func aMoveWithTicksRunsToItsEndAndStops() {
+        let d = MoveDriver()
+        let began = Count()
+        d.onBegin = { began.n += 1 }
+        d.begin(seq: 1, length: 0.28, curve: nil, at: 0)
+        #expect(began.n == 1)
+        var t = 0.0
+        while t < 0.28 {
+            t += 1.0 / 120
+            d.tick(at: t)
+            #expect(d.check(at: t + 0.002) == (t < 0.28))
+        }
+        #expect(d.progress(entering: 1) == 1)
+        #expect(!d.check(at: 5))  // at rest no watch ends anything
+    }
+
+    /// With no driver (the Mac, previews, tests, the phone with the switch off) every move uses
+    /// today's transitions; Reduce Motion has none, with or without the clock.
+    @Test func noDriverIsTodaysPath() {
+        #expect(MoveWay.of(reduceMotion: false, driver: false) == .today)
+        #expect(MoveWay.of(reduceMotion: false, driver: true) == .clocked)
+        #expect(MoveWay.of(reduceMotion: true, driver: false) == .none)
+        #expect(MoveWay.of(reduceMotion: true, driver: true) == .none)
+    }
+}

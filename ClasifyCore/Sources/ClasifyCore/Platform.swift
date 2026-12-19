@@ -149,6 +149,10 @@ public struct Features: Equatable, Sendable {
     /// The hidden Click lab switch (`Settings.clickLab`): 7 Center presses within 3 s on About.
     /// The phone only. Remove before 1.0.
     public var clickLab: Bool
+    /// Move-120 plan 3 (CTO 12-19, a test build): the Click lab's switch "Clock moves (test)", off
+    /// at each start, lets the push, the pop and the doors take their place from the app's own
+    /// 120 Hz clock (`MoveDriver`). The phone only. Remove before 1.0 if the proof fails.
+    public var clockMoves: Bool
 
     public init(_ platform: Platform) {
         let mac = platform != .phone
@@ -195,6 +199,7 @@ public struct Features: Equatable, Sendable {
         settingsGroups = !mac
         firstRunFade = !mac
         clickLab = !mac
+        clockMoves = !mac
     }
 
     public var serviceChoice: Bool { services.count > 1 }
