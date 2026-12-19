@@ -8,6 +8,12 @@ name: iPhone TestFlight
 # Never add `set -x` here, and never print a secret.
 on:
   workflow_dispatch:
+    inputs:
+      store:
+        # Jason 00:00 JST 12-20: the App Store build has no hidden Click lab (`PHONE_STORE`).
+        description: Store build (no Click lab)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -32,6 +38,8 @@ jobs:
       # APP_VERSION in ios-beta-review.yml.
       APP_VERSION: "0.2"
       TEAM_ID: 6GDHV9227A
+      # The store build's compile flag: empty for a normal build (the Click lab stays in).
+      STORE_FLAG: ${{ inputs.store && 'PHONE_STORE' || '' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
       - run: xcodebuild -version
@@ -58,11 +66,31 @@ jobs:
         # signing never made the profiles (runs 49077126231: "No profiles ... were found").
         # The scheme archives the Release configuration, which also makes the dSYM.
         run: |
+          # The store build only: one more compile flag. A normal build runs the same command as before.
+          store_setting=()
+          if [ -n "$STORE_FLAG" ]; then store_setting=(SWIFT_ACTIVE_COMPILATION_CONDITIONS="\$(inherited) $STORE_FLAG"); fi
           xcodebuild archive -project Clasify.xcodeproj -scheme "myPod iPhone" \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/$ARCHIVE" \
             DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY=- \
             AD_HOC_CODE_SIGNING_ALLOWED=YES PROVISIONING_PROFILE_SPECIFIER= \
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$APP_VERSION"
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$APP_VERSION" \
+            "${store_setting[@]}"
+          if [ -n "$STORE_FLAG" ]; then store=yes; else store=no; fi
+          echo "store build: $store (build $BUILD_NUMBER)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check the Click lab against the store input
+        run: |
+          # A text of the lab sheet only (PhoneApp.swift). The toast "Click lab on" is in ClasifyCore and stays.
+          app="$RUNNER_TEMP/$ARCHIVE/Products/Applications/myPod.app"
+          bin="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          if strings "$bin" | grep -qF 'Rapid clicks (25 ms apart)'; then found=yes; else found=no; fi
+          echo "Click lab sheet in the app: $found"
+          if [ -n "$STORE_FLAG" ] && [ "$found" = yes ]; then
+            echo "::error::Store build, but the app still has the Click lab sheet."
+            exit 1
+          fi
+          if [ -z "$STORE_FLAG" ] && [ "$found" = no ]; then
+            echo "::warning::Normal build, but no Click lab sheet text was found (check this step)."
+          fi
       - name: Show the App Group in the archive (CLA-240)
         run: |
           app="$RUNNER_TEMP/$ARCHIVE/Products/Applications/myPod.app"

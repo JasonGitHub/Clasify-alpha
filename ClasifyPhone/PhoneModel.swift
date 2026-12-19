@@ -31,7 +31,14 @@ final class PhoneModel {
     var moveDriver: MoveDriver? { Features(.phone).clockMoves ? frameRate.driver : nil }
     /// CLA-375 proof (CTO 12-19): the hidden Click lab row "Screen moves off the clock", off by
     /// default; on, the screen moves animate as SwiftUI draws them (`PhoneApp`). Remove before 1.0.
-    static let movesOffKey = "moveclock.off"
+    static let movesOffKey = LabSwitches.movesOffKey
+    /// The store build (Jason 23:57 JST 12-19): the archive with `PHONE_STORE` set has no hidden Click
+    /// lab. Every lab switch goes through this gate (`LabSwitches`), so a stored one has no effect.
+    #if PHONE_STORE
+    nonisolated static let labs = LabSwitches(allowed: false)
+    #else
+    nonisolated static let labs = LabSwitches(allowed: true)
+    #endif
     /// CLA-308 part 1: when the small copies are built (`CoverFlowTiny.Builds`), whether Cover
     /// Flow showed at the last tick (an opening is a visit), and whether the account was signed in.
     @ObservationIgnored private var tinyBuilds = CoverFlowTiny.Builds()
@@ -107,7 +114,8 @@ final class PhoneModel {
                 !UIAccessibility.isReduceMotionEnabled && UIApplication.shared.applicationState == .active
             }
         }
-        let store = Store(player: player, library: library, env: env, settings: UserDefaults.standard, platform: .phone)
+        let store = Store(player: player, library: library, env: env, settings: UserDefaults.standard, platform: .phone,
+                          labs: Self.labs.allowed)
         player.send = { [weak store] action in store?.send(action) }
         // CLA-202: one reread after a catalog cover read that still failed, so covers fill.
         library.onRereadForCovers = { [weak store] in
