@@ -115,6 +115,38 @@ import Testing
         return s
     }
 
+    /// The playlist list as a reread brings it: each playlist with no songs, as the list read.
+    func playlistList(_ s: AppState, renaming: String? = nil) -> [Playlist] {
+        s.library.filter { !Playlist.isHidden($0.id) }.map {
+            Playlist(id: $0.id, name: $0.id == renaming ? $0.name + " 2" : $0.name, tracks: [])
+        }
+    }
+
+    /// Repeat work (build 138: 5 playlist rereads in 16 s, all the same): a reread that brings
+    /// the same playlist list is no change, so the merged list stays read.
+    @Test func aPlaylistRereadWithTheSameListKeepsTheMergedListRead() {
+        var s = mergedRead()
+        let readAt = s.readAt[Playlist.allSongsID]
+        s.refreshing.insert(AppState.readKey(.playlists))
+        send(&s, .playlistsRefreshed(playlistList(s)))
+        #expect(s.readAt[Playlist.allSongsID] == readAt && readAt != nil)
+        #expect(!songsRow(&s).contains(Self.refreshMerged))
+    }
+
+    @Test func aRenamedPlaylistStillMakesTheMergedListStale() {
+        var s = mergedRead()
+        s.refreshing.insert(AppState.readKey(.playlists))
+        send(&s, .playlistsRefreshed(playlistList(s, renaming: "applemusic:playlist:p")))
+        #expect(s.readAt[Playlist.allSongsID] == -.infinity)
+    }
+
+    @Test func aPlaylistThatLeftStillMakesTheMergedListStale() {
+        var s = mergedRead()
+        s.refreshing.insert(AppState.readKey(.playlists))
+        send(&s, .playlistsRefreshed(playlistList(s).filter { $0.id != "applemusic:playlist:p" }))
+        #expect(s.readAt[Playlist.allSongsID] == -.infinity)
+    }
+
     @Test func aFirstReadOfAnotherListKeepsTheMergedListRead() {
         var s = mergedRead()
         s.artReads["applemusic:playlist:p"] = 7

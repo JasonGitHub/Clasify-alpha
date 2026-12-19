@@ -123,6 +123,7 @@ public final class AppleMusicLibraryWriter: LibraryWriter {
             willAdd()
             try await MusicLibrary.shared.add(catalogSong)
             AppleMusicReads.added.add(track: track, catalog: catalog)  // CLA-313: after the add returned
+            AppleMusicReads.forgetMerged()  // song-start stall: the library has one song more
             log.add("library add: added\(fromSearch ? " (from search)" : "")")
             return .added
         } catch let error as MusicLibrary.Error {

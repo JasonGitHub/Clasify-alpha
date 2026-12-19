@@ -873,6 +873,7 @@ public final class AppleMusicPlayer: Player {
         guard seen != lastLogged else { return }
         if entry?.id != lastLogged.split(separator: " ").first.map(String.init) { entryStarted = .now }  // CLA-238
         lastLogged = seen
+        if status == .playing { AppleMusicReads.lastPlayingAt = .now }  // repeat work (log only)
         log.add("poll entry \(entry?.id ?? "none") \(entry?.title ?? "-") as \(entry.flatMap(storeID) ?? "not ours"), "
             + "status \(status), \(Int(player.playbackTime)) s")
     }
