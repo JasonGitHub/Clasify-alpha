@@ -317,8 +317,8 @@ import Testing
     }
 
     /// Covers flow MATCH: the flow at 2 s, 3.5 s, the end of the writing and 7 s for the four
-    /// library sizes, 1x and 3x. Never an album twice on the screen: fewer albums than covers on
-    /// the screen leave slots empty.
+    /// library sizes, 1x and 3x. The covers loop through the albums: a small library comes round
+    /// again, never the same album next to itself on a wave.
     @Test(arguments: [15, 60, 185, 400])
     func theLibrarySizes(albums: Int) throws {
         let s = allowed(albums: albums)
@@ -368,19 +368,20 @@ import Testing
         #expect(zip(fall.dropFirst(3), fall.dropFirst(4)).allSatisfy { $1 <= $0 + 2 } && fall.last! <= 3)
     }
 
-    /// The MATCH films (screen only, 1x): ready at 3 s, 10 s and never (the 12 s cap). 20 frames
+    /// The MATCH films (screen only, 1x): ready at 3 s, 10 s and never (the 12 s cap) with 185
+    /// albums, and ready at 3 s with 15 albums (the covers loop, Jason 14:05 JST 12-19). 20 frames
     /// a second around "You’re all set" (±0.5 s) and from the fade's start to its end + 0.05 s,
     /// 2 a second elsewhere. Only with `SNAPSHOT_DIR` (CI), to keep the plain test run short.
-    @Test(arguments: [3.0, 10.0, -1.0])
-    func theFilms(ready: Double) throws {
+    @Test(arguments: zip([3.0, 10.0, -1.0, 3.0], [185, 185, 185, 15]))
+    func theFilms(ready: Double, albums: Int) throws {
         guard ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] != nil else { return }
-        let s = allowed(albums: 185, ready: ready < 0 ? nil : 103 + ready), out = exited(s)
+        let s = allowed(albums: albums, ready: ready < 0 ? nil : 103 + ready), out = exited(s)
         let set = try #require(s.firstRun.allSetAt), doors = try #require(s.firstRun.exitAt)
         let end = doors + FirstRunFlow.exit + 0.05
         let steps = Array(stride(from: 103.0, through: end, by: 0.5)) + Array(stride(from: set - 0.5, through: set + 0.5, by: 0.05))
             + Array(stride(from: doors, through: end, by: 0.05))
         let times = Set(steps.map { ($0 * 100).rounded() / 100 }).sorted()
-        let name = ready < 0 ? "never" : "ready-\(Int(ready))s"
+        let name = (ready < 0 ? "never" : "ready-\(Int(ready))s") + (albums == 185 ? "" : "-\(albums)-albums")
         for time in times {
             _ = try render(time < doors ? s : out, at: time, scale: 1,
                            String(format: "covers-flow/film-\(name)/t-%06.2f.png", time - 103), screenOnly: true)

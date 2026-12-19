@@ -82,14 +82,15 @@ public struct FirstRunAlbum: Equatable, Sendable {
 }
 
 /// Covers flow (Jason's build OK 12:26 JST 12-19, spec covers-flow-build-spec.md 2): which album
-/// each flowing cover (a slot) shows. A slot fixes its album as its fade-in starts: the next album
-/// in list order whose picture is in memory and that no other slot on the screen shows. The list
-/// goes round: an album comes again only after the others had their turn. With no such album the
-/// slot stays empty for its whole crossing (CTO: no pop-in, no swap in flight).
+/// each flowing cover (a slot) shows. The covers loop through the albums in list order (Jason
+/// 14:05 JST 12-19: "they may never repeat consecutively, but entire thing can loop"): slot i
+/// shows album i mod the album count (`album(for:count:)`), so on each silk wave a cover is never
+/// next to the same album (2 or more albums). One album shows once at a time. A slot fixes its
+/// album as its fade-in starts; when that album's picture is not in memory then, the slot stays
+/// empty for its whole crossing (CTO: no pop-in, no swap in flight).
 public struct FirstRunPicks: Equatable, Sendable {
     private var held: [Int: String] = [:]
     private var decided: Set<Int> = []
-    private var cursor = 0
     private var shown: Set<String> = []
     /// For the log line: the slots that came empty, and the covers that came again.
     public private(set) var empty = 0, repeats = 0
@@ -152,22 +153,28 @@ public struct FirstRunPicks: Equatable, Sendable {
     /// The slots that showed a cover.
     public var drawn: Int { held.count }
 
+    /// The album slot `slot` shows, of `count` (nil with none): slot i takes album i mod count.
+    /// The lanes take turns (slot i is on lane i mod 2), so the next cover on the same wave is
+    /// slot i + 2, which shows another album when count > 2. With 2 albums each wave takes them
+    /// in turn: slot i takes album (i / 2 + i) mod 2.
+    public static func album(for slot: Int, count: Int) -> Int? {
+        guard count > 0 else { return nil }
+        return count == 2 ? (slot / 2 + slot) % 2 : slot % count
+    }
+
     /// Slot `slot` starts to fade in. `covers`: the albums' covers in list order; `ready`: the
-    /// ones in memory; `onScreen`: the covers that the other slots on the screen show. Asked
-    /// again, a slot keeps its answer (also nil).
+    /// ones in memory; `onScreen`: the covers that the other slots on the screen show (one album
+    /// shows once at a time). Asked again, a slot keeps its answer (also nil).
     public mutating func pick(_ slot: Int, covers: [String], ready: Set<String>, onScreen: Set<String>) -> String? {
         guard decided.insert(slot).inserted else { return held[slot] }
-        for step in 0..<covers.count {
-            let i = (cursor + step) % covers.count
-            let cover = covers[i]
-            guard ready.contains(cover), !onScreen.contains(cover) else { continue }
-            held[slot] = cover
-            cursor = i + 1
-            if !shown.insert(cover).inserted { repeats += 1 }
-            return cover
+        guard let i = Self.album(for: slot, count: covers.count), ready.contains(covers[i]),
+              covers.count > 1 || !onScreen.contains(covers[i]) else {
+            empty += 1
+            return nil
         }
-        empty += 1
-        return nil
+        held[slot] = covers[i]
+        if !shown.insert(covers[i]).inserted { repeats += 1 }
+        return covers[i]
     }
 
     /// The flow's play log line, once at the fade (counts only):

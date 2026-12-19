@@ -3,8 +3,8 @@ import Testing
 @testable import ClasifyCore
 
 /// Covers flow (Jason's build OK 12:26 JST 12-19, spec covers-flow-build-spec.md 2): the covers
-/// flow along the silk in 90 slots; each slot fixes its album as it fades in, never an album that
-/// is on the screen already, in list order, round again only after every album had its turn.
+/// flow along the silk in 90 slots; each slot fixes its album as it fades in. They loop through
+/// the albums in list order, never the same album next to itself on a wave (Jason 14:05 JST 12-19).
 @Suite struct FirstRunPicksTests {
     /// A run frame by frame (60 a second) from Allow to 16 s: the covers on the screen each frame.
     static func run(_ albums: Int, ready: (Double) -> Set<Int> = { _ in Set(0..<1000) })
@@ -36,28 +36,37 @@ import Testing
         #expect(!slots[0].shows(at: 0.49) && slots[0].shows(at: 0.5) && slots[0].fadeInAt == 0.5)  // none before 0.5 s
     }
 
-    /// No album twice on the screen in any frame, and a slot never changes its cover.
-    @Test(arguments: [0, 1, 15, 60, 185, 400])
-    func noAlbumShowsTwiceOnTheScreen(albums: Int) {
+    /// Jason (14:05 JST 12-19): "they may never repeat consecutively, but entire thing can loop".
+    /// On each wave, no two covers next to each other show the same album (2 or more albums);
+    /// one album shows once at a time. A slot never changes its cover.
+    @Test(arguments: [0, 1, 2, 3, 15, 60, 185, 400])
+    func noAlbumIsNextToItselfOnAWave(albums: Int) {
         let (picks, frames, covers) = Self.run(albums)
         var held: [Int: String] = [:]
         for frame in frames {
-            let shown = frame.map(\.cover)
-            #expect(Set(shown).count == shown.count, "a repeat on the screen with \(albums) albums")
+            for lane in 0..<2 {
+                let wave = frame.filter { $0.slot % 2 == lane }.sorted { $0.slot < $1.slot }
+                #expect(zip(wave, wave.dropFirst()).allSatisfy { $0.cover != $1.cover }, "neighbours with \(albums) albums")
+            }
+            if albums == 1 { #expect(frame.count <= 1) }
             for (slot, cover) in frame {
                 #expect(held[slot, default: cover] == cover)
                 held[slot] = cover
             }
         }
-        // In list order: the first slots take the first albums.
-        if albums >= 3 { #expect(Array(FirstRunPicks.order.compactMap { picks.picks[$0] }.prefix(3)) == Array(covers.prefix(3))) }
-        if albums >= 60 {  // enough albums: no slot empty, none again
-            #expect(picks.empty == 0 && picks.repeats == 0 && picks.drawn == 59)
-        }
-        if albums == 15 {  // ~31 slots on the screen: half stay empty, the albums come round again
-            #expect(picks.empty > 0 && picks.repeats > 0 && frames.allSatisfy { $0.count <= 15 })
-        }
+        // In list order: slot i shows album i mod the count (2 albums: each wave in turn).
+        if albums >= 3 { #expect((0..<3).allSatisfy { picks.picks[$0] == covers[$0] }) }
+        if albums >= 2 { #expect(picks.empty == 0 && picks.drawn == 59) }  // every slot shows a cover
+        if albums >= 90 { #expect(picks.repeats == 0) }  // more albums than slots: none again
+        if albums == 15 || albums == 2 { #expect(picks.repeats > 0) }  // the loop comes round
+        if albums == 1 { #expect(picks.drawn > 1 && picks.empty > 0) }  // once at a time, gaps
         if albums == 0 { #expect(picks.drawn == 0 && frames.allSatisfy(\.isEmpty)) }
+    }
+
+    @Test func twoAlbumsTakeTurnsOnEachWave() {
+        #expect((0..<8).map { FirstRunPicks.album(for: $0, count: 2)! } == [0, 1, 1, 0, 0, 1, 1, 0])
+        #expect((0..<6).map { FirstRunPicks.album(for: $0, count: 15)! } == [0, 1, 2, 3, 4, 5])
+        #expect(FirstRunPicks.album(for: 16, count: 15) == 1 && FirstRunPicks.album(for: 3, count: 0) == nil)
     }
 
     /// A picture that comes late never pops into a slot on the screen: the slot that found none
@@ -81,12 +90,13 @@ import Testing
 
     @Test func aSlotKeepsItsAnswer() {
         var picks = FirstRunPicks()
-        #expect(picks.pick(0, covers: ["a", "b"], ready: ["b"], onScreen: []) == "b")
-        #expect(picks.pick(0, covers: ["a", "b"], ready: ["a", "b"], onScreen: []) == "b")
-        #expect(picks.pick(1, covers: ["a", "b"], ready: [], onScreen: []) == nil)
-        #expect(picks.pick(1, covers: ["a", "b"], ready: ["a"], onScreen: []) == nil)  // empty for good
-        #expect(picks.pick(2, covers: ["a", "b"], ready: ["a", "b"], onScreen: ["b"]) == "a")  // round, not on the screen
-        #expect(picks.empty == 1 && picks.repeats == 0 && picks.drawn == 2)
+        #expect(picks.pick(1, covers: ["a", "b", "c"], ready: ["b"], onScreen: []) == "b")
+        #expect(picks.pick(1, covers: ["a", "b", "c"], ready: [], onScreen: []) == "b")
+        #expect(picks.pick(0, covers: ["a", "b", "c"], ready: ["b"], onScreen: []) == nil)  // "a" not in: empty
+        #expect(picks.pick(0, covers: ["a", "b", "c"], ready: ["a", "b"], onScreen: []) == nil)  // empty for good
+        #expect(picks.pick(4, covers: ["a", "b", "c"], ready: ["a", "b"], onScreen: ["b"]) == "b")  // loops, on the screen too
+        #expect(picks.pick(5, covers: ["a"], ready: ["a"], onScreen: ["a"]) == nil)  // one album: once at a time
+        #expect(picks.empty == 2 && picks.repeats == 1 && picks.drawn == 2)
     }
 
     @Test func theFlowLineHasCountsOnly() {
