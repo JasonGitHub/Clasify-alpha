@@ -46,6 +46,8 @@ public final class ArtworkLoader {
     @ObservationIgnored private var playlistCovers: [String: String] = [:]
     /// CTO 12-18 (log only, the phone): the same covers loading again and again (`CoverReloads`).
     @ObservationIgnored private var reloads = CoverReloads()
+    /// Cover reload loop, plan 2 (log only): where a load of a cover that is not held comes from.
+    @ObservationIgnored private var asker = NotHeldAsker()
     /// Set 139 fault 1 (log only, the phone): the cover loads of the first run's exit.
     @ObservationIgnored private var exitLoads = FirstRunExitLoads()
     /// CLA-308 (the phone): Cover Flow's small covers read ahead around the middle, in load
@@ -270,7 +272,15 @@ public final class ArtworkLoader {
             }
             if names != playlistCovers { playlistCovers = names }
         }
-        ids.formUnion(heldMainCovers(in: state))
+        let held = heldMainCovers(in: state)
+        ids.formUnion(held)
+        if preload > 0 {  // cover reload loop, plan 2 (log only): what a load that is not held comes from
+            let covers = { (tracks: [ClasifyCore.Track]) in Set(tracks.flatMap { [$0.coverID, $0.largeCoverID] }.compactMap { $0 }) }
+            let playing = state.current.flatMap { state.track($0) }.map { covers([$0]) } ?? []
+            asker.saw(mainArt: covers(state.mainArt), nextArt: covers(state.nextArt), held: held,
+                      playing: playing, at: Date.timeIntervalSinceReferenceDate)
+            reloads.screen = NotHeldAsker.screenName(state.top.screen, half: state.isHalf(state.top.screen))
+        }
         let ring = preload > 0 ? flowRing(in: state) : []
         baseWanted = ids
         let all = ids.union(ring)
@@ -458,8 +468,10 @@ public final class ArtworkLoader {
         loading.insert(coverID)
         flow.started(loading: loading.count)
         exitLoads.started(coverID)  // set 139 (log only): counts only while the first run's exit runs
-        if preload > 0, let line = reloads.started(coverID, now: Date.timeIntervalSinceReferenceDate,
-                                                   arrivedAt: arrivedAt[coverID], wanted: wanted.contains(coverID)) {
+        let held = wanted.contains(coverID)
+        let now = Date.timeIntervalSinceReferenceDate
+        if preload > 0, let line = reloads.started(coverID, now: now, arrivedAt: arrivedAt[coverID], wanted: held,
+                                                   notHeld: held ? nil : asker.ask(coverID, at: now)) {
             PlayLog.shared.add(withCache(line))
         }
         let started = ContinuousClock.now
@@ -505,6 +517,10 @@ public final class ArtworkLoader {
                 let cost = CoverMemory.cost(bytesPerRow: image.bytesPerRow, height: image.height)
                 // Cover memory way B: the phone keeps small and large covers apart (`CoverCaches`).
                 caches.store(image, key: coverID, width: image.width, height: image.height, cost: cost)
+                // Plan 2 (log only): a large cover that is not held, its size in pixels.
+                if preload > 0, !wanted.contains(coverID), CoverMemory.isLarge(width: image.width, height: image.height) {
+                    reloads.notHeldLanded(width: image.width, height: image.height, bytesPerRow: image.bytesPerRow)
+                }
                 arrivedAt[coverID] = Date.timeIntervalSinceReferenceDate
                 if wanted.contains(coverID) { kept[coverID] = image }
                 failedAt[coverID] = nil
