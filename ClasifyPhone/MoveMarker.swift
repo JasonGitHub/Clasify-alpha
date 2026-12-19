@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 
 /// Move-120 (log only): a 1 x 1 clear UIKit view that rides inside each screen's content
-/// (`EnvironmentValues.moveMarker`): with the sliding screens and, in the doors, with the pane's
-/// door. On each display link tick during a screen move the app reads where the markers are
+/// and title bar (`EnvironmentValues.moveMarker`): with the sliding screens and, in the doors,
+/// with the pane's door and the title bar. On each display link tick during a screen move the app reads where the markers are
 /// DRAWN (their presentation layers, in the window); a tick at which one of them is at a new place
 /// is a drawn step, so the move line can say how many of the link's ticks showed a new place. It
 /// draws nothing, takes no touch and is not in the accessibility tree.

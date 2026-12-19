@@ -53,8 +53,8 @@ struct PhoneDevice: View {
     /// CLA-364: with what the move asked for and the display period seen during it.
     @MainActor static func logMove(_ name: String, _ times: [Double], _ request: FrameRateRequest.MoveReport?) {
         let screen = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen }.first
-        // Move-120 (Codex on #1037): the markers ride with the sliding screens and, in the doors,
-        // with the pane's door; flips and flights move parts they are not in, so their drawn
+        // Move-120 (Codex on #1037, #1059): the markers ride with the sliding screens and, in the
+        // doors, with the pane's door and the title bar; flips and flights move parts they are not in, so their drawn
         // steps are not measured (no field, SwiftUI's frames).
         var request = request
         if !Self.measured.contains(name) {

@@ -436,6 +436,13 @@ struct PocketScreen: View {
                         header
                         Pocket.line.frame(height: 1)
                     }
+                    .overlay(alignment: .topLeading) {
+                        // Move-120 (log only): a marker rides with the title bar too, which the
+                        // doors move on their own after the panes (Codex on #1059).
+                        if let moveMarker {
+                            moveMarker().frame(width: 1, height: 1).allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
                     .modifier(DoorsHeader())
                 }
                 ZStack(alignment: .leading) {
