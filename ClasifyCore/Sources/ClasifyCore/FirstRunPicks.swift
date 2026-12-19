@@ -92,8 +92,8 @@ public struct FirstRunAlbum: Equatable, Sendable {
 public struct FirstRunPicks: Equatable, Sendable {
     private var held: [Int: String] = [:]
     private var decided: Set<Int> = []
-    /// The cover drawn last on each wave (slots on a wave are picked in slot order).
-    private var lastOnLane: [Int: String] = [:]
+    /// The covers drawn on each wave, in slot order (slots on a wave are picked in that order).
+    private var drawnOnLane: [Int: [String]] = [:]
     private var shown: Set<String> = []
     /// For the log line: the slots that came empty, and the covers that came again.
     public private(set) var empty = 0, repeats = 0
@@ -160,11 +160,14 @@ public struct FirstRunPicks: Equatable, Sendable {
     /// picks its cover now (`pick`), in the order the slots are born, so a frame at any time
     /// gives the same picks.
     public mutating func frame(at t: Double, covers: [String], ready: Set<String>) -> [(slot: Int, cover: String)] {
-        let visible = Self.order.filter { Self.slots[$0].shows(at: t, passing: passing($0, albums: covers.count)) }
+        // Passing needs 15 albums WITH a picture (Codex on #1058): with fewer in memory the
+        // stand-ins repeat, and passing would bring a repeat next to itself.
+        let inMemory = covers.reduce(0) { $0 + (ready.contains($1) ? 1 : 0) }
+        let visible = Self.order.filter { Self.slots[$0].shows(at: t, passing: passing($0, albums: inMemory)) }
         var onScreen: [Int: String] = [:]
         for i in visible where decided.contains(i) { onScreen[i] = held[i] }
         for i in visible where !decided.contains(i) {
-            passingOf[i] = passing(i, albums: covers.count)
+            passingOf[i] = passing(i, albums: inMemory)
             onScreen[i] = pick(i, covers: covers, ready: ready, onScreen: Set(onScreen.values))
         }
         return visible.compactMap { i in onScreen[i].map { (slot: i, cover: $0) } }
@@ -184,22 +187,28 @@ public struct FirstRunPicks: Equatable, Sendable {
         return count == 2 ? (slot / 2 + slot) % 2 : slot % count
     }
 
+    /// How many covers drawn before it on its wave a passing card must differ from: a card can
+    /// come next to one up to 6 places back on its wave (slots 2 to 12 apart; their speeds are
+    /// fixed). A card that never passes differs from the one before it.
+    public static let passingNeighbours = 6
+
     /// Slot `slot` starts to fade in. `covers`: the albums' covers in list order; `ready`: the
     /// ones in memory; `onScreen`: the covers that the other slots on the screen show (one album
     /// shows once at a time). It takes its album (`album(for:count:)`); when that picture is not
-    /// in memory, or it is the cover drawn last on the same wave, the next album in list order
-    /// that fits (Codex on #1057: no repeat next to itself while pictures load). Asked again, a
-    /// slot keeps its answer (also nil).
+    /// in memory, or a card it can come next to on its wave shows it, the next album in list
+    /// order that fits (Codex on #1057 and #1058: no album next to itself, also while pictures
+    /// load). Asked again, a slot keeps its answer (also nil).
     public mutating func pick(_ slot: Int, covers: [String], ready: Set<String>, onScreen: Set<String>) -> String? {
         guard decided.insert(slot).inserted else { return held[slot] }
-        let lane = slot % 2, before = lastOnLane[lane]
+        let lane = slot % 2
+        let near = Set((drawnOnLane[lane] ?? []).suffix((passingOf[slot] ?? false) ? Self.passingNeighbours : 1))
         if let start = Self.album(for: slot, count: covers.count) {
             for step in 0..<covers.count {
                 let cover = covers[(start + step) % covers.count]
                 guard ready.contains(cover) else { continue }
-                if covers.count == 1 ? onScreen.contains(cover) : cover == before { continue }
+                if covers.count == 1 ? onScreen.contains(cover) : near.contains(cover) { continue }
                 held[slot] = cover
-                lastOnLane[lane] = cover
+                drawnOnLane[lane, default: []].append(cover)
                 if !shown.insert(cover).inserted { repeats += 1 }
                 return cover
             }

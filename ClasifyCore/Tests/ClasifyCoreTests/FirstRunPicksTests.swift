@@ -93,6 +93,30 @@ import Testing
         #expect(many.frames.joined().allSatisfy { many.picks.passing($0.slot, albums: 15) })
     }
 
+    /// Codex on #1058: on each wave the cards next to each other BY PLACE never show the same
+    /// album, also while pictures load and when the album count changes.
+    static func byPlaceDiffer(_ albums: Int, covers: (Double) -> [String], ready: (Double, [String]) -> Set<String>) -> Bool {
+        var picks = FirstRunPicks(), ok = true
+        for f in 0...(16 * 60) {
+            let t = Double(f) / 60, list = covers(t)
+            let frame = picks.frame(at: t, covers: list, ready: ready(t, list))
+            for lane in 0..<2 {
+                let wave = frame.filter { $0.slot % 2 == lane }.sorted { picks.x($0.slot, at: t, albums: albums) > picks.x($1.slot, at: t, albums: albums) }
+                ok = ok && zip(wave, wave.dropFirst()).allSatisfy { $0.cover != $1.cover }
+            }
+        }
+        return ok
+    }
+
+    @Test func noAlbumComesNextToItselfByPlaceWhilePicturesLoad() {
+        func list(_ n: Int) -> [String] { (0..<n).map { "album-\($0)" } }
+        #expect(Self.byPlaceDiffer(15, covers: { _ in list(15) }) { _, _ in ["album-0", "album-1"] })
+        #expect(Self.byPlaceDiffer(103, covers: { _ in list(103) }) { t, c in Set(c.enumerated().filter { t >= 3 || $0.offset % 3 == 0 }.map(\.element)) })
+        #expect(Self.byPlaceDiffer(15, covers: { _ in list(15) }) { t, c in t >= 3 ? Set(c) : ["album-0", "album-1"] })
+        #expect(Self.byPlaceDiffer(103, covers: { list($0 < 3 ? 10 : 103) }) { _, c in Set(c) })
+        for n in [15, 16, 60, 103] { #expect(Self.byPlaceDiffer(n, covers: { _ in list(n) }) { _, c in Set(c) }) }
+    }
+
     /// A read that changes the album count (10, then 200 at 3 s) never makes a card jump: each
     /// slot keeps the speed rule it started with.
     @Test func aCardKeepsItsSpeedWhenTheAlbumCountChanges() {
