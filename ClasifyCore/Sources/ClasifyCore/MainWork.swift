@@ -145,8 +145,12 @@ import Foundation
     public func note(from a: Double, to b: Double, top: Int = 1) -> String {
         var own: [Int: Double] = [:]
         var named = 0.0
-        for (i, s) in spans.enumerated() where !s.end.isNaN {
-            let o = max(0, min(s.end, b) - max(s.start, a))
+        // Codex on #1083: a span still open (a run loop pass or a draw when a gap is noted at
+        // its frame) counts up to now, so the finished spans in it are not called "other".
+        let now = clock()
+        for (i, s) in spans.enumerated() {
+            let end = s.end.isNaN ? now : s.end
+            let o = max(0, min(end, b) - max(s.start, a))
             guard o > 0 else { continue }
             own[i, default: 0] += o
             if let p = s.parent { own[p, default: 0] -= o } else { named += o }

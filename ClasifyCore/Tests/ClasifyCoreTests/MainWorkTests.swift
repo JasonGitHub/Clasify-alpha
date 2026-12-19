@@ -191,6 +191,18 @@ import Testing
         #expect(work.note(from: 1.000, to: 1.090) == "(send tick 41.0 ms, other 7.0 ms)")  // the first run's lines: as before
     }
 
+    /// Codex on #1083: a gap is noted at its frame, inside the open run loop pass. The pass
+    /// counts up to now, so the finished work in it is named, not "other".
+    @Test func anOpenPassCountsUpToNow() {
+        let clock = Clock(), work = recorder(clock)
+        _ = work.begin("main tasks")
+        clock.now = 0.050
+        work.record("reads:make", from: 0)
+        #expect(work.note(from: 0, to: 0.050, top: 3) == "(reads:make 50.0 ms, other 0.0 ms)")
+        clock.now = 0.060  // the pass is still open: its own 10 ms after the work counts as main tasks
+        #expect(work.note(from: 0, to: 0.060, top: 3) == "(reads:make 50.0 ms, main tasks 10.0 ms, other 0.0 ms)")
+    }
+
     /// `end` closes the span and any span still open inside it; a span not open is left alone.
     @Test func anEndClosesWhatIsOpenInside() {
         let clock = Clock(), work = recorder(clock)
