@@ -21,6 +21,9 @@ final class AlbumListCache: Sendable, Equatable {
         var artPool: [Track]?
         var libraryJoins: [String: LibraryJoin.Join]?
         var movedEntries: [String: String?] = [:]
+        /// Smooth moves C1: `albumCovers` and `albumLargeCovers`.
+        var covers: [String: String]?
+        var largeCovers: [String: String]?
         /// CLA-365: each list's downloaded songs, while the lists show downloaded music only.
         var downloaded: [String: [Track]] = [:]
     }
@@ -127,6 +130,16 @@ final class AlbumListCache: Sendable, Equatable {
         if let kept = lists.withLock({ $0.movedEntries[id] }) { return kept }
         let made = make()
         lists.withLock { $0.movedEntries[id] = .some(made) }
+        return made
+    }
+
+    /// Smooth moves C1 (Jason's OK 19:38 JST 12-19): `albumCovers` (`large` false) and
+    /// `albumLargeCovers`. Cover Flow reads both on each redraw, and each walked all the songs:
+    /// with 45-67 covers landing in a door open, that walk ran twice per landing.
+    func covers(large: Bool, _ make: () -> [String: String]) -> [String: String] {
+        if let kept = lists.withLock({ large ? $0.largeCovers : $0.covers }) { return kept }
+        let made = ListBuilds.time(large ? "large covers" : "covers", make)
+        lists.withLock { if large { $0.largeCovers = made } else { $0.covers = made } }
         return made
     }
 

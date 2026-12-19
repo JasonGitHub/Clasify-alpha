@@ -2386,11 +2386,12 @@ public struct AppState: Equatable, Sendable {
 
     /// The cover ID of each album in Liked Songs, by album ID: the cover of its first song
     /// that has one. Cover Flow draws the albums with these.
-    public var albumCovers: [String: String] { albumCoverIDs(large: false) }
+    /// Smooth moves C1: kept in `albumLists` until an input changes (`AlbumListCache.covers`).
+    public var albumCovers: [String: String] { albumLists.covers(large: false) { albumCoverIDs(large: false) } }
 
     /// CLA-202: the large cover ID (`Track.largeCoverID`) of each album that has one, from the
     /// same song as `albumCovers`. The phone draws Cover Flow's covers over 300 pixels.
-    public var albumLargeCovers: [String: String] { albumCoverIDs(large: true) }
+    public var albumLargeCovers: [String: String] { albumLists.covers(large: true) { albumCoverIDs(large: true) } }
 
     /// CLA-202: Cover Flow draws the large cover for the albums within this many places of the
     /// middle one (`CoverFlowStrip.largeNear`).
@@ -2520,7 +2521,7 @@ public struct AppState: Equatable, Sendable {
         return ids
     }
 
-    private func albumCoverIDs(large: Bool) -> [String: String] {
+    func albumCoverIDs(large: Bool) -> [String: String] {
         var covers: [String: String] = [:]
         var seen: Set<String> = []
         for track in albumTracks {
