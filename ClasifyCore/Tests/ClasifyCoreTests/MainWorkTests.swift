@@ -277,6 +277,30 @@ import Testing
         _ = probe.tick(at: 0.21, period: period)
         probe.frame(at: 0.21, covers: 15)  // 10 ms: not slow, not asked
         #expect(asked == [[0.008, 0.2]])
-        #expect(probe.glide.gapsLine()?.hasSuffix("no ticks 0; late gaps 192 ms (main tasks 192 ms)") == true)
+        #expect(probe.glide.gapsLine()?.hasSuffix(
+            "no ticks 0; late gaps 192 ms (main tasks 192 ms) [link ticks 2 of 23, largest step 191 ms, covers landed 0 (0.0 MB)]") == true)
+    }
+
+    /// Gap fields (CTO 12-20, build 150: "late gaps 367 ms (... other 179.3 ms)"): each named late
+    /// gap also says how many display ticks came of those the gap should have had, the largest step
+    /// between two ticks, and the covers that landed in it with their decoded MB (new textures).
+    @Test func aLateGapSaysWhichTicksCameAndWhatLandedInIt() {
+        let probe = CoverFlowGlideProbe()
+        probe.note = { _, _ in "(main idle 179 ms, other 0.0 ms)" }
+        let period = 1.0 / 120
+        probe.frame(at: 0, covers: 15)
+        _ = probe.tick(at: 0.001, period: period)
+        probe.frame(at: 0.008, covers: 15)
+        _ = probe.tick(at: 0.009, period: period)
+        probe.loadLanded(at: 0.05, bytes: 1_750_000)  // in the gap
+        probe.loadLanded(at: 0.1, bytes: 1_750_000)  // in the gap
+        _ = probe.tick(at: 0.1, period: period)
+        _ = probe.tick(at: 0.2, period: period)
+        probe.frame(at: 0.2, covers: 15)  // 192 ms gap
+        probe.loadLanded(at: 0.205, bytes: 360_000)  // after it
+        _ = probe.tick(at: 0.21, period: period)
+        probe.frame(at: 0.21, covers: 15)
+        #expect(probe.glide.gapsLine()?.hasSuffix(
+            "late gaps 192 ms (main idle 179 ms, other 0.0 ms) [link ticks 3 of 23, largest step 100 ms, covers landed 2 (3.5 MB)]") == true)
     }
 }
