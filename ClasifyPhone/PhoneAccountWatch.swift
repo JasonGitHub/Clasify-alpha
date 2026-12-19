@@ -77,8 +77,10 @@ final class PhoneAccountWatch {
     private func noticeLibraryChange() {
         let since = lastLibraryChange.map { PlayLog.ms(since: $0) }
         lastLibraryChange = .now
-        let modified = Int((Date.now.timeIntervalSince(MPMediaLibrary.default().lastModifiedDate) * 1000).rounded())
-        notice(AudioLogLines.libraryChanged(sinceLastMs: since, modifiedAgoMs: modified))
+        let changedAt = MPMediaLibrary.default().lastModifiedDate
+        let modified = Int((Date.now.timeIntervalSince(changedAt) * 1000).rounded())
+        notice(AudioLogLines.libraryChanged(sinceLastMs: since, modifiedAgoMs: modified)
+            + ", " + LibraryChangeLine.sincePlay(modified: changedAt, lastPlaying: AppleMusicReads.lastPlayingAt))  // repeat work (log only)
     }
 
     /// A signal: one log line, then a check after `settle`.

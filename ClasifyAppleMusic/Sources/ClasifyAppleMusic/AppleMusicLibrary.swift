@@ -67,6 +67,7 @@ public final class AppleMusicLibrary: Library {
         PlayLog.shared.add("network back after skipped catalog reads: lists read again")
         backs += 1
         libraryReadAt = nil
+        AppleMusicReads.forgetMerged()  // song-start stall: the reads from before build again
         onRereadForCovers?()
     }
 
@@ -294,6 +295,7 @@ public final class AppleMusicLibrary: Library {
         if playlist == ClasifyCore.Playlist.allSongsID {
             // CLA-223: the merged Songs list is built from Songs and each playlist, so all of
             // them are read again (Songs keeps a library read younger than `libraryFresh`).
+            PlayLog.shared.add("all list reread: every playlist read again")  // repeat work (log only)
             guard await reread(ClasifyCore.Playlist.songsID) != nil else {
                 failures[playlist] = failures[ClasifyCore.Playlist.songsID]
                 return nil
@@ -317,6 +319,7 @@ public final class AppleMusicLibrary: Library {
         if outsideArtist || (ClasifyCore.Album.isID(playlist) && playlist.contains(AppleMusicID.nameKeySeparator)) {
             // CLA-250 (Codex on #756): an album that only playlist songs have comes from the All
             // list, so the All list and the playlists under it are read again first.
+            PlayLog.shared.add("all list reread for an outside \(outsideArtist ? "artist" : "album")")  // repeat work (log only)
             guard await reread(ClasifyCore.Playlist.allSongsID) != nil else {
                 failures[playlist] = failures[ClasifyCore.Playlist.allSongsID]
                 return nil
@@ -481,6 +484,7 @@ public final class AppleMusicLibrary: Library {
     /// reads end for those that wait; the player's queue is not touched.
     public func libraryChanged() {
         AppleMusicReads.lastReread = .now  // CLA-321 (log only)
+        AppleMusicReads.logPlaylistChange()  // repeat work (log only): before the reads are forgotten
         listRead = nil
         for id in trackReads.keys where id.hasPrefix(AppleMusicID.playlistPrefix) { trackReads[id] = nil }
         trackReads[ClasifyCore.Playlist.allSongsID] = nil

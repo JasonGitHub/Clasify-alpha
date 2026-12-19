@@ -45,6 +45,8 @@ public final class ArtworkLoader {
     @ObservationIgnored private var playlistCovers: [String: String] = [:]
     /// CTO 12-18 (log only, the phone): the same covers loading again and again (`CoverReloads`).
     @ObservationIgnored private var reloads = CoverReloads()
+    /// Set 139 fault 1 (log only, the phone): the cover loads of the first run's exit.
+    @ObservationIgnored private var exitLoads = FirstRunExitLoads()
     /// CLA-308 (the phone): Cover Flow's small covers read ahead around the middle, in load
     /// order (`AppState.coverFlowPreload`). Empty when the ring is off or Cover Flow is closed.
     @ObservationIgnored private var ring: [String] = []
@@ -209,6 +211,9 @@ public final class ArtworkLoader {
     /// at once on Next. The app's ticker calls it every 250 ms.
     public func prefetchNext(in state: AppState) {
         if preload > 0, let line = reloads.tick(now: Date.timeIntervalSinceReferenceDate) { PlayLog.shared.add(line) }
+        if preload > 0, let line = exitLoads.exit(Self.firstRunExits(state, now: Date.timeIntervalSinceReferenceDate)) {
+            PlayLog.shared.add(line)
+        }
         var ids = Self.wantedCovers(in: state, large: largeCovers)
         if state.playlistsLoaded {  // CLA-235
             var names: [String: String] = [:]
@@ -290,7 +295,11 @@ public final class ArtworkLoader {
                               loading: loading.count, now: Self.now)
         for line in lines { PlayLog.shared.add(line) }
         // CLA-308 (log only): Cover Flow closed (its lines came): the glide line of the visit.
-        if !lines.isEmpty, let line = glide?.close() { PlayLog.shared.add(line) }
+        if !lines.isEmpty, let glide {
+            let gaps = glide.glide.gapsLine()  // build 139 log: read before `close` starts a new measure
+            if let line = glide.close() { PlayLog.shared.add(line) }
+            if let gaps { PlayLog.shared.add(gaps) }
+        }
         if sel == nil, !lines.isEmpty { onCoverFlowClosed?() }  // play log memory line, after the close lines
         guard sel != nil else { return [] }
         return flow.ringPaused ? [] : state.coverFlowPreload(near: preload, ahead: flow.way)
@@ -336,7 +345,9 @@ public final class ArtworkLoader {
     /// The cover IDs of the playing track and of the track after it, on a half screen the
     /// covers that take turns there, and on Cover Flow the covers it draws, so none of them
     /// drops out of memory and blinks.
-    static func wantedCovers(in state: AppState, large: Bool = false) -> Set<String> {
+    /// `now`: the skins' clock (`Date.timeIntervalSinceReferenceDate`), as the first run's times.
+    static func wantedCovers(in state: AppState, large: Bool = false,
+                             now: Double = Date.timeIntervalSinceReferenceDate) -> Set<String> {
         var ids: Set<String> = []
         // The large covers too, which load in the background when the menu opens.
         if state.isHalf(state.top.screen) {
@@ -347,7 +358,7 @@ public final class ArtworkLoader {
         // behind the song panel.
         ids.formUnion(state.coverFlowCovers(large: large))  // CLA-202, CLA-235: playlists too
         // The iPhone first run (PR C): the person's covers that ride in while "Music" is written.
-        if state.firstRunFade, state.firstRun.startAt != nil, !state.firstRun.exited {
+        if state.firstRunFade, state.firstRun.holdsCovers(at: now) {
             ids.formUnion(state.firstRun.covers)
             ids.formUnion(state.firstRun.menuCovers ?? [])  // covers flow: kept until the main menu holds them
         }
@@ -363,6 +374,11 @@ public final class ArtworkLoader {
             ids.insert(next)
         }
         return ids
+    }
+
+    /// Set 139 (log only): the first run's exit fade runs, from the exit to its end (`doneAt`).
+    static func firstRunExits(_ state: AppState, now: Double) -> Bool {
+        state.firstRunFade && state.firstRun.exited && state.firstRun.doneAt.map { now < $0 } == true
     }
 
     /// The cover from `kept` or the NSCache. A wanted cover found only in the NSCache goes into `kept`.
@@ -388,6 +404,7 @@ public final class ArtworkLoader {
         }
         loading.insert(coverID)
         flow.started(loading: loading.count)
+        exitLoads.started(coverID)  // set 139 (log only): counts only while the first run's exit runs
         if preload > 0, let line = reloads.started(coverID, now: Date.timeIntervalSinceReferenceDate,
                                                    arrivedAt: arrivedAt[coverID], wanted: wanted.contains(coverID)) {
             PlayLog.shared.add(line)
@@ -430,6 +447,7 @@ public final class ArtworkLoader {
             if let name = playlistCovers[coverID] {  // CLA-235: never the URL
                 PlayLog.shared.add("playlist cover \(name): " + (image == nil ? "failed, \(how)" : "loaded, \(how)"))
             }
+            FirstRunWork.shared.measure("covers") {  // first-run freezes (log only): the arrival's own work
             if let image {
                 cache.setObject(image, forKey: coverID as NSString,
                                 cost: CoverMemory.cost(bytesPerRow: image.bytesPerRow, height: image.height))
@@ -444,6 +462,7 @@ public final class ArtworkLoader {
                 }
             } else {
                 failedAt[coverID] = (.now, (failedAt[coverID]?.count ?? 0) + 1)
+            }
             }
         }
         return true

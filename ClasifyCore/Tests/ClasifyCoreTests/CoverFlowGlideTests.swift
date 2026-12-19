@@ -181,6 +181,42 @@ import Testing
         #expect(g.line()?.hasSuffix("loads landed 2, at most 1 in one frame, in 2 frames; gaps over 25 ms with a landing 1, without 1") == true)
     }
 
+    /// Build 139 log: a 429 ms gap while the display ticks came on time is a strip that did not
+    /// move; a gap with a late tick is a busy main thread; a gap with no tick in it says so.
+    @Test func slowGapsSplitByWhatTheTicksSaw() {
+        var g = CoverFlowGlide()
+        let period = 1.0 / 120
+        func ticks(_ from: Double, _ to: Double) {
+            var t = from
+            while t <= to + 0.0001 { g.tick(at: t, period: period); t += period }
+        }
+        g.frame(at: 0, covers: 15)
+        g.tick(at: 0.001, period: period)
+        g.frame(at: 0.008, covers: 15)
+        ticks(0.0093, 0.44)  // on time all through: the strip stood still
+        g.frame(at: 0.437, covers: 15)  // 429 ms gap
+        g.tick(at: 0.445, period: period)
+        g.tick(at: 0.624, period: period)  // 179 ms late: the main thread was busy
+        g.frame(at: 0.62, covers: 15)  // 183 ms gap
+        g.tick(at: 0.632, period: period)
+        g.frame(at: 0.64, covers: 15)  // 20 ms: not slow
+        g.frame(at: 0.70, covers: 15)  // 60 ms, no tick after it
+        #expect(g.gapsLine() == "cover flow gaps: over 25 ms 3; main thread late 1, longest 183 ms; strip still 1, longest 429 ms; no ticks 1")
+        #expect(CoverFlowGlide().gapsLine() == nil)
+        // Codex on #1066: the pause between two glides is not a late tick of the next one.
+        var two = CoverFlowGlide()
+        two.frame(at: 0, covers: 15)
+        two.tick(at: 0.001, period: period)
+        two.frame(at: 0.008, covers: 15)
+        two.tick(at: 0.009, period: period)
+        two.rest()
+        two.frame(at: 5, covers: 15)  // a new glide
+        var t = 5.001
+        while t < 5.06 { two.tick(at: t, period: period); t += period }
+        two.frame(at: 5.04, covers: 15)  // 40 ms, ticks on time
+        #expect(two.gapsLine() == "cover flow gaps: over 25 ms 1; main thread late 0, longest 0 ms; strip still 1, longest 40 ms; no ticks 0")
+    }
+
     /// Flow glide 120: frames placed by the app's clock add what moved the strip and the drawn
     /// steps at the end of the line; with none, the line is as before.
     @Test func clockedFramesAddTheirSourceAndDrawnSteps() {
@@ -200,5 +236,21 @@ import Testing
         var off = CoverFlowGlide()
         off.frame(at: 0, covers: 1)
         #expect(off.line()?.contains("clock") == false)
+    }
+
+    /// 60 Hz fault (build 140): frames that drew the same place as the frame before moved nothing.
+    /// Here a new place comes only with a tick (every other frame), as on 140 at 60 Hz.
+    @Test func framesAtTheSamePlaceDoNotCountAsMoves() {
+        var g = CoverFlowGlide()
+        for i in 0..<10 {
+            let t = Double(i) / 60
+            g.frame(at: t, covers: 15, source: .follow, clocked: true, pos: 0.1 * Double(i / 2) + 0.05)
+            if i.isMultiple(of: 2) { g.tick(at: t + 0.001, period: 1.0 / 60) }
+        }
+        // 0.15 s moving: 5 new places = 33 per s; 4 counted ticks (the first starts the count) = 27.
+        #expect(g.line()?.hasSuffix("; places 5 of frames 10, moves per s 33, ticks per s 27") == true)
+        var none = CoverFlowGlide()
+        none.frame(at: 0, covers: 1)
+        #expect(none.line()?.contains("places") == false)
     }
 }

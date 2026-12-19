@@ -27,6 +27,11 @@ struct PocketCoverFlow: View {
     /// Flow glide 120: the glide to a new middle cover on the clock (`FlowGlideClock`), and the
     /// place the strip drew last, where a glide starts.
     @State private var glideClock = FlowGlideClock()
+    /// 60 Hz fault (build 140): the way the strip moves now, on the clock or as on 139. It takes
+    /// the driver's way (`MoveDriver.stripClock`) only after the strip has rested for
+    /// `FlowGlideClock.settle`, so a change never comes in the middle of a spin or a glide.
+    /// Nil until the first view: then it takes the driver's way at once.
+    @State private var stripWay: Bool?
 
     var body: some View {
         let albums = state.coverFlowAlbums  // CLA-220: with the playlists too
@@ -58,7 +63,10 @@ struct PocketCoverFlow: View {
         // Flow glide 120 (CTO-approved plan 19-12): on the phone the strip's place comes from the
         // app's own 120 Hz clock with the same curves, not from SwiftUI's schedule (60 Hz).
         // Without a driver (the Mac, tests, previews) or with Reduce Motion: exactly as before.
-        let clocked = state.features.clockStrip && moveDriver != nil && !reduceMotion
+        // 60 Hz fault (build 140): at 60 Hz the strip moves as on 139 (`MoveDriver.stripClock`),
+        // changed only at rest (`stripWay`).
+        let wantsClock = moveDriver?.stripClock ?? false
+        let clocked = state.features.clockStrip && moveDriver != nil && (stripWay ?? wantsClock) && !reduceMotion
         // The clock is read only while the strip moves on it: a thumb or finger that holds the
         // strip still draws no frames, as the paused TimelineView did.
         let readsClock = clocked && (state.flowCoasting || followMoves || glideClock.spring != nil)
@@ -197,10 +205,20 @@ struct PocketCoverFlow: View {
         .onChange(of: panel, initial: true) { _, new in if let new { lastPanel = new } }
         // Flow glide 120: the strip's motion changed: the glide retargets, and the clock ticks.
         .onChange(of: glideKey, initial: true) { old, new in
-            guard clocked, let moveDriver else { glideClock.spring = nil; return }
+            // 60 Hz fault: off the clock it still notes the motion, so a later change to the clock
+            // does not hold the strip on an old place (`heldPlace`).
+            guard clocked, let moveDriver else { glideClock.reset(to: new); return }
             let now = CACurrentMediaTime()
             glideClock.change(from: old, to: new, now: now)
             moveDriver.hold(until: now + FlowGlideClock.kick)
+        }
+        .task(id: FlowGlideClock.WayKey(wants: wantsClock, motion: glideKey, gliding: glideClock.spring != nil)) {
+            // 60 Hz fault: the strip takes the driver's way once it has rested for `settle`; any
+            // change of its motion (a touch, a finger, a new middle cover) starts the wait again.
+            guard stripWay != nil else { stripWay = wantsClock; return }
+            guard stripWay != wantsClock, resting, glideClock.spring == nil else { return }
+            try? await Task.sleep(for: .seconds(FlowGlideClock.settle))
+            if !Task.isCancelled { stripWay = wantsClock }
         }
         .task(id: glideClock.spring.map { FlowGlideClock.restTime($0) }) {
             // Flow glide 120: the glide has come to rest: the clock is not read any more.
@@ -492,7 +510,7 @@ struct CoverFlowStrip: View, Animatable {
         if let restsAt, abs(pos - restsAt) <= 0.0005 {
             glideProbe.rest()
         } else if abs(pos - pos.rounded()) > 0.0005 {
-            glideProbe.frame(at: CACurrentMediaTime(), covers: covers, source: source, clocked: clocked)
+            glideProbe.frame(at: CACurrentMediaTime(), covers: covers, source: source, clocked: clocked, pos: pos)
         }
     }
 

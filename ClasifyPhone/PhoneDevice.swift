@@ -40,10 +40,12 @@ struct PhoneDevice: View {
         }
         var marks: [(String, Double)] = []
         if phase == "exit", let built = Self.marks["menu built"] { marks.append(("menu built", built)) }
+        // First-run freezes (log only): the work inside each of the two longest steps.
+        let notes = FirstRunFrames.longestSteps(times, count: 2).map { FirstRunWork.shared.note(from: times[$0], to: times[$0 + 1]) }
         PlayLog.shared.add(FirstRunFrames.line(phase, times: times, draws: draws, interval: 1.0 / 60,
                                                screenMax: screen?.maximumFramesPerSecond ?? 0,
                                                lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
-                                               link: link, marks: marks))
+                                               link: link, marks: marks, notes: link == nil ? [] : notes))
     }
 
     /// First run 120 (log only): the times of the first run's marks, on the frames' clock.

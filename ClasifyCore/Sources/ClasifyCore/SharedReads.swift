@@ -27,6 +27,9 @@ public final class SharedReads<Key: Hashable, Value: Sendable> {
         return values
     }
 
+    /// The kept or running read of `key`, if any, with no new read (repeat work, log only).
+    public func kept(_ key: Key) -> Task<Value, any Error>? { reads[key] }
+
     /// Forgets the read of `key`. A read that runs still ends for those that wait for it.
     public func forget(_ key: Key) { reads[key] = nil }
 
