@@ -83,12 +83,14 @@ import SwiftUI
         }
     }
 
-    /// Where the strip stays while the body draws a state whose change has not run yet (one
-    /// frame): on the old middle cover, or where the finger or thumb left it. Nil when the change
-    /// has run, for a new strip (CLA-343), and while a finger or the thumb moves the strip.
-    func heldPlace(for key: Key) -> Double? {
+    /// Where the strip stays at `now` while the body draws a state whose change has not run yet
+    /// (one frame): on the running glide (Codex on #1060: a fast step retargets it from there),
+    /// on the old middle cover, or where the finger or thumb left it. Nil when the change has run,
+    /// for a new strip (CLA-343), and while a finger or the thumb moves the strip.
+    func heldPlace(for key: Key, now: Double) -> Double? {
         guard let seen, seen != key, seen.strip == key.strip, key.resting else { return nil }
-        return seen.resting ? Double(seen.sel) : lastDrawn ?? Double(seen.sel)
+        guard seen.resting else { return lastDrawn ?? Double(seen.sel) }
+        return spring?.pos(at: now) ?? Double(seen.sel)
     }
 
     /// The time at which `spring` rests (`CoverFlowSpring.rests`), found in steps of 1/240 s,

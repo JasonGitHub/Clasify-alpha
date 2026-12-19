@@ -255,21 +255,28 @@ import Testing
         return FlowGlideClock.Key(s, sel: sel, middle: "album \(sel)", resting: resting, strip: strip)
     }
 
-    @Test func theStripStaysUntilTheChangeHasRun() {
+    @Test func theStripStaysUntilTheChangeHasRun() throws {
         let g = FlowGlideClock()
-        #expect(g.heldPlace(for: key(sel: 3)) == nil)  // nothing seen yet
+        #expect(g.heldPlace(for: key(sel: 3), now: 0) == nil)  // nothing seen yet
         g.change(from: key(sel: 3), to: key(sel: 3), now: 0)
-        #expect(g.heldPlace(for: key(sel: 3)) == nil)
-        #expect(g.heldPlace(for: key(sel: 4)) == 3)  // the body's frame before the change
+        #expect(g.heldPlace(for: key(sel: 3), now: 0) == nil)
+        #expect(g.heldPlace(for: key(sel: 4), now: 0) == 3)  // the body's frame before the change
         g.change(from: key(sel: 3), to: key(sel: 4), now: 1)
-        #expect(g.heldPlace(for: key(sel: 4)) == nil)
+        #expect(g.heldPlace(for: key(sel: 4), now: 1) == nil)
+        // A fast step (Codex on #1060): on the running glide, not on its target 4.
+        let glide = try #require(g.spring)
+        let mid = glide.pos(at: 1.05)
+        #expect(mid > 3.1 && mid < 3.9)
+        #expect(g.heldPlace(for: key(sel: 5), now: 1.05) == mid)
+        g.change(from: key(sel: 4), to: key(sel: 5), now: 1.05)
+        #expect(abs((g.spring?.pos(at: 1.05) ?? 0) - mid) < 1e-9)  // the retarget goes on from the same place
         // A lift: where the finger left it.
-        g.change(from: key(sel: 4), to: key(sel: 4, resting: false), now: 2)
+        g.change(from: key(sel: 5), to: key(sel: 5, resting: false), now: 2)
         g.drew(5.6)
-        #expect(g.heldPlace(for: key(sel: 6)) == 5.6)
+        #expect(g.heldPlace(for: key(sel: 6), now: 2) == 5.6)
         // A new strip (CLA-343) and a moving finger are not held.
-        #expect(g.heldPlace(for: key(sel: 4, resting: false)) == nil)
-        g.change(from: key(sel: 4, resting: false), to: key(sel: 6), now: 3)
-        #expect(g.heldPlace(for: key(sel: 6, strip: true)) == nil)
+        #expect(g.heldPlace(for: key(sel: 5, resting: false), now: 2) == nil)
+        g.change(from: key(sel: 5, resting: false), to: key(sel: 6), now: 3)
+        #expect(g.heldPlace(for: key(sel: 6, strip: true), now: 3) == nil)
     }
 }

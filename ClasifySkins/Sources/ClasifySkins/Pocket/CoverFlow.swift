@@ -84,10 +84,11 @@ struct PocketCoverFlow: View {
                         if clocked {
                             // Flow glide 120: the place at the clock's time (now, while it is not read).
                             FlowClockReader(reads: readsClock) { now in
-                                let held = glideClock.heldPlace(for: glideKey)
+                                let time = now ?? CACurrentMediaTime()
+                                let held = glideClock.heldPlace(for: glideKey, now: time)
                                 let place = held.map { (pos: $0, source: CoverFlowGlide.Source.glide, moving: false) }
                                     ?? Self.clockedPlace(state, sel: frame.sel, glide: glideClock.spring,
-                                                         now: now ?? CACurrentMediaTime(), dateOffset: dateOffset, flowClock: flowClock)
+                                                         now: time, dateOffset: dateOffset, flowClock: flowClock)
                                 let _ = place.moving ? glideClock.drew(place.pos) : ()
                                 make(place.pos, part, place.source)
                             }
