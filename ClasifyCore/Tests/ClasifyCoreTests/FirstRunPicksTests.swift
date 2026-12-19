@@ -34,7 +34,8 @@ import Testing
         let s = slots[5]
         #expect(s.x(at: s.born) == 650 && abs(s.x(at: s.born + 2) - (650 - 2 * (70 + 30 * s.z))) < 1e-9)
         #expect(abs(s.size - (26 + 14 * s.z)) < 1e-9 && abs(s.across - (0.5 + (s.f - 0.5) * 1.2)) < 1e-9)
-        #expect(!s.shows(at: s.born + (710 + 1) / s.speed))  // gone past x -60
+        #expect(!s.shows(at: s.born + (710 + 1) / s.speed()))  // gone past x -60
+        #expect(s.speed(passing: false) == 85 && s.x(at: s.born + 2, passing: false) == 480)  // under 15 albums
         #expect(!slots[0].shows(at: 0.49) && slots[0].shows(at: 0.5) && slots[0].fadeInAt == 0.5)  // none before 0.5 s
     }
 
@@ -72,6 +73,40 @@ import Testing
             let wave = picks.picks.filter { $0.key % 2 == lane }.sorted { $0.key < $1.key }.map(\.value)
             return zip(wave, wave.dropFirst()).allSatisfy { $0 != $1 }
         }
+    }
+
+    /// Designer 2 (12-19): under 15 albums all cards move at 85 units a second (no passing), so
+    /// on each wave the cards next to each other BY PLACE never show the same album, in every
+    /// frame. From 15 albums they pass (their own speeds).
+    @Test(arguments: Array(2...14))
+    func underFifteenAlbumsNoNeighboursByPlaceAreEqual(albums: Int) {
+        let (picks, frames, _) = Self.run(albums)
+        for (f, frame) in frames.enumerated() {
+            let t = Double(f) / 60
+            for lane in 0..<2 {
+                let wave = frame.filter { $0.slot % 2 == lane }.sorted { picks.x($0.slot, at: t, albums: albums) > picks.x($1.slot, at: t, albums: albums) }
+                #expect(zip(wave, wave.dropFirst()).allSatisfy { $0.cover != $1.cover }, "\(albums) albums at \(t) s")
+            }
+        }
+        #expect(frames.joined().allSatisfy { !picks.passing($0.slot, albums: albums) })
+        let many = Self.run(15)
+        #expect(many.frames.joined().allSatisfy { many.picks.passing($0.slot, albums: 15) })
+    }
+
+    /// A read that changes the album count (10, then 200 at 3 s) never makes a card jump: each
+    /// slot keeps the speed rule it started with.
+    @Test func aCardKeepsItsSpeedWhenTheAlbumCountChanges() {
+        var picks = FirstRunPicks(), last: [Int: Double] = [:]
+        let small = (0..<10).map { "album-\($0)" }, large = (0..<103).map { "album-\($0)" }
+        for f in 0...(10 * 60) {
+            let t = Double(f) / 60, covers = t < 3 ? small : large
+            for (slot, _) in picks.frame(at: t, covers: covers, ready: Set(covers)) {
+                let x = picks.x(slot, at: t, albums: covers.count)
+                if let before = last[slot] { #expect(before - x >= 0 && before - x <= 100.0 / 60 + 1e-9) }
+                last[slot] = x
+            }
+        }
+        #expect(!picks.passing(0, albums: 103) && picks.passing(80, albums: 103))
     }
 
     /// Codex on #1057: while some pictures are not in memory, the covers drawn still never repeat

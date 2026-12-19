@@ -354,6 +354,9 @@ enum FirstMusic {
         picks.frame(at: t, covers: covers, ready: ready)
     }
 
+    /// A slot's x at `t`: its own speed from 15 albums, else 85 units a second for all.
+    func x(_ slot: Int, at t: Double, albums: Int) -> Double { picks.x(slot, at: t, albums: albums) }
+
     /// The covers to look up: the flow's list, then the covers slots hold that left the list (a
     /// later small read comes first and cuts the list), so a slot keeps its picture while the
     /// cover is in memory (Codex P2 of first run v2).
@@ -461,6 +464,7 @@ struct FirstMusicView: View {
         let fade = FirstMusic.fade(at: now, exitAt: flow.exitAt)
         let (ready, images) = loadedCovers()
         let shown: [(slot: Int, cover: String)] = still ? [] : picks.frame(at: t, covers: flow.covers, ready: Set(ready))
+        let places = Dictionary(uniqueKeysWithValues: shown.map { ($0.slot, picks.x($0.slot, at: t, albums: flow.covers.count)) })
         countCovers(ready, now: now, t: t)
         let clock = max(0, now - helloAt)
         let letGo = still ? 1 : FirstMusic.letGo(at: t)
@@ -486,7 +490,7 @@ struct FirstMusicView: View {
                     FirstHello.drawSilk(&layer, clock: waves, opacity: silkOpacity, light: silkLight)
                     drawFlow(&layer, t: still ? FirstMusic.read + 1 : t, clock: waves, fade: fade,
                              wordFade: FirstMusic.wordFade(at: now, exitAt: flow.exitAt), still: still,
-                             images: images, shown: shown)
+                             images: images, shown: shown) { places[$0] ?? 650 }
                 }
                 recorder?.draw(CACurrentMediaTime() - started)
             }
@@ -534,7 +538,7 @@ struct FirstMusicView: View {
     /// The flowing covers along the silk waves, the clear cut, then the pen (`flow()`), on the
     /// layer the silk is on.
     private func drawFlow(_ context: inout GraphicsContext, t: Double, clock: Double, fade: Double, wordFade: Double, still: Bool,
-                          images: [String: CGImage], shown: [(slot: Int, cover: String)]) {
+                          images: [String: CGImage], shown: [(slot: Int, cover: String)], x place: (Int) -> Double) {
         // The covers as glossy cards (chip 11), in the mock's canvas units, the far ones (low z)
         // first: near cards pass far ones on top.
         if !still, t >= FirstRunPicks.w0 {
@@ -543,7 +547,7 @@ struct FirstMusicView: View {
             let slots = FirstRunPicks.slots, shadows = FirstMusic.shadows, light = FirstMusic.light(at: t)
             for (i, id) in shown.sorted(by: { slots[$0.slot].z < slots[$1.slot].z }) {
                 guard let image = images[id] else { continue }  // it left memory: none drawn
-                let slot = slots[i], x = slot.x(at: t)
+                let slot = slots[i], x = place(i)
                 let (y, angle) = FirstMusic.onWave(slot, x: x, waves: clock)
                 let look = FirstMusic.cardLook(slot, index: i, t: t, x: x, angle: angle)
                 let shadow = shadows[i].map { (image: context.resolve(Image(decorative: $0.image, scale: 1)), pad: $0.pad, base: slot.size) }

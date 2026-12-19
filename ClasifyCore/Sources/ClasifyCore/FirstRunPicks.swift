@@ -106,14 +106,16 @@ public struct FirstRunPicks: Equatable, Sendable {
     /// 12-19): it moves right to left at 70 + 30 z units a second, so near cards pass far ones.
     public struct Slot: Equatable, Sendable {
         public let born: Double, lane: Int, f: Double, z: Double
-        /// Units a second, right to left.
-        public var speed: Double { 70 + 30 * z }
+        /// Units a second, right to left: 70 + 30 z when cards pass each other (15 albums or
+        /// more), else 85 for all (chip 10: no passing, so no album comes next to itself;
+        /// Designer 2, 12-19).
+        public func speed(passing: Bool = true) -> Double { passing ? 70 + 30 * z : 85 }
         /// Its middle's x at `t`.
-        public func x(at t: Double) -> Double { 650 - speed * (t - born) }
+        public func x(at t: Double, passing: Bool = true) -> Double { 650 - speed(passing: passing) * (t - born) }
         /// It fades in over 0.5 s from here: no cover shows before `w0`.
         public var fadeInAt: Double { max(born, FirstRunPicks.w0) }
         /// It is on the screen at `t` (gone at x < -60).
-        public func shows(at t: Double) -> Bool { t >= fadeInAt && x(at: t) >= -60 }
+        public func shows(at t: Double, passing: Bool = true) -> Bool { t >= fadeInAt && x(at: t, passing: passing) >= -60 }
         /// Its size in canvas units before it grows (13 to 20 points; chip 11 `26 + 14 z`).
         public var size: Double { 26 + 14 * z }
         /// Its place across its wave (chip 11 `ff`): a little wider than `f`.
@@ -143,14 +145,26 @@ public struct FirstRunPicks: Equatable, Sendable {
     /// The slots in the order they are born.
     static let order: [Int] = slots.indices.sorted { slots[$0].born < slots[$1].born }
 
+    /// From this many albums the cards move at their own speeds and pass each other.
+    public static let passingFrom = 15
+    /// Each slot's speed rule, fixed as it starts to show, so a later read that changes the album
+    /// count never makes a card on the screen jump.
+    private var passingOf: [Int: Bool] = [:]
+
+    /// Whether slot `slot` moves at its own speed: fixed once it showed, else by `albums`.
+    public func passing(_ slot: Int, albums: Int) -> Bool { passingOf[slot] ?? (albums >= Self.passingFrom) }
+    /// Slot `slot`'s x at `t` (`albums`: the album count now).
+    public func x(_ slot: Int, at t: Double, albums: Int) -> Double { Self.slots[slot].x(at: t, passing: passing(slot, albums: albums)) }
+
     /// The slots on the screen at `t` that show a cover, with it. A slot that starts to show
     /// picks its cover now (`pick`), in the order the slots are born, so a frame at any time
     /// gives the same picks.
     public mutating func frame(at t: Double, covers: [String], ready: Set<String>) -> [(slot: Int, cover: String)] {
-        let visible = Self.order.filter { Self.slots[$0].shows(at: t) }
+        let visible = Self.order.filter { Self.slots[$0].shows(at: t, passing: passing($0, albums: covers.count)) }
         var onScreen: [Int: String] = [:]
         for i in visible where decided.contains(i) { onScreen[i] = held[i] }
         for i in visible where !decided.contains(i) {
+            passingOf[i] = passing(i, albums: covers.count)
             onScreen[i] = pick(i, covers: covers, ready: ready, onScreen: Set(onScreen.values))
         }
         return visible.compactMap { i in onScreen[i].map { (slot: i, cover: $0) } }
