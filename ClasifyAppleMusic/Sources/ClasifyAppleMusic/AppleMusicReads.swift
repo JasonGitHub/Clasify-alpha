@@ -762,13 +762,27 @@ public enum AppleMusicReads {
     /// Store `Track`s from MusicKit songs, with covers that `ArtworkLoader` can load.
     static func tracks(_ songs: [Song]) async -> [ClasifyCore.Track] {
         // Own cover first, then the catalog reads, then the iTunesLibrary item (macOS 27).
+        let started = ContinuousClock.now  // song-start stall (log only): where the time goes
         let catalog = await catalogCovers(songs)
+        let catalogMs = PlayLog.ms(since: started)
         var covers = catalog.covers
+        let checking = ContinuousClock.now
         let missing = songs.filter { cover($0.artwork) == nil && covers[$0.id] == nil }
+        let checkMs = PlayLog.ms(since: checking)
         let more = await libraryCovers(missing)
         covers.merge(more) { first, _ in first }
-        return songs.map { track($0, cover: covers[$0.id], coverUnknown: catalog.unknown.contains($0.id)) }
+        let making = ContinuousClock.now
+        let made = songs.map { track($0, cover: covers[$0.id], coverUnknown: catalog.unknown.contains($0.id)) }
+        // Only for long lists (the library, the larger playlists), so short reads add no lines.
+        if songs.count >= Self.timedTracks {
+            PlayLog.shared.add("tracks made: \(songs.count) songs, catalog covers \(catalogMs) ms, own cover check \(checkMs) ms, "
+                + "keys \(PlayLog.ms(since: making)) ms")
+        }
+        return made
     }
+
+    /// Song-start stall (log only): the smallest list that gets a "tracks made" line.
+    static let timedTracks = 100
 
     /// Covers from Apple's iTunesLibrary framework (`AppleMusicArt`) for library songs with no
     /// usable cover: opaque `LibraryCover` IDs that `ArtworkLoader` reads in memory.
