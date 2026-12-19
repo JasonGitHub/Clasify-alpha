@@ -168,6 +168,19 @@ import Testing
         #expect(s.tracks(in: Playlist.allSongsID) == theirs && s.savedListsDropped == 1)
     }
 
+    /// Codex on #1077: a refresh that finds another account removes file lists from `library`
+    /// before its own list is written (no stale index).
+    @Test func aRefreshThatFindsAnotherAccountWritesItsOwnList() {
+        var s = launched()
+        send(&s, .listsRemembered(Self.file))
+        let theirs = [Track(id: "o1", title: "o", artist: "o", duration: 1)]
+        s.refreshing.insert(Playlist.allSongsID)
+        send(&s, .tracksRefreshed(playlist: Playlist.allSongsID, tracks: theirs))
+        #expect(s.savedListsDropped == 1)
+        #expect(s.tracks(in: Playlist.allSongsID) == theirs)
+        #expect(!s.library.contains { $0.id == M.mix.id })
+    }
+
     @Test func aSignOutForgetsTheFileListsAndKeepsTheDropCount() {
         var s = launched()
         send(&s, .listsRemembered(Self.file))

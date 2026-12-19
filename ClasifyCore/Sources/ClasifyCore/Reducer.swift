@@ -1186,7 +1186,7 @@ private func readAheads(_ s: inout AppState) -> [Effect] {
     func isRead(_ key: String) -> Bool {
         // Saved lists: a list shown from the file is not read yet: its read runs as today.
         if s.savedListsBox.value.fromFile.contains(key) { return false }
-        switch key {
+        return switch key {
         case playlists: s.playlistsLoaded
         case artists: s.artistsLoaded
         default: s.loadedTracks.contains(key)
@@ -1253,7 +1253,7 @@ private func searchReads(_ s: inout AppState) -> [Effect] {
     func isRead(_ key: String) -> Bool {
         // Saved lists: a list shown from the file is not read yet: its read runs as today.
         if s.savedListsBox.value.fromFile.contains(key) { return false }
-        switch key {
+        return switch key {
         case playlists: s.playlistsLoaded
         case artists: s.artistsLoaded
         default: s.loadedTracks.contains(key)
