@@ -54,14 +54,20 @@ public enum ListBuilds {
     public static let logFrom = 2.0
 
     static func time<T>(_ name: String, _ make: () -> T) -> T {
-        guard PlayLog.shared.isOn else { return make() }
-        let main = Thread.isMainThread
-        let spanStart = main ? MainActor.assumeIsolated { MainWork.shared.clock() } : 0
+        time(name, log: PlayLog.shared, work: nil, onMain: Thread.isMainThread, make)
+    }
+
+    /// `work`: the span list (nil: `MainWork.shared`). The span opens before `make` runs, so a
+    /// list that `make` builds inside it is its child (Codex on set #1083: recorded after, it was
+    /// a sibling and its time counted twice). Only Sendable values cross to the main actor.
+    static func time<T>(_ name: String, log: PlayLog, work: MainWork?, onMain: Bool, _ make: () -> T) -> T {
+        guard log.isOn else { return make() }
+        let span: Int? = onMain ? MainActor.assumeIsolated { (work ?? MainWork.shared).begin("lists:" + name) } : nil
         let start = ContinuousClock.now
         let made = make()
         let ms = ReadSteps.ms(ContinuousClock.now - start)
-        if main { MainActor.assumeIsolated { MainWork.shared.record("lists:" + name, from: spanStart) } }
-        if ms >= logFrom { PlayLog.shared.add("list built: \(name) \(ReadSteps.text(ms)) ms") }
+        if onMain { MainActor.assumeIsolated { (work ?? MainWork.shared).end(span) } }
+        if ms >= logFrom { log.add("list built: \(name) \(ReadSteps.text(ms)) ms") }
         return made
     }
 
