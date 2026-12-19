@@ -10,6 +10,8 @@
 /// failed read) gives the same key, so its album ID never flips back. Memory only.
 public struct OutsideAlbumKeys: Sendable {
     private var fixed: [String: String] = [:]
+    /// Way A PR 3: bumped by `forgetAll()`, so a copy from before it joins nothing (`take`).
+    private var generation = 0
 
     public init() {}
 
@@ -27,5 +29,16 @@ public struct OutsideAlbumKeys: Sendable {
         return key
     }
 
-    public mutating func forgetAll() { fixed = [:] }
+    public mutating func forgetAll() {
+        fixed = [:]
+        generation += 1
+    }
+
+    /// Way A PR 3: songs are made off the main thread on a copy (`base`) of these keys. The keys
+    /// that the copy fixed since (`newer`) join these; a key fixed here meanwhile by another
+    /// build stays. Nothing joins after a `forgetAll()` (a log out) since `base` was copied.
+    public mutating func take(_ newer: OutsideAlbumKeys, since base: OutsideAlbumKeys) {
+        guard base.generation == generation else { return }
+        for (song, key) in newer.fixed where base.fixed[song] != key { fixed[song] = key }
+    }
 }

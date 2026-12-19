@@ -1,5 +1,6 @@
-// MusicKit's request and item types are not Sendable in the macOS 15 SDK. This file uses them
-// only on the main actor.
+// MusicKit's request types are not Sendable in the macOS 15 SDK; this file uses them only on
+// the main actor. `Song`, `Artwork`, `PlayParameters` and `MusicItemID` are Sendable in the CI
+// SDKs (Xcode 16.4, probe on #1095), so songs are made off the main thread (way A, PR 3).
 import ClasifyCore
 import Foundation
 @preconcurrency import MusicKit
@@ -38,11 +39,14 @@ public enum AppleMusicReads {
     /// The catalog ID of a library song, or nil. MusicKit keeps it only in the play
     /// parameters, which are opaque but Codable. Their JSON has "catalogId", as in the Apple
     /// Music API (not checked on a Mac).
-    static func catalogID(_ song: Song) -> String? {
+    static func catalogID(_ song: Song) -> String? { catalogID(song, found: foundCatalogIDs) }
+
+    /// `catalogID(_:)` with a copy of `foundCatalogIDs`, off the main thread.
+    nonisolated static func catalogID(_ song: Song, found: [MusicItemID: String]) -> String? {
         guard let params = song.playParameters, let data = try? JSONEncoder().encode(params),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let id = json["catalogId"] as? String
-        else { return foundCatalogIDs[song.id] }  // else from an ISRC read, if one matched its album title
+        else { return found[song.id] }  // else from an ISRC read, if one matched its album title
         return id
     }
 
@@ -138,17 +142,22 @@ public enum AppleMusicReads {
             + "\(reads.songs.count) of \(reads.lists.count) playlists read")
         let mergeMs = PlayLog.ms(since: merging)
         let keying = ContinuousClock.now
-        let keys = step(&steps, "keys") { all.map { track($0) } }  // no covers: only the title counts
-        let keysMs = PlayLog.ms(since: keying)
-        let ordering = ContinuousClock.now
-        let order = step(&steps, "order") { MergedSongs.titleOrder(keys) }
-        let merged = step(&steps, "order") {
-            MergedForPlay(songs: order.map { all[$0] }, keys: order.map { keys[$0] }, complete: reads.songs.count == reads.lists.count)
+        // Way A, PR 3: keys and order off the main thread (no covers: only the title counts).
+        var off = ReadSteps("play list", songs: all.count)
+        off.place = "off main"
+        let base = outsideKeys, found = foundCatalogIDs, complete = reads.songs.count == reads.lists.count
+        let (merged, keys) = await offMain(&off, "keys and order") {
+            var keys = base
+            let made = all.map { track($0, keys: &keys, found: found) }
+            let order = MergedSongs.titleOrder(made)
+            return (MergedForPlay(songs: order.map { all[$0] }, keys: order.map { made[$0] }, complete: complete), keys)
         }
+        outsideKeys.take(keys, since: base)
         PlayLog.shared.add("merged songs for play times: songs \(libraryMs) ms, playlists \(readsMs) ms, merge \(mergeMs) ms, "
-            + "keys \(keysMs) ms, order \(PlayLog.ms(since: ordering)) ms, all \(PlayLog.ms(since: started)) ms")
+            + "keys and order \(PlayLog.ms(since: keying)) ms off main, all \(PlayLog.ms(since: started)) ms")
         steps.songs = all.count
         PlayLog.shared.add(steps.line)
+        PlayLog.shared.add(off.line)
         return merged
     }
 
@@ -836,21 +845,40 @@ public enum AppleMusicReads {
         let checking = ContinuousClock.now
         // First-run freezes and read steps (log only): the main-actor parts, between the awaits.
         var steps = ReadSteps("tracks", songs: songs.count)
-        let missing = step(&steps, "check") { songs.filter { cover($0.artwork) == nil && covers[$0.id] == nil } }
+        // Way A, PR 3: the cover check and the making run off the main thread.
+        var off = ReadSteps("tracks", songs: songs.count)
+        off.place = "off main"
+        let known = covers
+        let missing = await offMain(&off, "check") { songs.filter { cover($0.artwork) == nil && known[$0.id] == nil } }
         let checkMs = PlayLog.ms(since: checking)
         let more = await libraryCovers(missing)
         step(&steps, "cover merge") { covers.merge(more) { first, _ in first } }
         let making = ContinuousClock.now
-        let made = step(&steps, "make") {
-            songs.map { track($0, cover: covers[$0.id], coverUnknown: catalog.unknown.contains($0.id)) }
+        let base = outsideKeys, found = foundCatalogIDs, all = covers, unknown = catalog.unknown
+        let (made, keys) = await offMain(&off, "make") {
+            var keys = base
+            let made = songs.map {
+                track($0, cover: all[$0.id], coverUnknown: unknown.contains($0.id), keys: &keys, found: found)
+            }
+            return (made, keys)
         }
+        outsideKeys.take(keys, since: base)  // CLA-333: the keys this build fixed join (none after a log out)
         // Only for long lists (the library, the larger playlists), so short reads add no lines.
         if songs.count >= Self.timedTracks {
             PlayLog.shared.add("tracks made: \(songs.count) songs, catalog covers \(catalogMs) ms, own cover check \(checkMs) ms, "
                 + "keys \(PlayLog.ms(since: making)) ms")
             PlayLog.shared.add(steps.line)
+            PlayLog.shared.add(off.line)
         }
         return made
+    }
+
+    /// Way A, PR 3: runs `work` off the main thread; its time (with the hops) is a step of `steps`.
+    static func offMain<T: Sendable>(_ steps: inout ReadSteps, _ name: String, _ work: @escaping @Sendable () -> T) async -> T {
+        let start = ContinuousClock.now
+        let value = await Task.detached(priority: .userInitiated, operation: work).value
+        steps.add(name, since: start)
+        return value
     }
 
     /// Read steps (log only, plan builder2/reads-off-main PR 0): times one main-actor step of a
@@ -888,7 +916,7 @@ public enum AppleMusicReads {
     /// - for a library song, whose URL is `musicKit://artwork/...` (build 188, macOS 27), the
     ///   https address in its `aat` query item, with any size template filled. Its `fat` item
     ///   (a local file) is never used: covers come only from Apple's image server.
-    static func cover(_ art: Artwork?) -> Cover? {
+    nonisolated static func cover(_ art: Artwork?) -> Cover? {
         guard let art else { return nil }
         func at(_ size: Int) -> String? {
             art.url(width: size, height: size).flatMap { CoverURL.artwork($0, size: size) }
@@ -1170,11 +1198,18 @@ public enum AppleMusicReads {
     /// matched by the same album title (`foundCatalogIDs`, set by `catalogCovers` before the
     /// keys are made). An ISRC read of another release gives a cover but no catalog ID.
     static func track(_ song: Song, cover catalog: Cover? = nil, coverUnknown: Bool = false) -> ClasifyCore.Track {
+        track(song, cover: catalog, coverUnknown: coverUnknown, keys: &outsideKeys, found: foundCatalogIDs)
+    }
+
+    /// `track(_:cover:coverUnknown:)` on copies of `outsideKeys` and `foundCatalogIDs`, off the
+    /// main thread (way A, PR 3). The caller joins `keys` back (`OutsideAlbumKeys.take`).
+    nonisolated static func track(_ song: Song, cover catalog: Cover? = nil, coverUnknown: Bool = false,
+                                  keys: inout OutsideAlbumKeys, found: [MusicItemID: String]) -> ClasifyCore.Track {
         let own = Self.cover(song.artwork)
         let art = own ?? catalog
         let album = song.albumTitle.map { title in
-            let key = outsideKeys.key(song: song.id.rawValue, title: title, artist: song.artistName, own: own?.small,
-                                      catalog: catalog?.small, catalogExact: catalogID(song) != nil)
+            let key = keys.key(song: song.id.rawValue, title: title, artist: song.artistName, own: own?.small,
+                               catalog: catalog?.small, catalogExact: catalogID(song, found: found) != nil)
             return ClasifyCore.Album(id: AppleMusicID.albumPrefix + key, name: title, artist: song.artistName)
         }
         return ClasifyCore.Track(
