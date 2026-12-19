@@ -76,10 +76,12 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
                     .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .topLeading)
                     .scaleEffect(look.scale, anchor: .topLeading)
                     .frame(width: look.screen.width, height: look.screen.height, alignment: .topLeading)
-                    .overlay { OpeningDark() }
                     .overlay { PhoneBezel.GlassShadow() }
                     .clipShape(RoundedRectangle(cornerRadius: PhoneBezel.glassRadius))
                     .modifier(OpeningPart(part: .screen))
+                    // The black goes over the faded screen, not inside it: SwiftUI fades each
+                    // layer on its own, so a black inside the fade let the screen show through.
+                    .overlay { OpeningDark().clipShape(RoundedRectangle(cornerRadius: PhoneBezel.glassRadius)) }
                     .offset(x: look.screen.minX, y: look.screen.minY)
                 wheel(look.wheel.width, look.wheel.width * PhoneLook.buttonShare / 2)
                     .modifier(OpeningPart(part: .wheel))
