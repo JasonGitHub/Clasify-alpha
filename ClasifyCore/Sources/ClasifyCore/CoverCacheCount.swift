@@ -57,15 +57,31 @@ public final class CoverCacheCount: Sendable {
 
     /// "cache 12 covers, 19.7 of 80.0 MB, 3 dropped by the cache since the last line". The
     /// drops count again from zero after each line.
-    public func line(limit: Int) -> String {
+    public func line(limit: Int) -> String { "cache " + summary(limit: limit) + " by the cache since the last line" }
+
+    /// "12 covers, 19.7 of 80.0 MB, 3 dropped". The drops count again from zero after it.
+    public func summary(limit: Int) -> String {
         held.withLock {
             let count = $0.byKey.count
-            let line = "cache \(count) cover\(count == 1 ? "" : "s"), \(Self.mb($0.bytes)) of \(Self.mb(limit)) MB, "
-                + "\($0.dropped) dropped by the cache since the last line"
+            let text = "\(count) cover\(count == 1 ? "" : "s"), \(Self.mb($0.bytes)) of \(Self.mb(limit)) MB, \($0.dropped) dropped"
             $0.dropped = 0
-            return line
+            return text
         }
     }
 
+    /// The covers and bytes held now.
+    public var now: (covers: Int, bytes: Int) { held.withLock { ($0.byKey.count, $0.bytes) } }
+
     private static func mb(_ bytes: Int) -> String { String(format: "%.1f", Double(bytes) / 1_000_000) }
+}
+
+/// Cover reloads field (CTO 12-19, log only, the phone): a cover NSCache's delegate. NSCache
+/// calls it on any thread; it only passes each drop on to `CoverCacheCount`, which keeps its
+/// count in a `Mutex`. NSCache holds its delegate weakly, so its owner keeps this one.
+public final class CoverCacheWatch: NSObject, NSCacheDelegate, Sendable {
+    public let count = CoverCacheCount()
+
+    public func cache(_ cache: NSCache<AnyObject, AnyObject>, willEvictObject obj: Any) {
+        count.evicted(ObjectIdentifier(obj as AnyObject))
+    }
 }
