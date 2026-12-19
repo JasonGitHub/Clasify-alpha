@@ -47,6 +47,8 @@ final class PhoneFrameRate: NSObject {
 
     /// The Low Power Mode watch (`stripWay`).
     private var power: (any NSObjectProtocol)?
+    /// 60 Hz fault: the link's frame time at its last tick, with the fast range asked (`stripWay`).
+    private var period: Double?
 
     /// 60 Hz fault (build 140): `MoveDriver.stripClock` from the screen's top rate and Low Power Mode.
     /// With no screen yet (the app starts before its scene) it keeps the way it has.
@@ -54,7 +56,7 @@ final class PhoneFrameRate: NSObject {
         guard let screen = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.screen }).first
         else { return }
         let on = Features.stripOnClock(screenMax: screen.maximumFramesPerSecond,
-                                       lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+                                       lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, period: period)
         if driver.stripClock != on { driver.stripClock = on }
     }
 
@@ -96,6 +98,11 @@ final class PhoneFrameRate: NSObject {
     @objc private func step(_ link: CADisplayLink) {
         guard !requests.request.held else { return stop() }
         let period = link.targetTimestamp - link.timestamp
+        // 60 Hz fault: heat or Low Power Mode hold the screen at 60 (frame time over 1/90 s).
+        if requests.request.enabled, (period < 1.0 / 90) != (self.period.map { $0 < 1.0 / 90 }) {
+            self.period = period
+            stripWay()
+        }
         driver.tick(at: link.targetTimestamp)  // move-120 plan 3: the frame this tick prepares
         countDrawnStep(at: link.timestamp)
         let gliding = probe.tick(at: link.timestamp, period: period)

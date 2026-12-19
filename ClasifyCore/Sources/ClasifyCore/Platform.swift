@@ -213,9 +213,10 @@ public struct Features: Equatable, Sendable {
     /// Flow glide 120, 60 Hz fault (build 140, Low Power Mode: the strip moved 20 times a second,
     /// 25 on 139): the strip takes its place from the clock only on a screen that draws above 60
     /// Hz now. At 60 Hz (Low Power Mode, no ProMotion, or `screenMax` unknown) it moves as on 139,
-    /// on SwiftUI's schedule. LIMIT: a screen held at 60 by heat is not seen here.
-    public static func stripOnClock(screenMax: Int, lowPower: Bool) -> Bool {
-        !lowPower && screenMax > 60
+    /// on SwiftUI's schedule. `period`: the display link's frame time at its last tick, if it ran;
+    /// over 1/90 s the screen draws at 60 (also when heat holds it there).
+    public static func stripOnClock(screenMax: Int, lowPower: Bool, period: Double? = nil) -> Bool {
+        !lowPower && screenMax > 60 && (period.map { $0 < 1.0 / 90 } ?? true)
     }
 
     /// The Settings Service row's next value: `MusicService.next`, past the services that this

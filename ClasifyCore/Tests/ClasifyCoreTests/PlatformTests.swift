@@ -233,5 +233,7 @@ import Testing
         #expect(!Features.stripOnClock(screenMax: 120, lowPower: true))  // Low Power Mode holds 60
         #expect(!Features.stripOnClock(screenMax: 60, lowPower: false))  // no ProMotion
         #expect(!Features.stripOnClock(screenMax: 0, lowPower: false))  // unknown: as on 139
+        #expect(Features.stripOnClock(screenMax: 120, lowPower: false, period: 1.0 / 120))
+        #expect(!Features.stripOnClock(screenMax: 120, lowPower: false, period: 1.0 / 60))  // heat holds 60
     }
 }
