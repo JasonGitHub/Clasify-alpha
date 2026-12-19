@@ -4,6 +4,7 @@ import AVFAudio
 import ClasifyShell
 import ClasifySkins
 import Foundation
+import QuartzCore
 import UIKit
 
 /// Builds the iPhone app's one store: Apple Music through MusicKit, the same shared code as
@@ -167,6 +168,7 @@ final class PhoneModel {
         artwork.onCoverFlowClosed = { [weak artwork] in
             if let artwork { PhoneMemory.log(MemoryLine.coverFlowClose, artwork: artwork) }
         }
+        FirstRunWork.shared.clock = { CACurrentMediaTime() }  // first-run freezes: the frames' clock
         ticker = Task { [weak self, weak store, artwork, covers, coverIDs, lock, backlight, batteryLog, badgeLog, frameRate] in
             let beat = Beat()  // tech debt step 2: the beat's rules and order are in the core
             // One step; `state` is the copy read at the top of the beat.
@@ -190,6 +192,8 @@ final class PhoneModel {
             while !Task.isCancelled {
                 try? await Task.sleep(for: Beat.every)
                 guard let state = store?.state else { return }
+                // First-run freezes (log only): the beat's own work is one span while the first run moves.
+                FirstRunWork.shared.measure("beat") {
                 // From the copy read above: covers, lock card, a held finger, `.tick`, the badge line.
                 for step in beat.phone(state, now: Dependencies.live.now(), fingerDown: self?.fingerDown == true) {
                     run(step, state)
@@ -205,12 +209,14 @@ final class PhoneModel {
                     run(step, state)
                 }
                 // First run 120: the first run asks for 120 Hz until its time (never open).
-                frameRate.firstRun(until: (store?.state ?? state).firstRunFastUntil(at: Dependencies.live.now()),
-                                   now: Dependencies.live.now())
+                let fastUntil = (store?.state ?? state).firstRunFastUntil(at: Dependencies.live.now())
+                frameRate.firstRun(until: fastUntil, now: Dependencies.live.now())
                 self?.buildTinyCovers(state)  // CLA-308 part 1
                 self?.downloadedProbe(state)  // CLA-365 way A (log only)
                 self?.offlineMode(store?.state ?? state)  // CLA-365 PR B
                 self?.offlineCovers(store?.state ?? state)  // offline main menu (Jason 16:40 JST 12-18)
+                FirstRunWork.shared.set(on: fastUntil != nil)  // first-run freezes: on while the first run moves
+                }
             }
         }
     }

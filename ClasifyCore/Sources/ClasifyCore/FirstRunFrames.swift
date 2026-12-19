@@ -19,7 +19,8 @@ public enum FirstRunFrames {
     /// asked 120 yes, display 8.3 ms, link ticks 190, menu built at +4 ms".
     public static func line(_ phase: String, times: [Double], draws: [Double], interval: Double,
                             screenMax: Int, lowPower: Bool,
-                            link: FrameRateRequest.MoveReport? = nil, marks: [(String, Double)] = []) -> String {
+                            link: FrameRateRequest.MoveReport? = nil, marks: [(String, Double)] = [],
+                            notes: [String] = []) -> String {
         let steps = zip(times, times.dropFirst()).map { $1 - $0 }
         let length = (times.last ?? 0) - (times.first ?? 0)
         let count = "\(times.count) frame\(times.count == 1 ? "" : "s")"
@@ -28,8 +29,16 @@ public enum FirstRunFrames {
         if let link {
             let display = link.period.map { "\(dropped(times, interval: $0))" } ?? "-"
             drops += " (60 Hz) / \(display) (display)"
-            if let i = steps.indices.max(by: { steps[$0] < steps[$1] }), let first = times.first {
-                longest = "longest \(ms(steps[i])) ms at +\(Int(((times[i + 1] - first) * 1000).rounded())) ms, "
+            let top = Self.longestSteps(times, count: notes.isEmpty ? 1 : 2)
+            if let first = times.first, !top.isEmpty {
+                // First-run freezes: with `notes` (`FirstRunWork`), each of the two longest steps
+                // says the work in it: "longest 98.2 ms at +1427 ms (reads 61.0 ms, other 30.2 ms),
+                // second 50.1 ms at +1890 ms (other 50.1 ms), ".
+                for (k, i) in top.enumerated() {
+                    let note = k < notes.count ? " " + notes[k] : ""
+                    longest += (k == 0 ? "longest " : "second ")
+                        + "\(ms(steps[i])) ms at +\(Int(((times[i + 1] - first) * 1000).rounded())) ms\(note), "
+                }
             } else {
                 longest = "longest - ms, "
             }
@@ -47,6 +56,13 @@ public enum FirstRunFrames {
             + longest + drops + ", "
             + "draw p50 \(ms(percentile(draws, 0.5))) ms, p95 \(ms(percentile(draws, 0.95))) ms, "
             + end
+    }
+
+    /// The places of the `count` longest steps (step `i` runs from `times[i]` to `times[i + 1]`),
+    /// longest first; the first of equal steps first.
+    public static func longestSteps(_ times: [Double], count: Int) -> [Int] {
+        let steps = zip(times, times.dropFirst()).map { $1 - $0 }
+        return Array(steps.indices.sorted { steps[$0] != steps[$1] ? steps[$0] > steps[$1] : $0 < $1 }.prefix(count))
     }
 
     /// The frames a clock of `interval` seconds missed: a step of 2.4 intervals missed 1, a step
