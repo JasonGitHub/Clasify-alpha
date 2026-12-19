@@ -297,7 +297,11 @@ public final class ArtworkLoader {
                               loading: loading.count, now: Self.now)
         for line in lines { PlayLog.shared.add(line) }
         // CLA-308 (log only): Cover Flow closed (its lines came): the glide line of the visit.
-        if !lines.isEmpty, let line = glide?.close() { PlayLog.shared.add(line) }
+        if !lines.isEmpty, let glide {
+            let gaps = glide.glide.gapsLine()  // build 139 log: read before `close` starts a new measure
+            if let line = glide.close() { PlayLog.shared.add(line) }
+            if let gaps { PlayLog.shared.add(gaps) }
+        }
         if sel == nil, !lines.isEmpty { onCoverFlowClosed?() }  // play log memory line, after the close lines
         guard sel != nil else { return [] }
         return flow.ringPaused ? [] : state.coverFlowPreload(near: preload, ahead: flow.way)
