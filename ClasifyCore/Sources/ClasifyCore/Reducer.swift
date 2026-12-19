@@ -239,6 +239,9 @@ public enum Action: Equatable, Sendable {
     /// `albums`: the library albums the read counted, at most the limit (0: not counted), so the
     /// tile places are those of the whole library also when only some covers came (CTO, #1038).
     case firstRunCovers([FirstRunAlbum], albums: Int = 0)
+    /// Covers flow: the first main menu's covers (`Effect.firstRunMenuCovers`) are on disk, or
+    /// their loads failed. Part of the first run's "ready".
+    case firstRunMenuCoversLoaded
     /// CLA-97: the app quits normally. The exact day count is saved (`AppState.savedToday`).
     /// CLA-186: `openSeconds` since the process started, for `app_closed`; nil when the app could not read it.
     case willQuit(openSeconds: Double?)
@@ -303,6 +306,9 @@ public enum Effect: Equatable, Sendable {
     /// The iPhone first run: read the first `limit` library albums' covers, for the tiles only
     /// (`Library.firstRunCovers`). The result comes back as `.firstRunCovers`.
     case firstRunCovers(limit: Int)
+    /// Covers flow: load the first main menu's covers to the disk cache (the iPhone's
+    /// `ArtworkLoader`); `.firstRunMenuCoversLoaded` comes back when they are in or failed.
+    case firstRunMenuCovers([String])
     /// Log in through the browser; the result comes back as `.authDone` with this token.
     case logIn(token: Int)
     /// CLA-143, card BY: the same browser login, on a Mac that still has to activate (Spotify
@@ -784,6 +790,7 @@ extension ReducerRun {
         case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         case .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta: applyAccount()
         case .firstRunCovers(let covers, let count): firstRunCovers(covers, albums: count)
+        case .firstRunMenuCoversLoaded: firstRunMenuCoversLoaded()
         }
     }
     mutating func run() -> [Effect] {
@@ -893,7 +900,9 @@ extension ReducerRun {
         if case .reset = action {} else if s.isHalf(top.screen) {
             let opened = before.1 != top.screen || before.0 != s.stack.count
             if opened && top.screen == .main {
-                s.artSeed = env.random(1 << 30); s.artRow = s.mainRow; s.artUntil = 0
+                // Covers flow: from the first run, the main menu keeps the set whose covers it loaded.
+                if !(before.1 == .yourMusic && firstRunKeepsMenuSeed()) { s.artSeed = env.random(1 << 30) }
+                s.artRow = s.mainRow; s.artUntil = 0
                 s.artSkip = []; s.artAvoid = nil  // CLA-303: a fresh set, as before
                 s.artPicked = nil  // CLA-315: and picked again
             } else if s.halfRow != rowBefore || opened {
@@ -925,6 +934,7 @@ extension ReducerRun {
             let env = self.env  // CLA-350: the seed closure reads this copy, not `self` while `s` changes
             s.armArtLoop(now: now, restarted: (opened && top.screen == .main) || s.mainArt != artBefore.5, seed: { env.random(1 << 30) })
         }
+        firstRunAskMenuCovers()  // covers flow: the first main menu's covers load before it shows
         // The bar for the playing track comes and goes, so keep the selection in the rows that show.
         if top.screen.isList { top.off = clamp(top.off, top.sel - s.shownRows + 1, top.sel) }
         // Card BA: one first-time hint at a time, after setup, with no toast. A hint stops while its

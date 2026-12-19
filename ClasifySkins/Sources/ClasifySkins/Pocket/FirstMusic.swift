@@ -214,33 +214,39 @@ enum FirstMusic {
     static func tone(at t: Double) -> Double { FirstHello.smooth((light(at: t) - 0.47) / 0.06) }
     /// The silk covers fade out from 2.5 s and are gone by 3.4 s.
     static func ridersFade(at t: Double) -> Double { 1 - FirstHello.smooth((t - 2.5) / 0.9) }
-    /// The silk's clock (`T`, seconds since the opening) slows to ~45 % after the writing.
-    static func silkClock(_ clock: Double, t: Double) -> Double {
-        let hx = max(0, t - read)
+    /// The silk's clock (`T`, seconds since the opening) slows to ~45 % from 0.3 s before "You’re
+    /// all set" (`setAt`, s since Allow; covers flow: `hx` from `SET - .3`).
+    static func silkClock(_ clock: Double, t: Double, setAt: Double) -> Double {
+        let hx = max(0, t - setAt + 0.3)
         return clock - 0.55 * hx * hx / (hx + 1)
     }
-    /// The flow fades out in 1.0 s from the exit.
+    /// Covers flow (Jason 12-19, fade-out in order): the covers, the silk and the bottom line
+    /// fade out in 0.6 s from the exit (`DOORS`).
     static func fade(at now: Double, exitAt: Double?) -> Double {
         guard let exitAt else { return 1 }
-        return 1 - FirstHello.smooth(now - exitAt)
+        return 1 - FirstHello.smooth((now - exitAt) / 0.6)
     }
-    /// The main menu (or the built error screen) fades in from 0.45 s after the exit, in 1.15 s.
+    /// The word (the pen) stays full until it fades out from 0.2 s after the exit, in 1.0 s.
+    static func wordFade(at now: Double, exitAt: Double?) -> Double {
+        guard let exitAt else { return 1 }
+        return 1 - FirstHello.smooth((now - exitAt - 0.2) / 1.0)
+    }
+    /// The main menu (or the built error screen) fades in from 1.0 s after the exit, in 1.15 s,
+    /// when the word is nearly gone (`FirstRunFlow.exit` = 2.15).
     static func menu(at now: Double, exitAt: Double?) -> Double {
         guard let exitAt else { return 0 }
-        return FirstHello.smooth((now - exitAt - 0.45) / 1.15)
+        return FirstHello.smooth((now - exitAt - 1.0) / 1.15)
     }
 
     /// The bottom line: its words and opacity. It fades in from 0.7 s. The words change to
-    /// "You’re all set" at 6.1 s through a 0.36 s dip; when the library comes later, 0.18 s after
-    /// it (the dip's first half could not be known). Never after a failed read.
+    /// "You’re all set" at `allSetAt` through a 0.36 s dip around it (mock chip 10 `sw2`). When
+    /// ready came after `setMin` (and before the cap), 0.18 s after it: the dip's first half could
+    /// not be known. Never after a failed read.
     static func line(at now: Double, _ flow: FirstRunFlow) -> (words: String, opacity: Double) {
         guard let start = flow.startAt else { return ("Getting your music", 0) }
         let t = now - start
-        var change: Double?
-        if let allSet = flow.allSetAt {
-            let normal = start + read + FirstRunFlow.setAfter
-            change = allSet <= normal + 1e-9 ? normal : allSet + 0.18
-        }
+        let late = !flow.capped && flow.readyAt.map { $0 > start + FirstRunFlow.setMin + 1e-9 } == true
+        let change = flow.allSetAt.map { late ? $0 + 0.18 : $0 }
         var dip = 1.0
         if let change, now >= change - 0.18, now < change + 0.18 { dip = abs(now - change) / 0.18 }
         let words = change.map { now >= $0 } == true ? "You’re all set" : "Getting your music"
@@ -495,7 +501,7 @@ struct FirstMusicView: View {
             return Int((max(0, at - start) * 1000).rounded())
         }
         coverLog(FirstRunPicks.tilesLine(places: FirstMusic.tiles.count, on: on, rodeIn: picks.rodeIn, popped: picks.poppedLate,
-                                         firstMs: ms(flow.readyAt), allMs: ms(flow.allAt), allFailed: flow.allFailed))
+                                         firstMs: ms(flow.libraryAt), allMs: ms(flow.allAt), allFailed: flow.allFailed))
     }
 
     private func scene(now: Double, t: Double) -> some View {
@@ -523,8 +529,10 @@ struct FirstMusicView: View {
                 // screens: its added light ('lighter') adds to that canvas only, so on the light
                 // screen it stays colored and never washes out to white.
                 context.drawLayer { layer in
-                    FirstHello.drawSilk(&layer, clock: still ? 0 : FirstMusic.silkClock(clock, t: t), opacity: silkOpacity, light: silkLight)
-                    drawFlow(&layer, t: still ? FirstMusic.read + 1 : t, clock: clock, fade: fade, still: still,
+                    let setAt = (flow.allSetAt ?? flow.exitAt ?? now) - (flow.startAt ?? now)
+                    FirstHello.drawSilk(&layer, clock: still ? 0 : FirstMusic.silkClock(clock, t: t, setAt: setAt), opacity: silkOpacity, light: silkLight)
+                    drawFlow(&layer, t: still ? FirstMusic.read + 1 : t, clock: clock, fade: fade,
+                             wordFade: FirstMusic.wordFade(at: now, exitAt: flow.exitAt), still: still,
                              images: images, tiles: tileCovers, ambient: ambientCovers)
                 }
                 recorder?.draw(CACurrentMediaTime() - started)
@@ -571,14 +579,14 @@ struct FirstMusicView: View {
     }
 
     /// The ambient covers on the silk, the tiles riding and flying onto the pen line, and the pen.
-    private func drawFlow(_ context: inout GraphicsContext, t: Double, clock: Double, fade: Double, still: Bool,
+    private func drawFlow(_ context: inout GraphicsContext, t: Double, clock: Double, fade: Double, wordFade: Double, still: Bool,
                           images: [String: CGImage], tiles: [String?], ambient: [String?]) {
         var resolved: [String: GraphicsContext.ResolvedImage] = [:]
         for (id, image) in images { resolved[id] = context.resolve(Image(decorative: image, scale: 1)) }
         let glows = FirstMusic.glows.map { context.resolve(Image(decorative: $0, scale: 1)) }
         // The pen (`pen()`), in path units: the part written, then the i dot at the end.
         let written = FirstMusic.written(at: t)
-        let penOpacity = fade * (1 - 0.6 * FirstHello.smooth((t - FirstMusic.read - 0.3) / 1))
+        let penOpacity = wordFade  // covers flow: no dim after "You’re all set"; full until its one fade
         let light = FirstMusic.blend(at: t)
         if written > 0 {
             let shape = FirstMusic.shape

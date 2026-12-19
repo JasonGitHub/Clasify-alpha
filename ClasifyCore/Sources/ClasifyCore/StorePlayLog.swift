@@ -49,6 +49,7 @@ extension Store {
         if !state.toast.isEmpty && state.toast != before.toast { log.add("toast \(state.toast)") }
         if state.settings.playValues != before.settings.playValues { log.add(state.settings.playValues) }
         for line in artLog.lines(from: before, to: state, now: now) { log.add(line) }  // CLA-334
+        if let line = state.firstRun.readyLine(before: before.firstRun) { log.add(line) }  // covers flow
     }
 }
 

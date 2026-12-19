@@ -83,18 +83,23 @@ import Testing
     }
 
     @Test func theSilkSlowsToAboutHalfSpeedInTheHold() {
-        let read = FirstRunFlow.read
-        #expect(FirstMusic.silkClock(100, t: read) == 100)  // full speed until the writing ends
-        let step = FirstMusic.silkClock(130.01, t: read + 30.01) - FirstMusic.silkClock(130, t: read + 30)
+        let set = FirstRunFlow.setMin  // "You’re all set": the silk slows from 0.3 s before it
+        #expect(FirstMusic.silkClock(100, t: set - 0.3, setAt: set) == 100)  // full speed until then
+        #expect(FirstMusic.silkClock(100, t: set, setAt: set) < 100)
+        let step = FirstMusic.silkClock(130.01, t: set + 30.01, setAt: set) - FirstMusic.silkClock(130, t: set + 30, setAt: set)
         #expect(close(step / 0.01, 0.45, 0.01))
     }
 
     @Test func theExitFadesTheFlowOutAndTheMenuIn() {
         let exit = 200.0
         #expect(FirstMusic.fade(at: 199, exitAt: nil) == 1 && FirstMusic.fade(at: 199, exitAt: exit) == 1)
-        #expect(FirstMusic.fade(at: exit + 1, exitAt: exit) == 0 && close(FirstMusic.fade(at: exit + 0.5, exitAt: exit), 0.5))
-        #expect(close(FirstMusic.menu(at: exit + 0.45, exitAt: exit), 0) && close(FirstMusic.menu(at: exit + 1.6, exitAt: exit), 1))
-        #expect(close(FirstMusic.menu(at: exit + 0.45 + 0.575, exitAt: exit), 0.5))
+        // Covers flow: the covers, the silk and the line out in 0.6 s; the word from +0.2 s in
+        // 1.0 s; the main menu in from +1.0 s in 1.15 s, full at the end of `FirstRunFlow.exit`.
+        #expect(FirstMusic.fade(at: exit + 0.6, exitAt: exit) == 0 && close(FirstMusic.fade(at: exit + 0.3, exitAt: exit), 0.5))
+        #expect(FirstMusic.wordFade(at: exit + 0.2, exitAt: exit) == 1 && close(FirstMusic.wordFade(at: exit + 0.7, exitAt: exit), 0.5))
+        #expect(FirstMusic.wordFade(at: exit + 1.2, exitAt: exit) == 0 && FirstMusic.wordFade(at: 199, exitAt: nil) == 1)
+        #expect(close(FirstMusic.menu(at: exit + 1.0, exitAt: exit), 0) && close(FirstMusic.menu(at: exit + FirstRunFlow.exit, exitAt: exit), 1))
+        #expect(close(FirstMusic.menu(at: exit + 1.0 + 0.575, exitAt: exit), 0.5))
     }
 
     @Test func theBottomLineSaysAllSetOnceWithAShortDip() {
@@ -102,22 +107,26 @@ import Testing
         // Before the library: "Getting your music", in from 0.7 s over 0.45 s.
         #expect(FirstMusic.line(at: 100.5, flow) == ("Getting your music", 0))
         #expect(close(FirstMusic.line(at: 101.15, flow).opacity, 1))
-        #expect(FirstMusic.line(at: 120, flow) == ("Getting your music", 1))
-        // Ready in the writing: the words switch at 6.1 s, through a 0.36 s dip.
-        flow.readyAt = 103
-        #expect(FirstMusic.line(at: 106.0, flow).words == "Getting your music")
-        #expect(FirstMusic.line(at: 106.1, flow).opacity < 0.01)
-        #expect(FirstMusic.line(at: 106.2, flow).words == "You’re all set")
-        #expect(close(FirstMusic.line(at: 106.3, flow).opacity, 1))
-        // Ready late: no dip before it (it was not known); the words switch 0.18 s after it.
-        flow.readyAt = 110
+        #expect(FirstMusic.line(at: 111.7, flow) == ("Getting your music", 1))
+        // Never ready: the cap says "You’re all set" at 12 s, through the 0.36 s dip.
+        #expect(FirstMusic.line(at: 112, flow).opacity < 0.01 && FirstMusic.line(at: 112.05, flow).words == "You’re all set")
+        // Ready in the writing (3 s): the words switch at `setMin` (4.95 s), through the dip.
+        func ready(_ at: Double) { flow.libraryAt = at; flow.playlistsAt = at; flow.allAt = at; flow.menuCoversAt = at }
+        ready(103)
+        #expect(FirstMusic.line(at: 104.75, flow) == ("Getting your music", 1))
+        #expect(FirstMusic.line(at: 104.9, flow).words == "Getting your music")
+        #expect(FirstMusic.line(at: 104.95, flow).opacity < 0.01)
+        #expect(FirstMusic.line(at: 105.0, flow).words == "You’re all set")
+        #expect(close(FirstMusic.line(at: 105.15, flow).opacity, 1))
+        // Ready late (10 s): no dip before it (it was not known); the words switch 0.18 s after it.
+        ready(110)
         #expect(FirstMusic.line(at: 110, flow).words == "Getting your music" && close(FirstMusic.line(at: 110, flow).opacity, 1))
         #expect(FirstMusic.line(at: 110.2, flow).words == "You’re all set")
-        // A failed read: never "You’re all set"; the line fades out with the flow.
+        // A failed read: never "You’re all set"; the line fades out with the flow from `setMin`.
         var failed = FirstRunFlow(startAt: 100)
         failed.failedAt = 104
-        #expect(FirstMusic.line(at: 105.3, failed) == ("Getting your music", 1))
-        #expect(close(FirstMusic.line(at: 106.8, failed).opacity, 0))
+        #expect(FirstMusic.line(at: 104.9, failed) == ("Getting your music", 1))
+        #expect(close(FirstMusic.line(at: 105.6, failed).opacity, 0))
     }
 
     @Test @MainActor func aTileTakesTheNextFreeCoverAndKeepsIt() {
@@ -185,8 +194,10 @@ import Testing
     static let artwork = Artwork { covers[$0] ?? library[$0] }
 
     /// Hello (the device arrived at 100), the press at 101, Allow at 103, the covers at 103.5,
-    /// the library at 104: the normal path. The exit is due at 111.1.
-    func allowed(albums: Int? = nil) -> AppState {
+    /// the library at 104: the normal path. Covers flow: with `ready`, the playlists, the All list
+    /// and the main menu covers end then too, so "You’re all set" comes at 107.95 (ready by 4.95 s)
+    /// and the exit at 109.45; with none, the cap: 115 and 116.5.
+    func allowed(albums: Int? = nil, ready: Double? = nil) -> AppState {
         var s = AppState(platform: .phone)
         s.service = .appleMusic
         let env = { (now: Double) in Dependencies(now: { now }, random: { _ in 0 }) }
@@ -199,6 +210,12 @@ import Testing
         _ = reduce(&s, .firstRunCovers(ids.map { FirstRunAlbum(cover: $0) }), env(103.5))
         let songs = ids.enumerated().map { Track(id: "t\($0.offset)", title: "Song \($0.offset)", artist: "Artist", duration: 200, coverID: $0.element) }
         _ = reduce(&s, .tracksLoaded(token: s.top.token, playlist: s.albumsList, tracks: songs), env(104))
+        if let ready {
+            let list = Playlist(id: "focus", name: "Focus", tracks: [], trackCount: 8, coverID: ids.first)
+            _ = reduce(&s, .playlistsRefreshed([list]), env(ready))
+            _ = reduce(&s, .artTracksRead(token: s.artReads[Playlist.allSongsID] ?? -1, playlist: Playlist.allSongsID, tracks: songs), env(ready))
+            _ = reduce(&s, .firstRunMenuCoversLoaded, env(ready))
+        }
         return s
     }
 
@@ -266,17 +283,20 @@ import Testing
     }
 
     @Test func thePhasesAtProMaxSize() throws {
-        let s = allowed()
+        let s = allowed(ready: 104)
         #expect(s.top.screen == .yourMusic && s.firstRun.startAt == 103 && s.firstRun.covers.count == 12)
+        #expect(abs((s.firstRun.readyAt ?? 0) - 104) < 1e-9)
         let exitAt = try #require(s.firstRun.exitAt)
-        #expect(abs(exitAt - (103 + FirstRunFlow.read + FirstRunFlow.hold)) < 1e-9)
+        #expect(abs(exitAt - (103 + FirstRunFlow.setMin + FirstRunFlow.doorsAfter)) < 1e-9)
+        // Never ready: the cap.
+        #expect(abs((allowed().firstRun.exitAt ?? 0) - (103 + FirstRunFlow.setCap + FirstRunFlow.doorsAfter)) < 1e-9)
         let out = exited(s)
         #expect(out.top.screen == .main && out.navMove == .fade)
         let look = PhoneLook(size: Self.proMax, safe: Self.safe, screenHeight: PocketMeasures.phone.screenHeight)
         let shots: [(String, AppState, Double)] = [
             ("music-2s", s, 105), ("music-3.5s", s, 106.5), ("music-end", s, 103 + FirstRunFlow.read),
-            ("line-switch-before", s, 103 + 4.0), ("line-switch-after", s, 103 + 4.2),
-            ("hold", s, 103 + FirstRunFlow.read + 1.5), ("exit-mid", out, exitAt + 0.8), ("menu", out, exitAt + FirstRunFlow.exit + 0.2),
+            ("line-switch-before", s, 103 + FirstRunFlow.setMin - 0.2), ("line-switch-after", s, 103 + FirstRunFlow.setMin + 0.2),
+            ("hold", s, exitAt - 0.05), ("exit-mid", out, exitAt + 0.8), ("menu", out, exitAt + FirstRunFlow.exit + 0.2),
         ]
         for scale in [1, 3] {
             for (name, state, time) in shots {
@@ -317,7 +337,7 @@ import Testing
     /// with `SNAPSHOT_DIR` (CI), to keep the plain test run short.
     @Test func theFilmOfPhasesFourToSix() throws {
         guard ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] != nil else { return }
-        let s = allowed(), out = exited(s)
+        let s = allowed(ready: 104), out = exited(s)
         let exitAt = try #require(s.firstRun.exitAt)
         let end = exitAt + FirstRunFlow.exit
         let count = Int(((end - 103) * 60).rounded(.up))
