@@ -282,9 +282,12 @@ struct ClockedSide: ViewModifier, Animatable {
                                   forward: Bool) -> (side: Double, forward: Bool) {
         if moving <= 0 { return (entering ? to : from, forward) }  // at rest: in place before it leaves, home once it came
         guard let clock else { return (to, forward) }
-        // RED STUB (test first): today's place.
-        let progress = entering ? clock.progress(entering: seq) : clock.progress(leaving: seq)
-        return (side(progress: progress, from: from, to: to), forward)
+        let cameForward = clock.forward(of: came) ?? forward
+        if entering { return (side(progress: clock.progress(entering: came), from: from, to: to), cameForward) }
+        let leave = clock.progress(leaving: seq)
+        // The coming in that is left, never behind the leaving move: at its end both are done.
+        let left = side(progress: max(clock.progress(entering: came), leave), from: comeFrom, to: from) - from
+        return (side(progress: leave, from: from, to: to) + (cameForward == forward ? left : -left), forward)
     }
 
     private var place: (side: Double, forward: Bool) {
