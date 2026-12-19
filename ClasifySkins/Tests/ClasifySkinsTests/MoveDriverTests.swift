@@ -49,15 +49,18 @@ import Testing
         #expect(d.running)
     }
 
-    @Test func aStartedMoveFollowsItsTimeFromTheFirstFrame() {
+    /// Build 151 (CTO 12-20): a started move takes its place from its own time since its begin,
+    /// as SwiftUI's own animation does (before: from its first frame, 10.04, which gave 0 and 0.25).
+    @Test func aStartedMoveFollowsItsTimeFromItsBegin() {
         let d = MoveDriver()
         d.begin(seq: 5, length: 0.4, curve: nil, at: 10, pending: true)
         d.tick(at: 10.03)
+        #expect(d.progress(entering: 5) == 0)  // pending: at its start until the first frame
         d.started(seq: 5, at: 10.04)
-        #expect(d.progress(entering: 5) == 0)  // the last tick is before its start
+        #expect(abs(d.progress(entering: 5) - 0.075) < 1e-9)  // the clock's time is 10.03
         d.tick(at: 10.14)
-        #expect(abs(d.progress(entering: 5) - 0.25) < 1e-9)
-        #expect(abs(d.progress(leaving: 4) - 0.25) < 1e-9)
+        #expect(abs(d.progress(entering: 5) - 0.35) < 1e-9)
+        #expect(abs(d.progress(leaving: 4) - 0.35) < 1e-9)
         d.tick(at: 10.5)
         #expect(d.progress(entering: 5) == 1)
         #expect(!d.running)
@@ -93,6 +96,53 @@ import Testing
         d.begin(seq: 5, length: 0.4, curve: nil, at: 10)
         d.tick(at: 10.1)
         #expect(abs(d.progress(entering: 5) - 0.25) < 1e-9)
+    }
+
+    /// Build 151, three fast Backs: pop seq 7's first frame came 18 ms after its begin while
+    /// cut pop seq 6's probe animation still ran, and the probe's value said 0.45 of the way.
+    /// The clock starts from the time since the begin through the curve (about 0.12), not ahead.
+    @Test func aMoveBegunWhileACutMovesProbeRunsStartsAtItsOwnTime() {
+        let curve = PocketScreen.curve(.phone)
+        let d = MoveDriver()
+        d.begin(seq: 7, length: 0.28, curve: curve, at: 10, pending: true)
+        d.tick(at: 10.018)
+        d.started(seq: 7, at: 10.018, part: curve.inverse.value(at: 0.45))
+        let own = curve.value(at: 0.018 / 0.28)
+        #expect(abs(d.progress(entering: 7) - own) < 1e-9, "\(d.progress(entering: 7)), own time \(own)")
+        #expect(own < 0.2)
+    }
+
+    /// A single move: the probe's part and the time agree (build 151: 44 ms gives 0.26), and every
+    /// place after it is as before, at each 1/240 s.
+    @Test func aSingleMoveStartsAtTheSamePlacesAsBefore() {
+        let curve = PocketScreen.curve(.phone)
+        let d = MoveDriver()
+        d.begin(seq: 6, length: 0.28, curve: curve, at: 10, pending: true)
+        d.tick(at: 10.044)
+        d.started(seq: 6, at: 10.044, part: 0.044 / 0.28)  // the probe's part on a single move (curve undone)
+        #expect(abs(d.progress(entering: 6) - 0.26) < 0.02)
+        var t = 10.044
+        while t < 10.4 {
+            d.tick(at: t)
+            let before = t - 10 >= 0.28 ? 1 : curve.value(at: (t - 10) / 0.28)  // start 10.044 - part x length
+            #expect(abs(d.progress(entering: 6) - before) < 1e-9, "t \(t)")
+            t += 1.0 / 240
+        }
+    }
+
+    /// The part from time stays in 0...1: a first frame after the whole length ends the move, one
+    /// before its begin (another clock's time) starts it at 0.
+    @Test func thePartFromTimeIsClamped() {
+        let d = MoveDriver()
+        d.begin(seq: 5, length: 0.4, curve: nil, at: 10, pending: true)
+        d.started(seq: 5, at: 10.6)
+        d.tick(at: 10.6)
+        #expect(d.progress(entering: 5) == 1)
+        let e = MoveDriver()
+        e.begin(seq: 5, length: 0.4, curve: nil, at: 10, pending: true)
+        e.started(seq: 5, at: 9.9)
+        e.tick(at: 10.1)
+        #expect(abs(e.progress(entering: 5) - 0.5) < 1e-9)  // started at 9.9 with part 0
     }
 
     @Test func theProbesPartIsHowFarItsValueWent() {
