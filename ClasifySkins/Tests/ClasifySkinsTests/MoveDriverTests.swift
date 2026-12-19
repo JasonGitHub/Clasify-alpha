@@ -129,6 +129,7 @@ extension MoveDriverTests {
             .clipped()
             .background(Color.white)
             .environment(\.navForward, true)
+            .modifier(MoveClockEnvironment(driver: driver))
             .environment(\.moveDriver, driver)
             .animation(animation, value: model.seq)
         }
@@ -187,9 +188,14 @@ extension MoveDriverTests {
         for x in 0..<w {
             let i = (y * w + x) * 4
             let r = Int(bytes[i]), g = Int(bytes[i + 1]), b = Int(bytes[i + 2])
-            if r > 200, g < 80, b < 80 { reds.append(x) }
-            if b > 200, r < 80, g < 80 { blues.append(x) }
+            if r > 150, g < 100, b < 100 { reds.append(x) }
+            if b > 150, r < 100, g < 100 { blues.append(x) }
         }
+        let samples = [0, w / 4, w / 2, 3 * w / 4, w - 1].map { x -> String in
+            let i = (y * w + x) * 4
+            return "\(bytes[i]),\(bytes[i + 1]),\(bytes[i + 2])"
+        }
+        print("MOVE120   row colours at 0, 1/4, 1/2, 3/4, end: \(samples.joined(separator: " | "))")
         func range(_ xs: [Int]) -> ClosedRange<Double>? {
             guard let a = xs.min(), let b = xs.max() else { return nil }
             return Double(a) / scale...Double(b + 1) / scale
@@ -210,7 +216,7 @@ extension MoveDriverTests {
     }
 
     static func reads(_ window: NSWindow, step: String) throws -> Reads {
-        print("MOVE120 \(step): reading")
+        Watchdog.shared.step("\(step): reading")
         let image = try #require(CoverEdgeTests.windowImage(window), "no window picture at \(step)")
         let view = try #require(window.contentView)
         view.layoutSubtreeIfNeeded()
@@ -236,8 +242,9 @@ extension MoveDriverTests {
     }
 
     static func wait(_ seconds: Double, _ step: String) async throws {
-        print("MOVE120 \(step): wait \(seconds) s")
+        Watchdog.shared.step("\(step): wait \(seconds) s")
         try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        Watchdog.shared.step("\(step): waited")
     }
 
     /// True when `range` starts (or ends) at `x` within 1 pt.
@@ -248,11 +255,15 @@ extension MoveDriverTests {
 
     /// (a) Can these reads see a change made on a clock tick at all? A plain view, no transition.
     @Test func theHarnessSeesAPlainClockedView() async throws {
+        Watchdog.shared.start()
+        defer { Watchdog.shared.stop() }
         let driver = MoveDriver()
+        Watchdog.shared.step("plain: window")
         let window = Self.window(Plain(driver: driver))
         defer { window.orderOut(nil); window.close() }
         try await Self.wait(1, "plain start")
         let start = try Self.reads(window, step: "plain t=0")
+        Watchdog.shared.step("plain: tick")
         driver.tick(at: 1)
         try await Self.wait(0.2, "plain t=1")
         let one = try Self.reads(window, step: "plain t=1")
@@ -268,6 +279,8 @@ extension MoveDriverTests {
     /// here lasts 30 s, so it barely moves: every place seen comes from the clock. Each read way
     /// is judged on its own; the result line says which ways saw the screens follow.
     @Test func bothScreensFollowTheClockStepByStep() async throws {
+        Watchdog.shared.start()
+        defer { Watchdog.shared.stop() }
         let model = Model()
         let driver = MoveDriver()
         let window = Self.window(Scene(model: model, driver: driver, animation: .linear(duration: 30)))
@@ -309,6 +322,8 @@ extension MoveDriverTests {
     /// lands where the clock's curve (`PocketScreen.curve`, `UnitCurve`) says, within 6 points of
     /// 300 at each read.
     @Test func swiftUIsOwnPushFollowsTheClocksCurve() async throws {
+        Watchdog.shared.start()
+        defer { Watchdog.shared.stop() }
         let push = PushTiming.phone
         let length = 3.0
         let model = Model()
@@ -342,5 +357,65 @@ extension MoveDriverTests {
         print("MOVE120 RESULT SwiftUI's own push on the clock's curve: \(onCurve) of \(reads) layer reads")
         #expect(reads >= 5, "too few layer reads: \(reads)")
         #expect(onCurve == reads)
+    }
+}
+
+/// Run 50434503109: the first window test of a run hung about 8 minutes at a `Task.sleep` right
+/// after a tick, and Swift Testing's time limit flagged it without stopping it. This watchdog
+/// runs on its own thread: each step names itself; a step that lasts 20 s prints where it hung
+/// and whether the main thread still answers, then ends the test process, so a hang costs
+/// 20 s of Mac time, not 8 minutes.
+final class Watchdog: @unchecked Sendable {
+    // @unchecked: every field is read and written only under `lock`.
+    static let shared = Watchdog()
+    private let lock = NSLock()
+    private var current = "none"
+    private var since = Date()
+    private var lastBeat = Date()
+    private var running = false
+    private var armed = false
+    static let limit: TimeInterval = 20
+
+    func step(_ name: String) {
+        print("MOVE120 \(name)")
+        lock.lock()
+        current = name
+        since = Date()
+        lock.unlock()
+    }
+
+    /// After a window test: other tests run long with no steps.
+    func stop() {
+        lock.lock()
+        armed = false
+        lock.unlock()
+    }
+
+    func start() {
+        lock.lock()
+        defer { lock.unlock() }
+        since = Date()
+        armed = true
+        guard !running else { return }
+        running = true
+        Thread.detachNewThread { [self] in
+            while true {
+                Thread.sleep(forTimeInterval: 0.5)
+                DispatchQueue.main.async { [self] in
+                    lock.lock()
+                    lastBeat = Date()
+                    lock.unlock()
+                }
+                lock.lock()
+                let name = current, long = Date().timeIntervalSince(since), beat = Date().timeIntervalSince(lastBeat)
+                let on = armed
+                lock.unlock()
+                if on, long > Self.limit {
+                    print("MOVE120 HANG: step '\(name)' has run \(Int(long)) s; the main thread last answered \(String(format: "%.1f", beat)) s ago. Ending the test process.")
+                    fflush(nil)
+                    exit(1)
+                }
+            }
+        }
     }
 }

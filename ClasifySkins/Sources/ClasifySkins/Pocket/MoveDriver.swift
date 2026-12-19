@@ -10,7 +10,42 @@ import SwiftUI
 ///
 /// The driver holds plain times, in seconds on one clock (the phone: `CACurrentMediaTime`).
 @MainActor @Observable public final class MoveDriver {
-    struct Move {
+    /// The moves and the time, as one value: `MoveClockEnvironment` passes it down in the
+    /// environment, so the transitions read only the environment (probe on #1053).
+    public private(set) var clock = MoveClock()
+    static let keep = MoveClock.keep
+
+    public init() {}
+
+    var moves: [MoveClock.Move] { clock.moves }
+    public var now: Double { clock.now }
+
+    /// The screen move `seq` (`AppState.navSeq`) of `length` seconds on `curve` began at `at`.
+    /// The skin gives the move's own curve (`PocketScreen.moveCurve`), so a screen that leaves
+    /// moves on the new move's curve, as SwiftUI's animation did.
+    public func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double) {
+        clock.begin(seq: seq, length: length, curve: curve, at: at)
+    }
+
+    /// A display link tick at `time`.
+    public func tick(at time: Double) {
+        if time > clock.now { clock.now = time }
+    }
+
+    /// Every move begun so far is at its end: for the move's end, the app leaving the front, or
+    /// a link that stopped. A move never stays part way.
+    public func finish() {
+        let end = clock.moves.map { $0.start + $0.length }.max() ?? clock.now
+        if end > clock.now { clock.now = end }
+    }
+
+    public func progress(entering seq: Int) -> Double { clock.progress(entering: seq) }
+    public func progress(leaving seq: Int) -> Double { clock.progress(leaving: seq) }
+}
+
+/// Move-120 plan 3: the move clock's value: the moves begun last and the time now.
+public struct MoveClock: Sendable {
+    struct Move: Sendable {
         var seq: Int
         var start: Double
         var length: Double
@@ -21,31 +56,14 @@ import SwiftUI
     /// The moves begun last, oldest first (a few: a move ends in at most half a second).
     private(set) var moves: [Move] = []
     /// The time now, set on each display link tick and at a move's end.
-    public private(set) var now: Double = 0
+    public internal(set) var now: Double = 0
     static let keep = 8
 
-    public init() {}
-
-    /// The screen move `seq` (`AppState.navSeq`) of `length` seconds on `curve` began at `at`.
-    /// The skin gives the move's own curve (`PocketScreen.moveCurve`), so a screen that leaves
-    /// moves on the new move's curve, as SwiftUI's animation did.
-    public func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double) {
+    mutating func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double) {
         moves.removeAll { $0.seq == seq }
         moves.append(Move(seq: seq, start: at, length: max(length, 0.001), curve: curve))
         if moves.count > Self.keep { moves.removeFirst(moves.count - Self.keep) }
         now = max(now, at)
-    }
-
-    /// A display link tick at `time`.
-    public func tick(at time: Double) {
-        if time > now { now = time }
-    }
-
-    /// Every move begun so far is at its end: for the move's end, the app leaving the front, or
-    /// a link that stopped. A move never stays part way.
-    public func finish() {
-        let end = moves.map { $0.start + $0.length }.max() ?? now
-        if end > now { now = end }
     }
 
     /// How far the screen that comes in with move `seq` is on its way, 0...1: the move's curve
@@ -71,10 +89,23 @@ import SwiftUI
     }
 }
 
+/// Move-120 plan 3 (probe on #1053): reads the driver and puts its value in the environment for
+/// everything under it. Only this modifier runs again on a tick; the transitions under it read
+/// the environment, not the driver (run 50434503109: transitions that read the driver did not move).
+struct MoveClockEnvironment: ViewModifier {
+    let driver: MoveDriver?
+
+    func body(content: Content) -> some View {
+        content.environment(\.moveClock, driver?.clock)
+    }
+}
+
 extension EnvironmentValues {
     /// Move-120 plan 3: the iPhone's move clock. Nil on the Mac, in previews and tests, and with
     /// `Features.clockMoves` off: then moves animate as before.
     @Entry public var moveDriver: MoveDriver? = nil
+    /// Move-120 plan 3: the move clock's value now (`MoveClockEnvironment`); nil without a driver.
+    @Entry var moveClock: MoveClock? = nil
 }
 
 /// Move-120 plan 3: which modifier a clocked move drives, with its own drawing as today.
@@ -97,7 +128,7 @@ struct ClockedSide: ViewModifier, Animatable {
     let entering: Bool
     let from: Double
     let to: Double
-    @Environment(\.moveDriver) private var driver
+    @Environment(\.moveClock) private var clock
 
     nonisolated var animatableData: Double {
         get { moving }
@@ -112,8 +143,8 @@ struct ClockedSide: ViewModifier, Animatable {
     /// The side to draw now.
     private var side: Double {
         if moving <= 0 { return entering ? to : from }  // at rest: in place before it leaves, home once it came
-        guard let driver else { return to }
-        let progress = entering ? driver.progress(entering: seq) : driver.progress(leaving: seq)
+        guard let clock else { return to }
+        let progress = entering ? clock.progress(entering: seq) : clock.progress(leaving: seq)
         return Self.side(progress: progress, from: from, to: to)
     }
 

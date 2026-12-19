@@ -521,6 +521,7 @@ struct PocketScreen: View {
         .clipped()
         .environment(\.navForward, state.navForward)
         .environment(\.navDoors, state.navMove == .doors)
+        .modifier(MoveClockEnvironment(driver: moveDriver))  // move-120 plan 3: nil without a driver
         .task(id: state.navSeq) {
             let seq = state.navSeq
             try? await Task.sleep(for: .seconds(leap ? PocketCoverFlow.leapTime : PocketCoverFlow.flyTime))
