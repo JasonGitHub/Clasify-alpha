@@ -8,6 +8,18 @@ public enum CoverMemory {
     /// covers fit. NSCache drops covers by itself when memory runs low.
     public static let phoneBytes = 80 * 1_000_000
 
+    /// Cover memory way B (CTO 12-20; Jason's 150 log: the 80 MB held 45 covers of 1.75 MB, all
+    /// large): the phone keeps its large covers in their own cache of 20 MB (about 11 covers: the 5
+    /// near Cover Flow's middle and the last few passed), so they no longer push out the small ones.
+    public static let phoneLargeBytes = 20 * 1_000_000
+
+    /// A decoded cover with a side over this many pixels is large (the 640 px covers); the small
+    /// covers are 300 px.
+    public static let largeFrom = 400
+
+    /// Whether a decoded cover of `width` x `height` pixels goes to the large cache.
+    public static func isLarge(width: Int, height: Int) -> Bool { max(width, height) > largeFrom }
+
     /// The Mac's limit, in covers (unchanged).
     public static let macCount = 50
 
