@@ -275,6 +275,35 @@ import Testing
         #expect(r.moveEnded(seq: 6)?.ourSteps == 0)
     }
 
+    // Move-120 plan 3 (CTO 12-19): a clocked move takes no turn and asks with the link alone.
+    @Test func aClockedMoveIsAlwaysAAndTakesNoTurn() {
+        var r = FrameRateRequest(enabled: true)
+        r.moveBegan(seq: 1, length: 0.3, at: 0)  // A
+        r.moveBegan(seq: 2, length: 0.3, at: 1, clocked: true)
+        #expect(r.moveKind(at: 1.1) == .a)
+        r.drawnStep()
+        let clocked = r.moveEnded(seq: 2)
+        #expect(clocked?.clocked == true)
+        #expect(clocked?.kind == .a)
+        #expect(clocked?.drawn == 1)
+        #expect(clocked?.ourSteps == nil)
+        #expect(clocked?.updateTicks == nil)
+        r.moveBegan(seq: 3, length: 0.3, at: 2)  // the turns go on where they were: B
+        #expect(r.moveKind(at: 2.1) == .b)
+        #expect(r.moveEnded(seq: 3)?.clocked == false)
+    }
+
+    @Test func theMoveLineSaysClockedOnlyForAClockedMove() {
+        let times = (0..<17).map { 10 + Double($0) / 60 }
+        let clocked = FrameRateRequest.MoveReport(asked: .yes, period: 1.0 / 120, ticks: 35, kind: .a, drawn: 34,
+                                                  clocked: true)
+        let line = MoveFrames.line("push", times: times, screenMax: 120, lowPower: false, request: clocked)
+        #expect(line.hasSuffix("link kind A, drawn steps 34, clocked yes"))
+        let today = FrameRateRequest.MoveReport(asked: .yes, period: 1.0 / 120, ticks: 35, kind: .a, drawn: 16)
+        let plain = MoveFrames.line("push", times: times, screenMax: 120, lowPower: false, request: today)
+        #expect(plain.hasSuffix("link kind A, drawn steps 16"))  // the switch off: the line as before
+    }
+
     @Test func theMoveLineSaysTheUpdateTicksAndOurClockSteps() {
         let times = (0..<17).map { 10 + Double($0) / 60 }
         let report = FrameRateRequest.MoveReport(asked: .yes, period: 1.0 / 120, ticks: 35, kind: .b, drawn: 16,

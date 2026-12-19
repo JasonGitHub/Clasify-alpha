@@ -13,12 +13,15 @@ struct PhoneDevice: View {
     let feel: WheelFeel
     /// The skin's inputs, by way of the model (the center button's haptic tap).
     let send: (Action) -> Void
+    /// Move-120 plan 3: the move clock, nil with the Click lab switch "Clock moves (test)" off.
+    var moveDriver: MoveDriver? = nil
 
     var body: some View {
         PocketSkin(phoneState: store.state) { send($0) }
             .environment(\.artwork, artwork)
             .environment(\.wheelFeel, feel)
             .background(Color.black.ignoresSafeArea())
+            .environment(\.moveDriver, moveDriver)  // move-120 plan 3: nil = today's moves
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
             .environment(\.moveMarker) { AnyView(MoveMarker()) }  // move-120: log only
             .overlay(alignment: .topLeading) { ClockMarker() }  // move-120 probe: log only, clear 1 x 1

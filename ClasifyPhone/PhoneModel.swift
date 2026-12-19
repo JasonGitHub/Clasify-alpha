@@ -25,6 +25,13 @@ final class PhoneModel {
     /// CLA-308, CLA-364: the one display link: the Cover Flow glide measure and the 120 Hz request
     /// of the large moves.
     let frameRate = PhoneFrameRate(fastFrames: Features(.phone).fastFrames)
+    /// Move-120 plan 3 (a test build, CTO 12-19): the Click lab switch "Clock moves (test)". Off at
+    /// each start, memory only. On: the push, the pop and the doors take their place from the
+    /// app's own clock (`frameRate.driver`). Remove before 1.0 if the proof fails.
+    var clockMoves = false
+
+    /// The skin's move clock: only with the switch on (`Features.clockMoves`, the phone).
+    var moveDriver: MoveDriver? { Features(.phone).clockMoves && clockMoves ? frameRate.driver : nil }
     /// CLA-308 part 1: when the small copies are built (`CoverFlowTiny.Builds`), whether Cover
     /// Flow showed at the last tick (an opening is a visit), and whether the account was signed in.
     @ObservationIgnored private var tinyBuilds = CoverFlowTiny.Builds()

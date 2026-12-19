@@ -17,19 +17,45 @@ import SwiftUI
 
     public init() {}
 
+    /// A move began: the phone starts its display link and its no-tick watch (`check`).
+    @ObservationIgnored public var onBegin: (@MainActor () -> Void)?
+    /// The time of the last begin or tick, for `check`. Not observed: it draws nothing.
+    @ObservationIgnored private var heard = 0.0
+    /// A running move that hears no tick for this long ends at its end place (CTO 12-19: no
+    /// stuck screen when the link stops, the app leaves the front or the main thread stalls).
+    public static let stall = 0.1
+
     var moves: [MoveClock.Move] { clock.moves }
     public var now: Double { clock.now }
+
+    /// True while a move begun so far is not at its end yet.
+    public var running: Bool { clock.moves.contains { $0.start + $0.length > clock.now } }
 
     /// The screen move `seq` (`AppState.navSeq`) of `length` seconds on `curve` began at `at`.
     /// The skin gives the move's own curve (`PocketScreen.moveCurve`), so a screen that leaves
     /// moves on the new move's curve, as SwiftUI's animation did.
     public func begin(seq: Int, length: Double, curve: UnitCurve?, at: Double) {
         clock.begin(seq: seq, length: length, curve: curve, at: at)
+        heard = at
+        onBegin?()
     }
 
     /// A display link tick at `time`.
     public func tick(at time: Double) {
+        heard = max(heard, time)
         if time > clock.now { clock.now = time }
+    }
+
+    /// The phone's watch, at `time`: a running move that heard no begin or tick for `stall`
+    /// seconds ends now (`finish`). True while a move still runs.
+    @discardableResult
+    public func check(at time: Double) -> Bool {
+        guard running else { return false }
+        guard time - heard <= Self.stall else {
+            finish()
+            return false
+        }
+        return true
     }
 
     /// Every move begun so far is at its end: for the move's end, the app leaving the front, or
@@ -106,6 +132,18 @@ extension EnvironmentValues {
     @Entry public var moveDriver: MoveDriver? = nil
     /// Move-120 plan 3: the move clock's value now (`MoveClockEnvironment`); nil without a driver.
     @Entry var moveClock: MoveClock? = nil
+}
+
+/// Move-120 plan 3: how a screen move is drawn. `.today` (no driver: the Mac, previews, tests, the
+/// phone with the test switch off) is exactly the transitions as before the clock.
+enum MoveWay: Equatable {
+    case none  // Reduce Motion: no move
+    case today
+    case clocked
+
+    static func of(reduceMotion: Bool, driver: Bool) -> MoveWay {
+        reduceMotion ? .none : driver ? .clocked : .today
+    }
 }
 
 /// Move-120 plan 3: which modifier a clocked move drives, with its own drawing as today.

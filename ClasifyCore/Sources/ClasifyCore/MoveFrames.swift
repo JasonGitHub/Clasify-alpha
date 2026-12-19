@@ -40,6 +40,7 @@ public enum MoveFrames {
                 end += ", update ticks \(updates) every \(every) ms"
             }
             if let ours = request.ourSteps { end += ", our clock steps \(ours)" }
+            if request.clocked { end += ", clocked yes" }  // move-120 plan 3: only with the test switch on
         }
         let count = "\(times.count) frame\(times.count == 1 ? "" : "s")"
         guard let first = times.first, let last = times.last, times.count > 1, last > first else {

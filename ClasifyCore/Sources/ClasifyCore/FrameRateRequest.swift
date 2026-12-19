@@ -65,9 +65,12 @@ public struct FrameRateRequest: Sendable, Equatable {
         /// Move-120 probe (plan 2, S2/S3): the link ticks at which the marker that the app's own
         /// display link moves (one step per tick, no SwiftUI animation) was drawn at a new place.
         public var ourSteps: Int?
+        /// Move-120 plan 3 (a test build, CTO 12-19): the move took its place from the app's own
+        /// clock (`MoveDriver`, the Click lab switch "Clock moves (test)"). False: as SwiftUI drew it.
+        public var clocked = false
 
         public init(asked: Asked, period: Double?, ticks: Int? = nil, kind: LinkKind? = nil, drawn: Int? = nil,
-                    updateTicks: Int? = nil, updateEvery: Double? = nil, ourSteps: Int? = nil) {
+                    updateTicks: Int? = nil, updateEvery: Double? = nil, ourSteps: Int? = nil, clocked: Bool = false) {
             self.asked = asked
             self.period = period
             self.ticks = ticks
@@ -76,6 +79,7 @@ public struct FrameRateRequest: Sendable, Equatable {
             self.updateTicks = updateTicks
             self.updateEvery = updateEvery
             self.ourSteps = ourSteps
+            self.clocked = clocked
         }
     }
 
@@ -114,6 +118,7 @@ public struct FrameRateRequest: Sendable, Equatable {
         var drawn = 0
         var updates: [Double] = []
         var ours = 0
+        var clocked = false
     }
 
     /// `Features.fastFrames`: off, nothing is ever asked (the moves still get their line).
@@ -137,10 +142,12 @@ public struct FrameRateRequest: Sendable, Equatable {
 
     /// A screen move with an animation of `length` seconds began at `now`. A move that was still
     /// on has ended before (`moveEnded`), so the new one owns the request.
-    public mutating func moveBegan(seq: Int, length: Double, at now: Double) {
+    /// Move-120 plan 3: a `clocked` move takes no turn: it asks with the display link alone (A),
+    /// which also drives its clock.
+    public mutating func moveBegan(seq: Int, length: Double, at now: Double, clocked: Bool = false) {
         move = Move(seq: seq, until: now + min(length + Self.capExtra, Self.capMax), held: held,
-                    kind: [LinkKind.a, .b, .c][moves % 3])
-        moves += 1
+                    kind: clocked ? .a : [LinkKind.a, .b, .c][moves % 3], clocked: clocked)
+        if !clocked { moves += 1 }
     }
 
     /// The move `seq` ended: its report. Nil when another move owns the request now (an old
@@ -154,7 +161,7 @@ public struct FrameRateRequest: Sendable, Equatable {
                           kind: move.kind, drawn: move.drawn,
                           updateTicks: move.kind == .b ? move.updates.count : nil,
                           updateEvery: move.kind == .b ? Self.median(gaps) : nil,
-                          ourSteps: move.kind == .c ? move.ours : nil)
+                          ourSteps: move.kind == .c ? move.ours : nil, clocked: move.clocked)
     }
 
     /// A display link tick at `now`, with the link's frame period. It counts for the running move,
@@ -301,9 +308,9 @@ public final class FrameRateRequests {
         self.now = now
     }
 
-    public func moveBegan(seq: Int, length: Double) {
+    public func moveBegan(seq: Int, length: Double, clocked: Bool = false) {
         let t = now()
-        request.moveBegan(seq: seq, length: length, at: t)
+        request.moveBegan(seq: seq, length: length, at: t, clocked: clocked)
         if request.wanted(at: t, gliding: false) { onMoveStart?() }
     }
 
