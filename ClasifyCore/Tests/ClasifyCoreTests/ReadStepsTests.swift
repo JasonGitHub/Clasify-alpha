@@ -75,23 +75,21 @@ enum MadeLibrary {
 /// cold cache) is a child span of it, so its time is not named twice.
 @MainActor @Test func aListBuiltInsideAnotherIsItsChildSpan() {
     let work = MainWork()
+    // A fixed clock (CI's sleeps are not exact): outer opens at 0, inner 1 to 4 ms, outer closes at 5 ms.
+    let times = [0.0, 0.001, 0.004, 0.005]
+    var calls = 0
+    work.clock = { calls += 1; return times[min(calls, times.count) - 1] }
     work.set(on: true)
     let log = PlayLog()
     log.start()
     let made = ListBuilds.time("cover flow", log: log, work: work, onMain: true) {
-        Thread.sleep(forTimeInterval: 0.01)
-        return ListBuilds.time("albums", log: log, work: work, onMain: true) {
-            Thread.sleep(forTimeInterval: 0.02)
-            return 7
-        }
+        ListBuilds.time("albums", log: log, work: work, onMain: true) { 7 }
     }
     #expect(made == 7)
     let outer = work.spans.firstIndex { $0.kind == "lists:cover flow" }
     let inner = work.spans.firstIndex { $0.kind == "lists:albums" }
     #expect(outer != nil && inner != nil)
     #expect(work.spans[outer ?? 0].parent == nil && work.spans[inner ?? 0].parent == outer)
-    // The inner build has the most own time: ~20 ms, the outer's own ~10 ms (not 30 - 20 - 20).
-    let a = work.spans[outer ?? 0].start, b = work.spans[outer ?? 0].end
-    #expect(work.note(from: a, to: b).hasPrefix("(lists:albums "))
-    #expect(log.text.contains("list built: albums ") && log.text.contains("list built: cover flow "))
+    // Own times: inner 3 ms, outer 5 - 3 = 2 ms; the named time is 5 ms, not 8 (counted once).
+    #expect(work.note(from: 0, to: 0.005, top: 2) == "(lists:albums 3.0 ms, lists:cover flow 2.0 ms, other 0.0 ms)")
 }
