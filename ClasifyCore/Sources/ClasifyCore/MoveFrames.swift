@@ -28,6 +28,8 @@ public enum MoveFrames {
     /// Move-120 plan 3b (CTO 12-19): when the move's drawn steps were measured (`drawnTimes`, at
     /// least 2), the frames, fps and longest gap count those: what the screen drew, not the frames
     /// SwiftUI made for the move (build 138: "17 frames, 60 fps" while 33 steps were drawn).
+    /// Click lab (log only): with `movesOff`, the line ends with that switch's state (before any
+    /// slow steps): "..., moves off the clock off".
     /// Smooth moves PR 1 (log only): with `note` (`MainWork.note`), the line ends with the two
     /// longest steps and the work in each: "...; slow steps 96 ms at +120 ms (send tracksRefreshed
     /// 41.2 ms, draw 30.1 ms, main tasks 12.0 ms, other 0.4 ms), 17 ms at +300 ms (...)".
@@ -44,6 +46,8 @@ public enum MoveFrames {
             if let drawn = request.drawn { end += ", drawn steps \(drawn)" }
             if request.clocked { end += ", clocked yes" }  // move-120 plan 3
         }
+        // The Click lab switch "Screen moves off the clock" (log only; remove before 1.0).
+        if let movesOff { end += ", moves off the clock \(movesOff ? "on" : "off")" }
         let count = "\(times.count) frame\(times.count == 1 ? "" : "s")"
         guard let first = times.first, let last = times.last, times.count > 1, last > first else {
             return "move \(name): 0 ms, \(count), - fps, longest gap - ms, \(end)"
@@ -65,7 +69,8 @@ public enum MoveFrames {
     /// "Screen moves off the clock" left on). One line when the app becomes active and when a
     /// switch changes. Remove with the switches before 1.0.
     public static func switchesLine(clock60: Bool, movesOff: Bool) -> String {
-        ""
+        "click lab switches: strip on clock at 60 Hz \(clock60 ? "on" : "off"), "
+            + "screen moves off the clock \(movesOff ? "on" : "off")"
     }
 
     /// Move-120 probe: the phone's state that can hold the screen at 60 besides Low Power Mode.

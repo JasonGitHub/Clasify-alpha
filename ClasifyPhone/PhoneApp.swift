@@ -37,7 +37,10 @@ struct PhoneApp: App {
         }
         // The haptic tick and the battery start when the first scene is active.
         .onChange(of: phase, initial: true) { _, new in
-            if new == .active { model.startDevice() }
+            if new == .active {
+                model.startDevice()
+                PhoneModel.logClickLabSwitches()  // log only: the Click lab switches (remove before 1.0)
+            }
             model.sceneActive(new == .active)  // CLA-226: Keep Screen On's dark state
         }
     }
@@ -116,10 +119,14 @@ private struct ClickLab: View {
                         }
                         Section("Cover Flow") {
                             Toggle("Strip on clock at 60 Hz", isOn: $clock60)
-                                .onChange(of: clock60) { PhoneFrameRate.current?.stripWay() }
+                                .onChange(of: clock60) {
+                                    PhoneFrameRate.current?.stripWay()
+                                    PhoneModel.logClickLabSwitches()
+                                }
                         }
                         Section("Screen moves") {
                             Toggle("Screen moves off the clock", isOn: $movesOff)
+                                .onChange(of: movesOff) { PhoneModel.logClickLabSwitches() }
                         }
                         Section("Listen on the phone") {
                             Text("Compare A and B at 25%, zero and full media volume. Repeat with Silent Mode on. Tap Done to try the selected player on the wheel.")
