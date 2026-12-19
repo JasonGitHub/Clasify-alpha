@@ -105,6 +105,8 @@ final class PhoneModel {
         // CLA-230: About's Report a Problem shares the play log (memory only) as plain text
         // through the iOS share sheet, so a play fault on this iPhone can reach us.
         store.onOpenMail = { Self.shareLog() }
+        // Covers flow: the first run's main menu covers load before "You’re all set".
+        store.onPrefetchCovers = { [artwork] ids in await artwork.prefetch(ids) }
         // #809: a hold of the center on Now Playing adds the playing song to the library.
         store.libraryWriter = AppleMusicLibraryWriter()
         self.store = store
