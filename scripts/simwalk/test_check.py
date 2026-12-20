@@ -127,3 +127,24 @@ class SamplePass(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BackAtLanding(unittest.TestCase):
+    LOG = "\n".join([
+        "10:00:00.000 move start: started at stall",
+        "10:00:01.000 simwalk back at landing: begin",
+        "10:00:01.500 move start: started at stall",
+        "10:00:02.000 simwalk back at landing: menu 30 ms after the album answer",
+        "10:00:02.100 move start: started at stall",
+        "10:00:03.000 simwalk back at landing: albums yes, album yes, back yes, main yes",
+        "10:00:04.000 move start: started at stall",
+        "10:00:05.000 simwalk done"])
+
+    def test_its_stalls_are_counted_on_their_own_line(self):
+        log = check.lines(self.LOG)
+        self.assertEqual(len(check.stalls(check.checked(log))), 2)
+        self.assertEqual(len(check.landing_stalls(log)), 2)
+        _, report = check.run(self.LOG, gates={"stall"})
+        self.assertIn("stall: 2 found (gate)", report)
+        self.assertIn("stall at a Back during a landing: 2 (report only, expected there)", report)
+
