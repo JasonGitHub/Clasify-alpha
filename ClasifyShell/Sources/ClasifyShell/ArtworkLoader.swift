@@ -113,10 +113,16 @@ public final class ArtworkLoader {
     /// CLA-308: seconds since `clockStart`, for `flow`.
     private static var now: Double { seconds(ContinuousClock.now - clockStart) }
 
+    /// The Simulator walk only (`SIM_WALK`, plan builder4/sim-walk): cover bytes for a URL in
+    /// place of the network. Nil everywhere else: covers come from the network as before.
+    public typealias CoverFetch = @Sendable (URL) async -> Data?
+    private let coverFetch: CoverFetch?
+
     public init(
         libraryImage: (@MainActor (UInt64, Int) async -> CGImage?)? = nil, largeCovers: Bool = false,
-        disk: (any CoverStore)? = nil, preload: Int = 0
+        disk: (any CoverStore)? = nil, preload: Int = 0, fetch: CoverFetch? = nil
     ) {
+        coverFetch = fetch
         self.libraryImage = libraryImage
         self.largeCovers = largeCovers
         self.disk = disk
@@ -525,8 +531,8 @@ public final class ArtworkLoader {
                     if offMain { return await Self.decodeOffMain(data)?.image }
                     return Self.decode(data)
                 }
-                let got = await CoverDisk.load(coverID, disk: disk, decode: decode) { [session] in
-                    let fetched = await Self.fetch(url, with: session)
+                let got = await CoverDisk.load(coverID, disk: disk, decode: decode) { [session, coverFetch] in
+                    let fetched = await Self.fetch(url, with: session, or: coverFetch)
                     how = fetched.how
                     return fetched.data
                 }
@@ -577,10 +583,10 @@ public final class ArtworkLoader {
         guard let disk, !keeping else { return nil }
         keeping = true
         defer { keeping = false }
-        let session = session
+        let (session, coverFetch) = (session, coverFetch)
         return await OfflineCovers.keep(ids, disk: disk, go: go, fetch: { id in
             guard let url = CoverURL.url(for: id) else { return nil }
-            return await Self.fetch(url, with: session).data
+            return await Self.fetch(url, with: session, or: coverFetch).data
         }, valid: { data in
             guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
             return CGImageSourceGetCount(source) > 0 && CGImageSourceGetType(source) != nil
@@ -652,7 +658,11 @@ public final class ArtworkLoader {
     /// The image bytes, or nil on any failure, and how the load went for the play log (CLA-235:
     /// a status code or an error code, never the URL). It runs off the main actor. The decode of
     /// a cover of about 300 px stays on the main actor, so no image crosses actors.
-    private nonisolated static func fetch(_ url: URL, with session: URLSession) async -> (data: Data?, how: String) {
+    private nonisolated static func fetch(_ url: URL, with session: URLSession, or coverFetch: CoverFetch?) async -> (data: Data?, how: String) {
+        if let coverFetch {  // the Simulator walk only
+            let data = await coverFetch(url)
+            return (data, data.map { "from network, \($0.count) bytes" } ?? "status -1")
+        }
         let result: (Data, URLResponse)
         do {
             #if os(iOS)
