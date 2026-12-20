@@ -27,6 +27,8 @@ import Testing
     /// The sides `ScreenMove` drew, with the time.
     @MainActor final class Drawn {
         var sides: [(time: Double, name: String, side: Double)] = []
+        /// Every clocked side's body (`ClockedSide`): time, push, entering, moving, side.
+        var clocked: [(time: Double, push: Bool, entering: Bool, moving: Double, side: Double)] = []
     }
 
     struct Scene: View {
@@ -101,7 +103,8 @@ import Testing
             let drawn = Drawn(), start = CACurrentMediaTime()
             self.drawn = drawn
             self.start = start
-            let trace = MoveTraceSink(began: { _, _, _, _ in }, side: { _ in },
+            let trace = MoveTraceSink(began: { _, _, _, _ in },
+                                      side: { s in drawn.clocked.append((CACurrentMediaTime() - start, s.push, s.entering, s.moving, s.side)) },
                                       drawn: { name, side in drawn.sides.append((CACurrentMediaTime() - start, name, side)) })
             window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: ReduceMotionOffMoveTests.size),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -140,6 +143,11 @@ import Testing
             let reads = try await run(0.8, read: true)
             let sides = drawn.sides.filter { $0.time >= from }.map(\.side)
             let between = sides.filter { abs($0) > 0.02 && abs(abs($0) - 1) > 0.02 }
+            let bodies = drawn.clocked.filter { $0.time >= from }
+            print("CLA-394 \(what): navMove \(model.state.navMove) wholeSeq \(model.state.wholeSeq) navSeq \(model.state.navSeq); "
+                  + "drawn all time \(drawn.sides.count), clocked bodies all time \(drawn.clocked.count), in this move \(bodies.count): "
+                  + bodies.prefix(16).map { String(format: "%.3f %@ %@ m %.2f s %.2f", $0.time, $0.push ? "push" : "screen", $0.entering ? "in" : "out", $0.moving, $0.side) }
+                    .joined(separator: "; "))
             print("CLA-394 \(what): \(sides.count) sides drawn, \(between.count) between their ends: "
                   + between.prefix(12).map { String(format: "%.2f", $0) }.joined(separator: " ")
                   + "; markers " + reads.map { String(format: "%.3f: ", $0.time) + $0.markers.map { String(format: "%.0f", $0) }.joined(separator: " ") }
