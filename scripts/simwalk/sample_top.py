@@ -14,7 +14,7 @@ THREAD = re.compile(r"^\s*\d+ Thread_")
 SPIN_THREAD = re.compile(r"^\s*Thread 0x[0-9a-fA-F]+")
 # "271  name + 8 (image + 2908) [0x1]", "271  ??? (<UUID> + 152012) [0x1]" and "271  ??? [0x1]":
 # Simulator frames often have no symbol and no image (#1138 walks).
-SPIN_NODE = re.compile(r"^(\s*\*?)(\d+)\s+(.+?)(?:\s+\((.+?)(?: \+ \d+)?\))?(?:\s+\[(0x[0-9a-fA-F]+)\])?(?:\s+\(running\))?\s*$")
+SPIN_NODE = re.compile(r"^(\s*\*?)(\d+)\s+(.+?)(?:\s+\((.+?)(?: \+ \d+)?\))?(?:\s+\[(0x[0-9a-fA-F]+)\])?(?:\s+\((?:running\)|blocked by .*))?\s*$")
 BINARY_IMAGE = re.compile(r"^\s*(0x[0-9a-fA-F]+) -.*<([0-9A-Fa-f-]{36})>")
 
 

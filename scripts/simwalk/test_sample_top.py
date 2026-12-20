@@ -87,7 +87,8 @@ SIM_SPINDUMP = f"""Process:          myPod [7015]
     271  ??? [0x104b4c3d4]
       271  ??? (<{UUID}> + 152012) [0x107f551cc]
         177  mach_msg2_trap + 8 (libsystem_kernel.dylib + 2908) [0x104ac0b5c]
-         *177  ??? (kernel.release.vmapple + 232404) [0xfffffe0009ee4bd4]
+         *173  ??? (kernel.release.vmapple + 232404) [0xfffffe0009ee4bd4]
+         *4    ??? (kernel.release.vmapple + 232404) [0xfffffe0009ee4bd4] (blocked by turnstile waiting for SimMetalHost (iPhone 18 Pro Max [4616] thread 0x7cb1 after 2 hops)
         61   ??? [0x1c01e4520]
           61   ??? (<{UUID}> + 96128) [0x107f47780]
             4    ??? [0x246f2a2c0] (running)
@@ -101,7 +102,7 @@ SIM_SPINDUMP = f"""Process:          myPod [7015]
 class SimulatorSpindump(unittest.TestCase):
     def test_frames_with_no_symbol_are_read(self):
         nodes = sample_top.main_thread(SIM_SPINDUMP)
-        self.assertEqual(len(nodes), 8)
+        self.assertEqual(len(nodes), 9)
         counts = sample_top.self_counts(nodes)
         self.assertEqual(counts[("???", "kernel.release.vmapple")], 177)
         self.assertEqual(counts[("??? 0x107f47780", f"<{UUID}>")], 57)
