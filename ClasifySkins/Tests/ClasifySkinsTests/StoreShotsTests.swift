@@ -139,6 +139,14 @@ extension PocketSnapshotTests {
             shot.top.sel = try #require(wheel.rows(for: wheel.top).firstIndex(of: .wheelColor))
             try storePhoneShot(shot, "wheel-\(Self.fileName(color))")
         }
+        // The main menu in every wheel color, so the set matches.
+        for color in WheelColor.allCases {
+            try storePhoneShot(open([], sel: 1) { $0.wheelColor = color }, "main-menu-wheel-\(Self.fileName(color))")
+        }
+        // Now Playing in Offline Mode: the built airplane mark in the title bar.
+        let offline = open([.now], sel: 0) { $0.offlineSetting = true }
+        #expect(offline.isOffline)
+        try storePhoneShot(offline, "now-offline")
         // 6. Now Playing with Screen On's dark look.
         try storePhoneShot(open([.now], sel: 0) { $0.keepScreenOn = true; $0.backlightDark = true }, "now-screen-on-dark")
     }
