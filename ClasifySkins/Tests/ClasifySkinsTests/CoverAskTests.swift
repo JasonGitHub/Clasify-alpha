@@ -10,13 +10,14 @@ import Testing
 /// a screen may ask only for covers that `AppState.coversInUse` holds (Rule 1), and with the
 /// cover loader's real caches no cover may load twice while a screen stands still.
 ///
-/// RED today in two steps, marked as known issues until PR 3 (Rule 1 gate): Now Playing reached
-/// by the cover's flight keeps `PocketCoverFlow` as the screen, so the strip under it still asks
-/// its covers, and those are not in use. Large covers with 1200 px addresses (5.76 MB each, as
+/// It was RED before plan 3 PR 3 in two steps: Now Playing reached by the cover's flight keeps
+/// `PocketCoverFlow` as the screen, so the strip under it still asks its covers, and those were
+/// not in use. Large covers with 1200 px addresses (5.76 MB each, as
 /// the 152 log showed) do not fit the 20 MB large cache 4 at a time, so they load again and again.
 @MainActor @Suite struct CoverAskTests {
-    /// The steps that fail today. PR 3 empties this list; then each step must pass.
-    static let failsToday: Set<String> = ["now playing over the covers", "now playing over the song panel"]
+    /// The steps that fail today. Empty since plan 3 PR 3: Now Playing reached by the flight holds
+    /// Cover Flow's covers (`AppState.coverFlowHeldFrame`), so every step must pass.
+    static let failsToday: Set<String> = []
 
     /// Twenty albums, one song each. Song `t<i>` has the small cover "c<i>" (300 px) and the large
     /// cover "L<i>" (a 1200 px address). Album 10's song plays.
@@ -63,6 +64,11 @@ import Testing
             ("song panel", at([main, flow, panel])),
             ("now playing over the covers", at([main, flow, now])),
             ("now playing over the song panel", at([main, flow, panel, now])),
+            ("pay", {
+                var s = at([main, Frame(screen: .pay)])
+                s.payTrack = s.library[0].tracks[5]
+                return s
+            }()),
         ]
         // The flight steps are what they say.
         #expect(steps[5].state.nowOverCovers)
@@ -119,7 +125,7 @@ import Testing
     @Test func eachScreenAsksOnlyForCoversInUse() throws {
         for (name, state) in try Self.walk() {
             let asked = try Self.asks(state), inUse = state.coversInUse(large: true, now: 1)
-            if name.contains("cover flow") || name.contains("now playing") {
+            if name.contains("cover flow") || name.contains("now playing") || name == "pay" {
                 #expect(!asked.isEmpty, "\(name): no cover asked, so this test sees nothing")
             }
             let extra = asked.subtracting(inUse)

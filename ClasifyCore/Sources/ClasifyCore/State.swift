@@ -2433,8 +2433,11 @@ public struct AppState: Equatable, Sendable {
     /// CLA-202: the large cover IDs that Cover Flow draws now: the middle album's and those of
     /// the `coverFlowLargeNear` albums on each side. Empty when Cover Flow does not show. The
     /// phone's cover loader keeps them in memory, so a turn back to them never waits for disk.
-    public var coverFlowLargeCovers: Set<String> {
-        guard let frame = coverFlowFrame else { return [] }
+    public var coverFlowLargeCovers: Set<String> { coverFlowLargeCovers(at: coverFlowFrame) }
+
+    /// Plan 3 PR 3: `coverFlowLargeCovers` for Cover Flow's frame `frame` (nil: none).
+    func coverFlowLargeCovers(at frame: Frame?) -> Set<String> {
+        guard let frame else { return [] }
         let list = coverFlowAlbums  // CLA-220: with the playlists in it
         guard !list.isEmpty else { return [] }
         let large = albumLargeCovers, near = Self.coverFlowLargeNear
@@ -2449,8 +2452,11 @@ public struct AppState: Equatable, Sendable {
     /// covers of the middle item and `coverFlowSmallNear` on each side of `coverFlowAlbums`
     /// (playlists included, CLA-220), and with `large` (the phone) `coverFlowLargeCovers`.
     /// Empty when Cover Flow does not show.
-    public func coverFlowCovers(large: Bool) -> Set<String> {
-        guard let frame = coverFlowFrame else { return [] }
+    public func coverFlowCovers(large: Bool) -> Set<String> { coverFlowCovers(large: large, at: coverFlowFrame) }
+
+    /// Plan 3 PR 3: `coverFlowCovers` for Cover Flow's frame `frame` (nil: none).
+    func coverFlowCovers(large: Bool, at frame: Frame?) -> Set<String> {
+        guard let frame else { return [] }
         let list = coverFlowAlbums, covers = albumCovers
         var ids: Set<String> = []
         if !list.isEmpty {
@@ -2459,7 +2465,7 @@ public struct AppState: Equatable, Sendable {
                 if let id = covers[item.id] { ids.insert(id) }
             }
         }
-        if large { ids.formUnion(coverFlowLargeCovers) }
+        if large { ids.formUnion(coverFlowLargeCovers(at: frame)) }
         return ids
     }
 

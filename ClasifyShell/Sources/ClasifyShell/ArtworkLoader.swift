@@ -24,6 +24,8 @@ public final class ArtworkLoader {
     @ObservationIgnored private var wanted: Set<String> = []
     /// The main menu covers that the panel shows or fades from (plan 3 PR 1: the rules are in the core).
     @ObservationIgnored private var mainHold = MainArtHold()
+    /// Plan 3 PR 3 (the phone): covers that left the covers in use, held while their screen slides out.
+    @ObservationIgnored private var leaveHold = CoverLeaveHold()
     @ObservationIgnored private var loading: Set<String> = []
     /// When each cover arrived, so the main menu shows a large cover only from the turn after it loads.
     @ObservationIgnored private var arrivedAt: [String: Double] = [:]
@@ -239,7 +241,16 @@ public final class ArtworkLoader {
         let soft = tinyOn && tiny.image(tinyKey[coverID] ?? coverID) != nil
         switch flow.missed(coverID, loading: loading.contains(coverID), wanted: wanted.contains(coverID), soft: soft, now: Self.now) {
         case .waitInLine: startLine()  // CLA-308 plan 2: a Cover Flow cover waits its turn in the line.
-        case .loadNow: load(coverID, via: .view)
+        case .loadNow:
+            // Plan 3 PR 3, Rule 1 (the phone; the 153 loop): a view starts a load only for a cover
+            // in use (`wanted`: `AppState.coversInUse`, the leave hold, the panel and the Cover Flow
+            // ring). Any other ask, such as a view that is built but not shown, gets memory or nothing.
+            if preload > 0, !wanted.contains(coverID) {
+                let now = Date.timeIntervalSinceReferenceDate
+                if let line = reloads.askedNoLoad(notHeldAsk(coverID, at: now).kind, now: now) { PlayLog.shared.add(withCache(line)) }
+            } else {
+                load(coverID, via: .view)
+            }
         case .leave: break  // CLA-308 (12-17): a cover the strip only glides past starts no load
         }
         return nil
@@ -259,6 +270,8 @@ public final class ArtworkLoader {
             PlayLog.shared.add(line)
         }
         var ids = Self.wantedCovers(in: state, large: largeCovers)
+        // Plan 3 PR 3: the leaving screen's covers stay held while it slides out (the phone).
+        if preload > 0 { ids = leaveHold.held(inUse: ids, now: CACurrentMediaTime()) }
         if state.playlistsLoaded {  // CLA-235
             var names: [String: String] = [:]
             for playlist in state.library {
