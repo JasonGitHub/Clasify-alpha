@@ -48,6 +48,10 @@ public final class ArtworkLoader {
     @ObservationIgnored private var reloads = CoverReloads()
     /// Cover reload loop, plan 2 (log only): where a load of a cover that is not held comes from.
     @ObservationIgnored private var asker = NotHeldAsker()
+    /// Plan 2 part 2 (log only): the state of the last tick, to tell a Cover Flow album's cover or
+    /// a playlist's cover among the loads that are not held, and the kind of each such load in flight.
+    @ObservationIgnored private var askerState: AppState?
+    @ObservationIgnored private var notHeldKinds: [String: NotHeldAsker.Kind] = [:]
     /// Set 139 fault 1 (log only, the phone): the cover loads of the first run's exit.
     @ObservationIgnored private var exitLoads = FirstRunExitLoads()
     /// CLA-308 (the phone): Cover Flow's small covers read ahead around the middle, in load
@@ -245,7 +249,7 @@ public final class ArtworkLoader {
         let soft = tinyOn && tiny.image(tinyKey[coverID] ?? coverID) != nil
         switch flow.missed(coverID, loading: loading.contains(coverID), wanted: wanted.contains(coverID), soft: soft, now: Self.now) {
         case .waitInLine: startLine()  // CLA-308 plan 2: a Cover Flow cover waits its turn in the line.
-        case .loadNow: load(coverID)
+        case .loadNow: load(coverID, via: .view)
         case .leave: break  // CLA-308 (12-17): a cover the strip only glides past starts no load
         }
         return nil
@@ -280,6 +284,7 @@ public final class ArtworkLoader {
             asker.saw(mainArt: covers(state.mainArt), nextArt: covers(state.nextArt), held: held,
                       playing: playing, at: Date.timeIntervalSinceReferenceDate)
             reloads.screen = NotHeldAsker.screenName(state.top.screen, half: state.isHalf(state.top.screen))
+            askerState = state  // a copy: its lists are shared, not copied
         }
         let ring = preload > 0 ? flowRing(in: state) : []
         baseWanted = ids
@@ -292,7 +297,7 @@ public final class ArtworkLoader {
                      ? state.coverFlowLoadOrder(near: flow.ringPaused ? 0 : preload, ahead: flow.way) : [],
                      idle: { self.idle($0) })
         // The covers in the line start from it, in its order.
-        for id in ids where cached(id) == nil && !flow.inLine(id) { load(id) }
+        for id in ids where cached(id) == nil && !flow.inLine(id) { load(id, via: .tick) }
         self.ring = ring
         startLine()
     }
@@ -303,7 +308,7 @@ public final class ArtworkLoader {
     /// holds them (`heldMainCovers`), so it opens with them drawn. The flow never waits past its
     /// cap: the reducer ends the part when the cap comes, whatever this returns.
     public func prefetch(_ ids: [String]) async {
-        for id in ids where cached(id) == nil { load(id) }
+        for id in ids where cached(id) == nil { load(id, via: .firstRun) }
         while ids.contains(where: { loading.contains($0) }) {
             try? await Task.sleep(for: .milliseconds(50))
         }
@@ -367,7 +372,7 @@ public final class ArtworkLoader {
     private func startLine() {
         for id in flow.line where !flow.lineFull {
             guard !flow.lineLoads(id), !loading.contains(id), cached(id) == nil else { continue }
-            if load(id) { flow.lineStarted(id) }
+            if load(id, via: .line) { flow.lineStarted(id) }
         }
     }
 
@@ -452,10 +457,21 @@ public final class ArtworkLoader {
         line + ", " + caches.line()
     }
 
+    /// Plan 2 (log only): where a load of a cover that is not held comes from.
+    private func notHeldAsk(_ coverID: String, at now: Double) -> NotHeldAsker.Ask {
+        let state = askerState
+        return asker.ask(coverID, at: now, coverFlowAlbum: {
+            guard let state else { return false }
+            return state.albumCovers.values.contains(coverID) || state.albumLargeCovers.values.contains(coverID)
+        }, playlistCover: {
+            state?.library.contains { $0.coverID == coverID || $0.largeCoverID == coverID } ?? false
+        })
+    }
+
     /// Starts the cover's load. False when it does not start: already loading, an ID that
     /// never loads, or a failure too recent to try again.
     @discardableResult
-    private func load(_ coverID: String) -> Bool {
+    private func load(_ coverID: String, via: NotHeldAsker.Via) -> Bool {
         // A Spotify cover ID, an https mzstatic.com Artwork URL, or an Apple Music library
         // cover (`LibraryCover`, read in memory by `AppleMusicArt`). Anything else never loads.
         guard !loading.contains(coverID) else { return false }
@@ -470,14 +486,17 @@ public final class ArtworkLoader {
         exitLoads.started(coverID)  // set 139 (log only): counts only while the first run's exit runs
         let held = wanted.contains(coverID)
         let now = Date.timeIntervalSinceReferenceDate
+        let ask = preload > 0 && !held ? notHeldAsk(coverID, at: now) : nil
+        if let ask { notHeldKinds[coverID] = ask.kind }
         if preload > 0, let line = reloads.started(coverID, now: now, arrivedAt: arrivedAt[coverID], wanted: held,
-                                                   notHeld: held ? nil : asker.ask(coverID, at: now)) {
+                                                   notHeld: ask, via: via) {
             PlayLog.shared.add(withCache(line))
         }
         let started = ContinuousClock.now
         Task {
             defer {
                 loading.remove(coverID)
+                notHeldKinds[coverID] = nil
                 landedArrival()  // smooth moves C2: once per frame while the display link runs
                 // CLA-308: a line load ended, so the next cover in the line can start.
                 if flow.loadEnded(coverID) { startLine() }
@@ -518,8 +537,9 @@ public final class ArtworkLoader {
                 // Cover memory way B: the phone keeps small and large covers apart (`CoverCaches`).
                 caches.store(image, key: coverID, width: image.width, height: image.height, cost: cost)
                 // Plan 2 (log only): a large cover that is not held, its size in pixels.
-                if preload > 0, !wanted.contains(coverID), CoverMemory.isLarge(width: image.width, height: image.height) {
-                    reloads.notHeldLanded(width: image.width, height: image.height, bytesPerRow: image.bytesPerRow)
+                if preload > 0, let kind = notHeldKinds[coverID], CoverMemory.isLarge(width: image.width, height: image.height) {
+                    reloads.notHeldLanded(kind, width: image.width, height: image.height, bytesPerRow: image.bytesPerRow,
+                                          address: NotHeldAsker.addressSize(coverID))
                 }
                 arrivedAt[coverID] = Date.timeIntervalSinceReferenceDate
                 if wanted.contains(coverID) { kept[coverID] = image }
