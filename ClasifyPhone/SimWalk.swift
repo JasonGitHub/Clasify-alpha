@@ -207,8 +207,9 @@ actor SimWalkCovers {
             send(.menu)
             await wait(0.08)
         }
-        await wait(1)
-        step("3 fast backs (\(pushed) pushes)", pushed == 3)
+        // Codex on #1126: the 3 MENU presses alone must reach the main menu, before any repair.
+        let backHome = await until(1.5) { self.s.top.screen == .main && self.s.stack.count == 1 }
+        step("3 fast backs (\(pushed) pushes)", pushed == 3 && backHome)
         step("fast backs main", await backToMain())
 
         // Cover Flow: open, glide, a swipe, close.
