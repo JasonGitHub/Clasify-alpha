@@ -351,11 +351,13 @@ final class PhoneModel {
         Task { [weak self, artwork] in
             // Codex on #1029: Low Data Mode or a lost network during the run stops it; the rest waits.
             let kept = await artwork.keepOnDisk(art.ids, go: { await MainActor.run { NetworkPathLog.shared.satisfied == true && NetworkPathLog.shared.constrained != true } })
-            if let kept {
-                PlayLog.shared.add(OfflineCovers.line(albums: art.albums, playlists: art.playlists, kept: kept))
-                if kept.left > 0 { self?.offlineCoversDue.on = true }
+            MainWork.shared.measure("task:offlineCovers") {  // CLA-385 (log only)
+                if let kept {
+                    PlayLog.shared.add(OfflineCovers.line(albums: art.albums, playlists: art.playlists, kept: kept))
+                    if kept.left > 0 { self?.offlineCoversDue.on = true }
+                }
+                self?.offlineCoversRunning = false
             }
-            self?.offlineCoversRunning = false
         }
     }
 
@@ -434,8 +436,10 @@ final class PhoneModel {
                 self.tinyFetchDone = false  // another keep run was going: again at a later beat
                 return
             }
-            PlayLog.shared.add(CoverFlowTiny.fetchLine(asked: ids.count, kept: kept, seconds: Dependencies.live.now() - started))
-            if kept.fetched > 0 { self.tinyBuilds.filesCame() }  // the next beat builds their copies
+            MainWork.shared.measure("task:tinyFetch") {  // CLA-385 (log only)
+                PlayLog.shared.add(CoverFlowTiny.fetchLine(asked: ids.count, kept: kept, seconds: Dependencies.live.now() - started))
+                if kept.fetched > 0 { self.tinyBuilds.filesCame() }  // the next beat builds their copies
+            }
         }
     }
     @ObservationIgnored private var tinyFetchDone = false
