@@ -49,18 +49,15 @@ import Testing
         #expect(d.running)
     }
 
-    /// Build 151 (CTO 12-20): a started move takes its place from its own time since its begin,
-    /// as SwiftUI's own animation does (before: from its first frame, 10.04, which gave 0 and 0.25).
-    @Test func aStartedMoveFollowsItsTimeFromItsBegin() {
+    @Test func aStartedMoveFollowsItsTimeFromTheFirstFrame() {
         let d = MoveDriver()
         d.begin(seq: 5, length: 0.4, curve: nil, at: 10, pending: true)
         d.tick(at: 10.03)
-        #expect(d.progress(entering: 5) == 0)  // pending: at its start until the first frame
         d.started(seq: 5, at: 10.04)
-        #expect(abs(d.progress(entering: 5) - 0.075) < 1e-9)  // the clock's time is 10.03
+        #expect(d.progress(entering: 5) == 0)  // the last tick is before its start
         d.tick(at: 10.14)
-        #expect(abs(d.progress(entering: 5) - 0.35) < 1e-9)
-        #expect(abs(d.progress(leaving: 4) - 0.35) < 1e-9)
+        #expect(abs(d.progress(entering: 5) - 0.25) < 1e-9)
+        #expect(abs(d.progress(leaving: 4) - 0.25) < 1e-9)
         d.tick(at: 10.5)
         #expect(d.progress(entering: 5) == 1)
         #expect(!d.running)
@@ -112,35 +109,52 @@ import Testing
         #expect(own < 0.2)
     }
 
-    /// A single move: the probe's part and the time agree (44 ms: the curve at 44/280, about 0.35),
-    /// and every place after it is as before, at each 1/240 s.
-    @Test func aSingleMoveStartsAtTheSamePlacesAsBefore() {
+    /// Build 152, a single push: "waited 45 ms, part from value 0.12, from time 0.35". SwiftUI's
+    /// animation starts at its first frame, so it draws 0.12 there: the move starts at 0.12, and
+    /// every place after it follows from that start, at each 1/240 s (as before build 152).
+    @Test func aSingleMoveStartsAtTheProbesPlace() {
         let curve = PocketScreen.curve(.phone)
         let d = MoveDriver()
         d.begin(seq: 6, length: 0.28, curve: curve, at: 10, pending: true)
-        d.tick(at: 10.044)
-        d.started(seq: 6, at: 10.044, part: 0.044 / 0.28)  // the probe's part on a single move (curve undone)
-        #expect(abs(d.progress(entering: 6) - curve.value(at: 0.044 / 0.28)) < 1e-9)  // 0.35 (red run: 0.346)
-        var t = 10.044
+        d.tick(at: 10.045)
+        let part = curve.inverse.value(at: 0.12)
+        d.started(seq: 6, at: 10.045, part: part)
+        #expect(abs(d.progress(entering: 6) - 0.12) < 1e-6, "\(d.progress(entering: 6)), 152 gave 0.35")
+        let start = 10.045 - part * 0.28
+        var t = 10.045
         while t < 10.4 {
             d.tick(at: t)
-            let before = t - 10 >= 0.28 ? 1 : curve.value(at: (t - 10) / 0.28)  // start 10.044 - part x length
-            #expect(abs(d.progress(entering: 6) - before) < 1e-9, "t \(t)")
+            let want = t - start >= 0.28 ? 1 : curve.value(at: (t - start) / 0.28)
+            #expect(abs(d.progress(entering: 6) - want) < 1e-9, "t \(t)")
             t += 1.0 / 240
         }
     }
 
-    /// The part from time stays in 0...1: a first frame after the whole length ends the move, one
-    /// before its begin (another clock's time) starts it at 0.
+    /// Build 152 "move start" pairs (place from the probe's value, place from the time): the move
+    /// starts at the smaller one. Single moves: the value; after a cut move: the time.
+    @Test(arguments: [(0.12, 0.35), (0.12, 0.25), (0.14, 0.02), (0.56, 0.01)])
+    func aMoveStartsAtTheSmallerOfValueAndTime(value: Double, time: Double) {
+        let curve = PocketScreen.curve(.phone)
+        let d = MoveDriver()
+        d.begin(seq: 6, length: 0.28, curve: curve, at: 10, pending: true)
+        let at = 10 + curve.inverse.value(at: time) * 0.28
+        d.tick(at: at)
+        d.started(seq: 6, at: at, part: curve.inverse.value(at: value))
+        #expect(abs(d.progress(entering: 6) - min(value, time)) < 1e-6,
+                "value \(value), time \(time): \(d.progress(entering: 6))")
+    }
+
+    /// The part stays in 0...1: a first frame after the whole length with a probe part past 1 ends
+    /// the move; one before its begin (another clock's time) starts it at 0.
     @Test func thePartFromTimeIsClamped() {
         let d = MoveDriver()
         d.begin(seq: 5, length: 0.4, curve: nil, at: 10, pending: true)
-        d.started(seq: 5, at: 10.6)
+        d.started(seq: 5, at: 10.6, part: 1.5)
         d.tick(at: 10.6)
         #expect(d.progress(entering: 5) == 1)
         let e = MoveDriver()
         e.begin(seq: 5, length: 0.4, curve: nil, at: 10, pending: true)
-        e.started(seq: 5, at: 9.9)
+        e.started(seq: 5, at: 9.9, part: 0.3)
         e.tick(at: 10.1)
         #expect(abs(e.progress(entering: 5) - 0.5) < 1e-9)  // started at 9.9 with part 0
     }
