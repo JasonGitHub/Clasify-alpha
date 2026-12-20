@@ -56,9 +56,34 @@ class Others(unittest.TestCase):
     def test_the_153_stall_is_found(self):
         self.assertEqual(len(check.stalls(check.lines(fixture("153-log-2-moves-and-reloads.txt")))), 1)
 
-    def test_asks_with_no_load_above_0_is_found(self):
-        log = check.lines("10:00:00.000 cover flow: 4 asks with no load\n10:00:01.000 cover flow: 0 asks with no load")
-        self.assertEqual(len(check.no_loads(log)), 1)
+    EXAMPLE = ("10:00:00.000 cover reloads: 0 loads in 1000 ms, 0 covers loaded more than once (most 1 times), "
+               "0 loaded again within 1 s of arriving, 0 of them wanted; asks with no load: 3 "
+               "(cover flow album 2, other 1; top now)")
+
+    def test_the_example_line_parses(self):
+        line = check.lines(self.EXAMPLE)[0][1]
+        self.assertEqual(check.no_load_asks(line), (3, {"cover flow album": 2, "other": 1}, "now"))
+
+    def test_the_line_after_not_held_parses(self):
+        line = ("cover reloads: 0 loads in 1000 ms, 0 of them wanted; not held: 2 (main art 2); "
+                "asks with no load: 1 (main art now 1; top main)")
+        self.assertEqual(check.no_load_asks(line), (1, {"main art now": 1}, "main"))
+
+    def test_hidden_strip_asks_under_now_playing_are_reported_not_found(self):
+        failed, report = check.run(self.EXAMPLE, gates={"noload"}, walk=False)
+        self.assertEqual(check.no_loads(check.lines(self.EXAMPLE)), [])
+        self.assertFalse(failed)
+        self.assertTrue(any("expected" in r and "cover flow album 2" in r for r in report))
+
+    def test_asks_of_the_top_screen_are_found(self):
+        cases = [("cover flow album 4", "coverFlow"), ("cover flow album 1", "albumPanel"),
+                 ("main art now 2", "main"), ("playing 1", "now")]
+        for kinds, top in cases:
+            line = f"10:00:00.000 cover reloads: 0 loads in 1000 ms; asks with no load: 5 ({kinds}; top {top})"
+            found = check.no_loads(check.lines(line))
+            self.assertEqual(len(found), 1, (kinds, top))
+        failed, _ = check.run(line, gates={"noload"}, walk=False)
+        self.assertTrue(failed)
 
     def test_a_walk_with_no_done_line_fails_even_in_report_only(self):
         failed, report = check.run("SimWalk-log 10:00:00.000 simwalk step main: ok", gates=set())
