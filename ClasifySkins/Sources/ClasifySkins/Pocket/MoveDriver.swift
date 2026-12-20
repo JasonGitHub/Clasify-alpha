@@ -233,6 +233,9 @@ extension EnvironmentValues {
     @Entry public var moveDriver: MoveDriver? = nil
     /// Move-120 plan 3: the move clock's value now (`MoveClockEnvironment`); nil without a driver.
     @Entry var moveClock: MoveClock? = nil
+    /// CLA-394 (tests only): Reduce Motion for `PocketScreen`'s moves in place of the system's.
+    /// Nil (the app, always): the system's value.
+    @Entry var reduceMotionOverride: Bool? = nil
 }
 
 /// Move-120 plan 3: how a screen move is drawn. `.today` (no driver: the Mac, previews, tests, the
