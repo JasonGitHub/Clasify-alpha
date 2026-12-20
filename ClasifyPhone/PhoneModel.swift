@@ -528,6 +528,8 @@ final class PhoneModel {
         store.onFlowTick = { [weak haptics] in haptics?.flowTick() }  // CLA-306: a click and a tap per cover
         // CLA-306: a coast's steps come from the store, not through `send`: their covers load now too.
         store.onFlowMoved = { [weak store = self.store, artwork = self.artwork] in if let store { artwork.coverFlowMoved(in: store.state) } }
+        // Plan 2 fix 1: the covers to hold change with the screen, in the same turn.
+        store.onCoversShift = { [weak store = self.store, artwork = self.artwork] in if let store { artwork.coversShifted(in: store.state) } }
         self.haptics = haptics
         battery = PhoneBattery(store: store)
         batteryLog.start(artwork: artwork)  // after PhoneBattery turns the battery reading on

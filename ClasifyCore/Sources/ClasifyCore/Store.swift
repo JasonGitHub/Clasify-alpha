@@ -247,7 +247,8 @@ public final class Store {
 
     /// Plan 2 fix 1: the change after which the covers to hold are not the same.
     nonisolated static func coversShift(from before: AppState, to after: AppState) -> Bool {
-        false  // red stub
+        // Each part is cheap: an enum compare, and two arrays of at most `mainArtCount` tracks.
+        before.top.screen != after.top.screen || before.mainArt != after.mainArt || before.nextArt != after.nextArt
     }
     /// CLA-306: a cover that a finger or a coast brings to the middle, at most once per
     /// `flowTickGap`. The phone clicks and taps here, once per cover (Jason 12:08 JST 12-15);
@@ -595,6 +596,7 @@ public final class Store {
         if let settingsStore, state.settings != before.settings { state.settings.save(to: settingsStore) }
         if let settingsStore { saveResumeSpot(action, from: before, to: settingsStore) }
         if case .wheel = action, wheelMoved(from: before, to: state) { onWheelStep?() }
+        if Self.coversShift(from: before, to: state) { onCoversShift?() }  // plan 2 fix 1
         // CLA-370: the thumb's follow brought another cover to the middle: the wheel's own click
         // and tap, once per change, and the cover loads start there (as a finger's step).
         if case .wheelFollow = action, wheelMoved(from: before, to: state) { onWheelStep?(); onFlowMoved?() }
