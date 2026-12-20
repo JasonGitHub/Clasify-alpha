@@ -76,6 +76,9 @@ import Testing
         panel.stack.append(Frame(screen: .now))
         #expect(panel.nowOverPanel)
         #expect(panel.coversInUse(large: true, now: 200) == small(13...27).union(large(18...22)))
+        // Held for the flight back, but no new load: all but the playing song's covers.
+        #expect(covers.coversHeldForTheFlightBack(large: true) == small(13...27).union(large(18...22)).subtracting(["s20", "L20"]))
+        #expect(s.coversHeldForTheFlightBack(large: true).isEmpty)  // Cover Flow itself shows
         // Offline the flight is a plain slide: nothing under Now Playing is drawn.
         covers.offline = true
         #expect(!covers.nowOverCovers)

@@ -49,6 +49,19 @@ extension AppState {
         guard nowOverCovers || nowOverPanel else { return nil }
         return stack.last { $0.screen == .coverFlow }
     }
+
+    /// Plan 3 PR 3 (Codex on #1130): the covers held only for the flight back: Cover Flow's under
+    /// Now Playing reached by the flight, less the playing song's. They stay in memory, but no new
+    /// load starts for them there (the strip is hidden, its load line is closed); Cover Flow loads
+    /// them through its line when it shows again. Empty on other screens.
+    public func coversHeldForTheFlightBack(large: Bool) -> Set<String> {
+        guard coverFlowFrame == nil, let frame = coverFlowHeldFrame else { return [] }
+        var ids = coverFlowCovers(large: large, at: frame)
+        if let song = current.flatMap({ track($0) }) {
+            ids.subtract([song.coverID, song.largeCoverID].compactMap { $0 })
+        }
+        return ids
+    }
 }
 
 /// The covers that the half-screen panel (main menu, Playlists) still shows or fades from, as
