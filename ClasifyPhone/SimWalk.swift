@@ -210,6 +210,8 @@ actor SimWalkCovers {
         // and press MENU 30 ms after its read answers: the store prepares that answer off the
         // main thread, and it lands while the Back moves (the 156 walk's pop seq 9 bounce).
         // Lines "simwalk back at landing ...", not steps: a timing case, so it never fails the run.
+        // check.py counts the stalls from "begin" to the summary line on their own line.
+        PlayLog.shared.add("simwalk back at landing: begin")
         let albums = await open({ $0 == .albums }, { $0 == .albums })
         let read = s.loadedTracks
         SimWalkLibrary.onAlbumAnswer = { _ in

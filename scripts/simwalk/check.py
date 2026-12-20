@@ -13,7 +13,8 @@ Checks (each one a name for --gate):
            screen (Cover Flow album on Cover Flow or the album panel, main art now on the main
            menu, playing on Now Playing). Other refused asks are expected (the hidden Cover Flow
            strip under Now Playing is refused by design) and only reported
-  stall    "move start: started at stall"
+  stall    "move start: started at stall" (those in the CLA-393 "Back at landing" block are
+           counted on their own line and never fail the run)
   steps    a walk step that failed, or no "simwalk done" (a crash or a stuck screen)
 
 steps always fails the run. The others fail it only when named in --gate (report only until
@@ -182,12 +183,31 @@ def checked(log):
     return out
 
 
+def split_landing(log):
+    """(outside, inside) the "Back at landing" block (CLA-393): from "simwalk back at landing:
+    begin" to its summary line "simwalk back at landing: albums ...". Its Back is sent 30 ms
+    after a read answers, so a move started at stall is expected there and gets its own line."""
+    outside, inside, within = [], [], False
+    for t, text in log:
+        if text == "simwalk back at landing: begin":
+            within = True
+        elif within and text.startswith("simwalk back at landing: albums "):
+            within = False
+        (inside if within else outside).append((t, text))
+    return outside, inside
+
+
+def landing_stalls(log):
+    return stalls(split_landing(checked(log))[1])
+
+
 def run(text, gates, walk=True):
     """(failed, report lines)."""
     log = lines(text)
     expected = []
     base = checked(log)
-    found = {"bounce": bounces(base), "reloads": reloads(base), "noload": no_loads(base, expected), "stall": stalls(base)}
+    outside, inside = split_landing(base)
+    found = {"bounce": bounces(base), "reloads": reloads(base), "noload": no_loads(base, expected), "stall": stalls(outside)}
     report, failed = [], False
     for name in CHECKS:
         gated = name in gates
@@ -195,6 +215,8 @@ def run(text, gates, walk=True):
         report += ["  " + f for f in found[name]]
         if name == "noload":
             report += ["  " + e for e in expected]
+        if name == "stall":
+            report.append(f"stall at a Back during a landing: {len(stalls(inside))} (report only, expected there)")
         failed |= gated and bool(found[name])
     if walk:
         missing = steps(log)

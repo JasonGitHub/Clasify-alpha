@@ -142,7 +142,7 @@ class BackAtLanding(unittest.TestCase):
 
     def test_its_stalls_are_counted_on_their_own_line(self):
         log = check.lines(self.LOG)
-        self.assertEqual(len(check.stalls(check.checked(log))), 2)
+        self.assertEqual(len(check.stalls(check.split_landing(check.checked(log))[0])), 2)
         self.assertEqual(len(check.landing_stalls(log)), 2)
         _, report = check.run(self.LOG, gates={"stall"})
         self.assertIn("stall: 2 found (gate)", report)
