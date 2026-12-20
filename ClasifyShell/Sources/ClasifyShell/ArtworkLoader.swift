@@ -310,7 +310,8 @@ public final class ArtworkLoader {
             kept = kept.filter { all.contains($0.key) }
         }
         flow.setLine(preload > 0 && flow.inVisit
-                     ? state.coverFlowLoadOrder(near: flow.ringPaused ? 0 : preload, ahead: flow.way) : [],
+                     ? state.coverFlowLoadOrder(near: flow.ringPaused ? 0 : preload, ahead: flow.way,
+                                                 now: Date.timeIntervalSinceReferenceDate) : [],
                      idle: { self.idle($0) })
         // The covers in the line start from it, in its order.
         for id in ids where cached(id) == nil && !flow.inLine(id) && !holdOnly.contains(id) { load(id, via: .tick) }
