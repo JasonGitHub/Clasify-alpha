@@ -11,7 +11,8 @@ import UIKit
 /// (`PaneEdgeMarkerView`) and of each screen (`MoveMarkerView`), and what each clocked side
 /// computed (`MoveSideSample`). Play log lines "move trace <name> ...". Places are
 /// window points (the screen is drawn scaled). CLA-393: each tick also gives the last side each
-/// clocked side computed ("last ..."), to compare with the drawn places. A header line, then the ticks and the sides in lines of at most 800 characters; at most `cap` moves per launch for each name and clock way.
+/// clocked side computed ("last ...") and the last side each `ScreenMove` drew ("drawn ...",
+/// SwiftUI animates it), to compare with the drawn places. A header line, then the ticks and the sides in lines of at most 800 characters; at most `cap` moves per launch for each name and clock way.
 /// LIMIT: its own link may keep the display at its high rate for `after` seconds past a move.
 @MainActor
 final class MoveTrace: NSObject {
@@ -34,10 +35,14 @@ final class MoveTrace: NSObject {
     /// CLA-393 (log only): the last side each clocked side computed in this trace, by its name
     /// ("screen out 8"), so each tick shows it next to the drawn places.
     private var lastSides: [String: Double] = [:]
+    /// CLA-393 (log only): the last side each `ScreenMove` drew (SwiftUI animates it), by the
+    /// name of its clocked side.
+    private var lastDrawn: [String: Double] = [:]
 
     var sink: MoveTraceSink {
         MoveTraceSink(began: { MoveTrace.shared.began($0, seq: $1, length: $2, clocked: $3) },
-                      side: { MoveTrace.shared.side($0) })
+                      side: { MoveTrace.shared.side($0) },
+                      drawn: { MoveTrace.shared.drawn($0, side: $1) })
     }
 
     func began(_ name: String, seq: Int, length: Double, clocked: Bool) {
@@ -63,11 +68,16 @@ final class MoveTrace: NSObject {
         lastSides["\(s.push ? "push" : "screen") \(way) \(s.seq)"] = s.side
     }
 
+    func drawn(_ name: String, side: Double) {
+        guard link != nil else { return }
+        lastDrawn[name] = side
+    }
+
     @objc private func step(_ link: CADisplayLink) {
         let edges = PaneEdgeMarkerView.all.allObjects.compactMap { $0.drawnPlace()?.x }.sorted()
         let screens = MoveMarkerView.all.allObjects.compactMap { $0.drawnPlace()?.x }.sorted()
         ticks.append("\(Self.ms(link.timestamp - start)) e \(Self.places(edges)) s \(Self.places(screens))"
-                     + " last \(Self.lastText(lastSides))")
+                     + " last \(Self.lastText(lastSides)) drawn \(Self.lastText(lastDrawn))")
         if link.timestamp - start > length + Self.after { flush() }
     }
 
@@ -87,6 +97,7 @@ final class MoveTrace: NSObject {
         ticks = []
         sides = []
         lastSides = [:]
+        lastDrawn = [:]
     }
 
     /// CLA-393 (log only): "screen out 8 -0.60, screen in 9 0.40", sorted by name; "none" before
