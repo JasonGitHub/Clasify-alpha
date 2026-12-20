@@ -76,3 +76,52 @@ class Spindump(unittest.TestCase):
         self.assertEqual(lines[0], "sample: main thread 100 samples, heaviest frames (self):")
         self.assertIn("sample: heaviest 70  start + 6076 (dyld + 26888) [0x1876fa31c]", lines)
 
+
+
+UUID = "9A088431-5F9F-3E96-98B8-CA974FE7FF54"
+# Lines as the macOS 27 runner's spindump wrote them for the Simulator app (#1138 walk at
+# 438f913): Simulator frames have no symbol, many not even an image.
+SIM_SPINDUMP = f"""Process:          myPod [7015]
+  Thread 0x66b3    Swift Task none,UNKNOWN    DispatchQueue "com.apple.main-thread"(1),"com.apple.RenderBox.Device"(323)    271 samples (1-271)    priority 47 (base 47)
+  271  start + 6688 (dyld + 204416) [0x104c41e80]
+    271  ??? [0x104b4c3d4]
+      271  ??? (<{UUID}> + 152012) [0x107f551cc]
+        177  mach_msg2_trap + 8 (libsystem_kernel.dylib + 2908) [0x104ac0b5c]
+         *177  ??? (kernel.release.vmapple + 232404) [0xfffffe0009ee4bd4]
+        61   ??? [0x1c01e4520]
+          61   ??? (<{UUID}> + 96128) [0x107f47780]
+            4    ??? [0x246f2a2c0] (running)
+
+  Binary Images:
+           0x104b48000 -                ???  ???                                      <11111111-2222-3333-4444-555555555555>
+           0x107f30000 -                ???  ???                                      <{UUID}>
+"""
+
+
+class SimulatorSpindump(unittest.TestCase):
+    def test_frames_with_no_symbol_are_read(self):
+        nodes = sample_top.main_thread(SIM_SPINDUMP)
+        self.assertEqual(len(nodes), 8)
+        counts = sample_top.self_counts(nodes)
+        self.assertEqual(counts[("???", "kernel.release.vmapple")], 177)
+        self.assertEqual(counts[("??? 0x107f47780", f"<{UUID}>")], 57)
+        self.assertEqual(counts[("??? 0x246f2a2c0", "?")], 4)
+        self.assertEqual(counts[("??? 0x107f551cc", f"<{UUID}>")], 33)
+
+    def test_the_app_addresses_and_load_address(self):
+        load, addrs = sample_top.app_addresses(SIM_SPINDUMP, UUID.lower())
+        self.assertEqual(load, 0x107F30000)
+        self.assertEqual(addrs, [0x107F47780, 0x107F551CC])
+
+    def test_atos_lines_become_names(self):
+        out = "SimWalk.samplePass() (in myPod.debug.dylib) (SimWalk.swift:120)\n0x107f47780 (in myPod.debug.dylib) + 5\n"
+        self.assertEqual(sample_top.atos_names([0x107F551CC, 0x107F47780], out),
+                         {0x107F551CC: "SimWalk.samplePass() (SimWalk.swift:120)"})
+
+    def test_named_app_frames_are_listed_with_their_callees(self):
+        names = {0x107F551CC: "SimWalk.samplePass()", 0x107F47780: "CoverFlow.glide()"}
+        lines = sample_top.top(SIM_SPINDUMP, 5, names)
+        self.assertIn("sample:     57  21.0 %  CoverFlow.glide()  (app)", lines)
+        self.assertIn("sample: app frames on the main thread (with what they call):", lines)
+        self.assertIn("sample:    271 100.0 %  SimWalk.samplePass()", lines)
+        self.assertIn("sample:     61  22.5 %  CoverFlow.glide()", lines)
