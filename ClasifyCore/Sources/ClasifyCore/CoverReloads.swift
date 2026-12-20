@@ -11,14 +11,30 @@ public struct CoverReloads: Sendable {
     private var perCover: [String: Int] = [:]
     private var soonAgain: Set<String> = []
     private var wantedAgain: Set<String> = []
+    /// Plan 2 (the phone): loads of covers the loader does not hold, by where they come from
+    /// (`NotHeldAsker`), the ages of the older sets, and the pixel sizes of the large ones that landed.
+    private var notHeld: [NotHeldAsker.Kind: Int] = [:]
+    private var olderAges: (low: Double, high: Double)?
+    private var sizes: [String: Int] = [:]
+    /// The top screen's name at the loader's last tick (`NotHeldAsker.screenName`). It stays over a new count.
+    public var screen: String?
 
     public init() {}
 
     /// A load of `coverID` starts. `arrivedAt`: when it last arrived (same clock as `now`). The
     /// line of the second that ended before it, if any.
-    public mutating func started(_ coverID: String, now: Double, arrivedAt: Double?, wanted: Bool) -> String? {
+    /// `notHeld`: where a cover that is not held comes from (plan 2, the phone), nil when not asked.
+    public mutating func started(_ coverID: String, now: Double, arrivedAt: Double?, wanted: Bool,
+                                 notHeld ask: NotHeldAsker.Ask? = nil) -> String? {
         let line = tick(now: now)
         if start == nil { start = now }
+        if !wanted, let ask {
+            notHeld[ask.kind, default: 0] += 1
+            if let age = ask.age {
+                let low = min(olderAges?.low ?? age, age), high = max(olderAges?.high ?? age, age)
+                olderAges = (low: low, high: high)
+            }
+        }
         loads += 1
         perCover[coverID, default: 0] += 1
         if let arrivedAt, now - arrivedAt < Self.window {
@@ -36,7 +52,42 @@ public struct CoverReloads: Sendable {
             : "cover reloads: \(loads) loads in \(Int(((now - start) * 1000).rounded())) ms, "
                 + "\(repeated.count) cover\(repeated.count == 1 ? "" : "s") loaded more than once (most \(repeated.max() ?? 1) times), "
                 + "\(soonAgain.count) loaded again within 1 s of arriving, \(wantedAgain.count) of them wanted"
+                + notHeldField
+        let lastScreen = self.screen
         self = CoverReloads()
+        self.screen = lastScreen
         return line
+    }
+
+    /// A large cover that is not held landed (plan 2): its size in pixels and bytes per pixel.
+    public mutating func notHeldLanded(width: Int, height: Int, bytesPerRow: Int) {
+        let perPixel = width > 0 ? bytesPerRow / width : 0
+        sizes["\(width)x\(height) \(perPixel) B/px", default: 0] += 1
+    }
+
+    /// "; not held: main art older set 8 (0.4-1.4 s ago), other 1; top artists (half); large sizes
+    /// 640x640 4 B/px 7", or "" when every load was held or none was asked.
+    private var notHeldField: String {
+        guard !notHeld.isEmpty else { return "" }
+        let kinds = notHeld.sorted { $0.key < $1.key }.map { entry in
+            var words = "\(entry.key.words) \(entry.value)"
+            if entry.key == .mainArtOlder, let ages = olderAges {
+                let low = Self.seconds(ages.low), high = Self.seconds(ages.high)
+                words += low == high ? " (\(low) s ago)" : " (\(low)-\(high) s ago)"
+            }
+            return words
+        }
+        var field = "; not held: " + kinds.joined(separator: ", ")
+        if let screen { field += "; top " + screen }
+        if !sizes.isEmpty {
+            field += "; large sizes " + sizes.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+                .map { "\($0.key) \($0.value)" }.joined(separator: ", ")
+        }
+        return field
+    }
+
+    private static func seconds(_ value: Double) -> String {
+        let tenths = Int((value * 10).rounded())
+        return "\(tenths / 10).\(tenths % 10)"
     }
 }
