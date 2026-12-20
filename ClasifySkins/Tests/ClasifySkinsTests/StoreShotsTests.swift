@@ -158,7 +158,8 @@ extension PocketSnapshotTests {
             let shot = try music.render(allowed, at: time, scale: Self.storeScale, String?.none)
             _ = try storeSave(try #require(shot.cgImage), name)
         }
-        let cover = try #require(LockCardContent.thumbnail(of: try #require(Self.storeCovers["c2"])))
+        let blend = try #require(Self.storeCovers["c2"])
+        let cover = try #require(LockCardContent.thumbnail(of: blend))
         let content = LockCardContent(title: Self.storeTitles[2], artist: Self.storeArtists[2], album: Self.storeAlbums[2],
                                       position: 3, count: 12, playing: true, elapsed: 67, duration: 222, at: Self.lockAt, cover: cover)
         let card = LockCard(content: content, still: Self.lockAt)
