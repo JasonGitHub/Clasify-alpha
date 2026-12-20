@@ -37,3 +37,7 @@ class SampleTop(unittest.TestCase):
         self.assertEqual(lines[0], "sample: main thread 100 samples, heaviest frames (self):")
         self.assertEqual(len(lines), 3)
         self.assertIn("30.0 %", lines[1])
+
+    def test_an_empty_call_graph_is_named(self):
+        text = "Call graph:\n\nTotal number in stack (recursive counted multiple, when >=5):\n"
+        self.assertEqual(sample_top.top(text), ["sample: the call graph is empty (sample read no stacks)"])

@@ -88,7 +88,9 @@ jobs:
               case " $sampled " in *" $name "*) ;; *)
                 pid=$(pgrep -x myPod | tail -1 || true)
                 if [ -n "$pid" ]; then
-                  sample "$pid" "$secs" 1 -mayDie -file "phone-walk/sample-$name.txt" \
+                  # Without root, sample on macOS 27 wrote an empty call graph for the
+                  # Simulator app (#1138 first walk); the runner has passwordless sudo.
+                  sudo -n sample "$pid" "$secs" 1 -mayDie -file "phone-walk/sample-$name.txt" \
                     > "phone-walk/sample-$name.log" 2>&1 & samplers="$samplers $!"
                   sleep 1
                 else
@@ -106,6 +108,7 @@ jobs:
           for f in phone-walk/sample-*.txt; do
             [ -e "$f" ] || continue
             echo "$f:" >> phone-walk/samples.txt
+            sudo -n chmod a+r "$f" 2>/dev/null || true
             python3 -I scripts/simwalk/sample_top.py "$f" 15 >> phone-walk/samples.txt || true
           done
           for f in phone-walk/sample-*.log; do

@@ -49,6 +49,9 @@ def self_counts(nodes):
 def top(text, count=15):
     nodes = main_thread(text)
     if not nodes:
+        graph = text.partition("Call graph:")[2].partition("Total number in stack")[0]
+        if "Call graph:" in text and not graph.strip():
+            return ["sample: the call graph is empty (sample read no stacks)"]
         return ["sample: no main thread in the file"]
     total = nodes[0][1]
     lines = [f"sample: main thread {total} samples, heaviest frames (self):"]
