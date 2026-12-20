@@ -2443,10 +2443,8 @@ public struct AppState: Equatable, Sendable {
         let list = coverFlowAlbums  // CLA-220: with the playlists in it
         guard !list.isEmpty else { return [] }
         let large = albumLargeCovers, near = Self.coverFlowLargeNear
-        let mid = pos.map { Int($0.rounded()) } ?? frame.sel
-        let low = max(0, mid - near), high = min(list.count - 1, mid + near)
-        guard low <= high else { return [] }
-        return Set(list[low...high].compactMap { large[$0.id] })
+        let last = list.count - 1, mid = min(max(pos.map { Int($0.rounded()) } ?? frame.sel, 0), last)
+        return Set(list[max(0, mid - near)...min(last, mid + near)].compactMap { large[$0.id] })
     }
 
     /// The small covers on each side of the middle that `CoverFlowStrip` draws.
@@ -2468,12 +2466,10 @@ public struct AppState: Equatable, Sendable {
         var ids: Set<String> = []
         if !list.isEmpty {
             let near = Self.coverFlowSmallNear
-            let down = pos.map { Int($0.rounded(.down)) } ?? frame.sel, up = pos.map { Int($0.rounded(.up)) } ?? frame.sel
-            let low = max(0, down - near), high = min(list.count - 1, up + near)
-            if low <= high {
-                for item in list[low...high] {
-                    if let id = covers[item.id] { ids.insert(id) }
-                }
+            let last = list.count - 1, clamp = { (k: Int) in min(max(k, 0), last) }
+            let down = clamp(pos.map { Int($0.rounded(.down)) } ?? frame.sel), up = clamp(pos.map { Int($0.rounded(.up)) } ?? frame.sel)
+            for item in list[max(0, down - near)...min(last, up + near)] {
+                if let id = covers[item.id] { ids.insert(id) }
             }
         }
         if large { ids.formUnion(coverFlowLargeCovers(at: frame, pos: pos)) }
