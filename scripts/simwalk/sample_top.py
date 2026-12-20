@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Prints the heaviest frames of the main thread from a macOS `sample` file (CLA-385): the
-frames where the main thread itself was (self samples, children taken off), most first.
-Plain Python, no packages. Usage: sample_top.py sample-<name>.txt [count]"""
+"""Prints the heaviest frames of the main thread from a macOS `sample` or `spindump` file
+(CLA-385): the frames where the main thread itself was (self samples, children taken off), most
+first, and spindump's own "Heaviest stack" of the main thread. Plain Python, no packages.
+Usage: sample_top.py sample-<name>.txt [count]"""
 import re
 import sys
 from collections import Counter
@@ -10,8 +11,47 @@ NODE = re.compile(r"^(\s*[+!:| ]*?)(\d+) (.+?)(?:\s+\(in ([^)]+)\))?(?:\s+\+ \S+
 THREAD = re.compile(r"^\s*\d+ Thread_")
 
 
+SPIN_THREAD = re.compile(r"^\s*Thread 0x[0-9a-fA-F]+")
+SPIN_NODE = re.compile(r"^(\s*\*?)(\d+)\s+(.+?)(?: \+ \d+)?\s+\((.+?)(?: \+ \d+)?\)(?:\s+\[[^\]]*\])?\s*$")
+
+
+def spin_main_thread(text):
+    """The same nodes from a spindump file: the first main thread (the target process's)."""
+    nodes, inside = [], False
+    for line in text.splitlines():
+        if SPIN_THREAD.match(line):
+            if nodes:
+                break
+            inside = "com.apple.main-thread" in line
+            continue
+        if not inside:
+            continue
+        m = SPIN_NODE.match(line)
+        if m:
+            nodes.append((len(m[1]), int(m[2]), m[3].strip(), m[4]))
+        elif nodes:
+            break
+    return nodes
+
+
+def heaviest(text, limit=25):
+    """spindump's "Heaviest stack for the main thread" lines, as they are."""
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith("Heaviest stack for the main thread"):
+            out = []
+            for frame in lines[i + 1:]:
+                if not frame.strip():
+                    break
+                out.append("sample: heaviest " + frame.strip()[:140])
+            return out[:limit]
+    return []
+
+
 def main_thread(text):
     """(depth, count, symbol, image) nodes of the main thread's call graph."""
+    if "Call graph:" not in text:
+        return spin_main_thread(text)
     nodes, inside = [], False
     for line in text.splitlines():
         if THREAD.match(line):
@@ -52,12 +92,12 @@ def top(text, count=15):
         graph = text.partition("Call graph:")[2].partition("Total number in stack")[0]
         if "Call graph:" in text and not graph.strip():
             return ["sample: the call graph is empty (sample read no stacks)"]
-        return ["sample: no main thread in the file"]
+        return ["sample: no main thread in the file"] + heaviest(text)
     total = nodes[0][1]
     lines = [f"sample: main thread {total} samples, heaviest frames (self):"]
     for (symbol, image), n in self_counts(nodes).most_common(count):
         lines.append(f"sample: {n:6} {100 * n / total:5.1f} %  {symbol[:90]}  ({image})")
-    return lines
+    return lines + heaviest(text)
 
 
 if __name__ == "__main__":

@@ -41,3 +41,38 @@ class SampleTop(unittest.TestCase):
     def test_an_empty_call_graph_is_named(self):
         text = "Call graph:\n\nTotal number in stack (recursive counted multiple, when >=5):\n"
         self.assertEqual(sample_top.top(text), ["sample: the call graph is empty (sample read no stacks)"])
+
+SPINDUMP = """Process:          myPod [5733]
+Heaviest stack for the main thread of the target process:
+  70  start + 6076 (dyld + 26888) [0x1876fa31c]
+  70  UIApplicationMain + 340 (UIKitCore + 1234) [0x2]
+
+  Thread 0x2a1b    DispatchQueue "com.apple.main-thread"(1)    100 samples (1-100)    priority 46 (base 46)
+  100  start + 6076 (dyld + 26888) [0x1876fa31c]
+    100  UIApplicationMain + 340 (UIKitCore + 1234) [0x2]
+      70  CFRunLoopRunSpecific + 572 (CoreFoundation + 99) [0x3]
+        50  AG::Graph::update_attribute(AG::data::ptr<AG::Node>, unsigned int) + 400 (AttributeGraph + 7) [0x4]
+          20  ArtworkLoader.image(for:) + 10 (myPod.debug.dylib + 55) [0x5]
+       *20  mach_msg2_trap + 8 (kernel.release.t8103 + 6) [0x6]
+      30  PhoneModel.tick() + 4 (myPod.debug.dylib + 8) [0x7]
+
+  Thread 0x2a1c    100 samples (1-100)    priority 31 (base 31)
+  100  worker + 1 (myPod.debug.dylib + 1) [0x8]
+"""
+
+
+class Spindump(unittest.TestCase):
+    def test_the_main_thread_tree_is_read(self):
+        nodes = sample_top.main_thread(SPINDUMP)
+        self.assertEqual(nodes[0][1:], (100, "start", "dyld"))
+        self.assertNotIn("worker", [n[2] for n in nodes])
+
+    def test_self_samples_and_the_heaviest_stack(self):
+        counts = sample_top.self_counts(sample_top.main_thread(SPINDUMP))
+        self.assertEqual(counts[("AG::Graph::update_attribute(AG::data::ptr<AG::Node>, unsigned int)", "AttributeGraph")], 30)
+        self.assertEqual(counts[("mach_msg2_trap", "kernel.release.t8103")], 20)
+        self.assertEqual(counts[("PhoneModel.tick()", "myPod.debug.dylib")], 30)
+        lines = sample_top.top(SPINDUMP, 3)
+        self.assertEqual(lines[0], "sample: main thread 100 samples, heaviest frames (self):")
+        self.assertIn("sample: heaviest 70  start + 6076 (dyld + 26888) [0x1876fa31c]", lines)
+

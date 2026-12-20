@@ -81,16 +81,17 @@ jobs:
                 taken="$taken $name" ;;
               esac
             done
-            # CLA-385 (report only): "simwalk sample: <name> <seconds>" starts macOS `sample` on
+            # CLA-385 (report only): "simwalk sample: <name> <seconds>" starts `spindump` on
             # the app (a Simulator app is a process of this Mac), then tells the walk it runs. The
             # pty writes CRLF lines, so the CR goes before the end-anchored match (Codex on #1138).
             while read -r name secs; do
               case " $sampled " in *" $name "*) ;; *)
                 pid=$(pgrep -x myPod | tail -1 || true)
                 if [ -n "$pid" ]; then
-                  # Without root, sample on macOS 27 wrote an empty call graph for the
-                  # Simulator app (#1138 first walk); the runner has passwordless sudo.
-                  sudo -n sample "$pid" "$secs" 1 -mayDie -file "phone-walk/sample-$name.txt" \
+                  # `sample` wrote an empty call graph for the Simulator app on this macOS,
+                  # also as root (#1138 walks). spindump reads the stacks with kernel
+                  # stackshots instead (root, 1 ms); its file has the same call-tree form.
+                  sudo -n spindump "$pid" "$secs" 1 -file "phone-walk/sample-$name.txt" \
                     > "phone-walk/sample-$name.log" 2>&1 & samplers="$samplers $!"
                   sleep 1
                 else
