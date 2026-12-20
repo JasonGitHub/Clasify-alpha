@@ -53,6 +53,7 @@ jobs:
           # The walk below uses the same device and app.
           echo "device=$device" >> "$GITHUB_ENV"
           echo "app_id=$id" >> "$GITHUB_ENV"
+          echo "app_path=$app" >> "$GITHUB_ENV"
       - name: Walk the screens with the fake library (SimWalk) and check the play log
         # Plan builder4/sim-walk (CTO 12-20; Jason "your call" 15:27 JST 12-20): the SIM_WALK
         # build, started with -SimWalk, gets a fake library and player, walks the screens and
@@ -90,8 +91,10 @@ jobs:
                 if [ -n "$pid" ]; then
                   # `sample` wrote an empty call graph for the Simulator app on this macOS,
                   # also as root (#1138 walks). spindump reads the stacks with kernel
-                  # stackshots instead (root, 1 ms); its file has the same call-tree form.
-                  sudo -n spindump "$pid" "$secs" 1 -file "phone-walk/sample-$name.txt" \
+                  # stackshots instead (root); its file has the same call-tree form. At 1 ms it
+                  # throttled itself to ~60 samples a second and named -noThrottle: 10 ms, no
+                  # throttle.
+                  sudo -n spindump "$pid" "$secs" 10 -noThrottle -file "phone-walk/sample-$name.txt" \
                     > "phone-walk/sample-$name.log" 2>&1 & samplers="$samplers $!"
                   sleep 1
                 else
@@ -106,11 +109,14 @@ jobs:
           wait "$app" || true
           for p in $samplers; do wait "$p" || true; done
           : > phone-walk/samples.txt
+          bins=$(find "$app_path" -maxdepth 1 -type f \( -name '*.dylib' -o -perm -u+x \) | tr '\n' ' ')
           for f in phone-walk/sample-*.txt; do
             [ -e "$f" ] || continue
             echo "$f:" >> phone-walk/samples.txt
             sudo -n chmod a+r "$f" 2>/dev/null || true
-            python3 -I scripts/simwalk/sample_top.py "$f" 15 >> phone-walk/samples.txt || true
+            # spindump does not name the Simulator app's frames: sample_top.py names ours with
+            # dwarfdump + atos on the app's own binaries.
+            python3 -I scripts/simwalk/sample_top.py "$f" 15 $bins >> phone-walk/samples.txt || true
           done
           for f in phone-walk/sample-*.log; do
             [ -e "$f" ] && [ -s "$f" ] && { echo "$f:"; tail -5 "$f"; } >> phone-walk/samples.txt
