@@ -38,17 +38,40 @@ extension PocketSnapshotTests {
 
     static let storeArt = Artwork { id in storeCovers[String(id.prefix(2))] ?? storeCovers["c0"] }
 
-    /// The phone's library with a playlist to open, a full battery and a song playing.
+    /// Made-up names for the pictures: no real song, artist or album.
+    static let storeArtists = ["The Lanterns", "Mira Vale", "Northbound", "June Harbor", "Echo Field"]
+    static let storeAlbums = ["Golden Coast", "Neon Rivers", "Paper Moons", "Late Bloom", "Static Hearts"]
+    static let storeTitles = ["Morning Light", "Slow Fade", "Wildflower", "Satellite", "Low Tide"]
+
+    /// The phone's library with made-up names, a playlist to open, a full battery and a song playing.
     func storeLibrary() -> AppState {
         var s = phoneLibrary()
-        let songs = ["Golden Hour", "Night Drive", "Paper Planes", "Slow Motion", "Blue Light", "Summer Rain",
-                     "Northern Lights", "Ocean Eyes", "Afterglow", "City Lights"].enumerated().map { i, title in
+        let songs = ["Open Road", "Night Drive", "Coastline", "Slow Motion", "Blue Light", "Summer Rain",
+                     "Northern Sky", "Afterglow", "City Lights", "Homeward"].enumerated().map { i, title in
             Track(id: "r\(i)", title: title, artist: "Artist \(i % 5)", duration: 200, coverID: "c\(i % 5)",
-                  album: Album(id: "applemusic:album:\(i % 5)", name: "Album", artist: "Artist \(i % 5)"))
+                  album: Album(id: "applemusic:album:\(i % 5)", name: "", artist: "Artist \(i % 5)"))
         }
         s.library.append(Playlist(id: "applemusic:playlist:road", name: "Road Trip", tracks: songs, coverID: "pc"))
         s.loadedTracks.insert("applemusic:playlist:road")
+        func named(_ name: String) -> String {
+            guard name.hasPrefix("Artist "), let i = Int(name.dropFirst(7)) else { return name }
+            return Self.storeArtists[i % 5]
+        }
+        for p in s.library.indices {
+            for t in s.library[p].tracks.indices {
+                var track = s.library[p].tracks[t]
+                track.artist = named(track.artist)
+                if track.id.hasPrefix("t"), let i = Int(track.id.dropFirst()) { track.title = Self.storeTitles[i % 5] }
+                if var album = track.album, let i = Int(album.id.split(separator: ":").last ?? "") {
+                    album.name = Self.storeAlbums[i % 5]
+                    album.artist = album.artist.map(named)
+                    track.album = album
+                }
+                s.library[p].tracks[t] = track
+            }
+        }
         s.battery = Battery(level: 1, charging: false, onPower: false)
+        s.refreshArt()
         return s
     }
 
@@ -135,9 +158,10 @@ extension PocketSnapshotTests {
             let shot = try music.render(allowed, at: time, scale: Self.storeScale, String?.none)
             _ = try storeSave(try #require(shot.cgImage), name)
         }
-        let busy = try #require(Self.busyCover())
-        let cover = try #require(LockCardContent.thumbnail(of: busy))
-        let card = LockCard(content: lockContent(cover: cover), still: Self.lockAt)
+        let cover = try #require(LockCardContent.thumbnail(of: try #require(Self.storeCovers["c2"])))
+        let content = LockCardContent(title: Self.storeTitles[2], artist: Self.storeArtists[2], album: Self.storeAlbums[2],
+                                      position: 3, count: 12, playing: true, elapsed: 67, duration: 222, at: Self.lockAt, cover: cover)
+        let card = LockCard(content: content, still: Self.lockAt)
         try storeShot(card, size: CGSize(width: 408, height: LockCard.size.height), "lock-card")
     }
 }
