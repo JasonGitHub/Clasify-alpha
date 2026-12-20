@@ -1,0 +1,170 @@
+14:18:05.333 wheel touch down menu
+14:18:05.448 wheel touch up after 114 ms
+14:18:05.464 wheel up menu after 112 ms, moved 0 deg
+14:18:05.500 move start: waited 27 ms for the first frame, part from value 0.12, from time 0.21, used 0.12
+14:18:05.766 move pop: 250 ms, 26 frames, 100 fps, longest gap 13 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 31, drawn steps 26, clocked yes, moves off the clock off; slow steps 13 ms at +33 ms (main idle 9.9 ms, main idle 1.0 ms, main tasks 1.0 ms, other 0.0 ms), 13 ms at +83 ms (main idle 11.1 ms, main tasks 1.0 ms, main tasks 0.4 ms, other 0.0 ms)
+14:18:05.916 wheel touch down menu
+14:18:05.998 wheel touch up after 82 ms
+14:18:06.015 wheel up menu after 79 ms, moved 0 deg
+14:18:06.053 move start: waited 27 ms for the first frame, part from value 0.12, from time 0.20, used 0.12
+14:18:06.315 move pop: 242 ms, 30 frames, 120 fps, longest gap 8 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 35, drawn steps 30, clocked yes, moves off the clock off; slow steps 8 ms at +17 ms (main idle 6.6 ms, main tasks 0.9 ms, main tasks 0.8 ms, other 0.0 ms), 8 ms at +33 ms (main idle 6.5 ms, main tasks 0.9 ms, main tasks 0.9 ms, other 0.0 ms)
+14:18:06.554 wheel touch down menu
+14:18:06.616 wheel turn starts 50 ms after down
+14:18:07.999 wheel touch up after 1445 ms
+14:18:08.002 wheel up menu after 1437 ms, moved 171 deg
+14:18:08.271 wheel touch down menu
+14:18:08.350 wheel turn starts 66 ms after down
+14:18:10.949 wheel touch up after 2678 ms
+14:18:10.951 wheel up menu after 2679 ms, moved 232 deg
+14:18:11.136 wheel touch down center
+14:18:11.216 wheel touch up after 80 ms
+14:18:11.234 wheel down center, event 118 ms old
+14:18:11.234 wheel up center after 79 ms, moved 0 deg
+14:18:11.340 move start: waited 55 ms for the first frame, part from value 0.03, from time 0.11, used 0.03
+14:18:11.817 move doors open: 442 ms, 48 frames, 106 fps, longest gap 25 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 60, drawn steps 48, clocked yes, moves off the clock off; slow steps 25 ms at +442 ms (main idle 6.1 ms, main idle 5.3 ms, main idle 5.2 ms, other 0.0 ms), 17 ms at +400 ms (main tasks 5.9 ms, reads:playlist list 3.8 ms, reads:list order 3.6 ms, other 0.0 ms)
+14:18:11.851 wheel touch down menu
+14:18:11.915 wheel turn starts 50 ms after down
+14:18:16.633 wheel touch up after 4782 ms
+14:18:16.638 wheel up menu after 4779 ms, moved 500 deg
+14:18:16.953 wheel touch down center
+14:18:17.033 wheel touch up after 80 ms
+14:18:17.046 wheel down center, event 112 ms old
+14:18:17.046 wheel up center after 79 ms, moved 0 deg
+14:18:17.047 wheel follow: turned 494°, covers 21, rests 2, longest rest 0.6 s, at end 0, letter 0, lift gap 0.29, 5.13 s
+14:18:17.167 move start: waited 95 ms for the first frame, part from value 0.01, from time 0.15, used 0.01
+14:18:17.491 move flip: 330 ms, 16 frames, 45 fps, longest gap 60 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 30; slow steps 60 ms at +204 ms (main tasks 49.2 ms, main idle 4.4 ms, main tasks 4.0 ms, other 0.0 ms), 59 ms at +263 ms (main tasks 46.5 ms, main tasks 7.6 ms, draw 4.5 ms, other 0.0 ms)
+14:18:17.506 wheel touch down menu
+14:18:17.583 wheel turn starts 66 ms after down
+14:18:17.949 wheel touch up after 443 ms
+14:18:17.952 wheel up menu after 437 ms, moved 92 deg
+14:18:18.227 wheel touch down center
+14:18:18.283 wheel touch up after 56 ms
+14:18:18.305 wheel down center, event 121 ms old
+14:18:18.305 wheel up center after 70 ms, moved 0 deg
+14:18:18.453 move start: started at stall
+14:18:18.829 move fly: 374 ms, 17 frames, 43 fps, longest gap 41 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 24; slow steps 41 ms at +374 ms (main tasks 23.4 ms, draw 12.3 ms, main tasks 4.1 ms, other 0.0 ms), 41 ms at +158 ms (main tasks 31.9 ms, main tasks 6.5 ms, main tasks 1.5 ms, other 0.0 ms)
+14:18:18.920 badge sent: lossless, 0 ms after the entry started
+14:18:19.028 badge shown: lossless, 510 ms after the song became current
+14:18:19.320 cover reloads: 45 loads in 1008 ms, 3 covers loaded more than once (most 19 times), 3 loaded again within 1 s of arriving, 0 of them wanted; not held: main art older set 1 (view, 12.7 s ago), cover flow album 39 (view), playlist cover 2 (view); top now; large sizes cover flow album 640x640 4 B/px (address 640x640) 20, cover flow album 1200x1200 4 B/px (address 1200x1200) 19, playlist cover 640x640 4 B/px (address 640x640) 2, main art older set 640x640 4 B/px (address 640x640) 1, small cache 128 covers, 46.1 of 80.0 MB, 219 dropped; large cache 7 covers, 19.7 of 20.0 MB, 155 dropped (since the last line)
+14:18:19.460 wheel touch down menu
+14:18:19.517 wheel touch up after 57 ms
+14:18:19.535 wheel up menu after 62 ms, moved 0 deg
+14:18:19.604 move start: waited 52 ms for the first frame, part from value 0.00, from time 0.03, used 0.00
+14:18:20.026 move fly back: 425 ms, 19 frames, 42 fps, longest gap 59 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 37; slow steps 59 ms at +425 ms (main tasks 28.9 ms, draw 17.4 ms, main tasks 6.5 ms, other 0.1 ms), 57 ms at +240 ms (main tasks 41.6 ms, main idle 4.5 ms, main tasks 4.0 ms, other 0.0 ms)
+14:18:20.056 wheel touch down menu
+14:18:20.117 wheel turn starts 41 ms after down
+14:18:20.401 cover reloads: 20 loads in 1081 ms, 2 covers loaded more than once (most 6 times), 2 loaded again within 1 s of arriving, 0 of them wanted; not held: cover flow album 12 (view); top albumPanel; large sizes cover flow album 1200x1200 4 B/px (address 1200x1200) 6, cover flow album 640x640 4 B/px (address 640x640) 6, small cache 128 covers, 46.1 of 80.0 MB, 0 dropped; large cache 4 covers, 18.7 of 20.0 MB, 23 dropped (since the last line)
+14:18:20.451 wheel touch up after 395 ms
+14:18:20.452 wheel up menu after 404 ms, moved 101 deg
+14:18:20.739 wheel touch down menu
+14:18:20.768 wheel turn starts 33 ms after down
+14:18:21.058 wheel touch up after 318 ms
+14:18:21.059 wheel up menu after 337 ms, moved 79 deg
+14:18:21.297 wheel touch down next
+14:18:21.337 wheel turn starts 37 ms after down
+14:18:21.600 wheel touch up after 303 ms
+14:18:21.600 wheel up next after 312 ms, moved 71 deg
+14:18:21.843 wheel touch down menu
+14:18:21.883 wheel turn starts 41 ms after down
+14:18:22.192 wheel touch up after 348 ms
+14:18:22.192 wheel up menu after 362 ms, moved 76 deg
+14:18:22.433 wheel touch down next
+14:18:22.480 wheel turn starts 33 ms after down
+14:18:22.800 wheel touch up after 366 ms
+14:18:22.801 wheel up next after 370 ms, moved 70 deg
+14:18:23.442 wheel touch down center
+14:18:23.534 wheel touch up after 92 ms
+14:18:23.559 wheel down center, event 158 ms old
+14:18:23.559 wheel up center after 112 ms, moved 0 deg
+14:18:23.726 move start: waited 107 ms for the first frame, part from value 0.01, from time 0.15, used 0.01
+14:18:24.085 move fly: 377 ms, 15 frames, 37 fps, longest gap 47 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 23; slow steps 47 ms at +98 ms (main tasks 40.2 ms, main idle 4.1 ms, main tasks 1.7 ms, other 0.0 ms), 46 ms at +377 ms (main tasks 22.7 ms, draw 15.3 ms, main tasks 3.9 ms, other 0.0 ms)
+14:18:24.421 badge sent: lossless, 0 ms after the entry started
+14:18:24.566 cover reloads: 44 loads in 1005 ms, 3 covers loaded more than once (most 18 times), 3 loaded again within 1 s of arriving, 0 of them wanted; not held: main art older set 1 (view, 17.8 s ago), cover flow album 38 (view), playlist cover 2 (view); top now; large sizes cover flow album 640x640 4 B/px (address 640x640) 20, cover flow album 1200x1200 4 B/px (address 1200x1200) 18, playlist cover 640x640 4 B/px (address 640x640) 2, main art older set 640x640 4 B/px (address 640x640) 1, small cache 130 covers, 46.8 of 80.0 MB, 0 dropped; large cache 7 covers, 15.6 of 20.0 MB, 39 dropped (since the last line)
+14:18:24.654 badge shown: lossless, 1013 ms after the song became current
+14:18:25.580 cover reloads: 60 loads in 1014 ms, 2 covers loaded more than once (most 30 times), 2 loaded again within 1 s of arriving, 0 of them wanted; not held: cover flow album 60 (view); top now; large sizes cover flow album 1200x1200 4 B/px (address 1200x1200) 30, cover flow album 640x640 4 B/px (address 640x640) 30, small cache 130 covers, 46.8 of 80.0 MB, 0 dropped; large cache 7 covers, 15.6 of 20.0 MB, 60 dropped (since the last line)
+14:18:26.583 cover reloads: 62 loads in 1003 ms, 2 covers loaded more than once (most 31 times), 2 loaded again within 1 s of arriving, 0 of them wanted; not held: cover flow album 62 (view); top now; large sizes cover flow album 1200x1200 4 B/px (address 1200x1200) 31, cover flow album 640x640 4 B/px (address 640x640) 31, small cache 130 covers, 46.8 of 80.0 MB, 0 dropped; large cache 7 covers, 15.6 of 20.0 MB, 62 dropped (since the last line)
+14:18:27.599 cover reloads: 61 loads in 1016 ms, 2 covers loaded more than once (most 31 times), 2 loaded again within 1 s of arriving, 0 of them wanted; not held: cover flow album 61 (view); top now; large sizes cover flow album 1200x1200 4 B/px (address 1200x1200) 31, cover flow album 640x640 4 B/px (address 640x640) 30, small cache 130 covers, 46.8 of 80.0 MB, 0 dropped; large cache 7 covers, 19.7 of 20.0 MB, 61 dropped (since the last line)
+14:18:27.812 wheel touch down menu
+14:18:27.867 wheel touch up after 55 ms
+14:18:27.892 wheel up menu after 62 ms, moved 0 deg
+14:18:27.939 move start: waited 26 ms for the first frame, part from value 0.00, from time 0.01, used 0.00
+14:18:28.333 move fly back: 398 ms, 20 frames, 48 fps, longest gap 59 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 34; slow steps 59 ms at +225 ms (main tasks 42.8 ms, main idle 4.4 ms, main tasks 3.9 ms, other 0.0 ms), 50 ms at +276 ms (main tasks 44.2 ms, main idle 4.6 ms, main tasks 1.5 ms, other 0.0 ms)
+14:18:28.614 wheel touch down menu
+14:18:28.634 cover reloads: 25 loads in 1035 ms, 2 covers loaded more than once (most 9 times), 2 loaded again within 1 s of arriving, 0 of them wanted; not held: cover flow album 17 (view); top albumPanel; large sizes cover flow album 640x640 4 B/px (address 640x640) 9, cover flow album 1200x1200 4 B/px (address 1200x1200) 8, small cache 130 covers, 46.8 of 80.0 MB, 0 dropped; large cache 4 covers, 18.7 of 20.0 MB, 28 dropped (since the last line)
+14:18:28.668 wheel touch up after 53 ms
+14:18:28.687 wheel up menu after 70 ms, moved 0 deg
+14:18:28.773 move start: waited 55 ms for the first frame, part from value 0.00, from time 0.05, used 0.00
+14:18:29.074 move flip: 326 ms, 19 frames, 55 fps, longest gap 33 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 37; slow steps 33 ms at +33 ms (main tasks 25.4 ms, draw 5.9 ms, main tasks 1.7 ms, other 0.0 ms), 28 ms at +187 ms (main tasks 19.1 ms, main tasks 3.4 ms, draw 2.2 ms, other 0.0 ms)
+14:18:29.234 wheel touch down menu
+14:18:29.268 wheel turn starts 41 ms after down
+14:18:30.517 wheel touch up after 1283 ms
+14:18:30.518 wheel up menu after 1287 ms, moved 314 deg
+14:18:30.832 wheel touch down center
+14:18:30.909 wheel touch up after 76 ms
+14:18:30.914 wheel down center, event 104 ms old
+14:18:30.914 wheel up center after 62 ms, moved 0 deg
+14:18:30.914 wheel follow: turned 308°, covers 13, rests 0, longest rest 0.0 s, at end 0, letter 0, lift gap 0.15, 1.64 s
+14:18:30.974 move start: waited 41 ms for the first frame, part from value 0.00, from time 0.03, used 0.00
+14:18:31.321 move flip: 345 ms, 24 frames, 67 fps, longest gap 42 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 35; slow steps 42 ms at +58 ms (main tasks 34.3 ms, main tasks 3.9 ms, main idle 2.1 ms, other 0.0 ms), 17 ms at +82 ms (main idle 4.5 ms, main idle 4.1 ms, main tasks 3.3 ms, other 0.0 ms)
+14:18:32.017 wheel touch down menu
+14:18:32.060 wheel turn starts 58 ms after down
+14:18:32.823 wheel touch up after 806 ms
+14:18:32.824 wheel up menu after 837 ms, moved 161 deg
+14:18:33.013 wheel touch down center
+14:18:33.073 wheel touch up after 60 ms
+14:18:33.092 wheel down center, event 106 ms old
+14:18:33.092 wheel up center after 70 ms, moved 0 deg
+14:18:33.226 move start: waited 40 ms for the first frame, part from value 0.00, from time 0.02, used 0.00
+14:18:33.606 move fly: 383 ms, 24 frames, 60 fps, longest gap 18 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 49; slow steps 18 ms at +185 ms (main idle 4.4 ms, main tasks 3.3 ms, main idle 3.1 ms, other 0.0 ms), 17 ms at +250 ms (main idle 6.0 ms, main idle 3.7 ms, main idle 2.9 ms, other 0.0 ms)
+14:18:33.912 badge sent: lossless, 0 ms after the entry started
+14:18:34.103 badge shown: lossless, 1005 ms after the song became current
+14:18:36.315 wheel touch down menu
+14:18:36.427 wheel touch up after 111 ms
+14:18:36.428 wheel up menu after 120 ms, moved 0 deg
+14:18:36.475 move start: waited 34 ms for the first frame, part from value 0.00, from time 0.01, used 0.00
+14:18:36.592 wheel touch down menu
+14:18:36.722 wheel touch up after 130 ms
+14:18:36.737 wheel up menu after 137 ms, moved 0 deg
+14:18:36.743 move fly back: 252 ms, 16 frames, 60 fps, longest gap 30 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 33; slow steps 30 ms at +197 ms (main tasks 14.3 ms, main idle 5.8 ms, main idle 4.7 ms, other 0.0 ms), 22 ms at +122 ms (main tasks 5.6 ms, main idle 5.4 ms, main tasks 3.3 ms, other 0.0 ms)
+14:18:36.776 move start: waited 4 ms for the first frame, part from value 0.05, from time 0.00, used 0.00
+14:18:37.073 move flip: 326 ms, 20 frames, 58 fps, longest gap 34 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 36; slow steps 34 ms at +34 ms (main tasks 28.9 ms, main idle 3.1 ms, draw 1.3 ms, other 0.0 ms), 18 ms at +211 ms (main tasks 7.0 ms, main idle 5.6 ms, main tasks 2.5 ms, other 0.0 ms)
+14:18:37.549 wheel touch down menu
+14:18:37.624 wheel touch up after 75 ms
+14:18:37.639 wheel up menu after 87 ms, moved 0 deg
+14:18:37.730 move start: waited 51 ms for the first frame, part from value 0.06, from time 0.15, used 0.06
+14:18:38.042 move doors close: 233 ms, 29 frames, 120 fps, longest gap 8 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 41, drawn steps 29, clocked yes, moves off the clock off; slow steps 8 ms at +8 ms (main tasks 7.3 ms, main tasks 1.0 ms, other 0.0 ms), 8 ms at +17 ms (main tasks 7.4 ms, main tasks 0.9 ms, other 0.0 ms)
+14:18:38.792 cover reloads: 58 loads in 1147 ms, 4 covers loaded more than once (most 10 times), 4 loaded again within 1 s of arriving, 0 of them wanted; not held: cover flow album 36 (view); top main (half); large sizes cover flow album 640x640 4 B/px (address 640x640) 29, cover flow album 1320x1320 4 B/px (address 1320x1320) 7, small cache 143 covers, 51.5 of 80.0 MB, 0 dropped; large cache 6 covers, 19.3 of 20.0 MB, 76 dropped (since the last line)
+14:18:43.918 wheel touch down menu
+14:18:44.008 wheel touch up after 90 ms
+14:18:44.025 wheel up menu after 112 ms, moved 0 deg
+14:18:44.129 wheel touch down menu
+14:18:44.192 wheel touch up after 62 ms
+14:18:44.208 wheel up menu after 70 ms, moved 0 deg
+14:18:44.979 wheel touch down menu
+14:18:45.090 wheel turn starts 120 ms after down
+14:18:45.774 wheel touch up after 795 ms
+14:18:45.775 wheel up menu after 795 ms, moved 178 deg
+14:18:45.961 wheel touch down center
+14:18:46.007 wheel touch up after 46 ms
+14:18:46.026 wheel down center, event 98 ms old
+14:18:46.026 wheel up center after 62 ms, moved 0 deg
+14:18:46.077 move start: waited 27 ms for the first frame, part from value 0.12, from time 0.20, used 0.12
+14:18:46.243 wheel touch down menu
+14:18:46.273 wheel turn starts 20 ms after down
+14:18:46.342 move push: 242 ms, 30 frames, 120 fps, longest gap 8 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 35, drawn steps 30, clocked yes, moves off the clock off; slow steps 8 ms at +8 ms (main tasks 3.1 ms, main idle 2.4 ms, draw 1.3 ms, other 0.0 ms), 8 ms at +17 ms (main idle 5.4 ms, main tasks 2.0 ms, main tasks 1.0 ms, other 0.0 ms)
+14:18:46.758 wheel touch up after 515 ms
+14:18:46.759 wheel up menu after 520 ms, moved 225 deg
+14:18:46.928 wheel touch down center
+14:18:46.991 wheel touch up after 63 ms
+14:18:47.008 wheel down center, event 105 ms old
+14:18:47.009 wheel up center after 70 ms, moved 0 deg
+14:18:47.060 move start: waited 31 ms for the first frame, part from value 0.12, from time 0.24, used 0.12
+14:18:47.329 move push: 250 ms, 31 frames, 120 fps, longest gap 8 ms, screen max 120, low power no, thermal nominal, reduce motion no, asked 120 yes, display 8.3 ms, link ticks 36, drawn steps 31, clocked yes, moves off the clock off; slow steps 8 ms at +17 ms (main idle 5.8 ms, main tasks 1.5 ms, main tasks 0.9 ms, other 0.0 ms), 8 ms at +25 ms (main idle 4.8 ms, main tasks 2.6 ms, main tasks 1.0 ms, other 0.0 ms)
+14:18:47.413 wheel touch down menu
+14:18:47.457 wheel turn starts 37 ms after down
+14:18:47.866 wheel touch up after 453 ms
+14:18:47.867 wheel up menu after 454 ms, moved 33 deg
+14:18:48.025 wheel touch down center
+14:18:48.095 wheel touch up after 70 ms
+14:18:48.100 wheel down center, event 97 ms old
+14:18:48.100 wheel up center after 70 ms, moved 0 deg
