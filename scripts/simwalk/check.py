@@ -9,7 +9,10 @@ Checks (each one a name for --gate):
   bounce   a move trace's list box edge moves one way, then back (the 150 end bounce)
   reloads  a "cover reloads" line with covers loaded again within 1 s of arriving while the
            screen is still (the 153 Now Playing loop)
-  noload   "asks with no load" with a count above 0 (Builder 3's line)
+  noload   a "cover reloads" line whose "asks with no load" names a kind that belongs to the top
+           screen (Cover Flow album on Cover Flow or the album panel, main art now on the main
+           menu, playing on Now Playing). Other refused asks are expected (the hidden Cover Flow
+           strip under Now Playing is refused by design) and only reported
   stall    "move start: started at stall"
   steps    a walk step that failed, or no "simwalk done" (a crash or a stuck screen)
 
@@ -23,7 +26,10 @@ import sys
 TIME = re.compile(r"^(\d\d):(\d\d):(\d\d)\.(\d\d\d) (.*)$")
 TRACE = re.compile(r"^move trace (\S+(?: back)?) seq (\d+) ticks (\d+) of (\d+): (.*)$")
 RELOADS = re.compile(r"^cover reloads: .*?(\d+) loaded again within 1 s of arriving")
-NO_LOAD = re.compile(r"(\d+) asks? with no load")
+NO_LOAD = re.compile(r"asks with no load: (\d+) \((.*); top (\S+)\)$")
+NO_LOAD_KIND = re.compile(r"^(.+) (\d+)$")
+# A refused ask of one of these kinds is a fault when its screen is on top.
+OWN_KINDS = {"cover flow album": {"coverFlow", "albumPanel"}, "main art now": {"main"}, "playing": {"now"}}
 # A line that says the screen or the wheel moved (a still window has none of these).
 ACTIVITY = ("move ", "wheel ", "flow ", "cover flow ", "glide", "touch ")
 STILL_WINDOW = 1.0  # a "cover reloads" line counts the second before it
@@ -117,8 +123,35 @@ def reloads(log):
     return findings
 
 
-def no_loads(log):
-    return [f"noload: {text[:100]}" for _, text in log for m in [NO_LOAD.search(text)] if m and int(m[1]) > 0]
+def no_load_asks(text):
+    """(total, {kind: count}, top screen) of a line's "asks with no load" part, or None."""
+    m = NO_LOAD.search(text)
+    if not m:
+        return None
+    kinds = {}
+    for part in m[2].split(", "):
+        k = NO_LOAD_KIND.match(part.strip())
+        if k:
+            kinds[k[1]] = int(k[2])
+    return int(m[1]), kinds, m[3]
+
+
+def no_loads(log, expected=None):
+    """Refused asks of the top screen's own kind. Other refused asks go to `expected` if given."""
+    findings = []
+    for _, text in log:
+        asks = no_load_asks(text)
+        if not asks:
+            continue
+        _, kinds, top = asks
+        for kind, n in kinds.items():
+            if n <= 0:
+                continue
+            if top in OWN_KINDS.get(kind, ()):
+                findings.append(f"noload: {kind} {n} with top {top} ({text[:80]}…)")
+            elif expected is not None:
+                expected.append(f"noload expected: {kind} {n} with top {top}")
+    return findings
 
 
 def stalls(log):
@@ -135,12 +168,15 @@ def steps(log):
 def run(text, gates, walk=True):
     """(failed, report lines)."""
     log = lines(text)
-    found = {"bounce": bounces(log), "reloads": reloads(log), "noload": no_loads(log), "stall": stalls(log)}
+    expected = []
+    found = {"bounce": bounces(log), "reloads": reloads(log), "noload": no_loads(log, expected), "stall": stalls(log)}
     report, failed = [], False
     for name in CHECKS:
         gated = name in gates
         report.append(f"{name}: {len(found[name])} found ({'gate' if gated else 'report only'})")
         report += ["  " + f for f in found[name]]
+        if name == "noload":
+            report += ["  " + e for e in expected]
         failed |= gated and bool(found[name])
     if walk:
         missing = steps(log)
