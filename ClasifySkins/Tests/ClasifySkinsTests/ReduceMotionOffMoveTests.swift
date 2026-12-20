@@ -84,7 +84,7 @@ import Testing
         return s
     }
 
-    /// The x of each move marker (a pure red pixel) in the window's picture, in points.
+    /// The x of each move marker (a red pixel) in the window's picture, in points.
     static func markers(_ image: CGImage) -> [Double] {
         let width = image.width, height = image.height
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
@@ -96,7 +96,8 @@ import Testing
         for y in 0..<height {
             for x in 0..<width {
                 let i = (y * width + x) * 4
-                if bytes[i] > 200 && bytes[i + 1] < 60 && bytes[i + 2] < 60 { xs.insert(x) }
+                // Red, also when a part-way place blends the 1 point marker with its neighbors.
+                if Int(bytes[i]) - Int(max(bytes[i + 1], bytes[i + 2])) > 60 { xs.insert(x) }
             }
         }
         return xs.sorted().map { Double($0) / scale }
