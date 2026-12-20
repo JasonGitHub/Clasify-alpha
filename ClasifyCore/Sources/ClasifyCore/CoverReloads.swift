@@ -16,6 +16,9 @@ public struct CoverReloads: Sendable {
     private var notHeld: [NotHeldAsker.Kind: [NotHeldAsker.Via: Int]] = [:]
     private var olderAges: (low: Double, high: Double)?
     private var sizes: [String: Int] = [:]
+    /// Plan 3 PR 3 (the phone): asks of covers not in use, which the gate left in memory only,
+    /// with no load, by where they come from.
+    private var noLoad: [NotHeldAsker.Kind: Int] = [:]
     /// The top screen's name at the loader's last tick (`NotHeldAsker.screenName`). It stays over a new count.
     public var screen: String?
 
@@ -44,15 +47,25 @@ public struct CoverReloads: Sendable {
         return line
     }
 
-    /// The line once a second of loads is over, then a new count. Nil before, or with no repeat.
+    /// Plan 3 PR 3 (the phone): a view asked for a cover that is not in use, and the gate started
+    /// no load. The line of the second that ended before it, if any.
+    public mutating func askedNoLoad(_ kind: NotHeldAsker.Kind, now: Double) -> String? {
+        let line = tick(now: now)
+        if start == nil { start = now }
+        noLoad[kind, default: 0] += 1
+        return line
+    }
+
+    /// The line once a second of loads is over, then a new count. Nil before, or with no repeat
+    /// and no ask the gate left with no load.
     public mutating func tick(now: Double) -> String? {
         guard let start, now - start >= Self.window else { return nil }
         let repeated = perCover.values.filter { $0 > 1 }
-        let line = repeated.isEmpty && soonAgain.isEmpty ? nil
+        let line = repeated.isEmpty && soonAgain.isEmpty && noLoad.isEmpty ? nil
             : "cover reloads: \(loads) loads in \(Int(((now - start) * 1000).rounded())) ms, "
                 + "\(repeated.count) cover\(repeated.count == 1 ? "" : "s") loaded more than once (most \(repeated.max() ?? 1) times), "
                 + "\(soonAgain.count) loaded again within 1 s of arriving, \(wantedAgain.count) of them wanted"
-                + notHeldField
+                + notHeldField + noLoadField
         let lastScreen = self.screen
         self = CoverReloads()
         self.screen = lastScreen
@@ -88,6 +101,14 @@ public struct CoverReloads: Sendable {
                 .map { "\($0.key) \($0.value)" }.joined(separator: ", ")
         }
         return field
+    }
+
+    /// Plan 3 PR 3: "; asks with no load: 12 (cover flow album 10, other 2; top now)", or "".
+    private var noLoadField: String {
+        guard !noLoad.isEmpty else { return "" }
+        let total = noLoad.values.reduce(0, +)
+        let kinds = noLoad.sorted { $0.key < $1.key }.map { "\($0.key.words) \($0.value)" }
+        return "; asks with no load: \(total) (" + kinds.joined(separator: ", ") + "; top " + (screen ?? "unknown") + ")"
     }
 
     private static func seconds(_ value: Double) -> String {

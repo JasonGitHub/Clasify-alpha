@@ -17,6 +17,31 @@ import Testing
         return s
     }
 
+    /// Plan 3 PR 3 (Codex on #1130): with `sel` ahead of where the strip shows (the thumb's
+    /// follow, a drag), every Cover Flow cover in use is in the line, so the loader's beat starts
+    /// none of them outside the line's limit. The drawn ones the order around `sel` lacks come
+    /// right after its large covers, nearest to the shown place first, before the ring.
+    @Test func coversDrawnAwayFromSelJoinTheLineBeforeTheRing() {
+        var s = hundred()
+        s.top.sel = 50
+        s.flowGesture = .drag(start: 47.4, travel: 0)  // shows 47.4: sel is 2.6 places ahead
+        for near in [30, 0] {
+            let order = s.coverFlowLoadOrder(near: near, ahead: 1, now: 200)
+            let line = Set(order)
+            #expect(order.count == line.count)  // each cover once
+            let inUse = s.coversInUse(large: true, now: 200).subtracting(s.coversInUse(large: true, now: 200, flowFrame: nil))
+            #expect(inUse.isSubset(of: line))
+            #expect(inUse.contains("L45") && inUse.contains("c40"))  // around 47, not around 50
+            // Right after sel's own large covers (the first 20 as before), large first, nearest first.
+            #expect(Array(order[0..<20]) == s.coverFlowLoadOrder(near: 0, ahead: 1).prefix(20).map { $0 })
+            #expect(Array(order[20..<23]) == ["L47", "L46", "L45"])
+            #expect(order.firstIndex(of: "c40")! < 30)
+        }
+        // At rest: the same order as before.
+        s.flowGesture = nil
+        #expect(s.coverFlowLoadOrder(near: 30, ahead: 1, now: 200) == s.coverFlowLoadOrder(near: 30, ahead: 1))
+    }
+
     @Test func theMiddlesLargeCoverComesFirstThenTheDrawnSmallOnesThenTheOtherLargeOnesThenTheRing() {
         var s = hundred()
         #expect(s.top.screen == .coverFlow)

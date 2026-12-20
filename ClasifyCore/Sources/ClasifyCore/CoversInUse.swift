@@ -9,6 +9,11 @@ extension AppState {
     /// `large`: the phone, which draws large covers (Now Playing, Cover Flow's middle).
     /// `now`: the skins' clock (`Date.timeIntervalSinceReferenceDate`), as the first run's times.
     public func coversInUse(large: Bool = false, now: Double) -> Set<String> {
+        coversInUse(large: large, now: now, flowFrame: coverFlowHeldFrame)
+    }
+
+    /// `coversInUse` with Cover Flow's covers taken from `flowFrame` (nil: none).
+    func coversInUse(large: Bool, now: Double, flowFrame: Frame?) -> Set<String> {
         var ids: Set<String> = []
         // The large covers too, which load in the background when the menu opens.
         if isHalf(top.screen) {
@@ -16,8 +21,12 @@ extension AppState {
             ids.formUnion((mainArt + nextArt).flatMap { [$0.coverID, $0.largeCoverID] }.compactMap { $0 })
         }
         // Cover Flow: the middle album and the 7 on each side that `CoverFlowStrip` draws, also
-        // behind the song panel.
-        ids.formUnion(coverFlowCovers(large: large))  // CLA-202, CLA-235: playlists too
+        // behind the song panel, and (plan 3 PR 3, the 153 loop) under Now Playing reached by the
+        // cover's flight, where the strip stays built for the flight back (`coverFlowHeldFrame`).
+        // During a drag, a coast or the thumb's follow: around where the strip shows (the glide
+        // step of the cover ask test: one more cover on the far side than at rest).
+        let flowPos = flowFrame != nil && flowFrame == coverFlowFrame ? coverFlowShownPos(at: now) : nil
+        ids.formUnion(coverFlowCovers(large: large, at: flowFrame, pos: flowPos))  // CLA-202, CLA-235: playlists too
         // The iPhone first run (PR C): the person's covers that ride in while "Music" is written.
         if firstRunFade, firstRun.holdsCovers(at: now) {
             ids.formUnion(firstRun.covers)
@@ -35,6 +44,28 @@ extension AppState {
             ids.insert(next)
         }
         return ids
+    }
+}
+
+extension AppState {
+    /// Plan 3 PR 3: Cover Flow's frame while its covers are drawn: Cover Flow and its song panel
+    /// (`coverFlowFrame`), and Now Playing reached by the cover's flight (`nowOverCovers`,
+    /// `nowOverPanel`), which keeps `PocketCoverFlow` as the screen, the strip built under it for
+    /// the flight back. Nil on other screens.
+    public var coverFlowHeldFrame: Frame? {
+        if let frame = coverFlowFrame { return frame }
+        guard nowOverCovers || nowOverPanel else { return nil }
+        return stack.last { $0.screen == .coverFlow }
+    }
+
+    /// Plan 3 PR 3 (Codex on #1130): the covers held only for the flight back: Cover Flow's under
+    /// Now Playing reached by the flight that no other use holds (not the playing or the next
+    /// song's, Codex again). They stay in memory, but no new load starts for them there (the strip
+    /// is hidden, its load line is closed); Cover Flow loads them through its line when it shows
+    /// again. Empty on other screens.
+    public func coversHeldForTheFlightBack(large: Bool, now: Double) -> Set<String> {
+        guard coverFlowFrame == nil, let frame = coverFlowHeldFrame else { return [] }
+        return coverFlowCovers(large: large, at: frame).subtracting(coversInUse(large: large, now: now, flowFrame: nil))
     }
 }
 
@@ -86,5 +117,29 @@ public struct MainArtHold: Sendable {
             fadeEnds = now + Self.fadeHold
         }
         return now < fadeEnds ? shown.union(fading) : shown
+    }
+}
+
+/// Plan 3 PR 3 (Rule 1): the phone's cover loader loads only covers in use. A screen that
+/// leaves still draws for its slide or its doors (0.28 s on the phone), and Cover Flow's strip
+/// for the doors' close, so a cover stays held for `leaveHold` after it leaves `coversInUse`.
+/// Times are seconds on one steady clock (the loader passes `CACurrentMediaTime()`).
+public struct CoverLeaveHold: Sendable {
+    /// The phone's screen slide and Cover Flow's doors (0.28 s), with a margin.
+    public static let leaveHold = 0.5
+
+    private var held: Set<String> = []
+    /// When each held cover left the covers in use.
+    private var leftAt: [String: Double] = [:]
+
+    public init() {}
+
+    /// The covers to hold now: `inUse`, and those that left it less than `leaveHold` ago.
+    public mutating func held(inUse: Set<String>, now: Double) -> Set<String> {
+        for id in held where !inUse.contains(id) && leftAt[id] == nil { leftAt[id] = now }
+        for id in inUse { leftAt[id] = nil }
+        leftAt = leftAt.filter { now - $0.value < Self.leaveHold }
+        held = inUse.union(leftAt.keys)
+        return held
     }
 }
