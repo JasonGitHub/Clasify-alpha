@@ -2433,13 +2433,18 @@ public struct AppState: Equatable, Sendable {
     /// CLA-202: the large cover IDs that Cover Flow draws now: the middle album's and those of
     /// the `coverFlowLargeNear` albums on each side. Empty when Cover Flow does not show. The
     /// phone's cover loader keeps them in memory, so a turn back to them never waits for disk.
-    public var coverFlowLargeCovers: Set<String> {
-        guard let frame = coverFlowFrame else { return [] }
+    public var coverFlowLargeCovers: Set<String> { coverFlowLargeCovers(at: coverFlowFrame) }
+
+    /// Plan 3 PR 3: `coverFlowLargeCovers` for Cover Flow's frame `frame` (nil: none). `pos`:
+    /// where the strip shows during a drag, a coast or the thumb's follow (nil: at rest on
+    /// `frame.sel`); `CoverFlowStrip` draws the large covers around `pos` rounded.
+    func coverFlowLargeCovers(at frame: Frame?, pos: Double? = nil) -> Set<String> {
+        guard let frame else { return [] }
         let list = coverFlowAlbums  // CLA-220: with the playlists in it
         guard !list.isEmpty else { return [] }
         let large = albumLargeCovers, near = Self.coverFlowLargeNear
-        let sel = min(max(frame.sel, 0), list.count - 1)
-        return Set(list[max(0, sel - near)...min(list.count - 1, sel + near)].compactMap { large[$0.id] })
+        let last = list.count - 1, mid = min(max(pos.map { Int($0.rounded()) } ?? frame.sel, 0), last)
+        return Set(list[max(0, mid - near)...min(last, mid + near)].compactMap { large[$0.id] })
     }
 
     /// The small covers on each side of the middle that `CoverFlowStrip` draws.
@@ -2449,18 +2454,33 @@ public struct AppState: Equatable, Sendable {
     /// covers of the middle item and `coverFlowSmallNear` on each side of `coverFlowAlbums`
     /// (playlists included, CLA-220), and with `large` (the phone) `coverFlowLargeCovers`.
     /// Empty when Cover Flow does not show.
-    public func coverFlowCovers(large: Bool) -> Set<String> {
-        guard let frame = coverFlowFrame else { return [] }
+    public func coverFlowCovers(large: Bool) -> Set<String> { coverFlowCovers(large: large, at: coverFlowFrame) }
+
+    /// Plan 3 PR 3: `coverFlowCovers` for Cover Flow's frame `frame` (nil: none). `pos`: where
+    /// the strip shows during a drag, a coast or the thumb's follow (nil: at rest on
+    /// `frame.sel`). Between two places `CoverFlowStrip` draws `coverFlowSmallNear` beyond each
+    /// of the two nearest (its `low...high`), so one more on the far side than at rest.
+    func coverFlowCovers(large: Bool, at frame: Frame?, pos: Double? = nil) -> Set<String> {
+        guard let frame else { return [] }
         let list = coverFlowAlbums, covers = albumCovers
         var ids: Set<String> = []
         if !list.isEmpty {
-            let sel = min(max(frame.sel, 0), list.count - 1), near = Self.coverFlowSmallNear
-            for item in list[max(0, sel - near)...min(list.count - 1, sel + near)] {
+            let near = Self.coverFlowSmallNear
+            let last = list.count - 1, clamp = { (k: Int) in min(max(k, 0), last) }
+            let down = clamp(pos.map { Int($0.rounded(.down)) } ?? frame.sel), up = clamp(pos.map { Int($0.rounded(.up)) } ?? frame.sel)
+            for item in list[max(0, down - near)...min(last, up + near)] {
                 if let id = covers[item.id] { ids.insert(id) }
             }
         }
-        if large { ids.formUnion(coverFlowLargeCovers) }
+        if large { ids.formUnion(coverFlowLargeCovers(at: frame, pos: pos)) }
         return ids
+    }
+
+    /// Plan 3 PR 3 (the glide step of the cover ask test): where Cover Flow's strip shows at
+    /// `now` while a finger drags it, it coasts, or it follows the thumb; nil at rest. The same
+    /// place `PocketCoverFlow` draws (`flowShownPos`, else `wheelShownPos`).
+    public func coverFlowShownPos(at now: Double) -> Double? {
+        flowShownPos(at: now) ?? wheelShownPos(at: now)
     }
 
     /// CLA-367 (log only): the albums Cover Flow draws now (as `coverFlowCovers`) that have no
@@ -2534,7 +2554,12 @@ public struct AppState: Equatable, Sendable {
     /// places, nearest first), then the rest of the ring (`coverFlowPreload` with `near`; 0
     /// after a memory warning: no ring). Each cover once. A cover that leaves this list before
     /// its load starts is never loaded. Empty when Cover Flow does not show.
-    public func coverFlowLoadOrder(near: Int, ahead: Int) -> [String] {
+    /// `now` (plan 3 PR 3, Codex on #1130): while the strip shows away from `sel` (a drag, a
+    /// coast, the thumb's follow, where `sel` runs ahead of the spring), the covers it draws
+    /// there (`coversInUse`) that the order above lacks come right after the large covers near
+    /// `sel`, before the ring: they are on screen now, the ring is only read ahead. So every
+    /// Cover Flow cover in use starts through the line, within its limit.
+    public func coverFlowLoadOrder(near: Int, ahead: Int, now: Double? = nil) -> [String] {
         guard let frame = coverFlowFrame else { return [] }
         let list = coverFlowAlbums
         guard !list.isEmpty else { return [] }
@@ -2549,6 +2574,14 @@ public struct AppState: Equatable, Sendable {
         for i in [sel] + (1...Self.coverFlowLargeNear).flatMap({ [sel + way * $0, sel - way * $0] })
         where list.indices.contains(i) {
             add(large[list[i].id])
+        }
+        if let now, let pos = coverFlowShownPos(at: now) {
+            let drawn = coverFlowCovers(large: true, at: frame, pos: pos), small = albumCovers
+            let last = list.count - 1, span = Self.coverFlowSmallNear + 1
+            let low = min(max(Int(pos.rounded(.down)) - span, 0), last), high = max(min(Int(pos.rounded(.up)) + span, last), low)
+            let nearest = (low...high).sorted { abs(Double($0) - pos) < abs(Double($1) - pos) }
+            for k in nearest { if let id = large[list[k].id], drawn.contains(id) { add(id) } }
+            for k in nearest { if let id = small[list[k].id], drawn.contains(id) { add(id) } }
         }
         if near > 0 { coverFlowPreload(near: max(near, Self.coverFlowSmallNear), ahead: ahead).forEach(add) }
         return ids

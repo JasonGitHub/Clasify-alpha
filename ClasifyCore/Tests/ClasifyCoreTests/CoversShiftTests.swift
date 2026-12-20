@@ -31,6 +31,17 @@ import Testing
         #expect(Store.coversShift(from: before, to: next))
     }
 
+    /// Plan 3 PR 3: a new playing song shifts too, so Now Playing's new covers are held (and may
+    /// load) in the turn it asks for them, not at the next beat.
+    @Test func aNewPlayingSongShifts() {
+        var before = mainMenu()
+        before.current = TrackRef(playlist: Playlist.likedSongsID, track: "a")
+        var after = before
+        after.current = TrackRef(playlist: Playlist.likedSongsID, track: "b")
+        #expect(Store.coversShift(from: before, to: after))
+        #expect(!Store.coversShift(from: before, to: before))
+    }
+
     /// The pop itself: one call, in the turn of the press, before any beat.
     @Test func aPopToTheMainMenuCallsTheHookOnce() {
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: Self.onSettings(),
