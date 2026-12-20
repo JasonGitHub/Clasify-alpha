@@ -53,10 +53,9 @@ import Testing
         #expect(Self.coverFlow())
     }
 
-    /// The bytes of stack that `body` used on a thread of its own, from a 1 MB stack filled with
-    /// 0xA5 before it starts.
-    static func highWater(_ body: @escaping () -> Void) -> Int {
-        let size = 1 << 20
+    /// The bytes of stack that `body` used on a thread of its own, from a stack of `size` bytes
+    /// (1 MB unless given) filled with 0xA5 before it starts.
+    static func highWater(size: Int = 1 << 20, _ body: @escaping () -> Void) -> Int {
         var raw: UnsafeMutableRawPointer?
         guard posix_memalign(&raw, 16_384, size) == 0, let base = raw else { return -1 }
         defer { free(base) }
@@ -107,6 +106,37 @@ import Testing
         #if canImport(Darwin)
         #expect(used < 400 * 1024, "reduce used \(used / 1024) KB of stack (limit 400 KB); a macOS test thread has 512 KB")
         #endif
+    }
+
+    /// CLA-392: the simulator walk (Debug) crashed with a stack overflow in `Store.prepare`, on a
+    /// 512 KB cooperative thread: tracksRefreshed of Liked Songs with Albums open runs
+    /// applyRefresh -> keepSelection -> rows(for:) -> tracks(in:). The thread the prepared reduce
+    /// runs on must have at least twice the stack this path uses (measured on an owned 8 MB stack).
+    @MainActor @Test func thePreparedReduceHasRoomOnItsThread() async {
+        var s = withCoverFlow(tenAlbums)
+        s.stack.append(Frame(screen: .albums))
+        s.refreshing.insert(Playlist.likedSongsID)
+        let liked = s.library[0].tracks
+        let action = Action.tracksRefreshed(playlist: Playlist.likedSongsID, tracks: liked.reversed() + [
+            Track(id: "t-new", title: "New", artist: "a", duration: 100, album: Album(id: "spotify:album:new", name: "New")),
+        ])
+        let env = Dependencies(now: { 100 }, random: { _ in 0 })
+        let used = Self.preparedPath(s, action, env)
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: s, env: env, platform: .phone)
+        let (prepared, _) = await store.prepare(action)
+        print("CLA-392 prepared path stack high-water: \(used / 1024) KB; prepare thread stack: \(prepared.stack / 1024) KB")
+        #expect(used > 0)
+        #expect(!prepared.onMain)
+        #expect(prepared.stack >= 2 * used, "the prepared reduce runs on \(prepared.stack / 1024) KB; its path uses \(used / 1024) KB")
+    }
+
+    /// The stack the prepared path uses: the reduce and `warmLists`, as `Store.prepare` runs them.
+    static func preparedPath(_ s: AppState, _ action: Action, _ env: Dependencies) -> Int {
+        highWater(size: 8 << 20) {
+            var copy = s
+            _ = reduce(&copy, action, env)
+            copy.warmLists()
+        }
     }
 
     /// The size of one `AppState` value. Each copy of it on the stack (a parameter, a local, a

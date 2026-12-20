@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 /// Way A, PR 4 (plan builder2/reads-off-main/pr4-plan.md): a library read's result lands off the
 /// main thread. The same `reduce` runs on a copy of the state on a background task, and the copy
@@ -9,8 +14,23 @@ struct Prepared: Sendable {
     let effects: [Effect]
     /// Tests: whether the reduce ran on the main thread.
     let onMain: Bool
+    /// Tests (CLA-392): the stack size in bytes of the thread the reduce ran on.
+    let stack: Int
 
     static func onMainThread() -> Bool { Thread.isMainThread }
+
+    /// The stack size in bytes of the current thread (CLA-392), or 0 when it cannot be read.
+    static func threadStack() -> Int {
+        #if canImport(Darwin)
+        return pthread_get_stacksize_np(pthread_self())
+        #else
+        var attr = pthread_attr_t()
+        guard pthread_getattr_np(pthread_self(), &attr) == 0 else { return 0 }
+        defer { pthread_attr_destroy(&attr) }
+        var size = 0
+        return pthread_attr_getstacksize(&attr, &size) == 0 ? size : 0
+        #endif
+    }
 }
 
 extension Store {
@@ -77,7 +97,8 @@ extension Store {
                 var copy = snapshot
                 let effects = reduce(&copy, action, env2)
                 copy.warmLists()
-                return Prepared(state: copy, effects: effects, onMain: Prepared.onMainThread())
+                return Prepared(state: copy, effects: effects, onMain: Prepared.onMainThread(),
+                                stack: Prepared.threadStack())
             }
         }.value
         return (prepared, mark)
