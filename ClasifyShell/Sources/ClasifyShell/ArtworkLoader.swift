@@ -148,7 +148,10 @@ public final class ArtworkLoader {
     public func readTiny(from file: TinyCoverFile) async -> String {
         let generation = tiny.generation
         let read = await file.read()
-        if let copies = read.copies, generation == tiny.generation, tiny.load(copies) > 0 { arrived += 1 }
+        // CLA-385 (log only): the copies go into memory on the main actor, a span.
+        MainWork.shared.measure("covers:tiny load") {
+            if let copies = read.copies, generation == tiny.generation, tiny.load(copies) > 0 { arrived += 1 }
+        }
         return read.line
     }
 
@@ -158,7 +161,9 @@ public final class ArtworkLoader {
     /// Writes the copies of `state`'s Cover Flow items, the nearest first, to the file (off the
     /// main actor; here only the list of keys is made). The play-log line; nil with no copy.
     public func writeTiny(to file: TinyCoverFile, in state: AppState) async -> String? {
-        let copies = tiny.copies(for: CoverFlowTiny.items(in: state).map(\.key))
+        let copies = MainWork.shared.measure("covers:tiny copies") {  // CLA-385 (log only)
+            tiny.copies(for: CoverFlowTiny.items(in: state).map(\.key))
+        }
         guard !copies.isEmpty else { return nil }
         return await file.write(copies)
     }
@@ -476,11 +481,14 @@ public final class ArtworkLoader {
         let started = ContinuousClock.now
         Task {
             defer {
-                loading.remove(coverID)
-                notHeldKinds[coverID] = nil
-                landedArrival()  // smooth moves C2: once per frame while the display link runs
-                // CLA-308: a line load ended, so the next cover in the line can start.
-                if flow.loadEnded(coverID) { startLine() }
+                // CLA-385 (log only): a load's end on the main actor, a span in the move lines.
+                MainWork.shared.measure("covers:load end") {
+                    loading.remove(coverID)
+                    notHeldKinds[coverID] = nil
+                    landedArrival()  // smooth moves C2: once per frame while the display link runs
+                    // CLA-308: a line load ended, so the next cover in the line can start.
+                    if flow.loadEnded(coverID) { startLine() }
+                }
             }
             var image: CGImage?
             var how = "from disk"  // CLA-235: for the play log
@@ -503,11 +511,14 @@ public final class ArtworkLoader {
                     return fetched.data
                 }
                 image = got.image
-                if image != nil, how == "from disk", disk != nil, CoverDisk.keeps(coverID), let diskDone {
-                    flow.diskLoad(coverID, total: Self.seconds(.now - started), disk: Self.seconds(diskDone - started))
+                // CLA-385 (log only): the load's own work back on the main actor, a span.
+                MainWork.shared.measure("covers:load back") {
+                    if image != nil, how == "from disk", disk != nil, CoverDisk.keeps(coverID), let diskDone {
+                        flow.diskLoad(coverID, total: Self.seconds(.now - started), disk: Self.seconds(diskDone - started))
+                    }
+                    // Written to disk after the image shows, on the store's own actor.
+                    if let bytes = got.store, let disk { Task { await disk.store(bytes, for: coverID) } }
                 }
-                // Written to disk after the image shows, on the store's own actor.
-                if let bytes = got.store, let disk { Task { await disk.store(bytes, for: coverID) } }
             }
             if let name = playlistCovers[coverID] {  // CLA-235: never the URL
                 PlayLog.shared.add("playlist cover \(name): " + (image == nil ? "failed, \(how)" : "loaded, \(how)"))
