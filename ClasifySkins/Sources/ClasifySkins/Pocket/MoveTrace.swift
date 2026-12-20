@@ -10,8 +10,8 @@ public struct MoveTraceSink: Sendable {
     public var began: @MainActor @Sendable (_ name: String, _ seq: Int, _ length: Double, _ clocked: Bool) -> Void
     /// A clocked side's body ran (`ClockedSide`).
     public var side: @MainActor @Sendable (MoveSideSample) -> Void
-    /// CLA-393 (log only): `ScreenMove`'s body ran with `side`, the value it draws (SwiftUI
-    /// animates it: `ScreenMove` is `Animatable`). `name` is its clocked side's, as "screen out 8".
+    /// CLA-393 (log only): `ClockedScreenMove`'s body ran with `side`, the value it draws.
+    /// `name` is its clocked side's, as "screen out 8".
     public var drawn: (@MainActor @Sendable (_ name: String, _ side: Double) -> Void)?
 
     public init(began: @escaping @MainActor @Sendable (_ name: String, _ seq: Int, _ length: Double, _ clocked: Bool) -> Void,
@@ -45,7 +45,7 @@ public struct MoveSideSample: Sendable, Equatable {
 extension EnvironmentValues {
     /// CLA-375 (log only): the phone's move trace. Nil on the Mac and in the tests.
     @Entry public var moveTrace: MoveTraceSink? = nil
-    /// CLA-393 (log only): the name of the clocked side around a `ScreenMove` ("screen out 8"),
+    /// CLA-393 (log only): the name of the clocked side around a `ClockedScreenMove` ("screen out 8"),
     /// so its drawn side goes to the trace under that name. "" with no trace.
     @Entry var moveTraceName: String = ""
     /// CLA-375 (log only): a 1 x 1 marker at the top right of the list box (the pane), so the

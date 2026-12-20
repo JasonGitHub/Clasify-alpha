@@ -105,5 +105,24 @@ class Others(unittest.TestCase):
         self.assertTrue(check.run(text, gates=set())[0])
 
 
+class Drift(unittest.TestCase):
+    def test_the_158_drift_is_found_once_and_report_only(self):
+        # The set 158 walk, pop seq 9: the clock said 0.00 for "screen in 8", the screen drew 0.13.
+        text = ("SimWalk-log 10:00:00.000 move trace pop seq 9 ticks 1 of 3: "
+                "270 e 218.6 s 0.0 last screen in 8 0.05, screen out 9 -0.95 drawn screen in 8 0.05, screen out 9 -0.95; "
+                "278 e 218.6 s 51.5 last screen in 8 0.00, screen out 9 -1.00 drawn screen in 8 0.13, screen out 9 -1.00; "
+                "414 e 218.6 s 40.0 last screen in 8 0.00 drawn screen in 8 0.10\n"
+                "SimWalk-log 10:00:01.000 move trace push seq 10 ticks 1 of 1: 10 e 218.6 s 0 last none drawn none\n"
+                "SimWalk-log 10:00:02.000 simwalk done")
+        failed, report = check.run(text, gates=set())
+        self.assertFalse(failed)
+        self.assertIn("drift: 1 found (report only)", report)
+        self.assertIn("  drift: move pop seq 9 at 278 ms: screen in 8 drawn 0.13, computed 0", report)
+
+    def test_drawn_equal_to_computed_passes(self):
+        log = check.lines("10:00:00.000 move trace pop seq 1 ticks 1 of 1: 0 e 10.0 s 1 last screen in 1 0.50 drawn screen in 1 0.50")
+        self.assertEqual(check.drift(log), ["drift: 0 found (report only)"])
+
+
 if __name__ == "__main__":
     unittest.main()

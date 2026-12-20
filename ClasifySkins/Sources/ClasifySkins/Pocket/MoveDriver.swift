@@ -257,7 +257,7 @@ enum ClockedKind: Equatable {
 /// and takes it away, and its animation (the same as today) still keeps a leaving screen until
 /// the move ends; but `moving` is only "in the move or not" (1 in motion, 0 at rest), and the
 /// place comes from the driver: `side` = `from` + (`to` - `from`) x the move's progress (its
-/// curve at the part of its time gone). `Push` and `ScreenMove` then draw that side as today.
+/// curve at the part of its time gone). `Push` and `ClockedScreenMove` then draw that side as today.
 struct ClockedSide: ViewModifier, Animatable {
     var moving: Double
     let kind: ClockedKind
@@ -315,10 +315,13 @@ struct ClockedSide: ViewModifier, Animatable {
         switch kind {
         case .push: content.modifier(Push(side: place.side)).environment(\.navForward, place.forward)
         case .screen:
-            content.modifier(ScreenMove(side: place.side)).environment(\.navForward, place.forward)
+            content.modifier(Self.screenMove(side: place.side)).environment(\.navForward, place.forward)
                 .environment(\.moveTraceName, trace == nil ? "" : "screen \(entering ? "in" : "out") \(entering ? came : seq)")  // CLA-393: log only
         }
     }
+
+    /// CLA-393: what a clocked whole-screen move draws its side with (not `Animatable`).
+    static func screenMove(side: Double) -> ClockedScreenMove { ClockedScreenMove(side: side) }
 
     /// CLA-375 (log only): what this side computed now, to the phone's move trace.
     private func report(_ side: Double) {

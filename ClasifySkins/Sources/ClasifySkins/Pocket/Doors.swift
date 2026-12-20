@@ -20,8 +20,6 @@ struct ScreenMove: ViewModifier, Animatable {
     var side: Double
     @Environment(\.navForward) private var forward
     @Environment(\.navDoors) private var doors
-    @Environment(\.moveTrace) private var trace  // CLA-393: log only
-    @Environment(\.moveTraceName) private var traceName
 
     // `Animatable` is nonisolated while `ViewModifier` is on the main actor. `side` is a plain
     // Double in a value type, so reading and writing it from any isolation is safe.
@@ -31,11 +29,31 @@ struct ScreenMove: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
+        Self.draw(content, side: side, forward: forward, doors: doors)
+    }
+
+    /// One side drawn: the push's offset, or the doors' stage for the views below.
+    static func draw(_ content: some View, side: Double, forward: Bool, doors: Bool) -> some View {
         let part = doors ? 0 : Push.offset(side: side, forward: forward)
-        let _ = report()  // CLA-393: log only
-        content
+        return content
             .environment(\.doorsStage, doors ? DoorsStage(side: side, forward: forward) : DoorsStage())
             .visualEffect { view, proxy in view.offset(x: part * proxy.size.width) }
+    }
+}
+
+/// CLA-393: `ScreenMove` for a clocked move (`ClockedSide`), drawn the same way. It is not
+/// `Animatable`, as `Push` is not: the clock gives every frame its side, so an animation that
+/// reaches the screen (the set 158 walk: drawn 0.13 while the clock said 0.00) cannot move it.
+struct ClockedScreenMove: ViewModifier {
+    let side: Double
+    @Environment(\.navForward) private var forward
+    @Environment(\.navDoors) private var doors
+    @Environment(\.moveTrace) private var trace  // CLA-393: log only
+    @Environment(\.moveTraceName) private var traceName
+
+    func body(content: Content) -> some View {
+        let _ = report()  // CLA-393: log only
+        ScreenMove.draw(content, side: side, forward: forward, doors: doors)
     }
 
     /// CLA-393 (log only): the side this body draws, to the phone's move trace, under the name

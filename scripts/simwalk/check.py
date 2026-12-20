@@ -166,6 +166,28 @@ def steps(log):
     return findings
 
 
+def drift(log, tolerance=0.01):
+    """Report only (CLA-393): the traced ticks where a screen is drawn at another side than its
+    clocked side computed ("last … drawn …"). One finding per trace, at its first such tick."""
+    findings, seen = [], set()
+    side = re.compile(r"^(.+) (-?\d+(?:\.\d+)?)$")
+    for _, text in log:
+        m = TRACE.match(text)
+        if not m or (m[1], m[2]) in seen:
+            continue
+        for tick in m[5].split(";"):
+            parts = re.match(r"^\s*(\S+) .* last (.*) drawn (.*)$", tick)
+            if not parts:
+                continue
+            last, drawn = ({k[1]: float(k[2]) for k in map(side.match, p.strip().split(", ")) if k} for p in parts.group(2, 3))
+            off = [f"{k} drawn {v:g}, computed {last[k]:g}" for k, v in sorted(drawn.items()) if k in last and abs(v - last[k]) > tolerance]
+            if off:
+                seen.add((m[1], m[2]))
+                findings.append(f"drift: move {m[1]} seq {m[2]} at {parts[1]} ms: " + "; ".join(off))
+                break
+    return [f"drift: {len(findings)} found (report only)"] + ["  " + f for f in findings]
+
+
 def run(text, gates, walk=True):
     """(failed, report lines)."""
     log = lines(text)
@@ -179,6 +201,7 @@ def run(text, gates, walk=True):
         if name == "noload":
             report += ["  " + e for e in expected]
         failed |= gated and bool(found[name])
+    report += drift(log)
     if walk:
         missing = steps(log)
         report.append(f"steps: {len(missing)} found (gate)")
