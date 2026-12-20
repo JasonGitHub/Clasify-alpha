@@ -278,9 +278,17 @@ actor SimWalkCovers {
     }
 
     /// Asks the workflow for a screenshot (phone.yml watches for this line), then waits for it.
+    /// A screenshot takes 2-13 s on the runner (set 154 walk), so the walk holds still until the
+    /// workflow says it is taken: phone.yml makes the file "simwalk-shot-<name>" in the app's tmp
+    /// folder after the shot. At most 30 s.
     private func shot(_ name: String) async {
+        let done = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("simwalk-shot-\(name)")
+        try? FileManager.default.removeItem(at: done)
         PlayLog.shared.add("simwalk shot: \(name)")
-        await wait(1.5)
+        let start = Date()
+        let taken = await until(30) { FileManager.default.fileExists(atPath: done.path) }
+        let ms = Int(Date().timeIntervalSince(start) * 1000)
+        PlayLog.shared.add("simwalk shot \(name): " + (taken ? "taken in \(ms) ms" : "not taken in 30 s"))
     }
 
     private func step(_ name: String, _ ok: Bool) {
