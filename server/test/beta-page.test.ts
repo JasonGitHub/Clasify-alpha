@@ -58,16 +58,18 @@ describe("beta page CSP (CLA-172)", () => {
     // This is the SHA-256 of design-review/beta-page/simple-frozen/privacy/index.html. The frozen
     // file links the icons with "../"; the site uses root paths (/favicon.ico etc.). Its two links
     // back to the beta page go to "../beta", where the page is now (Jason OK 20:25 JST 11-23).
+    // Changed with Jason's approval 22:43 JST 12-20: the date line and one line for the iPhone
+    // app at the end of "Your music". The hashes below are of the page with those two edits.
     const frozen = privacy
       .replace('<link rel="canonical" href="https://getmypod.app/privacy/">\n', "")
       .replace(/="\/(favicon\.ico|favicon-32\.png|apple-touch-icon\.png)"/g, '="../$1"')
       .replaceAll('href="../beta"', 'href="../index.html"');
-    expect(await sha256(frozen)).toBe("ce6d5fff31fcc7ab655194375b2f6528ca5979aaf6d77d16c8735ff7acfc4c9a");
+    expect(await sha256(frozen)).toBe("c486a49d384aa8dced4f656842c8d33cc51cce5f33a9d4b913b55e2611ce1d89");
   });
 
   it("keeps the privacy page's visible words as Jason approved them", async () => {
     const words = privacy.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-    expect(await sha256(words)).toBe("6be52273feed4b2b7fdb04a2865dbfd5db0d6bd0c4a0e11f4509edece664a916");
+    expect(await sha256(words)).toBe("07c23b047c193851e0fc3ad0598bc3b40536db386e979ee6ffe9848c9ba12d43");
   });
 
   it("shows only the name top left and links the icons from the root on both pages", () => {
