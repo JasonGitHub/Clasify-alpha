@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Reads the iPhone play log of a Simulator walk (SimWalk) and finds the faults that, before,
+only Jason's phone found. Plain Python, no packages.
+
+Input: the walk's stdout, where each play log line is "SimWalk-log HH:MM:SS.mmm text", or a play
+log as the app shares it ("HH:MM:SS.mmm text" per line).
+
+Checks (each one a name for --gate):
+  bounce   a move trace's list box edge moves one way, then back (the 150 end bounce)
+  reloads  a "cover reloads" line with covers loaded again within 1 s of arriving while the
+           screen is still (the 153 Now Playing loop)
+  noload   "asks with no load" with a count above 0 (Builder 3's line)
+  stall    "move start: started at stall"
+  steps    a walk step that failed, or no "simwalk done" (a crash or a stuck screen)
+
+steps always fails the run. The others fail it only when named in --gate (report only until
+the CTO turns them on). Exit 0 = pass, 1 = fail.
+"""
+import argparse
+import re
+import sys
+
+TIME = re.compile(r"^(\d\d):(\d\d):(\d\d)\.(\d\d\d) (.*)$")
+TRACE = re.compile(r"^move trace (\S+(?: back)?) seq (\d+) ticks (\d+) of (\d+): (.*)$")
+RELOADS = re.compile(r"^cover reloads: .*?(\d+) loaded again within 1 s of arriving")
+NO_LOAD = re.compile(r"(\d+) asks? with no load")
+# A line that says the screen or the wheel moved (a still window has none of these).
+ACTIVITY = ("move ", "wheel ", "flow ", "cover flow ", "glide", "touch ")
+STILL_WINDOW = 1.0  # a "cover reloads" line counts the second before it
+EDGE_TOLERANCE = 0.5  # points
+CHECKS = ("bounce", "reloads", "noload", "stall")
+
+
+def lines(text):
+    """(seconds, text) for each play log line, oldest first. The day rolls over at midnight."""
+    out, day, last = [], 0.0, None
+    for raw in text.splitlines():
+        raw = raw.strip()
+        if raw.startswith("SimWalk-log "):
+            raw = raw[len("SimWalk-log "):]
+        m = TIME.match(raw)
+        if not m:
+            continue
+        t = int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) + int(m[4]) / 1000
+        if last is not None and t + day < last - 3600:
+            day += 86400
+        last = t + day
+        out.append((last, m[5]))
+    return out
+
+
+def traces(log):
+    """{(name, seq): [(time ms, [edge x])]} from the "move trace … ticks i of k" lines."""
+    found = {}
+    for _, text in log:
+        m = TRACE.match(text)
+        if not m:
+            continue
+        ticks = found.setdefault((m[1], int(m[2])), [])
+        for tick in m[5].split(";"):
+            parts = tick.split()
+            if not parts or "e" not in parts:
+                continue
+            e = parts.index("e")
+            s = parts.index("s") if "s" in parts else len(parts)
+            try:
+                ticks.append((float(parts[0]), [float(x) for x in parts[e + 1:s]]))
+            except ValueError:
+                continue
+    return found
+
+
+def bounces(log):
+    """The traces whose list box edge turns back: one finding per trace."""
+    findings = []
+    for (name, seq), ticks in sorted(traces(log).items(), key=lambda kv: kv[0][1]):
+        turn = None
+        way = {}  # edge index -> +1 or -1, for the run of ticks with the same edge count
+        for (t0, a), (t1, b) in zip(ticks, ticks[1:]):
+            if len(a) != len(b):
+                way = {}
+                continue
+            for i, (x0, x1) in enumerate(zip(a, b)):
+                d = x1 - x0
+                if abs(d) <= EDGE_TOLERANCE:
+                    continue
+                sign = 1 if d > 0 else -1
+                if i in way and way[i] != sign:
+                    turn = turn or (t1, i, x0, x1)
+                way[i] = sign
+        if turn:
+            t, i, x0, x1 = turn
+            findings.append(f"bounce: move {name} seq {seq}: edge {i} turns back at {t:g} ms ({x0:g} -> {x1:g})")
+    return findings
+
+
+def still(log, at):
+    """True when no line in the second before `at` says the screen or the wheel moved, or the
+    walk said the screen is still (its "simwalk still" lines)."""
+    marks = [(t, text) for t, text in log if text.startswith("simwalk still")]
+    if marks:
+        state = None
+        for t, text in marks:
+            if t > at:
+                break
+            state = (t, text == "simwalk still: begin")
+        return bool(state and state[1] and at - state[0] >= STILL_WINDOW)
+    return not any(at - STILL_WINDOW <= t < at and text.startswith(ACTIVITY) for t, text in log)
+
+
+def reloads(log):
+    findings = []
+    for t, text in log:
+        m = RELOADS.match(text)
+        if m and int(m[1]) > 0 and still(log, t):
+            findings.append(f"reloads: {m[1]} loaded again within 1 s of arriving on a still screen ({text[:80]}…)")
+    return findings
+
+
+def no_loads(log):
+    return [f"noload: {text[:100]}" for _, text in log for m in [NO_LOAD.search(text)] if m and int(m[1]) > 0]
+
+
+def stalls(log):
+    return [f"stall: {text}" for _, text in log if text == "move start: started at stall"]
+
+
+def steps(log):
+    findings = [f"steps: {text}" for _, text in log if text.startswith("simwalk step ") and ": ok" not in text]
+    if not any(text == "simwalk done" for _, text in log):
+        findings.append("steps: no 'simwalk done' line (the app crashed, quit or got stuck)")
+    return findings
+
+
+def run(text, gates, walk=True):
+    """(failed, report lines)."""
+    log = lines(text)
+    found = {"bounce": bounces(log), "reloads": reloads(log), "noload": no_loads(log), "stall": stalls(log)}
+    report, failed = [], False
+    for name in CHECKS:
+        gated = name in gates
+        report.append(f"{name}: {len(found[name])} found ({'gate' if gated else 'report only'})")
+        report += ["  " + f for f in found[name]]
+        failed |= gated and bool(found[name])
+    if walk:
+        missing = steps(log)
+        report.append(f"steps: {len(missing)} found (gate)")
+        report += ["  " + f for f in missing]
+        failed |= bool(missing)
+    return failed, report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("log")
+    parser.add_argument("--gate", default="", help="comma list of checks that fail the run: " + ",".join(CHECKS))
+    args = parser.parse_args()
+    gates = {g for g in args.gate.split(",") if g}
+    unknown = gates - set(CHECKS)
+    if unknown:
+        parser.error("unknown checks: " + ",".join(sorted(unknown)))
+    with open(args.log, encoding="utf-8", errors="replace") as f:
+        failed, report = run(f.read(), gates)
+    print("\n".join(report))
+    print("RESULT " + ("fail" if failed else "pass"))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
