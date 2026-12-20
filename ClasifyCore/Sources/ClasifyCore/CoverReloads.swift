@@ -13,7 +13,7 @@ public struct CoverReloads: Sendable {
     private var wantedAgain: Set<String> = []
     /// Plan 2 (the phone): loads of covers the loader does not hold, by where they come from
     /// (`NotHeldAsker`), the ages of the older sets, and the pixel sizes of the large ones that landed.
-    private var notHeld: [NotHeldAsker.Kind: Int] = [:]
+    private var notHeld: [NotHeldAsker.Kind: [NotHeldAsker.Via: Int]] = [:]
     private var olderAges: (low: Double, high: Double)?
     private var sizes: [String: Int] = [:]
     /// The top screen's name at the loader's last tick (`NotHeldAsker.screenName`). It stays over a new count.
@@ -25,11 +25,11 @@ public struct CoverReloads: Sendable {
     /// line of the second that ended before it, if any.
     /// `notHeld`: where a cover that is not held comes from (plan 2, the phone), nil when not asked.
     public mutating func started(_ coverID: String, now: Double, arrivedAt: Double?, wanted: Bool,
-                                 notHeld ask: NotHeldAsker.Ask? = nil) -> String? {
+                                 notHeld ask: NotHeldAsker.Ask? = nil, via: NotHeldAsker.Via = .view) -> String? {
         let line = tick(now: now)
         if start == nil { start = now }
         if !wanted, let ask {
-            notHeld[ask.kind, default: 0] += 1
+            notHeld[ask.kind, default: [:]][via, default: 0] += 1
             if let age = ask.age {
                 let low = min(olderAges?.low ?? age, age), high = max(olderAges?.high ?? age, age)
                 olderAges = (low: low, high: high)
@@ -59,23 +59,27 @@ public struct CoverReloads: Sendable {
         return line
     }
 
-    /// A large cover that is not held landed (plan 2): its size in pixels and bytes per pixel.
-    public mutating func notHeldLanded(width: Int, height: Int, bytesPerRow: Int) {
+    /// A large cover that is not held landed (plan 2): where it came from, its size in pixels
+    /// and bytes per pixel, and the size in its address (`NotHeldAsker.addressSize`).
+    public mutating func notHeldLanded(_ kind: NotHeldAsker.Kind, width: Int, height: Int, bytesPerRow: Int, address: String) {
         let perPixel = width > 0 ? bytesPerRow / width : 0
-        sizes["\(width)x\(height) \(perPixel) B/px", default: 0] += 1
+        sizes["\(kind.words) \(width)x\(height) \(perPixel) B/px (address \(address))", default: 0] += 1
     }
 
-    /// "; not held: main art older set 8 (0.4-1.4 s ago), other 1; top artists (half); large sizes
-    /// 640x640 4 B/px 7", or "" when every load was held or none was asked.
+    /// "; not held: main art older set 8 (view, 0.4-1.4 s ago), cover flow album 20 (view 4, line 16);
+    /// top main (half); large sizes playlist cover 1200x1200 4 B/px (address none) 6", or "" when
+    /// every load was held or none was asked.
     private var notHeldField: String {
         guard !notHeld.isEmpty else { return "" }
         let kinds = notHeld.sorted { $0.key < $1.key }.map { entry in
-            var words = "\(entry.key.words) \(entry.value)"
+            let total = entry.value.values.reduce(0, +)
+            let vias = entry.value.sorted { $0.key < $1.key }
+            var parts = vias.count == 1 ? [vias[0].key.words] : vias.map { "\($0.key.words) \($0.value)" }
             if entry.key == .mainArtOlder, let ages = olderAges {
                 let low = Self.seconds(ages.low), high = Self.seconds(ages.high)
-                words += low == high ? " (\(low) s ago)" : " (\(low)-\(high) s ago)"
+                parts.append(low == high ? "\(low) s ago" : "\(low)-\(high) s ago")
             }
-            return words
+            return "\(entry.key.words) \(total) (" + parts.joined(separator: ", ") + ")"
         }
         var field = "; not held: " + kinds.joined(separator: ", ")
         if let screen { field += "; top " + screen }

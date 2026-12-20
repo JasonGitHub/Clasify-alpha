@@ -46,19 +46,49 @@ import Testing
         r.screen = "artists (half)"
         _ = r.started("a", now: 10, arrivedAt: nil, wanted: false, notHeld: .init(.mainArtOlder, age: 0.4))
         _ = r.started("a", now: 10.1, arrivedAt: 10.05, wanted: false, notHeld: .init(.mainArtOlder, age: 1.4))
-        _ = r.started("b", now: 10.2, arrivedAt: 10.15, wanted: false, notHeld: .init(.other))
+        _ = r.started("b", now: 10.2, arrivedAt: 10.15, wanted: false, notHeld: .init(.other), via: .tick)
         _ = r.started("w", now: 10.3, arrivedAt: nil, wanted: true, notHeld: nil)
-        r.notHeldLanded(width: 640, height: 640, bytesPerRow: 2560)
-        r.notHeldLanded(width: 640, height: 640, bytesPerRow: 2560)
-        r.notHeldLanded(width: 836, height: 836, bytesPerRow: 836 * 4)
+        r.notHeldLanded(.mainArtOlder, width: 640, height: 640, bytesPerRow: 2560, address: "640x640")
+        r.notHeldLanded(.mainArtOlder, width: 640, height: 640, bytesPerRow: 2560, address: "640x640")
+        r.notHeldLanded(.other, width: 836, height: 836, bytesPerRow: 836 * 4, address: "none")
         #expect(r.tick(now: 11) == "cover reloads: 4 loads in 1000 ms, 1 cover loaded more than once (most 2 times), "
-            + "2 loaded again within 1 s of arriving, 0 of them wanted; not held: main art older set 2 (0.4-1.4 s ago), "
-            + "other 1; top artists (half); large sizes 640x640 4 B/px 2, 836x836 4 B/px 1")
+            + "2 loaded again within 1 s of arriving, 0 of them wanted; not held: main art older set 2 (view, 0.4-1.4 s ago), "
+            + "other 1 (tick); top artists (half); large sizes main art older set 640x640 4 B/px (address 640x640) 2, "
+            + "other 836x836 4 B/px (address none) 1")
         // The screen stays for the next count; the rest starts again.
         _ = r.started("a", now: 20, arrivedAt: nil, wanted: false, notHeld: .init(.mainArtNow))
         _ = r.started("a", now: 20.1, arrivedAt: 20.05, wanted: false, notHeld: .init(.mainArtNow))
         #expect(r.tick(now: 21) == "cover reloads: 2 loads in 1000 ms, 1 cover loaded more than once (most 2 times), "
-            + "1 loaded again within 1 s of arriving, 0 of them wanted; not held: main art now 2; top artists (half)")
+            + "1 loaded again within 1 s of arriving, 0 of them wanted; not held: main art now 2 (view); top artists (half)")
+    }
+
+    /// Plan 2 part 2 (152 log: "other" 8-26 a second): which loader path, and Cover Flow albums
+    /// and playlist covers apart from the rest.
+    @Test func otherIsSplitByPathAndByKind() {
+        var asker = NotHeldAsker()
+        asker.saw(mainArt: ["m"], nextArt: [], held: [], playing: [], at: 0)
+        #expect(asker.ask("p", at: 0, coverFlowAlbum: { false }, playlistCover: { true }).kind == .playlistCover)
+        #expect(asker.ask("c", at: 0, coverFlowAlbum: { true }, playlistCover: { false }).kind == .coverFlowAlbum)
+        #expect(asker.ask("m", at: 0, coverFlowAlbum: { true }, playlistCover: { true }).kind == .mainArtNow)
+        #expect(asker.ask("x", at: 0).kind == .other)
+        var r = CoverReloads()
+        r.screen = "main (half)"
+        for (i, via) in [NotHeldAsker.Via.line, .line, .view, .line].enumerated() {
+            _ = r.started("c\(i)", now: 10 + Double(i) / 10, arrivedAt: 10, wanted: false, notHeld: .init(.coverFlowAlbum), via: via)
+        }
+        _ = r.started("p", now: 10.5, arrivedAt: 10.4, wanted: false, notHeld: .init(.playlistCover), via: .view)
+        r.notHeldLanded(.playlistCover, width: 1200, height: 1200, bytesPerRow: 4800, address: "none")
+        #expect(r.tick(now: 11) == "cover reloads: 5 loads in 1000 ms, 0 covers loaded more than once (most 1 times), "
+            + "5 loaded again within 1 s of arriving, 0 of them wanted; not held: cover flow album 4 (view 1, line 3), "
+            + "playlist cover 1 (view); top main (half); large sizes playlist cover 1200x1200 4 B/px (address none) 1")
+    }
+
+    /// Only the size of an address leaves it.
+    @Test func theAddressSizeIsItsSizePartOnly() {
+        #expect(NotHeldAsker.addressSize("https://is1-ssl.mzstatic.com/image/thumb/Music/v4/ab/cd/x.jpg/640x640bb.jpg") == "640x640")
+        #expect(NotHeldAsker.addressSize("https://is1-ssl.mzstatic.com/image/thumb/Features/v4/x/1200x1200SC.DN01.jpg") == "1200x1200")
+        #expect(NotHeldAsker.addressSize("https://is1-ssl.mzstatic.com/image/thumb/Music/v4/ab/cd/source.jpg") == "none")
+        #expect(NotHeldAsker.addressSize(LibraryCover.coverID(persistentID: 7, side: 640)) == "library")
     }
 
     /// With every load held, the line is as before.

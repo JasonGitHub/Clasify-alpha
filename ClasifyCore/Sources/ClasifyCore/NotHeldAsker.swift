@@ -7,7 +7,7 @@
 public struct NotHeldAsker: Sendable {
     /// Where a cover that is not held comes from, in the order the line names them.
     public enum Kind: Int, CaseIterable, Comparable, Sendable {
-        case mainArtNow, mainArtNext, mainArtHeld, mainArtOlder, playing, other
+        case mainArtNow, mainArtNext, mainArtHeld, mainArtOlder, playing, coverFlowAlbum, playlistCover, other
 
         public var words: String {
             switch self {
@@ -16,6 +16,8 @@ public struct NotHeldAsker: Sendable {
             case .mainArtHeld: "main art held"
             case .mainArtOlder: "main art older set"
             case .playing: "playing"
+            case .coverFlowAlbum: "cover flow album"
+            case .playlistCover: "playlist cover"
             case .other: "other"
             }
         }
@@ -65,13 +67,49 @@ public struct NotHeldAsker: Sendable {
         if sets.count > Self.ringSize { sets.removeLast(sets.count - Self.ringSize) }
     }
 
-    /// Where `id` comes from, at `time` (the clock of `saw`).
-    public func ask(_ id: String, at time: Double) -> Ask {
+    /// Plan 2 part 2 (152 log: "other" 8-26 a second): which path of the loader started a load.
+    public enum Via: Int, CaseIterable, Comparable, Sendable {
+        /// A view asked (`ArtworkLoader.image(for:)`), the line of Cover Flow (`startLine`), the
+        /// loader's tick (`prefetchNext`), the first run's covers (`prefetch`).
+        case view, line, tick, firstRun
+
+        public var words: String {
+            switch self {
+            case .view: "view"
+            case .line: "line"
+            case .tick: "tick"
+            case .firstRun: "first run"
+            }
+        }
+
+        public static func < (a: Via, b: Via) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    /// The size part of a cover address ("640x640" from ".../640x640bb.jpg"), "library" for an
+    /// Apple Music library cover, or "none" when the address has no size: then the server sends
+    /// its own size, whatever we asked. Only the size leaves, never the address.
+    public static func addressSize(_ coverID: String) -> String {
+        if LibraryCover.parse(coverID) != nil { return "library" }
+        let last = coverID.split(separator: "/").last.map(String.init) ?? coverID
+        let width = last.prefix { $0.isNumber }
+        let rest = last.dropFirst(width.count)
+        guard !width.isEmpty, rest.first == "x" else { return "none" }
+        let height = rest.dropFirst().prefix { $0.isNumber }
+        return height.isEmpty ? "none" : "\(width)x\(height)"
+    }
+
+    /// Where `id` comes from, at `time` (the clock of `saw`). For a cover that is none of the
+    /// main menu's or the playing song's, `coverFlowAlbum` and `playlistCover` say whether it is
+    /// a Cover Flow album's cover or a playlist's (asked only then: they read the state's lists).
+    public func ask(_ id: String, at time: Double, coverFlowAlbum: () -> Bool = { false },
+                    playlistCover: () -> Bool = { false }) -> Ask {
         if now.contains(id) { return Ask(.mainArtNow) }
         if next.contains(id) { return Ask(.mainArtNext) }
         if held.contains(id) { return Ask(.mainArtHeld) }
         if let seen = sets.first(where: { $0.ids.contains(id) }) { return Ask(.mainArtOlder, age: max(0, time - seen.at)) }
         if playing.contains(id) { return Ask(.playing) }
+        if playlistCover() { return Ask(.playlistCover) }
+        if coverFlowAlbum() { return Ask(.coverFlowAlbum) }
         return Ask(.other)
     }
 
