@@ -350,6 +350,15 @@ public final class ArtworkLoader {
         prefetchNext(in: state)
     }
 
+    /// Cover reload loop, plan 2 fix 1 (152 log: "main art now" loaded while not held): the top
+    /// screen or the main menu's cover sets changed (`Store.onCoversShift`). Sets the covers to
+    /// hold now, not at the next 250 ms beat, so a pop to the main menu holds the panel's covers in
+    /// the turn the panel asks for them. The Mac (no ring, one cache) does nothing here.
+    public func coversShifted(in state: AppState) {
+        guard preload > 0 else { return }
+        MainWork.shared.measure("covers:shift") { prefetchNext(in: state) }
+    }
+
     /// The ring for this state, and the play log's Cover Flow counts. Writes two lines when Cover Flow closes.
     private func flowRing(in state: AppState) -> [String] {
         let sel = state.coverFlowFrame?.sel
