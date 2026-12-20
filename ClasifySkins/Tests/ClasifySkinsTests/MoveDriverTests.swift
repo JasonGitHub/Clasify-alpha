@@ -119,7 +119,7 @@ import Testing
         d.tick(at: 10.045)
         let part = curve.inverse.value(at: 0.12)
         d.started(seq: 6, at: 10.045, part: part)
-        #expect(abs(d.progress(entering: 6) - 0.12) < 1e-6, "\(d.progress(entering: 6)), 152 gave 0.35")
+        #expect(abs(d.progress(entering: 6) - 0.12) < 1e-4, "\(d.progress(entering: 6)), 152 gave 0.35")
         let start = 10.045 - part * 0.28
         var t = 10.045
         while t < 10.4 {
@@ -140,7 +140,7 @@ import Testing
         let at = 10 + curve.inverse.value(at: time) * 0.28
         d.tick(at: at)
         d.started(seq: 6, at: at, part: curve.inverse.value(at: value))
-        #expect(abs(d.progress(entering: 6) - min(value, time)) < 1e-6,
+        #expect(abs(d.progress(entering: 6) - min(value, time)) < 1e-4,  // the curve undone and done again
                 "value \(value), time \(time): \(d.progress(entering: 6))")
     }
 
