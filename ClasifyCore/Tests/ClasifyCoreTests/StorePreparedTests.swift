@@ -219,3 +219,88 @@ struct StorePreparedRetryTests {
         #expect(store.state == plain.state)
     }
 }
+
+/// CLA-393 (plan builder2/reads-off-main/progress-plan.md): the library reports progress at the
+/// end of every list read, so in a reread of all playlists a report comes while the result
+/// before it is prepared. A report that changes nothing (any screen but the first read's) is
+/// not a write: the copy is still the live state reduced, and it is used on the first try.
+@MainActor
+struct StorePreparedProgressTests {
+    typealias T = StorePreparedTests
+    typealias R = StorePreparedRetryTests
+
+    @Test func aProgressThatChangesNothingKeepsTheCopy() async {
+        let (s, id) = T.start()
+        let action = T.results(s, id)[0]  // tracksRefreshed
+        let progress = Action.readProgress("applemusic:playlist:next", done: 40, total: 40, albums: 9)
+        let plain = T.store(s)
+        plain.send(progress)
+        plain.send(action)
+        #expect(plain.state.readDone == s.readDone && plain.state.readTotal == s.readTotal)  // a no-op here
+        let store = T.store(s)
+        let log = R.logged(store)
+        var tries: [Int] = []
+        store.afterPrepare = { [weak store] _, attempt in
+            tries.append(attempt)
+            if attempt == 1 { store?.send(progress) }
+        }
+        await store.sendPrepared(action)
+        #expect(tries == [1])
+        #expect(log.text.contains("read prepared: tracksRefreshed"))
+        #expect(log.text.contains("off main, used on try 1"))
+        #expect(store.state == plain.state)
+        #expect(store.state.albumLists.warmed)  // the copy's lists came with it
+    }
+
+    /// On the first read's screen a report changes the counts: the copy is stale and a new one
+    /// is made, as before; the state is the one of the live order (report, then result).
+    @Test func aProgressOnTheFirstReadMakesANewCopy() async {
+        var s = SetupTests().onColor()
+        send(&s, .select, .select, .select, .authDone(token: 2, ok: true), .select, .playlistsRefreshed([]))
+        #expect(s.top.screen == .yourMusic && s.top.loading)
+        let action = Action.playlistsRefreshed([])
+        let progress = Action.readProgress(Playlist.likedSongsID, done: 300, total: 1240, albums: 84)
+        let plain = Store(player: FakePlayer(), library: FakeLibrary(), state: s, env: T.env)
+        plain.send(progress)
+        plain.send(action)
+        #expect(plain.state.readDone == 300)
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: s, env: T.env)
+        let log = R.logged(store)
+        var tries: [Int] = []
+        store.afterPrepare = { [weak store] _, attempt in
+            tries.append(attempt)
+            if attempt == 1 { store?.send(progress) }
+        }
+        await store.sendPrepared(action)
+        #expect(tries == [1, 2])
+        #expect(log.text.contains("off main, used on try 2"))
+        #expect(store.state == plain.state)
+    }
+
+    /// A reread of all playlists: a report after each list read, while the result before it is
+    /// prepared. Both results land in the order they were sent, each on its first try.
+    @Test func resultsWithProgressBetweenLandInOrderOnTheFirstTry() async {
+        let (s, id) = T.start()
+        let results = T.results(s, id)
+        let one = results[0], two = results[2]  // tracksRefreshed, then playlistsRefreshed
+        let progress = Action.readProgress("applemusic:playlist:next", done: 40, total: 40, albums: 9)
+        let plain = T.store(s)
+        plain.send(progress)
+        plain.send(one)
+        plain.send(progress)
+        plain.send(two)
+        let store = T.store(s)
+        let log = R.logged(store)
+        store.afterPrepare = { [weak store] _, attempt in if attempt == 1 { store?.send(progress) } }
+        let first = Task { await store.sendPrepared(one) }
+        let second = Task { await store.sendPrepared(two) }
+        await first.value
+        await second.value
+        let lines = log.text.components(separatedBy: "\n").filter { $0.contains("read prepared:") }
+        #expect(lines.count == 2)
+        #expect(lines.first?.contains("tracksRefreshed") == true)
+        #expect(lines.last?.contains("playlistsRefreshed") == true)
+        #expect(lines.allSatisfy { $0.contains("used on try 1") })
+        #expect(store.state == plain.state)
+    }
+}
