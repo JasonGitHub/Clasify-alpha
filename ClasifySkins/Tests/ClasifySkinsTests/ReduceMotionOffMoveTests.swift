@@ -6,10 +6,12 @@ import Testing
 
 @testable import ClasifySkins
 
-/// CLA-394 (proof first, no fix): on Jason's iPad, Reduce Motion was on when the app started and
-/// was turned off while it ran. For the rest of the session the whole-screen moves and the doors
-/// did not slide (screens at their rest places, only the rows' own fade-in), while the move lines
-/// said "clocked yes". These tests draw the phone's `PocketScreen` in a real window with a move
+/// CLA-394: on Jason's iPad, Reduce Motion was on when the app started and was turned off while
+/// it ran. For the rest of the session the whole-screen moves and the doors did not slide (screens
+/// at their rest places, a fade), while the move lines said "clocked yes". Cause (proven on the CI
+/// Mac, whose system Reduce Motion is on): SwiftUI swaps a transition with motion for a fade while
+/// the system's Reduce Motion is on, so no `ClockedSide` ran; the clocked transitions now say they
+/// have no motion (`ClockedTransition`). These tests draw the phone's `PocketScreen` in a real window with a move
 /// clock, turn Reduce Motion on and off on the live view (`reduceMotionOverride`: SwiftUI's own
 /// value is read-only), then make whole-screen moves and read where they are drawn while the clock
 /// runs: the sides `ScreenMove` drew (the move trace's `drawn`) and, for a push, the move marker's
@@ -27,8 +29,6 @@ import Testing
     /// The sides `ScreenMove` drew, with the time.
     @MainActor final class Drawn {
         var sides: [(time: Double, name: String, side: Double)] = []
-        /// Every clocked side's body (`ClockedSide`): time, push, entering, moving, side.
-        var clocked: [(time: Double, push: Bool, entering: Bool, moving: Double, side: Double)] = []
     }
 
     struct Scene: View {
@@ -37,7 +37,7 @@ import Testing
         let trace: MoveTraceSink
         var body: some View {
             PocketScreen(state: model.state, bezel: false)
-                .background { EnvProbe() }
+                .background { SystemProbe() }
                 .environment(\.pocketMeasures, .phone)
                 .environment(\.moveDriver, driver)
                 .environment(\.moveTrace, trace)
@@ -48,19 +48,16 @@ import Testing
         }
     }
 
-    /// What the environment says where `PocketScreen` reads it (diagnostics).
-    @MainActor static var seen = ""
-    struct EnvProbe: View {
+    /// The system's Reduce Motion where `PocketScreen` reads it: the proof needs it on (the CI Mac).
+    @MainActor static var systemReduceMotion: Bool?
+    struct SystemProbe: View {
         @Environment(\.accessibilityReduceMotion) private var system
-        @Environment(\.reduceMotionOverride) private var override
-        @Environment(\.moveDriver) private var driver
-        @Environment(\.moveTrace) private var trace
         var body: some View {
-            let _ = ReduceMotionOffMoveTests.note("system RM \(system), override \(override.map(String.init) ?? "nil"), driver \(driver != nil), trace \(trace != nil)")
+            let _ = ReduceMotionOffMoveTests.see(system)
             Color.clear
         }
     }
-    static func note(_ text: String) { seen = text }
+    static func see(_ system: Bool) { systemReduceMotion = system }
 
     static var size: CGSize { CGSize(width: Pocket.screenWidth, height: PocketMeasures.phone.screenHeight) }
 
@@ -119,7 +116,7 @@ import Testing
             self.drawn = drawn
             self.start = start
             let trace = MoveTraceSink(began: { _, _, _, _ in },
-                                      side: { s in drawn.clocked.append((CACurrentMediaTime() - start, s.push, s.entering, s.moving, s.side)) },
+                                      side: { _ in },
                                       drawn: { name, side in drawn.sides.append((CACurrentMediaTime() - start, name, side)) })
             window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: ReduceMotionOffMoveTests.size),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -158,12 +155,7 @@ import Testing
             let reads = try await run(0.8, read: true)
             let sides = drawn.sides.filter { $0.time >= from }.map(\.side)
             let between = sides.filter { abs($0) > 0.02 && abs(abs($0) - 1) > 0.02 }
-            let bodies = drawn.clocked.filter { $0.time >= from }
-            print("CLA-394 \(what): env \(ReduceMotionOffMoveTests.seen); driver moves \(driver.moves.map(\.seq)); navMove \(model.state.navMove) wholeSeq \(model.state.wholeSeq) navSeq \(model.state.navSeq); "
-                  + "drawn all time \(drawn.sides.count), clocked bodies all time \(drawn.clocked.count), in this move \(bodies.count): "
-                  + bodies.prefix(16).map { String(format: "%.3f %@ %@ m %.2f s %.2f", $0.time, $0.push ? "push" : "screen", $0.entering ? "in" : "out", $0.moving, $0.side) }
-                    .joined(separator: "; "))
-            print("CLA-394 \(what): \(sides.count) sides drawn, \(between.count) between their ends: "
+            print("CLA-394 \(what) (system Reduce Motion \(ReduceMotionOffMoveTests.systemReduceMotion.map(String.init) ?? "-")): \(sides.count) sides drawn, \(between.count) between their ends: "
                   + between.prefix(12).map { String(format: "%.2f", $0) }.joined(separator: " ")
                   + "; markers " + reads.map { String(format: "%.3f: ", $0.time) + $0.markers.map { String(format: "%.0f", $0) }.joined(separator: " ") }
                     .joined(separator: "; "))
@@ -195,6 +187,23 @@ import Testing
         #expect(PocketScreen.reduceMotion(system: true, override: nil))
         #expect(!PocketScreen.reduceMotion(system: false, override: nil))
         #expect(PocketScreen.reduceMotion(system: false, override: true))
+    }
+
+    /// Our Reduce Motion on: no clocked side is drawn part way and no screen slides (the moves use
+    /// `.identity`, as built), so a transition with no motion cannot show motion to these people.
+    @Test func ourReduceMotionOnDrawsNoMove() async throws {
+        let rig = Rig(Self.at([.main]), reduceMotion: true)
+        defer { rig.close() }
+        _ = try await rig.run(1.0)
+        let push = try await rig.move(to: [.main, .settings], "reduce motion on push")
+        #expect(push.between.isEmpty, "reduce motion on: the push drew sides part way: \(push.between)")
+        #expect(!Self.midway(push.markers), "reduce motion on: a marker part way in the push")
+        _ = try await rig.run(0.3)
+        let doors = try await rig.move(to: [.main], "reduce motion on pop")
+        #expect(doors.between.isEmpty, "reduce motion on: the pop drew sides part way")
+        _ = try await rig.run(0.3)
+        let open = try await rig.move(to: [.main, .coverFlow], "reduce motion on doors")
+        #expect(open.between.isEmpty, "reduce motion on: the doors drew sides part way")
     }
 
     /// Control: Reduce Motion off all along.

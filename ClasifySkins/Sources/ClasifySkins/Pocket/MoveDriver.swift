@@ -339,17 +339,37 @@ struct ClockedSide: ViewModifier, Animatable {
     /// CLA-375 part 2: `came` is the move the screen came in with (nil: `seq`).
     static func transition(_ kind: ClockedKind, seq: Int, came: Int? = nil) -> AnyTransition {
         let came = came ?? seq
-        return .asymmetric(insertion: entering(kind, seq: seq, came: came, from: 1, to: 0),
-                           removal: .modifier(
-                               active: ClockedSide(moving: 1, kind: kind, seq: seq, came: came, entering: false, from: 0, to: -1),
-                               identity: ClockedSide(moving: 0, kind: kind, seq: seq, came: came, entering: false, from: 0, to: -1)))
+        return AnyTransition(AsymmetricTransition(
+            insertion: ClockedTransition(kind: kind, seq: seq, came: came, entering: true, from: 1, to: 0),
+            removal: ClockedTransition(kind: kind, seq: seq, came: came, entering: false, from: 0, to: -1)))
     }
 
     /// The clocked insertion of a screen that goes from side `from` to `to` (the doors' copy of
     /// the main menu opens from 0 to -1: `PocketScreen.doorsOpen`).
     static func entering(_ kind: ClockedKind, seq: Int, came: Int? = nil, from: Double, to: Double) -> AnyTransition {
-        let came = came ?? seq
-        return .modifier(active: ClockedSide(moving: 1, kind: kind, seq: seq, came: came, entering: true, from: from, to: to),
-                         identity: ClockedSide(moving: 0, kind: kind, seq: seq, came: came, entering: true, from: from, to: to))
+        AnyTransition(ClockedTransition(kind: kind, seq: seq, came: came ?? seq, entering: true, from: from, to: to))
+    }
+}
+
+/// CLA-394: one side of a clocked move as a SwiftUI `Transition` that says it has no motion.
+/// SwiftUI swaps a transition with motion for a fade while the system's Reduce Motion is on
+/// (proven on the CI Mac: no `ClockedSide` body ran, the screens stayed at their rest places).
+/// On Jason's iPad that swap went on after Reduce Motion was turned off, until a restart. Our own
+/// Reduce Motion path is unchanged: with our value on, the moves use `.identity` (`MoveWay.none`).
+/// The same as `.modifier(active:identity:)`: `moving` is 1 off screen and 0 in place, and SwiftUI
+/// animates `ClockedSide.moving` between them.
+struct ClockedTransition: Transition {
+    static var properties: TransitionProperties { TransitionProperties(hasMotion: false) }
+
+    let kind: ClockedKind
+    let seq: Int
+    let came: Int
+    let entering: Bool
+    let from: Double
+    let to: Double
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content.modifier(ClockedSide(moving: phase.isIdentity ? 0 : 1, kind: kind, seq: seq, came: came, entering: entering,
+                                     from: from, to: to))
     }
 }
