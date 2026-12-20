@@ -9,6 +9,11 @@ extension AppState {
     /// `large`: the phone, which draws large covers (Now Playing, Cover Flow's middle).
     /// `now`: the skins' clock (`Date.timeIntervalSinceReferenceDate`), as the first run's times.
     public func coversInUse(large: Bool = false, now: Double) -> Set<String> {
+        coversInUse(large: large, now: now, flowFrame: coverFlowHeldFrame)
+    }
+
+    /// `coversInUse` with Cover Flow's covers taken from `flowFrame` (nil: none).
+    func coversInUse(large: Bool, now: Double, flowFrame: Frame?) -> Set<String> {
         var ids: Set<String> = []
         // The large covers too, which load in the background when the menu opens.
         if isHalf(top.screen) {
@@ -18,7 +23,7 @@ extension AppState {
         // Cover Flow: the middle album and the 7 on each side that `CoverFlowStrip` draws, also
         // behind the song panel, and (plan 3 PR 3, the 153 loop) under Now Playing reached by the
         // cover's flight, where the strip stays built for the flight back (`coverFlowHeldFrame`).
-        ids.formUnion(coverFlowCovers(large: large, at: coverFlowHeldFrame))  // CLA-202, CLA-235: playlists too
+        ids.formUnion(coverFlowCovers(large: large, at: flowFrame))  // CLA-202, CLA-235: playlists too
         // The iPhone first run (PR C): the person's covers that ride in while "Music" is written.
         if firstRunFade, firstRun.holdsCovers(at: now) {
             ids.formUnion(firstRun.covers)
@@ -51,16 +56,13 @@ extension AppState {
     }
 
     /// Plan 3 PR 3 (Codex on #1130): the covers held only for the flight back: Cover Flow's under
-    /// Now Playing reached by the flight, less the playing song's. They stay in memory, but no new
-    /// load starts for them there (the strip is hidden, its load line is closed); Cover Flow loads
-    /// them through its line when it shows again. Empty on other screens.
-    public func coversHeldForTheFlightBack(large: Bool) -> Set<String> {
+    /// Now Playing reached by the flight that no other use holds (not the playing or the next
+    /// song's, Codex again). They stay in memory, but no new load starts for them there (the strip
+    /// is hidden, its load line is closed); Cover Flow loads them through its line when it shows
+    /// again. Empty on other screens.
+    public func coversHeldForTheFlightBack(large: Bool, now: Double) -> Set<String> {
         guard coverFlowFrame == nil, let frame = coverFlowHeldFrame else { return [] }
-        var ids = coverFlowCovers(large: large, at: frame)
-        if let song = current.flatMap({ track($0) }) {
-            ids.subtract([song.coverID, song.largeCoverID].compactMap { $0 })
-        }
-        return ids
+        return coverFlowCovers(large: large, at: frame).subtracting(coversInUse(large: large, now: now, flowFrame: nil))
     }
 }
 

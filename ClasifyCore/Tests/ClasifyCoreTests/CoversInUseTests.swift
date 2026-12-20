@@ -77,8 +77,16 @@ import Testing
         #expect(panel.nowOverPanel)
         #expect(panel.coversInUse(large: true, now: 200) == small(13...27).union(large(18...22)))
         // Held for the flight back, but no new load: all but the playing song's covers.
-        #expect(covers.coversHeldForTheFlightBack(large: true) == small(13...27).union(large(18...22)).subtracting(["s20", "L20"]))
-        #expect(s.coversHeldForTheFlightBack(large: true).isEmpty)  // Cover Flow itself shows
+        #expect(covers.coversHeldForTheFlightBack(large: true, now: 200) == small(13...27).union(large(18...22)).subtracting(["s20", "L20"]))
+        #expect(s.coversHeldForTheFlightBack(large: true, now: 200).isEmpty)  // Cover Flow itself shows
+        // The next song's cover is not hold-only, so it still loads ahead (Codex on #1130).
+        var two = s  // Liked Songs plays t20 from album 20's panel: the next song, t21, is in the strip
+        two.current = TrackRef(playlist: Playlist.likedSongsID, track: "t20")
+        two.stack.append(Frame(screen: .albumPanel(album: "spotify:album:20")))
+        two.stack.append(Frame(screen: .now))
+        #expect(two.nowOverPanel)
+        #expect(two.coversInUse(large: true, now: 200).contains("s21"))
+        #expect(!two.coversHeldForTheFlightBack(large: true, now: 200).contains("s21"))
         // Offline the flight is a plain slide: nothing under Now Playing is drawn.
         covers.offline = true
         #expect(!covers.nowOverCovers)

@@ -282,7 +282,7 @@ public final class ArtworkLoader {
             ids = leaveHold.held(inUse: inUse, now: CACurrentMediaTime())
             leaving = ids.subtracting(inUse)
             // Codex on #1130: the strip under Now Playing is held for the flight back, not loaded.
-            leaving.formUnion(state.coversHeldForTheFlightBack(large: largeCovers))
+            leaving.formUnion(state.coversHeldForTheFlightBack(large: largeCovers, now: Date.timeIntervalSinceReferenceDate))
         }
         holdOnly = leaving
         if state.playlistsLoaded {  // CLA-235
