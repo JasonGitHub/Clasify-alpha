@@ -69,6 +69,11 @@ class Others(unittest.TestCase):
                 "asks with no load: 1 (main art now 1; top main)")
         self.assertEqual(check.no_load_asks(line), (1, {"main art now": 1}, "main"))
 
+    def test_a_half_screen_counts_as_its_screen(self):
+        line = "10:00:00.000 cover reloads: 0 loads in 1000 ms; asks with no load: 2 (main art now 2; top main (half))"
+        self.assertEqual(check.no_load_asks(check.lines(line)[0][1]), (2, {"main art now": 2}, "main"))
+        self.assertEqual(len(check.no_loads(check.lines(line))), 1)
+
     def test_hidden_strip_asks_under_now_playing_are_reported_not_found(self):
         failed, report = check.run(self.EXAMPLE, gates={"noload"}, walk=False)
         self.assertEqual(check.no_loads(check.lines(self.EXAMPLE)), [])
