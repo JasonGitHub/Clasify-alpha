@@ -1,0 +1,90 @@
+/// Plan 3 (CLA-379): one place in the core that says which covers the screens draw now, so the
+/// cover loader holds them (and, from PR 3, loads only them). PR 1 moves the loader's own rules
+/// here with the same results: `ArtworkLoader.wantedCovers` (now `AppState.coversInUse`) and
+/// `ArtworkLoader.heldMainCovers` (now `MainArtHold`).
+extension AppState {
+    /// The cover IDs of the playing track and of the track after it, on a half screen the
+    /// covers that take turns there, and on Cover Flow the covers it draws, so none of them
+    /// drops out of memory and blinks.
+    /// `large`: the phone, which draws large covers (Now Playing, Cover Flow's middle).
+    /// `now`: the skins' clock (`Date.timeIntervalSinceReferenceDate`), as the first run's times.
+    public func coversInUse(large: Bool = false, now: Double) -> Set<String> {
+        var ids: Set<String> = []
+        // The large covers too, which load in the background when the menu opens.
+        if isHalf(top.screen) {
+            // CLA-303: and the next set, so its covers are loaded and kept when it takes over.
+            ids.formUnion((mainArt + nextArt).flatMap { [$0.coverID, $0.largeCoverID] }.compactMap { $0 })
+        }
+        // Cover Flow: the middle album and the 7 on each side that `CoverFlowStrip` draws, also
+        // behind the song panel.
+        ids.formUnion(coverFlowCovers(large: large))  // CLA-202, CLA-235: playlists too
+        // The iPhone first run (PR C): the person's covers that ride in while "Music" is written.
+        if firstRunFade, firstRun.holdsCovers(at: now) {
+            ids.formUnion(firstRun.covers)
+            ids.formUnion(firstRun.menuCovers ?? [])  // covers flow: kept until the main menu holds them
+        }
+        // Pay screen 2b: the cover of the song that waits.
+        if top.screen == .pay, let id = payTrack?.coverID { ids.insert(id) }
+        guard let ref = current else { return ids }
+        if let id = track(ref)?.coverID { ids.insert(id) }
+        // Now Playing draws the large cover there (`CoverSize.ids`).
+        if large, let id = track(ref)?.largeCoverID { ids.insert(id) }
+        let list = tracks(in: ref.playlist)
+        if let index = list.firstIndex(where: { $0.id == ref.track }), index + 1 < list.count,
+           let next = list[index + 1].coverID {
+            ids.insert(next)
+        }
+        return ids
+    }
+}
+
+/// The covers that the half-screen panel (main menu, Playlists) still shows or fades from, as
+/// `MainArtPanel` does: it switches to a new set once one of its covers is loaded, then fades
+/// over 1 s. Moved from `ArtworkLoader.heldMainCovers` (plan 3 PR 1), same rules. Times are
+/// seconds on one steady clock (the loader passes `CACurrentMediaTime()`).
+public struct MainArtHold: Sendable {
+    /// After the main menu closed: its covers stay while the next screen slides in (0.22 s on
+    /// the Mac, 0.28 s on the phone), with a margin.
+    public static let leaveHold = 0.5
+    /// The panel's 1 s fade from the old set, with a margin.
+    public static let fadeHold = 2.0
+
+    private var shown: Set<String> = []
+    /// The first cover IDs of `shown` (`MainArt.firstCoverID`: the default covers, or the large
+    /// ones with `large`). The panel decides when to switch sets from these only, so this must too.
+    private var shownDefaults: Set<String> = []
+    /// The set before `shown`, kept while the panel fades from it, until `fadeEnds`.
+    private var fading: Set<String> = []
+    private var fadeEnds = -Double.infinity
+    /// When the main menu closed.
+    private var leftAt: Double?
+
+    public init() {}
+
+    /// The covers to hold for the panel now. `loaded`: the cover is in memory.
+    public mutating func held(in state: AppState, large: Bool, now: Double, loaded: (String) -> Bool) -> Set<String> {
+        guard state.isHalf(state.top.screen) else {
+            let left = leftAt ?? now
+            leftAt = left
+            // The old set only while its fade still runs.
+            if now - left < Self.leaveHold {
+                return now < fadeEnds ? shown.union(fading) : shown
+            }
+            shown = []
+            shownDefaults = []
+            fading = []
+            return []
+        }
+        leftAt = nil
+        // As `MainArtPanel.switches`: a first cover of the new set is loaded, or none of the old.
+        let defaults = Set(state.mainArt.compactMap { large ? $0.largeCoverID ?? $0.coverID : $0.coverID })
+        let ids = defaults.union(state.mainArt.compactMap(\.largeCoverID))
+        if ids != shown && (defaults.contains(where: loaded) || !shownDefaults.contains(where: loaded)) {
+            fading = shown
+            shown = ids
+            shownDefaults = defaults
+            fadeEnds = now + Self.fadeHold
+        }
+        return now < fadeEnds ? shown.union(fading) : shown
+    }
+}

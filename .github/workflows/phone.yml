@@ -7,7 +7,7 @@ name: Phone
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: ["ClasifyPhone/**", "Clasify.xcodeproj/**", "ClasifyCore/**", "ClasifyAppleMusic/**", "ClasifyShell/**", "ClasifySkins/**", "ClasifyLock/**", "ClasifyLockShared/**", ".github/workflows/phone.yml"]
+    paths: ["ClasifyPhone/**", "scripts/simwalk/**", "Clasify.xcodeproj/**", "ClasifyCore/**", "ClasifyAppleMusic/**", "ClasifyShell/**", "ClasifySkins/**", "ClasifyLock/**", "ClasifyLockShared/**", ".github/workflows/phone.yml"]
 permissions:
   contents: read
 concurrency:
@@ -25,7 +25,7 @@ jobs:
           set -o pipefail
           xcodebuild build -project Clasify.xcodeproj -scheme "myPod iPhone" \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/PhoneData" \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee -a build.log
+            CODE_SIGNING_ALLOWED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) SIM_WALK' 2>&1 | tee -a build.log
       - name: Start the iPhone app in the Simulator and take pictures of the first screen
         # The build alone never ran the app, so a start-up fault (an empty Hello, a crash at
         # launch) reached a real phone first. This starts it, checks that it is still running,
@@ -50,7 +50,68 @@ jobs:
           sleep 7
           xcrun simctl io "$device" screenshot phone-start/hello-10s.png
           kill -0 "$pid"  # the app did not crash or quit
+          # The walk below uses the same device and app.
+          echo "device=$device" >> "$GITHUB_ENV"
+          echo "app_id=$id" >> "$GITHUB_ENV"
+      - name: Walk the screens with the fake library (SimWalk) and check the play log
+        # Plan builder4/sim-walk (CTO 12-20; Jason "your call" 15:27 JST 12-20): the SIM_WALK
+        # build, started with -SimWalk, gets a fake library and player, walks the screens and
+        # prints its play log to stdout, which stays on the runner. check.py reads it: a crash or
+        # a failed step fails the job; the other checks report only until the CTO names them
+        # in --gate.
+        run: |
+          set -euo pipefail
+          mkdir -p phone-walk
+          python3 -m unittest discover -s scripts/simwalk
+          xcrun simctl terminate "$device" "$app_id" || true
+          # macOS has no `timeout`: a watchdog ends the app after 5 minutes if the walk never ends.
+          ( sleep 300; xcrun simctl terminate "$device" "$app_id" ) & watchdog=$!
+          touch "$RUNNER_TEMP/walk-start"
+          xcrun simctl launch --console-pty --terminate-running-process "$device" "$app_id" -SimWalk \
+            > phone-walk/log.txt 2>&1 & app=$!
+          # The walk asks for screenshots with "simwalk shot: <name>" lines and waits 1.5 s for each.
+          taken=""
+          while kill -0 "$app" 2>/dev/null; do
+            for name in $(sed -n 's/.*simwalk shot: \([a-z-]*\).*/\1/p' phone-walk/log.txt); do
+              case " $taken " in *" $name "*) ;; *)
+                xcrun simctl io "$device" screenshot "phone-walk/$name.png" >/dev/null 2>&1 || true
+                taken="$taken $name" ;;
+              esac
+            done
+            sleep 0.3
+          done
+          wait "$app" || true
+          kill "$watchdog" 2>/dev/null || true
+          xcrun simctl io "$device" screenshot phone-walk/end.png || true
+          # The walk did not end: iOS writes the crash report a few seconds after the app ends, so
+          # wait up to 20 s for one newer than the walk start, and keep the system log of the app.
+          : > phone-walk/crash.txt
+          if ! grep -q "simwalk done" phone-walk/log.txt; then
+            for _ in $(seq 20); do
+              found=$(find ~/Library/Logs/DiagnosticReports -iname '*mypod*' -newer "$RUNNER_TEMP/walk-start" 2>/dev/null || true)
+              [ -n "$found" ] && break
+              sleep 1
+            done
+            for f in $found; do
+              cp "$f" phone-walk/
+              python3 -I scripts/simwalk/crash.py "$f" >> phone-walk/crash.txt || true
+            done
+            [ -n "$found" ] || echo "crash: no crash report in 20 s (the app quit, or iOS ended it)" >> phone-walk/crash.txt
+            xcrun simctl spawn "$device" log show --last 5m --style compact \
+              --predicate 'process == "myPod" OR eventMessage CONTAINS[c] "mypod"' > phone-walk/system-log.txt 2>&1 || true
+            echo "system log, last 40 lines:" >> phone-walk/crash.txt
+            tail -40 phone-walk/system-log.txt >> phone-walk/crash.txt || true
+          fi
           xcrun simctl shutdown "$device"
+          { status=0; python3 scripts/simwalk/check.py phone-walk/log.txt || status=$?; cat phone-walk/crash.txt; exit $status; } \
+            | tee phone-walk/report.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: always()
+        with:
+          name: phone-walk
+          path: phone-walk
+          retention-days: 3
+          if-no-files-found: warn
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         if: always()
         with:

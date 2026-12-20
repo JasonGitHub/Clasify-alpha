@@ -20,7 +20,7 @@ final class PhoneModel {
     /// CLA-308: Cover Flow's small covers load 30 places ahead on each side, so a fast spin
     /// finds them in memory.
     let artwork = ArtworkLoader(
-        largeCovers: true, disk: PhoneModel.coverStore, preload: AppState.coverFlowPreloadNear)
+        largeCovers: true, disk: PhoneModel.coverStore, preload: AppState.coverFlowPreloadNear, fetch: PhoneModel.walkCovers)
     /// The cover files on disk (CLA-202), also read for Cover Flow's small copies (CLA-308 part 1).
     private static let coverStore = DiskCoverStore.inCaches()
     /// CLA-308, CLA-364: the one display link: the Cover Flow glide measure and the 120 Hz request
@@ -32,6 +32,12 @@ final class PhoneModel {
     /// CLA-375 proof (CTO 12-19): the hidden Click lab row "Screen moves off the clock", off by
     /// default; on, the screen moves animate as SwiftUI draws them (`PhoneApp`). Remove before 1.0.
     static let movesOffKey = LabSwitches.movesOffKey
+    /// The Simulator walk's covers (`SimWalk`), nil in every other build: the network as before.
+    #if SIM_WALK
+    nonisolated static let walkCovers: ArtworkLoader.CoverFetch? = SimWalk.on ? SimWalk.coverFetch : nil
+    #else
+    nonisolated static let walkCovers: ArtworkLoader.CoverFetch? = nil
+    #endif
     /// The store build (Jason 23:57 JST 12-19): the archive with `PHONE_STORE` set has no hidden Click
     /// lab. Every lab switch goes through this gate (`LabSwitches`), so a stored one has no effect.
     #if PHONE_STORE
@@ -106,7 +112,11 @@ final class PhoneModel {
 
     init() {
         // CLA-230: the play log, in memory only. Its first line says which app and iOS this is.
+        #if SIM_WALK
+        if SimWalk.on { PlayLog.shared.start(echo: SimWalk.echo) } else { PlayLog.shared.start() }  // the walk reads stdout
+        #else
         PlayLog.shared.start()
+        #endif
         PlayLog.shared.add("start build \(Self.build) iOS \(UIDevice.current.systemVersion)")
         // Jason 14:40 JST 12-12: the Now Playing wheel sets the phone's volume, as on the Mac.
         // CLA-321: the network for the player's prepare line. CLA-367: first of all, so its first
@@ -122,9 +132,20 @@ final class PhoneModel {
                 !UIAccessibility.isReduceMotionEnabled && UIApplication.shared.applicationState == .active
             }
         }
-        let store = Store(player: player, library: library, env: env, settings: UserDefaults.standard, platform: .phone,
+        #if SIM_WALK
+        // The Simulator walk: a fake library and a silent player (no Apple Music account there).
+        let walkPlayer = SimWalk.on ? SimWalkPlayer() : nil
+        let storePlayer: any Player = walkPlayer ?? player
+        let storeLibrary: any Library = SimWalk.on ? SimWalkLibrary() : library
+        #else
+        let (storePlayer, storeLibrary): (any Player, any Library) = (player, library)
+        #endif
+        let store = Store(player: storePlayer, library: storeLibrary, env: env, settings: UserDefaults.standard, platform: .phone,
                           labs: Self.labs.allowed)
         player.send = { [weak store] action in store?.send(action) }
+        #if SIM_WALK
+        walkPlayer?.send = { [weak store] action in store?.send(action) }
+        #endif
         // CLA-202: one reread after a catalog cover read that still failed, so covers fill.
         library.onRereadForCovers = { [weak store] in
             PlayLog.shared.add("cover reread: every list stale")  // repeat work (log only): not a library change
@@ -534,6 +555,10 @@ final class PhoneModel {
         battery = PhoneBattery(store: store)
         batteryLog.start(artwork: artwork)  // after PhoneBattery turns the battery reading on
         accountWatch.onLibraryChange = { [weak self] in self?.readDownloadedAgain(.libraryChange) }  // CLA-365 PR B
+        #if SIM_WALK
+        // The walk's fake account must not meet the real (empty) one: no account watch.
+        if SimWalk.on { SimWalkRun.start(store: store); return }
+        #endif
         accountWatch.start()
     }
 
@@ -547,6 +572,9 @@ final class PhoneModel {
     func appActive() {
         tinyVisit()  // CLA-308 part 1: an activation is a visit
         guard haptics != nil else { return }  // the first start checks in `startDevice`
+        #if SIM_WALK
+        if SimWalk.on { return }
+        #endif
         accountWatch.notice("app active")
         readDownloadedAgain(.active)  // CLA-365 PR B: downloads may have changed while away
     }

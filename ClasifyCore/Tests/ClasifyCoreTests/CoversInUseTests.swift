@@ -1,0 +1,127 @@
+import Testing
+@testable import ClasifyCore
+
+/// Plan 3 PR 1 (CLA-379): `AppState.coversInUse` and `MainArtHold`, moved from the phone's cover
+/// loader with the same rules. A walk through the screens records which covers each one holds.
+@Suite struct CoversInUseTests {
+    /// Forty albums with one song each. Song `t<i>` has the small cover "s<i>" and the large
+    /// cover "L<i>".
+    func library() -> AppState {
+        var s = withCoverFlow((0..<40).map { "Album " + ($0 < 10 ? "0" : "") + "\($0)" })
+        s.library[0].tracks = s.library[0].tracks.enumerated().map { i, t in
+            Track(id: t.id, title: t.title, artist: t.artist, duration: t.duration, coverID: "s\(i)",
+                  album: t.album, largeCoverID: "L\(i)")
+        }
+        return s
+    }
+
+    /// The phone on Cover Flow, album 20 in the middle, song t20 playing.
+    func phoneFlow() -> AppState {
+        var s = library()
+        s.platform = .phone
+        s.current = TrackRef(playlist: Playlist.likedSongsID, track: "t20")
+        send(&s, .wheel(1), .select, now: 150)
+        #expect(s.top.screen == .coverFlow && s.top.sel == 20)
+        return s
+    }
+
+    func small(_ range: ClosedRange<Int>) -> Set<String> { Set(range.map { "s\($0)" }) }
+    func large(_ range: ClosedRange<Int>) -> Set<String> { Set(range.map { "L\($0)" }) }
+
+    @Test func theMainMenuHoldsItsSetAndTheNextBothSizes() {
+        var s = mainMenu()
+        s.mainArt = [Track(id: "m", title: "m", artist: "a", duration: 1, coverID: "m1", largeCoverID: "M1")]
+        s.nextArt = [Track(id: "n", title: "n", artist: "a", duration: 1, coverID: "n1", largeCoverID: "N1")]
+        #expect(s.coversInUse(now: 0) == ["m1", "M1", "n1", "N1"])
+        // Not a half screen: the panel does not show, so its covers are not in use.
+        s.stack.append(Frame(screen: .settings))
+        #expect(s.coversInUse(now: 0) == [])
+    }
+
+    @Test func coverFlowHoldsTheMiddleAndSevenOnEachSideAndTheLargeNearTheMiddle() {
+        let s = phoneFlow()
+        // Small: 13...27. Large: 18...22 and the playing song's. The next song's small cover is s21.
+        #expect(s.coversInUse(large: true, now: 200) == small(13...27).union(large(18...22)))
+        #expect(s.coversInUse(large: false, now: 200) == small(13...27))
+    }
+
+    @Test func theSongPanelKeepsCoverFlowsCovers() {
+        var s = phoneFlow()
+        s.stack.append(Frame(screen: .albumPanel(album: "spotify:album:20")))
+        #expect(s.coversInUse(large: true, now: 200) == small(13...27).union(large(18...22)))
+    }
+
+    /// Today's rule, kept by PR 1: Now Playing over Cover Flow holds only the playing song's
+    /// covers and the next song's, though the strip under it still asks (the 153 log loop).
+    /// PR 3 changes this case; its test then says so.
+    @Test func nowPlayingOverCoverFlowHoldsOnlyThePlayingSongToday() {
+        var s = phoneFlow()
+        s.stack.append(Frame(screen: .now))
+        #expect(s.coversInUse(large: true, now: 200) == ["s20", "L20", "s21"])
+        #expect(s.coversInUse(large: false, now: 200) == ["s20", "s21"])
+    }
+
+    @Test func theLastSongHasNoNextCover() {
+        var s = library()
+        s.current = TrackRef(playlist: Playlist.likedSongsID, track: "t39")
+        s.stack.append(Frame(screen: .now))
+        #expect(s.coversInUse(large: true, now: 0) == ["s39", "L39"])
+    }
+
+    @Test func thePayScreenHoldsTheWaitingSongsCover() {
+        var s = mainMenu()
+        s.payTrack = Track(id: "p", title: "p", artist: "a", duration: 1, coverID: "p1", largeCoverID: "P1")
+        s.stack.append(Frame(screen: .pay))
+        #expect(s.coversInUse(large: true, now: 0) == ["p1"])
+        s.stack.removeLast()
+        s.stack.append(Frame(screen: .settings))
+        #expect(s.coversInUse(large: true, now: 0) == [])
+    }
+
+    // MARK: MainArtHold
+
+    func menu(_ small: String, _ large: String) -> AppState {
+        var s = mainMenu()
+        s.mainArt = [Track(id: small, title: small, artist: "a", duration: 1, coverID: small, largeCoverID: large)]
+        return s
+    }
+
+    @Test func theHoldSwitchesOnlyWhenTheNewSetIsLoadedAndKeepsTheOldOneForTheFade() {
+        var hold = MainArtHold()
+        var loaded: Set<String> = []
+        // The first set: nothing shown yet, so it switches at once.
+        #expect(hold.held(in: menu("m1", "M1"), large: false, now: 0) { loaded.contains($0) } == ["m1", "M1"])
+        loaded = ["m1"]
+        // A new set with no cover loaded while the old one is: the panel keeps the old one.
+        #expect(hold.held(in: menu("m2", "M2"), large: false, now: 3) { loaded.contains($0) } == ["m1", "M1"])
+        // The new set's first cover loads: it switches and the old set stays for the fade.
+        loaded.insert("m2")
+        #expect(hold.held(in: menu("m2", "M2"), large: false, now: 4) { loaded.contains($0) } == ["m1", "M1", "m2", "M2"])
+        #expect(hold.held(in: menu("m2", "M2"), large: false, now: 4 + MainArtHold.fadeHold - 0.1) { loaded.contains($0) }
+            == ["m1", "M1", "m2", "M2"])
+        #expect(hold.held(in: menu("m2", "M2"), large: false, now: 4 + MainArtHold.fadeHold) { loaded.contains($0) } == ["m2", "M2"])
+    }
+
+    @Test func onThePhoneTheLargeCoverDecidesTheSwitch() {
+        var hold = MainArtHold()
+        var loaded: Set<String> = []
+        #expect(hold.held(in: menu("m1", "M1"), large: true, now: 0) { loaded.contains($0) } == ["M1"])
+        loaded = ["M1", "m2"]  // only the small cover of the new set
+        #expect(hold.held(in: menu("m2", "M2"), large: true, now: 3) { loaded.contains($0) } == ["M1"])
+        loaded.insert("M2")
+        #expect(hold.held(in: menu("m2", "M2"), large: true, now: 4) { loaded.contains($0) } == ["M1", "M2"])
+    }
+
+    @Test func leavingTheMenuKeepsItsCoversWhileTheNextScreenSlidesIn() {
+        var hold = MainArtHold()
+        var s = menu("m1", "M1")
+        _ = hold.held(in: s, large: false, now: 0) { _ in false }
+        s.stack.append(Frame(screen: .settings))
+        #expect(hold.held(in: s, large: false, now: 10) { _ in true } == ["m1", "M1"])
+        #expect(hold.held(in: s, large: false, now: 10 + MainArtHold.leaveHold - 0.1) { _ in true } == ["m1", "M1"])
+        #expect(hold.held(in: s, large: false, now: 10 + MainArtHold.leaveHold) { _ in true } == [])
+        // Back on the menu: nothing is shown, so the set switches at once.
+        s.stack.removeLast()
+        #expect(hold.held(in: s, large: false, now: 11) { _ in true } == ["m1", "M1"])
+    }
+}
