@@ -20,6 +20,8 @@ struct ScreenMove: ViewModifier, Animatable {
     var side: Double
     @Environment(\.navForward) private var forward
     @Environment(\.navDoors) private var doors
+    @Environment(\.moveTrace) private var trace  // CLA-393: log only
+    @Environment(\.moveTraceName) private var traceName
 
     // `Animatable` is nonisolated while `ViewModifier` is on the main actor. `side` is a plain
     // Double in a value type, so reading and writing it from any isolation is safe.
@@ -30,9 +32,17 @@ struct ScreenMove: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         let part = doors ? 0 : Push.offset(side: side, forward: forward)
+        let _ = report()  // CLA-393: log only
         content
             .environment(\.doorsStage, doors ? DoorsStage(side: side, forward: forward) : DoorsStage())
             .visualEffect { view, proxy in view.offset(x: part * proxy.size.width) }
+    }
+
+    /// CLA-393 (log only): the side this body draws, to the phone's move trace, under the name
+    /// of its clocked side. Nothing with no trace or outside a clocked side.
+    private func report() {
+        guard let drawn = trace?.drawn, !traceName.isEmpty else { return }
+        drawn(traceName, side)
     }
 }
 

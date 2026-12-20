@@ -314,7 +314,9 @@ struct ClockedSide: ViewModifier, Animatable {
         let _ = report(place.side)  // CLA-375: log only
         switch kind {
         case .push: content.modifier(Push(side: place.side)).environment(\.navForward, place.forward)
-        case .screen: content.modifier(ScreenMove(side: place.side)).environment(\.navForward, place.forward)
+        case .screen:
+            content.modifier(ScreenMove(side: place.side)).environment(\.navForward, place.forward)
+                .environment(\.moveTraceName, trace == nil ? "" : "screen \(entering ? "in" : "out") \(entering ? came : seq)")  // CLA-393: log only
         }
     }
 

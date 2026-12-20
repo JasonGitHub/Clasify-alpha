@@ -39,6 +39,21 @@ extension Store {
         lastWrites[writes % Self.writesKept] = name
     }
 
+    /// CLA-393: takes back the last `wrote`, for a send that changed nothing.
+    func unwrote() {
+        lastWrites[writes % Self.writesKept] = ""
+        writes &-= 1
+    }
+
+    /// CLA-393: a `.readProgress` that gave no effect and left the state as it was. Off the first
+    /// read's screen its reduce returns at its guard. The whole state is compared, not only the 5
+    /// counts it writes, as `reduce`'s steps after the action run for every action; the arrays
+    /// and tables it did not touch share their storage, so the compare stops at their identity.
+    nonisolated static func changedNothing(_ action: Action, from before: AppState, to after: AppState, effects: [Effect]) -> Bool {
+        guard case .readProgress = action, effects.isEmpty else { return false }
+        return before == after
+    }
+
     /// The case name of the first write after write number `mark`, or "" when not kept.
     func firstWrite(after mark: Int) -> String {
         writes - mark <= Self.writesKept ? lastWrites[(mark + 1) % Self.writesKept] : ""
