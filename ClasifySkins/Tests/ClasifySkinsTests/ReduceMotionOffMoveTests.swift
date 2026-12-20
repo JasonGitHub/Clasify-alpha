@@ -37,6 +37,7 @@ import Testing
         let trace: MoveTraceSink
         var body: some View {
             PocketScreen(state: model.state, bezel: false)
+                .background { EnvProbe() }
                 .environment(\.pocketMeasures, .phone)
                 .environment(\.moveDriver, driver)
                 .environment(\.moveTrace, trace)
@@ -46,6 +47,20 @@ import Testing
                 .clipped()
         }
     }
+
+    /// What the environment says where `PocketScreen` reads it (diagnostics).
+    @MainActor static var seen = ""
+    struct EnvProbe: View {
+        @Environment(\.accessibilityReduceMotion) private var system
+        @Environment(\.reduceMotionOverride) private var override
+        @Environment(\.moveDriver) private var driver
+        @Environment(\.moveTrace) private var trace
+        var body: some View {
+            let _ = ReduceMotionOffMoveTests.note("system RM \(system), override \(override.map(String.init) ?? "nil"), driver \(driver != nil), trace \(trace != nil)")
+            Color.clear
+        }
+    }
+    static func note(_ text: String) { seen = text }
 
     static var size: CGSize { CGSize(width: Pocket.screenWidth, height: PocketMeasures.phone.screenHeight) }
 
@@ -144,7 +159,7 @@ import Testing
             let sides = drawn.sides.filter { $0.time >= from }.map(\.side)
             let between = sides.filter { abs($0) > 0.02 && abs(abs($0) - 1) > 0.02 }
             let bodies = drawn.clocked.filter { $0.time >= from }
-            print("CLA-394 \(what): navMove \(model.state.navMove) wholeSeq \(model.state.wholeSeq) navSeq \(model.state.navSeq); "
+            print("CLA-394 \(what): env \(ReduceMotionOffMoveTests.seen); driver moves \(driver.moves.map(\.seq)); navMove \(model.state.navMove) wholeSeq \(model.state.wholeSeq) navSeq \(model.state.navSeq); "
                   + "drawn all time \(drawn.sides.count), clocked bodies all time \(drawn.clocked.count), in this move \(bodies.count): "
                   + bodies.prefix(16).map { String(format: "%.3f %@ %@ m %.2f s %.2f", $0.time, $0.push ? "push" : "screen", $0.entering ? "in" : "out", $0.moving, $0.side) }
                     .joined(separator: "; "))
