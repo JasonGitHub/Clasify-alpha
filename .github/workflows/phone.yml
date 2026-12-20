@@ -82,7 +82,8 @@ jobs:
               esac
             done
             # CLA-385 (report only): "simwalk sample: <name> <seconds>" starts macOS `sample` on
-            # the app (a Simulator app is a process of this Mac), then tells the walk it runs.
+            # the app (a Simulator app is a process of this Mac), then tells the walk it runs. The
+            # pty writes CRLF lines, so the CR goes before the end-anchored match (Codex on #1138).
             while read -r name secs; do
               case " $sampled " in *" $name "*) ;; *)
                 pid=$(pgrep -x myPod | tail -1 || true)
@@ -96,7 +97,7 @@ jobs:
                 mkdir -p "$tmp" && touch "$tmp/simwalk-sample-$name" || true
                 sampled="$sampled $name" ;;
               esac
-            done < <(sed -n 's/.*simwalk sample: \([a-z-]*\) \([0-9]*\)$/\1 \2/p' phone-walk/log.txt)
+            done < <(tr -d '\r' < phone-walk/log.txt | sed -n 's/.*simwalk sample: \([a-z-]*\) \([0-9]*\)$/\1 \2/p')
             sleep 0.3
           done
           wait "$app" || true
