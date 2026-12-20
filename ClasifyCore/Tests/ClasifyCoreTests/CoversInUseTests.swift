@@ -45,6 +45,25 @@ import Testing
         #expect(s.coversInUse(large: false, now: 200) == small(13...27))
     }
 
+    /// Plan 3 PR 3 (the glide step of the cover ask test): during a drag the strip draws around
+    /// where it shows, not around `sel`: between two places, 7 beyond each of the two nearest,
+    /// and the large covers around the nearest place.
+    @Test func aDragHoldsTheCoversAroundWhereTheStripShows() {
+        var s = phoneFlow()
+        s.flowGesture = .drag(start: 19.5, travel: 0)
+        #expect(s.coverFlowShownPos(at: 200) == 19.5)
+        #expect(s.coversInUse(large: true, now: 200) == small(12...27).union(large(18...22)))
+        s.flowGesture = .drag(start: 18.4, travel: 0)
+        #expect(s.coversInUse(large: true, now: 200) == small(11...26).union(large(16...20)))
+        // The ends: no cover past the list.
+        s.flowGesture = .drag(start: 0.5, travel: 0)
+        #expect(s.coversInUse(large: false, now: 200) == small(0...8).union(["s20", "s21"]))
+        // At rest: as before.
+        s.flowGesture = nil
+        #expect(s.coverFlowShownPos(at: 200) == nil)
+        #expect(s.coversInUse(large: true, now: 200) == small(13...27).union(large(18...22)))
+    }
+
     @Test func theSongPanelKeepsCoverFlowsCovers() {
         var s = phoneFlow()
         s.stack.append(Frame(screen: .albumPanel(album: "spotify:album:20")))

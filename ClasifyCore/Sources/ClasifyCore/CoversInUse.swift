@@ -23,7 +23,10 @@ extension AppState {
         // Cover Flow: the middle album and the 7 on each side that `CoverFlowStrip` draws, also
         // behind the song panel, and (plan 3 PR 3, the 153 loop) under Now Playing reached by the
         // cover's flight, where the strip stays built for the flight back (`coverFlowHeldFrame`).
-        ids.formUnion(coverFlowCovers(large: large, at: flowFrame))  // CLA-202, CLA-235: playlists too
+        // During a drag, a coast or the thumb's follow: around where the strip shows (the glide
+        // step of the cover ask test: one more cover on the far side than at rest).
+        let flowPos = flowFrame != nil && flowFrame == coverFlowFrame ? coverFlowShownPos(at: now) : nil
+        ids.formUnion(coverFlowCovers(large: large, at: flowFrame, pos: flowPos))  // CLA-202, CLA-235: playlists too
         // The iPhone first run (PR C): the person's covers that ride in while "Music" is written.
         if firstRunFade, firstRun.holdsCovers(at: now) {
             ids.formUnion(firstRun.covers)

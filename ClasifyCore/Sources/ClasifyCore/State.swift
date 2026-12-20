@@ -2435,14 +2435,18 @@ public struct AppState: Equatable, Sendable {
     /// phone's cover loader keeps them in memory, so a turn back to them never waits for disk.
     public var coverFlowLargeCovers: Set<String> { coverFlowLargeCovers(at: coverFlowFrame) }
 
-    /// Plan 3 PR 3: `coverFlowLargeCovers` for Cover Flow's frame `frame` (nil: none).
-    func coverFlowLargeCovers(at frame: Frame?) -> Set<String> {
+    /// Plan 3 PR 3: `coverFlowLargeCovers` for Cover Flow's frame `frame` (nil: none). `pos`:
+    /// where the strip shows during a drag, a coast or the thumb's follow (nil: at rest on
+    /// `frame.sel`); `CoverFlowStrip` draws the large covers around `pos` rounded.
+    func coverFlowLargeCovers(at frame: Frame?, pos: Double? = nil) -> Set<String> {
         guard let frame else { return [] }
         let list = coverFlowAlbums  // CLA-220: with the playlists in it
         guard !list.isEmpty else { return [] }
         let large = albumLargeCovers, near = Self.coverFlowLargeNear
-        let sel = min(max(frame.sel, 0), list.count - 1)
-        return Set(list[max(0, sel - near)...min(list.count - 1, sel + near)].compactMap { large[$0.id] })
+        let mid = pos.map { Int($0.rounded()) } ?? frame.sel
+        let low = max(0, mid - near), high = min(list.count - 1, mid + near)
+        guard low <= high else { return [] }
+        return Set(list[low...high].compactMap { large[$0.id] })
     }
 
     /// The small covers on each side of the middle that `CoverFlowStrip` draws.
@@ -2454,19 +2458,33 @@ public struct AppState: Equatable, Sendable {
     /// Empty when Cover Flow does not show.
     public func coverFlowCovers(large: Bool) -> Set<String> { coverFlowCovers(large: large, at: coverFlowFrame) }
 
-    /// Plan 3 PR 3: `coverFlowCovers` for Cover Flow's frame `frame` (nil: none).
-    func coverFlowCovers(large: Bool, at frame: Frame?) -> Set<String> {
+    /// Plan 3 PR 3: `coverFlowCovers` for Cover Flow's frame `frame` (nil: none). `pos`: where
+    /// the strip shows during a drag, a coast or the thumb's follow (nil: at rest on
+    /// `frame.sel`). Between two places `CoverFlowStrip` draws `coverFlowSmallNear` beyond each
+    /// of the two nearest (its `low...high`), so one more on the far side than at rest.
+    func coverFlowCovers(large: Bool, at frame: Frame?, pos: Double? = nil) -> Set<String> {
         guard let frame else { return [] }
         let list = coverFlowAlbums, covers = albumCovers
         var ids: Set<String> = []
         if !list.isEmpty {
-            let sel = min(max(frame.sel, 0), list.count - 1), near = Self.coverFlowSmallNear
-            for item in list[max(0, sel - near)...min(list.count - 1, sel + near)] {
-                if let id = covers[item.id] { ids.insert(id) }
+            let near = Self.coverFlowSmallNear
+            let down = pos.map { Int($0.rounded(.down)) } ?? frame.sel, up = pos.map { Int($0.rounded(.up)) } ?? frame.sel
+            let low = max(0, down - near), high = min(list.count - 1, up + near)
+            if low <= high {
+                for item in list[low...high] {
+                    if let id = covers[item.id] { ids.insert(id) }
+                }
             }
         }
-        if large { ids.formUnion(coverFlowLargeCovers(at: frame)) }
+        if large { ids.formUnion(coverFlowLargeCovers(at: frame, pos: pos)) }
         return ids
+    }
+
+    /// Plan 3 PR 3 (the glide step of the cover ask test): where Cover Flow's strip shows at
+    /// `now` while a finger drags it, it coasts, or it follows the thumb; nil at rest. The same
+    /// place `PocketCoverFlow` draws (`flowShownPos`, else `wheelShownPos`).
+    public func coverFlowShownPos(at now: Double) -> Double? {
+        flowShownPos(at: now) ?? wheelShownPos(at: now)
     }
 
     /// CLA-367 (log only): the albums Cover Flow draws now (as `coverFlowCovers`) that have no
