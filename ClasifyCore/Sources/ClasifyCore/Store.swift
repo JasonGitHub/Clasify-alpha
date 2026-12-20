@@ -589,6 +589,9 @@ public final class Store {
         } else {
             effects = reduce(&state, action, env)
         }
+        // CLA-393: a progress report that changed nothing is not a write, so a copy being
+        // prepared stays good (the library reports at the end of every list read).
+        if Self.changedNothing(action, from: before, to: state, effects: effects) { unwrote() }
         let now = env.now()
         // How long the state before this action held: read before the action changes it.
         let stateSeconds = timeline.stateSeconds(at: now)

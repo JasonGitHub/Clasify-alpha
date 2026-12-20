@@ -147,7 +147,8 @@ struct StorePreparedRetryTests {
         [
             .select,
             .tick,
-            .readProgress(id, done: 1, total: 2, albums: 1),
+            // `.readProgress` was here: off the first read's screen it changes nothing, so it is
+            // no longer a write (CLA-393, `StorePreparedProgressTests`).
             .artTracksRead(token: 7, playlist: Playlist.allSongsID, tracks: s.library.first?.tracks ?? []),
             .artistsRefreshed([Playlist(id: "applemusic:artist:a", name: "A", tracks: [])]),
         ]
@@ -216,6 +217,140 @@ struct StorePreparedRetryTests {
         #expect(lines.count == 2)
         #expect(lines.first?.contains("tracksRefreshed") == true)
         #expect(lines.last?.contains("playlistsRefreshed") == true)
+        #expect(store.state == plain.state)
+    }
+}
+
+/// CLA-393 (plan builder2/reads-off-main/progress-plan.md): the library reports progress at the
+/// end of every list read, so in a reread of all playlists a report comes while the result
+/// before it is prepared. A report that changes nothing (any screen but the first read's) is
+/// not a write: the copy is still the live state reduced, and it is used on the first try.
+@MainActor
+struct StorePreparedProgressTests {
+    typealias T = StorePreparedTests
+    typealias R = StorePreparedRetryTests
+
+    @Test func aProgressThatChangesNothingKeepsTheCopy() async {
+        let (s, id) = T.start()
+        let action = T.results(s, id)[0]  // tracksRefreshed
+        let progress = Action.readProgress("applemusic:playlist:next", done: 40, total: 40, albums: 9)
+        let plain = T.store(s)
+        plain.send(progress)
+        plain.send(action)
+        #expect(plain.state.readDone == s.readDone && plain.state.readTotal == s.readTotal)  // a no-op here
+        let store = T.store(s)
+        let log = R.logged(store)
+        var tries: [Int] = []
+        store.afterPrepare = { [weak store] _, attempt in
+            tries.append(attempt)
+            if attempt == 1 { store?.send(progress) }
+        }
+        await store.sendPrepared(action)
+        #expect(tries == [1])
+        #expect(log.text.contains("read prepared: tracksRefreshed"))
+        #expect(log.text.contains("off main, used on try 1"))
+        #expect(store.state == plain.state)
+        #expect(store.state.albumLists.warmed)  // the copy's lists came with it
+    }
+
+    static func ms(since start: ContinuousClock.Instant) -> Double {
+        let d = ContinuousClock.now - start
+        return Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15
+    }
+
+    /// CTO on #1142: the cost of the whole-state compare on main, at 20,000 songs (Albums, All
+    /// and 10 playlists read, their lists built, a read time per list). A no-op report through
+    /// the store is not a write, and the compare after it stops at the shared storage. Printed
+    /// next to a compare with an equal state built apart (no shared storage), the cost without it.
+    @Test func theCompareAfterANoOpProgressIsCheapAt20000Songs() {
+        var s = SavedListsStoreTests().launched()
+        let lists = SavedListsTests().library(songs: 20_000, albums: 2_000, playlists: 10)
+        s.library = lists
+        s.loadedTracks = Set(lists.map(\.id))
+        for p in lists { s.readAt[p.id] = 100 }
+        s.warmLists()
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: s, env: T.env, platform: .phone)
+        let progress = Action.readProgress(lists[5].id, done: 1000, total: 1000, albums: 90)
+        // The first send after the store starts writes the state once (a step after the action;
+        // its fields are printed): a real write, so it counts. The reports after it change nothing.
+        let first = store.state
+        store.send(progress)
+        let after = Array(Mirror(reflecting: store.state).children)
+        let changed = Array(Mirror(reflecting: first).children).enumerated().compactMap { i, child -> String? in
+            String(describing: child.value) == String(describing: after[i].value) ? nil : child.label
+        }
+        print("no-op progress, first send after the start changed: \(changed)")
+        var times: [Double] = []
+        for _ in 0..<21 {
+            let before = store.state, mark = store.writes
+            store.send(progress)
+            #expect(store.writes == mark)  // not a write
+            let at = ContinuousClock.now
+            let same = Store.changedNothing(progress, from: before, to: store.state, effects: [])
+            times.append(Self.ms(since: at))
+            #expect(same)
+        }
+        let median = times.sorted()[times.count / 2]
+        var apart = store.state  // the same values in storage of its own: every array and table
+        apart.library = apart.library.map { var p = $0; p.tracks = $0.tracks.map { $0 }; return p }
+        apart.loadedTracks = Set(apart.loadedTracks.map { $0 })
+        apart.readAt = Dictionary(uniqueKeysWithValues: apart.readAt.map { ($0.key, $0.value) })
+        let deepAt = ContinuousClock.now
+        let deepSame = Store.changedNothing(progress, from: store.state, to: apart, effects: [])
+        let deep = Self.ms(since: deepAt)
+        print("no-op progress compare at 20000 songs: median \(median) ms, longest \(times.max() ?? 0) ms; with no shared storage \(deep) ms (\(deepSame))")
+        #expect(median < 1)
+    }
+
+    /// On the first read's screen a report changes the counts: the copy is stale and a new one
+    /// is made, as before; the state is the one of the live order (report, then result).
+    @Test func aProgressOnTheFirstReadMakesANewCopy() async {
+        var s = SetupTests().onColor()
+        send(&s, .select, .select, .select, .authDone(token: 2, ok: true), .select, .playlistsRefreshed([]))
+        #expect(s.top.screen == .yourMusic && s.top.loading)
+        let action = Action.playlistsRefreshed([])
+        let progress = Action.readProgress(Playlist.likedSongsID, done: 300, total: 1240, albums: 84)
+        let plain = Store(player: FakePlayer(), library: FakeLibrary(), state: s, env: T.env)
+        plain.send(progress)
+        plain.send(action)
+        #expect(plain.state.readDone == 300)
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: s, env: T.env)
+        let log = R.logged(store)
+        var tries: [Int] = []
+        store.afterPrepare = { [weak store] _, attempt in
+            tries.append(attempt)
+            if attempt == 1 { store?.send(progress) }
+        }
+        await store.sendPrepared(action)
+        #expect(tries == [1, 2])
+        #expect(log.text.contains("off main, used on try 2"))
+        #expect(store.state == plain.state)
+    }
+
+    /// A reread of all playlists: a report after each list read, while the result before it is
+    /// prepared. Both results land in the order they were sent, each on its first try.
+    @Test func resultsWithProgressBetweenLandInOrderOnTheFirstTry() async {
+        let (s, id) = T.start()
+        let results = T.results(s, id)
+        let one = results[0], two = results[2]  // tracksRefreshed, then playlistsRefreshed
+        let progress = Action.readProgress("applemusic:playlist:next", done: 40, total: 40, albums: 9)
+        let plain = T.store(s)
+        plain.send(progress)
+        plain.send(one)
+        plain.send(progress)
+        plain.send(two)
+        let store = T.store(s)
+        let log = R.logged(store)
+        store.afterPrepare = { [weak store] _, attempt in if attempt == 1 { store?.send(progress) } }
+        let first = Task { await store.sendPrepared(one) }
+        let second = Task { await store.sendPrepared(two) }
+        await first.value
+        await second.value
+        let lines = log.text.components(separatedBy: "\n").filter { $0.contains("read prepared:") }
+        #expect(lines.count == 2)
+        #expect(lines.first?.contains("tracksRefreshed") == true)
+        #expect(lines.last?.contains("playlistsRefreshed") == true)
+        #expect(lines.allSatisfy { $0.contains("used on try 1") })
         #expect(store.state == plain.state)
     }
 }
