@@ -10,7 +10,8 @@ import UIKit
 /// start to `after` seconds past its end: the drawn x of the list box's right edge
 /// (`PaneEdgeMarkerView`) and of each screen (`MoveMarkerView`), and what each clocked side
 /// computed (`MoveSideSample`). Play log lines "move trace <name> ...". Places are
-/// window points (the screen is drawn scaled). A header line, then the ticks and the sides in lines of at most 800 characters; at most `cap` moves per launch for each name and clock way.
+/// window points (the screen is drawn scaled). CLA-393: each tick also gives the last side each
+/// clocked side computed ("last ..."), to compare with the drawn places. A header line, then the ticks and the sides in lines of at most 800 characters; at most `cap` moves per launch for each name and clock way.
 /// LIMIT: its own link may keep the display at its high rate for `after` seconds past a move.
 @MainActor
 final class MoveTrace: NSObject {
@@ -30,6 +31,9 @@ final class MoveTrace: NSObject {
     private var ticks: [String] = []
     private var sides: [String] = []
     private var traced: [String: Int] = [:]
+    /// CLA-393 (log only): the last side each clocked side computed in this trace, by its name
+    /// ("screen out 8"), so each tick shows it next to the drawn places.
+    private var lastSides: [String: Double] = [:]
 
     var sink: MoveTraceSink {
         MoveTraceSink(began: { MoveTrace.shared.began($0, seq: $1, length: $2, clocked: $3) },
@@ -56,12 +60,14 @@ final class MoveTrace: NSObject {
         let now = s.clockNow.map { "\(Self.ms($0 - start))" } ?? "none"
         let seqs = s.clockSeqs.map(String.init).joined(separator: " ")
         sides.append("\(t) \(s.push ? "push" : "screen") \(way) seq \(s.seq) m \(Self.f2(s.moving)) p \(progress) s \(Self.f2(s.side)) c \(now) moves \(seqs)")
+        lastSides["\(s.push ? "push" : "screen") \(way) \(s.seq)"] = s.side
     }
 
     @objc private func step(_ link: CADisplayLink) {
         let edges = PaneEdgeMarkerView.all.allObjects.compactMap { $0.drawnPlace()?.x }.sorted()
         let screens = MoveMarkerView.all.allObjects.compactMap { $0.drawnPlace()?.x }.sorted()
-        ticks.append("\(Self.ms(link.timestamp - start)) e \(Self.places(edges)) s \(Self.places(screens))")
+        ticks.append("\(Self.ms(link.timestamp - start)) e \(Self.places(edges)) s \(Self.places(screens))"
+                     + " last \(Self.lastText(lastSides))")
         if link.timestamp - start > length + Self.after { flush() }
     }
 
@@ -80,6 +86,13 @@ final class MoveTrace: NSObject {
         }
         ticks = []
         sides = []
+        lastSides = [:]
+    }
+
+    /// CLA-393 (log only): "screen out 8 -0.60, screen in 9 0.40", sorted by name; "none" before
+    /// any side ran in this trace.
+    nonisolated static func lastText(_ sides: [String: Double]) -> String {
+        sides.isEmpty ? "none" : sides.sorted { $0.key < $1.key }.map { "\($0.key) \(f2($0.value))" }.joined(separator: ", ")
     }
 
     /// The entries in lines of at most `width` characters, so no log line is cut.

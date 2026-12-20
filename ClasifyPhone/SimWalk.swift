@@ -96,6 +96,10 @@ actor SimWalkCovers {
         Playlist(id: "applemusic:playlist:sw\($0)", name: "Walk List \($0 + 1)", tracks: [], trackCount: perPlaylist)
     }
 
+    /// CLA-393 (report only): called once, on the main actor, when the next album read answers,
+    /// so the walk can press MENU while the store prepares that answer off the main thread.
+    static var onAlbumAnswer: (@MainActor (String) -> Void)?
+
     let words = LibraryWords.appleMusic
     var onProgress: (@MainActor (_ playlist: String, _ done: Int, _ total: Int, _ albums: Int) -> Void)?
 
@@ -123,6 +127,10 @@ actor SimWalkCovers {
             songs = Self.songs  // Albums, Songs, the All list, Liked Songs
         }
         onProgress?(playlist, songs.count, songs.count, Set(songs.compactMap(\.album)).count)
+        if Album.isID(playlist), let answered = Self.onAlbumAnswer {  // CLA-393
+            Self.onAlbumAnswer = nil
+            answered(playlist)
+        }
         return songs
     }
 
@@ -197,6 +205,26 @@ actor SimWalkCovers {
         step("album", await open({ if case .album = $0 { true } else { false } }, { $0 != .albums }))
         await wait(0.5)
         step("albums back", await backToMain())
+
+        // CLA-393 (report only): a Back while a prepared read lands. Open an album not read yet
+        // and press MENU 30 ms after its read answers: the store prepares that answer off the
+        // main thread, and it lands while the Back moves (the 156 walk's pop seq 9 bounce).
+        // Lines "simwalk back at landing ...", not steps: a timing case, so it never fails the run.
+        let albums = await open({ $0 == .albums }, { $0 == .albums })
+        let read = s.loadedTracks
+        SimWalkLibrary.onAlbumAnswer = { _ in
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(30))
+                PlayLog.shared.add("simwalk back at landing: menu 30 ms after the album answer")
+                self.send(.menu)
+            }
+        }
+        let opened = await open({ if case .album(let id) = $0 { !read.contains(id) } else { false } }, { $0 != .albums })
+        let landed = await until(3) { self.s.top.screen == .albums }
+        SimWalkLibrary.onAlbumAnswer = nil
+        let home = await backToMain()
+        PlayLog.shared.add("simwalk back at landing: albums \(albums ? "yes" : "no"), album \(opened ? "yes" : "no"), "
+                           + "back \(landed ? "yes" : "no"), main \(home ? "yes" : "no")")
 
         // 3 fast Backs: 3 pushes, then MENU 3 times 80 ms apart.
         var pushed = 0
