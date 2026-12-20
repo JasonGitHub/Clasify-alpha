@@ -80,14 +80,15 @@ actor SimWalkCovers {
 }
 
 /// 80 albums of 12 songs, 12 playlists of 25 songs. Even albums have a 1200 px large cover, odd
-/// ones 1320 px (both seen in Jason's 153 log); the small cover is 640 px.
+/// ones 1320 px (both seen in Jason's 153 log); the small cover is 300 px, as the app asks (a
+/// 640 px small cover went to the large cache, which a real small cover never does).
 @MainActor final class SimWalkLibrary: Library {
     static let albums = 80, perAlbum = 12, playlistCount = 12, perPlaylist = 25
     static let songs: [Track] = (0..<albums).flatMap { a in
         let album = Album(id: "applemusic:album:sw\(a)", name: "Walk Album \(a)", artist: "Walk Artist \(a % 20)")
         return (0..<perAlbum).map { n in
             Track(id: "applemusic:song:sw\(a * perAlbum + n)", title: "Walk Song \(a)-\(n + 1)", artist: "Walk Artist \(a % 20)",
-                  duration: 200, coverID: SimWalk.cover(a, 640), album: album, disc: 1, number: n + 1,
+                  duration: 200, coverID: SimWalk.cover(a, 300), album: album, disc: 1, number: n + 1,
                   largeCoverID: SimWalk.cover(a, a % 2 == 0 ? 1200 : 1320))
         }
     }
@@ -224,6 +225,10 @@ actor SimWalkCovers {
         send(.flowLift(velocity: -20))
         await wait(2.5)
         step("cover flow glide", s.top.screen == .coverFlow)
+        // The 153 loop needs 2 large covers on each side of the middle (5 do not fit the 20 MB
+        // large cache): after the glide the walk is back on the first album, which has none on
+        // its left. So go to the middle album first, slowly, and let its covers land.
+        step("cover flow middle", await toMiddle())
 
         // Album panel, a song start, Now Playing by flight, a still Now Playing (the 153 loop).
         send(.select)
@@ -237,12 +242,45 @@ actor SimWalkCovers {
         let asked = s.playGen > before && s.loadPending
         let answered = await until(4) { self.s.current != nil && !self.s.loadPending }
         step("song start", asked && answered)
-        step("now playing", await until(4) { self.s.top.screen == .now })
+        step("now playing over the panel", await until(4) { self.s.top.screen == .now && self.s.nowOverPanel })
+        await shot("now-over-panel")
         await still(3.5)
 
-        // MENU back: fly back to the panel, flip to Cover Flow, then the main menu.
+        // MENU: fly back to the panel, flip to Cover Flow. Play there: Now Playing over the covers.
+        send(.menu)
+        step("panel again", await until(3) { if case .albumPanel = self.s.top.screen { true } else { false } })
+        await wait(0.8)
+        send(.menu)
+        step("cover flow again", await until(3) { self.s.top.screen == .coverFlow })
+        await wait(1.5)
+        send(.play)
+        step("now playing over the covers", await until(4) { self.s.top.screen == .now && self.s.nowOverCovers })
+        await shot("now-over-covers")
+        await still(3.5)
+
+        // MENU back to the main menu.
         step("menu back", await backToMain())
         await still(2)
+        await shot("done")
+    }
+
+    /// Cover Flow's middle album under the selection, one wheel step at a time, then 2 s for
+    /// its covers to land. The line names the place, never the album.
+    private func toMiddle() async -> Bool {
+        let middle = s.coverFlowAlbums.count / 2
+        for _ in 0..<120 where s.top.screen == .coverFlow && s.top.sel != middle {
+            send(.wheel(s.top.sel < middle ? 1 : -1))
+            await wait(0.12)
+        }
+        PlayLog.shared.add("simwalk cover flow at \(s.top.sel) of \(s.coverFlowAlbums.count)")
+        await wait(2)
+        return s.top.screen == .coverFlow && s.top.sel == middle && middle >= 2
+    }
+
+    /// Asks the workflow for a screenshot (phone.yml watches for this line), then waits for it.
+    private func shot(_ name: String) async {
+        PlayLog.shared.add("simwalk shot: \(name)")
+        await wait(1.5)
     }
 
     private func step(_ name: String, _ ok: Bool) {

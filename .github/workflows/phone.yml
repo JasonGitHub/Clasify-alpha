@@ -67,7 +67,19 @@ jobs:
           # macOS has no `timeout`: a watchdog ends the app after 5 minutes if the walk never ends.
           ( sleep 300; xcrun simctl terminate "$device" "$app_id" ) & watchdog=$!
           xcrun simctl launch --console-pty --terminate-running-process "$device" "$app_id" -SimWalk \
-            > phone-walk/log.txt 2>&1 || true
+            > phone-walk/log.txt 2>&1 & app=$!
+          # The walk asks for screenshots with "simwalk shot: <name>" lines and waits 1.5 s for each.
+          taken=""
+          while kill -0 "$app" 2>/dev/null; do
+            for name in $(sed -n 's/.*simwalk shot: \([a-z-]*\).*/\1/p' phone-walk/log.txt); do
+              case " $taken " in *" $name "*) ;; *)
+                xcrun simctl io "$device" screenshot "phone-walk/$name.png" >/dev/null 2>&1 || true
+                taken="$taken $name" ;;
+              esac
+            done
+            sleep 0.3
+          done
+          wait "$app" || true
           kill "$watchdog" 2>/dev/null || true
           cp ~/Library/Logs/DiagnosticReports/myPod* phone-walk/ 2>/dev/null || true
           xcrun simctl io "$device" screenshot phone-walk/end.png || true
