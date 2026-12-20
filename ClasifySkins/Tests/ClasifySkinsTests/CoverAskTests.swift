@@ -45,7 +45,7 @@ import Testing
     static let playing = "applemusic:album:10"
 
     /// The walk: each step is a screen at rest.
-    static func walk() throws -> [(name: String, state: AppState)] {
+    static func walk() throws -> [(name: String, state: AppState, time: Double)] {
         let base = library()
         let sel = try #require(base.coverFlowAlbums.firstIndex { $0.id == playing })
         var flow = Frame(screen: .coverFlow)
@@ -56,19 +56,28 @@ import Testing
             s.stack = frames
             return s
         }
-        let steps: [(name: String, state: AppState)] = [
-            ("main menu", at([main])),
-            ("playlists", at([main, Frame(screen: .playlists)])),
-            ("now playing", at([main, now])),
-            ("cover flow", at([main, flow])),
-            ("song panel", at([main, flow, panel])),
-            ("now playing over the covers", at([main, flow, now])),
-            ("now playing over the song panel", at([main, flow, panel, now])),
+        // A glide: a finger holds the strip half way between two covers (CTO point 1).
+        var glide = at([main, flow])
+        glide.flowGesture = .drag(start: Double(sel) - 0.5, travel: 0)
+        // The first run while its covers ride in (FirstMusicTests' path, ready at 104.5).
+        let firstRun = FirstMusicTests().allowed(ready: 104.5)
+        #expect(firstRun.top.screen == .yourMusic && firstRun.firstRun.holdsCovers(at: 105))
+        let steps: [(name: String, state: AppState, time: Double)] = [
+            ("main menu", at([main]), 1),
+            ("playlists", at([main, Frame(screen: .playlists)]), 1),
+            ("now playing", at([main, now]), 1),
+            ("cover flow", at([main, flow]), 1),
+            ("song panel", at([main, flow, panel]), 1),
+            ("now playing over the covers", at([main, flow, now]), 1),
+            ("now playing over the song panel", at([main, flow, panel, now]), 1),
             ("pay", {
                 var s = at([main, Frame(screen: .pay)])
                 s.payTrack = s.library[0].tracks[5]
                 return s
-            }()),
+            }(), 1),
+            ("cover flow glide", glide, 1),
+            ("first run", firstRun, 105),
+            ("first run later", firstRun, 107),
         ]
         // The flight steps are what they say.
         #expect(steps[5].state.nowOverCovers)
@@ -89,8 +98,8 @@ import Testing
         return c.makeImage()
     }
 
-    /// The cover IDs the phone's screen asks for in `state` (the Pro Max size).
-    static func asks(_ state: AppState) throws -> Set<String> {
+    /// The cover IDs the phone's screen asks for in `state` at the skins' time `time` (the Pro Max size).
+    static func asks(_ state: AppState, at time: Double) throws -> Set<String> {
         let log = AskLog(), image = try #require(cover())
         let art = Artwork { id in
             log.asked.insert(id)
@@ -99,7 +108,7 @@ import Testing
         let skin = PocketSkin(state: state, interactive: false, phone: true)
             .environment(\.phoneSafeArea, EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0))
             .environment(\.artwork, art)
-            .environment(\.animationTime, 1)
+            .environment(\.animationTime, time)
             // The phone's 3x, whatever the runner's display (Codex on #1125): the strip picks large
             // covers from the pixels it draws (`CoverSize.ids`), so at 1x it would ask only small ones.
             .environment(\.displayScale, 3)
@@ -123,9 +132,9 @@ import Testing
 
     /// Rule 1: a screen asks only for covers in use.
     @Test func eachScreenAsksOnlyForCoversInUse() throws {
-        for (name, state) in try Self.walk() {
-            let asked = try Self.asks(state), inUse = state.coversInUse(large: true, now: 1)
-            if name.contains("cover flow") || name.contains("now playing") || name == "pay" {
+        for (name, state, time) in try Self.walk() {
+            let asked = try Self.asks(state, at: time), inUse = state.coversInUse(large: true, now: time)
+            if name.contains("cover flow") || name.contains("now playing") || name == "pay" || name == "first run" {
                 #expect(!asked.isEmpty, "\(name): no cover asked, so this test sees nothing")
             }
             let extra = asked.subtracting(inUse)
@@ -163,8 +172,8 @@ import Testing
     /// step starts with what the step before it left in memory).
     @Test func noCoverLoadsTwiceWhileAScreenStandsStill() throws {
         let loader = ModelLoader()
-        for (name, state) in try Self.walk() {
-            let asked = try Self.asks(state).sorted(), inUse = state.coversInUse(large: true, now: 1)
+        for (name, state, time) in try Self.walk() {
+            let asked = try Self.asks(state, at: time).sorted(), inUse = state.coversInUse(large: true, now: time)
             loader.loads = [:]
             for _ in 0..<30 { loader.frame(asked: asked, inUse: inUse) }
             let twice = loader.loads.filter { $0.value > 1 }
