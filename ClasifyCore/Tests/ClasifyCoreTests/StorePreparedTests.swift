@@ -253,6 +253,46 @@ struct StorePreparedProgressTests {
         #expect(store.state.albumLists.warmed)  // the copy's lists came with it
     }
 
+    static func ms(since start: ContinuousClock.Instant) -> Double {
+        let d = ContinuousClock.now - start
+        return Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15
+    }
+
+    /// CTO on #1142: the cost of the whole-state compare on main, at 20,000 songs (Albums, All
+    /// and 10 playlists read, their lists built, a read time per list). A no-op report through
+    /// the store is not a write, and the compare after it stops at the shared storage. Printed
+    /// next to a compare with an equal state built apart (no shared storage), the cost without it.
+    @Test func theCompareAfterANoOpProgressIsCheapAt20000Songs() {
+        var s = SavedListsStoreTests().launched()
+        let lists = SavedListsTests().library(songs: 20_000, albums: 2_000, playlists: 10)
+        s.library = lists
+        s.loadedTracks = Set(lists.map(\.id))
+        for p in lists { s.readAt[p.id] = 100 }
+        s.warmLists()
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: s, env: T.env, platform: .phone)
+        let progress = Action.readProgress(lists[5].id, done: 1000, total: 1000, albums: 90)
+        var times: [Double] = []
+        for _ in 0..<21 {
+            let before = store.state, mark = store.writes
+            store.send(progress)
+            #expect(store.writes == mark)  // not a write
+            let at = ContinuousClock.now
+            let same = Store.changedNothing(progress, from: before, to: store.state, effects: [])
+            times.append(Self.ms(since: at))
+            #expect(same)
+        }
+        let median = times.sorted()[times.count / 2]
+        var apart = store.state  // the same values in storage of its own: every array and table
+        apart.library = apart.library.map { var p = $0; p.tracks = $0.tracks.map { $0 }; return p }
+        apart.loadedTracks = Set(apart.loadedTracks.map { $0 })
+        apart.readAt = Dictionary(uniqueKeysWithValues: apart.readAt.map { ($0.key, $0.value) })
+        let deepAt = ContinuousClock.now
+        let deepSame = Store.changedNothing(progress, from: store.state, to: apart, effects: [])
+        let deep = Self.ms(since: deepAt)
+        print("no-op progress compare at 20000 songs: median \(median) ms, longest \(times.max() ?? 0) ms; with no shared storage \(deep) ms (\(deepSame))")
+        #expect(median < 1)
+    }
+
     /// On the first read's screen a report changes the counts: the copy is stale and a new one
     /// is made, as before; the state is the one of the live order (report, then result).
     @Test func aProgressOnTheFirstReadMakesANewCopy() async {
