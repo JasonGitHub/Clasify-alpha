@@ -94,9 +94,12 @@ import Testing
             .environment(\.phoneSafeArea, EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0))
             .environment(\.artwork, art)
             .environment(\.animationTime, 1)
+            // The phone's 3x, whatever the runner's display (Codex on #1125): the strip picks large
+            // covers from the pixels it draws (`CoverSize.ids`), so at 1x it would ask only small ones.
+            .environment(\.displayScale, 3)
             .frame(width: 440, height: 956)
         let renderer = ImageRenderer(content: skin)
-        renderer.scale = 1
+        renderer.scale = 3
         _ = try #require(renderer.cgImage)
         return log.asked
     }
