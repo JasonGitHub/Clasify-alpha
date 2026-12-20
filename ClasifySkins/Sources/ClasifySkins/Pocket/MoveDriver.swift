@@ -70,14 +70,16 @@ import SwiftUI
         onBegin?()
     }
 
-    /// CLA-375: SwiftUI drew the first frame of move `seq` at `at`. Build 151 (CTO 12-20): the
-    /// move takes its place from its own time since its begin, as SwiftUI's animation does
-    /// (`MoveClock.start`). `part` is the probe's measure (0...1 of the time, curve undone), for
-    /// the log only: a cut move's probe animation still runs in it (pop seq 7 read 0.45 at 18 ms).
+    /// CLA-375: SwiftUI drew the first frame of move `seq` at `at`. `part` is the probe's measure
+    /// (0...1 of the time, curve undone). The move starts at the smaller of it and its own time since
+    /// its begin (`MoveClock.start`). Build 152: a single move's probe said 0.12 where the time said
+    /// 0.35 (SwiftUI's animation starts at its first frame); after a cut move the probe said 0.56
+    /// where the time said 0.01 (the cut move's animation still runs in the probe).
     public func started(seq: Int, at: Double, part: Double = 0) {
         guard let start = clock.start(seq: seq, at: at, part: part) else { return }
         PlayLog.shared.add("move start: waited \(Int((start.waited * 1000).rounded())) ms for the first frame, "
-                           + "part from value \(Self.two(start.fromValue)), from time \(Self.two(start.fromTime))")
+                           + "part from value \(Self.two(start.fromValue)), from time \(Self.two(start.fromTime)), "
+                           + "used \(Self.two(start.used))")
     }
 
     private static func two(_ x: Double) -> String { String(format: "%.2f", x) }
@@ -152,19 +154,21 @@ public struct MoveClock: Sendable {
         now = max(now, at)
     }
 
-    /// CLA-375, build 151: the pending move `seq` starts at `at - part x length`, with `part` its
-    /// time since its begin over its length, clamped to 0...1: at its begin when its first frame
-    /// comes within its length. The seconds it waited, and its place (the curve at the part) from
-    /// the probe's `part` and from the time, for the log; nil when no such move is pending.
+    /// CLA-375, build 153: the pending move `seq` starts at `at - used x length`, with `used` the
+    /// smaller of the probe's `part` and its time since its begin over its length, both clamped to
+    /// 0...1 (the curve is monotonic, so the smaller part is the smaller place). The seconds it
+    /// waited, and its places (the curve at each part) for the log; nil when no such move is pending.
     mutating func start(seq: Int, at: Double, part: Double = 0)
-        -> (waited: Double, fromValue: Double, fromTime: Double)? {
+        -> (waited: Double, fromValue: Double, fromTime: Double, used: Double)? {
         guard let i = moves.firstIndex(where: { $0.seq == seq && $0.pending }) else { return nil }
         let begun = moves[i].start, length = moves[i].length, curve = moves[i].curve
         let time = min(max((at - begun) / length, 0), 1)
-        moves[i].start = at - time * length
+        let value = min(max(part, 0), 1)
+        let used = min(value, time)
+        moves[i].start = at - used * length
         moves[i].pending = false
         func place(_ x: Double) -> Double { curve?.value(at: x) ?? x }
-        return (at - begun, place(min(max(part, 0), 1)), place(time))
+        return (at - begun, place(value), place(time), place(used))
     }
 
     /// CLA-375: pending moves begun `after` seconds or more before `time` start at `time`.
