@@ -193,6 +193,7 @@ actor SimWalkCovers {
 
     private func walk() async {
         PlayLog.shared.add("simwalk start")
+        await probe()
         step("main", await reachMain())
         await still(2)  // the main menu's covers land
 
@@ -210,6 +211,8 @@ actor SimWalkCovers {
         // and press MENU 30 ms after its read answers: the store prepares that answer off the
         // main thread, and it lands while the Back moves (the 156 walk's pop seq 9 bounce).
         // Lines "simwalk back at landing ...", not steps: a timing case, so it never fails the run.
+        // check.py counts the stalls from "begin" to the summary line on their own line.
+        PlayLog.shared.add("simwalk back at landing: begin")
         let albums = await open({ $0 == .albums }, { $0 == .albums })
         let read = s.loadedTracks
         SimWalkLibrary.onAlbumAnswer = { _ in
@@ -290,7 +293,72 @@ actor SimWalkCovers {
         // MENU back to the main menu.
         step("menu back", await backToMain())
         await still(2)
+        await samplePass()
         await shot("done")
+    }
+
+    /// CLA-385 (report only): a second pass of the flight to Now Playing, its still and MENU back
+    /// (fly back, flip), while macOS `sample` records the app. It comes after the checked pass,
+    /// so sampling cannot change the checked numbers. Its lines are "simwalk sample pass", not
+    /// steps: a miss here does not fail the walk.
+    private func samplePass() async {
+        guard await sample("now-flight", seconds: 10) else { return }
+        func note(_ name: String, _ ok: Bool) { PlayLog.shared.add("simwalk sample pass \(name): " + (ok ? "ok" : "fail, screen \(s.top.screen)")) }
+        note("cover flow", await open({ $0 == .coverFlow }, { $0 == .coverFlow }))
+        await wait(1)
+        send(.select)
+        note("album panel", await until(3) { if case .albumPanel = self.s.top.screen { true } else { false } })
+        await wait(0.8)
+        send(.wheel(1)); await wait(0.3)
+        send(.select)
+        note("now playing over the panel", await until(4) { self.s.top.screen == .now && self.s.nowOverPanel })
+        await wait(2)
+        send(.menu)
+        note("fly back", await until(3) { if case .albumPanel = self.s.top.screen { true } else { false } })
+        await wait(1)
+        send(.menu)
+        note("flip", await until(3) { self.s.top.screen == .coverFlow })
+        await wait(1.5)
+        PlayLog.shared.add("simwalk sample: end")
+        note("back to main", await backToMain())
+    }
+
+    /// Runner speed (report only; Builder 3: the same code ran 5-10x slower on some runners).
+    /// A fixed pure-Swift loop, timed once on the main thread and once off it, so each walk's
+    /// fps and stall numbers can be read against the runner's speed.
+    private func probe() async {
+        let clock = ContinuousClock()
+        var sum: UInt64 = 0
+        let onMain = clock.measure { sum ^= Self.probeWork() }
+        let (offMain, off) = await Task.detached { () -> (Duration, UInt64) in
+            var r: UInt64 = 0
+            let d = ContinuousClock().measure { r = SimWalkRun.probeWork() }
+            return (d, r)
+        }.value
+        func ms(_ d: Duration) -> Int { Int(d.components.seconds * 1000 + d.components.attoseconds / 1_000_000_000_000_000) }
+        // The check value uses both results, so neither loop can be left out by the compiler.
+        PlayLog.shared.add("simwalk probe: main \(ms(onMain)) ms, off main \(ms(offMain)) ms (check \((sum ^ off) & 0xff))")
+    }
+
+    /// 4 million steps of a 64-bit mix; the result is used, so the loop is not taken out.
+    @inline(never) nonisolated static func probeWork() -> UInt64 {
+        var x: UInt64 = 0x9E37_79B9_7F4A_7C15
+        for i in 0..<UInt64(4_000_000) {
+            x ^= x &<< 13; x ^= x &>> 7; x ^= x &<< 17
+            x &+= i
+        }
+        return x
+    }
+
+    /// Asks the workflow to start `sample` for `seconds` (phone.yml watches for this line) and
+    /// waits until it says the sampler runs: the file "simwalk-sample-<name>" in the tmp folder.
+    private func sample(_ name: String, seconds: Int) async -> Bool {
+        let started = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("simwalk-sample-\(name)")
+        try? FileManager.default.removeItem(at: started)
+        PlayLog.shared.add("simwalk sample: \(name) \(seconds)")
+        let ok = await until(30) { FileManager.default.fileExists(atPath: started.path) }
+        PlayLog.shared.add("simwalk sample \(name): " + (ok ? "runs" : "did not start in 30 s"))
+        return ok
     }
 
     /// Cover Flow's middle album under the selection, one wheel step at a time, then 2 s for

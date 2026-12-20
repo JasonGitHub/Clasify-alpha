@@ -213,6 +213,14 @@ import Testing
         #expect(worst < 0.25, "worst \(worst) pt")
     }
 
+    /// CLA-393: the set 158 walk drew a clocked screen at 0.13 while its clock said 0.00 (pop seq
+    /// 9): SwiftUI animated `ScreenMove.side`, as it is `Animatable`. The modifier a clocked
+    /// whole-screen move draws with is not, so only the clock moves it. Today's way still animates.
+    @Test func theClockedScreenMoveIsNotAnimatable() {
+        #expect(!Self.animatable(ClockedSide.screenMove(side: 0)))
+        #expect(Self.animatable(ScreenMove(side: 0)))
+    }
+
     /// P2: the doors' time is linear in the clock, as their SwiftUI animation (`.linear`), and
     /// `DoorsStage` shapes it the same way at every 1/240 s.
     @Test func theClockedDoorsAreTodaysStages() {
@@ -233,6 +241,8 @@ import Testing
 }
 
 extension MoveDriverTests {
+    static func animatable(_ modifier: Any) -> Bool { modifier is any Animatable }
+
     static func close(_ a: DoorsStage, _ b: DoorsStage) -> Bool {
         abs(a.open - b.open) < 1e-9 && abs(a.headerY - b.headerY) < 1e-9 && abs(a.names - b.names) < 1e-9
     }
