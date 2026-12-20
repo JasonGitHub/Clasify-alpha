@@ -35,6 +35,7 @@ OWN_KINDS = {"cover flow album": {"coverFlow", "albumPanel"}, "main art now": {"
 ACTIVITY = ("move ", "wheel ", "flow ", "cover flow ", "glide", "touch ")
 STILL_WINDOW = 1.0  # a "cover reloads" line counts the second before it
 EDGE_TOLERANCE = 0.5  # points
+SAMPLE_START = re.compile(r"^simwalk sample: [a-z-]+ \d+$")
 CHECKS = ("bounce", "reloads", "noload", "stall")
 
 
@@ -166,11 +167,27 @@ def steps(log):
     return findings
 
 
+def checked(log):
+    """The log without the sampled second pass (CLA-385, Codex on #1138): from "simwalk sample:
+    <name> <seconds>" to "simwalk sample pass back to main", or to the end if that never comes.
+    `sample` slows the app there, so its moves, stalls and loads are not the walk's numbers."""
+    out, sampling = [], False
+    for t, text in log:
+        if SAMPLE_START.match(text):
+            sampling = True
+        elif sampling and text.startswith("simwalk sample pass back to main"):
+            sampling = False
+        elif not sampling:
+            out.append((t, text))
+    return out
+
+
 def run(text, gates, walk=True):
     """(failed, report lines)."""
     log = lines(text)
     expected = []
-    found = {"bounce": bounces(log), "reloads": reloads(log), "noload": no_loads(log, expected), "stall": stalls(log)}
+    base = checked(log)
+    found = {"bounce": bounces(base), "reloads": reloads(base), "noload": no_loads(base, expected), "stall": stalls(base)}
     report, failed = [], False
     for name in CHECKS:
         gated = name in gates
