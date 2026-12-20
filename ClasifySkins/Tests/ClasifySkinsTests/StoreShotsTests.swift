@@ -127,13 +127,13 @@ extension PocketSnapshotTests {
             let hello = FirstHelloSnapshotTests()
             let s = hello.hello()
             let end = try hello.render(s, at: 100 + FirstHello.opening + FirstHello.glowAt + 0.6, scale: Self.storeScale, "store-hello")
-            try storeSave(try #require(end.cgImage), "first-run-hello")
+            _ = try storeSave(try #require(end.cgImage), "first-run-hello")
         }
-        let music = FirstMusicTests()
+        let music = FirstMusicSnapshotTests()
         let allowed = music.allowed(ready: 104)
         for (name, time) in [("first-run-music", 103 + FirstRunFlow.read), ("first-run-music-light", (allowed.firstRun.exitAt ?? 0) - 0.05)] {
-            let shot = try music.render(allowed, at: time, scale: Self.storeScale, nil)
-            try storeSave(try #require(shot.cgImage), name)
+            let shot = try music.render(allowed, at: time, scale: Self.storeScale, String?.none)
+            _ = try storeSave(try #require(shot.cgImage), name)
         }
         let busy = try #require(Self.busyCover())
         let cover = try #require(LockCardContent.thumbnail(of: busy))
