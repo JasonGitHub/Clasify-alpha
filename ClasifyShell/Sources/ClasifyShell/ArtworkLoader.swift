@@ -271,7 +271,14 @@ public final class ArtworkLoader {
         }
         var ids = Self.wantedCovers(in: state, large: largeCovers)
         // Plan 3 PR 3: the leaving screen's covers stay held while it slides out (the phone).
-        if preload > 0 { ids = leaveHold.held(inUse: ids, now: CACurrentMediaTime()) }
+        // Held only: the beat starts no load for them (Codex on #1130: a Cover Flow cover that left
+        // the line must not start outside the line's limit).
+        var leaving: Set<String> = []
+        if preload > 0 {
+            let inUse = ids
+            ids = leaveHold.held(inUse: inUse, now: CACurrentMediaTime())
+            leaving = ids.subtracting(inUse)
+        }
         if state.playlistsLoaded {  // CLA-235
             var names: [String: String] = [:]
             for playlist in state.library {
@@ -300,7 +307,7 @@ public final class ArtworkLoader {
                      ? state.coverFlowLoadOrder(near: flow.ringPaused ? 0 : preload, ahead: flow.way) : [],
                      idle: { self.idle($0) })
         // The covers in the line start from it, in its order.
-        for id in ids where cached(id) == nil && !flow.inLine(id) { load(id, via: .tick) }
+        for id in ids where cached(id) == nil && !flow.inLine(id) && !leaving.contains(id) { load(id, via: .tick) }
         self.ring = ring
         startLine()
     }
