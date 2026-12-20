@@ -26,7 +26,8 @@ import sys
 TIME = re.compile(r"^(\d\d):(\d\d):(\d\d)\.(\d\d\d) (.*)$")
 TRACE = re.compile(r"^move trace (\S+(?: back)?) seq (\d+) ticks (\d+) of (\d+): (.*)$")
 RELOADS = re.compile(r"^cover reloads: .*?(\d+) loaded again within 1 s of arriving")
-NO_LOAD = re.compile(r"asks with no load: (\d+) \((.*); top (\S+)\)$")
+# The top screen is `NotHeldAsker.screenName`: a half screen ends in " (half)" ("main (half)").
+NO_LOAD = re.compile(r"asks with no load: (\d+) \((.*?); top (\S+)(?: \(half\))?\)$")
 NO_LOAD_KIND = re.compile(r"^(.+) (\d+)$")
 # A refused ask of one of these kinds is a fault when its screen is on top.
 OWN_KINDS = {"cover flow album": {"coverFlow", "albumPanel"}, "main art now": {"main"}, "playing": {"now"}}
