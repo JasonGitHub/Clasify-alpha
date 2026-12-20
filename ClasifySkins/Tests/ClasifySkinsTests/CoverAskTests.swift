@@ -59,8 +59,8 @@ import Testing
         // A glide: a finger holds the strip half way between two covers (CTO point 1).
         var glide = at([main, flow])
         glide.flowGesture = .drag(start: Double(sel) - 0.5, travel: 0)
-        // The first run while its covers ride in (FirstMusicTests' path, ready at 104.5).
-        let firstRun = FirstMusicTests().allowed(ready: 104.5)
+        // The first run while its covers ride in (FirstMusicSnapshotTests' path, ready at 104.5).
+        let firstRun = FirstMusicSnapshotTests().allowed(ready: 104.5)
         #expect(firstRun.top.screen == .yourMusic && firstRun.firstRun.holdsCovers(at: 105))
         let steps: [(name: String, state: AppState, time: Double)] = [
             ("main menu", at([main]), 1),
