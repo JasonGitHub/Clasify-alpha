@@ -124,5 +124,57 @@ class Drift(unittest.TestCase):
         self.assertEqual(check.drift(log), ["drift: 0 found (report only)"])
 
 
+class SamplePass(unittest.TestCase):
+    LOG = "\n".join([
+        "10:00:00.000 move start: started at stall",
+        "10:00:01.000 simwalk sample: now-flight 10",
+        "10:00:02.000 move start: started at stall",
+        "10:00:03.000 simwalk sample pass back to main: ok",
+        "10:00:04.000 move start: started at stall",
+        "10:00:05.000 simwalk done"])
+
+    def test_the_sampled_pass_is_left_out_of_the_checks(self):
+        self.assertEqual(len(check.stalls(check.checked(check.lines(self.LOG)))), 2)
+        _, report = check.run(self.LOG, gates=set())
+        self.assertIn("stall: 2 found (report only)", report)
+
+    def test_a_sample_pass_that_never_ends_leaves_out_the_rest(self):
+        log = check.lines("10:00:00.000 move start: started at stall\n10:00:01.000 simwalk sample: now-flight 10\n"
+                          "10:00:02.000 move start: started at stall")
+        self.assertEqual(len(check.stalls(check.checked(log))), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class BackAtLanding(unittest.TestCase):
+    LOG = "\n".join([
+        "10:00:00.000 move start: started at stall",
+        "10:00:01.000 simwalk back at landing: begin",
+        "10:00:01.500 move start: started at stall",
+        "10:00:02.000 simwalk back at landing: menu 30 ms after the album answer",
+        "10:00:02.100 move start: started at stall",
+        "10:00:03.000 simwalk back at landing: albums yes, album yes, back yes, main yes",
+        "10:00:04.000 move start: started at stall",
+        "10:00:05.000 simwalk done"])
+
+    def test_its_stalls_are_counted_on_their_own_line(self):
+        log = check.lines(self.LOG)
+        self.assertEqual(len(check.stalls(check.split_landing(check.checked(log))[0])), 2)
+        self.assertEqual(len(check.landing_stalls(log)), 2)
+        _, report = check.run(self.LOG, gates={"stall"})
+        self.assertIn("stall: 2 found (gate)", report)
+        self.assertIn("stall at a Back during a landing: 2 (report only, expected there)", report)
+
+
+class Probe(unittest.TestCase):
+    def test_the_runner_speed_leads_the_report(self):
+        _, report = check.run("10:00:00.000 simwalk probe: main 412 ms, off main 398 ms (check 0)\n"
+                              "10:00:01.000 simwalk done", gates=set())
+        self.assertEqual(report[0], "runner speed: probe main 412 ms, off main 398 ms (report only)")
+
+    def test_no_probe_line_says_so(self):
+        _, report = check.run("10:00:01.000 simwalk done", gates=set())
+        self.assertEqual(report[0], "runner speed: no probe line")
+
