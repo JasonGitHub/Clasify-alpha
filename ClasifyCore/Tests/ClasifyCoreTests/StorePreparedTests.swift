@@ -271,6 +271,15 @@ struct StorePreparedProgressTests {
         s.warmLists()
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: s, env: T.env, platform: .phone)
         let progress = Action.readProgress(lists[5].id, done: 1000, total: 1000, albums: 90)
+        // The first send after the store starts writes the state once (a step after the action;
+        // its fields are printed): a real write, so it counts. The reports after it change nothing.
+        let first = store.state
+        store.send(progress)
+        let after = Array(Mirror(reflecting: store.state).children)
+        let changed = Array(Mirror(reflecting: first).children).enumerated().compactMap { i, child -> String? in
+            String(describing: child.value) == String(describing: after[i].value) ? nil : child.label
+        }
+        print("no-op progress, first send after the start changed: \(changed)")
         var times: [Double] = []
         for _ in 0..<21 {
             let before = store.state, mark = store.writes
