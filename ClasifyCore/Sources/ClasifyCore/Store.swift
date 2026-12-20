@@ -248,7 +248,10 @@ public final class Store {
     /// Plan 2 fix 1: the change after which the covers to hold are not the same.
     nonisolated static func coversShift(from before: AppState, to after: AppState) -> Bool {
         // Each part is cheap: an enum compare, and two arrays of at most `mainArtCount` tracks.
+        // Plan 3 PR 3: and the playing song, whose covers Now Playing asks at once (the phone's
+        // loader starts a view's load only for a cover in use).
         before.top.screen != after.top.screen || before.mainArt != after.mainArt || before.nextArt != after.nextArt
+            || before.current != after.current
     }
     /// CLA-306: a cover that a finger or a coast brings to the middle, at most once per
     /// `flowTickGap`. The phone clicks and taps here, once per cover (Jason 12:08 JST 12-15);

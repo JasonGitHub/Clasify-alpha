@@ -21,6 +21,11 @@ struct CoverFlowTurn<Strip: View>: View, Animatable {
     }
 
     var body: some View {
+        // CLA-385 (log only): the time of this body, a span in the move lines' slow steps.
+        MainWork.shared.measure("body:CoverFlowTurn") { coverFlowTurnBody }
+    }
+
+    @ViewBuilder private var coverFlowTurnBody: some View {
         ZStack(alignment: .topLeading) {
             strip(turn)
             if turn > 0, let panel {
@@ -174,6 +179,11 @@ struct AlbumPanel: View {
     }
 
     var body: some View {
+        // CLA-385 (log only): the time of this body, a span in the move lines' slow steps.
+        MainWork.shared.measure("body:AlbumPanel") { albumPanelBody }
+    }
+
+    @ViewBuilder private var albumPanelBody: some View {
         let scroll = Self.scroll(off: off, songs: text.songs.count, height: height, bar: now != nil)
         VStack(spacing: 0) {
             // CLA-329 (Jason 12:40 JST 12-15): softer text shadows (were 45 % and 40 %, no blur).
@@ -372,6 +382,11 @@ struct CoverFly: View, Animatable {
     }
 
     var body: some View {
+        // CLA-385 (log only): the time of this body, a span in the move lines' slow steps.
+        MainWork.shared.measure("body:CoverFly") { coverFlyBody }
+    }
+
+    @ViewBuilder private var coverFlyBody: some View {
         let text = panel.text(in: state)
         let height = AlbumPanel.height(songs: text.songs.count, bar: panel.bar, m: m)
         let side = m.flowSide

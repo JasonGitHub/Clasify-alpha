@@ -43,6 +43,11 @@ struct PocketNowPlaying: View {
     }
 
     var body: some View {
+        // CLA-385 (log only): the time of this body, a span in the move lines' slow steps.
+        MainWork.shared.measure("body:PocketNowPlaying") { pocketNowPlayingBody }
+    }
+
+    @ViewBuilder private var pocketNowPlayingBody: some View {
         let waiting = state.top.screen.nowLoadingList != nil
         if state.features.playOpensNow && part == .all && (waiting || state.current != nil) {
             // CLA-347: the empty form while the song comes, then the song arrives in place.

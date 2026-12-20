@@ -19,3 +19,16 @@ import Testing
     #expect(r.started("d", now: 21.2, arrivedAt: nil, wanted: false) == nil)
     #expect(r.tick(now: 22.3) == nil)
 }
+
+/// Plan 3 PR 3: the asks of covers not in use, which the gate left in memory only, are counted
+/// by where they come from, with the top screen; such a second writes a line with no load.
+@Test func coverReloadsCountTheAsksWithNoLoad() {
+    var r = CoverReloads()
+    r.screen = "now"
+    #expect(r.askedNoLoad(.coverFlowAlbum, now: 10) == nil)
+    #expect(r.askedNoLoad(.coverFlowAlbum, now: 10.1) == nil)
+    #expect(r.askedNoLoad(.other, now: 10.2) == nil)
+    #expect(r.tick(now: 11) == "cover reloads: 0 loads in 1000 ms, 0 covers loaded more than once (most 1 times), "
+        + "0 loaded again within 1 s of arriving, 0 of them wanted; asks with no load: 3 (cover flow album 2, other 1; top now)")
+    #expect(r.tick(now: 12.5) == nil)
+}
