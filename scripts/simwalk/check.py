@@ -36,6 +36,8 @@ OWN_KINDS = {"cover flow album": {"coverFlow", "albumPanel"}, "main art now": {"
 ACTIVITY = ("move ", "wheel ", "flow ", "cover flow ", "glide", "touch ")
 STILL_WINDOW = 1.0  # a "cover reloads" line counts the second before it
 EDGE_TOLERANCE = 0.5  # points
+# Runner speed (report only): the same fixed loop, timed at walk start.
+PROBE = re.compile(r"^simwalk probe: main (\d+) ms, off main (\d+) ms")
 SAMPLE_START = re.compile(r"^simwalk sample: [a-z-]+ \d+$")
 CHECKS = ("bounce", "reloads", "noload", "stall")
 
@@ -208,7 +210,10 @@ def run(text, gates, walk=True):
     base = checked(log)
     outside, inside = split_landing(base)
     found = {"bounce": bounces(base), "reloads": reloads(base), "noload": no_loads(base, expected), "stall": stalls(outside)}
-    report, failed = [], False
+    probe = next((m for _, text in log for m in [PROBE.match(text)] if m), None)
+    report = [f"runner speed: probe main {probe[1]} ms, off main {probe[2]} ms (report only)" if probe
+              else "runner speed: no probe line"]
+    failed = False
     for name in CHECKS:
         gated = name in gates
         report.append(f"{name}: {len(found[name])} found ({'gate' if gated else 'report only'})")
