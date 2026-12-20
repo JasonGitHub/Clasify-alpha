@@ -127,7 +127,11 @@ import Testing
         print("CLA-392 prepared path stack high-water: \(used / 1024) KB; prepare thread stack: \(prepared.stack / 1024) KB")
         #expect(used > 0)
         #expect(!prepared.onMain)
+        // On Linux the thread's size is Foundation's number, not read from the thread (see
+        // `Prepared.threadStack`), so Linux prints it only, as `reduceUsesLessStackThanATestThreadHas`.
+        #if canImport(Darwin)
         #expect(prepared.stack >= 2 * used, "the prepared reduce runs on \(prepared.stack / 1024) KB; its path uses \(used / 1024) KB")
+        #endif
     }
 
     /// The stack the prepared path uses: the reduce and `warmLists`, as `Store.prepare` runs them.

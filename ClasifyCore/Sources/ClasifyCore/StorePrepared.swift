@@ -1,13 +1,11 @@
 import Foundation
 #if canImport(Darwin)
 import Darwin
-#else
-import Glibc
 #endif
 
 /// Way A, PR 4 (plan builder2/reads-off-main/pr4-plan.md): a library read's result lands off the
-/// main thread. The same `reduce` runs on a copy of the state on a background task, and the copy
-/// builds its album lists there. Back on the main actor, the store takes the copy only when no
+/// main thread. The same `reduce` runs on a copy of the state on a thread of its own (CLA-392: with
+/// an 8 MB stack), and the copy builds its album lists there. Back on the main actor, the store takes the copy only when no
 /// write of the state came since the copy was taken; else it sends the result as before.
 struct Prepared: Sendable {
     let state: AppState
@@ -19,16 +17,14 @@ struct Prepared: Sendable {
 
     static func onMainThread() -> Bool { Thread.isMainThread }
 
-    /// The stack size in bytes of the current thread (CLA-392), or 0 when it cannot be read.
+    /// The stack size in bytes of the current thread (CLA-392). On Linux, Foundation's number:
+    /// the size set on a `Thread` it started, else its default (Glibc does not export
+    /// `pthread_getattr_np` to Swift).
     static func threadStack() -> Int {
         #if canImport(Darwin)
         return pthread_get_stacksize_np(pthread_self())
         #else
-        var attr = pthread_attr_t()
-        guard pthread_getattr_np(pthread_self(), &attr) == 0 else { return 0 }
-        defer { pthread_attr_destroy(&attr) }
-        var size = 0
-        return pthread_attr_getstacksize(&attr, &size) == 0 ? size : 0
+        return Thread.current.stackSize
         #endif
     }
 }
@@ -91,8 +87,8 @@ extension Store {
         let moves = copied.artMoves()  // read on the main actor, where the app's closure must run
         copied.artMoves = { moves }
         let env2 = copied
-        let fade = AppState.firstRunFadeOn  // a test's override: a detached task does not inherit it
-        let prepared = await Task.detached(priority: .userInitiated) {
+        let fade = AppState.firstRunFadeOn  // a test's override: the own thread does not inherit it
+        let prepared = await Self.onOwnStack {
             AppState.$firstRunFadeOn.withValue(fade) {
                 var copy = snapshot
                 let effects = reduce(&copy, action, env2)
@@ -100,8 +96,25 @@ extension Store {
                 return Prepared(state: copy, effects: effects, onMain: Prepared.onMainThread(),
                                 stack: Prepared.threadStack())
             }
-        }.value
+        }
         return (prepared, mark)
+    }
+
+    /// CLA-392: the stack of the thread a prepared reduce runs on, the main thread's size. The
+    /// Debug reduce passed the 512 KB of a cooperative thread (simulator walk crash, tracksRefreshed
+    /// with Albums open); on the main thread it never did.
+    nonisolated static let preparedStack = 8 << 20
+
+    /// CLA-392: runs `work` on a thread of its own with `preparedStack` bytes of stack, and gives
+    /// back its result. The thread always resumes the continuation once, so a cancel of the waiting
+    /// task leaks nothing; like the detached task before it, `work` runs to its end.
+    nonisolated static func onOwnStack<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { (done: CheckedContinuation<T, Never>) in
+            let thread = Thread { done.resume(returning: work()) }
+            thread.stackSize = preparedStack
+            thread.qualityOfService = .userInitiated
+            thread.start()
+        }
     }
 
     /// Sends `action` with the copy when no write came since `mark`, else as before.
