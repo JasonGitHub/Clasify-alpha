@@ -257,6 +257,7 @@ actor SimWalkCovers {
         step("now playing over the covers", await until(4) { self.s.top.screen == .now && self.s.nowOverCovers })
         await shot("now-over-covers")
         await still(3.5)
+        await shot("now-over-covers-end")  // the screen at the end of the still: Now Playing, not the main menu
 
         // MENU back to the main menu.
         step("menu back", await backToMain())
