@@ -148,3 +148,14 @@ class BackAtLanding(unittest.TestCase):
         self.assertIn("stall: 2 found (gate)", report)
         self.assertIn("stall at a Back during a landing: 2 (report only, expected there)", report)
 
+
+class Probe(unittest.TestCase):
+    def test_the_runner_speed_leads_the_report(self):
+        _, report = check.run("10:00:00.000 simwalk probe: main 412 ms, off main 398 ms (check 0)\n"
+                              "10:00:01.000 simwalk done", gates=set())
+        self.assertEqual(report[0], "runner speed: probe main 412 ms, off main 398 ms (report only)")
+
+    def test_no_probe_line_says_so(self):
+        _, report = check.run("10:00:01.000 simwalk done", gates=set())
+        self.assertEqual(report[0], "runner speed: no probe line")
+

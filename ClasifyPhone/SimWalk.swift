@@ -193,6 +193,7 @@ actor SimWalkCovers {
 
     private func walk() async {
         PlayLog.shared.add("simwalk start")
+        await probe()
         step("main", await reachMain())
         await still(2)  // the main menu's covers land
 
@@ -320,6 +321,33 @@ actor SimWalkCovers {
         await wait(1.5)
         PlayLog.shared.add("simwalk sample: end")
         note("back to main", await backToMain())
+    }
+
+    /// Runner speed (report only; Builder 3: the same code ran 5-10x slower on some runners).
+    /// A fixed pure-Swift loop, timed once on the main thread and once off it, so each walk's
+    /// fps and stall numbers can be read against the runner's speed.
+    private func probe() async {
+        let clock = ContinuousClock()
+        var sum: UInt64 = 0
+        let onMain = clock.measure { sum ^= Self.probeWork() }
+        let (offMain, off) = await Task.detached { () -> (Duration, UInt64) in
+            var r: UInt64 = 0
+            let d = ContinuousClock().measure { r = SimWalkRun.probeWork() }
+            return (d, r)
+        }.value
+        func ms(_ d: Duration) -> Int { Int(d.components.seconds * 1000 + d.components.attoseconds / 1_000_000_000_000_000) }
+        // The check value uses both results, so neither loop can be left out by the compiler.
+        PlayLog.shared.add("simwalk probe: main \(ms(onMain)) ms, off main \(ms(offMain)) ms (check \((sum ^ off) & 0xff))")
+    }
+
+    /// 4 million steps of a 64-bit mix; the result is used, so the loop is not taken out.
+    @inline(never) nonisolated static func probeWork() -> UInt64 {
+        var x: UInt64 = 0x9E37_79B9_7F4A_7C15
+        for i in 0..<UInt64(4_000_000) {
+            x ^= x &<< 13; x ^= x &>> 7; x ^= x &<< 17
+            x &+= i
+        }
+        return x
     }
 
     /// Asks the workflow to start `sample` for `seconds` (phone.yml watches for this line) and
