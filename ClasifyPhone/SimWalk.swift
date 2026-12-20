@@ -1,0 +1,351 @@
+#if SIM_WALK
+import ClasifyCore
+import ClasifyShell
+import CoreGraphics
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+/// The Simulator walk (plan /mnt/project-files/builder4/sim-walk/plan.md, CTO-approved 12-20):
+/// only in a build with the Swift condition `SIM_WALK`, which only the phone.yml Simulator
+/// build sets (never TestFlight), and only with the launch argument `-SimWalk`. Then the store
+/// gets a fake library (12 playlists, 80 albums, 960 songs) and a silent player, the covers come
+/// from `SimWalkCovers` (real address sizes, JPEG bytes of a real size, 40 ms wait), each play
+/// log line also goes to stdout ("SimWalk-log …"), and `SimWalkRun` walks the screens through
+/// `store.send`. scripts/simwalk/check.py reads that output.
+enum SimWalk {
+    static let on = ProcessInfo.processInfo.arguments.contains("-SimWalk")
+
+    /// The play log's copy of each line to stdout, which `simctl launch --console-pty` keeps on
+    /// the runner. Nothing is written on the simulated phone.
+    static let echo: @Sendable (String, Bool) -> Void = { line, _ in
+        FileHandle.standardOutput.write(Data(("SimWalk-log " + line + "\n").utf8))
+    }
+
+    static let coverFetch: ArtworkLoader.CoverFetch = { url in await SimWalkCovers.shared.bytes(for: url) }
+
+    /// Album `a`'s cover address at `side` pixels, in the form of an Apple Music artwork URL.
+    static func cover(_ a: Int, _ side: Int) -> String {
+        "https://is1-ssl.mzstatic.com/image/thumb/SimWalk/a\(a)/\(side)x\(side)bb.jpg"
+    }
+}
+
+/// JPEG bytes for a cover address: the size in its last part ("1200x1200bb.jpg"), a noise
+/// picture tinted per album, so the bytes are near a real cover's (hundreds of KB at 1200).
+actor SimWalkCovers {
+    static let shared = SimWalkCovers()
+    private var made: [String: Data] = [:]
+    private var logged: Set<Int> = []
+
+    func bytes(for url: URL) async -> Data? {
+        try? await Task.sleep(for: .milliseconds(40))  // as a fast network
+        let key = url.absoluteString
+        if let data = made[key] { return data }
+        let parts = url.pathComponents
+        guard parts.count >= 2, let side = Int(parts[parts.count - 1].prefix { $0.isNumber }), side > 0, side <= 2000,
+              let album = Int(parts[parts.count - 2].dropFirst()) else { return nil }
+        guard let data = Self.jpeg(side: side, tint: album) else { return nil }
+        made[key] = data
+        if logged.insert(side).inserted { PlayLog.shared.add("simwalk cover bytes: \(side)x\(side) \(data.count) bytes") }
+        return data
+    }
+
+    /// A 128 px noise tile in the album's tint, drawn tiled over the whole side (fast also in a
+    /// debug build), then JPEG at 0.8.
+    private static func jpeg(side: Int, tint: Int) -> Data? {
+        let tileSide = 128
+        var pixels = [UInt8](repeating: 255, count: tileSide * tileSide * 4)
+        var seed = UInt32(truncatingIfNeeded: 2_654_435_761 &* (tint + 1))
+        let base = (UInt8(truncatingIfNeeded: tint * 47), UInt8(truncatingIfNeeded: tint * 91), UInt8(truncatingIfNeeded: tint * 13))
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            let n = UInt8(truncatingIfNeeded: seed >> 26)  // 0...63
+            pixels[i] = base.0 &+ n; pixels[i + 1] = base.1 &+ n; pixels[i + 2] = base.2 &+ n
+        }
+        let space = CGColorSpaceCreateDeviceRGB()
+        let info = CGImageAlphaInfo.noneSkipLast.rawValue
+        let data = NSMutableData()
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let tile = CGImage(width: tileSide, height: tileSide, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: tileSide * 4,
+                                 space: space, bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil,
+                                 shouldInterpolate: false, intent: .defaultIntent),
+              let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info)
+        else { return nil }
+        context.draw(tile, in: CGRect(x: 0, y: 0, width: tileSide, height: tileSide), byTiling: true)
+        guard let image = context.makeImage(),
+              let out = CGImageDestinationCreateWithData(data as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(out, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        return CGImageDestinationFinalize(out) ? data as Data : nil
+    }
+}
+
+/// 80 albums of 12 songs, 12 playlists of 25 songs. Even albums have a 1200 px large cover, odd
+/// ones 1320 px (both seen in Jason's 153 log); the small cover is 300 px, as the app asks (a
+/// 640 px small cover went to the large cache, which a real small cover never does).
+@MainActor final class SimWalkLibrary: Library {
+    static let albums = 80, perAlbum = 12, playlistCount = 12, perPlaylist = 25
+    static let songs: [Track] = (0..<albums).flatMap { a in
+        let album = Album(id: "applemusic:album:sw\(a)", name: "Walk Album \(a)", artist: "Walk Artist \(a % 20)")
+        return (0..<perAlbum).map { n in
+            Track(id: "applemusic:song:sw\(a * perAlbum + n)", title: "Walk Song \(a)-\(n + 1)", artist: "Walk Artist \(a % 20)",
+                  duration: 200, coverID: SimWalk.cover(a, 300), album: album, disc: 1, number: n + 1,
+                  largeCoverID: SimWalk.cover(a, a % 2 == 0 ? 1200 : 1320))
+        }
+    }
+    static let lists: [Playlist] = (0..<playlistCount).map {
+        Playlist(id: "applemusic:playlist:sw\($0)", name: "Walk List \($0 + 1)", tracks: [], trackCount: perPlaylist)
+    }
+
+    let words = LibraryWords.appleMusic
+    var onProgress: (@MainActor (_ playlist: String, _ done: Int, _ total: Int, _ albums: Int) -> Void)?
+
+    func playlists() async -> [Playlist]? { await read(); return Self.lists }
+    func rereadPlaylists() async -> [Playlist]? { await playlists() }
+    func reread(_ playlist: String) async -> [Track]? { await tracks(of: playlist) }
+    func track(_ id: String) async -> Track? { Self.songs.first { $0.id == id } }
+    func prefetch() async -> LibraryCount { LibraryCount(playlists: Self.lists, songs: Self.songs) }
+    func logIn(page: String?) async -> LoginResult { .ok }
+    func cancelLogIn() async {}
+    func restoreSession() async -> LoginResult { .ok }
+    func logOut() {}
+
+    func tracks(of playlist: String) async -> [Track]? {
+        await read()
+        let songs: [Track]
+        if Album.isID(playlist) {
+            songs = Album.songs(playlist, in: Self.songs)
+        } else if playlist.hasPrefix("applemusic:playlist:sw"), let p = Int(playlist.dropFirst("applemusic:playlist:sw".count)) {
+            let start = (p * 37) % Self.songs.count
+            songs = (0..<Self.perPlaylist).map { Self.songs[(start + $0 * 7) % Self.songs.count] }
+        } else if Playlist.isArtistID(playlist) {
+            songs = []
+        } else {
+            songs = Self.songs  // Albums, Songs, the All list, Liked Songs
+        }
+        onProgress?(playlist, songs.count, songs.count, Set(songs.compactMap(\.album)).count)
+        return songs
+    }
+
+    /// A read takes a moment, as MusicKit's.
+    private func read() async { try? await Task.sleep(for: .milliseconds(150)) }
+}
+
+/// Plays nothing. A load reports the song as playing, then a time each second.
+@MainActor final class SimWalkPlayer: Player {
+    var send: ((Action) -> Void)?
+    private var playing: (id: String, generation: Int)?
+    private var clock: Task<Void, Never>?
+
+    func load(trackID: String, context: String?, autoplay: Bool, generation: Int) {
+        playing = (trackID, generation)
+        clock?.cancel()
+        clock = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
+            self?.send?(.trackChanged(trackID, playing: autoplay, generation: generation))
+            var t = 0.0
+            while autoplay, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                t += 1
+                if !Task.isCancelled { self?.send?(.position(t, generation: generation)) }
+            }
+        }
+    }
+    func pause() { clock?.cancel() }
+    func resume() {
+        if let playing { load(trackID: playing.id, context: nil, autoplay: true, generation: playing.generation) }
+    }
+    func stop() { clock?.cancel(); playing = nil }
+    func next(generation: Int) {}
+    func prev(generation: Int) {}
+    func setShuffle(_ on: Bool) {}
+    func setRepeat(_ mode: RepeatMode) {}
+    func seek(to seconds: Double, generation: Int) {}
+    func setVolume(_ percent: Int) {}
+}
+
+/// The walk (plan section 2, CTO points 2 and 3): each step writes "simwalk step <name>: ok" or
+/// ": fail, screen …"; still screens are between "simwalk still: begin" and "… end"; the last
+/// line is "simwalk done", then the app quits.
+@MainActor final class SimWalkRun {
+    private let store: Store
+    private var s: AppState { store.state }
+
+    init(store: Store) { self.store = store }
+
+    static func start(store: Store) {
+        let run = SimWalkRun(store: store)
+        Task { @MainActor in
+            await run.walk()
+            PlayLog.shared.add("simwalk done")
+            try? await Task.sleep(for: .seconds(1))
+            exit(0)
+        }
+    }
+
+    private func walk() async {
+        PlayLog.shared.add("simwalk start")
+        step("main", await reachMain())
+        await still(2)  // the main menu's covers land
+
+        // Lists: push and Back.
+        step("playlists", await open({ $0 == .playlists }, { $0 == .playlists }))
+        step("playlist", await open({ if case .playlist = $0 { true } else { false } }, { if case .tracks = $0 { true } else { false } }))
+        step("playlist back", await back(to: { $0 == .playlists }))
+        step("playlists back", await back(to: { $0 == .main }))
+        step("albums", await open({ $0 == .albums }, { $0 == .albums }))
+        step("album", await open({ if case .album = $0 { true } else { false } }, { $0 != .albums }))
+        await wait(0.5)
+        step("albums back", await backToMain())
+
+        // 3 fast Backs: 3 pushes, then MENU 3 times 80 ms apart.
+        var pushed = 0
+        if await open({ $0 == .playlists }, { $0 == .playlists }) { pushed += 1 }
+        if await open({ if case .playlist = $0 { true } else { false } }, { if case .tracks = $0 { true } else { false } }) { pushed += 1 }
+        if await open({ if case .track = $0 { true } else { false } }, { $0 == .now }) { pushed += 1 }
+        await wait(0.6)
+        for _ in 0..<pushed {
+            send(.menu)
+            await wait(0.08)
+        }
+        // Codex on #1126: the 3 MENU presses alone must reach the main menu, before any repair.
+        let backHome = await until(1.5) { self.s.top.screen == .main && self.s.stack.count == 1 }
+        step("3 fast backs (\(pushed) pushes)", pushed == 3 && backHome)
+        step("fast backs main", await backToMain())
+
+        // Cover Flow: open, glide, a swipe, close.
+        step("cover flow", await open({ $0 == .coverFlow }, { $0 == .coverFlow }))
+        await wait(1.5)
+        for _ in 0..<40 { send(.wheel(1)); await wait(0.03) }
+        await wait(1)
+        for _ in 0..<40 { send(.wheel(-1)); await wait(0.03) }
+        await wait(1)
+        send(.flowDrag(travel: 0)); await wait(0.05)
+        send(.flowDrag(travel: -2)); await wait(0.05)
+        send(.flowLift(velocity: -20))
+        await wait(2.5)
+        step("cover flow glide", s.top.screen == .coverFlow)
+        // The 153 loop needs 2 large covers on each side of the middle (5 do not fit the 20 MB
+        // large cache): after the glide the walk is back on the first album, which has none on
+        // its left. So go to the middle album first, slowly, and let its covers land.
+        step("cover flow middle", await toMiddle())
+
+        // Album panel, a song start, Now Playing by flight, a still Now Playing (the 153 loop).
+        send(.select)
+        step("album panel", await until(3) { if case .albumPanel = self.s.top.screen { true } else { false } })
+        await wait(0.8)
+        send(.wheel(1)); await wait(0.3)
+        let before = s.playGen
+        send(.select)
+        // Codex on #1126: `play` sets `current` and pushes `.now` before the load, and the fast
+        // pushes left a song in `current`: wait for a new load that the player has answered.
+        let asked = s.playGen > before && s.loadPending
+        let answered = await until(4) { self.s.current != nil && !self.s.loadPending }
+        step("song start", asked && answered)
+        step("now playing over the panel", await until(4) { self.s.top.screen == .now && self.s.nowOverPanel })
+        await shot("now-over-panel")
+        await still(3.5)
+
+        // MENU: fly back to the panel, flip to Cover Flow. Play there: Now Playing over the covers.
+        send(.menu)
+        step("panel again", await until(3) { if case .albumPanel = self.s.top.screen { true } else { false } })
+        await wait(0.8)
+        send(.menu)
+        step("cover flow again", await until(3) { self.s.top.screen == .coverFlow })
+        await wait(1.5)
+        send(.play)
+        step("now playing over the covers", await until(4) { self.s.top.screen == .now && self.s.nowOverCovers })
+        await shot("now-over-covers")
+        await still(3.5)
+
+        // MENU back to the main menu.
+        step("menu back", await backToMain())
+        await still(2)
+        await shot("done")
+    }
+
+    /// Cover Flow's middle album under the selection, one wheel step at a time, then 2 s for
+    /// its covers to land. The line names the place, never the album.
+    private func toMiddle() async -> Bool {
+        let middle = s.coverFlowAlbums.count / 2
+        for _ in 0..<120 where s.top.screen == .coverFlow && s.top.sel != middle {
+            send(.wheel(s.top.sel < middle ? 1 : -1))
+            await wait(0.12)
+        }
+        PlayLog.shared.add("simwalk cover flow at \(s.top.sel) of \(s.coverFlowAlbums.count)")
+        await wait(2)
+        return s.top.screen == .coverFlow && s.top.sel == middle && middle >= 2
+    }
+
+    /// Asks the workflow for a screenshot (phone.yml watches for this line), then waits for it.
+    private func shot(_ name: String) async {
+        PlayLog.shared.add("simwalk shot: \(name)")
+        await wait(1.5)
+    }
+
+    private func step(_ name: String, _ ok: Bool) {
+        PlayLog.shared.add("simwalk step \(name): " + (ok ? "ok" : "fail, screen \(s.top.screen)"))
+    }
+
+    private func send(_ action: Action) { store.send(action) }
+
+    private func wait(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
+
+    /// A still screen for `seconds`: no press, no move (check.py counts cover reloads here).
+    private func still(_ seconds: Double) async {
+        PlayLog.shared.add("simwalk still: begin")
+        await wait(seconds)
+        PlayLog.shared.add("simwalk still: end")
+    }
+
+    private func until(_ seconds: Double, _ ok: () -> Bool) async -> Bool {
+        for _ in 0..<Int(seconds * 20) {
+            if ok() { return true }
+            await wait(0.05)
+        }
+        return ok()
+    }
+
+    /// The main menu, signed in with the fake library. A first launch may show Hello and its
+    /// steps first: a Center press every 2 s moves them on.
+    private func reachMain() async -> Bool {
+        for _ in 0..<30 {
+            if s.top.screen == .main, s.stack.count == 1, s.playlistsLoaded { return true }
+            if s.top.screen != .main { send(.select) }
+            await wait(2)
+        }
+        return false
+    }
+
+    /// The first row that `row` matches comes under the selection, one wheel step at a time
+    /// (no quick steps), then Center; true when the screen `screen` matches shows within 3 s.
+    private func open(_ row: (Row) -> Bool, _ screen: @escaping (Screen) -> Bool) async -> Bool {
+        let before = s.stack.count
+        for _ in 0..<5 {  // the list may still be loading
+            if s.rows(for: s.top).contains(where: row) { break }
+            await wait(0.5)
+        }
+        guard let index = s.rows(for: s.top).firstIndex(where: row) else { return false }
+        for _ in 0..<80 where s.top.sel != index {
+            send(.wheel(s.top.sel < index ? 1 : -1))
+            await wait(0.12)
+        }
+        guard s.top.sel == index else { return false }
+        send(.select)
+        return await until(3) { self.s.stack.count > before && screen(self.s.top.screen) }
+    }
+
+    private func back(to screen: @escaping (Screen) -> Bool) async -> Bool {
+        send(.menu)
+        return await until(3) { screen(self.s.top.screen) }
+    }
+
+    private func backToMain() async -> Bool {
+        for _ in 0..<6 where s.top.screen != .main {
+            send(.menu)
+            await wait(0.8)
+        }
+        return await until(2) { self.s.top.screen == .main }
+    }
+}
+#endif

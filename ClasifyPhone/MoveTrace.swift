@@ -19,7 +19,11 @@ final class MoveTrace: NSObject {
     static let after = 0.35
     /// The most traced moves per launch for each name and clock way (Codex on #1092: the pops with
     /// the clock off still get their traces after the pushes and pops with it on).
+    #if SIM_WALK
+    static let cap = 1000  // the Simulator walk traces every move (its 3 fast Backs come after other pops)
+    #else
     static let cap = 3
+    #endif
 
     private var link: CADisplayLink?
     private var name = "", seq = 0, length = 0.0, clocked = false, start = 0.0
