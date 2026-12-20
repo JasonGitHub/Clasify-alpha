@@ -267,7 +267,12 @@ struct PocketScreen: View {
     /// CLA-196: false on the nano, whose body draws the bezel on its own window (`NanoBody`).
     var bezel = true
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.reduceMotionOverride) private var reduceMotionOverride  // CLA-394: tests only
+    /// CLA-394: the system's Reduce Motion, unless a test sets `reduceMotionOverride` (SwiftUI's
+    /// value is read-only, so a test cannot turn it off on a live view). The app never sets it.
+    private var reduceMotion: Bool { Self.reduceMotion(system: systemReduceMotion, override: reduceMotionOverride) }
+    nonisolated static func reduceMotion(system: Bool, override: Bool?) -> Bool { override ?? system }
     @Environment(\.spinColor) private var spinColor  // a color spin sets the color (289, 290)
     @Environment(\.moveFrames) private var moveFrames  // CLA-304: nil on the Mac
     /// The last `navSeq` whose cover flight to Now Playing has landed.
@@ -581,8 +586,9 @@ struct PocketScreen: View {
                              pending: moveFrames != nil, forward: state.navForward)
         }
         .onChange(of: state.navSeq) {
-            // CLA-375 (log only): trace each push and pop, on the clock or not.
-            guard let moveTrace, moveAnimation != nil, state.navMove == .push else { return }
+            // CLA-375 (log only): trace each push and pop, on the clock or not. CLA-394: the doors
+            // too (the phone traces them only in the Simulator walk, and sums up their sides).
+            guard let moveTrace, moveAnimation != nil, state.navMove == .push || state.navMove == .doors else { return }
             moveTrace.began(MoveFrames.name(state.navMove, forward: state.navForward), state.navSeq, moveLength, clocked)
         }
         .background {

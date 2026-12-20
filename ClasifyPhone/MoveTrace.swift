@@ -45,8 +45,25 @@ final class MoveTrace: NSObject {
                       drawn: { MoveTrace.shared.drawn($0, side: $1) })
     }
 
+    /// CLA-394 (log only, remove before 1.0): every clocked move's screen sides, also past `cap`:
+    /// the range of `moving` the sides' bodies ran with and of the sides `ScreenMove` drew. One
+    /// line when the move ends ("moving 0.00 to 0.00" = the move was drawn at its rest places).
+    private var summing = false, sumName = "", sumSeq = 0
+    private var moving: ClosedRange<Double>?, drawnSides: ClosedRange<Double>?
+
     func began(_ name: String, seq: Int, length: Double, clocked: Bool) {
         flush()
+        endSummary()
+        if clocked {
+            summing = true; sumName = name; sumSeq = seq; moving = nil; drawnSides = nil
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(length + Self.after))
+                self?.endSummary(seq: seq)
+            }
+        }
+        #if !SIM_WALK
+        if name.hasPrefix("doors") { return }  // CLA-394: door traces only in the Simulator walk
+        #endif
         let key = "\(name) \(clocked)"
         guard traced[key, default: 0] < Self.cap else { return }
         traced[key, default: 0] += 1
@@ -58,6 +75,7 @@ final class MoveTrace: NSObject {
     }
 
     func side(_ s: MoveSideSample) {
+        if summing && !s.push { moving = Self.widen(moving, s.moving) }  // CLA-394
         guard link != nil else { return }
         let t = Self.ms(CACurrentMediaTime() - start)
         let way = s.entering ? "in" : "out"
@@ -69,6 +87,7 @@ final class MoveTrace: NSObject {
     }
 
     func drawn(_ name: String, side: Double) {
+        if summing { drawnSides = Self.widen(drawnSides, side) }  // CLA-394
         guard link != nil else { return }
         lastDrawn[name] = side
     }
@@ -79,6 +98,24 @@ final class MoveTrace: NSObject {
         ticks.append("\(Self.ms(link.timestamp - start)) e \(Self.places(edges)) s \(Self.places(screens))"
                      + " last \(Self.lastText(lastSides)) drawn \(Self.lastText(lastDrawn))")
         if link.timestamp - start > length + Self.after { flush() }
+    }
+
+    /// CLA-394: the sides line of the move `seq` (nil: whichever runs), once.
+    private func endSummary(seq: Int? = nil) {
+        guard summing, seq == nil || seq == sumSeq else { return }
+        summing = false
+        PlayLog.shared.add("move sides \(sumName): seq \(sumSeq), " + Self.sidesText(moving: moving, drawn: drawnSides))
+    }
+
+    /// CLA-394: "moving 0.00 to 1.00, drawn -1.00 to 0.00"; "none" where no body ran.
+    nonisolated static func sidesText(moving: ClosedRange<Double>?, drawn: ClosedRange<Double>?) -> String {
+        func text(_ r: ClosedRange<Double>?) -> String { r.map { "\(f2($0.lowerBound)) to \(f2($0.upperBound))" } ?? "none" }
+        return "moving \(text(moving)), drawn \(text(drawn))"
+    }
+
+    nonisolated static func widen(_ r: ClosedRange<Double>?, _ x: Double) -> ClosedRange<Double> {
+        guard let r else { return x...x }
+        return min(r.lowerBound, x)...max(r.upperBound, x)
     }
 
     /// The trace so far goes to the play log as one line, and the link stops.
