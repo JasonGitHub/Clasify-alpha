@@ -147,7 +147,8 @@ struct StorePreparedRetryTests {
         [
             .select,
             .tick,
-            .readProgress(id, done: 1, total: 2, albums: 1),
+            // `.readProgress` was here: off the first read's screen it changes nothing, so it is
+            // no longer a write (CLA-393, `StorePreparedProgressTests`).
             .artTracksRead(token: 7, playlist: Playlist.allSongsID, tracks: s.library.first?.tracks ?? []),
             .artistsRefreshed([Playlist(id: "applemusic:artist:a", name: "A", tracks: [])]),
         ]
