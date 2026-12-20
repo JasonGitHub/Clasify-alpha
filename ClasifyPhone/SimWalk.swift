@@ -235,7 +235,8 @@ actor SimWalkCovers {
         // Codex on #1126: `play` sets `current` and pushes `.now` before the load, and the fast
         // pushes left a song in `current`: wait for a new load that the player has answered.
         let asked = s.playGen > before && s.loadPending
-        step("song start", asked && (await until(4) { self.s.current != nil && !self.s.loadPending }))
+        let answered = await until(4) { self.s.current != nil && !self.s.loadPending }
+        step("song start", asked && answered)
         step("now playing", await until(4) { self.s.top.screen == .now })
         await still(3.5)
 
