@@ -230,8 +230,12 @@ actor SimWalkCovers {
         step("album panel", await until(3) { if case .albumPanel = self.s.top.screen { true } else { false } })
         await wait(0.8)
         send(.wheel(1)); await wait(0.3)
+        let before = s.playGen
         send(.select)
-        step("song start", await until(4) { self.s.current != nil })
+        // Codex on #1126: `play` sets `current` and pushes `.now` before the load, and the fast
+        // pushes left a song in `current`: wait for a new load that the player has answered.
+        let asked = s.playGen > before && s.loadPending
+        step("song start", asked && (await until(4) { self.s.current != nil && !self.s.loadPending }))
         step("now playing", await until(4) { self.s.top.screen == .now })
         await still(3.5)
 
