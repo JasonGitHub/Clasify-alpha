@@ -124,11 +124,14 @@ final class PhoneFrameRate: NSObject {
             self.period = period
             stripWay()
         }
-        onFrame?()  // smooth moves C2: the covers that arrived since the last tick, in this frame
-        driver.tick(at: link.targetTimestamp, period: period)  // move-120 plan 3: the frame this tick prepares
-        countDrawnStep(at: link.timestamp)
-        let gliding = probe.tick(at: link.timestamp, period: period)
-        let moving = requests.tick(at: link.timestamp, period: period, gliding: false)
+        // CLA-385 (log only): the link's own work, a span in the move lines' slow steps.
+        let (gliding, moving) = MainWork.shared.measure("move:link") {
+            onFrame?()  // smooth moves C2: the covers that arrived since the last tick, in this frame
+            driver.tick(at: link.targetTimestamp, period: period)  // move-120 plan 3: the frame this tick prepares
+            countDrawnStep(at: link.timestamp)
+            let gliding = probe.tick(at: link.timestamp, period: period)
+            return (gliding, requests.tick(at: link.timestamp, period: period, gliding: false))
+        }
         timeWork(at: link.timestamp)  // smooth moves PR 1 (log only)
         if !gliding && !moving && !driver.running { stop() }
     }

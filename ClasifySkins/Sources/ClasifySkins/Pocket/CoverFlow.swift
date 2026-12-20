@@ -34,6 +34,11 @@ struct PocketCoverFlow: View {
     @State private var stripWay: Bool?
 
     var body: some View {
+        // CLA-385 (log only): the time of this body, a span in the move lines' slow steps.
+        MainWork.shared.measure("body:PocketCoverFlow") { pocketCoverFlowBody }
+    }
+
+    @ViewBuilder private var pocketCoverFlowBody: some View {
         let albums = state.coverFlowAlbums  // CLA-220: with the playlists too
         let frame = state.stack.last { $0.screen == .coverFlow } ?? state.top
         let panel = AlbumPanel.Shown(state)
@@ -303,6 +308,11 @@ struct CoverLeap: View, Animatable {
     }
 
     var body: some View {
+        // CLA-385 (log only): the time of this body, a span in the move lines' slow steps.
+        MainWork.shared.measure("body:CoverLeap") { coverLeapBody }
+    }
+
+    @ViewBuilder private var coverLeapBody: some View {
         // Card CI fix (Jason 21:45 JST 11-23): the cover carries its reflection the whole way, so
         // the reflection does not go at the start and come back at the end.
         let art = CoverArt(image: image, notesSize: 51)
@@ -420,6 +430,11 @@ struct CoverFlowStrip: View, Animatable {
     }
 
     var body: some View {
+        // CLA-385 (log only): the time of this body, a span in the move lines' slow steps.
+        MainWork.shared.measure("body:CoverFlowStrip") { coverFlowStripBody }
+    }
+
+    @ViewBuilder private var coverFlowStripBody: some View {
         let shown = albums.isEmpty ? nil : albums[max(0, min(albums.count - 1, Int(pos.rounded())))]
         let pixels = m.coverPixels(m.flowPixelSide, displayScale: displayScale)
         let low = max(0, Int(pos.rounded(.down)) - Self.perSide - 1)
