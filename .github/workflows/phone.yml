@@ -72,7 +72,7 @@ jobs:
           # The walk asks for screenshots with "simwalk shot: <name>" lines and holds still until
           # the file "simwalk-shot-<name>" shows in its tmp folder (a shot takes 2-13 s here).
           tmp="$(xcrun simctl get_app_container "$device" "$app_id" data)/tmp"
-          taken=""
+          taken="" sampled="" samplers=""
           while kill -0 "$app" 2>/dev/null; do
             for name in $(sed -n 's/.*simwalk shot: \([a-z-]*\).*/\1/p' phone-walk/log.txt); do
               case " $taken " in *" $name "*) ;; *)
@@ -81,9 +81,35 @@ jobs:
                 taken="$taken $name" ;;
               esac
             done
+            # CLA-385 (report only): "simwalk sample: <name> <seconds>" starts macOS `sample` on
+            # the app (a Simulator app is a process of this Mac), then tells the walk it runs.
+            while read -r name secs; do
+              case " $sampled " in *" $name "*) ;; *)
+                pid=$(pgrep -x myPod | tail -1 || true)
+                if [ -n "$pid" ]; then
+                  sample "$pid" "$secs" 1 -mayDie -file "phone-walk/sample-$name.txt" \
+                    > "phone-walk/sample-$name.log" 2>&1 & samplers="$samplers $!"
+                  sleep 1
+                else
+                  echo "no myPod process to sample" > "phone-walk/sample-$name.log"
+                fi
+                mkdir -p "$tmp" && touch "$tmp/simwalk-sample-$name" || true
+                sampled="$sampled $name" ;;
+              esac
+            done < <(sed -n 's/.*simwalk sample: \([a-z-]*\) \([0-9]*\)$/\1 \2/p' phone-walk/log.txt)
             sleep 0.3
           done
           wait "$app" || true
+          for p in $samplers; do wait "$p" || true; done
+          : > phone-walk/samples.txt
+          for f in phone-walk/sample-*.txt; do
+            [ -e "$f" ] || continue
+            echo "$f:" >> phone-walk/samples.txt
+            python3 -I scripts/simwalk/sample_top.py "$f" 15 >> phone-walk/samples.txt || true
+          done
+          for f in phone-walk/sample-*.log; do
+            [ -e "$f" ] && [ -s "$f" ] && { echo "$f:"; tail -5 "$f"; } >> phone-walk/samples.txt
+          done
           kill "$watchdog" 2>/dev/null || true
           xcrun simctl io "$device" screenshot phone-walk/end.png || true
           # The walk did not end: iOS writes the crash report a few seconds after the app ends, so
@@ -106,7 +132,7 @@ jobs:
             tail -40 phone-walk/system-log.txt >> phone-walk/crash.txt || true
           fi
           xcrun simctl shutdown "$device"
-          { status=0; python3 scripts/simwalk/check.py phone-walk/log.txt || status=$?; cat phone-walk/crash.txt; exit $status; } \
+          { status=0; python3 scripts/simwalk/check.py phone-walk/log.txt || status=$?; cat phone-walk/crash.txt phone-walk/samples.txt; exit $status; } \
             | tee phone-walk/report.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         if: always()

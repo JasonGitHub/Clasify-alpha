@@ -262,7 +262,45 @@ actor SimWalkCovers {
         // MENU back to the main menu.
         step("menu back", await backToMain())
         await still(2)
+        await samplePass()
         await shot("done")
+    }
+
+    /// CLA-385 (report only): a second pass of the flight to Now Playing, its still and MENU back
+    /// (fly back, flip), while macOS `sample` records the app. It comes after the checked pass,
+    /// so sampling cannot change the checked numbers. Its lines are "simwalk sample pass", not
+    /// steps: a miss here does not fail the walk.
+    private func samplePass() async {
+        guard await sample("now-flight", seconds: 10) else { return }
+        func note(_ name: String, _ ok: Bool) { PlayLog.shared.add("simwalk sample pass \(name): " + (ok ? "ok" : "fail, screen \(s.top.screen)")) }
+        note("cover flow", await open({ $0 == .coverFlow }, { $0 == .coverFlow }))
+        await wait(1)
+        send(.select)
+        note("album panel", await until(3) { if case .albumPanel = self.s.top.screen { true } else { false } })
+        await wait(0.8)
+        send(.wheel(1)); await wait(0.3)
+        send(.select)
+        note("now playing over the panel", await until(4) { self.s.top.screen == .now && self.s.nowOverPanel })
+        await wait(2)
+        send(.menu)
+        note("fly back", await until(3) { if case .albumPanel = self.s.top.screen { true } else { false } })
+        await wait(1)
+        send(.menu)
+        note("flip", await until(3) { self.s.top.screen == .coverFlow })
+        await wait(1.5)
+        PlayLog.shared.add("simwalk sample: end")
+        note("back to main", await backToMain())
+    }
+
+    /// Asks the workflow to start `sample` for `seconds` (phone.yml watches for this line) and
+    /// waits until it says the sampler runs: the file "simwalk-sample-<name>" in the tmp folder.
+    private func sample(_ name: String, seconds: Int) async -> Bool {
+        let started = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("simwalk-sample-\(name)")
+        try? FileManager.default.removeItem(at: started)
+        PlayLog.shared.add("simwalk sample: \(name) \(seconds)")
+        let ok = await until(30) { FileManager.default.fileExists(atPath: started.path) }
+        PlayLog.shared.add("simwalk sample \(name): " + (ok ? "runs" : "did not start in 30 s"))
+        return ok
     }
 
     /// Cover Flow's middle album under the selection, one wheel step at a time, then 2 s for
