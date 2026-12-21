@@ -32,6 +32,16 @@ public struct DownloadedSet: Equatable, Sendable {
             return row.id == picked || catalog == picked || songs.contains(row.id) || catalog.map(songs.contains) == true
         }
     }
+    /// CLA-396: a queue that started online, filtered in place when the phone goes offline (or
+    /// its downloaded set comes or changes while offline). From the whole list's rows, the
+    /// queue's order (rows of the list) and the playing row: the rows kept, in list order (the
+    /// downloaded ones and the playing one), and the new order over them, playing song first, then
+    /// the downloaded songs after it in the same order; with Repeat All the ones before it follow.
+    /// The playing song is always kept, so its entry is never removed or started again.
+    public func offlineQueue(_ rows: [(id: String, catalog: String?)], order: [Int], playing: Int, repeatAll: Bool) -> OfflineQueue {
+        OfflineQueue(rows: Array(rows.indices), order: order, first: playing)  // red stub
+    }
+
     /// The store ID prefix of an Apple Music song (as `AppleMusicID.song`).
     static let songPrefix = "applemusic:song:"
 
@@ -39,6 +49,16 @@ public struct DownloadedSet: Equatable, Sendable {
     public static func fold(_ name: String) -> String {
         name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
+}
+
+/// CLA-396: the player's queue after the offline filter (`DownloadedSet.offlineQueue`).
+public struct OfflineQueue: Equatable, Sendable {
+    /// The rows of the whole list that stay, in list order: the player's new list.
+    public var rows: [Int]
+    /// The order over the new list (its rows), the playing song first.
+    public var order: [Int]
+    /// The playing song's row in the new list.
+    public var first: Int
 }
 
 /// CLA-365: the phone's offline state, on the heap (`AppState.offlineBox`). The Mac's own
