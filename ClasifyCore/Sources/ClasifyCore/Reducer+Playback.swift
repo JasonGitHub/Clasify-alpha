@@ -343,6 +343,7 @@ extension ReducerRun {
             guard s.isPlaying, s.current != nil, gen == s.playGen else { return }
             if s.payGated { return payWall(resume: s.current) }  // paid flow: the last free song ended
             s.isPlaying = false; s.t = 0
+            if s.downloadedOnly { toast(offlineStart) }  // CLA-396: the downloaded songs ran out
 
         case .trackChanged(let id, let playing, let gen):
             // Same playlist. A track that is not in our copy of it still shows as current, by ID.
