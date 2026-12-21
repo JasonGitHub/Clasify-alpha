@@ -54,6 +54,25 @@ import Testing
         #expect(start.contains(.load(trackID: Self.hits[0].id, context: Self.popular, autoplay: true, generation: 1)))
     }
 
+    /// CLA-395 (P3, Jason "ok" 01:27 JST 12-22): offline with downloaded music only, Popular
+    /// would read the catalog and end in "Can't reach". The artist opens and plays its own
+    /// downloaded songs; the setting stays Popular, so back online it counts again.
+    @Test func offlineAnArtistOpensAndPlaysItsOwnSongs() {
+        var s = onArtists()
+        s.platform = .phone
+        s.offlineSetting = true
+        send(&s, .downloadedRead(DownloadedSet(songs: ["applemusic:song:mine"], artists: [Self.queen])))
+        #expect(s.downloadedOnly && s.artistShows == .popular && s.artistsOpenPopular)
+        s.top.sel = s.rows(for: s.top).firstIndex(of: .artist(Self.queen)) ?? -1
+        #expect(s.artistList(Self.queen) == Self.queen)
+        var play = s
+        #expect(send(&s, .select) == [.fetchTracks(token: s.tok, playlist: Self.queen)])
+        #expect(send(&play, .play) == [.fetchTracks(token: play.tok, playlist: Self.queen)])
+        // Back online (the row Off): Popular again at the next open.
+        s.offlineSetting = false
+        #expect(!s.downloadedOnly && s.artistList(Self.queen) == Self.popular)
+    }
+
     /// Codex on #770: Search finds library songs only, never the catalog's popular songs.
     @Test func searchLeavesThePopularSongsOut() {
         var s = onArtists()
