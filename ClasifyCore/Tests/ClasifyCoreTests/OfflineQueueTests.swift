@@ -47,18 +47,31 @@ import Testing
     /// (order rows 3 to 7), then Repeat All on (the reorder adds rows 0 to 2 after 7): going
     /// offline keeps l2, which came in with Repeat All. A Shuffle change keeps its new order.
     @Test func theFilterUsesTheOrderAfterAShuffleOrRepeatChange() {
-        let ids = Self.rows.map(\.id)
-        let repeatAll = DownloadedSet.wholeOrder(Array(3..<8) + Array(0..<3), ids: ids, whole: ids)
+        let all = Array(0..<8)
+        let repeatAll = DownloadedSet.wholeOrder(Array(3..<8) + Array(0..<3), rows: all, previous: Array(3..<8))
         #expect(repeatAll == Array(3..<8) + Array(0..<3))
         let q = Self.set.offlineQueue(Self.rows, order: repeatAll, playing: 4, repeatAll: true)
         #expect(q.order.map { q.rows[$0] } == [4, 5, 6, 2])
-        // Already filtered (rows 2, 4, 5, 6), then Shuffle on: the order over the kept songs,
-        // back in whole-list rows.
-        let kept = [2, 4, 5, 6].map { ids[$0] }
-        let shuffled = DownloadedSet.wholeOrder([1, 3, 0, 2], ids: kept, whole: ids)
-        #expect(shuffled == [4, 6, 2, 5])
+        // Already filtered (whole rows 2, 4, 5, 6), then Shuffle on: the order over the kept
+        // songs, in whole-list rows, then the rows left out (Codex on #1152: a later set can
+        // bring them in).
+        let shuffled = DownloadedSet.wholeOrder([1, 3, 0, 2], rows: [2, 4, 5, 6], previous: repeatAll)
+        #expect(shuffled == [4, 6, 2, 5, 3, 7, 0, 1])
         let again = Self.set.offlineQueue(Self.rows, order: shuffled, playing: 4, repeatAll: false)
         #expect(again.order.map { again.rows[$0] } == [4, 6, 2, 5])
+        var more = Self.set
+        more.songs.insert("applemusic:song:l7")
+        let later = more.offlineQueue(Self.rows, order: shuffled, playing: 4, repeatAll: false)
+        #expect(later.order.map { later.rows[$0] } == [4, 6, 2, 5, 7])
+    }
+
+    /// Codex on #1152: a list can hold a song twice. The playing row is the occurrence that
+    /// plays (the player gives its row), so the songs before it are not queued again.
+    @Test func aSongTwiceInTheListUsesThePlayingOccurrence() {
+        let rows: [(id: String, catalog: String?)] = ["a", "b", "a", "c"].map { ("applemusic:song:\($0)", nil) }
+        let set = DownloadedSet(songs: ["applemusic:song:a", "applemusic:song:b", "applemusic:song:c"])
+        let q = set.offlineQueue(rows, order: [0, 1, 2, 3], playing: 2, repeatAll: false)
+        #expect(q.order.map { q.rows[$0] } == [2, 3])
     }
 
     @Test func thePlayingSongAloneWhenNothingElseIsDownloaded() {
