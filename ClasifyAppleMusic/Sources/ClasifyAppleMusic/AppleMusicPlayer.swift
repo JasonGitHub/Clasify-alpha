@@ -168,14 +168,17 @@ public final class AppleMusicPlayer: Player {
             guard id == loadID else { return }
             // CLA-365 PR B: offline with a known downloaded set, the queue (and so its top-ups)
             // holds the downloaded songs and the picked one only.
-            if let set = downloadedNow(), let read = tracks {
+            let set = downloadedNow()
+            if let set, let read = tracks {
                 let keep = set.queueRows(read.map { (id: AppleMusicID.song($0.id), catalog: AppleMusicReads.catalogID($0)) }, picked: trackID)
                 tracks = keep.map { read[$0] }
                 log.add("player load \(id) offline queue: \(keep.count) of \(read.count) songs")
             }
+            (whole, offlineSet, offlineWait) = (nil, set, nil)  // CLA-396: set again below with the queue
             let list = tracks?.map { (id: AppleMusicID.song($0.id), keys: Self.keys($0)) } ?? []
             if let tracks, let row = QueueMatch.row(of: trackID, in: list) {
                 setQueue(tracks, ids: list.map { $0.id }, from: row, load: id)
+                whole = (queueSongs, queueIDs, queueOrder)  // CLA-396: the list the offline filter starts from
                 queued = QueueMatch(list)
                 log.add("player load \(id) queue \(tracks.count) songs from row \(row)")
             } else {
@@ -202,6 +205,7 @@ public final class AppleMusicPlayer: Player {
                 guard id == loadID else { return }
                 if let tracks, let start = QueueMatch.start(of: trackID, keys: Self.keys(song), in: list) {
                     setQueue(tracks, ids: list.map { $0.id }, from: start.index, load: id)
+                    whole = (queueSongs, queueIDs, queueOrder)  // CLA-396
                     queued = QueueMatch(list)
                     log.add("player load \(id) read by ID, queue \(tracks.count) songs from row \(start.index)")
                 } else {
@@ -469,6 +473,12 @@ public final class AppleMusicPlayer: Player {
     /// time the song nears the queue's end.
     private var queueOrder: [Int] = []
     private var queueQueued = 0
+    /// CLA-396: the list and order of the last load's queue, which the offline filter starts
+    /// from each time; the downloaded set the queue holds now (nil: not filtered); and since
+    /// when the filter waits for MusicKit's entries (`QueueOrder.settle`).
+    private var whole: (songs: [Song], ids: [String], order: [Int])?
+    private var offlineSet: DownloadedSet?
+    private var offlineWait: ContinuousClock.Instant?
     /// CLA-243: an add or a reorder waits for MusicKit to show the entries that we queued
     /// (`QueueOrder.settle`): the load it is for, when the wait started, and the count last
     /// logged. The poll tries again. A newer load or a stop ends it.
@@ -696,6 +706,69 @@ public final class AppleMusicPlayer: Player {
             + "current entry \(queue.currentEntry?.id == playing.id ? "kept" : "changed to \(queue.currentEntry?.id ?? "none")")")
     }
 
+    /// CLA-396: offline with a known downloaded set (Offline Mode, or no network), a queue that
+    /// started online, or before the set came or changed, keeps only the downloaded songs of the
+    /// same list. In place, as `reorder`: the playing entry stays (never removed or started
+    /// again), the entries after it become the downloaded songs in the same order
+    /// (`DownloadedSet.offlineQueue`, from the load's whole list), and the earlier ones go. Top-ups
+    /// and the own Prev then use the kept songs. Back online nothing changes until the next pick.
+    private func offlineFilter(_ id: Int) {
+        guard id == loadID, hasQueue, !loading, !stopped, let set = downloadedNow(), set != offlineSet, let whole,
+              let current = nowPlaying, let playing = whole.ids.firstIndex(of: current) else { return }
+        let queue = player.queue
+        let since = offlineWait ?? .now
+        switch QueueOrder.settle(queued: queueQueued, seen: queue.entries.count, waitedMs: PlayLog.ms(since: since)) {
+        case .wait:
+            if offlineWait == nil { log.add("player offline queue waits: \(queueQueued) queued, MusicKit shows \(queue.entries.count)") }
+            offlineWait = since
+            return
+        case .giveUp:
+            (offlineSet, offlineWait) = (set, nil)  // no more tries for this set; a failure still skips
+            return log.add("player offline queue gave up after \(PlayLog.ms(since: since)) ms")
+        case .write:
+            offlineWait = nil
+        }
+        guard let entry = queue.currentEntry, let index = queue.entries.firstIndex(where: { $0.id == entry.id }) else {
+            return log.add("player offline queue skipped: no current entry")  // the next poll tries again
+        }
+        let rows = whole.songs.map { (id: AppleMusicID.song($0.id), catalog: AppleMusicReads.catalogID($0)) }
+        let kept = set.offlineQueue(rows, order: whole.order, playing: playing, repeatAll: repeatMode == .all)
+        let songs = kept.rows.map { whole.songs[$0] }, ids = kept.rows.map { whole.ids[$0] }
+        let next = QueueOrder.topUpRows(count: kept.order.count, queued: 1)
+        let entries = kept.order[next].map { ApplicationMusicPlayer.Queue.Entry(songs[$0]) }
+        addedIDs.formUnion(kept.order[next].map { songs[$0].id.rawValue })  // CLA-352 (log only)
+        queue.entries.replaceSubrange(queue.entries.index(after: index)..<queue.entries.endIndex, with: entries)
+        queue.entries.removeSubrange(queue.entries.startIndex..<index)
+        (queueSongs, queueIDs, queueFirst) = (songs, ids, kept.first)
+        (queueOrder, queueQueued, addWait) = (kept.order, next.upperBound, nil)
+        offlineSet = set
+        seenEntries = (id, queue.entries.count)  // CLA-352 (log only): our own change
+        log.add("player offline queue in place: \(kept.rows.count) of \(whole.songs.count) rows kept, "
+            + "\(queue.entries.count) entries, \(queueQueued) of \(queueOrder.count) queued, "
+            + "current entry \(queue.currentEntry?.id == entry.id ? "kept" : "changed")")
+    }
+
+    /// CLA-396: while the offline filter is on, a song that cannot play goes on to the next
+    /// entry (a downloaded song) when there is one. False when there is none, or online: the
+    /// caller then fails or ends as before.
+    private func offlineSkip() -> Bool {
+        guard downloadedNow() != nil, offlineSet != nil, hasQueue, !stopped,
+              let index = currentIndex(player.queue), index < player.queue.entries.count - 1 else { return false }
+        log.add("player offline skip: entry \(index + 1) of \(player.queue.entries.count) could not play, next entry")
+        lastPlaying = false
+        let id = loadID
+        Task {
+            do {
+                try await player.skipToNextEntry()
+                guard id == loadID, !stopped, wantsPlay else { return }
+                try await player.play()
+            } catch {
+                log.add("player offline skip failed: \(Self.describe(error))")
+            }
+        }
+        return true
+    }
+
     /// The row to queue again from for a Prev that MusicKit's own Prev gets wrong: CLA-233, Prev
     /// on the queue's first song goes up the list (`QueueOrder.prevRow`); CLA-245, Repeat All on
     /// the queue's first entry while only part of the order is queued wraps to the order's end,
@@ -741,6 +814,7 @@ public final class AppleMusicPlayer: Player {
     private func fail(_ message: String, id: Int, load: Bool, note: EngineNote? = nil) {
         log.add("player fail \(id)\(id == loadID ? "" : " (old load)"): \(message)")
         guard id == loadID else { return }
+        if !load && offlineSkip() { return }  // CLA-396: offline, the next downloaded song plays instead
         if let note { send(.note(note)) }
         if load {  // the old queue, if any, plays on and reports again
             loading = false
@@ -794,6 +868,7 @@ public final class AppleMusicPlayer: Player {
                 return fail("That song can’t play here", id: loadID, load: false)
             }
         }
+        if lastPlaying && status == .stopped && offlineSkip() { return }  // CLA-396: a song that cannot play offline
         if lastPlaying && status == .stopped {  // the queue ran out; Repeat All and One never end
             // CLA-245: what the queue looked like, and how long after our own skip and top-up.
             log.add("poll stopped at the queue's end: \(playerNow()), \(queueQueued) of \(queueOrder.count) queued, "
@@ -812,6 +887,7 @@ public final class AppleMusicPlayer: Player {
             self.addedAt = nil
             log.add("poll \(PlayLog.ms(since: addedAt)) ms after the top up, \(playerNow())")
         }
+        offlineFilter(loadID)  // CLA-396: before the top-up, so it adds downloaded songs only
         // CLA-245: a top-up near the queue's end, or one that waits for MusicKit's entries.
         topUp(loadID, why: "poll")
         if reorderWait?.id == loadID {

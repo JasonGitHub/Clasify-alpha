@@ -39,7 +39,16 @@ public struct DownloadedSet: Equatable, Sendable {
     /// the downloaded songs after it in the same order; with Repeat All the ones before it follow.
     /// The playing song is always kept, so its entry is never removed or started again.
     public func offlineQueue(_ rows: [(id: String, catalog: String?)], order: [Int], playing: Int, repeatAll: Bool) -> OfflineQueue {
-        OfflineQueue(rows: Array(rows.indices), order: order, first: playing)  // red stub
+        let picked = rows.indices.contains(playing) ? rows[playing].id : ""
+        let rows = queueRows(rows, picked: picked)
+        var new: [Int: Int] = [:]  // a whole-list row -> its row in the new list
+        for (i, row) in rows.enumerated() { new[row] = i }
+        let at = order.firstIndex(of: playing)
+        let after = at.map { Array(order[($0 + 1)...]) } ?? order
+        let before = repeatAll ? at.map { Array(order[..<$0]) } ?? [] : []
+        let first = new[playing] ?? 0
+        let next = (after + before).compactMap { $0 == playing ? nil : new[$0] }
+        return OfflineQueue(rows: rows, order: [first] + next, first: first)
     }
 
     /// The store ID prefix of an Apple Music song (as `AppleMusicID.song`).
