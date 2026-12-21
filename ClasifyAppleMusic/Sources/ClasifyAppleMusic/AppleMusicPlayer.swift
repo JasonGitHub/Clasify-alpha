@@ -755,13 +755,7 @@ public final class AppleMusicPlayer: Player {
     /// in the whole list (the songs left out stay out, as they were not downloaded).
     private func syncWhole() {
         guard let whole else { return }
-        guard offlineSet != nil else {  // the same list
-            self.whole?.order = queueOrder
-            return
-        }
-        var row: [String: Int] = [:]
-        for (i, id) in whole.ids.enumerated() where row[id] == nil { row[id] = i }
-        self.whole?.order = queueOrder.compactMap { queueIDs.indices.contains($0) ? row[queueIDs[$0]] : nil }
+        self.whole?.order = DownloadedSet.wholeOrder(queueOrder, ids: queueIDs, whole: whole.ids)
     }
 
     /// CLA-396: while the offline filter is on, a song that cannot play goes on to the next
@@ -774,17 +768,22 @@ public final class AppleMusicPlayer: Player {
         lastPlaying = false
         let id = loadID
         Task {
+            var skipped = false
             do {
                 try await player.skipToNextEntry()
+                skipped = true
                 guard id == loadID, !stopped, wantsPlay else { return }
                 try await player.play()
                 // As in `playAfterRecovery`: a stop or a pause that came during `play()` wins (Codex on #1152).
                 if id != loadID && stopped { player.stop() } else if !wantsPlay { player.pause() }
             } catch {
+                // CTO + Codex on #1152: never stranded. A song that would not play goes on to the
+                // next entry; with none left (or a skip that failed) it ends as built: `.trackEnded`,
+                // so the store pauses and says "You’re offline right now".
                 log.add("player offline skip failed: \(Self.describe(error))")
-                // The failure is reported after all, with no second skip (Codex on #1152).
-                fail("That song can’t play here", id: id, load: false, skip: false,
-                     note: .musicKitError((error as NSError).code))
+                guard id == loadID, !stopped else { return }
+                if skipped && offlineSkip() { return }
+                send(.trackEnded(generation: generation))
             }
         }
         return true
@@ -833,10 +832,10 @@ public final class AppleMusicPlayer: Player {
     /// Reports with the newest generation: a Next or Prev during the load moved it on.
     /// CLA-203: `note` is MusicKit's error, for the problem timeline: only its number (and,
     /// for a failed song read, its domain); nil when the song was not found (no error).
-    private func fail(_ message: String, id: Int, load: Bool, skip: Bool = true, note: EngineNote? = nil) {
+    private func fail(_ message: String, id: Int, load: Bool, note: EngineNote? = nil) {
         log.add("player fail \(id)\(id == loadID ? "" : " (old load)"): \(message)")
         guard id == loadID else { return }
-        if !load && skip && offlineSkip() { return }  // CLA-396: offline, the next downloaded song plays instead
+        if !load && offlineSkip() { return }  // CLA-396: offline, the next downloaded song plays instead
         if let note { send(.note(note)) }
         if load {  // the old queue, if any, plays on and reports again
             loading = false

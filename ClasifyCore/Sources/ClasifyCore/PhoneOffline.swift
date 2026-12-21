@@ -51,6 +51,15 @@ public struct DownloadedSet: Equatable, Sendable {
         return OfflineQueue(rows: rows, order: [first] + next, first: first)
     }
 
+    /// CLA-396 (Codex on #1152): the queue's order now (after a Shuffle or Repeat change, or a
+    /// requeue), as rows of the load's whole list, for `offlineQueue`. `order` is over the
+    /// queue's list `ids`; songs not in `whole` are left out.
+    public static func wholeOrder(_ order: [Int], ids: [String], whole: [String]) -> [Int] {
+        var row: [String: Int] = [:]
+        for (i, id) in whole.enumerated() where row[id] == nil { row[id] = i }
+        return order.compactMap { ids.indices.contains($0) ? row[ids[$0]] : nil }
+    }
+
     /// The store ID prefix of an Apple Music song (as `AppleMusicID.song`).
     static let songPrefix = "applemusic:song:"
 

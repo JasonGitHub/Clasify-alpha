@@ -43,6 +43,24 @@ import Testing
         #expect(later.order.map { later.rows[$0] } == [2, 5, 6, 7])
     }
 
+    /// Codex on #1152: the filter uses the queue's order NOW. Loaded at row 3 with Repeat off
+    /// (order rows 3 to 7), then Repeat All on (the reorder adds rows 0 to 2 after 7): going
+    /// offline keeps l2, which came in with Repeat All. A Shuffle change keeps its new order.
+    @Test func theFilterUsesTheOrderAfterAShuffleOrRepeatChange() {
+        let ids = Self.rows.map(\.id)
+        let repeatAll = DownloadedSet.wholeOrder(Array(3..<8) + Array(0..<3), ids: ids, whole: ids)
+        #expect(repeatAll == Array(3..<8) + Array(0..<3))
+        let q = Self.set.offlineQueue(Self.rows, order: repeatAll, playing: 4, repeatAll: true)
+        #expect(q.order.map { q.rows[$0] } == [4, 5, 6, 2])
+        // Already filtered (rows 2, 4, 5, 6), then Shuffle on: the order over the kept songs,
+        // back in whole-list rows.
+        let kept = [2, 4, 5, 6].map { ids[$0] }
+        let shuffled = DownloadedSet.wholeOrder([1, 3, 0, 2], ids: kept, whole: ids)
+        #expect(shuffled == [4, 6, 2, 5])
+        let again = Self.set.offlineQueue(Self.rows, order: shuffled, playing: 4, repeatAll: false)
+        #expect(again.order.map { again.rows[$0] } == [4, 6, 2, 5])
+    }
+
     @Test func thePlayingSongAloneWhenNothingElseIsDownloaded() {
         let q = DownloadedSet(songs: []).offlineQueue(Self.rows, order: Array(0..<8), playing: 4, repeatAll: true)
         #expect(q.rows == [4] && q.order == [0] && q.first == 0)
