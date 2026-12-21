@@ -2115,8 +2115,11 @@ public struct AppState: Equatable, Sendable {
     public var artistsOpenPopular: Bool { words.artistShowsRow && catalogPlays && artistShows == .popular }
 
     /// CLA-259: the list that the artist row `id` opens and plays: its popular songs with
-    /// `artistsOpenPopular`, else its own songs (`id`).
-    public func artistList(_ id: String) -> String { artistsOpenPopular ? Playlist.popularArtistID(id) : id }
+    /// `artistsOpenPopular`, else its own songs (`id`). CLA-395: offline with downloaded music
+    /// only (`downloadedOnly`) its own songs too: the popular songs come from the catalog.
+    public func artistList(_ id: String) -> String {
+        artistsOpenPopular && !downloadedOnly ? Playlist.popularArtistID(id) : id
+    }
 
     /// The songs that Albums and Cover Flow group into albums: `albumsList`'s, then with
     /// `albumsHaveAll` the `outsideTracks`.
