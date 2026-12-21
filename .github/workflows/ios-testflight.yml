@@ -34,9 +34,9 @@ jobs:
       ARCHIVE: myPod.xcarchive
       BUILD_NUMBER: ${{ github.run_number }}
       # The App Store has version 0.1 (build 86, released 2026-12-16), so new uploads need a higher
-      # version. Jason picked 0.2 (2026-12-16 20:16 JST). The target says 1.0. Keep it the same as
+      # version. Jason picked 0.3 (2026-12-21 11:34 JST; 0.2 is closed for beta review). The target says 1.0. Keep it the same as
       # APP_VERSION in ios-beta-review.yml.
-      APP_VERSION: "0.2"
+      APP_VERSION: "0.3"
       TEAM_ID: 6GDHV9227A
       # The store build's compile flag: empty for a normal build (the Click lab stays in).
       STORE_FLAG: ${{ inputs.store && 'PHONE_STORE' || '' }}

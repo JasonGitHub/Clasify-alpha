@@ -31,7 +31,7 @@ jobs:
     environment: release
     env:
       BUNDLE_ID: com.cappyai.mypod
-      APP_VERSION: "0.2"
+      APP_VERSION: "0.3"
       GROUP_NAME: External
       # Inputs reach the script as environment values, never as script text.
       BUILD_NUMBER: ${{ inputs.build }}
