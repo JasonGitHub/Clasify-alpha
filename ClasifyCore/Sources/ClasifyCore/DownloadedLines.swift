@@ -13,6 +13,8 @@ public enum DownloadedLines {
         case libraryChange = "library change", active = "app active"
         /// Codex on #1004: a new account session (`AppState.offlineSession`).
         case account = "account change"
+        /// CLA-397: the Settings row Offline Mode went On with no downloaded set known.
+        case offlineSetting = "offline mode on"
     }
 
     /// The read gives up after this; its line then says "timed out".
@@ -91,6 +93,7 @@ public enum DownloadedLines {
         private var launched = false
         private var satisfied: Bool?
         private var lastSong: String?
+        private var setting: Bool?
 
         public init() {}
 
@@ -100,9 +103,18 @@ public enum DownloadedLines {
 
         /// Whether the launch read may run, the count having held `heldFor` seconds. Build 131:
         /// with no network (`satisfied` false) it does not wait: offline, the app needs the
-        /// downloaded set at once. An unknown path waits as with a network.
-        public static func launchDue(heldFor seconds: Double, satisfied: Bool?) -> Bool {
-            satisfied == false || seconds >= launchHold
+        /// downloaded set at once. An unknown path waits as with a network. CLA-397: nor with
+        /// the Settings row Offline Mode On (`offline`, also a saved On at launch).
+        public static func launchDue(heldFor seconds: Double, satisfied: Bool?, offline: Bool = false) -> Bool {
+            offline || satisfied == false || seconds >= launchHold
+        }
+
+        /// CLA-397: true once when the Settings row Offline Mode goes from Off to On and no
+        /// downloaded set is `known` (the launch read failed, or has not run: then `launchDue`
+        /// starts it). The first value seen is no change: a saved On goes through `launchDue`.
+        public mutating func settingOn(_ on: Bool, known: Bool) -> Bool {
+            defer { setting = on }
+            return on && setting == false && !known
         }
 
         /// True once: the launch read.

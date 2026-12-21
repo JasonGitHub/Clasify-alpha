@@ -32,6 +32,36 @@ public struct DownloadedSet: Equatable, Sendable {
             return row.id == picked || catalog == picked || songs.contains(row.id) || catalog.map(songs.contains) == true
         }
     }
+    /// CLA-396: a queue that started online, filtered in place when the phone goes offline (or
+    /// its downloaded set comes or changes while offline). From the whole list's rows, the
+    /// queue's order (rows of the list) and the playing row: the rows kept, in list order (the
+    /// downloaded ones and the playing one), and the new order over them, playing song first, then
+    /// the downloaded songs after it in the same order; with Repeat All the ones before it follow.
+    /// The playing song is always kept, so its entry is never removed or started again.
+    public func offlineQueue(_ rows: [(id: String, catalog: String?)], order: [Int], playing: Int, repeatAll: Bool) -> OfflineQueue {
+        let picked = rows.indices.contains(playing) ? rows[playing].id : ""
+        let rows = queueRows(rows, picked: picked)
+        var new: [Int: Int] = [:]  // a whole-list row -> its row in the new list
+        for (i, row) in rows.enumerated() { new[row] = i }
+        let at = order.firstIndex(of: playing)
+        let after = at.map { Array(order[($0 + 1)...]) } ?? order
+        let before = repeatAll ? at.map { Array(order[..<$0]) } ?? [] : []
+        let first = new[playing] ?? 0
+        let next = (after + before).compactMap { $0 == playing ? nil : new[$0] }
+        return OfflineQueue(rows: rows, order: [first] + next, first: first)
+    }
+
+    /// CLA-396 (Codex on #1152): the queue's order now (after a Shuffle or Repeat change, or a
+    /// requeue), as rows of the load's whole list, for `offlineQueue`. `order` is over the
+    /// queue's list, whose row i is whole-list row `rows[i]` (by row, not by song ID: a list can
+    /// hold a song twice). The whole rows the queue left out (not downloaded when it was
+    /// filtered) follow in their `previous` order, so a later downloaded set can still bring them in.
+    public static func wholeOrder(_ order: [Int], rows: [Int], previous: [Int]) -> [Int] {
+        let mapped = order.compactMap { rows.indices.contains($0) ? rows[$0] : nil }
+        let seen = Set(mapped)
+        return mapped + previous.filter { !seen.contains($0) }
+    }
+
     /// The store ID prefix of an Apple Music song (as `AppleMusicID.song`).
     static let songPrefix = "applemusic:song:"
 
@@ -39,6 +69,16 @@ public struct DownloadedSet: Equatable, Sendable {
     public static func fold(_ name: String) -> String {
         name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
+}
+
+/// CLA-396: the player's queue after the offline filter (`DownloadedSet.offlineQueue`).
+public struct OfflineQueue: Equatable, Sendable {
+    /// The rows of the whole list that stay, in list order: the player's new list.
+    public var rows: [Int]
+    /// The order over the new list (its rows), the playing song first.
+    public var order: [Int]
+    /// The playing song's row in the new list.
+    public var first: Int
 }
 
 /// CLA-365: the phone's offline state, on the heap (`AppState.offlineBox`). The Mac's own

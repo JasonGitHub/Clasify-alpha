@@ -38,6 +38,33 @@ import Testing
         #expect(got == [false, false, false, true, false, false, true])
     }
 
+    /// CLA-397 (P3, Jason "ok" 01:27 JST 12-22): with the Settings row Offline Mode On (a saved
+    /// On at launch too), the launch read does not wait the 15 s with a network.
+    @Test func theRowOnStartsTheLaunchReadAtOnce() {
+        typealias Gate = DownloadedLines.Gate
+        #expect(!Gate.launchDue(heldFor: 2, satisfied: true))  // as built: waits with a network
+        #expect(Gate.launchDue(heldFor: 2, satisfied: true, offline: true))
+        #expect(Gate.launchDue(heldFor: 0, satisfied: nil, offline: true))
+        #expect(Gate.launchDue(heldFor: Gate.launchHold, satisfied: true))
+    }
+
+    /// CLA-397: the row going On reads the set once when none is known; not for the first value
+    /// (a saved On: the launch read), not when a set is known, not while it stays On.
+    @Test func theRowGoingOnReadsWhenNoSetIsKnown() {
+        var gate = DownloadedLines.Gate()
+        let steps: [(Bool, Bool)] = [
+            (true, false),  // the first value: no change
+            (false, false),
+            (true, false),  // Off to On, none known: a read
+            (true, false),  // stays On
+            (false, false),
+            (true, true),  // Off to On, a set known: no read
+        ]
+        let got = steps.map { gate.settingOn($0.0, known: $0.1) }
+        #expect(got == [false, false, true, false, false, false])
+        #expect(DownloadedLines.Why.offlineSetting.rawValue == "offline mode on")
+    }
+
     @Test func aSongLineForEachNewSongWithNoNetwork() {
         var gate = DownloadedLines.Gate()
         let steps: [(String?, Bool?)] = [
