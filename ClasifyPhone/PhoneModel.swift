@@ -303,6 +303,10 @@ final class PhoneModel {
             PlayLog.shared.add(DownloadedLines.song(downloaded: DownloadedRead.shared.downloaded(ref.track),
                                                     cover: artwork.coverPlace([track?.largeCoverID, track?.coverID])))
         }
+        // CLA-397: the row Offline Mode going On reads the set at once when none is known.
+        if downloadedGate.settingOn(state.offlineSetting, known: state.downloaded != nil), downloadedCount == -1 {
+            readDownloadedAgain(.offlineSetting)
+        }
         guard downloadedCount != -1, state.signedIn, state.playlistsLoaded else { return }  // -1: the launch read ran
         let count = state.coverFlowAlbums.count
         if count != downloadedCount {
@@ -311,7 +315,7 @@ final class PhoneModel {
         }
         let held = ContinuousClock.now - downloadedCountSince
         let heldSeconds = Double(held.components.seconds) + Double(held.components.attoseconds) / 1e18
-        guard DownloadedLines.Gate.launchDue(heldFor: heldSeconds, satisfied: satisfied),
+        guard DownloadedLines.Gate.launchDue(heldFor: heldSeconds, satisfied: satisfied, offline: state.offlineSetting),
               state.startAskedAt == nil, !state.loadPending, downloadedGate.launch() else { return }
         downloadedCount = -1
         DownloadedRead.shared.run(why: .launch, network: satisfied, session: state.offlineSession)
