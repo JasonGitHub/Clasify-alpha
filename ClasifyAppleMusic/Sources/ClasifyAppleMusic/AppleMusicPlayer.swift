@@ -700,6 +700,7 @@ public final class AppleMusicPlayer: Player {
         queue.entries.removeSubrange(queue.entries.startIndex..<index)
         (queueFirst, queueShape) = (row, shape)
         (queueOrder, queueQueued, addWait) = (order, next.upperBound, nil)  // a top-up that waited is for the old order
+        syncWhole()  // CLA-396 (Codex on #1152)
         seenEntries = (id, queue.entries.count)  // CLA-352 (log only): our own change
         log.add("player reorder in place: shuffle \(shuffle) repeat \(repeatMode.rawValue), \(queue.entries.count) entries, "
             + "\(queueQueued) of \(queueOrder.count) queued, "
@@ -748,6 +749,21 @@ public final class AppleMusicPlayer: Player {
             + "current entry \(queue.currentEntry?.id == entry.id ? "kept" : "changed")")
     }
 
+    /// CLA-396 (Codex on #1152): a reorder (Shuffle or Repeat changed) or a requeue gave the queue a
+    /// new order: the whole list's order follows, so the offline filter keeps it. While the queue
+    /// is filtered, its order is over the kept songs: the whole list's order is that, by their rows
+    /// in the whole list (the songs left out stay out, as they were not downloaded).
+    private func syncWhole() {
+        guard let whole else { return }
+        guard offlineSet != nil else {  // the same list
+            self.whole?.order = queueOrder
+            return
+        }
+        var row: [String: Int] = [:]
+        for (i, id) in whole.ids.enumerated() where row[id] == nil { row[id] = i }
+        self.whole?.order = queueOrder.compactMap { queueIDs.indices.contains($0) ? row[queueIDs[$0]] : nil }
+    }
+
     /// CLA-396: while the offline filter is on, a song that cannot play goes on to the next
     /// entry (a downloaded song) when there is one. False when there is none, or online: the
     /// caller then fails or ends as before.
@@ -762,8 +778,13 @@ public final class AppleMusicPlayer: Player {
                 try await player.skipToNextEntry()
                 guard id == loadID, !stopped, wantsPlay else { return }
                 try await player.play()
+                // As in `playAfterRecovery`: a stop or a pause that came during `play()` wins (Codex on #1152).
+                if id != loadID && stopped { player.stop() } else if !wantsPlay { player.pause() }
             } catch {
                 log.add("player offline skip failed: \(Self.describe(error))")
+                // The failure is reported after all, with no second skip (Codex on #1152).
+                fail("That song can’t play here", id: id, load: false, skip: false,
+                     note: .musicKitError((error as NSError).code))
             }
         }
         return true
@@ -796,6 +817,7 @@ public final class AppleMusicPlayer: Player {
         pendingSeek = seek
         log.add("player load \(mine) \(why): from row \(row) at \(Int(time ?? 0)) s")
         setQueue(queueSongs, ids: queueIDs, from: row, load: mine)
+        syncWhole()  // CLA-396 (Codex on #1152)
         await start(mine, trackID: queueIDs[row], at: time, silentSince: silent)
     }
 
@@ -811,10 +833,10 @@ public final class AppleMusicPlayer: Player {
     /// Reports with the newest generation: a Next or Prev during the load moved it on.
     /// CLA-203: `note` is MusicKit's error, for the problem timeline: only its number (and,
     /// for a failed song read, its domain); nil when the song was not found (no error).
-    private func fail(_ message: String, id: Int, load: Bool, note: EngineNote? = nil) {
+    private func fail(_ message: String, id: Int, load: Bool, skip: Bool = true, note: EngineNote? = nil) {
         log.add("player fail \(id)\(id == loadID ? "" : " (old load)"): \(message)")
         guard id == loadID else { return }
-        if !load && offlineSkip() { return }  // CLA-396: offline, the next downloaded song plays instead
+        if !load && skip && offlineSkip() { return }  // CLA-396: offline, the next downloaded song plays instead
         if let note { send(.note(note)) }
         if load {  // the old queue, if any, plays on and reports again
             loading = false
@@ -1198,6 +1220,7 @@ public final class AppleMusicPlayer: Player {
         let id = loadID
         Task {
             setQueue(queueSongs, ids: queueIDs, from: row, load: id)  // CLA-233: the same list, from the song's row
+            syncWhole()  // CLA-396 (Codex on #1152)
             do {
                 try await player.prepareToPlay()
             } catch {
