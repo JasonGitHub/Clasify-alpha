@@ -5,8 +5,10 @@ import SwiftUI
 /// Duo 4:3 STUDY ONLY (#1157, not to merge): the rule that lays "Music" out on a screen shorter
 /// than the phone's (284.5). `today`: as built. `shares` (A): every height by its share of the
 /// screen height (word middle, silk, covers), sizes kept. `sharesScaled` (B): as A, and the word
-/// and the covers scaled by the same share. At 284.5 every rule is today's look.
-enum FirstMusicFit: Sendable { case today, shares, sharesScaled }
+/// and the covers scaled by the same share. `designer3`: Designer 3's numbers for 225: the word's
+/// middle at y 106 (same size), the silk and the covers at 0.74 of their heights (Hello's silk too),
+/// cards the same size. At 284.5 every rule is today's look.
+enum FirstMusicFit: Sendable { case today, shares, sharesScaled, designer3 }
 
 extension EnvironmentValues {
     @Entry var firstMusicFit: FirstMusicFit = .today
@@ -15,16 +17,20 @@ extension EnvironmentValues {
 /// The study's layout numbers for one screen height: `ys` for heights, `scale` for the word and
 /// the covers. Both 1 = today.
 struct FirstMusicLayout: Equatable {
-    let ys: Double, scale: Double
+    /// `wordY`: the word's middle on the screen (today 142).
+    let ys: Double, scale: Double, wordY: Double
     init(screenHeight: CGFloat, fit: FirstMusicFit) {
         let share = Double(screenHeight / PocketMeasures.phone.screenHeight)
+        let tall = screenHeight >= PocketMeasures.phone.screenHeight
         switch fit {
         case .today: (ys, scale) = (1, 1)
         case .shares: (ys, scale) = (share, 1)
         case .sharesScaled: (ys, scale) = (share, share)
+        case .designer3: (ys, scale) = (tall ? 1 : 0.74, 1)
         }
+        wordY = fit == .designer3 ? (tall ? 142 : 106) : 142 * ys
     }
-    var isToday: Bool { ys == 1 && scale == 1 }
+    var isToday: Bool { ys == 1 && scale == 1 && wordY == 142 }
     /// The word's middle (`MX`, `MY`) on the screen.
     static let wordMiddle = CGPoint(x: 150, y: 142)
 }
@@ -623,7 +629,7 @@ struct FirstMusicView: View {
         var word = context
         if !layout.isToday {  // study: the word's middle moves to its share of the height, scaled by `scale`
             let m = FirstMusicLayout.wordMiddle
-            word.translateBy(x: m.x, y: m.y * layout.ys)
+            word.translateBy(x: m.x, y: layout.wordY)
             word.scaleBy(x: layout.scale, y: layout.scale)
             word.translateBy(x: -m.x, y: -m.y)
         }

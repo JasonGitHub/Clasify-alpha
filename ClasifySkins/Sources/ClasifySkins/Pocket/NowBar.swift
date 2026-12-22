@@ -7,6 +7,8 @@ import SwiftUI
 struct NowBar: View {
     let now: Labels.NowText
     let t: Double
+    /// #1157 study: the bar's height without its line (today 21.9 everywhere).
+    var height: CGFloat = Pocket.barHeight
 
     var body: some View {
         HStack(spacing: 6) {
@@ -26,7 +28,7 @@ struct NowBar: View {
         .foregroundStyle(Color(hex: 0x5d6772))
         .padding(.leading, 9)
         .padding(.trailing, 8)
-        .frame(height: Pocket.barHeight)  // 22.9 with the line over it, like a row
+        .frame(height: height)  // 22.9 with the line over it, like a row
         .background(Color(hex: 0xe8eef3))
     }
 }

@@ -232,6 +232,7 @@ enum FirstHello {
 /// and the tip shows after 2 s (as built).
 struct FirstHelloView: View {
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
+    @Environment(\.firstMusicFit) private var fit  // #1157 study only
     let helloAt: Double
     var waiting = false
     /// The opening plays first: Hello writes from 1.75 s.
@@ -269,7 +270,8 @@ struct FirstHelloView: View {
             SwiftUI.Canvas { context, size in
                 let start = CACurrentMediaTime()
                 FirstHello.drawBackground(&context, size: size)
-                FirstHello.drawSilk(&context, clock: still ? 0 : clock, opacity: still ? 1 : FirstHello.silk(at: t))
+                FirstHello.drawSilk(&context, clock: still ? 0 : clock, opacity: still ? 1 : FirstHello.silk(at: t),
+                                    yScale: FirstMusicLayout(screenHeight: screenHeight, fit: fit).ys)
                 record?.draw(CACurrentMediaTime() - start)
             }
             FirstHelloWord(written: still ? 1 : FirstHello.written(at: t), glint: still ? nil : FirstHello.glint(at: t))

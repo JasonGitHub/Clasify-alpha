@@ -96,6 +96,9 @@ struct PocketMeasures: Equatable, Sendable {
     var flowReflectionFade: [FadeStop] = [FadeStop(0.35, at: 0), FadeStop(0, at: 1)]
     /// The song panel's height: 41 + 23 a song (+ the bar), at least `panelMin`, at most `panelMax`.
     var panelMin: CGFloat = 188, panelMax: CGFloat = 197
+    /// #1157 STUDY ONLY: the panel's top bar, its song rows, and the playing-song bar with its
+    /// line. Today 41, 23 and 22.9 on every screen.
+    var panelBar: CGFloat = 41, panelRow: CGFloat = 23, panelNowBar: CGFloat = Pocket.barHeight + 1
     /// The song panel's cover turns about this line on its flight to Now Playing (`FlyEffect`):
     /// 74 points in on the Mac; it grows with Now Playing's cover.
     var flyAxis: CGFloat = 74

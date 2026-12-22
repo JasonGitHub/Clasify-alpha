@@ -92,8 +92,8 @@ public struct PocketSkin: View {
         return .classic  // also inside a nano's setup screen
     }
 
-    /// The drawn body's measures; #1157 study: a picture test can give the phone other ones.
-    private var measures: PocketMeasures { phone ? phoneMeasures ?? part.measures : part.measures }
+    /// The drawn body's measures; #1157 study: a picture test can give the body other ones.
+    private var measures: PocketMeasures { phoneMeasures ?? part.measures }
 
     private var face: some View {
         Group {
