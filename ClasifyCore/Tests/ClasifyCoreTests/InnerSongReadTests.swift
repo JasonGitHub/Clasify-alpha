@@ -106,4 +106,73 @@ import Testing
         send(&s, .screenShape(.wide), now: 100)
         #expect(s.innerAlbum?.id == target)
     }
+
+    // Core 1d (Designer 2's answers, 12-23, and CTO note 3).
+
+    @Test func aReadTheOfflineLimitCutStillFillsThePageWithItsLateAnswerAndPlaysNothing() {
+        var s = mixInTheMiddle()
+        s.offlineBox.value.path = false  // no network, already known
+        s.offlineBox.value.noNetwork = true
+        send(&s, .barPlay, now: 103)  // reads, to play its first song
+        let token = s.inner.songs?.token ?? -1
+        send(&s, tap(s), now: 104)
+        send(&s, .tick, now: 103 + AppState.loadLimit)
+        #expect(s.innerPage == .cantReach)
+        send(&s, .tracksLoaded(token: token, playlist: Self.mix, tracks: Self.songs), now: 115)
+        #expect(s.innerPage == .songs && s.tracks(in: Self.mix).count == 2)
+        #expect(s.current == nil)  // the person saw Can't Reach: nothing starts
+    }
+
+    @Test func selectOnTheOpenPagesCantReachReadsItsSongsAgainAndElseDoesNothing() {
+        var s = mixInTheMiddle()
+        send(&s, tap(s), now: 103)
+        let first = s.inner.songs?.token ?? -1
+        send(&s, .tracksLoaded(token: first, playlist: Self.mix, tracks: nil), now: 104)
+        #expect(s.innerPage == .cantReach && s.innerRetries)
+        let fx = send(&s, .select, now: 105)  // the page's Try Again
+        let second = s.inner.songs?.token ?? -1
+        #expect(second != first && s.innerPage == .loading)
+        #expect(fx.contains(.fetchTracks(token: second, playlist: Self.mix)))
+        send(&s, .tracksLoaded(token: second, playlist: Self.mix, tracks: Self.songs), now: 106)
+        #expect(s.innerPage == .songs && !s.innerRetries)
+        let stack = s.stack
+        #expect(send(&s, .select, now: 107).isEmpty && s.stack == stack)  // no Try Again: dropped
+    }
+
+    @Test func anUnfoldCentersThePlaylistASongPlaysFromWhenTheStripShowsIt() {
+        // Designer 2 (12-23): the playlist, when the song plays from one on the strip.
+        var s = InnerAlbumsTests.apple()
+        let song = Track(id: "p0", title: "p0", artist: "a", duration: 100, album: Album(id: "applemusic:album:3", name: "x"))
+        s.library.append(Playlist(id: Self.mix, name: "Road Mix", tracks: [song]))
+        s.loadedTracks.insert(Self.mix)
+        s.coverFlowShows = .all
+        s.current = TrackRef(playlist: Self.mix, track: "p0")
+        send(&s, .screenShape(.wide), now: 100)
+        #expect(s.innerAlbum?.id == Self.mix)
+    }
+
+    @Test func aToastShowsInTheBarAndNotWithNoBar() {
+        var s = mixInTheMiddle()
+        send(&s, tap(s), now: 103)
+        let token = s.inner.songs?.token ?? -1
+        send(&s, .tracksLoaded(token: token, playlist: Self.mix, tracks: Self.songs), now: 104)
+        send(&s, .songTap(row: 0), now: 105)  // m0's file is missing: its toast
+        #expect(s.current == nil && s.innerBar != nil)
+        #expect(s.innerToast == s.toast && !s.toast.isEmpty)
+        send(&s, .tick, now: 107)  // the front's 1.8 s
+        #expect(s.innerToast == nil)
+        var none = InnerAlbumsTests.wide([])
+        none.toast = "x"; none.toastUntil = 200
+        #expect(none.innerBar == nil && none.innerToast == nil)
+    }
+
+    @Test func noHintOrTourTipShowsOnTheInnerScreenAndAWaitingToastShows() {
+        var s = InnerAlbumsTests.wide()
+        s.tourOn = true
+        s.hint = .tourPlay; s.hintAt = 100
+        s.heldToast = "Waiting"
+        send(&s, .tick, now: 101)
+        #expect(s.hint == nil && s.toast == "Waiting" && s.innerToast == "Waiting")  // in the bar
+        #expect(!s.tourPlace)
+    }
 }

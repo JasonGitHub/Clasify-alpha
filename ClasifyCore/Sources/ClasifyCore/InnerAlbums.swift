@@ -143,6 +143,16 @@ extension AppState {
         return albums.isEmpty ? nil : albums[min(innerIndex, albums.count - 1)]
     }
 
+    /// `.select` is Try Again now: the screen's Can't Reach, or the open page's.
+    var innerRetries: Bool { innerLook == .cantReach || (inner.open && innerPage == .cantReach) }
+
+    /// Designer 2 (12-23): a status toast shows inside the bar (song and artist give way to it
+    /// for its 1.8 s), the front's toast and timer. No bar: no toast.
+    public var innerToast: String? {
+        guard innerShows, innerBar != nil, !toast.isEmpty else { return nil }
+        return toast
+    }
+
     /// The middle entry's song page: its songs, or the wait for them, or a failed read.
     public var innerPage: InnerPageLook {
         guard let id = innerAlbum?.id, let read = inner.songs, read.list == id else { return .songs }

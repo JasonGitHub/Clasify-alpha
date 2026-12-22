@@ -339,7 +339,8 @@ extension ReducerRun {
             let late = s.firstRunBox.value.lateRead == token && !(top.loading && top.token == token)
             // #1170: the read of the Duo inner display's albums, with no frame of its own.
             let inner = s.inner.load?.token == token && !(top.loading && top.token == token)
-            let innerSongs = s.inner.songs.map { $0.token == token && !$0.failed } == true && !(top.loading && top.token == token)
+            // A read that the offline limit cut (`failed`) still takes its late answer (CTO Q8).
+            let innerSongs = s.inner.songs?.token == token && !(top.loading && top.token == token)
             guard onCovers || underNow || late || inner || innerSongs || (top.loading && top.token == token) else { return }  // stale load
             defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
             if let read = tracks {
