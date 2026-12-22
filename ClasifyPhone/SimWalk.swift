@@ -4,6 +4,7 @@ import ClasifyShell
 import CoreGraphics
 import Foundation
 import ImageIO
+import UIKit
 import UniformTypeIdentifiers
 
 /// The Simulator walk (plan /mnt/project-files/builder4/sim-walk/plan.md, CTO-approved 12-20):
@@ -192,6 +193,7 @@ actor SimWalkCovers {
     }
 
     private func walk() async {
+        if ProcessInfo.processInfo.arguments.contains("-SimShots") { await shotsWalk(); return }
         PlayLog.shared.add("simwalk start")
         await probe()
         step("main", await reachMain())
@@ -372,6 +374,42 @@ actor SimWalkCovers {
         PlayLog.shared.add("simwalk cover flow at \(s.top.sel) of \(s.coverFlowAlbums.count)")
         await wait(2)
         return s.top.screen == .coverFlow && s.top.sel == middle && middle >= 2
+    }
+
+    /// Device screenshots (issue #1157, draft PR only, never merged): the screen's size, scale and
+    /// safe area, then the main menu, Cover Flow and Now Playing, each after its covers land.
+    private func shotsWalk() async {
+        PlayLog.shared.add("simshots start")
+        step("main", await reachMain())
+        await still(3)
+        logScreen()
+        await shot("main-menu")
+        step("cover flow", await open({ $0 == .coverFlow }, { $0 == .coverFlow }))
+        await wait(1.5)
+        step("cover flow middle", await toMiddle())
+        await wait(2.5)
+        await shot("cover-flow")
+        step("cover flow back", await backToMain())
+        step("playlists", await open({ $0 == .playlists }, { $0 == .playlists }))
+        step("playlist", await open({ if case .playlist = $0 { true } else { false } }, { if case .tracks = $0 { true } else { false } }))
+        await wait(1)
+        step("now playing", await open({ if case .track = $0 { true } else { false } }, { $0 == .now }))
+        await wait(3)
+        logScreen()
+        await shot("now-playing")
+    }
+
+    /// "simshots screen: <w>x<h> pt, scale s, native <w>x<h> px, insets top t left l bottom b right r"
+    /// for each window scene (a phone with two displays has two).
+    private func logScreen() {
+        func f(_ v: CGFloat) -> String { String(format: "%.1f", Double(v)) }
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            let screen = scene.screen
+            let i = (scene.windows.first { $0.isKeyWindow } ?? scene.windows.first)?.safeAreaInsets ?? .zero
+            PlayLog.shared.add("simshots screen: \(f(screen.bounds.width))x\(f(screen.bounds.height)) pt, scale \(f(screen.scale)), "
+                               + "native \(f(screen.nativeBounds.width))x\(f(screen.nativeBounds.height)) px, "
+                               + "insets top \(f(i.top)) left \(f(i.left)) bottom \(f(i.bottom)) right \(f(i.right))")
+        }
     }
 
     /// Asks the workflow for a screenshot (phone.yml watches for this line), then waits for it.
