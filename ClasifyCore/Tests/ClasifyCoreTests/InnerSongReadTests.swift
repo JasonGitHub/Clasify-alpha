@@ -191,4 +191,26 @@ import Testing
         #expect(!fx.contains(.fetchTracks(token: s.tok, playlist: Self.mix)))
         #expect(s.inner.songs?.list == s.coverFlowAlbums[shown].id)
     }
+
+    @Test func aWideWindowOnTheWayToTheBackgroundLeavesNoTrace() {
+        // Builder 4's log: iOS gives the Duo's outer display a 951 x 669 window for about 3 s on
+        // the way to the background. Wide, then short, with nothing touched: the stack, the song,
+        // F3's pick and F4's keep are as before. Only F1's middle is set, and the next unfold sets it again.
+        var s = InnerAlbumsTests.apple()
+        s.stack.append(Frame(screen: .settings))
+        let before = s
+        let fx = send(&s, .screenShape(.wide), .screenShape(.short), now: 100)
+        #expect(fx.isEmpty)  // the albums list was read: no read starts
+        #expect(s.stack == before.stack && s.current == before.current && s.phoneScreen == .short)
+        var clean = s.inner
+        clean.middle = nil
+        #expect(clean == InnerAlbums() && !s.inner.picked && !s.inner.keepMiddle)
+        // Never read: the albums read starts in that window, as at any unfold. Its answer fills
+        // the list as any read's, and nothing shows.
+        var unread = InnerAlbumsTests.apple()
+        unread.loadedTracks = []
+        let read = send(&unread, .screenShape(.wide), .screenShape(.short), now: 100)
+        #expect(read.contains(.fetchTracks(token: unread.inner.load?.token ?? -1, playlist: Playlist.libraryID)))
+        #expect(unread.stack == [Frame(screen: .main)])
+    }
 }
