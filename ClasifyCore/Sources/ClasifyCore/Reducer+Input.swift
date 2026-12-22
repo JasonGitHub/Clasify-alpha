@@ -84,7 +84,7 @@ extension ReducerRun {
             frames.append(Frame(screen: panel))
             if let row = s.panelRow(of: song, in: album) {
                 frames[2].sel = row
-                frames[2].off = max(row - s.panelRowsShown + 1, 0)
+                frames[2].off = max(row - panelRows + 1, 0)
             }
             s.panelSong = nil
         } else {

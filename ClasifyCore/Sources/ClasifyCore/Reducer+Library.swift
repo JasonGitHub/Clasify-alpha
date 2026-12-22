@@ -359,7 +359,7 @@ extension ReducerRun {
                 s.stack[n - 2].error = s.offline || tracks == nil
                 if let wait = s.panelSong, !s.stack[n - 2].error, let row = s.panelRow(of: wait.song, in: wait.album) {
                     s.stack[n - 2].sel = row
-                    s.stack[n - 2].off = max(row - s.panelRowsShown + 1, 0)
+                    s.stack[n - 2].off = max(row - panelRows + 1, 0)
                 }
                 s.panelSong = nil
                 if s.coverTap != nil { s.coverTap?.stack = s.stack }  // a read is no change of the person's: the fly goes on
