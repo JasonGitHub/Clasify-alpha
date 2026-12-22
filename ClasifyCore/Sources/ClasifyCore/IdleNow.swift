@@ -48,7 +48,7 @@ extension Action {
         case .nowCoverFly, .tick, .playlistsLoaded, .tracksLoaded, .artistsLoaded, .readFailed, .playlistsRefreshed,
             .tracksRefreshed, .artistsRefreshed, .artTracksRead, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .listsRemembered, .launch,
             .spotifyAppFound, .readProgress, .authDone, .restored, .notPremium, .offline, .networkPath, .downloadedRead, .batteryChanged,
-            .expire, .accountChanged, .reset, .position, .trackEnded, .trackChanged, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackRead, .resumeRead, .adopted,
+            .expire, .accountChanged, .screenShape, .reset, .position, .trackEnded, .trackChanged, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackRead, .resumeRead, .adopted,
             .playbackFailed, .loadFailed, .libraryWords, .catalogPlays, .accessDenied, .betaBuild, .latestBeta, .activation,
             .loginCarriesActivate, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .checkActivation, .arrived,
             .controlLost, .controlBack, .outsideMusic, .note, .used, .appStarted, .libraryCounted, .firstRunCovers, .firstRunMenuCoversLoaded, .willQuit, .daySend,
