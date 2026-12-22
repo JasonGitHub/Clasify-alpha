@@ -15,16 +15,38 @@ struct InnerAlbumScreen: View {
 
     var body: some View {
         GeometryReader { geo in
-            // The strip moves on the screen's clock only while a finger drags it or it glides.
-            let moving = state.inner.drag != nil || state.inner.glide != nil
-            TimelineView(.animation(paused: !moving)) { time in
-                // Reduce Motion: no glide, the strip stands on its album at once (spec 10).
+            // A finger's drag needs no clock: each move is a new state. The glide runs on the
+            // screen's clock until the spring rests (Codex on #1196: a settled glide stays in the
+            // state); with Reduce Motion there is no glide (spec 10), so no frames either.
+            let end = reduceMotion ? nil : state.inner.glide.map(Self.restTime)
+            TimelineView(InnerGlideSchedule(until: end.map(Date.init(timeIntervalSinceReferenceDate:)))) { time in
                 let place = reduceMotion && state.inner.drag == nil
                     ? Double(state.innerIndex) : state.innerPlace(at: time.date.timeIntervalSinceReferenceDate)
                 InnerAlbumFrame(state: state, place: place, size: geo.size, given: backdrops)
             }
+            .id(end)  // a new glide: a new run of frames
         }
         .ignoresSafeArea()
+    }
+}
+
+extension InnerAlbumScreen {
+    /// When `glide` comes to rest (`CoverFlowSpring.rests`), in its own seconds; at most 5 s on.
+    static func restTime(_ glide: CoverFlowSpring) -> Double {
+        var t = glide.start
+        while !glide.rests(at: t) && t < glide.start + 5 { t += 1.0 / 120 }
+        return t
+    }
+}
+
+/// Frames at 120 a second from the start until `until`; with no end, only the first frame.
+struct InnerGlideSchedule: TimelineSchedule {
+    let until: Date?
+
+    func entries(from start: Date, mode: TimelineScheduleMode) -> [Date] {
+        guard let until, until > start else { return [start] }
+        let count = min(Int(until.timeIntervalSince(start) * 120) + 1, 600)
+        return (0...count).map { start.addingTimeInterval(Double($0) / 120) }
     }
 }
 
@@ -49,14 +71,18 @@ struct InnerAlbumFrame: View {
             InnerBackground(state: state, place: place, pixels: pixels, given: given)
                 .frame(width: size.width, height: size.height)
             ZStack(alignment: .topLeading) {
-                ForEach(covers) { c in
-                    let id = albums[c.index].id
-                    let image = CoverSize.album(id, small: state.albumCovers, large: state.albumLargeCovers, pixels: pixels, in: artwork)
-                        ?? CoverSize.soft(id, small: state.albumCovers, large: state.albumLargeCovers, pixels: pixels,
-                                          drawn: nil, in: artwork)
-                    InnerCover(image: image, pose: c.pose, side: CGFloat(m.side))
-                        .position(x: CGFloat(m.center + c.pose.x), y: CGFloat(m.top + m.side / 2))
+                ZStack(alignment: .topLeading) {
+                    ForEach(covers) { c in
+                        let id = albums[c.index].id
+                        let image = CoverSize.album(id, small: state.albumCovers, large: state.albumLargeCovers, pixels: pixels, in: artwork)
+                            ?? CoverSize.soft(id, small: state.albumCovers, large: state.albumLargeCovers, pixels: pixels,
+                                              drawn: nil, in: artwork)
+                        InnerCover(image: image, pose: c.pose, side: CGFloat(m.side))
+                            .position(x: CGFloat(m.center + c.pose.x), y: CGFloat(m.top + m.side / 2))
+                    }
                 }
+                .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
+                .innerFade(layout)
                 InnerTitle(albums: albums, place: place, measures: m)
             }
             .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
@@ -66,6 +92,25 @@ struct InnerAlbumFrame: View {
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .background(Color(hex: 0x0b0c0e))
         .clipped()
+    }
+}
+
+extension View {
+    /// A phone on its side: the strip fades out at both sides of the shown width, as
+    /// `InnerLayout.fade(atX:)` (clear at the edge up to `clear`, full from `full`). The Duo: none.
+    @ViewBuilder func innerFade(_ layout: InnerLayout) -> some View {
+        if let f = layout.measures.fade {
+            let m = layout.measures, w = CGFloat(layout.shownWidth)
+            mask {
+                LinearGradient(stops: [.init(color: .clear, location: f.clear), .init(color: .black, location: f.full),
+                                       .init(color: .black, location: 1 - f.full), .init(color: .clear, location: 1 - f.clear)],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: w, height: CGFloat(m.height))
+                    .position(x: CGFloat(m.center), y: CGFloat(m.height) / 2)
+            }
+        } else {
+            self
+        }
     }
 }
 

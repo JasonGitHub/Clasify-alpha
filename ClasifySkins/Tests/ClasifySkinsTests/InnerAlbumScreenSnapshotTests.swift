@@ -126,4 +126,36 @@ import Testing
         let plain = rgb(none, 40, 300), tinted = rgb(made, 40, 300)
         #expect(!near(plain, tinted, 3), "the picture changed nothing: \(plain) \(tinted)")
     }
+
+    @Test func onAPhoneOnItsSideTheStripFadesAtBothSides() throws {
+        let layout = InnerLayout(width: Self.side.width, height: Self.side.height)
+        let view = Color.white.frame(width: Self.side.width, height: Self.side.height).innerFade(layout).background(Color.black)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1
+        let shot = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+        func gray(_ x: Double) -> Double { shot.colorAt(x: Int(x), y: 200)?.usingColorSpace(.sRGB)?.redComponent ?? -1 }
+        for x in [10.0, 40, 478, 916, 946] {
+            let want = layout.fade(atX: x)
+            #expect(abs(gray(x) - want) < 0.06, "x \(x): \(gray(x)), want \(want)")
+        }
+        #expect(gray(100) > 0.1 && gray(100) < 0.9, "no ramp at x 100: \(gray(100))")
+        // The Duo has no fade: white to the edge.
+        let duo = InnerLayout(width: Self.duo.width, height: Self.duo.height)
+        let plain = ImageRenderer(content: Color.white.frame(width: Self.duo.width, height: Self.duo.height).innerFade(duo))
+        let edge = NSBitmapImageRep(cgImage: try #require(plain.cgImage)).colorAt(x: 1, y: 300)?.usingColorSpace(.sRGB)
+        #expect((edge?.redComponent ?? 0) > 0.95)
+    }
+
+    @Test func theGlidesFramesEndWhenItRests() {
+        let glide = CoverFlowSpring(at: 3, target: 4, now: 100, response: InnerStripPhysics.glideResponse)
+        let end = InnerAlbumScreen.restTime(glide)
+        #expect(glide.rests(at: end) && !glide.rests(at: end - 1.0 / 60), "rest at \(end)")
+        #expect(end > 100.2 && end < 103, "rest at \(end)")
+        let start = Date(timeIntervalSinceReferenceDate: 100)
+        let frames = InnerGlideSchedule(until: Date(timeIntervalSinceReferenceDate: end)).entries(from: start, mode: .normal)
+        #expect(frames.first == start && frames.last! >= Date(timeIntervalSinceReferenceDate: end) && frames.count < 700)
+        // A glide at rest, or none: one frame, then no more.
+        #expect(InnerGlideSchedule(until: nil).entries(from: start, mode: .normal) == [start])
+        #expect(InnerGlideSchedule(until: start).entries(from: start, mode: .normal) == [start])
+    }
 }
