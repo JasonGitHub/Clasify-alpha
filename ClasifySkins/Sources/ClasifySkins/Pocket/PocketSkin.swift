@@ -41,6 +41,7 @@ public struct PocketSkin: View {
     @Environment(\.spinColor) private var spinColor
     /// The frame test: this device reports the color it draws (`K3DFrameLog`).
     @Environment(\.reportsColor) private var reportsColor
+    @Environment(\.phoneMeasures) private var phoneMeasures  // #1157 study only
 
     public init(state: AppState, send: @escaping @MainActor (Action) -> Void) {
         self.state = state
@@ -91,6 +92,9 @@ public struct PocketSkin: View {
         return .classic  // also inside a nano's setup screen
     }
 
+    /// The drawn body's measures; #1157 study: a picture test can give the body other ones.
+    private var measures: PocketMeasures { phoneMeasures ?? part.measures }
+
     private var face: some View {
         Group {
             switch part {
@@ -101,7 +105,7 @@ public struct PocketSkin: View {
             #endif
             }
         }
-        .environment(\.pocketMeasures, part.measures)
+        .environment(\.pocketMeasures, measures)
     }
 
     #if os(macOS)
@@ -129,7 +133,7 @@ public struct PocketSkin: View {
 
     /// CLA-202: the iPhone body: the screen with no bezel and the flat wheel on black.
     private var phoneBody: some View {
-        PhoneBody(screenHeight: part.measures.screenHeight) {
+        PhoneBody(screenHeight: measures.screenHeight) {
             // CLA-226: Keep Screen On's dark state, over the screen only.
             // CLA-360: the Brightness setting dims the drawn screen, inside the dark state's content,
             // so Screen On's dark copy is drawn from the dimmed screen.

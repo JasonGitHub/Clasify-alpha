@@ -148,3 +148,16 @@ extension EnvironmentValues {
         set { self[PhoneSafeAreaKey.self] = newValue }
     }
 }
+
+private struct PhoneMeasuresKey: EnvironmentKey {
+    static let defaultValue: PocketMeasures? = nil
+}
+
+extension EnvironmentValues {
+    /// #1157 study only (draft, not to merge): the phone body drawn with other measures, such as
+    /// the 4:3 screen for the Duo's outer display. Nil: `PocketMeasures.phone`.
+    var phoneMeasures: PocketMeasures? {
+        get { self[PhoneMeasuresKey.self] }
+        set { self[PhoneMeasuresKey.self] = newValue }
+    }
+}

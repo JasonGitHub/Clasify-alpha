@@ -171,7 +171,8 @@ enum FirstHello {
     /// The silk: thin ribbons of light in the hello colors, added as light on the dark screen.
     /// `light` (the mock's `SW`, PR C): on the light screen the ribbons are drawn normally, not
     /// added, at 1.25 times their strength.
-    static func drawSilk(_ context: inout GraphicsContext, clock: Double, opacity: Double, light: Double = 0) {
+    /// `yScale` (Duo 4:3 STUDY ONLY, 1 = today): every height of the silk times this share.
+    static func drawSilk(_ context: inout GraphicsContext, clock: Double, opacity: Double, light: Double = 0, yScale: Double = 1) {
         guard opacity > 0 else { return }
         let shading = GraphicsContext.Shading.linearGradient(
             Gradient(colors: colors), startPoint: .zero, endPoint: CGPoint(x: Pocket.screenWidth, y: 0))
@@ -181,7 +182,7 @@ enum FirstHello {
                 let strength = (band == 1 ? 0.15 : 0.24) * (0.35 + 0.65 * sin(.pi * f))
                 var path = Path()
                 for x in stride(from: -20.0, through: 620, by: 12) {
-                    let p = CGPoint(x: x / 2, y: ribbon(band, f, x: x, clock: clock) / 2)
+                    let p = CGPoint(x: x / 2, y: ribbon(band, f, x: x, clock: clock) / 2 * yScale)
                     if x == -20 { path.move(to: p) } else { path.addLine(to: p) }
                 }
                 if light < 1 {
@@ -231,6 +232,7 @@ enum FirstHello {
 /// and the tip shows after 2 s (as built).
 struct FirstHelloView: View {
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
+    @Environment(\.firstMusicFit) private var fit  // #1157 study only
     let helloAt: Double
     var waiting = false
     /// The opening plays first: Hello writes from 1.75 s.
@@ -268,7 +270,8 @@ struct FirstHelloView: View {
             SwiftUI.Canvas { context, size in
                 let start = CACurrentMediaTime()
                 FirstHello.drawBackground(&context, size: size)
-                FirstHello.drawSilk(&context, clock: still ? 0 : clock, opacity: still ? 1 : FirstHello.silk(at: t))
+                FirstHello.drawSilk(&context, clock: still ? 0 : clock, opacity: still ? 1 : FirstHello.silk(at: t),
+                                    yScale: FirstMusicLayout(screenHeight: screenHeight, fit: fit).ys)
                 record?.draw(CACurrentMediaTime() - start)
             }
             FirstHelloWord(written: still ? 1 : FirstHello.written(at: t), glint: still ? nil : FirstHello.glint(at: t))
