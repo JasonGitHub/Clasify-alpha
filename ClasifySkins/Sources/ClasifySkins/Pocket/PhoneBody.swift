@@ -42,12 +42,47 @@ public struct PhoneLook: Equatable, Sendable {
                          screen.maxY + space - side / 2)
         wheel = CGRect(x: (size.width - side) / 2, y: center - side / 2, width: side, height: side)
     }
+
+    private init(screen: CGRect, scale: CGFloat, wheel: CGRect) {
+        (self.screen, self.scale, self.wheel) = (screen, scale, wheel)
+    }
+
+    /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23; spec
+    /// design-review/iphone-cx/duo/outer-43-build/spec.md; Designer 2's MATCH numbers 12-23). All
+    /// its numbers are here. On the 466 x 678 point display: the screen ring's outer edge from x
+    /// 65.67 to 400.33 (the camera's left edge) and from y 41.67, so the lit 4:3 screen is x 68.67
+    /// to 397.33, y 44.67 to 291.17. The wheel is 251 points, 65 points under the ring, centered.
+    enum Outer43 {
+        /// The ring's outer edge: this far from each side (the camera on the right) and from the top.
+        static let ringSide: CGFloat = 65.67, ringTop: CGFloat = 41.67
+        /// The ring outside the lit screen: `PhoneBezel`'s 2 point rim and its 1 point line. A
+        /// number, not `PhoneBezel.rimWidth + 1`: a view's statics are main actor (a test checks it).
+        static let ring: CGFloat = 3
+        /// The wheel: 251 / 466 of the width, 65 points under the ring.
+        static let wheelShare: CGFloat = 251.0 / 466.0, wheelGap: CGFloat = 65
+    }
+
+    /// The Duo's outer display (`PhoneScreen.short`): the 4:3 screen and the wheel at the spec's
+    /// places. Another short size keeps the same ring margins and gap, and the wheel shrinks to
+    /// fit above the safe area's bottom, so the layout stays centered and inside the display.
+    public static func outer43(size: CGSize, safe: EdgeInsets, screenHeight: CGFloat = 225) -> PhoneLook {
+        let o = Outer43.self
+        let width = max(size.width - 2 * (o.ringSide + o.ring), 0)
+        let scale = width / Pocket.screenWidth
+        let screen = CGRect(x: o.ringSide + o.ring, y: o.ringTop + o.ring, width: width, height: screenHeight * scale)
+        let top = screen.maxY + o.ring + o.wheelGap
+        let side = max(min(o.wheelShare * size.width, size.height - safe.bottom - top), 0)
+        let wheel = CGRect(x: (size.width - side) / 2, y: top, width: side, height: side)
+        return PhoneLook(screen: screen, scale: scale, wheel: wheel)
+    }
 }
 
 /// CLA-202: the iPhone body that `PocketSkin` draws (`PocketBodyPart.phone`): black, filling the
 /// phone, with the screen and the wheel at `PhoneLook`'s places.
 struct PhoneBody<Screen: View, Wheel: View>: View {
     let screenHeight: CGFloat
+    /// The Duo's outer display: the 4:3 screen at `PhoneLook.outer43`'s places.
+    var short = false
     /// For picture tests, which have no safe area: the phone's own.
     @Environment(\.phoneSafeArea) private var safeArea
     /// The screen at its unit size, and the wheel at the size it is given.
@@ -65,7 +100,8 @@ struct PhoneBody<Screen: View, Wheel: View>: View {
 
     private func full(safe: EdgeInsets) -> some View {
         GeometryReader { geo in
-            let look = PhoneLook(size: geo.size, safe: safeArea ?? safe, screenHeight: screenHeight)
+            let look = short ? PhoneLook.outer43(size: geo.size, safe: safeArea ?? safe, screenHeight: screenHeight)
+                : PhoneLook(size: geo.size, safe: safeArea ?? safe, screenHeight: screenHeight)
             ZStack(alignment: .topLeading) {
                 Color.black
                 PhoneBezel(screen: look.screen)
