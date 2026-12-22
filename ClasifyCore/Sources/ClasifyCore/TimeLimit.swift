@@ -7,6 +7,7 @@ public enum TimeLimit {
     /// The limit passed before the work answered.
     public struct Hit: Error, Equatable, Sendable {
         public let limit: Duration
+        public init(limit: Duration) { self.limit = limit }
     }
 
     /// CLA-398: the limits, each far above the longest time seen in Jason's logs (see the PR).
