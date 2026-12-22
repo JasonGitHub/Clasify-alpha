@@ -53,6 +53,20 @@ import Testing
         #expect(s.innerLook == .albums && s.stack == [Frame(screen: .main)])
     }
 
+    @Test func withNoNetworkTheReadShowsCantReachAfterTheFrontsLoadLimit() {
+        var (s, _) = unfoldedUnread()
+        s.offlineBox.value.path = false  // the phone has no network
+        #expect(s.features.offlineMode && !s.offlineDue(at: 100 + AppState.loadLimit - 0.1))
+        #expect(s.offlineDue(at: 100 + AppState.loadLimit))
+        send(&s, .tick, now: 100 + AppState.loadLimit)
+        #expect(s.innerLook == .cantReach)
+        // With a network the read waits for its answer.
+        var (t, _) = unfoldedUnread()
+        t.offlineBox.value.path = true
+        send(&t, .tick, now: 100 + AppState.loadLimit)
+        #expect(t.innerLook == .loading)
+    }
+
     @Test func noAlbumsOpensTheMusicAppAndNoOtherLookDoes() {
         var empty = InnerAlbumsTests.wide([])
         #expect(empty.innerLook == .noAlbums)

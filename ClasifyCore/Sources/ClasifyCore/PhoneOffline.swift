@@ -144,7 +144,14 @@ extension AppState {
             if path ? (o.noNetwork || !o.hadNetwork) : !o.noNetwork { return true }
         }
         if let load = o.loading, now - load.since >= Self.loadLimit { return true }
+        if innerReadCut(at: now) { return true }  // #1170: the inner display's read
         return false
+    }
+
+    /// #1170 (Codex on #1181): the inner display's albums read, with no network, past `loadLimit`.
+    func innerReadCut(at now: Double) -> Bool {
+        guard features.offlineMode, offlineBox.value.path == false, let load = inner.load, !load.failed else { return false }
+        return now - load.since >= Self.loadLimit
     }
 
     /// CLA-365: whether this list row shows offline. Songs, albums and Cover Flow follow the
@@ -185,6 +192,7 @@ extension ReducerRun {
     /// On `.tick`: the 3 s rule both ways, with its toasts; the 10 s load limit.
     mutating func offlineTick() {
         guard s.features.offlineMode else { return }
+        if s.innerReadCut(at: now) { s.inner.load?.failed = true }  // #1170: Can't Reach, Try Again
         let o = s.offlineBox.value
         if let path = o.path, now - o.pathAt >= AppState.offlineWait {
             if path {

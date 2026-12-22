@@ -99,7 +99,7 @@ extension ReducerRun {
     mutating func innerReadIfNeeded() {
         guard s.innerLook == .loading, s.inner.load == nil else { return }
         s.tok += 1
-        s.inner.load = InnerLoad(token: s.tok)
+        s.inner.load = InnerLoad(token: s.tok, since: now)
         fetch(.coverFlow)
     }
 

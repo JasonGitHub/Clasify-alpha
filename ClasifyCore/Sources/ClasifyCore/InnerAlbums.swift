@@ -37,6 +37,9 @@ public struct InnerDrag: Equatable, Sendable {
 public struct InnerLoad: Equatable, Sendable {
     public var token: Int
     public var failed = false
+    /// When the read started: with no network it shows Can't Reach after `AppState.loadLimit`,
+    /// as the front's lists do (CLA-365).
+    public var since = 0.0
 }
 
 /// What the inner display shows (spec "Other states").
