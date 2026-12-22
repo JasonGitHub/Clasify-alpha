@@ -261,6 +261,9 @@ public final class AppleMusicLibrary: Library {
     /// read's tracks in another order (`AppleMusicReads.order`), so their covers are read once.
     private func readList(_ id: String) async throws -> [ClasifyCore.Track] {
         guard id == ClasifyCore.Playlist.songsID || ClasifyCore.Playlist.isArtistID(id) else {
+            let isLibrary = id == ClasifyCore.Playlist.libraryID
+            if isLibrary { libraryReads += 1 }
+            defer { if isLibrary { libraryReads -= 1 } }
             let started = backs
             let tracks = try await Self.readTracks(id)
             askRereadForCovers()
@@ -268,12 +271,20 @@ public final class AppleMusicLibrary: Library {
             if id == ClasifyCore.Playlist.libraryID && backs == started { libraryReadAt = .now }
             return tracks
         }
+        let running = libraryReads > 0  // CLA-399 (log only): the library read still runs
         let all = try await readShared(ClasifyCore.Playlist.libraryID)
         let albums = try await AppleMusicReads.libraryAlbums()
         guard all.count == albums.reduce(0, { $0 + $1.songs.count }) else { throw AppleMusicReadError.changed }  // the same library read
+        let ordering = ContinuousClock.now
         guard let order = try await AppleMusicReads.order(of: id, in: albums) else { throw AppleMusicReadError.missing }
+        if PlayLog.shared.isOn {  // CLA-399 (log only): the parts of a half screen's cover wait
+            HalfCoverClock.shared.library(id, .init(orderMs: PlayLog.ms(since: ordering), running: running, songs: all.count))
+        }
         return order.map { all[$0] }
     }
+
+    /// CLA-399 (log only): library reads (`Playlist.libraryID`) that run now.
+    private var libraryReads = 0
 
     public func rereadPlaylists() async -> [ClasifyCore.Playlist]? {
         listRead = nil

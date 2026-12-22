@@ -153,7 +153,7 @@ public final class AppleMusicPlayer: Player {
         lastBadge = nil  // CLA-272: the new load's song gets its report again
         #endif
         let id = loadID
-        log.add("player load \(id) track \(trackID) list \(context ?? "-") autoplay \(autoplay)" + (at.map { " at \(Int($0)) s" } ?? ""))
+        log.add("player load \(id) track \(trackID) list \(context.map(ClasifyCore.Playlist.logName) ?? "-") autoplay \(autoplay)" + (at.map { " at \(Int($0)) s" } ?? ""))
         // CLA-243: the player as the new load finds it (error 6 came after a dead queue).
         if hasQueue { log.add("player load \(id) before the new queue: \(playerNow())") }
         Task {
