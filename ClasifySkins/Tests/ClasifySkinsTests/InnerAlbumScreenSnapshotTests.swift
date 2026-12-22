@@ -171,7 +171,7 @@ import Testing
                 .frame(width: 200, height: 200).background(Color.gray)
             let renderer = ImageRenderer(content: view)
             renderer.scale = CGFloat(Self.scale)
-            let b = NSBitmapImageRep(cgImage: try #require(renderer.cgImage, what))
+            let b = NSBitmapImageRep(cgImage: try #require(renderer.cgImage, "\(what)"))
             let c = rgb(b, 100, 162)
             print("Inner shadow probe, \(what): \(c)")
             return c
