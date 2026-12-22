@@ -329,7 +329,9 @@ extension ReducerRun {
 
         case .screenShape(let shape):
             guard s.platform == .phone, s.phoneScreen != shape else { return }
+            let wasWide = s.phoneScreen == .wide
             s.phoneScreen = shape
+            if wasWide != (shape == .wide) { innerFolded(open: shape == .wide) }
             // The rows that show change (6 <-> 5): each two-line list keeps its selected row in view.
             let rows = s.features.twoLineRows
             for i in s.stack.indices {

@@ -1569,6 +1569,12 @@ public struct AppState: Equatable, Sendable {
     /// iPhone Duo outer display: the shape of the app's window (`.screenShape`). Short: two-line
     /// lists show 5 rows (`Features.twoLineRows`). Not saved; a reset keeps it.
     public internal(set) var phoneScreen = PhoneScreen.tall
+    /// #1170: the Duo inner display's album screen, kept on the heap (CLA-350: the state's size).
+    var innerBox = Heap(InnerAlbums())
+    public internal(set) var inner: InnerAlbums {
+        get { innerBox.value }
+        set { innerBox.value = newValue }
+    }
     /// CLA-320: the songs whose add runs now, each with true once its "Added to Library" showed
     /// (`.libraryAddStarted`). A second hold of such a song starts no second add.
     public var addsRunning: [String: Bool] = [:]

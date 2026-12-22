@@ -20,6 +20,7 @@ extension AppState {
         guard features.idleToNowPlaying, isPlaying, current != nil, coverTap == nil,
             !startOnCovers, coverFlowHoldAt == nil,
             now >= lastInputAt + Self.idleNowAfter, stack.first?.screen == .main,
+            !innerShows,  // #1170: the inner display never changes the outer's screens (plan F2)
             !top.loading, !top.error else { return false }
         switch top.screen {
         case .main, .playlists, .albums, .tracks, .settings, .about, .coverFlow, .albumPanel, .licenses, .license, .artists, .brightness,

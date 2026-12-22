@@ -538,7 +538,8 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     }
     // CLA-306: a tap on the middle cover is the center press. In its own function, with no
     // second `reduce` call: this frame is near the macOS test stack limit (CLA-187).
-    let action = flowFirst(&s, action, env.now())
+    // #1170: on the Duo's inner display the finger's actions move its own strip (`applyInnerFlow`).
+    let action = s.innerShows && action.isFlow ? action : flowFirst(&s, action, env.now())
     // CLA-257: the cover tap's second step is MENU, when nothing changed since the tap.
     if case .nowCoverFly(let token) = action {
         guard let tap = s.coverTap, tap.token == token else { return [] }
@@ -776,7 +777,7 @@ extension ReducerRun {
         case .wheel: applyWheel()
         case .select: applySelect()
         case .nowCoverTap: applyCoverTap()
-        case .flowDrag, .flowLift, .flowTap, .flowStep: applyFlowFinger()
+        case .flowDrag, .flowLift, .flowTap, .flowStep: if s.innerShows { applyInnerFlow() } else { applyFlowFinger() }
         case .wheelFollow, .wheelFollowEnd: applyWheelFollow()
         case .networkPath, .downloadedRead: applyOffline()  // CLA-365
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
