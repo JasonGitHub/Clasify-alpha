@@ -1,0 +1,189 @@
+import Testing
+@testable import ClasifyCore
+
+/// #1170: the Duo inner display's open album, song page and bar, the fold after a pick (F3),
+/// and the keys that screen does not have.
+@Suite struct InnerAlbumPageTests {
+    /// Wide, with album 0 open.
+    func openAlbum(now: Double = 100) -> AppState {
+        var s = InnerAlbumsTests.wide()
+        send(&s, .flowTap(index: 0), now: now)
+        #expect(s.inner.open && s.inner.move?.target == 1)
+        return s
+    }
+
+    func screens(_ s: AppState) -> [Screen] { s.stack.map(\.screen) }
+
+    @Test func aTapOnTheCoverOrBesideItClosesTheAlbumAndATapOnTheMiddleOpensItAgain() {
+        var s = openAlbum()
+        #expect(abs(s.innerFold(at: 100) - 0) < 1e-9 && abs(s.innerFold(at: 102) - 1) < 1e-3)
+        send(&s, .albumClose, now: 102)
+        #expect(!s.inner.open && s.inner.move?.target == 0)
+        let halfway = s.innerFold(at: 102.15)
+        #expect(halfway > 0.2 && halfway < 0.8)
+        send(&s, .flowTap(index: 0), now: 102.15)  // the cover, while it closes: open again
+        #expect(s.inner.open && abs(s.innerFold(at: 102.15) - halfway) < 1e-9)
+        #expect(s.stack == [Frame(screen: .main)])
+    }
+
+    @Test func thePageFollowsTheFingerAndALiftClosesOrGoesBackOpen() {
+        var s = openAlbum()
+        send(&s, .pageDrag(progress: 0.7), now: 103)
+        #expect(s.inner.page == 0.7 && s.innerFold(at: 103) == 0.7 && s.inner.move == nil)
+        send(&s, .pageDrag(progress: -0.5), now: 103.1)
+        #expect(s.inner.page == 0)  // never past closed
+        send(&s, .pageDrag(progress: 0.7), now: 103.2)
+        send(&s, .pageLift(velocity: 0), now: 103.2)  // 0.7 stays over 0.62: back open
+        #expect(s.inner.open && s.inner.page == nil && s.inner.move?.target == 1)
+        send(&s, .pageDrag(progress: 0.7), now: 104)
+        send(&s, .pageLift(velocity: -1), now: 104)  // 0.7 - 0.18 = 0.52: closes
+        #expect(!s.inner.open && s.inner.move?.target == 0)
+        send(&s, .pageDrag(progress: 0.5), now: 105)  // a closed album has no page
+        send(&s, .pageLift(velocity: 0), now: 105)
+        #expect(s.inner.page == nil && !s.inner.open)
+    }
+
+    @Test func aSongTapPlaysWithNoNowPlayingAndThePageStaysOpen() {
+        var s = openAlbum()
+        let id = s.coverFlowAlbums[0].id
+        send(&s, .songTap(row: 0), now: 103)
+        #expect(s.current?.playlist == id && s.isPlaying && s.inner.open && s.inner.picked)
+        #expect(screens(s) == [.main])
+        #expect(s.innerBar == s.current)
+        send(&s, .songTap(row: 5), now: 104)  // no such row: nothing
+        #expect(s.current?.playlist == id)
+    }
+
+    @Test func aClosedAlbumTakesNoSongTap() {
+        var s = InnerAlbumsTests.wide()
+        send(&s, .songTap(row: 0), now: 100)
+        #expect(s.current == nil && !s.inner.picked)
+    }
+
+    @Test func nothingPlayedTheBarShowsTheMiddleAlbumsFirstSongAndPlayStartsIt() {
+        var s = InnerAlbumsTests.wide()
+        let id = s.coverFlowAlbums[0].id
+        let first = s.tracks(in: id)[0].id
+        #expect(s.innerBar == TrackRef(playlist: id, track: first))
+        send(&s, .barPlay, now: 100)
+        #expect(s.current == TrackRef(playlist: id, track: first) && s.isPlaying)
+        #expect(screens(s) == [.main] && !s.inner.open)
+        // With a song, the bar's Play is the lock card's key; `.barPlay` changes nothing.
+        let (current, stack) = (s.current, s.stack)
+        send(&s, .barPlay, now: 101)
+        #expect(s.current == current && s.stack == stack && s.isPlaying)
+        send(&s, .transport(.playPause), now: 102)
+        #expect(!s.isPlaying && screens(s) == [.main])
+    }
+
+    @Test func afterARestartTheBarShowsTheLastSongPausedAndNotWhileLoadingOrEmpty() {
+        var s = InnerAlbumsTests.wide()
+        let last = TrackRef(playlist: Playlist.libraryID, track: "t3")
+        s.current = last; s.isPlaying = false
+        #expect(s.innerBar == last)
+        s.loadedTracks = []
+        #expect(s.innerLook == .loading && s.innerBar == last)
+        s.current = nil
+        #expect(s.innerBar == nil)  // loading with no last song: no bar
+        let empty = InnerAlbumsTests.wide([])
+        #expect(empty.innerBar == nil)
+    }
+
+    @Test func aTapOnTheBarsSongGoesToItsAlbumAndOpensItInTheMiddle() {
+        var s = InnerAlbumsTests.wide()
+        s.current = TrackRef(playlist: Playlist.libraryID, track: "t2")
+        let album = "applemusic:album:2"
+        send(&s, .barSongTap, now: 100)
+        #expect(s.inner.middle == album && s.inner.glide?.target == Double(s.innerIndex) && !s.inner.open)
+        send(&s, .barSongTap, now: 101)  // in the middle now: it opens
+        #expect(s.inner.open && s.inner.glide == nil)
+        // Nothing played: the bar's song is the middle album's, so it opens.
+        var fresh = InnerAlbumsTests.wide()
+        send(&fresh, .barSongTap, now: 100)
+        #expect(fresh.inner.open && fresh.innerIndex == 0)
+    }
+
+    @Test func aFoldAfterAPickShowsNowPlayingOverTheOuterScreenAndMenuGoesBack() {
+        var s = InnerAlbumsTests.apple()
+        s.stack.append(Frame(screen: .settings))  // the outer display's screen
+        send(&s, .screenShape(.wide), now: 99)
+        send(&s, .flowTap(index: 0), now: 100)
+        send(&s, .songTap(row: 0), now: 101)
+        #expect(screens(s) == [.main, .settings])
+        send(&s, .screenShape(.short), now: 102)
+        #expect(screens(s) == [.main, .settings, .now] && !s.inner.picked && s.inner.keepMiddle)
+        send(&s, .menu, now: 103)
+        #expect(screens(s) == [.main, .settings])
+        // Pick, fold, unfold: the inner screen again, the album in the middle, closed (F4).
+        send(&s, .screenShape(.wide), now: 104)
+        #expect(s.innerIndex == 0 && !s.inner.open && screens(s) == [.main, .settings])
+    }
+
+    @Test func aFoldWithNoPickKeepsTheOuterScreen() {
+        var s = InnerAlbumsTests.apple()
+        s.stack.append(Frame(screen: .settings))
+        send(&s, .screenShape(.wide), now: 99)
+        send(&s, .flowTap(index: 0), now: 100)
+        send(&s, .screenShape(.short), now: 101)
+        #expect(screens(s) == [.main, .settings])
+    }
+
+    @Test func aFoldDuringAPageSwipeStopsAtTheNearerEnd() {
+        var s = openAlbum()
+        send(&s, .pageDrag(progress: 0.3), now: 103)
+        send(&s, .screenShape(.short), now: 103)
+        #expect(!s.inner.keepMiddle && s.inner.page == nil && s.inner.move == nil)  // closed
+        var t = openAlbum()
+        send(&t, .pageDrag(progress: 0.8), now: 103)
+        send(&t, .screenShape(.short), now: 103)
+        #expect(t.inner.keepMiddle && t.inner.page == nil)  // open: F4 at the unfold
+    }
+
+    @Test func theWheelsKeysDoNothingWhileTheInnerShowsAndTheLockCardsKeysAct() {
+        var s = InnerAlbumsTests.apple()
+        s.stack.append(Frame(screen: .settings))
+        send(&s, .screenShape(.wide))
+        let before = s
+        let keys: [Action] = [.wheel(1), .select, .menu, .play, .next, .prev, .holdHome, .holdCenter, .nowCoverTap,
+                              .wheelFollow(turned: 1), .wheelFollowEnd, .searchType("a"), .searchDelete]
+        for key in keys {
+            #expect(send(&s, key).isEmpty, "\(key)")
+            #expect(s == before, "\(key)")
+        }
+        s.current = TrackRef(playlist: Playlist.libraryID, track: "t1"); s.isPlaying = true
+        send(&s, .transport(.playPause))
+        #expect(!s.isPlaying && screens(s) == [.main, .settings])
+        send(&s, .toggleShuffle)
+        #expect(s.shuffle != before.shuffle)
+        // Off the inner display the same keys act as before.
+        send(&s, .screenShape(.tall))
+        send(&s, .menu)
+        #expect(screens(s) == [.main])
+    }
+
+    @Test func aResetOrALogOutClearsTheInnerScreen() {
+        var s = InnerAlbumsTests.wide()
+        send(&s, .flowTap(index: 3), now: 100)
+        send(&s, .flowTap(index: 3), now: 110)
+        s.inner.load = InnerLoad(token: 4, failed: true)
+        #expect(s.inner.open)
+        var reset = s
+        send(&reset, .reset)
+        #expect(reset.inner == InnerAlbums() && reset.phoneScreen == .wide && reset.innerLook == .today)
+        var out = s
+        send(&out, .expire)  // the session ends: signed out, the login screen
+        #expect(out.inner == InnerAlbums() && out.innerLook == .today)
+    }
+
+    @Test func theInnerStripFollowsTheCoverFlowSettingAsTheFrontDoes() {
+        // Apple Music's Cover Flow setting is All (playlists with the albums) or Albums Only.
+        var s = InnerAlbumsTests.wide()
+        s.library.append(Playlist(id: "applemusic:playlist:p", name: "Road Trip", tracks: [s.library[0].tracks[0]]))
+        s.playlistsLoaded = true
+        s.coverFlowShows = .all
+        #expect(s.coverFlowAlbums.contains { $0.id == "applemusic:playlist:p" } == s.words.coverFlowPlaylists)
+        s.coverFlowShows = .albumsOnly
+        #expect(!s.coverFlowAlbums.contains { $0.id == "applemusic:playlist:p" } && s.coverFlowAlbums.count == 10)
+        #expect(s.innerLook == .albums)
+    }
+}

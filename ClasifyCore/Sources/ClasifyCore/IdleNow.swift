@@ -43,7 +43,7 @@ extension Action {
     public var isUserInput: Bool {
         switch self {
         case .wheel, .select, .menu, .holdHome, .holdCenter, .play, .next, .prev, .transport, .toggleShuffle, .cycleRepeat, .nowCoverTap,
-            .flowDrag, .flowLift, .flowTap, .wheelFollow, .wheelFollowEnd,
+            .flowDrag, .flowLift, .flowTap, .wheelFollow, .wheelFollowEnd, .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap,
             .searchType, .searchDelete, .menuBarClick, .closeWindow, .deviceTurned, .view3D, .openKey:
             return true
         case .nowCoverFly, .tick, .playlistsLoaded, .tracksLoaded, .artistsLoaded, .readFailed, .playlistsRefreshed,
@@ -55,6 +55,19 @@ extension Action {
             .controlLost, .controlBack, .outsideMusic, .note, .used, .appStarted, .libraryCounted, .firstRunCovers, .firstRunMenuCoversLoaded, .willQuit, .daySend,
             .inputUsed, .window, .analyticsOn, .hintsTrial, .appProblems, .wake, .touchDown, .appInactive, .appActive, .flowStep:
             return false
+        }
+    }
+}
+
+extension Action {
+    /// #1170: the wheel's and the buttons' actions, which the Duo inner display's album screen
+    /// does not have. While it shows they do nothing, so no screen of the outer display moves
+    /// unseen. The lock card's keys (`.transport`) and Shuffle and Repeat still act.
+    var innerDrops: Bool {
+        switch self {
+        case .wheel, .select, .menu, .play, .next, .prev, .holdHome, .holdCenter, .nowCoverTap, .nowCoverFly,
+            .wheelFollow, .wheelFollowEnd, .searchType, .searchDelete: true
+        default: false
         }
     }
 }

@@ -19,6 +19,13 @@ public struct InnerAlbums: Equatable, Sendable {
     public internal(set) var load: InnerLoad?
     /// F4: the album was open at the fold, so the next unfold keeps it in the middle (closed).
     public internal(set) var keepMiddle = false
+    /// The open move after a tap, a close or a page lift: the fold's place from 0 (closed) to
+    /// 1 (open), toward `open`.
+    public internal(set) var move: CoverFlowSpring?
+    /// A finger on the song page: the fold's place, 0 closed to 1 open.
+    public internal(set) var page: Double?
+    /// F3: a song was picked here since the unfold, so a fold shows Now Playing on the outer.
+    public internal(set) var picked = false
 
     public init() {}
 }
@@ -97,6 +104,40 @@ extension AppState {
     public var innerIndex: Int {
         guard let id = inner.middle else { return 0 }
         return coverFlowAlbums.firstIndex { $0.id == id } ?? 0
+    }
+
+    /// The middle album (nil with no album).
+    public var innerAlbum: Album? {
+        let albums = coverFlowAlbums
+        return albums.isEmpty ? nil : albums[min(innerIndex, albums.count - 1)]
+    }
+
+    /// The open album's fold at time `t`: 0 closed, 1 open (the sleeve and the song page).
+    public func innerFold(at t: Double) -> Double {
+        if let p = inner.page { return p }
+        if let m = inner.move { return min(max(m.pos(at: t), 0), 1) }
+        return inner.open ? 1 : 0
+    }
+
+    /// The song the bar shows: the one that plays or the last run's (paused, CLA-331). With
+    /// none, the middle album's first song (spec 7), but not while loading. No bar: nil.
+    public var innerBar: TrackRef? {
+        let look = innerLook
+        guard look == .albums || look == .loading else { return nil }
+        if let current { return current }
+        guard look == .albums, let album = innerAlbum, let first = innerFirstSong(album.id) else { return nil }
+        return TrackRef(playlist: album.id, track: first)
+    }
+
+    /// The first song of album `id` that can play (no missing file).
+    func innerFirstSong(_ id: String) -> String? { tracks(in: id).first { !$0.missing }?.id }
+
+    /// The Cover Flow entry of the song that plays: its playlist when Cover Flow shows it, else
+    /// its album.
+    var innerPlayingAlbum: String? {
+        guard let ref = current else { return nil }
+        if coverFlowIndex[ref.playlist] != nil { return ref.playlist }
+        return track(ref).flatMap(coverFlowAlbumID)
     }
 
     /// The strip's place at time `t` (the reducer's clock): under the finger, gliding, or at rest.

@@ -80,6 +80,7 @@ extension ReducerRun {
         s.readAheadBox.value = ReadAheadState()  // the next account reads ahead again
         s.addsRunning = [:]  // CLA-320: an add of that account's session ends with no hold waiting on it
         s.coverFlowAlbum = nil; s.letterUntil = 0; s.coverFlowSteps = []
+        s.inner = InnerAlbums()  // #1170: the inner display's album, open page and read were that account's
         // CLA-365 (Codex on #1000): the downloaded set was that account's; the setting and the network stay.
         s.offlineBox.value.downloaded = nil; s.offlineBox.value.loading = nil; s.offlineBox.value.cut = nil
         s.offlineBox.value.session &+= 1  // Codex on #1004: a read still running is that account's

@@ -49,7 +49,8 @@ extension ReducerRun {
         fx.append(.seek(t, generation: s.playGen))
     }
     mutating func skip(_ forward: Bool) { s.failedPick = nil; s.audioReportAhead = nil; s.playGen += 1; fx.append(forward ? .next(generation: s.playGen) : .prev(generation: s.playGen)) }  // and from before the skip
-    mutating func play(_ pl: String, _ id: String) {
+    /// `showsNow` false (#1170): a pick on the Duo inner display's song page, which stays open.
+    mutating func play(_ pl: String, _ id: String, showsNow: Bool = true) {
         if s.payGated { return payWall(resume: TrackRef(playlist: pl, track: id)) }  // paid flow: a new pick after the free songs
         s.failedPick = nil
         if !s.loadPending { s.beforeLoad = s.current.map { BeforeLoad(current: $0, t: s.t, isPlaying: s.isPlaying) } }
@@ -59,7 +60,7 @@ extension ReducerRun {
         s.audioReportAhead = nil  // CLA-318, Codex on #865: a kept report is for the next song only, not for a pick
         s.current = TrackRef(playlist: pl, track: id)
         s.t = 0; s.isPlaying = true; s.nowMode = .volume
-        s.stack.append(Frame(screen: .now))
+        if showsNow { s.stack.append(Frame(screen: .now)) }
         fx.append(.setShuffle(s.shuffle)); fx.append(.setRepeat(s.repeatMode))
         loadTrack(id, autoplay: true)
     }
