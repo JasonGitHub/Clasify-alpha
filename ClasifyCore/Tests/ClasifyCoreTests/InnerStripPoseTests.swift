@@ -15,6 +15,11 @@ struct InnerStripPoseTests {
         close(c.scale, 1)
     }
 
+    @Test func theSpacingIsJasonsOf0118() {
+        #expect(InnerStripPose.top == 92 && InnerStripPose.side == 340 && InnerStripPose.center == 475.5)
+        #expect(InnerStripPose.titleGap == 30 && InnerStripPose.titleLine == 33 && InnerStripPose.subtitleGap == 7)
+    }
+
     @Test func theSideCoversFollowTheSpec() throws {
         // The first one 250 from the center, 180 back, turned 65 degrees, 20 % dark, no shade.
         let first = try #require(InnerStripPose.cover(6, place: 5))

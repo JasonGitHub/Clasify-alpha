@@ -7,8 +7,12 @@ import Foundation
 /// the skin only draws it. Place 0 is the first album; a place between two whole numbers is a
 /// strip between two covers.
 public enum InnerStripPose {
-    /// The middle cover's side and top, and the fold's x (the screen's center).
-    public static let side = 340.0, top = 78.0, center = 475.5
+    /// The middle cover's side and top, and the fold's x (the screen's center). Top 92: the
+    /// spacing of Jason's build OK 01:18 JST 12-23 (was 78).
+    public static let side = 340.0, top = 92.0, center = 475.5
+    /// The title's line top, this far under the cover; the subtitle's, this far under the
+    /// title's line (33 high). Spacing of 01:18 JST 12-23.
+    public static let titleGap = 30.0, titleLine = 33.0, subtitleGap = 7.0
     /// The first side cover's center, from the middle; each one after it, this much more.
     public static let first = 250.0, step = 44.0
     /// The first side cover's depth (points back), then this much more for each one after it.
