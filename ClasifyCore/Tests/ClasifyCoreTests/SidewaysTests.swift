@@ -34,16 +34,17 @@ import Testing
     }
 
     /// States on a wide window: the mask and the screen never disagree. Each state is made in its
-    /// own call, so a test frame holds one `AppState` at a time: making all of them as locals of
-    /// one debug frame, each through a `reduce` of the unfold (357 KB deep), passed the 512 KB of a
-    /// macOS test thread (signal 10, #1192 run 51146213422).
+    /// own call, so a test frame holds one `AppState` at a time, and with the window's shape set
+    /// directly, not through the unfold's `reduce` (357 KB deep on macOS), which the rule does not
+    /// need. Making all of them as locals of one frame, each through that `reduce`, went 552 KB
+    /// deep on macOS, past the 512 KB of a test thread (signal 10, #1192 run 51146213422).
     static let states: [(String, @Sendable () -> AppState)] = {
-        func wide(_ change: @escaping @Sendable (inout AppState) -> Void) -> @Sendable () -> AppState {
-            { var s = InnerAlbumsTests.wide(); change(&s); return s }
+        func wide(_ names: [String] = tenAlbums, _ change: @escaping @Sendable (inout AppState) -> Void) -> @Sendable () -> AppState {
+            { var s = InnerAlbumsTests.apple(names); s.phoneScreen = .wide; change(&s); return s }
         }
         var list: [(String, @Sendable () -> AppState)] = [
             ("albums", wide { _ in }),
-            ("no albums", { InnerAlbumsTests.wide([]) }),
+            ("no albums", wide([]) { _ in }),
             ("loading", wide { $0.loadedTracks = [] }),
             ("mac", wide { $0.platform = .mac }),
             ("spotify", wide { $0.service = .spotify }),
