@@ -611,21 +611,15 @@ public enum AppleMusicReads {
     /// Albums shows them), read once in this session and shared while the read runs. A failed
     /// read leaves and throws its error. `forgetLibrary` clears it.
     static func libraryAlbums() async throws -> [LibraryAlbum] {
-        let read = libraryRead ?? Task { try await readLibrary() }
-        libraryRead = read
-        do {
-            return try await read.value
-        } catch {
-            if libraryRead == read { libraryRead = nil }
-            throw error
-        }
+        try await libraryRead.value { try await readLibrary() }
     }
 
-    private static var libraryRead: Task<[LibraryAlbum], any Error>?
+    /// CLA-398: a read that failed, also at a time limit, is dropped, so the next open asks again.
+    private static let libraryRead = KeptRead<[LibraryAlbum]>()
 
     /// Forgets the library read, so that the next read asks MusicKit again.
     static func forgetLibrary() {
-        libraryRead = nil
+        libraryRead.forget()
         forgetMerged()  // song-start stall: the Songs list came from this read
         artistNames = [:]
         popularArtists.forgetAll()  // CLA-259
@@ -776,20 +770,17 @@ public enum AppleMusicReads {
     /// per album).
     private static func readLibrary() async throws -> [LibraryAlbum] {
         let started = ContinuousClock.now
-        var batch = try await MusicLibraryRequest<MusicKit.Album>().response().items
         let reads = AlbumReads()
-        reads.albums = named("album list") { Array(batch) }
-        while batch.hasNextBatch {
-            guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
-            named("album list") { reads.albums += next }
-            batch = next
-        }
+        // CLA-398: the album list has a time limit; at the limit the read fails, as a failed
+        // request does (the list's error look, and Center reads again).
+        reads.albums = try await limited(TimeLimit.albumList, "library album list") { try await albumList() }
         await withTaskGroup(of: Void.self) { group in
             for i in reads.albums.indices {
                 if i >= 4 { _ = await group.next() }
                 group.addTask { @Sendable @MainActor in await reads.read(i) }
             }
         }
+        if reads.limitHit { throw TimeLimit.Hit(limit: TimeLimit.albumSongs) }  // CLA-398: the read fails
         return named("library albums") {
             var albums: [LibraryAlbum] = []
             for (i, album) in reads.albums.enumerated() {
@@ -802,6 +793,18 @@ public enum AppleMusicReads {
             logAlbumYears(reads.albums)
             return albums
         }
+    }
+
+    /// The library's albums, every batch read (throws when one fails).
+    private static func albumList() async throws -> [MusicKit.Album] {
+        var batch = try await MusicLibraryRequest<MusicKit.Album>().response().items
+        var albums = named("album list") { Array(batch) }
+        while batch.hasNextBatch {
+            guard let next = try await batch.nextBatch() else { throw AppleMusicReadError.noList }
+            named("album list") { albums += next }
+            batch = next
+        }
+        return albums
     }
 
     /// CLA-341: once per app run, on the iPhone only, the library albums counted by the year
@@ -821,12 +824,32 @@ public enum AppleMusicReads {
         /// The songs of album `i`, when its read worked. Only the library's songs: a plain
         /// `with([.tracks])` can give a catalog album's other songs too.
         var songs: [Int: [Song]] = [:]
+        /// CLA-398: an album's read hit its time limit: the whole read fails, and the albums not
+        /// read yet are not asked (MusicKit does not answer).
+        var limitHit = false
 
         func read(_ i: Int) async {
+            guard !limitHit else { return }
             // One album that can't be read is left out, so it never loses the list.
-            guard let album = try? await albums[i].with([.tracks], preferredSource: .library),
-                  let read = try? await AppleMusicReads.songs(in: album.tracks) else { return }
-            songs[i] = read
+            do {
+                songs[i] = try await AppleMusicReads.limited(TimeLimit.albumSongs, "library album songs") {
+                    try await AppleMusicReads.songs(in: self.albums[i].with([.tracks], preferredSource: .library).tracks)
+                }
+            } catch is TimeLimit.Hit {
+                limitHit = true
+            } catch {}
+        }
+    }
+
+    /// CLA-398: `work` with a time limit. At the limit it writes one play log line (fixed words
+    /// and ms only) and throws `TimeLimit.Hit`.
+    static func limited<T>(_ limit: Duration, _ what: String, _ work: @escaping @MainActor () async throws -> T) async throws -> T {
+        let started = ContinuousClock.now
+        do {
+            return try await TimeLimit.run(limit, work)
+        } catch let hit as TimeLimit.Hit {
+            PlayLog.shared.add("time limit hit: \(what), \(PlayLog.ms(since: started)) ms")
+            throw hit
         }
     }
 
@@ -1189,7 +1212,7 @@ public enum AppleMusicReads {
     /// reads of this call try once only (`Retry.batches`). A failed read is skipped and sets
     /// `missedCovers` (CLA-202: covers that came only later).
     private static func catalogRead<Item: FilterableMusicItem & Decodable & Sendable>(
-        _ values: [String], waits: [Duration] = Retry.catalogWaits, _ request: ([String]) -> MusicCatalogResourceRequest<Item>
+        _ values: [String], waits: [Duration] = Retry.catalogWaits, _ request: @escaping @MainActor ([String]) -> MusicCatalogResourceRequest<Item>
     ) async -> (items: [Item], complete: Bool) {
         guard values.isEmpty || NetworkPathLog.shared.gate.mayAsk() else {  // CLA-367: no network, no tries
             PlayLog.shared.add("catalog read \(values.count) keys skipped: no network")
@@ -1197,13 +1220,24 @@ public enum AppleMusicReads {
         }
         let batches = stride(from: 0, to: values.count, by: 100).map { Array(values[$0..<min($0 + 100, values.count)]) }
         let started = ContinuousClock.now
+        var limitHit = false  // CLA-398
         catalogReadsInFlight += 1  // CLA-321 (log only)
         defer { catalogReadsInFlight -= 1 }
         let read = await Retry.batches(batches, waits: waits, tried: { index, tries in  // CLA-314
             if let line = Retry.batchLine(index: index, count: batches.count, tries: tries, kind: errorKind) {
                 PlayLog.shared.add(line)
             }
-        }) { try await request($0).response().items }
+        }) { batch in
+            // CLA-398: a request with no answer counts as a failed try; the covers stay unknown.
+            // After one, the later tries of this call fail at once: the catalog does not answer.
+            if limitHit { throw TimeLimit.Hit(limit: TimeLimit.catalogRequest) }
+            do {
+                return try await limited(TimeLimit.catalogRequest, "catalog read") { try await request(batch).response().items }
+            } catch let hit as TimeLimit.Hit {
+                limitHit = true
+                throw hit
+            }
+        }
         if read.failed { missedCovers = true }
         if !batches.isEmpty {  // CLA-230
             PlayLog.shared.add("catalog read \(values.count) keys in \(batches.count) batches: \(read.values.count) read"

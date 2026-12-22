@@ -65,7 +65,7 @@ struct TimeLimitTests {
 
     @Test func theLimitsAreFarAboveTheLogsLongestTimes() {
         #expect(TimeLimit.catalogRequest >= .milliseconds(1763) * 5)
-        #expect(TimeLimit.libraryRequest >= .seconds(10))
+        #expect(TimeLimit.albumSongs >= .seconds(10) && TimeLimit.albumList >= .seconds(30))
         #expect(TimeLimit.subscriptionCheck >= .seconds(5))
     }
 }

@@ -11,10 +11,12 @@ public enum TimeLimit {
 
     /// CLA-398: the limits, each far above the longest time seen in Jason's logs (see the PR).
     /// One catalog request (one batch of at most 100 keys): logs 3-1763 ms.
-    public static let catalogRequest = Duration.seconds(15)
-    /// One on-device library request (an album list batch, or one album's songs): logs read all
-    /// 13-32 albums in 90-189 ms.
-    public static let libraryRequest = Duration.seconds(20)
+    public static let catalogRequest = Duration.seconds(10)
+    /// The on-device library's album list (all its batches): logs read all 13-32 albums and
+    /// their songs in 90-189 ms.
+    public static let albumList = Duration.seconds(60)
+    /// One album's songs, on the device.
+    public static let albumSongs = Duration.seconds(20)
     /// The subscription check at sign-in.
     public static let subscriptionCheck = Duration.seconds(10)
 
@@ -23,22 +25,41 @@ public enum TimeLimit {
 
     /// `work`'s answer, or `Hit` when `limit` passes first. The work is not stopped: it goes on
     /// by itself, and its late answer is dropped. (Not a task group: it would wait for a child
-    /// that never ends, Codex on #761.)
+    /// that never ends, Codex on #761.) All on the main actor, so the answer need not be
+    /// Sendable (MusicKit's types are not, in the macOS 15 SDK).
     @MainActor
-    public static func run<T: Sendable>(
+    public static func run<T>(
         _ limit: Duration,
         sleep: @escaping @Sendable (Duration) async -> Void = TimeLimit.sleep,
         _ work: @escaping @MainActor () async throws -> T
     ) async throws -> T {
-        try await work()  // RED STUB: no limit yet
+        let answer = Answer<T>()
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            let once = Once(done)
+            Task { @MainActor in
+                do { answer.result = .success(try await work()) } catch { answer.result = .failure(error) }
+                once.finish()
+            }
+            Task { @MainActor in
+                await sleep(limit)
+                once.finish()
+            }
+        }
+        guard let result = answer.result else { throw Hit(limit: limit) }
+        return try result.get()
     }
 
-    /// Resumes `run`'s continuation once: the first of the answer and the limit.
-    @MainActor private final class Once<T: Sendable> {
-        private var done: CheckedContinuation<T, any Error>?
-        init(_ done: CheckedContinuation<T, any Error>) { self.done = done }
-        func finish(_ result: Result<T, any Error>) {
-            done?.resume(with: result)
+    /// The work's answer, once it came.
+    @MainActor private final class Answer<T> {
+        var result: Result<T, any Error>?
+    }
+
+    /// Resumes `run`'s wait once: the first of the answer and the limit.
+    @MainActor private final class Once {
+        private var done: CheckedContinuation<Void, Never>?
+        init(_ done: CheckedContinuation<Void, Never>) { self.done = done }
+        func finish() {
+            done?.resume()
             done = nil
         }
     }
@@ -62,6 +83,7 @@ public final class KeptRead<T: Sendable> {
         do {
             return try await read.value
         } catch {
+            if self.read == read { self.read = nil }
             throw error
         }
     }
