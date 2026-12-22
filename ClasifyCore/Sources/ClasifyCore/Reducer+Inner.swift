@@ -32,8 +32,11 @@ extension ReducerRun {
             let place = s.innerPlace(at: now), speed = s.inner.glide?.speed(at: now) ?? 0
             s.inner.drag = nil
             if index == Int(min(max(place, 0), Double(count - 1)).rounded()) {
-                // The middle one opens, from rest (or again, from where its closing is).
+                // The middle one opens, from rest (or again, from where its closing is). The tapped
+                // entry is the middle first, so its songs read (Codex on #1181: during a glide
+                // the old target was still `middle`).
                 s.inner.glide = nil
+                middle(index)
                 innerOpen(true)
             } else {
                 s.inner.glide = CoverFlowSpring(at: place, speed: speed, target: Double(index), now: now,
@@ -46,6 +49,10 @@ extension ReducerRun {
 
     /// The open album, its song page and the bar (spec 4 to 7).
     @inline(never) mutating func applyInnerAlbum() {
+        if action == .openMusicApp {  // No Albums Yet's button
+            if s.innerLook == .noAlbums || s.innerLook == .noDownloads { fx.append(.openMusicApp) }
+            return
+        }
         guard s.innerLook == .albums, let album = s.innerAlbum else { return }
         switch action {
         case .albumClose:
@@ -67,9 +74,12 @@ extension ReducerRun {
             innerPlay(album.id, songs[row])
         case .barPlay:
             // Nothing played yet: the bar's song, the middle album's first. Else the bar's Play is
-            // the lock card's key (`.transport(.playPause)`).
-            guard s.current == nil, let song = s.tracks(in: album.id).first(where: { !$0.missing }) else { return }
-            innerPlay(album.id, song)
+            // the lock card's key (`.transport(.playPause)`). An entry with no song known yet (a
+            // playlist not read) reads first, and its first song plays when it comes, as the
+            // front's Cover Flow start does. An album's songs from the albums list play at once.
+            guard s.current == nil else { return }
+            if let song = s.tracks(in: album.id).first(where: { !$0.missing }) { return innerPlay(album.id, song) }
+            innerReadSongs(album.id, plays: true)
         case .barSongTap:
             // The bar's song goes to its album; in the middle already, it opens.
             let albums = s.coverFlowAlbums
@@ -89,8 +99,66 @@ extension ReducerRun {
         }
     }
 
+    /// The albums list was never read and no read of the inner screen runs: it reads it, as
+    /// the front's Cover Flow does (`fetch`), with its own token in `inner.load` (CTO point 1 of
+    /// 01:20 JST 12-23: the same read and answers, no frame on the stack).
+    @inline(never) mutating func innerReadIfNeeded() {
+        guard s.innerLook == .loading, s.inner.load == nil else { return }
+        s.tok += 1
+        s.inner.load = InnerLoad(token: s.tok, since: now)
+        fetch(.coverFlow)
+    }
+
+    /// Can't Reach's Try Again (`.select`, the front's retry): the loading look and the read
+    /// again; on the open page whose songs did not come (Designer 2, 12-23), its songs read again.
+    mutating func innerRetry() {
+        if s.innerLook == .cantReach {
+            s.inner.load = nil
+            return innerReadIfNeeded()
+        }
+        guard s.inner.open, s.innerPage == .cantReach, let id = s.innerAlbum?.id else { return }
+        innerReadSongs(id, plays: false)
+    }
+
+    /// The answer of the inner screen's read (`.tracksLoaded` with its token): a failure shows
+    /// Can't Reach; the list itself is kept by `.tracksLoaded` as for any read.
+    mutating func innerReadAnswered(ok: Bool) {
+        s.inner.load?.failed = !ok
+    }
+
+    /// Entry `id`'s songs were not read yet (`.albumPanel`, as the front's song panel): reads
+    /// them, once, and true. A read that runs for it is kept (`plays` added); a failed one reads
+    /// again. Read before: false, and an old copy reads again quietly, as the front's panel.
+    @discardableResult mutating func innerReadSongs(_ id: String, plays: Bool) -> Bool {
+        let panel = Screen.albumPanel(album: id)
+        if s.isLoaded(panel) { refreshIfStale(panel); return false }
+        if let read = s.inner.songs, read.list == id, !read.failed {
+            if plays { s.inner.songs?.plays = true }
+            return true
+        }
+        s.tok += 1
+        s.inner.songs = InnerSongRead(list: id, token: s.tok, plays: plays, since: now)
+        fetch(panel)
+        return true
+    }
+
+    /// The answer of an entry's songs read: a failure shows Can't Reach on its page; with the
+    /// bar's Play waiting, its first song plays when that entry is still in the middle.
+    /// A read that the offline limit cut still fills its page with a late good answer, as the
+    /// front's lists do (CTO Q8), and plays nothing: the person saw Can't Reach.
+    mutating func innerSongsAnswered(ok: Bool) {
+        guard let read = s.inner.songs else { return }
+        guard ok else { s.inner.songs?.failed = true; return }
+        s.inner.songs = nil
+        guard read.plays, !read.failed, s.current == nil, s.innerLook == .albums, s.innerAlbum?.id == read.list,
+            let song = s.tracks(in: read.list).first(where: { !$0.missing }) else { return }
+        innerPlay(read.list, song)
+    }
+
     /// The album opens (`open`) or closes from where its fold is now, at the speed it has.
+    /// An entry that opens reads its songs when they were never read.
     mutating func innerOpen(_ open: Bool) {
+        if open, let id = s.innerAlbum?.id { innerReadSongs(id, plays: false) }
         let p = s.innerFold(at: now), speed = s.inner.move?.speed(at: now) ?? 0
         s.inner.page = nil
         s.inner.open = open
@@ -138,7 +206,9 @@ extension ReducerRun {
             // F4: an album that was open at the fold is in the middle again, closed.
             if s.inner.keepMiddle { s.inner.keepMiddle = false; return }
             // F1: the playing song's album; nothing played: the front's last Cover Flow album.
-            let playing = s.current.flatMap { s.track($0)?.album?.id }
+            // Designer 2 (12-23): the playlist when the song plays from one on the strip; else the
+            // song's album, by `coverFlowAlbumID` (a playlist or Favorite Songs song, Codex on #1188).
+            let playing = s.innerPlayingAlbum
             let pick = [playing, s.coverFlowAlbum].compactMap { $0 }.first { id in albums.contains { $0.id == id } }
             s.inner.middle = pick
         } else {

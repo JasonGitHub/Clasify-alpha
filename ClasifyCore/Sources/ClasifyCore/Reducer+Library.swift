@@ -337,7 +337,11 @@ extension ReducerRun {
             let underNow = s.panelSong != nil && n >= 2 && top.screen == .now && s.stack[n - 2].loading && s.stack[n - 2].token == token
             // Covers flow: the first read, after the flow faded to the main menu at its cap.
             let late = s.firstRunBox.value.lateRead == token && !(top.loading && top.token == token)
-            guard onCovers || underNow || late || (top.loading && top.token == token) else { return }  // stale load
+            // #1170: the read of the Duo inner display's albums, with no frame of its own.
+            let inner = s.inner.load?.token == token && !(top.loading && top.token == token)
+            // A read that the offline limit cut (`failed`) still takes its late answer (CTO Q8).
+            let innerSongs = s.inner.songs?.token == token && !(top.loading && top.token == token)
+            guard onCovers || underNow || late || inner || innerSongs || (top.loading && top.token == token) else { return }  // stale load
             defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
             if let read = tracks {
                 // Saved lists: the file came in while this read ran (Codex on #1080).
@@ -355,12 +359,14 @@ extension ReducerRun {
                 noteSavedListRead(id, read)  // saved lists
             }
             if late { return firstRunLateRead(ok: tracks != nil) }
+            if inner { return innerReadAnswered(ok: tracks != nil) }
+            if innerSongs { return innerSongsAnswered(ok: tracks != nil) }
             if underNow {
                 s.stack[n - 2].loading = false
                 s.stack[n - 2].error = s.offline || tracks == nil
                 if let wait = s.panelSong, !s.stack[n - 2].error, let row = s.panelRow(of: wait.song, in: wait.album) {
                     s.stack[n - 2].sel = row
-                    s.stack[n - 2].off = max(row - s.panelRowsShown + 1, 0)
+                    s.stack[n - 2].off = max(row - panelRows + 1, 0)
                 }
                 s.panelSong = nil
                 if s.coverTap != nil { s.coverTap?.stack = s.stack }  // a read is no change of the person's: the fly goes on

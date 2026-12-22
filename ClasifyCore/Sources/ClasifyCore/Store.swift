@@ -305,6 +305,8 @@ public final class Store {
     /// Card CX: About's Report a Problem. The phone app sets it to share the play log (CLA-230);
     /// the Mac App Store version opens a new mail to feedback@getmypod.app.
     @ObservationIgnored public var onOpenMail: (@MainActor () -> Void)?
+    /// #1170: opens a URL on the phone and answers whether it opened (`UIApplication.open`).
+    @ObservationIgnored public var onOpenURL: (@MainActor (String, @escaping @MainActor (Bool) -> Void) -> Void)?
     /// The Mac App Store version: buy the unlock with StoreKit, or restore it. The app answers
     /// with `.purchaseEnded(flow:)` for this flow number.
     @ObservationIgnored public var onBuyApp: (@MainActor (_ flow: Int) -> Void)?
@@ -771,6 +773,7 @@ public final class Store {
             case .openPrivacy: onOpenPrivacy?()
             case .flowSteps(let token, let times): stepFlow(token: token, times: times)
             case .openMail: onOpenMail?()
+            case .openMusicApp: openMusicApp()
             case .buyApp(let flow): onBuyApp?(flow)
             case .restoreApp(let flow): onRestoreApp?(flow)
             case .getNewBeta: onGetNewBeta?()
@@ -849,6 +852,22 @@ public final class Store {
                 onSetService?(service)
                 send(.libraryWords(library.words))
             }
+        }
+    }
+}
+
+extension Store {
+    /// #1170: the Apple Music app, and the App Store page (Jason 01:21 JST 12-23)
+    static let musicAppURL = "music://", musicStoreURL = "https://apps.apple.com/app/apple-music/id1108187390"
+
+    /// "Open Apple Music": the Music app; when it is not on the phone (the open answers false),
+    /// its App Store page, so the person can get it back. One log line, fixed words only.
+    func openMusicApp() {
+        guard let open = onOpenURL else { return }
+        let log = playLog
+        open(Self.musicAppURL) { opened in
+            log.add(opened ? "open music app: opened" : "open music app: no music app, app store page")
+            if !opened { open(Self.musicStoreURL) { _ in } }
         }
     }
 }

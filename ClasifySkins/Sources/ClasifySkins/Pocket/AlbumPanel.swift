@@ -53,7 +53,7 @@ struct AlbumPanelCard: View {
 
     var body: some View {
         let text = panel.text(in: state)
-        let height = AlbumPanel.height(songs: text.songs.count, bar: panel.bar, m: m)
+        let height = AlbumPanel.height(songs: text.songs.count, m: m)
         let side = m.flowSide
         Group {
             if turn < 0.5 {
@@ -64,8 +64,7 @@ struct AlbumPanelCard: View {
                     .frame(width: AlbumPanel.width, height: height, alignment: .topLeading)
             } else {
                 AlbumPanel(text: text, sel: panel.sel, off: panel.off, height: height, scrollBar: state.scrollUntil > 0,
-                           message: panel.message, loading: panel.loading,
-                           now: panel.bar ? Labels.now(in: state) : nil, t: state.t)
+                           message: panel.message, loading: panel.loading)
                     // The back of the card: turned over once more, so it reads the right way.
                     .scaleEffect(x: turn < 1 ? -1 : 1, y: 1)
             }
@@ -122,26 +121,22 @@ struct AlbumPanel: View {
     /// row shapes show in place of the rows, and then the rows arrive. Nil: no shapes (the Mac,
     /// which shows `message`).
     var loading: Bool? = nil
-    /// The playing song, for the bar inside the panel's bottom edge (card AK, change 112). Nil: no bar.
-    var now: Labels.NowText? = nil
-    var t: Double = 0
 
     /// 244 points wide, 28 from each side and 9 under the title bar.
     static let width: CGFloat = 244, left: CGFloat = 28, top: CGFloat = 9
-    static let barHeight: CGFloat = 41, rowHeight: CGFloat = 23
+    /// The top bar and the rows: 44 and 24 on the Mac, 41 and 23 on the iPhone
+    /// (`PocketMeasures.panelBar`, `panelRow`).
+    @Environment(\.pocketMeasures) private var m
 
-    /// The bar for the playing song inside the bottom edge: 22.9 points with its line (card AK).
-    static let nowBarHeight = Pocket.barHeight + 1
-
-    /// 41 + 23 a song (+ 22.9 for the bar), at least 188 (the same 9 point gap below as above)
-    /// and at most 197 on the Mac (`PocketMeasures.panelMin`, `panelMax`).
-    static func height(songs: Int, bar: Bool = false, m: PocketMeasures = PocketMeasures()) -> CGFloat {
-        max(m.panelMin, min(m.panelMax, barHeight + rowHeight * CGFloat(songs) + (bar ? nowBarHeight : 0)))
+    /// The bar + a row a song, at least `PocketMeasures.panelMin` and at most `panelMax`: always
+    /// 188 on the Mac (the same 9 point gap below as above).
+    static func height(songs: Int, m: PocketMeasures = PocketMeasures()) -> CGFloat {
+        max(m.panelMin, min(m.panelMax, m.panelBar + m.panelRow * CGFloat(songs)))
     }
 
-    /// The height of the rows' room: under the top bar, and over the bar for the playing song.
-    static func rowsHeight(_ height: CGFloat, bar: Bool = false) -> CGFloat {
-        height - barHeight - (bar ? nowBarHeight : 0)
+    /// The height of the rows' room: under the top bar.
+    static func rowsHeight(_ height: CGFloat, m: PocketMeasures = PocketMeasures()) -> CGFloat {
+        height - m.panelBar
     }
 
     /// CLA-327: the panel's corners (all four) and its shadow: plain black, even all around.
@@ -154,14 +149,15 @@ struct AlbumPanel: View {
 
     /// How far the rows move up: `off` rows, but never past the last row's bottom at the
     /// bottom of the rows' room.
-    static func scroll(off: Int, songs: Int, height: CGFloat, bar: Bool = false) -> CGFloat {
-        min(CGFloat(max(off, 0)) * rowHeight, max(0, rowHeight * CGFloat(songs) - rowsHeight(height, bar: bar)))
+    static func scroll(off: Int, songs: Int, height: CGFloat, m: PocketMeasures = PocketMeasures()) -> CGFloat {
+        min(CGFloat(max(off, 0)) * m.panelRow, max(0, m.panelRow * CGFloat(songs) - rowsHeight(height, m: m)))
     }
 
     /// The scroll bar's thumb in a track `track` points long: its length shows the part of the
     /// list on screen, at least `PocketList.minThumb`. Nil when all rows fit.
-    static func thumb(track: CGFloat, songs: Int, scroll: CGFloat, height: CGFloat, bar: Bool = false) -> (length: CGFloat, offset: CGFloat)? {
-        let view = rowsHeight(height, bar: bar), all = rowHeight * CGFloat(songs)
+    static func thumb(track: CGFloat, songs: Int, scroll: CGFloat, height: CGFloat,
+                      m: PocketMeasures = PocketMeasures()) -> (length: CGFloat, offset: CGFloat)? {
+        let view = rowsHeight(height, m: m), all = m.panelRow * CGFloat(songs)
         guard all > view else { return nil }
         let length = max(PocketList.minThumb, track * view / all)
         return (length, (track - length) * scroll / (all - view))
@@ -184,7 +180,7 @@ struct AlbumPanel: View {
     }
 
     @ViewBuilder private var albumPanelBody: some View {
-        let scroll = Self.scroll(off: off, songs: text.songs.count, height: height, bar: now != nil)
+        let scroll = Self.scroll(off: off, songs: text.songs.count, height: height, m: m)
         VStack(spacing: 0) {
             // CLA-329 (Jason 12:40 JST 12-15): softer text shadows (were 45 % and 40 %, no blur).
             VStack(alignment: .leading, spacing: 0) {
@@ -195,8 +191,8 @@ struct AlbumPanel: View {
             }
             .padding(.horizontal, 11)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .frame(height: Self.barHeight - 1)
-            .frame(height: Self.barHeight, alignment: .top)
+            .frame(height: m.panelBar - 1)
+            .frame(height: m.panelBar, alignment: .top)
             // CLA-329: no dark line under the bar (was 1 pt #2d3642): its last point is the bar's
             // bottom color. The bar throws a soft even shadow on the list, from the bar's shape
             // only (no text), over the rows (`zIndex`); the panel's clip cuts it at the sides.
@@ -205,9 +201,9 @@ struct AlbumPanel: View {
                 // pixel lets the shadow show through where the two meet.
                 ZStack(alignment: .top) {
                     Color(hex: 0x6d84a2)
-                    Self.bar.frame(height: Self.barHeight - 1)
+                    Self.bar.frame(height: m.panelBar - 1)
                 }
-                .frame(height: Self.barHeight)
+                .frame(height: m.panelBar)
                 // One layer first: `.shadow` on a stack shadows each part, so one part's shadow
                 // fell onto the other and made the bar's last 3 points darker.
                 .compositingGroup()
@@ -219,11 +215,11 @@ struct AlbumPanel: View {
                     MessageView(message: message).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let loading {
                     // CLA-337: the shapes at the row pitch, the first with the selection bar.
-                    let slots = Self.shapeRows(height, bar: now != nil)
+                    let slots = Self.shapeRows(height, m: m)
                     LoadingRows(loading: loading, rows: slots) { arrived in
                         VStack(spacing: 0) {
                             ForEach(0..<slots, id: \.self) { i in
-                                Self.shape(i, arrived: arrived(i), keepsSelection: sel == off)
+                                Self.shape(i, m: m, arrived: arrived(i), keepsSelection: sel == off)
                             }
                         }
                     } real: { arrived in
@@ -242,12 +238,8 @@ struct AlbumPanel: View {
                     .offset(y: -scroll)
                 }
             }
-            .frame(width: Self.width, height: Self.rowsHeight(height, bar: now != nil), alignment: .top)
+            .frame(width: Self.width, height: Self.rowsHeight(height, m: m), alignment: .top)
             .clipped()
-            if let now {
-                Pocket.line.frame(height: 1)
-                NowBar(now: now, t: t)
-            }
         }
         .overlay(alignment: .topTrailing) { scrollBarView(scroll: scroll) }
         .frame(width: Self.width, height: height)
@@ -265,15 +257,15 @@ struct AlbumPanel: View {
     }
 
     /// CLA-337: the shapes that fill the rows' room, the last one cut.
-    static func shapeRows(_ height: CGFloat, bar: Bool = false) -> Int {
-        max(1, Int((rowsHeight(height, bar: bar) / rowHeight).rounded(.up)))
+    static func shapeRows(_ height: CGFloat, m: PocketMeasures = PocketMeasures()) -> Int {
+        max(1, Int((rowsHeight(height, m: m) / m.panelRow).rounded(.up)))
     }
 
     /// Row `i`'s shape: the title's bar at 11 points in, the length's 24 point bar 11 points
     /// from the right, and the row's faint bottom line, as a song row.
-    static func shape(_ i: Int, arrived: Double = 0, keepsSelection: Bool = false) -> some View {
+    static func shape(_ i: Int, m: PocketMeasures = PocketMeasures(), arrived: Double = 0, keepsSelection: Bool = false) -> some View {
         ShapeRow(first: ShapeWidths.panel(i), trailing: ShapeWidths.panelTime, selected: i == 0,
-                 height: rowHeight, leading: 11, trailingInset: 11, arrived: arrived, keepsSelection: keepsSelection)
+                 height: m.panelRow, leading: 11, trailingInset: 11, arrived: arrived, keepsSelection: keepsSelection)
             .overlay(alignment: .bottom) { Color.black.opacity(0.06 * (1 - arrived)).frame(height: 1) }
     }
 
@@ -297,7 +289,7 @@ struct AlbumPanel: View {
         }
         .font(Self.rowType.font())
         .padding(.horizontal, 11)
-        .frame(height: Self.rowHeight)
+        .frame(height: m.panelRow)
         .foregroundStyle(selected ? Color.white : Pocket.ink)
         .background { if selected { Pocket.selection } }
         .overlay(alignment: .bottom) { Color.black.opacity(0.06).frame(height: 1) }
@@ -308,13 +300,13 @@ struct AlbumPanel: View {
     /// Our song list's scroll bar: 3 points, #5d6772, 2 points under the top bar and 2 from
     /// the right. It shows on open and while the wheel moves, then fades out over 0.4 s.
     @ViewBuilder private func scrollBarView(scroll: CGFloat) -> some View {
-        let track = Self.rowsHeight(height, bar: now != nil) - 4
-        if let thumb = Self.thumb(track: track, songs: text.songs.count, scroll: scroll, height: height, bar: now != nil) {
+        let track = Self.rowsHeight(height, m: m) - 4
+        if let thumb = Self.thumb(track: track, songs: text.songs.count, scroll: scroll, height: height, m: m) {
             Capsule().fill(Color(hex: 0x5d6772))
                 .frame(width: 3, height: thumb.length)
                 .offset(y: thumb.offset)
                 .frame(height: track, alignment: .top)
-                .padding(.top, Self.barHeight + 2)
+                .padding(.top, m.panelBar + 2)
                 .padding(.trailing, 2)
                 .opacity(scrollBar ? 1 : 0)
                 .animation(.easeInOut(duration: 0.4), value: scrollBar)
@@ -330,8 +322,6 @@ struct AlbumPanel: View {
         let message: Labels.Message?
         /// CLA-337: on the iPhone, whether the album loads (`AlbumPanel.loading`). Nil on the Mac.
         let loading: Bool?
-        /// The bar for the playing song shows inside the panel (card AK, change 112).
-        let bar: Bool
 
         /// Nil unless the song panel is on top, or under Now Playing while its cover flies there.
         init?(_ state: AppState) {
@@ -343,7 +333,6 @@ struct AlbumPanel: View {
             let shapes = state.features.loadingShapes
             loading = shapes ? frame.loading && !frame.error : nil
             message = loading == true ? nil : Labels.message(for: frame, in: state)
-            bar = state.showsPanelBar
         }
 
         /// The panel's text. While a message shows, it has no songs, so the panel is its
@@ -388,14 +377,13 @@ struct CoverFly: View, Animatable {
 
     @ViewBuilder private var coverFlyBody: some View {
         let text = panel.text(in: state)
-        let height = AlbumPanel.height(songs: text.songs.count, bar: panel.bar, m: m)
+        let height = AlbumPanel.height(songs: text.songs.count, m: m)
         let side = m.flowSide
         Group {
             if fly < 0.5 {
                 // The panel's back, turned the right way, as in `AlbumPanelCard`.
                 AlbumPanel(text: text, sel: panel.sel, off: panel.off, height: height, scrollBar: false,
-                           message: panel.message, loading: panel.loading,
-                           now: panel.bar ? Labels.now(in: state) : nil, t: state.t)
+                           message: panel.message, loading: panel.loading)
                     .scaleEffect(x: -1, y: 1)
             } else {
                 CoverArt(image: albumCover, notesSize: 51)

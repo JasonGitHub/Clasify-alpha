@@ -19,7 +19,7 @@ import Testing
             #expect(PocketBodyPart.nano(color).measures.nowTextTops == [36.3, 57.2, 74, 91.4])
         }
         #expect(m.flowSide == 120 && m.flowTop == 22 && m.flowFirst == 68 && m.flowStep == 27)
-        #expect(m.flowPerspective == 86 && m.flowSpread == 44 && m.panelMin == 188 && m.panelMax == 197)
+        #expect(m.flowPerspective == 86 && m.flowSpread == 44 && m.panelMin == 188 && m.panelMax == 188)  // #1167: always 188
         // #828: the Mac's strip keeps its 1/4 reflection, 0.35 to 0, and picks covers by its side.
         #expect(m.flowPixelSide == m.flowSide && m.flowReflectionRatio == 0.25)
         #expect(m.flowReflectionFade == [FadeStop(0.35, at: 0), FadeStop(0, at: 1)])
@@ -64,7 +64,10 @@ import Testing
         #expect(abs(CoverFlowStrip.pose(1, measures: m).x - 89) < 1e-9 && abs(CoverFlowStrip.pose(2, measures: m).x - 117.6) < 1e-9)
         #expect(abs(CoverFlowStrip.pose(1, spread: 1, measures: m).x - (89 + 46.8)) < 1e-9)  // CLA-327: 6 closer
         // The song panel: 247.5 high at every length.
-        #expect(AlbumPanel.height(songs: 1, m: m) == 247.5 && AlbumPanel.height(songs: 40, bar: true, m: m) == 247.5)
+        #expect(AlbumPanel.height(songs: 1, m: m) == 247.5 && AlbumPanel.height(songs: 40, m: m) == 247.5)
+        // #1167: the tall iPhone keeps its 41 bar and rows of 23; only the Mac's are 44 and 24.
+        #expect(m.panelBar == 41 && m.panelRow == 23 && AlbumPanel.scroll(off: 2, songs: 20, height: 247.5, m: m) == 46)
+        #expect(PocketMeasures().panelBar == 44 && PocketMeasures().panelRow == 24)
         // The flights land on the phone's Now Playing cover.
         let landed = CGPoint.zero.applying(FlyEffect(fly: 1, m: m).effectValue(size: CGSize(width: 244, height: 247.5)))
         #expect(abs(landed.x - (9 - 28)) < 0.01 && abs(landed.y - (24 - 9)) < 0.01)

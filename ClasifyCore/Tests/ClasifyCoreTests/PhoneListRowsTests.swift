@@ -21,13 +21,12 @@ import Testing
             s.stack = [Frame(screen: .main), Frame(screen: .activation)]
             #expect(s.shownRows == trackRows, "\(platform) activation")
             s.stack = [Frame(screen: .main), Frame(screen: .playlists)]
-            #expect(s.shownRows == (s.showsBar ? visibleRows - 1 : visibleRows), "\(platform) one-line list")
+            #expect(s.shownRows == visibleRows, "\(platform) one-line list")
         }
     }
 
     @Test func thePhoneSongListScrollsInSixRows() {
         var s = on(.phone, mainMenu())
-        s.nowPlayingBar = true
         send(&s, openFocus(1))  // 8 songs
         send(&s, .wheel(5), now: 101)
         #expect(s.top.sel == 5 && s.top.off == 0)  // the 6th row still shows: no scroll
@@ -35,8 +34,8 @@ import Testing
         #expect(s.top.sel == 6 && s.top.off == 1)  // one row a click
         send(&s, .wheel(9), now: 103)
         #expect(s.top.sel == 7 && s.top.off == 2)  // the last row is the 6th that shows
-        send(&s, .select, .menu, now: 104)  // play it, then back: the bar shows, the rows stay
-        #expect(s.showsBar && s.shownRows == 6 && s.top.sel == 7 && s.top.off == 2)
+        send(&s, .select, .menu, now: 104)  // play it, then back: the rows stay
+        #expect(s.shownRows == 6 && s.top.sel == 7 && s.top.off == 2)
         send(&s, .wheel(-5), now: 105)
         #expect(s.top.sel == 2 && s.top.off == 2)  // the top row that shows
         send(&s, .wheel(-1), now: 106)  // a slow click: no wheel speed-up

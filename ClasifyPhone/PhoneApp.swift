@@ -4,11 +4,13 @@ import SwiftUI
 import AVFAudio
 import MediaPlayer
 
-/// CLA-202, step 6: the iPhone app "myPod". Apple Music only, the 2D device only, portrait.
+/// CLA-202, step 6: the iPhone app "myPod". Apple Music only, the 2D device only, portrait (#1184: on its side, the album screen).
 /// It shows only the device: the iOS status bar is hidden (card CX).
 @main
 struct PhoneApp: App {
     @State private var model = PhoneModel()
+    /// #1184: which ways the app may turn (`PhoneOrientation`).
+    @UIApplicationDelegateAdaptor(PhoneOrientation.self) private var orientation
     @Environment(\.scenePhase) private var phase
     /// CLA-375 proof (log only): the hidden Click lab row "Screen moves off the clock". Remove before 1.0.
     @AppStorage(PhoneModel.movesOffKey) private var movesOff = false
@@ -21,6 +23,11 @@ struct PhoneApp: App {
                 .environment(\.frameRateRequests, model.frameRate.requests)  // CLA-364
                 .background(PhoneWakeTouch(began: { model.touchBegan() }, ended: { model.touchesEnded() }))  // CLA-226
                 .statusBarHidden(true)
+                // #1184: the album screen may show or not: iOS asks which ways the app may turn again.
+                .onChange(of: model.store.state.sidewaysAllowed, initial: true) { _, _ in
+                    PhoneOrientation.store = model.store
+                    PhoneOrientation.update()
+                }
                 // The hidden Click lab switch (`clicklab.on`, 7 Center presses on About). Remove before 1.0.
                 // The store build (`PHONE_STORE`) has no lab: no button, no sheet, no click player choice.
                 #if !PHONE_STORE

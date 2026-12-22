@@ -235,7 +235,7 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
         #expect(s.top.screen == .albumPanel(album: "spotify:album:5"))  // Clouds
         #expect(s.navMove == .flip && s.navForward && !s.top.loading)
         #expect(s.rows(for: s.top) == [.track("t5"), .track("c2"), .track("c3")])
-        #expect(s.shownRows == panelRows && !s.showsBar && s.top.screen.songList == "spotify:album:5")
+        #expect(s.shownRows == panelRows && s.top.screen.songList == "spotify:album:5")
         send(&s, .wheel(2), now: 152)
         #expect(s.top.sel == 2)
         send(&s, .menu, now: 153)  // the panel turns back into the cover
@@ -243,18 +243,13 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
         #expect(s.albums[s.top.sel].name == "Clouds")
     }
 
-    /// Card AK, change 112: with Now Playing Bar on and a song loaded, the panel shows the bar
-    /// inside its bottom edge, so one song row less fits. The covers view shows no bar.
-    @Test func theSongPanelShowsTheBarInside() {
+    /// #1186: the panel keeps all its rows while a song plays (the Now Playing Bar is gone).
+    @Test func theSongPanelKeepsAllItsRowsWhileASongPlays() {
         var s = withPanel()
-        s.nowPlayingBar = true
         send(&s, .select, now: 151)
-        #expect(!s.showsPanelBar && s.shownRows == panelRows)  // nothing loaded yet
+        #expect(s.shownRows == panelRows)  // nothing loaded yet
         send(&s, .select, .menu, now: 152)  // play the first song, then back to the panel
-        #expect(s.top.screen == .albumPanel(album: "spotify:album:5") && s.showsPanelBar && !s.showsBar)
-        #expect(s.shownRows == panelRows - 1)
-        send(&s, .menu, now: 153)
-        #expect(s.top.screen == .coverFlow && !s.showsBar)
+        #expect(s.top.screen == .albumPanel(album: "spotify:album:5") && s.shownRows == panelRows)
     }
 
     @Test func aSongInThePanelPlaysInTheAlbumAndFliesToNowPlaying() {
