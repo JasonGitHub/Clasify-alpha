@@ -1,0 +1,341 @@
+name: App Store Connect numbers to PostHog
+# Jason's card pick "Send to PostHog (private)" (08:40 JST 2026-12-23): once a day, read COUNTS
+# from App Store Connect with the API key of environment "release" and send them to PostHog
+# (project "myPod", the same public write key POSTHOG_KEY as the app). Plan:
+# /mnt/project-files/builder3/asc-numbers/plan.md.
+# Read only at Apple: GET calls only. Events: asc_testflight_group, asc_store_day, asc_numbers_run.
+# This repository is public, so its job logs are public: the job prints NO number, name, email or
+# id, no URL query, no answer body and no header. It keeps nothing: no artifact, no job summary.
+# Tester ids, names, emails, countries and SKUs never leave the function that reads them.
+# Runs on main only, by schedule or by hand. Never add `set -x` here, and never print a secret.
+# The job uses no action and no package: openssl and Python's standard library only.
+on:
+  schedule:
+    - cron: "17 0 * * *"  # 09:17 JST
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Read from Apple but send nothing to PostHog (logs only HTTP statuses)
+        type: boolean
+        default: true
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  numbers:
+    # Any other branch or tag is refused: the job does not start, so it never gets the secrets.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    env:
+      BUNDLE_ID: com.cappyai.mypod
+      # A scheduled run has no inputs: it sends.
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+    steps:
+      - name: Read the counts and send them
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_VENDOR_NUMBER: ${{ secrets.ASC_VENDOR_NUMBER }}
+          POSTHOG_KEY: ${{ secrets.POSTHOG_KEY }}
+        run: |
+          if [ -z "$ASC_KEY_P8" ] || [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ]; then
+            echo "::error::ASC_KEY_P8, ASC_KEY_ID or ASC_ISSUER_ID is not set in environment release."
+            exit 1
+          fi
+          umask 077
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
+          KEY_PATH="$RUNNER_TEMP/asc/AuthKey.p8" python3 - <<'PY'
+          import base64, csv, datetime, gzip, io, json, os, subprocess, sys, time, uuid
+          import urllib.error, urllib.parse, urllib.request
+
+          API = "https://api.appstoreconnect.apple.com"
+          POSTHOG = "https://us.i.posthog.com/batch/"
+          GROUPS = ("External", "Internal")
+          STATES = ("NOT_INVITED", "INVITED", "ACCEPTED", "INSTALLED", "REVOKED")
+          DOWNLOADS = {"1", "1F", "1T", "F1"}
+          REDOWNLOADS = {"3", "3F", "3T", "F3"}
+          UPDATES = {"7", "7F", "7T", "F7"}
+          DEVICES = {"iPhone": "iphone", "iPad": "ipad", "Desktop": "mac", "Mac": "mac"}
+          PLATFORMS = ("iphone", "ipad", "mac", "other")
+          NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "asc-numbers-workflow")
+          SALES_COLUMNS = ("Apple Identifier", "Parent Identifier", "Product Type Identifier", "Units",
+                           "Customer Price", "Device")
+
+
+          class CallFailed(Exception):
+              """An HTTP error from Apple. Holds the status only."""
+              def __init__(self, status):
+                  super().__init__(status)
+                  self.status = status
+
+
+          class SalesFormat(Exception):
+              """The sales report misses a column we read."""
+
+
+          # ---- Pure functions: they take Apple's answers and return counts only. ----
+
+          def tester_counts(pages):
+              """Counts testers by state. `pages` are betaTesters answers; ids are read by no one."""
+              counts = {f"testers_{state.lower()}": 0 for state in STATES}
+              total = 0
+              for page in pages:
+                  for tester in page.get("data", []):
+                      total += 1
+                      state = (tester.get("attributes") or {}).get("state")
+                      if state in STATES:
+                          counts[f"testers_{state.lower()}"] += 1
+              counts["testers"] = total
+              return counts
+
+
+          def session_sum(pages):
+              """Sums sessionCount over betaTesterUsages answers. The tester dimension is dropped here."""
+              total = 0
+              for page in pages:
+                  for row in page.get("data", []):
+                      for point in row.get("dataPoints", []):
+                          total += int((point.get("values") or {}).get("sessionCount") or 0)
+              return total
+
+
+          def zero_day():
+              return {p: {"downloads": 0, "redownloads": 0, "updates": 0, "paid_units": 0, "iap_units": 0}
+                      for p in PLATFORMS}
+
+
+          def store_counts(tsv, app_id, sku):
+              """Sums one SALES SUMMARY DAILY report (TSV text) by platform, for our app and its in-app purchases."""
+              reader = csv.DictReader(io.StringIO(tsv), delimiter="\t")
+              if reader.fieldnames is None or any(c not in reader.fieldnames for c in SALES_COLUMNS):
+                  raise SalesFormat()
+              day = zero_day()
+              for row in reader:
+                  own = (row["Apple Identifier"] or "").strip() == app_id
+                  iap = not own and bool(sku) and (row["Parent Identifier"] or "").strip() == sku
+                  if not own and not iap:
+                      continue
+                  try:
+                      units = int(float(row["Units"] or 0))
+                      price = float(row["Customer Price"] or 0)
+                  except ValueError:
+                      raise SalesFormat() from None
+                  counts = day[DEVICES.get((row["Device"] or "").strip(), "other")]
+                  kind = (row["Product Type Identifier"] or "").strip()
+                  if iap:
+                      counts["iap_units"] += units
+                  elif kind in DOWNLOADS:
+                      counts["downloads"] += units
+                      if price != 0:
+                          counts["paid_units"] += units
+                  elif kind in REDOWNLOADS:
+                      counts["redownloads"] += units
+                  elif kind in UPDATES:
+                      counts["updates"] += units
+              return day
+
+
+          def event(name, key, timestamp, properties):
+              return {"event": name, "uuid": str(uuid.uuid5(NAMESPACE, f"{name}|{key}")), "timestamp": timestamp,
+                      "properties": {"distinct_id": "asc-numbers-workflow", "$process_person_profile": False,
+                                     "$geoip_disable": True, "source": "asc", **properties}}
+
+
+          def group_event(group, counts, sessions, now):
+              return event("asc_testflight_group", f"{group}|{now.date().isoformat()}", now.isoformat(),
+                           {"group": group, **counts, "sessions_7d": sessions})
+
+
+          def store_events(day, per_platform, present):
+              stamp = f"{day}T12:00:00+00:00"
+              return [event("asc_store_day", f"{day}|{p}", stamp,
+                            {"day": day, "platform": p, **per_platform[p], "report": "present" if present else "none"})
+                      for p in PLATFORMS]
+
+
+          def run_event(testflight, sales, now):
+              return event("asc_numbers_run", now.isoformat(), now.isoformat(),
+                           {"testflight": testflight, "sales": sales, "dry_run": False})
+
+
+          # ---- Calls. A failure prints a label and a status only: never a URL, a query, a body or a header. ----
+
+          def b64(data):
+              return base64.urlsafe_b64encode(data).rstrip(b"=")
+
+          _token = {"value": None, "at": 0}
+
+          def token():
+              # ES256: openssl signs, and its DER answer becomes the 64 bytes r + s of a JWT.
+              if _token["value"] and time.time() - _token["at"] < 480:
+                  return _token["value"]
+              head = b64(json.dumps({"alg": "ES256", "kid": os.environ["ASC_KEY_ID"], "typ": "JWT"}).encode())
+              now = int(time.time())
+              body = b64(json.dumps({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 600,
+                                     "aud": "appstoreconnect-v1"}).encode())
+              signed = head + b"." + body
+              der = subprocess.run(["openssl", "dgst", "-sha256", "-sign", os.environ["KEY_PATH"]],
+                                   input=signed, capture_output=True, check=True).stdout
+              at = 2 if der[1] < 0x80 else 2 + (der[1] & 0x7F)
+              parts = []
+              for _ in range(2):
+                  size = der[at + 1]
+                  parts.append(int.from_bytes(der[at + 2:at + 2 + size], "big").to_bytes(32, "big"))
+                  at += 2 + size
+              _token["value"], _token["at"] = (signed + b"." + b64(parts[0] + parts[1])).decode(), time.time()
+              return _token["value"]
+
+
+          def get(label, url, raw=False):
+              """GET one Apple URL. Logs "<label>: HTTP <status>". Raises CallFailed on an HTTP error."""
+              request = urllib.request.Request(url, method="GET")
+              request.add_header("Authorization", "Bearer " + token())
+              try:
+                  with urllib.request.urlopen(request, timeout=60) as answer:
+                      data = answer.read()
+                      print(f"{label}: HTTP {answer.status}")
+                      return data if raw else (json.loads(data) if data else {})
+              except urllib.error.HTTPError as error:
+                  print(f"{label}: HTTP {error.code}")
+                  raise CallFailed(error.code) from None
+
+
+          def pages(label, path, query):
+              url = API + path + "?" + urllib.parse.urlencode(query)
+              while url:
+                  page = get(label, url)
+                  yield page
+                  url = (page.get("links") or {}).get("next")
+                  if url and not url.startswith(API + "/"):
+                      raise CallFailed(0)
+
+
+          def testflight(app, now):
+              events = []
+              groups = next(pages("groups", "/v1/betaGroups", {"filter[app]": app, "limit": "200",
+                                                               "fields[betaGroups]": "name,isInternalGroup"}))
+              found = {}
+              for g in groups.get("data", []):
+                  name = (g.get("attributes") or {}).get("name")
+                  if name in GROUPS and name not in found:
+                      found[name] = g["id"]
+              for name in GROUPS:
+                  print(f"group {name}: {'found' if name in found else 'missing'}")
+                  if name not in found:
+                      continue
+                  counts = tester_counts(pages(f"testers {name}", f"/v1/betaGroups/{found[name]}/betaTesters",
+                                               {"fields[betaTesters]": "state", "limit": "200"}))
+                  try:
+                      sessions = session_sum(pages(f"sessions {name}",
+                                                   f"/v1/betaGroups/{found[name]}/metrics/betaTesterUsages",
+                                                   {"groupBy": "betaTesters", "period": "P7D", "limit": "200"}))
+                  except CallFailed as failed:
+                      if failed.status != 404:
+                          raise
+                      sessions = 0  # no usage data for this group
+                  events.append(group_event(name, counts, sessions, now))
+              return events
+
+
+          def sales(app, sku, vendor, today):
+              """Returns (state, events). Reads the last 7 days; a late day is read again on the next runs."""
+              events = []
+              for back in range(1, 8):
+                  day = (today - datetime.timedelta(days=back)).isoformat()
+                  query = {"filter[frequency]": "DAILY", "filter[reportType]": "SALES",
+                           "filter[reportSubType]": "SUMMARY", "filter[version]": "1_0",
+                           "filter[vendorNumber]": vendor, "filter[reportDate]": day}
+                  try:
+                      raw = get(f"sales {day}", API + "/v1/salesReports?" + urllib.parse.urlencode(query), raw=True)
+                  except CallFailed as failed:
+                      if failed.status in (401, 403):
+                          print(f"sales {day}: forbidden")
+                          return "forbidden", []
+                      if failed.status != 404:
+                          raise
+                      if back >= 3:
+                          print(f"sales {day}: none")
+                          events += store_events(day, zero_day(), present=False)
+                      else:
+                          print(f"sales {day}: not ready")
+                      continue
+                  events += store_events(day, store_counts(gzip.decompress(raw).decode("utf-8"), app, sku), present=True)
+                  print(f"sales {day}: report")
+              return "ok", events
+
+
+          def send(events):
+              body = json.dumps({"api_key": os.environ["POSTHOG_KEY"].strip(), "batch": events}).encode()
+              request = urllib.request.Request(POSTHOG, data=body, method="POST",
+                                               headers={"Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(request, timeout=60) as answer:
+                      return answer.status
+              except urllib.error.HTTPError as error:
+                  return error.code
+
+
+          def main():
+              dry = os.environ.get("DRY_RUN") == "true"
+              if not dry and not os.environ.get("POSTHOG_KEY", "").strip():
+                  print("::error::POSTHOG_KEY is not set in environment release.")
+                  return 1
+              now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+              apps = get("apps", API + "/v1/apps?" + urllib.parse.urlencode(
+                  {"filter[bundleId]": os.environ["BUNDLE_ID"], "fields[apps]": "bundleId,sku"}))
+              if len(apps.get("data", [])) != 1:
+                  print("::error::The app was not found with this key.")
+                  return 1
+              app = apps["data"][0]["id"]
+              sku = (apps["data"][0].get("attributes") or {}).get("sku") or ""
+
+              events, tf_state = [], "ok"
+              try:
+                  events += testflight(app, now)
+              except CallFailed:
+                  tf_state = "error"
+              vendor = os.environ.get("ASC_VENDOR_NUMBER", "").strip()
+              if not vendor:
+                  print("::warning::ASC_VENDOR_NUMBER is not set in environment release: sales skipped.")
+                  sales_state = "skipped"
+              else:
+                  try:
+                      sales_state, sold = sales(app, sku, vendor, now.date())
+                      events += sold
+                  except CallFailed:
+                      sales_state = "error"
+                  except SalesFormat:
+                      print("sales: the report has an unknown format")
+                      sales_state = "error"
+              print(f"testflight: {tf_state}")
+              print(f"sales: {sales_state}")
+              if dry:
+                  print(f"events built: {len(events)} (not sent)")
+              else:
+                  events.append(run_event(tf_state, sales_state, now))
+                  status = send(events)
+                  if 200 <= status < 300:
+                      print(f"sent {len(events)} events: HTTP {status}")
+                  else:
+                      print(f"::error::PostHog: HTTP {status}, nothing sent")
+                      return 1
+              failed = tf_state == "error" or sales_state in ("error", "forbidden")
+              if failed:
+                  print("::error::A part failed; see the lines above.")
+              return 1 if failed else 0
+
+
+          if __name__ == "__main__":
+              try:
+                  sys.exit(main())
+              except SystemExit:
+                  raise
+              except BaseException as error:  # last resort: the class name only, never its text
+                  print(f"::error::stopped: {type(error).__name__}")
+                  sys.exit(1)
+          PY
