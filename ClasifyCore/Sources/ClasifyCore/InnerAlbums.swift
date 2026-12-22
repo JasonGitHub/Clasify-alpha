@@ -26,6 +26,9 @@ public struct InnerAlbums: Equatable, Sendable {
     public internal(set) var page: Double?
     /// F3: a song was picked here since the unfold, so a fold shows Now Playing on the outer.
     public internal(set) var picked = false
+    /// The songs read of an entry that opened (or whose bar Play was pressed) before its songs
+    /// were read, as the front's song panel reads them (`fetch(.albumPanel)`).
+    public internal(set) var songs: InnerSongRead?
 
     public init() {}
 }
@@ -40,6 +43,27 @@ public struct InnerLoad: Equatable, Sendable {
     /// When the read started: with no network it shows Can't Reach after `AppState.loadLimit`,
     /// as the front's lists do (CLA-365).
     public var since = 0.0
+}
+
+/// The songs read of one entry (`InnerAlbums.songs`): the entry, the read's token, its failure,
+/// and whether its first song plays when it comes (the bar's Play, as the front's list start).
+public struct InnerSongRead: Equatable, Sendable {
+    public var list: String
+    public var token: Int
+    public var failed = false
+    public var plays = false
+    /// When the read started: with no network, Can't Reach after `AppState.loadLimit`.
+    public var since = 0.0
+}
+
+/// What the open entry's song page shows.
+public enum InnerPageLook: Equatable, Sendable {
+    /// Its songs (or none: an empty list).
+    case songs
+    /// Its songs are being read, and none is known yet.
+    case loading
+    /// Its songs read failed. Opening it again reads again.
+    case cantReach
 }
 
 /// What the inner display shows (spec "Other states").
@@ -113,6 +137,13 @@ extension AppState {
     public var innerAlbum: Album? {
         let albums = coverFlowAlbums
         return albums.isEmpty ? nil : albums[min(innerIndex, albums.count - 1)]
+    }
+
+    /// The middle entry's song page: its songs, or the wait for them, or a failed read.
+    public var innerPage: InnerPageLook {
+        guard let id = innerAlbum?.id, let read = inner.songs, read.list == id else { return .songs }
+        if read.failed { return .cantReach }
+        return tracks(in: id).isEmpty ? .loading : .songs
     }
 
     /// The open album's fold at time `t`: 0 closed, 1 open (the sleeve and the song page).

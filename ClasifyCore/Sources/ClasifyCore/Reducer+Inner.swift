@@ -71,9 +71,12 @@ extension ReducerRun {
             innerPlay(album.id, songs[row])
         case .barPlay:
             // Nothing played yet: the bar's song, the middle album's first. Else the bar's Play is
-            // the lock card's key (`.transport(.playPause)`).
-            guard s.current == nil, let song = s.tracks(in: album.id).first(where: { !$0.missing }) else { return }
-            innerPlay(album.id, song)
+            // the lock card's key (`.transport(.playPause)`). An entry with no song known yet (a
+            // playlist not read) reads first, and its first song plays when it comes, as the
+            // front's Cover Flow start does. An album's songs from the albums list play at once.
+            guard s.current == nil else { return }
+            if let song = s.tracks(in: album.id).first(where: { !$0.missing }) { return innerPlay(album.id, song) }
+            innerReadSongs(album.id, plays: true)
         case .barSongTap:
             // The bar's song goes to its album; in the middle already, it opens.
             let albums = s.coverFlowAlbums
@@ -116,8 +119,37 @@ extension ReducerRun {
         s.inner.load?.failed = !ok
     }
 
+    /// Entry `id`'s songs were not read yet (`.albumPanel`, as the front's song panel): reads
+    /// them, once, and true. A read that runs for it is kept (`plays` added); a failed one reads
+    /// again. Read before: false, and an old copy reads again quietly, as the front's panel.
+    @discardableResult mutating func innerReadSongs(_ id: String, plays: Bool) -> Bool {
+        let panel = Screen.albumPanel(album: id)
+        if s.isLoaded(panel) { refreshIfStale(panel); return false }
+        if let read = s.inner.songs, read.list == id, !read.failed {
+            if plays { s.inner.songs?.plays = true }
+            return true
+        }
+        s.tok += 1
+        s.inner.songs = InnerSongRead(list: id, token: s.tok, plays: plays, since: now)
+        fetch(panel)
+        return true
+    }
+
+    /// The answer of an entry's songs read: a failure shows Can't Reach on its page; with the
+    /// bar's Play waiting, its first song plays when that entry is still in the middle.
+    mutating func innerSongsAnswered(ok: Bool) {
+        guard let read = s.inner.songs else { return }
+        guard ok else { s.inner.songs?.failed = true; return }
+        s.inner.songs = nil
+        guard read.plays, s.current == nil, s.innerLook == .albums, s.innerAlbum?.id == read.list,
+            let song = s.tracks(in: read.list).first(where: { !$0.missing }) else { return }
+        innerPlay(read.list, song)
+    }
+
     /// The album opens (`open`) or closes from where its fold is now, at the speed it has.
+    /// An entry that opens reads its songs when they were never read.
     mutating func innerOpen(_ open: Bool) {
+        if open, let id = s.innerAlbum?.id { innerReadSongs(id, plays: false) }
         let p = s.innerFold(at: now), speed = s.inner.move?.speed(at: now) ?? 0
         s.inner.page = nil
         s.inner.open = open
