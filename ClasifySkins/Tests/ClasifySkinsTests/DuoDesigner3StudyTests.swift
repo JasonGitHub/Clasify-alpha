@@ -189,15 +189,26 @@ extension PocketSnapshotTests {
 
     /// Film (CI only): the song panel at 4:3 on the iPhone body with 20 songs and the playing-song
     /// bar, the selection going down one row at a time to the end (8 frames a step at 60 fps).
-    @Test func designer3PanelFilm() throws {
+    /// `bar` false: the setting's default (no playing-song bar), 6 rows; the scroll bar shows
+    /// while the wheel moves (`scrollUntil`), as it does on each step.
+    @Test(arguments: [true, false])
+    func designer3PanelFilm(bar: Bool) throws {
         guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
-        let folder = URL(fileURLWithPath: dir).appendingPathComponent("duo-4x3/designer3/film-panel")
+        let folder = URL(fileURLWithPath: dir).appendingPathComponent("duo-4x3/designer3/film-panel\(bar ? "" : "-nobar")")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let measures = Self.designer3Panel(Self.duoFourThree)
+        let shown = bar ? 5 : 6
         var frame = 0
         for sel in 0..<20 {
-            let c = PanelCase(name: "film", dark: false, songs: 20, scrolled: false, bar: true, sel: sel, off: max(0, sel - 4))
-            let (state, art) = panelState(c, phone: true)
+            let c = PanelCase(name: "film", dark: false, songs: 20, scrolled: false, bar: bar, sel: sel, off: max(0, sel - shown + 1))
+            let made = panelState(c, phone: true)
+            var state = made.0
+            let art = made.1
+            if !bar { state.scrollUntil = 999 }  // the wheel moves: the scroll bar shows
+            if !bar, sel == 9 {
+                try designer3Shot(designer3Phone(state, measures: measures, artwork: art, time: 1), size: Self.duoSize, scale: 3,
+                                  "panel-phone43-20-nobar-scrollbar")
+            }
             let shot = try designer3Screen(designer3Phone(state, measures: measures, artwork: art, time: 1), measures: measures)
             let png = try #require(shot.representation(using: .png, properties: [:]))
             for _ in 0..<8 {
