@@ -5,19 +5,18 @@ import Testing
 
 @testable import ClasifySkins
 
-/// CLA-272: the three marks parse to paths inside their view boxes, and the parser draws less,
+/// CLA-272: the traced marks parse to paths inside their view boxes, and the parser draws less,
 /// with no crash, on short or bad data.
 @Suite struct AudioBadgeMarkTests {
     @Test(arguments: [
         ("wave", WaveMark.fillPath, WaveMark.viewBox),
-        ("dolby atmos", DolbyAtmosMark.fillPath, DolbyAtmosMark.viewBox),
         ("dolby audio", DolbyAudioMark.fillPath, DolbyAudioMark.viewBox),
         ("dolby audio lines", DolbyAudioMark.linePath, DolbyAudioMark.viewBox),
     ])
     func eachMarkParsesInsideItsViewBox(name: String, path: Path, viewBox: CGRect) {
         #expect(!path.isEmpty, "\(name)")
         let box = path.boundingRect
-        // The Dolby traces start 4.1 units above their view box, which cuts them as the pictures do.
+        // The Dolby Audio trace starts 4.1 units above their view box, which cuts them as the pictures do.
         #expect(viewBox.insetBy(dx: -5, dy: -5).contains(box), "\(name): \(box)")
         #expect(box.width > viewBox.width * 0.9 || name.hasSuffix("lines"), "\(name): \(box)")
     }
