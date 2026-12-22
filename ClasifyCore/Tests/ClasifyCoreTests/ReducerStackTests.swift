@@ -87,6 +87,7 @@ import Testing
 
         static func run(_ arg: UnsafeMutableRawPointer?) -> UnsafeMutableRawPointer? {
             guard let arg else { return nil }
+            DeepRun.markInPlace()  // #1194: the script's `send` runs here, on the measured stack
             Unmanaged<Work>.fromOpaque(arg).takeRetainedValue().body()
             return nil
         }

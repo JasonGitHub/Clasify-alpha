@@ -7,7 +7,7 @@ import Testing
     /// One action, with its `.track` effects: the shared `send` leaves them out.
     @discardableResult
     func send(_ s: inout AppState, _ action: Action, now: Double) -> [Effect] {
-        reduce(&s, action, Dependencies(now: { now }, random: { _ in 0 }))
+        reduceDeep(&s, action, Dependencies(now: { now }, random: { _ in 0 }))
     }
 
     func hints(_ fx: [Effect]) -> [BetaEvent] {

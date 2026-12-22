@@ -8,7 +8,7 @@ import Testing
 
     /// The two pay events of an action. Not the shared `send`, which drops `.track` (Codex on #610).
     func events(_ s: inout AppState, _ action: Action, now: Double = 100) -> [BetaEvent] {
-        reduce(&s, action, Dependencies(now: { now }, random: { _ in 0 })).compactMap {
+        reduceDeep(&s, action, Dependencies(now: { now }, random: { _ in 0 })).compactMap {
             if case .track(let e) = $0, e == .payShown || e == .joinPressed { e } else { nil }
         }
     }
