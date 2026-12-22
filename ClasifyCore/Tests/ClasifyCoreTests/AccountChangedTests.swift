@@ -76,7 +76,7 @@ import Testing
         var s = playingAppleMusic(on: .phone)
         s.settings.shuffle = !s.settings.shuffle
         let before = s
-        let fx = reduce(&s, .accountChanged, Dependencies(now: { 100 }, random: { _ in 0 }))
+        let fx = reduceDeep(&s, .accountChanged, Dependencies(now: { 100 }, random: { _ in 0 }))
         #expect(!fx.contains { !$0.isNotTrack })
         #expect(s.settings == before.settings && s.activated == before.activated)
     }

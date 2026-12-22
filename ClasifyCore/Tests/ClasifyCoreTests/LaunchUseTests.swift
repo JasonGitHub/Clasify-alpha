@@ -6,7 +6,7 @@ import Testing
 /// myPod skips, the longest pause, losses of control while playing or paused, and outside music.
 @Suite struct LaunchUseTests {
     func events(_ s: inout AppState, _ action: Action, now: Double) -> [BetaEvent] {
-        reduce(&s, action, Dependencies(now: { now }, random: { _ in 0 })).compactMap { (fx: Effect) -> BetaEvent? in
+        reduceDeep(&s, action, Dependencies(now: { now }, random: { _ in 0 })).compactMap { (fx: Effect) -> BetaEvent? in
             if case .track(let event) = fx { return event }
             return nil
         }
