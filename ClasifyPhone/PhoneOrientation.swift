@@ -38,7 +38,14 @@ import UIKit
             guard now != last else { continue }
             last = now
             PlayLog.shared.add("sideways: \(now ? "allowed" : "not allowed")")
-            scene.setNeedsUpdateOfSupportedInterfaceOrientations()
+            // The view controllers on screen ask iOS again (a view controller's call, iOS 16).
+            for window in scene.windows {
+                var controller = window.rootViewController
+                while let shown = controller {
+                    shown.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    controller = shown.presentedViewController
+                }
+            }
         }
     }
 }
