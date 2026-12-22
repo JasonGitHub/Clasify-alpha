@@ -16,7 +16,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
       - run: xcodebuild -version
@@ -47,6 +47,29 @@ jobs:
           xcrun simctl help > shots/simctl-help.txt 2>&1 || true
           xcrun simctl io help > shots/simctl-io-help.txt 2>&1 || true
           xcrun simctl io booted screenshot --help >> shots/simctl-io-help.txt 2>&1 || true
+          # The iPhone 17 of run 51058998499: every shot came after the walk ended (runner slow).
+          u17=$(xcrun simctl create shots-17 "iPhone 17" com.apple.CoreSimulator.SimRuntime.iOS-27-2)
+          xcrun simctl boot "$u17"
+          xcrun simctl bootstatus "$u17" -b > /dev/null
+          xcrun simctl install "$u17" "$app"
+          sleep 3
+          xcrun simctl launch --console-pty "$u17" "$id" -SimWalk -SimShots > shots/iphone-17-log.txt 2>&1 & run=$!
+          sleep 2
+          tmp="$(xcrun simctl get_app_container "$u17" "$id" data)/tmp"
+          taken=""
+          while kill -0 "$run" 2>/dev/null; do
+            for name in $(tr -d '\r' < shots/iphone-17-log.txt | sed -n 's/.*simwalk shot: \([a-z-]*\)$/\1/p'); do
+              case " $taken " in *" $name "*) ;; *)
+                xcrun simctl io "$u17" screenshot "shots/iphone-17-$name.png" > /dev/null 2>&1 || true
+                mkdir -p "$tmp" && touch "$tmp/simwalk-shot-$name" || true
+                taken="$taken $name" ;;
+              esac
+            done
+            sleep 0.3
+          done
+          grep -a -E 'simshots|simwalk step|simwalk shot' shots/iphone-17-log.txt | tr -d '\r' | sed 's/^/iphone-17: /' | tee -a shots/summary.txt || true
+          xcrun simctl shutdown "$u17" || true
+          xcrun simctl delete "$u17" || true
           # Run 51058998499 took the 9 other phones; this run is the iPhone Duo only. Its two
           # displays: "primary" (outer) and "primary-1" (inner). Pass 1 as it boots (the app on
           # the outer display, shots of both displays); pass 2 with the outer display powered off.
@@ -66,7 +89,7 @@ jobs:
             fi
             log="shots/iphone-duo-$pass-log.txt"
             xcrun simctl launch --console-pty --terminate-running-process "$udid" "$id" -SimWalk -SimShots > "$log" 2>&1 & run=$!
-            ( sleep 240; xcrun simctl terminate "$udid" "$id" ) & dog=$!
+            ( sleep 600; xcrun simctl terminate "$udid" "$id" ) & dog=$!
             sleep 2
             tmp="$(xcrun simctl get_app_container "$udid" "$id" data)/tmp"
             taken=""

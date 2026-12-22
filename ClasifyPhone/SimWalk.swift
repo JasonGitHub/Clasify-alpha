@@ -421,9 +421,10 @@ actor SimWalkCovers {
         try? FileManager.default.removeItem(at: done)
         PlayLog.shared.add("simwalk shot: \(name)")
         let start = Date()
-        let taken = await until(30) { FileManager.default.fileExists(atPath: done.path) }
+        let limit: Double = ProcessInfo.processInfo.arguments.contains("-SimShots") ? 120 : 30  // device shots: slow runner
+        let taken = await until(limit) { FileManager.default.fileExists(atPath: done.path) }
         let ms = Int(Date().timeIntervalSince(start) * 1000)
-        PlayLog.shared.add("simwalk shot \(name): " + (taken ? "taken in \(ms) ms" : "not taken in 30 s"))
+        PlayLog.shared.add("simwalk shot \(name): " + (taken ? "taken in \(ms) ms" : "not taken in \(Int(limit)) s"))
     }
 
     private func step(_ name: String, _ ok: Bool) {
