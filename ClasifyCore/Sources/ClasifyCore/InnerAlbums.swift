@@ -1,0 +1,152 @@
+import Foundation
+
+/// #1170 (Jason's build OKs 01:07 and 01:18 JST 12-23): the album screen of the iPhone Duo's
+/// inner display, held wide (`PhoneScreen.wide`). It works by touch, with no wheel, over the same
+/// albums as Cover Flow (`coverFlowAlbums`). Its state lives beside the stack: the outer display's
+/// screens stay as they are, and show again after a fold (plan F2, F8).
+public struct InnerAlbums: Equatable, Sendable {
+    /// The album in the middle, by ID, so a library change keeps it. Nil: the first album.
+    public internal(set) var middle: String?
+    /// A finger on the strip: the place where it came down and the covers it moved since (+ =
+    /// toward the first album, as `.flowDrag`'s travel).
+    public internal(set) var drag: InnerDrag?
+    /// The glide to the middle album after a lift (or a tap on a side cover).
+    public internal(set) var glide: CoverFlowSpring?
+    /// The middle album is open: its cover on the left page, its songs on the right.
+    public internal(set) var open = false
+    /// The albums list read that the inner screen started (`fetch`), as a loading frame holds it:
+    /// the read's token, and its failure, which shows "Can't Reach Apple Music".
+    public internal(set) var load: InnerLoad?
+    /// F4: the album was open at the fold, so the next unfold keeps it in the middle (closed).
+    public internal(set) var keepMiddle = false
+    /// The open move after a tap, a close or a page lift: the fold's place from 0 (closed) to
+    /// 1 (open), toward `open`.
+    public internal(set) var move: CoverFlowSpring?
+    /// A finger on the song page: the fold's place, 0 closed to 1 open.
+    public internal(set) var page: Double?
+    /// F3: a song was picked here since the unfold, so a fold shows Now Playing on the outer.
+    public internal(set) var picked = false
+
+    public init() {}
+}
+
+public struct InnerDrag: Equatable, Sendable {
+    public var start: Double, travel: Double
+}
+
+public struct InnerLoad: Equatable, Sendable {
+    public var token: Int
+    public var failed = false
+}
+
+/// What the inner display shows (spec "Other states").
+public enum InnerLook: Equatable, Sendable {
+    /// Today's screen: not the inner display held wide, first run, Apple Music access off, not
+    /// Apple Music, or a screen that takes the whole device (pay, the ended beta).
+    case today
+    /// The albums list was never read: empty covers with a passing light.
+    case loading
+    /// The read failed: "Can't Reach Apple Music", Try Again.
+    case cantReach
+    /// Read, with no album: "No Albums Yet", Open Apple Music.
+    case noAlbums
+    case albums
+}
+
+/// The mock's motion (`flow.js`): every number in one place, pinned by a test.
+public enum InnerStripPhysics {
+    /// Past an end, the strip moves this part of the finger's travel.
+    public static let give = 0.35
+    /// A lift goes to the album nearest to where the strip would be this long later.
+    public static let lead = 0.3
+    /// The glide: a critically damped spring, w 12 per second.
+    public static let glideResponse = 2 * Double.pi / 12
+    /// The album's opening and closing: w 10.5 per second.
+    public static let openResponse = 2 * Double.pi / 10.5
+    /// Points of finger travel for one cover, and for the whole fold of the song page.
+    public static let pointsPerCover = 165.0, pointsPerFold = 400.0
+    /// A page swipe lifted under this (with `closeLead` seconds of its speed) closes the album.
+    public static let closeBelow = 0.62, closeLead = 0.18
+
+    /// The strip's place while a finger drags it: like `CoverFlowSwipe.pos`, but it gives past the ends.
+    public static func pos(start: Double, travel: Double, count: Int) -> Double {
+        let last = Double(max(count - 1, 0))
+        let q = start - travel
+        if q < 0 { return q * give }
+        if q > last { return last + (q - last) * give }
+        return q
+    }
+
+    /// The album a lift at `place` with `velocity` (covers a second, + toward the last) glides to.
+    public static func target(place: Double, velocity: Double, count: Int) -> Int {
+        let ahead = (place + velocity * lead).rounded()
+        return Int(min(max(ahead, 0), Double(max(count - 1, 0))))
+    }
+}
+
+extension AppState {
+    /// #1170: what the inner display shows now.
+    public var innerLook: InnerLook {
+        guard platform == .phone, phoneScreen == .wide, setupDone, signedIn, service == .appleMusic,
+            let base = stack.first, base.screen == .main,
+            !stack.contains(where: { Self.innerHides.contains($0.screen) }) else { return .today }
+        if !isLoaded(.coverFlow) { return inner.load?.failed == true ? .cantReach : .loading }
+        return coverFlowAlbums.isEmpty ? .noAlbums : .albums
+    }
+
+    /// The album screen shows on the inner display (any look but today's screen).
+    public var innerShows: Bool { innerLook != .today }
+
+    /// Screens that keep today's screen on the inner display.
+    static let innerHides: [Screen] = [.accessOff, .pay, .betaEnded, .noSongs]
+
+    /// The middle album's index in `coverFlowAlbums` (0 when its album is gone or none was set).
+    public var innerIndex: Int {
+        guard let id = inner.middle else { return 0 }
+        return coverFlowAlbums.firstIndex { $0.id == id } ?? 0
+    }
+
+    /// The middle album (nil with no album).
+    public var innerAlbum: Album? {
+        let albums = coverFlowAlbums
+        return albums.isEmpty ? nil : albums[min(innerIndex, albums.count - 1)]
+    }
+
+    /// The open album's fold at time `t`: 0 closed, 1 open (the sleeve and the song page).
+    public func innerFold(at t: Double) -> Double {
+        if let p = inner.page { return p }
+        if let m = inner.move { return min(max(m.pos(at: t), 0), 1) }
+        return inner.open ? 1 : 0
+    }
+
+    /// The song the bar shows: the one that plays or the last run's (paused, CLA-331). With
+    /// none, the middle album's first song (spec 7), but not while loading. No bar: nil.
+    public var innerBar: TrackRef? {
+        let look = innerLook
+        guard look == .albums || look == .loading else { return nil }
+        if let current { return current }
+        guard look == .albums, let album = innerAlbum, let first = innerFirstSong(album.id) else { return nil }
+        return TrackRef(playlist: album.id, track: first)
+    }
+
+    /// The first song of album `id` that can play (no missing file).
+    func innerFirstSong(_ id: String) -> String? { tracks(in: id).first { !$0.missing }?.id }
+
+    /// The Cover Flow entry of the song that plays: its playlist when Cover Flow shows it, else
+    /// its album.
+    var innerPlayingAlbum: String? {
+        guard let ref = current else { return nil }
+        if coverFlowIndex[ref.playlist] != nil { return ref.playlist }
+        return track(ref).flatMap(coverFlowAlbumID)
+    }
+
+    /// The strip's place at time `t` (the reducer's clock): under the finger, gliding, or at rest.
+    public func innerPlace(at t: Double) -> Double {
+        let count = coverFlowAlbums.count
+        if let d = inner.drag { return InnerStripPhysics.pos(start: d.start, travel: d.travel, count: count) }
+        // The glide's target is always the middle album's place when it started: count from the
+        // middle album's place now, so a library change that moves the album moves the glide too.
+        if let g = inner.glide { return Double(innerIndex) + g.pos(at: t) - g.target }
+        return Double(innerIndex)
+    }
+}

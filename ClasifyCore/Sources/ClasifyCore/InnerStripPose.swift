@@ -9,20 +9,21 @@ import Foundation
 public enum InnerStripPose {
     /// The middle cover's side and top, and the fold's x (the screen's center). Top 92: the
     /// spacing of Jason's build OK 01:18 JST 12-23 (was 78).
-    public static let side = 340.0, top = 92.0, center = 475.5
+    public static let side = InnerMeasures.duo.side, top = InnerMeasures.duo.top, center = InnerMeasures.duo.center
     /// The title's line top, this far under the cover; the subtitle's, this far under the
     /// title's line (33 high). Spacing of 01:18 JST 12-23.
-    public static let titleGap = 30.0, titleLine = 33.0, subtitleGap = 7.0
+    public static let titleGap = InnerMeasures.duo.titleGap, titleLine = InnerMeasures.duo.titleLine,
+        subtitleGap = InnerMeasures.duo.subtitleGap
     /// The first side cover's center, from the middle; each one after it, this much more.
-    public static let first = 250.0, step = 44.0
+    public static let first = InnerMeasures.duo.first, step = InnerMeasures.duo.step
     /// The first side cover's depth (points back), then this much more for each one after it.
-    public static let depth = 180.0, deeper = 22.0
+    public static let depth = InnerMeasures.duo.depth, deeper = InnerMeasures.duo.deeper
     /// The side covers' turn, in degrees.
     public static let turn = 65.0
     /// The perspective's distance (the mock's `perspective(1400px)`).
     public static let perspective = 1400.0
     /// Covers this far from the place, or nearer, are drawn: 5 on each side and the next one coming in.
-    public static let seen = 6.0
+    public static let seen = InnerMeasures.duo.seen
     /// An open album pushes the side covers this far out, and they fade.
     public static let openPush = 300.0
 
@@ -51,32 +52,32 @@ public enum InnerStripPose {
         public var scale: Double { InnerStripPose.perspective / (InnerStripPose.perspective + back) }
     }
 
-    /// The pose of cover `index` with the strip at `place`, the album `open` (0 = closed, 1 = open).
-    /// Nil: not drawn.
-    public static func cover(_ index: Int, place: Double, open: Double = 0) -> Cover? {
-        let d = Double(index) - place, m = abs(d)
+    /// The pose of cover `index` with the strip at `place`, the album `open` (0 = closed, 1 = open),
+    /// in the sizes `m` (#1184: `.side` on a phone on its side). Nil: not drawn.
+    public static func cover(_ index: Int, place: Double, open: Double = 0, in m: InnerMeasures = .duo) -> Cover? {
+        let d = Double(index) - place, a = abs(d)
         let s: Double = d > 0 ? 1 : d < 0 ? -1 : 0
-        if m > seen || open > 0.999 { return nil }
-        let k = min(m, 1), f = max(0, m - 1)
+        if a > m.seen || open > 0.999 { return nil }
+        let k = min(a, 1), f = max(0, a - 1)
         // No jerk where a cover joins the stack; each cover further out sits a little deeper and darker.
-        let near = first * (0.6 * k + 1.8 * k * k - 1.4 * k * k * k) + step * (k * k * k - k * k)
-        let x = s * (m > 1 ? first + f * step : near) + s * openPush * open
-        let back = depth * k * k * (3 - 2 * k) + deeper * f
+        let near = m.first * (0.6 * k + 1.8 * k * k - 1.4 * k * k * k) + m.step * (k * k * k - k * k)
+        let x = s * (a > 1 ? m.first + f * m.step : near) + s * openPush * open
+        let back = m.depth * k * k * (3 - 2 * k) + m.deeper * f
         return Cover(
             x: x, back: back, angle: -s * turn * sin(k * .pi / 2),
-            order: 200 - Int((m * 20).rounded()),
-            opacity: m < 0.5 ? 1 : max(0, 1 - 1.5 * open),
-            dark: 0.2 * k + min(0.44, 0.1 * f),
+            order: 200 - Int((a * 20).rounded()),
+            opacity: a < 0.5 ? 1 : max(0, 1 - 1.5 * open),
+            dark: 0.2 * k + min(m.darkCap, m.dim * f),
             shade: min(1, f), shadeSide: s == 0 ? 1 : s,
             edge: 1 - 0.6 * min(1, f))
     }
 
     /// The covers to draw at `place`, back to front.
-    public static func covers(count: Int, place: Double, open: Double = 0) -> [(index: Int, pose: Cover)] {
+    public static func covers(count: Int, place: Double, open: Double = 0, in m: InnerMeasures = .duo) -> [(index: Int, pose: Cover)] {
         guard count > 0 else { return [] }
-        let lo = max(0, Int((place - seen).rounded(.up))), hi = min(count - 1, Int((place + seen).rounded(.down)))
+        let lo = max(0, Int((place - m.seen).rounded(.up))), hi = min(count - 1, Int((place + m.seen).rounded(.down)))
         guard lo <= hi else { return [] }
-        return (lo...hi).compactMap { i in cover(i, place: place, open: open).map { (index: i, pose: $0) } }
+        return (lo...hi).compactMap { i in cover(i, place: place, open: open, in: m).map { (index: i, pose: $0) } }
             .sorted { ($0.pose.order, $0.index) < ($1.pose.order, $1.index) }
     }
 
