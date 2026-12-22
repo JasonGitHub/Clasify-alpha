@@ -133,7 +133,7 @@ import Testing
         let renderer = ImageRenderer(content: view)
         renderer.scale = 1
         let shot = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
-        func gray(_ x: Double) -> Double { shot.colorAt(x: Int(x), y: 200)?.usingColorSpace(.sRGB)?.redComponent ?? -1 }
+        func gray(_ x: Double) -> Double { (shot.colorAt(x: Int(x), y: 200)?.usingColorSpace(.sRGB)?.redComponent).map(Double.init) ?? -1 }
         for x in [10.0, 40, 478, 916, 946] {
             let want = layout.fade(atX: x)
             #expect(abs(gray(x) - want) < 0.06, "x \(x): \(gray(x)), want \(want)")
