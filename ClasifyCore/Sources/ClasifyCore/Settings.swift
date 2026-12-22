@@ -70,7 +70,6 @@ public struct Settings: Equatable, Sendable {
     public var coverFlowShows = CoverFlowShows.all
     /// CLA-259: what an artist opens as (Apple Music). My songs by default: an absent key.
     public var artistShows = ArtistShows.mySongs
-    public var nowPlayingBar = false
     /// Card AN.1 (CLA-43, change 346): the menu bar icon that shows and hides myPod. On by default.
     public var menuBar = true
     public var service = MusicService.spotify
@@ -133,7 +132,6 @@ public struct Settings: Equatable, Sendable {
         static let haptics = "settings.haptics"
         static let coverFlowShows = "settings.coverFlow"
         static let artistShows = "settings.artists"
-        static let nowPlayingBar = "settings.nowPlayingBar"
         static let menuBar = "settings.menuBar"
         static let service = "settings.service"
         static let searchOn = "search.on"
@@ -183,7 +181,6 @@ public struct Settings: Equatable, Sendable {
         haptics = store.string(forKey: Key.haptics).flatMap(HapticsLevel.init(rawValue:)) ?? .light
         if let v = store.string(forKey: Key.coverFlowShows).flatMap(CoverFlowShows.init(rawValue:)) { coverFlowShows = v }
         if let v = store.string(forKey: Key.artistShows).flatMap(ArtistShows.init(rawValue:)) { artistShows = v }
-        if let v = store.string(forKey: Key.nowPlayingBar).flatMap({ Bool($0) }) { nowPlayingBar = v }
         if let v = store.string(forKey: Key.menuBar).flatMap({ Bool($0) }) { menuBar = v }
         if let v = store.string(forKey: Key.service).flatMap(MusicService.init(rawValue:)) { service = v }
         searchOn = ["true", "1"].contains(store.string(forKey: Key.searchOn))
@@ -260,7 +257,6 @@ public struct Settings: Equatable, Sendable {
         store.set(haptics == .light ? nil : haptics.rawValue, forKey: Key.haptics)  // absent = Light
         store.set(coverFlowShows.rawValue, forKey: Key.coverFlowShows)
         store.set(artistShows.rawValue, forKey: Key.artistShows)
-        store.set(String(nowPlayingBar), forKey: Key.nowPlayingBar)
         store.set(String(menuBar), forKey: Key.menuBar)
         store.set(service.rawValue, forKey: Key.service)
         store.set(String(setupDone), forKey: Key.setupDone)
@@ -300,7 +296,7 @@ extension AppState {
         get {
             var v = Settings()
             (v.shuffle, v.repeatMode, v.deviceColor, v.clicker, v.lockScreen) = (shuffle, repeatMode, deviceColor, clicker, lockScreen)
-            (v.nowPlayingBar, v.menuBar) = (nowPlayingBar, menuBar)
+            v.menuBar = menuBar
             v.audioQuality = audioQuality
             v.screenGlass = features.screenGlassChoice ? screenGlass : nil  // CLA-227: the Mac saves nothing
             v.keepScreenOn = keepScreenOn
@@ -333,7 +329,7 @@ extension AppState {
         set {
             (shuffle, repeatMode, deviceColor, clicker, lockScreen) =
                 (newValue.shuffle, newValue.repeatMode, newValue.deviceColor, newValue.clicker, newValue.lockScreen)
-            (nowPlayingBar, menuBar) = (newValue.nowPlayingBar, newValue.menuBar)
+            menuBar = newValue.menuBar
             audioQuality = newValue.audioQuality
             // CLA-227: the phone shows White until a choice is saved; the Mac is always Blue.
             screenGlass = features.screenGlassChoice ? newValue.screenGlass ?? .white : .blue

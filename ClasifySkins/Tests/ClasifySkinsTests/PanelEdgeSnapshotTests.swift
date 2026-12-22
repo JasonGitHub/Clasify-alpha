@@ -10,27 +10,26 @@ import Testing
 /// closer. CLA-329 (Jason 12:40 JST 12-15): its top bar with a soft blend, softer text shadows,
 /// no dark line, and a soft shadow on the list (cases first-selected and end). Real-size pictures for Designer 2's MATCH (spec song-panel-edge-build-spec.md):
 /// the SE and the Pro Max (White and Blue screen) and the Mac, 2x and 1x, with the panel over
-/// light covers, dark covers, a short list, a long list scrolled to the middle and the Now
-/// Playing bar row (`phone-<phone>-cla327-<glass>-<case>.png`, `pocket-cla327-<case>.png`,
+/// light covers, dark covers, a short list and a long list scrolled to the middle
+/// (`phone-<phone>-cla327-<glass>-<case>.png`, `pocket-cla327-<case>.png`,
 /// and `...-1x.png`). Plus one frame of the turn (`cla327-turn-<phone|mac>.png`).
 extension PocketSnapshotTests {
-    /// The cases of the MATCH list: the covers' brightness, the songs, the scroll and the bar.
+    /// The cases of the MATCH list: the covers' brightness, the songs and the scroll.
     struct PanelCase {
-        let name: String, dark: Bool, songs: Int, scrolled: Bool, bar: Bool
+        let name: String, dark: Bool, songs: Int, scrolled: Bool
         /// CLA-329: the selected row and the first row on screen, when not the defaults.
         var sel: Int? = nil, off: Int? = nil
     }
 
     static let panelCases = [
-        PanelCase(name: "light", dark: false, songs: 9, scrolled: false, bar: false),
-        PanelCase(name: "dark", dark: true, songs: 9, scrolled: false, bar: false),
-        PanelCase(name: "short", dark: false, songs: 3, scrolled: false, bar: false),
-        PanelCase(name: "long-middle", dark: false, songs: 24, scrolled: true, bar: false),
-        PanelCase(name: "bar", dark: false, songs: 24, scrolled: true, bar: true),
+        PanelCase(name: "light", dark: false, songs: 9, scrolled: false),
+        PanelCase(name: "dark", dark: true, songs: 9, scrolled: false),
+        PanelCase(name: "short", dark: false, songs: 3, scrolled: false),
+        PanelCase(name: "long-middle", dark: false, songs: 24, scrolled: true),
         // CLA-329: the bar's shadow over the blue first row, and a row partly under the bar (the
         // list at its end).
-        PanelCase(name: "first-selected", dark: false, songs: 9, scrolled: false, bar: false, sel: 0),
-        PanelCase(name: "end", dark: true, songs: 24, scrolled: true, bar: false, sel: 23, off: 23),
+        PanelCase(name: "first-selected", dark: false, songs: 9, scrolled: false, sel: 0),
+        PanelCase(name: "end", dark: true, songs: 24, scrolled: true, sel: 23, off: 23),
     ]
 
     static let lightCovers: [(CGFloat, CGFloat, CGFloat)] = [
@@ -56,13 +55,7 @@ extension PocketSnapshotTests {
         s.library[0].tracks = tracks
         if let i = s.library.firstIndex(where: { $0.id == Playlist.libraryID }) { s.library[i].tracks = tracks }
         s.coverFlowShows = .albumsOnly
-        if c.bar {
-            s.nowPlayingBar = true
-            s.current = TrackRef(playlist: Playlist.likedSongsID, track: "e3-0")
-            s.isPlaying = true; s.t = 61
-        } else {
-            s.current = nil; s.isPlaying = false
-        }
+        s.current = nil; s.isPlaying = false
         if phone { s.screenGlass = glass }
         s.refreshArt()
         var panel = Frame(screen: .albumPanel(album: prefix + "e3"))
