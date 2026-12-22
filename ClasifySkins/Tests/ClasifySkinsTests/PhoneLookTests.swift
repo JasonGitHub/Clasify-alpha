@@ -67,7 +67,8 @@ import Testing
     /// 466 x 678 point display, with Designer 2's MATCH numbers for the 3 point ring.
     @Test func theDuoOuterDisplayPlacesThe43ScreenAndTheWheelAsTheSpecSays() {
         let look = PhoneLook.outer43(size: CGSize(width: 466, height: 678), safe: EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 84))
-        let ring = look.screen.insetBy(dx: -3, dy: -3)  // `PhoneBezel`: 2 point rim and 1 point line
+        #expect(PhoneLook.Outer43.ring == PhoneBezel.rimWidth + 1)  // `PhoneBezel`: 2 point rim and 1 point line
+        let ring = look.screen.insetBy(dx: -3, dy: -3)
         #expect(abs(ring.minX - 65.67) < 0.01 && abs(ring.maxX - 400.33) < 0.01)  // the right edge at the camera's left edge
         #expect(abs(ring.minY - 41.67) < 0.01 && abs(ring.maxY - 294.17) < 0.01)
         #expect(abs(look.screen.minX - 68.67) < 0.01 && abs(look.screen.maxX - 397.33) < 0.01)

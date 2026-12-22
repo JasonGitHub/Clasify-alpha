@@ -55,8 +55,9 @@ public struct PhoneLook: Equatable, Sendable {
     enum Outer43 {
         /// The ring's outer edge: this far from each side (the camera on the right) and from the top.
         static let ringSide: CGFloat = 65.67, ringTop: CGFloat = 41.67
-        /// The ring outside the lit screen: `PhoneBezel`'s rim and its 1 point line.
-        static let ring: CGFloat = PhoneBezel.rimWidth + 1
+        /// The ring outside the lit screen: `PhoneBezel`'s 2 point rim and its 1 point line. A
+        /// number, not `PhoneBezel.rimWidth + 1`: a view's statics are main actor (a test checks it).
+        static let ring: CGFloat = 3
         /// The wheel: 251 / 466 of the width, 65 points under the ring.
         static let wheelShare: CGFloat = 251.0 / 466.0, wheelGap: CGFloat = 65
     }
