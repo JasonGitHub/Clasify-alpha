@@ -33,36 +33,97 @@ import Testing
         #expect(PhoneScreen.sideMaxHeight == 440)
     }
 
-    /// States on a wide window: the mask and the screen never disagree.
-    static func states() -> [(String, AppState)] {
-        var list: [(String, AppState)] = [("albums", InnerAlbumsTests.wide()), ("no albums", InnerAlbumsTests.wide([]))]
-        var loading = InnerAlbumsTests.wide(); loading.loadedTracks = []; list.append(("loading", loading))
-        var mac = InnerAlbumsTests.wide(); mac.platform = .mac; list.append(("mac", mac))
-        var spotify = InnerAlbumsTests.wide(); spotify.service = .spotify; list.append(("spotify", spotify))
-        var firstRun = InnerAlbumsTests.wide(); firstRun.setupDone = false; list.append(("first run", firstRun))
+    /// States on a wide window: the mask and the screen never disagree. Each state is made in its
+    /// own call, so a test frame holds one `AppState` at a time: making all of them as locals of
+    /// one debug frame, each through a `reduce` of the unfold (357 KB deep), passed the 512 KB of a
+    /// macOS test thread (signal 10, #1192 run 51146213422).
+    static let states: [(String, @Sendable () -> AppState)] = {
+        func wide(_ change: @escaping @Sendable (inout AppState) -> Void) -> @Sendable () -> AppState {
+            { var s = InnerAlbumsTests.wide(); change(&s); return s }
+        }
+        var list: [(String, @Sendable () -> AppState)] = [
+            ("albums", wide { _ in }),
+            ("no albums", { InnerAlbumsTests.wide([]) }),
+            ("loading", wide { $0.loadedTracks = [] }),
+            ("mac", wide { $0.platform = .mac }),
+            ("spotify", wide { $0.service = .spotify }),
+            ("first run", wide { $0.setupDone = false }),
+            ("signed out", wide { $0.signedIn = false }),
+            ("settings", wide { $0.stack.append(Frame(screen: .settings)) }),
+        ]
         for screen in [Screen.hello, .color, .yourMusic, .login] {
-            var s = InnerAlbumsTests.wide(); s.setupDone = false; s.stack = [Frame(screen: screen)]
-            list.append(("first run \(screen)", s))
+            list.append(("first run \(screen)", wide { $0.setupDone = false; $0.stack = [Frame(screen: screen)] }))
         }
-        var signedOut = InnerAlbumsTests.wide(); signedOut.signedIn = false; list.append(("signed out", signedOut))
         for screen in AppState.innerHides {
-            var s = InnerAlbumsTests.wide(); s.stack.append(Frame(screen: screen)); list.append(("\(screen)", s))
+            list.append(("\(screen)", wide { $0.stack.append(Frame(screen: screen)) }))
         }
-        var settings = InnerAlbumsTests.wide(); settings.stack.append(Frame(screen: .settings)); list.append(("settings", settings))
         return list
+    }()
+
+    /// One state's rule check, in its own frame: whether the mask and the screen agree (a mask
+    /// that says no always means today's screen), and whether the app may turn.
+    static func rule(_ make: () -> AppState) -> (agree: Bool, allowed: Bool) {
+        let s = make()
+        let agree = s.sidewaysAllowed == (s.innerLook != .today)
+            && (SidewaysMask.allows(s.sidewaysAllowed, displayShortSide: 440) || s.innerLook == .today)
+        return (agree, s.sidewaysAllowed)
     }
 
     @Test func theMaskAndTheScreenShareOneRule() {
-        for (name, s) in Self.states() {
-            #expect(s.sidewaysAllowed == (s.innerLook != .today), "\(name)")
-            if !SidewaysMask.allows(s.sidewaysAllowed, displayShortSide: 440) { #expect(s.innerLook == .today, "\(name)") }
+        var allowed: Set<String> = []
+        for (name, make) in Self.states {
+            let r = Self.rule(make)
+            #expect(r.agree, "\(name)")
+            if r.allowed { allowed.insert(name) }
         }
         // Allowed: Apple Music set up, also while loading or with no albums, and under Settings.
-        let allowed = Set(Self.states().filter { $0.1.sidewaysAllowed }.map { $0.0 })
         #expect(allowed == ["albums", "no albums", "loading", "settings"])
         // Upright, the rule still says whether it may turn; the screen is today's.
+        #expect(Self.uprightAllowedTodaysScreen())
+    }
+
+    static func uprightAllowedTodaysScreen() -> Bool {
         let upright = InnerAlbumsTests.apple()
-        #expect(upright.sidewaysAllowed && upright.innerLook == .today)
+        return upright.sidewaysAllowed && upright.innerLook == .today
+    }
+
+    /// The guard for the crash above: the rule check of every state stays under the stack limit
+    /// of `ReducerStackTests` (400 KB on macOS; Linux prints only).
+    @Test func theRuleCheckUsesLessStackThanATestThreadHas() {
+        let used = ReducerStackTests.highWater {
+            for (_, make) in Self.states { _ = Self.rule(make) }
+        }
+        print("#1192 sideways rule check stack high-water: \(used / 1024) KB")
+        #expect(used > 0)
+        #if canImport(Darwin)
+        #expect(used < 400 * 1024, "the rule check used \(used / 1024) KB of stack (limit 400 KB); a macOS test thread has 512 KB")
+        #endif
+    }
+
+    /// The proof of the crash: the first version made every state as a local of one frame. Run on
+    /// a thread of 8 MB, it prints how deep that went; over 512 KB is a crash on a macOS test thread.
+    static func oneFrameStates() -> Int {
+        var count = 0
+        let albums = InnerAlbumsTests.wide(), noAlbums = InnerAlbumsTests.wide([])
+        var loading = InnerAlbumsTests.wide(); loading.loadedTracks = []
+        var mac = InnerAlbumsTests.wide(); mac.platform = .mac
+        var spotify = InnerAlbumsTests.wide(); spotify.service = .spotify
+        var firstRun = InnerAlbumsTests.wide(); firstRun.setupDone = false
+        var signedOut = InnerAlbumsTests.wide(); signedOut.signedIn = false
+        var settings = InnerAlbumsTests.wide(); settings.stack.append(Frame(screen: .settings))
+        var hello = InnerAlbumsTests.wide(); hello.setupDone = false; hello.stack = [Frame(screen: .hello)]
+        var color = InnerAlbumsTests.wide(); color.setupDone = false; color.stack = [Frame(screen: .color)]
+        var yourMusic = InnerAlbumsTests.wide(); yourMusic.setupDone = false; yourMusic.stack = [Frame(screen: .yourMusic)]
+        var login = InnerAlbumsTests.wide(); login.setupDone = false; login.stack = [Frame(screen: .login)]
+        for s in [albums, noAlbums, loading, mac, spotify, firstRun, signedOut, settings, hello, color, yourMusic, login]
+        where s.sidewaysAllowed { count += 1 }
+        return count
+    }
+
+    @Test func manyStatesInOneFrameWentDeeperThanATestThread() {
+        let used = ReducerStackTests.highWater(size: 8 << 20) { _ = Self.oneFrameStates() }
+        print("#1192 one-frame states stack high-water: \(used / 1024) KB (a macOS test thread has 512 KB)")
+        #expect(used > 0)
     }
 
     @Test func onlyTheDuosOuterDisplayNeverTurns() {
