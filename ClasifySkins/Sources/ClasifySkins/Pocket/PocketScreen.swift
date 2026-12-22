@@ -94,8 +94,11 @@ struct PocketMeasures: Equatable, Sendable {
     /// its screens share one fade (`phoneReflectionFade`).
     var flowReflectionRatio: CGFloat = 0.25
     var flowReflectionFade: [FadeStop] = [FadeStop(0.35, at: 0), FadeStop(0, at: 1)]
-    /// The song panel's height: 41 + 23 a song (+ the bar), at least `panelMin`, at most `panelMax`.
-    var panelMin: CGFloat = 188, panelMax: CGFloat = 197
+    /// The song panel's height: the bar + a row a song, at least `panelMin`, at most `panelMax`.
+    /// #1167 (Jason's OK 02:59 JST 12-23): the Mac's is always 188, a 44 bar and 6 whole rows of 24.
+    var panelMin: CGFloat = 188, panelMax: CGFloat = 188
+    /// The song panel's top bar and song row heights.
+    var panelBar: CGFloat = 44, panelRow: CGFloat = 24
     /// The song panel's cover turns about this line on its flight to Now Playing (`FlyEffect`):
     /// 74 points in on the Mac; it grows with Now Playing's cover.
     var flyAxis: CGFloat = 74
@@ -160,7 +163,7 @@ struct PocketMeasures: Equatable, Sendable {
         flowPixelSide: 120 * 1.2,
         flowReflectionRatio: 54.5 / 150,
         flowReflectionFade: phoneReflectionFade,
-        panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,
+        panelMin: 247.5, panelMax: 247.5, panelBar: 41, panelRow: 23, flyAxis: 74 * 150 / 126.6,
         sliderDrop: 284.5 - Pocket.screenHeight, nowRowLift: 6,
         artSide: 284.5 + 25,
         scrollInterval: 1.0 / 120, effectInterval: 1.0 / 120,

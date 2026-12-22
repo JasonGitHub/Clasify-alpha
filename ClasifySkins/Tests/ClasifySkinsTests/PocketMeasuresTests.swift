@@ -65,6 +65,9 @@ import Testing
         #expect(abs(CoverFlowStrip.pose(1, spread: 1, measures: m).x - (89 + 46.8)) < 1e-9)  // CLA-327: 6 closer
         // The song panel: 247.5 high at every length.
         #expect(AlbumPanel.height(songs: 1, m: m) == 247.5 && AlbumPanel.height(songs: 40, m: m) == 247.5)
+        // #1167: the tall iPhone keeps its 41 bar and rows of 23; only the Mac's are 44 and 24.
+        #expect(m.panelBar == 41 && m.panelRow == 23 && AlbumPanel.scroll(off: 2, songs: 20, height: 247.5, m: m) == 46)
+        #expect(PocketMeasures().panelBar == 44 && PocketMeasures().panelRow == 24)
         // The flights land on the phone's Now Playing cover.
         let landed = CGPoint.zero.applying(FlyEffect(fly: 1, m: m).effectValue(size: CGSize(width: 244, height: 247.5)))
         #expect(abs(landed.x - (9 - 28)) < 0.01 && abs(landed.y - (24 - 9)) < 0.01)
