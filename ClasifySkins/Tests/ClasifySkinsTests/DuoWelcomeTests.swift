@@ -9,7 +9,7 @@ import Testing
 /// (225 high) "Music" has its middle at y 106 (same size), and the silk and the covers ride at
 /// 0.74 of their heights; Hello's silk too. Only the short phone measures carry these numbers, so
 /// the Mac (also 225 high) and the tall phones keep today's look.
-extension FirstMusicTests {
+extension FirstMusicSnapshotTests {
     @Test func onlyTheShortPhoneMovesTheWelcome() {
         #expect(PocketMeasures.phone43.welcomeSilk == 0.74 && PocketMeasures.phone43.welcomeWordY == 106)
         for m in [PocketMeasures(), PocketMeasures.phone] {
@@ -40,11 +40,12 @@ extension FirstMusicTests {
         let full = try shot(set), bare = try shot(doors + 1.25)
         let shape = FirstMusic.shape
         func ink(at share: Double, lift: CGFloat) -> Int {
-            let a = shape.point(at: shape.mainLength * share)
-            let x = look.screen.minX + FirstMusic.origin.x + a.x * FirstMusic.scale
-            let y = look.screen.minY + FirstMusic.origin.y + a.y * FirstMusic.scale - lift
+            let a: CGPoint = shape.point(at: shape.mainLength * share)
+            let x: CGFloat = look.screen.minX + FirstMusic.origin.x + a.x * FirstMusic.scale
+            let y: CGFloat = look.screen.minY + FirstMusic.origin.y + a.y * FirstMusic.scale - lift
             let c = rgb(full, x, y, 1), b = rgb(bare, x, y, 1)
-            return abs(c.r - b.r) + abs(c.g - b.g) + abs(c.b - b.b)
+            let dr: Int = abs(c.r - b.r), dg: Int = abs(c.g - b.g), db: Int = abs(c.b - b.b)
+            return dr + dg + db
         }
         let shares = [0.3, 0.55, 0.8]
         let moved = shares.map { ink(at: $0, lift: 36) }, today = shares.map { ink(at: $0, lift: 0) }
