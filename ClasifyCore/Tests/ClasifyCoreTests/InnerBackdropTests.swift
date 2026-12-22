@@ -9,7 +9,13 @@ struct InnerBackdropTests {
     /// A cover of one color, or of two halves (left, right).
     func cover(_ left: [UInt8], _ right: [UInt8]? = nil, side: Int = 8) -> [UInt8] {
         var bytes: [UInt8] = []
-        for _ in 0..<side { for x in 0..<side { bytes += (x < side / 2 ? left : right ?? left) + [255] } }
+        let second = right ?? left
+        for _ in 0..<side {
+            for x in 0..<side {
+                bytes += x < side / 2 ? left : second
+                bytes.append(255)
+            }
+        }
         return bytes
     }
 
@@ -31,9 +37,13 @@ struct InnerBackdropTests {
         #expect(p.width == 119 && p.height == 84 && p.rgba.count == 119 * 84 * 4)
         func px(_ x: Int, _ y: Int) -> [Double] { (0..<3).map { Double(p.rgba[(y * 119 + x) * 4 + $0]) } }
         // The fine noise adds 0 ..< 1 before the bytes are cut, so each part is within 1.
-        for (x, y, want) in [(0, 0, [126.70, 43.82, 31.97]), (0, 83, [84.47, 29.21, 21.32]), (60, 41, [105.84, 36.60, 26.71])] {
+        let points: [(Int, Int, [Double])] = [(0, 0, [126.70, 43.82, 31.97]), (0, 83, [84.47, 29.21, 21.32]), (60, 41, [105.84, 36.60, 26.71])]
+        for (x, y, want) in points {
             let got = px(x, y)
-            for c in 0..<3 { #expect(got[c] >= want[c].rounded(.down) - 1e-9 && got[c] <= want[c] + 1, "\(x),\(y) part \(c): \(got[c])") }
+            for c in 0..<3 {
+                let low: Double = want[c].rounded(.down), high: Double = want[c] + 1
+                #expect(got[c] >= low && got[c] <= high, "\(x),\(y) part \(c): \(got[c])")
+            }
         }
         #expect((0..<p.rgba.count / 4).allSatisfy { p.rgba[$0 * 4 + 3] == 255 })
     }
