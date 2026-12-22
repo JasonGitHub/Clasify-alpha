@@ -176,7 +176,8 @@ struct PocketMeasures: Equatable, Sendable {
     /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23): the Mac's 4:3 screen (300 x 225), with the
     /// phone's 120 a second scroll and effects and its push. First run "Music" and the song
     /// panel take these values too until their own mock has an OK (Designer 3).
-    static let phone43 = PocketMeasures(screenHeight: 225, scrollInterval: 1.0 / 120, effectInterval: 1.0 / 120, push: .phone)
+    static let phone43 = PocketMeasures(screenHeight: 225, welcomeSilk: 0.74, welcomeWordY: 106, scrollInterval: 1.0 / 120,
+                                        effectInterval: 1.0 / 120, push: .phone)
 
     /// The room for Now Playing's text lines: from their left edge, right of the cover, to 8 points
     /// from the right. CLA-219: the cover always shows.
