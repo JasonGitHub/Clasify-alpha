@@ -4,6 +4,9 @@ import ClasifyShell
 import CoreGraphics
 import Foundation
 import ImageIO
+import UIKit
+import ActivityKit
+import ClasifySkins
 import UniformTypeIdentifiers
 
 /// The Simulator walk (plan /mnt/project-files/builder4/sim-walk/plan.md, CTO-approved 12-20):
@@ -192,6 +195,7 @@ actor SimWalkCovers {
     }
 
     private func walk() async {
+        if ProcessInfo.processInfo.arguments.contains("-SimShots") { await shotsWalk(); return }
         PlayLog.shared.add("simwalk start")
         await probe()
         step("main", await reachMain())
@@ -374,6 +378,71 @@ actor SimWalkCovers {
         return s.top.screen == .coverFlow && s.top.sel == middle && middle >= 2
     }
 
+    /// Device screenshots (issue #1157, draft PR only, never merged): the screen's size, scale and
+    /// safe area, then the main menu, Cover Flow and Now Playing, each after its covers land.
+    private func shotsWalk() async {
+        PlayLog.shared.add("simshots start")
+        step("main", await reachMain())
+        await still(3)
+        logScreen()
+        await shot("main-menu")
+        step("cover flow", await open({ $0 == .coverFlow }, { $0 == .coverFlow }))
+        await wait(1.5)
+        step("cover flow middle", await toMiddle())
+        await wait(2.5)
+        await shot("cover-flow")
+        step("cover flow back", await backToMain())
+        step("playlists", await open({ $0 == .playlists }, { $0 == .playlists }))
+        step("playlist", await open({ if case .playlist = $0 { true } else { false } }, { if case .tracks = $0 { true } else { false } }))
+        await wait(1)
+        PlayLog.shared.add("simshots rows: shape \(s.phoneScreen), \(s.shownRows) rows")
+        await shot("songs")
+        step("now playing", await open({ if case .track = $0 { true } else { false } }, { $0 == .now }))
+        await wait(3)
+        logScreen()
+        await shot("now-playing")
+        step("back to main", await backToMain())
+        step("settings", await open({ $0 == .settings }, { $0 == .settings }))
+        await wait(1)
+        await shot("settings")
+        // Duo camera area (draft only): a Live Activity with the playing song, seen with the app in
+        // front, then behind (phone.yml opens Settings before that shot).
+        if let content = LockCardContent.now(in: s, at: .now, cover: nil) {
+            do {
+                _ = try Activity.request(attributes: LockActivityAttributes(), content: ActivityContent(state: content, staleDate: nil))
+                PlayLog.shared.add("simshots activity: started, enabled \(ActivityAuthorizationInfo().areActivitiesEnabled)")
+            } catch {
+                PlayLog.shared.add("simshots activity: refused, \(error)")
+            }
+        } else {
+            PlayLog.shared.add("simshots activity: no song")
+        }
+        await wait(2)
+        await shot("activity-front")
+        await shot("activity-back")
+    }
+
+    /// "simshots screen: <w>x<h> pt, scale s, native <w>x<h> px, insets top t left l bottom b right r"
+    /// for each window scene (a phone with two displays has two).
+    private func logScreen() {
+        func f(_ v: CGFloat) -> String { String(format: "%.1f", Double(v)) }
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            let screen = scene.screen
+            let i = (scene.windows.first { $0.isKeyWindow } ?? scene.windows.first)?.safeAreaInsets ?? .zero
+            PlayLog.shared.add("simshots screen: \(f(screen.bounds.width))x\(f(screen.bounds.height)) pt, scale \(f(screen.scale)), "
+                               + "native \(f(screen.nativeBounds.width))x\(f(screen.nativeBounds.height)) px, "
+                               + "insets top \(f(i.top)) left \(f(i.left)) bottom \(f(i.bottom)) right \(f(i.right))")
+            // Duo outer mask brief (draft PR only, never merged): private key, read for pictures.
+            let radius = (screen.value(forKey: "_displayCornerRadius") as? NSNumber)?.doubleValue ?? -1
+            let window = scene.windows.first { $0.isKeyWindow } ?? scene.windows.first
+            let guide = window?.safeAreaLayoutGuide.layoutFrame ?? .zero
+            let bounds = window?.bounds ?? .zero
+            PlayLog.shared.add("simshots corner: radius \(f(CGFloat(radius))) pt, window \(f(bounds.minX)),\(f(bounds.minY)) "
+                               + "\(f(bounds.width))x\(f(bounds.height)), safe area frame \(f(guide.minX)),\(f(guide.minY)) "
+                               + "\(f(guide.width))x\(f(guide.height)), orientation \(scene.interfaceOrientation.rawValue)")
+        }
+    }
+
     /// Asks the workflow for a screenshot (phone.yml watches for this line), then waits for it.
     /// A screenshot takes 2-13 s on the runner (set 154 walk), so the walk holds still until the
     /// workflow says it is taken: phone.yml makes the file "simwalk-shot-<name>" in the app's tmp
@@ -383,9 +452,10 @@ actor SimWalkCovers {
         try? FileManager.default.removeItem(at: done)
         PlayLog.shared.add("simwalk shot: \(name)")
         let start = Date()
-        let taken = await until(30) { FileManager.default.fileExists(atPath: done.path) }
+        let limit: Double = ProcessInfo.processInfo.arguments.contains("-SimShots") ? 120 : 30  // device shots: slow runner
+        let taken = await until(limit) { FileManager.default.fileExists(atPath: done.path) }
         let ms = Int(Date().timeIntervalSince(start) * 1000)
-        PlayLog.shared.add("simwalk shot \(name): " + (taken ? "taken in \(ms) ms" : "not taken in 30 s"))
+        PlayLog.shared.add("simwalk shot \(name): " + (taken ? "taken in \(ms) ms" : "not taken in \(Int(limit)) s"))
     }
 
     private func step(_ name: String, _ ok: Bool) {
