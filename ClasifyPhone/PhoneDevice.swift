@@ -43,7 +43,17 @@ struct PhoneDevice: View {
     /// (`PhoneScreen.sent`) when it differs from the store's, with one play log line.
     @MainActor static func shape(_ size: CGSize, store: Store, send: (Action) -> Void) {
         let seen = PhoneScreen.shape(width: Double(size.width), height: Double(size.height))
-        let shape = PhoneScreen.sent(seen)  // the inner display held wide: tall until its screen ships
+        // #1184: a fold moves the window to the other display: iOS asks again which ways it may turn.
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        PhoneOrientation.update()
+        let side = PhoneOrientation.displayShortSide(scene)
+        // The outer display's wide window (on the way to the background) is sent as short.
+        let shape = PhoneScreen.sent(seen, displayShortSide: side)
+        // #1184 (CTO): a window wider than high on the Duo's outer display, which never turns, for
+        // Jason's hand test (log only, sizes only).
+        if size.width > size.height && side >= PhoneScreen.phoneMaxSide && side < PhoneScreen.innerMinSide {
+            PlayLog.shared.add("sideways: wide frame on the outer display (\(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt)")
+        }
         guard shape != store.state.phoneScreen else { return }
         PlayLog.shared.add("screen shape: \(shape) sent" + (seen == shape ? "" : ", \(seen) seen")
                            + " (\(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt)")
