@@ -80,6 +80,7 @@ extension ReducerRun {
         s.readAheadBox.value = ReadAheadState()  // the next account reads ahead again
         s.addsRunning = [:]  // CLA-320: an add of that account's session ends with no hold waiting on it
         s.coverFlowAlbum = nil; s.letterUntil = 0; s.coverFlowSteps = []
+        s.inner = InnerAlbums()  // #1170: the inner display's album, open page and read were that account's
         // CLA-365 (Codex on #1000): the downloaded set was that account's; the setting and the network stay.
         s.offlineBox.value.downloaded = nil; s.offlineBox.value.loading = nil; s.offlineBox.value.cut = nil
         s.offlineBox.value.session &+= 1  // Codex on #1004: a read still running is that account's
@@ -337,8 +338,9 @@ extension ReducerRun {
             let use = s.launchUse  // CLA-203: this launch's counts go on (Codex on #531)
             let writer = s.hasLibraryWriter  // #809: the app's library writer stays
             let labs = s.labsAllowed  // the store build stays without the Click lab
+            let shape = s.phoneScreen  // the window's shape, which a reset does not change
             s = AppState(platform: s.platform)  // CLA-202: the device stays
-            s.launchUse = use; s.hasLibraryWriter = writer; s.labsAllowed = labs  // before the settings below
+            s.launchUse = use; s.hasLibraryWriter = writer; s.labsAllowed = labs; s.phoneScreen = shape  // before the settings below
             s.tok = tok; s.playGen = gen; s.authAttempt = auth; s.artTok = art; (s.navSeq, s.wholeSeq, s.wholeCame) = nav; s.settings = settings
             s.battery = battery; s.spotifyApp = spotifyApp; s.beta = beta; s.words = words
         default: break

@@ -244,6 +244,7 @@ extension AppState {
     public var features: Features {
         var features = Features(platform)
         if !labsAllowed { features.clickLab = false }  // the store build: no hidden Click lab
+        if platform == .phone && phoneScreen == .short { features.twoLineRows = trackRows }  // the Duo's outer display
         return features
     }
 

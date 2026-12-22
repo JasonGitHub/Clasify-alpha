@@ -1,0 +1,168 @@
+import Foundation
+
+/// #1170: the Duo inner display's album screen in the reducer. Each part in its own function,
+/// so `reduce`'s debug stack frame does not grow (CLA-187).
+extension ReducerRun {
+    /// The finger on the inner strip: the same actions as on Cover Flow (`.flowDrag`, `.flowLift`,
+    /// `.flowTap`), with the mock's motion (`InnerStripPhysics`): the strip gives past the ends, a
+    /// lift glides to one album, a tap on a side cover brings it to the middle and a tap on the
+    /// middle one opens it. `.flowStep` is Cover Flow's coast only: the inner glide has no steps.
+    @inline(never) mutating func applyInnerFlow() {
+        let albums = s.coverFlowAlbums, count = albums.count
+        // Loading, Can't reach and No albums take no swipe and no opening.
+        guard s.innerLook == .albums, count > 0 else { s.inner.drag = nil; s.inner.glide = nil; return }
+        func middle(_ index: Int) { s.inner.middle = albums[clamp(index, 0, count - 1)].id }
+        switch action {
+        case .flowDrag(let travel):
+            guard !s.inner.open else { return }  // an open album: its page takes the finger
+            let start = s.inner.drag?.start ?? s.innerPlace(at: now)
+            s.inner.glide = nil
+            s.inner.drag = InnerDrag(start: start, travel: travel)
+            middle(Int(InnerStripPhysics.pos(start: start, travel: travel, count: count).rounded()))
+        case .flowLift(let velocity):
+            guard let drag = s.inner.drag else { return }
+            let place = InnerStripPhysics.pos(start: drag.start, travel: drag.travel, count: count)
+            let target = InnerStripPhysics.target(place: place, velocity: velocity, count: count)
+            s.inner.drag = nil
+            s.inner.glide = CoverFlowSpring(at: place, speed: velocity, target: Double(target), now: now,
+                                            response: InnerStripPhysics.glideResponse)
+            middle(target)
+        case .flowTap(let index):
+            guard !s.inner.open, albums.indices.contains(index) else { return }
+            let place = s.innerPlace(at: now), speed = s.inner.glide?.speed(at: now) ?? 0
+            s.inner.drag = nil
+            if index == Int(min(max(place, 0), Double(count - 1)).rounded()) {
+                // The middle one opens, from rest (or again, from where its closing is).
+                s.inner.glide = nil
+                innerOpen(true)
+            } else {
+                s.inner.glide = CoverFlowSpring(at: place, speed: speed, target: Double(index), now: now,
+                                                response: InnerStripPhysics.glideResponse)
+            }
+            middle(index)
+        default: break
+        }
+    }
+
+    /// The open album, its song page and the bar (spec 4 to 7).
+    @inline(never) mutating func applyInnerAlbum() {
+        guard s.innerLook == .albums, let album = s.innerAlbum else { return }
+        switch action {
+        case .albumClose:
+            if s.inner.open { innerOpen(false) }
+        case .pageDrag(let progress):
+            guard s.inner.open else { return }
+            s.inner.move = nil
+            s.inner.page = min(max(progress, 0), 1)
+        case .pageLift(let velocity):
+            guard let p = s.inner.page else { return }
+            let ahead = p + velocity * InnerStripPhysics.closeLead
+            s.inner.page = nil
+            s.inner.open = ahead >= InnerStripPhysics.closeBelow  // a short swipe goes back open
+            s.inner.move = CoverFlowSpring(at: p, speed: velocity, target: s.inner.open ? 1 : 0, now: now,
+                                           response: InnerStripPhysics.openResponse)
+        case .songTap(let row):
+            let songs = s.tracks(in: album.id)
+            guard s.inner.open, songs.indices.contains(row) else { return }
+            innerPlay(album.id, songs[row])
+        case .barPlay:
+            // Nothing played yet: the bar's song, the middle album's first. Else the bar's Play is
+            // the lock card's key (`.transport(.playPause)`).
+            guard s.current == nil, let song = s.tracks(in: album.id).first(where: { !$0.missing }) else { return }
+            innerPlay(album.id, song)
+        case .barSongTap:
+            // The bar's song goes to its album; in the middle already, it opens.
+            let albums = s.coverFlowAlbums
+            guard let id = s.innerPlayingAlbum ?? (s.current == nil ? album.id : nil),
+                let index = albums.firstIndex(where: { $0.id == id }) else { return }
+            if id == album.id {
+                s.inner.drag = nil; s.inner.glide = nil
+                if !s.inner.open { innerOpen(true) }
+                return
+            }
+            if s.inner.open || s.inner.page != nil { innerOpen(false) }
+            s.inner.drag = nil
+            s.inner.glide = CoverFlowSpring(at: s.innerPlace(at: now), speed: s.inner.glide?.speed(at: now) ?? 0,
+                                            target: Double(index), now: now, response: InnerStripPhysics.glideResponse)
+            s.inner.middle = id
+        default: break
+        }
+    }
+
+    /// The album opens (`open`) or closes from where its fold is now, at the speed it has.
+    mutating func innerOpen(_ open: Bool) {
+        let p = s.innerFold(at: now), speed = s.inner.move?.speed(at: now) ?? 0
+        s.inner.page = nil
+        s.inner.open = open
+        s.inner.move = CoverFlowSpring(at: p, speed: speed, target: open ? 1 : 0, now: now, response: InnerStripPhysics.openResponse)
+    }
+
+    /// A song picked on the inner screen plays as from the front's song panel (offline: the
+    /// toast; a missing file: its toast), with no Now Playing: the page stays open (spec 5).
+    mutating func innerPlay(_ list: String, _ song: Track) {
+        if s.offline { return toast(offlineStart) }
+        if song.missing { return toast(missingFile) }
+        // Codex on #1179: a start or a shuffle that the outer asked for and that waits for its
+        // read is replaced by this pick, so the late read opens its list and plays nothing.
+        s.startToken = nil; s.shuffleToken = nil; s.startOnCovers = false
+        play(list, song.id, showsNow: false)
+        // F3: a song that plays from here (not the pay screen's stop) shows Now Playing at the fold.
+        if s.current == TrackRef(playlist: list, track: song.id) { s.inner.picked = true }
+    }
+
+    /// `.screenShape`: the phone's window shape. Out of `applySession`, whose large debug frame
+    /// with the fold's work came near the 512 KB of a macOS test thread (#1179, CLA-187).
+    @inline(never) mutating func applyScreenShape() {
+        guard case .screenShape(let shape) = action else { return }
+        guard s.platform == .phone, s.phoneScreen != shape else { return }
+        let wasWide = s.phoneScreen == .wide
+        s.phoneScreen = shape
+        if wasWide != (shape == .wide) { innerFolded(open: shape == .wide) }
+        // The rows that show change (6 <-> 5): each two-line list keeps its selected row in view.
+        let rows = s.features.twoLineRows
+        for i in s.stack.indices {
+            switch s.stack[i].screen {
+            case .tracks, .albums: s.stack[i].off = clamp(s.stack[i].off, s.stack[i].sel - rows + 1, s.stack[i].sel)
+            default: break
+            }
+        }
+    }
+
+    /// The window became the inner display held wide (`open`), or stopped being it (a fold, or
+    /// the inner display turned upright). Plan F1, F4, F5, F7 (accepted 01:13 JST 12-23).
+    @inline(never) mutating func innerFolded(open: Bool) {
+        let albums = s.coverFlowAlbums
+        if open {
+            s.inner.drag = nil; s.inner.glide = nil; s.inner.open = false
+            s.inner.move = nil; s.inner.page = nil; s.inner.picked = false
+            // F4: an album that was open at the fold is in the middle again, closed.
+            if s.inner.keepMiddle { s.inner.keepMiddle = false; return }
+            // F1: the playing song's album; nothing played: the front's last Cover Flow album.
+            let playing = s.current.flatMap { s.track($0)?.album?.id }
+            let pick = [playing, s.coverFlowAlbum].compactMap { $0 }.first { id in albums.contains { $0.id == id } }
+            s.inner.middle = pick
+        } else {
+            // F5: a swipe or a glide stops on the nearest album; F4: an open album closes.
+            if !albums.isEmpty && (s.inner.drag != nil || s.inner.glide != nil) {
+                let last = Double(albums.count - 1)
+                let place = min(max(s.innerPlace(at: now), 0), last)
+                s.inner.middle = albums[Int(place.rounded())].id
+            }
+            // F5: a page swipe or an open move stops at the nearer end.
+            if s.inner.page != nil || s.inner.move != nil { s.inner.open = s.innerFold(at: now) >= 0.5 }
+            s.inner.keepMiddle = s.inner.open
+            s.inner.drag = nil; s.inner.glide = nil; s.inner.open = false
+            s.inner.move = nil; s.inner.page = nil
+            // F3 (Jason 01:13 JST 12-23): a song picked here: the outer shows Now Playing over
+            // the screen it had, and MENU goes back to it.
+            if s.inner.picked, s.current != nil, s.top.screen != .now {
+                // Codex on #1179 (CTO 12-23): never over a list that still loads, whose read
+                // would be dropped under Now Playing: that list goes, so MENU shows the one under it.
+                while s.top.loading && s.stack.count > 1 { s.stack.removeLast() }
+                s.nowMode = .volume
+                s.stack.append(Frame(screen: .now))
+            }
+            s.inner.picked = false
+        }
+    }
+}
