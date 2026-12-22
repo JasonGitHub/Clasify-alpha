@@ -328,20 +328,6 @@ extension ReducerRun {
             s.arrived = true
             if top.screen == .hello { s.helloAt = now; firstRunOpens() }  // Hello starts as the device lands
 
-        case .screenShape(let shape):
-            guard s.platform == .phone, s.phoneScreen != shape else { return }
-            let wasWide = s.phoneScreen == .wide
-            s.phoneScreen = shape
-            if wasWide != (shape == .wide) { innerFolded(open: shape == .wide) }
-            // The rows that show change (6 <-> 5): each two-line list keeps its selected row in view.
-            let rows = s.features.twoLineRows
-            for i in s.stack.indices {
-                switch s.stack[i].screen {
-                case .tracks, .albums: s.stack[i].off = clamp(s.stack[i].off, s.stack[i].sel - rows + 1, s.stack[i].sel)
-                default: break
-                }
-            }
-
         case .reset:
             stop()
             let (tok, gen, auth, art) = (s.tok, s.playGen, s.authAttempt, s.artTok)  // keep counters so callbacks from before the reset stay stale

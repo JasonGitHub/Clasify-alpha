@@ -110,6 +110,24 @@ extension ReducerRun {
         if s.current == TrackRef(playlist: list, track: song.id) { s.inner.picked = true }
     }
 
+    /// `.screenShape`: the phone's window shape. Out of `applySession`, whose large debug frame
+    /// with the fold's work came near the 512 KB of a macOS test thread (#1179, CLA-187).
+    @inline(never) mutating func applyScreenShape() {
+        guard case .screenShape(let shape) = action else { return }
+        guard s.platform == .phone, s.phoneScreen != shape else { return }
+        let wasWide = s.phoneScreen == .wide
+        s.phoneScreen = shape
+        if wasWide != (shape == .wide) { innerFolded(open: shape == .wide) }
+        // The rows that show change (6 <-> 5): each two-line list keeps its selected row in view.
+        let rows = s.features.twoLineRows
+        for i in s.stack.indices {
+            switch s.stack[i].screen {
+            case .tracks, .albums: s.stack[i].off = clamp(s.stack[i].off, s.stack[i].sel - rows + 1, s.stack[i].sel)
+            default: break
+            }
+        }
+    }
+
     /// The window became the inner display held wide (`open`), or stopped being it (a fold, or
     /// the inner display turned upright). Plan F1, F4, F5, F7 (accepted 01:13 JST 12-23).
     @inline(never) mutating func innerFolded(open: Bool) {
