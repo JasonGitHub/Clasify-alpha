@@ -99,6 +99,10 @@ struct PocketMeasures: Equatable, Sendable {
     var panelMin: CGFloat = 188, panelMax: CGFloat = 188
     /// The song panel's top bar and song row heights.
     var panelBar: CGFloat = 44, panelRow: CGFloat = 24
+    /// #1167 (Jason's OK 02:59 JST 12-23, Designer 3's numbers): the first run's "Music" on a short
+    /// screen. `welcomeSilk`: the silk's and the covers' heights times this (Hello's silk too);
+    /// `welcomeWordY`: the word's middle on the screen. Today's look: 1 and 142.
+    var welcomeSilk: Double = 1, welcomeWordY: CGFloat = 142
     /// The song panel's cover turns about this line on its flight to Now Playing (`FlyEffect`):
     /// 74 points in on the Mac; it grows with Now Playing's cover.
     var flyAxis: CGFloat = 74
