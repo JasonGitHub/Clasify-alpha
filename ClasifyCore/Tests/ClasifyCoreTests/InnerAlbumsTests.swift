@@ -181,8 +181,12 @@ import Testing
         send(&s, .screenShape(.wide), now: 101)
         #expect(s.inner.middle == nil && s.innerIndex == 0)  // F1 again: nothing played, no front album
         send(&s, .flowTap(index: 7), now: 102)
-        send(&s, .screenShape(.tall), now: 102.05)  // F7: turned upright mid-glide
-        #expect(s.inner.glide == nil && s.inner.middle == id(s, 0))  // still near album 0
+        // F7: turned upright mid-glide, 0.2 s in: the spring (w 12, from rest) is at
+        // 7 - 7 x 3.4 x e^-2.4 = 4.84: the strip stops on album 5, not on the tapped 7.
+        let place = s.innerPlace(at: 102.2)
+        #expect(abs(place - 4.84) < 0.01)
+        send(&s, .screenShape(.tall), now: 102.2)
+        #expect(s.inner.glide == nil && s.inner.middle == id(s, 5))
         #expect(!s.innerShows && s.top.screen == .main)
     }
 
