@@ -54,6 +54,19 @@ import Testing
         #expect(s.current?.playlist == id)
     }
 
+    @Test func aPickOnTheInnerEndsAFrontCoverFlowStartThatWaitsForItsRead() {
+        // Codex on #1179: Play on an unread album of the front's Cover Flow, then an unfold and a
+        // pick here: the late read must not start that album and push Now Playing.
+        var s = openAlbum()
+        s.startOnCovers = true; s.startToken = 77; s.startList = "applemusic:album:9"
+        send(&s, .songTap(row: 0), now: 103)
+        #expect(!s.startOnCovers && s.startToken == nil)
+        var bar = InnerAlbumsTests.wide()
+        bar.startOnCovers = true; bar.startToken = 77
+        send(&bar, .barPlay, now: 100)
+        #expect(!bar.startOnCovers && bar.startToken == nil && bar.current != nil)
+    }
+
     @Test func aClosedAlbumTakesNoSongTap() {
         var s = InnerAlbumsTests.wide()
         send(&s, .songTap(row: 0), now: 100)

@@ -768,7 +768,7 @@ extension ReducerRun {
         }
         switch action {  // CLA-173: another input ends a start that waits on the covers
         case .wheel, .select, .menu, .next, .prev, .toggleShuffle, .cycleRepeat, .nowCoverTap, .flowDrag, .flowLift, .flowTap,
-            .wheelFollow, .wheelFollowEnd:
+            .wheelFollow, .wheelFollowEnd, .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap:  // #1170: the inner screen's too
             if s.startOnCovers { s.startOnCovers = false; s.startToken = nil }
         case .transport:
             // CLA-224 (Codex on #731): a lock card key is the latest word on the music, so a list
