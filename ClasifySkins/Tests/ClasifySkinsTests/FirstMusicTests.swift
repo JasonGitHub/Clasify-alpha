@@ -122,6 +122,28 @@ import Testing
         #expect(close(FirstMusic.menu(at: exit + 1.0 + 0.575, exitAt: exit), 0.5))
     }
 
+    /// Issue #1161: `over` pauses the timeline at doneAt + 0.05 s, and a paused timeline keeps its
+    /// last frame date. When no frame came in [doneAt, doneAt + 0.05) (frame steps over 50 ms), that
+    /// date is before doneAt: the scene (the word, the light screen's tint) stayed under every
+    /// screen. Once `over`, the flow draws nothing, whatever the date.
+    @Test func theFlowDrawsNothingOnceItsTimelineIsOver() throws {
+        let flow = FirstRunFlow(startAt: 100)  // never ready: "You’re all set" at the 12 s cap
+        let exit = try #require(flow.exitAt), done = try #require(flow.doneAt)
+        #expect(close(done - exit, FirstRunFlow.exit))
+        // The welcome itself is unchanged: from Allow to doneAt, with the timeline running.
+        #expect(FirstMusic.drawsScene(now: 100, flow: flow, over: false))
+        #expect(FirstMusic.drawsScene(now: exit + 1.0, flow: flow, over: false))  // the word still fading
+        #expect(!FirstMusic.drawsScene(now: done, flow: flow, over: false))
+        #expect(!FirstMusic.drawsScene(now: 100, flow: FirstRunFlow(), over: false))  // before Allow
+        // The device shots' fault: paused on a last frame before doneAt.
+        #expect(!FirstMusic.drawsScene(now: exit + 1.0, flow: flow, over: true))
+        #expect(!FirstMusic.drawsScene(now: done - 0.01, flow: flow, over: true))
+        #expect(!FirstMusic.drawsScene(now: done + 1, flow: flow, over: true))
+        // Reduce Motion draws through the same gate (its still scene is inside `scene`). Snapshots
+        // (`animationTime`) never set `over` (its task returns with a fixed time): the date alone,
+        // as before.
+    }
+
     @Test func theBottomLineSaysAllSetOnceWithAShortDip() {
         var flow = FirstRunFlow(startAt: 100)
         // Before the library: "Getting your music", in from 0.7 s over 0.45 s.

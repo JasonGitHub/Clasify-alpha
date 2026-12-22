@@ -182,6 +182,12 @@ enum FirstMusic {
         guard let exitAt else { return 1 }
         return 1 - FirstHello.smooth((now - exitAt - 0.2) / 1.0)
     }
+    /// The flow draws its scene from Allow until `doneAt` (the exit's end), while its timeline runs.
+    /// Issue #1161: once `over` (the timeline paused after doneAt), nothing. A paused timeline keeps
+    /// its last frame date, which was before doneAt when no frame came in the 50 ms before `over`.
+    static func drawsScene(now: Double, flow: FirstRunFlow, over: Bool) -> Bool {
+        !over && flow.startAt != nil && now < (flow.doneAt ?? .infinity)
+    }
     /// The main menu (or the built error screen) fades in from 1.0 s after the exit, in 1.15 s,
     /// when the word is nearly gone (`FirstRunFlow.exit` = 2.15).
     static func menu(at now: Double, exitAt: Double?) -> Double {
@@ -401,7 +407,7 @@ struct FirstMusicView: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: effectInterval ?? 1.0 / 60, paused: fixedTime != nil || over)) { context in
             let now = fixedTime ?? context.date.timeIntervalSinceReferenceDate
-            if let start = flow.startAt, now < (flow.doneAt ?? .infinity) {
+            if let start = flow.startAt, FirstMusic.drawsScene(now: now, flow: flow, over: over) {
                 scene(now: now, t: max(0, now - start))
             } else {
                 Color.clear.task { if fixedTime == nil { record(phase: nil) } }
