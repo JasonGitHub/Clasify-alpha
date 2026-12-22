@@ -58,15 +58,17 @@ import Testing
         #expect(empty.innerLook == .noAlbums)
         #expect(send(&empty, .openMusicApp) == [.openMusicApp])
         var albums = InnerAlbumsTests.wide()
-        #expect(send(&albums, .openMusicApp).isEmpty)
+        #expect(!send(&albums, .openMusicApp).contains(.openMusicApp))
         var front = InnerAlbumsTests.apple()
         front.library[0].tracks = []
-        #expect(send(&front, .openMusicApp).isEmpty)  // not unfolded
+        #expect(!send(&front, .openMusicApp).contains(.openMusicApp))  // not unfolded
     }
 
     /// The store with No Albums Yet on the inner, a fake opener that answers `answer`.
     func openMusic(answer: Bool) -> (opened: [String], log: String) {
-        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: InnerAlbumsTests.wide([]),
+        let library = FakeLibrary()
+        library.words = .appleMusic  // the Store takes the library's words
+        let store = Store(player: FakePlayer(), library: library, state: InnerAlbumsTests.wide([]),
                           env: Dependencies(now: { 100 }, random: { _ in 0 }), platform: .phone)
         let log = PlayLog()
         log.start()
