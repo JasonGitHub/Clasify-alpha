@@ -136,6 +136,10 @@ public enum Action: Equatable, Sendable {
     /// library reads as after a sign in, under the main menu. The phone only
     /// (`Features.accountWatch`): on the Mac it does nothing.
     case accountChanged
+    /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23): the app's window has this
+    /// shape (`PhoneScreen.shape`), at launch and after each size change (a fold). The phone
+    /// only: on the Mac it does nothing. Not saved.
+    case screenShape(PhoneScreen)
     case reset
     /// Reported by the playback engine.
     /// Each carries the `generation` of the `.load` it is about, so a late callback from an earlier load is ignored.
