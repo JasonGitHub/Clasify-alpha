@@ -47,7 +47,7 @@ extension ReducerRun {
     /// The open album, its song page and the bar (spec 4 to 7).
     @inline(never) mutating func applyInnerAlbum() {
         if action == .openMusicApp {  // No Albums Yet's button
-            if s.innerLook == .noAlbums { fx.append(.openMusicApp) }
+            if s.innerLook == .noAlbums || s.innerLook == .noDownloads { fx.append(.openMusicApp) }
             return
         }
         guard s.innerLook == .albums, let album = s.innerAlbum else { return }

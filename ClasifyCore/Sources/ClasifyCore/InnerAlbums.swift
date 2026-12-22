@@ -77,6 +77,9 @@ public enum InnerLook: Equatable, Sendable {
     case cantReach
     /// Read, with no album: "No Albums Yet", Open Apple Music.
     case noAlbums
+    /// Offline, with no downloaded album: "No Downloaded Albums", Open Apple Music (Jason's
+    /// build OK 02:32 JST 12-23).
+    case noDownloads
     case albums
 }
 
@@ -118,7 +121,8 @@ extension AppState {
             let base = stack.first, base.screen == .main,
             !stack.contains(where: { Self.innerHides.contains($0.screen) }) else { return .today }
         if !isLoaded(.coverFlow) { return inner.load?.failed == true ? .cantReach : .loading }
-        return coverFlowAlbums.isEmpty ? .noAlbums : .albums
+        guard coverFlowAlbums.isEmpty else { return .albums }
+        return isOffline ? .noDownloads : .noAlbums
     }
 
     /// The album screen shows on the inner display (any look but today's screen).

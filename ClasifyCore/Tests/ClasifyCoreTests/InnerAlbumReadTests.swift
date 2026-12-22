@@ -81,6 +81,19 @@ import Testing
         #expect(s.innerLook == .cantReach)
     }
 
+    @Test func offlineWithNothingDownloadedShowsNoDownloadsAndItsButtonOpensTheMusicApp() {
+        var s = InnerAlbumsTests.apple()
+        s.offlineSetting = true
+        s.offlineBox.value.downloaded = DownloadedSet(songs: [])  // nothing downloaded
+        send(&s, .screenShape(.wide))
+        #expect(s.coverFlowAlbums.isEmpty && s.innerLook == .noDownloads)
+        #expect(send(&s, .openMusicApp) == [.openMusicApp])
+        var none = InnerAlbumsTests.apple([])
+        none.offlineSetting = true
+        send(&none, .screenShape(.wide))
+        #expect(none.innerLook == .noDownloads)  // online it is No Albums Yet (the test below)
+    }
+
     @Test func noAlbumsOpensTheMusicAppAndNoOtherLookDoes() {
         var empty = InnerAlbumsTests.wide([])
         #expect(empty.innerLook == .noAlbums)
