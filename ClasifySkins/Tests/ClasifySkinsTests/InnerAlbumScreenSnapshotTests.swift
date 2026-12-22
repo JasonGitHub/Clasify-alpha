@@ -116,6 +116,17 @@ import Testing
         #expect(!near(above, try flat("c4"), 30), "cover above its top \(above)")
     }
 
+    /// 17 albums at place 8: all 8 side covers on each side, so the picture shows the fade at
+    /// both ends (9 albums give only 4 each side, all inside the fade's full part).
+    @Test func aPhoneOnItsSideShowsTheFadeWithEightCoversEachSide() throws {
+        let m = InnerMeasures.side
+        let layout = InnerLayout(width: Self.side.width, height: Self.side.height)
+        let shown = layout.covers(count: 17, place: 8)
+        #expect(shown.count > 9, "side covers past the fourth: \(shown.count) drawn")
+        let shot = try render(Self.albums(17), place: 8, size: Self.side, "side-promax-17")
+        #expect(near(rgb(shot, m.center, m.top + m.side / 2), try flat("c8")), "middle cover")
+    }
+
     @Test func theBackgroundIsTheMiddleAlbumsPicture() throws {
         let cover = try #require(PocketSnapshotTests.flatCover("c4"))
         let picture = try #require(InnerBackdropSource.picture(of: cover)?.image)
