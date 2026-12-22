@@ -102,6 +102,9 @@ extension ReducerRun {
     mutating func innerPlay(_ list: String, _ song: Track) {
         if s.offline { return toast(offlineStart) }
         if song.missing { return toast(missingFile) }
+        // Codex on #1179: a start or a shuffle that the outer asked for and that waits for its
+        // read is replaced by this pick, so the late read opens its list and plays nothing.
+        s.startToken = nil; s.shuffleToken = nil; s.startOnCovers = false
         play(list, song.id, showsNow: false)
         // F3: a song that plays from here (not the pay screen's stop) shows Now Playing at the fold.
         if s.current == TrackRef(playlist: list, track: song.id) { s.inner.picked = true }

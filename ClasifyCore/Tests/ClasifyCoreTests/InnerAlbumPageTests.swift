@@ -61,6 +61,12 @@ import Testing
         s.startOnCovers = true; s.startToken = 77; s.startList = "applemusic:album:9"
         send(&s, .songTap(row: 0), now: 103)
         #expect(!s.startOnCovers && s.startToken == nil)
+        // The same for a list start or a shuffle that waits on an outer list's read.
+        var list = openAlbum()
+        list.stack.append(Frame(screen: .tracks(playlist: "applemusic:playlist:x"), loading: true, token: 78))
+        list.startToken = 78; list.shuffleToken = 78
+        send(&list, .songTap(row: 0), now: 103)
+        #expect(list.startToken == nil && list.shuffleToken == nil && list.current != nil)
         var bar = InnerAlbumsTests.wide()
         bar.startOnCovers = true; bar.startToken = 77
         send(&bar, .barPlay, now: 100)
