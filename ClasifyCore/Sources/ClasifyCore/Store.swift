@@ -669,9 +669,9 @@ public final class Store {
                 let (library, log, cause) = (self.library, playLog, Self.caseName(action))
                 fetches[token] = Task { [weak self] in
                     let started = ContinuousClock.now
-                    log.add("read list \(Self.listName(id)) start, from \(cause)")
+                    log.add("read list \(Playlist.logName(id)) start, from \(cause)")
                     let result = await library.tracks(of: id)
-                    log.add("read list \(Self.listName(id)) end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
+                    log.add("read list \(Playlist.logName(id)) end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
                     self?.fetches[token] = nil
                     if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: id))) }
                     await self?.sendPrepared(.tracksLoaded(token: token, playlist: id, tracks: result))
