@@ -6,7 +6,7 @@ import Testing
 @Suite struct AllSetSizeTests {
     func events(_ s: inout AppState, _ actions: Action..., now: Double = 130) -> [BetaEvent] {
         let e = Dependencies(now: { now }, random: { _ in 0 })
-        return actions.flatMap { reduce(&s, $0, e) }.compactMap { (fx: Effect) -> BetaEvent? in
+        return reduceDeep(&s, actions, e).compactMap { (fx: Effect) -> BetaEvent? in
             if case .track(let event) = fx { return event }
             return nil
         }

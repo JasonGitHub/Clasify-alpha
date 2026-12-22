@@ -5,7 +5,7 @@ import Testing
 /// That sends no `control_lost`. A loss before the quit is still sent.
 @Suite struct QuitLossTests {
     func events(_ s: inout AppState, _ action: Action, now: Double = 1_000) -> [BetaEvent] {
-        reduce(&s, action, Dependencies(now: { now }, random: { _ in 0 })).compactMap { (fx: Effect) -> BetaEvent? in
+        reduceDeep(&s, action, Dependencies(now: { now }, random: { _ in 0 })).compactMap { (fx: Effect) -> BetaEvent? in
             if case .track(let event) = fx { return event }
             return nil
         }

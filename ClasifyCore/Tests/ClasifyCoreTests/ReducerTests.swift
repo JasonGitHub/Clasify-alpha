@@ -20,13 +20,13 @@ func openFocus(_ first: Int) -> [Action] {
 @discardableResult
 func send(_ s: inout AppState, _ actions: Action..., now: Double = 100) -> [Effect] {
     let e = Dependencies(now: { now }, random: { _ in 0 })
-    return actions.flatMap { reduce(&s, $0, e) }.filter(\.isNotTrack)  // BetaEventTests checks `.track`
+    return reduceDeep(&s, actions, e).filter(\.isNotTrack)  // BetaEventTests checks `.track`
 }
 
 @discardableResult
 func send(_ s: inout AppState, _ actions: [Action]) -> [Effect] {
     let e = Dependencies(now: { 100 }, random: { _ in 0 })
-    return actions.flatMap { reduce(&s, $0, e) }.filter(\.isNotTrack)
+    return reduceDeep(&s, actions, e).filter(\.isNotTrack)
 }
 
 extension Effect {
@@ -650,7 +650,7 @@ func playing(_ i: Int = 0) -> AppState {
         s.library = [Self.likedCovers, Self.focusCovers]
         s.loadedTracks = ["focus"]
         let e = Dependencies(now: { 100 }, random: { _ in 777 })
-        for _ in 0..<3 { reduce(&s, .menu, e) }  // Now Playing, Focus, Playlists, then the main menu
+        for _ in 0..<3 { reduceDeep(&s, .menu, e) }  // Now Playing, Focus, Playlists, then the main menu
         #expect(s.top.screen == .main && s.artSeed == 777 && s.artRow == s.mainRow)  // new random covers
         s.top.sel = 0; s.artRow = .nowPlaying; s.refreshArt()
         #expect(s.mainArt.map(\.id) == ["f3"])  // Now Playing: the playing cover only

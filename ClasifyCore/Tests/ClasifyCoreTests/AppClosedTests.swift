@@ -5,7 +5,7 @@ import Testing
 /// CLA-186: `app_closed` at a normal quit (`.willQuit`), with the minutes open and the kind of screen.
 @Suite struct AppClosedTests {
     func events(_ s: inout AppState, _ action: Action, now: Double = 1_000) -> [BetaEvent] {
-        reduce(&s, action, Dependencies(now: { now }, random: { _ in 0 })).compactMap { (fx: Effect) -> BetaEvent? in
+        reduceDeep(&s, action, Dependencies(now: { now }, random: { _ in 0 })).compactMap { (fx: Effect) -> BetaEvent? in
             if case .track(let event) = fx { return event }
             return nil
         }

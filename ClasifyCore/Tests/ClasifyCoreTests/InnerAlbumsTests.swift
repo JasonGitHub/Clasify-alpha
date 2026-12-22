@@ -44,29 +44,27 @@ import Testing
         }
     }
 
+    /// The inner look of a wide state after `change`. Each state lives in this call's own frame,
+    /// so a test that checks many states holds none of them while the next unfold runs (#1179:
+    /// several `AppState` locals in one test frame, on top of the unfold, can pass the 512 KB stack).
+    @inline(never) static func look(_ change: (inout AppState) -> Void = { _ in }) -> InnerLook {
+        var s = wide()
+        change(&s)
+        return s.innerLook
+    }
+
     @Test func theInnerShowsTodaysScreenUnlessAppleMusicIsSetUpOnTheWidePhone() {
-        #expect(Self.wide().innerLook == .albums)
+        #expect(Self.look() == .albums)
         #expect(Self.apple().innerLook == .today)  // not wide
-        var mac = Self.wide()
-        mac.platform = .mac
-        #expect(mac.innerLook == .today)
-        var spotify = Self.wide()
-        spotify.service = .spotify
-        #expect(spotify.innerLook == .today)
-        var firstRun = Self.wide()
-        firstRun.setupDone = false
-        #expect(firstRun.innerLook == .today)
-        var signedOut = Self.wide()
-        signedOut.signedIn = false
-        #expect(signedOut.innerLook == .today)
+        #expect(Self.look { $0.platform = .mac } == .today)
+        #expect(Self.look { $0.service = .spotify } == .today)
+        #expect(Self.look { $0.setupDone = false } == .today)
+        #expect(Self.look { $0.signedIn = false } == .today)
         for screen in AppState.innerHides {
-            var s = Self.wide()
-            s.stack.append(Frame(screen: screen))
-            #expect(s.innerLook == .today, "\(screen)")
+            #expect(Self.look { $0.stack.append(Frame(screen: screen)) } == .today, "\(screen)")
         }
-        var deeper = Self.wide()
-        deeper.stack.append(Frame(screen: .settings))
-        #expect(deeper.innerLook == .albums)  // the outer's screens stay under it
+        // The outer's screens stay under it.
+        #expect(Self.look { $0.stack.append(Frame(screen: .settings)) } == .albums)
     }
 
     @Test func theInnerShowsLoadingCantReachAndNoAlbums() {
