@@ -160,7 +160,12 @@ extension Store {
             line = clock.readEnded(id, selected: half ? state.artRow : nil)
         }
         if half, state.mainArt != before.mainArt {
-            clock.picked(Set(state.mainArt.flatMap { [$0.coverID, $0.largeCoverID] }.compactMap { $0 }), row: state.artRow)
+            // Codex on #1156: only the covers the panel waits for before it switches (`MainArt`'s
+            // `firstCoverID`, the rule `ArtworkLoader.mainArtEmptyLine` uses too): the large one on
+            // the iPhone, whose panel draws it over twice the default size; the default one on the
+            // Mac. A lookup of another size (the lock card's, a list's) does not end the watch.
+            let small = state.platform != .phone
+            clock.picked(Set(state.mainArt.compactMap { OfflineCovers.mainArtID($0, smallStandsIn: small) }), row: state.artRow)
         }
         return line
     }

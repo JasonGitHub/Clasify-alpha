@@ -96,6 +96,33 @@ import Testing
         for text in [late ?? "", line] { #expect(!text.contains("Hidden") && !text.contains("applemusic:")) }
     }
 
+    /// Codex on #1156: the iPhone panel waits for the large cover, so a default cover in memory
+    /// (the lock card's or a list's lookup) writes no line; the large one does. The Mac waits for the default one.
+    @MainActor @Test func theLineWaitsForTheCoverThePanelShows() {
+        for platform in [Platform.phone, .mac] {
+            let clock = HalfCoverClock()
+            var s = onArtists()
+            s.platform = platform
+            func step(_ action: Action, now: Double) {
+                let before = s
+                let fx = send(&s, action, now: now)
+                _ = Store.logHalfCovers(action, from: before, to: s, effects: fx, clock: clock)
+            }
+            step(.tick, now: 200.4)
+            guard case .artist(let one)? = s.artRow, let token = s.artReads[one] else { Issue.record("no read"); return }
+            let covers = (0..<4).map { Track(id: "t\($0)", title: "", artist: "x", duration: 30, coverID: "small\($0)", largeCoverID: "large\($0)") }
+            step(.artTracksRead(token: token, playlist: one, tracks: covers), now: 201)
+            guard let first = s.mainArt.first, let small = first.coverID, let large = first.largeCoverID else { Issue.record("no picks"); return }
+            if platform == .phone {
+                #expect(clock.shown(small) == nil && clock.watching, "small in memory, large not: no line yet")
+                #expect(clock.shown(large)?.hasPrefix("artist covers: rest -> first cover ") == true)
+            } else {
+                #expect(clock.shown(large) == nil && clock.watching)
+                #expect(clock.shown(small)?.hasPrefix("artist covers: rest -> first cover ") == true)
+            }
+        }
+    }
+
     /// Codex on #1156: leaving the half screen ends the watch, and a read that answers after it
     /// is late, though `artRow` keeps the row there.
     @MainActor @Test func leavingTheHalfScreenEndsTheWatch() {
