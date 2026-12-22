@@ -1,0 +1,112 @@
+name: Duo fold trial
+# Trial (do not merge): can a script fold and open the iPhone Duo simulator and take a picture of
+# each display? Runs only on its own trial branch. No secrets, no environment, no package or tool
+# download. The UI test (trial/duo-fold, its own small project) drives the SIM_WALK app.
+on:
+  push:
+    branches: ["claude/duo-fold-trial-17979570395421"]
+permissions:
+  contents: read
+jobs:
+  fold:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - name: "Step 1: Xcode versions, iOS runtimes, the Duo device type, devicectl"
+        id: xcode
+        run: |
+          set -uo pipefail
+          mkdir -p duo-trial
+          {
+            echo "default:"; xcodebuild -version
+            echo "installed:"
+            for x in /Applications/Xcode*.app; do
+              echo "$x $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$x/Contents/Info.plist" 2>/dev/null)"
+            done
+            echo "runtimes:"; xcrun simctl list runtimes
+            echo "duo device types:"; xcrun simctl list devicetypes | grep -i duo || echo "none"
+            echo "devicectl:"; xcrun devicectl device --help 2>&1 | head -40
+            echo "devicectl info:"; xcrun devicectl device info --help 2>&1 | head -40
+          } 2>&1 | tee duo-trial/step1.txt
+          # The newest Xcode at 27.3 or later, if any (XCUIHinge is new in 27.3).
+          pick=""
+          best="0"
+          for x in /Applications/Xcode*.app; do
+            v=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$x/Contents/Info.plist" 2>/dev/null || echo 0)
+            if python3 -c "import sys; a=[int(p) for p in sys.argv[1].split('.')]; b=[int(p) for p in sys.argv[2].split('.')]; sys.exit(0 if a>=[27,3] and a>b else 1)" "$v" "$best"; then
+              pick="$x"; best="$v"
+            fi
+          done
+          echo "picked: ${pick:-none} $best" | tee -a duo-trial/step1.txt
+          if [ -n "$pick" ]; then echo "dir=$pick/Contents/Developer" >> "$GITHUB_OUTPUT"; fi
+      - name: Build the iPhone app (SIM_WALK) for the iOS Simulator, unsigned
+        if: steps.xcode.outputs.dir != ''
+        env:
+          DEVELOPER_DIR: ${{ steps.xcode.outputs.dir }}
+        run: |
+          set -o pipefail
+          start=$(date +%s)
+          xcodebuild -version
+          xcodebuild build -project Clasify.xcodeproj -scheme "myPod iPhone" \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/PhoneData" \
+            CODE_SIGNING_ALLOWED=NO SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) SIM_WALK' > build.log 2>&1 || { tail -60 build.log; exit 1; }
+          echo "app build: $(( $(date +%s) - start )) s" | tee -a duo-trial/times.txt
+      - name: "Steps 2-4: fold the Duo from a UI test, read the lit display, take pictures"
+        if: steps.xcode.outputs.dir != ''
+        env:
+          DEVELOPER_DIR: ${{ steps.xcode.outputs.dir }}
+        run: |
+          set -uo pipefail
+          start=$(date +%s)
+          app=$(find "$RUNNER_TEMP/PhoneData/Build/Products" -maxdepth 2 -name '*.app' -path '*iphonesimulator*' | head -1)
+          id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          runtime=$(xcrun simctl list runtimes -j | python3 -c '
+          import json, sys
+          rs = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]]
+          print(rs[-1]["identifier"] if rs else "")')
+          echo "runtime $runtime" | tee -a duo-trial/step1.txt
+          udid=$(xcrun simctl create duo-trial com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$runtime") || { echo "no Duo device"; exit 1; }
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$app"
+          echo "boot + install: $(( $(date +%s) - start )) s" | tee -a duo-trial/times.txt
+          xcrun simctl io "$udid" enumerate > duo-trial/io-enumerate.txt 2>&1 || true
+          # Read-back while the test runs: the lit display and a picture of each display, every 10 s.
+          mkdir -p duo-trial/poll
+          (
+            n=0
+            while [ $n -lt 60 ]; do
+              t=$(date +%s)
+              xcrun devicectl device info displays --device "$udid" --json-output "duo-trial/poll/displays-$t.json" \
+                > "duo-trial/poll/displays-$t.log" 2>&1 || true
+              xcrun simctl io "$udid" screenshot "duo-trial/poll/$t-default.png" > /dev/null 2>&1 || true
+              xcrun simctl io "$udid" screenshot --display=primary-1 "duo-trial/poll/$t-primary-1.png" \
+                > "duo-trial/poll/$t-primary-1.log" 2>&1 || true
+              n=$((n + 1))
+              sleep 10
+            done
+          ) & poller=$!
+          tested=$(date +%s)
+          xcodebuild test -project trial/duo-fold/DuoFold.xcodeproj -scheme DuoFoldUITests \
+            -destination "id=$udid" -resultBundlePath "$RUNNER_TEMP/duo.xcresult" \
+            CODE_SIGNING_ALLOWED=NO TEST_RUNNER_DUO_APP_ID="$id" TEST_RUNNER_DUO_BOOT_WAIT=150 \
+            > duo-trial/test.log 2>&1
+          status=$?
+          echo "ui test (incl. 150 s boot wait): $(( $(date +%s) - tested )) s, exit $status" | tee -a duo-trial/times.txt
+          kill "$poller" 2>/dev/null || true
+          grep "duo pose:" duo-trial/test.log | tee duo-trial/poses.txt || echo "no pose lines" | tee duo-trial/poses.txt
+          tail -40 duo-trial/test.log
+          mkdir -p duo-trial/attachments
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/duo.xcresult" --output-path duo-trial/attachments \
+            > duo-trial/attachments.log 2>&1 || true
+          xcrun simctl shutdown "$udid" || true
+          xcrun simctl delete "$udid" || true
+          echo "whole fold step: $(( $(date +%s) - start )) s" | tee -a duo-trial/times.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: always()
+        with:
+          name: duo-trial
+          path: duo-trial
+          retention-days: 3
+          if-no-files-found: warn
