@@ -85,7 +85,7 @@ import Testing
         let (current, stack) = (s.current, s.stack)
         send(&s, .barPlay, now: 101)
         #expect(s.current == current && s.stack == stack && s.isPlaying)
-        send(&s, .transport(.playPause), now: 102)
+        send(&s, .transport(.playPause), now: 110)  // after the start's hold (CLA-353, 8 s)
         #expect(!s.isPlaying && screens(s) == [.main])
     }
 
