@@ -80,6 +80,7 @@ extension ReducerRun {
         s.readAheadBox.value = ReadAheadState()  // the next account reads ahead again
         s.addsRunning = [:]  // CLA-320: an add of that account's session ends with no hold waiting on it
         s.coverFlowAlbum = nil; s.letterUntil = 0; s.coverFlowSteps = []
+        s.inner = InnerAlbums()  // #1170: the inner display's album, open page and read were that account's
         // CLA-365 (Codex on #1000): the downloaded set was that account's; the setting and the network stay.
         s.offlineBox.value.downloaded = nil; s.offlineBox.value.loading = nil; s.offlineBox.value.cut = nil
         s.offlineBox.value.session &+= 1  // Codex on #1004: a read still running is that account's
@@ -326,18 +327,6 @@ extension ReducerRun {
             guard !s.arrived else { return }
             s.arrived = true
             if top.screen == .hello { s.helloAt = now; firstRunOpens() }  // Hello starts as the device lands
-
-        case .screenShape(let shape):
-            guard s.platform == .phone, s.phoneScreen != shape else { return }
-            s.phoneScreen = shape
-            // The rows that show change (6 <-> 5): each two-line list keeps its selected row in view.
-            let rows = s.features.twoLineRows
-            for i in s.stack.indices {
-                switch s.stack[i].screen {
-                case .tracks, .albums: s.stack[i].off = clamp(s.stack[i].off, s.stack[i].sel - rows + 1, s.stack[i].sel)
-                default: break
-                }
-            }
 
         case .reset:
             stop()

@@ -140,6 +140,11 @@ public enum Action: Equatable, Sendable {
     /// shape (`PhoneScreen.shape`), at launch and after each size change (a fold). The phone
     /// only: on the Mac it does nothing. Not saved.
     case screenShape(PhoneScreen)
+    /// #1170, the Duo inner display's album screen: a tap on the open album's cover or beside it
+    /// closes it; the finger on the song page (`progress` 1 open to 0 closed) and its lift (its
+    /// speed, a second); a tap on song row `row` of the open album plays it with no Now Playing;
+    /// the bar's Play with nothing played (the middle album's first song); a tap on the bar's song.
+    case albumClose, pageDrag(progress: Double), pageLift(velocity: Double), songTap(row: Int), barPlay, barSongTap
     case reset
     /// Reported by the playback engine.
     /// Each carries the `generation` of the `.load` it is about, so a late callback from an earlier load is ignored.
@@ -538,7 +543,11 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     }
     // CLA-306: a tap on the middle cover is the center press. In its own function, with no
     // second `reduce` call: this frame is near the macOS test stack limit (CLA-187).
-    let action = flowFirst(&s, action, env.now())
+    // #1170: on the Duo's inner display the finger's actions move its own strip (`applyInnerFlow`).
+    // The wheel's keys are not on that screen; one that still comes (a keyboard, a test) moves
+    // no screen under it. The lock card's keys (`.transport`) act on the song as everywhere.
+    if s.innerShows && action.innerDrops { return [] }
+    let action = s.innerShows && action.isFlow ? action : flowFirst(&s, action, env.now())
     // CLA-257: the cover tap's second step is MENU, when nothing changed since the tap.
     if case .nowCoverFly(let token) = action {
         guard let tap = s.coverTap, tap.token == token else { return [] }
@@ -759,7 +768,7 @@ extension ReducerRun {
         }
         switch action {  // CLA-173: another input ends a start that waits on the covers
         case .wheel, .select, .menu, .next, .prev, .toggleShuffle, .cycleRepeat, .nowCoverTap, .flowDrag, .flowLift, .flowTap,
-            .wheelFollow, .wheelFollowEnd:
+            .wheelFollow, .wheelFollowEnd, .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap:  // #1170: the inner screen's too
             if s.startOnCovers { s.startOnCovers = false; s.startToken = nil }
         case .transport:
             // CLA-224 (Codex on #731): a lock card key is the latest word on the music, so a list
@@ -776,7 +785,8 @@ extension ReducerRun {
         case .wheel: applyWheel()
         case .select: applySelect()
         case .nowCoverTap: applyCoverTap()
-        case .flowDrag, .flowLift, .flowTap, .flowStep: applyFlowFinger()
+        case .flowDrag, .flowLift, .flowTap, .flowStep: if s.innerShows { applyInnerFlow() } else { applyFlowFinger() }
+        case .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap: applyInnerAlbum()
         case .wheelFollow, .wheelFollowEnd: applyWheelFollow()
         case .networkPath, .downloadedRead: applyOffline()  // CLA-365
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
@@ -795,7 +805,8 @@ extension ReducerRun {
         case .menu, .searchType, .searchDelete, .toggleShuffle, .cycleRepeat, .play, .next, .prev, .transport: applyButtons()
         case .tick, .position, .volumeReported, .audioBadge, .libraryAddEnded, .libraryAddStarted, .trackEnded, .trackChanged, .trackRead, .resumeRead, .adopted, .playbackFailed, .loadFailed: applyPlayback()
         case .artistsLoaded, .readFailed, .libraryCounted, .artistsRefreshed, .playlistsLoaded, .playlistsRefreshed, .activated, .libraryStale, .coversRemembered, .coverIDsRemembered, .listsRemembered, .tracksRefreshed, .artTracksRead, .tracksLoaded: applyLibrary()
-        case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .screenShape, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
+        case .screenShape: applyScreenShape()  // #1179: out of `applySession` (stack)
+        case .launch, .readProgress, .spotifyAppFound, .restored, .notPremium, .authDone, .offline, .batteryChanged, .betaBuild, .libraryWords, .catalogPlays, .accessDenied, .expire, .accountChanged, .menuBarClick, .closeWindow, .deviceTurned, .controlLost, .used, .willQuit, .view3D, .window, .analyticsOn, .hintsTrial, .appProblems, .appStarted, .controlBack, .arrived, .reset, .outsideMusic, .note, .daySend, .inputUsed: applySession()
         case .activation, .joinFailed, .signedOutOfMyPod, .storeOwned, .purchaseEnded, .loginCarriesActivate, .checkActivation, .openKey, .latestBeta: applyAccount()
         case .firstRunCovers(let covers, let count): firstRunCovers(covers, albums: count)
         case .firstRunMenuCoversLoaded: firstRunMenuCoversLoaded()
