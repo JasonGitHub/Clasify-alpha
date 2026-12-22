@@ -21,6 +21,14 @@ struct PhoneDevice: View {
             .environment(\.artwork, artwork)
             .environment(\.wheelFeel, feel)
             .background(Color.black.ignoresSafeArea())
+            .background {
+                // iPhone Duo outer display: the whole window's size, safe area included, gives its
+                // shape at the start and after each change (a fold moves the app to the other display).
+                GeometryReader { geo in
+                    Color.clear.onChange(of: geo.size, initial: true) { _, size in Self.shape(size, store: store, send: send) }
+                }
+                .ignoresSafeArea()
+            }
             .environment(\.moveDriver, moveDriver)  // move-120 plan 3: nil = today's moves
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
             .environment(\.moveMarker) { AnyView(MoveMarker()) }  // move-120: log only
@@ -29,6 +37,15 @@ struct PhoneDevice: View {
             .environment(\.firstRunFrames, Self.logFirstRun)  // first run "Fade in": log only
             .environment(\.firstRunCoverLog) { PlayLog.shared.add($0) }  // first run v2: covers loaded, log only
             .environment(\.firstRunMark) { Self.marks[$0] = CACurrentMediaTime() }  // first run 120: log only
+    }
+
+    /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23): sends the window's shape when
+    /// it differs from the store's, with one play log line.
+    @MainActor static func shape(_ size: CGSize, store: Store, send: (Action) -> Void) {
+        let shape = PhoneScreen.shape(width: Double(size.width), height: Double(size.height))
+        guard shape != store.state.phoneScreen else { return }
+        PlayLog.shared.add("screen shape: \(shape) (\(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt)")
+        send(.screenShape(shape))
     }
 
     /// First run "Fade in" (CTO: frame cost measured): one play log line per part of the first
