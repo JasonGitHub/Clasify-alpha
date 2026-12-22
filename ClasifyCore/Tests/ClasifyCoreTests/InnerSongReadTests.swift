@@ -200,7 +200,9 @@ import Testing
         s.stack.append(Frame(screen: .settings))
         let before = s
         let fx = send(&s, .screenShape(.wide), .screenShape(.short), now: 100)
-        #expect(fx.isEmpty)  // the albums list was read: no read starts
+        // The albums list was read: the inner screen starts no read (the launch read-ahead's
+        // quiet playlist read runs after any action, as before).
+        #expect(!fx.contains { if case .fetchTracks = $0 { true } else { false } } && s.inner.load == nil)
         #expect(s.stack == before.stack && s.current == before.current && s.phoneScreen == .short)
         var clean = s.inner
         clean.middle = nil
