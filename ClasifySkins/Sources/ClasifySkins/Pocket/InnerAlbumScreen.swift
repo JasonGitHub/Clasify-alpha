@@ -134,25 +134,37 @@ struct InnerCover: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Self.radius, style: .circular)
+        let matrix = Self.matrix(pose, side: side)
         ZStack {
-            if let image {
-                Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFill()
-            } else {
-                InnerEmptyCover(side: side)
+            // The shadow is its own picture with room for its blur, turned with the cover: a
+            // `.shadow` falls outside the cover's frame, and a turned `projectionEffect` drops what
+            // lies outside its frame (CI on 9e66712: no shadow under any side cover).
+            if let shadow = InnerCoverShadow.image(side: side) {
+                let room = side + 2 * InnerCoverShadow.pad
+                Image(decorative: shadow, scale: 1).resizable()
+                    .frame(width: room, height: room)
+                    .projectionEffect(ProjectionTransform(Self.matrix(pose, side: room)))
             }
-            Color.black.opacity(pose.dark)
-            // The mock's gradient runs from the edge away from the cover in front; `shadeSide` -1 mirrors it.
-            LinearGradient(stops: [.init(color: .clear, location: 0.04), .init(color: .black.opacity(0.16), location: 0.20),
-                                   .init(color: .black.opacity(0.62), location: 0.42)],
-                           startPoint: .trailing, endPoint: .leading)
-                .scaleEffect(x: pose.shadeSide, y: 1)
-                .opacity(pose.shade)
-            shape.strokeBorder(Color.white.opacity(0.13), lineWidth: 0.75).opacity(pose.edge)
+            ZStack {
+                if let image {
+                    Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFill()
+                } else {
+                    InnerEmptyCover(side: side)
+                }
+                Color.black.opacity(pose.dark)
+                // The mock's gradient runs from the edge away from the cover in front; `shadeSide` -1 mirrors it.
+                LinearGradient(stops: [.init(color: .clear, location: 0.04), .init(color: .black.opacity(0.16), location: 0.20),
+                                       .init(color: .black.opacity(0.62), location: 0.42)],
+                               startPoint: .trailing, endPoint: .leading)
+                    .scaleEffect(x: pose.shadeSide, y: 1)
+                    .opacity(pose.shade)
+                shape.strokeBorder(Color.white.opacity(0.13), lineWidth: 0.75).opacity(pose.edge)
+            }
+            .frame(width: side, height: side)
+            .clipShape(shape)
+            .projectionEffect(ProjectionTransform(matrix))
         }
         .frame(width: side, height: side)
-        .clipShape(shape)
-        .shadow(color: .black.opacity(0.42), radius: 25, y: 22)
-        .projectionEffect(ProjectionTransform(Self.matrix(pose, side: side)))
         .opacity(pose.opacity)
     }
 
@@ -166,6 +178,35 @@ struct InnerCover: View {
         t = CATransform3DConcat(t, CATransform3DMakeTranslation(0, 0, -CGFloat(pose.back)))
         t = CATransform3DConcat(t, eye)
         return CATransform3DConcat(t, CATransform3DMakeTranslation(c, c, 0))
+    }
+}
+
+/// The mock's cover shadow (`box-shadow: 0 22px 50px rgba(0,0,0,.42)`) as one picture per cover
+/// size, made once and kept in memory: the cover's rounded square, 22 down, blurred 50, black 42 %,
+/// in a square `pad` larger on each side. Every cover draws it under itself, turned as the cover is,
+/// so the shadow costs one more flat picture per cover and no blur per frame.
+@MainActor enum InnerCoverShadow {
+    /// Room for the blur (50: about two thirds falls inside 50) and the 22 down.
+    static let pad: CGFloat = 100
+    private static var made: [CGFloat: CGImage] = [:]
+
+    static func image(side: CGFloat) -> CGImage? {
+        if let image = made[side] { return image }
+        let room = Int((side + 2 * pad).rounded())
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let c = CGContext(data: nil, width: room, height: room, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        // The square is drawn far to the left; its shadow, moved back by the same, lands in place.
+        // Core Graphics has y up, so 22 down is y - 22.
+        let away = CGFloat(room) * 2
+        c.setShadow(offset: CGSize(width: away, height: 0), blur: 50, color: CGColor(gray: 0, alpha: 0.42))
+        let square = CGRect(x: pad - away, y: pad - 22, width: side, height: side)
+        c.addPath(CGPath(roundedRect: square, cornerWidth: InnerCover.radius, cornerHeight: InnerCover.radius, transform: nil))
+        c.setFillColor(CGColor(gray: 0, alpha: 1))
+        c.fillPath()
+        let image = c.makeImage()
+        made[side] = image
+        return image
     }
 }
 

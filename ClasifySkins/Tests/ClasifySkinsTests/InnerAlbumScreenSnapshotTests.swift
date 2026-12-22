@@ -162,27 +162,32 @@ import Testing
         }
     }
 
-    /// Finds where the shadow is lost: one shape with a shadow, under an affine and a 3D projection.
+    /// Finds where the shadow is lost (CI on 9e66712: the middle cover has its shadow, the first
+    /// side cover has none). One shape with a shadow, under three projections; the darkest gray in a
+    /// band under the shape. `padded`: the same turn with room for the shadow inside the view.
     @Test func aShadowUnderEachKindOfProjection() throws {
-        func under(_ t: ProjectionTransform, _ what: String) throws -> (r: Int, g: Int, b: Int) {
+        func under(_ t: ProjectionTransform, pad: CGFloat = 0, _ what: String) throws -> Int {
             let view = RoundedRectangle(cornerRadius: 12).fill(Color.white).frame(width: 100, height: 100)
                 .shadow(color: .black.opacity(0.42), radius: 25, y: 22)
+                .padding(pad)
                 .projectionEffect(t)
-                .frame(width: 200, height: 200).background(Color.gray)
+                .frame(width: 300, height: 300).background(Color(white: 0.5))
             let renderer = ImageRenderer(content: view)
             renderer.scale = CGFloat(Self.scale)
             let b = NSBitmapImageRep(cgImage: try #require(renderer.cgImage, "\(what)"))
-            let c = rgb(b, 100, 162)
-            print("Inner shadow probe, \(what): \(c)")
-            return c
+            var darkest = 255
+            for y in stride(from: 205.0, to: 225.0, by: 2) {
+                for x in stride(from: 110.0, to: 190.0, by: 2) { darkest = min(darkest, rgb(b, x, y).r) }
+            }
+            print("Inner shadow probe, \(what): darkest \(darkest) under the shape")
+            return darkest
         }
-        var eye = CATransform3DIdentity
-        eye.m34 = -1 / 1400
+        let pose = try #require(InnerStripPose.cover(5, place: 4))
         let flat = try under(ProjectionTransform(CGAffineTransform.identity), "affine")
-        let deep = try under(ProjectionTransform(eye), "m34")
-        let turned = try under(ProjectionTransform(InnerCover.matrix(InnerStripPose.cover(5, place: 4)!, side: 100)), "turned")
-        #expect(flat.r < 120, "affine: \(flat)")
-        _ = (deep, turned)
+        let turned = try under(ProjectionTransform(InnerCover.matrix(pose, side: 100)), "turned")
+        let padded = try under(ProjectionTransform(InnerCover.matrix(pose, side: 260)), pad: 80, "turned, padded")
+        #expect(flat < 120, "affine: \(flat)")
+        print("Inner shadow probe: affine \(flat), turned \(turned), turned padded \(padded)")
     }
 
     /// 17 albums at place 8: all 8 side covers on each side, so the picture shows the fade at
@@ -193,7 +198,9 @@ import Testing
         let shown = layout.covers(count: 17, place: 8)
         #expect(shown.count > 9, "side covers past the fourth: \(shown.count) drawn")
         let shot = try render(Self.albums(17), place: 8, size: Self.side, "side-promax-17")
-        #expect(near(rgb(shot, m.center, m.top + m.side / 2), try flat("c8")), "middle cover")
+        // The strip is in name order ("Album 10" before "Album 2"): the cover at place 8.
+        let middle = Self.albums(17).coverFlowAlbums[8].id.replacingOccurrences(of: "applemusic:album:", with: "c")
+        #expect(near(rgb(shot, m.center, m.top + m.side / 2), try flat(middle)), "middle cover \(middle)")
     }
 
     @Test func theBackgroundIsTheMiddleAlbumsPicture() throws {
