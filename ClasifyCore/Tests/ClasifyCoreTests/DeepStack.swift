@@ -38,12 +38,28 @@ final class DeepRun {
     let actions: [Action]
     let env: Dependencies
     var effects: [Effect] = []
+    /// The test's task locals, read on the test thread: a new thread has none of its own, so
+    /// `run` sets them again there (as `Store`'s prepared path does for `firstRunFadeOn`).
+    let fade = AppState.firstRunFadeOn
+    #if DEBUG
+    let folds = Album.SortKey.folds
+    #endif
 
     init(state: AppState, actions: [Action], env: Dependencies) {
         self.state = state; self.actions = actions; self.env = env
     }
 
     func run() {
+        AppState.$firstRunFadeOn.withValue(fade) {
+            #if DEBUG
+            Album.SortKey.$folds.withValue(folds) { reduceAll() }
+            #else
+            reduceAll()
+            #endif
+        }
+    }
+
+    private func reduceAll() {
         for action in actions { effects += reduce(&state, action, env) }
     }
 
