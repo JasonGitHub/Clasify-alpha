@@ -8,6 +8,6 @@ extension PhoneScreen {
 
     /// `shape` as the app sends it: `.wide` is sent as `.tall` while the inner screen is off.
     public static func sent(_ shape: PhoneScreen, innerScreenShown: Bool = innerScreenShown) -> PhoneScreen {
-        shape
+        shape == .wide && !innerScreenShown ? .tall : shape
     }
 }

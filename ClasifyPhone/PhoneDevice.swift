@@ -39,12 +39,14 @@ struct PhoneDevice: View {
             .environment(\.firstRunMark) { Self.marks[$0] = CACurrentMediaTime() }  // first run 120: log only
     }
 
-    /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23): sends the window's shape when
-    /// it differs from the store's, with one play log line.
+    /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23): sends the window's shape
+    /// (`PhoneScreen.sent`) when it differs from the store's, with one play log line.
     @MainActor static func shape(_ size: CGSize, store: Store, send: (Action) -> Void) {
-        let shape = PhoneScreen.shape(width: Double(size.width), height: Double(size.height))
+        let seen = PhoneScreen.shape(width: Double(size.width), height: Double(size.height))
+        let shape = PhoneScreen.sent(seen)  // the inner display held wide: tall until its screen ships
         guard shape != store.state.phoneScreen else { return }
-        PlayLog.shared.add("screen shape: \(shape) (\(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt)")
+        PlayLog.shared.add("screen shape: \(shape) sent" + (seen == shape ? "" : ", \(seen) seen")
+                           + " (\(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt)")
         send(.screenShape(shape))
     }
 
