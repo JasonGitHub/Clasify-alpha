@@ -1,5 +1,6 @@
 import AppKit
 import ClasifyCore
+import QuartzCore
 import SwiftUI
 import Testing
 
@@ -32,9 +33,9 @@ import Testing
 
     /// The screen at `place`, read back; also saved as `duo-inner-<what>.png`.
     func render(_ s: AppState, place: Double, size: CGSize = duo, backdrops: [String: CGImage] = [:],
-                _ what: String) throws -> NSBitmapImageRep {
+                art: Artwork = InnerAlbumScreenSnapshotTests.art, _ what: String) throws -> NSBitmapImageRep {
         let view = InnerAlbumFrame(state: s, place: place, size: size, given: backdrops)
-            .environment(\.artwork, Self.art)
+            .environment(\.artwork, art)
         let renderer = ImageRenderer(content: view)
         renderer.scale = CGFloat(Self.scale)
         let image = try #require(renderer.cgImage, "\(what): no picture")
@@ -114,6 +115,74 @@ import Testing
         // Above the cover is background, not cover (the side top is 28).
         let above = rgb(shot, m.center, m.top - 6)
         #expect(!near(above, try flat("c4"), 30), "cover above its top \(above)")
+    }
+
+    /// A many-coloured cover, drawn here (never a real album cover): four color blocks with a
+    /// light band, so the cover-coloured background can be judged.
+    static func colorfulCover() -> CGImage? {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let c = CGContext(data: nil, width: 256, height: 256, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let blocks: [(CGRect, (CGFloat, CGFloat, CGFloat))] = [
+            (CGRect(x: 0, y: 128, width: 128, height: 128), (0.93, 0.27, 0.21)),
+            (CGRect(x: 128, y: 128, width: 128, height: 128), (0.98, 0.76, 0.18)),
+            (CGRect(x: 0, y: 0, width: 128, height: 128), (0.16, 0.45, 0.86)),
+            (CGRect(x: 128, y: 0, width: 128, height: 128), (0.18, 0.68, 0.42)),
+        ]
+        for (r, (red, green, blue)) in blocks {
+            c.setFillColor(CGColor(srgbRed: red, green: green, blue: blue, alpha: 1))
+            c.fill(r)
+        }
+        c.setFillColor(CGColor(srgbRed: 0.95, green: 0.93, blue: 0.88, alpha: 1))
+        c.fill(CGRect(x: 0, y: 112, width: 256, height: 32))
+        return c.makeImage()
+    }
+
+    @Test func aManyColouredMiddleCoverTintsTheBackground() throws {
+        let cover = try #require(Self.colorfulCover())
+        let picture = try #require(InnerBackdropSource.picture(of: cover)?.image)
+        let art = Artwork { $0 == "c4" ? cover : PocketSnapshotTests.flatCover($0) }
+        let shot = try render(Self.albums(), place: 4, backdrops: ["applemusic:album:4": picture], art: art, "background-colorful")
+        let none = try render(Self.albums(), place: 4, art: art, "background-colorful-none")
+        #expect(!near(rgb(none, 40, 40), rgb(shot, 40, 40), 3), "the picture changed nothing")
+    }
+
+    /// Every cover casts the mock's shadow (22 down, 50 soft, black 42 %), the turned ones too:
+    /// under the cover the background is darker than with no cover at all.
+    @Test func everyCoverCastsAShadow() throws {
+        let m = InnerMeasures.duo
+        let shot = try render(Self.albums(), place: 4, "shadow")
+        let bare = try render(Self.albums(0), place: 0, "shadow-none")
+        // Under the middle cover (bottom 432, title from 462) and under the first side cover
+        // (its bottom about 413 at its center: 180 back).
+        for (what, x, y) in [("middle", m.center, 444.0), ("first side", m.center + m.first, 425.0)] {
+            let lit = rgb(bare, x, y), shaded = rgb(shot, x, y)
+            print("Inner shadow, \(what): \(shaded) over \(lit)")
+            #expect(shaded.r + shaded.g + shaded.b <= lit.r + lit.g + lit.b - 24, "no shadow under the \(what) cover: \(shaded) over \(lit)")
+        }
+    }
+
+    /// Finds where the shadow is lost: one shape with a shadow, under an affine and a 3D projection.
+    @Test func aShadowUnderEachKindOfProjection() throws {
+        func under(_ t: ProjectionTransform, _ what: String) throws -> (r: Int, g: Int, b: Int) {
+            let view = RoundedRectangle(cornerRadius: 12).fill(Color.white).frame(width: 100, height: 100)
+                .shadow(color: .black.opacity(0.42), radius: 25, y: 22)
+                .projectionEffect(t)
+                .frame(width: 200, height: 200).background(Color.gray)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = CGFloat(Self.scale)
+            let b = NSBitmapImageRep(cgImage: try #require(renderer.cgImage, what))
+            let c = rgb(b, 100, 162)
+            print("Inner shadow probe, \(what): \(c)")
+            return c
+        }
+        var eye = CATransform3DIdentity
+        eye.m34 = -1 / 1400
+        let flat = try under(ProjectionTransform(CGAffineTransform.identity), "affine")
+        let deep = try under(ProjectionTransform(eye), "m34")
+        let turned = try under(ProjectionTransform(InnerCover.matrix(InnerStripPose.cover(5, place: 4)!, side: 100)), "turned")
+        #expect(flat.r < 120, "affine: \(flat)")
+        _ = (deep, turned)
     }
 
     /// 17 albums at place 8: all 8 side covers on each side, so the picture shows the fade at
