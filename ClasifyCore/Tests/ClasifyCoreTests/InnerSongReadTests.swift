@@ -59,7 +59,7 @@ import Testing
         #expect(fx.contains(.fetchTracks(token: token, playlist: Self.mix)) && s.current == nil)
         send(&s, .tracksLoaded(token: token, playlist: Self.mix, tracks: Self.songs), now: 104)
         #expect(s.current == TrackRef(playlist: Self.mix, track: "m1"))  // m0's file is missing
-        #expect(s.stack == [Frame(screen: .main)] && s.inner.picked)
+        #expect(s.stack.map(\.screen) == [.main] && s.inner.picked)  // no Now Playing
     }
 
     @Test func theBarsPlayWaitsNoMoreWhenAnotherEntryIsInTheMiddle() {
