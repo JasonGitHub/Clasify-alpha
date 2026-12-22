@@ -90,4 +90,20 @@ import Testing
         send(&s, .tick, now: 103 + AppState.loadLimit)
         #expect(s.innerPage == .cantReach)
     }
+
+    @Test func anUnfoldCentersThePlaylistSongsLibraryAlbum() {
+        // Codex on set #1188: a playlist song's album ID is made from its name and artist, not
+        // the library album's ID; F1 centers the library album it joins, as the front's cover tap.
+        var s = InnerAlbumsTests.apple()
+        let target = "applemusic:album:3"
+        let name = s.album(target)?.name ?? ""
+        let song = Track(id: "p0", title: "p0", artist: "a", duration: 100, album: Album(id: "applemusic:album:other-name", name: name))
+        s.library.append(Playlist(id: Self.mix, name: "Road Mix", tracks: [song]))
+        s.loadedTracks.insert(Self.mix)
+        s.coverFlowShows = .albumsOnly
+        s.current = TrackRef(playlist: Self.mix, track: "p0")
+        #expect(!name.isEmpty && s.coverFlowAlbums.contains { $0.id == target })
+        send(&s, .screenShape(.wide), now: 100)
+        #expect(s.innerAlbum?.id == target)
+    }
 }

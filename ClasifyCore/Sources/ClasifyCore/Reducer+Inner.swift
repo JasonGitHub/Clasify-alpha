@@ -197,7 +197,8 @@ extension ReducerRun {
             // F4: an album that was open at the fold is in the middle again, closed.
             if s.inner.keepMiddle { s.inner.keepMiddle = false; return }
             // F1: the playing song's album; nothing played: the front's last Cover Flow album.
-            let playing = s.current.flatMap { s.track($0)?.album?.id }
+            // A playlist or Favorite Songs song: its library album (Codex on set #1188), as the front.
+            let playing = s.current.flatMap { s.track($0) }.flatMap(s.coverFlowAlbumID)
             let pick = [playing, s.coverFlowAlbum].compactMap { $0 }.first { id in albums.contains { $0.id == id } }
             s.inner.middle = pick
         } else {
