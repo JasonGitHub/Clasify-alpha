@@ -80,7 +80,7 @@ import Testing
         let before = s
         send(&s, .screenShape(.short))
         #expect(s.top == before.top && s.stack.count == 2 && s.navSeq == before.navSeq)
-        s.stack.append(Frame(screen: .albumPanel))
+        s.stack.append(Frame(screen: .albumPanel(album: "a")))
         #expect(s.shownRows == panelRows)  // the song panel keeps its rows
     }
 
