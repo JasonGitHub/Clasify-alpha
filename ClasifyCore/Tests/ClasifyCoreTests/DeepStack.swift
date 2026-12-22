@@ -3,6 +3,7 @@ import Darwin
 #else
 import Glibc
 #endif
+import Foundation
 @testable import ClasifyCore
 
 /// #1194: the reducer in tests runs on a thread of its own with an 8 MB stack, like the app's
@@ -63,9 +64,17 @@ final class DeepRun {
         for action in actions { effects += reduce(&state, action, env) }
     }
 
-    /// Runs `run` on a new thread with `deepStack` bytes of stack and waits for it. If the
-    /// thread cannot start, it runs here, as before #1194.
+    /// The mark of a thread that runs the reducer in place: the stack guards' own thread
+    /// (`ReducerStackTests.highWater`), so they still measure the reducer itself.
+    static let inPlace = "clasify.deepStack.inPlace"
+
+    /// Marks the current thread: `reduceDeep` runs in place on it.
+    static func markInPlace() { Thread.current.threadDictionary[inPlace] = true }
+
+    /// Runs `run` on a new thread with `deepStack` bytes of stack and waits for it; in place on
+    /// a marked thread, or if the thread cannot start, as before #1194.
     static func start(_ run: DeepRun) {
+        if Thread.current.threadDictionary[inPlace] != nil { return run.run() }
         var attr = pthread_attr_t()
         pthread_attr_init(&attr)
         defer { pthread_attr_destroy(&attr) }
