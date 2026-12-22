@@ -38,7 +38,7 @@ import Testing
         var s = phoneFocus()
         let effects = send(&s, .screenShape(.short))
         #expect(s.phoneScreen == .short && s.features.twoLineRows == 5 && s.shownRows == 5)
-        #expect(effects.isEmpty)
+        #expect(effects.isEmpty && !Action.screenShape(.short).isUserInput)  // not a touch: the idle wait goes on
         s.stack = [Frame(screen: .main), Frame(screen: .albums)]
         #expect(s.shownRows == 5)
         s.stack = [Frame(screen: .main), Frame(screen: .playlists)]
