@@ -16,7 +16,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: xcode-27
-    timeout-minutes: 120
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
       - run: xcodebuild -version
@@ -47,40 +47,36 @@ jobs:
           xcrun simctl help > shots/simctl-help.txt 2>&1 || true
           xcrun simctl io help > shots/simctl-io-help.txt 2>&1 || true
           xcrun simctl io booted screenshot --help >> shots/simctl-io-help.txt 2>&1 || true
-          # wanted slug = device types to try, first that the runtime accepts wins
-          while IFS='=' read -r -u 3 slug tries; do
-            [ -n "$slug" ] || continue
-            udid="" used=""
-            IFS='|' read -ra names <<< "$tries"
-            for n in "${names[@]}"; do
-              for runtime in $runtimes; do
-                if udid=$(xcrun simctl create "shots-$slug" "$n" "$runtime" 2>>"shots/$slug-create.txt"); then used="$n on $runtime"; break 2; fi
-              done
-            done
-            if [ -z "$used" ]; then echo "$slug: no device type of [$tries] works with $runtime" | tee -a shots/summary.txt; continue; fi
-            echo "$slug: $used ($udid)" | tee -a shots/summary.txt
-            xcrun simctl boot "$udid"
-            xcrun simctl bootstatus "$udid" -b > /dev/null
-            xcrun simctl io "$udid" enumerate > "shots/$slug-displays.txt" 2>&1 || true
-            xcrun simctl install "$udid" "$app"
-            sleep 3
-            xcrun simctl launch --console-pty "$udid" "$id" -SimWalk -SimShots > "shots/$slug-log.txt" 2>&1 & run=$!
+          # Run 51058998499 took the 9 other phones; this run is the iPhone Duo only. Its two
+          # displays: "primary" (outer) and "primary-1" (inner). Pass 1 as it boots (the app on
+          # the outer display, shots of both displays); pass 2 with the outer display powered off.
+          udid=$(xcrun simctl create shots-duo "iPhone Duo" com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4)
+          echo "iphone-duo: $udid" | tee -a shots/summary.txt
+          xcrun simctl boot "$udid"
+          ( sleep 600; echo "boot timeout" >> shots/summary.txt; xcrun simctl shutdown "$udid" ) & bootdog=$!
+          xcrun simctl bootstatus "$udid" -b > /dev/null
+          kill "$bootdog" 2>/dev/null || true
+          xcrun simctl io "$udid" enumerate > shots/iphone-duo-displays.txt 2>&1 || true
+          xcrun simctl install "$udid" "$app"
+          for pass in outer inner; do
+            if [ "$pass" = inner ]; then
+              xcrun simctl io "$udid" screenConfig --display=primary power off 2>&1 | tee -a shots/summary.txt || true
+              sleep 5
+              xcrun simctl io "$udid" enumerate > shots/iphone-duo-displays-inner.txt 2>&1 || true
+            fi
+            log="shots/iphone-duo-$pass-log.txt"
+            xcrun simctl launch --console-pty --terminate-running-process "$udid" "$id" -SimWalk -SimShots > "$log" 2>&1 & run=$!
             ( sleep 240; xcrun simctl terminate "$udid" "$id" ) & dog=$!
             sleep 2
             tmp="$(xcrun simctl get_app_container "$udid" "$id" data)/tmp"
             taken=""
             while kill -0 "$run" 2>/dev/null; do
-              for name in $(tr -d '\r' < "shots/$slug-log.txt" | sed -n 's/.*simwalk shot: \([a-z-]*\)$/\1/p'); do
+              for name in $(tr -d '\r' < "$log" | sed -n 's/.*simwalk shot: \([a-z-]*\)$/\1/p'); do
                 case " $taken " in *" $name "*) ;; *)
-                  xcrun simctl io "$udid" screenshot "shots/$slug-$name.png" >> "shots/$slug-shot.txt" 2>&1 \
-                    || echo "plain screenshot failed" >> "shots/$slug-shot.txt"
-                  # A phone with two displays (iPhone Duo): try each display by name.
-                  if [ "$slug" = iphone-duo ]; then
-                    for d in internal external primary primary-1 LCD LCD-1 1 3; do
-                      xcrun simctl io "$udid" screenshot --display="$d" "shots/$slug-$d-$name.png" >> "shots/$slug-shot.txt" 2>&1 \
-                        || echo "display $d failed" >> "shots/$slug-shot.txt"
-                    done
-                  fi
+                  for d in primary primary-1; do
+                    xcrun simctl io "$udid" screenshot --display="$d" "shots/iphone-duo-$pass-run-$d-$name.png" >> shots/iphone-duo-shot.txt 2>&1 \
+                      || echo "$pass $d $name failed" >> shots/iphone-duo-shot.txt
+                  done
                   mkdir -p "$tmp" && touch "$tmp/simwalk-shot-$name" || true
                   taken="$taken $name" ;;
                 esac
@@ -88,21 +84,10 @@ jobs:
               sleep 0.3
             done
             kill "$dog" 2>/dev/null || true
-            grep -a -E 'simshots|simwalk step|simwalk shot' "shots/$slug-log.txt" | tr -d '\r' | tee -a shots/summary.txt || true
-            xcrun simctl shutdown "$udid" || true
-            xcrun simctl delete "$udid" || true
-          done 3<<'LIST'
-          iphone-13-mini=iPhone 13 mini|iPhone 12 mini|iPhone SE (3rd generation)
-          iphone-13=iPhone 13|iPhone 14|iPhone 15
-          iphone-16-pro-max=iPhone 16 Pro Max|iPhone 17 Pro Max
-          iphone-17=iPhone 17|iPhone 16
-          iphone-17-pro=iPhone 17 Pro|iPhone 16 Pro
-          iphone-17-pro-max=iPhone 17 Pro Max|iPhone 16 Pro Max
-          iphone-air=iPhone Air|iPhone 17 Air
-          iphone-18-pro=iPhone 18 Pro|iPhone 17 Pro
-          iphone-18-pro-max=iPhone 18 Pro Max|iPhone 17 Pro Max
-          iphone-duo=iPhone Duo|iPhone Fold|iPhone 18 Fold
-          LIST
+            grep -a -E 'simshots|simwalk step|simwalk shot' "$log" | tr -d '\r' | sed "s/^/$pass: /" | tee -a shots/summary.txt || true
+          done
+          xcrun simctl shutdown "$udid" || true
+          xcrun simctl delete "$udid" || true
           # The iPhone app on a Mac: the runner Mac is Apple silicon, so print what it is.
           { echo "mac: $(sysctl -n machdep.cpu.brand_string) $(sysctl -n hw.model)"; sw_vers; } | tee -a shots/summary.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
