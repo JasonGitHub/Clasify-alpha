@@ -87,15 +87,22 @@ public enum InnerStripPhysics {
 extension AppState {
     /// #1170: what the inner display shows now.
     public var innerLook: InnerLook {
-        guard platform == .phone, phoneScreen == .wide, setupDone, signedIn, service == .appleMusic,
-            let base = stack.first, base.screen == .main,
-            !stack.contains(where: { Self.innerHides.contains($0.screen) }) else { return .today }
+        guard phoneScreen == .wide, sidewaysAllowed else { return .today }
         if !isLoaded(.coverFlow) { return inner.load?.failed == true ? .cantReach : .loading }
         return coverFlowAlbums.isEmpty ? .noAlbums : .albums
     }
 
     /// The album screen shows on the inner display (any look but today's screen).
     public var innerShows: Bool { innerLook != .today }
+
+    /// #1184: the album screen may show here, whatever the window's shape: the app may turn on
+    /// its side (`SidewaysMask`). A phone, set up, signed in to Apple Music, on the main menu's
+    /// stack with no access-off, pay, beta-ended or no-songs screen. First run and access not
+    /// allowed stay upright. `innerLook` is this plus the `.wide` window, so the two never differ.
+    public var sidewaysAllowed: Bool {
+        platform == .phone && setupDone && signedIn && service == .appleMusic && stack.first?.screen == .main
+            && !stack.contains(where: { Self.innerHides.contains($0.screen) })
+    }
 
     /// Screens that keep today's screen on the inner display.
     static let innerHides: [Screen] = [.accessOff, .pay, .betaEnded, .noSongs]
