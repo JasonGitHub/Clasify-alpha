@@ -38,18 +38,24 @@ jobs:
           xcrun simctl list devicetypes > shots/devicetypes.txt
           xcrun simctl list runtimes > shots/runtimes.txt
           cat shots/devicetypes.txt shots/runtimes.txt
-          runtime=$(xcrun simctl list runtimes -j | python3 -c '
+          # Newest first. The newest iOS 27.2 runtime holds only the iPhone Duo (run 51055755873).
+          runtimes=$(xcrun simctl list runtimes -j | python3 -c '
           import json, sys
           r = [x for x in json.load(sys.stdin)["runtimes"] if x["platform"] == "iOS" and x["isAvailable"]]
-          print(r[-1]["identifier"])')
-          echo "runtime: $runtime"
+          print(" ".join(x["identifier"] for x in reversed(r)))')
+          echo "runtimes: $runtimes"
+          xcrun simctl help > shots/simctl-help.txt 2>&1 || true
+          xcrun simctl io help > shots/simctl-io-help.txt 2>&1 || true
+          xcrun simctl io booted screenshot --help >> shots/simctl-io-help.txt 2>&1 || true
           # wanted slug = device types to try, first that the runtime accepts wins
           while IFS='=' read -r -u 3 slug tries; do
             [ -n "$slug" ] || continue
             udid="" used=""
             IFS='|' read -ra names <<< "$tries"
             for n in "${names[@]}"; do
-              if udid=$(xcrun simctl create "shots-$slug" "$n" "$runtime" 2>>"shots/$slug-create.txt"); then used="$n"; break; fi
+              for runtime in $runtimes; do
+                if udid=$(xcrun simctl create "shots-$slug" "$n" "$runtime" 2>>"shots/$slug-create.txt"); then used="$n on $runtime"; break 2; fi
+              done
             done
             if [ -z "$used" ]; then echo "$slug: no device type of [$tries] works with $runtime" | tee -a shots/summary.txt; continue; fi
             echo "$slug: $used ($udid)" | tee -a shots/summary.txt
@@ -66,7 +72,15 @@ jobs:
             while kill -0 "$run" 2>/dev/null; do
               for name in $(tr -d '\r' < "shots/$slug-log.txt" | sed -n 's/.*simwalk shot: \([a-z-]*\)$/\1/p'); do
                 case " $taken " in *" $name "*) ;; *)
-                  xcrun simctl io "$udid" screenshot "shots/$slug-$name.png" > /dev/null 2>&1 || true
+                  xcrun simctl io "$udid" screenshot "shots/$slug-$name.png" >> "shots/$slug-shot.txt" 2>&1 \
+                    || echo "plain screenshot failed" >> "shots/$slug-shot.txt"
+                  # A phone with two displays (iPhone Duo): try each display by name.
+                  if [ "$slug" = iphone-duo ]; then
+                    for d in internal external primary primary-1 LCD LCD-1 1 3; do
+                      xcrun simctl io "$udid" screenshot --display="$d" "shots/$slug-$d-$name.png" >> "shots/$slug-shot.txt" 2>&1 \
+                        || echo "display $d failed" >> "shots/$slug-shot.txt"
+                    done
+                  fi
                   mkdir -p "$tmp" && touch "$tmp/simwalk-shot-$name" || true
                   taken="$taken $name" ;;
                 esac
