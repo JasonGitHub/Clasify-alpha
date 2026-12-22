@@ -131,7 +131,11 @@ extension ReducerRun {
     /// again. Read before: false, and an old copy reads again quietly, as the front's panel.
     @discardableResult mutating func innerReadSongs(_ id: String, plays: Bool) -> Bool {
         let panel = Screen.albumPanel(album: id)
-        if s.isLoaded(panel) { refreshIfStale(panel); return false }
+        if s.isLoaded(panel) {
+            if let read = s.inner.songs, read.list == id, read.failed { s.inner.songs = nil }  // its songs came another way
+            refreshIfStale(panel)
+            return false
+        }
         if let read = s.inner.songs, read.list == id, !read.failed {
             if plays { s.inner.songs?.plays = true }
             return true
