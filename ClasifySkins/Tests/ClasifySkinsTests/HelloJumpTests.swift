@@ -73,4 +73,59 @@ import Testing
         let room = 40 * scale * scale
         #expect(jump <= 3 * control + room, "Allow at Hello's \(t) s: \(jump) points changed at the hand-over, \(control) between two Hello frames")
     }
+
+    /// Designer 2's rules for an early Allow (CTO 12-23): the pen goes on from where it was at
+    /// Allow, at Hello's own speed, so no frame shows more than the pen has written; an Allow
+    /// after the writing draws the whole word, as before (the same value, so the same pixels).
+    @Test func thePenGoesOnAtHellosSpeedAndALateAllowIsAsBefore() {
+        for helloTime in [0.0, 0.6, 1.25, 2.2] {
+            #expect(FirstMusic.helloWritten(at: 0, helloTime: helloTime) == FirstHello.written(at: helloTime))
+            var last = 0.0
+            for i in 0...240 {
+                let t = Double(i) / 120
+                let w = FirstMusic.helloWritten(at: t, helloTime: helloTime)
+                #expect(w == FirstHello.written(at: helloTime + t))  // never ahead of (or behind) the pen
+                #expect(w >= last)
+                last = w
+            }
+            #expect(FirstMusic.helloWritten(at: 2.5, helloTime: helloTime) == 1)
+        }
+        for helloTime in [2.51, 3.0, 4.0, 10.0] {  // a normal Allow: the whole word in every frame
+            for i in 0...240 { #expect(FirstMusic.helloWritten(at: Double(i) / 120, helloTime: helloTime) == 1) }
+        }
+    }
+
+    /// Hello as in `pressed()`, with Allow at `allow`.
+    func allowed(at allow: Double) -> AppState {
+        var s = pressed()
+        let env = { (now: Double) in Dependencies(now: { now }, random: { _ in 0 }) }
+        _ = reduce(&s, .authDone(token: s.top.token, ok: true), env(allow))
+        let ids = FirstMusicSnapshotTests.ids
+        _ = reduce(&s, .firstRunCovers(ids.map { FirstRunAlbum(cover: $0) }), env(allow + 0.5))
+        return s
+    }
+
+    /// MATCH frames (3x): Allow at Hello's 0.6 s, 1.25 s and 2.2 s (it writes from 0.2 s to 2.5 s), from 2 frames before
+    /// Allow to 1.3 s after it. Each hand-over (the last Hello frame to the first flow frame)
+    /// changes no more than two Hello frames do, with the same room as the test above.
+    @Test(arguments: [0.6, 1.25, 2.2])
+    func theHandOverFrames(writing: Double) throws {
+        let before = pressed()
+        let allow = before.helloAt + FirstHello.opening + writing  // Hello's own time, as `t` above
+        let after = allowed(at: allow)
+        #expect(after.top.screen == .yourMusic && after.firstRun.startAt == allow)
+        let f = Self.frame, scale = 3
+        let name = "hello-jump/allow-\(writing)s"
+        let a = try shots.render(before, at: allow - 2 * f, scale: scale, "\(name)/-2f@3x.png", screenOnly: true)
+        let b = try shots.render(before, at: allow - f, scale: scale, "\(name)/-1f@3x.png", screenOnly: true)
+        let c = try shots.render(after, at: allow + f, scale: scale, "\(name)/+1f@3x.png", screenOnly: true)
+        _ = try shots.render(after, at: allow + 2 * f, scale: scale, "\(name)/+2f@3x.png", screenOnly: true)
+        for k in 1...13 {
+            let t = Double(k) / 10
+            _ = try shots.render(after, at: allow + t, scale: scale, "\(name)/+\(String(format: "%.1f", t))s@3x.png", screenOnly: true)
+        }
+        let control = try changed(a, b, scale: scale), jump = try changed(b, c, scale: scale)
+        #expect(jump <= 3 * control + 40 * scale * scale, "Allow at Hello's \(writing) s: \(jump) points changed, \(control) between two Hello frames")
+    }
 }
+

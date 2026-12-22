@@ -137,6 +137,14 @@ enum FirstMusic {
         return max(0, (flow.startAt ?? helloAt) - helloAt - (opens ? FirstHello.opening : 0))
     }
 
+    /// How much of Hello's word shows at `t` after Allow (#1176): the pen goes on at Hello's own
+    /// speed from where it was at Allow (`helloTime`), so an Allow while Hello still writes never
+    /// shows more of the word than the pen has written. After the writing (2.5 s) this is 1, as
+    /// before. The let-go (`letGo`) runs behind it from the word's start.
+    static func helloWritten(at t: Double, helloTime: Double) -> Double {
+        FirstHello.written(at: helloTime + max(0, t))
+    }
+
     /// The word's camera while Hello lets go: it starts from Hello's camera at Allow (so a press
     /// before Hello's camera came to rest does not make the word jump; CTO, Codex P2 on #1019)
     /// and goes back to rest (scale 1, no offset). Anchor: the screen's top left.
@@ -496,7 +504,8 @@ struct FirstMusicView: View {
         countExitFrames(shown, images: images, now: now, asks: asks)
         let clock = max(0, now - helloAt)
         let letGo = still ? 1 : FirstMusic.letGo(at: t)
-        let camera = FirstMusic.letGoCamera(letGo, helloTime: FirstMusic.helloTime(flow, helloAt: helloAt), screenHeight: screenHeight)
+        let helloTime = FirstMusic.helloTime(flow, helloAt: helloAt)
+        let camera = FirstMusic.letGoCamera(letGo, helloTime: helloTime, screenHeight: screenHeight)
         let tone = still ? 1 : FirstMusic.tone(at: t)
         let line = FirstMusic.line(at: now, flow)
         let recorder = live && report != nil ? frames : nil
@@ -524,7 +533,7 @@ struct FirstMusicView: View {
             }
             // Hello lets go of its light (the camera goes back to 1 as it does).
             if letGo < 1 || still {
-                FirstHelloWord(written: 1, glint: nil, from: still ? 0 : letGo)
+                FirstHelloWord(written: still ? 1 : FirstMusic.helloWritten(at: t, helloTime: helloTime), glint: nil, from: still ? 0 : letGo)
                     .offset(x: FirstHello.wordOrigin(screenHeight: screenHeight).x, y: FirstHello.wordOrigin(screenHeight: screenHeight).y)
                     .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .topLeading)
                     .scaleEffect(still ? FirstHello.zoom : camera.scale, anchor: still ? .center : .topLeading)
