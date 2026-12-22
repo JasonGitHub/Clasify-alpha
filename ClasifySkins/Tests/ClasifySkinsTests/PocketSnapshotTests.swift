@@ -693,11 +693,11 @@ import Testing
     /// The last row is never cut; 7 and more songs scroll by whole rows.
     @Test func theSongPanelFollowsTheMockup() {
         for songs in [0, 1, 3, 6, 7, 9, 20, 400] { #expect(AlbumPanel.height(songs: songs) == 188, "\(songs) songs") }
-        #expect(AlbumPanel.rowsHeight(188) == 6 * 24)  // 6 whole rows under the top bar
+        #expect(abs(AlbumPanel.rowsHeight(188) - 144) < 1e-9)  // 6 whole rows of 24 under the top bar
         // The rows move up by whole rows; the last row stops at the panel's bottom, a whole row.
         #expect(AlbumPanel.scroll(off: 1, songs: 9, height: 188) == 24)
         #expect(AlbumPanel.scroll(off: 3, songs: 9, height: 188) == 72)  // 9 x 24 - 144
-        #expect(AlbumPanel.scroll(off: 14, songs: 20, height: 188) == 14 * 24)  // song 20 is the 6th row
+        #expect(abs(AlbumPanel.scroll(off: 14, songs: 20, height: 188) - 336) < 1e-9)  // 14 x 24: song 20 is the 6th row
         #expect(AlbumPanel.scroll(off: 0, songs: 3, height: 188) == 0)
         #expect(AlbumPanel.thumb(track: 140, songs: 6, scroll: 0, height: 188) == nil)  // all rows fit
         let thumb = AlbumPanel.thumb(track: 140, songs: 9, scroll: 72, height: 188)
