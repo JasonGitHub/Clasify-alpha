@@ -41,16 +41,21 @@ extension FirstMusicSnapshotTests {
         let shape = FirstMusic.shape
         func ink(at share: Double, lift: CGFloat) -> Int {
             let a: CGPoint = shape.point(at: shape.mainLength * share)
-            let x: CGFloat = look.screen.minX + FirstMusic.origin.x + a.x * FirstMusic.scale
-            let y: CGFloat = look.screen.minY + FirstMusic.origin.y + a.y * FirstMusic.scale - lift
+            // Screen points times `look.scale`: the outer screen is drawn 1.09 times its size.
+            let sx: CGFloat = FirstMusic.origin.x + a.x * FirstMusic.scale
+            let sy: CGFloat = FirstMusic.origin.y + a.y * FirstMusic.scale - lift
+            let x: CGFloat = look.screen.minX + sx * look.scale, y: CGFloat = look.screen.minY + sy * look.scale
             let c = rgb(full, x, y, 1), b = rgb(bare, x, y, 1)
             let dr: Int = abs(c.r - b.r), dg: Int = abs(c.g - b.g), db: Int = abs(c.b - b.b)
             return dr + dg + db
         }
-        let shares = [0.3, 0.55, 0.8]
+        // 19 points along the pen line: count those with ink at the new place (36 points higher)
+        // and at today's place. CI on the red commit read ink at only a few of the new places.
+        let shares = (1...19).map { Double($0) / 20 }
         let moved = shares.map { ink(at: $0, lift: 36) }, today = shares.map { ink(at: $0, lift: 0) }
         print("Duo outer pen ink, at 106:", moved, "at 142:", today)
-        #expect(moved.allSatisfy { $0 > 60 }, "the pen line at its new place: \(moved)")
+        let inkedMoved = moved.filter { $0 > 60 }.count, inkedToday = today.filter { $0 > 60 }.count
+        #expect(inkedMoved >= 15 && inkedMoved > inkedToday + 5, "pen points inked at 106: \(inkedMoved), at 142: \(inkedToday)")
         if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
            let png = full.representation(using: .png, properties: [:]) {
             try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("duo-outer-welcome-all-set-1x.png"))
@@ -67,9 +72,11 @@ extension PocketSnapshotTests {
         #expect(PocketMeasures.phone43.panelMax == 188 && PocketMeasures.phone43.panelBar == 44 && PocketMeasures.phone43.panelRow == 24)
         var s = onDuoOuter(phoneLibrary())
         let album = Album(id: "applemusic:album:p", name: "Album", artist: "Artist")
-        s.library[0].tracks += (0..<songs).map { i in
+        let added = (0..<songs).map { i in
             Track(id: "p\(i)", title: "Song \(i + 1)", artist: "Artist", duration: 200, coverID: "c1", album: album)
         }
+        // Apple Music's Cover Flow reads the library's songs (`albumsList`): add them there too.
+        for k in s.library.indices where s.library[k].id == Playlist.libraryID || k == 0 { s.library[k].tracks += added }
         s.stack = [Frame(screen: .main), Frame(screen: .coverFlow), Frame(screen: .albumPanel(album: album.id))]
         s.top.sel = songs - 1
         s.top.off = max(songs - panelRows, 0)
