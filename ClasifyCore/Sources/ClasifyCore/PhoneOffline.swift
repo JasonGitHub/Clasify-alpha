@@ -149,9 +149,13 @@ extension AppState {
     }
 
     /// #1170 (Codex on #1181): the inner display's albums read, with no network, past `loadLimit`.
+    /// As the front's clock (CTO Q8), it counts from the later of the read's start and the loss
+    /// of the network path, so time spent reading online does not count.
     func innerReadCut(at now: Double) -> Bool {
-        guard features.offlineMode, offlineBox.value.path == false, let load = inner.load, !load.failed else { return false }
-        return now - load.since >= Self.loadLimit
+        let o = offlineBox.value
+        guard features.offlineMode, o.path == false, let load = inner.load, !load.failed else { return false }
+        let start = max(load.since, o.pathAt)
+        return now - start >= Self.loadLimit
     }
 
     /// CLA-365: whether this list row shows offline. Songs, albums and Cover Flow follow the

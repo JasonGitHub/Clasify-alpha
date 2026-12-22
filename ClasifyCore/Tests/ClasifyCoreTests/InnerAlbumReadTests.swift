@@ -68,6 +68,19 @@ import Testing
         #expect(t.innerLook == .loading)
     }
 
+    @Test func theInnerReadCountsOnlyTheTimeWithNoNetwork() {
+        // Codex on #1181: as the front's clock, the time spent reading online does not count.
+        var (s, _) = unfoldedUnread()
+        send(&s, .networkPath(satisfied: true), now: 100)
+        send(&s, .tick, now: 115)
+        #expect(s.innerLook == .loading)
+        send(&s, .networkPath(satisfied: false), now: 116)
+        send(&s, .tick, now: 116 + AppState.loadLimit - 0.1)
+        #expect(s.innerLook == .loading)
+        send(&s, .tick, now: 116 + AppState.loadLimit)
+        #expect(s.innerLook == .cantReach)
+    }
+
     @Test func noAlbumsOpensTheMusicAppAndNoOtherLookDoes() {
         var empty = InnerAlbumsTests.wide([])
         #expect(empty.innerLook == .noAlbums)
