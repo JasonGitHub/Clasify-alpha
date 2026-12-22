@@ -138,6 +138,19 @@ import Testing
         #expect(s.innerIndex == 0 && !s.inner.open && screens(s) == [.main, .settings])
     }
 
+    @Test func aFoldAfterAPickOverAListThatStillLoadsDropsThatList() {
+        var s = InnerAlbumsTests.apple()
+        s.stack.append(Frame(screen: .playlists))
+        s.stack.append(Frame(screen: .tracks(playlist: "applemusic:playlist:x"), loading: true, token: 90))
+        send(&s, .screenShape(.wide), now: 99)
+        send(&s, .flowTap(index: 0), now: 100)
+        send(&s, .songTap(row: 0), now: 101)
+        send(&s, .screenShape(.short), now: 102)
+        #expect(screens(s) == [.main, .playlists, .now])
+        send(&s, .menu, now: 103)
+        #expect(screens(s) == [.main, .playlists] && !s.top.loading)
+    }
+
     @Test func aFoldWithNoPickKeepsTheOuterScreen() {
         var s = InnerAlbumsTests.apple()
         s.stack.append(Frame(screen: .settings))

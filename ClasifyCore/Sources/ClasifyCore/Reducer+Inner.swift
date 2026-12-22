@@ -138,6 +138,9 @@ extension ReducerRun {
             // F3 (Jason 01:13 JST 12-23): a song picked here: the outer shows Now Playing over
             // the screen it had, and MENU goes back to it.
             if s.inner.picked, s.current != nil, s.top.screen != .now {
+                // Codex on #1179 (CTO 12-23): never over a list that still loads, whose read
+                // would be dropped under Now Playing: that list goes, so MENU shows the one under it.
+                while s.top.loading && s.stack.count > 1 { s.stack.removeLast() }
                 s.nowMode = .volume
                 s.stack.append(Frame(screen: .now))
             }
