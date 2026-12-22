@@ -387,7 +387,7 @@ extension Settings {
     /// The Settings rows a person changes, for the Settings flag of `day_active`.
     var choices: [String] {
         [String(shuffle), repeatMode.rawValue, "All", deviceColor.rawValue, String(clicker),  // CLA-219: Album Art is always All
-         String(nowPlayingBar), String(menuBar), service.rawValue]
+         String(menuBar), service.rawValue]
             + (bodyOn ? [body.rawValue, nanoColor.rawValue] : [])  // CLA-196: a Body or nano color change counts too
     }
 }

@@ -94,8 +94,11 @@ struct PocketMeasures: Equatable, Sendable {
     /// its screens share one fade (`phoneReflectionFade`).
     var flowReflectionRatio: CGFloat = 0.25
     var flowReflectionFade: [FadeStop] = [FadeStop(0.35, at: 0), FadeStop(0, at: 1)]
-    /// The song panel's height: 41 + 23 a song (+ the bar), at least `panelMin`, at most `panelMax`.
-    var panelMin: CGFloat = 188, panelMax: CGFloat = 197
+    /// The song panel's height: the bar + a row a song, at least `panelMin`, at most `panelMax`.
+    /// #1167 (Jason's OK 02:59 JST 12-23): the Mac's is always 188, a 44 bar and 6 whole rows of 24.
+    var panelMin: CGFloat = 188, panelMax: CGFloat = 188
+    /// The song panel's top bar and song row heights.
+    var panelBar: CGFloat = 44, panelRow: CGFloat = 24
     /// The song panel's cover turns about this line on its flight to Now Playing (`FlyEffect`):
     /// 74 points in on the Mac; it grows with Now Playing's cover.
     var flyAxis: CGFloat = 74
@@ -160,7 +163,7 @@ struct PocketMeasures: Equatable, Sendable {
         flowPixelSide: 120 * 1.2,
         flowReflectionRatio: 54.5 / 150,
         flowReflectionFade: phoneReflectionFade,
-        panelMin: 247.5, panelMax: 247.5, flyAxis: 74 * 150 / 126.6,
+        panelMin: 247.5, panelMax: 247.5, panelBar: 41, panelRow: 23, flyAxis: 74 * 150 / 126.6,
         sliderDrop: 284.5 - Pocket.screenHeight, nowRowLift: 6,
         artSide: 284.5 + 25,
         scrollInterval: 1.0 / 120, effectInterval: 1.0 / 120,
@@ -191,17 +194,8 @@ enum Pocket {
     static let paneWidth: CGFloat = 150
     /// The title bar: 19 points with its line, as in the photo.
     static let headerHeight: CGFloat = 18
-    /// The bar for the playing track: 22.9 points with its line, like a row.
-    static let barHeight: CGFloat = 21.9
     /// The list under the title bar: 206 on the classic.
     static let listHeight: CGFloat = screenHeight - 19
-    /// Where the text's baseline falls in the bar note's 11 point frame. The note's ink spans y 1
-    /// to 15.8 of its 16 unit view box, so its middle is 5.77 points down; the baseline is half
-    /// an x-height of the 10.5 point bold font below that.
-    static let barNoteBaseline: CGFloat = {
-        let xHeight = PlatformFont(name: "HelveticaNeue-Bold", size: 10.5)?.xHeight ?? 5.5
-        return (1 + 15.79) / 2 / 16 * 11 + xHeight / 2
-    }()
     static let ink = Color(hex: 0x1b1f24)
     static let gray = Color(hex: 0x3d454e)
     static let line = Color(hex: 0x8f99a3)
@@ -478,10 +472,6 @@ struct PocketScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .clipped()
                 .environment(\.navForward, state.navForward)
-                if state.showsBar, let now = Labels.now(in: state) {
-                    Pocket.line.frame(height: 1)
-                    NowBar(now: now, t: state.t)
-                }
             }
             .frame(width: width)
             .overlay(alignment: .topTrailing) {
@@ -849,12 +839,10 @@ struct PocketList: View {
         let first = top.off  // the reducer keeps the selection inside state.shownRows
         let shown = Array(rows.indices.dropFirst(first).prefix(state.shownRows))
         let scrolls = rows.count > state.shownRows
-        // The rows fill the list exactly: 206 points under the title bar, 183.1 over the bar
-        // (card AK). Menus show 9 rows of 22.9, or 8 over the bar. Song rows have two lines, so
-        // 5 of them fit: 36.6 points over the bar, 41.2 with no bar. The iPhone's taller screen
-        // shows 6 (`Features.twoLineRows`): 44.25 units each with no bar.
-        let list = screenHeight - 19, height = (state.showsBar ? list - Pocket.barHeight - 1 : list)
-            / CGFloat(state.shownRows)
+        // The rows fill the list exactly: 206 points under the title bar. Menus show 9 rows of
+        // 22.9. Song rows have two lines, so 5 of them fit, 41.2 each. The iPhone's taller screen
+        // shows 6 (`Features.twoLineRows`): 44.25 units each.
+        let list = screenHeight - 19, height = list / CGFloat(state.shownRows)
         let words = Labels.setupWords(for: top, in: state)
         VStack(spacing: 0) {
             if let words { SetupMessage(words: words) }  // card AX: the rows start under it

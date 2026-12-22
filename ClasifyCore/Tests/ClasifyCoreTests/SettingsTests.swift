@@ -36,7 +36,6 @@ final class FakeSettings: SettingsStore {
     let store = FakeSettings()
     var saved = Settings()
     saved.shuffle = true; saved.repeatMode = .one; saved.deviceColor = .black; saved.clicker = false; saved.lockScreen = false
-    saved.nowPlayingBar = true
     saved.menuBar = false
     saved.service = .appleMusic
     saved.songsScope = .libraryOnly  // CLA-223: not the default
@@ -50,7 +49,7 @@ final class FakeSettings: SettingsStore {
     #expect(store.values == [
         "settings.shuffle": "true", "settings.repeat": "One",
         "settings.deviceColor": "Black", "settings.clicker": "false", "settings.lockScreen": "false",  // CLA-219: no settings.albumArt
-        "settings.nowPlayingBar": "true", "settings.menuBar": "false", "settings.service": "Apple Music", "setup.done": "true", "hints.done": "menu",
+        "settings.menuBar": "false", "settings.service": "Apple Music", "setup.done": "true", "hints.done": "menu",
         "hints.tour": "true", "hints.hides": "tour.next:1,tour.play:2", "arrive.done": "true",
         "activate.done": "false", "settings.body": "Classic", "settings.nanoColor": "Black",
         "settings.songs": "Library only",
@@ -65,6 +64,7 @@ final class FakeSettings: SettingsStore {
         "hints.tour": "yes", "hints.hides": "later:2,tour.play:x", "arrive.done": "yes",
         "settings.coverFlow": "Some",
         "settings.artists": "Hits",
+        "settings.nowPlayingBar": "true",  // #1186: the old key is read no more
     ]
     var defaults = Settings()
     defaults.arrived = false

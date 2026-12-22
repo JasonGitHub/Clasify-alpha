@@ -1316,9 +1316,6 @@ public struct AppState: Equatable, Sendable {
     /// (the iPhone, CLA-253): then the Artists row hides and artists open as My songs, while the
     /// saved setting stays. Memory only; each login sets it again.
     public var catalogPlays = true
-    /// The Now Playing Bar setting (Round 11 card AK, change 109): the bar for the playing song
-    /// on every list. Off by default.
-    public var nowPlayingBar = false
     /// Card AN.1 (CLA-43): the menu bar icon shows. On by default, as in `Settings`.
     public var menuBar = true
     /// The music service that plays and that the lists come from (CLA-103). Spotify by default.
@@ -1586,21 +1583,6 @@ public struct AppState: Equatable, Sendable {
         set { stack[stack.count - 1] = newValue }
     }
 
-    /// The bar for the playing track, at the bottom of the screen (card AK, change 110): only
-    /// with the Now Playing Bar setting on, while a song is loaded, on the main menu, Playlists,
-    /// Albums, song lists and Settings. Not on Now Playing or the Cover Flow covers. The song
-    /// panel shows its own bar inside it (`showsPanelBar`).
-    public var showsBar: Bool {
-        guard nowPlayingBar, current != nil else { return false }
-        switch top.screen {
-        case .main, .playlists, .albums, .tracks, .settings: return true
-        default: return false
-        }
-    }
-
-    /// Cover Flow's song panel shows the bar inside its bottom edge (change 112).
-    public var showsPanelBar: Bool { nowPlayingBar && current != nil }
-
     /// CLA-140: this Mac is not activated. CLA-156: the gate is always on, in every beta build.
     /// Paid flow: a launch build asks for no email; it counts free songs instead (`payGated`).
     var activateGated: Bool { !activated && features.activation && !launchBuild }  // CLA-202: never on the phone
@@ -1756,19 +1738,15 @@ public struct AppState: Equatable, Sendable {
         return songs.firstIndex { $0.id == song.id } ?? songs.firstIndex { $0.title == song.title && $0.artist == song.artist }
     }
 
-    /// CLA-257: the song panel's rows that show at once, as `shownRows` gives them with the panel on top.
-    var panelRowsShown: Int { showsPanelBar ? panelRows - 1 : panelRows }
-
     /// The list rows that show at once: `visibleRows`, or `Features.twoLineRows` for the taller
-    /// two-line song and album rows (`trackRows` for Activation's). With the bar, one-line lists show one row less (change 111), and the song
-    /// rows get shorter instead. The song panel's bar takes a row of the panel.
+    /// two-line song and album rows (`trackRows` for Activation's).
     public var shownRows: Int {
         switch top.screen {
         case .tracks, .albums: return features.twoLineRows  // two-line rows: 5 on the Mac, 6 on the iPhone
         case .activation: return trackRows  // card BF.2: Activation's row
         case .search: return searchRows  // card CS
-        case .albumPanel: return panelRowsShown
-        default: return showsBar ? visibleRows - 1 : visibleRows
+        case .albumPanel: return panelRows
+        default: return visibleRows
         }
     }
 
