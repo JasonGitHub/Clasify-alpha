@@ -83,7 +83,7 @@ public struct PocketSkin: View {
     /// CLA-202: the body drawn, with its screen's measures. The screens read only the measures,
     /// so a new body is one more case here and in `PocketBodyPart`, and no `if` in the screens.
     private var part: PocketBodyPart {
-        if phone { return .phone }
+        if phone { return state.phoneScreen == .short ? .phone43 : .phone }  // the Duo's outer display
         #if os(macOS)
         // CLA-196: the nano with the Body setting (`body.on`), also as a setup screen's small device.
         if state.shownBody == .nano { return .nano(K3DBody.NanoColor(color)) }
@@ -95,7 +95,7 @@ public struct PocketSkin: View {
         Group {
             switch part {
             case .classic: classic
-            case .phone: phoneBody
+            case .phone, .phone43: phoneBody
             #if os(macOS)
             case .nano(let color): nano(color)
             #endif
@@ -129,7 +129,7 @@ public struct PocketSkin: View {
 
     /// CLA-202: the iPhone body: the screen with no bezel and the flat wheel on black.
     private var phoneBody: some View {
-        PhoneBody(screenHeight: part.measures.screenHeight) {
+        PhoneBody(screenHeight: part.measures.screenHeight, short: part == .phone43) {
             // CLA-226: Keep Screen On's dark state, over the screen only.
             // CLA-360: the Brightness setting dims the drawn screen, inside the dark state's content,
             // so Screen On's dark copy is drawn from the dimmed screen.
@@ -360,6 +360,8 @@ enum PocketBodyPart: Equatable {
     case classic
     /// CLA-202: the iPhone body (`PhoneBody`).
     case phone
+    /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23): the iPhone body with the 4:3 screen.
+    case phone43
     #if os(macOS)
     /// CLA-196: the nano in its color. Its screen is its LCD's height.
     case nano(K3DBody.NanoColor)
@@ -369,6 +371,7 @@ enum PocketBodyPart: Equatable {
         switch self {
         case .classic: PocketMeasures()
         case .phone: .phone
+        case .phone43: .phone43
         #if os(macOS)
         case .nano(let color):
             PocketMeasures(screenHeight: K3DTry.lcd(K3DBody.nano(color)).height, nowTextTops: PocketMeasures.nanoTextTops)
