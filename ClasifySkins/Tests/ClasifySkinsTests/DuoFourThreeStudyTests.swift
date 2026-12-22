@@ -85,4 +85,55 @@ extension PocketSnapshotTests {
         try duoShot(allowed, "first-run-music", artwork: FirstMusicSnapshotTests.artwork, time: 103 + FirstRunFlow.read)
         try duoShot(allowed, "first-run-music-light", artwork: FirstMusicSnapshotTests.artwork, time: (allowed.firstRun.exitAt ?? 0) - 0.05)
     }
+
+    /// The first run "Music" scene on the Duo body under one layout rule. `label` names the files
+    /// (`A`, `B`, `tall`); PNGs to `SNAPSHOT_DIR/duo-4x3/first-run/<label>-<name>.png`, 3x.
+    @discardableResult
+    func duoMusicShot(_ state: AppState, _ name: String, label: String, measures: PocketMeasures, fit: FirstMusicFit,
+                      time: Double, still: Bool = false) throws -> Data {
+        let skin = PocketSkin(state: state, interactive: false, phone: true)
+            .environment(\.phoneMeasures, measures)
+            .environment(\.phoneSafeArea, Self.duoSafe)
+            .environment(\.artwork, FirstMusicSnapshotTests.artwork)
+            .environment(\.animationTime, time)
+            .environment(\.firstMusicFit, fit)
+            .environment(\.reduceMotionOverride, still)
+            .frame(width: Self.duoSize.width, height: Self.duoSize.height)
+            .background(Color.black)
+        let renderer = ImageRenderer(content: skin)
+        renderer.scale = 3
+        let image = try #require(renderer.cgImage)
+        let png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] {
+            let folder = URL(fileURLWithPath: dir).appendingPathComponent("duo-4x3/first-run")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try png.write(to: folder.appendingPathComponent("\(label)-\(name).png"))
+        }
+        return png
+    }
+
+    /// STUDY: "Music" at 4:3 under rule A (heights by share) and B (A + word and covers scaled),
+    /// and the tall screen, which every rule must leave as it is today (pixel-equal).
+    @Test func duoFirstRunMusicAtFourThree() throws {
+        let music = FirstMusicSnapshotTests()
+        let allowed = music.allowed(ready: 104)
+        let allSet = try #require(allowed.firstRun.allSetAt)
+        let exitAt = try #require(allowed.firstRun.exitAt)
+        let moments: [(String, Double, Bool)] = [
+            ("music", 103 + FirstRunFlow.read, false), ("all-set", allSet + 0.4, false),
+            ("light", exitAt - 0.05, false), ("still", 103 + FirstRunFlow.read, true),
+        ]
+        for (name, time, still) in moments {
+            try duoMusicShot(allowed, name, label: "A", measures: Self.duoFourThree, fit: .shares, time: time, still: still)
+            try duoMusicShot(allowed, name, label: "B", measures: Self.duoFourThree, fit: .sharesScaled, time: time, still: still)
+            try duoMusicShot(allowed, name, label: "today-4x3", measures: Self.duoFourThree, fit: .today, time: time, still: still)
+            let tall = try duoMusicShot(allowed, name, label: "tall", measures: .phone, fit: .today, time: time, still: still)
+            // The tall screen: both rules draw today's pixels.
+            for fit in [FirstMusicFit.shares, .sharesScaled] {
+                let other = try duoMusicShot(allowed, name, label: "tall-check", measures: .phone, fit: fit, time: time, still: still)
+                #expect(other == tall, "tall \(name) \(fit) differs from today")
+            }
+        }
+        #expect(FirstMusicLayout(screenHeight: PocketMeasures.phone.screenHeight, fit: .sharesScaled).isToday)
+    }
 }

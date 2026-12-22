@@ -2,6 +2,33 @@ import ClasifyCore
 import QuartzCore
 import SwiftUI
 
+/// Duo 4:3 STUDY ONLY (#1157, not to merge): the rule that lays "Music" out on a screen shorter
+/// than the phone's (284.5). `today`: as built. `shares` (A): every height by its share of the
+/// screen height (word middle, silk, covers), sizes kept. `sharesScaled` (B): as A, and the word
+/// and the covers scaled by the same share. At 284.5 every rule is today's look.
+enum FirstMusicFit: Sendable { case today, shares, sharesScaled }
+
+extension EnvironmentValues {
+    @Entry var firstMusicFit: FirstMusicFit = .today
+}
+
+/// The study's layout numbers for one screen height: `ys` for heights, `scale` for the word and
+/// the covers. Both 1 = today.
+struct FirstMusicLayout: Equatable {
+    let ys: Double, scale: Double
+    init(screenHeight: CGFloat, fit: FirstMusicFit) {
+        let share = Double(screenHeight / PocketMeasures.phone.screenHeight)
+        switch fit {
+        case .today: (ys, scale) = (1, 1)
+        case .shares: (ys, scale) = (share, 1)
+        case .sharesScaled: (ys, scale) = (share, share)
+        }
+    }
+    var isToday: Bool { ys == 1 && scale == 1 }
+    /// The word's middle (`MX`, `MY`) on the screen.
+    static let wordMiddle = CGPoint(x: 150, y: 142)
+}
+
 /// iPhone first run "Fade in", phases 4 to 6 (mock 26 `ym()`, `pen()`; Jason's build OK 05:55 JST
 /// 12-18). Covers flow (mock chip 10 `flow()`, `halo()`; Jason's build OK 12:26 JST 12-19; spec
 /// first-run/covers-flow/covers-flow-build-spec.md): after Allow, Hello lets go of its light into
@@ -388,7 +415,11 @@ struct FirstMusicView: View {
     /// The silk's clock goes on from the opening's (Hello's) start.
     let helloAt: Double
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.reduceMotionOverride) private var reduceMotionOverride  // study: tests only
+    @Environment(\.firstMusicFit) private var fit
+    private var reduceMotion: Bool { reduceMotionOverride ?? systemReduceMotion }
+    private var layout: FirstMusicLayout { FirstMusicLayout(screenHeight: screenHeight, fit: fit) }
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
     @Environment(\.artwork) private var artwork
@@ -509,7 +540,7 @@ struct FirstMusicView: View {
                     // The covers ride the same (slowed) waves as the silk; only their x moves on
                     // the plain clock (Designer 2, 12-19: the mock had them on the plain clock).
                     let waves = still ? 0 : FirstMusic.silkClock(clock, t: t, setAt: setAt)
-                    FirstHello.drawSilk(&layer, clock: waves, opacity: silkOpacity, light: silkLight)
+                    FirstHello.drawSilk(&layer, clock: waves, opacity: silkOpacity, light: silkLight, yScale: layout.ys)
                     drawFlow(&layer, t: still ? FirstMusic.read + 1 : t, clock: waves, fade: fade,
                              wordFade: FirstMusic.wordFade(at: now, exitAt: flow.exitAt), still: still,
                              images: images, shown: shown) { places[$0] ?? 650 }
@@ -563,6 +594,7 @@ struct FirstMusicView: View {
                           images: [String: CGImage], shown: [(slot: Int, cover: String)], x place: (Int) -> Double) {
         // The covers as glossy cards (chip 11), in the mock's canvas units, the far ones (low z)
         // first: near cards pass far ones on top.
+        let layout = self.layout
         if !still, t >= FirstRunPicks.w0 {
             var px = context
             px.scaleBy(x: 0.5, y: 0.5)
@@ -570,11 +602,12 @@ struct FirstMusicView: View {
             for (i, id) in shown.sorted(by: { slots[$0.slot].z < slots[$1.slot].z }) {
                 guard let image = images[id] else { continue }  // it left memory: none drawn
                 let slot = slots[i], x = place(i)
-                let (y, angle) = FirstMusic.onWave(slot, x: x, waves: clock)
+                let (wave, angle) = FirstMusic.onWave(slot, x: x, waves: clock)
+                let y = layout.isToday ? wave : wave * layout.ys
                 let look = FirstMusic.cardLook(slot, index: i, t: t, x: x, angle: angle)
                 let shadow = shadows[i].map { (image: context.resolve(Image(decorative: $0.image, scale: 1)), pad: $0.pad, base: slot.size) }
                 FirstMusic.drawCard(px, context.resolve(Image(decorative: image, scale: 1)), shadow: shadow, x: x, y: y,
-                                    angle: angle, size: look.size, alpha: look.alpha * fade, yaw: look.yaw, sheen: look.sheen,
+                                    angle: angle, size: look.size * layout.scale, alpha: look.alpha * fade, yaw: look.yaw, sheen: look.sheen,
                                     z: slot.z, light: light)
             }
         }
@@ -587,9 +620,16 @@ struct FirstMusicView: View {
         let share = min(1, written * shape.length / max(shape.mainLength, 1))
         let line = share >= 1 ? shape.main : shape.main.trimmedPath(from: 0, to: share)
         let dot = FirstMusic.dot(at: t)
-        FirstMusic.drawCut(context, line, opacity: wordFade)
-        FirstMusic.drawPen(context, line, opacity: wordFade, light: light)
-        if dot > 0 { FirstMusic.drawPen(context, shape.dot, opacity: wordFade * dot, light: light) }
+        var word = context
+        if !layout.isToday {  // study: the word's middle moves to its share of the height, scaled by `scale`
+            let m = FirstMusicLayout.wordMiddle
+            word.translateBy(x: m.x, y: m.y * layout.ys)
+            word.scaleBy(x: layout.scale, y: layout.scale)
+            word.translateBy(x: -m.x, y: -m.y)
+        }
+        FirstMusic.drawCut(word, line, opacity: wordFade)
+        FirstMusic.drawPen(word, line, opacity: wordFade, light: light)
+        if dot > 0 { FirstMusic.drawPen(word, shape.dot, opacity: wordFade * dot, light: light) }
     }
 }
 
