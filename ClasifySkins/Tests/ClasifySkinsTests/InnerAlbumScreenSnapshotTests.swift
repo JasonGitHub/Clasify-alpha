@@ -122,8 +122,8 @@ import Testing
         #expect(picture.width == InnerBackdrop.width && picture.height == InnerBackdrop.height)
         let none = try render(Self.albums(), place: 4, "background-none")
         let made = try render(Self.albums(), place: 4, backdrops: ["applemusic:album:4": picture], "background")
-        // The top corner: the neutral dark with no picture; the cover's tint with one.
-        let plain = rgb(none, 40, 300), tinted = rgb(made, 40, 300)
+        // Above the covers (top 92): the neutral dark with no picture; the cover's tint with one.
+        let plain = rgb(none, 40, 40), tinted = rgb(made, 40, 40)
         #expect(!near(plain, tinted, 3), "the picture changed nothing: \(plain) \(tinted)")
     }
 
