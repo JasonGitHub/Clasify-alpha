@@ -47,8 +47,11 @@ import Testing
         return (w, h, data)
     }
 
-    /// The silk's area at the screen's top right (points, in the screen), away from the word.
-    static let silkArea = CGRect(x: 200, y: 8, width: 96, height: 64)
+    /// The silk's area at the screen's right edge, in points of the rendered screen (the Pro Max
+    /// draws the 300-point screen 1.3 times larger: 391 x 371): both ribbons cross it, and the
+    /// word (it ends near x 300 at rest) and the bottom tip stay out of it (Codex P2 on 9c9198b:
+    /// the first area held only the background above the silk).
+    static let silkArea = CGRect(x: 312, y: 40, width: 76, height: 290)
 
     /// The summed colour change (r + g + b) over the silk area from `a` to `b`, in levels per point.
     func silkChange(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, scale: Int) throws -> Double {
