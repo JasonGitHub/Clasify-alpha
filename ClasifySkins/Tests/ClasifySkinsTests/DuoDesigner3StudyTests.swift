@@ -170,10 +170,16 @@ extension PocketSnapshotTests {
                 let time = 100 + Double(frame) / 60
                 guard time <= end else { break }
                 let state = time < press ? hello : time < allow ? pressed : time < exitAt ? music : out
-                let shot = try designer3Screen(designer3Phone(state, measures: Self.duoFourThree, fit: fit, artwork: FirstMusicSnapshotTests.artwork,
-                                                              time: time), measures: Self.duoFourThree)
-                let png = try #require(shot.representation(using: .png, properties: [:]))
-                try png.write(to: folder.appendingPathComponent(String(format: "f-%04d.png", frame)))
+                // One pool a frame: the first film came out empty (clear) from frame 434 on, with
+                // ~870 renders in one main-actor turn (suspect: memory held until the turn ends).
+                try autoreleasepool {
+                    let shot = try designer3Screen(designer3Phone(state, measures: Self.duoFourThree, fit: fit, artwork: FirstMusicSnapshotTests.artwork,
+                                                                  time: time), measures: Self.duoFourThree)
+                    let png = try #require(shot.representation(using: .png, properties: [:]))
+                    // A clear frame is a failed render, never the film.
+                    #expect(shot.colorAt(x: shot.pixelsWide / 2, y: shot.pixelsHigh / 2).map { $0.alphaComponent > 0.99 } == true, "frame \(frame) empty")
+                    try png.write(to: folder.appendingPathComponent(String(format: "f-%04d.png", frame)))
+                }
                 frame += 1
             }
         }
