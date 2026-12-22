@@ -42,6 +42,11 @@ public struct PhoneLook: Equatable, Sendable {
                          screen.maxY + space - side / 2)
         wheel = CGRect(x: (size.width - side) / 2, y: center - side / 2, width: side, height: side)
     }
+
+    /// Stub (red): the Duo's outer display.
+    public static func outer43(size: CGSize, safe: EdgeInsets, screenHeight: CGFloat = 225) -> PhoneLook {
+        PhoneLook(size: size, safe: safe, screenHeight: 284.5)
+    }
 }
 
 /// CLA-202: the iPhone body that `PocketSkin` draws (`PocketBodyPart.phone`): black, filling the

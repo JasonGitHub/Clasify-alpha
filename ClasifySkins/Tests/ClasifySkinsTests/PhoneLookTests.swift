@@ -63,4 +63,32 @@ import Testing
         #expect(near(spots[.menu]?.x ?? 0, 112.5 * 1.2) && near(spots[.menu]?.y ?? 0, 18.5 * 1.2))
         #expect(near(spots[.play]?.y ?? 0, (190.4 + 16) * 1.2))
     }
+    /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23): the spec's numbers on the
+    /// 466 x 678 point display, with Designer 2's MATCH numbers for the 3 point ring.
+    @Test func theDuoOuterDisplayPlacesThe43ScreenAndTheWheelAsTheSpecSays() {
+        let look = PhoneLook.outer43(size: CGSize(width: 466, height: 678), safe: EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 84))
+        let ring = look.screen.insetBy(dx: -3, dy: -3)  // `PhoneBezel`: 2 point rim and 1 point line
+        #expect(abs(ring.minX - 65.67) < 0.01 && abs(ring.maxX - 400.33) < 0.01)  // the right edge at the camera's left edge
+        #expect(abs(ring.minY - 41.67) < 0.01 && abs(ring.maxY - 294.17) < 0.01)
+        #expect(abs(look.screen.minX - 68.67) < 0.01 && abs(look.screen.maxX - 397.33) < 0.01)
+        #expect(abs(look.screen.minY - 44.67) < 0.01 && abs(look.screen.maxY - 291.17) < 0.01)
+        #expect(near(look.screen.midX, 233) && near(look.screen.height / look.screen.width, 0.75))  // 4:3, centered
+        #expect(near(look.scale, look.screen.width / 300))
+        #expect(near(look.wheel.width, 251) && near(look.wheel.height, 251) && near(look.wheel.midX, 233))
+        #expect(abs(look.wheel.minY - 359.17) < 0.01 && abs(look.wheel.maxY - 610.17) < 0.01)
+        #expect(abs(look.wheel.minY - ring.maxY - 65) < 0.01)  // the gap from the ring
+        #expect(near(look.wheel.width * PhoneLook.buttonShare, 0.357 * 251))  // the center button keeps its share
+    }
+
+    /// Another short size keeps the layout centered and inside the display, above the safe area.
+    @Test func anotherShortSizeStaysCenteredAndInside() {
+        for (w, h) in [(460.0, 670.0), (480, 700), (500, 760), (466, 600)] {
+            let size = CGSize(width: w, height: h), safe = EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 84)
+            let look = PhoneLook.outer43(size: size, safe: safe)
+            #expect(near(look.screen.midX, w / 2) && near(look.wheel.midX, w / 2), "\(w) x \(h)")
+            #expect(near(look.screen.height / look.screen.width, 0.75), "\(w) x \(h)")
+            #expect(look.screen.minX > 0 && look.screen.maxX < w && look.screen.maxY < look.wheel.minY, "\(w) x \(h)")
+            #expect(look.wheel.width > 150 && look.wheel.maxY <= h - 34 + 0.01, "\(w) x \(h)")
+        }
+    }
 }
