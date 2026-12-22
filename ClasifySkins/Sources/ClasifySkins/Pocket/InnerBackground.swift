@@ -17,9 +17,11 @@ struct InnerBackground: View {
     let pixels: CGFloat
     /// Pictures made before (tests), by album ID.
     var given: [String: CGImage] = [:]
+    /// The pictures made so far. The screen owns it, outside the glide's clock, so a new glide
+    /// (a new run of frames) keeps them (Codex on #1196).
+    var cache: InnerBackdropCache
     @Environment(\.artwork) private var artwork
-    @State private var made: [String: CGImage] = [:]
-    @State private var order: [String] = []
+    private var made: [String: CGImage] { cache.made }
 
     /// Pictures kept in memory: the two drawn and two before them.
     static let kept = 4
@@ -63,14 +65,26 @@ struct InnerBackground: View {
             let picture = await Task.detached(priority: .userInitiated) { InnerBackdropSource.picture(of: source.image) }.value
             guard !Task.isCancelled else { return }
             guard let picture else { continue }
-            made[id] = picture.image
-            order.removeAll { $0 == id }
-            order.append(id)
-            // The oldest picture not drawn now goes first.
-            while order.count > Self.kept, let old = order.first(where: { !ids.contains($0) }) {
-                order.removeAll { $0 == old }
-                made[old] = nil
-            }
+            cache.add(picture.image, for: id, keeping: ids)
+        }
+    }
+}
+
+/// The background pictures in memory, by album ID, newest last: at most `InnerBackground.kept`.
+@MainActor @Observable final class InnerBackdropCache {
+    private(set) var made: [String: CGImage] = [:]
+    @ObservationIgnored private var order: [String] = []
+
+    init() {}
+
+    /// Keeps `picture` for `id`; the oldest picture not in `drawn` goes first.
+    func add(_ picture: CGImage, for id: String, keeping drawn: [String]) {
+        made[id] = picture
+        order.removeAll { $0 == id }
+        order.append(id)
+        while order.count > InnerBackground.kept, let old = order.first(where: { !drawn.contains($0) }) {
+            order.removeAll { $0 == old }
+            made[old] = nil
         }
     }
 }

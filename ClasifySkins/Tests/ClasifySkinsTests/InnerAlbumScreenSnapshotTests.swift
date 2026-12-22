@@ -158,4 +158,13 @@ import Testing
         #expect(InnerGlideSchedule(until: nil).entries(from: start, mode: .normal) == [start])
         #expect(InnerGlideSchedule(until: start).entries(from: start, mode: .normal) == [start])
     }
+
+    @Test func theBackgroundCacheKeepsFourAndNeverTheDrawnOnes() throws {
+        let picture = try #require(PocketSnapshotTests.flatCover("c1"))
+        let cache = InnerBackdropCache()
+        for i in 0..<6 { cache.add(picture, for: "a\(i)", keeping: ["a\(i)", "a0"]) }
+        // a0 stays while it is drawn; the oldest others go first.
+        #expect(Set(cache.made.keys) == ["a0", "a3", "a4", "a5"])
+        #expect(cache.made.count == InnerBackground.kept)
+    }
 }

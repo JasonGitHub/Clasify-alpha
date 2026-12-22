@@ -12,6 +12,8 @@ struct InnerAlbumScreen: View {
     /// Backgrounds already made, by album ID. Tests pass them in: `ImageRenderer` runs no task.
     var backdrops: [String: CGImage] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The background pictures, kept outside the glide's frames (`.id(end)` below).
+    @State private var cache = InnerBackdropCache()
 
     var body: some View {
         GeometryReader { geo in
@@ -22,7 +24,7 @@ struct InnerAlbumScreen: View {
             TimelineView(InnerGlideSchedule(until: end.map(Date.init(timeIntervalSinceReferenceDate:)))) { time in
                 let place = reduceMotion && state.inner.drag == nil
                     ? Double(state.innerIndex) : state.innerPlace(at: time.date.timeIntervalSinceReferenceDate)
-                InnerAlbumFrame(state: state, place: place, size: geo.size, given: backdrops)
+                InnerAlbumFrame(state: state, place: place, size: geo.size, given: backdrops, cache: cache)
             }
             .id(end)  // a new glide: a new run of frames
         }
@@ -56,6 +58,7 @@ struct InnerAlbumFrame: View {
     let place: Double
     let size: CGSize
     var given: [String: CGImage] = [:]
+    var cache = InnerBackdropCache()
     @Environment(\.artwork) private var artwork
     @Environment(\.displayScale) private var displayScale
 
@@ -68,7 +71,7 @@ struct InnerAlbumFrame: View {
         let covers = layout.covers(count: albums.count, place: place).map { InnerShownCover(index: $0.index, pose: $0.pose) }
         let pixels = CGFloat(m.side) * k * displayScale
         ZStack(alignment: .topLeading) {
-            InnerBackground(state: state, place: place, pixels: pixels, given: given)
+            InnerBackground(state: state, place: place, pixels: pixels, given: given, cache: cache)
                 .frame(width: size.width, height: size.height)
             ZStack(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
