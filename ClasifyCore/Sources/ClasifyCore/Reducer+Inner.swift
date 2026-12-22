@@ -46,6 +46,10 @@ extension ReducerRun {
 
     /// The open album, its song page and the bar (spec 4 to 7).
     @inline(never) mutating func applyInnerAlbum() {
+        if action == .openMusicApp {  // No Albums Yet's button
+            if s.innerLook == .noAlbums { fx.append(.openMusicApp) }
+            return
+        }
         guard s.innerLook == .albums, let album = s.innerAlbum else { return }
         switch action {
         case .albumClose:
@@ -87,6 +91,29 @@ extension ReducerRun {
             s.inner.middle = id
         default: break
         }
+    }
+
+    /// The albums list was never read and no read of the inner screen runs: it reads it, as
+    /// the front's Cover Flow does (`fetch`), with its own token in `inner.load` (CTO point 1 of
+    /// 01:20 JST 12-23: the same read and answers, no frame on the stack).
+    mutating func innerReadIfNeeded() {
+        guard s.innerLook == .loading, s.inner.load == nil else { return }
+        s.tok += 1
+        s.inner.load = InnerLoad(token: s.tok)
+        fetch(.coverFlow)
+    }
+
+    /// Can't Reach's Try Again (`.select`, the front's retry): the loading look and the read again.
+    mutating func innerRetry() {
+        guard s.innerLook == .cantReach else { return }
+        s.inner.load = nil
+        innerReadIfNeeded()
+    }
+
+    /// The answer of the inner screen's read (`.tracksLoaded` with its token): a failure shows
+    /// Can't Reach; the list itself is kept by `.tracksLoaded` as for any read.
+    mutating func innerReadAnswered(ok: Bool) {
+        s.inner.load?.failed = !ok
     }
 
     /// The album opens (`open`) or closes from where its fold is now, at the speed it has.

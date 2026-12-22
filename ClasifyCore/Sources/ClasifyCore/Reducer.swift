@@ -145,6 +145,8 @@ public enum Action: Equatable, Sendable {
     /// speed, a second); a tap on song row `row` of the open album plays it with no Now Playing;
     /// the bar's Play with nothing played (the middle album's first song); a tap on the bar's song.
     case albumClose, pageDrag(progress: Double), pageLift(velocity: Double), songTap(row: Int), barPlay, barSongTap
+    /// #1170: the inner display's "Open Apple Music" button (No Albums Yet).
+    case openMusicApp
     case reset
     /// Reported by the playback engine.
     /// Each carries the `generation` of the `.load` it is about, so a late callback from an earlier load is ignored.
@@ -359,6 +361,8 @@ public enum Effect: Equatable, Sendable {
     /// Card CX: About's Report a Problem. On the iPhone it shares the play log (CLA-230); the
     /// Mac App Store version opens a new mail to feedback@getmypod.app.
     case openMail
+    /// #1170: open the Apple Music app; with no Music app on the phone, its App Store page.
+    case openMusicApp
     /// Open the beta download page in the browser (card BI v2).
     case getNewBeta
     /// Quit the app, from the ended beta (card BI v2, change 234).
@@ -546,7 +550,8 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     // #1170: on the Duo's inner display the finger's actions move its own strip (`applyInnerFlow`).
     // The wheel's keys are not on that screen; one that still comes (a keyboard, a test) moves
     // no screen under it. The lock card's keys (`.transport`) act on the song as everywhere.
-    if s.innerShows && action.innerDrops { return [] }
+    // Can't Reach's Try Again sends `.select`, the front's retry action.
+    if s.innerShows && action.innerDrops && !(action == .select && s.innerLook == .cantReach) { return [] }
     let action = s.innerShows && action.isFlow ? action : flowFirst(&s, action, env.now())
     // CLA-257: the cover tap's second step is MENU, when nothing changed since the tap.
     if case .nowCoverFly(let token) = action {
@@ -783,10 +788,10 @@ extension ReducerRun {
         // frame for all of them came near the 512 KB of macOS test threads (reducer stack limit).
         switch action {
         case .wheel: applyWheel()
-        case .select: applySelect()
+        case .select: if s.innerShows { innerRetry() } else { applySelect() }  // #1170: Try Again
         case .nowCoverTap: applyCoverTap()
         case .flowDrag, .flowLift, .flowTap, .flowStep: if s.innerShows { applyInnerFlow() } else { applyFlowFinger() }
-        case .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap: applyInnerAlbum()
+        case .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap, .openMusicApp: applyInnerAlbum()
         case .wheelFollow, .wheelFollowEnd: applyWheelFollow()
         case .networkPath, .downloadedRead: applyOffline()  // CLA-365
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
@@ -837,6 +842,7 @@ extension ReducerRun {
         apply()
         searchAfter(&s, searchBefore, now: now)
         offlineAfter(offlineBefore)
+        if s.phoneScreen == .wide { innerReadIfNeeded() }  // #1170: the inner screen's albums
         // CLA-179, card CR: On This Mac reads the whole library when its main menu opens, also with
         // no covers. Empty, "No songs yet" takes the main menu's place until a read finds songs.
         let library = Playlist.libraryID

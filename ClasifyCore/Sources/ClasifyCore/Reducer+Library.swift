@@ -337,7 +337,9 @@ extension ReducerRun {
             let underNow = s.panelSong != nil && n >= 2 && top.screen == .now && s.stack[n - 2].loading && s.stack[n - 2].token == token
             // Covers flow: the first read, after the flow faded to the main menu at its cap.
             let late = s.firstRunBox.value.lateRead == token && !(top.loading && top.token == token)
-            guard onCovers || underNow || late || (top.loading && top.token == token) else { return }  // stale load
+            // #1170: the read of the Duo inner display's albums, with no frame of its own.
+            let inner = s.inner.load?.token == token && !(top.loading && top.token == token)
+            guard onCovers || underNow || late || inner || (top.loading && top.token == token) else { return }  // stale load
             defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
             if let read = tracks {
                 // Saved lists: the file came in while this read ran (Codex on #1080).
@@ -355,6 +357,7 @@ extension ReducerRun {
                 noteSavedListRead(id, read)  // saved lists
             }
             if late { return firstRunLateRead(ok: tracks != nil) }
+            if inner { return innerReadAnswered(ok: tracks != nil) }
             if underNow {
                 s.stack[n - 2].loading = false
                 s.stack[n - 2].error = s.offline || tracks == nil

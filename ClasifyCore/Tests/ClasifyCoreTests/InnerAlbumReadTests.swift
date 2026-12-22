@@ -1,0 +1,91 @@
+import Testing
+@testable import ClasifyCore
+
+/// The URLs a fake opener was asked for.
+@MainActor final class Opened { var urls: [String] = [] }
+
+/// #1170: the Duo inner display's albums read (Loading, Can't Reach, Try Again) and its
+/// "Open Apple Music" button (No Albums Yet).
+@MainActor @Suite struct InnerAlbumReadTests {
+    /// Apple Music on the phone with the albums list never read, unfolded: the effects of the unfold.
+    func unfoldedUnread() -> (state: AppState, effects: [Effect]) {
+        var s = InnerAlbumsTests.apple()
+        s.loadedTracks = []
+        let fx = send(&s, .screenShape(.wide), now: 100)
+        return (s, fx)
+    }
+
+    @Test func anUnfoldWithTheAlbumsNeverReadReadsThemOnce() {
+        var (s, fx) = unfoldedUnread()
+        let token = s.inner.load?.token
+        #expect(token != nil && s.innerLook == .loading)
+        #expect(fx.contains(.fetchTracks(token: token ?? -1, playlist: Playlist.libraryID)))
+        // No second read while it runs.
+        let more = send(&s, .flowDrag(travel: 1), now: 101)
+        #expect(!more.contains { if case .fetchTracks = $0 { true } else { false } } && s.inner.load?.token == token)
+        // Its answer: the albums.
+        let tracks = s.library[0].tracks
+        send(&s, .tracksLoaded(token: token ?? -1, playlist: Playlist.libraryID, tracks: tracks), now: 102)
+        #expect(s.innerLook == .albums && s.inner.load?.failed == false)
+        #expect(s.stack == [Frame(screen: .main)])  // the outer did not change
+    }
+
+    @Test func anUnfoldWithTheAlbumsReadStartsNoRead() {
+        var s = InnerAlbumsTests.apple()
+        let fx = send(&s, .screenShape(.wide), now: 100)
+        #expect(s.inner.load == nil && !fx.contains { if case .fetchTracks = $0 { true } else { false } })
+    }
+
+    @Test func aFailedReadShowsCantReachAndTryAgainReadsAgain() {
+        var (s, _) = unfoldedUnread()
+        let first = s.inner.load?.token ?? -1
+        send(&s, .tracksLoaded(token: first, playlist: Playlist.libraryID, tracks: nil), now: 102)
+        #expect(s.innerLook == .cantReach && s.innerBar == nil)
+        let fx = send(&s, .select, now: 103)  // Try Again
+        let second = s.inner.load?.token ?? -1
+        #expect(second != first && s.innerLook == .loading)
+        #expect(fx.contains(.fetchTracks(token: second, playlist: Playlist.libraryID)))
+        // A late answer of the first read changes nothing.
+        let tracks = s.library[0].tracks
+        send(&s, .tracksLoaded(token: first, playlist: Playlist.libraryID, tracks: tracks), now: 104)
+        #expect(s.innerLook == .loading)
+        send(&s, .tracksLoaded(token: second, playlist: Playlist.libraryID, tracks: tracks), now: 105)
+        #expect(s.innerLook == .albums && s.stack == [Frame(screen: .main)])
+    }
+
+    @Test func noAlbumsOpensTheMusicAppAndNoOtherLookDoes() {
+        var empty = InnerAlbumsTests.wide([])
+        #expect(empty.innerLook == .noAlbums)
+        #expect(send(&empty, .openMusicApp) == [.openMusicApp])
+        var albums = InnerAlbumsTests.wide()
+        #expect(send(&albums, .openMusicApp).isEmpty)
+        var front = InnerAlbumsTests.apple()
+        front.library[0].tracks = []
+        #expect(send(&front, .openMusicApp).isEmpty)  // not unfolded
+    }
+
+    /// The store with No Albums Yet on the inner, a fake opener that answers `answer`.
+    func openMusic(answer: Bool) -> (opened: [String], log: String) {
+        let store = Store(player: FakePlayer(), library: FakeLibrary(), state: InnerAlbumsTests.wide([]),
+                          env: Dependencies(now: { 100 }, random: { _ in 0 }), platform: .phone)
+        let log = PlayLog()
+        log.start()
+        store.playLog = log
+        let opened = Opened()
+        store.onOpenURL = { url, done in
+            opened.urls.append(url)
+            done(url == Store.musicAppURL ? answer : true)
+        }
+        store.send(.openMusicApp)
+        return (opened.urls, log.text)
+    }
+
+    @Test func theMusicAppOpensAndWithNoMusicAppItsAppStorePage() {
+        let installed = openMusic(answer: true)
+        #expect(installed.opened == ["music://"])
+        #expect(installed.log.contains("open music app: opened"))
+        let missing = openMusic(answer: false)
+        #expect(missing.opened == ["music://", "https://apps.apple.com/app/apple-music/id1108187390"])
+        #expect(missing.log.contains("open music app: no music app, app store page"))
+    }
+}
