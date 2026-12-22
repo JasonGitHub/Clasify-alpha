@@ -37,9 +37,9 @@ extension Store {
             switch effect {
             case .load(let id, let context, let autoplay, let gen):
                 // The row picked on the screen before the action: a select opens Now Playing first.
-                log.add("send load track \(id) list \(context ?? "-") row \(before.top.sel) on \(before.top.screen) autoplay \(autoplay) gen \(gen)")
+                log.add("send load track \(id) list \(context.map(Playlist.logName) ?? "-") row \(before.top.sel) on \(before.top.screen.eventName) autoplay \(autoplay) gen \(gen)")  // CLA-401: no list IDs
             case .loadAt(let id, let context, let at, let gen):  // CLA-331
-                log.add("send load track \(id) list \(context ?? "-") at \(at.map { "\(Int($0)) s" } ?? "0") autoplay true gen \(gen)")
+                log.add("send load track \(id) list \(context.map(Playlist.logName) ?? "-") at \(at.map { "\(Int($0)) s" } ?? "0") autoplay true gen \(gen)")
             case .pause: log.add("send pause")
             case .resume: log.add("send play")
             case .stop: log.add("send stop")
@@ -53,6 +53,7 @@ extension Store {
             }
         }
         logReads(action, from: before, effects: effects, to: log)
+        if let line = Self.logHalfCovers(action, from: before, to: state, effects: effects, clock: halfCovers) { log.add(line) }  // CLA-399
         if !state.toast.isEmpty && state.toast != before.toast { log.add("toast \(state.toast)") }
         if state.settings.playValues != before.settings.playValues { log.add(state.settings.playValues) }
         for line in artLog.lines(from: before, to: state, now: now) { log.add(line) }  // CLA-334
@@ -115,15 +116,7 @@ extension Store {
     }
 
     /// A list's name for the play log: the main lists by name, any other by its kind only.
-    static func listName(_ id: String) -> String {
-        switch id {
-        case Playlist.libraryID: "Albums"
-        case Playlist.songsID: "Songs"
-        case Playlist.allSongsID: "Songs (All)"
-        case Playlist.likedSongsID: "Liked Songs"
-        default: Playlist.isArtistID(id) ? "an artist" : Album.isID(id) ? "an album" : "a playlist"
-        }
-    }
+    static func listName(_ id: String) -> String { Playlist.logName(id) }
 }
 
 extension Settings {
@@ -143,5 +136,52 @@ extension Store {
         firstListLogged = true
         let ms = Int(((now - at) * 1000).rounded())
         return "saved lists: first list ready \(ms) ms after launch, " + (state.listsFromFile.isEmpty ? "from a read" : "from the file")
+    }
+}
+
+extension Store {
+    /// CLA-399 (log only, a proof line): feeds `halfCovers` from the state: the rest on a half
+    /// screen's row, its quiet read's start and end, and the covers picked for it. The line of
+    /// a read that answers for a row the selection left, or nil. The loader writes the other line.
+    nonisolated static func logHalfCovers(_ action: Action, from before: AppState, to state: AppState, effects: [Effect],
+                                          clock: HalfCoverClock) -> String? {
+        // The tracked half screens: Artists, Playlists, Albums (not the main menu). On any other
+        // screen `artRow` keeps the row it had, but the panel does not show (Codex on #1156).
+        func tracked(_ s: AppState) -> Bool { s.isHalf(s.top.screen) && s.top.screen != .main }
+        let half = tracked(state)
+        if state.artRow != before.artRow || half != tracked(before) {
+            clock.rest(half ? state.artRow : nil)  // leaving one ends the watch with no line
+        }
+        for effect in effects {
+            if case .readArtTracks(_, let id) = effect { clock.readStarted(id, waiting: max(state.artReads.count - 1, 0)) }
+        }
+        var line: String?
+        if case .artTracksRead(let token, let id, _) = action, before.artReads[id] == token {
+            line = clock.readEnded(id, selected: half ? state.artRow : nil)
+        }
+        if half, state.mainArt != before.mainArt {
+            // Codex on #1156: only the covers the panel waits for before it switches (`MainArt`'s
+            // `firstCoverID`, the rule `ArtworkLoader.mainArtEmptyLine` uses too): the large one on
+            // the iPhone, whose panel draws it over twice the default size; the default one on the
+            // Mac. A lookup of another size (the lock card's, a list's) does not end the watch.
+            let small = state.platform != .phone
+            clock.picked(Set(state.mainArt.compactMap { OfflineCovers.mainArtID($0, smallStandsIn: small) }), row: state.artRow)
+        }
+        return line
+    }
+}
+
+extension Playlist {
+    /// CLA-247, CLA-401: a list as the play log names it: the main lists by their row's words,
+    /// any other list as "an artist", "an album" or "a playlist". Never its ID: an Apple Music
+    /// artist or outside album ID holds a name.
+    public static func logName(_ id: String) -> String {
+        switch id {
+        case libraryID: "Albums"
+        case songsID: "Songs"
+        case allSongsID: "Songs (All)"
+        case likedSongsID: "Liked Songs"
+        default: isArtistID(id) ? "an artist" : Album.isID(id) ? "an album" : "a playlist"
+        }
     }
 }

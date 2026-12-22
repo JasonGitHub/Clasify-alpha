@@ -249,6 +249,8 @@ public final class ArtworkLoader {
         }
         if let image = cached(coverID) {
             flow.shown(coverID)
+            // CLA-399 (log only): the first new cover a half screen's panel draws.
+            if HalfCoverClock.shared.watching, let line = HalfCoverClock.shared.shown(coverID) { PlayLog.shared.add(line) }
             return image
         }
         // CTO 12-18 (log only): a cover whose soft copy shows in its place is not counted as empty.
@@ -534,6 +536,7 @@ public final class ArtworkLoader {
                                           address: NotHeldAsker.addressSize(coverID))
                 }
                 arrivedAt[coverID] = Date.timeIntervalSinceReferenceDate
+                HalfCoverClock.shared.arrived(coverID, source: HalfCoverWatch.source(library: library != nil, how: how))  // CLA-399 (log only)
                 if wanted.contains(coverID) { kept[coverID] = image }
                 failedAt[coverID] = nil
                 flow.arrived(coverID, now: Self.now)

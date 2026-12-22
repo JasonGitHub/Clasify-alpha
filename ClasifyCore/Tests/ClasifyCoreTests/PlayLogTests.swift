@@ -64,7 +64,13 @@ import Testing
             "playlists to the store: 3 of 20 with a cover",
             "catalog playlist cover: ok",
             "send load track 1 list - row 2 on songs autoplay true gen 3",
+            "playlist covers: rest -> first cover 20 ms (read none, order -, library read running -, reads waiting -, cover memory), library - songs",
+            "playlist covers: late for a passed playlist, read 1200 ms, reads waiting 0",
         ] { #expect(!PlayLog.carriesNames(line), "\(line)") }
+        // CLA-399: a playlist named "covers" keeps its name lines private.
+        for line in ["playlist covers: no song with a cover", "playlist covers: art x, params y", "playlist cover covers: loaded, catalog"] {
+            #expect(PlayLog.carriesNames(line), "\(line)")
+        }
     }
 
     @Test func thePlaySettingsAreOneLine() {

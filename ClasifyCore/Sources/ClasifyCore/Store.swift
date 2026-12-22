@@ -270,6 +270,8 @@ public final class Store {
     @ObservationIgnored var firstListLogged = false
     /// CLA-334: the main menu cover sets' play log lines.
     @ObservationIgnored var artLog = MainArtLog()
+    /// CLA-399 (log only): the half screens' cover times (`HalfCoverClock`). Tests give their own.
+    @ObservationIgnored var halfCovers = HalfCoverClock.shared
     /// CLA-336: the play log line per Cover Flow finger gesture.
     @ObservationIgnored var flowLog = FlowGestureLog()
     /// Way A, PR 4: every write of `state` (each send, the library writer) and the case names of
@@ -667,9 +669,9 @@ public final class Store {
                 let (library, log, cause) = (self.library, playLog, Self.caseName(action))
                 fetches[token] = Task { [weak self] in
                     let started = ContinuousClock.now
-                    log.add("read list \(id) start, from \(cause)")
+                    log.add("read list \(Playlist.logName(id)) start, from \(cause)")
                     let result = await library.tracks(of: id)
-                    log.add("read list \(id) end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
+                    log.add("read list \(Playlist.logName(id)) end \(PlayLog.ms(since: started)) ms " + (result.map { "\($0.count)" } ?? "failed"))
                     self?.fetches[token] = nil
                     if result == nil { self?.send(.readFailed(token: token, status: library.failureStatus(of: id))) }
                     await self?.sendPrepared(.tracksLoaded(token: token, playlist: id, tracks: result))
@@ -685,7 +687,7 @@ public final class Store {
                     await self.sendPrepared(.playlistsRefreshed(result)) { [weak self] in self?.serviceGen == gen }
                 }
             case .refreshTracks(let id):
-                playLog.add("list \(id) reread, from \(Self.caseName(action))")  // CLA-235
+                playLog.add("list \(Self.listName(id)) reread, from \(Self.caseName(action))")  // CLA-235, CLA-401: no IDs
                 let (library, gen) = (self.library, serviceGen)
                 Task(priority: .utility) { [weak self] in
                     let result = await library.reread(id)
@@ -701,7 +703,7 @@ public final class Store {
                     self.send(.artistsRefreshed(result))
                 }
             case .readArtTracks(let token, let id):
-                playLog.add("quiet read \(id), from \(Self.caseName(action))")  // CLA-235
+                playLog.add("quiet read \(Self.listName(id)), from \(Self.caseName(action))")  // CLA-235, CLA-401: no IDs
                 let library = self.library
                 Task(priority: .utility) { [weak self] in
                     let result = await library.tracks(of: id)
