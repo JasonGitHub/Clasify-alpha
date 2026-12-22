@@ -118,6 +118,86 @@ extension PocketSnapshotTests {
         // The rows' room holds whole rows: 6, or 5 over the bar.
         let m = Self.designer3Panel(PocketMeasures())
         #expect(AlbumPanel.rowsHeight(188, m: m) == 6 * 24 && AlbumPanel.rowsHeight(188, bar: true, m: m) == 5 * 24)
-        #expect(AlbumPanel.scroll(off: 7, songs: 20, height: 188, m: m) == 7 * 24)
+        let scrolled: CGFloat = AlbumPanel.scroll(off: 7, songs: 20, height: 188, m: m)
+        #expect(abs(scrolled - 168) < 1e-9, "scroll \(scrolled)")
+    }
+
+    /// The screen of a 3x Duo picture (the phone body at 4:3), cropped from the whole body.
+    func designer3Screen(_ view: some View, measures: PocketMeasures) throws -> NSBitmapImageRep {
+        let renderer = ImageRenderer(content: view.frame(width: Self.duoSize.width, height: Self.duoSize.height))
+        renderer.scale = 3
+        let image = try #require(renderer.cgImage)
+        let look = PhoneLook(size: Self.duoSize, safe: Self.duoSafe, screenHeight: measures.screenHeight)
+        let r = look.screen.applying(CGAffineTransform(scaleX: 3, y: 3)).integral
+        return NSBitmapImageRep(cgImage: try #require(image.cropping(to: r)))
+    }
+
+    /// Film (CI only): the whole first run at 225 from the real code, 60 frames a second, the
+    /// screen only at 3x: Hello from the device's landing (100), the press at 106 (after the tip),
+    /// Allow at 108, the covers at 108.5, the library and every list at 109, the exit, the main
+    /// menu. Designer 3's numbers and today's 225 look. Plain made-up covers only.
+    @Test(arguments: [FirstMusicFit.designer3, .today])
+    func designer3FirstRunFilm(fit: FirstMusicFit) throws {
+        guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
+        let press = 106.0, allow = 108.0
+        let env = { (now: Double) in Dependencies(now: { now }, random: { _ in 0 }) }
+        var hello = AppState(platform: .phone)
+        hello.service = .appleMusic
+        _ = reduce(&hello, .libraryWords(.appleMusic), env(99))
+        _ = reduce(&hello, .launch, env(100))
+        _ = reduce(&hello, .restored(token: 1, ok: false), env(100))
+        var pressed = hello
+        _ = reduce(&pressed, .select, env(press))
+        var music = pressed
+        _ = reduce(&music, .authDone(token: music.top.token, ok: true), env(allow))
+        let ids = FirstMusicSnapshotTests.ids
+        _ = reduce(&music, .firstRunCovers(ids.map { FirstRunAlbum(cover: $0) }), env(allow + 0.5))
+        let songs = ids.enumerated().map { Track(id: "t\($0.offset)", title: "Song \($0.offset)", artist: "Artist", duration: 200, coverID: $0.element) }
+        _ = reduce(&music, .tracksLoaded(token: music.top.token, playlist: music.albumsList, tracks: songs), env(allow + 1))
+        let list = Playlist(id: "focus", name: "Focus", tracks: [], trackCount: 8, coverID: ids.first)
+        _ = reduce(&music, .playlistsRefreshed([list]), env(allow + 1))
+        _ = reduce(&music, .artTracksRead(token: music.artReads[Playlist.allSongsID] ?? -1, playlist: Playlist.allSongsID, tracks: songs), env(allow + 1))
+        _ = reduce(&music, .firstRunMenuCoversLoaded, env(allow + 1))
+        let exitAt = try #require(music.firstRun.exitAt)
+        var out = music
+        _ = reduce(&out, .tick, env(exitAt))
+        let end = exitAt + FirstRunFlow.exit + 0.5
+        let folder = URL(fileURLWithPath: dir).appendingPathComponent("duo-4x3/designer3/film-\(fit == .today ? "today" : "designer3")")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try AppState.$firstRunFadeOn.withValue(true) {
+            var frame = 0
+            while true {
+                let time = 100 + Double(frame) / 60
+                guard time <= end else { break }
+                let state = time < press ? hello : time < allow ? pressed : time < exitAt ? music : out
+                let shot = try designer3Screen(designer3Phone(state, measures: Self.duoFourThree, fit: fit, artwork: FirstMusicSnapshotTests.artwork,
+                                                              time: time), measures: Self.duoFourThree)
+                let png = try #require(shot.representation(using: .png, properties: [:]))
+                try png.write(to: folder.appendingPathComponent(String(format: "f-%04d.png", frame)))
+                frame += 1
+            }
+        }
+        let times = "press \(press - 100) s, allow \(allow - 100) s, all set \((music.firstRun.allSetAt ?? 0) - 100) s, exit \(exitAt - 100) s"
+        try times.write(to: folder.appendingPathComponent("times.txt"), atomically: true, encoding: .utf8)
+    }
+
+    /// Film (CI only): the song panel at 4:3 on the iPhone body with 20 songs and the playing-song
+    /// bar, the selection going down one row at a time to the end (8 frames a step at 60 fps).
+    @Test func designer3PanelFilm() throws {
+        guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
+        let folder = URL(fileURLWithPath: dir).appendingPathComponent("duo-4x3/designer3/film-panel")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let measures = Self.designer3Panel(Self.duoFourThree)
+        var frame = 0
+        for sel in 0..<20 {
+            let c = PanelCase(name: "film", dark: false, songs: 20, scrolled: false, bar: true, sel: sel, off: max(0, sel - 4))
+            let (state, art) = panelState(c, phone: true)
+            let shot = try designer3Screen(designer3Phone(state, measures: measures, artwork: art, time: 1), measures: measures)
+            let png = try #require(shot.representation(using: .png, properties: [:]))
+            for _ in 0..<8 {
+                try png.write(to: folder.appendingPathComponent(String(format: "f-%04d.png", frame)))
+                frame += 1
+            }
+        }
     }
 }
