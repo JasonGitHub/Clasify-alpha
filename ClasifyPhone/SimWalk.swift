@@ -409,6 +409,14 @@ actor SimWalkCovers {
             PlayLog.shared.add("simshots screen: \(f(screen.bounds.width))x\(f(screen.bounds.height)) pt, scale \(f(screen.scale)), "
                                + "native \(f(screen.nativeBounds.width))x\(f(screen.nativeBounds.height)) px, "
                                + "insets top \(f(i.top)) left \(f(i.left)) bottom \(f(i.bottom)) right \(f(i.right))")
+            // Duo outer mask brief (draft PR only, never merged): private key, read for pictures.
+            let radius = (screen.value(forKey: "_displayCornerRadius") as? NSNumber)?.doubleValue ?? -1
+            let window = scene.windows.first { $0.isKeyWindow } ?? scene.windows.first
+            let guide = window?.safeAreaLayoutGuide.layoutFrame ?? .zero
+            let bounds = window?.bounds ?? .zero
+            PlayLog.shared.add("simshots corner: radius \(f(CGFloat(radius))) pt, window \(f(bounds.minX)),\(f(bounds.minY)) "
+                               + "\(f(bounds.width))x\(f(bounds.height)), safe area frame \(f(guide.minX)),\(f(guide.minY)) "
+                               + "\(f(guide.width))x\(f(guide.height)), orientation \(scene.interfaceOrientation.rawValue)")
         }
     }
 
