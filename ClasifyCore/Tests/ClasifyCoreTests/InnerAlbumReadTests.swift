@@ -55,7 +55,8 @@ import Testing
 
     @Test func withNoNetworkTheReadShowsCantReachAfterTheFrontsLoadLimit() {
         var (s, _) = unfoldedUnread()
-        s.offlineBox.value.path = false  // the phone has no network
+        s.offlineBox.value.path = false  // the phone has no network, and the app already knows it
+        s.offlineBox.value.noNetwork = true
         #expect(s.features.offlineMode && !s.offlineDue(at: 100 + AppState.loadLimit - 0.1))
         #expect(s.offlineDue(at: 100 + AppState.loadLimit))
         send(&s, .tick, now: 100 + AppState.loadLimit)
