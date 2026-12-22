@@ -400,6 +400,7 @@ struct FirstMusicView: View {
     @Environment(\.artwork) private var artwork
     @Environment(\.firstRunFrames) private var report
     @Environment(\.firstRunCoverLog) private var coverLog
+    @Environment(\.silkWayB) private var wayB
     @State private var frames = FirstRunFrameRecorder()
     @State private var picks = FirstMusicPicks()
     @State private var over = false
@@ -506,16 +507,26 @@ struct FirstMusicView: View {
                 FirstHello.drawBackground(&context, size: size, glow: 1 - letGo)
                 FirstMusic.drawLight(&context, size: size, opacity: still ? 1 : FirstMusic.light(at: t))
                 let silkLight = still ? 1 : FirstMusic.blend(at: t)
+                // #1203 way B (DRAFT, film only): the silk keeps Hello's fade in, and is drawn on
+                // the screen while it is dark; it moves into the layer with the light screen.
+                let helloTime = FirstMusic.helloTime(flow, helloAt: helloAt)
                 let silkOpacity = (still ? 1 : 1 + 0.25 * FirstHello.smooth(t / 1.1)) * fade
+                    * (wayB && !still ? FirstHello.silk(at: helloTime + t) : 1)
+                let inLayer = !wayB || still ? 1 : FirstMusic.light(at: t)
+                let setAt = (flow.allSetAt ?? flow.exitAt ?? now) - (flow.startAt ?? now)
+                let waves = still ? 0 : FirstMusic.silkClock(clock, t: t, setAt: setAt)
+                if inLayer < 1 {
+                    FirstHello.drawSilk(&context, clock: waves, opacity: silkOpacity * (1 - inLayer), light: silkLight)
+                }
                 // The mock draws the silk, the pen and the covers on one clear canvas over the
                 // screens: its added light ('lighter') adds to that canvas only, so on the light
                 // screen it stays colored and never washes out to white.
                 context.drawLayer { layer in
-                    let setAt = (flow.allSetAt ?? flow.exitAt ?? now) - (flow.startAt ?? now)
                     // The covers ride the same (slowed) waves as the silk; only their x moves on
                     // the plain clock (Designer 2, 12-19: the mock had them on the plain clock).
-                    let waves = still ? 0 : FirstMusic.silkClock(clock, t: t, setAt: setAt)
-                    FirstHello.drawSilk(&layer, clock: waves, opacity: silkOpacity, light: silkLight)
+                    if inLayer > 0 {
+                        FirstHello.drawSilk(&layer, clock: waves, opacity: silkOpacity * inLayer, light: silkLight)
+                    }
                     drawFlow(&layer, t: still ? FirstMusic.read + 1 : t, clock: waves, fade: fade,
                              wordFade: FirstMusic.wordFade(at: now, exitAt: flow.exitAt), still: still,
                              images: images, shown: shown) { places[$0] ?? 650 }
@@ -623,6 +634,11 @@ struct FirstRunFadeIn: ViewModifier {
                 .task(id: on && shown >= 1) { if on, fixedTime == nil, shown >= 1 { over = true } }
         }
     }
+}
+
+extension EnvironmentValues {
+    /// #1203 DRAFT (film only): way B of the silk at Allow; false draws today's silk.
+    @Entry var silkWayB = true
 }
 
 extension EnvironmentValues {
