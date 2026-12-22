@@ -103,7 +103,9 @@ extension AppState {
     public func innerPlace(at t: Double) -> Double {
         let count = coverFlowAlbums.count
         if let d = inner.drag { return InnerStripPhysics.pos(start: d.start, travel: d.travel, count: count) }
-        if let g = inner.glide { return g.pos(at: t) }
+        // The glide's target is always the middle album's place when it started: count from the
+        // middle album's place now, so a library change that moves the album moves the glide too.
+        if let g = inner.glide { return Double(innerIndex) + g.pos(at: t) - g.target }
         return Double(innerIndex)
     }
 }

@@ -119,6 +119,18 @@ import Testing
         #expect(s.inner == before && s.stack == front)
     }
 
+    @Test func aLibraryChangeMovesTheStripWithItsMiddleAlbum() {
+        var s = Self.wide()
+        send(&s, .flowTap(index: 5), now: 100)
+        let middle = s.inner.middle
+        #expect(s.inner.glide != nil && abs(s.innerPlace(at: 110) - 5) < 1e-6)
+        // An album that sorts first comes in: the middle album is now 6th.
+        let extra = Track(id: "t99", title: "t99", artist: "a", duration: 100, album: Album(id: "applemusic:album:99", name: "Aaa"))
+        s.library[0].tracks.append(extra)
+        #expect(s.inner.middle == middle && s.innerIndex == 6)
+        #expect(abs(s.innerPlace(at: 110) - 6) < 1e-6)
+    }
+
     @Test func theStripGivesPastTheEnds() {
         var s = Self.wide()
         send(&s, .flowDrag(travel: 2), now: 100)  // past the first album
