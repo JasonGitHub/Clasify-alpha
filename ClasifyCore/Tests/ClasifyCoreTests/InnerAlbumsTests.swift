@@ -28,13 +28,14 @@ import Testing
     func id(_ s: AppState, _ i: Int) -> String { s.coverFlowAlbums[i].id }
 
     @Test func onlyTheInnerDisplayHeldWideIsWide() {
-        let wide: [(Double, Double)] = [(951, 669), (800, 669), (900, 600)]
+        // #1184: every iPhone on its side is wide too.
+        let wide: [(Double, Double)] = [(951, 669), (800, 669), (900, 600), (956, 440), (932, 430), (667, 375), (568, 320)]
         for (width, height) in wide {
             #expect(PhoneScreen.shape(width: width, height: height) == .wide, "\(width) x \(height)")
         }
-        // Upright, a part of it, every iPhone on its side, an iPad's iPhone windows, the outer display.
+        // Upright, a part of it, the outer display (also on its side).
         let notWide: [(Double, Double)] = [(669, 951), (799, 669), (700, 669), (951, 599), (800, 800),
-                                           (956, 440), (932, 430), (667, 375), (568, 320), (466, 678)]
+                                           (466, 678), (678, 466)]
         for (width, height) in notWide {
             #expect(PhoneScreen.shape(width: width, height: height) != .wide, "\(width) x \(height)")
         }
