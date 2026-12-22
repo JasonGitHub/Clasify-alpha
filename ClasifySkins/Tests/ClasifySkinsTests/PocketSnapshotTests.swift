@@ -1948,79 +1948,16 @@ import Testing
         #expect(shot.isBlue(left + 7, midY))  // the second bar
     }
 
-    /// Card AK, change 110: with Now Playing Bar on, the main menu shows the bar under its pane.
-    @Test func theMainMenuShowsTheBarUnderItsPane() throws {
-        var s = sampleState()
-        s.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")
-        let off = try render(s, "main-no-bar")
-        s.nowPlayingBar = true
-        let on = try render(s, "main-bar")
-        // The bar's background, 2 points over the screen's bottom, under the pane's text.
-        let barColor = try reference(0xe8eef3)
-        let y = Self.screenBottom - 2
-        #expect(near(on.rgb(Self.screenLeft + 100, y), barColor))
-        #expect(!near(off.rgb(Self.screenLeft + 100, y), barColor))
-    }
-
-    /// Card AK: a song list while a song plays. Off (the default): no bar, and the 5 two-line
-    /// rows grow to 41.2 points to fill the screen. On: the bar, and rows of 36.6 over it.
-    @Test func aSongListShowsTheBarOnlyWithTheSettingOn() throws {
+    /// Card AK: a song list while a song plays: the 5 two-line rows are 41.2 points and fill the
+    /// screen. #1186: no Now Playing Bar.
+    @Test func aSongListFillsTheScreenWhileASongPlays() throws {
         var s = sampleState()
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")
         s.stack.append(Frame(screen: .tracks(playlist: "spotify:playlist:a")))  // row 0 selected
         let off = try render(s, "tracks-bar-off")
-        s.nowPlayingBar = true
-        let on = try render(s, "tracks-bar-on")
-        let barColor = try reference(0xe8eef3)
-        let x = Self.screenLeft + 100, bottom = Self.screenBottom - 2
-        #expect(near(on.rgb(x, bottom), barColor) && !near(off.rgb(x, bottom), barColor))
-        // The selected row ends at 51.4 + 41.2 = 92.6 with no bar, at 51.4 + 36.6 = 88 over it.
+        // The selected row ends at 51.4 + 41.2 = 92.6.
         let right = Self.screenLeft + 240  // past the row's text
-        #expect(off.isBlue(right, 90) && !on.isBlue(right, 90))
-        #expect(off.isBlue(right, 86) && on.isBlue(right, 86))
-    }
-
-    @Test func theBarShowsANoteThatStaysWhenPaused() throws {
-        var s = sampleState()
-        s.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")
-        s.stack.append(Frame(screen: .tracks(playlist: "spotify:playlist:a")))
-        s.nowPlayingBar = true  // card AK: the bar shows only with the setting on
-        s.isPlaying = true
-        let playing = try render(s, "bar-playing")
-        s.isPlaying = false
-        let paused = try render(s, "bar-paused")
-        // The bar is the screen's last 21.9 points; the note is its first 11 x 11, after 9 of padding.
-        // The text starts 6 points after the note, so this box holds only the note.
-        let gray = try reference(0x5d6772)
-        var ink = 0
-        for x in (Self.screenLeft + 7)...(Self.screenLeft + 19) {
-            for y in (Self.screenBottom - 20)...(Self.screenBottom - 2) {
-                #expect(playing.rgb(x, y) == paused.rgb(x, y), "at \(x), \(y)")  // no change on pause
-                if near(playing.rgb(x, y), gray) { ink += 1 }
-            }
-        }
-        #expect(ink > 0)  // the note is drawn, in the bar's gray text color
-
-        // Round 7 card W, change 55: the note's middle is on the text's middle, not above it.
-        // "Paper Planes — M.I.A." runs from the cap tops to the "p" tails, so the middle of its
-        // ink is within a few tenths of a point of the middle of its x-height. Read in pixels.
-        let px = Snapshot.scale
-        func inkRows(_ xs: ClosedRange<Int>) -> [Int] {
-            ((Self.screenBottom - 21) * px...Self.screenBottom * px).filter { y in
-                (xs.lowerBound * px...xs.upperBound * px).contains { x in
-                    let c = playing.bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) ?? .clear
-                    return max(c.redComponent, c.greenComponent, c.blueComponent) < 0.6
-                }
-            }
-        }
-        let note = inkRows((Self.screenLeft + 9)...(Self.screenLeft + 19))
-        let text = inkRows((Self.screenLeft + 27)...(Self.screenLeft + 120))
-        let noteTop = try #require(note.first), noteBottom = try #require(note.last)
-        let textTop = try #require(text.first), textBottom = try #require(text.last)
-        // The note is a little taller than the text, so its top may be up to 1 point above it, no more.
-        #expect(noteTop >= textTop - px, "note top \(noteTop), text top \(textTop)")
-        let offset = Double(noteTop + noteBottom - textTop - textBottom) / 2 / Double(px)
-        #expect(abs(offset) <= 1, "note middle \(offset) points from the text middle")
+        #expect(off.isBlue(right, 90) && off.isBlue(right, 86))
     }
 
     /// The mockup states that the other tests do not draw. Each one must render at full size.

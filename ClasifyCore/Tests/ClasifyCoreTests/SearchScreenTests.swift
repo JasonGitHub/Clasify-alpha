@@ -215,13 +215,13 @@ import Testing
 
     // S4: the skin's numbers.
 
-    @Test func fourResultRowsShowAndTheBarNever() {
+    @Test func fourResultRowsShow() {
         var s = onSearch()
         #expect(s.shownRows == searchRows && searchRows == 4)
         send(&s, .wheel(1), .wheel(5))
         #expect(s.top.sel == 5 && s.top.off == 2)  // the selection stays in the 4 rows that show
-        s.current = TrackRef(playlist: "focus", track: "f0"); s.nowPlayingBar = true
-        #expect(!s.showsBar && s.shownRows == 4)
+        s.current = TrackRef(playlist: "focus", track: "f0")
+        #expect(s.shownRows == 4)
     }
 
     @Test func theStripFollowsTheLastLetterOnIt() {
