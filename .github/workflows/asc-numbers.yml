@@ -7,6 +7,7 @@ name: App Store Connect numbers to PostHog
 # This repository is public, so its job logs are public: the job prints NO number, name, email or
 # id, no URL query, no answer body and no header. It keeps nothing: no artifact, no job summary.
 # Tester ids, names, emails, countries and SKUs never leave the function that reads them.
+# The log has one line per call kind, never one per page or per day: those would tell counts.
 # Runs on main only, by schedule or by hand. Never add `set -x` here, and never print a secret.
 # The job uses no action and no package: openssl and Python's standard library only.
 on:
@@ -191,36 +192,43 @@ jobs:
               return _token["value"]
 
 
-          def get(label, url, raw=False):
-              """GET one Apple URL. Logs "<label>: HTTP <status>". Raises CallFailed on an HTTP error."""
+          def get(url, raw=False):
+              """GET one Apple URL. Prints nothing: the callers print. Raises CallFailed on an HTTP error."""
               request = urllib.request.Request(url, method="GET")
               request.add_header("Authorization", "Bearer " + token())
               try:
                   with urllib.request.urlopen(request, timeout=60) as answer:
                       data = answer.read()
-                      print(f"{label}: HTTP {answer.status}")
                       return data if raw else (json.loads(data) if data else {})
               except urllib.error.HTTPError as error:
-                  print(f"{label}: HTTP {error.code}")
                   raise CallFailed(error.code) from None
 
 
-          def pages(label, path, query):
+          def pages(label, path, query, empty_on_404=False):
+              """Yields every page. The log gets one line per label, never one per page: the number of
+              pages would tell a count. With empty_on_404 a 404 yields nothing and the line is the same."""
               url = API + path + "?" + urllib.parse.urlencode(query)
-              while url:
-                  page = get(label, url)
-                  yield page
-                  url = (page.get("links") or {}).get("next")
-                  if url and not url.startswith(API + "/"):
-                      raise CallFailed(0)
+              try:
+                  while url:
+                      page = get(url)
+                      yield page
+                      url = (page.get("links") or {}).get("next")
+                      if url and not url.startswith(API + "/"):
+                          raise CallFailed(0)
+              except CallFailed as failed:
+                  if not (empty_on_404 and failed.status == 404):
+                      print(f"{label}: HTTP {failed.status}")
+                      raise
+              print(f"{label}: read")
 
 
           def testflight(app, now):
               events = []
-              groups = next(pages("groups", "/v1/betaGroups", {"filter[app]": app, "limit": "200",
-                                                               "fields[betaGroups]": "name,isInternalGroup"}))
+              groups = [g for page in pages("groups", "/v1/betaGroups", {"filter[app]": app, "limit": "200",
+                                                                         "fields[betaGroups]": "name,isInternalGroup"})
+                        for g in page.get("data", [])]
               found = {}
-              for g in groups.get("data", []):
+              for g in groups:
                   name = (g.get("attributes") or {}).get("name")
                   if name in GROUPS and name not in found:
                       found[name] = g["id"]
@@ -230,20 +238,19 @@ jobs:
                       continue
                   counts = tester_counts(pages(f"testers {name}", f"/v1/betaGroups/{found[name]}/betaTesters",
                                                {"fields[betaTesters]": "state", "limit": "200"}))
-                  try:
-                      sessions = session_sum(pages(f"sessions {name}",
-                                                   f"/v1/betaGroups/{found[name]}/metrics/betaTesterUsages",
-                                                   {"groupBy": "betaTesters", "period": "P7D", "limit": "200"}))
-                  except CallFailed as failed:
-                      if failed.status != 404:
-                          raise
-                      sessions = 0  # no usage data for this group
+                  # A 404 = no usage data for this group: 0, with the same log line as a read.
+                  sessions = session_sum(pages(f"sessions {name}",
+                                               f"/v1/betaGroups/{found[name]}/metrics/betaTesterUsages",
+                                               {"groupBy": "betaTesters", "period": "P7D", "limit": "200"},
+                                               empty_on_404=True))
                   events.append(group_event(name, counts, sessions, now))
               return events
 
 
           def sales(app, sku, vendor, today):
-              """Returns (state, events). Reads the last 7 days; a late day is read again on the next runs."""
+              """Returns (state, failed status or None, events). Reads the last 7 days; a late day is read
+              again on the next runs. Prints nothing: a line per day would tell which days sold nothing
+              (Apple's 404 means "no sales that day")."""
               events = []
               for back in range(1, 8):
                   day = (today - datetime.timedelta(days=back)).isoformat()
@@ -251,22 +258,17 @@ jobs:
                            "filter[reportSubType]": "SUMMARY", "filter[version]": "1_0",
                            "filter[vendorNumber]": vendor, "filter[reportDate]": day}
                   try:
-                      raw = get(f"sales {day}", API + "/v1/salesReports?" + urllib.parse.urlencode(query), raw=True)
+                      raw = get(API + "/v1/salesReports?" + urllib.parse.urlencode(query), raw=True)
                   except CallFailed as failed:
                       if failed.status in (401, 403):
-                          print(f"sales {day}: forbidden")
-                          return "forbidden", []
+                          return "forbidden", failed.status, []
                       if failed.status != 404:
-                          raise
+                          return "error", failed.status, []
                       if back >= 3:
-                          print(f"sales {day}: none")
                           events += store_events(day, zero_day(), present=False)
-                      else:
-                          print(f"sales {day}: not ready")
                       continue
                   events += store_events(day, store_counts(gzip.decompress(raw).decode("utf-8"), app, sku), present=True)
-                  print(f"sales {day}: report")
-              return "ok", events
+              return "ok", None, events
 
 
           def send(events):
@@ -286,8 +288,13 @@ jobs:
                   print("::error::POSTHOG_KEY is not set in environment release.")
                   return 1
               now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
-              apps = get("apps", API + "/v1/apps?" + urllib.parse.urlencode(
-                  {"filter[bundleId]": os.environ["BUNDLE_ID"], "fields[apps]": "bundleId,sku"}))
+              try:
+                  apps = get(API + "/v1/apps?" + urllib.parse.urlencode(
+                      {"filter[bundleId]": os.environ["BUNDLE_ID"], "fields[apps]": "bundleId,sku"}))
+              except CallFailed as failed:
+                  print(f"::error::apps: HTTP {failed.status}")
+                  return 1
+              print("apps: read")
               if len(apps.get("data", [])) != 1:
                   print("::error::The app was not found with this key.")
                   return 1
@@ -300,27 +307,28 @@ jobs:
               except CallFailed:
                   tf_state = "error"
               vendor = os.environ.get("ASC_VENDOR_NUMBER", "").strip()
+              sales_status = None
               if not vendor:
                   print("::warning::ASC_VENDOR_NUMBER is not set in environment release: sales skipped.")
                   sales_state = "skipped"
               else:
                   try:
-                      sales_state, sold = sales(app, sku, vendor, now.date())
+                      sales_state, sales_status, sold = sales(app, sku, vendor, now.date())
                       events += sold
-                  except CallFailed:
-                      sales_state = "error"
                   except SalesFormat:
                       print("sales: the report has an unknown format")
                       sales_state = "error"
               print(f"testflight: {tf_state}")
-              print(f"sales: {sales_state}")
+              # Only a failure gets its status (401, 403, 5xx); a 404 is never printed.
+              print(f"sales: {sales_state}" + (f", HTTP {sales_status}" if sales_status else ""))
+              # No event count in the log: it moves with the days that had no report.
               if dry:
-                  print(f"events built: {len(events)} (not sent)")
+                  print("events built (not sent)")
               else:
                   events.append(run_event(tf_state, sales_state, now))
                   status = send(events)
                   if 200 <= status < 300:
-                      print(f"sent {len(events)} events: HTTP {status}")
+                      print(f"sent events: HTTP {status}")
                   else:
                       print(f"::error::PostHog: HTTP {status}, nothing sent")
                       return 1
