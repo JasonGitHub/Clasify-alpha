@@ -145,16 +145,19 @@ extension Store {
     /// a read that answers for a row the selection left, or nil. The loader writes the other line.
     nonisolated static func logHalfCovers(_ action: Action, from before: AppState, to state: AppState, effects: [Effect],
                                           clock: HalfCoverClock) -> String? {
-        let half = state.isHalf(state.top.screen) && state.top.screen != .main
-        if state.artRow != before.artRow || (half && !before.isHalf(before.top.screen)) {
-            clock.rest(half ? state.artRow : nil)
+        // The tracked half screens: Artists, Playlists, Albums (not the main menu). On any other
+        // screen `artRow` keeps the row it had, but the panel does not show (Codex on #1156).
+        func tracked(_ s: AppState) -> Bool { s.isHalf(s.top.screen) && s.top.screen != .main }
+        let half = tracked(state)
+        if state.artRow != before.artRow || half != tracked(before) {
+            clock.rest(half ? state.artRow : nil)  // leaving one ends the watch with no line
         }
         for effect in effects {
             if case .readArtTracks(_, let id) = effect { clock.readStarted(id, waiting: max(state.artReads.count - 1, 0)) }
         }
         var line: String?
         if case .artTracksRead(let token, let id, _) = action, before.artReads[id] == token {
-            line = clock.readEnded(id, selected: state.artRow)
+            line = clock.readEnded(id, selected: half ? state.artRow : nil)
         }
         if half, state.mainArt != before.mainArt {
             clock.picked(Set(state.mainArt.flatMap { [$0.coverID, $0.largeCoverID] }.compactMap { $0 }), row: state.artRow)

@@ -96,6 +96,26 @@ import Testing
         for text in [late ?? "", line] { #expect(!text.contains("Hidden") && !text.contains("applemusic:")) }
     }
 
+    /// Codex on #1156: leaving the half screen ends the watch, and a read that answers after it
+    /// is late, though `artRow` keeps the row there.
+    @MainActor @Test func leavingTheHalfScreenEndsTheWatch() {
+        let clock = HalfCoverClock()
+        var s = onArtists()
+        func step(_ action: Action, now: Double) -> String? {
+            let before = s
+            let fx = send(&s, action, now: now)
+            return Store.logHalfCovers(action, from: before, to: s, effects: fx, clock: clock)
+        }
+        #expect(step(.tick, now: 200.4) == nil)  // rests on the first artist: its read starts
+        guard case .artist(let one)? = s.artRow, let token = s.artReads[one] else { Issue.record("no read"); return }
+        #expect(step(.menu, now: 200.6) == nil)  // back to the main menu: the watch ends
+        #expect(s.top.screen == .main && s.artReads[one] == token)
+        let late = step(.artTracksRead(token: token, playlist: one, tracks: ReducerTests.focusCovers.tracks), now: 201)
+        #expect(late?.hasPrefix("artist covers: late for a passed artist, read ") == true, "\(late ?? "nil")")
+        #expect(!clock.watching)
+        for id in ReducerTests.focusCovers.tracks.compactMap(\.coverID) { #expect(clock.shown(id) == nil) }  // no line on another screen
+    }
+
     /// CLA-401: an artist ID that holds a name: no play log line holds the name or the raw ID.
     @MainActor @Test func noPlayLogLineNamesAList() async {
         let library = FakeLibrary()

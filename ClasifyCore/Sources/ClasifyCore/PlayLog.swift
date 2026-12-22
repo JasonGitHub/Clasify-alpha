@@ -73,6 +73,8 @@ public final class PlayLog: Sendable {
         "playlist list in: ", "playlist list not kept: ", "playlist covers from catalog data: ",
         "playlist covers: time limit hit, ", "playlist read with no name or no songs: ",
         "playlist song covers came late: one reread",
+        // CLA-399 (log only): the Playlists panel's cover times (`HalfCoverWatch`).
+        "playlist covers: rest -> first cover ", "playlist covers: late for a passed playlist, ",
     ]
 
     /// The lines, oldest first, one per line.
