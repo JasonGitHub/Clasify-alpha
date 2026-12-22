@@ -32,9 +32,14 @@ struct TimeLimitTests {
     }
 
     /// The limit is real time with the real sleep: a short limit ends a read that never answers.
+    /// The read waits an hour here: with many tests on the main actor, a 2 s read could come
+    /// back before the limit's wake (macOS CI on a8bec3a).
     @Test func theRealSleepEndsAtTheLimit() async {
         await #expect(throws: TimeLimit.Hit.self) {
-            try await TimeLimit.run(.milliseconds(20)) { try await Self.never() }
+            try await TimeLimit.run(.milliseconds(20)) { () async throws -> Int in
+                try await Task.sleep(for: .seconds(3600))
+                return -1
+            }
         }
     }
 
