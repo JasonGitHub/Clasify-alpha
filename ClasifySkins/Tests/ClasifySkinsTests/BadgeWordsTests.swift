@@ -89,6 +89,26 @@ struct BadgeWordsTests {
         }
     }
 
+    /// #1159: Dolby's own Dolby Atmos picture is bundled and read whole.
+    @Test func theAtmosPictureLoadsAtItsSize() throws {
+        let picture = try #require(AudioBadgeLine.atmosPicture)
+        let pixels = try #require(picture.representations.first as? NSBitmapImageRep)
+        #expect(pixels.pixelsWide == 665 && pixels.pixelsHigh == 95)
+    }
+
+    /// #1159: the picture's ink lands on the traced mark's ink box (12-13 trace: x 0.01-62.98, top
+    /// at the logo's top 8.31 under the count's baseline, 8.85 high), within 1 phone pixel at 3x
+    /// (0.26 pt at 3.92 px per pt) on each edge. The bottom is 0.15 pt lower (see `atmosWidth`).
+    @Test func theAtmosPictureSitsOnTodaysInkBox() throws {
+        #expect(abs(AudioBadgeLine.atmosHeight - 9.0) < 0.01)
+        let today = CGRect(x: 0.01, y: AudioBadgeLine.dolbyTop, width: 62.97, height: 8.85)
+        let now = try ink(AudioBadgeLine(badge: .dolbyAtmos))
+        for (a, b, edge) in [(now.minX, today.minX, "left"), (now.maxX, today.maxX, "right"),
+                             (now.minY, today.minY, "top"), (now.maxY, today.maxY, "bottom")] {
+            #expect(abs(a - b) <= 0.26, "atmos \(edge): \(a) vs \(b)")
+        }
+    }
+
     @Test func theBadgeKeepsItsInkWhereItWas() throws {
         for badge in [AudioBadge.lossless, .hiResLossless] {
             let before = try ink(ZStack(alignment: .topLeading) { wave; textWords(badge.rawValue) })
@@ -98,7 +118,7 @@ struct BadgeWordsTests {
 }
 
 /// Pictures for the design check: Now Playing with Lossless and Hi-Res Lossless (words as a
-/// shape) and Dolby Atmos (unchanged), Pro Max and SE, White and Blue screen, 3x, 2x and 1x:
+/// shape) and Dolby Atmos (#1159: Dolby's picture), Pro Max and SE, White and Blue screen, 3x, 2x and 1x:
 /// `phone-<phone>-badge-words-<badge>-<glass>-<n>x.png`.
 extension PocketSnapshotTests {
     @Test func badgeWordsPicturesForTheDesignCheck() throws {

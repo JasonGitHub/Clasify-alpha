@@ -9,6 +9,7 @@ import SwiftUI
 /// 17.9 right, the logo's top 8.31 down (set by an overlay of CI's picture on Designer 2's).
 /// Jason 13:44 JST 12-18: the words are a shape too (`BadgeWords`), drawn with the wave as one
 /// piece, so the phone's enlargement keeps them as sharp as the Dolby logos.
+/// #1159 (Jason "Let's do it" 22:22 JST 12-22): Dolby Atmos is Dolby's own logo picture, tinted.
 struct AudioBadgeLine: View {
     let badge: AudioBadge
 
@@ -32,7 +33,7 @@ struct AudioBadgeLine: View {
         case .lossless, .hiResLossless:
             lossless
         case .dolbyAtmos:
-            dolby(DolbyAtmosMark.fillPath, viewBox: DolbyAtmosMark.viewBox)
+            atmos
         case .dolbyAudio:
             dolby(DolbyAudioMark.fillPath, viewBox: DolbyAudioMark.viewBox, lines: DolbyAudioMark.linePath)
         }
@@ -55,6 +56,35 @@ struct AudioBadgeLine: View {
         }
         .frame(width: Self.wordsLeft + words.width, height: Self.wordsBaseline + words.descent, alignment: .topLeading)
         .fixedSize()
+    }
+
+    /// #1159: the Dolby Atmos logo picture (`Resources/dolby-atmos.png`, 665 x 95 px, no margin),
+    /// read once. Nil only if the package was built without it.
+    @MainActor static let atmosPicture: PlatformImage? = Bundle.module.url(forResource: "dolby-atmos", withExtension: "png")
+        .flatMap { PlatformImage.png(at: $0) }
+
+    /// The picture's ink box lands on the traced mark's ink box (12-13 trace, view box 20 545 2525 360,
+    /// 9 high, so 63.125 wide; its ink x 20.3-2539.0 = 0.01-62.98 pt, top cut at the view box, bottom
+    /// 898.9 = 8.85 pt). The width is that ink width; the height follows the picture (95 / 665), 9.00:
+    /// 0.15 pt lower at the bottom, because the trace was cut 4 units at the top and is a little wider
+    /// for its height. On the 440 pt phone at 3x (3.92 px per pt) that is 247 x 35 px, as today.
+    static let atmosWidth: CGFloat = 62.97
+    static var atmosHeight: CGFloat { atmosWidth * 95 / 665 }
+
+    /// A template tinted `dolbyInk`, drawn from the 95 px picture at the size it takes on screen
+    /// (largest about 53 px high), so it is never enlarged past 1:1.
+    @ViewBuilder private var atmos: some View {
+        if let picture = Self.atmosPicture {
+            Image(platformImage: picture)
+                .renderingMode(.template)
+                .resizable()
+                .interpolation(.high)
+                .antialiased(true)
+                .foregroundStyle(Self.dolbyInk)
+                .frame(width: Self.atmosWidth, height: Self.atmosHeight)
+                .fixedSize()
+                .offset(y: Self.dolbyTop)
+        }
     }
 
     private func dolby(_ fill: Path, viewBox: CGRect, lines: Path? = nil) -> some View {

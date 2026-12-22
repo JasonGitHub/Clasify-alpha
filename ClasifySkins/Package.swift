@@ -18,6 +18,8 @@ let package = Package(
                 + ["front", "back", "nano-front", "nano-back"].map { Resource.copy("Resources/k3d-\($0).png") }
                 // Card BM, change 264: the service logos of Pick Your Music.
                 + ["spotify", "apple-music", "local"].map { Resource.copy("Resources/logo-\($0).png") }
+                // #1159: Dolby's own Dolby Atmos logo (665 x 95, black on clear), drawn tinted on Now Playing.
+                + [Resource.copy("Resources/dolby-atmos.png")]
                 + [Resource.copy("Resources/Classic-Synthetic.wav")]),
         .testTarget(name: "ClasifySkinsTests", dependencies: ["ClasifySkins"]),
     ]
