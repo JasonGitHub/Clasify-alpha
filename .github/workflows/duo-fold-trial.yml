@@ -33,6 +33,7 @@ jobs:
           pick=""
           best="0"
           for x in /Applications/Xcode*.app; do
+            case "$x" in *Release_Candidate*|*beta*|*Beta*) continue ;; esac  # a release, not a candidate
             v=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$x/Contents/Info.plist" 2>/dev/null || echo 0)
             if python3 -c "import sys; a=[int(p) for p in sys.argv[1].split('.')]; b=[int(p) for p in sys.argv[2].split('.')]; sys.exit(0 if a>=[27,3] and a>b else 1)" "$v" "$best"; then
               pick="$x"; best="$v"
@@ -64,7 +65,10 @@ jobs:
           runtime=$(xcrun simctl list runtimes -j | python3 -c '
           import json, sys
           rs = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]]
-          print(rs[-1]["identifier"] if rs else "")')
+          # The Duo (iPhone19,4) has its own runtime build here ("iOS-27-2-iPhone19-4"); the
+          # plain iOS 27.2 runtime refuses the device type (CoreSimulator error 403, run 1).
+          duo = [r for r in rs if r["identifier"].endswith("iPhone19-4")]
+          print((duo or rs)[-1]["identifier"] if rs else "")')
           echo "runtime $runtime" | tee -a duo-trial/step1.txt
           udid=$(xcrun simctl create duo-trial com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$runtime") || { echo "no Duo device"; exit 1; }
           xcrun simctl boot "$udid"
