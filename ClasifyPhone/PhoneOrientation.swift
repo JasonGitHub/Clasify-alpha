@@ -26,8 +26,8 @@ import UIKit
     }
 
     static func allowed(_ scene: UIWindowScene?) -> Bool {
-        guard PhoneScreen.innerScreenShown, let store else { return false }
-        return SidewaysMask.allows(store.state.sidewaysAllowed, displayShortSide: displayShortSide(scene))
+        guard let store else { return false }
+        return PhoneScreen.turns(sidewaysAllowed: store.state.sidewaysAllowed, displayShortSide: displayShortSide(scene))
     }
 
     /// Asks iOS again after the store's answer or the window's display changed, with one log line

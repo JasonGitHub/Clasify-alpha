@@ -10,18 +10,25 @@ import Testing
         #expect(PhoneScreen.sent(PhoneScreen.shape(width: 440, height: 956), innerScreenShown: false) == .tall)
     }
 
-    /// #1184: the album screen ships: the Duo's inner display held wide and an iPhone on its side are sent as wide.
-    @Test func theInnerScreenIsOn() {
-        #expect(PhoneScreen.innerScreenShown)
-        #expect(PhoneScreen.sent(PhoneScreen.shape(width: 951, height: 669)) == .wide)
-        #expect(PhoneScreen.sent(PhoneScreen.shape(width: 956, height: 440)) == .wide)
-        #expect(PhoneScreen.sent(PhoneScreen.shape(width: 466, height: 678)) == .short)
-        #expect(PhoneScreen.sent(PhoneScreen.shape(width: 440, height: 956)) == .tall)
+    /// #1184: until the album screen ships, the app never turns, whatever the display.
+    @Test func theAppStaysUprightWhileTheInnerScreenIsOff() {
+        #expect(!PhoneScreen.innerScreenShown)
+        for side in [0.0, 320, 375, 402, 414, 440, 466, 669, 744, 1024] {
+            for allowed in [false, true] {
+                #expect(!PhoneScreen.turns(sidewaysAllowed: allowed, displayShortSide: side), "\(side)")
+            }
+        }
+        #expect(PhoneScreen.sent(PhoneScreen.shape(width: 956, height: 440)) == .tall)
+        #expect(PhoneScreen.sent(PhoneScreen.shape(width: 956, height: 440), displayShortSide: 440) == .tall)
     }
 
-    @Test func aWideWindowIsSentAsWideOnceTheInnerScreenIsOn() {
-        #expect(PhoneScreen.sent(.wide, innerScreenShown: true) == .wide)
-        #expect(PhoneScreen.sent(.short, innerScreenShown: true) == .short && PhoneScreen.sent(.tall, innerScreenShown: true) == .tall)
+    @Test func onceOnTheAppTurnsOnPhonesAndTheInnerDisplayOnly() {
+        for side in [320.0, 375, 440, 669, 744] {
+            #expect(PhoneScreen.turns(sidewaysAllowed: true, displayShortSide: side, innerScreenShown: true), "\(side)")
+            #expect(!PhoneScreen.turns(sidewaysAllowed: false, displayShortSide: side, innerScreenShown: true), "\(side)")
+        }
+        #expect(!PhoneScreen.turns(sidewaysAllowed: true, displayShortSide: 466, innerScreenShown: true))
+        #expect(!PhoneScreen.turns(sidewaysAllowed: true, displayShortSide: 0, innerScreenShown: true))
     }
 
     /// #1184 (CTO): the Duo's outer display never shows the album screen, also when iOS gives
@@ -29,9 +36,9 @@ import Testing
     @Test func aWideWindowOnTheOuterDisplayIsSentAsShort() {
         #expect(PhoneScreen.sent(.wide, displayShortSide: 466) == .short)
         #expect(PhoneScreen.sent(.wide, displayShortSide: 466, innerScreenShown: false) == .short)
-        #expect(PhoneScreen.sent(.wide, displayShortSide: 669) == .wide)  // the inner display
-        #expect(PhoneScreen.sent(.wide, displayShortSide: 440) == .wide)  // a phone on its side
-        #expect(PhoneScreen.sent(.wide, displayShortSide: 0) == .wide)  // no display known yet
+        #expect(PhoneScreen.sent(.wide, displayShortSide: 669, innerScreenShown: true) == .wide)  // the inner display
+        #expect(PhoneScreen.sent(.wide, displayShortSide: 440, innerScreenShown: true) == .wide)  // a phone on its side
+        #expect(PhoneScreen.sent(.wide, displayShortSide: 0, innerScreenShown: true) == .wide)  // no display known yet
         #expect(PhoneScreen.sent(.wide, displayShortSide: 669, innerScreenShown: false) == .tall)
         #expect(PhoneScreen.sent(.short, displayShortSide: 466) == .short && PhoneScreen.sent(.tall, displayShortSide: 440) == .tall)
     }
