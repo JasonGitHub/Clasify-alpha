@@ -47,27 +47,32 @@ import Testing
         return (w, h, data)
     }
 
-    /// The silk's area at the screen's right edge, in points of the rendered screen (the Pro Max
-    /// draws the 300-point screen 1.3 times larger: 391 x 371): both ribbons cross it, and the
-    /// word (it ends near x 300 at rest) and the bottom tip stay out of it (Codex P2 on 9c9198b:
-    /// the first area held only the background above the silk).
-    static let silkArea = CGRect(x: 312, y: 40, width: 76, height: 290)
+    /// The upper ribbon at the screen's right edge, in points of the rendered screen (the Pro Max
+    /// draws the 300-point screen 1.3 times larger: 391 x 371). The word stays out of it at both
+    /// Allow times, also when it is whole and close up (the frames of run 51192589807; Codex P2
+    /// on 9c9198b: the first area held only the background above the silk).
+    static let silkArea = CGRect(x: 330, y: 40, width: 58, height: 135)
 
-    /// The summed colour change (r + g + b) over the silk area from `a` to `b`, in levels per point.
-    func silkChange(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, scale: Int) throws -> Double {
-        let x = try bytes(a), y = try bytes(b)
-        #expect(x.w == y.w && x.h == y.h)
+    /// The area's mean colour (r, g, b, 0-255). The ribbons move a little in each frame, but their
+    /// mean colour stays; a change in how they are drawn moves it.
+    func meanColour(_ b: NSBitmapImageRep, scale: Int) throws -> [Double] {
+        let x = try bytes(b)
         let r = Self.silkArea.applying(CGAffineTransform(scaleX: CGFloat(scale), y: CGFloat(scale))).integral
-        var sum = 0, n = 0
+        var sum = [0.0, 0.0, 0.0], n = 0.0
         for row in Int(r.minY)..<min(Int(r.maxY), x.h) {
             for col in Int(r.minX)..<min(Int(r.maxX), x.w) {
                 let i = (row * x.w + col) * 4
-                sum += abs(Int(x.data[i]) - Int(y.data[i])) + abs(Int(x.data[i + 1]) - Int(y.data[i + 1]))
-                    + abs(Int(x.data[i + 2]) - Int(y.data[i + 2]))
+                for k in 0..<3 { sum[k] += Double(x.data[i + k]) }
                 n += 1
             }
         }
-        return n > 0 ? Double(sum) / Double(n) : 0
+        return sum.map { n > 0 ? $0 / n : 0 }
+    }
+
+    /// The largest change of the mean colour, in levels, over r, g and b.
+    func silkChange(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, scale: Int) throws -> Double {
+        let x = try meanColour(a, scale: scale), y = try meanColour(b, scale: scale)
+        return zip(x, y).map { abs($0 - $1) }.max() ?? 0
     }
 
     /// Allow at Hello's 1.25 s (while it writes) and 3.75 s (a normal Allow: the word written,
@@ -84,6 +89,6 @@ import Testing
         let c = try shots.render(after, at: allow + f, scale: scale, "\(name)/+1f@3x.png", screenOnly: true)
         _ = try shots.render(after, at: allow + 2 * f, scale: scale, "\(name)/+2f@3x.png", screenOnly: true)
         let control = try silkChange(a, b, scale: scale), step = try silkChange(b, c, scale: scale)
-        #expect(step <= 2 * control + 0.5, "Allow at Hello's \(helloTime) s: the silk changed \(step) levels a point at the hand-over, \(control) between two Hello frames")
+        #expect(step <= 3 * control + 0.15, "Allow at Hello's \(helloTime) s: the silk's mean colour changed \(step) levels at the hand-over, \(control) between two Hello frames")
     }
 }
