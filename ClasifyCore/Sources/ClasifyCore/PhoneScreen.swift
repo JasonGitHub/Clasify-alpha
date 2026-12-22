@@ -3,6 +3,8 @@
 /// the Mac's 5 two-line rows. The app reads its window size and sends `.screenShape`. Not saved.
 /// #1170 (Jason's BUILD OK 01:07 JST 12-23): `wide` is the Duo's inner display held wide (951 x
 /// 669 points): the touch album screen (`InnerAlbums`). Held upright it is tall, as today.
+/// #1184 (Jason's BUILD OK 02:40 JST 12-23): an iPhone on its side is `wide` too: the same
+/// screen, at the sizes `InnerLayout` picks from the window.
 public enum PhoneScreen: Equatable, Sendable {
     case tall, short, wide
 
@@ -16,9 +18,32 @@ public enum PhoneScreen: Equatable, Sendable {
     /// (SE) or more; the Duo's outer display is 678 / 466 = 1.455.
     public static let shortMaxShape = 1.6
 
-    /// The shape of a portrait window `width` x `height` points.
+    /// #1184: a window wider than high and at most this high is an iPhone on its side (956 x 440
+    /// on the 17 Pro Max, 667 x 375 on the SE). The Duo's outer display on its side (678 x 466) is higher.
+    public static let sideMaxHeight = 440.0
+
+    /// The display sizes that decide whether the app may turn (`SidewaysMask`), by the short side
+    /// of the display, which does not change when it turns: under `phoneMaxSide` a phone (every
+    /// iPhone is at most 440), from `innerMinSide` the Duo's inner display (669); between them
+    /// the Duo's outer display (466), which never turns.
+    public static let phoneMaxSide = 450.0, innerMinSide = wideMinHeight
+
+    /// The shape of a window `width` x `height` points.
     public static func shape(width: Double, height: Double) -> PhoneScreen {
-        if width >= wideMinWidth && height >= wideMinHeight && width > height { return .wide }
+        if width > height && height > 0 && (height <= sideMaxHeight || (width >= wideMinWidth && height >= wideMinHeight)) {
+            return .wide
+        }
         return width > 0 && width < shortMaxWidth && height < shortMaxShape * width ? .short : .tall
+    }
+}
+
+/// #1184: whether the app may turn away from upright. The album screen may show
+/// (`AppState.sidewaysAllowed`) and the display is a phone's or the Duo's inner one, by its short
+/// side in points. The Duo's outer display stays upright, also when iOS gives a window of another
+/// size there for a moment (Builder 4's log: 951 x 669 for ~3 s on the way to the background):
+/// the display's size, not the window's, decides.
+public enum SidewaysMask {
+    public static func allows(_ sidewaysAllowed: Bool, displayShortSide side: Double) -> Bool {
+        sidewaysAllowed && side > 0 && (side < PhoneScreen.phoneMaxSide || side >= PhoneScreen.innerMinSide)
     }
 }
