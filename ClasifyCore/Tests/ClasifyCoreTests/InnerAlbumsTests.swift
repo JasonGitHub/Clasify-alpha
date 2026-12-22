@@ -157,7 +157,10 @@ import Testing
         var s = Self.wide()
         s.loadedTracks = []
         send(&s, .flowDrag(travel: -2), .flowTap(index: 0))
-        #expect(s.inner == InnerAlbums() && s.stack == [Frame(screen: .main)])
+        // The finger changed nothing; the loading look's own read (#1181) is all that started.
+        var untouched = InnerAlbums()
+        untouched.load = s.inner.load
+        #expect(s.inner.load != nil && s.inner == untouched && s.stack == [Frame(screen: .main)])
     }
 
     @Test func offTheInnerDisplayTheFingerMovesTheFrontsCoverFlowAsBefore() {
