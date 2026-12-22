@@ -32,8 +32,11 @@ extension ReducerRun {
             let place = s.innerPlace(at: now), speed = s.inner.glide?.speed(at: now) ?? 0
             s.inner.drag = nil
             if index == Int(min(max(place, 0), Double(count - 1)).rounded()) {
-                // The middle one opens, from rest (or again, from where its closing is).
+                // The middle one opens, from rest (or again, from where its closing is). The tapped
+                // entry is the middle first, so its songs read (Codex on #1181: during a glide
+                // the old target was still `middle`).
                 s.inner.glide = nil
+                middle(index)
                 innerOpen(true)
             } else {
                 s.inner.glide = CoverFlowSpring(at: place, speed: speed, target: Double(index), now: now,

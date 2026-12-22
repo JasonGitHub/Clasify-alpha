@@ -175,4 +175,20 @@ import Testing
         #expect(s.hint == nil && s.toast == "Waiting" && s.innerToast == "Waiting")  // in the bar
         #expect(!s.tourPlace)
     }
+
+    @Test func aTapOnTheCenteredCoverDuringAGlideReadsThatEntry() {
+        // Codex on #1181: the tap opens the cover under the finger, not the glide's target.
+        var s = InnerAlbumsTests.wide()
+        s.library.append(Playlist(id: Self.mix, name: "Road Mix", tracks: []))
+        s.coverFlowShows = .all
+        let i = s.coverFlowAlbums.firstIndex { $0.id == Self.mix } ?? -1
+        #expect(i > 0)
+        let shown = i - 1  // a cover the strip has not left yet, toward the mix
+        if shown != 0 { send(&s, .flowTap(index: shown), now: 100) }  // at rest after 2 s
+        send(&s, .flowTap(index: i), now: 102)  // a glide to the mix starts
+        let fx = send(&s, .flowTap(index: shown), now: 102.01)  // the centered cover, still the old one
+        #expect(s.inner.open && s.innerAlbum?.id == s.coverFlowAlbums[shown].id)
+        #expect(!fx.contains(.fetchTracks(token: s.tok, playlist: Self.mix)))
+        #expect(s.inner.songs?.list == s.coverFlowAlbums[shown].id)
+    }
 }
