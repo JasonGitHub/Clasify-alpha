@@ -29,9 +29,10 @@ final class PhoneModel {
     /// Move-120 plan 3 (Jason "Yes quite smooth" 14:23 JST 12-19, build 138): the push, the pop
     /// and the doors take their place from the app's own 120 Hz clock (`frameRate.driver`).
     var moveDriver: MoveDriver? { Features(.phone).clockMoves ? frameRate.driver : nil }
-    /// The Simulator walk's covers (`SimWalk`), nil in every other build: the network as before.
-    #if SIM_WALK
-    nonisolated static let walkCovers: ArtworkLoader.CoverFetch? = SimWalk.on ? SimWalk.coverFetch : nil
+    /// The Simulator walk's and hand mode's covers (`SimWalk`, `SimHand`), nil in every other
+    /// build: the network as before.
+    #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
+    nonisolated static let walkCovers: ArtworkLoader.CoverFetch? = SimWalk.fake ? SimWalk.coverFetch : nil
     #else
     nonisolated static let walkCovers: ArtworkLoader.CoverFetch? = nil
     #endif
@@ -94,7 +95,7 @@ final class PhoneModel {
 
     init() {
         // CLA-230: the play log, in memory only. Its first line says which app and iOS this is.
-        #if SIM_WALK
+        #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
         if SimWalk.on { PlayLog.shared.start(echo: SimWalk.echo) } else { PlayLog.shared.start() }  // the walk reads stdout
         #else
         PlayLog.shared.start()
@@ -114,18 +115,21 @@ final class PhoneModel {
                 !UIAccessibility.isReduceMotionEnabled && UIApplication.shared.applicationState == .active
             }
         }
-        #if SIM_WALK
+        #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
         // The Simulator walk: a fake library and a silent player (no Apple Music account there).
+        // Hand mode (`-FakeMusic`): its own fake library and a silent player that moves in real time.
         let walkPlayer = SimWalk.on ? SimWalkPlayer() : nil
-        let storePlayer: any Player = walkPlayer ?? player
-        let storeLibrary: any Library = SimWalk.on ? SimWalkLibrary() : library
+        let handPlayer = SimWalk.hand ? SimHandPlayer() : nil
+        let storePlayer: any Player = if let walkPlayer { walkPlayer } else if let handPlayer { handPlayer } else { player }
+        let storeLibrary: any Library = SimWalk.on ? SimWalkLibrary() : SimWalk.hand ? SimHandLibrary() : library
         #else
         let (storePlayer, storeLibrary): (any Player, any Library) = (player, library)
         #endif
         let store = Store(player: storePlayer, library: storeLibrary, env: env, settings: UserDefaults.standard, platform: .phone)
         player.send = { [weak store] action in store?.send(action) }
-        #if SIM_WALK
+        #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
         walkPlayer?.send = { [weak store] action in store?.send(action) }
+        handPlayer?.send = { [weak store] action in store?.send(action) }
         #endif
         // CLA-202: one reread after a catalog cover read that still failed, so covers fill.
         library.onRereadForCovers = { [weak store] in
@@ -544,9 +548,10 @@ final class PhoneModel {
         battery = PhoneBattery(store: store)
         batteryLog.start(artwork: artwork)  // after PhoneBattery turns the battery reading on
         accountWatch.onLibraryChange = { [weak self] in self?.readDownloadedAgain(.libraryChange) }  // CLA-365 PR B
-        #if SIM_WALK
+        #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
         // The walk's fake account must not meet the real (empty) one: no account watch.
         if SimWalk.on { SimWalkRun.start(store: store, finger: { [weak self] in self?.walkFinger($0) }); return }
+        if SimWalk.hand { PlayLog.shared.add("hand mode: fake music"); return }
         #endif
         accountWatch.start()
     }
@@ -561,8 +566,8 @@ final class PhoneModel {
     func appActive() {
         tinyVisit()  // CLA-308 part 1: an activation is a visit
         guard haptics != nil else { return }  // the first start checks in `startDevice`
-        #if SIM_WALK
-        if SimWalk.on { return }
+        #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
+        if SimWalk.fake { return }
         #endif
         accountWatch.notice("app active")
         readDownloadedAgain(.active)  // CLA-365 PR B: downloads may have changed while away
@@ -656,7 +661,7 @@ final class PhoneModel {
         if store.state.coverFlowFrame != nil && !fingerMove { artwork.coverFlowMoved(in: store.state) }
     }
 
-    #if SIM_WALK
+    #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
     /// #1228 sound checks: the walk's finger on the skin. The skin's click first, as
     /// `PocketSkin.input` makes it (`clicksOnInput`), then `send`, with its tap.
     private func walkFinger(_ action: Action) {

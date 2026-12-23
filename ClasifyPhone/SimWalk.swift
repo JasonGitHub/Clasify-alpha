@@ -1,4 +1,6 @@
-#if SIM_WALK
+// Hand mode (SimHand.swift): also in every Debug build for the Simulator, never on a device.
+// TestFlight archives Release and the store build has STORE, not DEBUG: compiled out there.
+#if SIM_WALK || (DEBUG && targetEnvironment(simulator))
 import ClasifyCore
 import ClasifyShell
 import CoreGraphics
@@ -16,6 +18,11 @@ import UniformTypeIdentifiers
 /// `store.send`. scripts/simwalk/check.py reads that output.
 enum SimWalk {
     static let on = ProcessInfo.processInfo.arguments.contains("-SimWalk")
+    /// Hand mode (scheme "myPod iPhone (fake music)"): the fake library, player and covers of
+    /// `SimHand`, and the person drives the app. Never together with the walk.
+    static let hand = !on && ProcessInfo.processInfo.arguments.contains("-FakeMusic")
+    /// The walk or hand mode: fake music, no Apple Music account.
+    static let fake = on || hand
 
     /// The play log's copy of each line to stdout, which `simctl launch --console-pty` keeps on
     /// the runner. Nothing is written on the simulated phone.
