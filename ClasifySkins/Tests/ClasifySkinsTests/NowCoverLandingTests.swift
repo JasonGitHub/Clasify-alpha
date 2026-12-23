@@ -88,4 +88,23 @@ extension PocketSnapshotTests {
             }
         }
     }
+
+    /// Codex on #1239: the flown cover stands in only where the square would show. The next
+    /// song's load keeps the last song's cover, as before; a song with no cover keeps the square.
+    @Test func theFlownCoverStandsInOnlyForTheSquare() throws {
+        let red = try #require(Self.solidImage(red: 1, green: 0, blue: 0))
+        let blue = try #require(Self.solidImage(red: 0, green: 0, blue: 1))
+        let flown = try #require(Self.solidImage(red: 0.85, green: 0.35, blue: 0.2))
+        let last = CoverArt.Shown(coverID: "a", image: red)
+        var asked = 0
+        func standIn() -> CGImage? { asked += 1; return flown }
+        #expect(CoverArt.shown(fresh: blue, coverID: "b", pending: false, last: last, standIn: standIn) === blue)
+        #expect(CoverArt.shown(fresh: nil, coverID: "b", pending: true, last: last, standIn: standIn) === red)
+        #expect(CoverArt.shown(fresh: nil, coverID: "a", pending: false, last: last, standIn: standIn) === red)
+        #expect(asked == 0, "no stand-in looked up while a cover shows")
+        #expect(CoverArt.shown(fresh: nil, coverID: "b", pending: true, last: nil, standIn: standIn) === flown)
+        #expect(CoverArt.shown(fresh: nil, coverID: "b", pending: false, last: last, standIn: standIn) === flown)
+        #expect(CoverArt.shown(fresh: nil, coverID: nil, pending: false, last: last, standIn: standIn) == nil)
+        #expect(CoverArt.shown(fresh: nil, coverID: "b", pending: false, last: nil) { nil } == nil)
+    }
 }

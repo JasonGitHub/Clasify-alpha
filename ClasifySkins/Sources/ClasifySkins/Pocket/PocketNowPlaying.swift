@@ -238,14 +238,16 @@ struct PocketNowPlaying: View {
         let fresh: CGImage? = ids.reduce(nil) { found, id in found ?? artwork.image(for: id) }
         // #1232: after the flight from Cover Flow or its song panel, the flown album cover stands
         // in while the song's own cover loads (a library song can have its own cover ID), so the
-        // square does not show between the two. Looked up only while the song's cover is missing;
-        // a song with no cover, or whose cover failed, keeps the square as before.
-        let flown = fresh == nil && now.coverID != nil && !ids.allSatisfy({ artwork.hasFailed($0) }) ? Self.flownAlbum(state).flatMap { album in
-            CoverSize.album(album, small: state.albumCovers, large: state.albumLargeCovers,
-                            pixels: m.coverPixels(m.flowPixelSide, displayScale: displayScale), in: artwork)
-        } : nil
+        // square does not show between the two. Only where the square would show: the song's
+        // cover and the last cover come first. A song with no cover, or whose cover failed or
+        // never loads, keeps the square as before. Looked up only then, so it asks nothing else.
         let shown = CoverArt.shown(
-            fresh: fresh ?? flown, coverID: now.coverID, pending: ids.contains { artwork.isPending($0) }, last: lastCover)
+            fresh: fresh, coverID: now.coverID, pending: ids.contains { artwork.isPending($0) }, last: lastCover
+        ) {
+            guard !ids.allSatisfy({ artwork.hasFailed($0) }), let album = Self.flownAlbum(state) else { return nil }
+            return CoverSize.album(album, small: state.albumCovers, large: state.albumLargeCovers,
+                                   pixels: m.coverPixels(m.flowPixelSide, displayScale: displayScale), in: artwork)
+        }
         let art = CoverArt(image: shown, notesSize: 80)
         let side = m.nowCoverSide
         return VStack(spacing: 0) {
