@@ -4,6 +4,7 @@ import ClasifyShell
 import CoreGraphics
 import Foundation
 import ImageIO
+import UIKit
 import UniformTypeIdentifiers
 
 /// The Simulator walk (plan /mnt/project-files/builder4/sim-walk/plan.md, CTO-approved 12-20):
@@ -196,6 +197,7 @@ actor SimWalkCovers {
         await probe()
         step("main", await reachMain())
         await still(2)  // the main menu's covers land
+        await sideways()
 
         // Lists: push and Back.
         step("playlists", await open({ $0 == .playlists }, { $0 == .playlists }))
@@ -295,6 +297,109 @@ actor SimWalkCovers {
         await still(2)
         await samplePass()
         await shot("done")
+    }
+
+    /// First build of the album screen (CTO 12:57 JST 12-23): the phone turns on its side by a
+    /// real interface rotation of the scene (`requestGeometryUpdate`, through the app's own
+    /// orientation mask), then the screen is used by its actions, as a finger sends them. Each
+    /// step is a "simwalk step side …" line with a screenshot "side-x-…" (letters only: phone.yml reads [a-z-] names).
+    private func sideways() async {
+        await shot("side-a-upright")
+        step("side turn", await turn(.landscapeRight) { self.s.phoneScreen == .wide && self.s.innerShows })
+        PlayLog.shared.add("simwalk side: screen \(s.phoneScreen), look \(s.innerLook), allowed \(s.sidewaysAllowed)")
+        await shot("side-b-turned")
+        step("side albums", await until(6) { self.s.innerLook == .albums && self.s.coverFlowAlbums.count > 3 })
+        await wait(1.5)  // covers land
+        await shot("side-c-albums")
+
+        // The strip: a finger drag of 2 covers toward the later albums, then a lift.
+        let first = s.innerIndex
+        send(.flowDrag(travel: 0)); await wait(0.05)
+        for k in 1...10 { send(.flowDrag(travel: -0.2 * Double(k))); await wait(0.03) }
+        send(.flowLift(velocity: 0))
+        let swiped = await until(3) { self.s.innerIndex > first && self.innerAtRest(self.s.innerIndex) }
+        step("side strip swipe (\(first) to \(s.innerIndex))", swiped)
+        await wait(0.8)
+        await shot("side-d-swiped")
+
+        // A tap on the side cover to the right: it glides to the middle.
+        let right = s.innerIndex + 1
+        send(.flowTap(index: right))
+        step("side tap side cover", await until(3) { self.innerAtRest(right) })
+        await wait(0.8)
+        await shot("side-e-side-cover")
+
+        // A tap on the middle cover opens it: the song page with its songs.
+        send(.flowTap(index: s.innerIndex))
+        let id = s.innerAlbum?.id ?? ""
+        step("side open album", await until(3) { self.s.inner.open })
+        step("side song list", await until(4) { self.s.innerPage == .songs && !self.s.tracks(in: id).isEmpty })
+        await wait(1)
+        await shot("side-f-open")
+
+        // A song tap: it plays, the bar names it, the ring (the playhead) moves.
+        let song = s.tracks(in: id).dropFirst().first
+        send(.songTap(row: 1))
+        step("side song plays", await until(4) { self.s.current?.track == song?.id && self.s.isPlaying && !self.s.loadPending })
+        step("side bar shows it", await until(2) { self.s.innerBar?.track == song?.id })
+        let t0 = s.t
+        step("side ring moves", await until(4) { self.s.t >= t0 + 2 })
+        await shot("side-g-playing")
+
+        // Shuffle and Repeat in the song page header change the settings.
+        let shuffle = s.shuffle, repeatMode = s.repeatMode
+        send(.toggleShuffle)
+        step("side shuffle key", await until(2) { self.s.shuffle != shuffle })
+        send(.cycleRepeat)
+        step("side repeat key", await until(2) { self.s.repeatMode != repeatMode })
+        await wait(0.5)
+        await shot("side-h-shuffle-repeat")
+        send(.toggleShuffle)
+        for _ in 0..<2 where s.repeatMode != repeatMode { send(.cycleRepeat); await wait(0.2) }
+
+        // A finger closes the page: it follows down to 0.2, then a lift.
+        for p in stride(from: 0.9, through: 0.2, by: -0.1) { send(.pageDrag(progress: p)); await wait(0.03) }
+        send(.pageLift(velocity: -2))
+        step("side swipe page closed", await until(3) { !self.s.inner.open && self.s.innerFold(at: Date().timeIntervalSinceReferenceDate) < 0.01 })
+        await wait(0.8)
+        await shot("side-i-closed")
+
+        // Upright: today's screen (the playing song shows Now Playing on the outer, F3); back on its side.
+        step("side turn upright", await turn(.portrait) { self.s.phoneScreen != .wide && !self.s.innerShows })
+        PlayLog.shared.add("simwalk side: upright screen \(s.phoneScreen), top \(s.top.screen)")
+        await wait(1)
+        await shot("side-j-upright")
+        step("side turn back", await turn(.landscapeRight) { self.s.phoneScreen == .wide && self.s.innerLook == .albums })
+        await wait(1)
+        await shot("side-k-turned-back")
+        step("side end upright", await turn(.portrait) { self.s.phoneScreen != .wide })
+        await wait(1)
+        step("side back to main", await backToMain())
+        send(.play)  // the walk below starts its own songs
+        await wait(0.5)
+    }
+
+    /// The strip at rest with album `index` in the middle.
+    private func innerAtRest(_ index: Int) -> Bool {
+        s.innerIndex == index && s.inner.drag == nil && s.inner.glide.map { abs($0.pos(at: Date().timeIntervalSinceReferenceDate) - $0.target) < 0.01 } ?? true
+    }
+
+    /// Turns the app's scene to `orientations` (the same request a rotation lock change makes:
+    /// iOS asks the app's orientation mask) and waits up to 5 s for `done`. Any error iOS gives is
+    /// logged (fixed words and its code only).
+    private func turn(_ orientations: UIInterfaceOrientationMask, _ done: @escaping () -> Bool) async -> Bool {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
+            PlayLog.shared.add("simwalk turn: no scene")
+            return false
+        }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations)) { error in
+            let code = (error as NSError).code
+            Task { @MainActor in PlayLog.shared.add("simwalk turn: refused, code \(code)") }
+        }
+        let ok = await until(5, done)
+        PlayLog.shared.add("simwalk turn: \(orientations == .portrait ? "upright" : "on its side") "
+                           + (ok ? "done" : "not done") + ", screen \(s.phoneScreen)")
+        return ok
     }
 
     /// CLA-385 (report only): a second pass of the flight to Now Playing, its still and MENU back

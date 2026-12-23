@@ -1,0 +1,48 @@
+import ClasifyCore
+import Foundation
+
+/// The finger on the closed album strip (plan part 10): a drag moves the strip (`.flowDrag`, in
+/// covers from the finger down), a lift lets it glide (`.flowLift`, covers a second toward the
+/// last), and a tap with no move sends the cover under it (`.flowTap`: a side cover comes to the
+/// middle, the middle one opens). All in design points (`InnerMeasures`); the store decides.
+struct InnerStripFinger: Equatable {
+    /// A finger that moves less than this is a tap.
+    static let slop = 8.0
+    let start: CGPoint
+    let measures: InnerMeasures
+    private(set) var moved = false
+
+    /// Nil: the finger came down on the bottom bar or under it, which keeps its own buttons.
+    init?(at start: CGPoint, in measures: InnerMeasures) {
+        guard Double(start.y) < measures.barTop else { return nil }
+        self.start = start
+        self.measures = measures
+    }
+
+    /// The strip's travel in covers for a finger moved by (`dx`, `dy`); nil while it is still a tap.
+    mutating func move(dx: Double, dy: Double) -> Double? {
+        if !moved && (dx * dx + dy * dy).squareRoot() < Self.slop { return nil }
+        moved = true
+        return dx / measures.pointsPerCover
+    }
+
+    /// The action for the lift: a glide at the finger's `speed` (points a second, + right), or
+    /// the tap on the cover under the finger with the strip at `place`. Nil: a tap beside the covers.
+    func lift(speed: Double, place: Double, count: Int, layout: InnerLayout) -> Action? {
+        if moved { return .flowLift(velocity: -speed / measures.pointsPerCover) }
+        return Self.cover(atX: Double(start.x), y: Double(start.y), place: place, count: count, layout: layout)
+            .map { Action.flowTap(index: $0) }
+    }
+
+    /// The cover drawn on top at design point (`x`, `y`) with the strip at `place`: the covers as
+    /// `InnerLayout.covers` draws them, each at least 44 points wide (the touch rule).
+    static func cover(atX x: Double, y: Double, place: Double, count: Int, layout: InnerLayout) -> Int? {
+        let m = layout.measures, pad = max(0, (44 / layout.scale - m.side) / 2)
+        guard y >= m.top - pad, y <= m.top + m.side + pad else { return nil }
+        let under = layout.covers(count: count, place: place).filter { c in
+            let half = max(22 / layout.scale, m.side / 2 * abs(cos(c.pose.angle * .pi / 180)) * c.pose.scale)
+            return abs(x - (m.center + c.pose.x)) <= half
+        }
+        return under.last?.index  // back to front: the last one is on top
+    }
+}

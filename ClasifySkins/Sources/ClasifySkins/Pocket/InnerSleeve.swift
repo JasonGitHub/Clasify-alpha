@@ -31,12 +31,9 @@ struct InnerSleeve: View {
         let a = 180 * (1 - p)
         let outer = Self.mix(12 * w / s, 14, p), inner = Self.mix(12 * w / s, 3, min(1, p * 1.6))
         ZStack(alignment: .topLeading) {
-            InnerSleeveFace(cover: cover, outer: outer, inner: inner, open: p)
-                .frame(width: w, height: w)
-                .scaleEffect(k, anchor: .topLeading)
-                .frame(width: w * k, height: w * k, alignment: .topLeading)
-                .offset(x: x, y: y)
-            if a < 90 {  // the page's back is not drawn (`backface-visibility: hidden`)
+            // The song page's shadow lies behind both pages (the mock's `#leaf` box-shadow is
+            // under `#face`): drawn first, so only the spine shade darkens the cover.
+            if a < 90 {
                 let pad = InnerCoverShadow.pad
                 if let shadow = InnerCoverShadow.image(width: page, height: w) {
                     Image(decorative: shadow, scale: 1).resizable()
@@ -44,6 +41,13 @@ struct InnerSleeve: View {
                         .projectionEffect(ProjectionTransform(Self.turn(a, at: CGPoint(x: pad * k, y: (pad + w / 2) * k))))
                         .offset(x: x + (w - pad) * k, y: y - pad * k)
                 }
+            }
+            InnerSleeveFace(cover: cover, outer: outer, inner: inner, open: p)
+                .frame(width: w, height: w)
+                .scaleEffect(k, anchor: .topLeading)
+                .frame(width: w * k, height: w * k, alignment: .topLeading)
+                .offset(x: x, y: y)
+            if a < 90 {  // the page's back is not drawn (`backface-visibility: hidden`)
                 InnerSongPage(state: state, album: album, measures: m, tint: tint, turn: a, scrolls: scrolls, input: input)
                     .frame(width: page, height: w)
                     .scaleEffect(k, anchor: .topLeading)
@@ -125,8 +129,13 @@ struct InnerSongPage: View {
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .padding(EdgeInsets(top: 6, leading: 28, bottom: 0, trailing: 22))
+            .padding(EdgeInsets(top: 6, leading: 28, bottom: 0, trailing: 104))
             .frame(height: Self.header)
+            // Shuffle and Repeat (spec 8, the mock's `#leaf header`): 22 from the page's right
+            // edge (the keys reach 10 past it), centered at 49. The words end before them.
+            .overlay(alignment: .trailing) {
+                InnerMixButtons(state: state, input: input).padding(.trailing, 22).offset(y: 3)
+            }
             Group {
                 switch look {
                 case .songs: InnerSongRows(state: state, album: album, measures: measures, scrolls: scrolls, input: input)
@@ -180,8 +189,11 @@ struct InnerSongRows: View {
             }
         }
         .padding(EdgeInsets(top: 2, leading: 16, bottom: 18, trailing: 12))
-        let fade = LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 10 / 358),
-                                          .init(color: .black, location: 1 - 36 / 358), .init(color: .clear, location: 1)],
+        // The mock's `#list` mask, over the rows area (358 on the Duo): in over the top 10, out
+        // over the last 36.
+        let room = CGFloat(measures.pageSide) - InnerSongPage.header
+        let fade = LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 10 / room),
+                                          .init(color: .black, location: 1 - 36 / room), .init(color: .clear, location: 1)],
                                   startPoint: .top, endPoint: .bottom)
         Group {
             if scrolls {
@@ -191,13 +203,15 @@ struct InnerSongRows: View {
                         .onAppear { if let playing { reader.scrollTo(playing, anchor: UnitPoint(x: 0, y: 0.37)) } }
                 }
             } else {
-                let room = CGFloat(measures.pageSide) - InnerSongPage.header
                 let top = min(max(0, CGFloat(playing ?? 0) * 44 - 132), max(0, CGFloat(songs.count) * 44 + 20 - room))
                 rows.offset(y: playing == nil ? 0 : -top)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .clipped()
             }
         }
+        // The rows area's own height, so the mask's foot is the page's foot (2f7dcbb: a flexible
+        // frame took the rows' full height, so the fade fell below the page).
+        .frame(maxWidth: .infinity)
+        .frame(height: room, alignment: .top)
+        .clipped()
         .mask(fade)
     }
 
@@ -207,12 +221,14 @@ struct InnerSongRows: View {
                 if on { InnerPlayingBars(playing: state.isPlaying) } else { Text("\(i + 1)") }
             }
             .frame(width: 24)
-            .font(.system(size: 14).monospacedDigit())
+            .font(.system(size: 14, weight: .medium).monospacedDigit())
             .foregroundStyle(Color.white.opacity(0.6))
             Text(song.title).font(.system(size: CGFloat(measures.rowText), weight: on ? .bold : .medium))
                 .lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(Labels.time(song.duration)).font(.system(size: 14).monospacedDigit()).foregroundStyle(Color.white.opacity(0.6))
+            // The mock's row weight carries to the time: medium, bold when playing.
+            Text(Labels.time(song.duration)).font(.system(size: 14, weight: on ? .bold : .medium).monospacedDigit())
+                .foregroundStyle(Color.white.opacity(0.6))
         }
         .padding(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 12))
         .frame(height: CGFloat(measures.row))
