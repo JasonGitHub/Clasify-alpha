@@ -20,6 +20,13 @@ import Testing
         // Codex on #1224: Next then Previous at once, during the glide, brings album 4 back and opens nothing.
         for a in InnerAccess.step(s, by: -1, place: s.innerPlace(at: 200.05)) { _ = reduce(&s, a, Self.at(200.05)) }
         #expect(s.innerIndex == 4 && !s.inner.open)
+        // Codex on #1224: during a glide (from 4 to 0), Next goes from where the reducer's
+        // strip is, so it lands on album 1, not on the glide's place plus one.
+        var gliding = InnerHostSnapshotTests.wide()
+        _ = reduce(&gliding, .flowTap(index: 0), Self.at(300))
+        #expect(gliding.inner.glide != nil && gliding.innerIndex == 0)
+        for a in InnerAccess.step(gliding, by: 1, place: gliding.innerPlace(at: 300.2)) { _ = reduce(&gliding, a, Self.at(300.2)) }
+        #expect(gliding.innerIndex == 1 && !gliding.inner.open)
         let open = try #require(InnerAccess.open(s))
         _ = reduce(&s, open, Self.at(203))
         #expect(s.inner.open)

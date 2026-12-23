@@ -26,7 +26,7 @@ enum InnerAccess {
     }
 
     /// The album `by` places on from the middle one (+1 the next, -1 the previous) comes to the
-    /// middle, with the strip at `place` now: a drag that ends on it and a lift with no speed,
+    /// middle, with the reducer's strip at `place` now (`place(_:)`): a drag that ends on it and a lift with no speed,
     /// never a tap, so a step during a glide cannot open an album (Codex on #1224). Empty at an end.
     static func step(_ state: AppState, by: Int, place: Double) -> [Action] {
         let to = state.innerIndex + by
@@ -34,10 +34,11 @@ enum InnerAccess {
         return [.flowDrag(travel: place - Double(to)), .flowLift(velocity: 0)]
     }
 
-    /// The strip's place now, as the screen draws it (Reduce Motion: the middle album at rest).
-    static func place(_ state: AppState, reduceMotion: Bool) -> Double {
-        reduceMotion && state.inner.drag == nil
-            ? Double(state.innerIndex) : state.innerPlace(at: Date.timeIntervalSinceReferenceDate)
+    /// The place the reducer's `.flowDrag` starts from now (its drag's start, or the strip's
+    /// place), whatever the screen draws (Codex on #1224: under Reduce Motion the screen shows
+    /// the glide's end while the reducer's place still moves).
+    static func place(_ state: AppState) -> Double {
+        state.inner.drag?.start ?? state.innerPlace(at: Date.timeIntervalSinceReferenceDate)
     }
 
     /// A song row's label: its number, its title and its time.
@@ -48,9 +49,9 @@ enum InnerAccess {
 
 extension View {
     /// The closed strip as one VoiceOver element (`InnerAccess`).
-    func innerStripAccess(_ state: AppState, reduceMotion: Bool, input: @escaping @MainActor (Action) -> Void) -> some View {
+    func innerStripAccess(_ state: AppState, input: @escaping @MainActor (Action) -> Void) -> some View {
         let step = { @MainActor (by: Int) in
-            InnerAccess.step(state, by: by, place: InnerAccess.place(state, reduceMotion: reduceMotion)).forEach(input)
+            InnerAccess.step(state, by: by, place: InnerAccess.place(state)).forEach(input)
         }
         return accessibilityElement(children: .ignore)
             .accessibilityLabel(InnerAccess.label(state) ?? "")
