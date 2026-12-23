@@ -282,19 +282,21 @@ struct InnerCover: View {
 
     static func image(side: CGFloat) -> CGImage? { image(width: side, height: side, radius: InnerCover.radius) }
 
-    /// The shadow of a `width` x `height` rounded rectangle, in a picture `pad` larger on each side.
-    static func image(width: CGFloat, height: CGFloat, radius: CGFloat = 14) -> CGImage? {
-        let key = "\(width)x\(height)x\(radius)"
+    /// The shadow of a `width` x `height` rounded rectangle, in a picture `pad` larger on each side:
+    /// `down` lower, blurred `blur`, black at `alpha` (the covers' 22, 50, 42 % unless given).
+    static func image(width: CGFloat, height: CGFloat, radius: CGFloat = 14,
+                      down: CGFloat = 22, blur: CGFloat = 50, alpha: CGFloat = 0.42) -> CGImage? {
+        let key = "\(width)x\(height)x\(radius)x\(down)x\(blur)x\(alpha)"
         if let image = made[key] { return image }
         let wide = Int((width + 2 * pad).rounded()), high = Int((height + 2 * pad).rounded())
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         guard let c = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         // The shape is drawn far to the left; its shadow, moved back by the same, lands in place.
-        // Core Graphics has y up, so 22 down is y - 22.
+        // Core Graphics has y up, so `down` lower is y - down.
         let away = CGFloat(wide) * 2
-        c.setShadow(offset: CGSize(width: away, height: 0), blur: 50, color: CGColor(gray: 0, alpha: 0.42))
-        let shape = CGRect(x: pad - away, y: pad - 22, width: width, height: height)
+        c.setShadow(offset: CGSize(width: away, height: 0), blur: blur, color: CGColor(gray: 0, alpha: alpha))
+        let shape = CGRect(x: pad - away, y: pad - down, width: width, height: height)
         c.addPath(CGPath(roundedRect: shape, cornerWidth: radius, cornerHeight: radius, transform: nil))
         c.setFillColor(CGColor(gray: 0, alpha: 1))
         c.fillPath()

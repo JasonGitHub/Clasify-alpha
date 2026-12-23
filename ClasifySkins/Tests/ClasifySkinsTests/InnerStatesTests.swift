@@ -188,6 +188,12 @@ import Testing
         // The glass button (white 13 %) is lighter than the background beside it.
         let button = shots.rgb(shot, m.center - 80, 580 + 6), beside = shots.rgb(shot, m.center - 200, 580 + 6)
         #expect(gray(button) > gray(beside) + 15, "button \(button) over \(beside)")
+        // The middle cover's deep shadow (`0 26px 60px rgba(0,0,0,.46)`): the mock reads 22 just
+        // below the cover and 36 beside it (0-255); a live `.shadow` drew 30 and 41.
+        let below = gray(shots.rgb(shot, m.center, m.top + m.side + 6))
+        let besideCover = gray(shots.rgb(shot, m.center + m.side / 2 + 6, m.top + m.side / 2))
+        #expect(below >= 18 && below <= 26, "below the cover \(below), mock 22")
+        #expect(besideCover >= 31 && besideCover <= 40, "beside the cover \(besideCover), mock 36")
         _ = try render(Self.noAlbums(), size: Self.side, "side-no-albums")
     }
 
