@@ -150,9 +150,6 @@ public struct Features: Equatable, Sendable {
     /// of light writes "Music" with the person's covers, then the main menu fades in. The phone
     /// only; tests turn it off (or on) with `AppState.firstRunFadeOn`.
     public var firstRunFade: Bool
-    /// The hidden Click lab switch (`Settings.clickLab`): 7 Center presses within 3 s on About.
-    /// The phone only. Remove before 1.0.
-    public var clickLab: Bool
     /// Move-120 plan 3 (Jason "Yes quite smooth" 14:23 JST 12-19, build 138: 32-34 drawn steps of
     /// ~35 ticks, was 16): the push, the pop and the doors take their place from the app's own
     /// 120 Hz clock (`MoveDriver`), not from SwiftUI's animation, which the phone draws at 60. The
@@ -208,7 +205,6 @@ public struct Features: Equatable, Sendable {
         haptics = !mac
         settingsGroups = !mac
         firstRunFade = !mac
-        clickLab = !mac
         clockMoves = !mac
         clockStrip = !mac
     }
@@ -220,10 +216,8 @@ public struct Features: Equatable, Sendable {
     /// Hz now. At 60 Hz (Low Power Mode, no ProMotion, or `screenMax` unknown) it moves as on 139,
     /// on SwiftUI's schedule. `period`: the display link's frame time at its last tick, if it ran;
     /// over 1/90 s the screen draws at 60 (also when heat holds it there).
-    /// `force`: the hidden Click lab switch `flowclock60.on` (root fix proof; remove before 1.0)
-    /// keeps the strip on the clock at every rate.
-    public static func stripOnClock(screenMax: Int, lowPower: Bool, period: Double? = nil, force: Bool = false) -> Bool {
-        force || (!lowPower && screenMax > 60 && (period.map { $0 < 1.0 / 90 } ?? true))
+    public static func stripOnClock(screenMax: Int, lowPower: Bool, period: Double? = nil) -> Bool {
+        !lowPower && screenMax > 60 && (period.map { $0 < 1.0 / 90 } ?? true)
     }
 
     /// The Settings Service row's next value: `MusicService.next`, past the services that this
@@ -243,7 +237,6 @@ extension AppState {
 
     public var features: Features {
         var features = Features(platform)
-        if !labsAllowed { features.clickLab = false }  // the store build: no hidden Click lab
         if platform == .phone && phoneScreen == .short { features.twoLineRows = trackRows }  // the Duo's outer display
         return features
     }
