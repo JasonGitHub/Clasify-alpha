@@ -105,4 +105,20 @@ import Testing
     @Test func offHasNoTaps() {
         for event in HapticFeel.Event.allCases { #expect(HapticFeel.feel(event, at: .off) == nil) }
     }
+
+    /// #1228 sound checks: the tap the iPhone plays for a skin's input before the store
+    /// (`PhoneModel.send`), as it was there: presses and Now Playing's cover tap, the light icon
+    /// tap for shuffle and repeat. The album screen's presses (a cover, a tap beside the page, a
+    /// song row, the bar) have none today (the PR's list, D4).
+    @Test func theTapBeforeTheStoreIsAPressOrAnIconTap() {
+        for press: Action in [.select, .menu, .play, .next, .prev, .nowCoverTap] {
+            #expect(HapticFeel.inputEvent(press) == .press, "\(press)")
+        }
+        #expect(HapticFeel.inputEvent(.toggleShuffle) == .icon && HapticFeel.inputEvent(.cycleRepeat) == .icon)
+        let none: [Action] = [.wheel(1), .holdHome, .holdCenter, .flowDrag(travel: 1), .flowLift(velocity: 0),
+                              .flowTap(index: 2), .albumClose, .pageDrag(progress: 0.5), .pageLift(velocity: -1),
+                              .songTap(row: 0), .barPlay, .barSongTap, .transport(.playPause), .transport(.next),
+                              .transport(.prev)]
+        for action in none { #expect(HapticFeel.inputEvent(action) == nil, "\(action)") }
+    }
 }

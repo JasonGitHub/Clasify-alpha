@@ -565,7 +565,7 @@ final class PhoneModel {
         accountWatch.onLibraryChange = { [weak self] in self?.readDownloadedAgain(.libraryChange) }  // CLA-365 PR B
         #if SIM_WALK
         // The walk's fake account must not meet the real (empty) one: no account watch.
-        if SimWalk.on { SimWalkRun.start(store: store); return }
+        if SimWalk.on { SimWalkRun.start(store: store, finger: { [weak self] in self?.walkFinger($0) }); return }
         #endif
         accountWatch.start()
     }
@@ -649,12 +649,16 @@ final class PhoneModel {
         case .pass: break
         }
         switch action {
-        case .select, .menu, .play, .next, .prev, .nowCoverTap: haptics?.press()  // CLA-257: the cover tap as a center press
-        // CLA-311: on the iPhone only Now Playing's two icons send these (no keys on iOS). The
-        // wheel's shuffle and repeat sliders and the Settings rows change them in the reducer.
-        case .toggleShuffle, .cycleRepeat: haptics?.iconTap()  // light (Jason 09:34 JST 12-15)
         case .holdHome: return holdHome()
         case .holdCenter: return holdCenter()
+        default: break
+        }
+        // CLA-257: the cover tap as a center press. CLA-311: on the iPhone only Now Playing's two
+        // icons (and the album screen's) send shuffle and repeat (no keys on iOS). The wheel's
+        // sliders and the Settings rows change them in the reducer.
+        switch HapticFeel.inputEvent(action) {
+        case .press?: haptics?.press()
+        case .icon?: haptics?.iconTap()
         default: break
         }
         store.send(action)
@@ -670,6 +674,18 @@ final class PhoneModel {
         }
         if store.state.coverFlowFrame != nil && !fingerMove { artwork.coverFlowMoved(in: store.state) }
     }
+
+    #if SIM_WALK
+    /// #1228 sound checks: the walk's finger on the skin. The skin's click first, as
+    /// `PocketSkin.input` makes it (`clicksOnInput`), then `send`, with its tap.
+    private func walkFinger(_ action: Action) {
+        if PocketSkin.clicksOnInput(action, in: store.state) {
+            Clicker.shared.click()
+            SimWalkSound.click("skin")
+        }
+        send(action)
+    }
+    #endif
 
     /// CLA-278: a held MENU. The press tap comes only when it really went to the main menu. On a
     /// flow step it is one MENU, with no tap here, as a slow press had only its lift tap before.

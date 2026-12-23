@@ -20,6 +20,19 @@ public enum HapticFeel: Equatable, Sendable {
         case tick, press, lift, icon
     }
 
+    /// The tap the iPhone plays for a skin's input before the store gets it (`PhoneModel.send`):
+    /// a press of the center button or of the ring, a tap on Now Playing's cover (CLA-257), and
+    /// Now Playing's shuffle and repeat icons (CLA-311). Nil: no tap there. A cover or a wheel
+    /// step taps in the store's `onFlowTick` and `onWheelStep`; a held MENU or center taps in
+    /// their own steps (CLA-278, #809).
+    public static func inputEvent(_ action: Action) -> Event? {
+        switch action {
+        case .select, .menu, .play, .next, .prev, .nowCoverTap: .press
+        case .toggleShuffle, .cycleRepeat: .icon  // light (Jason 09:34 JST 12-15)
+        default: nil
+        }
+    }
+
     /// The tap for `event` at `level`, or nil for none.
     public static func feel(_ event: Event, at level: HapticsLevel) -> HapticFeel? {
         switch (level, event) {

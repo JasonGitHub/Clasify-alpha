@@ -350,11 +350,18 @@ public struct PocketSkin: View {
         return clicks(action)
     }
 
+    /// Whether a finger's `action` clicks here when it comes on `state`: the Clicker setting is
+    /// on and the action is a press (`clicks(_:sel:)`). The iPhone's Simulator walk asks the same
+    /// to count the clicks (#1228 sound checks).
+    public static func clicksOnInput(_ action: Action, in state: AppState) -> Bool {
+        state.clicker && clicks(action, sel: state.top.sel)
+    }
+
     /// A button press clicks when the Clicker setting is on. A wheel step clicks in the app,
     /// and only when it moved something. Then it sends the action.
     private func input(_ action: Action) {
         // CLA-97: `.inputUsed` only counts the step next to it, so it does not click.
-        if state.clicker, Self.clicks(action, sel: state.top.sel) { Clicker.shared.click() }
+        if Self.clicksOnInput(action, in: state) { Clicker.shared.click() }
         send(action)
     }
 }
