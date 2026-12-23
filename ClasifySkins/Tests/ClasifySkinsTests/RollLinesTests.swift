@@ -79,27 +79,33 @@ import Testing
         #expect(abs(after(lineEnd)! - (Self.cycle + 1.5)) < 1e-9)
     }
 
-    @Test func theScheduleDrawsNothingInTheWaitsAndRests() {
-        let start = Date(timeIntervalSinceReferenceDate: 1000)
+    /// A start near 1000 s and one of today (about 8e8 s, where a date keeps about 1e-7 s).
+    @Test(arguments: [1000.0, 819_732_374])
+    func theScheduleDrawsNothingInTheWaitsAndRests(_ since: Double) {
+        let start = Date(timeIntervalSinceReferenceDate: since)
         let schedule = RollSchedule(start: start, widths: Self.widths, rooms: Self.rooms, interval: Self.interval, paused: false)
         var times: [Double] = []
         for date in schedule.entries(from: start, mode: .normal) {
             let t = date.timeIntervalSince(start)
-            if t > Self.cycle + 2 { break }
+            if t > 2 * Self.cycle + 2 || times.count > 20_000 { break }
             times.append(t)
         }
-        // Draws only at 0, in the moves (with their ends) and at the next cycle's first move.
+        // Always on: each entry later than the one before, through both turns and into the next cycle.
+        #expect(zip(times, times.dropFirst()).allSatisfy { $0 < $1 }, "an entry repeats")
+        #expect((times.last ?? 0) > 2 * Self.cycle, "the entries stop at \(times.last ?? 0)")
+        // Draws only at 0, in the moves (with their ends) and from the next cycle's first move.
         let titleEnd = 1.5 + Self.titleMove, lineStart = Self.titleTurn + 1.5, lineEnd = lineStart + Self.lineMove
+        let e = 1e-6
         let idle = times.filter { t in
-            !(t == 0 || (t >= 1.5 - 1e-9 && t <= titleEnd + 1e-9) || (t >= lineStart - 1e-9 && t <= lineEnd + 1e-9)
-              || t >= Self.cycle + 1.5 - 1e-9)
+            !(t == 0 || (t >= 1.5 - e && t <= titleEnd + e) || (t >= lineStart - e && t <= lineEnd + e)
+              || t >= Self.cycle + 1.5 - e)
         }
         #expect(idle.isEmpty, "draws in a wait or a rest: \(idle.prefix(5))")
         // The moves are drawn at the interval: about 120 a second.
         let moving = times.filter { $0 >= 1.5 && $0 <= titleEnd }.count
         #expect(abs(Double(moving) - Self.titleMove * 120) <= 2, "\(moving) draws in the title's move")
         // The 8 s rest after the title: no draw at all inside it.
-        #expect(!times.contains { $0 > titleEnd + 1e-6 && $0 < lineStart - 1e-6 })
+        #expect(!times.contains { $0 > titleEnd + e && $0 < lineStart - e })
         // Paused (no long line, Reduce Motion, a fixed time): one draw, then none.
         let still = RollSchedule(start: start, widths: Self.widths, rooms: Self.rooms, interval: Self.interval, paused: true)
         #expect(Array(still.entries(from: start, mode: .normal)) == [start])
