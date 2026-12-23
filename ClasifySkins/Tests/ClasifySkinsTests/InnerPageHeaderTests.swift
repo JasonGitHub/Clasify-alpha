@@ -64,7 +64,12 @@ import Testing
         #expect(h.height == 66 && h.titleSize == 20 && h.titleLine == 25 && h.lineSize == 13 && h.lineLine == 18)
         let titleX: Double = m.spine + Double(h.leading), titleWidth: Double = m.songPage - Double(h.leading + h.titleTrailing)
         #expect(titleX == 500 && titleWidth == 258)  // title x 500, 258 wide
-        #expect(h.lineTrailing - h.titleTrailing == 70)  // 70 free right of the second line
+        // #1252 (Jason's BUILD OK 00:16 JST 12-24): the title's line y 10 to 35, the second line's
+        // y 40 to 58 and 174 wide (14 more free before Shuffle), the keys' middle y 49.
+        #expect(h.top == 10 && h.lineGap == 5 && h.keysMid == 49)
+        #expect(h.top + h.titleLine == 35 && h.top + h.titleLine + h.lineGap == 40 && h.top + h.titleLine + h.lineGap + h.lineLine == 58)
+        let lineWidth: Double = m.songPage - Double(h.leading + h.lineTrailing)
+        #expect(lineWidth == 174 && h.lineTrailing - h.titleTrailing == 84)
         let rowText: Double = m.spine + Double(h.listLeading + 8 + 24 + h.rowGap)
         #expect(rowText == 528)  // row text from x 528
         // The Duo keeps its page.
@@ -77,16 +82,20 @@ import Testing
     @Test func theKeysTitleAndRowsAreTheSpecs() throws {
         let m = Self.m, right = Self.right
         let shot = try side(Self.opened("Album 4"), "open")
-        // Shuffle and Repeat on the second line's row: marks from x 693.5 to 735.5 + 23, top 61.9.
-        let keys = try #require(ink(shot, CGRect(x: 680, y: 50, width: right - 680, height: 40)), "no keys")
+        // Shuffle and Repeat on the second line's row: marks from x 693.5 to 735.5 + 23, top 64.9
+        // (#1252: their middle 49 under the page's top 26, was 46).
+        let keys = try #require(ink(shot, CGRect(x: 680, y: 50, width: right - 680, height: 43)), "no keys")
         #expect(abs(keys.minX - 693.5) <= 1.5 && abs(keys.maxX - 758.5) <= 1.5, "keys \(keys)")
-        // Set #1243: 61.9 to 82 is the marks' 20.1 high frame; their ink is lower than the frame
-        // (16.3 high on the Mac run of 8066aea: 64.0 to 80.3), in the frame and in its middle.
-        #expect(keys.minY >= 61.9 - 0.5 && keys.maxY <= 82 + 0.5 && abs(keys.midY - 71.95) <= 1.5, "keys \(keys)")
-        // The title from x 500 (a bold A starts at its left edge), on the line from y 38.
-        let title = try #require(ink(shot, CGRect(x: m.spine + 4, y: 34, width: 150, height: 29)), "no title")
+        // Set #1243: the marks' 20.1 high frame, now 64.9 to 85; their ink is lower than the frame
+        // (16.3 high on the Mac run of 8066aea, then 64.0 to 80.3), in the frame and in its middle.
+        #expect(keys.minY >= 64.9 - 0.5 && keys.maxY <= 85 + 0.5 && abs(keys.midY - 74.95) <= 1.5, "keys \(keys)")
+        // The title from x 500 (a bold A starts at its left edge), on the line from y 36 to 61.
+        let title = try #require(ink(shot, CGRect(x: m.spine + 4, y: 33, width: 150, height: 31)), "no title")
         #expect(title.minX >= 500 && title.minX <= 502, "title \(title)")
-        #expect(title.minY >= 38 && title.maxY <= 63, "title \(title)")
+        #expect(title.minY >= 36 && title.maxY <= 61, "title \(title)")
+        // The second line on its line from y 66 to 84, its ink from x 500.
+        let line = try #require(ink(shot, CGRect(x: 496, y: 64, width: 170, height: 22), level: 120), "no second line")
+        #expect(line.minY >= 66 && line.maxY <= 84 && line.minX >= 500 && line.minX <= 502, "second line \(line)")
         // Row 2 ("Song 2"): its name from x 528; its time ends 8 + 12 in from the page's right edge.
         let row2 = m.pagesTop + 66 + 2 + 44
         let name = try #require(ink(shot, CGRect(x: 520, y: row2 + 8, width: 80, height: 28)), "no row 2 name")
@@ -100,23 +109,23 @@ import Testing
 
     @Test func aLongTitleIsCutBeforeTheRightPadding() throws {
         let shot = try side(Self.opened(), "long-title")
-        let title = try #require(ink(shot, CGRect(x: Self.m.spine + 4, y: 34, width: 292, height: 26)), "no title")
-        // 258 wide from 500: ends by 758, cut with "…" between letters (up to about one letter short).
+        let title = try #require(ink(shot, CGRect(x: Self.m.spine + 4, y: 34, width: 292, height: 27)), "no title")
+        // 258 wide from 500: ends by 758, at rest cut there with the fade (#1252), never "…".
         #expect(title.maxX <= 758 && title.maxX >= 758 - 25, "title ends \(title)")
     }
 
     @Test func aLongSecondLineDropsTheMinutesFirst() throws {
-        let artist = "Artist 4 Longer"
+        let artist = "Artist 4 Long"
         let full = "\(artist) \u{00B7} 12 songs, 43 min", short = "\(artist) \u{00B7} 12 songs"
         let font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        let room: Double = Self.m.songPage - Double(InnerPageHeader.side.leading + InnerPageHeader.side.lineTrailing)  // 188
+        let room: Double = Self.m.songPage - Double(InnerPageHeader.side.leading + InnerPageHeader.side.lineTrailing)  // 174
         func width(_ s: String) -> Double { (s as NSString).size(withAttributes: [.font: font]).width }
         try #require(width(full) > room && width(short) < room - 6, "the case: \(width(full)), \(width(short)) in \(room)")
         let s = Self.opened("Album 4", artist: artist)
         #expect(Labels.innerPageLine("applemusic:album:4", in: s, counted: true) == full)
         #expect(Labels.innerPageLine("applemusic:album:4", in: s, counted: true, minutes: false) == short)
         let shot = try side(s, "long-artist")
-        let line = try #require(ink(shot, CGRect(x: 496, y: 63, width: 190, height: 18), level: 120), "no second line")
+        let line = try #require(ink(shot, CGRect(x: 496, y: 64, width: 180, height: 22), level: 120), "no second line")
         // The whole short line, not the long one cut with "…" at the keys.
         #expect(abs(line.maxX - (500 + width(short))) <= 3, "second line \(line), short \(500 + width(short))")
     }

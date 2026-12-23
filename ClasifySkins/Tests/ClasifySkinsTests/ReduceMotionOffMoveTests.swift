@@ -148,12 +148,38 @@ import Testing
             return reads
         }
 
-        /// One move to `screens`, read for 0.8 s: the sides drawn in that time (sides at their
-        /// rest places, 0 and +-1, are left out) and the marker reads.
+        /// The move `seq` on a stepped clock: from its begin (`MoveDriver.begin`, at the time the
+        /// screen gave it), `steps` ticks of exactly 1/60 s, one window read each. The ticks wait
+        /// as `run` does, but the move's time no longer follows the wall clock: the main thread
+        /// is shared with the @MainActor snapshot suites that run at the same time, and on the Mac
+        /// runs of e6392f0 and main 12925aa the reads came 70-110 ms apart, so a push was drawn
+        /// only near its ends (sides 0.02 / 0.09 between them, set #1258). Each step is now one
+        /// frame of the move, whatever the load. No begin (our Reduce Motion: no animated move):
+        /// the wall clock, as before.
+        func stepped(_ seq: Int, steps: Int = 48) async throws -> [(time: Double, markers: [Double])] {
+            var reads: [(time: Double, markers: [Double])] = []
+            var clock: Double?
+            for _ in 0..<steps {
+                if clock == nil, let begun = driver.moves.first(where: { $0.seq == seq }) {
+                    clock = max(begun.start, driver.now)  // a wall-clock tick may already be past its begin
+                } else if let c = clock {
+                    clock = c + 1.0 / 60
+                }
+                driver.tick(at: clock ?? CACurrentMediaTime())
+                try await BrightnessFadeTests.wait(1.0 / 60)
+                if let image = CoverEdgeTests.windowImage(window) {
+                    reads.append((now, ReduceMotionOffMoveTests.markers(image)))
+                }
+            }
+            return reads
+        }
+
+        /// One move to `screens`, read for 48 steps of 1/60 s (`stepped`): the sides drawn in that
+        /// time (sides at their rest places, 0 and +-1, are left out) and the marker reads.
         func move(to screens: [Screen], _ what: String) async throws -> (between: [Double], markers: [[Double]]) {
             let from = now
             model.state = ReduceMotionOffMoveTests.go(model.state, to: screens)
-            let reads = try await run(0.8, read: true)
+            let reads = try await stepped(model.state.navSeq)
             let sides = drawn.sides.filter { $0.time >= from }.map(\.side)
             let between = sides.filter { abs($0) > 0.02 && abs(abs($0) - 1) > 0.02 }
             print("CLA-394 \(what) (system Reduce Motion \(ReduceMotionOffMoveTests.systemReduceMotion.map(String.init) ?? "-")): \(sides.count) sides drawn, \(between.count) between their ends: "

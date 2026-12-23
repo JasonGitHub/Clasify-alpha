@@ -523,20 +523,17 @@ struct InnerTitle: View {
     var body: some View {
         if let t = InnerStripPose.title(place: place, count: albums.count, open: open) {
             let album = albums[t.album], m = measures
+            // No "…" (#1252): centered when it fits; wider than its room, it starts at the left
+            // and its last 22 points fade out. The fade moves with the text in a swipe.
             VStack(spacing: 0) {
-                Text(album.name)
-                    .font(.system(size: CGFloat(m.titleSize), weight: .bold))
-                    .tracking(-0.3)
+                FadeLine(Text(album.name).font(.system(size: CGFloat(m.titleSize), weight: .bold)).tracking(-0.3))
                     .foregroundStyle(Color.white)
                     .frame(height: CGFloat(m.titleLine))
-                Text(Labels.coverFlowLine(album))
-                    .font(.system(size: CGFloat(m.artistSize), weight: .medium))
+                FadeLine(Text(Labels.coverFlowLine(album)).font(.system(size: CGFloat(m.artistSize), weight: .medium)))
                     .foregroundStyle(Color.white.opacity(0.66))
                     .frame(height: CGFloat(m.artistLine))
                     .padding(.top, CGFloat(m.subtitleGap))
             }
-            .lineLimit(1)
-            .truncationMode(.tail)
             .frame(width: CGFloat(m.width) - 2 * Self.inset)
             .offset(x: Self.inset + CGFloat(t.x), y: CGFloat(m.top + m.side + m.titleGap))
             .opacity(t.opacity)
