@@ -61,6 +61,25 @@ import Testing
         #expect(s.inner.glide?.target == 0)
     }
 
+    /// Codex on #1250: a finger that catches the strip while it springs back from past an end
+    /// holds it where it shows; the end's give is not applied a second time.
+    @Test func aFingerThatCatchesTheBounceHoldsTheStripWhereItShows() {
+        for (start, finger) in [(0.0, 300.0), (9.0, -300.0)] {
+            var s = InnerAlbumsTests.wide()
+            if start > 0 { send(&s, .flowTap(index: Int(start)), now: 0) }
+            let under = Int(start)
+            let travel = InnerStripPhysics.travel(forFinger: finger, start: start, under: under, in: m)
+            send(&s, .flowDrag(travel: travel), .flowLift(velocity: 0), now: 100)
+            let shown = s.innerPlace(at: 100.02)  // springing back, still past the end
+            #expect(shown < 0 || shown > Double(s.coverFlowAlbums.count - 1))
+            send(&s, .flowDrag(travel: 0), now: 100.02)
+            #expect(abs(s.innerPlace(at: 100.02) - shown) < 1e-9, "caught at \(shown): \(s.innerPlace(at: 100.02))")
+            // A small move from there moves it by the give, not more.
+            send(&s, .flowDrag(travel: 0.1 * (finger < 0 ? 1 : -1)), now: 100.03)
+            #expect(abs(abs(s.innerPlace(at: 100.03) - shown) - 0.1 * InnerStripPhysics.give) < 1e-9)
+        }
+    }
+
     @Test func aTouchThatDoesNotMoveLeavesTheStripWhereItWas() {
         var s = InnerAlbumsTests.wide()
         send(&s, .flowTap(index: 4), now: 0)  // album 4 in the middle, at rest by 100 s
