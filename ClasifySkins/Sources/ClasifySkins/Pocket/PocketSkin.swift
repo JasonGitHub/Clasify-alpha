@@ -93,12 +93,18 @@ public struct PocketSkin: View {
 
     private var face: some View {
         Group {
-            switch part {
-            case .classic: classic
-            case .phone, .phone43: phoneBody
-            #if os(macOS)
-            case .nano(let color): nano(color)
-            #endif
+            if phone && state.innerShows {
+                // Plan part 10: the album screen, full window (it ignores the safe area), in
+                // place of the phone body on the Duo's inner display or an iPhone on its side.
+                InnerAlbumScreen(state: state, input: input)
+            } else {
+                switch part {
+                case .classic: classic
+                case .phone, .phone43: phoneBody
+                #if os(macOS)
+                case .nano(let color): nano(color)
+                #endif
+                }
             }
         }
         .environment(\.pocketMeasures, part.measures)

@@ -20,6 +20,9 @@ struct InnerMeasuresTests {
         #expect(InnerStripPose.depth == d.depth && InnerStripPose.deeper == d.deeper)
         // InnerStripPhysics (#1179): 165 points a cover, 400 a fold.
         #expect(d.pointsPerCover == 165 && d.pointsPerFold == 400)
+        // The bar (mock `#now`, `#np img`): 500 x 64 at x 225.5, y 572, radius 20, its cover 44.
+        #expect(d.barWidth == 500 && d.barHeight == 64 && d.barLeft == 225.5 && d.barTop == 572 && d.barRadius == 20)
+        #expect(d.barCover == 44)
     }
 
     @Test func theSideNumbersAreTheSpecs() {
@@ -33,6 +36,7 @@ struct InnerMeasuresTests {
         #expect(s.pagesLeft + s.pageSide == s.spine && s.spine + s.songPage == 830)  // x 126 to 830
         #expect(s.row == 44 && s.rowText == 15)
         #expect(s.barWidth == 470 && s.barHeight == 56 && s.barLeft == 243 && s.barTop == 354 && s.barRadius == 18)
+        #expect(s.barCover == 38)  // sideways spec: "Bottom bar | 470 x 56, x 243, y 354, radius 18, cover 38"
         #expect(s.pointsPerCover == 120 && s.pointsPerFold == 400)  // mock `PXC: 120`, `FOLD = 400`
     }
 

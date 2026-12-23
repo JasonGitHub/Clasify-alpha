@@ -6,7 +6,7 @@ import SwiftUI
 /// held wide, and of an iPhone on its side: the background, the album strip and the title under
 /// the middle cover. Only what the state says is drawn (`innerPlace`, `InnerStripPose`,
 /// `InnerLayout`); the finger, the open album and the bar come in later parts. Sizes come from
-/// `InnerLayout` (#1185), in design points, scaled to the window. The app does not show it yet.
+/// `InnerLayout` (#1185), in design points, scaled to the window. `PocketSkin` shows it on the phone when `innerShows`.
 struct InnerAlbumScreen: View {
     let state: AppState
     /// Backgrounds already made, by album ID. Tests pass them in: `ImageRenderer` runs no task.
@@ -15,6 +15,17 @@ struct InnerAlbumScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The background pictures, kept outside the glide's frames (`.id(end)` below).
     @State private var cache = InnerBackdropCache()
+    /// The finger on the open album, while it is down; outside the glide's frames too, so a
+    /// new run of frames (a page drag ends the open's spring) keeps the finger (Codex on #1216).
+    @State private var swipe: InnerPageSwipe?
+    /// The finger on the closed strip, while it is down (plan part 10).
+    @State private var strip: InnerStripFinger?
+
+    init(state: AppState, backdrops: [String: CGImage] = [:], input: @escaping @MainActor (Action) -> Void = { _ in }) {
+        self.state = state
+        self.backdrops = backdrops
+        self.input = input
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -24,22 +35,70 @@ struct InnerAlbumScreen: View {
             // The sleeve's open and close (`inner.move`) runs on the same clock.
             let ends = [state.inner.glide, state.inner.move].compactMap { $0.map(Self.restTime) }
             let end = reduceMotion ? nil : ends.max()
-            TimelineView(InnerGlideSchedule(until: end.map(Date.init(timeIntervalSinceReferenceDate:)))) { time in
-                let place = reduceMotion && state.inner.drag == nil
-                    ? Double(state.innerIndex) : state.innerPlace(at: time.date.timeIntervalSinceReferenceDate)
-                // Reduce Motion: the album opens and closes at once; a finger on the page still moves it.
-                let fold = reduceMotion && state.inner.page == nil
-                    ? (state.inner.open ? 1 : 0) : state.innerFold(at: time.date.timeIntervalSinceReferenceDate)
-                InnerAlbumFrame(state: state, place: place, size: geo.size, given: backdrops, cache: cache, fold: fold,
-                                input: input)
+            // The finger's gesture sits on this stack, outside the frames' `.id(end)`.
+            ZStack {
+                TimelineView(InnerGlideSchedule(until: end.map(Date.init(timeIntervalSinceReferenceDate:)))) { time in
+                    let place = reduceMotion && state.inner.drag == nil
+                        ? Double(state.innerIndex) : state.innerPlace(at: time.date.timeIntervalSinceReferenceDate)
+                    // Reduce Motion: the album opens and closes at once; a finger on the page still moves it.
+                    let fold = reduceMotion && state.inner.page == nil
+                        ? (state.inner.open ? 1 : 0) : state.innerFold(at: time.date.timeIntervalSinceReferenceDate)
+                    InnerAlbumFrame(state: state, place: place, size: geo.size, given: backdrops, cache: cache, fold: fold,
+                                    input: input)
+                }
+                .id(end)  // a new glide: a new run of frames
             }
-            .id(end)  // a new glide: a new run of frames
+            .contentShape(Rectangle())
+            .simultaneousGesture(pageSwipe(geo.size),
+                                 including: state.inner.open || swipe != nil || strip != nil || state.innerLook == .albums
+                                     ? .all : .subviews)
         }
         .ignoresSafeArea()
     }
 }
 
 extension InnerAlbumScreen {
+    /// The open album (the mock's `page`): a swipe to the left folds the page back under the
+    /// finger, a tap beside the page closes. With the list's scroll and the song buttons.
+    /// Closed: the strip's drag, lift and tap (`InnerStripFinger`), from a finger above the bar.
+    func pageSwipe(_ size: CGSize) -> some Gesture {
+        let layout = InnerLayout(width: size.width, height: size.height)
+        let m = layout.measures, k = CGFloat(layout.scale)
+        let left = (size.width - CGFloat(m.width) * k) / 2
+        return DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                let at = CGPoint(x: (v.startLocation.x - left) / k, y: v.startLocation.y / k)
+                if swipe == nil && (strip != nil || (!state.inner.open && state.innerLook == .albums)) {
+                    // The closed strip: drag, lift and tap (`InnerStripFinger`).
+                    if strip == nil { strip = InnerStripFinger(at: at, in: m) }
+                    if let travel = strip?.move(dx: Double(v.translation.width / k), dy: Double(v.translation.height / k)) {
+                        input(.flowDrag(travel: travel))
+                    }
+                    return
+                }
+                guard state.inner.open || swipe != nil else { return }
+                if swipe == nil {
+                    let now = Date.timeIntervalSinceReferenceDate
+                    let fold = reduceMotion && state.inner.page == nil ? 1 : state.innerFold(at: now)
+                    swipe = InnerPageSwipe(start: fold, at: at, in: m)
+                }
+                if let p = swipe?.move(dx: Double(v.translation.width / k), dy: Double(v.translation.height / k)) {
+                    input(.pageDrag(progress: p))
+                }
+            }
+            .onEnded { v in
+                if let finger = strip {
+                    let now = Date.timeIntervalSinceReferenceDate
+                    let place = reduceMotion && state.inner.drag == nil
+                        ? Double(state.innerIndex) : state.innerPlace(at: now)
+                    if let action = finger.lift(speed: Double(v.velocity.width / k), place: place,
+                                                count: state.coverFlowAlbums.count, layout: layout) { input(action) }
+                } else if let action = swipe?.lift(speed: Double(v.velocity.width / k)) { input(action) }
+                swipe = nil
+                strip = nil
+            }
+    }
+
     /// When `glide` comes to rest (`CoverFlowSpring.rests`), in its own seconds; at most 5 s on.
     static func restTime(_ glide: CoverFlowSpring) -> Double {
         var t = glide.start
@@ -70,13 +129,18 @@ struct InnerAlbumFrame: View {
     var fadeMode = InnerFadeMode.asOne
     /// The open album's fold (`AppState.innerFold`): 0 closed, 1 open.
     var fold = 0.0
+    /// How the side covers fade as the album opens: tests compare `asOne` with the others.
+    var openFade = InnerOpenFade.asOne
     /// Song page colors made before (tests), by album ID.
     var tints: [String: InnerBackdrop.RGB] = [:]
     /// False in tests: the song rows are drawn with no scroll view.
     var scrolls = true
+    /// Tests: the loading light's time (part 9). Nil: the screen's own clock.
+    var lightTime: Double?
     var input: @MainActor (Action) -> Void = { _ in }
     @Environment(\.artwork) private var artwork
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let layout = InnerLayout(width: size.width, height: size.height)
@@ -90,35 +154,30 @@ struct InnerAlbumFrame: View {
         let middle = state.innerIndex
         let covers = layout.covers(count: albums.count, place: place, open: fold)
             .filter { !sleeve || $0.index != middle }
-            .map { InnerShownCover(index: $0.index, pose: $0.pose) }
+            .map { c -> InnerShownCover in
+                var pose = c.pose
+                if sleeve && openFade.flat && c.index != middle { pose.opacity = 1 }
+                return InnerShownCover(index: c.index, pose: pose)
+            }
         let pixels = CGFloat(m.side) * k * displayScale
+        // Part 9: loading, no albums, can't reach draw their own look on the neutral background.
+        let look = state.innerLook, neutral = InnerStates.neutral(look)
         ZStack(alignment: .topLeading) {
             InnerBackground(state: state, place: place, pixels: pixels, given: given, cache: cache)
                 .frame(width: size.width, height: size.height)
+            if neutral {
+                InnerStateBackdrop().frame(width: size.width, height: size.height).transition(.opacity)
+            }
             ZStack(alignment: .topLeading) {
-                ZStack(alignment: .topLeading) {
-                    ForEach(covers) { c in
-                        let id = albums[c.index].id
-                        let image = CoverSize.album(id, small: state.albumCovers, large: state.albumLargeCovers, pixels: pixels, in: artwork)
-                            ?? CoverSize.soft(id, small: state.albumCovers, large: state.albumLargeCovers, pixels: pixels,
-                                              drawn: nil, in: artwork)
-                        InnerCover(image: image, pose: c.pose, side: CGFloat(m.side))
-                            .position(x: CGFloat(m.center + c.pose.x), y: CGFloat(m.top + m.side / 2))
-                    }
+                if neutral {
+                    InnerStateLayer(state: state, layout: layout, time: lightTime, input: input)
+                        .transition(.opacity)
+                } else {
+                    albumsLook(layout, covers: covers, sleeve: sleeve, middle: middle)
+                        .transition(.opacity)
                 }
-                .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
-                .innerFade(layout, fadeMode)
-                InnerTitle(albums: albums, place: place, open: fold, measures: m)
-                if sleeve, albums.indices.contains(middle) {
-                    let album = albums[middle], page = CGFloat(m.pageSide) * k * displayScale
-                    InnerSleeve(state: state, album: album, fold: fold, measures: m,
-                                // Codex on #1211: the strip's small copy stands in here too.
-                                cover: CoverSize.album(album.id, small: state.albumCovers, large: state.albumLargeCovers,
-                                                       pixels: page, in: artwork)
-                                    ?? CoverSize.soft(album.id, small: state.albumCovers, large: state.albumLargeCovers,
-                                                      pixels: page, drawn: nil, in: artwork),
-                                tint: tints[album.id] ?? cache.tints[album.id], scrolls: scrolls, input: input)
-                }
+                if InnerStates.airplane(state) { InnerAirplane(measures: m) }
+                InnerBar(state: state, measures: m, input: input)  // the bottom bar (part 8)
             }
             .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
             .scaleEffect(k, anchor: .topLeading)
@@ -127,6 +186,41 @@ struct InnerAlbumFrame: View {
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .background(Color(hex: 0x0b0c0e))
         .clipped()
+        // The albums fade in over 0.3 s when they arrive (spec); none under Reduce Motion.
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: look)
+    }
+
+    /// The albums: the strip, the title and the open album.
+    @ViewBuilder private func albumsLook(_ layout: InnerLayout, covers: [InnerShownCover], sleeve: Bool, middle: Int) -> some View {
+        let m = layout.measures, k = CGFloat(layout.scale), albums = state.coverFlowAlbums
+        let pixels = CGFloat(m.side) * k * displayScale
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                ForEach(covers) { c in
+                    let id = albums[c.index].id
+                    let image = CoverSize.album(id, small: state.albumCovers, large: state.albumLargeCovers, pixels: pixels, in: artwork)
+                        ?? CoverSize.soft(id, small: state.albumCovers, large: state.albumLargeCovers, pixels: pixels,
+                                          drawn: nil, in: artwork)
+                    InnerCover(image: image, pose: c.pose, side: CGFloat(m.side))
+                        .position(x: CGFloat(m.center + c.pose.x), y: CGFloat(m.top + m.side / 2))
+                }
+            }
+            .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
+            .innerFade(layout, fadeMode)
+            .innerOpenFade(sleeve ? openFade : nil, fold)
+            InnerTitle(albums: albums, place: place, open: fold, measures: m)
+            if sleeve, albums.indices.contains(middle) {
+                let album = albums[middle], page = CGFloat(m.pageSide) * k * displayScale
+                InnerSleeve(state: state, album: album, fold: fold, measures: m,
+                            // Codex on #1211: the strip's small copy stands in here too.
+                            cover: CoverSize.album(album.id, small: state.albumCovers, large: state.albumLargeCovers,
+                                                   pixels: page, in: artwork)
+                                ?? CoverSize.soft(album.id, small: state.albumCovers, large: state.albumLargeCovers,
+                                                  pixels: page, drawn: nil, in: artwork),
+                            tint: tints[album.id] ?? cache.tints[album.id], scrolls: scrolls, input: input)
+            }
+        }
+        .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
     }
 }
 
@@ -174,6 +268,42 @@ enum InnerFadeMode {
     case none
 }
 
+/// How the side covers fade out as the album opens. `asOne` in the app; the others for tests only.
+enum InnerOpenFade {
+    /// The side covers, flattened, then faded.
+    case asOne
+    /// Each cover faded by itself (2f7dcbb: covers showed through each other half way open).
+    case eachCover
+    /// Not faded.
+    case none
+    /// Gone: the background and the sleeve only.
+    case hidden
+
+    /// The side covers keep full opacity themselves (the strip's opacity fades them).
+    var flat: Bool { self != .eachCover }
+
+    /// The strip's opacity at `fold`.
+    func strip(_ fold: Double) -> Double {
+        switch self {
+        case .asOne: InnerStripPose.sideOpacity(open: fold)
+        case .eachCover, .none: 1
+        case .hidden: 0
+        }
+    }
+}
+
+extension View {
+    /// The side covers fade as one picture while the album opens (`mode` nil: closed). One
+    /// offscreen pass of the strip, only while the album opens, closes or is open.
+    @ViewBuilder func innerOpenFade(_ mode: InnerOpenFade?, _ fold: Double) -> some View {
+        if let mode, mode != .eachCover {
+            compositingGroup().opacity(mode.strip(fold))
+        } else {
+            self
+        }
+    }
+}
+
 /// A cover the strip draws, with its place in the album list as its identity.
 struct InnerShownCover: Identifiable {
     let index: Int
@@ -187,6 +317,8 @@ struct InnerCover: View {
     let image: CGImage?
     let pose: InnerStripPose.Cover
     let side: CGFloat
+    /// With no picture: the empty cover's note and passing light (part 9's states).
+    var empty = InnerEmptyCover.Look()
     static let radius: CGFloat = 12
 
     var body: some View {
@@ -206,7 +338,7 @@ struct InnerCover: View {
                 if let image {
                     Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFill()
                 } else {
-                    InnerEmptyCover(side: side)
+                    InnerEmptyCover(side: side, look: empty)
                 }
                 Color.black.opacity(pose.dark)
                 // The mock's gradient runs from the edge away from the cover in front; `shadeSide` -1 mirrors it.
@@ -253,19 +385,21 @@ struct InnerCover: View {
 
     static func image(side: CGFloat) -> CGImage? { image(width: side, height: side, radius: InnerCover.radius) }
 
-    /// The shadow of a `width` x `height` rounded rectangle, in a picture `pad` larger on each side.
-    static func image(width: CGFloat, height: CGFloat, radius: CGFloat = 14) -> CGImage? {
-        let key = "\(width)x\(height)x\(radius)"
+    /// The shadow of a `width` x `height` rounded rectangle, in a picture `pad` larger on each side:
+    /// `down` lower, blurred `blur`, black at `alpha` (the covers' 22, 50, 42 % unless given).
+    static func image(width: CGFloat, height: CGFloat, radius: CGFloat = 14,
+                      down: CGFloat = 22, blur: CGFloat = 50, alpha: CGFloat = 0.42) -> CGImage? {
+        let key = "\(width)x\(height)x\(radius)x\(down)x\(blur)x\(alpha)"
         if let image = made[key] { return image }
         let wide = Int((width + 2 * pad).rounded()), high = Int((height + 2 * pad).rounded())
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         guard let c = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         // The shape is drawn far to the left; its shadow, moved back by the same, lands in place.
-        // Core Graphics has y up, so 22 down is y - 22.
+        // Core Graphics has y up, so `down` lower is y - down.
         let away = CGFloat(wide) * 2
-        c.setShadow(offset: CGSize(width: away, height: 0), blur: 50, color: CGColor(gray: 0, alpha: 0.42))
-        let shape = CGRect(x: pad - away, y: pad - 22, width: width, height: height)
+        c.setShadow(offset: CGSize(width: away, height: 0), blur: blur, color: CGColor(gray: 0, alpha: alpha))
+        let shape = CGRect(x: pad - away, y: pad - down, width: width, height: height)
         c.addPath(CGPath(roundedRect: shape, cornerWidth: radius, cornerHeight: radius, transform: nil))
         c.setFillColor(CGColor(gray: 0, alpha: 1))
         c.fillPath()
@@ -281,13 +415,26 @@ struct InnerCover: View {
 /// white note, 31 % of the side, at 62 %.
 struct InnerEmptyCover: View {
     let side: CGFloat
+    var look = Look()
+
+    /// Part 9: the states' empty places have no note (no albums, can't reach); loading's pass a light.
+    struct Look: Equatable {
+        var note = true
+        /// The passing light's place (`InnerStates.light`), nil: none.
+        var light: Double?
+    }
 
     var body: some View {
         RadialGradient(stops: [.init(color: Color(hex: 0x5d6976), location: 0), .init(color: Color(hex: 0x434d58), location: 0.48),
                                .init(color: Color(hex: 0x323a43), location: 1)],
                        center: .top, startRadius: 0, endRadius: side * 1.1)
             .overlay {
-                IconView(.notes, width: side * 0.31, height: side * 0.31).foregroundStyle(Color.white.opacity(0.62))
+                if look.note {
+                    IconView(.notes, width: side * 0.31, height: side * 0.31).foregroundStyle(Color.white.opacity(0.62))
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if let light = look.light { InnerPassingLight(side: side, light: light) }
             }
     }
 }
