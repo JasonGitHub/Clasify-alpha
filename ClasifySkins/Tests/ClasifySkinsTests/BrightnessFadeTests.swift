@@ -54,6 +54,18 @@ import Testing
         let elapsed: Double
         let image: CGImage
         let layers: [Double]
+        /// AppKit's `occlusionState` has `.visible`: some of the window shows on screen. A window
+        /// that shows nowhere (another test's window on top) may draw no animation frames, so its
+        /// read-back keeps the old picture (set #1263, 0415c42: 1.00 of full until 2.04 s, then
+        /// 0.40 at 2.22 s, the 2.0 s fade's end).
+        let visible: Bool
+    }
+
+    /// Puts a test window above the other suites' windows. They run at the same time and all
+    /// open at (100, 100); a window opened later at the normal level covers this one.
+    static func keepOnTop(_ window: NSWindow) {
+        window.level = .floating
+        window.orderFrontRegardless()
     }
 
     /// Reads run every 0.1 s until `until` seconds after the change. A read counts only while
@@ -72,7 +84,8 @@ import Testing
             let since = clock.now - start
             let elapsed = Double(since.components.seconds) + Double(since.components.attoseconds) / 1e18
             let image = try #require(CoverEdgeTests.windowImage(window), "no window picture")
-            out.append(Sample(elapsed: elapsed, image: image, layers: animatingOpacities(window.contentView?.layer)))
+            out.append(Sample(elapsed: elapsed, image: image, layers: animatingOpacities(window.contentView?.layer),
+                              visible: window.occlusionState.contains(.visible)))
             if elapsed >= until { return out }
         }
     }
@@ -104,7 +117,7 @@ import Testing
     static func judge(_ samples: [Sample], _ what: String, byOpacity: Bool = true, unproven: Bool = false,
                       mid: (Sample) -> Bool, describe: (Sample) -> String) -> Sample? {
         let early = samples.filter { $0.elapsed < inWindow }
-        print("CLA-366 \(what): reads at " + samples.map { String(format: "%.2f s: ", $0.elapsed) + describe($0) + " layers \($0.layers)" }.joined(separator: "; "))
+        print("CLA-366 \(what): reads at " + samples.map { String(format: "%.2f s: ", $0.elapsed) + describe($0) + " layers \($0.layers) shown \($0.visible ? 1 : 0)" }.joined(separator: "; "))
         guard let first = early.first else {
             Issue.record("\(what): runner too late, the first read came \(samples.first.map { String(format: "%.2f", $0.elapsed) } ?? "-") s after the change")
             return nil
@@ -115,7 +128,11 @@ import Testing
             print("CLA-366 \(what): the window read-back shows the end value, Core Animation's presentation opacity is part way: the fade runs")
             return nil
         }
-        let note = "\(what): no fade seen. The read at \(String(format: "%.2f", first.elapsed)) s (of a \(testFadeLength) s fade) shows \(describe(first)), the end value" + (byOpacity ? "; no layer with an opacity animation part way" : "")
+        let last = samples.last.map(describe) ?? "-"
+        let hidden = early.filter { !$0.visible }.count
+        let note = "\(what): no fade seen. The read at \(String(format: "%.2f", first.elapsed)) s (of a \(testFadeLength) s fade) shows \(describe(first)); the last read shows \(last)"
+            + (byOpacity ? "; no layer with an opacity animation part way" : "")
+            + (hidden > 0 ? "; the window showed nowhere on screen in \(hidden) of \(early.count) reads in the fade's window" : "")
         if unproven {
             print("CLA-366 \(what): mid-fade NOT proven in this run: \(note)")
             withKnownIssue("CLA-366: the window read-back can show only the end value", isIntermittent: true) { Issue.record(Comment(rawValue: note)) }
@@ -150,7 +167,7 @@ import Testing
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: Scene(model: model).frame(width: size.width, height: size.height))
         window.contentView?.wantsLayer = true
-        window.orderFrontRegardless()
+        Self.keepOnTop(window)
         try await BrightnessFadeTests.wait(1.0)
         defer { window.orderOut(nil); window.close() }
         return try await samples(window, until: until) {
@@ -237,7 +254,7 @@ import Testing
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: FadeScene(model: model, phone: phone))
         window.contentView?.wantsLayer = true
-        window.orderFrontRegardless()
+        Self.keepOnTop(window)
         try await Self.wait(1.0)
         defer { window.orderOut(nil); window.close() }
         func save(_ image: CGImage, _ name: String) throws {
