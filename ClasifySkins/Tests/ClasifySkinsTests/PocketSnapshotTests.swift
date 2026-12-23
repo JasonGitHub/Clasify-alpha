@@ -684,23 +684,46 @@ import Testing
         let panel = try render(s, "cover-flow-playlist-panel", artwork: art)
         let bar = panel.rgb(Self.screenLeft + 150, Self.listTop + 9 + 30)
         #expect(bar.b > bar.r + 30 && bar.b < 200, "bar \(bar)")
-        #expect(panel.isBlue(Self.screenLeft + 150, Self.listTop + 9 + 41 + 23 + 11))  // the second song
+        #expect(panel.isBlue(Self.screenLeft + 150, Self.listTop + 9 + 44 + 24 + 12))  // the second song
         // Beside the panel the Cover Flow covers show (this test gives them art), so no glass check here.
     }
 
+    /// #1167 (Jason's OK 02:59 JST 12-23, Designer 3's numbers): the Mac's song panel is always 188
+    /// high, 9 under the title bar and 9 over the bottom: a 44 point top bar and 6 whole rows of 24.
+    /// The last row is never cut; 7 and more songs scroll by whole rows.
     @Test func theSongPanelFollowsTheMockup() {
-        #expect(AlbumPanel.height(songs: 1) == 188 && AlbumPanel.height(songs: 6) == 188)  // the smallest panel
-        #expect(AlbumPanel.height(songs: 7) == 197 && AlbumPanel.height(songs: 14) == 197)  // then it scrolls
-        // The rows move up by whole rows, but the last row stops at the panel's bottom.
-        #expect(AlbumPanel.scroll(off: 1, songs: 9, height: 197) == 23)
-        #expect(AlbumPanel.scroll(off: 3, songs: 9, height: 197) == 51)  // 9 x 23 - 156
+        for songs in [0, 1, 3, 6, 7, 9, 20, 400] { #expect(AlbumPanel.height(songs: songs) == 188, "\(songs) songs") }
+        #expect(abs(AlbumPanel.rowsHeight(188) - 144) < 1e-9)  // 6 whole rows of 24 under the top bar
+        // The rows move up by whole rows; the last row stops at the panel's bottom, a whole row.
+        #expect(AlbumPanel.scroll(off: 1, songs: 9, height: 188) == 24)
+        #expect(AlbumPanel.scroll(off: 3, songs: 9, height: 188) == 72)  // 9 x 24 - 144
+        #expect(abs(AlbumPanel.scroll(off: 14, songs: 20, height: 188) - 336) < 1e-9)  // 14 x 24: song 20 is the 6th row
         #expect(AlbumPanel.scroll(off: 0, songs: 3, height: 188) == 0)
-        #expect(AlbumPanel.thumb(track: 152, songs: 6, scroll: 0, height: 188) == nil)  // all rows fit
-        let thumb = AlbumPanel.thumb(track: 152, songs: 9, scroll: 51, height: 197)
-        #expect(thumb.map { abs($0.length + $0.offset - 152) < 1e-9 } == true)  // at the end of the track
+        #expect(AlbumPanel.thumb(track: 140, songs: 6, scroll: 0, height: 188) == nil)  // all rows fit
+        let thumb = AlbumPanel.thumb(track: 140, songs: 9, scroll: 72, height: 188)
+        #expect(thumb.map { abs($0.length + $0.offset - 140) < 1e-9 } == true)  // at the end of the track
         // The side covers move 44 points out; the middle one stays.
         #expect(CoverFlowStrip.pose(1, spread: 1).x == 112 && CoverFlowStrip.pose(-2, spread: 0.5).x == -117)
         #expect(CoverFlowStrip.pose(0, spread: 1).x == 0)
+    }
+
+    /// #1167: with 20 songs and the last one selected (the reducer keeps it the 6th row), the Mac
+    /// panel ends at 188 and its last row is whole: blue from 9 + 44 + 5 x 24 to 9 + 188.
+    @Test func theMacSongPanelShowsSixWholeRows() throws {
+        var s = sampleState()
+        let clouds = Album(id: "spotify:album:c", name: "Clouds", artist: "Joni Mitchell")
+        s.library[0].tracks = (0..<20).map { i in
+            Track(id: "t\(i)", title: "Song \(i)", artist: "Joni Mitchell", duration: 200, album: clouds)
+        }
+        s.stack.append(Frame(screen: .coverFlow))
+        s.stack.append(Frame(screen: .albumPanel(album: "spotify:album:c")))
+        s.top.sel = 19
+        s.top.off = 19 - panelRows + 1
+        let shot = try render(s, "cover-flow-panel-20-last")
+        let first = Self.listTop + 9 + 44 + 5 * 24
+        #expect(shot.isBlue(Self.screenLeft + 150, first + 2) && shot.isBlue(Self.screenLeft + 150, first + 21))
+        #expect(!shot.isBlue(Self.screenLeft + 150, first - 3))  // the 5th row is not selected
+        #expect(!shot.isBlue(Self.screenLeft + 150, Self.listTop + 9 + 188 + 4))  // under the panel
     }
 
     @Test func coverFlowSongPanel() throws {
@@ -713,12 +736,12 @@ import Testing
         s.stack.append(Frame(screen: .albumPanel(album: "spotify:album:c")))
         s.top.sel = 1
         let shot = try render(s, "cover-flow-panel")
-        // The blue top bar, 9 points under the title bar and 41 tall.
+        // The blue top bar, 9 points under the title bar and 44 tall.
         let bar = shot.rgb(Self.screenLeft + 150, Self.listTop + 9 + 30)
         #expect(bar.b > bar.r + 30 && bar.b < 200, "bar \(bar)")
-        // The second song is selected: our blue bar, at 9 + 41 + 23 + 11.5 under the title bar.
-        #expect(shot.isBlue(Self.screenLeft + 150, Self.listTop + 9 + 41 + 23 + 11))
-        #expect(!shot.isBlue(Self.screenLeft + 150, Self.listTop + 9 + 41 + 11))
+        // The second song is selected: our blue bar, at 9 + 44 + 24 + 12 under the title bar.
+        #expect(shot.isBlue(Self.screenLeft + 150, Self.listTop + 9 + 44 + 24 + 12))
+        #expect(!shot.isBlue(Self.screenLeft + 150, Self.listTop + 9 + 44 + 12))
         // 28 points from each side, the Cover Flow glass shows beside the panel.
         #expect(shot.isLight(Self.screenLeft + 10, Self.listTop + 120))
     }
@@ -735,7 +758,7 @@ import Testing
         let bar = shot.rgb(Self.screenLeft + 150, Self.listTop + 9 + 30)
         #expect(bar.b > bar.r + 30 && bar.b < 200, "bar \(bar)")
         // No song row: the liked song does not show while the whole album loads.
-        #expect(!shot.isBlue(Self.screenLeft + 150, Self.listTop + 9 + 41 + 11))
+        #expect(!shot.isBlue(Self.screenLeft + 150, Self.listTop + 9 + 44 + 12))
         #expect(shot.isLight(Self.screenLeft + 10, Self.listTop + 120))  // the glass beside the panel
         let loading = AlbumPanel.Shown(s)
         #expect(loading?.message?.title == "Loading…" && loading?.text(in: s).songs.isEmpty == true)
@@ -1948,79 +1971,16 @@ import Testing
         #expect(shot.isBlue(left + 7, midY))  // the second bar
     }
 
-    /// Card AK, change 110: with Now Playing Bar on, the main menu shows the bar under its pane.
-    @Test func theMainMenuShowsTheBarUnderItsPane() throws {
-        var s = sampleState()
-        s.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")
-        let off = try render(s, "main-no-bar")
-        s.nowPlayingBar = true
-        let on = try render(s, "main-bar")
-        // The bar's background, 2 points over the screen's bottom, under the pane's text.
-        let barColor = try reference(0xe8eef3)
-        let y = Self.screenBottom - 2
-        #expect(near(on.rgb(Self.screenLeft + 100, y), barColor))
-        #expect(!near(off.rgb(Self.screenLeft + 100, y), barColor))
-    }
-
-    /// Card AK: a song list while a song plays. Off (the default): no bar, and the 5 two-line
-    /// rows grow to 41.2 points to fill the screen. On: the bar, and rows of 36.6 over it.
-    @Test func aSongListShowsTheBarOnlyWithTheSettingOn() throws {
+    /// Card AK: a song list while a song plays: the 5 two-line rows are 41.2 points and fill the
+    /// screen. #1186: no Now Playing Bar.
+    @Test func aSongListFillsTheScreenWhileASongPlays() throws {
         var s = sampleState()
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")
         s.stack.append(Frame(screen: .tracks(playlist: "spotify:playlist:a")))  // row 0 selected
         let off = try render(s, "tracks-bar-off")
-        s.nowPlayingBar = true
-        let on = try render(s, "tracks-bar-on")
-        let barColor = try reference(0xe8eef3)
-        let x = Self.screenLeft + 100, bottom = Self.screenBottom - 2
-        #expect(near(on.rgb(x, bottom), barColor) && !near(off.rgb(x, bottom), barColor))
-        // The selected row ends at 51.4 + 41.2 = 92.6 with no bar, at 51.4 + 36.6 = 88 over it.
+        // The selected row ends at 51.4 + 41.2 = 92.6.
         let right = Self.screenLeft + 240  // past the row's text
-        #expect(off.isBlue(right, 90) && !on.isBlue(right, 90))
-        #expect(off.isBlue(right, 86) && on.isBlue(right, 86))
-    }
-
-    @Test func theBarShowsANoteThatStaysWhenPaused() throws {
-        var s = sampleState()
-        s.current = TrackRef(playlist: Playlist.likedSongsID, track: "spotify:track:1")
-        s.stack.append(Frame(screen: .tracks(playlist: "spotify:playlist:a")))
-        s.nowPlayingBar = true  // card AK: the bar shows only with the setting on
-        s.isPlaying = true
-        let playing = try render(s, "bar-playing")
-        s.isPlaying = false
-        let paused = try render(s, "bar-paused")
-        // The bar is the screen's last 21.9 points; the note is its first 11 x 11, after 9 of padding.
-        // The text starts 6 points after the note, so this box holds only the note.
-        let gray = try reference(0x5d6772)
-        var ink = 0
-        for x in (Self.screenLeft + 7)...(Self.screenLeft + 19) {
-            for y in (Self.screenBottom - 20)...(Self.screenBottom - 2) {
-                #expect(playing.rgb(x, y) == paused.rgb(x, y), "at \(x), \(y)")  // no change on pause
-                if near(playing.rgb(x, y), gray) { ink += 1 }
-            }
-        }
-        #expect(ink > 0)  // the note is drawn, in the bar's gray text color
-
-        // Round 7 card W, change 55: the note's middle is on the text's middle, not above it.
-        // "Paper Planes — M.I.A." runs from the cap tops to the "p" tails, so the middle of its
-        // ink is within a few tenths of a point of the middle of its x-height. Read in pixels.
-        let px = Snapshot.scale
-        func inkRows(_ xs: ClosedRange<Int>) -> [Int] {
-            ((Self.screenBottom - 21) * px...Self.screenBottom * px).filter { y in
-                (xs.lowerBound * px...xs.upperBound * px).contains { x in
-                    let c = playing.bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) ?? .clear
-                    return max(c.redComponent, c.greenComponent, c.blueComponent) < 0.6
-                }
-            }
-        }
-        let note = inkRows((Self.screenLeft + 9)...(Self.screenLeft + 19))
-        let text = inkRows((Self.screenLeft + 27)...(Self.screenLeft + 120))
-        let noteTop = try #require(note.first), noteBottom = try #require(note.last)
-        let textTop = try #require(text.first), textBottom = try #require(text.last)
-        // The note is a little taller than the text, so its top may be up to 1 point above it, no more.
-        #expect(noteTop >= textTop - px, "note top \(noteTop), text top \(textTop)")
-        let offset = Double(noteTop + noteBottom - textTop - textBottom) / 2 / Double(px)
-        #expect(abs(offset) <= 1, "note middle \(offset) points from the text middle")
+        #expect(off.isBlue(right, 90) && off.isBlue(right, 86))
     }
 
     /// The mockup states that the other tests do not draw. Each one must render at full size.

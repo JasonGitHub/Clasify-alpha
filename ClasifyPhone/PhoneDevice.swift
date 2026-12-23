@@ -21,6 +21,14 @@ struct PhoneDevice: View {
             .environment(\.artwork, artwork)
             .environment(\.wheelFeel, feel)
             .background(Color.black.ignoresSafeArea())
+            .background {
+                // iPhone Duo outer display: the whole window's size, safe area included, gives its
+                // shape at the start and after each change (a fold moves the app to the other display).
+                GeometryReader { geo in
+                    Color.clear.onChange(of: geo.size, initial: true) { _, size in Self.shape(size, store: store, send: send) }
+                }
+                .ignoresSafeArea()
+            }
             .environment(\.moveDriver, moveDriver)  // move-120 plan 3: nil = today's moves
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
             .environment(\.moveMarker) { AnyView(MoveMarker()) }  // move-120: log only
@@ -29,6 +37,27 @@ struct PhoneDevice: View {
             .environment(\.firstRunFrames, Self.logFirstRun)  // first run "Fade in": log only
             .environment(\.firstRunCoverLog) { PlayLog.shared.add($0) }  // first run v2: covers loaded, log only
             .environment(\.firstRunMark) { Self.marks[$0] = CACurrentMediaTime() }  // first run 120: log only
+    }
+
+    /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23): sends the window's shape
+    /// (`PhoneScreen.sent`) when it differs from the store's, with one play log line.
+    @MainActor static func shape(_ size: CGSize, store: Store, send: (Action) -> Void) {
+        let seen = PhoneScreen.shape(width: Double(size.width), height: Double(size.height))
+        // #1184: a fold moves the window to the other display: iOS asks again which ways it may turn.
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        PhoneOrientation.update()
+        let side = PhoneOrientation.displayShortSide(scene)
+        // The outer display's wide window (on the way to the background) is sent as short.
+        let shape = PhoneScreen.sent(seen, displayShortSide: side)
+        // #1184 (CTO): a window wider than high on the Duo's outer display, which never turns, for
+        // Jason's hand test (log only, sizes only).
+        if size.width > size.height && side >= PhoneScreen.phoneMaxSide && side < PhoneScreen.innerMinSide {
+            PlayLog.shared.add("sideways: wide frame on the outer display (\(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt)")
+        }
+        guard shape != store.state.phoneScreen else { return }
+        PlayLog.shared.add("screen shape: \(shape) sent" + (seen == shape ? "" : ", \(seen) seen")
+                           + " (\(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt)")
+        send(.screenShape(shape))
     }
 
     /// First run "Fade in" (CTO: frame cost measured): one play log line per part of the first

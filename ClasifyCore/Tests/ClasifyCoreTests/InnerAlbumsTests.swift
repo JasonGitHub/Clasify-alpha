@@ -28,13 +28,14 @@ import Testing
     func id(_ s: AppState, _ i: Int) -> String { s.coverFlowAlbums[i].id }
 
     @Test func onlyTheInnerDisplayHeldWideIsWide() {
-        let wide: [(Double, Double)] = [(951, 669), (800, 669), (900, 600)]
+        // #1184: every iPhone on its side is wide too.
+        let wide: [(Double, Double)] = [(951, 669), (800, 669), (900, 600), (956, 440), (932, 430), (667, 375), (568, 320)]
         for (width, height) in wide {
             #expect(PhoneScreen.shape(width: width, height: height) == .wide, "\(width) x \(height)")
         }
-        // Upright, a part of it, every iPhone on its side, an iPad's iPhone windows, the outer display.
+        // Upright, a part of it, the outer display (also on its side).
         let notWide: [(Double, Double)] = [(669, 951), (799, 669), (700, 669), (951, 599), (800, 800),
-                                           (956, 440), (932, 430), (667, 375), (568, 320), (466, 678)]
+                                           (466, 678), (678, 466)]
         for (width, height) in notWide {
             #expect(PhoneScreen.shape(width: width, height: height) != .wide, "\(width) x \(height)")
         }
@@ -43,29 +44,27 @@ import Testing
         }
     }
 
+    /// The inner look of a wide state after `change`. Each state lives in this call's own frame,
+    /// so a test that checks many states holds none of them while the next unfold runs (#1179:
+    /// several `AppState` locals in one test frame, on top of the unfold, can pass the 512 KB stack).
+    @inline(never) static func look(_ change: (inout AppState) -> Void = { _ in }) -> InnerLook {
+        var s = wide()
+        change(&s)
+        return s.innerLook
+    }
+
     @Test func theInnerShowsTodaysScreenUnlessAppleMusicIsSetUpOnTheWidePhone() {
-        #expect(Self.wide().innerLook == .albums)
+        #expect(Self.look() == .albums)
         #expect(Self.apple().innerLook == .today)  // not wide
-        var mac = Self.wide()
-        mac.platform = .mac
-        #expect(mac.innerLook == .today)
-        var spotify = Self.wide()
-        spotify.service = .spotify
-        #expect(spotify.innerLook == .today)
-        var firstRun = Self.wide()
-        firstRun.setupDone = false
-        #expect(firstRun.innerLook == .today)
-        var signedOut = Self.wide()
-        signedOut.signedIn = false
-        #expect(signedOut.innerLook == .today)
+        #expect(Self.look { $0.platform = .mac } == .today)
+        #expect(Self.look { $0.service = .spotify } == .today)
+        #expect(Self.look { $0.setupDone = false } == .today)
+        #expect(Self.look { $0.signedIn = false } == .today)
         for screen in AppState.innerHides {
-            var s = Self.wide()
-            s.stack.append(Frame(screen: screen))
-            #expect(s.innerLook == .today, "\(screen)")
+            #expect(Self.look { $0.stack.append(Frame(screen: screen)) } == .today, "\(screen)")
         }
-        var deeper = Self.wide()
-        deeper.stack.append(Frame(screen: .settings))
-        #expect(deeper.innerLook == .albums)  // the outer's screens stay under it
+        // The outer's screens stay under it.
+        #expect(Self.look { $0.stack.append(Frame(screen: .settings)) } == .albums)
     }
 
     @Test func theInnerShowsLoadingCantReachAndNoAlbums() {
@@ -156,7 +155,10 @@ import Testing
         var s = Self.wide()
         s.loadedTracks = []
         send(&s, .flowDrag(travel: -2), .flowTap(index: 0))
-        #expect(s.inner == InnerAlbums() && s.stack == [Frame(screen: .main)])
+        // The finger changed nothing; the loading look's own read (#1181) is all that started.
+        var untouched = InnerAlbums()
+        untouched.load = s.inner.load
+        #expect(s.inner.load != nil && s.inner == untouched && s.stack == [Frame(screen: .main)])
     }
 
     @Test func offTheInnerDisplayTheFingerMovesTheFrontsCoverFlowAsBefore() {

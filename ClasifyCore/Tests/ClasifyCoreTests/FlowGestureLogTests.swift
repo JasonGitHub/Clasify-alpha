@@ -28,7 +28,7 @@ import Testing
     func run(_ log: inout FlowGestureLog, _ s: inout AppState, _ action: Action, at now: Double,
              ticked: Bool = true, taps: Int? = nil) -> [String] {
         let before = s
-        _ = reduce(&s, action, Dependencies(now: { now }, random: { _ in 0 }))
+        _ = reduceDeep(&s, action, Dependencies(now: { now }, random: { _ in 0 }))
         let moved = Store.flowMoved(from: before, to: s)
         for _ in 0..<(taps ?? (moved && ticked ? 1 : 0)) { log.tapped() }
         return log.record(action, from: before, to: s, moved: moved, ticked: moved && ticked, now: now)

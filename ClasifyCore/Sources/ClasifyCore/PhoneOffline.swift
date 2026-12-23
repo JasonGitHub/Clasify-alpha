@@ -144,7 +144,26 @@ extension AppState {
             if path ? (o.noNetwork || !o.hadNetwork) : !o.noNetwork { return true }
         }
         if let load = o.loading, now - load.since >= Self.loadLimit { return true }
+        if innerReadCut(at: now) || innerSongsCut(at: now) { return true }  // #1170: the inner display's reads
         return false
+    }
+
+    /// #1170 (Codex on #1181): the inner display's albums read, with no network, past `loadLimit`.
+    /// As the front's clock (CTO Q8), it counts from the later of the read's start and the loss
+    /// of the network path, so time spent reading online does not count.
+    func innerReadCut(at now: Double) -> Bool {
+        guard let load = inner.load, !load.failed else { return false }
+        return innerCut(since: load.since, at: now)
+    }
+    /// The same for an entry's songs read (`inner.songs`).
+    func innerSongsCut(at now: Double) -> Bool {
+        guard let read = inner.songs, !read.failed else { return false }
+        return innerCut(since: read.since, at: now)
+    }
+    private func innerCut(since: Double, at now: Double) -> Bool {
+        let o = offlineBox.value
+        guard features.offlineMode, o.path == false else { return false }
+        return now - max(since, o.pathAt) >= Self.loadLimit
     }
 
     /// CLA-365: whether this list row shows offline. Songs, albums and Cover Flow follow the
@@ -185,6 +204,8 @@ extension ReducerRun {
     /// On `.tick`: the 3 s rule both ways, with its toasts; the 10 s load limit.
     mutating func offlineTick() {
         guard s.features.offlineMode else { return }
+        if s.innerReadCut(at: now) { s.inner.load?.failed = true }  // #1170: Can't Reach, Try Again
+        if s.innerSongsCut(at: now) { s.inner.songs?.failed = true }  // its page: Can't Reach
         let o = s.offlineBox.value
         if let path = o.path, now - o.pathAt >= AppState.offlineWait {
             if path {

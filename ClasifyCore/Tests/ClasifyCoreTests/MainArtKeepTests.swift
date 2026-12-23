@@ -62,7 +62,7 @@ import Testing
         var s = appleMenu()
         s.stack.append(Frame(screen: .settings))
         s.library += playlists()
-        _ = reduce(&s, .menu, Dependencies(now: { 1000 }, random: { _ in 12345 }))
+        _ = reduceDeep(&s, .menu, Dependencies(now: { 1000 }, random: { _ in 12345 }))
         #expect(s.top.screen == .main && s.artSeed == 12345)
         #expect(covers(s.mainArt) == covers(AppState.albums(s.artPool, seed: 12345, count: mainArtCount)))
     }

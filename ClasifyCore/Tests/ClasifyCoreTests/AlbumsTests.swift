@@ -80,7 +80,7 @@ func withLikedAlbums() -> AppState {
         #expect(s.top.screen == .tracks(playlist: "spotify:album:n") && s.top.loading)
         send(&s, .tracksLoaded(token: 1, playlist: "spotify:album:n", tracks: Self.nevermind), now: 122)
         #expect(!s.top.loading && s.rows(for: s.top) == [.track("n1"), .track("n2"), .track("n3"), .track("x")])
-        #expect(s.showsBar == false && s.shownRows == trackRows)
+        #expect(s.shownRows == trackRows)
         // Albums and Playlists still list only what they did.
         #expect(s.albums.count == 4 && s.rows(for: Frame(screen: .playlists)).isEmpty)
         // The next open shows it at once. A stale one reads it again in the background.

@@ -20,13 +20,13 @@ func openFocus(_ first: Int) -> [Action] {
 @discardableResult
 func send(_ s: inout AppState, _ actions: Action..., now: Double = 100) -> [Effect] {
     let e = Dependencies(now: { now }, random: { _ in 0 })
-    return actions.flatMap { reduce(&s, $0, e) }.filter(\.isNotTrack)  // BetaEventTests checks `.track`
+    return reduceDeep(&s, actions, e).filter(\.isNotTrack)  // BetaEventTests checks `.track`
 }
 
 @discardableResult
 func send(_ s: inout AppState, _ actions: [Action]) -> [Effect] {
     let e = Dependencies(now: { 100 }, random: { _ in 0 })
-    return actions.flatMap { reduce(&s, $0, e) }.filter(\.isNotTrack)
+    return reduceDeep(&s, actions, e).filter(\.isNotTrack)
 }
 
 extension Effect {
@@ -88,12 +88,11 @@ func playing(_ i: Int = 0) -> AppState {
 
     @Test func listKeepsTheSelectionInTheRowsThatShow() {
         var s = mainMenu()
-        s.nowPlayingBar = true
         send(&s, openFocus(1))
         send(&s, .wheel(7))
         #expect(s.shownRows == 5 && s.top.sel == 7 && s.top.off == 3)
-        send(&s, .select, .menu)  // play track 7, then back: the bar shows, the rows stay
-        #expect(s.showsBar && s.shownRows == 5 && s.top.sel == 7 && s.top.off == 3)
+        send(&s, .select, .menu)  // play track 7, then back: the rows stay
+        #expect(s.shownRows == 5 && s.top.sel == 7 && s.top.off == 3)
         send(&s, .wheel(-1))  // the selection moves up, the rows stay
         #expect(s.top.sel == 6 && s.top.off == 3)
         send(&s, .wheel(-6))
@@ -527,16 +526,23 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(s.volume == 100)  // 60 + 8 x 5: on Now Playing each step stays one step
     }
 
-    /// Card AK: with Now Playing Bar off (the default), no list shows the bar, also not song lists.
-    @Test func theBarIsOffByDefault() {
+    /// #1186: the Now Playing Bar is gone. A song plays, and every list keeps all its rows, also
+    /// with an old saved "true" for the setting.
+    @Test func listsKeepAllTheirRowsWhileASongPlays() {
+        let old = FakeSettings(), plain = FakeSettings()
+        old.values = ["settings.nowPlayingBar": "true", "setup.done": "true"]
+        plain.values = ["setup.done": "true"]
+        #expect(Settings(from: old) == Settings(from: plain))  // the old key changes nothing
         var s = playing()
-        #expect(!s.nowPlayingBar && !s.showsBar && s.shownRows == 9)  // Now Playing
+        #expect(s.shownRows == 9)  // Now Playing
         send(&s, .menu)
-        #expect(!s.showsBar && s.shownRows == 5)  // five taller song rows fill the screen
+        #expect(s.shownRows == 5)  // five taller song rows fill the screen
         send(&s, .menu)
-        #expect(!s.showsBar && s.shownRows == 9)  // Playlists
+        #expect(s.shownRows == 9)  // Playlists
         send(&s, .menu)
-        #expect(!s.showsBar && s.shownRows == 9 && !s.showsPanelBar)  // the main menu
+        #expect(s.shownRows == 9)  // the main menu
+        send(&s, .wheel(10), .select)
+        #expect(s.top.screen == .settings && s.shownRows == 9)
     }
 
     /// Card AN.1 (CLA-43, 346): the Menu Bar row comes after Clicker (CLA-174), is On by default,
@@ -580,30 +586,6 @@ func playing(_ i: Int = 0) -> AppState {
         var s = mainMenu()
         #expect(!send(&s, .wheel(6), .select, .menu, .wheel(-5), .select).contains(.showWindow))
         #expect(showsWindow == [.betaSoon, .betaEnded, .betaNew, .activate, .pay])  // paid flow: the pay screen
-    }
-
-    /// Card AK, changes 109-111: with the saved Now Playing Bar setting on, the bar shows on every
-    /// list while a song is loaded, and one-line lists show 8 rows. CLA-174: Settings has no row
-    /// for it any more; only the saved value (settings.nowPlayingBar) turns it on.
-    @Test func nowPlayingBarShowsTheBarOnEveryList() {
-        var s = mainMenu()
-        s.nowPlayingBar = true
-        #expect(!s.showsBar)  // nothing loaded: no bar
-        s = playing()
-        s.nowPlayingBar = true
-        #expect(!s.showsBar && s.shownRows == 9)  // never on Now Playing
-        send(&s, .menu)
-        #expect(s.showsBar && s.shownRows == 5)  // song lists keep 5 rows, over the bar
-        send(&s, .menu)
-        #expect(s.showsBar && s.shownRows == 8)  // Playlists: 8 rows over the bar
-        send(&s, .menu)
-        #expect(s.showsBar && s.shownRows == 8 && s.showsPanelBar)  // the main menu
-        send(&s, .wheel(10), .select)  // Settings: its 8 rows show over the bar (CLA-219)
-        #expect(s.top.screen == .settings && s.showsBar && s.shownRows == 8)
-        s = mainMenu()
-        s.nowPlayingBar = true
-        send(&s, openFocus(1))  // a song list with nothing playing: no bar
-        #expect(s.top.screen == .tracks(playlist: "focus") && !s.showsBar && s.shownRows == 5)
     }
 
     @Test func prevRestartsAfterThreeSecondsElseGoesBack() {
@@ -668,7 +650,7 @@ func playing(_ i: Int = 0) -> AppState {
         s.library = [Self.likedCovers, Self.focusCovers]
         s.loadedTracks = ["focus"]
         let e = Dependencies(now: { 100 }, random: { _ in 777 })
-        for _ in 0..<3 { reduce(&s, .menu, e) }  // Now Playing, Focus, Playlists, then the main menu
+        for _ in 0..<3 { reduceDeep(&s, .menu, e) }  // Now Playing, Focus, Playlists, then the main menu
         #expect(s.top.screen == .main && s.artSeed == 777 && s.artRow == s.mainRow)  // new random covers
         s.top.sel = 0; s.artRow = .nowPlaying; s.refreshArt()
         #expect(s.mainArt.map(\.id) == ["f3"])  // Now Playing: the playing cover only
