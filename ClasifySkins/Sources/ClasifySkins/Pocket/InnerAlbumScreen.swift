@@ -59,6 +59,8 @@ struct InnerAlbumFrame: View {
     let size: CGSize
     var given: [String: CGImage] = [:]
     var cache = InnerBackdropCache()
+    /// How the side fade is drawn: tests compare `asOne` with the others.
+    var fadeMode = InnerFadeMode.asOne
     @Environment(\.artwork) private var artwork
     @Environment(\.displayScale) private var displayScale
 
@@ -85,7 +87,7 @@ struct InnerAlbumFrame: View {
                     }
                 }
                 .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
-                .innerFade(layout)
+                .innerFade(layout, fadeMode)
                 InnerTitle(albums: albums, place: place, measures: m)
             }
             .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
@@ -101,7 +103,22 @@ struct InnerAlbumFrame: View {
 extension View {
     /// A phone on its side: the strip fades out at both sides of the shown width, as
     /// `InnerLayout.fade(atX:)` (clear at the edge up to `clear`, full from `full`). The Duo: none.
-    @ViewBuilder func innerFade(_ layout: InnerLayout) -> some View {
+    ///
+    /// The strip fades as one finished picture (Designer 2's MATCH on 7811148): `compositingGroup`
+    /// flattens the covers and their shadows first, so no cover shows through the one in front.
+    /// Without it the mask reached each turned cover by itself. One offscreen pass of the strip
+    /// per frame, on a phone on its side only.
+    @ViewBuilder func innerFade(_ layout: InnerLayout, _ mode: InnerFadeMode = .asOne) -> some View {
+        if mode == .asOne, layout.measures.fade != nil {
+            compositingGroup().innerFadeMask(layout)
+        } else if mode == .eachLayer {
+            innerFadeMask(layout)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder private func innerFadeMask(_ layout: InnerLayout) -> some View {
         if let f = layout.measures.fade {
             let m = layout.measures, w = CGFloat(layout.shownWidth)
             mask {
@@ -115,6 +132,16 @@ extension View {
             self
         }
     }
+}
+
+/// How the strip's side fade is drawn. `asOne` in the app; the others for tests only.
+enum InnerFadeMode {
+    /// The finished strip, flattened, then faded.
+    case asOne
+    /// The mask on the strip with no flattening (7811148: covers showed through).
+    case eachLayer
+    /// No fade.
+    case none
 }
 
 /// A cover the strip draws, with its place in the album list as its identity.
@@ -136,9 +163,9 @@ struct InnerCover: View {
         let shape = RoundedRectangle(cornerRadius: Self.radius, style: .circular)
         let matrix = Self.matrix(pose, side: side)
         ZStack {
-            // The shadow is its own picture with room for its blur, turned with the cover: a
-            // `.shadow` falls outside the cover's frame, and a turned `projectionEffect` drops what
-            // lies outside its frame (CI on 9e66712: no shadow under any side cover).
+            // The shadow is its own picture with room for its blur, turned with the cover. A live
+            // `.shadow` did not show under turned covers on the full screen (CI on 9e66712); the
+            // cause is not known.
             if let shadow = InnerCoverShadow.image(side: side) {
                 let room = side + 2 * InnerCoverShadow.pad
                 Image(decorative: shadow, scale: 1).resizable()
@@ -189,6 +216,9 @@ struct InnerCover: View {
     /// Room for the blur (50: about two thirds falls inside 50) and the 22 down.
     static let pad: CGFloat = 100
     private static var made: [CGFloat: CGImage] = [:]
+    private static var order: [CGFloat] = []
+    /// Pictures kept: a resized window (iPad) makes a new size, so the oldest goes (about 1.1 MB each).
+    static let kept = 2
 
     static func image(side: CGFloat) -> CGImage? {
         if let image = made[side] { return image }
@@ -206,6 +236,8 @@ struct InnerCover: View {
         c.fillPath()
         let image = c.makeImage()
         made[side] = image
+        order.append(side)
+        while order.count > kept { made[order.removeFirst()] = nil }
         return image
     }
 }
