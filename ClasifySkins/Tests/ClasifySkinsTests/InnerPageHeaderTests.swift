@@ -9,7 +9,8 @@ import Testing
 /// header with the sideways mock's sizes, not the Duo's. 3x pictures `duo-inner-page-<what>.png`.
 @Suite @MainActor struct InnerPageHeaderTests {
     let shots = InnerAlbumScreenSnapshotTests()
-    static let long = "A Very Long Album Name That Runs Past The Keys Of The Page"
+    /// Sorts where "Album 4" does (index 4 of the strip), so the taps and `place: 4` find it.
+    static let long = "Album 4 With A Very Long Name That Runs Past The Keys Of The Page"
 
     /// Album 4 (12 songs) open in the middle, named `name`, Shuffle on and Repeat on all.
     static func opened(_ name: String = long) -> AppState {
@@ -25,6 +26,7 @@ import Testing
         _ = reduce(&s, .screenShape(.wide), InnerSleeveSnapshotTests.at(100))
         _ = reduce(&s, .flowTap(index: 4), InnerSleeveSnapshotTests.at(100))
         _ = reduce(&s, .flowTap(index: 4), InnerSleeveSnapshotTests.at(103))
+        #expect(s.innerAlbum?.id == album.id && s.inner.open, "album 4 open in the middle")
         s.shuffle = true
         s.repeatMode = .all
         return s
