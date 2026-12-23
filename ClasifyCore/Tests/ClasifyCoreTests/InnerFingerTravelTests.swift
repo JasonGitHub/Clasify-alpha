@@ -80,6 +80,25 @@ import Testing
         }
     }
 
+    /// Codex on #1250 (bb32ab3): under Reduce Motion the screen shows the middle album while the
+    /// store's glide still runs. The finger's travel carries the gap (`InnerStripFinger.hidden`),
+    /// so the strip stays where it shows and moves from there.
+    @Test func underReduceMotionTheFingerHoldsTheMiddleAlbumShown() {
+        var s = InnerAlbumsTests.wide()
+        send(&s, .flowTap(index: 4), now: 100)  // a glide to album 4 starts
+        let storePlace = InnerStripPhysics.unGiven(s.innerPlace(at: 100.1), count: s.coverFlowAlbums.count)
+        #expect(abs(storePlace - 4) > 0.01)  // still on its way
+        let hidden = storePlace - 4
+        send(&s, .flowDrag(travel: hidden), now: 100.1)
+        #expect(abs(s.innerPlace(at: 100.1) - 4) < 1e-9)
+        let travel = InnerStripPhysics.travel(forFinger: -30, start: 4, under: 4, in: m)
+        send(&s, .flowDrag(travel: travel + hidden), now: 100.2)
+        #expect(abs(s.innerPlace(at: 100.2) - (4 - travel)) < 1e-9)
+        // A still tap beside the covers: back to 4, no glide.
+        send(&s, .flowDrag(travel: hidden), .flowLift(velocity: 0), now: 100.3)
+        #expect(s.inner.drag == nil && s.inner.glide == nil && s.innerPlace(at: 101) == 4)
+    }
+
     @Test func aTouchThatDoesNotMoveLeavesTheStripWhereItWas() {
         var s = InnerAlbumsTests.wide()
         send(&s, .flowTap(index: 4), now: 0)  // album 4 in the middle, at rest by 100 s

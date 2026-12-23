@@ -48,6 +48,23 @@ import Testing
         #expect(finger.lift(speed: -2 * m.first, count: 9, layout: duo) == [.flowLift(velocity: 2)])
     }
 
+    /// Codex on #1250: under Reduce Motion the store's place is not the one shown; each travel
+    /// carries the gap, so the store's drag starts from the place shown.
+    @Test func underReduceMotionEachTravelCarriesTheHiddenGlide() throws {
+        let m = duo.measures
+        var finger = try #require(InnerStripFinger(at: CGPoint(x: m.center, y: m.top + m.side / 2), in: m, place: 4, count: 9,
+                                                   layout: duo, storePlace: 3.4))
+        #expect(abs(finger.move(dx: 0, dy: 0) + 0.6) < 1e-12)
+        let travel = InnerStripPhysics.travel(forFinger: -20, start: 4, under: 4, in: m)
+        #expect(abs(finger.move(dx: -20, dy: 0) - (travel - 0.6)) < 1e-12)
+        var still = try #require(InnerStripFinger(at: CGPoint(x: m.center, y: m.top + m.side + 30), in: m, place: 4, count: 9,
+                                                  layout: duo, storePlace: 3.4))
+        _ = still.move(dx: 3, dy: 0)
+        let lift = still.lift(speed: 0, count: 9, layout: duo)
+        #expect(lift.count == 2 && lift.last == .flowLift(velocity: 0))
+        if case .flowDrag(let t)? = lift.first { #expect(abs(t + 0.6) < 1e-12) } else { Issue.record("no drag first") }
+    }
+
     /// #1248 (CTO condition b): a tap that moved under 8 points puts the strip back where it was.
     @Test func aTapThatMovedALittleLeavesTheStripWhereItWas() throws {
         let m = duo.measures

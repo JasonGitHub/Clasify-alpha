@@ -101,8 +101,10 @@ extension InnerAlbumScreen {
                     if strip == nil {
                         // #1248: the finger holds the cover under it, from the strip's place now.
                         let now = Date.timeIntervalSinceReferenceDate
-                        let place = reduceMotion && state.inner.drag == nil ? Double(state.innerIndex) : state.innerPlace(at: now)
-                        strip = InnerStripFinger(at: at, in: m, place: place, count: state.coverFlowAlbums.count, layout: layout)
+                        let count = state.coverFlowAlbums.count, shown = state.innerPlace(at: now)
+                        let still = reduceMotion && state.inner.drag == nil  // Reduce Motion shows the middle album
+                        strip = InnerStripFinger(at: at, in: m, place: still ? Double(state.innerIndex) : shown, count: count, layout: layout,
+                                                 storePlace: still ? InnerStripPhysics.unGiven(shown, count: count) : nil)
                         dragLog = strip == nil ? nil : InnerDragLog(at: CACurrentMediaTime())
                     }
                     if let travel = strip?.move(dx: Double(v.translation.width / k), dy: Double(v.translation.height / k)) {
