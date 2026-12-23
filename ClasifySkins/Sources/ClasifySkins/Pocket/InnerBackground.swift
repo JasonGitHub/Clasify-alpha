@@ -76,6 +76,9 @@ struct InnerBackground: View {
     /// Each album's own dark color (`InnerBackdrop.tint`), for its song page (Skins 2).
     private(set) var tints: [String: InnerBackdrop.RGB] = [:]
     @ObservationIgnored private var order: [String] = []
+    /// CLA-402 (Codex on #1223): each open album's song list scroll, in points from its top, so
+    /// Keep Screen On's dark copy (drawn with no scroll view) shows the rows where they are.
+    @ObservationIgnored var songTops: [String: CGFloat] = [:]
 
     init() {}
 
@@ -155,4 +158,9 @@ enum InnerGrain {
             provider: CGDataProvider(data: Data(bytes) as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
         return Image(decorative: image, scale: 2)
     }()
+}
+
+extension EnvironmentValues {
+    /// CLA-402: the album screen's cache, for the song list's scroll (`InnerBackdropCache.songTops`).
+    @Entry var innerBackdropCache: InnerBackdropCache? = nil
 }

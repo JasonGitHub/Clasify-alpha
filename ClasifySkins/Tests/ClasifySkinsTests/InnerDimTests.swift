@@ -72,4 +72,42 @@ import Testing
         #expect(abs(b.r - want.0) <= 10 && abs(b.g - want.1) <= 10 && abs(b.b - want.2) <= 10,
                 "dark corner \(b), want \(want) (lit \(a))")
     }
+
+    /// Codex on #1223: the dark copy draws the open album's song rows (it has no scroll view)
+    /// at the live list's scroll (`InnerBackdropCache.songTops`).
+    @Test func theDarkCopyShowsTheSongRowsWhereTheyAre() throws {
+        var s = InnerSleeveSnapshotTests.opened()
+        s.keepScreenOn = true
+        s.backlightDark = true
+        let m = InnerMeasures.duo, k = InnerAlbumScreenSnapshotTests.scale
+        func rows(_ top: CGFloat, _ name: String) throws -> [UInt8] {
+            let cache = InnerBackdropCache()
+            cache.songTops["applemusic:album:4"] = top
+            let skin = PocketSkin(state: s, interactive: false, phone: true, innerCache: cache)
+                .environment(\.artwork, InnerAlbumScreenSnapshotTests.art)
+                .frame(width: InnerAlbumScreenSnapshotTests.duo.width, height: InnerAlbumScreenSnapshotTests.duo.height)
+            let renderer = ImageRenderer(content: skin)
+            renderer.scale = CGFloat(k)
+            let image = try #require(renderer.cgImage, "\(name): no picture")
+            let bitmap = NSBitmapImageRep(cgImage: image)
+            if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"],
+               let png = bitmap.representation(using: .png, properties: [:]) {
+                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("phone-inner-\(name).png"))
+            }
+            // The rows area: right of the spine, under the page's header.
+            var out: [UInt8] = []
+            for y in stride(from: m.pagesTop + Double(InnerSongPage.header) + 4, to: m.pagesTop + m.pageSide - 40, by: 2) {
+                for x in stride(from: m.spine + 20, to: m.spine + 300, by: 3) {
+                    let c = shots.rgb(bitmap, x, y)
+                    out.append(UInt8(max(c.r, c.g, c.b)))
+                }
+            }
+            return out
+        }
+        let atTop = try rows(0, "dark-rows-top"), down = try rows(88, "dark-rows-down")
+        #expect((atTop.max() ?? 0) > 40, "no song rows in the dark copy: brightest \(atTop.max() ?? 0)")
+        let changed = zip(atTop, down).filter { abs(Int($0) - Int($1)) > 20 }.count
+        #expect(changed > 50, "the dark copy's rows do not follow the list's scroll (\(changed) points changed)")
+    }
 }
+

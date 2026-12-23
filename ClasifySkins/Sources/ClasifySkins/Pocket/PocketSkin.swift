@@ -110,6 +110,7 @@ public struct PocketSkin: View {
                         if state.features.brightness { ScreenDim(dim: state.screenDim, fades: state.top.screen == .brightness) }
                     }
                 }
+                .environment(\.innerBackdropCache, innerCache)  // the song list's scroll, for the dark copy
                 .ignoresSafeArea()
             } else {
                 switch part {
