@@ -10,8 +10,14 @@ import Testing
 /// background hard: the neutral dark, one album's colour for 3 frames, the dark again, the next
 /// album's colour. Spec 9: "the middle album's own blurred cover, dark, fading to the next one
 /// during a swipe". These tests draw the real `InnerBackground` in a window, let it rest on the
-/// first album, then move its place as a fast glide does (about 3 frames per album, 60 a
-/// second), and read the colour Core Animation shows at one point of the background each frame.
+/// first album, then move its place frame by frame (60 a second), and read the colour Core
+/// Animation shows at one point of the background each frame. The pictures are put in the
+/// cache before the move (`ready`), so no test waits on the background's own making.
+///
+/// The rule (Designer 2, 12-23): the colour aims at the blend by the strip's place and eases
+/// to it in about 0.25 s, however fast the strip moves; a picture not ready keeps the last
+/// ready colour; the neutral dark never shows between two albums that have covers.
+/// With `SNAPSHOT_DIR` set, every frame read is saved under `inner-bg-glide/` for the design check.
 @MainActor @Suite(.serialized) struct InnerBackgroundGlideTests {
     final class Model: ObservableObject {
         @Published var place: Double
@@ -39,10 +45,17 @@ import Testing
         let cache = InnerBackdropCache()
         let window: NSWindow
 
-        init(_ state: AppState, art: Artwork) {
+        init(_ state: AppState, art: Artwork, ready: [Int] = []) {
             window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: InnerBackgroundGlideTests.size),
                               styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
+            // The background pictures of albums `ready`, made before the window shows.
+            let albums = state.coverFlowAlbums
+            for i in ready {
+                guard let cover = PocketSnapshotTests.flatCover("c\(i)"),
+                      let p = InnerBackdropSource.picture(of: cover) else { continue }
+                cache.add(p.image, tint: p.tint, for: albums[i].id, keeping: albums.map(\.id))
+            }
             window.contentView = NSHostingView(rootView: Scene(model: model, state: state, cache: cache, art: art))
             window.orderFrontRegardless()
         }
@@ -52,9 +65,10 @@ import Testing
             window.close()
         }
 
-        /// The colour shown at `point` now, 0...255.
-        func shown() -> (r: Int, g: Int, b: Int)? {
+        /// The colour shown at `point` now, 0...255; the window's picture is saved as `name`.
+        func shown(_ name: String? = nil) -> (r: Int, g: Int, b: Int)? {
             guard let image = CoverEdgeTests.windowImage(window) else { return nil }
+            if let name { InnerBackgroundGlideTests.save(image, name) }
             let w = image.width, h = image.height
             var bytes = [UInt8](repeating: 0, count: w * h * 4)
             bytes.withUnsafeMutableBytes { raw in
@@ -83,44 +97,103 @@ import Testing
         return s
     }
 
+    typealias RGB = (r: Int, g: Int, b: Int)
+
     static func wait(_ seconds: Double) async throws { try await BrightnessFadeTests.wait(seconds) }
 
-    static func far(_ a: (r: Int, g: Int, b: Int), _ b: (r: Int, g: Int, b: Int)) -> Int {
-        abs(a.r - b.r) + abs(a.g - b.g) + abs(a.b - b.b)
+    static func far(_ a: RGB, _ b: RGB) -> Int { abs(a.r - b.r) + abs(a.g - b.g) + abs(a.b - b.b) }
+
+    static func save(_ image: CGImage, _ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
+        let folder = URL(fileURLWithPath: dir).appendingPathComponent("inner-bg-glide")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+            try? png.write(to: folder.appendingPathComponent("\(name).png"))
+        }
     }
 
-    @Test func aFastGlideFadesFromAlbumToAlbumWithNoCutToTheDark() async throws {
-        // The neutral dark at the point: the same view with no covers in memory.
-        let bare = Rig(Self.state(), art: Artwork { _ in nil })
-        try await Self.wait(0.5)
-        let base = try #require(bare.shown(), "no window picture")
-        bare.close()
+    /// The neutral dark at the point: the same view with no covers in memory.
+    static func base() async throws -> RGB {
+        let bare = Rig(state(), art: .none)
+        defer { bare.close() }
+        try await wait(0.6)
+        return try #require(bare.shown(), "no window picture")
+    }
 
-        let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art)
-        defer { rig.close() }
-        // At rest on the first album until its picture shows (at most 5 s), then 1.5 s more: the
-        // screen has had time to get ready for a swipe.
-        var waited = 0.0
-        while rig.cache.made.isEmpty && waited < 5 { try await Self.wait(0.1); waited += 0.1 }
-        try await Self.wait(1.5)
-        print("Inner background glide: made at rest \(rig.cache.made.keys.sorted())")
-
-        // The glide: 0.34 of an album each frame, from album 0 to album 6.
-        var frames: [(place: Double, color: (r: Int, g: Int, b: Int))] = []
-        var place = 0.0
-        while place < 6 {
-            place = min(place + 0.34, 6)
+    /// Moves `rig` from `from` to `to` by `step` each frame; the colour of each frame.
+    static func move(_ rig: Rig, from: Double, to: Double, step: Double, _ name: String) async throws -> [(place: Double, color: RGB)] {
+        rig.model.place = from
+        try await wait(0.6)
+        var frames: [(place: Double, color: RGB)] = []
+        var place = from, n = 0
+        while (step > 0 && place < to) || (step < 0 && place > to) {
+            place = step > 0 ? min(place + step, to) : max(place + step, to)
             rig.model.place = place
-            try await Self.wait(1.0 / 60)
-            if let c = rig.shown() { frames.append((place, c)) }
+            try await wait(1.0 / 60)
+            let c = try #require(rig.shown(String(format: "%@-%03d", name, n)), "no window picture at place \(place)")
+            frames.append((place, c))
+            n += 1
         }
+        let steps = zip(frames.dropFirst(), frames).map { far($0.color, $1.color) }
+        print("Inner background glide \(name): colours \(frames.map { "\(String(format: "%.2f", $0.place)) \($0.color)" })")
+        print("Inner background glide \(name): steps \(steps)")
+        return frames
+    }
+
+    /// A (#1247, 7.9 s and 9.8 s of the recording): crossing from one album to the next with both
+    /// pictures ready, the colour went back to the old album's for one frame. A slow drag over
+    /// the crossing moves the blend 0.02 a frame: each frame's change stays small.
+    @Test func aSlowCrossingWithBothPicturesReadyNeverJumpsBack() async throws {
+        let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [0, 1, 2])
+        defer { rig.close() }
+        rig.model.place = 0
+        try await Self.wait(0.6)
+        let one = try #require(rig.shown("a-rest-0"))
+        rig.model.place = 1
+        try await Self.wait(0.6)
+        let two = try #require(rig.shown("a-rest-1"))
+        print("Inner background glide a: album 0 \(one), album 1 \(two)")
+        // The two albums' colours differ enough that a jump back would show.
+        try #require(Self.far(one, two) >= 20, "albums 0 and 1 too alike: \(one) \(two)")
+        let frames = try await Self.move(rig, from: 0.7, to: 1.3, step: 0.02, "a-drag")
+        let steps = zip(frames.dropFirst(), frames).map { Self.far($0.color, $1.color) }
+        let most = steps.max() ?? 0
+        #expect(most <= max(8, Self.far(one, two) / 4), "the colour jumped \(most) in one frame (steps \(steps))")
+    }
+
+    /// B (#1247, 3.4 s, 3.7 s, 4.5 s, 5.9 s, 13.2 s of the recording): the neutral dark showed
+    /// between albums. Album 3's cover is still loading; the others' pictures are ready. A drag
+    /// over album 3 must keep the last ready colour, never the dark.
+    @Test func aDragPastACoverStillLoadingNeverShowsTheDark() async throws {
+        let base = try await Self.base()
+        let loading = Artwork({ $0 == "c3" ? nil : PocketSnapshotTests.flatCover($0) }, pending: { $0 == "c3" })
+        let rig = Rig(Self.state(), art: loading, ready: [0, 1, 2, 4, 5, 6])
+        defer { rig.close() }
+        let frames = try await Self.move(rig, from: 1.5, to: 5.5, step: 0.05, "b-drag")
+        let dark = frames.enumerated().filter { Self.far($0.element.color, base) <= 6 }.map(\.offset)
+        print("Inner background glide b: base \(base); frames at the dark \(dark)")
+        #expect(dark.isEmpty, "the background showed the neutral dark at frames \(dark) of \(frames.count)")
+    }
+
+    /// C: a fast glide (0.34 of an album a frame) over albums whose pictures are ready: no frame
+    /// at the dark, and no frame changes more than about a third of two neighbours' difference.
+    @Test func aFastGlideEasesFromAlbumToAlbumWithNoCut() async throws {
+        let base = try await Self.base()
+        let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: Array(0...6))
+        defer { rig.close() }
+        var rest: [RGB] = []
+        for i in 0...6 {
+            rig.model.place = Double(i)
+            try await Self.wait(0.6)
+            rest.append(try #require(rig.shown("c-rest-\(i)")))
+        }
+        let apart = zip(rest.dropFirst(), rest).map { Self.far($0, $1) }.max() ?? 0
+        print("Inner background glide c: rest colours \(rest); most apart \(apart)")
+        let frames = try await Self.move(rig, from: 0, to: 6, step: 0.34, "c-glide")
         let dark = frames.enumerated().filter { Self.far($0.element.color, base) <= 6 }.map(\.offset)
         let steps = zip(frames.dropFirst(), frames).map { Self.far($0.color, $1.color) }
-        print("Inner background glide: base \(base); colours \(frames.map { "\(String(format: "%.2f", $0.place)) \($0.color)" })")
-        print("Inner background glide: steps \(steps); frames at the dark \(dark)")
-        #expect(dark.isEmpty, "the background cut to the neutral dark at frames \(dark) of \(frames.count)")
-        // A 0.34 step of the fade between two album pictures, with room: no hard cut.
+        #expect(dark.isEmpty, "the background showed the neutral dark at frames \(dark) of \(frames.count)")
         let most = steps.max() ?? 0
-        #expect(most <= 30, "the background jumped \(most) in one frame (steps \(steps))")
+        #expect(most <= max(8, apart * 2 / 5), "the colour jumped \(most) in one frame (steps \(steps))")
     }
 }
