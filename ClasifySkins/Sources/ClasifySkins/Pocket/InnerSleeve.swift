@@ -119,30 +119,27 @@ struct InnerSongPage: View {
         let light = Color(red: c.r * 0.88 + 0.12, green: c.g * 0.88 + 0.12, blue: c.b * 0.88 + 0.12)
         let look = state.innerPage, h = InnerPageHeader.of(measures)
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                // No "…" (#1252): a line wider than its room fades out over its last 22 points.
-                FadeLine(Text(album.name).font(.system(size: h.titleSize, weight: .bold)).tracking(-0.2))
-                    .frame(height: h.titleLine)
-                    .padding(.trailing, h.titleTrailing)
-                // The mock's `#b2`: on its side, when the whole line does not fit, the minutes go
-                // first, then the rest fades. The Duo fades the whole line.
-                Group {
-                    let line = Text(Labels.innerPageLine(album.id, in: state, counted: look == .songs))
-                    if measures == .duo {
-                        FadeLine(line)
-                    } else {
-                        ViewThatFits(in: .horizontal) {
-                            line.lineLimit(1).fixedSize()
-                            FadeLine(Text(Labels.innerPageLine(album.id, in: state, counted: look == .songs, minutes: false)))
-                        }
-                    }
+            // No "…" (#1252, Jason's BUILD OK 00:16 JST 12-24): a title or second line wider than
+            // its room rolls as Now Playing's lines do, title first, with the 22 point fade at the
+            // room's right edge. A second line too long first drops the minutes (the mock's `#b2`),
+            // and rolls only if that is not enough. The roll starts from the left at each open.
+            let words = Self.words(state, album, look: look, measures: measures)
+            RollLines(widths: [words.title.width, words.line.width], rooms: [words.title.room, words.line.room]) { shifts in
+                VStack(alignment: .leading, spacing: h.lineGap) {
+                    RollLine(text: Text(album.name).font(.system(size: h.titleSize, weight: .bold)).tracking(Self.titleTracking),
+                             shift: shifts[0])
+                        .frame(height: h.titleLine)
+                        .padding(.trailing, h.titleTrailing)
+                    RollLine(text: Text(words.line.text), shift: shifts[1])
+                        .font(.system(size: h.lineSize, weight: .medium)).foregroundStyle(Color.white.opacity(0.68))
+                        .frame(height: h.lineLine)
+                        .padding(.trailing, h.lineTrailing)
                 }
-                .font(.system(size: h.lineSize, weight: .medium)).foregroundStyle(Color.white.opacity(0.68)).frame(height: h.lineLine)
-                .padding(.trailing, h.lineTrailing)
             }
+            .id(album.id)
             .lineLimit(1)
             // The Duo's words are centered under the top padding as built; on its side they sit at
-            // the top (the mock's flex header): the title's line at y 12, the second line's at 37.
+            // the top: the title's line at y 10, the second line's at 40.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: measures == .duo ? .leading : .topLeading)
             .padding(EdgeInsets(top: h.top, leading: h.leading, bottom: 0, trailing: 0))
             .frame(height: h.height)
@@ -184,28 +181,48 @@ struct InnerSongPage: View {
     }
 }
 
+extension InnerSongPage {
+    static let titleTracking: CGFloat = -0.2
+
+    /// The title and the second line, each with its width and its room. The second line is the
+    /// whole line when it fits, else the line without the minutes.
+    static func words(_ state: AppState, _ album: Album, look: InnerPageLook, measures: InnerMeasures)
+        -> (title: (width: Double, room: Double), line: (text: String, width: Double, room: Double)) {
+        let h = InnerPageHeader.of(measures), page = measures.songPage
+        let titleRoom = page - Double(h.leading + h.titleTrailing), lineRoom = page - Double(h.leading + h.lineTrailing)
+        let title = RollSchedule.width(album.name, size: h.titleSize, weight: .bold, tracking: titleTracking)
+        func line(_ minutes: Bool) -> (String, Double) {
+            let text = Labels.innerPageLine(album.id, in: state, counted: look == .songs, minutes: minutes)
+            return (text, RollSchedule.width(text, size: h.lineSize, weight: .medium))
+        }
+        let whole = line(true), short = whole.1 <= lineRoom ? whole : line(false)
+        return ((title, titleRoom), (short.0, short.1, lineRoom))
+    }
+}
+
 /// The song page's header and rows (the mock's `#leaf header`, `#b1`, `#b2`, `#list`).
 /// The Duo: 92 high (padding 6 / 22 / 28), title 22 bold on a 28 line, second line 14 on 20; the
 /// words end 109 from the right, before the keys (padding + Repeat's 23 + 10 + Shuffle's 44 + 10);
 /// the keys 22 in (Repeat's key reaches 10 past it), their middle 49 down.
 /// A phone on its side (Jason's BUILD OK 15:54 JST 12-23, sideways spec "Two squares", the song
-/// page 300 square): 66 high, padding 12 / 20 / 22, so the title (20 on 25) is 258 wide; the
-/// second line (13 on 18) leaves 70 more free on its right for the keys, which sit on its row:
-/// Repeat's key ends 9 from the right, Shuffle's 51 (2 over Repeat's), their middle 46 down.
+/// page 300 square): 66 high, padding 10 / 20 / 22, so the title (20 on 25, y 10 to 35) is 258
+/// wide; the second line (13 on 18, 5 under the title: y 40 to 58) is 174 wide (Jason's BUILD OK
+/// 00:16 JST 12-24, #1252: 14 more free before Shuffle), and the keys sit on its row: Repeat's
+/// key ends 9 from the right, Shuffle's 51 (2 over Repeat's), their middle 49 down.
 /// Rows: 10 in from the left, 8 from the right, 8 between number, name and time (the Duo 16, 12, 12).
 struct InnerPageHeader: Equatable {
     var height: CGFloat, top: CGFloat, leading: CGFloat, titleTrailing: CGFloat, lineTrailing: CGFloat
     var keysTrailing: CGFloat, keysMid: CGFloat, keysGap: CGFloat
-    var titleSize: CGFloat, titleLine: CGFloat, lineSize: CGFloat, lineLine: CGFloat
+    var titleSize: CGFloat, titleLine: CGFloat, lineSize: CGFloat, lineLine: CGFloat, lineGap: CGFloat
     var listLeading: CGFloat, listTrailing: CGFloat, rowGap: CGFloat
 
     static let duo = InnerPageHeader(height: 92, top: 6, leading: 28, titleTrailing: 109, lineTrailing: 109,
                                      keysTrailing: 22, keysMid: 49, keysGap: -1,
-                                     titleSize: 22, titleLine: 28, lineSize: 14, lineLine: 20,
+                                     titleSize: 22, titleLine: 28, lineSize: 14, lineLine: 20, lineGap: 0,
                                      listLeading: 16, listTrailing: 12, rowGap: 12)
-    static let side = InnerPageHeader(height: 66, top: 12, leading: 22, titleTrailing: 20, lineTrailing: 90,
-                                      keysTrailing: 19, keysMid: 46, keysGap: -2,
-                                      titleSize: 20, titleLine: 25, lineSize: 13, lineLine: 18,
+    static let side = InnerPageHeader(height: 66, top: 10, leading: 22, titleTrailing: 20, lineTrailing: 104,
+                                      keysTrailing: 19, keysMid: 49, keysGap: -2,
+                                      titleSize: 20, titleLine: 25, lineSize: 13, lineLine: 18, lineGap: 5,
                                       listLeading: 10, listTrailing: 8, rowGap: 8)
 
     static func of(_ m: InnerMeasures) -> InnerPageHeader { m == .duo ? duo : side }

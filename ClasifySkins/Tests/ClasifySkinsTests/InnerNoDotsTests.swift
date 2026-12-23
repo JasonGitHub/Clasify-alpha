@@ -143,13 +143,13 @@ import Testing
             let shot = try shots.render(s, place: 4, size: size, fold: 1, "no-dots-open-\(what)")
             let h = InnerPageHeader.of(m), page = m.spine, right = m.spine + m.songPage
             // The words' block: the Duo centers it under the top padding, the side puts it at the top.
-            let block = h.titleLine + h.lineLine
+            let block = h.titleLine + h.lineGap + h.lineLine
             let wordsTop = m.pagesTop + Double(h.top) + (m == .duo ? (Double(h.height - h.top) - Double(block)) / 2 : 0)
             let titleRight = right - Double(h.titleTrailing)
             fadesOut(ending(shot, CGRect(x: page + 4, y: wordsTop, width: titleRight - page, height: Double(h.titleLine))),
                      right: titleRight, "\(what) open title")
             let lineRight = right - Double(h.lineTrailing)
-            fadesOut(ending(shot, CGRect(x: page + 4, y: wordsTop + Double(h.titleLine), width: lineRight - page,
+            fadesOut(ending(shot, CGRect(x: page + 4, y: wordsTop + Double(h.titleLine + h.lineGap), width: lineRight - page,
                                          height: Double(h.lineLine))),
                      right: lineRight, "\(what) second line")
             // Rows 2 (long) and 3 (long, playing): the name fades out `rowGap` before the time.
