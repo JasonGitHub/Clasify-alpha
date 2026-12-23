@@ -346,7 +346,8 @@ enum Labels {
         case .loginFailed: SetupWords(headline: "That didn’t work", line: "No problem, it happens.")
         case .loggedIn: SetupWords(headline: "You’re in", line: "Nice to meet you.")
         case .premium: SetupWords(headline: state.words.needPlan, line: state.words.needPlanLine)  // 135; card BM, 259
-        case .accessOff: SetupWords(headline: "Access is off", line: "Turn it on in System Settings.")  // card BM, 258
+        case .accessOff:  // card BM, 258; #1269: the iPhone's app is Settings
+            SetupWords(headline: "Access is off", line: state.platform == .phone ? "Turn it on in Settings." : "Turn it on in System Settings.")
         case .noSongs where state.localOnDrive:  // card CR: songs, but no file of them here
             SetupWords(headline: "Your music\nis on a drive", line: "Connect it to listen.")
         case .noSongs:  // card CR
