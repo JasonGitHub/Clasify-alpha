@@ -50,4 +50,20 @@ import Testing
         #expect(!model.contains("#if SIM_WALK\n"))
         #expect(model.components(separatedBy: Self.condition).count - 1 == 7)
     }
+
+    /// Real covers in hand mode (Jason 02:26-02:29 JST 12-24): the table holds text only. Every
+    /// cover address is https on Apple's image server with no size part (the library adds 300
+    /// and 1200), one album has no cover, and the short test song is there.
+    @Test func theHandAlbumsHoldOnlyAppleCoverAddresses() throws {
+        let text = try Self.read(Self.root.appendingPathComponent("ClasifyPhone/SimHand.swift"))
+        let addresses = text.split(separator: "\"").filter { $0.hasPrefix("https://") }
+        #expect(addresses.count >= 20)
+        for address in addresses {
+            let host = URL(string: String(address))?.host ?? ""
+            #expect(host.hasSuffix(".mzstatic.com"), "\(address)")
+            #expect(!address.hasSuffix("bb.jpg"), "\(address)")
+        }
+        #expect(text.contains(#"("Pell", "Odo", nil, ["#))
+        #expect(text.contains(#"("Her Majesty (2019 Mix)", 25)"#))
+    }
 }

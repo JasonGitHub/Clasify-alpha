@@ -3,50 +3,83 @@ import ClasifyCore
 import Foundation
 
 /// Hand test mode (Jason's OK 01:49 JST 12-24): the scheme "myPod iPhone (fake music)" runs the
-/// app in the Simulator with the launch argument `-FakeMusic`. The store then gets this fake
-/// library and a player that plays nothing but moves in real time, and the walk's generated
-/// covers (`SimWalkCovers`). The person drives every screen; `SimWalkRun` does not run.
-/// Only in a Debug build for the Simulator (or a `SIM_WALK` build): never on a device, never in
-/// TestFlight (Release) or the store build (Store). The walk (`-SimWalk`) keeps its own data.
+/// app in the Simulator with the launch argument `-FakeMusic`. The store then gets this library
+/// and a player that plays nothing but moves in real time. The person drives every screen;
+/// `SimWalkRun` does not run. Only in a Debug build for the Simulator (or a `SIM_WALK` build):
+/// never on a device, never in TestFlight (Release) or the store build (Store). The walk
+/// (`-SimWalk`) keeps its own data.
 ///
-/// All names are made up. Albums have short and long names; "Ka" has one song, "Pell" has no
-/// cover, and the first song of "Zu" is 20 s long, so a song end is quick to see.
+/// Real albums (Jason 02:26-02:29 JST 12-24): real names, track titles and lengths, and covers
+/// loaded at run time from Apple's image server at the phone's sizes (300 and 1200 px) through
+/// the normal cover path and disk store; with no network they fail as on a phone. The table is
+/// text only, made by scripts/simhand/covers.py from Apple's public iTunes lookup; no picture
+/// or audio file is in the repo. Test cases: "Her Majesty" (Abbey Road) is 25 s, a single has
+/// one song, a long and a short album title, and the made-up album "Pell" has no cover.
 @MainActor final class SimHandLibrary: Library {
-    static let albumNames = [
-        "Zu", "Q7", "Ilo", "Marrowfen", "Tinfoil Orchard", "Quellby Lane Sessions", "Velmora",
-        "The Pocket Sundial Recordings, Part One", "Brannik", "Ostra Vell", "Lumo Lumo",
-        "Fennick and the Paper Kites of Upper Wendale (Hand Test Long Title Edition)", "Hollin",
-        "Saffra Grey", "Nebbit", "Twelve Copper Ottermills", "Dunmorrow", "Wisp & Wren of Calder Fell",
-        "Yarrowby", "Pell", "Ka", "Ombrel", "Glimmerhusk", "Tessaly North", "Vo",
-        "Kettleburn Radio Hour, Vol. 2", "Arlo Quince", "Mistlefen", "Rundle", "Sorrel Junction",
+    /// Album, artist, cover address (with no size part), and the songs (title, seconds).
+    static let albums: [(name: String, artist: String, cover: String?, songs: [(String, Int)])] = [
+        ("Abbey Road (2019 Mix)", "The Beatles", "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/48/53/43/485343e3-dd6a-0034-faec-f4b6403f8108/13UMGIM63890.rgb.jpg",
+         [("Come Together (2019 Mix)", 260), ("Something (2019 Mix)", 182), ("Maxwell's Silver Hammer (2019 Mix)", 208), ("Oh! Darling (2019 Mix)", 207), ("Octopus's Garden (2019 Mix)", 171), ("I Want You (She's So Heavy) [2019 Mix]", 467), ("Here Comes the Sun (2019 Mix)", 186), ("Because (2019 Mix)", 166), ("You Never Give Me Your Money (2019 Mix)", 243), ("Sun King (2019 Mix)", 146), ("Mean Mr. Mustard (2019 Mix)", 66), ("Her Majesty (2019 Mix)", 25)]),
+        ("21", "Adele", "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/eb/ca/25/ebca2596-cd1e-b295-91a3-771c868d0a79/191404113868.png",
+         [("Rolling in the Deep", 228), ("Rumour Has It", 223), ("Turning Tables", 250), ("Don't You Remember", 243), ("Set Fire to the Rain", 243), ("He Won't Go", 278), ("Take It All", 228), ("I'll Be Waiting", 241), ("One and Only", 348), ("Lovesong", 316), ("Someone Like You", 285), ("I Found a Boy", 217)]),
+        ("1989 (Taylor's Version) [Deluxe]", "Taylor Swift", "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/8e/35/6c/8e356cc2-0be4-b83b-d29e-b578623df2ac/23UM1IM34052.rgb.jpg",
+         [("Welcome To New York (Taylor's Version)", 213), ("Blank Space (Taylor's Version)", 232), ("Style (Taylor's Version)", 231), ("Out Of The Woods (Taylor's Version)", 236), ("All You Had To Do Was Stay (Taylor's Version)", 193), ("Shake It Off (Taylor's Version)", 219), ("I Wish You Would (Taylor's Version)", 208), ("Bad Blood (Taylor's Version)", 211), ("Wildest Dreams (Taylor's Version)", 220), ("How You Get The Girl (Taylor's Version)", 248), ("This Love (Taylor’s Version)", 250), ("I Know Places (Taylor's Version)", 196)]),
+        ("Sgt. Pepper's Lonely Hearts Club Band (2017 Mix)", "The Beatles", "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/64/85/d2/6485d219-91ac-5481-2668-7eab1320436d/21UMGIM57007.rgb.jpg",
+         [("Sgt. Pepper's Lonely Hearts Club Band (2017 Mix)", 122), ("With A Little Help From My Friends (2017 Mix)", 165), ("Lucy In The Sky With Diamonds (2017 Mix)", 208), ("Getting Better (2017 Mix)", 167), ("Fixing A Hole (2017 Mix)", 158), ("She's Leaving Home (2017 Mix)", 206), ("Being For The Benefit Of Mr. Kite! (2017 Mix)", 159), ("Within You Without You (2017 Mix)", 308), ("When I'm Sixty-Four (2017 Mix)", 160), ("Lovely Rita (2017 Mix)", 166), ("Good Morning Good Morning (2017 Mix)", 154), ("Sgt. Pepper's Lonely Hearts Club Band (Reprise) [2017 Mix]", 81)]),
+        ("Born to Run", "Bruce Springsteen", "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/0a/02/f7/0a02f7a1-ca2a-c0d7-7192-50314971721f/884977157031.jpg",
+         [("Thunder Road", 289), ("Tenth Avenue Freeze-Out", 191), ("Night", 181), ("Backstreets", 392), ("Born to Run", 270), ("She's the One", 270), ("Meeting Across the River", 199), ("Jungleland", 573)]),
+        ("Thriller", "Michael Jackson", "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/32/4f/fd/324ffda2-9e51-8f6a-0c2d-c6fd2b41ac55/074643811224.jpg",
+         [("Wanna Be Startin' Somethin'", 363), ("Baby Be Mine", 260), ("The Girl Is Mine (with Paul McCartney)", 222), ("Thriller", 359), ("Beat It", 258), ("Billie Jean", 294), ("Human Nature", 246), ("P.Y.T. (Pretty Young Thing)", 238), ("The Lady in My Life", 298)]),
+        ("Rumours", "Fleetwood Mac", "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/4d/13/ba/4d13bac3-d3d5-7581-2c74-034219eadf2b/081227970949.jpg",
+         [("Second Hand News", 176), ("Dreams", 258), ("Never Going Back Again", 134), ("Don't Stop", 193), ("Go Your Own Way", 224), ("Songbird", 201), ("The Chain", 268), ("You Make Loving Fun", 214), ("I Don't Want to Know", 197), ("Oh Daddy", 236), ("Gold Dust Woman", 296)]),
+        ("MTV Unplugged In New York (Live Acoustic)", "Nirvana", "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/46/24/33/462433f9-ee74-2d60-4538-859826a7bed7/00720642472729.rgb.jpg",
+         [("About a Girl (Live Acoustic)", 218), ("Come As You Are (Live Acoustic)", 254), ("Jesus Doesn't Want Me for a Sunbeam (Live Acoustic)", 277), ("The Man Who Sold the World (Live Acoustic)", 261), ("Pennyroyal Tea (Live Acoustic)", 221), ("Dumb (Live Acoustic)", 173), ("Polly (Live Acoustic)", 196), ("On a Plain (Live Acoustic)", 225), ("Something In the Way (Live Acoustic)", 242), ("Plateau (Live Acoustic)", 218), ("Oh, Me (Live Acoustic)", 206), ("Lake of Fire (Live Acoustic)", 176)]),
+        ("OK Computer", "Radiohead", "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/07/60/ba/0760ba0f-148c-b18f-d0ff-169ee96f3af5/634904078164.png",
+         [("Airbag", 288), ("Paranoid Android", 387), ("Subterranean Homesick Alien", 268), ("Exit Music (For a Film)", 267), ("Let Down", 300), ("Karma Police", 264), ("Fitter Happier", 117), ("Electioneering", 231), ("Climbing Up the Walls", 285), ("No Surprises", 229), ("Lucky", 259), ("The Tourist", 327)]),
+        ("Random Access Memories", "Daft Punk", "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/e8/43/5f/e8435ffa-b6b9-b171-40ab-4ff3959ab661/886443919266.jpg",
+         [("Give Life Back to Music", 274), ("The Game of Love", 322), ("Giorgio by Moroder", 545), ("Within", 229), ("Instant Crush", 338), ("Lose Yourself to Dance", 354), ("Touch", 499), ("Get Lucky", 370), ("Beyond", 290), ("Motherboard", 342), ("Fragments of Time", 280), ("Doin' it Right", 251)]),
+        ("good kid, m.A.A.d city (Deluxe Version)", "Kendrick Lamar", "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/36/86/ec/3686ec99-dec4-0a01-8b74-2d8a9a0263a7/12UMGIM52988.rgb.jpg",
+         [("Sherane a.k.a Master Splinter’s Daughter", 273), ("Bitch, Don’t Kill My Vibe", 311), ("Backseat Freestyle", 213), ("The Art of Peer Pressure", 325), ("Money Trees (feat. Jay Rock)", 387), ("Poetic Justice (feat. Drake)", 300), ("Good Kid", 214), ("m.A.A.d city (feat. MC Eiht)", 350), ("Swimming Pools (Drank) [Extended Version]", 314), ("Sing About Me, I'm Dying of Thirst", 724), ("Real (feat. Anna Wise)", 443), ("Compton (feat. Dr. Dre)", 248)]),
+        ("Back to Black", "Amy Winehouse", "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/cf/3f/09/cf3f0994-980d-d8ed-088d-ae89af256b73/15UMGIM24224.rgb.jpg",
+         [("Rehab", 215), ("You Know I'm No Good", 257), ("Me & Mr. Jones", 153), ("Just Friends", 193), ("Back to Black", 241), ("Love Is a Losing Game", 155), ("Tears Dry On Their Own", 186), ("Wake Up Alone", 222), ("Some Unholy War", 143), ("He Can Only Hold Her", 167), ("Addicted", 165)]),
+        ("WHEN WE ALL FALL ASLEEP, WHERE DO WE GO?", "Billie Eilish", "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/1a/37/d1/1a37d1b1-8508-54f2-f541-bf4e437dda76/19UMGIM05028.rgb.jpg",
+         [("!!!!!!!", 14), ("bad guy", 194), ("xanny", 244), ("you should see me in a crown", 181), ("all the good girls go to hell", 169), ("wish you were gay", 222), ("when the party's over", 196), ("8", 173), ("my strange addiction", 180), ("bury a friend", 193), ("ilomilo", 156), ("listen before i go", 243)]),
+        ("My Beautiful Dark Twisted Fantasy (Deluxe Edition)", "Kanye West", "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/37/da/7c/37da7cc5-2b6f-9bb8-30ba-8a8c3be3e16a/00602527584973.rgb.jpg",
+         [("Dark Fantasy", 281), ("Gorgeous (feat. Kid Cudi & Raekwon)", 358), ("Power", 292), ("All of the Lights (Interlude)", 62), ("All of the Lights", 300), ("Monster (feat. JAŸ-Z, Rick Ross, Nicki Minaj & Bon Iver)", 379), ("So Appalled (feat. JAŸ-Z, Pusha T, Prynce Cy Hi, Swizz Beatz & RZA)", 398), ("Devil In a New Dress (feat. Rick Ross)", 353), ("Runaway (feat. Pusha T)", 548), ("Hell of a Life", 328), ("Blame Game (feat. John Legend)", 470), ("Lost In the World (feat. Bon Iver)", 257)]),
+        ("The Miseducation of Lauryn Hill", "Lauryn Hill", "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/09/6b/55/096b55c4-ee8f-23bd-df8f-0ca0821f3028/886446727189.jpg",
+         [("Intro", 47), ("Lost Ones", 334), ("Ex-Factor", 327), ("To Zion (feat. Carlos Santana)", 369), ("Doo Wop (That Thing)", 320), ("Superstar", 297), ("Final Hour", 256), ("When It Hurts so Bad", 342), ("I Used to Love Him (feat. Mary J. Blige)", 340), ("Forgive Them Father", 315), ("Every Ghetto, Every City", 315), ("Nothing Even Matters (feat. D'Angelo)", 351)]),
+        ("Kind of Blue", "Miles Davis", "https://is1-ssl.mzstatic.com/image/thumb/Music/7f/9f/d6/mzi.vtnaewef.jpg",
+         [("So What", 548), ("Freddie Freeloader", 588), ("Blue In Green", 336), ("All Blues", 693), ("Flamenco Sketches", 561)]),
+        ("Songs In The Key Of Life", "Stevie Wonder", "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/d1/f4/bb/d1f4bbe5-bac3-2cdb-eebb-bb30b0fbde4e/19UMGIM40715.rgb.jpg",
+         [("Love's In Need Of Love Today", 426), ("Have A Talk With God", 162), ("Village Ghetto Land", 205), ("Contusion", 226), ("Sir Duke", 234), ("I Wish", 252), ("Knocks Me Off My Feet", 216), ("Pastime Paradise", 208), ("Summer Soft", 254), ("Ordinary Pain", 383), ("Isn't She Lovely", 394), ("Joy Inside My Tears", 390)]),
+        ("RENAISSANCE", "Beyoncé", "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/fe/ba/43/feba43be-99e8-ad8c-9fad-1bfdea7a4e98/196589344267.jpg",
+         [("I'M THAT GIRL", 208), ("COZY", 210), ("ALIEN SUPERSTAR", 215), ("CUFF IT", 225), ("ENERGY (feat. BEAM)", 117), ("BREAK MY SOUL", 278), ("CHURCH GIRL", 224), ("PLASTIC OFF THE SOFA", 254), ("VIRGO'S GROOVE", 369), ("MOVE (feat. Grace Jones & Tems)", 203), ("HEATED", 261), ("THIQUE", 245)]),
+        ("AM", "Arctic Monkeys", "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/69/9c/b5/699cb5d6-115c-ff73-9d26-e57ea4350d72/887828031795.png",
+         [("Do I Wanna Know?", 272), ("R U Mine?", 202), ("One for the Road", 206), ("Arabella", 207), ("I Want It All", 184), ("No. 1 Party Anthem", 243), ("Mad Sounds", 215), ("Fireside", 181), ("Why'd You Only Call Me When You're High?", 161), ("Snap Out of It", 193), ("Knee Socks", 258), ("I Wanna Be Yours", 184)]),
+        ("Melodrama", "Lorde", "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/58/11/b1/5811b172-e180-25a6-69e6-4385fbbfb5dc/17UM1IM02207.rgb.jpg",
+         [("Green Light", 235), ("Sober", 197), ("Homemade Dynamite", 190), ("The Louvre", 271), ("Liability", 172), ("Hard Feelings/Loveless", 367), ("Sober II (Melodrama)", 179), ("Writer In the Dark", 217), ("Supercut", 278), ("Liability (Reprise)", 136), ("Perfect Places", 222)]),
+        ("Purple Rain", "Prince & The Revolution", "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/00/17/f2/0017f24f-e580-b77a-71a8-1bc7b75881bf/603497822065.jpg",
+         [("Let's Go Crazy", 279), ("Take Me with U", 234), ("The Beautiful Ones", 314), ("Computer Blue", 240), ("Darling Nikki", 254), ("When Doves Cry", 354), ("I Would Die 4 U", 170), ("Baby I'm a Star", 264), ("Purple Rain", 522)]),
+        ("The Rise and Fall of Ziggy Stardust and the Spiders from Mars (2012 Remaster)", "David Bowie", "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/5f/fa/56/5ffa56c2-ea1f-7a17-6bad-192ff9b6476d/825646124206.jpg",
+         [("Five Years (2012 Remaster)", 284), ("Soul Love (2012 Remaster)", 214), ("Moonage Daydream (2012 Remaster)", 281), ("Starman (2012 Remaster)", 254), ("It Ain't Easy (2012 Remaster)", 178), ("Lady Stardust (2012 Remaster)", 201), ("Star (2012 Remaster)", 168), ("Hang on to Yourself (2012 Remaster)", 160), ("Ziggy Stardust (2012 Remaster)", 194), ("Suffragette City (2012 Remaster)", 206), ("Rock 'n' Roll Suicide (2012 Remaster)", 178)]),
+        ("Come Away With Me (Super Deluxe Edition)", "Norah Jones", "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/80/7b/02/807b023b-fb9e-de08-4c62-dd45d7d2317e/22UMGIM10696.rgb.jpg",
+         [("Don't Know Why", 186), ("Seven Years", 145), ("Cold Cold Heart", 219), ("Feelin' The Same Way", 177), ("Come Away With Me", 198), ("Shoot The Moon", 237), ("Turn Me On", 155), ("Lonestar", 186), ("I've Got To See You Again", 253), ("Painter Song", 162), ("One Flight Down", 186), ("Nightingale", 252)]),
+        ("After Hours", "The Weeknd", "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/2b/b9/fe/2bb9fef5-d7f3-8345-25a9-db0e79fde4e4/20UMGIM11048.rgb.jpg",
+         [("Alone Again", 250), ("Too Late", 240), ("Hardest To Love", 211), ("Scared To Live", 191), ("Snowchild", 247), ("Escape From LA", 356), ("Heartless", 198), ("Faith", 283), ("Blinding Lights", 200), ("In Your Eyes", 238), ("Save Your Tears", 216), ("Repeat After Me (Interlude)", 196)]),
+        ("serena joy - Single", "Olivia Rodrigo", "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/74/88/51/748851f3-26da-36f5-65a3-d41fe0b292ec/26UM1IM06641.rgb.jpg",
+         [("serena joy", 186)]),
+        ("Pell", "Odo", nil, [("Opening", 141), ("Low Lanterns", 198), ("Kite String", 176)]),
     ]
-    static let artistNames = [
-        "Odo", "The Brannik Four", "Saffra Grey", "Lumo", "Mirabel Ostrander and the Long Weekend Choir", "Pim",
-    ]
-    static let songNames = [
-        "Opening", "Low Lanterns", "Fen", "Kite String", "A Song That Takes Its Time Getting to the Point",
-        "Ottermill", "Hum", "Northern Glass", "Paper Boat", "Sundial", "Wren", "Copper Rain", "Quiet Engine",
-        "Tessaly", "Vell", "Last Light at Calder Fell (Hand Test Long Song Title)",
-    ]
-    static let oneSong = albumNames.firstIndex(of: "Ka")!
-    static let noCover = albumNames.firstIndex(of: "Pell")!
 
-    static let songs: [Track] = albumNames.indices.flatMap { a in
-        let artist = artistNames[a % artistNames.count]
-        let album = Album(id: "applemusic:album:sh\(a)", name: albumNames[a], artist: artist)
-        let count = a == oneSong ? 1 : 4 + (a * 5) % 11
-        return (0..<count).map { n in
-            let id = firstSong(of: a) + n
-            let cover = a != noCover
-            return Track(id: "applemusic:song:sh\(id)", title: songNames[(a * 3 + n) % songNames.count], artist: artist,
-                         duration: a == 0 && n == 0 ? 20 : Double(120 + (a * 37 + n * 53) % 220),
-                         coverID: cover ? SimWalk.cover(a, 300) : nil, album: album, disc: 1, number: n + 1,
-                         largeCoverID: cover ? SimWalk.cover(a, 1200) : nil)
+    static let songs: [Track] = albums.indices.flatMap { a in
+        let entry = albums[a]
+        let album = Album(id: "applemusic:album:sh\(a)", name: entry.name, artist: entry.artist)
+        let first = albums[..<a].reduce(0) { $0 + $1.songs.count }
+        return entry.songs.indices.map { n in
+            Track(id: "applemusic:song:sh\(first + n)", title: entry.songs[n].0, artist: entry.artist,
+                  duration: Double(entry.songs[n].1), coverID: entry.cover.map { $0 + "/300x300bb.jpg" },
+                  album: album, disc: 1, number: n + 1, largeCoverID: entry.cover.map { $0 + "/1200x1200bb.jpg" })
         }
-    }
-    /// The number of songs before album `a`, for unique song IDs.
-    private static func firstSong(of a: Int) -> Int {
-        (0..<a).reduce(0) { $0 + ($1 == oneSong ? 1 : 4 + ($1 * 5) % 11) }
     }
 
     static let listNames = ["Zz", "Hand Mix", "Long Drives Through the Imaginary Countryside at Dawn", "Short Ones", "Everything Once"]
@@ -54,10 +87,12 @@ import Foundation
         Playlist(id: "applemusic:playlist:sh\($0)", name: listNames[$0], tracks: [], trackCount: listSongs($0).count)
     }
 
-    /// Playlist `p`'s songs: a fixed step through all songs; "Short Ones" starts with the 20 s song.
+    /// Playlist `p`'s songs: a fixed step through all songs; "Short Ones" holds the shortest
+    /// songs, shortest first ("!!!!!!!" 14 s, "Her Majesty" 25 s).
     static func listSongs(_ p: Int) -> [Track] {
-        let count = [3, 18, 40, 6, songs.count][p]
-        let step = [5, 7, 3, 11, 1][p]
+        if p == 3 { return Array(songs.sorted { $0.duration < $1.duration }.prefix(6)) }
+        let count = min([3, 18, 40, 0, songs.count][p], songs.count)
+        let step = [5, 7, 3, 1, 1][p]
         return (0..<count).map { songs[($0 * step) % songs.count] }
     }
 

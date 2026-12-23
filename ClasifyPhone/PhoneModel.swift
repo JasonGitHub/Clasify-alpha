@@ -29,10 +29,10 @@ final class PhoneModel {
     /// Move-120 plan 3 (Jason "Yes quite smooth" 14:23 JST 12-19, build 138): the push, the pop
     /// and the doors take their place from the app's own 120 Hz clock (`frameRate.driver`).
     var moveDriver: MoveDriver? { Features(.phone).clockMoves ? frameRate.driver : nil }
-    /// The Simulator walk's and hand mode's covers (`SimWalk`, `SimHand`), nil in every other
-    /// build: the network as before.
+    /// The Simulator walk's covers (`SimWalk`), nil in every other build and in hand mode
+    /// (`SimHand`, real covers): the network as before.
     #if SIM_WALK || (DEBUG && targetEnvironment(simulator))
-    nonisolated static let walkCovers: ArtworkLoader.CoverFetch? = SimWalk.fake ? SimWalk.coverFetch : nil
+    nonisolated static let walkCovers: ArtworkLoader.CoverFetch? = SimWalk.on ? SimWalk.coverFetch : nil
     #else
     nonisolated static let walkCovers: ArtworkLoader.CoverFetch? = nil
     #endif

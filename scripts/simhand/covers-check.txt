@@ -1,0 +1,50 @@
+check Abbey Road (2019 Mix): 300 -> 200 image/jpeg (300, 300) 44535 bytes ok
+check Abbey Road (2019 Mix): 1200 -> 200 image/jpeg (1200, 1200) 522217 bytes ok
+check 21: 300 -> 200 image/jpeg (300, 300) 21903 bytes ok
+check 21: 1200 -> 200 image/jpeg (1200, 1200) 273659 bytes ok
+check 1989 (Taylor's Version) [Deluxe]: 300 -> 200 image/jpeg (300, 300) 26436 bytes ok
+check 1989 (Taylor's Version) [Deluxe]: 1200 -> 200 image/jpeg (1200, 1200) 512168 bytes ok
+check Sgt. Pepper's Lonely Hearts Club Band (2017 Mix): 300 -> 200 image/jpeg (300, 300) 48012 bytes ok
+check Sgt. Pepper's Lonely Hearts Club Band (2017 Mix): 1200 -> 200 image/jpeg (1200, 1200) 606816 bytes ok
+check Born to Run: 300 -> 200 image/jpeg (300, 300) 25917 bytes ok
+check Born to Run: 1200 -> 200 image/jpeg (1200, 1200) 295731 bytes ok
+check Thriller: 300 -> 200 image/jpeg (300, 300) 27585 bytes ok
+check Thriller: 1200 -> 200 image/jpeg (1200, 1200) 347178 bytes ok
+check Rumours: 300 -> 200 image/jpeg (300, 300) 21873 bytes ok
+check Rumours: 1200 -> 200 image/jpeg (1200, 1200) 227166 bytes ok
+check MTV Unplugged In New York (Live Acoustic): 300 -> 200 image/jpeg (300, 299) 40167 bytes ok, not 300 square
+check MTV Unplugged In New York (Live Acoustic): 1200 -> 200 image/jpeg (1200, 1195) 380020 bytes ok, not 1200 square
+check OK Computer: 300 -> 200 image/jpeg (300, 300) 32514 bytes ok
+check OK Computer: 1200 -> 200 image/jpeg (1200, 1200) 291462 bytes ok
+check Random Access Memories: 300 -> 200 image/jpeg (300, 300) 15262 bytes ok
+check Random Access Memories: 1200 -> 200 image/jpeg (1200, 1200) 120263 bytes ok
+check good kid, m.A.A.d city (Deluxe Version): 300 -> 200 image/jpeg (300, 300) 32027 bytes ok
+check good kid, m.A.A.d city (Deluxe Version): 1200 -> 200 image/jpeg (1200, 1200) 379666 bytes ok
+check Back to Black: 300 -> 200 image/jpeg (300, 300) 30439 bytes ok
+check Back to Black: 1200 -> 200 image/jpeg (1200, 1200) 351779 bytes ok
+check WHEN WE ALL FALL ASLEEP, WHERE DO WE GO?: 300 -> 200 image/jpeg (300, 300) 12626 bytes ok
+check WHEN WE ALL FALL ASLEEP, WHERE DO WE GO?: 1200 -> 200 image/jpeg (1200, 1200) 171834 bytes ok
+check My Beautiful Dark Twisted Fantasy (Deluxe Edition): 300 -> 200 image/jpeg (300, 300) 16181 bytes ok
+check My Beautiful Dark Twisted Fantasy (Deluxe Edition): 1200 -> 200 image/jpeg (1200, 1200) 197426 bytes ok
+check The Miseducation of Lauryn Hill: 300 -> 200 image/jpeg (300, 300) 48998 bytes ok
+check The Miseducation of Lauryn Hill: 1200 -> 200 image/jpeg (1200, 1200) 659799 bytes ok
+check Kind of Blue: 300 -> 200 image/jpeg (300, 300) 27069 bytes ok
+check Kind of Blue: 1200 -> 200 image/jpeg (600, 600) 61116 bytes ok, not 1200 square
+check Songs In The Key Of Life: 300 -> 200 image/jpeg (300, 300) 33982 bytes ok
+check Songs In The Key Of Life: 1200 -> 200 image/jpeg (1200, 1200) 354729 bytes ok
+check RENAISSANCE: 300 -> 200 image/jpeg (300, 300) 13323 bytes ok
+check RENAISSANCE: 1200 -> 200 image/jpeg (1200, 1200) 159816 bytes ok
+check AM: 300 -> 200 image/jpeg (300, 300) 13291 bytes ok
+check AM: 1200 -> 200 image/jpeg (1200, 1200) 103046 bytes ok
+check Melodrama: 300 -> 200 image/jpeg (300, 300) 35751 bytes ok
+check Melodrama: 1200 -> 200 image/jpeg (1200, 1200) 462436 bytes ok
+check Purple Rain: 300 -> 200 image/jpeg (300, 300) 47048 bytes ok
+check Purple Rain: 1200 -> 200 image/jpeg (1200, 1200) 429222 bytes ok
+check The Rise and Fall of Ziggy Stardust and the Spiders from Mars (2012 Remaster): 300 -> 200 image/jpeg (300, 300) 38346 bytes ok
+check The Rise and Fall of Ziggy Stardust and the Spiders from Mars (2012 Remaster): 1200 -> 200 image/jpeg (1200, 1200) 566304 bytes ok
+check Come Away With Me (Super Deluxe Edition): 300 -> 200 image/jpeg (300, 300) 23945 bytes ok
+check Come Away With Me (Super Deluxe Edition): 1200 -> 200 image/jpeg (1200, 1200) 214691 bytes ok
+check After Hours: 300 -> 200 image/jpeg (300, 300) 21559 bytes ok
+check After Hours: 1200 -> 200 image/jpeg (1200, 1200) 469329 bytes ok
+check serena joy - Single: 300 -> 200 image/jpeg (300, 300) 48089 bytes ok
+check serena joy - Single: 1200 -> 200 image/jpeg (1200, 1200) 475183 bytes ok
