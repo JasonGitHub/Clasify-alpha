@@ -13,17 +13,20 @@ import Testing
     @Test func nextPreviousAndOpenAreTheFingersTaps() throws {
         var s = InnerHostSnapshotTests.wide()  // album 4 of 9 in the middle
         #expect(InnerAccess.label(s) == "Album 4, Artist 4" && InnerAccess.value(s) == "Album 5 of 9")
-        #expect(InnerAccess.step(s, by: 1) == .flowTap(index: 5) && InnerAccess.step(s, by: -1) == .flowTap(index: 3))
-        let next = try #require(InnerAccess.step(s, by: 1))
-        _ = reduce(&s, next, Self.at(200))
+        #expect(InnerAccess.step(s, by: 1, place: 4) == [.flowDrag(travel: -1), .flowLift(velocity: 0)])
+        #expect(InnerAccess.step(s, by: -1, place: 4) == [.flowDrag(travel: 1), .flowLift(velocity: 0)])
+        for a in InnerAccess.step(s, by: 1, place: s.innerPlace(at: 200)) { _ = reduce(&s, a, Self.at(200)) }
         #expect(s.innerIndex == 5 && !s.inner.open)
+        // Codex on #1224: Next then Previous at once, during the glide, brings album 4 back and opens nothing.
+        for a in InnerAccess.step(s, by: -1, place: s.innerPlace(at: 200.05)) { _ = reduce(&s, a, Self.at(200.05)) }
+        #expect(s.innerIndex == 4 && !s.inner.open)
         let open = try #require(InnerAccess.open(s))
         _ = reduce(&s, open, Self.at(203))
         #expect(s.inner.open)
         // At the ends there is no next or previous album.
         var first = InnerHostSnapshotTests.wide()
         _ = reduce(&first, .flowTap(index: 0), Self.at(200))
-        #expect(InnerAccess.step(first, by: -1) == nil && InnerAccess.step(first, by: 1) == .flowTap(index: 1))
+        #expect(InnerAccess.step(first, by: -1, place: 0).isEmpty && InnerAccess.step(first, by: 1, place: 0).count == 2)
         #expect(InnerAccess.row(1, Track(id: "x", title: "Song 2", artist: "a", duration: 163)) == "2, Song 2, 2:43")
     }
 

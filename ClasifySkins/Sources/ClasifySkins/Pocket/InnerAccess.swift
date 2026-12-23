@@ -25,10 +25,19 @@ enum InnerAccess {
         state.coverFlowAlbums.indices.contains(state.innerIndex) ? .flowTap(index: state.innerIndex) : nil
     }
 
-    /// The album `by` places on (+1 the next, -1 the previous) comes to the middle; nil at an end.
-    static func step(_ state: AppState, by: Int) -> Action? {
+    /// The album `by` places on from the middle one (+1 the next, -1 the previous) comes to the
+    /// middle, with the strip at `place` now: a drag that ends on it and a lift with no speed,
+    /// never a tap, so a step during a glide cannot open an album (Codex on #1224). Empty at an end.
+    static func step(_ state: AppState, by: Int, place: Double) -> [Action] {
         let to = state.innerIndex + by
-        return state.coverFlowAlbums.indices.contains(to) ? .flowTap(index: to) : nil
+        guard state.coverFlowAlbums.indices.contains(to) else { return [] }
+        return [.flowDrag(travel: place - Double(to)), .flowLift(velocity: 0)]
+    }
+
+    /// The strip's place now, as the screen draws it (Reduce Motion: the middle album at rest).
+    static func place(_ state: AppState, reduceMotion: Bool) -> Double {
+        reduceMotion && state.inner.drag == nil
+            ? Double(state.innerIndex) : state.innerPlace(at: Date.timeIntervalSinceReferenceDate)
     }
 
     /// A song row's label: its number, its title and its time.
@@ -39,19 +48,21 @@ enum InnerAccess {
 
 extension View {
     /// The closed strip as one VoiceOver element (`InnerAccess`).
-    func innerStripAccess(_ state: AppState, input: @escaping @MainActor (Action) -> Void) -> some View {
-        accessibilityElement(children: .ignore)
+    func innerStripAccess(_ state: AppState, reduceMotion: Bool, input: @escaping @MainActor (Action) -> Void) -> some View {
+        let step = { @MainActor (by: Int) in
+            InnerAccess.step(state, by: by, place: InnerAccess.place(state, reduceMotion: reduceMotion)).forEach(input)
+        }
+        return accessibilityElement(children: .ignore)
             .accessibilityLabel(InnerAccess.label(state) ?? "")
             .accessibilityValue(InnerAccess.value(state))
             .accessibilityHint("Opens the album")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { if let a = InnerAccess.open(state) { input(a) } }
             .accessibilityAdjustableAction { direction in
-                let by = direction == .increment ? 1 : direction == .decrement ? -1 : 0
-                if by != 0, let a = InnerAccess.step(state, by: by) { input(a) }
+                if direction == .increment { step(1) } else if direction == .decrement { step(-1) }
             }
-            .accessibilityAction(named: "Next album") { if let a = InnerAccess.step(state, by: 1) { input(a) } }
-            .accessibilityAction(named: "Previous album") { if let a = InnerAccess.step(state, by: -1) { input(a) } }
+            .accessibilityAction(named: "Next album") { step(1) }
+            .accessibilityAction(named: "Previous album") { step(-1) }
     }
 
     /// The open album: its rows and keys stay elements; Close album closes it.

@@ -208,7 +208,7 @@ struct InnerAlbumFrame: View {
             .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
             .innerFade(layout, fadeMode)
             .innerOpenFade(sleeve ? openFade : nil, fold)
-            .innerStripAccess(state, input: input)  // CLA-402: VoiceOver
+            .innerStripAccess(state, reduceMotion: reduceMotion, input: input)  // CLA-402: VoiceOver
             .accessibilityHidden(sleeve)
             InnerTitle(albums: albums, place: place, open: fold, measures: m)
                 .accessibilityHidden(true)  // CLA-402: the strip's element reads the middle album
