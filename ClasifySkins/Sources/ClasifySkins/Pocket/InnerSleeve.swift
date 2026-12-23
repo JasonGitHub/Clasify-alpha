@@ -169,7 +169,9 @@ struct InnerSongRows: View {
 
     var body: some View {
         let songs = state.tracks(in: album.id)
-        let playing = state.current?.playlist == album.id ? songs.firstIndex { $0.id == state.current?.track } : nil
+        // The playing song by its own ID, whatever list it plays from (Codex on #1211: a song
+        // started from Liked Songs opens its album, `innerPlayingAlbum`, and is marked there too).
+        let playing = state.current.flatMap { ref in songs.firstIndex { $0.id == ref.track } }
         let rows = VStack(spacing: 0) {
             ForEach(Array(songs.enumerated()), id: \.offset) { i, song in
                 Button { input(.songTap(row: i)) } label: { row(i, song, on: i == playing) }
@@ -259,28 +261,41 @@ struct InnerSongsWait: View {
     static let names: [CGFloat] = [172, 128, 206, 150, 190, 118, 164, 140]
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { time in
-            let t = time.date.timeIntervalSinceReferenceDate
-            let light = reduceMotion ? nil : (t / 1.5).truncatingRemainder(dividingBy: 1)
-            VStack(spacing: 0) {
-                ForEach(Self.names.indices, id: \.self) { i in
-                    HStack(spacing: 12) {
-                        shape(12, light).padding(.horizontal, 6)
-                        shape(Self.names[i], light)
-                        Spacer(minLength: 0)
-                        shape(28, light)
-                    }
-                    .padding(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 12))
-                    .frame(height: 44)
-                }
-            }
-            .padding(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 12))
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .clipped()
-            .mask(LinearGradient(stops: [.init(color: .black, location: 1 - 36 / 356), .init(color: .clear, location: 1)],
-                                 startPoint: .top, endPoint: .bottom))
-            .opacity(min(1, max(0, (t - since - 0.2) / 0.2)))
+        // With Reduce Motion there is no passing light, but the view must still draw again when
+        // the shapes are due (Codex on #1211: a paused timeline left the page blank).
+        if reduceMotion {
+            TimelineView(.explicit(Self.reveal(since: since))) { time in shapes(at: time.date.timeIntervalSinceReferenceDate, moving: false) }
+        } else {
+            TimelineView(.animation) { time in shapes(at: time.date.timeIntervalSinceReferenceDate, moving: true) }
         }
+    }
+
+    /// The time the shapes are fully shown, for the still timeline.
+    static func reveal(since: Double) -> [Date] { [Date(timeIntervalSinceReferenceDate: since + 0.4)] }
+
+    /// Nothing for 0.2 s, then the shapes come in over 0.2 s.
+    static func opacity(at t: Double, since: Double) -> Double { min(1, max(0, (t - since - 0.2) / 0.2)) }
+
+    private func shapes(at t: Double, moving: Bool) -> some View {
+        let light = moving ? (t / 1.5).truncatingRemainder(dividingBy: 1) : nil
+        return VStack(spacing: 0) {
+            ForEach(Self.names.indices, id: \.self) { i in
+                HStack(spacing: 12) {
+                    shape(12, light).padding(.horizontal, 6)
+                    shape(Self.names[i], light)
+                    Spacer(minLength: 0)
+                    shape(28, light)
+                }
+                .padding(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 12))
+                .frame(height: 44)
+            }
+        }
+        .padding(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 12))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .clipped()
+        .mask(LinearGradient(stops: [.init(color: .black, location: 1 - 36 / 356), .init(color: .clear, location: 1)],
+                             startPoint: .top, endPoint: .bottom))
+        .opacity(Self.opacity(at: t, since: since))
         .accessibilityElement()
         .accessibilityLabel("Loading")
     }

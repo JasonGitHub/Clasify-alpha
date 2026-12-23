@@ -76,6 +76,30 @@ import Testing
         #expect(sum(lit) > sum(plain) + 15, "the playing row is not lit: \(lit) over \(plain)")
     }
 
+    /// Codex on #1211: a song of album 4 that plays from another list (here a Liked list) opens
+    /// album 4 (`innerPlayingAlbum`), so its row is lit there too.
+    @Test func aSongPlayingFromAnotherListIsMarkedOnItsAlbumsPage() throws {
+        var s = Self.opened()
+        let song = s.tracks(in: "applemusic:album:4")[3]
+        s.library.append(Playlist(id: "p.liked", name: "Liked", tracks: [song]))
+        s.current = TrackRef(playlist: "p.liked", track: song.id)
+        s.isPlaying = true
+        let m = InnerMeasures.duo
+        let shot = try shots.render(s, place: 4, fold: 1, "open-playing-elsewhere")
+        let x = m.spine + 16 + 3, rowTop = m.pagesTop + 92 + 2
+        let lit = shots.rgb(shot, x, rowTop + 3 * 44 + 22), plain = shots.rgb(shot, x, rowTop + 2 * 44 + 22)
+        #expect(sum(lit) > sum(plain) + 15, "the playing row is not lit: \(lit) over \(plain)")
+    }
+
+    /// Codex on #1211: with Reduce Motion the wait's timeline does not run, so it must still be
+    /// asked to draw once the shapes are due, or the page stays blank.
+    @Test func withReduceMotionTheWaitStillShowsItsShapes() {
+        let since = 1000.0
+        #expect(InnerSongsWait.opacity(at: since + 0.1, since: since) == 0)
+        let due = InnerSongsWait.reveal(since: since).map(\.timeIntervalSinceReferenceDate)
+        #expect(due.contains { InnerSongsWait.opacity(at: $0, since: since) == 1 }, "no redraw when the shapes are due: \(due)")
+    }
+
     @Test func aPageWaitsForItsSongsAndSaysWhenTheyCannotBeRead() throws {
         var s = Self.waiting()
         #expect(s.innerPage == .loading)
