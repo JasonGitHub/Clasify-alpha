@@ -115,14 +115,14 @@ import Testing
         save(base, "retry-0-cant-reach")
         let ground = CoverEdgeTests.Grey(base)
 
-        // Center: the retry, about one second as in the Simulator, then the read fails again.
+        // Center: the retry; 30 window reads while it loads, then the read fails again and 10
+        // more reads. Counted reads, not a time: a slow runner still reads every step.
         var reads: [(time: Double, change: Double)] = []
         var worst: (change: Double, image: CGImage?) = (0, nil)
         let start = CACurrentMediaTime()
         model.state = Self.retried()
-        var failed = false
-        while CACurrentMediaTime() - start < 1.6 {
-            if !failed && CACurrentMediaTime() - start > 1.0 { model.state = Self.failedAgain(); failed = true }
+        for i in 0..<40 {
+            if i == 30 { model.state = Self.failedAgain() }
             try await BrightnessFadeTests.wait(1.0 / 30)
             guard let image = CoverEdgeTests.windowImage(window) else { continue }
             let change = Self.deviceAreaChange(ground, CoverEdgeTests.Grey(image))
@@ -131,10 +131,29 @@ import Testing
         }
         if let image = worst.image { save(image, "retry-1-most-changed") }
         print("Phone retry frames: \(reads.count), device area change max \(worst.change)")
-        #expect(reads.count > 10, "too few window reads: \(reads.count)")
+        #expect(reads.count >= 36, "too few window reads: \(reads.count) of 40")
         // The device and its cable change the right half a lot (a split screen); text that stays
         // centered, or a phone loading look, does not.
         #expect(worst.change < 12, "a frame drew the setup device on the right (change \(worst.change))")
+    }
+
+    // MARK: The inner album screen's Try Again
+
+    /// The inner album screen (phone on its side) on its own "Can’t Reach Apple Music"
+    /// (`InnerStatesTests.cantReach`). Its Try Again is the same `.select`; the reducer routes it
+    /// to the inner read (`innerRetry`): the inner loading look, the front's frame untouched, so
+    /// the setup device has no way in.
+    @Test func theInnerAlbumScreensTryAgainShowsNoSetupDevice() {
+        var s = InnerStatesTests.cantReach()
+        #expect(s.platform == .phone && s.innerLook == .cantReach, "not on the inner Can’t Reach: \(s.innerLook)")
+        let front = s.stack
+        _ = reduce(&s, .select, InnerStatesTests.at(103))
+        #expect(s.innerLook == .loading, "Try Again did not read again: \(s.innerLook)")
+        #expect(s.stack == front, "Try Again changed the front screens: \(s.top)")
+        #expect(PreviewScreen.of(s.top.screen, in: s) == nil)
+        _ = reduce(&s, .tracksLoaded(token: s.inner.load?.token ?? -1, playlist: Playlist.libraryID, tracks: nil),
+                   InnerStatesTests.at(104))
+        #expect(s.innerLook == .cantReach && PreviewScreen.of(s.top.screen, in: s) == nil)
     }
 
     func save(_ image: CGImage, _ name: String) {
