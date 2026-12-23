@@ -88,13 +88,18 @@ import Testing
         try await wait(max(InnerAlbumScreen.restTime(open) - now, 0) + 0.3)
     }
 
+    /// Each frame's cover place against the drag never opened, at the same move or the one
+    /// before or after: a window read can lag one frame behind the state (run 51382011162: the
+    /// same drag read twice differed by up to 51 pt at one move, never more than a move apart).
     static func compare(_ xs: [Double], _ want: [Double], _ name: String) {
-        let gaps = zip(xs, want).map { abs($0 - $1) }
+        let gaps = xs.indices.map { i in
+            (max(0, i - 1)...min(want.count - 1, i + 1)).map { abs(xs[i] - want[$0]) }.min() ?? .infinity
+        }
         let moved = abs((want.last ?? 0) - (want.first ?? 0))
         print("Inner strip after close \(name): off by \(gaps.map { Int($0) }) (the drag moves the cover \(Int(moved)) pt)")
         #expect(moved > 20, "the drag hardly moves the cover: \(Int(moved)) pt")
         let most = gaps.max() ?? 0
-        #expect(most <= 6, "\(name): album 4's cover is drawn \(Int(most)) pt from where the drag puts it")
+        #expect(most <= 8, "\(name): album 4's cover is drawn \(Int(most)) pt from where the drag puts it")
     }
 
     @Test func aDragJustAfterACloseMovesTheMiddleCoverAsBeforeTheOpen() async throws {

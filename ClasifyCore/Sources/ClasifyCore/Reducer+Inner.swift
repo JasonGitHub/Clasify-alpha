@@ -19,6 +19,10 @@ extension ReducerRun {
             // that gives the shown place, so the end's give is not applied twice.
             let start = s.inner.drag?.start ?? InnerStripPhysics.unGiven(s.innerPlace(at: now), count: count)
             s.inner.glide = nil
+            // #1260: a finger on the strip ends the cover's close (its spring's last part): while
+            // it ran, the screen drew the middle cover as the sleeve, still in the middle, so the
+            // strip moved but its middle cover jumped when the spring rested.
+            s.inner.move = nil
             s.inner.drag = InnerDrag(start: start, travel: travel)
             middle(Int(InnerStripPhysics.pos(start: start, travel: travel, count: count).rounded()))
         case .flowLift(let velocity):
