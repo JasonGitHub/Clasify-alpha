@@ -20,9 +20,13 @@ enum InnerAccess {
         "Album \(state.innerIndex + 1) of \(state.coverFlowAlbums.count)"
     }
 
-    /// The middle album opens (a tap on the middle cover).
-    static func open(_ state: AppState) -> Action? {
-        state.coverFlowAlbums.indices.contains(state.innerIndex) ? .flowTap(index: state.innerIndex) : nil
+    /// The middle album opens: the strip first settles on it (a drag that ends on it and a lift
+    /// with no speed), then a tap on it, so a glide still under way cannot turn the open into a
+    /// move (Codex on #1224). `place`: as for `step`.
+    static func open(_ state: AppState, place: Double) -> [Action] {
+        let i = state.innerIndex
+        guard state.coverFlowAlbums.indices.contains(i) else { return [] }
+        return [.flowDrag(travel: place - Double(i)), .flowLift(velocity: 0), .flowTap(index: i)]
     }
 
     /// The album `by` places on from the middle one (+1 the next, -1 the previous) comes to the
@@ -58,7 +62,7 @@ extension View {
             .accessibilityValue(InnerAccess.value(state))
             .accessibilityHint("Opens the album")
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { if let a = InnerAccess.open(state) { input(a) } }
+            .accessibilityAction { InnerAccess.open(state, place: InnerAccess.place(state)).forEach(input) }
             .accessibilityAdjustableAction { direction in
                 if direction == .increment { step(1) } else if direction == .decrement { step(-1) }
             }

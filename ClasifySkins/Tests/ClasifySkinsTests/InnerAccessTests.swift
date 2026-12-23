@@ -10,7 +10,7 @@ import Testing
 @Suite @MainActor struct InnerAccessTests {
     static func at(_ t: Double) -> Dependencies { Dependencies(now: { t }, random: { _ in 0 }) }
 
-    @Test func nextPreviousAndOpenAreTheFingersTaps() throws {
+    @Test func nextPreviousAndOpenMoveTheStripLikeAFinger() {
         var s = InnerHostSnapshotTests.wide()  // album 4 of 9 in the middle
         #expect(InnerAccess.label(s) == "Album 4, Artist 4" && InnerAccess.value(s) == "Album 5 of 9")
         #expect(InnerAccess.step(s, by: 1, place: 4) == [.flowDrag(travel: -1), .flowLift(velocity: 0)])
@@ -27,8 +27,11 @@ import Testing
         #expect(gliding.inner.glide != nil && gliding.innerIndex == 0)
         for a in InnerAccess.step(gliding, by: 1, place: gliding.innerPlace(at: 300.2)) { _ = reduce(&gliding, a, Self.at(300.2)) }
         #expect(gliding.innerIndex == 1 && !gliding.inner.open)
-        let open = try #require(InnerAccess.open(s))
-        _ = reduce(&s, open, Self.at(203))
+        // Open during a glide (from 1 to 0) still opens the album it names.
+        _ = reduce(&gliding, .flowTap(index: 0), Self.at(400))
+        for a in InnerAccess.open(gliding, place: gliding.innerPlace(at: 400.1)) { _ = reduce(&gliding, a, Self.at(400.1)) }
+        #expect(gliding.inner.open && gliding.innerIndex == 0)
+        for a in InnerAccess.open(s, place: s.innerPlace(at: 203)) { _ = reduce(&s, a, Self.at(203)) }
         #expect(s.inner.open)
         // At the ends there is no next or previous album.
         var first = InnerHostSnapshotTests.wide()
