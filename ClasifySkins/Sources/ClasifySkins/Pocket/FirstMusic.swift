@@ -361,10 +361,26 @@ enum FirstMusic {
     }
 
     /// #1203: the part of the silk drawn on the dark screen, as Hello draws it. `cut` draws the
-    /// word's clear cut, which must part this silk too.
+    /// word's clear cut, which must part this silk too (Codex P2 on a1f843b). So each part is drawn
+    /// in its own clear layer with the cut: the added light ('lighter') is added to the screen as
+    /// one layer, which adds the same as stroke by stroke; the normal part is laid on normally.
     static func drawScreenSilk(_ context: inout GraphicsContext, clock: Double, opacity: Double, light: Double, yScale: Double,
                                cut: (GraphicsContext) -> Void) {
-        FirstHello.drawSilk(&context, clock: clock, opacity: opacity, light: light, yScale: yScale)
+        guard opacity > 0 else { return }
+        if light < 1 {
+            var added = context
+            added.blendMode = .plusLighter
+            added.drawLayer { layer in
+                FirstHello.drawSilk(&layer, clock: clock, opacity: opacity * (1 - light), light: 0, yScale: yScale)
+                cut(layer)
+            }
+        }
+        if light > 0 {
+            context.drawLayer { layer in
+                FirstHello.drawSilk(&layer, clock: clock, opacity: opacity * light, light: 1, yScale: yScale)
+                cut(layer)
+            }
+        }
     }
 
     /// The light screen (`#hlight`): linear-gradient(#f4f8fb, #d6e2ec).
