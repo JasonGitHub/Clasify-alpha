@@ -99,6 +99,14 @@ public enum InnerStripPhysics {
     public static let closeBelow = 0.62, closeLead = 0.18
 
     /// The strip's place while a finger drags it: like `CoverFlowSwipe.pos`, but it gives past the ends.
+    /// The place before the ends' give that `pos` turns into `shown` (its inverse with no travel).
+    public static func unGiven(_ shown: Double, count: Int) -> Double {
+        let last = Double(max(count - 1, 0))
+        if shown < 0 { return shown / give }
+        if shown > last { return last + (shown - last) / give }
+        return shown
+    }
+
     public static func pos(start: Double, travel: Double, count: Int) -> Double {
         let last = Double(max(count - 1, 0))
         let q = start - travel

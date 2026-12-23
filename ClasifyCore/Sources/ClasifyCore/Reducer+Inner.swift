@@ -15,7 +15,9 @@ extension ReducerRun {
         switch action {
         case .flowDrag(let travel):
             guard !s.inner.open else { return }  // an open album: its page takes the finger
-            let start = s.inner.drag?.start ?? s.innerPlace(at: now)
+            // Codex on #1250: a finger that catches the strip past an end starts from the place
+            // that gives the shown place, so the end's give is not applied twice.
+            let start = s.inner.drag?.start ?? InnerStripPhysics.unGiven(s.innerPlace(at: now), count: count)
             s.inner.glide = nil
             s.inner.drag = InnerDrag(start: start, travel: travel)
             middle(Int(InnerStripPhysics.pos(start: start, travel: travel, count: count).rounded()))
