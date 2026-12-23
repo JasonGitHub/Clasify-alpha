@@ -38,7 +38,7 @@ import Testing
         var body: some View {
             PocketScreen(state: model.state, bezel: false)
                 .background { SystemProbe() }
-                .environment(\.pocketMeasures, .phone)
+                .environment(\.pocketMeasures, ReduceMotionOffMoveTests.measures)
                 .environment(\.moveDriver, driver)
                 .environment(\.moveTrace, trace)
                 .environment(\.moveMarker, { AnyView(Color(red: 1, green: 0, blue: 0)) })
@@ -60,6 +60,25 @@ import Testing
     static func see(_ system: Bool) { systemReduceMotion = system }
 
     static var size: CGSize { CGSize(width: Pocket.screenWidth, height: PocketMeasures.phone.screenHeight) }
+
+    /// The phone's measures with a slow push: the phone's curve over `slowPush` seconds. Why (set
+    /// #1263, Mac run of 249c758): a clocked side takes its place from the move clock, which the
+    /// test steps (`stepped`), but it is drawn part way only while SwiftUI's own animation of its
+    /// `moving` runs (`ClockedSide.place`: at rest when `moving` is 0), and that animation runs on
+    /// the wall clock. With the main thread shared with the @MainActor snapshot suites, the window
+    /// reads came 70-200 ms apart, so the 0.28 s animation ended after 2 or 3 reads: the control
+    /// push drew 9 sides part way but only one read showed its marker, and the failing push drew 2
+    /// and no read showed one. Over 1.2 s, SwiftUI's animation spans 6 or more reads at that load,
+    /// and the stepped clock keeps each read part way. The doors keep their own times (only their
+    /// drawn sides are checked).
+    static let slowPush = 1.2
+    static var measures: PocketMeasures {
+        var m = PocketMeasures.phone
+        m.push = PushTiming(time: slowPush, curve: PushTiming.phone.curve)
+        return m
+    }
+    /// After a move: until a slow push's SwiftUI animation has ended, whatever the load.
+    static var settle: Double { slowPush + 0.2 }
 
     static func at(_ screens: [Screen]) -> AppState {
         var s = AppState(platform: .phone)
@@ -200,10 +219,10 @@ import Testing
         let push = try await rig.move(to: [.main, .settings], "\(name) push")
         #expect(!push.between.isEmpty, "\(name): the push drew no side between its ends")
         #expect(midway(push.markers), "\(name): no marker part way in the push")
-        _ = try await rig.run(0.3)
+        _ = try await rig.run(Self.settle)
         let pop = try await rig.move(to: [.main], "\(name) pop")
         #expect(!pop.between.isEmpty, "\(name): the pop drew no side between its ends")
-        _ = try await rig.run(0.3)
+        _ = try await rig.run(Self.settle)
         let doors = try await rig.move(to: [.main, .coverFlow], "\(name) doors")
         #expect(!doors.between.isEmpty, "\(name): the doors drew no side between their ends")
     }
@@ -225,10 +244,10 @@ import Testing
         let push = try await rig.move(to: [.main, .settings], "reduce motion on push")
         #expect(push.between.isEmpty, "reduce motion on: the push drew sides part way: \(push.between)")
         #expect(!Self.midway(push.markers), "reduce motion on: a marker part way in the push")
-        _ = try await rig.run(0.3)
+        _ = try await rig.run(Self.settle)
         let doors = try await rig.move(to: [.main], "reduce motion on pop")
         #expect(doors.between.isEmpty, "reduce motion on: the pop drew sides part way")
-        _ = try await rig.run(0.3)
+        _ = try await rig.run(Self.settle)
         let open = try await rig.move(to: [.main, .coverFlow], "reduce motion on doors")
         #expect(open.between.isEmpty, "reduce motion on: the doors drew sides part way")
     }
@@ -264,10 +283,10 @@ import Testing
         rig.model.reduceMotion = true
         _ = try await rig.run(0.08)
         rig.model.reduceMotion = false
-        _ = try await rig.run(1.0)
+        _ = try await rig.run(Self.settle)
         let pop = try await rig.move(to: [.main], "flip in flight pop")
         #expect(!pop.between.isEmpty, "flip in flight: the pop drew no side between its ends")
-        _ = try await rig.run(0.3)
+        _ = try await rig.run(Self.settle)
         try await Self.expectMoves(rig, "flip in flight")
     }
 }

@@ -51,6 +51,9 @@ struct InnerBar: View {
                     .overlay(shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5))
             }
             .clipShape(RoundedRectangle(cornerRadius: CGFloat(m.barRadius), style: .circular))
+            .overlay(alignment: .topLeading) {  // #1256: over the bar's clip, as the area reaches below the bar
+                if state.innerLineCanDrag { InnerLineTouch(state: state, ref: ref, measures: m, input: input) }
+            }
             .offset(x: CGFloat(m.barLeft), y: CGFloat(m.barTop))
         }
     }
