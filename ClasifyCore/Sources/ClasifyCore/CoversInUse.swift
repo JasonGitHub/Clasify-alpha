@@ -27,6 +27,7 @@ extension AppState {
         // step of the cover ask test: one more cover on the far side than at rest).
         let flowPos = flowFrame != nil && flowFrame == coverFlowFrame ? coverFlowShownPos(at: now) : nil
         ids.formUnion(coverFlowCovers(large: large, at: flowFrame, pos: flowPos))  // CLA-202, CLA-235: playlists too
+        ids.formUnion(innerCoversInUse(large: large, now: now))  // CLA-402: the album screen
         // The iPhone first run (PR C): the person's covers that ride in while "Music" is written.
         if firstRunFade, firstRun.holdsCovers(at: now) {
             ids.formUnion(firstRun.covers)
@@ -48,6 +49,33 @@ extension AppState {
 }
 
 extension AppState {
+    /// CLA-402 (walk log of the first build: "asks with no load: 22 (cover flow album 22; top
+    /// main (half))"): the album screen (a phone on its side, the Duo's inner display) draws its
+    /// strip over the main menu, so its covers were in no use above and no load started for them:
+    /// the middle cover stayed the small copy, and the background and the page waited for it.
+    /// Its covers now: the small covers of the albums the strip can draw (`innerSeen` on each side
+    /// of where it shows), and with `large` (the phone) the large covers of the middle album and
+    /// `coverFlowLargeNear` on each side, as Cover Flow (the large cache holds 5). Empty unless
+    /// the albums show.
+    public func innerCoversInUse(large: Bool, now: Double) -> Set<String> {
+        guard innerLook == .albums else { return [] }
+        let list = coverFlowAlbums
+        guard !list.isEmpty else { return [] }
+        let last = list.count - 1, place = min(max(innerPlace(at: now), 0), Double(last))
+        let down = Int(place.rounded(.down)), up = Int(place.rounded(.up))
+        let small = albumCovers, big = albumLargeCovers
+        var ids = Set(list[max(0, down - Self.innerSeen)...min(last, up + Self.innerSeen)].compactMap { small[$0.id] })
+        if large {
+            let mid = Int(place.rounded()), near = Self.coverFlowLargeNear
+            ids.formUnion(list[max(0, mid - near)...min(last, mid + near)].compactMap { big[$0.id] })
+        }
+        return ids
+    }
+
+    /// The most places on each side of the middle that the album screen's strip draws
+    /// (`InnerMeasures.seen`: 6 on the Duo, 8 on a phone on its side).
+    public static let innerSeen = Int(max(InnerMeasures.duo.seen, InnerMeasures.side.seen))
+
     /// Plan 3 PR 3: Cover Flow's frame while its covers are drawn: Cover Flow and its song panel
     /// (`coverFlowFrame`), and Now Playing reached by the cover's flight (`nowOverCovers`,
     /// `nowOverPanel`), which keeps `PocketCoverFlow` as the screen, the strip built under it for
