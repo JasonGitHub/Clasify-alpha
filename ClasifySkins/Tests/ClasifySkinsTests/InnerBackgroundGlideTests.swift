@@ -219,8 +219,14 @@ import Testing
         }
         let ms = Double(spent.components.attoseconds) / 1e15 / 60 + Double(spent.components.seconds) * 1000 / 60
         print("Inner background glide d: a drag frame's update and draw, \(String(format: "%.2f", ms)) ms on average")
-        // The ease settles in about 0.4 s; then no frame is drawn.
-        try await Self.wait(0.8)
+        // The ease settles about 0.4 s after the last move and then tells the view (`rested`),
+        // which pauses the clock. Waits for that (a busy CI Mac can sleep late), and one more
+        // frame; then no frame is drawn.
+        let rested = rig.cache.rested
+        var waited = 0.0
+        while rig.cache.rested == rested && waited < 5 { try await Self.wait(0.05); waited += 0.05 }
+        #expect(rig.cache.rested != rested, "the ease never settled")
+        try await Self.wait(0.1)
         let before = rig.cache.frames
         try await Self.wait(0.5)
         let after = rig.cache.frames
