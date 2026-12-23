@@ -8,8 +8,8 @@ import SwiftUI
 /// #1247 (Designer 2's rule, 12-23): the colour aims at the blend by the strip's place and eases
 /// to it in about 0.25 s (`InnerBackdropEase`), so a fast swipe never cuts; a picture not ready
 /// keeps the last ready blend; the dark shows only for an album with no cover and before any
-/// picture is ready. The frame clock runs only while the colour moves (`TimelineView`, paused
-/// once settled) and adds no work at rest.
+/// picture is ready. The frame clock runs only while the colour moves (its frames end when the
+/// ease settles) and adds no work at rest.
 ///
 /// Where the pictures are made, and how many stay: `InnerBackdrop.make` runs off the main thread,
 /// in a detached task of this view (`made`), from the cover already in memory (`artwork`). Each
@@ -43,16 +43,16 @@ struct InnerBackground: View {
             InnerBackdropEase.target(album: albums[s.album].id, next: albums[s.next].id, share: s.share,
                                      ready: { picture($0) != nil }, noCover: noCover, last: ease.target)
         } ?? [InnerBackdropEase.dark: 1]
-        // The clock runs only while the colour moves. Reading `rested` here redraws the view when
-        // the ease settles, so the clock pauses then.
-        let settled = cache.rested >= 0 && (ease.isEmpty || ease.settled(at: Date.timeIntervalSinceReferenceDate))
+        // The clock runs only while the colour moves: its frames end when the ease settles
+        // (`InnerGlideSchedule`, 120 a second), and a new aim gives it new frames.
+        let until = ease.isEmpty ? nil : Date(timeIntervalSinceReferenceDate: ease.settleTime)
         // A new task when a drawn album's cover comes into memory, so its picture is made then.
         let key = wanted.map { $0 + (cover($0) == nil ? "-" : "+") }
         ZStack {
             // The mock's `radial-gradient(90% 90% at 50% 20%, #36404a, #1b2026)`.
             EllipticalGradient(colors: [Color(hex: 0x36404a), Color(hex: 0x1b2026)], center: UnitPoint(x: 0.5, y: 0.2),
                                startRadiusFraction: 0, endRadiusFraction: 0.9)
-            TimelineView(.animation(minimumInterval: nil, paused: settled)) { context in
+            TimelineView(InnerGlideSchedule(until: until)) { context in
                 // Before the first aim (a picture of the screen, the first frame): the target at once.
                 let weights = ease.isEmpty ? target : ease.weights(at: context.date.timeIntervalSinceReferenceDate)
                 let _ = cache.countFrame()
@@ -69,7 +69,6 @@ struct InnerBackground: View {
         }
         .onChange(of: target, initial: true) { _, aim in cache.aim(aim) }
         .task(id: key) { await make(wanted) }
-        .task(id: ease.since) { await cache.restWhenSettled() }
     }
 
     /// The album's background picture, if made.
@@ -111,8 +110,6 @@ struct InnerBackground: View {
     @ObservationIgnored var songTops: [String: CGFloat] = [:]
     /// #1247: the background's blend and its ease.
     private(set) var ease = InnerBackdropEase()
-    /// Changes when the ease settles, so the background pauses its frame clock.
-    private(set) var rested = 0
     /// Frames the background's clock drew (tests: the clock stops at rest).
     @ObservationIgnored private(set) var frames = 0
 
@@ -121,15 +118,6 @@ struct InnerBackground: View {
     func aim(_ target: [String: Double]) { ease.aim(target, at: Date.timeIntervalSinceReferenceDate) }
 
     func countFrame() { frames += 1 }
-
-    /// Waits until the ease settles, then tells the background (a new task on each aim).
-    func restWhenSettled() async {
-        guard !ease.isEmpty else { return }
-        let left = ease.settleTime - Date.timeIntervalSinceReferenceDate
-        if left > 0 { try? await Task.sleep(nanoseconds: UInt64((left + 0.02) * 1_000_000_000)) }
-        guard !Task.isCancelled else { return }
-        rested += 1
-    }
 
     /// Keeps `picture` for `id`; the oldest picture not in `drawn` goes first.
     func add(_ picture: CGImage, tint: InnerBackdrop.RGB? = nil, for id: String, keeping drawn: [String]) {

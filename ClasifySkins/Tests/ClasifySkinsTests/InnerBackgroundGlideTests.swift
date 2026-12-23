@@ -121,17 +121,17 @@ import Testing
     }
 
     /// Moves `rig` from `from` to `to` by `step` each frame; the colour of each frame.
-    static func move(_ rig: Rig, from: Double, to: Double, step: Double, _ name: String) async throws -> [(place: Double, color: RGB)] {
+    static func move(_ rig: Rig, from: Double, to: Double, step: Double, _ name: String) async throws -> [(place: Double, color: RGB, time: Double)] {
         rig.model.place = from
         try await wait(0.6)
-        var frames: [(place: Double, color: RGB)] = []
+        var frames: [(place: Double, color: RGB, time: Double)] = []
         var place = from, n = 0
         while (step > 0 && place < to) || (step < 0 && place > to) {
             place = step > 0 ? min(place + step, to) : max(place + step, to)
             rig.model.place = place
             try await wait(1.0 / 60)
             let c = try #require(rig.shown(String(format: "%@-%03d", name, n)), "no window picture at place \(place)")
-            frames.append((place, c))
+            frames.append((place, c, CACurrentMediaTime()))
             n += 1
         }
         let steps = zip(frames.dropFirst(), frames).map { far($0.color, $1.color) }
@@ -190,12 +190,21 @@ import Testing
         }
         let apart = zip(rest.dropFirst(), rest).map { Self.far($0, $1) }.max() ?? 0
         print("Inner background glide c: rest colours \(rest); most apart \(apart)")
+        let spread = rest.flatMap { a in rest.map { Self.far(a, $0) } }.max() ?? 0
         let frames = try await Self.move(rig, from: 0, to: 6, step: 0.34, "c-glide")
         let dark = frames.enumerated().filter { Self.far($0.element.color, base) <= 6 }.map(\.offset)
-        let steps = zip(frames.dropFirst(), frames).map { Self.far($0.color, $1.color) }
         #expect(dark.isEmpty, "the background showed the neutral dark at frames \(dark) of \(frames.count)")
-        let most = steps.max() ?? 0
-        #expect(most <= max(8, apart * 2 / 5), "the colour jumped \(most) in one frame (steps \(steps))")
+        // The ease moves at most `1 - exp(-dt / tau)` of the way in `dt` seconds, and the way is
+        // at most the widest gap between two albums (`spread`): a busy CI Mac reads the window
+        // late, so the bound uses the time measured between two reads. A cut (the old code) moves
+        // the whole way at once.
+        for (b, a) in zip(frames.dropFirst(), frames) {
+            let dt = b.time - a.time
+            let most = Double(spread) * (1 - exp(-dt / InnerBackdropEase.tau)) + 4
+            let step = Self.far(a.color, b.color)
+            #expect(Double(step) <= most, "the colour moved \(step) in \(Int(dt * 1000)) ms at place \(b.place) (at most \(Int(most)))")
+        }
+        print("Inner background glide c: spread \(spread); ms between reads \(zip(frames.dropFirst(), frames).map { Int(($0.time - $1.time) * 1000) })")
     }
 
     /// The frame clock runs only while the colour moves: at rest after a move it draws no more
@@ -219,18 +228,20 @@ import Testing
         }
         let ms = Double(spent.components.attoseconds) / 1e15 / 60 + Double(spent.components.seconds) * 1000 / 60
         print("Inner background glide d: a drag frame's update and draw, \(String(format: "%.2f", ms)) ms on average")
-        // The ease settles about 0.4 s after the last move and then tells the view (`rested`),
-        // which pauses the clock. Waits for that (a busy CI Mac can sleep late), and one more
-        // frame; then no frame is drawn.
-        let rested = rig.cache.rested
-        var waited = 0.0
-        while rig.cache.rested == rested && waited < 5 { try await Self.wait(0.05); waited += 0.05 }
-        #expect(rig.cache.rested != rested, "the ease never settled")
-        try await Self.wait(0.1)
+        // The ease settles about 0.4 s after the last move, and the clock's frames end there.
+        // A busy CI Mac can draw the last of them late: waits (at most 3 s) until no frame came
+        // for 0.3 s, then checks that none comes in 0.5 s.
+        var waited = 0.0, last = rig.cache.frames
+        while waited < 3 {
+            try await Self.wait(0.3); waited += 0.3
+            if rig.cache.frames == last { break }
+            last = rig.cache.frames
+        }
+        #expect(waited < 3, "the clock still drew frames 3 s after the move")
         let before = rig.cache.frames
         try await Self.wait(0.5)
         let after = rig.cache.frames
-        print("Inner background glide d: frames at rest \(before) then \(after)")
+        print("Inner background glide d: frames at rest \(before) then \(after), stopped within \(waited) s")
         #expect(after == before, "the background drew \(after - before) frames at rest")
         #expect(before > 10, "the clock drew only \(before) frames during the drag")
     }
