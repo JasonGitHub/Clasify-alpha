@@ -120,14 +120,21 @@ struct InnerSongPage: View {
         let look = state.innerPage, h = InnerPageHeader.of(measures)
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(album.name).font(.system(size: h.titleSize, weight: .bold)).tracking(-0.2).frame(height: h.titleLine)
+                // No "…" (#1252): a line wider than its room fades out over its last 22 points.
+                FadeLine(Text(album.name).font(.system(size: h.titleSize, weight: .bold)).tracking(-0.2))
+                    .frame(height: h.titleLine)
                     .padding(.trailing, h.titleTrailing)
                 // The mock's `#b2`: on its side, when the whole line does not fit, the minutes go
-                // first. The Duo keeps its line as built.
-                ViewThatFits(in: .horizontal) {
-                    Text(Labels.innerPageLine(album.id, in: state, counted: look == .songs))
-                    if measures != .duo {
-                        Text(Labels.innerPageLine(album.id, in: state, counted: look == .songs, minutes: false))
+                // first, then the rest fades. The Duo fades the whole line.
+                Group {
+                    let line = Text(Labels.innerPageLine(album.id, in: state, counted: look == .songs))
+                    if measures == .duo {
+                        FadeLine(line)
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            line.lineLimit(1).fixedSize()
+                            FadeLine(Text(Labels.innerPageLine(album.id, in: state, counted: look == .songs, minutes: false)))
+                        }
                     }
                 }
                 .font(.system(size: h.lineSize, weight: .medium)).foregroundStyle(Color.white.opacity(0.68)).frame(height: h.lineLine)
@@ -268,8 +275,8 @@ struct InnerSongRows: View {
             .frame(width: 24)
             .font(.system(size: 14, weight: .medium).monospacedDigit())
             .foregroundStyle(Color.white.opacity(0.6))
-            Text(song.title).font(.system(size: CGFloat(measures.rowText), weight: on ? .bold : .medium))
-                .lineLimit(1).truncationMode(.tail)
+            // No "…" (#1252): a long name fades out over its last 22 points, before the time.
+            FadeLine(Text(song.title).font(.system(size: CGFloat(measures.rowText), weight: on ? .bold : .medium)))
                 .frame(maxWidth: .infinity, alignment: .leading)
             // The mock's row weight carries to the time: medium, bold when playing.
             Text(Labels.time(song.duration)).font(.system(size: 14, weight: on ? .bold : .medium).monospacedDigit())
