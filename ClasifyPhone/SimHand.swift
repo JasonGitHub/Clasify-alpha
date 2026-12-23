@@ -179,14 +179,14 @@ import Foundation
 
     private func run() {
         clock?.cancel()
-        let generation = generation
         clock = Task { @MainActor [weak self] in
             if let id = self?.unannounced {
                 try? await Task.sleep(for: .milliseconds(200))
                 guard !Task.isCancelled, let self, self.unannounced == id else { return }
                 self.unannounced = nil
-                self.send?(.trackChanged(id, playing: self.playing, generation: generation))
-                self.send?(.position(self.t, generation: generation))  // a load with a start place sought it first
+                // The newest generation: a seek in the 200 ms gives a new one (Codex on #1262).
+                self.send?(.trackChanged(id, playing: self.playing, generation: self.generation))
+                self.send?(.position(self.t, generation: self.generation))  // a load with a start place sought it first
             }
             while !Task.isCancelled, self?.playing == true {
                 try? await Task.sleep(for: .seconds(1))
