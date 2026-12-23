@@ -62,9 +62,11 @@ import Testing
         #expect(m.spine == m.center && Self.right == 778)
         let h = InnerPageHeader.side
         #expect(h.height == 66 && h.titleSize == 20 && h.titleLine == 25 && h.lineSize == 13 && h.lineLine == 18)
-        #expect(m.spine + h.leading == 500 && m.songPage - h.leading - h.titleTrailing == 258)  // title x 500, 258 wide
+        let titleX: Double = m.spine + Double(h.leading), titleWidth: Double = m.songPage - Double(h.leading + h.titleTrailing)
+        #expect(titleX == 500 && titleWidth == 258)  // title x 500, 258 wide
         #expect(h.lineTrailing - h.titleTrailing == 70)  // 70 free right of the second line
-        #expect(m.spine + h.listLeading + 8 + 24 + h.rowGap == 528)  // row text from x 528
+        let rowText: Double = m.spine + Double(h.listLeading + 8 + 24 + h.rowGap)
+        #expect(rowText == 528)  // row text from x 528
         // The Duo keeps its page.
         let d = InnerPageHeader.duo
         #expect(d.height == 92 && d.top == 6 && d.leading == 28 && d.titleTrailing == 109 && d.lineTrailing == 109)
@@ -105,7 +107,7 @@ import Testing
         let artist = "Artist 4 Longer"
         let full = "\(artist) \u{00B7} 12 songs, 43 min", short = "\(artist) \u{00B7} 12 songs"
         let font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        let room = Self.m.songPage - InnerPageHeader.side.leading - InnerPageHeader.side.lineTrailing  // 188
+        let room: Double = Self.m.songPage - Double(InnerPageHeader.side.leading + InnerPageHeader.side.lineTrailing)  // 188
         func width(_ s: String) -> Double { (s as NSString).size(withAttributes: [.font: font]).width }
         try #require(width(full) > room && width(short) < room - 6, "the case: \(width(full)), \(width(short)) in \(room)")
         let s = Self.opened("Album 4", artist: artist)
