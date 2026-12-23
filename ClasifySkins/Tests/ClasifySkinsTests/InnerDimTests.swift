@@ -12,13 +12,14 @@ import Testing
     let host = InnerHostSnapshotTests()
     let shots = InnerAlbumScreenSnapshotTests()
 
-    /// The middle cover's pixel: in sRGB (`srgb` true, as the dark look's formula reads it) or
+    /// The middle cover's pixel: the saved sRGB bytes (`srgb` true, which the dark look's formula
+    /// maps; `rgb` reads them through `NSColor`, higher, CI on 41989bb: 146 as 161) or
     /// in the picture's own color space, where the dim's black is blended (Codex on #1223, as
     /// `BrightnessSnapshotTests.own`).
     func middle(_ s: AppState, _ name: String, srgb: Bool = true) throws -> (r: Int, g: Int, b: Int) {
         let m = InnerMeasures.duo
         let shot = try host.render(s, InnerAlbumScreenSnapshotTests.duo, name)
-        if srgb { return shots.rgb(shot, m.center, m.top + m.side / 2) }
+        if srgb { return shots.raw(shot, m.center, m.top + m.side / 2) }
         let k = Double(InnerAlbumScreenSnapshotTests.scale)
         let c = shot.colorAt(x: Int(m.center * k), y: Int((m.top + m.side / 2) * k)) ?? .clear
         return (Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
@@ -60,7 +61,7 @@ import Testing
             let renderer = ImageRenderer(content: skin)
             renderer.scale = CGFloat(InnerAlbumScreenSnapshotTests.scale)
             let image = try #require(renderer.cgImage, "\(name): no picture")
-            return shots.rgb(NSBitmapImageRep(cgImage: image), 40, 40)
+            return shots.raw(NSBitmapImageRep(cgImage: image), 40, 40)
         }
         let lit = InnerHostSnapshotTests.wide()
         var dark = lit
@@ -74,19 +75,20 @@ import Testing
     }
 
     /// Codex on #1223: the dark copy draws the open album's song rows (it has no scroll view)
-    /// at the live list's scroll (`InnerBackdropCache.songTops`).
+    /// at the live list's scroll (`InnerBackdropCache.songTops`). Drawn as the copy draws it
+    /// (`pocketSnapshot`), with no live list beside it, which would write its own place.
     @Test func theDarkCopyShowsTheSongRowsWhereTheyAre() throws {
-        var s = InnerSleeveSnapshotTests.opened()
-        s.keepScreenOn = true
-        s.backlightDark = true
+        let s = InnerSleeveSnapshotTests.opened()
         let m = InnerMeasures.duo, k = InnerAlbumScreenSnapshotTests.scale
         func rows(_ top: CGFloat, _ name: String) throws -> [UInt8] {
             let cache = InnerBackdropCache()
             cache.songTops["applemusic:album:4"] = top
-            let skin = PocketSkin(state: s, interactive: false, phone: true, innerCache: cache)
+            let screen = InnerAlbumScreen(state: s, cache: cache)
+                .environment(\.pocketSnapshot, true)
+                .environment(\.innerBackdropCache, cache)
                 .environment(\.artwork, InnerAlbumScreenSnapshotTests.art)
                 .frame(width: InnerAlbumScreenSnapshotTests.duo.width, height: InnerAlbumScreenSnapshotTests.duo.height)
-            let renderer = ImageRenderer(content: skin)
+            let renderer = ImageRenderer(content: screen)
             renderer.scale = CGFloat(k)
             let image = try #require(renderer.cgImage, "\(name): no picture")
             let bitmap = NSBitmapImageRep(cgImage: image)
@@ -98,16 +100,15 @@ import Testing
             var out: [UInt8] = []
             for y in stride(from: m.pagesTop + Double(InnerSongPage.header) + 4, to: m.pagesTop + m.pageSide - 40, by: 2) {
                 for x in stride(from: m.spine + 20, to: m.spine + 300, by: 3) {
-                    let c = shots.rgb(bitmap, x, y)
+                    let c = shots.raw(bitmap, x, y)
                     out.append(UInt8(max(c.r, c.g, c.b)))
                 }
             }
             return out
         }
-        let atTop = try rows(0, "dark-rows-top"), down = try rows(88, "dark-rows-down")
-        #expect((atTop.max() ?? 0) > 40, "no song rows in the dark copy: brightest \(atTop.max() ?? 0)")
+        let atTop = try rows(0, "copy-rows-top"), down = try rows(88, "copy-rows-down")
+        #expect((atTop.max() ?? 0) > 120, "no song rows in the copy: brightest \(atTop.max() ?? 0)")
         let changed = zip(atTop, down).filter { abs(Int($0) - Int($1)) > 20 }.count
-        #expect(changed > 50, "the dark copy's rows do not follow the list's scroll (\(changed) points changed)")
+        #expect(changed > 50, "the copy's rows do not follow the list's scroll (\(changed) points changed)")
     }
 }
-
