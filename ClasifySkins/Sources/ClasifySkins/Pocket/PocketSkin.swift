@@ -347,6 +347,9 @@ public struct PocketSkin: View {
         case .wheelFollow, .wheelFollowEnd: true
         // #1228: the album screen's page under a finger (a swipe to close). Each move clicked.
         case .pageDrag, .pageLift: true
+        // #1283: the bar's progress line under a finger. Each move and the lift clicked. A tap
+        // with no move is `.barSongTap`, a press (`InnerLineFinger.lift`).
+        case .lineDrag, .lineLift, .lineCancel: true
         default: false
         }
     }

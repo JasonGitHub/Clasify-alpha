@@ -167,10 +167,9 @@ import Testing
         let p = phone()
         _ = p.finger([.barPlay], after: 1)
         #expect(p.state.innerLineCanDrag)
-        let t = p.state.t
         let drag = p.finger([0.05, 0.1, 0.15, 0.2].map { Action.lineDrag(fraction: $0) } + [.lineLift])
         #expect(drag == Sound())
-        #expect(p.state.inner.line == nil && p.state.t > t)
+        #expect(p.state.inner.line == nil)  // the fake player never answers the load: no seek here (Core tests)
         #expect(p.finger([.lineDrag(fraction: 0.1), .lineCancel]) == Sound())
         #expect(p.finger(.barSongTap) == Sound(clicks: 1, taps: 1))
     }
