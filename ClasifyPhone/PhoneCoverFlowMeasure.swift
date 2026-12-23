@@ -169,8 +169,11 @@ final class PhoneFrameRate: NSObject {
         if !held { stripWay() }  // 60 Hz fault: the scene is there now
         if held {
             stop()
-        } else if probe.moving(at: CACurrentMediaTime()) || requests.request.fastOn(at: CACurrentMediaTime()) {
-            start()  // Codex on #977: a glide that went on while held gets its link back; first run 120: so does the first run
+        } else if probe.moving(at: CACurrentMediaTime()) || requests.request.fastOn(at: CACurrentMediaTime())
+                    || requests.request.innerOn(at: CACurrentMediaTime()) {
+            // Codex on #977: a glide that went on while held gets its link back; first run 120: so
+            // does the first run; #1241: and the album screen's move.
+            start()
         }
     }
 }
