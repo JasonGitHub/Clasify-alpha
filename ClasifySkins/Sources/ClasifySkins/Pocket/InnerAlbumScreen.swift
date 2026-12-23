@@ -112,8 +112,11 @@ struct InnerAlbumFrame: View {
                 if sleeve, albums.indices.contains(middle) {
                     let album = albums[middle], page = CGFloat(m.pageSide) * k * displayScale
                     InnerSleeve(state: state, album: album, fold: fold, measures: m,
+                                // Codex on #1211: the strip's small copy stands in here too.
                                 cover: CoverSize.album(album.id, small: state.albumCovers, large: state.albumLargeCovers,
-                                                       pixels: page, in: artwork),
+                                                       pixels: page, in: artwork)
+                                    ?? CoverSize.soft(album.id, small: state.albumCovers, large: state.albumLargeCovers,
+                                                      pixels: page, drawn: nil, in: artwork),
                                 tint: tints[album.id] ?? cache.tints[album.id], scrolls: scrolls, input: input)
                 }
             }

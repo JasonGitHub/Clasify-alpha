@@ -76,6 +76,18 @@ import Testing
         #expect(sum(lit) > sum(plain) + 15, "the playing row is not lit: \(lit) over \(plain)")
     }
 
+    /// Codex on #1211: with only the strip's small copy in memory (no full cover yet), the open
+    /// sleeve shows that copy, not the empty cover.
+    @Test func theSleeveShowsTheSmallCopyWhileTheCoverIsNotInMemory() throws {
+        let s = Self.opened(), m = InnerMeasures.duo
+        let copy = try #require(PocketSnapshotTests.flatCover("c4"))
+        let art = Artwork({ _ in nil }, soft: { _ in copy })
+        let open = try shots.render(s, place: 4, art: art, fold: 1, "open-small-copy")
+        let shown = shots.rgb(open, m.pagesLeft + m.pageSide / 2, m.pagesTop + m.pageSide / 2)
+        let cover = try shots.flat("c4")
+        #expect(shots.near(shown, cover), "the small copy is not on the left page: \(shown)")
+    }
+
     /// Codex on #1211: a song of album 4 that plays from another list (here a Liked list) opens
     /// album 4 (`innerPlayingAlbum`), so its row is lit there too.
     @Test func aSongPlayingFromAnotherListIsMarkedOnItsAlbumsPage() throws {
