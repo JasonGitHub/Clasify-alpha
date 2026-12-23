@@ -96,7 +96,7 @@ import Testing
         let y0 = Int(Double(a.height) * 0.3), y1 = Int(Double(a.height) * 0.9)
         var sum = 0.0, n = 0
         for y in stride(from: y0, to: y1, by: 2) {
-            for x in stride(from: x0, to: x1, by: 2) { sum += abs(a[x: x, y: y] - b[x: x, y: y]); n += 1 }
+            for x in stride(from: x0, to: x1, by: 2) { sum += abs(a[x, y] - b[x, y]); n += 1 }
         }
         return n > 0 ? sum / Double(n) : 255
     }
