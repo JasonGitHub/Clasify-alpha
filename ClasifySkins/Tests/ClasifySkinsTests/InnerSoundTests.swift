@@ -4,19 +4,17 @@ import Testing
 
 @testable import ClasifySkins
 
-/// #1228 sound checks (Jason OK 15:41 JST 12-23): the click sounds and haptic taps that each
-/// action of the album screen (an iPhone on its side, the Duo's inner display) makes, through a
-/// real `Store`, as the phone runs it:
+/// #1240 (Designer 2's call 12-23, under Jason's word for today: the album screen sounds as the
+/// front's Cover Flow; brief #1228): the click sounds and haptic taps that each action of the
+/// album screen (an iPhone on its side, the Duo's inner display) makes, through a real `Store`,
+/// as the phone runs it:
 /// - the skin's click for a press (`PocketSkin.clicksOnInput`, as `input` asks it);
 /// - the phone's tap before the store (`HapticFeel.inputEvent`, as `PhoneModel.send` asks it);
-/// - a click and a tap for each `onFlowTick` (a cover a finger brings to the middle) and each
+/// - a click and a tap for each `onFlowTick` (an album a finger brings to the middle) and each
 ///   `onWheelStep` the store sends (counted, not inferred: Codex on #899).
-///
-/// These pin TODAY's counts, with the Clicker on and Haptics at Light (the defaults). Where a
-/// count is not the front screen's rule (a finger move never clicks; one click and tap per cover
-/// that reaches the middle; a press clicks once), the line says "differs Dn": the PR lists them
-/// for the CTO, and a fix changes that number on purpose. The Simulator walk checks the same
-/// counts on a real turned phone (`SimWalk`, "side sound" steps).
+/// With the Clicker on and Haptics at Light (the defaults). A lift's glide ticks later, in the
+/// store's own task: `InnerFlowSoundTests` in Core. The Simulator walk checks the same counts on
+/// a real turned phone (`SimWalk`, "side sound" steps).
 @Suite @MainActor struct InnerSoundTests {
     struct Sound: Equatable, CustomStringConvertible {
         var clicks = 0, taps = 0
@@ -41,8 +39,14 @@ import Testing
             var env = Dependencies(now: { clock.now }, random: { _ in 0 })
             env.sleep = { clock.wait($0) }
             store = Store(player: SoundFakePlayer(), library: SoundFakeLibrary(), state: state, env: env, platform: .phone)
-            store.onFlowTick = { [unowned self] in sound.clicks += 1; sound.taps += 1 }
-            store.onWheelStep = { [unowned self] in sound.clicks += 1; sound.taps += 1 }
+            // As `PhoneHaptics.flowTick` and `step`: the click with the Clicker on, the tap at Light.
+            store.onFlowTick = { [unowned self] in step() }
+            store.onWheelStep = { [unowned self] in step() }
+        }
+
+        private func step() {
+            if store.state.clicker { sound.clicks += 1 }
+            if HapticFeel.feel(.tick, at: store.state.haptics) != nil { sound.taps += 1 }
         }
 
         var state: AppState { store.state }
@@ -52,7 +56,8 @@ import Testing
             let before = sound
             for action in actions {
                 if PocketSkin.clicksOnInput(action, in: store.state) { sound.clicks += 1 }
-                if let event = HapticFeel.inputEvent(action), HapticFeel.feel(event, at: store.state.haptics) != nil {
+                if let event = HapticFeel.inputEvent(action, in: store.state),
+                   HapticFeel.feel(event, at: store.state.haptics) != nil {
                     sound.taps += 1
                 }
                 store.send(action)
@@ -84,73 +89,65 @@ import Testing
         return p
     }
 
-    @Test func aStripDragAndItsLiftMakeNoSoundToday() {
+    @Test func aStripDragClicksAndTapsOncePerAlbumThatComesToTheMiddle() {
         let p = phone()
         let drag = p.finger([0.0, -0.5, -1, -1.5, -2].map { Action.flowDrag(travel: $0) })
-        #expect(drag == Sound())  // a finger move never clicks (rule kept)
+        #expect(drag == Sound(clicks: 2, taps: 2))  // albums 5 and 6
         #expect(p.state.innerIndex == 6)
-        let lift = p.finger([.flowLift(velocity: 0)], after: 2)
-        #expect(lift == Sound())
-        // Differs D1: two covers came to the middle. The front's rule: one click and tap each.
-        #expect(drag.clicks + lift.clicks == 0)
+        #expect(p.finger(.flowLift(velocity: 0)) == Sound())  // it rests where it is: nothing more
+        #expect(p.finger([0.0, -0.3, 0].map { Action.flowDrag(travel: $0) }) == Sound())  // no album changes
     }
 
-    @Test func aCoastMakesNoSoundToday() {
-        let p = phone()
-        _ = p.finger([.flowDrag(travel: 0), .flowDrag(travel: -0.3)])
-        let coast = p.finger([.flowLift(velocity: 6)], after: 3)
-        #expect(p.state.innerIndex > 5)
-        #expect(coast == Sound())  // differs D1: each cover that glides to the middle, one click and tap
-    }
-
-    @Test func aTapOnASideCoverClicksOnlyWhenItIsTheOuterScreensRow() {
+    @Test func aTapOnASideCoverClicksAndTapsOnce() {
         let p = phone(outerRow: 0)
-        #expect(p.finger(.flowTap(index: 5)) == Sound())  // differs D2: rule 1 click, 1 tap
-        #expect(p.state.inner.middle == p.state.coverFlowAlbums[5].id)
-        // The skin compares the tap with the OUTER screen's row (`top.sel`): the same tap clicks
-        // when that row is 6.
+        #expect(p.finger(.flowTap(index: 7)) == Sound(clicks: 1, taps: 1))  // three albums away: still one
+        #expect(p.state.inner.middle == p.state.coverFlowAlbums[7].id)
+        // The outer screen's row no longer counts (it clicked twice when it was the tapped index).
         let same = phone(outerRow: 6)
-        #expect(same.finger(.flowTap(index: 6)) == Sound(clicks: 1, taps: 0))
+        #expect(same.finger(.flowTap(index: 6)) == Sound(clicks: 1, taps: 1))
     }
 
-    @Test func aTapOnTheMiddleCoverOpensItAndClicksOnlyWhenItIsTheOuterScreensRow() {
-        let p = phone(outerRow: 0)
-        #expect(p.finger(.flowTap(index: 4)) == Sound())  // differs D3: a press clicks once
-        #expect(p.state.inner.open)
-        let same = phone(outerRow: 4)
-        #expect(same.finger(.flowTap(index: 4)) == Sound(clicks: 1, taps: 0))  // D4: no press tap
+    @Test func aTapOnTheMiddleCoverOpensItWithOnePress() {
+        for row in [0, 4] {
+            let p = phone(outerRow: row)
+            #expect(p.finger(.flowTap(index: 4)) == Sound(clicks: 1, taps: 1), "outer row \(row)")
+            #expect(p.state.inner.open)
+        }
     }
 
-    @Test func aTapBesideThePageClosesWithOneClick() {
+    @Test func aTapBesideThePageClosesWithOnePress() {
         let p = openAlbum()
-        #expect(p.finger(.albumClose) == Sound(clicks: 1, taps: 0))  // D4: no press tap
+        #expect(p.finger(.albumClose) == Sound(clicks: 1, taps: 1))
         #expect(!p.state.inner.open)
     }
 
     /// #1229 (in the CTO's set): the page's finger moves and its lift do not click.
     @Test func aSwipeThatClosesThePageMakesNoSound() {
         let p = openAlbum()
-        let swipe = p.finger(stride(from: 0.9, through: 0.2, by: -0.1).map { Action.pageDrag(progress: $0) } + [Action.pageLift(velocity: -2)],
-                             after: 1)
+        let swipe = p.finger(stride(from: 0.9, through: 0.2, by: -0.1).map { Action.pageDrag(progress: $0) }
+                             + [Action.pageLift(velocity: -2)], after: 1)
         #expect(swipe == Sound())
         #expect(!p.state.inner.open)
     }
 
-    @Test func aSongRowClicksOnce() {
+    @Test func aSongRowIsOnePress() {
         let p = openAlbum()
-        #expect(p.finger(.songTap(row: 0)) == Sound(clicks: 1, taps: 0))  // D4: no press tap
+        #expect(p.finger(.songTap(row: 0)) == Sound(clicks: 1, taps: 1))
         #expect(p.state.current != nil && p.state.innerBar == p.state.current)
     }
 
-    @Test func theBarKeysClickOnce() {
+    @Test func theBarKeysAndTheBarSongAreOnePressEach() {
         let p = phone()
         #expect(p.state.current == nil && InnerBar.keys(p.state)[1] == .barPlay)
-        #expect(p.finger(.barPlay) == Sound(clicks: 1, taps: 0))  // nothing played yet: Play starts the bar's song
+        #expect(p.finger(.barPlay) == Sound(clicks: 1, taps: 1))  // nothing played yet: Play starts the bar's song
         #expect(p.state.current != nil)
         for key in InnerBar.keys(p.state) {
-            #expect(p.finger(key) == Sound(clicks: 1, taps: 0), "\(key)")  // D4: no press tap
+            #expect(p.finger(key) == Sound(clicks: 1, taps: 1), "\(key)")
         }
-        #expect(p.finger(.barSongTap) == Sound(clicks: 1, taps: 0))  // D4: no press tap
+        // The bar's song brings its album back from three albums away: still one press.
+        _ = p.finger([.flowTap(index: 7)], after: 2)
+        #expect(p.finger([.barSongTap], after: 2) == Sound(clicks: 1, taps: 1))
+        #expect(p.state.innerIndex == 4)
     }
 
     @Test func shuffleAndRepeatClickOnceWithTheLightIconTap() {
@@ -161,13 +158,14 @@ import Testing
         #expect(p.state.shuffle != shuffle && p.state.repeatMode != repeatMode)
     }
 
-    /// The Clicker setting off: no click anywhere; the taps stay.
+    /// The Clicker setting off: no click anywhere; the taps stay (the Haptics setting sets them).
     @Test func theClickerOffLeavesOnlyTheTaps() {
         var s = InnerHostSnapshotTests.wide()
         s.clicker = false
         let p = Phone(s)
         p.clock.wait(5)
-        #expect(p.finger(.barPlay) == Sound())
+        #expect(p.finger(.flowTap(index: 5)) == Sound(clicks: 0, taps: 1))
+        #expect(p.finger(.barPlay) == Sound(clicks: 0, taps: 1))
         #expect(p.finger(.toggleShuffle) == Sound(clicks: 0, taps: 1))
     }
 }

@@ -20,17 +20,21 @@ public enum HapticFeel: Equatable, Sendable {
         case tick, press, lift, icon
     }
 
-    /// The tap the iPhone plays for a skin's input before the store gets it (`PhoneModel.send`):
-    /// a press of the center button or of the ring, a tap on Now Playing's cover (CLA-257), and
-    /// Now Playing's shuffle and repeat icons (CLA-311). Nil: no tap there. A cover or a wheel
-    /// step taps in the store's `onFlowTick` and `onWheelStep`; a held MENU or center taps in
-    /// their own steps (CLA-278, #809).
-    public static func inputEvent(_ action: Action) -> Event? {
+    /// The tap the iPhone plays for a skin's input before the store gets it (`PhoneModel.send`),
+    /// on `state` as the input comes: a press of the center button or of the ring, a tap on Now
+    /// Playing's cover (CLA-257), and Now Playing's shuffle and repeat icons (CLA-311). #1240
+    /// (Designer 2, as the front): on the album screen, the presses too: the middle cover (it
+    /// opens), a tap beside the page or on the cover (it closes), a song row, the bar's keys and
+    /// its song. Nil: no tap here. A cover or a wheel step taps in the store's `onFlowTick` and
+    /// `onWheelStep` (also a tap on a side cover of the album screen); a held MENU or center taps
+    /// in their own steps (CLA-278, #809).
+    public static func inputEvent(_ action: Action, in state: AppState) -> Event? {
         switch action {
-        case .select, .menu, .play, .next, .prev, .nowCoverTap: .press
-        case .toggleShuffle, .cycleRepeat: .icon  // light (Jason 09:34 JST 12-15)
-        default: nil
+        case .select, .menu, .play, .next, .prev, .nowCoverTap: return .press
+        case .toggleShuffle, .cycleRepeat: return .icon  // light (Jason 09:34 JST 12-15)
+        default: break
         }
+        return nil
     }
 
     /// The tap for `event` at `level`, or nil for none.

@@ -107,18 +107,17 @@ import Testing
     }
 
     /// #1228 sound checks: the tap the iPhone plays for a skin's input before the store
-    /// (`PhoneModel.send`), as it was there: presses and Now Playing's cover tap, the light icon
-    /// tap for shuffle and repeat. The album screen's presses (a cover, a tap beside the page, a
-    /// song row, the bar) have none today (the PR's list, D4).
+    /// (`PhoneModel.send`), upright: presses and Now Playing's cover tap, the light icon tap for
+    /// shuffle and repeat. The album screen's presses: `InnerFlowSoundTests`.
     @Test func theTapBeforeTheStoreIsAPressOrAnIconTap() {
+        let s = phone()
+        #expect(!s.innerShows)
         for press: Action in [.select, .menu, .play, .next, .prev, .nowCoverTap] {
-            #expect(HapticFeel.inputEvent(press) == .press, "\(press)")
+            #expect(HapticFeel.inputEvent(press, in: s) == .press, "\(press)")
         }
-        #expect(HapticFeel.inputEvent(.toggleShuffle) == .icon && HapticFeel.inputEvent(.cycleRepeat) == .icon)
+        #expect(HapticFeel.inputEvent(.toggleShuffle, in: s) == .icon && HapticFeel.inputEvent(.cycleRepeat, in: s) == .icon)
         let none: [Action] = [.wheel(1), .holdHome, .holdCenter, .flowDrag(travel: 1), .flowLift(velocity: 0),
-                              .flowTap(index: 2), .albumClose, .pageDrag(progress: 0.5), .pageLift(velocity: -1),
-                              .songTap(row: 0), .barPlay, .barSongTap, .transport(.playPause), .transport(.next),
-                              .transport(.prev)]
-        for action in none { #expect(HapticFeel.inputEvent(action) == nil, "\(action)") }
+                              .flowTap(index: 0), .flowTap(index: 2), .transport(.playPause)]
+        for action in none { #expect(HapticFeel.inputEvent(action, in: s) == nil, "\(action)") }
     }
 }

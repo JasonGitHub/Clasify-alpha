@@ -258,6 +258,9 @@ public final class Store {
     /// the finger's moves themselves never click. `onWheelStep` stays the wheel's own step.
     @ObservationIgnored public var onFlowTick: (@MainActor () -> Void)?
     @ObservationIgnored var flowStepper: Task<Void, Never>?
+    /// #1240: the album screen strip's glide after a lift, one click and tap per album that it
+    /// brings to the middle (`innerSteps`); a new finger action or another glide ends it.
+    @ObservationIgnored var innerTicker: Task<Void, Never>?
     @ObservationIgnored private var lastFlowTick = -Double.infinity
     /// CLA-306: finger steps tick at most once in this many seconds; a long flick passes more
     /// covers than that, and the extra ones are silent.
@@ -529,6 +532,36 @@ public final class Store {
             && old.top.sel != new.top.sel
     }
 
+    /// CLA-306: the click and tap of a cover that came to the middle, at most once per
+    /// `flowTickGap`. True when it ticked.
+    private func flowTick(at now: Double) -> Bool {
+        guard now - lastFlowTick >= Self.flowTickGap else { return false }
+        lastFlowTick = now
+        onFlowTick?()
+        return true
+    }
+
+    /// #1240: the album that sits in the middle of the strip at `place` (the ends' give stays
+    /// on the first or last album).
+    nonisolated static func innerSlot(_ place: Double, count: Int) -> Int {
+        Int(min(max(place, 0), Double(max(count - 1, 0))).rounded())
+    }
+
+    /// #1240: the times (seconds from `now`) at which `state`'s glide brings another album to
+    /// the middle, until it rests (at most 5 s), and how many albums each time.
+    nonisolated static func innerSteps(_ state: AppState, now: Double) -> [(time: Double, albums: Int)] {
+        guard let glide = state.inner.glide else { return [] }
+        let count = state.coverFlowAlbums.count
+        var steps: [(time: Double, albums: Int)] = []
+        var slot = innerSlot(state.innerPlace(at: now), count: count), t = now
+        while !glide.rests(at: t) && t < now + 5 {
+            t += 1.0 / 120
+            let next = innerSlot(state.innerPlace(at: t), count: count)
+            if next != slot { steps.append((t - now, abs(next - slot))); slot = next }
+        }
+        return steps
+    }
+
     /// CLA-306: sends `.flowStep` at each of `times` (seconds from now), one per crossing, and
     /// stops as soon as that coast no longer runs (a finger, another input, its end).
     private func stepFlow(token: Int, times: [Double]) {
@@ -616,11 +649,7 @@ public final class Store {
         if action.isFlow, Self.flowMoved(from: before, to: state) {
             flowMoved = true
             onFlowMoved?()
-            if now - lastFlowTick >= Self.flowTickGap {
-                lastFlowTick = now
-                flowTicked = true
-                onFlowTick?()
-            }
+            flowTicked = flowTick(at: now)
         }
         if playLog.isOn {  // CLA-336: the line per Cover Flow finger gesture
             for line in flowLog.record(action, from: before, to: state, moved: flowMoved, ticked: flowTicked, now: now) {

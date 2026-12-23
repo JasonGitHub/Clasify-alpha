@@ -337,11 +337,10 @@ actor SimWalkCovers {
         await shot("side-c-albums")
 
         // The strip: a finger drag of 2 covers toward the later albums, then a lift.
-        // #1228 sound checks: each action below goes through the finger and its clicks and taps
-        // are counted. The numbers are TODAY's (InnerSoundTests); "differs Dn" marks where they
-        // are not the front screen's rules yet (the PR's list), to change only on the CTO's word.
+        // #1240 sound checks: each action below goes through the finger and its clicks and taps
+        // are counted, as InnerSoundTests pins them (the front's Cover Flow rules, Designer 2).
         let first = s.innerIndex
-        await sounds("strip drag and lift", clicks: 0, taps: 0) {  // differs D1: 2 covers came to the middle
+        await sounds("strip drag and lift", clicks: 2, taps: 2) {  // two albums came to the middle
             self.finger(.flowDrag(travel: 0)); await self.wait(0.05)
             for k in 1...10 { self.finger(.flowDrag(travel: -0.2 * Double(k))); await self.wait(0.03) }
             self.finger(.flowLift(velocity: 0))
@@ -353,16 +352,14 @@ actor SimWalkCovers {
 
         // A tap on the side cover to the right: it glides to the middle.
         let right = s.innerIndex + 1
-        // Differs D2: the skin clicks only when the index is the outer screen's row (`top.sel`).
-        await sounds("tap side cover", clicks: right == s.top.sel ? 1 : 0, taps: 0) { self.finger(.flowTap(index: right)) }
+        await sounds("tap side cover", clicks: 1, taps: 1) { self.finger(.flowTap(index: right)) }  // the store's step
         step("side tap side cover", await until(3) { self.innerAtRest(right) })
         await wait(0.8)
         await shot("side-e-side-cover")
 
         // A tap on the middle cover opens it: the song page with its songs.
         let middle = s.innerIndex
-        // Differs D3: a press, but it clicks only when the index is the outer screen's row.
-        await sounds("tap middle cover", clicks: middle == s.top.sel ? 1 : 0, taps: 0) { self.finger(.flowTap(index: middle)) }
+        await sounds("tap middle cover", clicks: 1, taps: 1) { self.finger(.flowTap(index: middle)) }  // a press
         let id = s.innerAlbum?.id ?? ""
         step("side open album", await until(3) { self.s.inner.open })
         step("side song list", await until(4) { self.s.innerPage == .songs && !self.s.tracks(in: id).isEmpty })
@@ -371,7 +368,7 @@ actor SimWalkCovers {
 
         // A song tap: it plays, the bar names it, the ring (the playhead) moves.
         let song = s.tracks(in: id).dropFirst().first
-        await sounds("song row", clicks: 1, taps: 0) { self.finger(.songTap(row: 1)) }  // D4: no press tap
+        await sounds("song row", clicks: 1, taps: 1) { self.finger(.songTap(row: 1)) }  // a press
         step("side song plays", await until(4) { self.s.current?.track == song?.id && self.s.isPlaying && !self.s.loadPending })
         step("side bar shows it", await until(2) { self.s.innerBar?.track == song?.id })
         let t0 = s.t
