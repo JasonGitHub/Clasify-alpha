@@ -66,6 +66,10 @@ extension ReducerRun {
             if s.innerLook == .noAlbums || s.innerLook == .noDownloads { fx.append(.openMusicApp) }
             return
         }
+        if action == .openSettings {  // #1265: Access Is Off's button, as the outer screen's row
+            if s.innerLook == .accessOff { fx.append(.openPrivacy) }
+            return
+        }
         guard s.innerLook == .albums, let album = s.innerAlbum else { return }
         switch action {
         case .albumClose:
@@ -116,7 +120,9 @@ extension ReducerRun {
     /// the front's Cover Flow does (`fetch`), with its own token in `inner.load` (CTO point 1 of
     /// 01:20 JST 12-23: the same read and answers, no frame on the stack).
     @inline(never) mutating func innerReadIfNeeded() {
-        guard s.innerLook == .loading, s.inner.load == nil else { return }
+        // #1278: during the login check (signed out) nothing reads; `.restored` signs in, and the
+        // read starts after that action.
+        guard s.innerLook == .loading, s.signedIn, s.inner.load == nil else { return }
         s.tok += 1
         s.inner.load = InnerLoad(token: s.tok, since: now)
         fetch(.coverFlow)

@@ -53,6 +53,20 @@ import Testing
         return wide(s)
     }
 
+    /// #1265: the open Duo during setup (`screen`: the step on the outer display), and after setup
+    /// with Apple Music access turned off (`.accessDenied` signs out and starts the stack there).
+    static func welcome(_ screen: Screen = .hello) -> AppState {
+        var s = InnerAlbumScreenSnapshotTests.albums()
+        s.setupDone = false; s.signedIn = false; s.stack = [Frame(screen: screen)]
+        return wide(s)
+    }
+
+    static func accessOff() -> AppState {
+        var s = InnerAlbumScreenSnapshotTests.albums()
+        s.signedIn = false; s.stack = [Frame(screen: .accessOff)]
+        return wide(s)
+    }
+
     // MARK: Unit tests of the looks
 
     @Test func eachStateIsTheLookTheReducerGives() {
@@ -75,13 +89,27 @@ import Testing
             mark: .cloud, title: "Can’t Reach Apple Music", line: "Check your connection.",
             button: "Try Again", action: .select))
         for look in [InnerLook.today, .loading, .albums] { #expect(InnerStates.message(look) == nil) }
+        // #1265: the welcome has no button; Access Is Off opens Settings.
+        #expect(InnerStates.message(.welcome) == InnerMessage(
+            mark: .notes, title: "Welcome to myPod", line: "Close your iPhone to set up.", button: nil, action: nil))
+        #expect(InnerStates.message(.accessOff) == InnerMessage(
+            mark: .notes, title: "Access Is Off", line: "Turn it on in Settings.", button: "Open Settings", action: .openSettings))
+        #expect(InnerStates.neutral(.welcome) && InnerStates.neutral(.accessOff))
+    }
+
+    @Test func theFirstRunAndAccessOffLooksAreTheReducers() {
+        #expect(Self.welcome().innerLook == .welcome && Self.welcome(.accessOff).innerLook == .welcome)
+        #expect(Self.accessOff().innerLook == .accessOff)
+        #expect(Self.welcome().innerBar == nil && Self.accessOff().innerBar == nil, "no bar")
+        var off = Self.accessOff()
+        #expect(reduce(&off, InnerStates.message(.accessOff)!.action!, Self.at(103)) == [.openPrivacy])
     }
 
     @Test func theButtonsDoWhatTheyNameInTheReducer() {
         var none = Self.noAlbums()
-        #expect(reduce(&none, InnerStates.message(.noAlbums)!.action, Self.at(103)) == [.openMusicApp])
+        #expect(reduce(&none, InnerStates.message(.noAlbums)!.action!, Self.at(103)) == [.openMusicApp])
         var cant = Self.cantReach()
-        let fx = reduce(&cant, InnerStates.message(.cantReach)!.action, Self.at(103))
+        let fx = reduce(&cant, InnerStates.message(.cantReach)!.action!, Self.at(103))
         #expect(cant.innerLook == .loading)
         #expect(fx.contains(.fetchTracks(token: cant.inner.load?.token ?? -1, playlist: Playlist.libraryID)))
     }
@@ -197,6 +225,24 @@ import Testing
         #expect(below >= 19 && below <= 29, "below the cover \(below), mock 24")
         #expect(besideCover >= 33 && besideCover <= 43, "beside the cover \(besideCover), mock 38")
         _ = try render(Self.noAlbums(), size: Self.side, "side-no-albums")
+    }
+
+    /// #1265 MATCH pictures: the open Duo at first run, the same after Apple's question is refused,
+    /// and Access Is Off after setup. The note cover and its words; a button only on Access Is Off.
+    @Test func theWelcomeAndAccessOffShowTheirWords() throws {
+        let m = InnerMeasures.duo
+        let cases: [(AppState, String, Bool)] = [(Self.welcome(), "welcome", false),
+                                                 (Self.welcome(.accessOff), "welcome-access-refused", false),
+                                                 (Self.accessOff(), "access-off", true)]
+        for (state, what, button) in cases {
+            let shot = try render(state, what)
+            #expect(self.shots.brightest(shot, top: m.top + m.side * 0.35, height: m.side * 0.3) > 140, "\(what): the note")
+            #expect(self.shots.brightest(shot, top: m.top + m.side + m.titleGap, height: m.titleLine) > 200, "\(what): no title")
+            // "Open Settings" is shorter than "Open Apple Music": read 50 points left of the middle.
+            let glass = self.shots.rgb(shot, m.center - 50, 580 + 6), beside = self.shots.rgb(shot, m.center - 200, 580 + 6)
+            let lighter = gray(glass) - gray(beside)
+            #expect(button ? lighter > 15 : abs(lighter) < 6, "\(what): button \(glass) beside \(beside)")
+        }
     }
 
     @Test func noDownloadsShowsItsOwnWordsAndTheAirplane() throws {

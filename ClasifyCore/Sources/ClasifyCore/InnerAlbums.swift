@@ -76,9 +76,16 @@ public enum InnerPageLook: Equatable, Sendable {
 
 /// What the inner display shows (spec "Other states").
 public enum InnerLook: Equatable, Sendable {
-    /// Today's screen: not the inner display held wide, first run, Apple Music access off, not
-    /// Apple Music, or a screen that takes the whole device (pay, the ended beta).
+    /// Today's screen: not the inner display held wide, not Apple Music, signed out, or a screen
+    /// that takes the whole device (pay, the ended beta: neither reaches the phone).
     case today
+    /// #1265 (Jason's build OK 02:37 JST 12-24): setup is not done. "Welcome to myPod" / "Close
+    /// your iPhone to set up." on the empty strip, no button, no bar; no touch does anything.
+    /// Setup stays on the outer display.
+    case welcome
+    /// #1265 (Jason's build OK 02:38 JST 12-24): setup done and Apple Music access turned off.
+    /// "Access Is Off" / "Turn it on in Settings.", Open Settings, no bar.
+    case accessOff
     /// The albums list was never read: empty covers with a passing light.
     case loading
     /// The read failed: "Can't Reach Apple Music", Try Again.
@@ -175,7 +182,13 @@ public enum InnerStripPhysics {
 extension AppState {
     /// #1170: what the inner display shows now.
     public var innerLook: InnerLook {
-        guard phoneScreen == .wide, sidewaysAllowed else { return .today }
+        guard phoneScreen == .wide else { return .today }
+        // #1265: the Duo's inner display never draws the front screen before setup is done, nor
+        // its Access Is Off screen (the album screen's own looks; the mask holds them wide).
+        if platform == .phone && !setupDone { return .welcome }
+        if innerAccessOff { return .accessOff }
+        if innerChecking { return .loading }  // #1278: the album screen's loading look, no read yet
+        guard sidewaysAllowed else { return .today }
         if !isLoaded(.coverFlow) { return inner.load?.failed == true ? .cantReach : .loading }
         guard coverFlowAlbums.isEmpty else { return .albums }
         return isOffline ? .noDownloads : .noAlbums
@@ -187,10 +200,29 @@ extension AppState {
     /// #1184: the album screen may show here, whatever the window's shape: the app may turn on
     /// its side (`SidewaysMask`). A phone, set up, signed in to Apple Music, on the main menu's
     /// stack with no access-off, pay, beta-ended or no-songs screen. First run and access not
-    /// allowed stay upright. `innerLook` is this plus the `.wide` window, so the two never differ.
+    /// allowed stay upright. `innerLook` is this plus the `.wide` window, so the two never differ,
+    /// except the inner display's own looks (`innerHoldsWide`, and the login check's loading, #1278).
     public var sidewaysAllowed: Bool {
         platform == .phone && setupDone && signedIn && service == .appleMusic && stack.first?.screen == .main
             && !stack.contains(where: { Self.innerHides.contains($0.screen) })
+    }
+
+    /// #1265: setup is done and Apple Music access was turned off: the phone shows Access Is Off
+    /// at the bottom of its stack (`.accessDenied` signs out and starts the stack there).
+    var innerAccessOff: Bool { platform == .phone && setupDone && stack.first?.screen == .accessOff }
+
+    /// #1265: the inner display shows a look of its own though the album screen may not show
+    /// (welcome before setup is done, Access Is Off after it), so the app turns only wide there
+    /// too (`PhoneScreen.turning(holdsWide:)`). Phones stay upright in these states.
+    public var innerHoldsWide: Bool { platform == .phone && (!setupDone || innerAccessOff || innerChecking) }
+
+    /// #1278: set up, the stored login is checked behind the main menu (at launch, CLA-120, and
+    /// after `.accountChanged`): not signed in until `.restored`, which can wait on the network.
+    /// The open Duo shows the album screen's loading look there, held wide; it reads nothing and
+    /// shows no bar until the check signs in (`innerReadIfNeeded`, `innerBar`).
+    var innerChecking: Bool {
+        platform == .phone && setupDone && restoring && !signedIn && service == .appleMusic
+            && stack.first?.screen == .main && !stack.contains(where: { Self.innerHides.contains($0.screen) })
     }
 
     /// Screens that keep today's screen on the inner display.
@@ -237,7 +269,7 @@ extension AppState {
     /// none, the middle album's first song (spec 7), but not while loading. No bar: nil.
     public var innerBar: TrackRef? {
         let look = innerLook
-        guard look == .albums || look == .loading else { return nil }
+        guard look == .albums || look == .loading, signedIn else { return nil }  // #1278: none during the login check
         if let current { return current }
         guard look == .albums, let album = innerAlbum, let first = innerFirstSong(album.id) else { return nil }
         return TrackRef(playlist: album.id, track: first)

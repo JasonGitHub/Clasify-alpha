@@ -58,7 +58,7 @@ import Testing
         #expect(Self.apple().innerLook == .today)  // not wide
         #expect(Self.look { $0.platform = .mac } == .today)
         #expect(Self.look { $0.service = .spotify } == .today)
-        #expect(Self.look { $0.setupDone = false } == .today)
+        #expect(Self.look { $0.setupDone = false } == .welcome)  // #1265: never the front screen in setup
         #expect(Self.look { $0.signedIn = false } == .today)
         for screen in AppState.innerHides {
             #expect(Self.look { $0.stack.append(Frame(screen: screen)) } == .today, "\(screen)")

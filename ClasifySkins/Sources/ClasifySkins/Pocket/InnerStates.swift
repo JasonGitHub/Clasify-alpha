@@ -4,7 +4,8 @@ import SwiftUI
 /// Part 9 of the inner album screen (#1170, plan section 11; spec "Other states", Jason's build
 /// OKs 01:18 and 02:32 JST 12-23): the screen's own looks before and without albums. Loading,
 /// No Albums Yet, No Downloaded Albums, Can't Reach, and the airplane while offline. Same places
-/// as the albums: the strip, the title lines and the bar. Only `innerLook` decides; nothing here
+/// as the albums: the strip, the title lines and the bar. #1265: the welcome look before setup is
+/// done and Access Is Off after it, on the same empty strip. Only `innerLook` decides; nothing here
 /// changes the state. The button sends the action the reducer already takes (`.openMusicApp`,
 /// or `.select` for Try Again, as the front's Can't Reach and the song page's).
 enum InnerStates {
@@ -20,6 +21,11 @@ enum InnerStates {
         case .cantReach:
             InnerMessage(mark: .cloud, title: "Can’t Reach Apple Music", line: "Check your connection.",
                          button: "Try Again", action: .select)
+        case .welcome:  // #1265: no button, no touch does anything
+            InnerMessage(mark: .notes, title: "Welcome to myPod", line: "Close your iPhone to set up.", button: nil, action: nil)
+        case .accessOff:  // #1265: the button does what the outer screen's Open Settings row does
+            InnerMessage(mark: .notes, title: "Access Is Off", line: "Turn it on in Settings.",
+                         button: "Open Settings", action: .openSettings)
         case .today, .loading, .albums:
             nil
         }
@@ -49,14 +55,14 @@ enum InnerStates {
     }
 }
 
-/// A state's words, mark and button.
+/// A state's words, mark and button (none on the welcome look, #1265).
 struct InnerMessage: Equatable {
     enum Mark: Equatable { case notes, cloud }
     let mark: Mark
     let title: String
     let line: String
-    let button: String
-    let action: Action
+    let button: String?
+    let action: Action?
 }
 
 /// The states' sizes that are not the albums' (the mocks' `#wait`, `.msg button`, `#air`). The
@@ -192,9 +198,11 @@ struct InnerMessageLook: View {
             .frame(width: CGFloat(m.width))
             .offset(y: titleTop)
             .accessibilityElement(children: .combine)
-            InnerGlassButton(title: message.button, sizes: sizes, scale: CGFloat(layout.scale)) { input(message.action) }
-                .frame(width: CGFloat(m.width))
-                .offset(y: sizes.buttonTop)
+            if let button = message.button, let action = message.action {
+                InnerGlassButton(title: button, sizes: sizes, scale: CGFloat(layout.scale)) { input(action) }
+                    .frame(width: CGFloat(m.width))
+                    .offset(y: sizes.buttonTop)
+            }
         }
         .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
     }
