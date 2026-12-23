@@ -143,7 +143,7 @@ struct InnerSongPage: View {
             LinearGradient(stops: [.init(color: .black.opacity(0.42), location: 0), .init(color: .black.opacity(0.12), location: 0.35),
                                    .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
                 .frame(width: 34)
-                .opacity(1 - turn / 180)
+                .opacity(Double(1 - turn / 180))
                 .allowsHitTesting(false)
         }
         .overlay { Color.black.opacity(0.55 * sin(Double(min(90, turn)) * Double.pi / 180)).allowsHitTesting(false) }
@@ -285,7 +285,7 @@ struct InnerSongsWait: View {
                 if let light {
                     LinearGradient(colors: [.clear, .white.opacity(0.2), .clear], startPoint: .leading, endPoint: .trailing)
                         .frame(width: width * 0.6)
-                        .offset(x: width * (-0.8 + 2 * light))
+                        .offset(x: width * (-0.8 + 2 * CGFloat(light)))
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 3))
