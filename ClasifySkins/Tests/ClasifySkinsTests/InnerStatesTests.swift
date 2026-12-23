@@ -121,9 +121,10 @@ import Testing
     @Test func theEmptyStripIsTheStripAtRestAroundItsMiddle() {
         let duo = InnerStates.strip(InnerLayout(width: 951, height: 669))
         #expect(duo.middle == 6 && duo.covers.count == 13 && duo.covers.last?.index == 6)
-        // On its side the side fade leaves out the covers in its clear band.
+        // On its side all 17 places at rest reach into the screen (each inner edge is inside the
+        // side fade), as the albums' strip draws them.
         let side = InnerStates.strip(InnerLayout(width: 956, height: 440))
-        #expect(side.middle == 8 && side.covers.contains { $0.index == 8 } && side.covers.count < 17)
+        #expect(side.middle == 8 && side.covers.count == 17 && side.covers.contains { $0.index == 16 })
     }
 
     @Test func theSizesAreTheMocks() {
