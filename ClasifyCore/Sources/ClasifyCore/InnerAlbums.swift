@@ -99,12 +99,62 @@ public enum InnerStripPhysics {
     public static let closeBelow = 0.62, closeLead = 0.18
 
     /// The strip's place while a finger drags it: like `CoverFlowSwipe.pos`, but it gives past the ends.
+    /// The place before the ends' give that `pos` turns into `shown` (its inverse with no travel).
+    public static func unGiven(_ shown: Double, count: Int) -> Double {
+        let last = Double(max(count - 1, 0))
+        if shown < 0 { return shown / give }
+        if shown > last { return last + (shown - last) / give }
+        return shown
+    }
+
     public static func pos(start: Double, travel: Double, count: Int) -> Double {
         let last = Double(max(count - 1, 0))
         let q = start - travel
         if q < 0 { return q * give }
         if q > last { return last + (q - last) * give }
         return q
+    }
+
+    /// #1248: where the finger keeps cover `d` places from the strip's place, in design points from
+    /// the center: within the first side place the cover's own x (`InnerStripPose`, eased), so the
+    /// cover under the finger stays under it; past it one place per `first` points, as the front
+    /// Cover Flow moves one cover per `flowFirst`. Rises with `d` (slope at least `step`).
+    public static func fingerX(_ d: Double, in m: InnerMeasures) -> Double {
+        let a = abs(d), s: Double = d < 0 ? -1 : 1
+        guard a <= 1 else { return s * m.first * a }
+        let k = a
+        return s * (m.first * (0.6 * k + 1.8 * k * k - 1.4 * k * k * k) + m.step * (k * k * k - k * k))
+    }
+
+    /// The slope of `fingerX` at `d`, in design points per place.
+    public static func fingerSlope(_ d: Double, in m: InnerMeasures) -> Double {
+        let k = abs(d)
+        guard k <= 1 else { return m.first }
+        return m.first * (0.6 + 3.6 * k - 4.2 * k * k) + m.step * (3 * k * k - 2 * k)
+    }
+
+    /// #1248: the strip's travel in places (`.flowDrag`) for a finger moved `dx` design points
+    /// (+ right) since it came down with the strip at `start` on cover `under`: the cover under
+    /// the finger moves with it (`fingerX`). Cost: closed form past the first side place, else
+    /// at most 40 halvings of a cubic (well under 10 µs a touch).
+    public static func travel(forFinger dx: Double, start: Double, under: Int, in m: InnerMeasures) -> Double {
+        if dx == 0 { return 0 }  // a finger that has not moved leaves the strip exactly where it was
+        let d0 = Double(under) - start, goal = fingerX(d0, in: m) + dx
+        // `fingerX(d0 + t)` rises with t: find t with it at `goal`.
+        if abs(goal) >= m.first { return (goal < 0 ? -1 : 1) * abs(goal) / m.first - d0 }
+        var lo = -1 - d0, hi = 1 - d0  // fingerX(d0 + lo) = -first, fingerX(d0 + hi) = first
+        for _ in 0..<40 where hi - lo > 1e-9 {
+            let mid = (lo + hi) / 2
+            if fingerX(d0 + mid, in: m) < goal { lo = mid } else { hi = mid }
+        }
+        return (lo + hi) / 2
+    }
+
+    /// #1248: the lift's speed in places a second (+ toward the last) for a finger at `speed`
+    /// design points a second (+ right) with the strip moved `travel` from `start` on cover
+    /// `under`: the glide's first frame moves that cover at the finger's speed.
+    public static func velocity(forFinger speed: Double, start: Double, under: Int, travel: Double, in m: InnerMeasures) -> Double {
+        -speed / fingerSlope(Double(under) - start + travel, in: m)
     }
 
     /// The album a lift at `place` with `velocity` (covers a second, + toward the last) glides to.

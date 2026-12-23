@@ -15,13 +15,22 @@ extension ReducerRun {
         switch action {
         case .flowDrag(let travel):
             guard !s.inner.open else { return }  // an open album: its page takes the finger
-            let start = s.inner.drag?.start ?? s.innerPlace(at: now)
+            // Codex on #1250: a finger that catches the strip past an end starts from the place
+            // that gives the shown place, so the end's give is not applied twice.
+            let start = s.inner.drag?.start ?? InnerStripPhysics.unGiven(s.innerPlace(at: now), count: count)
             s.inner.glide = nil
             s.inner.drag = InnerDrag(start: start, travel: travel)
             middle(Int(InnerStripPhysics.pos(start: start, travel: travel, count: count).rounded()))
         case .flowLift(let velocity):
             guard let drag = s.inner.drag else { return }
             let place = InnerStripPhysics.pos(start: drag.start, travel: drag.travel, count: count)
+            // #1248: a lift with no speed on an album's own place (a tap beside the covers) ends
+            // with the strip where it is: no glide.
+            if velocity == 0, place == place.rounded(), (0..<count).contains(Int(place)) {
+                s.inner.drag = nil
+                middle(Int(place))
+                return
+            }
             let target = InnerStripPhysics.target(place: place, velocity: velocity, count: count)
             s.inner.drag = nil
             s.inner.glide = CoverFlowSpring(at: place, speed: velocity, target: Double(target), now: now,

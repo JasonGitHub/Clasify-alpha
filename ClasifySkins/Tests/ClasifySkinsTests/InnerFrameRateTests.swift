@@ -113,24 +113,45 @@ import Testing
         #expect(!rig.asks, "still asked after the close rested")
     }
 
+    /// Sends `action`, waits (at most 2 s) until the screen has asked again, and gives the time
+    /// it was sent and the new end of the ask, both on the display link's clock. Exact: it reads
+    /// the ask the screen set, not the clock after a sleep (a busy CI Mac can sleep past the
+    /// finger's 0.2 s; Builder 4's run 51333928835 failed so).
+    func ask(_ rig: Rig, _ action: Action) async throws -> (sent: Double, until: Double) {
+        let old = rig.requests.request.innerUntil
+        let sent = CACurrentMediaTime()
+        rig.send(action)
+        var waited = 0.0
+        while rig.requests.request.innerUntil == old && waited < 2 { try await Self.wait(0.01); waited += 0.01 }
+        let until = try #require(rig.requests.request.innerUntil, "no ask after \(action)")
+        #expect(until != old, "the screen did not ask again after \(action)")
+        return (sent, until)
+    }
+
     @Test func aFingerOnTheStripOrThePageAsksWhileItMoves() async throws {
         let rig = Rig(Self.resting())
         defer { rig.close() }
         try await Self.wait(0.2)
-        for i in 1...5 {  // a slow drag, a move each 50 ms
-            rig.send(.flowDrag(travel: -0.1 * Double(i)))
-            try await Self.wait(0.05)
-            #expect(rig.asks, "move \(i): the finger drags the strip and nothing is asked")
+        var last = 0.0
+        for i in 1...5 {  // a slow drag
+            let (sent, until) = try await ask(rig, .flowDrag(travel: -0.1 * Double(i)))
+            // Each move asks from the move for at least the finger's linger.
+            #expect(rig.requests.request.wanted(at: sent, gliding: false), "move \(i): the finger drags the strip and nothing is asked")
+            #expect(until >= sent + InnerFrameRate.fingerLinger - 1e-6, "move \(i): asked only until \(until - sent) s after the move")
+            last = until
         }
-        try await Self.wait(0.5)  // the finger holds still: nothing moves
-        #expect(!rig.asks, "still asked with the finger held still")
+        // The finger holds still: nothing moves, so the ask ends at the last move's end and no
+        // new ask comes.
+        #expect(!rig.requests.request.wanted(at: last, gliding: false), "still asked with the finger held still")
+        try await Self.wait(0.5)
+        #expect(rig.requests.request.innerUntil == last, "a new ask came with the finger held still")
         rig.send(.flowLift(velocity: 0))
         try await Self.wait(2)
         // The page: open, then a finger swipes it.
         rig.send(.flowTap(index: rig.model.state.innerIndex))
         try await Self.wait(max(InnerAlbumScreen.restTime(try #require(rig.model.state.inner.move)) - Self.now, 0) + 0.2)
-        rig.send(.pageDrag(progress: 0.8))
-        try await Self.wait(0.05)
-        #expect(rig.asks, "the finger swipes the page and nothing is asked")
+        let (sent, until) = try await ask(rig, .pageDrag(progress: 0.8))
+        #expect(rig.requests.request.wanted(at: sent, gliding: false), "the finger swipes the page and nothing is asked")
+        #expect(until >= sent + InnerFrameRate.fingerLinger - 1e-6, "the page swipe asked only until \(until - sent) s after it")
     }
 }
