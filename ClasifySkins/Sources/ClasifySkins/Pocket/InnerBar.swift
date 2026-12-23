@@ -274,7 +274,13 @@ struct InnerRepeatMark: View {
                 }
             }
         }
+        // #1230: the disc ends at 14.7, below the 14 high drawing, as in the mock. The canvas
+        // reaches below the mark's frame so the disc is not cut; the frame and `k` stay.
+        .padding(.bottom, -Self.below)
     }
+
+    /// How far the canvas reaches under the mark's frame, in points (the disc needs 1 at 23 wide).
+    static let below: CGFloat = 3
 }
 
 /// The arrow head of both marks: the triangle (12.37, y - 1.89), (14.74, y), (12.37, y + 1.89),
