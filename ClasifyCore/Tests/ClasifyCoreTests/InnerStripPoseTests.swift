@@ -9,6 +9,17 @@ struct InnerStripPoseTests {
         #expect(abs(a - b) < 1e-9, "\(what): \(a) vs \(b)")
     }
 
+    /// The side covers fade by one number as the album opens (the skin fades them as one picture).
+    @Test func theSideCoversFadeOutByTwoThirdsOpen() throws {
+        close(InnerStripPose.sideOpacity(open: 0), 1)
+        close(InnerStripPose.sideOpacity(open: 0.5), 0.25)
+        close(InnerStripPose.sideOpacity(open: 0.7), 0)
+        let side = try #require(InnerStripPose.cover(5, place: 4, open: 0.5))
+        close(side.opacity, InnerStripPose.sideOpacity(open: 0.5), "a side cover")
+        let middle = try #require(InnerStripPose.cover(4, place: 4, open: 0.5))
+        close(middle.opacity, 1, "the middle cover")
+    }
+
     @Test func theMiddleCoverIsFlatAndInFront() throws {
         let c = try #require(InnerStripPose.cover(5, place: 5))
         #expect(c == InnerStripPose.Cover(x: 0, back: 0, angle: 0, order: 200, opacity: 1, dark: 0, shade: 0, shadeSide: 1, edge: 1))

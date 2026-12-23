@@ -70,6 +70,8 @@ struct InnerAlbumFrame: View {
     var fadeMode = InnerFadeMode.asOne
     /// The open album's fold (`AppState.innerFold`): 0 closed, 1 open.
     var fold = 0.0
+    /// How the side covers fade as the album opens: tests compare `asOne` with the others.
+    var openFade = InnerOpenFade.asOne
     /// Song page colors made before (tests), by album ID.
     var tints: [String: InnerBackdrop.RGB] = [:]
     /// False in tests: the song rows are drawn with no scroll view.
@@ -90,7 +92,11 @@ struct InnerAlbumFrame: View {
         let middle = state.innerIndex
         let covers = layout.covers(count: albums.count, place: place, open: fold)
             .filter { !sleeve || $0.index != middle }
-            .map { InnerShownCover(index: $0.index, pose: $0.pose) }
+            .map { c -> InnerShownCover in
+                var pose = c.pose
+                if sleeve && openFade.flat && c.index != middle { pose.opacity = 1 }
+                return InnerShownCover(index: c.index, pose: pose)
+            }
         let pixels = CGFloat(m.side) * k * displayScale
         ZStack(alignment: .topLeading) {
             InnerBackground(state: state, place: place, pixels: pixels, given: given, cache: cache)
@@ -108,6 +114,7 @@ struct InnerAlbumFrame: View {
                 }
                 .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
                 .innerFade(layout, fadeMode)
+                .opacity(sleeve ? openFade.strip(fold) : 1)
                 InnerTitle(albums: albums, place: place, open: fold, measures: m)
                 if sleeve, albums.indices.contains(middle) {
                     let album = albums[middle], page = CGFloat(m.pageSide) * k * displayScale
@@ -172,6 +179,24 @@ enum InnerFadeMode {
     case eachLayer
     /// No fade.
     case none
+}
+
+/// How the side covers fade out as the album opens. `asOne` in the app; the others for tests only.
+enum InnerOpenFade {
+    /// The side covers, flattened, then faded.
+    case asOne
+    /// Each cover faded by itself (2f7dcbb: covers showed through each other half way open).
+    case eachCover
+    /// Not faded.
+    case none
+    /// Gone: the background and the sleeve only.
+    case hidden
+
+    /// The side covers keep full opacity themselves (the strip's opacity fades them).
+    var flat: Bool { self == .none || self == .hidden }
+
+    /// The strip's opacity at `fold`.
+    func strip(_ fold: Double) -> Double { self == .hidden ? 0 : 1 }
 }
 
 /// A cover the strip draws, with its place in the album list as its identity.

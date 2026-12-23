@@ -66,11 +66,14 @@ public enum InnerStripPose {
         return Cover(
             x: x, back: back, angle: -s * turn * sin(k * .pi / 2),
             order: 200 - Int((a * 20).rounded()),
-            opacity: a < 0.5 ? 1 : max(0, 1 - 1.5 * open),
+            opacity: a < 0.5 ? 1 : sideOpacity(open: open),
             dark: 0.2 * k + min(m.darkCap, m.dim * f),
             shade: min(1, f), shadeSide: s == 0 ? 1 : s,
             edge: 1 - 0.6 * min(1, f))
     }
+
+    /// The side covers' opacity as the album opens (`open` 0 to 1): gone at two thirds.
+    public static func sideOpacity(open: Double) -> Double { max(0, 1 - 1.5 * open) }
 
     /// The covers to draw at `place`, back to front.
     public static func covers(count: Int, place: Double, open: Double = 0, in m: InnerMeasures = .duo) -> [(index: Int, pose: Cover)] {
