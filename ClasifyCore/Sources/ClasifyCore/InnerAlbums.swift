@@ -29,8 +29,16 @@ public struct InnerAlbums: Equatable, Sendable {
     /// The songs read of an entry that opened (or whose bar Play was pressed) before its songs
     /// were read, as the front's song panel reads them (`fetch(.albumPanel)`).
     public internal(set) var songs: InnerSongRead?
+    /// #1256: a finger on the bar's progress line.
+    public internal(set) var line: InnerLineDrag?
 
     public init() {}
+}
+
+/// #1256: a finger on the bar's progress line: the song it holds, the song's place when the drag
+/// began, and the place the line shows now (seconds).
+public struct InnerLineDrag: Equatable, Sendable {
+    public var track: TrackRef, start: Double, t: Double
 }
 
 public struct InnerDrag: Equatable, Sendable {

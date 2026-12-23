@@ -117,26 +117,91 @@ struct InnerProgressRow: View {
     /// The two times and the line's share. Time left is the length minus the whole seconds
     /// played, so the two always add up to the song's length. Nothing played yet: 0:00, an empty
     /// line, and the whole length left.
+    /// #1256: while a finger drags the line, the place it shows (`innerLineShown`).
     static func times(_ state: AppState, _ ref: TrackRef) -> (played: String, left: String, fraction: Double) {
         let length = max(state.track(ref)?.duration ?? 0, 0)
-        let t = state.current == nil ? 0 : min(max(state.t, 0), length)
+        let t = state.current == nil ? 0 : min(max(state.innerLineShown ?? state.t, 0), length)
         return (Labels.time(t), "-" + Labels.time(length - t.rounded(.down)), length > 0 ? t / length : 0)
     }
 
-    var body: some View {
-        let times = Self.times(state, ref)
-        HStack(spacing: 8) {
-            time(times.played)
-            InnerProgressLine(fraction: times.fraction).frame(height: 4)
-            time(times.left)
+    /// #1256: the line's drawn width now, in design points: the row less the two times and their
+    /// 8 point gaps. The full line is the full song.
+    static func lineWidth(_ state: AppState, _ ref: TrackRef, measures: InnerMeasures) -> Double {
+        let times = times(state, ref)
+        let font = PlatformFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        func width(_ text: String) -> Double {
+            Double(ceil(NSAttributedString(string: text, attributes: [.font: font]).size().width))
         }
+        return measures.barRowWidth - 16 - width(times.played) - width(times.left)
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let times = Self.times(state, ref), held = state.innerLineShown != nil
+        HStack(spacing: 8) {
+            time(times.played, held: held)
+            // #1256: held, the line is 8 high and the times white (0.2 s ease out).
+            InnerProgressLine(fraction: times.fraction).frame(height: held ? 8 : 4)
+            time(times.left, held: held)
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: held)
         .frame(width: CGFloat(measures.barRowWidth), height: Self.height)
         .offset(x: CGFloat(measures.barWordsLeft), y: CGFloat(measures.barRowTop))
     }
 
-    private func time(_ text: String) -> some View {
+    private func time(_ text: String, held: Bool) -> some View {
         Text(text).font(.system(size: 12, weight: .medium)).monospacedDigit()
-            .foregroundStyle(Color.white.opacity(0.66)).lineLimit(1).fixedSize()
+            .foregroundStyle(Color.white.opacity(held ? 1 : 0.66)).lineLimit(1).fixedSize()
+    }
+}
+
+/// #1256: the finger's area over the bar's progress line (`InnerMeasures.lineTouch`), placed from
+/// the bar's top left. A drag moves the place in the song (`InnerLineFinger`); a tap opens the
+/// playing album, as the bar's song does. VoiceOver: "Place in the song", 5 s a step.
+struct InnerLineTouch: View {
+    let state: AppState
+    let ref: TrackRef
+    let measures: InnerMeasures
+    let input: @MainActor (Action) -> Void
+    @State private var finger: InnerLineFinger?
+    @GestureState private var down = false
+
+    var body: some View {
+        let area = measures.lineTouch
+        Color.clear
+            .frame(width: area.width, height: area.height)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .updating($down) { _, down, _ in down = true }
+                .onChanged { v in
+                    if finger == nil { finger = InnerLineFinger(lineWidth: InnerProgressRow.lineWidth(state, ref, measures: measures)) }
+                    if let action = finger?.move(dx: Double(v.translation.width), dy: Double(v.translation.height)) { input(action) }
+                }
+                .onEnded { _ in
+                    if let finger { input(finger.lift) }
+                    finger = nil
+                })
+            .onChange(of: down) { _, isDown in
+                // The system ended the touch: no onEnded comes. A next turn, so a normal end
+                // (whose onEnded clears `finger`) never also cancels.
+                guard !isDown, let left = finger else { return }
+                Task { @MainActor in
+                    guard finger == left else { return }
+                    finger = nil
+                    if let action = left.cancel { input(action) }
+                }
+            }
+            .accessibilityElement()
+            .accessibilityLabel("Place in the song")
+            .accessibilityValue(InnerProgressRow.times(state, ref).played)
+            .accessibilityAdjustableAction { direction in
+                let length = state.track(ref)?.duration ?? 0, step = direction == .increment ? 5.0 : -5.0
+                guard length > 0 else { return }
+                input(.lineDrag(fraction: step / length))
+                input(.lineLift)
+            }
+            .offset(x: CGFloat(area.left - measures.barLeft), y: CGFloat(area.top - measures.barTop))
     }
 }
 
@@ -146,12 +211,13 @@ struct InnerProgressLine: View {
 
     var body: some View {
         SwiftUI.Canvas { c, size in
-            let track = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 2, style: .circular)
+            let r = size.height / 2  // round ends at 4 and at 8 high (#1256)
+            let track = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: r, style: .circular)
             c.fill(track, with: .color(.white.opacity(0.2)))
             let played = size.width * min(max(fraction, 0), 1)
             guard played > 0 else { return }
             c.clip(to: track)
-            c.fill(Path(roundedRect: CGRect(x: 0, y: 0, width: played, height: size.height), cornerRadius: 2, style: .circular),
+            c.fill(Path(roundedRect: CGRect(x: 0, y: 0, width: played, height: size.height), cornerRadius: r, style: .circular),
                    with: .color(.white))
         }
     }
