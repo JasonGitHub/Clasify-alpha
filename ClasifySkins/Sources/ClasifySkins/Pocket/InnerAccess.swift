@@ -50,7 +50,7 @@ enum InnerAccess {
 extension View {
     /// The closed strip as one VoiceOver element (`InnerAccess`).
     func innerStripAccess(_ state: AppState, input: @escaping @MainActor (Action) -> Void) -> some View {
-        let step = { @MainActor (by: Int) in
+        let step: @MainActor (Int) -> Void = { by in
             InnerAccess.step(state, by: by, place: InnerAccess.place(state)).forEach(input)
         }
         return accessibilityElement(children: .ignore)
