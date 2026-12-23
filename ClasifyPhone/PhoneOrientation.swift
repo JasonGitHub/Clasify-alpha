@@ -6,14 +6,27 @@ import UIKit
 /// shipped (`PhoneScreen.innerScreenShown`), may show (`AppState.sidewaysAllowed`), and the
 /// window's display is a phone's or the Duo's inner one (`SidewaysMask`). The Duo's outer display
 /// never turns. The iPhone's own rotation lock still wins: iOS then never turns the app.
+/// #1267 (Jason's BUILD OK 02:30 JST 12-24): on the Duo's inner display, with the album screen
+/// allowed, only the wide ways (`PhoneTurns.wideOnly`), so the open Duo always shows it.
 @MainActor final class PhoneOrientation: NSObject, UIApplicationDelegate {
     /// The app's store, set by `PhoneApp` once its model exists. Before that: Portrait.
     static weak var store: Store?
     /// The last answer, for the log line.
-    private static var last: Bool?
+    private static var last: (PhoneTurns, PhoneMask)?
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
-        Self.allowed(window?.windowScene) ? .allButUpsideDown : .portrait
+        switch Self.mask(window?.windowScene) {
+        case .portrait: return .portrait
+        case .landscape: return .landscape
+        case .allButUpsideDown: return .allButUpsideDown
+        }
+    }
+
+    /// #1267: whether the display that shows `scene` is natively wider than high. iOS names the
+    /// ways (portrait, landscape) by the native size. false with no display.
+    static func nativeWide(_ scene: UIWindowScene?) -> Bool {
+        guard let native = scene?.screen.nativeBounds.size else { return false }
+        return native.width > native.height
     }
 
     /// The short side, in points, of the display that shows `scene`. The display's native size does
@@ -25,19 +38,25 @@ import UIKit
         return Double(min(native.width, native.height) / scale)
     }
 
-    static func allowed(_ scene: UIWindowScene?) -> Bool {
-        guard let store else { return false }
-        return PhoneScreen.turns(sidewaysAllowed: store.state.sidewaysAllowed, displayShortSide: displayShortSide(scene))
+    static func turning(_ scene: UIWindowScene?) -> PhoneTurns {
+        guard let store else { return .upright }
+        return PhoneScreen.turning(sidewaysAllowed: store.state.sidewaysAllowed, displayShortSide: displayShortSide(scene))
+    }
+
+    static func mask(_ scene: UIWindowScene?) -> PhoneMask {
+        turning(scene).mask(nativeWide: nativeWide(scene))
     }
 
     /// Asks iOS again after the store's answer or the window's display changed, with one log line
-    /// when the answer changes (fixed words only).
+    /// when the mask changes (fixed words and sizes only). #1267 (CTO): the line names the mask,
+    /// the display's short side and whether it is natively wide, for the Simulator run.
     static func update() {
         for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
-            let now = allowed(scene)
-            guard now != last else { continue }
-            last = now
-            PlayLog.shared.add("sideways: \(now ? "allowed" : "not allowed")")
+            let turns = turning(scene), now = turns.mask(nativeWide: nativeWide(scene))
+            guard last.map({ $0 != (turns, now) }) ?? true else { continue }
+            last = (turns, now)
+            PlayLog.shared.add("sideways: \(turns.word), mask \(now.rawValue) (display \(Int(displayShortSide(scene).rounded())) pt"
+                               + (nativeWide(scene) ? ", natively wide)" : ")"))
             // The view controllers on screen ask iOS again (a view controller's call, iOS 16).
             for window in scene.windows {
                 var controller = window.rootViewController
