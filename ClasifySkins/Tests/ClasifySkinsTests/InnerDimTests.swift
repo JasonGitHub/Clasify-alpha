@@ -46,4 +46,30 @@ import Testing
         #expect(abs(b.r - want.0) <= 10 && abs(b.g - want.1) <= 10 && abs(b.b - want.2) <= 10,
                 "dark \(b), want \(want) (lit \(a))")
     }
+
+    /// Codex on #1223: the dark copy draws the same background picture as the lit screen (the
+    /// skin's `InnerBackdropCache`, shared), through the dark look's formula.
+    @Test func theDarkCopyKeepsTheAlbumsBackground() throws {
+        let cache = InnerBackdropCache()
+        let red = try #require(PocketSnapshotTests.solidImage(red: 0.85, green: 0.35, blue: 0.2))
+        cache.add(red, for: "applemusic:album:4", keeping: ["applemusic:album:4"])
+        func corner(_ s: AppState, _ name: String) throws -> (r: Int, g: Int, b: Int) {
+            let skin = PocketSkin(state: s, interactive: false, phone: true, innerCache: cache)
+                .environment(\.artwork, InnerAlbumScreenSnapshotTests.art)
+                .frame(width: InnerAlbumScreenSnapshotTests.duo.width, height: InnerAlbumScreenSnapshotTests.duo.height)
+            let renderer = ImageRenderer(content: skin)
+            renderer.scale = CGFloat(InnerAlbumScreenSnapshotTests.scale)
+            let image = try #require(renderer.cgImage, "\(name): no picture")
+            return shots.rgb(NSBitmapImageRep(cgImage: image), 40, 40)
+        }
+        let lit = InnerHostSnapshotTests.wide()
+        var dark = lit
+        dark.keepScreenOn = true
+        dark.backlightDark = true
+        let a = try corner(lit, "lit"), b = try corner(dark, "dark")
+        #expect(a.r > a.g + 20, "the lit screen does not show the album's red background: \(a)")
+        let want = (Int(LockDim.table[a.r]), Int(LockDim.table[a.g]), Int(LockDim.table[a.b]))
+        #expect(abs(b.r - want.0) <= 10 && abs(b.g - want.1) <= 10 && abs(b.b - want.2) <= 10,
+                "dark corner \(b), want \(want) (lit \(a))")
+    }
 }

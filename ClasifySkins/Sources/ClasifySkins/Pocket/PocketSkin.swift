@@ -32,6 +32,9 @@ public struct PocketSkin: View {
     var phone = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// CLA-402: the album screen's background pictures, shared with its dark copy (`DarkScreen`
+    /// draws the screen again, with its own state).
+    @State private var innerCache: InnerBackdropCache
     /// The small device on a setup screen: no glow, no fingertip dot, no keys and no drop shadow.
     @Environment(\.pocketPreview) private var preview
     /// SPIKE (CLA-101): off while the 3D flip draws this shadow itself.
@@ -45,6 +48,7 @@ public struct PocketSkin: View {
     public init(state: AppState, send: @escaping @MainActor (Action) -> Void) {
         self.state = state
         self.send = send
+        _innerCache = State(initialValue: InnerBackdropCache())
     }
 
     /// CLA-202: the iPhone body, which fills the view it is given, safe area included.
@@ -52,10 +56,13 @@ public struct PocketSkin: View {
         self.state = state
         self.send = send
         self.phone = true
+        _innerCache = State(initialValue: InnerBackdropCache())
     }
 
-    init(state: AppState, interactive: Bool, pressed: ClickWheel.Zone? = nil, hovered: ClickWheel.Zone? = nil, fade: Double? = nil, phone: Bool = false) {
+    init(state: AppState, interactive: Bool, pressed: ClickWheel.Zone? = nil, hovered: ClickWheel.Zone? = nil, fade: Double? = nil, phone: Bool = false,
+         innerCache: InnerBackdropCache? = nil) {
         self.phone = phone
+        _innerCache = State(initialValue: innerCache ?? InnerBackdropCache())
         self.state = state
         self.send = { _ in }
         self.interactive = interactive
@@ -99,7 +106,7 @@ public struct PocketSkin: View {
                 // CLA-402: the same Keep Screen On dark look (CLA-226) and Brightness dim (CLA-360)
                 // as the phone's screen, over the whole window.
                 DarkScreen(dark: state.backlightDark) {
-                    InnerAlbumScreen(state: state, input: input).overlay {
+                    InnerAlbumScreen(state: state, cache: innerCache, input: input).overlay {
                         if state.features.brightness { ScreenDim(dim: state.screenDim, fades: state.top.screen == .brightness) }
                     }
                 }
