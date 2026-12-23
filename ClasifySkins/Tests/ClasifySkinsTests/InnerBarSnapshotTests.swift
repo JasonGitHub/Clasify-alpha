@@ -189,6 +189,23 @@ import Testing
         if mode == .one { #expect(dot > 200, "no circle in Repeat One: \(dot)") } else { #expect(dot < 40, "a circle in Repeat \(mode): \(dot)") }
     }
 
+    @Test func theRepeatOneDiscIsWholeBelowTheMarksBox() throws {
+        // #1230 (Jason's screenshot, Designer 2's measure): the disc with the 1 (center 3.73, 11,
+        // radius 3.7 in the 16 x 14 drawing) reaches 14.7, below the 14 high box. The mock lets it
+        // go below; the mark drew it cut flat at 14.
+        let b = try keys(shuffle: false, repeat: .one)
+        let cx = 43 + Self.markLeft + 3.73 * Self.unit, y = Self.markTop + 14.4 * Self.unit
+        #expect(gray(rgb(b, cx, y)) > 200, "the disc is cut above 14.4: \(gray(rgb(b, cx, y)))")
+        // Still a circle there: its half width at 14.4 is 1.46 units, so 2.2 units out is clear.
+        #expect(gray(rgb(b, cx - 2.2 * Self.unit, y)) < 60 && gray(rgb(b, cx + 2.2 * Self.unit, y)) < 60, "not round at the bottom")
+        #expect(gray(rgb(b, cx, Self.markTop + 15 * Self.unit)) < 60, "the disc reaches past 14.7")
+        // MATCH pictures: Repeat One in the open album's header, on the Duo and on a phone on its side.
+        var s = InnerSleeveSnapshotTests.opened()
+        s.repeatMode = .one
+        try render(s, fold: 1, "repeat-one-duo")
+        try render(s, size: InnerAlbumScreenSnapshotTests.side, fold: 1, "repeat-one-side")
+    }
+
     @Test func theOpenAlbumWithShuffleAndRepeatOnInTheHeadersPlace() throws {
         // The song page's header holds the keys (mock `#leaf header`: 92 high, padding top 6 and
         // right 22; keys centered at 49).
