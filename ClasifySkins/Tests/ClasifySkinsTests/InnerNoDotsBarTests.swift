@@ -40,17 +40,17 @@ import Testing
     /// A long line is cut, not shortened with "…": the words reach into the fade (bright just
     /// before it starts) and the last 3 points before the room's edge are faded out. With "…" the
     /// words stop early and the last dot sits at the edge.
-    func expectFaded(_ b: NSBitmapImageRep, end: Double, top: Double, height: Double, _ what: String) {
+    func expectFaded(_ b: NSBitmapImageRep, end: Double, top: Double, height: Double, lit: Int = 190, _ what: String) {
         let before = bar.brightest(b, x: end - 40, y: top, w: 14, h: height)
         let edge = bar.brightest(b, x: end - 3, y: top, w: 3, h: height)
-        #expect(before > 190, "\(what): the words do not reach the fade (\(before))")
+        #expect(before > lit, "\(what): the words do not reach the fade (\(before))")
         #expect(edge < 150, "\(what): the edge is not faded, a \"…\"? (\(edge))")
     }
 
     @Test func theDuoBarsLongSongAndArtistFadeAtTheirEnd() throws {
         let b = try bar.render(Self.long(), "no-dots-duo-long", time: 0)
         expectFaded(b, end: Self.duoEnd, top: Self.duoTitleTop + 3, height: 14, "Duo bar song")
-        expectFaded(b, end: Self.duoEnd, top: Self.duoArtistTop + 2, height: 12, "Duo bar artist")
+        expectFaded(b, end: Self.duoEnd, top: Self.duoArtistTop + 2, height: 12, lit: 130, "Duo bar artist")  // 66 % white
     }
 
     @Test func theDuoBarsLongSongScrollsWithNowPlayingsTiming() throws {
