@@ -409,6 +409,41 @@ struct InnerCover: View {
         while order.count > kept { made[order.removeFirst()] = nil }
         return image
     }
+
+    /// CLA-402: a CSS `box-shadow: 0 <down>px <blur>px rgba(0,0,0,<alpha>)` of a `width` x `height`
+    /// square, worked out as CSS defines it: the shape blurred by a Gaussian of sigma `blur` / 2.
+    /// The states' cover drew `image(...)` (Core Graphics' blur) lighter than the mock: 47 beside the
+    /// cover where the mock has 38, 31 below it where the mock has 24 (saved pictures, sRGB 0-255).
+    /// The corners (radius 12 against a sigma of 30) are left square: under 1 % apart.
+    static func css(width: CGFloat, height: CGFloat, down: CGFloat, blur: CGFloat, alpha: CGFloat) -> CGImage? {
+        let key = "css\(width)x\(height)x\(down)x\(blur)x\(alpha)"
+        if let image = made[key] { return image }
+        let wide = Int((width + 2 * pad).rounded()), high = Int((height + 2 * pad).rounded())
+        var bytes = [UInt8](repeating: 0, count: wide * high * 4)
+        for y in 0..<high {
+            let v = cssCover(Double(y) + 0.5, from: Double(pad + down), to: Double(pad + down + height), blur: Double(blur))
+            for x in 0..<wide {
+                let u = cssCover(Double(x) + 0.5, from: Double(pad), to: Double(pad + width), blur: Double(blur))
+                bytes[(y * wide + x) * 4 + 3] = UInt8((Double(alpha) * u * v * 255).rounded())
+            }
+        }
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData),
+              let image = CGImage(width: wide, height: high, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: wide * 4,
+                                  space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                                  provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { return nil }
+        made[key] = image
+        order.append(key)
+        while order.count > kept { made[order.removeFirst()] = nil }
+        return image
+    }
+
+    /// The share of a Gaussian (sigma `blur` / 2) around `at` that falls between `from` and `to`.
+    nonisolated static func cssCover(_ at: Double, from: Double, to: Double, blur: Double) -> Double {
+        let k = 1 / (blur / 2 * 2.0.squareRoot())
+        return 0.5 * (erf((to - at) * k) - erf((from - at) * k))
+    }
 }
 
 /// The spec's empty cover: light from the top center (#5d6976, #434d58 at 48 %, #323a43) and a

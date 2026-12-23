@@ -57,6 +57,14 @@ import Testing
         return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
     }
 
+    /// CLA-402: the saved sRGB bytes at design point (x, y) of a `scale` x picture, as the PNG holds
+    /// them. `rgb` converts through `NSColor`, which reads dark grays about 10 higher (122 as 140).
+    func raw(_ b: NSBitmapImageRep, _ x: Double, _ y: Double, scale: Int = InnerAlbumScreenSnapshotTests.scale) -> (r: Int, g: Int, b: Int) {
+        var p = [Int](repeating: 0, count: max(b.samplesPerPixel, 4))
+        b.getPixel(&p, atX: Int(x * Double(scale)), y: Int(y * Double(scale)))
+        return (p[0], p[1], p[2])
+    }
+
     /// The brightest gray in a band of rows across the title's place (the cover's width).
     func brightest(_ b: NSBitmapImageRep, top: Double, height: Double, center: Double = 475.5) -> Int {
         var most = 0

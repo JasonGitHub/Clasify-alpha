@@ -33,8 +33,10 @@ import Testing
         return s
     }
 
-    @Test(arguments: [("duo", InnerAlbumScreenSnapshotTests.duo), ("side", InnerAlbumScreenSnapshotTests.side)])
-    func thePhoneSkinDrawsTheAlbumScreenWhenItShows(name: String, size: CGSize) throws {
+    // The sizes are main-actor statics, so the arguments carry the names only.
+    @Test(arguments: ["duo", "side"])
+    func thePhoneSkinDrawsTheAlbumScreenWhenItShows(name: String) throws {
+        let size = name == "duo" ? InnerAlbumScreenSnapshotTests.duo : InnerAlbumScreenSnapshotTests.side
         let s = Self.wide()
         #expect(s.innerShows && s.innerIndex == 4)
         let m = InnerLayout(width: size.width, height: size.height).measures
