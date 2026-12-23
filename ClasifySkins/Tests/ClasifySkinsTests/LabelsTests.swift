@@ -83,6 +83,13 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(Labels.message(for: s.top, in: s)?.body == "Favorite songs in Apple Music to see their albums. Press MENU to go back.")
     }
 
+    /// #1269 (Jason's OK 02:39 JST 12-24): the iPhone's app is Settings; the Mac keeps System Settings.
+    @Test func accessIsOffNamesEachDevicesSettingsApp() {
+        let words = { (p: Platform) in Labels.setupWords(for: Frame(screen: .accessOff), in: sampleState(platform: p))?.line }
+        #expect(words(.phone) == "Turn it on in Settings.")
+        #expect(words(.mac) == "Turn it on in System Settings.")
+    }
+
     /// Card BM: the titles, rows and words of Pick Your Music, Access is off and Not subscribed.
     @Test func appleMusicSetupScreensUseTheCardWords() {
         var s = sampleState()
