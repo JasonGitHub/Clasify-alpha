@@ -165,8 +165,9 @@ import Testing
         let center = (m.center, m.top + m.side / 2 + 60)  // under the note
         let a = shots.rgb(lit, center.0, center.1), b = shots.rgb(dark, center.0, center.1)
         #expect(gray(a) > gray(b) + 12, "the light: \(a) over \(b)")
-        // The empty cover, not an album's: grey blue (#434d58 near the middle of its light).
-        #expect(b.b > b.r && gray(b) > 45 && gray(b) < 110, "empty cover \(b)")
+        // The empty cover, not an album's: #1244, the main app's light grey blue square (#d5dee8
+        // to #a9b8c8; was the dark #434d58 near the middle of its light, gray 45 to 110).
+        #expect(b.b > b.r && gray(b) > 160 && gray(b) < 230, "empty cover \(b)")
         // The title shape (white 22 %) on the title's line, the artist shape under it.
         let titleTop = m.top + m.side + m.titleGap
         let shape = shots.rgb(lit, m.center, titleTop + 7 + 9.5), beside = shots.rgb(lit, m.center + 120, titleTop + 7 + 9.5)
@@ -181,7 +182,7 @@ import Testing
     @Test func noAlbumsShowsItsWordsAndTheButtonAtTheBarsPlace() throws {
         let m = InnerMeasures.duo
         let shot = try render(Self.noAlbums(), "no-albums")
-        // The middle empty cover with its note (white 62 %) at the center.
+        // The middle empty cover with its note (white, opaque since #1244) at the center.
         let note = shots.brightest(shot, top: m.top + m.side * 0.35, height: m.side * 0.3)
         #expect(note > 140, "the note \(note)")
         #expect(shots.brightest(shot, top: m.top + m.side + m.titleGap, height: m.titleLine) > 200, "no title")

@@ -69,7 +69,7 @@ struct InnerStateSizes: Equatable {
     /// The airplane: its box, top and right margin.
     var airplane: CGSize, airplaneTop: CGFloat, airplaneRight: CGFloat
     /// The mark in the middle cover, as a share of its side.
-    static let notes: CGFloat = 0.31, cloud: CGFloat = 0.35
+    static let notes: CGFloat = InnerEmptyCover.note, cloud: CGFloat = 0.35
 
     static let duo = InnerStateSizes(titleShape: CGSize(width: 162, height: 19), titleDown: 7,
                                      lineShape: CGSize(width: 98, height: 12), lineDown: 19,
@@ -230,15 +230,14 @@ struct InnerMessageCover: View {
                 Group {
                     switch mark {
                     case .notes:
-                        IconView(.notes, width: side * InnerStateSizes.notes, height: side * InnerStateSizes.notes)
+                        IconView(.note, width: side * InnerStateSizes.notes, height: side * InnerStateSizes.notes)
                     case .cloud:
                         // The built Can't Reach cloud (CLA-372), the same SVG as the mock's.
                         MessageMarkShape(kind: .cloud).fill(Color.white)
                             .frame(width: side * InnerStateSizes.cloud, height: side * InnerStateSizes.cloud * 9 / 12)
                     }
                 }
-                .foregroundStyle(Color.white)
-                .opacity(0.62)
+                .foregroundStyle(Color.white)  // #1244: opaque, as the empty cover's note
                 .shadow(color: .black.opacity(0.25), radius: 0.5, y: 1)
             }
             .overlay(alignment: .top) {
@@ -311,7 +310,8 @@ struct InnerStateBackdrop: View {
     }
 }
 
-/// The loading light over one empty cover (the mock's `.ph::after`): a band of white at 20 %
+/// The loading light over one empty cover (the mock's `.ph::after`): a band of white at 47 % (#1244:
+/// 20 % before, on the dark square)
 /// (clear at 40 % and 60 % of a gradient three covers wide, tilted 100 degrees) that runs from
 /// left of the cover to past its right edge as `light` goes from 0 to 1. Drawn on the cover
 /// before it is turned, so it turns with it.
@@ -321,7 +321,7 @@ struct InnerPassingLight: View {
 
     var body: some View {
         // CSS 100deg on a 3 x 1 box: the gradient line runs from (-0.0135, 0.228) to (1.0135, 0.772).
-        LinearGradient(stops: [.init(color: .white.opacity(0), location: 0.4), .init(color: .white.opacity(0.2), location: 0.5),
+        LinearGradient(stops: [.init(color: .white.opacity(0), location: 0.4), .init(color: .white.opacity(0.47), location: 0.5),
                                .init(color: .white.opacity(0), location: 0.6)],
                        startPoint: UnitPoint(x: -0.0135, y: 0.228), endPoint: UnitPoint(x: 1.0135, y: 0.772))
             .frame(width: side * 3, height: side)
