@@ -131,7 +131,7 @@ struct InnerBarRing: View {
 /// The mock's previous mark (24 point box): two rounded triangles pointing left. Next is its mirror.
 struct InnerBarArrow: View {
     var body: some View {
-        Canvas { c, size in
+        SwiftUI.Canvas { c, size in
             let k = size.width / 24
             var p = Path()
             for dx in [0.0, 9.5] {
@@ -154,7 +154,7 @@ struct InnerBarPlayMark: View {
     let playing: Bool
 
     var body: some View {
-        Canvas { c, size in
+        SwiftUI.Canvas { c, size in
             let k = size.width / 24
             func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x * k, y: y * k) }
             var p = Path()
@@ -212,7 +212,7 @@ struct InnerMixButtons: View {
 /// under is cut where the other crosses it (the mock's mask `k1`, 3.29 wide).
 struct InnerShuffleMark: View {
     var body: some View {
-        Canvas { c, size in
+        SwiftUI.Canvas { c, size in
             let k = size.width / 16
             func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x * k, y: y * k) }
             func line(from a: Double, to b: Double) -> Path {
@@ -241,7 +241,7 @@ struct InnerRepeatMark: View {
     let one: Bool
 
     var body: some View {
-        Canvas { c, size in
+        SwiftUI.Canvas { c, size in
             let k = size.width / 16
             let dot = CGPoint(x: 3.73 * k, y: 11 * k)
             func circle(_ r: Double) -> Path { Path(ellipseIn: CGRect(x: dot.x - r * k, y: dot.y - r * k, width: 2 * r * k, height: 2 * r * k)) }
