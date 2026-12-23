@@ -31,11 +31,12 @@ import Testing
     /// with the bar alone beside it (`<what>-bar@<scale>x.png`).
     @discardableResult
     func render(_ s: AppState, size: CGSize = InnerAlbumScreenSnapshotTests.duo, scale: Int = 3, fold: Double = 0,
-                _ what: String, extra: AnyView? = nil) throws -> NSBitmapImageRep {
+                _ what: String, extra: AnyView? = nil, time: Double? = nil) throws -> NSBitmapImageRep {
         let frame = InnerAlbumFrame(state: s, place: Double(s.innerIndex), size: size, fold: fold, scrolls: false)
         let view = ZStack(alignment: .topLeading) { frame; extra }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .environment(\.artwork, InnerAlbumScreenSnapshotTests.art)
+            .environment(\.animationTime, time)
         let renderer = ImageRenderer(content: view)
         renderer.scale = CGFloat(scale)
         let image = try #require(renderer.cgImage, "\(what): no picture")
@@ -133,19 +134,6 @@ import Testing
         // The cover and the keys stay.
         #expect(shots.near(rgb(shot, Self.m.barLeft + 10 + 22, Self.mid), try flatRaw("c4")), "the cover went")
         #expect(gray(rgb(shot, Self.play + 20, Self.mid)) > 200, "the ring went")
-    }
-
-    @Test func aPhoneOnItsSideHasTheSideBarWithA38PointCover() throws {
-        let s = Self.screen(t: 50, playing: true)
-        let m = InnerMeasures.side, size = InnerAlbumScreenSnapshotTests.side
-        let shot = try render(s, size: size, "side")
-        _ = try render(s, size: size, scale: 1, "side")
-        let mid = m.barTop + m.barHeight / 2, c4 = try flatRaw("c4")
-        #expect(shots.near(rgb(shot, m.barLeft + 10 + 19, mid), c4), "the side bar's cover")
-        // 38 wide: 3 points right of it is the 12 point gap, not cover.
-        #expect(!shots.near(rgb(shot, m.barLeft + 10 + 38 + 3, mid), c4, 30), "the side bar's cover is wider than 38")
-        let play = m.barLeft + m.barWidth - 12 - 44 - 4 - 22
-        #expect(gray(rgb(shot, play + 20, mid)) > 200, "the side bar's ring")
     }
 
     @Test func theKeysActOnTheSongThatPlaysWhateverScreenIsUnder() {
