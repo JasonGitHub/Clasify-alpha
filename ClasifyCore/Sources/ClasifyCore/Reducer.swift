@@ -145,6 +145,11 @@ public enum Action: Equatable, Sendable {
     /// speed, a second); a tap on song row `row` of the open album plays it with no Now Playing;
     /// the bar's Play with nothing played (the middle album's first song); a tap on the bar's song.
     case albumClose, pageDrag(progress: Double), pageLift(velocity: Double), songTap(row: Int), barPlay, barSongTap
+    /// #1256 (Jason's BUILD OK 00:31 JST 12-24): a finger on the bar's progress line. `fraction`:
+    /// how far it moved since it came down, in line widths (+ = right, later in the song); the
+    /// place moves from the song's place by that share of the song. The lift moves the music
+    /// there once; a touch the system cancels ends it with no move.
+    case lineDrag(fraction: Double), lineLift, lineCancel
     /// #1170: the inner display's "Open Apple Music" button (No Albums Yet).
     case openMusicApp
     case reset
@@ -766,7 +771,7 @@ extension ReducerRun {
         }
         switch action {  // change 312: a key or a wheel turn; a later beta answer shows nothing
         case .wheel, .select, .menu, .play, .next, .prev, .toggleShuffle, .cycleRepeat, .searchType, .searchDelete, .nowCoverTap,
-            .flowDrag, .flowLift, .flowTap, .wheelFollow, .wheelFollowEnd: s.touched = true
+            .flowDrag, .flowLift, .flowTap, .wheelFollow, .wheelFollowEnd, .lineDrag, .lineLift: s.touched = true
         default: break
         }
         switch action {  // CLA-173: another input ends a start that waits on the covers
@@ -790,6 +795,7 @@ extension ReducerRun {
         case .nowCoverTap: applyCoverTap()
         case .flowDrag, .flowLift, .flowTap, .flowStep: if s.innerShows { applyInnerFlow() } else { applyFlowFinger() }
         case .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap, .openMusicApp: applyInnerAlbum()
+        case .lineDrag, .lineLift, .lineCancel: applyLineDrag()
         case .wheelFollow, .wheelFollowEnd: applyWheelFollow()
         case .networkPath, .downloadedRead: applyOffline()  // CLA-365
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
