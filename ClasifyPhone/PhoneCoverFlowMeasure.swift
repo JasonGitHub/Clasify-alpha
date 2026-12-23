@@ -57,10 +57,6 @@ final class PhoneFrameRate: NSObject {
         }
     }
 
-    /// Root fix proof (CTO 12-19): the hidden Click lab row "Strip on clock at 60 Hz", off by
-    /// default. Remove before 1.0.
-    static let clock60Key = LabSwitches.clock60Key
-
     /// The Low Power Mode watch (`stripWay`).
     private var power: (any NSObjectProtocol)?
     /// 60 Hz fault: the link's frame time at its last tick, with the fast range asked (`stripWay`).
@@ -69,14 +65,10 @@ final class PhoneFrameRate: NSObject {
     /// 60 Hz fault (build 140): `MoveDriver.stripClock` from the screen's top rate and Low Power Mode.
     /// With no screen yet (the app starts before its scene) it keeps the way it has.
     func stripWay() {
-        // Root fix proof: the hidden Click lab switch keeps the strip on the clock at 60 Hz.
-        let force = PhoneModel.labs.clock60(stored: UserDefaults.standard.bool(forKey: Self.clock60Key))  // off in the store build
-        probe.clock60 = force
         guard let screen = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.screen }).first
         else { return }
         let on = Features.stripOnClock(screenMax: screen.maximumFramesPerSecond,
-                                       lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, period: period,
-                                       force: force)
+                                       lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, period: period)
         if driver.stripClock != on { driver.stripClock = on }
     }
 
@@ -177,8 +169,11 @@ final class PhoneFrameRate: NSObject {
         if !held { stripWay() }  // 60 Hz fault: the scene is there now
         if held {
             stop()
-        } else if probe.moving(at: CACurrentMediaTime()) || requests.request.fastOn(at: CACurrentMediaTime()) {
-            start()  // Codex on #977: a glide that went on while held gets its link back; first run 120: so does the first run
+        } else if probe.moving(at: CACurrentMediaTime()) || requests.request.fastOn(at: CACurrentMediaTime())
+                    || requests.request.innerOn(at: CACurrentMediaTime()) {
+            // Codex on #977: a glide that went on while held gets its link back; first run 120: so
+            // does the first run; #1241: and the album screen's move.
+            start()
         }
     }
 }

@@ -114,39 +114,49 @@ struct InnerSongPage: View {
     var scrolls = true
     var input: @MainActor (Action) -> Void = { _ in }
 
-    /// The rows area under the 92 point header.
-    static let header: CGFloat = 92
-
     var body: some View {
         let c = tint ?? InnerBackdrop.RGB(0x36 / 255, 0x40 / 255, 0x4a / 255)
         let light = Color(red: c.r * 0.88 + 0.12, green: c.g * 0.88 + 0.12, blue: c.b * 0.88 + 0.12)
-        let look = state.innerPage
+        let look = state.innerPage, h = InnerPageHeader.of(measures)
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(album.name).font(.system(size: 22, weight: .bold)).tracking(-0.2).frame(height: 28)
-                Text(Labels.innerPageLine(album.id, in: state, counted: look == .songs))
-                    .font(.system(size: 14, weight: .medium)).foregroundStyle(Color.white.opacity(0.68)).frame(height: 20)
+                Text(album.name).font(.system(size: h.titleSize, weight: .bold)).tracking(-0.2).frame(height: h.titleLine)
+                    .padding(.trailing, h.titleTrailing)
+                // The mock's `#b2`: on its side, when the whole line does not fit, the minutes go
+                // first. The Duo keeps its line as built.
+                ViewThatFits(in: .horizontal) {
+                    Text(Labels.innerPageLine(album.id, in: state, counted: look == .songs))
+                    if measures != .duo {
+                        Text(Labels.innerPageLine(album.id, in: state, counted: look == .songs, minutes: false))
+                    }
+                }
+                .font(.system(size: h.lineSize, weight: .medium)).foregroundStyle(Color.white.opacity(0.68)).frame(height: h.lineLine)
+                .padding(.trailing, h.lineTrailing)
             }
             .lineLimit(1)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .padding(EdgeInsets(top: 6, leading: 28, bottom: 0, trailing: 104))
-            .frame(height: Self.header)
-            // Shuffle and Repeat (spec 8, the mock's `#leaf header`): 22 from the page's right
-            // edge (the keys reach 10 past it), centered at 49. The words end before them.
+            // The Duo's words are centered under the top padding as built; on its side they sit at
+            // the top (the mock's flex header): the title's line at y 12, the second line's at 37.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: measures == .duo ? .leading : .topLeading)
+            .padding(EdgeInsets(top: h.top, leading: h.leading, bottom: 0, trailing: 0))
+            .frame(height: h.height)
+            // Shuffle and Repeat (spec 8, the mock's `#leaf header`): Repeat's key ends
+            // `keysTrailing` - 10 from the page's right edge, the keys' middle `keysMid` under
+            // the page's top. The words end before them.
             .overlay(alignment: .trailing) {
-                InnerMixButtons(state: state, input: input).padding(.trailing, 22).offset(y: 3)
+                InnerMixButtons(state: state, gap: h.keysGap, input: input).padding(.trailing, h.keysTrailing)
+                    .offset(y: h.keysMid - h.height / 2)
             }
             Group {
                 switch look {
                 case .songs: InnerSongRows(state: state, album: album, measures: measures, scrolls: scrolls, input: input)
-                case .loading: InnerSongsWait(since: state.inner.songs?.since ?? 0)
+                case .loading: InnerSongsWait(since: state.inner.songs?.since ?? 0, measures: measures)
                 case .cantReach: InnerSongsLost(measures: measures, input: input)
                 }
             }
             // The rows area is the page under the header and no taller: twelve rows must not
             // stretch the page (they did on c8fea11: the page grew to 640 and moved up).
             .frame(maxWidth: .infinity)
-            .frame(height: CGFloat(measures.pageSide) - Self.header, alignment: .top)
+            .frame(height: CGFloat(measures.pageSide) - h.height, alignment: .top)
             .clipped()
         }
         .foregroundStyle(Color.white)
@@ -167,6 +177,33 @@ struct InnerSongPage: View {
     }
 }
 
+/// The song page's header and rows (the mock's `#leaf header`, `#b1`, `#b2`, `#list`).
+/// The Duo: 92 high (padding 6 / 22 / 28), title 22 bold on a 28 line, second line 14 on 20; the
+/// words end 109 from the right, before the keys (padding + Repeat's 23 + 10 + Shuffle's 44 + 10);
+/// the keys 22 in (Repeat's key reaches 10 past it), their middle 49 down.
+/// A phone on its side (Jason's BUILD OK 15:54 JST 12-23, sideways spec "Two squares", the song
+/// page 300 square): 66 high, padding 12 / 20 / 22, so the title (20 on 25) is 258 wide; the
+/// second line (13 on 18) leaves 70 more free on its right for the keys, which sit on its row:
+/// Repeat's key ends 9 from the right, Shuffle's 51 (2 over Repeat's), their middle 46 down.
+/// Rows: 10 in from the left, 8 from the right, 8 between number, name and time (the Duo 16, 12, 12).
+struct InnerPageHeader: Equatable {
+    var height: CGFloat, top: CGFloat, leading: CGFloat, titleTrailing: CGFloat, lineTrailing: CGFloat
+    var keysTrailing: CGFloat, keysMid: CGFloat, keysGap: CGFloat
+    var titleSize: CGFloat, titleLine: CGFloat, lineSize: CGFloat, lineLine: CGFloat
+    var listLeading: CGFloat, listTrailing: CGFloat, rowGap: CGFloat
+
+    static let duo = InnerPageHeader(height: 92, top: 6, leading: 28, titleTrailing: 109, lineTrailing: 109,
+                                     keysTrailing: 22, keysMid: 49, keysGap: -1,
+                                     titleSize: 22, titleLine: 28, lineSize: 14, lineLine: 20,
+                                     listLeading: 16, listTrailing: 12, rowGap: 12)
+    static let side = InnerPageHeader(height: 66, top: 12, leading: 22, titleTrailing: 20, lineTrailing: 90,
+                                      keysTrailing: 19, keysMid: 46, keysGap: -2,
+                                      titleSize: 20, titleLine: 25, lineSize: 13, lineLine: 18,
+                                      listLeading: 10, listTrailing: 8, rowGap: 8)
+
+    static func of(_ m: InnerMeasures) -> InnerPageHeader { m == .duo ? duo : side }
+}
+
 /// The songs, 44 high: number (or the playing bars), name, time; the playing row lit and bold.
 /// It opens with the playing song in view (the mock's `song * 44 - 132`).
 struct InnerSongRows: View {
@@ -175,9 +212,12 @@ struct InnerSongRows: View {
     let measures: InnerMeasures
     var scrolls = true
     var input: @MainActor (Action) -> Void = { _ in }
+    /// Keep Screen On's dark copy (CLA-402): drawn with no scroll view, at the live list's place.
+    @Environment(\.pocketSnapshot) private var snapshot
+    @Environment(\.innerBackdropCache) private var shared
 
     var body: some View {
-        let songs = state.tracks(in: album.id)
+        let songs = state.tracks(in: album.id), h = InnerPageHeader.of(measures)
         // The playing song by its own ID, whatever list it plays from (Codex on #1211: a song
         // started from Liked Songs opens its album, `innerPlayingAlbum`, and is marked there too).
         let playing = state.current.flatMap { ref in songs.firstIndex { $0.id == ref.track } }
@@ -188,20 +228,25 @@ struct InnerSongRows: View {
                     .id(i)
             }
         }
-        .padding(EdgeInsets(top: 2, leading: 16, bottom: 18, trailing: 12))
+        .padding(EdgeInsets(top: 2, leading: h.listLeading, bottom: 18, trailing: h.listTrailing))
         // The mock's `#list` mask, over the rows area (358 on the Duo): in over the top 10, out
         // over the last 36.
-        let room = CGFloat(measures.pageSide) - InnerSongPage.header
+        let room = CGFloat(measures.pageSide) - h.height
         let fade = LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 10 / room),
                                           .init(color: .black, location: 1 - 36 / room), .init(color: .clear, location: 1)],
                                   startPoint: .top, endPoint: .bottom)
         Group {
-            if scrolls {
+            if scrolls && !snapshot {
                 ScrollViewReader { reader in
                     ScrollView(.vertical) { rows }
                         .scrollIndicators(.hidden)
                         .onAppear { if let playing { reader.scrollTo(playing, anchor: UnitPoint(x: 0, y: 0.37)) } }
+                        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in
+                            shared?.songTops[album.id] = y
+                        }
                 }
+            } else if snapshot, let y = shared?.songTops[album.id] {
+                rows.offset(y: -y)
             } else {
                 let top = min(max(0, CGFloat(playing ?? 0) * 44 - 132), max(0, CGFloat(songs.count) * 44 + 20 - room))
                 rows.offset(y: playing == nil ? 0 : -top)
@@ -216,7 +261,7 @@ struct InnerSongRows: View {
     }
 
     private func row(_ i: Int, _ song: Track, on: Bool) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: InnerPageHeader.of(measures).rowGap) {
             Group {
                 if on { InnerPlayingBars(playing: state.isPlaying) } else { Text("\(i + 1)") }
             }
@@ -273,6 +318,7 @@ struct InnerPlayingBars: View {
 /// places with the loading covers' passing light. VoiceOver reads "Loading".
 struct InnerSongsWait: View {
     let since: Double
+    var measures = InnerMeasures.duo
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let names: [CGFloat] = [172, 128, 206, 150, 190, 118, 164, 140]
 
@@ -295,11 +341,15 @@ struct InnerSongsWait: View {
 
     private func shapes(at t: Double, moving: Bool) -> some View {
         let light = moving ? (t / 1.5).truncatingRemainder(dividingBy: 1) : nil
+        let h = InnerPageHeader.of(measures)
+        // A name shape never pushes the time shape off the page (the mock's flex row shrinks it):
+        // the row less its margins, the number's 24, the time's 28 and the gaps around the spacer.
+        let most = CGFloat(measures.songPage) - h.listLeading - h.listTrailing - 20 - 24 - 28 - 3 * h.rowGap
         return VStack(spacing: 0) {
             ForEach(Self.names.indices, id: \.self) { i in
-                HStack(spacing: 12) {
+                HStack(spacing: h.rowGap) {
                     shape(12, light).padding(.horizontal, 6)
-                    shape(Self.names[i], light)
+                    shape(min(Self.names[i], most), light)
                     Spacer(minLength: 0)
                     shape(28, light)
                 }
@@ -307,10 +357,11 @@ struct InnerSongsWait: View {
                 .frame(height: 44)
             }
         }
-        .padding(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 12))
+        .padding(EdgeInsets(top: 2, leading: h.listLeading, bottom: 0, trailing: h.listTrailing))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .clipped()
-        .mask(LinearGradient(stops: [.init(color: .black, location: 1 - CGFloat(36) / 356), .init(color: .clear, location: 1)],
+        .mask(LinearGradient(stops: [.init(color: .black, location: 1 - 36 / (measures == .duo ? 356 : CGFloat(measures.pageSide) - h.height)),
+                                     .init(color: .clear, location: 1)],
                              startPoint: .top, endPoint: .bottom))
         .opacity(Self.opacity(at: t, since: since))
         .accessibilityElement()

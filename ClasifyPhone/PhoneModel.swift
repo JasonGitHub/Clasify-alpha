@@ -29,30 +29,12 @@ final class PhoneModel {
     /// Move-120 plan 3 (Jason "Yes quite smooth" 14:23 JST 12-19, build 138): the push, the pop
     /// and the doors take their place from the app's own 120 Hz clock (`frameRate.driver`).
     var moveDriver: MoveDriver? { Features(.phone).clockMoves ? frameRate.driver : nil }
-    /// CLA-375 proof (CTO 12-19): the hidden Click lab row "Screen moves off the clock", off by
-    /// default; on, the screen moves animate as SwiftUI draws them (`PhoneApp`). Remove before 1.0.
-    static let movesOffKey = LabSwitches.movesOffKey
     /// The Simulator walk's covers (`SimWalk`), nil in every other build: the network as before.
     #if SIM_WALK
     nonisolated static let walkCovers: ArtworkLoader.CoverFetch? = SimWalk.on ? SimWalk.coverFetch : nil
     #else
     nonisolated static let walkCovers: ArtworkLoader.CoverFetch? = nil
     #endif
-    /// The store build (Jason 23:57 JST 12-19): the archive with `PHONE_STORE` set has no hidden Click
-    /// lab. Every lab switch goes through this gate (`LabSwitches`), so a stored one has no effect.
-    #if PHONE_STORE
-    nonisolated static let labs = LabSwitches(allowed: false)
-    #else
-    nonisolated static let labs = LabSwitches(allowed: true)
-    #endif
-    /// Log only (CTO 12-19): the Click lab switches' states, at each activation and each change.
-    /// The store build has no lab, so no line.
-    static func logClickLabSwitches() {
-        guard labs.allowed else { return }
-        let defaults = UserDefaults.standard
-        PlayLog.shared.add(MoveFrames.switchesLine(clock60: defaults.bool(forKey: PhoneFrameRate.clock60Key),
-                                                   movesOff: defaults.bool(forKey: movesOffKey)))
-    }
     /// CLA-308 part 1: when the small copies are built (`CoverFlowTiny.Builds`), whether Cover
     /// Flow showed at the last tick (an opening is a visit), and whether the account was signed in.
     @ObservationIgnored private var tinyBuilds = CoverFlowTiny.Builds()
@@ -140,8 +122,7 @@ final class PhoneModel {
         #else
         let (storePlayer, storeLibrary): (any Player, any Library) = (player, library)
         #endif
-        let store = Store(player: storePlayer, library: storeLibrary, env: env, settings: UserDefaults.standard, platform: .phone,
-                          labs: Self.labs.allowed)
+        let store = Store(player: storePlayer, library: storeLibrary, env: env, settings: UserDefaults.standard, platform: .phone)
         player.send = { [weak store] action in store?.send(action) }
         #if SIM_WALK
         walkPlayer?.send = { [weak store] action in store?.send(action) }
@@ -565,7 +546,7 @@ final class PhoneModel {
         accountWatch.onLibraryChange = { [weak self] in self?.readDownloadedAgain(.libraryChange) }  // CLA-365 PR B
         #if SIM_WALK
         // The walk's fake account must not meet the real (empty) one: no account watch.
-        if SimWalk.on { SimWalkRun.start(store: store); return }
+        if SimWalk.on { SimWalkRun.start(store: store, finger: { [weak self] in self?.walkFinger($0) }); return }
         #endif
         accountWatch.start()
     }
@@ -649,12 +630,16 @@ final class PhoneModel {
         case .pass: break
         }
         switch action {
-        case .select, .menu, .play, .next, .prev, .nowCoverTap: haptics?.press()  // CLA-257: the cover tap as a center press
-        // CLA-311: on the iPhone only Now Playing's two icons send these (no keys on iOS). The
-        // wheel's shuffle and repeat sliders and the Settings rows change them in the reducer.
-        case .toggleShuffle, .cycleRepeat: haptics?.iconTap()  // light (Jason 09:34 JST 12-15)
         case .holdHome: return holdHome()
         case .holdCenter: return holdCenter()
+        default: break
+        }
+        // CLA-257: the cover tap as a center press. CLA-311: on the iPhone only Now Playing's two
+        // icons (and the album screen's) send shuffle and repeat (no keys on iOS). The wheel's
+        // sliders and the Settings rows change them in the reducer. #1240: the album screen's presses.
+        switch HapticFeel.inputEvent(action, in: store.state, at: Dependencies.live.now()) {
+        case .press?: haptics?.press()
+        case .icon?: haptics?.iconTap()
         default: break
         }
         store.send(action)
@@ -670,6 +655,18 @@ final class PhoneModel {
         }
         if store.state.coverFlowFrame != nil && !fingerMove { artwork.coverFlowMoved(in: store.state) }
     }
+
+    #if SIM_WALK
+    /// #1228 sound checks: the walk's finger on the skin. The skin's click first, as
+    /// `PocketSkin.input` makes it (`clicksOnInput`), then `send`, with its tap.
+    private func walkFinger(_ action: Action) {
+        if PocketSkin.clicksOnInput(action, in: store.state) {
+            Clicker.shared.click()
+            SimWalkSound.click("skin")
+        }
+        send(action)
+    }
+    #endif
 
     /// CLA-278: a held MENU. The press tap comes only when it really went to the main menu. On a
     /// flow step it is one MENU, with no tap here, as a slow press had only its lift tap before.

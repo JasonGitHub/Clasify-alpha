@@ -96,7 +96,7 @@ final class PhoneHaptics {
 
     func step() {
         let clicked = store?.state.clicker == true
-        if clicked { Clicker.shared.click() }
+        if clicked { click("wheel step") }
         turnLog.step(at: Self.now, clicked: clicked)
         tick()
     }
@@ -107,9 +107,17 @@ final class PhoneHaptics {
     /// per `Store.flowTickGap`. Clicker sets the click, Haptics the tap.
     func flowTick() {
         let clicked = store?.state.clicker == true
-        if clicked { Clicker.shared.click() }
+        if clicked { click("cover step") }
         turnLog.step(at: Self.now, clicked: clicked)
         if tick() { store?.flowTapped() }  // CLA-336: counted in the play log's gesture line
+    }
+
+    /// The step's click sound. The Simulator walk counts it (#1228 sound checks).
+    private func click(_ from: String) {
+        Clicker.shared.click()
+        #if SIM_WALK
+        SimWalkSound.click(from)
+        #endif
     }
 
     /// The step's tap, at most once per `minGap`. True when it asked for one.
@@ -130,6 +138,9 @@ final class PhoneHaptics {
     /// generator is prepared again after its tap, which keeps the Taptic Engine ready.
     @discardableResult private func play(_ event: HapticFeel.Event) -> Bool {
         guard let level = store?.state.haptics, let feel = HapticFeel.feel(event, at: level) else { return false }
+        #if SIM_WALK
+        SimWalkSound.tap(event)  // #1228 sound checks: the walk counts each tap asked for
+        #endif
         switch feel {
         case .selection:
             generator.selectionChanged()

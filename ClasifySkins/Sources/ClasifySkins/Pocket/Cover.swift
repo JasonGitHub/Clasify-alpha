@@ -95,6 +95,14 @@ struct CoverArt: View {
         return last.image
     }
 
+    /// #1232: as `shown`, but where it gives the square for a track with a cover, `standIn`
+    /// (Now Playing after a flight: the flown album cover). The track's cover and the last cover
+    /// come first (Codex on #1239: a next song's load keeps the last song's cover, as before).
+    static func shown(fresh: CGImage?, coverID: String?, pending: Bool, last: Shown?, standIn: () -> CGImage?) -> CGImage? {
+        if let kept = shown(fresh: fresh, coverID: coverID, pending: pending, last: last) { return kept }
+        return coverID == nil ? nil : standIn()
+    }
+
     var body: some View {
         if softLayer, under != nil || image != nil {
             ZStack {

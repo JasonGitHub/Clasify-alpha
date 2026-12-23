@@ -129,7 +129,27 @@ public final class ArtworkLoader {
     /// For the skins: `.environment(\.artwork, loader.artwork)`.
     public var artwork: Artwork {
         Artwork({ [self] in image(for: $0) }, pending: { [self] in isLoading($0) }, loadedAt: { [self] in arrivedAt[$0] },
-                soft: { [self] in softImage(for: $0) })
+                soft: { [self] in softImage(for: $0) }, failed: { [self] in hasFailed($0) })
+    }
+
+    /// #1232: the cover's last load failed, or it is an ID that never loads (`load`'s rule).
+    public func hasFailed(_ coverID: String) -> Bool {
+        _ = arrived  // a load that ends bumps it, also when it fails
+        guard failedAt[coverID] == nil else { return true }
+        let library = libraryImage == nil ? nil : LibraryCover.parse(coverID)
+        return library == nil && CoverURL.url(for: coverID) == nil
+    }
+
+    /// #1232 (log only): the play log line when Now Playing shows the square for a song with a
+    /// cover: for each asked cover, its kind and whether it is in memory, loading, wanted, held
+    /// only, or failed lately. No cover IDs, song IDs or names. Reads state only: starts no load.
+    public func squareLine(_ ask: NowCoverSquareAsk) -> String {
+        let asks = ask.ids.map { id in
+            NowCoverSquare.Ask(kind: NowCoverSquare.kind(id), inMemory: kept[id] != nil || caches.object(id) != nil,
+                               pending: loading.contains(id), wanted: wanted.contains(id), heldOnly: holdOnly.contains(id),
+                               failed: hasFailed(id))
+        }
+        return NowCoverSquare.line(asks, lastSame: ask.lastSame, afterFlight: ask.afterFlight, age: ask.age)
     }
 
     /// CLA-308 part 1: the small copy of a Cover Flow cover, or nil. It starts no load.

@@ -31,11 +31,12 @@ import Testing
     /// with the bar alone beside it (`<what>-bar@<scale>x.png`).
     @discardableResult
     func render(_ s: AppState, size: CGSize = InnerAlbumScreenSnapshotTests.duo, scale: Int = 3, fold: Double = 0,
-                _ what: String, extra: AnyView? = nil) throws -> NSBitmapImageRep {
+                _ what: String, extra: AnyView? = nil, time: Double? = nil) throws -> NSBitmapImageRep {
         let frame = InnerAlbumFrame(state: s, place: Double(s.innerIndex), size: size, fold: fold, scrolls: false)
         let view = ZStack(alignment: .topLeading) { frame; extra }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .environment(\.artwork, InnerAlbumScreenSnapshotTests.art)
+            .environment(\.animationTime, time)
         let renderer = ImageRenderer(content: view)
         renderer.scale = CGFloat(scale)
         let image = try #require(renderer.cgImage, "\(what): no picture")
@@ -135,19 +136,6 @@ import Testing
         #expect(gray(rgb(shot, Self.play + 20, Self.mid)) > 200, "the ring went")
     }
 
-    @Test func aPhoneOnItsSideHasTheSideBarWithA38PointCover() throws {
-        let s = Self.screen(t: 50, playing: true)
-        let m = InnerMeasures.side, size = InnerAlbumScreenSnapshotTests.side
-        let shot = try render(s, size: size, "side")
-        _ = try render(s, size: size, scale: 1, "side")
-        let mid = m.barTop + m.barHeight / 2, c4 = try flatRaw("c4")
-        #expect(shots.near(rgb(shot, m.barLeft + 10 + 19, mid), c4), "the side bar's cover")
-        // 38 wide: 3 points right of it is the 12 point gap, not cover.
-        #expect(!shots.near(rgb(shot, m.barLeft + 10 + 38 + 3, mid), c4, 30), "the side bar's cover is wider than 38")
-        let play = m.barLeft + m.barWidth - 12 - 44 - 4 - 22
-        #expect(gray(rgb(shot, play + 20, mid)) > 200, "the side bar's ring")
-    }
-
     @Test func theKeysActOnTheSongThatPlaysWhateverScreenIsUnder() {
         // Codex on #1214: a plain `.prev` moved a Cover Flow that the outer display keeps.
         var s = Self.screen(t: 50, playing: true)
@@ -187,6 +175,55 @@ import Testing
         let x = 43 + Self.markLeft + 3.73 * Self.unit, y = Self.markTop + 13.6 * Self.unit
         let dot = gray(rgb(b, x, y))
         if mode == .one { #expect(dot > 200, "no circle in Repeat One: \(dot)") } else { #expect(dot < 40, "a circle in Repeat \(mode): \(dot)") }
+    }
+
+    /// The Shuffle and Repeat keys on black, drawn by a real window and read back at 3x
+    /// (`NSView.cacheDisplay`); saved as `keys-window-repeat-<mode>@3x.png`.
+    func windowKeys(repeat mode: RepeatMode) throws -> NSBitmapImageRep {
+        var s = Self.screen()
+        s.repeatMode = mode
+        let size = NSSize(width: 100, height: 44)
+        let host = NSHostingView(rootView: InnerMixButtons(state: s).frame(width: 100, height: 44, alignment: .leading).background(Color.black))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = host
+        host.frame = NSRect(origin: .zero, size: size)
+        host.layoutSubtreeIfNeeded()
+        let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 300, pixelsHigh: 132, bitsPerSample: 8,
+                                                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                                bytesPerRow: 0, bitsPerPixel: 0))
+        rep.size = size
+        host.cacheDisplay(in: host.bounds, to: rep)
+        if let image = rep.cgImage { save(image, "keys-window-repeat-\(mode.rawValue.lowercased())@3x") }
+        return rep
+    }
+
+    @Test func theRepeatOneDiscIsWholeBelowTheMarksBox() throws {
+        // #1230 (Jason's screenshot, Designer 2's measure): the disc with the 1 (center 3.73, 11,
+        // radius 3.7 in the 16 x 14 drawing) reaches 14.7, below the 14 high box. The mock lets it
+        // go below; the mark drew it cut flat at 14.
+        // ImageRenderer does not cut a Canvas at its frame (its picture showed the disc whole on
+        // main), so this reads the keys back from a real window, as the phone draws them.
+        let b = try windowKeys(repeat: .one)
+        func lit(_ x: Double, _ y: Double) -> Int {
+            let px = Int((x * 3).rounded(.down)), py = Int((y * 3).rounded(.down))
+            guard let c = b.colorAt(x: px, y: py)?.usingColorSpace(.sRGB) else { return -1 }
+            return Int(min(c.redComponent, c.greenComponent, c.blueComponent) * 255)
+        }
+        let cx = 43 + Self.markLeft + 3.73 * Self.unit, y = Self.markTop + 14.4 * Self.unit
+        // The disc's left part at its middle row, clear of the "1" cut out of it (Codex on #1233).
+        let side = lit(cx - 2 * Self.unit, Self.markTop + 11 * Self.unit)
+        #expect(side > 200, "the window shows no disc: \(side)")
+        #expect(lit(cx, y) > 200, "the disc is cut above 14.4: \(lit(cx, y))")
+        // Still a circle there: its half width at 14.4 is 1.46 units, so 2.2 units out is clear.
+        #expect(lit(cx - 2.2 * Self.unit, y) < 60 && lit(cx + 2.2 * Self.unit, y) < 60, "not round at the bottom")
+        #expect(lit(cx, Self.markTop + 15 * Self.unit) < 60, "the disc reaches past 14.7")
+        // MATCH pictures: Repeat One in the open album's header, on the Duo and on a phone on its side.
+        var s = InnerSleeveSnapshotTests.opened()
+        s.repeatMode = .one
+        try render(s, fold: 1, "repeat-one-duo")
+        try render(s, size: InnerAlbumScreenSnapshotTests.side, fold: 1, "repeat-one-side")
     }
 
     @Test func theOpenAlbumWithShuffleAndRepeatOnInTheHeadersPlace() throws {

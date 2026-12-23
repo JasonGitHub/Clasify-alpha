@@ -59,8 +59,6 @@ public struct CoverFlowGlide: Sendable, Equatable {
 
     /// CLA-364: what the glide asked for (the display link's range); nil before CLA-364 ran.
     public var asked: FrameRateRequest.Asked?
-    /// Root fix proof: the hidden switch `flowclock60.on` kept the strip on the clock at 60 Hz.
-    public var clock60 = false
 
     /// Flow glide 120 (log only): what moved the strip in a frame. `follow`: the thumb on the
     /// wheel and its lift glide (CLA-370); `finger`: a drag or a flick's coast (CLA-306); `glide`:
@@ -208,7 +206,7 @@ public struct CoverFlowGlide: Sendable, Equatable {
         func perSecond(_ n: Int) -> String { moving > 0 ? "\(Int((Double(n) / moving).rounded()))" : "-" }
         let way = clocked == frames.count ? "clock" : clocked == 0 ? "timeline" : "mixed"
         return "; places \(places) of frames \(placed), moves per s \(perSecond(places)), ticks per s \(perSecond(ticks))"
-            + "; way \(way), clock at 60 Hz switch \(clock60 ? "on" : "off")"
+            + "; way \(way)"
     }
 
     /// Flow glide 120: with frames placed by the app's clock, "; clock on: drawn steps 70 of
@@ -342,12 +340,9 @@ public final class CoverFlowGlideProbe {
             gliding = false
         }
         glide.asked = asked
-        glide.clock60 = clock60
         return glide.line()
     }
 
     /// CLA-364: what the app's display link asks for while the strip glides, for the line.
     public var asked: FrameRateRequest.Asked?
-    /// Root fix proof: the hidden switch `flowclock60.on` is on (`PhoneFrameRate.stripWay`).
-    public var clock60 = false
 }

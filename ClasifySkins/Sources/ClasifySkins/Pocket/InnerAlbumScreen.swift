@@ -12,18 +12,26 @@ struct InnerAlbumScreen: View {
     /// Backgrounds already made, by album ID. Tests pass them in: `ImageRenderer` runs no task.
     var backdrops: [String: CGImage] = [:]
     var input: @MainActor (Action) -> Void = { _ in }
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The background pictures, kept outside the glide's frames (`.id(end)` below).
-    @State private var cache = InnerBackdropCache()
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.reduceMotionOverride) private var reduceMotionOverride  // tests only (as CLA-394)
+    /// The system's Reduce Motion, unless a test sets `reduceMotionOverride` (the CI Mac has it on).
+    private var reduceMotion: Bool { PocketScreen.reduceMotion(system: systemReduceMotion, override: reduceMotionOverride) }
+    /// #1241: the phone's fast frame rate request (`PhoneFrameRate`); nil on the Mac and in tests.
+    @Environment(\.frameRateRequests) private var frameRequests
+    /// The background pictures, kept outside the glide's frames (`.id(end)` below). The phone
+    /// skin passes its own, so Keep Screen On's dark copy draws the same pictures (Codex on #1223).
+    @State private var cache: InnerBackdropCache
     /// The finger on the open album, while it is down; outside the glide's frames too, so a
     /// new run of frames (a page drag ends the open's spring) keeps the finger (Codex on #1216).
     @State private var swipe: InnerPageSwipe?
     /// The finger on the closed strip, while it is down (plan part 10).
     @State private var strip: InnerStripFinger?
 
-    init(state: AppState, backdrops: [String: CGImage] = [:], input: @escaping @MainActor (Action) -> Void = { _ in }) {
+    init(state: AppState, backdrops: [String: CGImage] = [:], cache: InnerBackdropCache? = nil,
+         input: @escaping @MainActor (Action) -> Void = { _ in }) {
         self.state = state
         self.backdrops = backdrops
+        _cache = State(initialValue: cache ?? InnerBackdropCache())
         self.input = input
     }
 
@@ -54,6 +62,23 @@ struct InnerAlbumScreen: View {
                                      ? .all : .subviews)
         }
         .ignoresSafeArea()
+        // #1241: the strip's drag and glide and the album's open, close and swipe ask for the fast
+        // rate, as the front Cover Flow; each state change asks again, and the request ends by
+        // itself at its time (`InnerFrameRate.until`).
+        .onAppear { askFrameRate() }
+        .onChange(of: state.inner) { askFrameRate() }
+        .onChange(of: state.innerLook) { askFrameRate() }
+        .onChange(of: reduceMotion) { askFrameRate() }
+        .onDisappear { frameRequests?.inner(until: nil) }
+    }
+
+    /// #1241: the request until the time `InnerFrameRate.until` gives, moved from the state's clock
+    /// (`Date`) to the display link's (`CACurrentMediaTime`).
+    private func askFrameRate() {
+        guard let frameRequests else { return }
+        let now = Date.timeIntervalSinceReferenceDate
+        let until = InnerFrameRate.until(state, at: now, reduceMotion: reduceMotion)
+        frameRequests.inner(until: until.map { CACurrentMediaTime() + ($0 - now) })
     }
 }
 
@@ -100,11 +125,7 @@ extension InnerAlbumScreen {
     }
 
     /// When `glide` comes to rest (`CoverFlowSpring.rests`), in its own seconds; at most 5 s on.
-    static func restTime(_ glide: CoverFlowSpring) -> Double {
-        var t = glide.start
-        while !glide.rests(at: t) && t < glide.start + 5 { t += 1.0 / 120 }
-        return t
-    }
+    static func restTime(_ glide: CoverFlowSpring) -> Double { InnerFrameRate.restTime(glide) }
 }
 
 /// Frames at 120 a second from the start until `until`; with no end, only the first frame.
