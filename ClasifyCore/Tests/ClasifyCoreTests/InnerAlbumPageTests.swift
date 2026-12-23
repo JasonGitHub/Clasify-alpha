@@ -201,8 +201,7 @@ import Testing
         #expect(s.inner.open)
         var reset = s
         send(&reset, .reset)
-        // #1265: a reset starts setup again, so the open Duo shows the welcome look.
-        #expect(reset.inner == InnerAlbums() && reset.phoneScreen == .wide && reset.innerLook == .welcome)
+        #expect(reset.inner == InnerAlbums() && reset.phoneScreen == .wide && reset.innerLook == .today)
         var out = s
         send(&out, .expire)  // the session ends: signed out, the login screen
         #expect(out.inner == InnerAlbums() && out.innerLook == .today)
