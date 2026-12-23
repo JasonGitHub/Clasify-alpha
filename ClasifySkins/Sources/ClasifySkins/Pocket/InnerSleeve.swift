@@ -127,10 +127,12 @@ struct InnerSongPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .padding(EdgeInsets(top: 6, leading: 28, bottom: 0, trailing: 22))
             .frame(height: Self.header)
-            switch look {
-            case .songs: InnerSongRows(state: state, album: album, measures: measures, scrolls: scrolls, input: input)
-            case .loading: InnerSongsWait(since: state.inner.songs?.since ?? 0)
-            case .cantReach: InnerSongsLost(measures: measures, input: input)
+            Group {
+                switch look {
+                case .songs: InnerSongRows(state: state, album: album, measures: measures, scrolls: scrolls, input: input)
+                case .loading: InnerSongsWait(since: state.inner.songs?.since ?? 0)
+                case .cantReach: InnerSongsLost(measures: measures, input: input)
+                }
             }
             // The rows area is the page under the header and no taller: twelve rows must not
             // stretch the page (they did on c8fea11: the page grew to 640 and moved up).
