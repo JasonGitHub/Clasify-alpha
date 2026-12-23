@@ -131,4 +131,17 @@ import Testing
         message.toast = "Offline"; message.toastUntil = 200
         #expect(!message.innerLineCanDrag)
     }
+
+    /// Codex on #1257: a message that comes during the drag removes the line's touch area, so no
+    /// lift or cancel comes; the drag ends there, and no old place stays.
+    @Test func aMessageDuringTheDragEndsItWithNoMove() {
+        var s = Self.playing(at: 30)
+        send(&s, .lineDrag(fraction: 0.3), now: 100)
+        let fx = send(&s, .offline(true), now: 100.1)
+        #expect(s.innerToast != nil, "the offline message shows in the bar")
+        #expect(s.inner.line == nil && s.innerLineShown == nil && Self.seeks(fx).isEmpty)
+        s.toast = ""  // the message goes
+        send(&s, .lineDrag(fraction: 0.1), now: 105)  // a new touch starts from the song's place
+        #expect(s.innerLineShown == s.t + 10)
+    }
 }

@@ -592,6 +592,9 @@ public func reduce(_ s: inout AppState, _ action: Action, _ env: Dependencies) -
     swap(&s, &run.s)
     var fx = run.run()
     swap(&s, &run.s)
+    // #1256 (Codex on #1257): a message or a change that takes the line's finger away (its view
+    // goes) ends the drag with no move, so no old place stays on the line.
+    if s.inner.line != nil && !s.innerLineCanDrag { s.inner.line = nil }
     fx += searchReads(&s)
     fx += resumeListRead(&s, action)  // CLA-348: before the read-ahead's later keys
     fx += readAheads(&s)
