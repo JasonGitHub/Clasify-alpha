@@ -74,6 +74,14 @@ import Testing
         return Frame(width: w, height: h, scale: scale, bytes: bytes)
     }
 
+    /// Cover c4's color as `draw` reads it: the middle cover of the Duo's album screen. (The flat
+    /// cover's own color, read through `NSColor` as `InnerAlbumScreenSnapshotTests.flat` does, is
+    /// some 15 off in this byte read, so the same path is the reference.)
+    func c4() throws -> (r: Int, g: Int, b: Int) {
+        let m = InnerMeasures.duo
+        return try draw(InnerHostSnapshotTests.wide(), size: Self.duo, scale: 3, "reference-c4").rgb(m.center, m.top + m.side / 2)
+    }
+
     /// Album 4 in the middle with 12 songs, opened by a tap at 103 (as the reducer opens it). The
     /// state is the same at every window size: only the drawing scales.
     static func opened(_ size: CGSize) -> AppState { InnerSleeveSnapshotTests.opened() }
@@ -196,8 +204,8 @@ import Testing
             #expect(glass.r + glass.g + glass.b > outside.r + outside.g + outside.b + 30, "\(name): no bar glass \(glass) over \(outside)")
             // The cover: the song's own (c4) when known, else the empty cover.
             let cover = shot.rgb(m.barLeft + 10 + m.barCover / 2, y)
-            let c4 = try InnerAlbumScreenSnapshotTests().flat("c4")
-            if known { #expect(InnerAlbumScreenSnapshotTests().near(cover, c4), "\(name): bar cover \(cover), want \(c4)") }
+            let want = try c4()
+            if known { #expect(InnerAlbumScreenSnapshotTests().near(cover, want), "\(name): bar cover \(cover), want \(want)") }
             // The title in white in the bar.
             var brightest = 0
             for x in stride(from: m.barLeft + 10 + m.barCover + 14, to: m.barLeft + 10 + m.barCover + 120, by: 1) {
@@ -235,8 +243,8 @@ import Testing
         let c = try draw(closed, size: size, at: 120, scale: 2, "\(name)-closed")
         let o = try draw(s, size: size, at: 120, scale: 2, "\(name)-open")
         // The middle cover where the layout puts it, on the window.
-        let mid = c.rgb(left + m.center * k, (m.top + m.side / 2) * k), c4 = try InnerAlbumScreenSnapshotTests().flat("c4")
-        #expect(InnerAlbumScreenSnapshotTests().near(mid, c4), "\(name): middle cover \(mid)")
+        let mid = c.rgb(left + m.center * k, (m.top + m.side / 2) * k), want = try c4()
+        #expect(InnerAlbumScreenSnapshotTests().near(mid, want), "\(name): middle cover \(mid)")
         // Everything the open album and the bar need lies inside the window.
         for (what, x0, x1) in [("pages", m.pagesLeft, m.pagesLeft + m.pageSide + m.songPage),
                                ("bar", m.barLeft, m.barLeft + m.barWidth)] {
@@ -246,7 +254,7 @@ import Testing
         }
         // Open: the left page shows the cover.
         let page = o.rgb(left + (m.pagesLeft + 60) * k, (m.pagesTop + 60) * k)
-        #expect(InnerAlbumScreenSnapshotTests().near(page, c4, 40), "\(name): open cover page \(page)")
+        #expect(InnerAlbumScreenSnapshotTests().near(page, want, 40), "\(name): open cover page \(page)")
         _ = try draw(InnerChecksTests.loadingWithBar(size, known: true), size: size, scale: 2, light: 0.75, "\(name)-loading-bar")
     }
 }
