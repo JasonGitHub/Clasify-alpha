@@ -117,4 +117,18 @@ import Testing
         #expect(Action.lineDrag(fraction: 0).isUserInput && Action.lineLift.isUserInput)
         #expect(!Action.lineCancel.isUserInput)
     }
+
+    @Test func theTouchAreaIsTheSpecs() {
+        let side = InnerMeasures.side.lineTouch, duo = InnerMeasures.duo.lineTouch
+        #expect(side.left == 228 && side.top == 374 && side.width == 394 && side.height == 44)
+        #expect(duo.left == 231.5 && duo.top == 596 && duo.width == 386 && duo.height == 44)
+    }
+
+    @Test func theLineTakesAFingerOnlyWhenADragCanMoveTheSong() {
+        #expect(Self.playing().innerLineCanDrag)
+        #expect(!InnerAlbumsTests.wide().innerLineCanDrag)  // nothing played yet
+        var message = Self.playing()
+        message.toast = "Offline"; message.toastUntil = 200
+        #expect(!message.innerLineCanDrag)
+    }
 }

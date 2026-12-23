@@ -71,6 +71,13 @@ public struct InnerMeasures: Equatable, Sendable {
     /// Where the bar's song line and progress row start, from the bar's left: after the 10 point
     /// padding, the cover and a 12 point gap.
     public var barWordsLeft: Double { 10 + barCover + 12 }
+
+    /// #1256: the touch area of the bar's progress line, in the window's design points: the row
+    /// and 10 points beside it, 44 high from 12 above it (spec drag-line.md: the side 394 x 44 at
+    /// x 228, y 374; the Duo 386 x 44 at x 231.5, y 596).
+    public var lineTouch: (left: Double, top: Double, width: Double, height: Double) {
+        (barLeft + barWordsLeft - 10, barTop + barRowTop - 12, barRowWidth + 20, 44)
+    }
 }
 
 /// The album screen in one window: its measures, the scale from design points to the window's

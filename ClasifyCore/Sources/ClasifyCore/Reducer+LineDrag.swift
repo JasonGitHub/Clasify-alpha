@@ -34,6 +34,10 @@ extension AppState {
         return line.t
     }
 
+    /// The bar's progress line takes a finger now (#1256): a song plays here, its length is known
+    /// and no message shows in the bar.
+    public var innerLineCanDrag: Bool { lineDragLength != nil }
+
     /// The length of the song the bar's line can move in, or nil: no drag (nothing played yet, an
     /// unknown length, a message in the bar, or no album screen).
     var lineDragLength: Double? {
