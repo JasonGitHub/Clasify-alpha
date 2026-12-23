@@ -173,17 +173,41 @@ actor SimWalkCovers {
     func setVolume(_ percent: Int) {}
 }
 
+/// #1228 sound checks (Jason OK 15:41 JST 12-23): the phone's click sounds and haptic taps in the
+/// walk, one play log line each ("simwalk sound: click (skin)", "simwalk sound: tap (press)").
+/// `PhoneHaptics` and the walk's finger (`PhoneModel.walkFinger`) call it; only with `-SimWalk`.
+@MainActor enum SimWalkSound {
+    private(set) static var clicks = 0, taps = 0
+
+    static func click(_ from: String) {
+        guard SimWalk.on else { return }
+        clicks += 1
+        PlayLog.shared.add("simwalk sound: click (\(from))")
+    }
+
+    static func tap(_ event: HapticFeel.Event) {
+        guard SimWalk.on else { return }
+        taps += 1
+        PlayLog.shared.add("simwalk sound: tap (\(event))")
+    }
+}
+
 /// The walk (plan section 2, CTO points 2 and 3): each step writes "simwalk step <name>: ok" or
 /// ": fail, screen …"; still screens are between "simwalk still: begin" and "… end"; the last
 /// line is "simwalk done", then the app quits.
 @MainActor final class SimWalkRun {
     private let store: Store
+    /// #1228: a finger on the skin: the skin's click, the phone's tap, then the store.
+    private let finger: @MainActor (Action) -> Void
     private var s: AppState { store.state }
 
-    init(store: Store) { self.store = store }
+    init(store: Store, finger: @escaping @MainActor (Action) -> Void) {
+        self.store = store
+        self.finger = finger
+    }
 
-    static func start(store: Store) {
-        let run = SimWalkRun(store: store)
+    static func start(store: Store, finger: @escaping @MainActor (Action) -> Void) {
+        let run = SimWalkRun(store: store, finger: finger)
         Task { @MainActor in
             await run.walk()
             PlayLog.shared.add("simwalk done")
@@ -313,10 +337,14 @@ actor SimWalkCovers {
         await shot("side-c-albums")
 
         // The strip: a finger drag of 2 covers toward the later albums, then a lift.
+        // #1240 sound checks: each action below goes through the finger and its clicks and taps
+        // are counted, as InnerSoundTests pins them (the front's Cover Flow rules, Designer 2).
         let first = s.innerIndex
-        send(.flowDrag(travel: 0)); await wait(0.05)
-        for k in 1...10 { send(.flowDrag(travel: -0.2 * Double(k))); await wait(0.03) }
-        send(.flowLift(velocity: 0))
+        await sounds("strip drag and lift", clicks: 2, taps: 2) {  // two albums came to the middle
+            self.finger(.flowDrag(travel: 0)); await self.wait(0.05)
+            for k in 1...10 { self.finger(.flowDrag(travel: -0.2 * Double(k))); await self.wait(0.03) }
+            self.finger(.flowLift(velocity: 0))
+        }
         let swiped = await until(3) { self.s.innerIndex > first && self.innerAtRest(self.s.innerIndex) }
         step("side strip swipe (\(first) to \(s.innerIndex))", swiped)
         await wait(0.8)
@@ -324,13 +352,14 @@ actor SimWalkCovers {
 
         // A tap on the side cover to the right: it glides to the middle.
         let right = s.innerIndex + 1
-        send(.flowTap(index: right))
+        await sounds("tap side cover", clicks: 1, taps: 1) { self.finger(.flowTap(index: right)) }  // the store's step
         step("side tap side cover", await until(3) { self.innerAtRest(right) })
         await wait(0.8)
         await shot("side-e-side-cover")
 
         // A tap on the middle cover opens it: the song page with its songs.
-        send(.flowTap(index: s.innerIndex))
+        let middle = s.innerIndex
+        await sounds("tap middle cover", clicks: 1, taps: 1) { self.finger(.flowTap(index: middle)) }  // a press
         let id = s.innerAlbum?.id ?? ""
         step("side open album", await until(3) { self.s.inner.open })
         step("side song list", await until(4) { self.s.innerPage == .songs && !self.s.tracks(in: id).isEmpty })
@@ -339,7 +368,7 @@ actor SimWalkCovers {
 
         // A song tap: it plays, the bar names it, the ring (the playhead) moves.
         let song = s.tracks(in: id).dropFirst().first
-        send(.songTap(row: 1))
+        await sounds("song row", clicks: 1, taps: 1) { self.finger(.songTap(row: 1)) }  // a press
         step("side song plays", await until(4) { self.s.current?.track == song?.id && self.s.isPlaying && !self.s.loadPending })
         step("side bar shows it", await until(2) { self.s.innerBar?.track == song?.id })
         let t0 = s.t
@@ -348,9 +377,9 @@ actor SimWalkCovers {
 
         // Shuffle and Repeat in the song page header change the settings.
         let shuffle = s.shuffle, repeatMode = s.repeatMode
-        send(.toggleShuffle)
+        await sounds("shuffle", clicks: 1, taps: 1) { self.finger(.toggleShuffle) }
         step("side shuffle key", await until(2) { self.s.shuffle != shuffle })
-        send(.cycleRepeat)
+        await sounds("repeat", clicks: 1, taps: 1) { self.finger(.cycleRepeat) }
         step("side repeat key", await until(2) { self.s.repeatMode != repeatMode })
         await wait(0.5)
         await shot("side-h-shuffle-repeat")
@@ -358,8 +387,10 @@ actor SimWalkCovers {
         for _ in 0..<2 where s.repeatMode != repeatMode { send(.cycleRepeat); await wait(0.2) }
 
         // A finger closes the page: it follows down to 0.2, then a lift.
-        for p in stride(from: 0.9, through: 0.2, by: -0.1) { send(.pageDrag(progress: p)); await wait(0.03) }
-        send(.pageLift(velocity: -2))
+        await sounds("page swipe close", clicks: 0, taps: 0) {  // #1229: a finger move never clicks
+            for p in stride(from: 0.9, through: 0.2, by: -0.1) { self.finger(.pageDrag(progress: p)); await self.wait(0.03) }
+            self.finger(.pageLift(velocity: -2))
+        }
         step("side swipe page closed", await until(3) { !self.s.inner.open && self.s.innerFold(at: Date().timeIntervalSinceReferenceDate) < 0.01 })
         await wait(0.8)
         await shot("side-i-closed")
@@ -377,6 +408,17 @@ actor SimWalkCovers {
         step("side back to main", await backToMain())
         send(.play)  // the walk below starts its own songs
         await wait(0.5)
+    }
+
+    /// #1228 sound checks: runs `act` (a finger's actions), then logs and checks its click sounds
+    /// and haptic taps (`SimWalkSound`), a step "side sound <name>". 0.1 s after, a store's late
+    /// step would count too.
+    private func sounds(_ name: String, clicks: Int, taps: Int, _ act: () async -> Void) async {
+        let (c0, t0) = (SimWalkSound.clicks, SimWalkSound.taps)
+        await act()
+        await wait(0.1)
+        let c = SimWalkSound.clicks - c0, t = SimWalkSound.taps - t0
+        step("side sound \(name) (\(c) clicks, \(t) taps; want \(clicks), \(taps))", c == clicks && t == taps)
     }
 
     /// The strip at rest with album `index` in the middle.

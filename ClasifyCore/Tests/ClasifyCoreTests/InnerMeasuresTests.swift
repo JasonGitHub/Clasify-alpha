@@ -32,12 +32,22 @@ struct InnerMeasuresTests {
         #expect(s.titleGap == 17 && s.subtitleGap == 3)
         #expect(s.first == 176 && s.step == 38 && s.depth == 125 && s.deeper == 15 && s.seen == 8)
         #expect(s.dim == 0.06 && s.darkCap == 0.5 && s.fade == .init(clear: 0.065, full: 0.14))
-        #expect(s.pageSide == 300 && s.songPage == 404 && s.pagesLeft == 126 && s.pagesTop == 26 && s.spine == 426)
-        #expect(s.pagesLeft + s.pageSide == s.spine && s.spine + s.songPage == 830)  // x 126 to 830
+        // Two equal squares (BUILD OK 15:54 JST 12-23): cover 178 to 478, song page 478 to 778, the
+        // spine in the middle of the screen.
+        #expect(s.pageSide == 300 && s.songPage == 300 && s.pagesLeft == 178 && s.pagesTop == 26 && s.spine == 478)
+        #expect(s.pagesLeft + s.pageSide == s.spine && s.spine + s.songPage == 778 && s.spine == s.center)
         #expect(s.row == 44 && s.rowText == 15)
-        #expect(s.barWidth == 470 && s.barHeight == 56 && s.barLeft == 243 && s.barTop == 354 && s.barRadius == 18)
-        #expect(s.barCover == 38)  // sideways spec: "Bottom bar | 470 x 56, x 243, y 354, radius 18, cover 38"
+        // Sideways spec, "Bottom bar with a progress line": "600 x 56, x 178, y 354, radius 18: as
+        // wide as the open album"; "Cover | 38".
+        #expect(s.barWidth == 600 && s.barHeight == 56 && s.barLeft == 178 && s.barTop == 354 && s.barRadius == 18)
+        #expect(s.barCover == 38)
         #expect(s.pointsPerCover == 120 && s.pointsPerFold == 400)  // mock `PXC: 120`, `FOLD = 400`
+    }
+
+    @Test func onlyAPhoneOnItsSideHasTheBarWithAProgressLine() {
+        #expect(InnerMeasures.side.barHasLine && !InnerMeasures.duo.barHasLine)
+        #expect(InnerLayout(width: 874, height: 402).measures.barHasLine)  // iPhone 17, scaled
+        #expect(!InnerLayout(width: 951, height: 669).measures.barHasLine)
     }
 
     @Test func theDefaultPoseIsTheDuos() {
@@ -73,8 +83,8 @@ struct InnerMeasuresTests {
         close(seventeen.shownWidth, 874 / (402.0 / 440))
         let se = InnerLayout(width: 667, height: 375)
         close(se.scale, 375.0 / 440); close(se.shownWidth, 667 / (375.0 / 440))
-        // The album fits on the SE: 39 design points free on each side of the pages (spec).
-        close((se.shownWidth - (830 - 126)) / 2, 39, within: 1)
+        // The album fits on the SE: 91 design points free on each side of the two squares.
+        close((se.shownWidth - (778 - 178)) / 2, 91, within: 1)
     }
 
     @Test func theFadeIsFromTheWindowsOwnWidth() {

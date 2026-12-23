@@ -260,6 +260,9 @@ public final class Store {
     /// the finger's moves themselves never click. `onWheelStep` stays the wheel's own step.
     @ObservationIgnored public var onFlowTick: (@MainActor () -> Void)?
     @ObservationIgnored var flowStepper: Task<Void, Never>?
+    /// #1240: the album screen strip's glide after a lift, one click and tap per album that it
+    /// brings to the middle (`innerSteps`); a new finger action or another glide ends it.
+    @ObservationIgnored var innerTicker: Task<Void, Never>?
     @ObservationIgnored private var lastFlowTick = -Double.infinity
     /// CLA-306: finger steps tick at most once in this many seconds; a long flick passes more
     /// covers than that, and the extra ones are silent.
@@ -356,14 +359,13 @@ public final class Store {
     public init(
         player: any Player, library: any Library, state: AppState = AppState(), env: Dependencies = .live,
         settings: (any SettingsStore)? = nil, betaFeed: (any BetaFeed)? = nil, activator: (any Activator)? = nil,
-        platform: Platform = .mac, labs: Bool = true
+        platform: Platform = .mac
     ) {
         self.player = player; self.library = library; self.state = state; self.env = env
         settingsStore = settings
         self.betaFeed = betaFeed
         self.activator = activator
         self.state.platform = platform  // CLA-202
-        self.state.labsAllowed = labs  // the store build: before the settings load below
         self.state.hasLibraryWriter = false  // #809: none until the app sets `libraryWriter`
         self.state.words = library.words
         library.onProgress = { [weak self] playlist, done, total, albums in
@@ -531,6 +533,73 @@ public final class Store {
             && old.top.sel != new.top.sel
     }
 
+    /// CLA-306: the click and tap of a cover that came to the middle, at most once per
+    /// `flowTickGap`. True when it ticked.
+    private func flowTick(at now: Double) -> Bool {
+        guard now - lastFlowTick >= Self.flowTickGap else { return false }
+        lastFlowTick = now
+        onFlowTick?()
+        return true
+    }
+
+    /// #1240: the album that sits in the middle of the strip at `place` (the ends' give stays
+    /// on the first or last album).
+    nonisolated static func innerSlot(_ place: Double, count: Int) -> Int {
+        Int(min(max(place, 0), Double(max(count - 1, 0))).rounded())
+    }
+
+    /// #1240: the times (seconds from `now`) at which `state`'s glide brings another album to
+    /// the middle, until it rests (at most 5 s), and how many albums each time.
+    nonisolated static func innerSteps(_ state: AppState, now: Double) -> [(time: Double, albums: Int)] {
+        guard let glide = state.inner.glide else { return [] }
+        let count = state.coverFlowAlbums.count
+        var steps: [(time: Double, albums: Int)] = []
+        var slot = innerSlot(state.innerPlace(at: now), count: count), t = now
+        while !glide.rests(at: t) && t < now + 5 {
+            t += 1.0 / 120
+            let next = innerSlot(state.innerPlace(at: t), count: count)
+            if next != slot { steps.append((t - now, abs(next - slot))); slot = next }
+        }
+        return steps
+    }
+
+    /// #1240 (Designer 2's call, as the front's Cover Flow): a finger action on the album
+    /// screen's strip. A drag that brings another album to the middle ticks now (a click and a
+    /// tap, `onFlowTick`); a lift's glide ticks at each album it brings there; a tap on a side
+    /// cover ticks once (the skin does not click it: `PocketSkin.clicksOnInput`). Nothing else
+    /// that moves the strip ticks. Each finger action ends the last glide's ticks.
+    private func innerFlowSound(_ action: Action, from before: AppState, now: Double) {
+        guard before.innerLook == .albums, state.innerLook == .albums else { return }
+        if state.inner.glide != before.inner.glide || state.inner.drag != nil { innerTicker?.cancel(); innerTicker = nil }
+        let count = state.coverFlowAlbums.count
+        switch action {
+        case .flowDrag:
+            guard Self.innerSlot(before.innerPlace(at: now), count: count) != Self.innerSlot(state.innerPlace(at: now), count: count) else { return }
+            onFlowMoved?()
+            _ = flowTick(at: now)
+        case .flowLift:
+            guard let glide = state.inner.glide, glide != before.inner.glide else { return }
+            let steps = Self.innerSteps(state, now: now), sleep = env.sleep
+            guard !steps.isEmpty else { return }
+            innerTicker = Task { [weak self] in
+                var waited = 0.0
+                for step in steps {
+                    await sleep(max(0, step.time - waited))
+                    waited = max(waited, step.time)
+                    guard !Task.isCancelled, let self, self.state.inner.glide == glide, self.state.innerShows else { return }
+                    self.onFlowMoved?()
+                    _ = self.flowTick(at: self.env.now())
+                }
+            }
+        case .flowTap(let index):
+            // The same compare as the reducer's and the skin's: not the album in the middle now.
+            guard index != before.innerMiddle(at: now), !state.inner.open, state.inner.glide != before.inner.glide else { return }
+            onFlowMoved?()
+            _ = flowTick(at: now)
+        default: break
+        }
+    }
+
     /// CLA-306: sends `.flowStep` at each of `times` (seconds from now), one per crossing, and
     /// stops as soon as that coast no longer runs (a finger, another input, its end).
     private func stepFlow(token: Int, times: [Double]) {
@@ -618,12 +687,10 @@ public final class Store {
         if action.isFlow, Self.flowMoved(from: before, to: state) {
             flowMoved = true
             onFlowMoved?()
-            if now - lastFlowTick >= Self.flowTickGap {
-                lastFlowTick = now
-                flowTicked = true
-                onFlowTick?()
-            }
+            flowTicked = flowTick(at: now)
         }
+        // #1240: the album screen's strip, as Cover Flow's finger (`innerFlowSound`).
+        if action.isFlow, state.innerShows { innerFlowSound(action, from: before, now: now) }
         if playLog.isOn {  // CLA-336: the line per Cover Flow finger gesture
             for line in flowLog.record(action, from: before, to: state, moved: flowMoved, ticked: flowTicked, now: now) {
                 playLog.add(line)

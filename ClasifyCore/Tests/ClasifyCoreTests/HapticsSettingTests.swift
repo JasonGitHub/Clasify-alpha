@@ -105,4 +105,19 @@ import Testing
     @Test func offHasNoTaps() {
         for event in HapticFeel.Event.allCases { #expect(HapticFeel.feel(event, at: .off) == nil) }
     }
+
+    /// #1228 sound checks: the tap the iPhone plays for a skin's input before the store
+    /// (`PhoneModel.send`), upright: presses and Now Playing's cover tap, the light icon tap for
+    /// shuffle and repeat. The album screen's presses: `InnerFlowSoundTests`.
+    @Test func theTapBeforeTheStoreIsAPressOrAnIconTap() {
+        let s = phone()
+        #expect(!s.innerShows)
+        for press: Action in [.select, .menu, .play, .next, .prev, .nowCoverTap] {
+            #expect(HapticFeel.inputEvent(press, in: s, at: 100) == .press, "\(press)")
+        }
+        #expect(HapticFeel.inputEvent(.toggleShuffle, in: s, at: 100) == .icon && HapticFeel.inputEvent(.cycleRepeat, in: s, at: 100) == .icon)
+        let none: [Action] = [.wheel(1), .holdHome, .holdCenter, .flowDrag(travel: 1), .flowLift(velocity: 0),
+                              .flowTap(index: 0), .flowTap(index: 2), .transport(.playPause)]
+        for action in none { #expect(HapticFeel.inputEvent(action, in: s, at: 100) == nil, "\(action)") }
+    }
 }

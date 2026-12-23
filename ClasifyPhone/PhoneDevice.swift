@@ -101,9 +101,7 @@ struct PhoneDevice: View {
         PlayLog.shared.add(MoveFrames.line(name, times: times, screenMax: screen?.maximumFramesPerSecond ?? 0,
                                                lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, device: device,
                                                request: request,
-                                               note: work.on ? { work.note(from: $0, to: $1, top: 3) } : nil,
-                                               movesOff: PhoneModel.labs.allowed && Self.measured.contains(name)  // no field in the store build
-                                                   ? UserDefaults.standard.bool(forKey: PhoneModel.movesOffKey) : nil))
+                                               note: work.on ? { work.note(from: $0, to: $1, top: 3) } : nil))
     }
 
     /// Move-120: the moves whose drawn steps the markers measure.
