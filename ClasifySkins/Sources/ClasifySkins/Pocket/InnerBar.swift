@@ -84,18 +84,13 @@ struct InnerBar: View {
         return HStack(spacing: 12) {
             cover(ref)
             ZStack(alignment: .leading) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(words?.title ?? track?.title ?? state.words.service)
-                        .font(.system(size: 15, weight: .semibold)).frame(height: 20)
-                    Text(words?.artist ?? track?.artist ?? "")
-                        .font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.66)).frame(height: 18)
-                }
-                .opacity(toast == nil ? 1 : 0)
-                Text(toast ?? "").font(.system(size: 15, weight: .semibold)).frame(height: 20)
+                InnerDuoLines(title: words?.title ?? track?.title ?? state.words.service,
+                              artist: words?.artist ?? track?.artist ?? "", room: Self.duoRoom(measures))
+                    .id(ref.playlist + "\u{1F}" + ref.track)  // a new song starts from the left
+                    .opacity(toast == nil ? 1 : 0)
+                InnerBarMessage(text: toast ?? "", room: Self.duoRoom(measures))
                     .opacity(toast == nil ? 0 : 1)
             }
-            .lineLimit(1)
-            .truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: toast)
         }
@@ -115,6 +110,12 @@ struct InnerBar: View {
     /// the bar's song (`.barPlay`).
     static func keys(_ state: AppState) -> [Action] {
         [.transport(.prev), state.current == nil ? .barPlay : .transport(.playPause), .transport(.next)]
+    }
+
+    /// The Duo bar's room for the song, the artist and a message (#1252): the bar less its
+    /// paddings (10 and 12), the cover and its 12 gap, and the three keys with 4 before each.
+    static func duoRoom(_ m: InnerMeasures) -> CGFloat {
+        CGFloat(m.barWidth - 10 - m.barCover - 12 - 3 * (4 + Double(button)) - 12)
     }
 
     /// The ring's share of the bar's song: none with nothing played (spec 7), else its place.

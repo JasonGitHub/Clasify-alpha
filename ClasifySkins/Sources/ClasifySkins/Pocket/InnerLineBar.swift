@@ -26,7 +26,7 @@ struct InnerLineSong<Cover: View>: View {
                     .id(ref.playlist + "\u{1F}" + ref.track)  // a new song starts from the left
                     .padding(.top, 8)
                     .opacity(toast == nil ? 1 : 0)
-                Text(toast ?? "").font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                InnerBarMessage(text: toast ?? "", room: InnerSongLine.room)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     .opacity(toast == nil ? 0 : 1)
             }
@@ -43,10 +43,6 @@ struct InnerLineSong<Cover: View>: View {
 struct InnerSongLine: View {
     let title: String
     let artist: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.animationTime) private var fixedTime
-    @Environment(\.pocketMeasures.scrollInterval) private var scrollInterval
-    @State private var start = Date.timeIntervalSinceReferenceDate
 
     /// The bar song's words, as the Duo's bar shows them.
     static func words(_ state: AppState, _ ref: TrackRef) -> (title: String, artist: String) {
@@ -66,8 +62,7 @@ struct InnerSongLine: View {
     }
 
     static func textWidth(_ text: String, size: CGFloat, weight: PlatformFont.Weight) -> Double {
-        let font = PlatformFont.systemFont(ofSize: size, weight: weight)
-        return Double(ceil(NSAttributedString(string: text, attributes: [.font: font]).size().width))
+        RollSchedule.width(text, size: size, weight: weight)
     }
 
     /// How far the line has moved at time `t`, in points: Now Playing's timing for one line
@@ -77,20 +72,11 @@ struct InnerSongLine: View {
         return scroll.shift * (width + Double(copyGap))
     }
 
+    /// #1252: drawn by the shared roll (`RollLines`, `RollLine`), as every long line of the album screen.
     var body: some View {
-        let width = Self.width(title: title, artist: artist), long = width > Double(Self.room)
-        TimelineView(.animation(minimumInterval: scrollInterval, paused: !long || reduceMotion || fixedTime != nil)) { context in
-            let t = fixedTime ?? context.date.timeIntervalSinceReferenceDate - start
-            let shift = long && !reduceMotion ? Self.shift(width: width, at: t) : 0
-            HStack(spacing: 0) {
-                copy
-                if long { copy.padding(.leading, Self.copyGap).accessibilityHidden(true) }
-            }
-            .fixedSize()
-            .offset(x: -shift)
-            .frame(width: Self.room, height: 20, alignment: .leading)
-            .clipped()
-            .mask { if long { FadeMask() } else { Color.black } }
+        RollLines(widths: [Self.width(title: title, artist: artist)], rooms: [Double(Self.room)]) { shifts in
+            RollLine(shift: shifts[0]) { copy }
+                .frame(width: Self.room, height: 20, alignment: .leading)
         }
     }
 
@@ -101,6 +87,39 @@ struct InnerSongLine: View {
         }
         .lineLimit(1)
         .fixedSize()
+    }
+}
+
+/// A message in either bar (#1252, spec "Message in the bar, both bars"): 15 semibold, one line,
+/// fade only (`RollLine` with no shift: cut at the room's edge, the last 22 points fade, no "…").
+struct InnerBarMessage: View {
+    let text: String
+    let room: CGFloat
+
+    var body: some View {
+        RollLine(text: Text(text).font(.system(size: 15, weight: .semibold)), shift: nil)
+            .frame(width: room, height: 20, alignment: .leading)
+    }
+}
+
+/// The Duo bar's song (15 semibold) over its artist (13 at 66 % white), one line each in the
+/// bar's room (#1252). Long lines fade at the end and roll with Now Playing's rule, in turn
+/// (`RollLines`). The caller gives it an `.id` per song, so a new song starts from the left.
+struct InnerDuoLines: View {
+    let title: String
+    let artist: String
+    let room: CGFloat
+
+    var body: some View {
+        let widths = [InnerSongLine.textWidth(title, size: 15, weight: .semibold), InnerSongLine.textWidth(artist, size: 13, weight: .regular)]
+        RollLines(widths: widths, rooms: [Double(room), Double(room)]) { shifts in
+            VStack(alignment: .leading, spacing: 0) {
+                RollLine(text: Text(title).font(.system(size: 15, weight: .semibold)), shift: shifts[0])
+                    .frame(width: room, height: 20, alignment: .leading)
+                RollLine(text: Text(artist).font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.66)), shift: shifts[1])
+                    .frame(width: room, height: 18, alignment: .leading)
+            }
+        }
     }
 }
 
