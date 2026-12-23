@@ -49,10 +49,10 @@ import Testing
         let valueOf: (() -> Any?)? = node.accessibilityValue
         let actionsOf: (() -> [NSAccessibilityCustomAction]?)? = node.accessibilityCustomActions
         let childrenOf: (() -> [Any]?)? = node.accessibilityChildren
-        let label: String = labelOf?() ?? nil ?? ""
-        let value: String = (valueOf?() ?? nil) as? String ?? ""
-        let actions: [String] = (actionsOf?() ?? nil ?? []).map(\.name)
-        let children: [Any] = childrenOf?() ?? nil ?? []
+        let label: String = (labelOf?() ?? nil) ?? ""
+        let value: String = ((valueOf?() ?? nil) as? String) ?? ""
+        let actions: [String] = ((actionsOf?() ?? nil) ?? []).map(\.name)
+        let children: [Any] = (childrenOf?() ?? nil) ?? []
         return [(label, value, actions)] + children.flatMap { tree($0, depth: depth + 1) }
     }
 
