@@ -114,7 +114,7 @@ struct InnerAlbumFrame: View {
                 }
                 .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
                 .innerFade(layout, fadeMode)
-                .opacity(sleeve ? openFade.strip(fold) : 1)
+                .innerOpenFade(sleeve ? openFade : nil, fold)
                 InnerTitle(albums: albums, place: place, open: fold, measures: m)
                 if sleeve, albums.indices.contains(middle) {
                     let album = albums[middle], page = CGFloat(m.pageSide) * k * displayScale
@@ -193,10 +193,28 @@ enum InnerOpenFade {
     case hidden
 
     /// The side covers keep full opacity themselves (the strip's opacity fades them).
-    var flat: Bool { self == .none || self == .hidden }
+    var flat: Bool { self != .eachCover }
 
     /// The strip's opacity at `fold`.
-    func strip(_ fold: Double) -> Double { self == .hidden ? 0 : 1 }
+    func strip(_ fold: Double) -> Double {
+        switch self {
+        case .asOne: InnerStripPose.sideOpacity(open: fold)
+        case .eachCover, .none: 1
+        case .hidden: 0
+        }
+    }
+}
+
+extension View {
+    /// The side covers fade as one picture while the album opens (`mode` nil: closed). One
+    /// offscreen pass of the strip, only while the album opens, closes or is open.
+    @ViewBuilder func innerOpenFade(_ mode: InnerOpenFade?, _ fold: Double) -> some View {
+        if let mode, mode != .eachCover {
+            compositingGroup().opacity(mode.strip(fold))
+        } else {
+            self
+        }
+    }
 }
 
 /// A cover the strip draws, with its place in the album list as its identity.

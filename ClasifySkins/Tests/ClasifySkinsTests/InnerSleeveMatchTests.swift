@@ -83,15 +83,18 @@ import Testing
         #expect(each > 4, "the test does not see covers through each other: off by \(each)")
     }
 
-    /// The ink of row `row`'s time: how much brighter than the row's own background its pixels are.
-    func timeInk(_ b: NSBitmapImageRep, row: Int) -> Int {
+    /// The ink of row `row`'s time, in points of full ink: how much brighter than the row's own
+    /// background its pixels are, over the most the time's white 60 % can add there (a lit row's
+    /// lighter background leaves less room, a5c0573: 11128 over 13241 for the same font).
+    func timeInk(_ b: NSBitmapImageRep, row: Int) -> Double {
         let top = m.pagesTop + 92 + 2 + Double(row) * 44
-        let ground = shots.rgb(b, m.spine + 370, top + 22)
-        var ink = 0
+        let c0 = shots.rgb(b, m.spine + 370, top + 22), ground = min(c0.r, c0.g, c0.b)
+        let full = 0.6 * Double(255 - ground)
+        var ink = 0.0
         for y in stride(from: top + 12, to: top + 32, by: 1) {
             for x in stride(from: m.spine + 385, to: m.spine + 430, by: 1) {
                 let c = shots.rgb(b, x, y)
-                ink += max(0, min(c.r, c.g, c.b) - min(ground.r, ground.g, ground.b))
+                ink += Double(max(0, min(c.r, c.g, c.b) - ground)) / full
             }
         }
         return ink
@@ -107,7 +110,7 @@ import Testing
         let lit = try shots.render(s, place: 4, fold: 1, "open-playing")
         let bold = timeInk(lit, row: 3), medium = timeInk(plain, row: 3)
         print("Inner playing time ink: \(bold) over \(medium)")
-        #expect(Double(bold) > Double(medium) * 1.12, "the playing row's time is not bold: ink \(bold) over \(medium)")
+        #expect(bold > medium * 1.12, "the playing row's time is not bold: ink \(bold) over \(medium)")
     }
 
     /// The open album with the many-coloured cover (the cover only; its page colour is not judged yet).
