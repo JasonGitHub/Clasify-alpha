@@ -183,10 +183,12 @@ struct InnerBarPlayMark: View {
 /// the header's right padding (`margin: 0 -11px 0 -10px`).
 struct InnerMixButtons: View {
     let state: AppState
+    /// Between the two keys (they overlap): 1 on the Duo, 2 on a phone on its side (mock `#mix`, `#rep`).
+    var gap: CGFloat = -1
     var input: @MainActor (Action) -> Void = { _ in }
 
     var body: some View {
-        HStack(spacing: -1) {
+        HStack(spacing: gap) {
             Button { input(.toggleShuffle) } label: { mark(InnerShuffleMark(), on: state.shuffle) }
                 .buttonStyle(InnerPressStyle())
                 .accessibilityLabel("Shuffle")
