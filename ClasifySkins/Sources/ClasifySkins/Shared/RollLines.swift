@@ -14,10 +14,14 @@ struct RollLines<Content: View>: View {
     let widths: [Double]
     let rooms: [Double]
     @ViewBuilder let content: ([Double?]) -> Content
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.reduceMotionOverride) private var reduceMotionOverride  // tests only (CLA-394)
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.scrollInterval) private var scrollInterval
     @State private var start = Date()
+
+    /// The system's Reduce Motion, unless a test sets `reduceMotionOverride` (the CI Mac has it on).
+    private var reduceMotion: Bool { PocketScreen.reduceMotion(system: systemReduceMotion, override: reduceMotionOverride) }
 
     var body: some View {
         let rolls = !reduceMotion && Labels.nowScroll(widths: widths, rooms: rooms, at: 0) != nil
