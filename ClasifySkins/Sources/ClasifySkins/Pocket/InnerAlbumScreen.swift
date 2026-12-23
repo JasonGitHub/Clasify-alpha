@@ -152,6 +152,7 @@ struct InnerAlbumFrame: View {
                         .transition(.opacity)
                 }
                 if InnerStates.airplane(state) { InnerAirplane(measures: m) }
+                InnerBar(state: state, measures: m, input: input)  // the bottom bar (part 8)
             }
             .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
             .scaleEffect(k, anchor: .topLeading)
