@@ -157,7 +157,7 @@ import Testing
             while now < end {
                 driver.tick(at: CACurrentMediaTime())
                 try await BrightnessFadeTests.wait(1.0 / 60)
-                if read { reads.record(window) }
+                if read { self.reads.record(window) }
                 if read, let image = CoverEdgeTests.windowImage(window) {
                     reads.append((now, ReduceMotionOffMoveTests.markers(image)))
                 }
@@ -184,7 +184,7 @@ import Testing
                 }
                 driver.tick(at: clock ?? CACurrentMediaTime())
                 try await BrightnessFadeTests.wait(1.0 / 60)
-                reads.record(window)
+                self.reads.record(window)
                 if let image = CoverEdgeTests.windowImage(window) {
                     reads.append((now, ReduceMotionOffMoveTests.markers(image)))
                 }
