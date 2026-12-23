@@ -353,10 +353,12 @@ public struct PocketSkin: View {
     /// Whether a finger's `action` clicks here when it comes on `state`: the Clicker setting is
     /// on and the action is a press (`clicks(_:sel:)`). The iPhone's Simulator walk asks the same
     /// to count the clicks (#1228 sound checks). #1240: on the album screen a cover tap is
-    /// compared with its middle album (`innerIndex`), not with the outer screen's row; a side
-    /// cover's click and tap come from the store (`Store.onFlowTick`).
-    public static func clicksOnInput(_ action: Action, in state: AppState) -> Bool {
-        state.clicker && clicks(action, sel: state.innerShows ? state.innerIndex : state.top.sel)
+    /// compared with the album in the middle at `now` (`innerMiddle(at:)`, as the reducer opens
+    /// it), not with the outer screen's row; a side cover's click and tap come from the store
+    /// (`Store.onFlowTick`).
+    public static func clicksOnInput(_ action: Action, in state: AppState,
+                                     at now: Double = Date.timeIntervalSinceReferenceDate) -> Bool {
+        state.clicker && clicks(action, sel: state.innerShows ? state.innerMiddle(at: now) : state.top.sel)
     }
 
     /// A button press clicks when the Clicker setting is on. A wheel step clicks in the app,

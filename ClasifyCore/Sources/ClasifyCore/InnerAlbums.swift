@@ -197,6 +197,14 @@ extension AppState {
     }
 
     /// The strip's place at time `t` (the reducer's clock): under the finger, gliding, or at rest.
+    /// #1240 (Codex on #1238): the album in the middle at `t`, the place rounded (the ends' give
+    /// stays on the first or last). A tap on it opens it (`applyInnerFlow`); during a glide it is
+    /// not yet `innerIndex`, the glide's end. The tap's click and tap use the same compare.
+    public func innerMiddle(at t: Double) -> Int {
+        let count = coverFlowAlbums.count
+        return Int(min(max(innerPlace(at: t), 0), Double(max(count - 1, 0))).rounded())
+    }
+
     public func innerPlace(at t: Double) -> Double {
         let count = coverFlowAlbums.count
         if let d = inner.drag { return InnerStripPhysics.pos(start: d.start, travel: d.travel, count: count) }

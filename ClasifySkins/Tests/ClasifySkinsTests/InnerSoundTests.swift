@@ -55,8 +55,8 @@ import Testing
         func finger(_ actions: [Action], after: Double = 0) -> Sound {
             let before = sound
             for action in actions {
-                if PocketSkin.clicksOnInput(action, in: store.state) { sound.clicks += 1 }
-                if let event = HapticFeel.inputEvent(action, in: store.state),
+                if PocketSkin.clicksOnInput(action, in: store.state, at: clock.now) { sound.clicks += 1 }
+                if let event = HapticFeel.inputEvent(action, in: store.state, at: clock.now),
                    HapticFeel.feel(event, at: store.state.haptics) != nil {
                     sound.taps += 1
                 }
@@ -113,6 +113,16 @@ import Testing
             #expect(p.finger(.flowTap(index: 4)) == Sound(clicks: 1, taps: 1), "outer row \(row)")
             #expect(p.state.inner.open)
         }
+    }
+
+    /// Codex on #1238: during a glide, a tap on the album in the middle now opens it: one press.
+    @Test func aTapOnTheAlbumInTheMiddleDuringAGlideIsOnePress() {
+        let p = phone()
+        _ = p.finger(.flowTap(index: 8))
+        let middle = p.state.innerMiddle(at: p.clock.now)
+        #expect(middle < 8)
+        #expect(p.finger(.flowTap(index: middle)) == Sound(clicks: 1, taps: 1))
+        #expect(p.state.inner.open)
     }
 
     @Test func aTapBesideThePageClosesWithOnePress() {

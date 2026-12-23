@@ -591,8 +591,8 @@ public final class Store {
                 }
             }
         case .flowTap(let index):
-            // The same compare as the skin's: not the middle album (`innerIndex`), a side cover.
-            guard index != before.innerIndex, !state.inner.open, state.inner.glide != before.inner.glide else { return }
+            // The same compare as the reducer's and the skin's: not the album in the middle now.
+            guard index != before.innerMiddle(at: now), !state.inner.open, state.inner.glide != before.inner.glide else { return }
             onFlowMoved?()
             _ = flowTick(at: now)
         default: break

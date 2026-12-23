@@ -133,6 +133,19 @@ import Testing
         #expect(p.store.state.innerIndex == 4 && p.ticks.count == 1)
     }
 
+    /// Codex on #1238: during a glide, the album in the middle now (not the glide's end) opens
+    /// on a tap, and that tap is the press: the phone's press tap, no store step.
+    @Test func aTapOnTheAlbumInTheMiddleDuringAGlideIsThePress() {
+        let p = Phone()
+        p.fingers([.flowTap(index: 8)], gap: 0.05)
+        let s = p.store.state, now = p.clock.now, middle = s.innerMiddle(at: now)
+        #expect(s.innerIndex == 8 && middle < 8 && p.ticks.count == 1)
+        #expect(HapticFeel.inputEvent(.flowTap(index: middle), in: s, at: now) == .press)
+        #expect(HapticFeel.inputEvent(.flowTap(index: 8), in: s, at: now) == nil)  // still a side cover
+        p.fingers([.flowTap(index: middle)], gap: 0)
+        #expect(p.store.state.inner.open && p.store.state.innerIndex == middle && p.ticks.count == 1)
+    }
+
     @Test func movesNoFingerMadeAreSilent() async {
         let p = Phone()
         p.fingers([.screenShape(.tall), .screenShape(.wide)])  // a turn
@@ -144,21 +157,21 @@ import Testing
     @Test func thePressesTapBeforeTheStore() {
         let p = Phone()
         let s = p.store.state
-        #expect(HapticFeel.inputEvent(.flowTap(index: 4), in: s) == .press)  // the middle: opens
-        #expect(HapticFeel.inputEvent(.flowTap(index: 5), in: s) == nil)  // a side cover: the store's tick
+        #expect(HapticFeel.inputEvent(.flowTap(index: 4), in: s, at: 100) == .press)  // the middle: opens
+        #expect(HapticFeel.inputEvent(.flowTap(index: 5), in: s, at: 100) == nil)  // a side cover: the store's tick
         for press: Action in [.albumClose, .songTap(row: 0), .barPlay, .barSongTap, .transport(.prev),
                               .transport(.playPause), .transport(.next)] {
-            #expect(HapticFeel.inputEvent(press, in: s) == .press, "\(press)")
+            #expect(HapticFeel.inputEvent(press, in: s, at: 100) == .press, "\(press)")
         }
         for silent: Action in [.flowDrag(travel: 1), .flowLift(velocity: 0), .pageDrag(progress: 0.5), .pageLift(velocity: -1)] {
-            #expect(HapticFeel.inputEvent(silent, in: s) == nil, "\(silent)")
+            #expect(HapticFeel.inputEvent(silent, in: s, at: 100) == nil, "\(silent)")
         }
-        #expect(HapticFeel.inputEvent(.toggleShuffle, in: s) == .icon && HapticFeel.inputEvent(.cycleRepeat, in: s) == .icon)
+        #expect(HapticFeel.inputEvent(.toggleShuffle, in: s, at: 100) == .icon && HapticFeel.inputEvent(.cycleRepeat, in: s, at: 100) == .icon)
         // Upright, the album screen's actions do not come; the front's cover tap taps no press.
         var upright = s
         upright.phoneScreen = .tall
         #expect(!upright.innerShows)
-        #expect(HapticFeel.inputEvent(.flowTap(index: 4), in: upright) == nil)
-        #expect(HapticFeel.inputEvent(.transport(.next), in: upright) == nil)
+        #expect(HapticFeel.inputEvent(.flowTap(index: 4), in: upright, at: 100) == nil)
+        #expect(HapticFeel.inputEvent(.transport(.next), in: upright, at: 100) == nil)
     }
 }

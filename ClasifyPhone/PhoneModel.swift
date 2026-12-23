@@ -656,7 +656,7 @@ final class PhoneModel {
         // CLA-257: the cover tap as a center press. CLA-311: on the iPhone only Now Playing's two
         // icons (and the album screen's) send shuffle and repeat (no keys on iOS). The wheel's
         // sliders and the Settings rows change them in the reducer. #1240: the album screen's presses.
-        switch HapticFeel.inputEvent(action, in: store.state) {
+        switch HapticFeel.inputEvent(action, in: store.state, at: Dependencies.live.now()) {
         case .press?: haptics?.press()
         case .icon?: haptics?.iconTap()
         default: break

@@ -113,11 +113,11 @@ import Testing
         let s = phone()
         #expect(!s.innerShows)
         for press: Action in [.select, .menu, .play, .next, .prev, .nowCoverTap] {
-            #expect(HapticFeel.inputEvent(press, in: s) == .press, "\(press)")
+            #expect(HapticFeel.inputEvent(press, in: s, at: 100) == .press, "\(press)")
         }
-        #expect(HapticFeel.inputEvent(.toggleShuffle, in: s) == .icon && HapticFeel.inputEvent(.cycleRepeat, in: s) == .icon)
+        #expect(HapticFeel.inputEvent(.toggleShuffle, in: s, at: 100) == .icon && HapticFeel.inputEvent(.cycleRepeat, in: s, at: 100) == .icon)
         let none: [Action] = [.wheel(1), .holdHome, .holdCenter, .flowDrag(travel: 1), .flowLift(velocity: 0),
                               .flowTap(index: 0), .flowTap(index: 2), .transport(.playPause)]
-        for action in none { #expect(HapticFeel.inputEvent(action, in: s) == nil, "\(action)") }
+        for action in none { #expect(HapticFeel.inputEvent(action, in: s, at: 100) == nil, "\(action)") }
     }
 }
