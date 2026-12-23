@@ -74,9 +74,12 @@ struct InnerAlbumFrame: View {
     var tints: [String: InnerBackdrop.RGB] = [:]
     /// False in tests: the song rows are drawn with no scroll view.
     var scrolls = true
+    /// Tests: the loading light's time (part 9). Nil: the screen's own clock.
+    var lightTime: Double?
     var input: @MainActor (Action) -> Void = { _ in }
     @Environment(\.artwork) private var artwork
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let layout = InnerLayout(width: size.width, height: size.height)
@@ -92,33 +95,23 @@ struct InnerAlbumFrame: View {
             .filter { !sleeve || $0.index != middle }
             .map { InnerShownCover(index: $0.index, pose: $0.pose) }
         let pixels = CGFloat(m.side) * k * displayScale
+        // Part 9: loading, no albums, can't reach draw their own look on the neutral background.
+        let look = state.innerLook, neutral = InnerStates.neutral(look)
         ZStack(alignment: .topLeading) {
             InnerBackground(state: state, place: place, pixels: pixels, given: given, cache: cache)
                 .frame(width: size.width, height: size.height)
+            if neutral {
+                InnerStateBackdrop().frame(width: size.width, height: size.height).transition(.opacity)
+            }
             ZStack(alignment: .topLeading) {
-                ZStack(alignment: .topLeading) {
-                    ForEach(covers) { c in
-                        let id = albums[c.index].id
-                        let image = CoverSize.album(id, small: state.albumCovers, large: state.albumLargeCovers, pixels: pixels, in: artwork)
-                            ?? CoverSize.soft(id, small: state.albumCovers, large: state.albumLargeCovers, pixels: pixels,
-                                              drawn: nil, in: artwork)
-                        InnerCover(image: image, pose: c.pose, side: CGFloat(m.side))
-                            .position(x: CGFloat(m.center + c.pose.x), y: CGFloat(m.top + m.side / 2))
-                    }
+                if neutral {
+                    InnerStateLayer(state: state, layout: layout, time: lightTime, input: input)
+                        .transition(.opacity)
+                } else {
+                    albumsLook(layout, covers: covers, sleeve: sleeve, middle: middle)
+                        .transition(.opacity)
                 }
-                .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
-                .innerFade(layout, fadeMode)
-                InnerTitle(albums: albums, place: place, open: fold, measures: m)
-                if sleeve, albums.indices.contains(middle) {
-                    let album = albums[middle], page = CGFloat(m.pageSide) * k * displayScale
-                    InnerSleeve(state: state, album: album, fold: fold, measures: m,
-                                // Codex on #1211: the strip's small copy stands in here too.
-                                cover: CoverSize.album(album.id, small: state.albumCovers, large: state.albumLargeCovers,
-                                                       pixels: page, in: artwork)
-                                    ?? CoverSize.soft(album.id, small: state.albumCovers, large: state.albumLargeCovers,
-                                                      pixels: page, drawn: nil, in: artwork),
-                                tint: tints[album.id] ?? cache.tints[album.id], scrolls: scrolls, input: input)
-                }
+                if InnerStates.airplane(state) { InnerAirplane(measures: m) }
             }
             .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
             .scaleEffect(k, anchor: .topLeading)
@@ -127,6 +120,40 @@ struct InnerAlbumFrame: View {
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .background(Color(hex: 0x0b0c0e))
         .clipped()
+        // The albums fade in over 0.3 s when they arrive (spec); none under Reduce Motion.
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: look)
+    }
+
+    /// The albums: the strip, the title and the open album.
+    @ViewBuilder private func albumsLook(_ layout: InnerLayout, covers: [InnerShownCover], sleeve: Bool, middle: Int) -> some View {
+        let m = layout.measures, k = CGFloat(layout.scale), albums = state.coverFlowAlbums
+        let pixels = CGFloat(m.side) * k * displayScale
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                ForEach(covers) { c in
+                    let id = albums[c.index].id
+                    let image = CoverSize.album(id, small: state.albumCovers, large: state.albumLargeCovers, pixels: pixels, in: artwork)
+                        ?? CoverSize.soft(id, small: state.albumCovers, large: state.albumLargeCovers, pixels: pixels,
+                                          drawn: nil, in: artwork)
+                    InnerCover(image: image, pose: c.pose, side: CGFloat(m.side))
+                        .position(x: CGFloat(m.center + c.pose.x), y: CGFloat(m.top + m.side / 2))
+                }
+            }
+            .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
+            .innerFade(layout, fadeMode)
+            InnerTitle(albums: albums, place: place, open: fold, measures: m)
+            if sleeve, albums.indices.contains(middle) {
+                let album = albums[middle], page = CGFloat(m.pageSide) * k * displayScale
+                InnerSleeve(state: state, album: album, fold: fold, measures: m,
+                            // Codex on #1211: the strip's small copy stands in here too.
+                            cover: CoverSize.album(album.id, small: state.albumCovers, large: state.albumLargeCovers,
+                                                   pixels: page, in: artwork)
+                                ?? CoverSize.soft(album.id, small: state.albumCovers, large: state.albumLargeCovers,
+                                                  pixels: page, drawn: nil, in: artwork),
+                            tint: tints[album.id] ?? cache.tints[album.id], scrolls: scrolls, input: input)
+            }
+        }
+        .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
     }
 }
 
@@ -187,6 +214,8 @@ struct InnerCover: View {
     let image: CGImage?
     let pose: InnerStripPose.Cover
     let side: CGFloat
+    /// With no picture: the empty cover's note and passing light (part 9's states).
+    var empty = InnerEmptyCover.Look()
     static let radius: CGFloat = 12
 
     var body: some View {
@@ -206,7 +235,7 @@ struct InnerCover: View {
                 if let image {
                     Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFill()
                 } else {
-                    InnerEmptyCover(side: side)
+                    InnerEmptyCover(side: side, look: empty)
                 }
                 Color.black.opacity(pose.dark)
                 // The mock's gradient runs from the edge away from the cover in front; `shadeSide` -1 mirrors it.
@@ -281,13 +310,26 @@ struct InnerCover: View {
 /// white note, 31 % of the side, at 62 %.
 struct InnerEmptyCover: View {
     let side: CGFloat
+    var look = Look()
+
+    /// Part 9: the states' empty places have no note (no albums, can't reach); loading's pass a light.
+    struct Look: Equatable {
+        var note = true
+        /// The passing light's place (`InnerStates.light`), nil: none.
+        var light: Double?
+    }
 
     var body: some View {
         RadialGradient(stops: [.init(color: Color(hex: 0x5d6976), location: 0), .init(color: Color(hex: 0x434d58), location: 0.48),
                                .init(color: Color(hex: 0x323a43), location: 1)],
                        center: .top, startRadius: 0, endRadius: side * 1.1)
             .overlay {
-                IconView(.notes, width: side * 0.31, height: side * 0.31).foregroundStyle(Color.white.opacity(0.62))
+                if look.note {
+                    IconView(.notes, width: side * 0.31, height: side * 0.31).foregroundStyle(Color.white.opacity(0.62))
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if let light = look.light { InnerPassingLight(side: side, light: light) }
             }
     }
 }
