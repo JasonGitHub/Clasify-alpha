@@ -98,7 +98,10 @@ import Testing
             }
             // The rows area: right of the spine, under the page's header.
             var out: [UInt8] = []
-            for y in stride(from: m.pagesTop + Double(InnerSongPage.header) + 4, to: m.pagesTop + m.pageSide - 40, by: 2) {
+            // Set #1243: the header's height comes from `InnerPageHeader` (#1227 removed `InnerSongPage.header`).
+            let rowsTop: Double = m.pagesTop + Double(InnerPageHeader.of(m).height) + 4
+            let rowsFoot: Double = m.pagesTop + m.pageSide - 40
+            for y in stride(from: rowsTop, to: rowsFoot, by: 2) {
                 for x in stride(from: m.spine + 20, to: m.spine + 300, by: 3) {
                     let c = shots.raw(bitmap, x, y)
                     out.append(UInt8(max(c.r, c.g, c.b)))
