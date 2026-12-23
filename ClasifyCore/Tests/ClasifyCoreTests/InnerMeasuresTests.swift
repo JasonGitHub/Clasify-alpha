@@ -20,9 +20,14 @@ struct InnerMeasuresTests {
         #expect(InnerStripPose.depth == d.depth && InnerStripPose.deeper == d.deeper)
         // InnerStripPhysics (#1179): 165 points a cover, 400 a fold.
         #expect(d.pointsPerCover == 165 && d.pointsPerFold == 400)
-        // The bar (mock `#now`, `#np img`): 500 x 64 at x 225.5, y 572, radius 20, its cover 44.
-        #expect(d.barWidth == 500 && d.barHeight == 64 && d.barLeft == 225.5 && d.barTop == 572 && d.barRadius == 20)
+        // #1255 (BUILD OK 00:24 JST 12-24, duo/line-bar spec): the bar with the progress line,
+        // 600 x 64 at x 175.5, y 572, radius 20, its cover 44: centered, as wide as the side bar.
+        #expect(d.barWidth == 600 && d.barHeight == 64 && d.barLeft == 175.5 && d.barTop == 572 && d.barRadius == 20)
+        #expect(d.barLeft + d.barWidth / 2 == d.center)
         #expect(d.barCover == 44)
+        // Song line x +66, y +12, 366 wide; progress row x +66, y +36, 366 wide.
+        #expect(d.barWordsLeft == 66 && d.barSongTop == 12 && d.barSongWidth == 366)
+        #expect(d.barRowTop == 36 && d.barRowWidth == 366)
     }
 
     @Test func theSideNumbersAreTheSpecs() {
@@ -41,13 +46,21 @@ struct InnerMeasuresTests {
         // wide as the open album"; "Cover | 38".
         #expect(s.barWidth == 600 && s.barHeight == 56 && s.barLeft == 178 && s.barTop == 354 && s.barRadius == 18)
         #expect(s.barCover == 38)
+        // Line x 238, 372 wide, y 362; progress row x 238, 374 wide, y 386.
+        #expect(s.barLeft + s.barWordsLeft == 238 && s.barTop + s.barSongTop == 362 && s.barSongWidth == 372)
+        #expect(s.barTop + s.barRowTop == 386 && s.barRowWidth == 374)
         #expect(s.pointsPerCover == 120 && s.pointsPerFold == 400)  // mock `PXC: 120`, `FOLD = 400`
     }
 
-    @Test func onlyAPhoneOnItsSideHasTheBarWithAProgressLine() {
-        #expect(InnerMeasures.side.barHasLine && !InnerMeasures.duo.barHasLine)
-        #expect(InnerLayout(width: 874, height: 402).measures.barHasLine)  // iPhone 17, scaled
-        #expect(!InnerLayout(width: 951, height: 669).measures.barHasLine)
+    @Test func bothBarsKeepTheirWordsAndKeysInside() {
+        // #1255: one bar form on both. The song line and the row end 14 before the keys (3 x 44,
+        // 4 before each, 10 from the right), the row on the side 2 later (spec 374).
+        for m in [InnerMeasures.duo, .side] {
+            let keys = m.barWidth - 10 - 3 * 48
+            #expect(m.barWordsLeft + m.barSongWidth + 14 == keys, "\(m.width): song line \(m.barWordsLeft + m.barSongWidth)")
+            #expect(m.barWordsLeft + m.barRowWidth <= keys - 12, "\(m.width): progress row")
+            #expect(m.barRowTop + 16 <= m.barHeight - 8 && m.barSongTop + 20 <= m.barRowTop + 4)
+        }
     }
 
     @Test func theDefaultPoseIsTheDuos() {

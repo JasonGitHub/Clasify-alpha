@@ -48,12 +48,12 @@ import Testing
 
     @Test func aLongLineWaitsScrollsOnceAndRestsAsOnNowPlaying() {
         let w = 500.0
-        #expect(InnerSongLine.shift(width: w, at: 1.4) == 0)  // wait 1.5 s
-        #expect(abs(InnerSongLine.shift(width: w, at: 1.5 + 4) - 4 * 28) < 1e-9)  // 28 points a second
+        #expect(InnerSongLine.shift(width: w, room: 372, at: 1.4) == 0)  // wait 1.5 s
+        #expect(abs(InnerSongLine.shift(width: w, room: 372, at: 1.5 + 4) - 4 * 28) < 1e-9)  // 28 points a second
         let scroll = (w + 28) / 28
-        #expect(InnerSongLine.shift(width: w, at: 1.5 + scroll + 4) == 0)  // the 8 s rest, at the start
-        #expect(abs(InnerSongLine.shift(width: w, at: 1.5 + scroll + 8 + 1.5 + 1) - 28) < 1e-9)  // again
-        #expect(InnerSongLine.shift(width: 300, at: 5) == 0)  // fits: no move
+        #expect(InnerSongLine.shift(width: w, room: 372, at: 1.5 + scroll + 4) == 0)  // the 8 s rest, at the start
+        #expect(abs(InnerSongLine.shift(width: w, room: 372, at: 1.5 + scroll + 8 + 1.5 + 1) - 28) < 1e-9)  // again
+        #expect(InnerSongLine.shift(width: 300, room: 372, at: 5) == 0)  // fits: no move
     }
 
     @Test func theSideBarIsAsWideAsTheOpenAlbumWithOneLineAndTheProgressRow() throws {
@@ -115,7 +115,7 @@ import Testing
         s.library[0].tracks[4].title = "A Very Long Song Name That Runs On Past The Bar"  // no real names in pictures
         s.library[0].tracks[4].artist = "The Long Name Band"
         let width = InnerSongLine.width(title: s.library[0].tracks[4].title, artist: "The Long Name Band")
-        #expect(width > Double(InnerSongLine.room), "the test line fits: \(width)")
+        #expect(width > InnerMeasures.side.barSongWidth, "the test line fits: \(width)")
         let rest = try bar.render(s, size: Self.size, "side-line-long", time: 0)
         _ = try bar.render(s, size: Self.size, scale: 1, "side-line-long", time: 0)
         // No "...": the last 22 points fade out, and nothing shows past 610.
