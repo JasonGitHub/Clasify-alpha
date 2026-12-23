@@ -224,7 +224,9 @@ import Testing
             return Int(min(c.redComponent, c.greenComponent, c.blueComponent) * 255)
         }
         let cx = 43 + Self.markLeft + 3.73 * Self.unit, y = Self.markTop + 14.4 * Self.unit
-        #expect(lit(cx, Self.markTop + 12.5 * Self.unit) > 200, "the window shows no disc: \(lit(cx, Self.markTop + 12.5 * Self.unit))")
+        // The disc's left part at its middle row, clear of the "1" cut out of it (Codex on #1233).
+        let side = lit(cx - 2 * Self.unit, Self.markTop + 11 * Self.unit)
+        #expect(side > 200, "the window shows no disc: \(side)")
         #expect(lit(cx, y) > 200, "the disc is cut above 14.4: \(lit(cx, y))")
         // Still a circle there: its half width at 14.4 is 1.46 units, so 2.2 units out is clear.
         #expect(lit(cx - 2.2 * Self.unit, y) < 60 && lit(cx + 2.2 * Self.unit, y) < 60, "not round at the bottom")
