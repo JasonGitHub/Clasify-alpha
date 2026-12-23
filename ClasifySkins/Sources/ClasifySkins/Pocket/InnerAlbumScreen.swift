@@ -13,17 +13,20 @@ struct InnerAlbumScreen: View {
     var backdrops: [String: CGImage] = [:]
     var input: @MainActor (Action) -> Void = { _ in }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The background pictures, kept outside the glide's frames (`.id(end)` below).
-    @State private var cache = InnerBackdropCache()
+    /// The background pictures, kept outside the glide's frames (`.id(end)` below). The phone
+    /// skin passes its own, so Keep Screen On's dark copy draws the same pictures (Codex on #1223).
+    @State private var cache: InnerBackdropCache
     /// The finger on the open album, while it is down; outside the glide's frames too, so a
     /// new run of frames (a page drag ends the open's spring) keeps the finger (Codex on #1216).
     @State private var swipe: InnerPageSwipe?
     /// The finger on the closed strip, while it is down (plan part 10).
     @State private var strip: InnerStripFinger?
 
-    init(state: AppState, backdrops: [String: CGImage] = [:], input: @escaping @MainActor (Action) -> Void = { _ in }) {
+    init(state: AppState, backdrops: [String: CGImage] = [:], cache: InnerBackdropCache? = nil,
+         input: @escaping @MainActor (Action) -> Void = { _ in }) {
         self.state = state
         self.backdrops = backdrops
+        _cache = State(initialValue: cache ?? InnerBackdropCache())
         self.input = input
     }
 

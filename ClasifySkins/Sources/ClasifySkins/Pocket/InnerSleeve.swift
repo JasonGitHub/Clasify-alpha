@@ -175,6 +175,9 @@ struct InnerSongRows: View {
     let measures: InnerMeasures
     var scrolls = true
     var input: @MainActor (Action) -> Void = { _ in }
+    /// Keep Screen On's dark copy (CLA-402): drawn with no scroll view, at the live list's place.
+    @Environment(\.pocketSnapshot) private var snapshot
+    @Environment(\.innerBackdropCache) private var shared
 
     var body: some View {
         let songs = state.tracks(in: album.id)
@@ -196,12 +199,17 @@ struct InnerSongRows: View {
                                           .init(color: .black, location: 1 - 36 / room), .init(color: .clear, location: 1)],
                                   startPoint: .top, endPoint: .bottom)
         Group {
-            if scrolls {
+            if scrolls && !snapshot {
                 ScrollViewReader { reader in
                     ScrollView(.vertical) { rows }
                         .scrollIndicators(.hidden)
                         .onAppear { if let playing { reader.scrollTo(playing, anchor: UnitPoint(x: 0, y: 0.37)) } }
+                        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in
+                            shared?.songTops[album.id] = y
+                        }
                 }
+            } else if snapshot, let y = shared?.songTops[album.id] {
+                rows.offset(y: -y)
             } else {
                 let top = min(max(0, CGFloat(playing ?? 0) * 44 - 132), max(0, CGFloat(songs.count) * 44 + 20 - room))
                 rows.offset(y: playing == nil ? 0 : -top)
