@@ -38,26 +38,34 @@ import Testing
 
     /// B. On the open cover only the spine shade shows (the mock's `#face::after`: black .34 at
     /// the spine, .08 at 40 % of 34 points, none at 34), the same from top to bottom. The song
-    /// page's shadow lies behind both pages.
+    /// page's shadow lies behind both pages. The shade's strength is read against the same
+    /// picture's cover 45 points from the spine, in the picture's own color space, where it is
+    /// blended (4d162ff: through sRGB the ratios bent by about 0.02).
     @Test func theCoverPageAtTheSpineHasOnlyTheSpineShade() throws {
         let shot = try shots.render(InnerSleeveSnapshotTests.opened(), place: 4, fold: 1, "open")
-        let cover = try shots.flat("c4")
-        func shaded(_ off: Double) -> (r: Int, g: Int, b: Int) {
-            let t = off / 34
-            let a = t < 0.4 ? 0.34 + (0.08 - 0.34) * t / 0.4 : 0.08 * (1 - (t - 0.4) / 0.6)
-            return (Int((Double(cover.r) * (1 - a)).rounded()), Int((Double(cover.g) * (1 - a)).rounded()),
-                    Int((Double(cover.b) * (1 - a)).rounded()))
+        func raw(_ x: Double, _ y: Double) -> [Double] {
+            let c = shot.colorAt(x: Int(x * Double(InnerAlbumScreenSnapshotTests.scale)),
+                                 y: Int(y * Double(InnerAlbumScreenSnapshotTests.scale))) ?? .clear
+            return [Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)]
         }
-        var worst = 0
+        func spec(_ off: Double) -> Double {
+            let t = off / 34
+            return t < 0.4 ? 0.34 + (0.08 - 0.34) * t / 0.4 : max(0, 0.08 * (1 - (t - 0.4) / 0.6))
+        }
+        var worst = 0.0
         for y in [m.pagesTop + 20, m.pagesTop + m.pageSide / 2, m.pagesTop + m.pageSide - 20] {
-            for off in [6.0, 20, 40] {
-                let got = shots.rgb(shot, m.spine - off, y), want = shaded(off)
-                worst = max(worst, abs(got.r - want.r), abs(got.g - want.g), abs(got.b - want.b))
-                if !shots.near(got, want, 6) { print("Inner spine: \(off) left at y \(y): \(got) over \(want)") }
+            let base = raw(m.spine - 45, y)
+            for off in [2.0, 6, 12, 20, 30] {
+                let got = raw(m.spine - off, y)
+                for i in 0..<3 where base[i] > 0.2 {
+                    let shade = 1 - got[i] / base[i]
+                    worst = max(worst, abs(shade - spec(off)))
+                    if abs(shade - spec(off)) > 0.03 { print("Inner spine: \(off) left at y \(y): shade \(shade) over \(spec(off))") }
+                }
             }
         }
         print("Inner spine shade: off by \(worst)")
-        #expect(worst <= 6, "more than the spine shade on the cover: off by \(worst)")
+        #expect(worst <= 0.03, "more than the spine shade on the cover: off by \(worst)")
     }
 
     /// C. Half way open, the side covers fade out as one picture: where they lie over each other,
