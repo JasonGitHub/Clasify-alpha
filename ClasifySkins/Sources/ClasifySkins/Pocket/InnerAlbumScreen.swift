@@ -26,6 +26,9 @@ struct InnerAlbumScreen: View {
     @State private var swipe: InnerPageSwipe?
     /// The finger on the closed strip, while it is down (plan part 10).
     @State private var strip: InnerStripFinger?
+    /// #1248 (log only): the drag's touch times, while the finger is down.
+    @State private var dragLog: InnerDragLog?
+    @Environment(\.innerDragLog) private var innerDragLog
 
     init(state: AppState, backdrops: [String: CGImage] = [:], cache: InnerBackdropCache? = nil,
          input: @escaping @MainActor (Action) -> Void = { _ in }) {
@@ -95,8 +98,15 @@ extension InnerAlbumScreen {
                 let at = CGPoint(x: (v.startLocation.x - left) / k, y: v.startLocation.y / k)
                 if swipe == nil && (strip != nil || (!state.inner.open && state.innerLook == .albums)) {
                     // The closed strip: drag, lift and tap (`InnerStripFinger`).
-                    if strip == nil { strip = InnerStripFinger(at: at, in: m) }
+                    if strip == nil {
+                        // #1248: the finger holds the cover under it, from the strip's place now.
+                        let now = Date.timeIntervalSinceReferenceDate
+                        let place = reduceMotion && state.inner.drag == nil ? Double(state.innerIndex) : state.innerPlace(at: now)
+                        strip = InnerStripFinger(at: at, in: m, place: place, count: state.coverFlowAlbums.count, layout: layout)
+                        dragLog = strip == nil ? nil : InnerDragLog(at: CACurrentMediaTime())
+                    }
                     if let travel = strip?.move(dx: Double(v.translation.width / k), dy: Double(v.translation.height / k)) {
+                        dragLog?.moved(at: CACurrentMediaTime())
                         input(.flowDrag(travel: travel))
                     }
                     return
@@ -113,11 +123,13 @@ extension InnerAlbumScreen {
             }
             .onEnded { v in
                 if let finger = strip {
-                    let now = Date.timeIntervalSinceReferenceDate
-                    let place = reduceMotion && state.inner.drag == nil
-                        ? Double(state.innerIndex) : state.innerPlace(at: now)
-                    if let action = finger.lift(speed: Double(v.velocity.width / k), place: place,
-                                                count: state.coverFlowAlbums.count, layout: layout) { input(action) }
+                    let speed = Double(v.velocity.width / k)
+                    let fast = InnerFrameRate.until(state, at: Date.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion) != nil
+                    for action in finger.lift(speed: speed, count: state.coverFlowAlbums.count, layout: layout) { input(action) }
+                    // #1248 (log only): the drag's touch times, numbers only.
+                    if finger.moved, let line = dragLog?.line(at: CACurrentMediaTime(), liftSpeed: speed,
+                                                              fastAsked: fast) { innerDragLog?(line) }
+                    dragLog = nil
                 } else if let action = swipe?.lift(speed: Double(v.velocity.width / k)) { input(action) }
                 swipe = nil
                 strip = nil
@@ -529,4 +541,9 @@ struct InnerTitle: View {
             .accessibilityElement(children: .combine)
         }
     }
+}
+
+extension EnvironmentValues {
+    /// #1248 (log only): the album strip's drag line at each lift (`InnerDragLog`), numbers only.
+    @Entry public var innerDragLog: (@MainActor @Sendable (String) -> Void)? = nil
 }

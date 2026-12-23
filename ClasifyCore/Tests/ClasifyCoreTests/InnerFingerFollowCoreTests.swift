@@ -4,17 +4,15 @@ import Testing
 
 /// #1248 (Jason on build 176: the album strip "doesn't follow your finger"). The Linux half of
 /// `InnerFingerFollowTests` (ClasifySkins): the album screen of the 17 Pro Max on its side,
-/// with the finger's travel as `InnerStripFinger.move` turns it into covers today (nothing
-/// under `slop` design points, then points / `pointsPerCover`). A finger on the middle cover
+/// with the finger's travel as `InnerStripFinger.move` turns it into covers
+/// (`InnerStripPhysics.travel`; before #1248 it was nothing under 8 points, then points /
+/// `pointsPerCover`, red in run 51338103782). A finger on the middle cover
 /// drags left at 600 points a second, frame by frame at 120 Hz, through the reducer and
 /// `InnerStripPose`. Per frame: the finger's travel, the travel of the cover that was under
 /// it, and the gap. On the front Cover Flow the cover stays under the finger for the first
 /// cover step (`InnerFingerFollowTests`), so the album screen must too.
 @Suite struct InnerFingerFollowCoreTests {
     static let speed = 600.0, frames = 60, rate = 120.0, allowed = 2.0
-    /// `InnerStripFinger.slop` (ClasifySkins).
-    static let slop = 8.0
-
     struct Step { let finger: Double, cover: Double; var gap: Double { cover - finger } }
 
     static func steps() -> [Step] {
@@ -24,13 +22,10 @@ import Testing
         let start = 100.0, index = s.innerIndex
         func coverX(_ now: Double) -> Double { InnerStripPose.cover(index, place: s.innerPlace(at: now), in: m)?.x ?? .nan }
         let x0 = coverX(start)
-        var moved = false
         return (0...frames).map { f in
             let now = start + Double(f) / rate, dx = -speed * Double(f) / rate
-            if moved || abs(dx) >= slop {
-                moved = true
-                reduce(&s, .flowDrag(travel: dx / m.pointsPerCover), Dependencies(now: { now }, random: { _ in 0 }))
-            }
+            let travel = InnerStripPhysics.travel(forFinger: dx, start: Double(index), under: index, in: m)
+            reduce(&s, .flowDrag(travel: travel), Dependencies(now: { now }, random: { _ in 0 }))
             return Step(finger: dx, cover: coverX(now) - x0)
         }
     }

@@ -21,6 +21,13 @@ extension ReducerRun {
             middle(Int(InnerStripPhysics.pos(start: start, travel: travel, count: count).rounded()))
         case .flowLift(let velocity):
             guard let drag = s.inner.drag else { return }
+            // #1248: a touch that did not move (a tap beside the covers) on a strip at rest ends
+            // with the strip where it was: no glide.
+            if drag.travel == 0, velocity == 0, drag.start == drag.start.rounded(), (0..<count).contains(Int(drag.start)) {
+                s.inner.drag = nil
+                middle(Int(drag.start))
+                return
+            }
             let place = InnerStripPhysics.pos(start: drag.start, travel: drag.travel, count: count)
             let target = InnerStripPhysics.target(place: place, velocity: velocity, count: count)
             s.inner.drag = nil

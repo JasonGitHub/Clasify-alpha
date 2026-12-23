@@ -78,10 +78,11 @@ import Testing
             InnerStripPose.cover(index, place: s.innerPlace(at: now), in: m)?.x ?? .nan
         }
         let x0 = coverX(start)
-        var finger = try #require(InnerStripFinger(at: CGPoint(x: m.center, y: m.top + m.side / 2), in: m))
+        var finger = try #require(InnerStripFinger(at: CGPoint(x: m.center, y: m.top + m.side / 2), in: m,
+                                                   place: s.innerPlace(at: start), count: s.coverFlowAlbums.count, layout: layout))
         return (0...frames).map { f in
             let now = start + Double(f) / rate, dx = -speed * Double(f) / rate
-            if let travel = finger.move(dx: dx / k, dy: 0) { send(&s, .flowDrag(travel: travel), at: now) }
+            send(&s, .flowDrag(travel: finger.move(dx: dx / k, dy: 0)), at: now)
             return Step(finger: dx / k, cover: coverX(now) - x0)
         }
     }
