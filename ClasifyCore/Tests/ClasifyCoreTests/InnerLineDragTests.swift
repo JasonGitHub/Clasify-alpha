@@ -112,4 +112,9 @@ import Testing
         #expect(s.inner.open || s.inner.glide != nil)  // as built: the bar's song goes to its album
         #expect(s.inner.line == nil)
     }
+
+    @Test func theFingersMovesAreInputAndTheSystemsCancelIsNot() {
+        #expect(Action.lineDrag(fraction: 0).isUserInput && Action.lineLift.isUserInput)
+        #expect(!Action.lineCancel.isUserInput)
+    }
 }
