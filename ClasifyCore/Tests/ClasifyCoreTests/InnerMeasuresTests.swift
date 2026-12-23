@@ -20,8 +20,10 @@ struct InnerMeasuresTests {
         #expect(InnerStripPose.depth == d.depth && InnerStripPose.deeper == d.deeper)
         // InnerStripPhysics (#1179): 165 points a cover, 400 a fold.
         #expect(d.pointsPerCover == 165 && d.pointsPerFold == 400)
-        // The bar (mock `#now`, `#np img`): 500 x 64 at x 225.5, y 572, radius 20, its cover 44.
-        #expect(d.barWidth == 500 && d.barHeight == 64 && d.barLeft == 225.5 && d.barTop == 572 && d.barRadius == 20)
+        // #1255 (BUILD OK 00:24 JST 12-24, duo/line-bar spec): the bar with the progress line,
+        // 600 x 64 at x 175.5, y 572, radius 20, its cover 44: centered, as wide as the side bar.
+        #expect(d.barWidth == 600 && d.barHeight == 64 && d.barLeft == 175.5 && d.barTop == 572 && d.barRadius == 20)
+        #expect(d.barLeft + d.barWidth / 2 == d.center)
         #expect(d.barCover == 44)
     }
 
