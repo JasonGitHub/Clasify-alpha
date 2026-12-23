@@ -330,6 +330,8 @@ public struct PocketSkin: View {
         case .flowDrag, .flowLift: true
         // CLA-370: the thumb's follow clicks per cover in the store (`onWheelStep`), as the wheel.
         case .wheelFollow, .wheelFollowEnd: true
+        // #1228: the album screen's page under a finger (a swipe to close). Each move clicked.
+        case .pageDrag, .pageLift: true
         default: false
         }
     }
