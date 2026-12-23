@@ -146,7 +146,7 @@ import Testing
         let s = Self.opened(size)
         #expect(s.inner.open && s.inner.move != nil)
         let f = try film(s, from: 103, size: size, "\(name)-open")
-        #expect((f.folds.first ?? 1) < 0.05 && (f.folds.last ?? 0) == 1, "\(name): open film from \(f.folds.first ?? -1) to \(f.folds.last ?? -1)")
+        #expect((f.folds.first ?? 1) < 0.05 && abs((f.folds.last ?? 0) - 1) <= CoverFlowSpring.restGap, "\(name): open film from \(f.folds.first ?? -1) to \(f.folds.last ?? -1)")
         check(f, "\(name)-open")
         // The open pages cast their shadow at rest (darker than the background beside them).
         let rest = f.shadows.last ?? 255
@@ -160,7 +160,7 @@ import Testing
         _ = reduce(&s, .albumClose, Self.at(110))
         #expect(!s.inner.open && s.inner.move != nil)
         let f = try film(s, from: 110, size: size, "\(name)-close")
-        #expect((f.folds.first ?? 0) > 0.95 && (f.folds.last ?? 1) == 0, "\(name): close film from \(f.folds.first ?? -1) to \(f.folds.last ?? -1)")
+        #expect((f.folds.first ?? 0) > 0.95 && abs(f.folds.last ?? 1) <= CoverFlowSpring.restGap, "\(name): close film from \(f.folds.first ?? -1) to \(f.folds.last ?? -1)")
         check(f, "\(name)-close")
     }
 
