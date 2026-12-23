@@ -94,4 +94,17 @@ import Testing
         print("#1244 message cover note: \(r.misses) of \(r.checked) pixels off; \(r.sample)")
         #expect(r.misses <= r.checked / 1000, "\(r.misses) of \(r.checked) off: \(r.sample)")
     }
+
+    /// #1244 part b (the main app, Jason's own OK): the cover placeholder (`CoverArt`) and the
+    /// message mark draw the same outline; their sizes, colors and places stay. Drawn here at a
+    /// 240 point box, so a head 0.1 unit smaller (the old 3.0) shows as a ring of whole pixels.
+    @Test func theMainAppsPlaceholderAndMessageMarkDrawTheSameOutline() throws {
+        let size = CGSize(width: 400, height: 400)
+        let drawn = try bytes(CoverArt(image: nil, notesSize: 240), size, "main-app")
+        let want = try reference(size, box: 240, "main-app")
+        let r = misses(drawn, want)
+        print("#1244 main app note: \(r.misses) of \(r.checked) pixels off; \(r.sample)")
+        #expect(r.misses <= r.checked / 1000, "\(r.misses) of \(r.checked) off: \(r.sample)")
+        #expect(MessageMarkShape.units(.note) == Icon.note.fill)
+    }
 }
