@@ -99,6 +99,10 @@ struct PocketMeasures: Equatable, Sendable {
     var panelMin: CGFloat = 188, panelMax: CGFloat = 188
     /// The song panel's top bar and song row heights.
     var panelBar: CGFloat = 44, panelRow: CGFloat = 24
+    /// #1167 (Jason's OK 02:59 JST 12-23, Designer 3's numbers): the first run's "Music" on a short
+    /// screen. `welcomeSilk`: the silk's and the covers' heights times this (Hello's silk too);
+    /// `welcomeWordY`: the word's middle on the screen. Today's look: 1 and 142.
+    var welcomeSilk: Double = 1, welcomeWordY: CGFloat = 142
     /// The song panel's cover turns about this line on its flight to Now Playing (`FlyEffect`):
     /// 74 points in on the Mac; it grows with Now Playing's cover.
     var flyAxis: CGFloat = 74
@@ -172,7 +176,8 @@ struct PocketMeasures: Equatable, Sendable {
     /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23): the Mac's 4:3 screen (300 x 225), with the
     /// phone's 120 a second scroll and effects and its push. First run "Music" and the song
     /// panel take these values too until their own mock has an OK (Designer 3).
-    static let phone43 = PocketMeasures(screenHeight: 225, scrollInterval: 1.0 / 120, effectInterval: 1.0 / 120, push: .phone)
+    static let phone43 = PocketMeasures(screenHeight: 225, welcomeSilk: 0.74, welcomeWordY: 106, scrollInterval: 1.0 / 120,
+                                        effectInterval: 1.0 / 120, push: .phone)
 
     /// The room for Now Playing's text lines: from their left edge, right of the cover, to 8 points
     /// from the right. CLA-219: the cover always shows.

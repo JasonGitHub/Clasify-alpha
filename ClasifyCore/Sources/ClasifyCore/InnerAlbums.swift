@@ -163,7 +163,8 @@ extension AppState {
     /// The middle entry's song page: its songs, or the wait for them, or a failed read.
     public var innerPage: InnerPageLook {
         guard let id = innerAlbum?.id, let read = inner.songs, read.list == id else { return .songs }
-        if read.failed { return .cantReach }
+        // Codex on the Core set: songs read since (the outer's panel, after a fold) beat an old failure.
+        if read.failed { return isLoaded(.albumPanel(album: id)) ? .songs : .cantReach }
         return tracks(in: id).isEmpty ? .loading : .songs
     }
 
