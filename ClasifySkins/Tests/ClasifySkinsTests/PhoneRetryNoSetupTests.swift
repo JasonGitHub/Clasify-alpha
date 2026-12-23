@@ -101,8 +101,13 @@ import Testing
         return n > 0 ? sum / Double(n) : 255
     }
 
-    @Test func noFrameOfTheRetryDrawsTheSetupDevice() async throws {
-        let model = Model(Self.cantReach())
+    /// Draws `start` in a real window, reads it, then reads `count` window frames, one each
+    /// 1/30 s (counted reads, not a time: a slow runner still reads every step). Before read `i`
+    /// the state becomes `step(i)` when it gives one. Returns each read's change in the device's
+    /// place from the start, for the reads where `measured(i)` holds, and the most changed one.
+    func frames(start: AppState, count: Int, step: (Int) -> AppState?, measured: (Int) -> Bool = { _ in true },
+                name: String) async throws -> (reads: [Double], worst: Double) {
+        let model = Model(start)
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: Self.size),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -112,29 +117,80 @@ import Testing
         defer { window.orderOut(nil); window.close() }
         try await BrightnessFadeTests.wait(0.5)
         let base = try #require(CoverEdgeTests.windowImage(window), "no window picture")
-        save(base, "retry-0-cant-reach")
+        save(base, "\(name)-0-start")
         let ground = CoverEdgeTests.Grey(base)
-
-        // Center: the retry; 30 window reads while it loads, then the read fails again and 10
-        // more reads. Counted reads, not a time: a slow runner still reads every step.
-        var reads: [(time: Double, change: Double)] = []
+        var reads: [Double] = []
         var worst: (change: Double, image: CGImage?) = (0, nil)
-        let start = CACurrentMediaTime()
-        model.state = Self.retried()
-        for i in 0..<40 {
-            if i == 30 { model.state = Self.failedAgain() }
+        var last: CGImage?
+        for i in 0..<count {
+            if let next = step(i) { model.state = next }
             try await BrightnessFadeTests.wait(1.0 / 30)
             guard let image = CoverEdgeTests.windowImage(window) else { continue }
+            last = image
+            guard measured(i) else { continue }
             let change = Self.deviceAreaChange(ground, CoverEdgeTests.Grey(image))
-            reads.append((CACurrentMediaTime() - start, change))
+            reads.append(change)
             if change > worst.change { worst = (change, image) }
         }
-        if let image = worst.image { save(image, "retry-1-most-changed") }
-        print("Phone retry frames: \(reads.count), device area change max \(worst.change)")
-        #expect(reads.count >= 36, "too few window reads: \(reads.count) of 40")
+        if let image = worst.image { save(image, "\(name)-1-most-changed") }
+        if let last { save(last, "\(name)-2-last") }
+        print("Phone \(name) frames: \(reads.count) measured, device area change max \(worst.change)")
+        return (reads, worst.change)
+    }
+
+    /// Center, then the read fails again: 30 reads while it loads, 10 after.
+    @Test func noFrameOfTheRetryDrawsTheSetupDevice() async throws {
+        let failed = Self.failedAgain()
+        let run = try await frames(start: Self.cantReach(), count: 40, step: { i in
+            i == 0 ? Self.retried() : i == 30 ? failed : nil
+        }, name: "retry")
+        #expect(run.reads.count >= 36, "too few window reads: \(run.reads.count) of 40")
         // The device and its cable change the right half a lot (a split screen); text that stays
         // centered, or a phone loading look, does not.
-        #expect(worst.change < 12, "a frame drew the setup device on the right (change \(worst.change))")
+        #expect(run.worst < 12, "a frame drew the setup device on the right (change \(run.worst))")
+    }
+
+    // MARK: Center, and this time the read works
+
+    /// A small library: 30 songs in 6 albums (made-up names).
+    static let songs: [Track] = (0..<30).map { i in
+        Track(id: "t\(i)", title: "Song \(i)", artist: "Artist \(i % 6)", duration: 200, coverID: "c\(i % 6)",
+              album: Album(id: "applemusic:album:\(i % 6)", name: "Album \(i % 6)", artist: "Artist \(i % 6)"))
+    }
+
+    /// The retry's read works at 121.
+    static func readWorked() -> AppState {
+        var s = retried()
+        _ = reduce(&s, .tracksLoaded(token: s.top.token, playlist: s.albumsList, tracks: songs), env(121))
+        return s
+    }
+
+    /// What the phone shows after a retry that works, and whether it waits for Center: the state
+    /// at once, and after each tick to 126 (no Center press).
+    @Test func aRetryThatWorksShowsNoSetupDevice() {
+        var s = Self.readWorked()
+        print("Phone retry read worked: top \(s.top.screen) loading \(s.top.loading) error \(s.top.error) "
+              + "setupDone \(s.setupDone) beatUntil \(s.beatUntil) preview \(String(describing: PreviewScreen.of(s.top.screen, in: s)))")
+        var screens: [(Double, Screen, Bool)] = [(121, s.top.screen, PreviewScreen.of(s.top.screen, in: s) != nil)]
+        for t in stride(from: 121.5, through: 126, by: 0.5) {
+            _ = reduce(&s, .tick, Self.env(t))
+            screens.append((t, s.top.screen, PreviewScreen.of(s.top.screen, in: s) != nil))
+        }
+        print("Phone retry read worked, screens by tick: \(screens.map { "\($0.0) \($0.1)\($0.2 ? " +device" : "")" })")
+        let device = screens.filter { $0.2 }
+        #expect(device.isEmpty, "the phone draws the setup device after a retry that works: \(device.map { "\($0.0) \($0.1)" })")
+        #expect(s.top.screen == .main, "without Center the phone is still on \(s.top.screen) at 126")
+    }
+
+    /// The same in a real window: 30 reads while it loads, 30 after the read worked (the ticks
+    /// do not run, so the screen stays as the read left it). Every one of the 60 is measured.
+    @Test func noFrameOfARetryThatWorksDrawsTheSetupDevice() async throws {
+        let worked = Self.readWorked()
+        let run = try await frames(start: Self.cantReach(), count: 60, step: { i in
+            i == 0 ? Self.retried() : i == 30 ? worked : nil
+        }, name: "retry-worked")
+        #expect(run.reads.count >= 54, "too few window reads: \(run.reads.count) of 60")
+        #expect(run.worst < 12, "a frame drew the setup device on the right (change \(run.worst))")
     }
 
     // MARK: The inner album screen's Try Again
