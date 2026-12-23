@@ -77,6 +77,8 @@ struct InnerAlbumFrame: View {
     var input: @MainActor (Action) -> Void = { _ in }
     @Environment(\.artwork) private var artwork
     @Environment(\.displayScale) private var displayScale
+    /// The finger on the open album, while it is down.
+    @State private var swipe: InnerPageSwipe?
 
     var body: some View {
         let layout = InnerLayout(width: size.width, height: size.height)
@@ -127,6 +129,26 @@ struct InnerAlbumFrame: View {
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .background(Color(hex: 0x0b0c0e))
         .clipped()
+        .contentShape(Rectangle())
+        // The open album (the mock's `page`): a swipe to the left folds the page back under the
+        // finger, a tap beside the page closes. With the list's scroll and the song buttons.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { v in
+                    guard state.inner.open || swipe != nil else { return }
+                    if swipe == nil {
+                        let at = CGPoint(x: (v.startLocation.x - left) / k, y: v.startLocation.y / k)
+                        swipe = InnerPageSwipe(start: fold, at: at, in: m)
+                    }
+                    if let p = swipe?.move(dx: Double(v.translation.width / k), dy: Double(v.translation.height / k)) {
+                        input(.pageDrag(progress: p))
+                    }
+                }
+                .onEnded { v in
+                    if let action = swipe?.lift(speed: Double(v.velocity.width / k)) { input(action) }
+                    swipe = nil
+                },
+            including: state.inner.open || swipe != nil ? .all : .subviews)
     }
 }
 
