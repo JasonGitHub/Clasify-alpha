@@ -467,14 +467,11 @@ struct InnerCover: View {
     }
 }
 
-/// The empty cover (#1244, Designer 2's no-cover spec): the main app's light square (#d5dee8 to
-/// #a9b8c8, top to bottom) and its opaque white note as one outline (`Icon.note`), in a box 31.6 %
-/// of the side.
+/// The spec's empty cover: light from the top center (#5d6976, #434d58 at 48 %, #323a43) and a
+/// white note, 31 % of the side, at 62 %; the note is one outline (`Icon.note`, #1244).
 struct InnerEmptyCover: View {
     let side: CGFloat
     var look = Look()
-    /// The note's box, a share of the side (the main app's 54 of 171).
-    static let note: CGFloat = 0.316
 
     /// Part 9: the states' empty places have no note (no albums, can't reach); loading's pass a light.
     struct Look: Equatable {
@@ -484,10 +481,12 @@ struct InnerEmptyCover: View {
     }
 
     var body: some View {
-        LinearGradient.vertical(Color(hex: 0xd5dee8), Color(hex: 0xa9b8c8))
+        RadialGradient(stops: [.init(color: Color(hex: 0x5d6976), location: 0), .init(color: Color(hex: 0x434d58), location: 0.48),
+                               .init(color: Color(hex: 0x323a43), location: 1)],
+                       center: .top, startRadius: 0, endRadius: side * 1.1)
             .overlay {
                 if look.note {
-                    IconView(.note, width: side * Self.note, height: side * Self.note).foregroundStyle(Color.white)
+                    IconView(.note, width: side * 0.31, height: side * 0.31).foregroundStyle(Color.white.opacity(0.62))
                 }
             }
             .overlay(alignment: .topLeading) {
