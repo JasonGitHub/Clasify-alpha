@@ -43,11 +43,16 @@ import Testing
     /// Every element under `root`: its label, value and custom action names.
     func tree(_ root: Any, depth: Int = 0) -> [(label: String, value: String, actions: [String])] {
         guard depth < 40, let node = root as? NSAccessibilityProtocol else { return [] }
-        // The protocol's optional properties: nil when the element does not have one.
-        let label: String = (node.accessibilityLabel ?? nil) ?? ""
-        let value: String = ((node.accessibilityValue ?? nil) as? String) ?? ""
-        let actions: [String] = ((node.accessibilityCustomActions ?? nil) ?? []).map(\.name)
-        let children: [Any] = (node.accessibilityChildren ?? nil) ?? []
+        // The protocol's optional methods, each picked by its type (the names also have a
+        // property form): nil when the element does not have one.
+        let labelOf: (() -> String?)? = node.accessibilityLabel
+        let valueOf: (() -> Any?)? = node.accessibilityValue
+        let actionsOf: (() -> [NSAccessibilityCustomAction]?)? = node.accessibilityCustomActions
+        let childrenOf: (() -> [Any]?)? = node.accessibilityChildren
+        let label: String = labelOf?() ?? nil ?? ""
+        let value: String = (valueOf?() ?? nil) as? String ?? ""
+        let actions: [String] = (actionsOf?() ?? nil ?? []).map(\.name)
+        let children: [Any] = childrenOf?() ?? nil ?? []
         return [(label, value, actions)] + children.flatMap { tree($0, depth: depth + 1) }
     }
 
