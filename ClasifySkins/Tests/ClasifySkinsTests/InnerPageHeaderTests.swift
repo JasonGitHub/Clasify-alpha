@@ -62,10 +62,11 @@ import Testing
         // Shuffle and Repeat (both on, white): Shuffle's mark from x 746.7, the marks' top at 52.7.
         let keys = try #require(ink(shot, CGRect(x: 730, y: 30, width: right - 731, height: 60)), "no keys")
         #expect(abs(keys.minX - 746.7) <= 1.5 && abs(keys.minY - 52.7) <= 1.5, "keys \(keys)")
-        // The long title: from 26 right of the spine, ending 105 before the page's right edge.
+        // The long title: from 26 right of the spine, cut with "…" before 105 from the page's right edge.
+        // The cut falls between letters, so its ink may end up to about one letter (here 17) short.
         let title = try #require(ink(shot, CGRect(x: m.spine + 4, y: m.pagesTop + 4, width: 300, height: 34)), "no title")
         #expect(title.minX >= m.spine + 26 && title.minX <= m.spine + 29, "title starts \(title)")
-        #expect(title.maxX <= right - 105 && title.maxX >= right - 120, "title ends \(title)")
+        #expect(title.maxX <= right - 105 && title.maxX >= right - 130, "title ends \(title)")
         // Row 5 is whole: its words show above the page's foot (header 66, rows 44, 2 under it).
         let row5 = m.pagesTop + 66 + 2 + 4 * 44
         #expect(ink(shot, CGRect(x: m.spine + 40, y: row5 + 8, width: 200, height: 28), level: 150) != nil, "row 5")
