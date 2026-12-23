@@ -6,7 +6,7 @@ import SwiftUI
 /// held wide, and of an iPhone on its side: the background, the album strip and the title under
 /// the middle cover. Only what the state says is drawn (`innerPlace`, `InnerStripPose`,
 /// `InnerLayout`); the finger, the open album and the bar come in later parts. Sizes come from
-/// `InnerLayout` (#1185), in design points, scaled to the window. The app does not show it yet.
+/// `InnerLayout` (#1185), in design points, scaled to the window. `PocketSkin` shows it on the phone when `innerShows`.
 struct InnerAlbumScreen: View {
     let state: AppState
     /// Backgrounds already made, by album ID. Tests pass them in: `ImageRenderer` runs no task.
@@ -18,6 +18,14 @@ struct InnerAlbumScreen: View {
     /// The finger on the open album, while it is down; outside the glide's frames too, so a
     /// new run of frames (a page drag ends the open's spring) keeps the finger (Codex on #1216).
     @State private var swipe: InnerPageSwipe?
+    /// The finger on the closed strip, while it is down (plan part 10).
+    @State private var strip: InnerStripFinger?
+
+    init(state: AppState, backdrops: [String: CGImage] = [:], input: @escaping @MainActor (Action) -> Void = { _ in }) {
+        self.state = state
+        self.backdrops = backdrops
+        self.input = input
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -42,7 +50,8 @@ struct InnerAlbumScreen: View {
             }
             .contentShape(Rectangle())
             .simultaneousGesture(pageSwipe(geo.size),
-                                 including: state.inner.open || swipe != nil ? .all : .subviews)
+                                 including: state.inner.open || swipe != nil || strip != nil || state.innerLook == .albums
+                                     ? .all : .subviews)
         }
         .ignoresSafeArea()
     }
@@ -51,17 +60,26 @@ struct InnerAlbumScreen: View {
 extension InnerAlbumScreen {
     /// The open album (the mock's `page`): a swipe to the left folds the page back under the
     /// finger, a tap beside the page closes. With the list's scroll and the song buttons.
+    /// Closed: the strip's drag, lift and tap (`InnerStripFinger`), from a finger above the bar.
     func pageSwipe(_ size: CGSize) -> some Gesture {
         let layout = InnerLayout(width: size.width, height: size.height)
         let m = layout.measures, k = CGFloat(layout.scale)
         let left = (size.width - CGFloat(m.width) * k) / 2
         return DragGesture(minimumDistance: 0)
             .onChanged { v in
+                let at = CGPoint(x: (v.startLocation.x - left) / k, y: v.startLocation.y / k)
+                if swipe == nil && (strip != nil || (!state.inner.open && state.innerLook == .albums)) {
+                    // The closed strip: drag, lift and tap (`InnerStripFinger`).
+                    if strip == nil { strip = InnerStripFinger(at: at, in: m) }
+                    if let travel = strip?.move(dx: Double(v.translation.width / k), dy: Double(v.translation.height / k)) {
+                        input(.flowDrag(travel: travel))
+                    }
+                    return
+                }
                 guard state.inner.open || swipe != nil else { return }
                 if swipe == nil {
                     let now = Date.timeIntervalSinceReferenceDate
                     let fold = reduceMotion && state.inner.page == nil ? 1 : state.innerFold(at: now)
-                    let at = CGPoint(x: (v.startLocation.x - left) / k, y: v.startLocation.y / k)
                     swipe = InnerPageSwipe(start: fold, at: at, in: m)
                 }
                 if let p = swipe?.move(dx: Double(v.translation.width / k), dy: Double(v.translation.height / k)) {
@@ -69,8 +87,15 @@ extension InnerAlbumScreen {
                 }
             }
             .onEnded { v in
-                if let action = swipe?.lift(speed: Double(v.velocity.width / k)) { input(action) }
+                if let finger = strip {
+                    let now = Date.timeIntervalSinceReferenceDate
+                    let place = reduceMotion && state.inner.drag == nil
+                        ? Double(state.innerIndex) : state.innerPlace(at: now)
+                    if let action = finger.lift(speed: Double(v.velocity.width / k), place: place,
+                                                count: state.coverFlowAlbums.count, layout: layout) { input(action) }
+                } else if let action = swipe?.lift(speed: Double(v.velocity.width / k)) { input(action) }
                 swipe = nil
+                strip = nil
             }
     }
 
