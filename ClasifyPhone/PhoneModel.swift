@@ -121,7 +121,7 @@ final class PhoneModel {
         let walkPlayer = SimWalk.on ? SimWalkPlayer() : nil
         let handPlayer = SimWalk.hand ? SimHandPlayer() : nil
         let storePlayer: any Player = if let walkPlayer { walkPlayer } else if let handPlayer { handPlayer } else { player }
-        let storeLibrary: any Library = SimWalk.on ? SimWalkLibrary() : SimWalk.hand ? SimHandLibrary() : library
+        let storeLibrary: any Library = if SimWalk.on { SimWalkLibrary() } else if SimWalk.hand { SimHandLibrary() } else { library }
         #else
         let (storePlayer, storeLibrary): (any Player, any Library) = (player, library)
         #endif
