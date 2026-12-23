@@ -23,21 +23,19 @@ import Testing
     @Test func atRestTheMiddleAlbumAndTwoOnEachSideAreLargeAndTheStripSmall() {
         let s = Self.wide()
         #expect(s.innerLook == .albums && s.top.screen == .main && s.current == nil)
-        // Before CLA-402 none of these was in use: the main menu has no art here and no song plays.
-        let used = s.coversInUse(large: true, now: 100)
-        #expect(used.isSuperset(of: large(0...2)) && used.isDisjoint(with: large(3...19)))
-        #expect(used.isSuperset(of: small(0...8)) && used.isDisjoint(with: small(9...19)))
+        // The album screen's own covers (the main menu under it holds its art set as before).
+        #expect(s.innerCoversInUse(large: true, now: 100) == large(0...2).union(small(0...8)))
+        #expect(s.coversInUse(large: true, now: 100).isSuperset(of: s.innerCoversInUse(large: true, now: 100)))
         // The Mac draws no large covers.
-        #expect(s.coversInUse(large: false, now: 100).isDisjoint(with: large(0...19)))
+        #expect(s.innerCoversInUse(large: false, now: 100) == small(0...8))
     }
 
     @Test func aNewMiddleAlbumIsInUseAndItsLargeCoverWhenTheStripStops() {
         var s = Self.wide()
         send(&s, .flowTap(index: 10), now: 101)
         // After the glide: album 10 in the middle, open or not.
-        let used = s.coversInUse(large: true, now: 110)
-        #expect(used.isSuperset(of: large(8...12)) && used.isDisjoint(with: large(0...7)))
-        #expect(used.isSuperset(of: small(2...18)))
+        #expect(s.innerCoversInUse(large: true, now: 110) == large(8...12).union(small(2...18)))
+        #expect(s.coversInUse(large: true, now: 110).isSuperset(of: large(8...12)))
         send(&s, .flowTap(index: 10), now: 111)
         #expect(s.inner.open && s.coversInUse(large: true, now: 112).contains("L10"))
     }
