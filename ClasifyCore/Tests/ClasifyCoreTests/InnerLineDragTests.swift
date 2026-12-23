@@ -48,6 +48,21 @@ import Testing
         #expect(Self.seeks(send(&s, .lineLift, now: 100.2)) == [99])
     }
 
+    /// CTO on #1257: a drag that starts at a limit (0:00, or one second before the end) keeps the
+    /// line inside, past both ends, and the lift moves the music to that limit.
+    @Test func aDragThatStartsAtALimitKeepsTheLineInside() {
+        for start in [0.0, 99] {
+            var s = Self.playing(at: start)
+            for fraction in [-3.0, -0.01, 0, 0.01, 3] {
+                send(&s, .lineDrag(fraction: fraction), now: 100)
+                let shown = s.innerLineShown ?? .nan
+                #expect(shown >= 0 && shown <= 99, "start \(start), fraction \(fraction): \(shown)")
+            }
+            send(&s, .lineDrag(fraction: start == 0 ? -1 : 1), now: 100.1)  // past the limit it began at
+            #expect(Self.seeks(send(&s, .lineLift, now: 100.2)) == [start] && s.t == start)
+        }
+    }
+
     @Test func pausedStaysPaused() {
         var s = Self.playing(at: 30, isPlaying: false)
         send(&s, .lineDrag(fraction: 0.1), now: 100)
