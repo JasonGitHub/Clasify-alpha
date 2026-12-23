@@ -144,7 +144,8 @@ import Testing
 
     /// Codex P2 on a1f843b: the silk drawn on the dark screen must part around the word, as the
     /// silk in the flow's layer does (the clear cut, `drawCut`). On the word's line the cut takes
-    /// out about 95 % of it.
+    /// out about 95 % of it. Red run App 51236412110 (screen silk without the cut): 1,362,730 with
+    /// the cut against a limit of 272,546 at light 0, and 1,272,409 against 254,482 at light 0.5.
     @Test(arguments: [0.0, 0.5])
     func theScreenSilkPartsAroundTheWord(light: Double) throws {
         let open = try silkOnTheWord(light: light, cut: false), parted = try silkOnTheWord(light: light, cut: true)
