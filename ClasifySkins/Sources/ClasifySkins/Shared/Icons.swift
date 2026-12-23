@@ -3,10 +3,8 @@ import SwiftUI
 /// The mockup's SVG icons as shapes. Each path uses the SVG's own view box and scales to its frame.
 enum Icon: Sendable {
     case chevron, prev, next, playPause, speaker, speakerLoud
-    /// The joined notes on the cover placeholder.
-    case notes
-    /// #1244: the joined notes as one outline (Designer 2's spec, no-cover): heads of radius 3.1,
-    /// so each stem's right edge runs into its head with no step. The album screen's empty cover.
+    /// The joined notes on a cover with no picture, as one outline (#1244, Designer 2's no-cover
+    /// spec): heads of radius 3.1, so each stem's right edge runs into its head with no step.
     case note
     /// The song list bar's note (Round 7 card W, change 55): the mockup's path, with bigger heads.
     case barNote
@@ -20,7 +18,7 @@ enum Icon: Sendable {
         case .playPause: CGSize(width: 20, height: 8)
         case .speaker: CGSize(width: 14, height: 14)
         case .speakerLoud: CGSize(width: 16, height: 14)
-        case .notes, .note: CGSize(width: 24, height: 24)
+        case .note: CGSize(width: 24, height: 24)
         case .barNote: CGSize(width: 16, height: 16)
         case .play, .pause: CGSize(width: 8, height: 9)
         }
@@ -32,13 +30,6 @@ enum Icon: Sendable {
         switch self {
         case .chevron:
             break
-        case .notes:
-            p.addEllipse(in: CGRect(x: 3.2, y: 15.2, width: 6, height: 6))
-            p.addEllipse(in: CGRect(x: 14.2, y: 13.2, width: 6, height: 6))
-            p.addRect(CGRect(x: 7.6, y: 4.8, width: 1.8, height: 13.4))
-            p.addRect(CGRect(x: 18.6, y: 2.4, width: 1.8, height: 13.8))
-            p.addLines([CGPoint(x: 7.6, y: 4.8), CGPoint(x: 20.4, y: 1.9), CGPoint(x: 20.4, y: 5.3), CGPoint(x: 7.6, y: 8.2)])
-            p.closeSubpath()
         case .note:
             // "M7.6 4.8 20.4 1.9V16.2A3.1 3.1 0 1 1 18.6 13.386V5.708L9.4 7.792V18.2A3.1 3.1 0 1 1
             // 7.6 15.386Z". Each arc is a head: from the stem's right edge (angle 0) the long way
@@ -112,7 +103,7 @@ enum Icon: Sendable {
             p.move(to: CGPoint(x: 12.5, y: 2.5))
             p.addArc(center: CGPoint(x: 8.09, y: 7), radius: 6.3, startAngle: .degrees(-45.6), endAngle: .degrees(45.6), clockwise: false)
             return (p, 1.3)
-        case .prev, .next, .playPause, .speaker, .notes, .note, .barNote, .play, .pause:
+        case .prev, .next, .playPause, .speaker, .note, .barNote, .play, .pause:
             return nil
         }
     }

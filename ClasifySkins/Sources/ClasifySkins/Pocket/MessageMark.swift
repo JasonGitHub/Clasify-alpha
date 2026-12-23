@@ -117,7 +117,7 @@ struct MessageMarkShape: Shape {
     static func units(_ kind: Labels.Mark.Kind) -> Path {
         switch kind {
         case .note:
-            return Icon.notes.fill  // the same glyph as the cover placeholder's notes
+            return Icon.note.fill  // the same glyph as the cover placeholder's note (#1244: one outline)
         case .cloud:
             // "M3.2 8.5H9.2A2.35 2.35 0 0 0 9.55 3.85 3.3 3.3 0 0 0 3.35 3.05 2.75 2.75 0 0 0 3.2 8.5Z":
             // each arc's center from SVG's endpoint form; sweep 0 = decreasing angles (`clockwise`).
