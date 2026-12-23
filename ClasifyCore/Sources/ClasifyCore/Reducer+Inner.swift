@@ -116,7 +116,9 @@ extension ReducerRun {
     /// the front's Cover Flow does (`fetch`), with its own token in `inner.load` (CTO point 1 of
     /// 01:20 JST 12-23: the same read and answers, no frame on the stack).
     @inline(never) mutating func innerReadIfNeeded() {
-        guard s.innerLook == .loading, s.inner.load == nil else { return }
+        // #1278: during the login check (signed out) nothing reads; `.restored` signs in, and the
+        // read starts after that action.
+        guard s.innerLook == .loading, s.signedIn, s.inner.load == nil else { return }
         s.tok += 1
         s.inner.load = InnerLoad(token: s.tok, since: now)
         fetch(.coverFlow)
