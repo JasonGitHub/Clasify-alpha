@@ -7,8 +7,8 @@ import Testing
 
 /// Skins 4 (#1170, plan part 8): the inner album screen's bottom bar, and Shuffle and Repeat.
 /// Pictures for the MATCH go to `SNAPSHOT_DIR/duo-inner-bar/`, each at 1x and 3x: the whole
-/// screen and the bar alone, playing, paused after a restart, nothing played yet, a message, a
-/// phone on its side; the Shuffle and Repeat keys in each state; and the open album with them in
+/// screen and the bar alone (the bar's states: `InnerDuoLineBarTests`, `InnerLineBarSnapshotTests`);
+/// the Shuffle and Repeat keys in each state; and the open album with them in
 /// its header.
 @Suite @MainActor struct InnerBarSnapshotTests {
     let shots = InnerAlbumScreenSnapshotTests()
@@ -37,6 +37,7 @@ import Testing
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .environment(\.artwork, InnerAlbumScreenSnapshotTests.art)
             .environment(\.animationTime, time)
+            .environment(\.reduceMotionOverride, false)  // the CI Mac has Reduce Motion on (CLA-394)
         let renderer = ImageRenderer(content: view)
         renderer.scale = CGFloat(scale)
         let image = try #require(renderer.cgImage, "\(what): no picture")
@@ -80,61 +81,8 @@ import Testing
         return most
     }
 
-    // The Duo bar's places (mock `#now`: padding 0 12 0 10, gap 4, 44 point keys, the cover 44).
-    static let m = InnerMeasures.duo
-    static let mid = m.barTop + m.barHeight / 2
-    static let play = m.barLeft + m.barWidth - 12 - 44 - 4 - 22  // the play key's center
-    static let words = m.barLeft + 10 + 44 + 12  // the song's text starts here
-
-    @Test func theBarShowsThePlayingSongWithItsCoverAndItsPlace() throws {
-        let shot = try render(Self.screen(t: 50, playing: true), "playing")
-        _ = try render(Self.screen(t: 50, playing: true), scale: 1, "playing")
-        let cover = rgb(shot, Self.m.barLeft + 10 + 22, Self.mid)
-        #expect(shots.near(cover, try flatRaw("c4")), "the bar's cover \(cover)")
-        // The ring: half the song is played, so its right side is lit (white) and its left is the
-        // 20 % track.
-        #expect(gray(rgb(shot, Self.play + 20, Self.mid)) > 200, "ring at half: right side not lit")
-        #expect(gray(rgb(shot, Self.play - 20, Self.mid)) < 150, "ring at half: left side lit")
-        // Playing: the pause mark, whose two bars leave the key's center dark.
-        #expect(gray(rgb(shot, Self.play, Self.mid)) < 150, "pause mark: the center is lit")
-        #expect(brightest(shot, x: Self.play - 6, y: Self.mid - 4, w: 3, h: 8) > 200, "pause mark: no left bar")
-        // The song (white) and the artist (white 66 %).
-        #expect(brightest(shot, x: Self.words, y: Self.m.barTop + 15, w: 80, h: 16) > 200, "no song name")
-        #expect(brightest(shot, x: Self.words, y: Self.m.barTop + 35, w: 80, h: 14) > 130, "no artist")
-    }
-
-    @Test func afterARestartTheBarShowsTheLastSongPausedAtItsPlace() throws {
-        let shot = try render(Self.screen(t: 30), "paused")
-        _ = try render(Self.screen(t: 30), scale: 1, "paused")
-        #expect(gray(rgb(shot, Self.play + 20, Self.mid)) > 200, "ring at 30 %: right side not lit")
-        #expect(gray(rgb(shot, Self.play - 20, Self.mid)) < 150, "ring at 30 %: left side lit")
-        #expect(gray(rgb(shot, Self.play, Self.mid)) > 200, "play mark: the center is not lit")
-    }
-
-    @Test func nothingPlayedYetShowsTheMiddleAlbumsFirstSongWithNoPlace() throws {
-        let s = Self.screen()
-        #expect(s.current == nil && s.innerBar == Self.song.withList("applemusic:album:4"))
-        let shot = try render(s, "nothing-played")
-        _ = try render(s, scale: 1, "nothing-played")
-        #expect(shots.near(rgb(shot, Self.m.barLeft + 10 + 22, Self.mid), try flatRaw("c4")), "the bar's cover")
-        #expect(gray(rgb(shot, Self.play + 20, Self.mid)) < 150, "a place on the ring with nothing played")
-        #expect(gray(rgb(shot, Self.play, Self.mid)) > 200, "no play mark")
-        #expect(brightest(shot, x: Self.words, y: Self.m.barTop + 15, w: 80, h: 16) > 200, "no song name")
-    }
-
-    @Test func aMessageTakesTheSongsPlaceInTheBar() throws {
-        var s = Self.screen(t: 50, playing: true)
-        s.toast = "Offline Mode On"; s.toastUntil = 200
-        #expect(s.innerToast == "Offline Mode On")
-        let shot = try render(s, "message")
-        _ = try render(s, scale: 1, "message")
-        // The message, white 15 semibold, in the middle of the bar's height; no artist line under it.
-        #expect(brightest(shot, x: Self.words, y: Self.mid - 6, w: 100, h: 12) > 200, "no message")
-        #expect(brightest(shot, x: Self.words, y: Self.m.barTop + 46, w: 100, h: 6) < 110, "the artist still shows")
-        // The cover and the keys stay.
-        #expect(shots.near(rgb(shot, Self.m.barLeft + 10 + 22, Self.mid), try flatRaw("c4")), "the cover went")
-        #expect(gray(rgb(shot, Self.play + 20, Self.mid)) > 200, "the ring went")
-    }
+    // The Duo bar's look (the bar with the progress line since #1255) is in
+    // `InnerDuoLineBarTests`; the side bar's in `InnerLineBarSnapshotTests`.
 
     @Test func theKeysActOnTheSongThatPlaysWhateverScreenIsUnder() {
         // Codex on #1214: a plain `.prev` moved a Cover Flow that the outer display keeps.
@@ -237,7 +185,8 @@ import Testing
         let shot = try render(s, fold: 1, "open-shuffle-repeat-on")
         _ = try render(s, scale: 1, fold: 1, "open-shuffle-repeat-on")
         #expect(brightest(shot, x: right - 87, y: top, w: 87, h: 44) > 235, "no keys in the header")
-        #expect(gray(rgb(shot, Self.play + 20, Self.mid)) > 200, "no bar under the open album")
+        // The pause mark's left bar in the bar's middle key (x 695.5, y 604; `InnerDuoLineBarTests`).
+        #expect(brightest(shot, x: InnerDuoLineBarTests.pauseBar, y: 598, w: 3, h: 12) > 200, "no bar under the open album")
     }
 }
 

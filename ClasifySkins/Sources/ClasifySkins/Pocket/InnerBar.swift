@@ -3,8 +3,9 @@ import SwiftUI
 
 /// Skins 4 (#1170, plan section 12, part 8): the inner album screen's bottom bar, as the mock's
 /// `#now`: the bar's song (`AppState.innerBar`: the one that plays, the last run's paused, or the
-/// middle album's first with nothing played yet) with its cover, then previous, play/pause with
-/// the place ring, and next. A tap on the song sends `.barSongTap`. A message (`innerToast`)
+/// middle album's first with nothing played yet) with its cover, the song and the artist on one
+/// line over the progress row (`InnerLineBar.swift`; #1255: the Duo too, in place of the ring),
+/// then previous, play/pause and next. A tap on the song sends `.barSongTap`. A message (`innerToast`)
 /// takes the song's and the artist's place for its time; the cover and the buttons stay. No bar
 /// song: no bar. Sizes are `InnerMeasures` design points; the frame scales them.
 struct InnerBar: View {
@@ -15,41 +16,33 @@ struct InnerBar: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The mock's `.ic`: 44 x 44 touch areas; the arrows 24, the play and pause marks 19.
-    static let button: CGFloat = 44, arrow: CGFloat = 24, mark: CGFloat = 19
-    /// The bar with a progress line (on a phone on its side): the play and pause marks 25, no ring.
-    static let lineMark: CGFloat = 25
+    /// The mock's `.ic`: 44 x 44 touch areas; the arrows 24; the play and pause marks 25, no ring.
+    static let button: CGFloat = 44, arrow: CGFloat = 24, mark: CGFloat = 25
 
     var body: some View {
         if let ref = state.innerBar {
             let m = measures, toast = state.innerToast
             HStack(spacing: 4) {
                 Button { input(.barSongTap) } label: {
-                    if m.barHasLine { InnerLineSong(state: state, ref: ref, cover: cover(ref), toast: toast) } else { song(ref, toast: toast) }
+                    InnerLineSong(state: state, ref: ref, measures: m, cover: cover(ref), toast: toast)
                 }
                 .buttonStyle(InnerPressStyle())
                 .accessibilityLabel("Show the playing album")
                 key(Self.keys(state)[0], "Previous song") { InnerBarArrow().frame(width: Self.arrow, height: Self.arrow) }
                 key(Self.keys(state)[1], state.isPlaying ? "Pause" : "Play") {
-                    ZStack {
-                        if !m.barHasLine { InnerBarRing(fraction: Self.ring(state, ref)) }
-                        InnerBarPlayMark(playing: state.isPlaying)
-                            .frame(width: m.barHasLine ? Self.lineMark : Self.mark, height: m.barHasLine ? Self.lineMark : Self.mark)
-                    }
+                    InnerBarPlayMark(playing: state.isPlaying).frame(width: Self.mark, height: Self.mark)
                 }
                 key(Self.keys(state)[2], "Next song") {
                     InnerBarArrow().scaleEffect(x: -1, y: 1).frame(width: Self.arrow, height: Self.arrow)
                 }
             }
-            .padding(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: m.barHasLine ? 10 : 12))
+            .padding(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10))
             .frame(width: CGFloat(m.barWidth), height: CGFloat(m.barHeight))
             .overlay(alignment: .topLeading) {
-                if m.barHasLine {
-                    InnerProgressRow(state: state, ref: ref)
-                        .opacity(toast == nil ? 1 : 0)
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: toast)
-                        .allowsHitTesting(false)
-                }
+                InnerProgressRow(state: state, ref: ref, measures: m)
+                    .opacity(toast == nil ? 1 : 0)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: toast)
+                    .allowsHitTesting(false)
             }
             .foregroundStyle(Color.white)
             .background {
@@ -77,27 +70,6 @@ struct InnerBar: View {
         .clipShape(RoundedRectangle(cornerRadius: 7, style: .circular))
     }
 
-    /// The cover and the two lines, or the message in their place (Designer 2's answer 4).
-    private func song(_ ref: TrackRef, toast: String?) -> some View {
-        let track = state.track(ref)
-        let words = ref == state.current ? Labels.now(in: state) : nil
-        return HStack(spacing: 12) {
-            cover(ref)
-            ZStack(alignment: .leading) {
-                InnerDuoLines(title: words?.title ?? track?.title ?? state.words.service,
-                              artist: words?.artist ?? track?.artist ?? "", room: Self.duoRoom(measures))
-                    .id(ref.playlist + "\u{1F}" + ref.track)  // a new song starts from the left
-                    .opacity(toast == nil ? 1 : 0)
-                InnerBarMessage(text: toast ?? "", room: Self.duoRoom(measures))
-                    .opacity(toast == nil ? 0 : 1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: toast)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-    }
-
     private func key<L: View>(_ action: Action, _ name: String, @ViewBuilder label: () -> L) -> some View {
         Button { input(action) } label: { label().frame(width: Self.button, height: Self.button).contentShape(Circle()) }
             .buttonStyle(InnerPressStyle())
@@ -111,41 +83,11 @@ struct InnerBar: View {
     static func keys(_ state: AppState) -> [Action] {
         [.transport(.prev), state.current == nil ? .barPlay : .transport(.playPause), .transport(.next)]
     }
-
-    /// The Duo bar's room for the song, the artist and a message (#1252): the bar less its
-    /// paddings (10 and 12), the cover and its 12 gap, and the three keys with 4 before each.
-    static func duoRoom(_ m: InnerMeasures) -> CGFloat {
-        CGFloat(m.barWidth - 10 - m.barCover - 12 - 3 * (4 + Double(button)) - 12)
-    }
-
-    /// The ring's share of the bar's song: none with nothing played (spec 7), else its place.
-    static func ring(_ state: AppState, _ ref: TrackRef) -> Double {
-        guard state.current != nil, let length = state.track(ref)?.duration, length > 0 else { return 0 }
-        return min(max(state.t / length, 0), 1)
-    }
 }
 
 /// The mock's `.ic:active { opacity: .6 }`.
 struct InnerPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.6 : 1) }
-}
-
-/// The mock's `#ring`: 20 from the center of the 44 point key, 2.5 wide; the track white 20 %, the
-/// place white with round ends from the top, clockwise. Under 0.2 % the place does not show.
-struct InnerBarRing: View {
-    let fraction: Double
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(Color.white.opacity(0.2), lineWidth: 2.5)
-            if fraction >= 0.002 {
-                Circle().trim(from: 0, to: fraction)
-                    .stroke(Color.white, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-            }
-        }
-        .frame(width: 40, height: 40)
-    }
 }
 
 /// The mock's previous mark (24 point box): two rounded triangles pointing left. Next is its mirror.
@@ -169,7 +111,7 @@ struct InnerBarArrow: View {
     }
 }
 
-/// The mock's play mark and pause mark (24 point box, drawn at 19).
+/// The mock's play mark and pause mark (24 point box, drawn at 25).
 struct InnerBarPlayMark: View {
     let playing: Bool
 

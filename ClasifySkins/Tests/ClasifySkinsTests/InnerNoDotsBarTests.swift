@@ -7,8 +7,8 @@ import Testing
 
 /// #1252 (P3, Jason on build 177: "we have a no ... policy"): the album screen's bars never draw
 /// "…". A text wider than its room stays on one line from the left, cut at the room's right edge,
-/// and its last 22 points fade out (spec `sideways/no-dots-header/spec.md`, part 1). The Duo bar's
-/// song and artist also scroll with Now Playing's rule. Pictures for the MATCH go to
+/// and its last 22 points fade out (spec `sideways/no-dots-header/spec.md`, part 1). Since #1255
+/// the Duo bar has the one line of the side bar: song and artist scroll together. Pictures for the MATCH go to
 /// `SNAPSHOT_DIR/duo-inner-bar/no-dots-*` at 3x.
 @Suite @MainActor struct InnerNoDotsBarTests {
     let bar = InnerBarSnapshotTests()
@@ -16,11 +16,10 @@ import Testing
     static let longArtist = "The Long Name Band With A Very Long Name Too"
     static let longToast = "This is a long message that does not fit in the bar at all"
 
-    // The Duo bar (500 x 64 at x 225.5, y 572): the words start at 225.5 + 10 + 44 + 12 and have
-    // 278 points (the keys, 3 x 44 with 4 between, and the 12 right padding take the rest).
+    // The Duo bar (600 x 64 at x 175.5, y 572): the line starts at 175.5 + 66, 366 wide, y + 12.
     static let duo = InnerMeasures.duo
-    static let duoWords = duo.barLeft + 10 + 44 + 12, duoEnd = duoWords + 278
-    static let duoTitleTop = duo.barTop + 13, duoArtistTop = duo.barTop + 33, duoMid = duo.barTop + 32
+    static let duoWords = duo.barLeft + 66, duoEnd = duoWords + 366
+    static let duoTitleTop = duo.barTop + 12, duoMid = duo.barTop + 32
     // The bar on its side: words x 238 to 610, the bar's middle at y 382.
     static let side = CGSize(width: 956, height: 440), sideWords = 238.0, sideEnd = 610.0, sideMid = 382.0
 
@@ -47,13 +46,12 @@ import Testing
         #expect(edge < 150, "\(what): the edge is not faded, a \"…\"? (\(edge))")
     }
 
-    @Test func theDuoBarsLongSongAndArtistFadeAtTheirEnd() throws {
+    @Test func theDuoBarsLongLineFadesAtItsEnd() throws {
         let b = try bar.render(Self.long(), "no-dots-duo-long", time: 0)
-        expectFaded(b, end: Self.duoEnd, top: Self.duoTitleTop + 3, height: 14, "Duo bar song")
-        expectFaded(b, end: Self.duoEnd, top: Self.duoArtistTop + 2, height: 12, lit: 130, "Duo bar artist")  // 66 % white
+        expectFaded(b, end: Self.duoEnd, top: Self.duoTitleTop + 3, height: 14, "Duo bar line")
     }
 
-    @Test func theDuoBarsLongSongScrollsWithNowPlayingsTiming() throws {
+    @Test func theDuoBarsLongLineScrollsWithNowPlayingsTiming() throws {
         let rest = try bar.render(Self.long(), "no-dots-duo-long-rest", time: 0)
         let moving = try bar.render(Self.long(), "no-dots-duo-long-moving", time: 1.5 + 4)  // 112 points on
         var differ = 0
@@ -61,7 +59,7 @@ import Testing
             for x in stride(from: Self.duoWords, to: Self.duoEnd - 22, by: 1)
             where abs(bar.gray(bar.rgb(rest, x, y)) - bar.gray(bar.rgb(moving, x, y))) > 60 { differ += 1 }
         }
-        #expect(differ > 300, "the Duo bar's long song does not move: \(differ)")
+        #expect(differ > 300, "the Duo bar's long line does not move: \(differ)")
     }
 
     @Test func aLongMessageInTheDuoBarFadesAtItsEnd() throws {

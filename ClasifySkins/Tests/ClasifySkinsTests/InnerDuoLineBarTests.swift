@@ -33,6 +33,7 @@ import Testing
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .environment(\.artwork, InnerAlbumScreenSnapshotTests.art)
         .environment(\.animationTime, time)
+        .environment(\.reduceMotionOverride, false)  // the CI Mac has Reduce Motion on (CLA-394)
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

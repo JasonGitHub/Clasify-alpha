@@ -32,6 +32,9 @@ public struct InnerMeasures: Equatable, Sendable {
     public var row: Double, rowText: Double
     /// The bottom bar: width, height, left x, top y, corner radius, and its cover's side.
     public var barWidth: Double, barHeight: Double, barLeft: Double, barTop: Double, barRadius: Double, barCover: Double
+    /// The bar's song line (the song and the artist on one line, 20 high) and its progress row
+    /// (16 high): their tops from the bar's top and their widths. Both start 12 after the cover.
+    public var barSongTop: Double, barSongWidth: Double, barRowTop: Double, barRowWidth: Double
     /// Finger travel, in design points, for one cover of the strip and for the whole fold of the
     /// song page. On a scaled window the finger's points are divided by the scale first, so it
     /// moves a cover the same share of the cover step at every size.
@@ -48,7 +51,8 @@ public struct InnerMeasures: Equatable, Sendable {
         titleSize: 27, titleLine: 33, artistSize: 17, artistLine: 23, titleGap: 30, subtitleGap: 7,
         first: 250, step: 44, depth: 180, deeper: 22, dim: 0.1, darkCap: 0.44, seen: 6, fade: nil,
         pageSide: 450, songPage: 450, pagesLeft: 25.5, pagesTop: 58, spine: 475.5,
-        row: 44, rowText: 16, barWidth: 500, barHeight: 64, barLeft: 225.5, barTop: 572, barRadius: 20, barCover: 44,
+        row: 44, rowText: 16, barWidth: 600, barHeight: 64, barLeft: 175.5, barTop: 572, barRadius: 20, barCover: 44,
+        barSongTop: 12, barSongWidth: 366, barRowTop: 36, barRowWidth: 366,  // duo/line-bar spec (#1255)
         pointsPerCover: 165, pointsPerFold: 400)
 
     /// An iPhone on its side, drawn for the 17 Pro Max (sideways spec and mock `LOOK`).
@@ -58,15 +62,15 @@ public struct InnerMeasures: Equatable, Sendable {
         first: 176, step: 38, depth: 125, deeper: 15, dim: 0.06, darkCap: 0.5, seen: 8, fade: Fade(clear: 0.065, full: 0.14),
         pageSide: 300, songPage: 300, pagesLeft: 178, pagesTop: 26, spine: 478,  // two squares (BUILD OK 15:54 JST 12-23)
         row: 44, rowText: 15, barWidth: 600, barHeight: 56, barLeft: 178, barTop: 354, barRadius: 18, barCover: 38,
+        barSongTop: 8, barSongWidth: 372, barRowTop: 32, barRowWidth: 374,
         pointsPerCover: 120, pointsPerFold: 400)
 
     /// A window this high or higher is the Duo's inner display; lower ones are phones on their side.
     public static let duoMinHeight = 600.0
 
-    /// The bottom bar shows the song and the artist on one line with a progress line under them
-    /// (sideways spec "Bottom bar with a progress line", Jason's BUILD OK 15:54 JST 12-23): on a
-    /// phone on its side. The Duo's bar keeps its two lines and the ring around Play.
-    public var barHasLine: Bool { height < Self.duoMinHeight }
+    /// Where the bar's song line and progress row start, from the bar's left: after the 10 point
+    /// padding, the cover and a 12 point gap.
+    public var barWordsLeft: Double { 10 + barCover + 12 }
 }
 
 /// The album screen in one window: its measures, the scale from design points to the window's
