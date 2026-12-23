@@ -56,6 +56,11 @@ import Testing
         let bare = try shots.render(InnerAlbumScreenSnapshotTests.albums(0), place: 0, "open-none")
         let page = shots.rgb(open, m.spine + 300, m.pagesTop + 60), behind = shots.rgb(bare, m.spine + 300, m.pagesTop + 60)
         #expect(!shots.near(page, behind, 6), "no song page right of the spine: \(page)")
+        // The page is as tall as the cover: 40 under both, the same shadowed background shows
+        // (c8fea11 drew 12 rows past the page's foot, so the page showed there).
+        let foot = m.pagesTop + m.pageSide + 40
+        let under = shots.rgb(open, m.spine + 225, foot), underCover = shots.rgb(open, m.pagesLeft + 225, foot)
+        #expect(shots.near(under, underCover, 12), "the song page reaches under the cover: \(under) over \(underCover)")
     }
 
     @Test func theOpenPageMarksThePlayingSong() throws {
