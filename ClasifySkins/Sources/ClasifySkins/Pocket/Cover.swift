@@ -127,7 +127,7 @@ struct CoverArt: View {
                 .transition(.opacity)
         } else {
             LinearGradient.vertical(tone(0xd5dee8), tone(0xa9b8c8))
-                .overlay { IconView(.notes, width: notesSize, height: notesSize).foregroundStyle(tone(0xffffff)) }
+                .overlay { IconView(.note, width: notesSize, height: notesSize).foregroundStyle(tone(0xffffff)) }
         }
     }
 

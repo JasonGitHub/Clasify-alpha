@@ -3,8 +3,9 @@ import SwiftUI
 /// The mockup's SVG icons as shapes. Each path uses the SVG's own view box and scales to its frame.
 enum Icon: Sendable {
     case chevron, prev, next, playPause, speaker, speakerLoud
-    /// The joined notes on the cover placeholder.
-    case notes
+    /// The joined notes on a cover with no picture, as one outline (#1244, Designer 2's no-cover
+    /// spec): heads of radius 3.1, so each stem's right edge runs into its head with no step.
+    case note
     /// The song list bar's note (Round 7 card W, change 55): the mockup's path, with bigger heads.
     case barNote
     /// The title bar's play and pause marks.
@@ -17,7 +18,7 @@ enum Icon: Sendable {
         case .playPause: CGSize(width: 20, height: 8)
         case .speaker: CGSize(width: 14, height: 14)
         case .speakerLoud: CGSize(width: 16, height: 14)
-        case .notes: CGSize(width: 24, height: 24)
+        case .note: CGSize(width: 24, height: 24)
         case .barNote: CGSize(width: 16, height: 16)
         case .play, .pause: CGSize(width: 8, height: 9)
         }
@@ -29,12 +30,19 @@ enum Icon: Sendable {
         switch self {
         case .chevron:
             break
-        case .notes:
-            p.addEllipse(in: CGRect(x: 3.2, y: 15.2, width: 6, height: 6))
-            p.addEllipse(in: CGRect(x: 14.2, y: 13.2, width: 6, height: 6))
-            p.addRect(CGRect(x: 7.6, y: 4.8, width: 1.8, height: 13.4))
-            p.addRect(CGRect(x: 18.6, y: 2.4, width: 1.8, height: 13.8))
-            p.addLines([CGPoint(x: 7.6, y: 4.8), CGPoint(x: 20.4, y: 1.9), CGPoint(x: 20.4, y: 5.3), CGPoint(x: 7.6, y: 8.2)])
+        case .note:
+            // "M7.6 4.8 20.4 1.9V16.2A3.1 3.1 0 1 1 18.6 13.386V5.708L9.4 7.792V18.2A3.1 3.1 0 1 1
+            // 7.6 15.386Z". Each arc is a head: from the stem's right edge (angle 0) the long way
+            // round to its left edge, 1.3 left of the head's middle.
+            let end = Angle.radians(-acos(1.3 / 3.1))
+            p.move(to: CGPoint(x: 7.6, y: 4.8))
+            p.addLine(to: CGPoint(x: 20.4, y: 1.9))
+            p.addLine(to: CGPoint(x: 20.4, y: 16.2))
+            p.addArc(center: CGPoint(x: 17.3, y: 16.2), radius: 3.1, startAngle: .zero, endAngle: end, clockwise: false)
+            p.addLine(to: CGPoint(x: 18.6, y: 5.708))
+            p.addLine(to: CGPoint(x: 9.4, y: 7.792))
+            p.addLine(to: CGPoint(x: 9.4, y: 18.2))
+            p.addArc(center: CGPoint(x: 6.3, y: 18.2), radius: 3.1, startAngle: .zero, endAngle: end, clockwise: false)
             p.closeSubpath()
         case .barNote:
             // The SVG "M5 3l9-2v10.5a2.3 2.3 0 11-1.6-2.2V4.6L6.6 5.8v7.7a2.3 2.3 0 11-1.6-2.2z". Each
@@ -95,7 +103,7 @@ enum Icon: Sendable {
             p.move(to: CGPoint(x: 12.5, y: 2.5))
             p.addArc(center: CGPoint(x: 8.09, y: 7), radius: 6.3, startAngle: .degrees(-45.6), endAngle: .degrees(45.6), clockwise: false)
             return (p, 1.3)
-        case .prev, .next, .playPause, .speaker, .notes, .barNote, .play, .pause:
+        case .prev, .next, .playPause, .speaker, .note, .barNote, .play, .pause:
             return nil
         }
     }

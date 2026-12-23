@@ -230,7 +230,7 @@ struct InnerMessageCover: View {
                 Group {
                     switch mark {
                     case .notes:
-                        IconView(.notes, width: side * InnerStateSizes.notes, height: side * InnerStateSizes.notes)
+                        IconView(.note, width: side * InnerStateSizes.notes, height: side * InnerStateSizes.notes)
                     case .cloud:
                         // The built Can't Reach cloud (CLA-372), the same SVG as the mock's.
                         MessageMarkShape(kind: .cloud).fill(Color.white)

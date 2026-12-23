@@ -468,7 +468,7 @@ struct InnerCover: View {
 }
 
 /// The spec's empty cover: light from the top center (#5d6976, #434d58 at 48 %, #323a43) and a
-/// white note, 31 % of the side, at 62 %.
+/// white note, 31 % of the side, at 62 %; the note is one outline (`Icon.note`, #1244).
 struct InnerEmptyCover: View {
     let side: CGFloat
     var look = Look()
@@ -486,7 +486,7 @@ struct InnerEmptyCover: View {
                        center: .top, startRadius: 0, endRadius: side * 1.1)
             .overlay {
                 if look.note {
-                    IconView(.notes, width: side * 0.31, height: side * 0.31).foregroundStyle(Color.white.opacity(0.62))
+                    IconView(.note, width: side * 0.31, height: side * 0.31).foregroundStyle(Color.white.opacity(0.62))
                 }
             }
             .overlay(alignment: .topLeading) {
