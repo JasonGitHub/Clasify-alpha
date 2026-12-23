@@ -160,6 +160,20 @@ import Testing
         #expect(p.state.innerIndex == 4)
     }
 
+    /// #1283 (Jason 04:14 JST 12-24, build 179): a drag on the bar's progress line moves in the
+    /// song with no click and no tap, on each move and at the lift. A tap on the line with no
+    /// move is the bar's song: one press (`InnerLineFinger.lift`).
+    @Test func aDragOnTheProgressLineMakesNoSound() {
+        let p = phone()
+        _ = p.finger([.barPlay], after: 1)
+        #expect(p.state.innerLineCanDrag)
+        let drag = p.finger([0.05, 0.1, 0.15, 0.2].map { Action.lineDrag(fraction: $0) } + [.lineLift])
+        #expect(drag == Sound())
+        #expect(p.state.inner.line == nil)  // the fake player never answers the load: no seek here (Core tests)
+        #expect(p.finger([.lineDrag(fraction: 0.1), .lineCancel]) == Sound())
+        #expect(p.finger(.barSongTap) == Sound(clicks: 1, taps: 1))
+    }
+
     @Test func shuffleAndRepeatClickOnceWithTheLightIconTap() {
         let p = openAlbum()
         let shuffle = p.state.shuffle, repeatMode = p.state.repeatMode

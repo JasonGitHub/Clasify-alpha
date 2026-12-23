@@ -491,6 +491,16 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(PocketSkin.clicks(.barPlay) && PocketSkin.clicks(.barSongTap))
     }
 
+    /// #1283 (Jason 04:14 JST 12-24, build 179: dragging the bar's progress line clicks): the
+    /// line's finger moves, its lift and its cancel make no click sound, as the page swipe's
+    /// (#1228). A tap on the line with no move is a tap on the bar's song: a press, it clicks.
+    @Test func theProgressLineDragDoesNotClick() {
+        #expect(!PocketSkin.clicks(.lineDrag(fraction: 0.2)))
+        #expect(!PocketSkin.clicks(.lineLift))
+        #expect(!PocketSkin.clicks(.lineCancel))
+        #expect(PocketSkin.clicks(.barSongTap))
+    }
+
     /// CLA-183, card CS: on Search, the keys type; ←/→, S, R and Space are no shortcuts there.
     @Test func keysTypeOnSearch() {
         func on(_ key: KeyEquivalent) -> Action? { PocketSkin.action(for: key, searching: true) }
