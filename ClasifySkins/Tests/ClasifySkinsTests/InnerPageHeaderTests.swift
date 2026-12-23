@@ -5,17 +5,21 @@ import Testing
 
 @testable import ClasifySkins
 
-/// CLA-402 (Designer 2's measure of the first build): a phone on its side draws the song page's
-/// header with the sideways mock's sizes, not the Duo's. 3x pictures `duo-inner-page-<what>.png`.
+/// CLA-402, Jason's BUILD OK 15:54 JST 12-23 (sideways spec "Two squares and the new bar", part 1):
+/// a phone on its side opens the album as two equal squares, cover 178 to 478 and song page 478
+/// to 778, top 26; the Duo keeps its page. 3x pictures `duo-inner-two-squares-<what>.png`.
 @Suite @MainActor struct InnerPageHeaderTests {
     let shots = InnerAlbumScreenSnapshotTests()
     /// Sorts where "Album 4" does (index 4 of the strip), so the taps and `place: 4` find it.
     static let long = "Album 4 With A Very Long Name That Runs Past The Keys Of The Page"
+    static let size = InnerAlbumScreenSnapshotTests.side
+    static let m = InnerMeasures.side
+    static var right: Double { m.spine + m.songPage }  // 778
 
-    /// Album 4 (12 songs) open in the middle, named `name`, Shuffle on and Repeat on all.
-    static func opened(_ name: String = long) -> AppState {
+    /// Album 4 (12 songs) open in the middle, named `name` by `artist`, Shuffle on and Repeat on all.
+    static func opened(_ name: String = long, artist: String = "Artist 4") -> AppState {
         var s = InnerAlbumScreenSnapshotTests.albums()
-        let album = Album(id: "applemusic:album:4", name: name, artist: "Artist 4")
+        let album = Album(id: "applemusic:album:4", name: name, artist: artist)
         s.library[0].tracks = s.library[0].tracks.map { t in
             t.album?.id == album.id ? Track(id: t.id, title: t.title, artist: t.artist, duration: t.duration,
                                             coverID: t.coverID, album: album) : t
@@ -48,28 +52,91 @@ import Testing
         return box
     }
 
-    @Test func theSizesAreTheMocks() {
-        let duo = InnerPageHeader.of(.duo), side = InnerPageHeader.of(.side)
-        #expect(duo.height == 92 && duo.titleSize == 22 && duo.lineSize == 14 && duo.leading == 28 && duo.wordsTrailing == 109)
-        #expect(side.height == 66 && side.titleSize == 20 && side.lineSize == 13 && side.leading == 26 && side.wordsTrailing == 105)
-        // Five rows of 44 (2 under the header) fit whole under the sideways header.
-        #expect(2 + 5 * 44 <= InnerMeasures.side.pageSide - side.height)
+    func side(_ s: AppState, _ what: String) throws -> NSBitmapImageRep {
+        try shots.render(s, place: Double(s.innerIndex), size: Self.size, fold: 1, "two-squares-\(what)")
     }
 
-    @Test func onItsSideTheHeaderTheKeysAndTheWordsAreTheSidewaysMocks() throws {
-        let m = InnerMeasures.side, right = m.spine + m.songPage  // 830
-        let shot = try shots.render(Self.opened(), place: 4, size: InnerAlbumScreenSnapshotTests.side, fold: 1, "page-side")
-        // Shuffle and Repeat (both on, white): Shuffle's mark from x 746.7, the marks' top at 52.7.
-        let keys = try #require(ink(shot, CGRect(x: 730, y: 30, width: right - 731, height: 60)), "no keys")
-        #expect(abs(keys.minX - 746.7) <= 1.5 && abs(keys.minY - 52.7) <= 1.5, "keys \(keys)")
-        // The long title: from 26 right of the spine, cut with "…" before 105 from the page's right edge.
-        // The cut falls between letters, so its ink may end up to about one letter (here 17) short.
-        let title = try #require(ink(shot, CGRect(x: m.spine + 4, y: m.pagesTop + 4, width: 300, height: 34)), "no title")
-        #expect(title.minX >= m.spine + 26 && title.minX <= m.spine + 29, "title starts \(title)")
-        #expect(title.maxX <= right - 105 && title.maxX >= right - 130, "title ends \(title)")
-        // Row 5 is whole: its words show above the page's foot (header 66, rows 44, 2 under it).
+    @Test func theSidePagesAreTwoEqualSquaresAroundTheMiddle() {
+        let m = Self.m
+        #expect(m.pageSide == 300 && m.songPage == 300 && m.pagesLeft == 178 && m.pagesTop == 26 && m.spine == 478)
+        #expect(m.spine == m.center && Self.right == 778)
+        let h = InnerPageHeader.side
+        #expect(h.height == 66 && h.titleSize == 20 && h.titleLine == 25 && h.lineSize == 13 && h.lineLine == 18)
+        #expect(m.spine + h.leading == 500 && m.songPage - h.leading - h.titleTrailing == 258)  // title x 500, 258 wide
+        #expect(h.lineTrailing - h.titleTrailing == 70)  // 70 free right of the second line
+        #expect(m.spine + h.listLeading + 8 + 24 + h.rowGap == 528)  // row text from x 528
+        // The Duo keeps its page.
+        let d = InnerPageHeader.duo
+        #expect(d.height == 92 && d.top == 6 && d.leading == 28 && d.titleTrailing == 109 && d.lineTrailing == 109)
+        #expect(d.keysTrailing == 22 && d.keysMid == 49 && d.keysGap == -1 && d.listLeading == 16 && d.listTrailing == 12 && d.rowGap == 12)
+        #expect(InnerMeasures.duo.songPage == 450 && InnerMeasures.duo.spine == 475.5)
+    }
+
+    @Test func theKeysTitleAndRowsAreTheSpecs() throws {
+        let m = Self.m, right = Self.right
+        let shot = try side(Self.opened("Album 4"), "open")
+        // Shuffle and Repeat on the second line's row: marks from x 693.5 to 735.5 + 23, top 61.9.
+        let keys = try #require(ink(shot, CGRect(x: 680, y: 50, width: right - 680, height: 40)), "no keys")
+        #expect(abs(keys.minX - 693.5) <= 1.5 && abs(keys.maxX - 758.5) <= 1.5, "keys \(keys)")
+        #expect(abs(keys.minY - 61.9) <= 1.5 && abs(keys.maxY - 82) <= 1.5, "keys \(keys)")
+        // The title from x 500 (a bold A starts at its left edge), on the line from y 38.
+        let title = try #require(ink(shot, CGRect(x: m.spine + 4, y: 34, width: 150, height: 29)), "no title")
+        #expect(title.minX >= 500 && title.minX <= 502, "title \(title)")
+        #expect(title.minY >= 38 && title.maxY <= 63, "title \(title)")
+        // Row 2 ("Song 2"): its name from x 528; its time ends 8 + 12 in from the page's right edge.
+        let row2 = m.pagesTop + 66 + 2 + 44
+        let name = try #require(ink(shot, CGRect(x: 520, y: row2 + 8, width: 80, height: 28)), "no row 2 name")
+        #expect(name.minX >= 528 && name.minX <= 530, "row 2 name \(name)")
+        let time = try #require(ink(shot, CGRect(x: 700, y: row2 + 8, width: right - 700, height: 28), level: 140), "no row 2 time")
+        #expect(time.maxX <= right - 20 && time.maxX >= right - 23, "row 2 time \(time)")
+        // Row 5 is whole: its words show above the page's foot.
         let row5 = m.pagesTop + 66 + 2 + 4 * 44
-        #expect(ink(shot, CGRect(x: m.spine + 40, y: row5 + 8, width: 200, height: 28), level: 150) != nil, "row 5")
+        #expect(ink(shot, CGRect(x: 528, y: row5 + 8, width: 120, height: 28), level: 150) != nil, "row 5")
+    }
+
+    @Test func aLongTitleIsCutBeforeTheRightPadding() throws {
+        let shot = try side(Self.opened(), "long-title")
+        let title = try #require(ink(shot, CGRect(x: Self.m.spine + 4, y: 34, width: 292, height: 26)), "no title")
+        // 258 wide from 500: ends by 758, cut with "…" between letters (up to about one letter short).
+        #expect(title.maxX <= 758 && title.maxX >= 758 - 25, "title ends \(title)")
+    }
+
+    @Test func aLongSecondLineDropsTheMinutesFirst() throws {
+        let artist = "Artist 4 Longer"
+        let full = "\(artist) \u{00B7} 12 songs, 43 min", short = "\(artist) \u{00B7} 12 songs"
+        let font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        let room = Self.m.songPage - InnerPageHeader.side.leading - InnerPageHeader.side.lineTrailing  // 188
+        func width(_ s: String) -> Double { (s as NSString).size(withAttributes: [.font: font]).width }
+        try #require(width(full) > room && width(short) < room - 6, "the case: \(width(full)), \(width(short)) in \(room)")
+        let s = Self.opened("Album 4", artist: artist)
+        #expect(Labels.innerPageLine("applemusic:album:4", in: s, counted: true) == full)
+        #expect(Labels.innerPageLine("applemusic:album:4", in: s, counted: true, minutes: false) == short)
+        let shot = try side(s, "long-artist")
+        let line = try #require(ink(shot, CGRect(x: 496, y: 63, width: 190, height: 18), level: 120), "no second line")
+        // The whole short line, not the long one cut with "…" at the keys.
+        #expect(abs(line.maxX - (500 + width(short))) <= 3, "second line \(line), short \(500 + width(short))")
+    }
+
+    @Test func theSongsWaitShapesSitInTheSidePadding() throws {
+        let m = Self.m, room = m.pageSide - 66
+        let view = InnerSongsWait(since: 0, measures: m)
+            .frame(width: m.songPage, height: room).background(Color.black)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = CGFloat(InnerAlbumScreenSnapshotTests.scale)
+        let shot = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
+        // First row: the number shape from 10 + 8 + 6, the time shape ends 8 + 12 from the right.
+        let row = try #require(ink(shot, CGRect(x: 0, y: 2, width: m.songPage, height: 44), level: 20), "no shapes")
+        #expect(abs(row.minX - 24) <= 1 && abs(row.maxX - (m.songPage - 20)) <= 1, "row \(row)")
+        // The widest name (206) stays inside the page: the time shape keeps its place.
+        let wide = try #require(ink(shot, CGRect(x: m.songPage - 60, y: 2 + 2 * 44, width: 60, height: 44), level: 20), "row 3")
+        #expect(abs(wide.maxX - (m.songPage - 20)) <= 1, "row 3 \(wide)")
+        // MATCH pictures: songs loading and songs that cannot be read, on its side.
+        var s = InnerSleeveSnapshotTests.waiting()
+        _ = try side(s, "songs-loading")
+        let token = s.inner.songs?.token ?? -1
+        _ = reduce(&s, .tracksLoaded(token: token, playlist: InnerSleeveSnapshotTests.mix, tracks: nil), InnerSleeveSnapshotTests.at(104))
+        #expect(s.innerPage == .cantReach)
+        _ = try side(s, "songs-cant-load")
     }
 
     @Test func onTheDuoALongTitleEndsBeforeTheKeys() throws {
@@ -77,6 +144,5 @@ import Testing
         let shot = try shots.render(Self.opened(), place: 4, fold: 1, "page-duo")
         let title = try #require(ink(shot, CGRect(x: m.spine + 4, y: m.pagesTop + 6, width: 350, height: 40)), "no title")
         #expect(title.maxX <= right - 109 && title.maxX >= right - 125, "title ends \(title)")
-        _ = try shots.render(Self.opened("Album 4"), place: 4, size: InnerAlbumScreenSnapshotTests.side, fold: 1, "page-side-short")
     }
 }

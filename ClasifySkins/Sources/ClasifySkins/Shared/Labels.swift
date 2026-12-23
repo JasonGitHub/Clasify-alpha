@@ -467,12 +467,15 @@ enum Labels {
 
     /// The Duo inner screen's song page, second line: the artist (or "Playlist"), then, once its
     /// songs are read (`counted`), "· n songs, m min" (the mock's `rows`, Designer 2's answer 1).
-    static func innerPageLine(_ album: String, in state: AppState, counted: Bool) -> String {
+    /// `minutes` false: without the album's minutes (the sideways page drops them first when the
+    /// line does not fit, spec "Two squares").
+    static func innerPageLine(_ album: String, in state: AppState, counted: Bool, minutes withMinutes: Bool = true) -> String {
         guard let info = state.coverFlowItem(album) else { return "" }
         let songs = state.tracks(in: album)
         guard counted, !songs.isEmpty else { return coverFlowLine(info) }
         let minutes = Int((songs.reduce(0) { $0 + max($1.duration, 0) } / 60).rounded())
-        return "\(coverFlowLine(info)) \u{00B7} \(songs.count) \(songs.count == 1 ? "song" : "songs"), \(minutes) min"
+        let count = "\(coverFlowLine(info)) \u{00B7} \(songs.count) \(songs.count == 1 ? "song" : "songs")"
+        return withMinutes ? "\(count), \(minutes) min" : count
     }
 
     /// CLA-220: the second line of a Cover Flow cover and of its song panel: the album's artist,
