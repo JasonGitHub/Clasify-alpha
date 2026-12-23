@@ -119,6 +119,7 @@ struct InnerAlbumFrame: View {
                                                       pixels: page, drawn: nil, in: artwork),
                                 tint: tints[album.id] ?? cache.tints[album.id], scrolls: scrolls, input: input)
                 }
+                InnerBar(state: state, measures: m, input: input)  // the bottom bar (part 8)
             }
             .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
             .scaleEffect(k, anchor: .topLeading)

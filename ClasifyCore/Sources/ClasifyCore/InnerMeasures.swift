@@ -30,8 +30,8 @@ public struct InnerMeasures: Equatable, Sendable {
     public var pageSide: Double, songPage: Double, pagesLeft: Double, pagesTop: Double, spine: Double
     /// Song rows: height and text size.
     public var row: Double, rowText: Double
-    /// The bottom bar: width, height, left x, top y, corner radius.
-    public var barWidth: Double, barHeight: Double, barLeft: Double, barTop: Double, barRadius: Double
+    /// The bottom bar: width, height, left x, top y, corner radius, and its cover's side.
+    public var barWidth: Double, barHeight: Double, barLeft: Double, barTop: Double, barRadius: Double, barCover: Double
     /// Finger travel, in design points, for one cover of the strip and for the whole fold of the
     /// song page. On a scaled window the finger's points are divided by the scale first, so it
     /// moves a cover the same share of the cover step at every size.
@@ -48,7 +48,7 @@ public struct InnerMeasures: Equatable, Sendable {
         titleSize: 27, titleLine: 33, artistSize: 17, artistLine: 23, titleGap: 30, subtitleGap: 7,
         first: 250, step: 44, depth: 180, deeper: 22, dim: 0.1, darkCap: 0.44, seen: 6, fade: nil,
         pageSide: 450, songPage: 450, pagesLeft: 25.5, pagesTop: 58, spine: 475.5,
-        row: 44, rowText: 16, barWidth: 500, barHeight: 64, barLeft: 225.5, barTop: 572, barRadius: 20,
+        row: 44, rowText: 16, barWidth: 500, barHeight: 64, barLeft: 225.5, barTop: 572, barRadius: 20, barCover: 44,
         pointsPerCover: 165, pointsPerFold: 400)
 
     /// An iPhone on its side, drawn for the 17 Pro Max (sideways spec and mock `LOOK`).
@@ -57,7 +57,7 @@ public struct InnerMeasures: Equatable, Sendable {
         titleSize: 23, titleLine: 28, artistSize: 15, artistLine: 20, titleGap: 17, subtitleGap: 3,
         first: 176, step: 38, depth: 125, deeper: 15, dim: 0.06, darkCap: 0.5, seen: 8, fade: Fade(clear: 0.065, full: 0.14),
         pageSide: 300, songPage: 404, pagesLeft: 126, pagesTop: 26, spine: 426,
-        row: 44, rowText: 15, barWidth: 470, barHeight: 56, barLeft: 243, barTop: 354, barRadius: 18,
+        row: 44, rowText: 15, barWidth: 470, barHeight: 56, barLeft: 243, barTop: 354, barRadius: 18, barCover: 44,
         pointsPerCover: 120, pointsPerFold: 400)
 
     /// A window this high or higher is the Duo's inner display; lower ones are phones on their side.
