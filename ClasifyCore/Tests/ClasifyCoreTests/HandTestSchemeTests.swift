@@ -53,7 +53,8 @@ import Testing
 
     /// Real covers in hand mode (Jason 02:26-02:29 JST 12-24): the table holds text only. Every
     /// cover address is https on Apple's image server with no size part (the library adds 300
-    /// and 1200), one album has no cover, and the short test song is there.
+    /// and 1200), one album has no cover, and the short test song is there. covers.py takes only
+    /// albums and tracks that Apple marks "notExplicit" (public repo, shown screens; CTO 12-24).
     @Test func theHandAlbumsHoldOnlyAppleCoverAddresses() throws {
         let text = try Self.read(Self.root.appendingPathComponent("ClasifyPhone/SimHand.swift"))
         let addresses = text.split(separator: "\"").filter { $0.hasPrefix("https://") }

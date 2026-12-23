@@ -18,33 +18,33 @@ check OK Computer: 300 -> 200 image/jpeg (300, 300) 32514 bytes ok
 check OK Computer: 1200 -> 200 image/jpeg (1200, 1200) 291462 bytes ok
 check Random Access Memories: 300 -> 200 image/jpeg (300, 300) 15262 bytes ok
 check Random Access Memories: 1200 -> 200 image/jpeg (1200, 1200) 120263 bytes ok
-check good kid, m.A.A.d city (Deluxe Version): 300 -> 200 image/jpeg (300, 300) 32027 bytes ok
-check good kid, m.A.A.d city (Deluxe Version): 1200 -> 200 image/jpeg (1200, 1200) 379666 bytes ok
-check Back to Black: 300 -> 200 image/jpeg (300, 300) 30439 bytes ok
-check Back to Black: 1200 -> 200 image/jpeg (1200, 1200) 351779 bytes ok
+check Parachutes: 300 -> 200 image/jpeg (300, 300) 12692 bytes ok
+check Parachutes: 1200 -> 200 image/jpeg (1200, 1200) 117090 bytes ok
+check Tapestry: 300 -> 200 image/jpeg (300, 300) 24260 bytes ok
+check Tapestry: 1200 -> 200 image/jpeg (1200, 1200) 345385 bytes ok
 check WHEN WE ALL FALL ASLEEP, WHERE DO WE GO?: 300 -> 200 image/jpeg (300, 300) 12626 bytes ok
 check WHEN WE ALL FALL ASLEEP, WHERE DO WE GO?: 1200 -> 200 image/jpeg (1200, 1200) 171834 bytes ok
-check My Beautiful Dark Twisted Fantasy (Deluxe Edition): 300 -> 200 image/jpeg (300, 300) 16181 bytes ok
-check My Beautiful Dark Twisted Fantasy (Deluxe Edition): 1200 -> 200 image/jpeg (1200, 1200) 197426 bytes ok
-check The Miseducation of Lauryn Hill: 300 -> 200 image/jpeg (300, 300) 48998 bytes ok
-check The Miseducation of Lauryn Hill: 1200 -> 200 image/jpeg (1200, 1200) 659799 bytes ok
+check Graceland: 300 -> 200 image/jpeg (300, 300) 14111 bytes ok
+check Graceland: 1200 -> 200 image/jpeg (1200, 1200) 141243 bytes ok
+check Whitney: 300 -> 200 image/jpeg (300, 300) 27411 bytes ok
+check Whitney: 1200 -> 200 image/jpeg (1200, 1200) 435487 bytes ok
 check Kind of Blue: 300 -> 200 image/jpeg (300, 300) 27069 bytes ok
 check Kind of Blue: 1200 -> 200 image/jpeg (600, 600) 61116 bytes ok, not 1200 square
 check Songs In The Key Of Life: 300 -> 200 image/jpeg (300, 300) 33982 bytes ok
 check Songs In The Key Of Life: 1200 -> 200 image/jpeg (1200, 1200) 354729 bytes ok
-check RENAISSANCE: 300 -> 200 image/jpeg (300, 300) 13323 bytes ok
-check RENAISSANCE: 1200 -> 200 image/jpeg (1200, 1200) 159816 bytes ok
+check Arrival (Bonus Track Version): 300 -> 200 image/jpeg (300, 300) 27040 bytes ok
+check Arrival (Bonus Track Version): 1200 -> 200 image/jpeg (1200, 1200) 357081 bytes ok
 check AM: 300 -> 200 image/jpeg (300, 300) 13291 bytes ok
 check AM: 1200 -> 200 image/jpeg (1200, 1200) 103046 bytes ok
-check Melodrama: 300 -> 200 image/jpeg (300, 300) 35751 bytes ok
-check Melodrama: 1200 -> 200 image/jpeg (1200, 1200) 462436 bytes ok
+check Feels Like Home (Deluxe Edition): 300 -> 200 image/jpeg (300, 300) 21714 bytes ok
+check Feels Like Home (Deluxe Edition): 1200 -> 200 image/jpeg (1200, 1200) 263093 bytes ok
 check Purple Rain: 300 -> 200 image/jpeg (300, 300) 47048 bytes ok
 check Purple Rain: 1200 -> 200 image/jpeg (1200, 1200) 429222 bytes ok
 check The Rise and Fall of Ziggy Stardust and the Spiders from Mars (2012 Remaster): 300 -> 200 image/jpeg (300, 300) 38346 bytes ok
 check The Rise and Fall of Ziggy Stardust and the Spiders from Mars (2012 Remaster): 1200 -> 200 image/jpeg (1200, 1200) 566304 bytes ok
 check Come Away With Me (Super Deluxe Edition): 300 -> 200 image/jpeg (300, 300) 23945 bytes ok
 check Come Away With Me (Super Deluxe Edition): 1200 -> 200 image/jpeg (1200, 1200) 214691 bytes ok
-check After Hours: 300 -> 200 image/jpeg (300, 300) 21559 bytes ok
-check After Hours: 1200 -> 200 image/jpeg (1200, 1200) 469329 bytes ok
+check Goodbye Yellow Brick Road (2014 Remaster): 300 -> 200 image/jpeg (300, 300) 38168 bytes ok
+check Goodbye Yellow Brick Road (2014 Remaster): 1200 -> 200 image/jpeg (1200, 1200) 445970 bytes ok
 check serena joy - Single: 300 -> 200 image/jpeg (300, 300) 48089 bytes ok
 check serena joy - Single: 1200 -> 200 image/jpeg (1200, 1200) 475183 bytes ok

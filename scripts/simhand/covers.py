@@ -22,20 +22,20 @@ SEARCHES = [
     ("Nirvana MTV Unplugged in New York", "MTV Unplugged"),
     ("Radiohead OK Computer", None),
     ("Daft Punk Random Access Memories", None),
-    ("Kendrick Lamar good kid m.A.A.d city", "good kid"),
-    ("Amy Winehouse Back to Black", None),
+    ("Coldplay Parachutes", "Parachutes"),
+    ("Carole King Tapestry", "Tapestry"),
     ("Billie Eilish When We All Fall Asleep Where Do We Go", None),
-    ("Kanye West My Beautiful Dark Twisted Fantasy", None),
-    ("Lauryn Hill The Miseducation of Lauryn Hill", None),
+    ("Paul Simon Graceland", "Graceland"),
+    ("Whitney Houston Whitney", "Whitney"),
     ("Miles Davis Kind of Blue", "Kind of Blue"),
     ("Stevie Wonder Songs in the Key of Life", "Songs in the Key of Life"),
-    ("Beyonce Renaissance", "RENAISSANCE"),
+    ("ABBA Arrival", "Arrival"),
     ("Arctic Monkeys AM", "AM"),
-    ("Lorde Melodrama", "Melodrama"),
+    ("Norah Jones Feels Like Home", "Feels Like Home"),
     ("Prince Purple Rain", "Purple Rain"),
     ("David Bowie The Rise and Fall of Ziggy Stardust", "The Rise and Fall of Ziggy Stardust"),
     ("Norah Jones Come Away with Me", "Come Away with Me"),
-    ("The Weeknd After Hours", "After Hours"),
+    ("Elton John Goodbye Yellow Brick Road", "Goodbye Yellow Brick Road"),
     ("Olivia Rodrigo serena joy", "serena joy - Single"),
 ]
 
@@ -88,6 +88,8 @@ for words, want in SEARCHES:
         results = [r for r in results if r["artistName"].lower() in words.lower()]
     else:
         results = [r for r in results if not r["collectionName"].endswith(" - Single")]
+    clean = [r for r in results if r.get("collectionExplicitness") == "notExplicit"]
+    results = clean or results  # the clean one first; the check below stops on the others
     if not results:
         sys.exit(f"no result: {words}")
     album = results[0]
@@ -95,6 +97,12 @@ for words, want in SEARCHES:
     _, _, body = get(f"https://itunes.apple.com/lookup?id={cid}&entity=song&country=us")
     tracks = [r for r in json.loads(body)["results"] if r.get("wrapperType") == "track"]
     tracks.sort(key=lambda r: (r.get("discNumber", 1), r.get("trackNumber", 0)))
+    # The repo is public and the screens are shown (CTO 03:55 JST 12-24): only albums that Apple
+    # marks "notExplicit" (a "cleaned" version can still hold a rude title), and no track that
+    # Apple marks otherwise.
+    if album.get("collectionExplicitness") != "notExplicit":
+        sys.exit(f"not a clean album ({album.get('collectionExplicitness')}): {words}")
+    tracks = [t for t in tracks if t.get("trackExplicitness") == "notExplicit"]
     if single:
         tracks = tracks[:1]
     elif "Abbey Road" in album["collectionName"]:
