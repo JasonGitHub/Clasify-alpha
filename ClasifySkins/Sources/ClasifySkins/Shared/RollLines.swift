@@ -14,10 +14,14 @@ struct RollLines<Content: View>: View {
     let widths: [Double]
     let rooms: [Double]
     @ViewBuilder let content: ([Double?]) -> Content
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.reduceMotionOverride) private var reduceMotionOverride  // tests only (CLA-394)
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.scrollInterval) private var scrollInterval
     @State private var start = Date()
+
+    /// The system's Reduce Motion, unless a test sets `reduceMotionOverride` (the CI Mac has it on).
+    private var reduceMotion: Bool { PocketScreen.reduceMotion(system: systemReduceMotion, override: reduceMotionOverride) }
 
     var body: some View {
         let rolls = !reduceMotion && Labels.nowScroll(widths: widths, rooms: rooms, at: 0) != nil
@@ -88,13 +92,15 @@ struct RollSchedule: TimelineSchedule {
     }
 
     func entries(from startDate: Date, mode: Mode) -> AnyIterator<Date> {
-        var next: Date? = startDate
+        // The times are kept as seconds from `start`, not read back from dates: a date today is
+        // about 8e8 seconds, so a round trip loses about 1e-7 s and could land just before a
+        // move's end again and again (Codex on d353977). Each entry is later than the one before.
+        var next: Double? = startDate.timeIntervalSince(start)
         let paused = paused, start = start, widths = widths, rooms = rooms, interval = interval
         return AnyIterator {
-            guard let now = next else { return nil }
-            next = paused ? nil : Self.after(now.timeIntervalSince(start), widths: widths, rooms: rooms, interval: interval)
-                .map { start.addingTimeInterval($0) }
-            return now
+            guard let t = next else { return nil }
+            next = paused ? nil : Self.after(t, widths: widths, rooms: rooms, interval: interval).map { max($0, t + interval / 8) }
+            return start.addingTimeInterval(t)
         }
     }
 
