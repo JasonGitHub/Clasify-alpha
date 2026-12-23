@@ -154,6 +154,13 @@ import Testing
         try await Self.wait(0.6)
         let two = try #require(rig.shown("a-rest-2"))
         print("Inner background glide a: album 1 \(one), album 2 \(two)")
+        // #1270 (log only): run 51391865540 read album 1's colour here once. The ease's state
+        // and a second read 1.4 s later tell a screen that stayed old from a stale window read.
+        let ease = rig.cache.ease, now = Date.timeIntervalSinceReferenceDate
+        print("Inner background glide a: ease target \(ease.target), \(String(format: "%.2f", now - ease.since)) s since its start, settled \(ease.settled(at: now)), weights now \(ease.weights(at: now))")
+        try await Self.wait(1.4)
+        let later = try #require(rig.shown("a-rest-2-later"))
+        print("Inner background glide a: album 2 again 2 s after the move \(later)")
         // The two albums' colours differ enough that a jump back would show.
         try #require(Self.far(one, two) >= 20, "albums 1 and 2 too alike: \(one) \(two)")
         let frames = try await Self.move(rig, from: 1.7, to: 2.3, step: 0.02, "a-drag")
