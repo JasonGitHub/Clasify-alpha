@@ -129,8 +129,13 @@ struct InnerSongPage: View {
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .padding(EdgeInsets(top: 6, leading: 28, bottom: 0, trailing: 22))
+            .padding(EdgeInsets(top: 6, leading: 28, bottom: 0, trailing: 104))
             .frame(height: Self.header)
+            // Shuffle and Repeat (spec 8, the mock's `#leaf header`): 22 from the page's right
+            // edge (the keys reach 10 past it), centered at 49. The words end before them.
+            .overlay(alignment: .trailing) {
+                InnerMixButtons(state: state, input: input).padding(.trailing, 22).offset(y: 3)
+            }
             Group {
                 switch look {
                 case .songs: InnerSongRows(state: state, album: album, measures: measures, scrolls: scrolls, input: input)

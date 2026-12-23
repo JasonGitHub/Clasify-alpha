@@ -3,9 +3,9 @@
 /// then the app sends `.tall` for it. iOS also gives the app 951 x 669 points for about 3 s on
 /// the way to the background (Simulator run 51116913662).
 extension PhoneScreen {
-    /// Off until the inner album screen's skin ships; turned on in the same set as the skin.
+    /// On since the inner album screen's skin shipped (first build, Jason's go 12:55 JST 12-23).
     /// Off, the app stays upright (`turns` is false, #1184) and sends `.wide` as `.tall`.
-    public static let innerScreenShown = false
+    public static let innerScreenShown = true
 
     /// `shape` as the app sends it: `.wide` is sent as `.tall` while the inner screen is off.
     public static func sent(_ shape: PhoneScreen, innerScreenShown: Bool = innerScreenShown) -> PhoneScreen {

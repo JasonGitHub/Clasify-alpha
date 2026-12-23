@@ -10,16 +10,19 @@ import Testing
         #expect(PhoneScreen.sent(PhoneScreen.shape(width: 440, height: 956), innerScreenShown: false) == .tall)
     }
 
-    /// #1184: until the album screen ships, the app never turns, whatever the display.
+    /// #1184: with the album screen off, the app never turns, whatever the display. It is on.
     @Test func theAppStaysUprightWhileTheInnerScreenIsOff() {
-        #expect(!PhoneScreen.innerScreenShown)
+        #expect(PhoneScreen.innerScreenShown)
         for side in [0.0, 320, 375, 402, 414, 440, 466, 669, 744, 1024] {
             for allowed in [false, true] {
-                #expect(!PhoneScreen.turns(sidewaysAllowed: allowed, displayShortSide: side), "\(side)")
+                #expect(!PhoneScreen.turns(sidewaysAllowed: allowed, displayShortSide: side, innerScreenShown: false), "\(side)")
             }
         }
-        #expect(PhoneScreen.sent(PhoneScreen.shape(width: 956, height: 440)) == .tall)
-        #expect(PhoneScreen.sent(PhoneScreen.shape(width: 956, height: 440), displayShortSide: 440) == .tall)
+        #expect(PhoneScreen.sent(PhoneScreen.shape(width: 956, height: 440), innerScreenShown: false) == .tall)
+        #expect(PhoneScreen.sent(PhoneScreen.shape(width: 956, height: 440), displayShortSide: 440, innerScreenShown: false) == .tall)
+        // On: a phone on its side and the Duo's inner display get the album screen.
+        #expect(PhoneScreen.sent(PhoneScreen.shape(width: 956, height: 440), displayShortSide: 440) == .wide)
+        #expect(PhoneScreen.turns(sidewaysAllowed: true, displayShortSide: 440))
     }
 
     @Test func onceOnTheAppTurnsOnPhonesAndTheInnerDisplayOnly() {
