@@ -252,6 +252,8 @@ public final class Store {
         // loader starts a view's load only for a cover in use).
         before.top.screen != after.top.screen || before.mainArt != after.mainArt || before.nextArt != after.nextArt
             || before.current != after.current
+            // CLA-402: the album screen's middle album, and the screen itself showing or not.
+            || before.inner.middle != after.inner.middle || before.innerLook != after.innerLook
     }
     /// CLA-306: a cover that a finger or a coast brings to the middle, at most once per
     /// `flowTickGap`. The phone clicks and taps here, once per cover (Jason 12:08 JST 12-15);

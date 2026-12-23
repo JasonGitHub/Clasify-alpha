@@ -473,6 +473,17 @@ func sampleState(platform: Platform = .mac) -> AppState {
         #expect(!PocketSkin.clicks(.wheel(1)) && !PocketSkin.clicks(.inputUsed(.wheelKeys)))
     }
 
+    /// #1228 (Jason 15:40 JST 12-23: a clicking sound when a swipe closes the album on a phone on
+    /// its side): the page's finger moves and its lift make no click sound, as the Cover Flow
+    /// finger's (CLA-306). The album screen's presses click: a tap beside the page, a song row,
+    /// the bar's keys.
+    @Test func theAlbumPageSwipeDoesNotClick() {
+        #expect(!PocketSkin.clicks(.pageDrag(progress: 0.5)))
+        #expect(!PocketSkin.clicks(.pageLift(velocity: -2)))
+        #expect(PocketSkin.clicks(.albumClose) && PocketSkin.clicks(.songTap(row: 1)))
+        #expect(PocketSkin.clicks(.barPlay) && PocketSkin.clicks(.barSongTap))
+    }
+
     /// CLA-183, card CS: on Search, the keys type; ←/→, S, R and Space are no shortcuts there.
     @Test func keysTypeOnSearch() {
         func on(_ key: KeyEquivalent) -> Action? { PocketSkin.action(for: key, searching: true) }
