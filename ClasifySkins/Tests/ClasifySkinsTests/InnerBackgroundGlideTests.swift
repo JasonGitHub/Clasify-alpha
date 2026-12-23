@@ -18,7 +18,7 @@ import Testing
 /// to it in about 0.25 s, however fast the strip moves; a picture not ready keeps the last
 /// ready colour; the neutral dark never shows between two albums that have covers.
 /// With `SNAPSHOT_DIR` set, every frame read is saved under `inner-bg-glide/` for the design check.
-@MainActor @Suite(.serialized) struct InnerBackgroundGlideTests {
+@MainActor @Suite(.serialized, .windowTurn) struct InnerBackgroundGlideTests {
     final class Model: ObservableObject {
         @Published var place: Double
         init(place: Double) { self.place = place }
@@ -44,11 +44,10 @@ import Testing
         let model = Model(place: 0)
         let cache = InnerBackdropCache()
         let window: NSWindow
+        let reads = TestWindow.Reads()
 
         init(_ state: AppState, art: Artwork, ready: [Int] = []) {
-            window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: InnerBackgroundGlideTests.size),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
+            window = TestWindow.make(size: InnerBackgroundGlideTests.size)
             // The background pictures of albums `ready`, made before the window shows.
             let albums = state.coverFlowAlbums
             for i in ready {
@@ -56,17 +55,18 @@ import Testing
                       let p = InnerBackdropSource.picture(of: cover) else { continue }
                 cache.add(p.image, tint: p.tint, for: albums[i].id, keeping: albums.map(\.id))
             }
-            window.contentView = NSHostingView(rootView: Scene(model: model, state: state, cache: cache, art: art))
-            window.orderFrontRegardless()
+            TestWindow.show(window, Scene(model: model, state: state, cache: cache, art: art))
         }
 
         func close() {
+            reads.print("inner background glide")
             window.orderOut(nil)
             window.close()
         }
 
         /// The colour shown at `point` now, 0...255; the window's picture is saved as `name`.
         func shown(_ name: String? = nil) -> (r: Int, g: Int, b: Int)? {
+            reads.record(window)
             guard let image = CoverEdgeTests.windowImage(window) else { return nil }
             if let name { InnerBackgroundGlideTests.save(image, name) }
             let w = image.width, h = image.height

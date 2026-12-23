@@ -28,6 +28,8 @@ import Testing
         window.orderFrontRegardless()
         RunLoop.main.run(until: .now + 1.0)
         defer { window.orderOut(nil); window.close() }
+        // A still read stays at the normal level, under the motion windows (`TestWindow`).
+        print("TestWindow still read \(Int(size.width))x\(Int(size.height)): shown \(TestWindow.shown(window) ? 1 : 0)")
         return windowImage(window)
     }
 

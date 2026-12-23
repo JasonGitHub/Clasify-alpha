@@ -11,7 +11,7 @@ import Testing
 /// while its strip is dragged or glides and while its album opens, closes or is swiped, and asks
 /// for nothing at rest. These tests draw the real `InnerAlbumScreen` in a window with the phone's
 /// request, with Reduce Motion off (the CI Mac has it on), and read what the request asks.
-@MainActor @Suite(.serialized) struct InnerFrameRateTests {
+@MainActor @Suite(.serialized, .windowTurn) struct InnerFrameRateTests {
     final class Model: ObservableObject {
         @Published var state: AppState
         init(state: AppState) { self.state = state }
@@ -35,23 +35,24 @@ import Testing
         let model: Model
         let requests = FrameRateRequests(enabled: true, now: { CACurrentMediaTime() })
         let window: NSWindow
+        let reads = TestWindow.Reads()
 
         init(_ state: AppState) {
             model = Model(state: state)
-            window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: InnerAlbumScreenSnapshotTests.duo),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: Scene(model: model, requests: requests))
-            window.orderFrontRegardless()
+            window = TestWindow.open(size: InnerAlbumScreenSnapshotTests.duo, Scene(model: model, requests: requests))
         }
 
         func close() {
+            reads.print("inner frame rate")
             window.orderOut(nil)
             window.close()
         }
 
         /// The request asks for the fast rate now.
-        var asks: Bool { requests.request.wanted(at: CACurrentMediaTime(), gliding: false) }
+        var asks: Bool {
+            reads.record(window)
+            return requests.request.wanted(at: CACurrentMediaTime(), gliding: false)
+        }
 
         func send(_ action: Action) {
             var s = model.state

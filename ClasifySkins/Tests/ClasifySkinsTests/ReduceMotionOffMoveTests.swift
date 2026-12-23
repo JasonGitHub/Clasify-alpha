@@ -16,7 +16,7 @@ import Testing
 /// value is read-only), then make whole-screen moves and read where they are drawn while the clock
 /// runs: the sides `ScreenMove` drew (the move trace's `drawn`) and, for a push, the move marker's
 /// place in the window's picture.
-@MainActor @Suite(.serialized) struct ReduceMotionOffMoveTests {
+@MainActor @Suite(.serialized, .windowTurn) struct ReduceMotionOffMoveTests {
     final class Model: ObservableObject {
         @Published var state: AppState
         @Published var reduceMotion: Bool
@@ -110,6 +110,7 @@ import Testing
         let drawn: Drawn
         let window: NSWindow
         let start: Double
+        let reads = TestWindow.Reads()
 
         init(_ state: AppState, reduceMotion: Bool) {
             model = Model(state: state, reduceMotion: reduceMotion)
@@ -119,15 +120,11 @@ import Testing
             let trace = MoveTraceSink(began: { _, _, _, _ in },
                                       side: { _ in },
                                       drawn: { name, side in drawn.sides.append((CACurrentMediaTime() - start, name, side)) })
-            window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: ReduceMotionOffMoveTests.size),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: Scene(model: model, driver: driver, trace: trace))
-            window.contentView?.wantsLayer = true
-            window.orderFrontRegardless()
+            window = TestWindow.open(size: ReduceMotionOffMoveTests.size, Scene(model: model, driver: driver, trace: trace))
         }
 
         func close() {
+            reads.print("reduce motion move")
             window.orderOut(nil)
             window.close()
         }
@@ -141,6 +138,7 @@ import Testing
             while now < end {
                 driver.tick(at: CACurrentMediaTime())
                 try await BrightnessFadeTests.wait(1.0 / 60)
+                if read { reads.record(window) }
                 if read, let image = CoverEdgeTests.windowImage(window) {
                     reads.append((now, ReduceMotionOffMoveTests.markers(image)))
                 }
@@ -167,6 +165,7 @@ import Testing
                 }
                 driver.tick(at: clock ?? CACurrentMediaTime())
                 try await BrightnessFadeTests.wait(1.0 / 60)
+                reads.record(window)
                 if let image = CoverEdgeTests.windowImage(window) {
                     reads.append((now, ReduceMotionOffMoveTests.markers(image)))
                 }

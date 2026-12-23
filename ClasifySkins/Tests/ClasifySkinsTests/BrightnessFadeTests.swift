@@ -12,7 +12,7 @@ import Testing
 ///
 /// `ImageRenderer` draws only the end of an animation, so these tests draw in a real window and
 /// read back what Core Animation shows on screen (`CoverEdgeTests.shown`'s way), part way through.
-@MainActor @Suite(.serialized) struct BrightnessFadeTests {
+@MainActor @Suite(.serialized, .windowTurn) struct BrightnessFadeTests {
     /// What the window shows; the test changes it while the window is up.
     final class Model: ObservableObject {
         @Published var dim = 1.0
@@ -61,12 +61,6 @@ import Testing
         let visible: Bool
     }
 
-    /// Puts a test window above the other suites' windows. They run at the same time and all
-    /// open at (100, 100); a window opened later at the normal level covers this one.
-    static func keepOnTop(_ window: NSWindow) {
-        window.level = .floating
-        window.orderFrontRegardless()
-    }
 
     /// Reads run every 0.1 s until `until` seconds after the change. A read counts only while
     /// it is inside the fade's window (`inWindow`).
@@ -85,7 +79,7 @@ import Testing
             let elapsed = Double(since.components.seconds) + Double(since.components.attoseconds) / 1e18
             let image = try #require(CoverEdgeTests.windowImage(window), "no window picture")
             out.append(Sample(elapsed: elapsed, image: image, layers: animatingOpacities(window.contentView?.layer),
-                              visible: window.occlusionState.contains(.visible)))
+                              visible: TestWindow.shown(window)))
             if elapsed >= until { return out }
         }
     }
@@ -162,12 +156,7 @@ import Testing
     static func read(fades: Bool, until: Double) async throws -> [Sample] {
         let model = Model()
         model.fades = fades
-        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: size), styleMask: [.borderless],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Scene(model: model).frame(width: size.width, height: size.height))
-        window.contentView?.wantsLayer = true
-        Self.keepOnTop(window)
+        let window = TestWindow.open(size: size, Scene(model: model).frame(width: size.width, height: size.height))
         try await BrightnessFadeTests.wait(1.0)
         defer { window.orderOut(nil); window.close() }
         return try await samples(window, until: until) {
@@ -249,12 +238,7 @@ import Testing
         var s = PocketSnapshotTests().phoneLibrary()
         s.stack = [Frame(screen: .main), Frame(screen: .settings), Frame(screen: .brightness)]
         let model = FadeModel(s)
-        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: phone.size), styleMask: [.borderless],
-                              backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: FadeScene(model: model, phone: phone))
-        window.contentView?.wantsLayer = true
-        Self.keepOnTop(window)
+        let window = TestWindow.open(size: phone.size, FadeScene(model: model, phone: phone))
         try await Self.wait(1.0)
         defer { window.orderOut(nil); window.close() }
         func save(_ image: CGImage, _ name: String) throws {
