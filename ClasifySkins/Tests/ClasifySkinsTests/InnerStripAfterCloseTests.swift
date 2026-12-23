@@ -61,8 +61,16 @@ import Testing
         var xs: [Double] = []
         for i in 1...12 {
             rig.send(.flowDrag(travel: -0.04 * Double(i)))
-            try await wait(1.0 / 60)
-            let (x, n) = try coverX(rig)
+            // A window read can lag a frame behind the state (runs 51382011162, 51386534762):
+            // reads until two in a row agree (at most 6), so each move is read where it is drawn.
+            try await wait(2.0 / 60)
+            var (x, n) = try coverX(rig)
+            for _ in 0..<5 {
+                try await wait(1.0 / 60)
+                let again = try coverX(rig)
+                if abs(again.x - x) < 0.5 { break }
+                (x, n) = again
+            }
             try #require(n > 50, "\(name) move \(i): album 4's cover not found (\(n) pixels)")
             xs.append(x)
         }
@@ -88,18 +96,14 @@ import Testing
         try await wait(max(InnerAlbumScreen.restTime(open) - now, 0) + 0.3)
     }
 
-    /// Each frame's cover place against the drag never opened, at the same move or the one
-    /// before or after: a window read can lag one frame behind the state (run 51382011162: the
-    /// same drag read twice differed by up to 51 pt at one move, never more than a move apart).
+    /// Each move's cover place against the same move of the drag never opened.
     static func compare(_ xs: [Double], _ want: [Double], _ name: String) {
-        let gaps = xs.indices.map { i in
-            (max(0, i - 1)...min(want.count - 1, i + 1)).map { abs(xs[i] - want[$0]) }.min() ?? .infinity
-        }
+        let gaps = zip(xs, want).map { abs($0 - $1) }
         let moved = abs((want.last ?? 0) - (want.first ?? 0))
         print("Inner strip after close \(name): off by \(gaps.map { Int($0) }) (the drag moves the cover \(Int(moved)) pt)")
         #expect(moved > 20, "the drag hardly moves the cover: \(Int(moved)) pt")
         let most = gaps.max() ?? 0
-        #expect(most <= 8, "\(name): album 4's cover is drawn \(Int(most)) pt from where the drag puts it")
+        #expect(most <= 6, "\(name): album 4's cover is drawn \(Int(most)) pt from where the drag puts it")
     }
 
     @Test func aDragJustAfterACloseMovesTheMiddleCoverAsBeforeTheOpen() async throws {
