@@ -15,6 +15,9 @@ struct InnerAlbumScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The background pictures, kept outside the glide's frames (`.id(end)` below).
     @State private var cache = InnerBackdropCache()
+    /// The finger on the open album, while it is down; outside the glide's frames too, so a
+    /// new run of frames (a page drag ends the open's spring) keeps the finger (Codex on #1216).
+    @State private var swipe: InnerPageSwipe?
 
     var body: some View {
         GeometryReader { geo in
@@ -24,22 +27,53 @@ struct InnerAlbumScreen: View {
             // The sleeve's open and close (`inner.move`) runs on the same clock.
             let ends = [state.inner.glide, state.inner.move].compactMap { $0.map(Self.restTime) }
             let end = reduceMotion ? nil : ends.max()
-            TimelineView(InnerGlideSchedule(until: end.map(Date.init(timeIntervalSinceReferenceDate:)))) { time in
-                let place = reduceMotion && state.inner.drag == nil
-                    ? Double(state.innerIndex) : state.innerPlace(at: time.date.timeIntervalSinceReferenceDate)
-                // Reduce Motion: the album opens and closes at once; a finger on the page still moves it.
-                let fold = reduceMotion && state.inner.page == nil
-                    ? (state.inner.open ? 1 : 0) : state.innerFold(at: time.date.timeIntervalSinceReferenceDate)
-                InnerAlbumFrame(state: state, place: place, size: geo.size, given: backdrops, cache: cache, fold: fold,
-                                input: input)
+            // The finger's gesture sits on this stack, outside the frames' `.id(end)`.
+            ZStack {
+                TimelineView(InnerGlideSchedule(until: end.map(Date.init(timeIntervalSinceReferenceDate:)))) { time in
+                    let place = reduceMotion && state.inner.drag == nil
+                        ? Double(state.innerIndex) : state.innerPlace(at: time.date.timeIntervalSinceReferenceDate)
+                    // Reduce Motion: the album opens and closes at once; a finger on the page still moves it.
+                    let fold = reduceMotion && state.inner.page == nil
+                        ? (state.inner.open ? 1 : 0) : state.innerFold(at: time.date.timeIntervalSinceReferenceDate)
+                    InnerAlbumFrame(state: state, place: place, size: geo.size, given: backdrops, cache: cache, fold: fold,
+                                    input: input)
+                }
+                .id(end)  // a new glide: a new run of frames
             }
-            .id(end)  // a new glide: a new run of frames
+            .contentShape(Rectangle())
+            .simultaneousGesture(pageSwipe(geo.size),
+                                 including: state.inner.open || swipe != nil ? .all : .subviews)
         }
         .ignoresSafeArea()
     }
 }
 
 extension InnerAlbumScreen {
+    /// The open album (the mock's `page`): a swipe to the left folds the page back under the
+    /// finger, a tap beside the page closes. With the list's scroll and the song buttons.
+    func pageSwipe(_ size: CGSize) -> some Gesture {
+        let layout = InnerLayout(width: size.width, height: size.height)
+        let m = layout.measures, k = CGFloat(layout.scale)
+        let left = (size.width - CGFloat(m.width) * k) / 2
+        return DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                guard state.inner.open || swipe != nil else { return }
+                if swipe == nil {
+                    let now = Date.timeIntervalSinceReferenceDate
+                    let fold = reduceMotion && state.inner.page == nil ? 1 : state.innerFold(at: now)
+                    let at = CGPoint(x: (v.startLocation.x - left) / k, y: v.startLocation.y / k)
+                    swipe = InnerPageSwipe(start: fold, at: at, in: m)
+                }
+                if let p = swipe?.move(dx: Double(v.translation.width / k), dy: Double(v.translation.height / k)) {
+                    input(.pageDrag(progress: p))
+                }
+            }
+            .onEnded { v in
+                if let action = swipe?.lift(speed: Double(v.velocity.width / k)) { input(action) }
+                swipe = nil
+            }
+    }
+
     /// When `glide` comes to rest (`CoverFlowSpring.rests`), in its own seconds; at most 5 s on.
     static func restTime(_ glide: CoverFlowSpring) -> Double {
         var t = glide.start
@@ -77,8 +111,6 @@ struct InnerAlbumFrame: View {
     var input: @MainActor (Action) -> Void = { _ in }
     @Environment(\.artwork) private var artwork
     @Environment(\.displayScale) private var displayScale
-    /// The finger on the open album, while it is down.
-    @State private var swipe: InnerPageSwipe?
 
     var body: some View {
         let layout = InnerLayout(width: size.width, height: size.height)
@@ -129,26 +161,6 @@ struct InnerAlbumFrame: View {
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .background(Color(hex: 0x0b0c0e))
         .clipped()
-        .contentShape(Rectangle())
-        // The open album (the mock's `page`): a swipe to the left folds the page back under the
-        // finger, a tap beside the page closes. With the list's scroll and the song buttons.
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { v in
-                    guard state.inner.open || swipe != nil else { return }
-                    if swipe == nil {
-                        let at = CGPoint(x: (v.startLocation.x - left) / k, y: v.startLocation.y / k)
-                        swipe = InnerPageSwipe(start: fold, at: at, in: m)
-                    }
-                    if let p = swipe?.move(dx: Double(v.translation.width / k), dy: Double(v.translation.height / k)) {
-                        input(.pageDrag(progress: p))
-                    }
-                }
-                .onEnded { v in
-                    if let action = swipe?.lift(speed: Double(v.velocity.width / k)) { input(action) }
-                    swipe = nil
-                },
-            including: state.inner.open || swipe != nil ? .all : .subviews)
     }
 }
 
