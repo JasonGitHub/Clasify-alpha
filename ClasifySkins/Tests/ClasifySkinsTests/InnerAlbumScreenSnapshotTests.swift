@@ -33,9 +33,10 @@ import Testing
 
     /// The screen at `place`, read back; also saved as `duo-inner-<what>.png`.
     func render(_ s: AppState, place: Double, size: CGSize = duo, backdrops: [String: CGImage] = [:],
-                art: Artwork = InnerAlbumScreenSnapshotTests.art, fade: InnerFadeMode = .asOne,
+                art: Artwork = InnerAlbumScreenSnapshotTests.art, fade: InnerFadeMode = .asOne, fold: Double = 0,
                 _ what: String) throws -> NSBitmapImageRep {
-        let view = InnerAlbumFrame(state: s, place: place, size: size, given: backdrops, fadeMode: fade)
+        let view = InnerAlbumFrame(state: s, place: place, size: size, given: backdrops, fadeMode: fade, fold: fold,
+                                   scrolls: false)
             .environment(\.artwork, art)
         let renderer = ImageRenderer(content: view)
         renderer.scale = CGFloat(Self.scale)

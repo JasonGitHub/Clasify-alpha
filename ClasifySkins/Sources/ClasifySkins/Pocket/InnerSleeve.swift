@@ -1,0 +1,321 @@
+import ClasifyCore
+import QuartzCore
+import SwiftUI
+
+/// Skins 2 (#1170, plan section 12, part 7): the open album, as the mock's `#card`. One fold
+/// `p` (`AppState.innerFold`: 0 the cover in the middle, 1 open) moves and grows the cover from
+/// the middle to the left page, and turns the song page from behind it (180 degrees) onto the
+/// right page (0) on the spine. Sizes are `InnerMeasures` design points; the frame scales them.
+struct InnerSleeve: View {
+    let state: AppState
+    let album: Album
+    let fold: Double
+    let measures: InnerMeasures
+    let cover: CGImage?
+    /// The album's own dark color (`InnerBackdrop.tint`), for the song page; nil: the neutral dark.
+    let tint: InnerBackdrop.RGB?
+    /// False in tests: `ImageRenderer` draws no scroll view, so the rows are drawn where it opens.
+    var scrolls = true
+    var input: @MainActor (Action) -> Void = { _ in }
+
+    /// The mock's `#card { perspective: 1900px }`, its origin on the spine at the page's middle.
+    static let perspective: CGFloat = 1900
+
+    var body: some View {
+        let m = measures, p = CGFloat(min(max(fold, 0), 1))
+        let w = CGFloat(m.pageSide), s = CGFloat(m.side), page = CGFloat(m.songPage)
+        // The mock's `#turn`: translate and scale from the middle cover to the left page.
+        let k = Self.mix(s / w, 1, p)
+        let x = Self.mix(CGFloat(m.center) - s / 2, CGFloat(m.pagesLeft), p)
+        let y = Self.mix(CGFloat(m.top), CGFloat(m.pagesTop), p)
+        let a = 180 * (1 - p)
+        let outer = Self.mix(12 * w / s, 14, p), inner = Self.mix(12 * w / s, 3, min(1, p * 1.6))
+        ZStack(alignment: .topLeading) {
+            InnerSleeveFace(cover: cover, outer: outer, inner: inner, open: p)
+                .frame(width: w, height: w)
+                .scaleEffect(k, anchor: .topLeading)
+                .frame(width: w * k, height: w * k, alignment: .topLeading)
+                .offset(x: x, y: y)
+            if a < 90 {  // the page's back is not drawn (`backface-visibility: hidden`)
+                let pad = InnerCoverShadow.pad
+                if let shadow = InnerCoverShadow.image(width: page, height: w) {
+                    Image(decorative: shadow, scale: 1).resizable()
+                        .frame(width: (page + 2 * pad) * k, height: (w + 2 * pad) * k)
+                        .projectionEffect(ProjectionTransform(Self.turn(a, at: CGPoint(x: pad * k, y: (pad + w / 2) * k))))
+                        .offset(x: x + (w - pad) * k, y: y - pad * k)
+                }
+                InnerSongPage(state: state, album: album, measures: m, tint: tint, turn: a, scrolls: scrolls, input: input)
+                    .frame(width: page, height: w)
+                    .scaleEffect(k, anchor: .topLeading)
+                    .frame(width: page * k, height: w * k, alignment: .topLeading)
+                    .projectionEffect(ProjectionTransform(Self.turn(a, at: CGPoint(x: 0, y: w * k / 2))))
+                    .offset(x: x + w * k, y: y)
+            }
+        }
+        .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
+    }
+
+    static func mix(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
+
+    /// The page's `rotateY(a)` about its left edge at `anchor`, seen from 1900 in front of it.
+    static func turn(_ degrees: CGFloat, at anchor: CGPoint) -> CATransform3D {
+        var eye = CATransform3DIdentity
+        eye.m34 = -1 / perspective
+        var t = CATransform3DMakeTranslation(-anchor.x, -anchor.y, 0)
+        t = CATransform3DConcat(t, CATransform3DMakeRotation(degrees * .pi / 180, 0, 1, 0))
+        t = CATransform3DConcat(t, eye)
+        return CATransform3DConcat(t, CATransform3DMakeTranslation(anchor.x, anchor.y, 0))
+    }
+}
+
+/// The cover page (`#face` and `#sh`): the cover with its shadow, the outer corners round,
+/// the spine's corners less so as it opens, a faint light edge and the spine's shade.
+struct InnerSleeveFace: View {
+    let cover: CGImage?
+    let outer: CGFloat, inner: CGFloat
+    let open: CGFloat
+
+    var body: some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: outer, bottomLeadingRadius: outer,
+                                           bottomTrailingRadius: inner, topTrailingRadius: inner, style: .circular)
+        ZStack {
+            RoundedRectangle(cornerRadius: 14).fill(Color.black)
+                .shadow(color: .black.opacity(0.42), radius: 25, y: 22)
+            ZStack(alignment: .trailing) {
+                if let cover {
+                    Image(decorative: cover, scale: 1).resizable().interpolation(.high).scaledToFill()
+                } else {
+                    InnerEmptyCover(side: 450)
+                }
+                LinearGradient(stops: [.init(color: .black.opacity(0.34), location: 0), .init(color: .black.opacity(0.08), location: 0.4),
+                                       .init(color: .clear, location: 1)], startPoint: .trailing, endPoint: .leading)
+                    .frame(width: 34)
+                    .opacity(open)
+                shape.strokeBorder(Color.white.opacity(0.13), lineWidth: 0.75)
+            }
+            .clipShape(shape)
+        }
+    }
+}
+
+/// The song page (`#leaf`): the album's own dark color, its name and second line, and its songs;
+/// or their wait, or Can't Reach (Designer 2's four answers, 12-23). Shuffle and Repeat come later.
+struct InnerSongPage: View {
+    let state: AppState
+    let album: Album
+    let measures: InnerMeasures
+    let tint: InnerBackdrop.RGB?
+    /// The page's turn in degrees (0 open): it darkens as it turns away.
+    let turn: CGFloat
+    var scrolls = true
+    var input: @MainActor (Action) -> Void = { _ in }
+
+    /// The rows area under the 92 point header.
+    static let header: CGFloat = 92
+
+    var body: some View {
+        let c = tint ?? InnerBackdrop.RGB(0x36 / 255, 0x40 / 255, 0x4a / 255)
+        let light = Color(red: c.r * 0.88 + 0.12, green: c.g * 0.88 + 0.12, blue: c.b * 0.88 + 0.12)
+        let look = state.innerPage
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(album.name).font(.system(size: 22, weight: .bold)).tracking(-0.2).frame(height: 28)
+                Text(Labels.innerPageLine(album.id, in: state, counted: look == .songs))
+                    .font(.system(size: 14, weight: .medium)).foregroundStyle(Color.white.opacity(0.68)).frame(height: 20)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(EdgeInsets(top: 6, leading: 28, bottom: 0, trailing: 22))
+            .frame(height: Self.header)
+            switch look {
+            case .songs: InnerSongRows(state: state, album: album, measures: measures, scrolls: scrolls, input: input)
+            case .loading: InnerSongsWait(since: state.inner.songs?.since ?? 0)
+            case .cantReach: InnerSongsLost(measures: measures, input: input)
+            }
+        }
+        .foregroundStyle(Color.white)
+        .background {
+            // The mock's `linear-gradient(160deg, color-mix(c 88%, white), c 60%)`.
+            LinearGradient(stops: [.init(color: light, location: 0), .init(color: Color(red: c.r, green: c.g, blue: c.b), location: 0.6)],
+                           startPoint: UnitPoint(x: 0.281, y: -0.103), endPoint: UnitPoint(x: 0.719, y: 1.103))
+        }
+        .overlay(alignment: .leading) {
+            LinearGradient(stops: [.init(color: .black.opacity(0.42), location: 0), .init(color: .black.opacity(0.12), location: 0.35),
+                                   .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
+                .frame(width: 34)
+                .opacity(1 - turn / 180)
+                .allowsHitTesting(false)
+        }
+        .overlay { Color.black.opacity(0.55 * sin(min(90, turn) * .pi / 180)).allowsHitTesting(false) }
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 14, topTrailingRadius: 14))
+    }
+}
+
+/// The songs, 44 high: number (or the playing bars), name, time; the playing row lit and bold.
+/// It opens with the playing song in view (the mock's `song * 44 - 132`).
+struct InnerSongRows: View {
+    let state: AppState
+    let album: Album
+    let measures: InnerMeasures
+    var scrolls = true
+    var input: @MainActor (Action) -> Void = { _ in }
+
+    var body: some View {
+        let songs = state.tracks(in: album.id)
+        let playing = state.current?.playlist == album.id ? songs.firstIndex { $0.id == state.current?.track } : nil
+        let rows = VStack(spacing: 0) {
+            ForEach(Array(songs.enumerated()), id: \.offset) { i, song in
+                Button { input(.songTap(row: i)) } label: { row(i, song, on: i == playing) }
+                    .buttonStyle(.plain)
+                    .id(i)
+            }
+        }
+        .padding(EdgeInsets(top: 2, leading: 16, bottom: 18, trailing: 12))
+        let fade = LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 10 / 358),
+                                          .init(color: .black, location: 1 - 36 / 358), .init(color: .clear, location: 1)],
+                                  startPoint: .top, endPoint: .bottom)
+        Group {
+            if scrolls {
+                ScrollViewReader { reader in
+                    ScrollView(.vertical) { rows }
+                        .scrollIndicators(.hidden)
+                        .onAppear { if let playing { reader.scrollTo(playing, anchor: UnitPoint(x: 0, y: 0.37)) } }
+                }
+            } else {
+                let room = CGFloat(measures.pageSide) - InnerSongPage.header
+                let top = min(max(0, CGFloat(playing ?? 0) * 44 - 132), max(0, CGFloat(songs.count) * 44 + 20 - room))
+                rows.offset(y: playing == nil ? 0 : -top)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .clipped()
+            }
+        }
+        .mask(fade)
+    }
+
+    private func row(_ i: Int, _ song: Track, on: Bool) -> some View {
+        HStack(spacing: 12) {
+            Group {
+                if on { InnerPlayingBars(playing: state.isPlaying) } else { Text("\(i + 1)") }
+            }
+            .frame(width: 24)
+            .font(.system(size: 14).monospacedDigit())
+            .foregroundStyle(Color.white.opacity(0.6))
+            Text(song.title).font(.system(size: CGFloat(measures.rowText), weight: on ? .bold : .medium))
+                .lineLimit(1).truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(Labels.time(song.duration)).font(.system(size: 14).monospacedDigit()).foregroundStyle(Color.white.opacity(0.6))
+        }
+        .padding(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 12))
+        .frame(height: CGFloat(measures.row))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(on ? 0.12 : 0)))
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The mock's `.eq`: three white bars 3 wide, 2.5 apart, 13 high, each between 28 % and full
+/// height at its own pace (0.62, 0.86 and 0.7 s, ease in and out, back and forth). Paused or
+/// with Reduce Motion: still, at 70 %.
+struct InnerPlayingBars: View {
+    let playing: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    static let pace: [(duration: Double, delay: Double)] = [(0.62, 0), (0.86, -0.4), (0.7, -0.25)]
+
+    var body: some View {
+        TimelineView(.animation(paused: !playing || reduceMotion)) { time in
+            let t = time.date.timeIntervalSinceReferenceDate
+            HStack(alignment: .bottom, spacing: 2.5) {
+                ForEach(0..<3, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1.5).fill(Color.white)
+                        .frame(width: 3, height: 13)
+                        .scaleEffect(x: 1, y: playing && !reduceMotion ? Self.height(i, at: t) : 0.7, anchor: .bottom)
+                }
+            }
+            .frame(height: 13)
+        }
+        .accessibilityLabel(playing ? "Playing" : "Paused")
+    }
+
+    static func height(_ bar: Int, at t: Double) -> Double {
+        let (d, delay) = pace[bar]
+        let phase = ((t - delay) / d).truncatingRemainder(dividingBy: 2)
+        let x = phase < 1 ? phase : 2 - phase
+        return 0.28 + 0.72 * (1 - cos(.pi * x)) / 2
+    }
+}
+
+/// Songs not read yet (Designer 2's answer 1): nothing for 0.2 s, then grey shapes on the rows'
+/// places with the loading covers' passing light. VoiceOver reads "Loading".
+struct InnerSongsWait: View {
+    let since: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    static let names: [CGFloat] = [172, 128, 206, 150, 190, 118, 164, 140]
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { time in
+            let t = time.date.timeIntervalSinceReferenceDate
+            let light = reduceMotion ? nil : (t / 1.5).truncatingRemainder(dividingBy: 1)
+            VStack(spacing: 0) {
+                ForEach(Self.names.indices, id: \.self) { i in
+                    HStack(spacing: 12) {
+                        shape(12, light).padding(.horizontal, 6)
+                        shape(Self.names[i], light)
+                        Spacer(minLength: 0)
+                        shape(28, light)
+                    }
+                    .padding(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 12))
+                    .frame(height: 44)
+                }
+            }
+            .padding(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 12))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped()
+            .mask(LinearGradient(stops: [.init(color: .black, location: 1 - 36 / 356), .init(color: .clear, location: 1)],
+                                 startPoint: .top, endPoint: .bottom))
+            .opacity(min(1, max(0, (t - since - 0.2) / 0.2)))
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Loading")
+    }
+
+    /// One grey shape, 12 high; `light` (0...1) runs the passing light over it, left to right.
+    private func shape(_ width: CGFloat, _ light: Double?) -> some View {
+        RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.14))
+            .overlay(alignment: .leading) {
+                if let light {
+                    LinearGradient(colors: [.clear, .white.opacity(0.2), .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: width * 0.6)
+                        .offset(x: width * (-0.8 + 2 * light))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .frame(width: width, height: 12)
+    }
+}
+
+/// The songs read failed or took 10 s (Designer 2's answer 2): the words and Try Again in the
+/// middle of the rows area. Try Again is the front's retry (`.select`).
+struct InnerSongsLost: View {
+    let measures: InnerMeasures
+    var input: @MainActor (Action) -> Void = { _ in }
+
+    var body: some View {
+        let duo = measures == .duo
+        VStack(spacing: 0) {
+            Text("Can’t Reach Apple Music").font(.system(size: duo ? 20 : 18, weight: .bold)).frame(height: 25)
+            Text("Check your connection.").font(.system(size: duo ? 15 : 14, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.66)).frame(height: 20)
+                .padding(.top, 6).padding(.bottom, 18)
+            Button { input(.select) } label: {
+                Text("Try Again").font(.system(size: 15, weight: .semibold))
+                    .padding(.horizontal, 24).frame(height: 44)
+                    .background(Capsule().fill(Color.white.opacity(0.13)))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.bottom, 44)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}

@@ -65,7 +65,7 @@ struct InnerBackground: View {
             let picture = await Task.detached(priority: .userInitiated) { InnerBackdropSource.picture(of: source.image) }.value
             guard !Task.isCancelled else { return }
             guard let picture else { continue }
-            cache.add(picture.image, for: id, keeping: ids)
+            cache.add(picture.image, tint: picture.tint, for: id, keeping: ids)
         }
     }
 }
@@ -73,18 +73,22 @@ struct InnerBackground: View {
 /// The background pictures in memory, by album ID, newest last: at most `InnerBackground.kept`.
 @MainActor @Observable final class InnerBackdropCache {
     private(set) var made: [String: CGImage] = [:]
+    /// Each album's own dark color (`InnerBackdrop.tint`), for its song page (Skins 2).
+    private(set) var tints: [String: InnerBackdrop.RGB] = [:]
     @ObservationIgnored private var order: [String] = []
 
     init() {}
 
     /// Keeps `picture` for `id`; the oldest picture not in `drawn` goes first.
-    func add(_ picture: CGImage, for id: String, keeping drawn: [String]) {
+    func add(_ picture: CGImage, tint: InnerBackdrop.RGB? = nil, for id: String, keeping drawn: [String]) {
         made[id] = picture
+        tints[id] = tint
         order.removeAll { $0 == id }
         order.append(id)
         while order.count > InnerBackground.kept, let old = order.first(where: { !drawn.contains($0) }) {
             order.removeAll { $0 == old }
             made[old] = nil
+            tints[old] = nil
         }
     }
 }
@@ -95,6 +99,8 @@ struct InnerBackground: View {
 /// it (as `PhoneLockActivity.Picture` does).
 struct InnerBackdropSource: @unchecked Sendable {
     let image: CGImage
+    /// The cover's own dark color, made from the same pixels (`picture(of:)` only).
+    var tint: InnerBackdrop.RGB? = nil
 
     /// The cover's side, in pixels, as the recipe reads it: its canvas is 179 pixels wide.
     static let side = 180
@@ -112,12 +118,13 @@ struct InnerBackdropSource: @unchecked Sendable {
         }
         guard drawn else { return nil }
         let p = InnerBackdrop.make(rgba: rgba, width: n, height: n)
+        let tint = InnerBackdrop.tint(rgba: rgba, width: n, height: n)
         guard let provider = CGDataProvider(data: Data(p.rgba) as CFData),
               let image = CGImage(width: p.width, height: p.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: p.width * 4,
                                   space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
                                   provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { return nil }
-        return InnerBackdropSource(image: image)
+        return InnerBackdropSource(image: image, tint: tint)
     }
 }
 
