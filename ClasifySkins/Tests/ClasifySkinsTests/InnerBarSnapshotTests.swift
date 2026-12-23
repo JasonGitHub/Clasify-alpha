@@ -31,13 +31,13 @@ import Testing
     /// with the bar alone beside it (`<what>-bar@<scale>x.png`).
     @discardableResult
     func render(_ s: AppState, size: CGSize = InnerAlbumScreenSnapshotTests.duo, scale: Int = 3, fold: Double = 0,
-                _ what: String, extra: AnyView? = nil, time: Double? = nil) throws -> NSBitmapImageRep {
+                _ what: String, extra: AnyView? = nil, time: Double? = nil, reduceMotion: Bool = false) throws -> NSBitmapImageRep {
         let frame = InnerAlbumFrame(state: s, place: Double(s.innerIndex), size: size, fold: fold, scrolls: false)
         let view = ZStack(alignment: .topLeading) { frame; extra }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .environment(\.artwork, InnerAlbumScreenSnapshotTests.art)
             .environment(\.animationTime, time)
-            .environment(\.reduceMotionOverride, false)  // the CI Mac has Reduce Motion on (CLA-394)
+            .environment(\.reduceMotionOverride, reduceMotion)  // the CI Mac has Reduce Motion on (CLA-394)
         let renderer = ImageRenderer(content: view)
         renderer.scale = CGFloat(scale)
         let image = try #require(renderer.cgImage, "\(what): no picture")

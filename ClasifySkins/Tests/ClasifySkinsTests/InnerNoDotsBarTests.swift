@@ -72,6 +72,23 @@ import Testing
         expectFaded(b, end: Self.sideEnd, top: Self.sideMid - 7, height: 14, "side bar message")
     }
 
+    @Test(arguments: [false, true]) func withReduceMotionTheLongLineRestsAtTheLeftWithTheFade(side: Bool) throws {
+        // Reduce Motion on (the override, as the system's): at 5.5 s, when the line would be 112
+        // points on, it is drawn as at rest, from the left, and its end still fades.
+        let size = side ? Self.side : InnerAlbumScreenSnapshotTests.duo, name = side ? "side" : "duo"
+        let words = side ? Self.sideWords : Self.duoWords, end = side ? Self.sideEnd : Self.duoEnd
+        let top = side ? 362.0 : Self.duoTitleTop
+        let rest = try bar.render(Self.long(), size: size, "no-dots-\(name)-long-rest", time: 0)
+        let still = try bar.render(Self.long(), size: size, "no-dots-\(name)-reduce-motion", time: 5.5, reduceMotion: true)
+        var differ = 0
+        for y in stride(from: top + 2, to: top + 18, by: 1) {
+            for x in stride(from: words, to: end, by: 1)
+            where abs(bar.gray(bar.rgb(rest, x, y)) - bar.gray(bar.rgb(still, x, y))) > 60 { differ += 1 }
+        }
+        #expect(differ < 20, "\(name): Reduce Motion, the line moved: \(differ)")
+        expectFaded(still, end: end, top: top + 3, height: 14, lit: 130, "\(name) bar line, Reduce Motion")
+    }
+
     @Test func theBarsSourceHasNoTailTruncation() throws {
         // #1252: no `.truncationMode(.tail)` and no "…" in the bar files.
         let pocket = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
