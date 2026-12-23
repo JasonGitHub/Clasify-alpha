@@ -34,10 +34,14 @@ extension PhoneScreen {
     /// only wide, so the open Duo always shows the album screen, on its side if held upright.
     /// Phones and iPads turn as before (`any`); the Duo's outer display, and any display where the
     /// album screen may not show, stays upright.
-    public static func turning(sidewaysAllowed: Bool, displayShortSide side: Double,
+    /// #1265: `holdsWide` (`AppState.innerHoldsWide`): the inner display shows its welcome or
+    /// Access Is Off look, so it turns only wide too; anywhere else these states stay upright.
+    public static func turning(sidewaysAllowed: Bool, holdsWide: Bool = false, displayShortSide side: Double,
                                innerScreenShown: Bool = innerScreenShown) -> PhoneTurns {
-        guard innerScreenShown && SidewaysMask.allows(sidewaysAllowed, displayShortSide: side) else { return .upright }
-        return side >= innerMinSide && side < iPadMinSide ? .wideOnly : .any
+        guard innerScreenShown else { return .upright }
+        let inner = side >= innerMinSide && side < iPadMinSide
+        if inner && (sidewaysAllowed || holdsWide) { return .wideOnly }
+        return SidewaysMask.allows(sidewaysAllowed, displayShortSide: side) ? .any : .upright
     }
 
     /// #1267: every iPad display is at least this wide on its short side (744, the iPad mini). An

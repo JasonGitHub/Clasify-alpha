@@ -43,7 +43,7 @@ extension Action {
     public var isUserInput: Bool {
         switch self {
         case .wheel, .select, .menu, .holdHome, .holdCenter, .play, .next, .prev, .transport, .toggleShuffle, .cycleRepeat, .nowCoverTap,
-            .flowDrag, .flowLift, .flowTap, .wheelFollow, .wheelFollowEnd, .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap, .openMusicApp,
+            .flowDrag, .flowLift, .flowTap, .wheelFollow, .wheelFollowEnd, .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap, .openMusicApp, .openSettings,
             .searchType, .searchDelete, .menuBarClick, .closeWindow, .deviceTurned, .view3D, .openKey:
             return true
         case .nowCoverFly, .tick, .playlistsLoaded, .tracksLoaded, .artistsLoaded, .readFailed, .playlistsRefreshed,

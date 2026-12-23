@@ -62,6 +62,10 @@ extension ReducerRun {
             if s.innerLook == .noAlbums || s.innerLook == .noDownloads { fx.append(.openMusicApp) }
             return
         }
+        if action == .openSettings {  // #1265: Access Is Off's button, as the outer screen's row
+            if s.innerLook == .accessOff { fx.append(.openPrivacy) }
+            return
+        }
         guard s.innerLook == .albums, let album = s.innerAlbum else { return }
         switch action {
         case .albumClose:

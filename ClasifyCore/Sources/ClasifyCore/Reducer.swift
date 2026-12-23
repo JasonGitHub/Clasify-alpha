@@ -147,6 +147,9 @@ public enum Action: Equatable, Sendable {
     case albumClose, pageDrag(progress: Double), pageLift(velocity: Double), songTap(row: Int), barPlay, barSongTap
     /// #1170: the inner display's "Open Apple Music" button (No Albums Yet).
     case openMusicApp
+    /// #1265: the inner display's "Open Settings" button (Access Is Off): what that row does on
+    /// the outer display's Access Is Off screen (`.openPrivacy`).
+    case openSettings
     case reset
     /// Reported by the playback engine.
     /// Each carries the `generation` of the `.load` it is about, so a late callback from an earlier load is ignored.
@@ -789,7 +792,7 @@ extension ReducerRun {
         case .select: if s.innerShows { innerRetry() } else { applySelect() }  // #1170: Try Again
         case .nowCoverTap: applyCoverTap()
         case .flowDrag, .flowLift, .flowTap, .flowStep: if s.innerShows { applyInnerFlow() } else { applyFlowFinger() }
-        case .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap, .openMusicApp: applyInnerAlbum()
+        case .albumClose, .pageDrag, .pageLift, .songTap, .barPlay, .barSongTap, .openMusicApp, .openSettings: applyInnerAlbum()
         case .wheelFollow, .wheelFollowEnd: applyWheelFollow()
         case .networkPath, .downloadedRead: applyOffline()  // CLA-365
         case .nowCoverFly, .holdHome: break  // `reduce` makes them MENU
