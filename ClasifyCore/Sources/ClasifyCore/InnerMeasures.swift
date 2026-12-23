@@ -57,7 +57,7 @@ public struct InnerMeasures: Equatable, Sendable {
         titleSize: 23, titleLine: 28, artistSize: 15, artistLine: 20, titleGap: 17, subtitleGap: 3,
         first: 176, step: 38, depth: 125, deeper: 15, dim: 0.06, darkCap: 0.5, seen: 8, fade: Fade(clear: 0.065, full: 0.14),
         pageSide: 300, songPage: 404, pagesLeft: 126, pagesTop: 26, spine: 426,
-        row: 44, rowText: 15, barWidth: 470, barHeight: 56, barLeft: 243, barTop: 354, barRadius: 18, barCover: 44,
+        row: 44, rowText: 15, barWidth: 470, barHeight: 56, barLeft: 243, barTop: 354, barRadius: 18, barCover: 38,
         pointsPerCover: 120, pointsPerFold: 400)
 
     /// A window this high or higher is the Duo's inner display; lower ones are phones on their side.
