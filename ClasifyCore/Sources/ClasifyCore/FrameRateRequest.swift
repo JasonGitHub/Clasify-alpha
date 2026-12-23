@@ -108,6 +108,9 @@ public struct FrameRateRequest: Sendable, Equatable {
     /// First run 120 (Jason "2 yes figure it out", 12-18): the first run asks until this time
     /// (`AppState.firstRunFastUntil`). Always a time, never open: it cannot stick.
     public private(set) var fastUntil: Double?
+    /// #1241: the album screen (the Duo's inner display, a phone on its side) asks until this time
+    /// while its strip or album moves (`InnerFrameRate.until`). Always a time, never open.
+    public private(set) var innerUntil: Double?
     private var fastSpans: [Span] = []
     private var heldSpans: [Span] = []
     private var heldSince: Double?
@@ -169,6 +172,7 @@ public struct FrameRateRequest: Sendable, Equatable {
         guard enabled, !held else { return false }
         if gliding { return true }
         if let fastUntil, now < fastUntil { return true }
+        if innerOn(at: now) { return true }  // #1241
         guard let move else { return false }
         return !move.capHit && !move.held && now <= move.until
     }
@@ -211,6 +215,15 @@ public struct FrameRateRequest: Sendable, Equatable {
 
     /// First run 120: the first run's request asks now.
     public func fastOn(at now: Double) -> Bool { fastUntil.map { now < $0 } ?? false }
+
+    /// #1241: the album screen asks until `until` (nil, or a time already gone: it asks no more).
+    /// Each call replaces the last: an earlier time ends the request there.
+    public mutating func inner(until: Double?, at now: Double) {
+        innerUntil = until.flatMap { $0 > now ? $0 : nil }
+    }
+
+    /// #1241: the album screen's request asks now.
+    public func innerOn(at now: Double) -> Bool { innerUntil.map { now < $0 } ?? false }
 
     /// First run 120: one phase of the first run, from its first frame to its last: what was
     /// asked, the median link period and the link's ticks in that time.
@@ -284,6 +297,15 @@ public final class FrameRateRequests {
         let t = now()
         request.fast(until: until, at: t)
         return request.wanted(at: t, gliding: false)
+    }
+
+    /// #1241: the album screen asks until `until` (the link's clock; nil: ask no more). When the
+    /// request asks now, the app starts its display link (`onMoveStart`); the link stops by itself
+    /// at its first tick after `until`.
+    public func inner(until: Double?) {
+        let t = now()
+        request.inner(until: until, at: t)
+        if request.innerOn(at: t) && request.wanted(at: t, gliding: false) { onMoveStart?() }
     }
 
     /// First run 120: one phase's report (`FrameRateRequest.phase`).
