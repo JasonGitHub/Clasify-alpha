@@ -23,7 +23,7 @@ struct InnerLineSong<Cover: View>: View {
             cover
             ZStack(alignment: .topLeading) {
                 InnerSongLine(title: words.title, artist: words.artist)
-                    .id(ref)
+                    .id(ref.playlist + "\u{1F}" + ref.track)  // a new song starts from the left
                     .padding(.top, 8)
                     .opacity(toast == nil ? 1 : 0)
                 Text(toast ?? "").font(.system(size: 15, weight: .semibold)).lineLimit(1)
