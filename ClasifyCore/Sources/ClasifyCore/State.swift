@@ -1279,8 +1279,6 @@ public struct AppState: Equatable, Sendable {
     public var screenGlass = ScreenGlass.blue
     /// CLA-226: the Keep Screen On setting (iPhone only, `Features.keepScreenOn`). Off by default.
     public var keepScreenOn = false
-    /// The hidden Click lab switch (iPhone only, `Features.clickLab`; `Settings.clickLab`).
-    public var clickLab = false
     /// CLA-226: when playback last stopped (nil while a song plays). Two minutes after it, the
     /// phone may lock again (`keepAwake(at:)`). Memory only.
     public var playStoppedAt: Double?
@@ -1373,9 +1371,6 @@ public struct AppState: Equatable, Sendable {
     /// selected when it opens; from step 2 Licenses is selected, and a press opens Licenses.
     /// Card CC (change 370): the Version row shows at step 0, so there is one step less.
     public static let aboutSteps = 3, aboutStatusStep = 1, aboutLicensesStep = 2
-    /// The hidden Click lab switch: this many Center presses on About's top step, all within
-    /// `clickLabWindow` seconds, turn `clickLab` on or off.
-    public static let clickLabPresses = 7, clickLabWindow = 3.0
     /// The last step of About here: `aboutSteps` on the Mac; one less on the iPhone, which has no
     /// Third-Party Licenses row (`Features.licenses`), so its end follows the Status row.
     public var aboutLastStep: Int { features.licenses ? Self.aboutSteps : Self.aboutSteps - 1 }
@@ -1397,9 +1392,6 @@ public struct AppState: Equatable, Sendable {
     /// The last About input that restarted the idle clock, and the pose at that moment.
     public var aboutIdleAt: Double = 0
     public var aboutIdleHold = AboutPoseNow(pose: .stand, since: 0, from: .stand, cut: true)
-    /// The times of the last Center presses on About's top step, for the hidden Click lab switch
-    /// (`clickLabPresses`). Empty again when About closes. Memory only.
-    var aboutPresses: [Double] = []
     /// nil when the Mac has no battery, or before the app reads it.
     public var battery: Battery?
     public var nowMode = NowMode.volume
@@ -1561,9 +1553,6 @@ public struct AppState: Equatable, Sendable {
     /// #809: the store has a `LibraryWriter` (only the iPhone gives one). The store sets it;
     /// `.reset` keeps it.
     public internal(set) var hasLibraryWriter = false
-    /// The store build's gate for the hidden Click lab (`LabSwitches`, `Store(labs:)`): false = no
-    /// lab, whatever is stored. Set once, before the saved settings load.
-    public internal(set) var labsAllowed = true
     /// iPhone Duo outer display: the shape of the app's window (`.screenShape`). Short: two-line
     /// lists show 5 rows (`Features.twoLineRows`). Not saved; a reset keeps it.
     public internal(set) var phoneScreen = PhoneScreen.tall

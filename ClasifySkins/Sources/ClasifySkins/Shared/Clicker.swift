@@ -1,7 +1,6 @@
 #if os(macOS)
 import AppKit
 #else
-import AudioToolbox
 import AVFoundation
 #endif
 import Foundation
@@ -56,47 +55,16 @@ public final class Clicker: Sendable {
         }
     }
     #else
-    /// Only the hidden iPhone lab changes the player. Keep registration and playback
-    /// on the same queue so a wheel step never sees a partially switched player.
-    public func useSystemSound(
-        _ enabled: Bool, completion: @escaping @MainActor @Sendable (Bool) -> Void = { _ in }
-    ) {
-        queue.async { [output] in
-            let success = output.selectSystemSound(enabled)
-            DispatchQueue.main.async { completion(success) }
-        }
-    }
-
     /// CLA-202: the same click on iOS, from the same WAV in memory. AVAudioPlayer is not
     /// Sendable. This is safe for the same reason: `Clicker` touches `Output` only in blocks on
     /// its one serial queue. The audio session belongs to the app, not to the skins.
     private final class Output: @unchecked Sendable {
-        private var systemSound: SystemSoundID?
-
-        func selectSystemSound(_ enabled: Bool) -> Bool {
-            if !enabled {
-                if let systemSound { AudioServicesDisposeSystemSoundID(systemSound) }
-                systemSound = nil
-                return true
-            }
-            if systemSound != nil { return true }
-            guard let url = Clicker.classicURL else { return false }
-            var id: SystemSoundID = 0
-            guard AudioServicesCreateSystemSoundID(url as CFURL, &id) == noErr else { return false }
-            systemSound = id
-            return true
-        }
-
         private var wav: Data?
         /// The clicks that still play. A player stops when it is let go, so it is kept until it ends.
         private var players: [AVAudioPlayer] = []
 
         func play(asked: ContinuousClock.Instant) {
             guard Clicker.fresh(asked: asked, now: .now) else { return }
-            if let systemSound {
-                AudioServicesPlaySystemSound(systemSound)
-                return
-            }
             let wav = self.wav ?? Clicker.wav()
             self.wav = wav
             players.removeAll { !$0.isPlaying }
