@@ -20,6 +20,7 @@ struct PhoneApp: App {
             PhoneDevice(store: model.store, artwork: model.artwork.artwork, feel: model.wheelFeel,
                         send: { model.send($0) }, moveDriver: PhoneModel.labs.movesOff(stored: movesOff) ? nil : model.moveDriver)
                 .environment(\.coverFlowGlide, model.frameRate.probe)  // CLA-308 (log only)
+                .environment(\.nowCoverSquareLog) { [artwork = model.artwork] in PlayLog.shared.add(artwork.squareLine($0)) }  // #1232 (log only)
                 .environment(\.frameRateRequests, model.frameRate.requests)  // CLA-364
                 .background(PhoneWakeTouch(began: { model.touchBegan() }, ended: { model.touchesEnded() }))  // CLA-226
                 .statusBarHidden(true)

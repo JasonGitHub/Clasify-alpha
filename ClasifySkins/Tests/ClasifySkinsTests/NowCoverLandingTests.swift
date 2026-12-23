@@ -61,11 +61,15 @@ extension PocketSnapshotTests {
         try expectCover(first, phone, "now-first-song-landed", art, "first song")
         // The song with its own cover: no square while its cover loads (RED before the fix).
         try expectCover(s, phone, "now-own-cover-landed", art, "own cover")
+        // CTO on #1239: when the song's own cover failed, the square shows, as before the fix.
+        let failed = Artwork({ id in id.hasSuffix("-own") ? nil : cover }, failed: { $0.hasSuffix("-own") })
+        try expectCover(s, phone, "now-own-cover-failed", failed, "own cover failed", square: true)
     }
 
     /// Now Playing's cover is the orange test cover at its top, middle and bottom, not the
     /// square's blue-grey (#d5dee8 to #a9b8c8).
-    func expectCover(_ s: AppState, _ phone: Phone, _ name: String, _ art: Artwork, _ what: String) throws {
+    /// With `square`, the square instead.
+    func expectCover(_ s: AppState, _ phone: Phone, _ name: String, _ art: Artwork, _ what: String, square: Bool = false) throws {
         let shot = try renderPhone(s, phone, name, artwork: art)
         let m = PocketMeasures.phone
         let look = PhoneLook(size: phone.size, safe: phone.safe, screenHeight: m.screenHeight)
@@ -73,10 +77,15 @@ extension PocketSnapshotTests {
             (Int((look.screen.minX + x * look.scale).rounded()), Int((look.screen.minY + y * look.scale).rounded()))
         }
         let mid = m.nowCoverLeft + m.nowCoverSide / 2
-        for dy in [12.0, m.nowCoverSide / 2, m.nowCoverSide - 12] {
+        // The square: only near its top, away from its white notes.
+        for dy in square ? [12.0] : [12.0, m.nowCoverSide / 2, m.nowCoverSide - 12] {
             let p = at(mid, 19 + m.nowCoverTop + dy)
             let c = shot.rgb(p.0, p.1)
-            #expect(c.r > 180 && c.b < 120, "\(what): cover at \(Int(dy)) units under its top: \(c)")
+            if square {
+                #expect(c.b > c.r && c.r > 150, "\(what): square at \(Int(dy)) units under its top: \(c)")
+            } else {
+                #expect(c.r > 180 && c.b < 120, "\(what): cover at \(Int(dy)) units under its top: \(c)")
+            }
         }
     }
 }

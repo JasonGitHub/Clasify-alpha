@@ -11,6 +11,9 @@ public struct Artwork: Sendable {
     /// CLA-308 part 1: a Cover Flow cover's small copy (the phone), drawn while the real cover
     /// is not in memory. Asking starts no load. Nil by default and on the Mac.
     let soft: @MainActor @Sendable (String) -> CGImage?
+    /// #1232: the cover's last load failed, or it is an ID that never loads. Then a skin shows
+    /// the square, as for a cover that failed. False by default.
+    let failed: @MainActor @Sendable (String) -> Bool
 
     /// `pending` says that a cover is still loading, so a skin can keep the cover it showed.
     /// `loadedAt` gives when a cover in memory arrived, in seconds since the reference date
@@ -20,12 +23,14 @@ public struct Artwork: Sendable {
         _ lookup: @escaping @MainActor @Sendable (String) -> CGImage?,
         pending: @escaping @MainActor @Sendable (String) -> Bool = { _ in false },
         loadedAt: @escaping @MainActor @Sendable (String) -> Double? = { _ in -.infinity },
-        soft: @escaping @MainActor @Sendable (String) -> CGImage? = { _ in nil }
+        soft: @escaping @MainActor @Sendable (String) -> CGImage? = { _ in nil },
+        failed: @escaping @MainActor @Sendable (String) -> Bool = { _ in false }
     ) {
         self.lookup = lookup
         self.pending = pending
         self.loadedAt = loadedAt
         self.soft = soft
+        self.failed = failed
     }
 
     /// No covers: the skins show the blue-grey square.
@@ -33,6 +38,7 @@ public struct Artwork: Sendable {
 
     @MainActor func image(for coverID: String?) -> CGImage? { coverID.flatMap(lookup) }
     @MainActor func isPending(_ coverID: String?) -> Bool { coverID.map(pending) ?? false }
+    @MainActor func hasFailed(_ coverID: String?) -> Bool { coverID.map(failed) ?? false }
 }
 
 private struct ArtworkKey: EnvironmentKey {

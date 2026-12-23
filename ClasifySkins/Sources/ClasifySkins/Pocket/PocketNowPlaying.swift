@@ -24,6 +24,9 @@ struct PocketNowPlaying: View {
     /// The last cover that showed, by cover ID. It stays while the next track's cover loads,
     /// and while the same cover loads again, so the square does not flash.
     @State private var lastCover: CoverArt.Shown?
+    /// #1232 (log only): when this view first showed, for the square line's view age.
+    @State private var bornAt: Double?
+    @Environment(\.nowCoverSquareLog) private var squareLog
     /// CLA-202: the cover's and the text's places (`PocketMeasures`).
     @Environment(\.pocketMeasures) private var m
     /// With `m.pointsPerUnit`, the cover's pixels, so the phone asks for the large cover.
@@ -233,8 +236,16 @@ struct PocketNowPlaying: View {
         let ids = CoverSize.ids(small: now.coverID, large: now.largeCoverID,
                                 pixels: m.coverPixels(m.nowCoverSide, displayScale: displayScale))
         let fresh: CGImage? = ids.reduce(nil) { found, id in found ?? artwork.image(for: id) }
+        // #1232: after the flight from Cover Flow or its song panel, the flown album cover stands
+        // in while the song's own cover loads (a library song can have its own cover ID), so the
+        // square does not show between the two. Looked up only while the song's cover is missing;
+        // a song with no cover, or whose cover failed, keeps the square as before.
+        let flown = fresh == nil && now.coverID != nil && !ids.allSatisfy({ artwork.hasFailed($0) }) ? Self.flownAlbum(state).flatMap { album in
+            CoverSize.album(album, small: state.albumCovers, large: state.albumLargeCovers,
+                            pixels: m.coverPixels(m.flowPixelSide, displayScale: displayScale), in: artwork)
+        } : nil
         let shown = CoverArt.shown(
-            fresh: fresh, coverID: now.coverID, pending: ids.contains { artwork.isPending($0) }, last: lastCover)
+            fresh: fresh ?? flown, coverID: now.coverID, pending: ids.contains { artwork.isPending($0) }, last: lastCover)
         let art = CoverArt(image: shown, notesSize: 80)
         let side = m.nowCoverSide
         return VStack(spacing: 0) {
@@ -250,6 +261,25 @@ struct PocketNowPlaying: View {
         .onChange(of: fresh.map(ObjectIdentifier.init), initial: true) {
             if let fresh, let id = now.coverID { lastCover = CoverArt.Shown(coverID: id, image: fresh) }
         }
+        // #1232 (log only): the square shows for a song that has a cover.
+        .onChange(of: shown == nil && now.coverID != nil, initial: true) { _, square in
+            guard square, let squareLog else { return }
+            let age = bornAt.map { Date.timeIntervalSinceReferenceDate - $0 } ?? 0
+            squareLog(NowCoverSquareAsk(ids: ids, lastSame: lastCover.map { last in ids.contains(last.coverID) || last.coverID == now.coverID },
+                                        afterFlight: Self.flownAlbum(state) != nil, age: age))
+        }
+        .onAppear { if bornAt == nil { bornAt = Date.timeIntervalSinceReferenceDate } }
+    }
+
+    /// #1232: the album whose cover flew to Now Playing: over Cover Flow's song panel (card AH)
+    /// or over the covers (card CI 397 A). Nil otherwise.
+    static func flownAlbum(_ state: AppState) -> String? {
+        guard state.stack.count >= 2 else { return nil }
+        let under = state.stack[state.stack.count - 2]
+        if state.nowOverPanel, case .albumPanel(let album) = under.screen { return album }
+        guard state.nowOverCovers else { return nil }
+        let albums = state.coverFlowAlbums
+        return albums.indices.contains(under.sel) ? albums[under.sel].id : nil
     }
 
     /// The slider, the volume bar after a volume turn, or the progress bar.
@@ -571,4 +601,22 @@ struct FlatLayer: ViewModifier {
             .drawingGroup()
             .padding(.vertical, -border)
     }
+}
+
+/// #1232 (log only): what Now Playing asked when it showed the square for a song with a cover.
+/// The app turns the IDs into kinds and yes/no answers; the play log gets no IDs or names.
+public struct NowCoverSquareAsk: Sendable {
+    /// The cover IDs asked, best first.
+    public let ids: [String]
+    /// The last cover shown has one of the asked IDs (or the song's); nil: no cover showed yet.
+    public let lastSame: Bool?
+    /// Now Playing came by a cover's flight (over Cover Flow or its song panel).
+    public let afterFlight: Bool
+    /// Seconds since this Now Playing view first showed.
+    public let age: Double
+}
+
+extension EnvironmentValues {
+    /// #1232 (log only): called when Now Playing shows the square for a song that has a cover.
+    @Entry public var nowCoverSquareLog: (@MainActor @Sendable (NowCoverSquareAsk) -> Void)? = nil
 }
