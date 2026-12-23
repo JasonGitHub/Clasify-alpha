@@ -12,10 +12,16 @@ import Testing
     let host = InnerHostSnapshotTests()
     let shots = InnerAlbumScreenSnapshotTests()
 
-    func middle(_ s: AppState, _ name: String) throws -> (r: Int, g: Int, b: Int) {
+    /// The middle cover's pixel: in sRGB (`srgb` true, as the dark look's formula reads it) or
+    /// in the picture's own color space, where the dim's black is blended (Codex on #1223, as
+    /// `BrightnessSnapshotTests.own`).
+    func middle(_ s: AppState, _ name: String, srgb: Bool = true) throws -> (r: Int, g: Int, b: Int) {
         let m = InnerMeasures.duo
         let shot = try host.render(s, InnerAlbumScreenSnapshotTests.duo, name)
-        return shots.rgb(shot, m.center, m.top + m.side / 2)
+        if srgb { return shots.rgb(shot, m.center, m.top + m.side / 2) }
+        let k = Double(InnerAlbumScreenSnapshotTests.scale)
+        let c = shot.colorAt(x: Int(m.center * k), y: Int((m.top + m.side / 2) * k)) ?? .clear
+        return (Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
     }
 
     @Test func theBrightnessSettingDimsTheAlbumScreen() throws {
@@ -23,10 +29,10 @@ import Testing
         var dim = lit
         dim.brightness = 0  // the lowest step: 40 % (`screenDim`)
         #expect(dim.innerShows && dim.screenDim < 0.41)
-        let a = try middle(lit, "lit"), b = try middle(dim, "dim")
+        let a = try middle(lit, "lit", srgb: false), b = try middle(dim, "dim", srgb: false)
         // Black at 60 % over the screen: each channel near 40 % of the lit one.
         for (x, y) in [(a.r, b.r), (a.g, b.g), (a.b, b.b)] {
-            #expect(abs(Double(y) - Double(x) * dim.screenDim) <= 8, "lit \(a), dim \(b)")
+            #expect(abs(Double(y) - Double(x) * dim.screenDim) <= 2, "lit \(a), dim \(b)")
         }
     }
 

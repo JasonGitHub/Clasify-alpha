@@ -96,7 +96,14 @@ public struct PocketSkin: View {
             if phone && state.innerShows {
                 // Plan part 10: the album screen, full window (it ignores the safe area), in
                 // place of the phone body on the Duo's inner display or an iPhone on its side.
-                InnerAlbumScreen(state: state, input: input)
+                // CLA-402: the same Keep Screen On dark look (CLA-226) and Brightness dim (CLA-360)
+                // as the phone's screen, over the whole window.
+                DarkScreen(dark: state.backlightDark) {
+                    InnerAlbumScreen(state: state, input: input).overlay {
+                        if state.features.brightness { ScreenDim(dim: state.screenDim, fades: state.top.screen == .brightness) }
+                    }
+                }
+                .ignoresSafeArea()
             } else {
                 switch part {
                 case .classic: classic
