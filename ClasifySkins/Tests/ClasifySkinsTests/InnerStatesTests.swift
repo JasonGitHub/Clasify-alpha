@@ -188,15 +188,14 @@ import Testing
         // The glass button (white 13 %) is lighter than the background beside it.
         let button = shots.rgb(shot, m.center - 80, 580 + 6), beside = shots.rgb(shot, m.center - 200, 580 + 6)
         #expect(gray(button) > gray(beside) + 15, "button \(button) over \(beside)")
-        // The middle cover's deep shadow (`0 26px 60px rgba(0,0,0,.46)`). CLA-402: the mock (saved
-        // bytes) reads 24 just below the cover and 38 beside it; the Core Graphics blur drew 31 and
-        // 47, with the background 43 and 46 there: nothing beside it. Its share of black is CSS's
-        // (`InnerCoverShadowTests`); here it must show, read as the saved bytes.
-        let below = gray(shots.raw(shot, m.center, m.top + m.side + 6)), under = gray(shots.raw(shot, 30, m.top + m.side + 6))
+        // The middle cover's deep shadow: its own (`0 26px 60px rgba(0,0,0,.46)`) over the middle
+        // empty place's (`0 22px 50px rgba(0,0,0,.42)` at 85 %), as in the mock. CLA-402: the mock's
+        // saved bytes read 24 just below the cover and 38 beside it; with the middle place left
+        // out of the strip this read 31 and 46.
+        let below = gray(shots.raw(shot, m.center, m.top + m.side + 6))
         let besideCover = gray(shots.raw(shot, m.center + m.side / 2 + 6, m.top + m.side / 2))
-        let away = gray(shots.raw(shot, 30, m.top + m.side / 2))
-        #expect(below <= under - 10, "below the cover \(below), the background \(under) (mock 24 by 40)")
-        #expect(besideCover <= away - 5, "beside the cover \(besideCover), the background \(away) (mock 38 by 46)")
+        #expect(below >= 19 && below <= 29, "below the cover \(below), mock 24")
+        #expect(besideCover >= 33 && besideCover <= 43, "beside the cover \(besideCover), mock 38")
         _ = try render(Self.noAlbums(), size: Self.side, "side-no-albums")
     }
 

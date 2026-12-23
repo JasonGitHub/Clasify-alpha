@@ -160,9 +160,11 @@ struct InnerMessageLook: View {
         let side = CGFloat(m.side), titleTop = CGFloat(m.top + m.side + m.titleGap)
         ZStack(alignment: .topLeading) {
             // The mock's `.none #flow`: the empty places at 85 %, faded out to both edges
-            // (clear at 2 %, full from 34 %), in place of the side fade.
+            // (clear at 2 %, full from 34 %), in place of the side fade. The middle place too
+            // (CLA-402): the mock draws it under the message cover, and its shadow joins the
+            // cover's (left out, the shadow read 46 beside the cover and 31 under it; mock 38, 24).
             ZStack(alignment: .topLeading) {
-                ForEach(strip.covers.filter { $0.index != strip.middle }) { c in
+                ForEach(strip.covers) { c in
                     InnerCover(image: nil, pose: c.pose, side: side, empty: InnerEmptyCover.Look(note: false, light: nil))
                         .position(x: CGFloat(m.center + c.pose.x), y: CGFloat(m.top + m.side / 2))
                 }
