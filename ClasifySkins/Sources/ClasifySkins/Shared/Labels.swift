@@ -592,6 +592,12 @@ enum Labels {
         }
         return nil
     }
+
+    /// The same turns when each line has its own room (#1252: the open album's title and its
+    /// second line). A line that fits its own room takes no turn.
+    static func nowScroll(widths: [Double], rooms: [Double], at t: Double) -> NowScroll? {
+        nowScroll(widths: zip(widths, rooms).map { $0 > $1 ? $0 : 0 }, room: 0, at: t)
+    }
 }
 
 extension SettingsGroup {
