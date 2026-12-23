@@ -109,6 +109,11 @@ import Foundation
     private var generation = 0
     private var t = 0.0
     private var playing = false
+    /// The song that a begin moved to and that is not reported yet (`.trackChanged` comes 200 ms
+    /// later); a pause keeps it, so the resume reports it (Codex on #1262).
+    private var unannounced: String?
+    /// The list ran out: Play starts its last song again from 0 (Codex on #1262).
+    private var ended = false
     private var clock: Task<Void, Never>?
 
     func load(trackID: String, context: String?, autoplay: Bool, generation: Int) {
@@ -127,11 +132,16 @@ import Foundation
 
     func pause() { playing = false; clock?.cancel() }
     func resume() {
-        guard queue.current != nil, !playing else { return }
+        guard let i = queue.current, !playing else { return }
+        if ended {
+            ended = false
+            t = 0
+            unannounced = songs[i].id
+        }
         playing = true
-        run(announce: nil)
+        run()
     }
-    func stop() { playing = false; clock?.cancel(); songs = []; queue = LocalQueue(count: 0, start: nil, shuffle: shuffle, repeatMode: repeatMode) }
+    func stop() { playing = false; ended = false; unannounced = nil; clock?.cancel(); songs = []; queue = LocalQueue(count: 0, start: nil, shuffle: shuffle, repeatMode: repeatMode) }
 
     func next(generation: Int) {
         self.generation = generation
@@ -154,23 +164,27 @@ import Foundation
     /// Song `i` from its start, reported as the engine would after a moment.
     private func begin(_ i: Int) {
         t = 0
-        run(announce: songs[i].id)
+        ended = false
+        unannounced = songs[i].id
+        run()
     }
 
     /// The end of the list: nothing plays; the song stays on screen.
     private func end() {
         playing = false
+        ended = true
         clock?.cancel()
         send?(.trackEnded(generation: generation))
     }
 
-    private func run(announce id: String?) {
+    private func run() {
         clock?.cancel()
         let generation = generation
         clock = Task { @MainActor [weak self] in
-            if let id {
+            if let id = self?.unannounced {
                 try? await Task.sleep(for: .milliseconds(200))
-                guard !Task.isCancelled, let self else { return }
+                guard !Task.isCancelled, let self, self.unannounced == id else { return }
+                self.unannounced = nil
                 self.send?(.trackChanged(id, playing: self.playing, generation: generation))
                 self.send?(.position(self.t, generation: generation))  // a load with a start place sought it first
             }
