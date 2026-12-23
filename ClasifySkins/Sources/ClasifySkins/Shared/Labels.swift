@@ -465,6 +465,16 @@ enum Labels {
             songs: state.tracks(in: album).map { .init(title: $0.title, length: time($0.duration)) })
     }
 
+    /// The Duo inner screen's song page, second line: the artist (or "Playlist"), then, once its
+    /// songs are read (`counted`), "· n songs, m min" (the mock's `rows`, Designer 2's answer 1).
+    static func innerPageLine(_ album: String, in state: AppState, counted: Bool) -> String {
+        guard let info = state.coverFlowItem(album) else { return "" }
+        let songs = state.tracks(in: album)
+        guard counted, !songs.isEmpty else { return coverFlowLine(info) }
+        let minutes = Int((songs.reduce(0) { $0 + max($1.duration, 0) } / 60).rounded())
+        return "\(coverFlowLine(info)) \u{00B7} \(songs.count) \(songs.count == 1 ? "song" : "songs"), \(minutes) min"
+    }
+
     /// CLA-220: the second line of a Cover Flow cover and of its song panel: the album's artist,
     /// or "Playlist" for a playlist.
     static func coverFlowLine(_ album: Album) -> String {

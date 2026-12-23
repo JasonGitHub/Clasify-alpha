@@ -33,8 +33,10 @@ import Testing
 
     /// The screen at `place`, read back; also saved as `duo-inner-<what>.png`.
     func render(_ s: AppState, place: Double, size: CGSize = duo, backdrops: [String: CGImage] = [:],
-                art: Artwork = InnerAlbumScreenSnapshotTests.art, _ what: String) throws -> NSBitmapImageRep {
-        let view = InnerAlbumFrame(state: s, place: place, size: size, given: backdrops)
+                art: Artwork = InnerAlbumScreenSnapshotTests.art, fade: InnerFadeMode = .asOne, fold: Double = 0,
+                _ what: String) throws -> NSBitmapImageRep {
+        let view = InnerAlbumFrame(state: s, place: place, size: size, given: backdrops, fadeMode: fade, fold: fold,
+                                   scrolls: false)
             .environment(\.artwork, art)
         let renderer = ImageRenderer(content: view)
         renderer.scale = CGFloat(Self.scale)
@@ -188,6 +190,43 @@ import Testing
         let padded = try under(ProjectionTransform(InnerCover.matrix(pose, side: 260)), pad: 80, "turned, padded")
         #expect(flat < 120, "affine: \(flat)")
         print("Inner shadow probe: affine \(flat), turned \(turned), turned padded \(padded)")
+    }
+
+    /// Designer 2 (MATCH on 7811148): on a phone on its side the finished strip fades as one
+    /// picture, by screen place. Where two faded covers overlap, the pixel is the nearer cover
+    /// (as drawn with no fade) blended with the background only: no cover shows through another.
+    /// `eachLayer`, the way of 7811148, must fail the same check, so the test can see the fault.
+    @Test func onItsSideTheStripFadesAsOnePicture() throws {
+        let layout = InnerLayout(width: Self.side.width, height: Self.side.height), m = layout.measures
+        let s = Self.albums(17)
+        let bare = try render(Self.albums(0), place: 0, size: Self.side, "side-fade-none")
+        let plain = try render(s, place: 8, size: Self.side, fade: .none, "side-fade-off")
+        let one = try render(s, place: 8, size: Self.side, "side-fade-one")
+        let each = try render(s, place: 8, size: Self.side, fade: .eachLayer, "side-fade-each")
+        // Covers 6 and 7 left of the middle overlap here (centers about 112 and 74), in the fade.
+        var worstOne = 0, worstEach = 0
+        for x in stride(from: 80.0, through: 110, by: 6) {
+            for side in [x, m.width - x] {
+                let y = m.top + m.side / 2, a = layout.fade(atX: side)
+                let b = rgb(bare, side, y), c = rgb(plain, side, y)
+                let want = (r: Int((Double(b.r) + (Double(c.r) - Double(b.r)) * a).rounded()),
+                            g: Int((Double(b.g) + (Double(c.g) - Double(b.g)) * a).rounded()),
+                            b: Int((Double(b.b) + (Double(c.b) - Double(b.b)) * a).rounded()))
+                func off(_ p: (r: Int, g: Int, b: Int)) -> Int { max(abs(p.r - want.r), abs(p.g - want.g), abs(p.b - want.b)) }
+                worstOne = max(worstOne, off(rgb(one, side, y)))
+                worstEach = max(worstEach, off(rgb(each, side, y)))
+            }
+        }
+        print("Inner side fade: as one picture off by \(worstOne), each layer off by \(worstEach)")
+        #expect(worstOne <= 4, "the strip does not fade as one picture: \(worstOne)")
+        #expect(worstEach > 4, "the test cannot see covers showing through: \(worstEach)")
+    }
+
+    /// A phone on its side half way through a swipe, for the MATCH.
+    @Test func onItsSideHalfWayThroughASwipe() throws {
+        let m = InnerMeasures.side
+        let shot = try render(Self.albums(17), place: 7.5, size: Self.side, "side-promax-17-swipe-half")
+        #expect(brightest(shot, top: m.top + m.side + m.titleGap, height: m.titleLine, center: m.center) < 120, "title shows half way")
     }
 
     /// 17 albums at place 8: all 8 side covers on each side, so the picture shows the fade at
