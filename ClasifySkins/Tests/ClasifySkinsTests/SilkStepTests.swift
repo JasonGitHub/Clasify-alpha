@@ -104,4 +104,51 @@ import Testing
         // While the screen is dark the silk is all on the screen, as Hello draws it.
         for t in stride(from: 0, through: 1.8, by: 0.05) { #expect(FirstMusic.silkInLayer(at: t) == 0) }
     }
+
+    /// The silk along the line of the word "Music" (2x pixels, summed r + g + b), drawn on a black
+    /// screen by `drawScreenSilk`, with the word's clear cut or without it.
+    func silkOnTheWord(light: Double, cut: Bool) throws -> Double {
+        let renderScale = 2.0
+        let canvas = SwiftUI.Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black))
+            FirstMusic.drawScreenSilk(&context, clock: 2, opacity: 1, light: light, yScale: 1) { layer in
+                if cut { FirstMusic.drawCut(layer, FirstMusic.shape.main, opacity: 1) }
+            }
+        }.frame(width: 300, height: 300)
+        let renderer = ImageRenderer(content: canvas)
+        renderer.scale = renderScale
+        let image = try #require(renderer.cgImage)
+        let (w, h) = (image.width, image.height)
+        var data = [UInt8](repeating: 0, count: w * h * 4)
+        try data.withUnsafeMutableBytes { raw in
+            let c = try #require(CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                           space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        let shape = FirstMusic.shape
+        var sum = 0.0
+        for (k, p) in shape.points.enumerated() where k % 4 == 0 && shape.along[k] < shape.mainLength {
+            let x = Int(((p.x * FirstMusic.scale + FirstMusic.origin.x) * renderScale).rounded())
+            let y = Int(((p.y * FirstMusic.scale + FirstMusic.origin.y) * renderScale).rounded())
+            // 7 x 7 pixels (3.5 points) round the line: well inside the cut's full part (7.4 points wide).
+            for yy in max(0, y - 3)...min(h - 1, y + 3) {
+                for xx in max(0, x - 3)...min(w - 1, x + 3) {
+                    let i = (yy * w + xx) * 4
+                    sum += Double(data[i]) + Double(data[i + 1]) + Double(data[i + 2])
+                }
+            }
+        }
+        return sum
+    }
+
+    /// Codex P2 on a1f843b: the silk drawn on the dark screen must part around the word, as the
+    /// silk in the flow's layer does (the clear cut, `drawCut`). On the word's line the cut takes
+    /// out about 95 % of it.
+    @Test(arguments: [0.0, 0.5])
+    func theScreenSilkPartsAroundTheWord(light: Double) throws {
+        let open = try silkOnTheWord(light: light, cut: false), parted = try silkOnTheWord(light: light, cut: true)
+        #expect(open > 500, "light \(light): no silk crosses the word (\(open)), so this test proves nothing")
+        #expect(parted <= 0.2 * open, "light \(light): the silk on the word's line is \(parted) with the cut, \(open) without")
+    }
 }

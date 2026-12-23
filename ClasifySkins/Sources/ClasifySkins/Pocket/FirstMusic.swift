@@ -352,6 +352,21 @@ enum FirstMusic {
         }
     }
 
+    /// The part of the word's line written at `t` (nil before the pen starts).
+    static func writtenLine(at t: Double) -> Path? {
+        let w = written(at: t)
+        guard w > 0 else { return nil }
+        let share = min(1, w * shape.length / max(shape.mainLength, 1))
+        return share >= 1 ? shape.main : shape.main.trimmedPath(from: 0, to: share)
+    }
+
+    /// #1203: the part of the silk drawn on the dark screen, as Hello draws it. `cut` draws the
+    /// word's clear cut, which must part this silk too.
+    static func drawScreenSilk(_ context: inout GraphicsContext, clock: Double, opacity: Double, light: Double, yScale: Double,
+                               cut: (GraphicsContext) -> Void) {
+        FirstHello.drawSilk(&context, clock: clock, opacity: opacity, light: light, yScale: yScale)
+    }
+
     /// The light screen (`#hlight`): linear-gradient(#f4f8fb, #d6e2ec).
     static func drawLight(_ context: inout GraphicsContext, size: CGSize, opacity: Double) {
         guard opacity > 0 else { return }
@@ -532,9 +547,16 @@ struct FirstMusicView: View {
                 let waves = still ? 0 : FirstMusic.silkClock(clock, t: t, setAt: setAt)
                 // #1203: while the screen is dark the silk is drawn on it as Hello draws it; it
                 // moves into the clear layer as the screen turns light.
+                // The word's clear cut parts it too (Codex P2 on a1f843b).
                 if inLayer < 1 {
-                    FirstHello.drawSilk(&context, clock: waves, opacity: silkOpacity * (1 - inLayer), light: silkLight,
-                                        yScale: welcomeSilk)
+                    let wordFade = FirstMusic.wordFade(at: now, exitAt: flow.exitAt), wordY = welcomeWordY - 142
+                    FirstMusic.drawScreenSilk(&context, clock: waves, opacity: silkOpacity * (1 - inLayer), light: silkLight,
+                                              yScale: welcomeSilk) { layer in
+                        guard let line = FirstMusic.writtenLine(at: t) else { return }
+                        var word = layer
+                        word.translateBy(x: 0, y: wordY)
+                        FirstMusic.drawCut(word, line, opacity: wordFade)
+                    }
                 }
                 // The mock draws the silk, the pen and the covers on one clear canvas over the
                 // screens: its added light ('lighter') adds to that canvas only, so on the light
@@ -615,12 +637,9 @@ struct FirstMusicView: View {
         }
         // The word in front: the clear cut, then the pen (`pen()`), in path units: the part
         // written, then the i dot at the end. No dim after "You’re all set": full until its one fade.
-        let written = FirstMusic.written(at: t)
-        guard written > 0 else { return }
+        guard let line = FirstMusic.writtenLine(at: t) else { return }
         let light = FirstMusic.blend(at: t)
         let shape = FirstMusic.shape
-        let share = min(1, written * shape.length / max(shape.mainLength, 1))
-        let line = share >= 1 ? shape.main : shape.main.trimmedPath(from: 0, to: share)
         let dot = FirstMusic.dot(at: t)
         var word = context
         word.translateBy(x: 0, y: welcomeWordY - 142)  // the word's middle is at 142 in its own drawing
