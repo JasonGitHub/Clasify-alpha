@@ -245,4 +245,28 @@ import Testing
         #expect(after == before, "the background drew \(after - before) frames at rest")
         #expect(before > 10, "the clock drew only \(before) frames during the drag")
     }
+
+    /// #1270: the background's clock (`InnerGlideSchedule`, at most 600 frames, 5 s) must count
+    /// from the ease's start, not from when the screen appeared: with the screen open longer
+    /// than 5 s, a move to another album must still reach that album's colour.
+    @Test func aMoveMoreThanFiveSecondsAfterTheScreenOpensReachesTheNewColour() async throws {
+        // Album 2's colour at rest, on a screen just opened.
+        let fresh = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [1, 2])
+        fresh.model.place = 2
+        try await Self.wait(0.8)
+        let want = try #require(fresh.shown("e-fresh-2"))
+        fresh.close()
+        let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [1, 2])
+        defer { rig.close() }
+        rig.model.place = 1
+        try await Self.wait(0.6)
+        let first = try #require(rig.shown("e-rest-1"))
+        try #require(Self.far(first, want) >= 20, "albums 1 and 2 too alike: \(first) \(want)")
+        try await Self.wait(6)  // the screen stays open past 5 s
+        rig.model.place = 2
+        try await Self.wait(1.5)
+        let got = try #require(rig.shown("e-late-2"))
+        print("Inner background glide e: album 1 \(first), album 2 fresh \(want), album 2 after 6 s \(got)")
+        #expect(Self.far(got, want) <= 6, "6 s after the screen opened, the move to album 2 shows \(got), not \(want)")
+    }
 }
