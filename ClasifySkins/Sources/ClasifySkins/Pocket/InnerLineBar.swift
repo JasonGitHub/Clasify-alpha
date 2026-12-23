@@ -92,7 +92,7 @@ struct InnerSongLine: View {
 }
 
 /// A message in either bar (#1252, spec "Message in the bar, both bars"): 15 semibold, one line,
-/// fade only (`RollLine` with no shift: cut at the room's edge, the last 22 points fade, no "…").
+/// fade only (`RollLine` with no shift: cut at the room's edge, the last 22 points fade, no "...").
 struct InnerBarMessage: View {
     let text: String
     let room: CGFloat
