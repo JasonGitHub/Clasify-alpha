@@ -30,7 +30,7 @@ import Testing
     func tick(_ s: inout AppState, at now: Double, moves: Bool = true, dice: Int = 7) -> [Effect] {
         var env = Dependencies(now: { now }, random: { _ in dice })
         env.artMoves = { moves }
-        return reduce(&s, .tick, env)
+        return reduceDeep(&s, .tick, env)
     }
 
     func covers(_ art: [Track]) -> [String] { art.compactMap(\.coverID) }

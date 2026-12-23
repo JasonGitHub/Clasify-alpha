@@ -38,7 +38,7 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
         var s = onPlaylists()
         send(&s, .select, .tracksLoaded(token: 2, playlist: "focus", tracks: focus.tracks), .menu)
         let later = Dependencies(now: { 100 + staleAfter }, random: { _ in 0 })
-        #expect(reduce(&s, .play, later).filter(\.isNotTrack) == [.refreshTracks(playlist: "focus")] + firstLoad)
+        #expect(reduceDeep(&s, .play, later).filter(\.isNotTrack) == [.refreshTracks(playlist: "focus")] + firstLoad)
         #expect(s.top.screen == .now && s.refreshing.contains("focus"))
     }
 
@@ -108,13 +108,13 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
         send(&s, .select, .tracksLoaded(token: 2, playlist: "focus", tracks: focus.tracks), .toggleShuffle, .menu)
         var picked = s
         let e = Dependencies(now: { 100 }, random: { _ in 3 })
-        let started = reduce(&s, .play, e).filter(\.isNotTrack)
+        let started = reduceDeep(&s, .play, e).filter(\.isNotTrack)
         #expect(started.first == .setShuffle(true) && started.last == .load(trackID: "f3", context: "focus", autoplay: true, generation: s.playGen))
         #expect(s.shuffle && s.current == TrackRef(playlist: "focus", track: "f3"))
         // The same as picking that song in Focus with Shuffle on.
-        _ = reduce(&picked, .select, e)
-        _ = reduce(&picked, .wheel(3), e)
-        #expect(reduce(&picked, .select, e).filter(\.isNotTrack) == started)
+        _ = reduceDeep(&picked, .select, e)
+        _ = reduceDeep(&picked, .wheel(3), e)
+        #expect(reduceDeep(&picked, .select, e).filter(\.isNotTrack) == started)
     }
 
     @Test func anAlbumRowStartsTheWholeAlbum() {

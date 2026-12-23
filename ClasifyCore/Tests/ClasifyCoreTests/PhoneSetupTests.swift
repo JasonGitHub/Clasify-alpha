@@ -18,7 +18,7 @@ import Testing
         var fx: [Effect] = []
         func send(_ s: inout AppState, _ actions: Action..., now: Double) -> [Effect] {  // keeps `.track`
             let e = Dependencies(now: { now }, random: { _ in 0 })
-            return actions.flatMap { reduce(&s, $0, e) }
+            return reduceDeep(&s, actions, e)
         }
         fx += send(&s, .launch, .restored(token: 1, ok: false), now: 100)
         fx += send(&s, .select, now: 101)  // Hello: the Apple Music login starts

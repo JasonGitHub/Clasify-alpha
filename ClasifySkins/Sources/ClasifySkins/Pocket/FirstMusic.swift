@@ -137,6 +137,14 @@ enum FirstMusic {
         return max(0, (flow.startAt ?? helloAt) - helloAt - (opens ? FirstHello.opening : 0))
     }
 
+    /// How much of Hello's word shows at `t` after Allow (#1176): the pen goes on at Hello's own
+    /// speed from where it was at Allow (`helloTime`), so an Allow while Hello still writes never
+    /// shows more of the word than the pen has written. After the writing (2.5 s) this is 1, as
+    /// before. The let-go (`letGo`) runs behind it from the word's start.
+    static func helloWritten(at t: Double, helloTime: Double) -> Double {
+        FirstHello.written(at: helloTime + max(0, t))
+    }
+
     /// The word's camera while Hello lets go: it starts from Hello's camera at Allow (so a press
     /// before Hello's camera came to rest does not make the word jump; CTO, Codex P2 on #1019)
     /// and goes back to rest (scale 1, no offset). Anchor: the screen's top left.
@@ -394,6 +402,10 @@ struct FirstMusicView: View {
     /// The silk's clock goes on from the opening's (Hello's) start.
     let helloAt: Double
     @Environment(\.pocketMeasures.screenHeight) private var screenHeight
+    /// #1167: on the Duo's 4:3 screen the silk and the covers at 0.74 of their heights and the
+    /// word's middle at 106 (`PocketMeasures.welcomeSilk`, `welcomeWordY`); elsewhere 1 and 142.
+    @Environment(\.pocketMeasures.welcomeSilk) private var welcomeSilk
+    @Environment(\.pocketMeasures.welcomeWordY) private var welcomeWordY
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.animationTime) private var fixedTime
     @Environment(\.pocketMeasures.effectInterval) private var effectInterval
@@ -496,7 +508,8 @@ struct FirstMusicView: View {
         countExitFrames(shown, images: images, now: now, asks: asks)
         let clock = max(0, now - helloAt)
         let letGo = still ? 1 : FirstMusic.letGo(at: t)
-        let camera = FirstMusic.letGoCamera(letGo, helloTime: FirstMusic.helloTime(flow, helloAt: helloAt), screenHeight: screenHeight)
+        let helloTime = FirstMusic.helloTime(flow, helloAt: helloAt)
+        let camera = FirstMusic.letGoCamera(letGo, helloTime: helloTime, screenHeight: screenHeight)
         let tone = still ? 1 : FirstMusic.tone(at: t)
         let line = FirstMusic.line(at: now, flow)
         let recorder = live && report != nil ? frames : nil
@@ -515,7 +528,7 @@ struct FirstMusicView: View {
                     // The covers ride the same (slowed) waves as the silk; only their x moves on
                     // the plain clock (Designer 2, 12-19: the mock had them on the plain clock).
                     let waves = still ? 0 : FirstMusic.silkClock(clock, t: t, setAt: setAt)
-                    FirstHello.drawSilk(&layer, clock: waves, opacity: silkOpacity, light: silkLight)
+                    FirstHello.drawSilk(&layer, clock: waves, opacity: silkOpacity, light: silkLight, yScale: welcomeSilk)
                     drawFlow(&layer, t: still ? FirstMusic.read + 1 : t, clock: waves, fade: fade,
                              wordFade: FirstMusic.wordFade(at: now, exitAt: flow.exitAt), still: still,
                              images: images, shown: shown) { places[$0] ?? 650 }
@@ -524,7 +537,7 @@ struct FirstMusicView: View {
             }
             // Hello lets go of its light (the camera goes back to 1 as it does).
             if letGo < 1 || still {
-                FirstHelloWord(written: 1, glint: nil, from: still ? 0 : letGo)
+                FirstHelloWord(written: still ? 1 : FirstMusic.helloWritten(at: t, helloTime: helloTime), glint: nil, from: still ? 0 : letGo)
                     .offset(x: FirstHello.wordOrigin(screenHeight: screenHeight).x, y: FirstHello.wordOrigin(screenHeight: screenHeight).y)
                     .frame(width: Pocket.screenWidth, height: screenHeight, alignment: .topLeading)
                     .scaleEffect(still ? FirstHello.zoom : camera.scale, anchor: still ? .center : .topLeading)
@@ -576,7 +589,8 @@ struct FirstMusicView: View {
             for (i, id) in shown.sorted(by: { slots[$0.slot].z < slots[$1.slot].z }) {
                 guard let image = images[id] else { continue }  // it left memory: none drawn
                 let slot = slots[i], x = place(i)
-                let (y, angle) = FirstMusic.onWave(slot, x: x, waves: clock)
+                let (wave, angle) = FirstMusic.onWave(slot, x: x, waves: clock)
+                let y = wave * welcomeSilk
                 let look = FirstMusic.cardLook(slot, index: i, t: t, x: x, angle: angle)
                 let shadow = shadows[i].map { (image: context.resolve(Image(decorative: $0.image, scale: 1)), pad: $0.pad, base: slot.size) }
                 FirstMusic.drawCard(px, context.resolve(Image(decorative: image, scale: 1)), shadow: shadow, x: x, y: y,
@@ -593,9 +607,11 @@ struct FirstMusicView: View {
         let share = min(1, written * shape.length / max(shape.mainLength, 1))
         let line = share >= 1 ? shape.main : shape.main.trimmedPath(from: 0, to: share)
         let dot = FirstMusic.dot(at: t)
-        FirstMusic.drawCut(context, line, opacity: wordFade)
-        FirstMusic.drawPen(context, line, opacity: wordFade, light: light)
-        if dot > 0 { FirstMusic.drawPen(context, shape.dot, opacity: wordFade * dot, light: light) }
+        var word = context
+        word.translateBy(x: 0, y: welcomeWordY - 142)  // the word's middle is at 142 in its own drawing
+        FirstMusic.drawCut(word, line, opacity: wordFade)
+        FirstMusic.drawPen(word, line, opacity: wordFade, light: light)
+        if dot > 0 { FirstMusic.drawPen(word, shape.dot, opacity: wordFade * dot, light: light) }
     }
 }
 

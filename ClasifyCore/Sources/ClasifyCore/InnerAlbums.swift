@@ -26,6 +26,9 @@ public struct InnerAlbums: Equatable, Sendable {
     public internal(set) var page: Double?
     /// F3: a song was picked here since the unfold, so a fold shows Now Playing on the outer.
     public internal(set) var picked = false
+    /// The songs read of an entry that opened (or whose bar Play was pressed) before its songs
+    /// were read, as the front's song panel reads them (`fetch(.albumPanel)`).
+    public internal(set) var songs: InnerSongRead?
 
     public init() {}
 }
@@ -37,6 +40,30 @@ public struct InnerDrag: Equatable, Sendable {
 public struct InnerLoad: Equatable, Sendable {
     public var token: Int
     public var failed = false
+    /// When the read started: with no network it shows Can't Reach after `AppState.loadLimit`,
+    /// as the front's lists do (CLA-365).
+    public var since = 0.0
+}
+
+/// The songs read of one entry (`InnerAlbums.songs`): the entry, the read's token, its failure,
+/// and whether its first song plays when it comes (the bar's Play, as the front's list start).
+public struct InnerSongRead: Equatable, Sendable {
+    public var list: String
+    public var token: Int
+    public var failed = false
+    public var plays = false
+    /// When the read started: with no network, Can't Reach after `AppState.loadLimit`.
+    public var since = 0.0
+}
+
+/// What the open entry's song page shows.
+public enum InnerPageLook: Equatable, Sendable {
+    /// Its songs (or none: an empty list).
+    case songs
+    /// Its songs are being read, and none is known yet.
+    case loading
+    /// Its songs read failed. Opening it again reads again.
+    case cantReach
 }
 
 /// What the inner display shows (spec "Other states").
@@ -50,6 +77,9 @@ public enum InnerLook: Equatable, Sendable {
     case cantReach
     /// Read, with no album: "No Albums Yet", Open Apple Music.
     case noAlbums
+    /// Offline, with no downloaded album: "No Downloaded Albums", Open Apple Music (Jason's
+    /// build OK 02:32 JST 12-23).
+    case noDownloads
     case albums
 }
 
@@ -89,7 +119,8 @@ extension AppState {
     public var innerLook: InnerLook {
         guard phoneScreen == .wide, sidewaysAllowed else { return .today }
         if !isLoaded(.coverFlow) { return inner.load?.failed == true ? .cantReach : .loading }
-        return coverFlowAlbums.isEmpty ? .noAlbums : .albums
+        guard coverFlowAlbums.isEmpty else { return .albums }
+        return isOffline ? .noDownloads : .noAlbums
     }
 
     /// The album screen shows on the inner display (any look but today's screen).
@@ -117,6 +148,24 @@ extension AppState {
     public var innerAlbum: Album? {
         let albums = coverFlowAlbums
         return albums.isEmpty ? nil : albums[min(innerIndex, albums.count - 1)]
+    }
+
+    /// `.select` is Try Again now: the screen's Can't Reach, or the open page's.
+    var innerRetries: Bool { innerLook == .cantReach || (inner.open && innerPage == .cantReach) }
+
+    /// Designer 2 (12-23): a status toast shows inside the bar (song and artist give way to it
+    /// for its 1.8 s), the front's toast and timer. No bar: no toast.
+    public var innerToast: String? {
+        guard innerShows, innerBar != nil, !toast.isEmpty else { return nil }
+        return toast
+    }
+
+    /// The middle entry's song page: its songs, or the wait for them, or a failed read.
+    public var innerPage: InnerPageLook {
+        guard let id = innerAlbum?.id, let read = inner.songs, read.list == id else { return .songs }
+        // Codex on the Core set: songs read since (the outer's panel, after a fold) beat an old failure.
+        if read.failed { return isLoaded(.albumPanel(album: id)) ? .songs : .cantReach }
+        return tracks(in: id).isEmpty ? .loading : .songs
     }
 
     /// The open album's fold at time `t`: 0 closed, 1 open (the sleeve and the song page).

@@ -12,7 +12,7 @@ import Testing
         let player = ServicePlayer(spotify: spotify, appleMusic: appleMusic, local: local, service: service)
         let store = Store(player: player, library: FakeLibrary(), state: s, env: Dependencies(now: { 0 }, random: { _ in 0 }))
         store.send(.willQuit(openSeconds: nil))
-        return reduce(&s, .willQuit(openSeconds: nil), Dependencies(now: { 0 }, random: { _ in 0 }))
+        return reduceDeep(&s, .willQuit(openSeconds: nil), Dependencies(now: { 0 }, random: { _ in 0 }))
     }
 
     @Test func aQuitOnSpotifyTellsTheSpotifyPlayer() {

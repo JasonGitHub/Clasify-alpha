@@ -4,7 +4,7 @@ import Testing
 
 /// #1170: the Duo inner display's background, Designer 2's recipe (`bg.py`). The numbers come
 /// from a Python copy of this code; on the mock's covers that copy gives the mock's tints within
-/// 0.003 (Abbey Road #32434c, Demon Days #1d3b4c).
+/// 0.003 (#32434c and #1d3b4c on two of them).
 struct InnerBackdropTests {
     /// A cover of one color, or of two halves (left, right).
     func cover(_ left: [UInt8], _ right: [UInt8]? = nil, side: Int = 8) -> [UInt8] {

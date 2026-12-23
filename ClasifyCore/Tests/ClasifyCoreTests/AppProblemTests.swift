@@ -5,7 +5,7 @@ import Testing
 /// CLA-97, A4: `app_problem` from MetricKit's crash and hang reports.
 @Suite struct AppProblemTests {
     func events(_ s: inout AppState, _ action: Action) -> [BetaEvent] {
-        reduce(&s, action, Dependencies(now: { 100 }, random: { _ in 0 })).compactMap { (fx: Effect) -> BetaEvent? in
+        reduceDeep(&s, action, Dependencies(now: { 100 }, random: { _ in 0 })).compactMap { (fx: Effect) -> BetaEvent? in
             if case .track(let event) = fx { return event }
             return nil
         }

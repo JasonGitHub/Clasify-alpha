@@ -71,7 +71,7 @@ import Testing
     @Test func theReducerChangesNothingElse() {
         var s = mainMenu()
         let before = s
-        let fx = reduce(&s, .outsideMusic(playing: true, song: true), Dependencies(now: { 200 }, random: { _ in 0 }))
+        let fx = reduceDeep(&s, .outsideMusic(playing: true, song: true), Dependencies(now: { 200 }, random: { _ in 0 }))
         #expect(fx.isEmpty && s.stack == before.stack && s.isPlaying == before.isPlaying && s.outsideAt == 200)
     }
 }

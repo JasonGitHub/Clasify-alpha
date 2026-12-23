@@ -111,7 +111,7 @@ import Testing
         store.send(.menu)
         #expect(store.timeline.text(at: 50).hasPrefix("path@-0.0 menu@-0.0"))
         var s = mainMenu()
-        let fx = reduce(&s, .note(.sleep), Dependencies(now: { 50 }, random: { _ in 0 }))
+        let fx = reduceDeep(&s, .note(.sleep), Dependencies(now: { 50 }, random: { _ in 0 }))
         #expect(fx.isEmpty && s == mainMenu())
     }
 }

@@ -17,7 +17,7 @@ import Testing
     func events(_ s: inout AppState, _ actions: Action..., now: Double) -> [BetaEvent] {
         var e = Dependencies(now: { now }, random: { _ in 0 })
         e.timeZone = tokyo
-        return actions.flatMap { reduce(&s, $0, e) }.compactMap { (fx: Effect) -> BetaEvent? in
+        return reduceDeep(&s, actions, e).compactMap { (fx: Effect) -> BetaEvent? in
             // `app_closed` at a quit has its own tests (AppClosedTests).
             if case .track(let event) = fx, event.name != "app_closed" { return event }
             return nil
