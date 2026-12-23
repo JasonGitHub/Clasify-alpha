@@ -103,7 +103,8 @@ import Testing
                 }
             }
             .frame(width: 300, height: 300)
-            .environment(\.pocketMeasures, .phone)
+            // The default 30 draws a second in a move (not the phone's 120): enough for this check,
+            // and lighter on the Mac that runs the other window tests at the same time.
             .environment(\.reduceMotionOverride, false)
         }
     }

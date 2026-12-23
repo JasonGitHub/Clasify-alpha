@@ -26,34 +26,69 @@ import Testing
     }
 
     /// How a drawn line ends inside `box` (design points): `end`, the right edge of its ink;
-    /// `last`, the brightest pixel in its last 3 points; `body`, the brightest 26 to 40 points
-    /// before the end; `ground`, the darkest in that last 40.
+    /// `last`, the most light over its column's ground in its last 3 points; `body`, the same 26
+    /// to 40 points before the end. Each column's ground is its darkest pixel, so a background
+    /// that brightens to one side (the album's gradient, the strip's light) is not read as ink
+    /// (the first Mac run of this check, on 8c156a3, ended every line at the box's edge).
     struct Ending { var end: Double, last: Int, body: Int, ground: Int }
 
     func ending(_ b: NSBitmapImageRep, _ box: CGRect, scale: Int = InnerAlbumScreenSnapshotTests.scale) -> Ending? {
         let k = Double(scale)
         let ys = Int(box.minY * k)..<Int(box.maxY * k), xs = Int(box.minX * k)..<Int(box.maxX * k)
-        var ground = 255
-        for y in ys { for x in xs { ground = min(ground, light(b, x, y)) } }
-        // The ink's right edge: the last column with a pixel clearly over the ground.
-        guard let endX = xs.reversed().first(where: { x in ys.contains { light(b, x, $0) > ground + 14 } }) else { return nil }
-        func brightest(_ from: Double, _ to: Double) -> Int {
-            var m = 0
-            for x in max(xs.lowerBound, endX - Int(to * k))...max(xs.lowerBound, endX - Int(from * k)) {
-                for y in ys { m = max(m, light(b, x, y)) }
+        // Each column's most light over its own darkest pixel.
+        var over: [Int: Int] = [:]
+        for x in xs {
+            var low = 255, high = 0
+            for y in ys {
+                let l = light(b, x, y)
+                low = min(low, l)
+                high = max(high, l)
             }
-            return m
+            over[x] = high - low
         }
-        return Ending(end: Double(endX + 1) / k, last: brightest(0, 3), body: brightest(26, 40), ground: ground)
+        // The ink's right edge: the last column clearly over its ground.
+        guard let endX = xs.reversed().first(where: { (over[$0] ?? 0) > 14 }) else { return nil }
+        func most(_ from: Double, _ to: Double) -> Int {
+            let lo = max(xs.lowerBound, endX - Int(to * k)), hi = max(xs.lowerBound, endX - Int(from * k))
+            return (lo...hi).map { over[$0] ?? 0 }.max() ?? 0
+        }
+        return Ending(end: Double(endX + 1) / k, last: most(0, 3), body: most(26, 40), ground: 0)
+    }
+
+    /// The left edge of the rightmost piece of ink in `box` (a row's time), apart from ink on its
+    /// left (the faded name) by at least `gap` points of no ink.
+    func rightPiece(_ b: NSBitmapImageRep, _ box: CGRect, gap: Double = 4, scale: Int = InnerAlbumScreenSnapshotTests.scale) -> Double? {
+        let k = Double(scale)
+        let ys = Int(box.minY * k)..<Int(box.maxY * k), xs = Int(box.minX * k)..<Int(box.maxX * k)
+        func ink(_ x: Int) -> Bool {
+            var low = 255, high = 0
+            for y in ys {
+                let l = light(b, x, y)
+                low = min(low, l)
+                high = max(high, l)
+            }
+            return high - low > 60
+        }
+        var left: Int?, empty = 0
+        for x in xs.reversed() {
+            if ink(x) {
+                left = x
+                empty = 0
+            } else if left != nil {
+                empty += 1
+                if Double(empty) >= gap * k { break }
+            }
+        }
+        return left.map { Double($0) / k }
     }
 
     /// The line runs to `right` (within a space) and fades out there: its last 3 points are under
-    /// 45 % of its body's light over the ground. A "…" ends in full-light dots.
+    /// 60 % of its body's light over the ground. A "…" ends in full-light dots.
     func fadesOut(_ e: Ending?, right: Double, _ what: String) {
         guard let e else { Issue.record("\(what): no ink"); return }
         let body = e.body - e.ground, last = e.last - e.ground
         #expect(body > 80, "\(what): no text before the end \(e)")
-        #expect(Double(last) < 0.45 * Double(body), "\(what): the end is not faded (a \"…\"?) \(e)")
+        #expect(Double(last) < 0.6 * Double(body), "\(what): the end is not faded (a \"…\"?) \(e)")
         // Up to a space short: the cut may fall in a word gap, under the faded end.
         #expect(e.end >= right - 8 && e.end <= right + 1, "\(what): the line does not run to its room's edge \(right): \(e)")
     }
@@ -72,7 +107,7 @@ import Testing
         let fade = try draw(FadeLine(text))
         let box = CGRect(x: 10, y: 10, width: 258, height: 25)
         let d = try #require(ending(dots, box, scale: 3)), f = try #require(ending(fade, box, scale: 3))
-        #expect(Double(d.last - d.ground) >= 0.45 * Double(d.body - d.ground), "the check misses a \"…\": \(d)")
+        #expect(Double(d.last - d.ground) >= 0.6 * Double(d.body - d.ground), "the check misses a \"…\": \(d)")
         fadesOut(f, right: 268, "FadeLine")
     }
 
@@ -156,9 +191,10 @@ import Testing
             for row in [1, 2] {
                 let top = m.pagesTop + Double(h.height) + 2 + Double(row) * m.row
                 let rowRight = right - Double(h.listTrailing) - 12
-                let time = try #require(InnerPageHeaderTests().ink(shot, CGRect(x: rowRight - 50, y: top + 8, width: 50, height: 28), level: 140),
+                // The time: the rightmost piece of ink (the name's faded end can reach into this box).
+                let time = try #require(rightPiece(shot, CGRect(x: rowRight - 60, y: top + 8, width: 60, height: 28)),
                                         "\(what) row \(row + 1): no time")
-                let nameRight = time.minX - Double(h.rowGap)
+                let nameRight = time - Double(h.rowGap)
                 fadesOut(ending(shot, CGRect(x: page + 40, y: top + 10, width: nameRight - page - 40, height: 24)),
                          right: nameRight, "\(what) row \(row + 1)")
             }
