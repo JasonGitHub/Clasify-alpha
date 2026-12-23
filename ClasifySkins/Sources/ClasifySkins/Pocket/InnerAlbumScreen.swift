@@ -12,7 +12,10 @@ struct InnerAlbumScreen: View {
     /// Backgrounds already made, by album ID. Tests pass them in: `ImageRenderer` runs no task.
     var backdrops: [String: CGImage] = [:]
     var input: @MainActor (Action) -> Void = { _ in }
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.reduceMotionOverride) private var reduceMotionOverride  // tests only (as CLA-394)
+    /// The system's Reduce Motion, unless a test sets `reduceMotionOverride` (the CI Mac has it on).
+    private var reduceMotion: Bool { PocketScreen.reduceMotion(system: systemReduceMotion, override: reduceMotionOverride) }
     /// The background pictures, kept outside the glide's frames (`.id(end)` below).
     @State private var cache = InnerBackdropCache()
     /// The finger on the open album, while it is down; outside the glide's frames too, so a
