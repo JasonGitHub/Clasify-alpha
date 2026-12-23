@@ -294,12 +294,13 @@ import Testing
         #expect(InnerGlideSchedule(until: start).entries(from: start, mode: .normal) == [start])
     }
 
-    @Test func theBackgroundCacheKeepsFourAndNeverTheDrawnOnes() throws {
+    @Test func theBackgroundCacheKeepsTwelveAndNeverTheDrawnOnes() throws {
         let picture = try #require(PocketSnapshotTests.flatCover("c1"))
         let cache = InnerBackdropCache()
-        for i in 0..<6 { cache.add(picture, for: "a\(i)", keeping: ["a\(i)", "a0"]) }
-        // a0 stays while it is drawn; the oldest others go first.
-        #expect(Set(cache.made.keys) == ["a0", "a3", "a4", "a5"])
+        for i in 0..<16 { cache.add(picture, for: "a\(i)", keeping: ["a\(i)", "a0"]) }
+        // a0 stays while it is drawn; the oldest others go first (#1247: 12, about 0.5 MB).
+        #expect(InnerBackground.kept == 12)
+        #expect(Set(cache.made.keys) == Set(["a0"] + (5..<16).map { "a\($0)" }))
         #expect(cache.made.count == InnerBackground.kept)
     }
 }

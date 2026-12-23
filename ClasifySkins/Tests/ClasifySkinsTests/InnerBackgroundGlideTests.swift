@@ -197,4 +197,35 @@ import Testing
         let most = steps.max() ?? 0
         #expect(most <= max(8, apart * 2 / 5), "the colour jumped \(most) in one frame (steps \(steps))")
     }
+
+    /// The frame clock runs only while the colour moves: at rest after a move it draws no more
+    /// frames. Also prints the background's draw cost per frame during a drag (#1248 is open on
+    /// the same screen).
+    @Test func theClockStopsAtRestAndADragFrameStaysCheap() async throws {
+        let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: Array(0...6))
+        defer { rig.close() }
+        try await Self.wait(0.6)
+        let clock = ContinuousClock()
+        var spent = Duration.zero
+        var place = 1.0
+        for _ in 0..<60 {
+            place += 0.03
+            rig.model.place = place
+            spent += clock.measure {
+                rig.window.contentView?.layoutSubtreeIfNeeded()
+                rig.window.displayIfNeeded()
+            }
+            try await Self.wait(1.0 / 60)
+        }
+        let ms = Double(spent.components.attoseconds) / 1e15 / 60 + Double(spent.components.seconds) * 1000 / 60
+        print("Inner background glide d: a drag frame's update and draw, \(String(format: "%.2f", ms)) ms on average")
+        // The ease settles in about 0.4 s; then no frame is drawn.
+        try await Self.wait(0.8)
+        let before = rig.cache.frames
+        try await Self.wait(0.5)
+        let after = rig.cache.frames
+        print("Inner background glide d: frames at rest \(before) then \(after)")
+        #expect(after == before, "the background drew \(after - before) frames at rest")
+        #expect(before > 10, "the clock drew only \(before) frames during the drag")
+    }
 }
