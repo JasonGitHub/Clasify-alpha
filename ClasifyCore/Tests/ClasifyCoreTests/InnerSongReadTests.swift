@@ -215,4 +215,26 @@ import Testing
         #expect(read.contains(.fetchTracks(token: unread.inner.load?.token ?? -1, playlist: Playlist.libraryID)))
         #expect(unread.stack == [Frame(screen: .main)])
     }
+
+    /// Codex on the Core set (12-23): a failed read stays after the same entry's songs were read
+    /// elsewhere (the outer Cover Flow, after a fold). Back wide, the page shows the songs, not
+    /// Can't Reach, and Try Again has nothing to do.
+    @Test func aFailedReadGivesWayWhenTheSongsWereReadElsewhere() {
+        var s = mixInTheMiddle()
+        send(&s, tap(s), now: 103)
+        let token = s.inner.songs?.token ?? -1
+        send(&s, .tracksLoaded(token: token, playlist: Self.mix, tracks: nil), now: 104)
+        #expect(s.innerPage == .cantReach)
+        send(&s, .screenShape(.tall), now: 105)
+        // The front's own read of the same playlist, as its `.tracksLoaded` leaves it.
+        if let i = s.library.firstIndex(where: { $0.id == Self.mix }) { s.library[i].tracks = Self.songs }
+        s.loadedTracks.insert(Self.mix)
+        send(&s, .screenShape(.wide), now: 106)
+        #expect(s.innerAlbum?.id == Self.mix)
+        if !s.inner.open { send(&s, tap(s), now: 107) }
+        #expect(s.inner.open && s.innerPage == .songs && !s.innerRetries)
+        send(&s, .albumClose, now: 108)
+        send(&s, tap(s), now: 109)  // read before: the old failure is gone
+        #expect(s.innerPage == .songs && s.inner.songs == nil)
+    }
 }
