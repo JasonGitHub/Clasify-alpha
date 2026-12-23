@@ -154,6 +154,9 @@ enum FirstMusic {
     }
     /// The light screen comes in (`wh`): a doubled smoothstep.
     static func light(at t: Double) -> Double { FirstHello.smooth(FirstHello.smooth((t - 1.8) / (read - 1.2))) }
+    /// #1203: how much of the silk is drawn in the flow's clear layer (the rest is drawn on the
+    /// screen, as Hello draws it). It follows the light screen: 0 until 1.8 s, 1 from 6.4 s.
+    static func silkInLayer(at t: Double) -> Double { light(at: t) }
     /// The silk and the pen turn from added light to normal color (`SW`).
     static func blend(at t: Double) -> Double { FirstHello.smooth((light(at: t) - 0.2) / 0.6) }
     /// The bottom line's turn (`tc`): its color snaps from white to #1b1f24 at 0.5, in the middle
@@ -519,16 +522,28 @@ struct FirstMusicView: View {
                 FirstHello.drawBackground(&context, size: size, glow: 1 - letGo)
                 FirstMusic.drawLight(&context, size: size, opacity: still ? 1 : FirstMusic.light(at: t))
                 let silkLight = still ? 1 : FirstMusic.blend(at: t)
+                // #1203: the silk goes on from Hello's own fade in, so Allow changes nothing in it.
                 let silkOpacity = (still ? 1 : 1 + 0.25 * FirstHello.smooth(t / 1.1)) * fade
+                    * (still ? 1 : FirstHello.silk(at: helloTime + t))
+                let inLayer = still ? 1 : FirstMusic.silkInLayer(at: t)
+                let setAt = (flow.allSetAt ?? flow.exitAt ?? now) - (flow.startAt ?? now)
+                // The covers ride the same (slowed) waves as the silk; only their x moves on
+                // the plain clock (Designer 2, 12-19: the mock had them on the plain clock).
+                let waves = still ? 0 : FirstMusic.silkClock(clock, t: t, setAt: setAt)
+                // #1203: while the screen is dark the silk is drawn on it as Hello draws it; it
+                // moves into the clear layer as the screen turns light.
+                if inLayer < 1 {
+                    FirstHello.drawSilk(&context, clock: waves, opacity: silkOpacity * (1 - inLayer), light: silkLight,
+                                        yScale: welcomeSilk)
+                }
                 // The mock draws the silk, the pen and the covers on one clear canvas over the
                 // screens: its added light ('lighter') adds to that canvas only, so on the light
                 // screen it stays colored and never washes out to white.
                 context.drawLayer { layer in
-                    let setAt = (flow.allSetAt ?? flow.exitAt ?? now) - (flow.startAt ?? now)
-                    // The covers ride the same (slowed) waves as the silk; only their x moves on
-                    // the plain clock (Designer 2, 12-19: the mock had them on the plain clock).
-                    let waves = still ? 0 : FirstMusic.silkClock(clock, t: t, setAt: setAt)
-                    FirstHello.drawSilk(&layer, clock: waves, opacity: silkOpacity, light: silkLight, yScale: welcomeSilk)
+                    if inLayer > 0 {
+                        FirstHello.drawSilk(&layer, clock: waves, opacity: silkOpacity * inLayer, light: silkLight,
+                                            yScale: welcomeSilk)
+                    }
                     drawFlow(&layer, t: still ? FirstMusic.read + 1 : t, clock: waves, fade: fade,
                              wordFade: FirstMusic.wordFade(at: now, exitAt: flow.exitAt), still: still,
                              images: images, shown: shown) { places[$0] ?? 650 }

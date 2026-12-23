@@ -91,4 +91,17 @@ import Testing
         let control = try silkChange(a, b, scale: scale), step = try silkChange(b, c, scale: scale)
         #expect(step <= 3 * control + 0.15, "Allow at Hello's \(helloTime) s: the silk's mean colour changed \(step) levels at the hand-over, \(control) between two Hello frames")
     }
+
+    /// The fix changes only the turn: from 6.4 s after Allow the silk is drawn as before (all in
+    /// the flow's clear layer, at the flow's own strength), so those frames stay as they were.
+    /// Before Allow Hello draws the screen, and the fix does not touch it.
+    @Test(arguments: [0.0, 1.25, 3.75, 12])
+    func fromTheLightScreenOnTheSilkIsDrawnAsBefore(helloTime: Double) {
+        for t in stride(from: FirstMusic.read + 0.6, through: 12, by: 0.05) {
+            #expect(FirstMusic.silkInLayer(at: t) == 1, "t \(t): part of the silk is still on the screen")
+            #expect(FirstHello.silk(at: helloTime + t) == 1, "t \(t): Hello's fade in still dims the silk")
+        }
+        // While the screen is dark the silk is all on the screen, as Hello draws it.
+        for t in stride(from: 0, through: 1.8, by: 0.05) { #expect(FirstMusic.silkInLayer(at: t) == 0) }
+    }
 }
