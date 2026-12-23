@@ -270,8 +270,9 @@ struct InnerSongsWait: View {
         }
     }
 
-    /// The time the shapes are fully shown, for the still timeline.
-    static func reveal(since: Double) -> [Date] { [Date(timeIntervalSinceReferenceDate: since + 0.4)] }
+    /// A time after the shapes are fully shown (0.4 s), for the still timeline; 0.5 so that
+    /// rounding cannot leave them at 0.9999 (Codex on #1211).
+    static func reveal(since: Double) -> [Date] { [Date(timeIntervalSinceReferenceDate: since + 0.5)] }
 
     /// Nothing for 0.2 s, then the shapes come in over 0.2 s.
     static func opacity(at t: Double, since: Double) -> Double { min(1, max(0, (t - since - 0.2) / 0.2)) }
