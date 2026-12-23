@@ -144,6 +144,14 @@ import Testing
         #expect(gray(rgb(shot, play + 20, mid)) > 200, "the side bar's ring")
     }
 
+    @Test func theKeysActOnTheSongThatPlaysWhateverScreenIsUnder() {
+        // Codex on #1214: a plain `.prev` moved a Cover Flow that the outer display keeps.
+        var s = Self.screen(t: 50, playing: true)
+        #expect(InnerBar.keys(s) == [.transport(.prev), .transport(.playPause), .transport(.next)])
+        s.current = nil
+        #expect(InnerBar.keys(s) == [.transport(.prev), .barPlay, .transport(.next)])
+    }
+
     // Shuffle and Repeat: the keys alone on black, 1x and 3x. The Shuffle key is x 0 to 44, Repeat
     // 43 to 87; each mark 23 x 20.125 in the middle of its key, at 1.4375 points a drawing unit.
     static let markLeft = (44 - 23) / 2.0, markTop = (44 - 20.125) / 2.0, unit = 1.4375

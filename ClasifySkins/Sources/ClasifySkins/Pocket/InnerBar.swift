@@ -25,16 +25,14 @@ struct InnerBar: View {
                 Button { input(.barSongTap) } label: { song(ref, toast: toast) }
                     .buttonStyle(InnerPressStyle())
                     .accessibilityLabel("Show the playing album")
-                key(.prev, "Previous song") { InnerBarArrow().frame(width: Self.arrow, height: Self.arrow) }
-                // Nothing played yet: Play starts the bar's song (`.barPlay`); else it is the
-                // lock card's key, which plays or pauses the song that plays.
-                key(state.current == nil ? Action.barPlay : Action.transport(.playPause), state.isPlaying ? "Pause" : "Play") {
+                key(Self.keys(state)[0], "Previous song") { InnerBarArrow().frame(width: Self.arrow, height: Self.arrow) }
+                key(Self.keys(state)[1], state.isPlaying ? "Pause" : "Play") {
                     ZStack {
                         InnerBarRing(fraction: Self.ring(state, ref))
                         InnerBarPlayMark(playing: state.isPlaying).frame(width: Self.mark, height: Self.mark)
                     }
                 }
-                key(.transport(.next), "Next song") {
+                key(Self.keys(state)[2], "Next song") {
                     InnerBarArrow().scaleEffect(x: -1, y: 1).frame(width: Self.arrow, height: Self.arrow)
                 }
             }
@@ -90,6 +88,14 @@ struct InnerBar: View {
         Button { input(action) } label: { label().frame(width: Self.button, height: Self.button).contentShape(Circle()) }
             .buttonStyle(InnerPressStyle())
             .accessibilityLabel(name)
+    }
+
+    /// The three keys' actions: previous, play/pause, next. They are the lock card's keys, which act
+    /// on the song that plays whatever screen the outer display keeps under this one (Codex on
+    /// #1214: a plain `.prev` moved a Cover Flow kept there). With nothing played yet, Play starts
+    /// the bar's song (`.barPlay`).
+    static func keys(_ state: AppState) -> [Action] {
+        [.transport(.prev), state.current == nil ? .barPlay : .transport(.playPause), .transport(.next)]
     }
 
     /// The ring's share of the bar's song: none with nothing played (spec 7), else its place.
