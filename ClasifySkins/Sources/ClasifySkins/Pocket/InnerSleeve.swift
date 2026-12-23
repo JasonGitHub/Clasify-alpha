@@ -294,7 +294,7 @@ struct InnerSongsWait: View {
         .padding(EdgeInsets(top: 2, leading: 16, bottom: 0, trailing: 12))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .clipped()
-        .mask(LinearGradient(stops: [.init(color: .black, location: 1 - 36 / 356), .init(color: .clear, location: 1)],
+        .mask(LinearGradient(stops: [.init(color: .black, location: 1 - CGFloat(36) / 356), .init(color: .clear, location: 1)],
                              startPoint: .top, endPoint: .bottom))
         .opacity(Self.opacity(at: t, since: since))
         .accessibilityElement()
