@@ -146,7 +146,7 @@ struct InnerSongPage: View {
                 .opacity(1 - turn / 180)
                 .allowsHitTesting(false)
         }
-        .overlay { Color.black.opacity(0.55 * sin(min(90, turn) * .pi / 180)).allowsHitTesting(false) }
+        .overlay { Color.black.opacity(0.55 * sin(Double(min(90, turn)) * Double.pi / 180)).allowsHitTesting(false) }
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 14, topTrailingRadius: 14))
     }
 }
