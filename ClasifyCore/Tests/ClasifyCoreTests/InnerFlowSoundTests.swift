@@ -26,7 +26,9 @@ import Testing
             let clock = self.clock
             var env = Dependencies(now: { clock.now }, random: { _ in 0 })
             env.sleep = { clock.wait($0) }
-            store = Store(player: FakePlayer(), library: FakeLibrary(), state: s, env: env, platform: .phone)
+            let library = FakeLibrary()
+            library.words = .appleMusic  // the store takes the library's words: Apple Music's albums
+            store = Store(player: FakePlayer(), library: library, state: s, env: env, platform: .phone)
             store.onFlowTick = { [unowned self] in ticks.append(clock.now) }
             #expect(store.state.innerShows && store.state.innerIndex == middle)
             #expect(abs(store.state.innerPlace(at: 100) - Double(middle)) < 1e-6)  // the glide from 0 s rests

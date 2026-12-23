@@ -34,7 +34,12 @@ public enum HapticFeel: Equatable, Sendable {
         case .toggleShuffle, .cycleRepeat: return .icon  // light (Jason 09:34 JST 12-15)
         default: break
         }
-        return nil
+        guard state.innerShows else { return nil }
+        switch action {
+        case .flowTap(let index): return index == state.innerIndex ? .press : nil
+        case .albumClose, .songTap, .barPlay, .barSongTap, .transport: return .press
+        default: return nil
+        }
     }
 
     /// The tap for `event` at `level`, or nil for none.

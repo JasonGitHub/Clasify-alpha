@@ -356,7 +356,7 @@ public struct PocketSkin: View {
     /// compared with its middle album (`innerIndex`), not with the outer screen's row; a side
     /// cover's click and tap come from the store (`Store.onFlowTick`).
     public static func clicksOnInput(_ action: Action, in state: AppState) -> Bool {
-        state.clicker && clicks(action, sel: state.top.sel)
+        state.clicker && clicks(action, sel: state.innerShows ? state.innerIndex : state.top.sel)
     }
 
     /// A button press clicks when the Clicker setting is on. A wheel step clicks in the app,
