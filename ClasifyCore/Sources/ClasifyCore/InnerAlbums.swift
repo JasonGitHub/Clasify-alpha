@@ -130,6 +130,7 @@ public enum InnerStripPhysics {
     /// the finger moves with it (`fingerX`). Cost: closed form past the first side place, else
     /// at most 40 halvings of a cubic (well under 10 µs a touch).
     public static func travel(forFinger dx: Double, start: Double, under: Int, in m: InnerMeasures) -> Double {
+        if dx == 0 { return 0 }  // a finger that has not moved leaves the strip exactly where it was
         let d0 = Double(under) - start, goal = fingerX(d0, in: m) + dx
         // `fingerX(d0 + t)` rises with t: find t with it at `goal`.
         if abs(goal) >= m.first { return (goal < 0 ? -1 : 1) * abs(goal) / m.first - d0 }
