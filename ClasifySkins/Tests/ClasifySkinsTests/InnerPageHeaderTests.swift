@@ -80,7 +80,9 @@ import Testing
         // Shuffle and Repeat on the second line's row: marks from x 693.5 to 735.5 + 23, top 61.9.
         let keys = try #require(ink(shot, CGRect(x: 680, y: 50, width: right - 680, height: 40)), "no keys")
         #expect(abs(keys.minX - 693.5) <= 1.5 && abs(keys.maxX - 758.5) <= 1.5, "keys \(keys)")
-        #expect(abs(keys.minY - 61.9) <= 1.5 && abs(keys.maxY - 82) <= 1.5, "keys \(keys)")
+        // Set #1243: 61.9 to 82 is the marks' 20.1 high frame; their ink is lower than the frame
+        // (16.3 high on the Mac run of 8066aea: 64.0 to 80.3), in the frame and in its middle.
+        #expect(keys.minY >= 61.9 - 0.5 && keys.maxY <= 82 + 0.5 && abs(keys.midY - 71.95) <= 1.5, "keys \(keys)")
         // The title from x 500 (a bold A starts at its left edge), on the line from y 38.
         let title = try #require(ink(shot, CGRect(x: m.spine + 4, y: 34, width: 150, height: 29)), "no title")
         #expect(title.minX >= 500 && title.minX <= 502, "title \(title)")
