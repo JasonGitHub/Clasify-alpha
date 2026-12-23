@@ -1,0 +1,87 @@
+import AppKit
+import ClasifyCore
+import SwiftUI
+import Testing
+
+@testable import ClasifySkins
+
+/// #1252 (P3, Jason on build 177: "we have a no ... policy"): the album screen's bars never draw
+/// "…". A text wider than its room stays on one line from the left, cut at the room's right edge,
+/// and its last 22 points fade out (spec `sideways/no-dots-header/spec.md`, part 1). The Duo bar's
+/// song and artist also scroll with Now Playing's rule. Pictures for the MATCH go to
+/// `SNAPSHOT_DIR/duo-inner-bar/no-dots-*` at 3x.
+@Suite @MainActor struct InnerNoDotsBarTests {
+    let bar = InnerBarSnapshotTests()
+    static let longTitle = "A Very Long Song Name That Runs On Past The Bar"  // made up: no real names in pictures
+    static let longArtist = "The Long Name Band With A Very Long Name Too"
+    static let longToast = "This is a long message that does not fit in the bar at all"
+
+    // The Duo bar (500 x 64 at x 225.5, y 572): the words start at 225.5 + 10 + 44 + 12 and have
+    // 278 points (the keys, 3 x 44 with 4 between, and the 12 right padding take the rest).
+    static let duo = InnerMeasures.duo
+    static let duoWords = duo.barLeft + 10 + 44 + 12, duoEnd = duoWords + 278
+    static let duoTitleTop = duo.barTop + 13, duoArtistTop = duo.barTop + 33, duoMid = duo.barTop + 32
+    // The bar on its side: words x 238 to 610, the bar's middle at y 382.
+    static let side = CGSize(width: 956, height: 440), sideWords = 238.0, sideEnd = 610.0, sideMid = 382.0
+
+    static func long(t: Double = 31) -> AppState {
+        var s = InnerBarSnapshotTests.screen(t: t, playing: true)
+        s.library[0].tracks[4].title = longTitle
+        s.library[0].tracks[4].artist = longArtist
+        return s
+    }
+
+    static func toast(_ s: AppState) -> AppState {
+        var s = s
+        s.toast = longToast; s.toastUntil = 200
+        return s
+    }
+
+    /// A long line is cut, not shortened with "…": the words reach into the fade (bright just
+    /// before it starts) and the last 3 points before the room's edge are faded out. With "…" the
+    /// words stop early and the last dot sits at the edge.
+    func expectFaded(_ b: NSBitmapImageRep, end: Double, top: Double, height: Double, _ what: String) {
+        let before = bar.brightest(b, x: end - 40, y: top, w: 14, h: height)
+        let edge = bar.brightest(b, x: end - 3, y: top, w: 3, h: height)
+        #expect(before > 190, "\(what): the words do not reach the fade (\(before))")
+        #expect(edge < 150, "\(what): the edge is not faded, a \"…\"? (\(edge))")
+    }
+
+    @Test func theDuoBarsLongSongAndArtistFadeAtTheirEnd() throws {
+        let b = try bar.render(Self.long(), "no-dots-duo-long", time: 0)
+        expectFaded(b, end: Self.duoEnd, top: Self.duoTitleTop + 3, height: 14, "Duo bar song")
+        expectFaded(b, end: Self.duoEnd, top: Self.duoArtistTop + 2, height: 12, "Duo bar artist")
+    }
+
+    @Test func theDuoBarsLongSongScrollsWithNowPlayingsTiming() throws {
+        let rest = try bar.render(Self.long(), "no-dots-duo-long-rest", time: 0)
+        let moving = try bar.render(Self.long(), "no-dots-duo-long-moving", time: 1.5 + 4)  // 112 points on
+        var differ = 0
+        for y in stride(from: Self.duoTitleTop + 2, to: Self.duoTitleTop + 18, by: 1) {
+            for x in stride(from: Self.duoWords, to: Self.duoEnd - 22, by: 1)
+            where abs(bar.gray(bar.rgb(rest, x, y)) - bar.gray(bar.rgb(moving, x, y))) > 60 { differ += 1 }
+        }
+        #expect(differ > 300, "the Duo bar's long song does not move: \(differ)")
+    }
+
+    @Test func aLongMessageInTheDuoBarFadesAtItsEnd() throws {
+        let b = try bar.render(Self.toast(Self.long()), "no-dots-duo-message")
+        expectFaded(b, end: Self.duoEnd, top: Self.duoMid - 7, height: 14, "Duo bar message")
+    }
+
+    @Test func aLongMessageInTheBarOnItsSideFadesAtItsEnd() throws {
+        let b = try bar.render(Self.toast(Self.long()), size: Self.side, "no-dots-side-message")
+        expectFaded(b, end: Self.sideEnd, top: Self.sideMid - 7, height: 14, "side bar message")
+    }
+
+    @Test func theBarsSourceHasNoTailTruncation() throws {
+        // #1252: no `.truncationMode(.tail)` and no "…" in the bar files.
+        let pocket = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/ClasifySkins/Pocket")
+        for name in ["InnerBar.swift", "InnerLineBar.swift"] {
+            let text = try String(contentsOf: pocket.appendingPathComponent(name), encoding: .utf8)
+            #expect(!text.contains(".truncationMode(.tail)"), "\(name) still truncates with \"…\"")
+            #expect(!text.contains("\u{2026}"), "\(name) holds a \"…\"")
+        }
+    }
+}
