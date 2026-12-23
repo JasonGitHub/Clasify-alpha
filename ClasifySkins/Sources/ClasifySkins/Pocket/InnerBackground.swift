@@ -5,11 +5,16 @@ import SwiftUI
 /// (`InnerBackdrop`), fading to the next album's during a swipe, under a fine grain. Until an
 /// album's picture is made, and with no cover, the states' neutral dark (#36404a to #1b2026).
 ///
+/// #1247 (Designer 2's rule, 12-23): the colour aims at the blend by the strip's place and eases
+/// to it in about 0.25 s (`InnerBackdropEase`), so a fast swipe never cuts; a picture not ready
+/// keeps the last ready blend; the dark shows only for an album with no cover and before any
+/// picture is ready. The frame clock runs only while the colour moves (its frames end when the
+/// ease settles) and adds no work at rest.
+///
 /// Where the pictures are made, and how many stay: `InnerBackdrop.make` runs off the main thread,
 /// in a detached task of this view (`made`), from the cover already in memory (`artwork`). Each
-/// picture is 119 x 84 pixels (about 40 KB). The view keeps the pictures of the two albums it
-/// draws and the last ones before them, at most `kept` in all, in memory only. Nothing is
-/// written to disk, and no cover is loaded for it.
+/// picture is 119 x 84 pixels (about 40 KB). It keeps at most `kept` pictures (about 0.5 MB), in
+/// memory only. Nothing is written to disk, and no cover is loaded for it.
 struct InnerBackground: View {
     let state: AppState
     let place: Double
@@ -23,8 +28,9 @@ struct InnerBackground: View {
     @Environment(\.artwork) private var artwork
     private var made: [String: CGImage] { cache.made }
 
-    /// Pictures kept in memory: the two drawn and two before them.
-    static let kept = 4
+    /// Pictures kept in memory: the blend's (`InnerBackdropEase.most`), the two drawn, and two
+    /// more; 12 x 40 KB, about 0.5 MB.
+    static let kept = InnerBackdropEase.most + 4
 
     var body: some View {
         let albums = state.coverFlowAlbums
@@ -32,24 +38,46 @@ struct InnerBackground: View {
         let first = shown.map { albums[$0.album].id }
         let next = shown.map { albums[$0.next].id }
         let wanted = [first, next].compactMap { $0 }
-        // A new task when a wanted cover comes into memory, so its picture is made then.
-        let covers = wanted.map { cover($0) }
-        let key = zip(wanted, covers).map { $0 + ($1 == nil ? "-" : "+") }
+        let ease = cache.ease
+        let target = shown.map { s in
+            InnerBackdropEase.target(album: albums[s.album].id, next: albums[s.next].id, share: s.share,
+                                     ready: { picture($0) != nil }, noCover: noCover, last: ease.target)
+        } ?? [InnerBackdropEase.dark: 1]
+        // The clock runs only while the colour moves: its frames end when the ease settles
+        // (`InnerGlideSchedule`, 120 a second), and a new aim gives it new frames.
+        let until = ease.isEmpty ? nil : Date(timeIntervalSinceReferenceDate: ease.settleTime)
+        // A new task when a drawn album's cover comes into memory, so its picture is made then.
+        let key = wanted.map { $0 + (cover($0) == nil ? "-" : "+") }
         ZStack {
             // The mock's `radial-gradient(90% 90% at 50% 20%, #36404a, #1b2026)`.
             EllipticalGradient(colors: [Color(hex: 0x36404a), Color(hex: 0x1b2026)], center: UnitPoint(x: 0.5, y: 0.2),
                                startRadiusFraction: 0, endRadiusFraction: 0.9)
-            if let first, let picture = given[first] ?? made[first] {
-                Image(decorative: picture, scale: 1).resizable().interpolation(.high)
-                    .transition(.opacity)
-            }
-            if let next, next != first, let share = shown?.share, share > 0, let picture = given[next] ?? made[next] {
-                Image(decorative: picture, scale: 1).resizable().interpolation(.high).opacity(share)
+            TimelineView(InnerGlideSchedule(until: until)) { context in
+                // Before the first aim (a picture of the screen, the first frame): the target at once.
+                let weights = ease.isEmpty ? target : ease.weights(at: context.date.timeIntervalSinceReferenceDate)
+                let _ = cache.countFrame()
+                ZStack {
+                    // Any fixed order shows the same blend; by ID, so each layer keeps its place.
+                    ForEach(InnerBackdropEase.opacities(weights, order: weights.keys.sorted())) { layer in
+                        if let image = picture(layer.id) {
+                            Image(decorative: image, scale: 1).resizable().interpolation(.high).opacity(layer.opacity)
+                        }
+                    }
+                }
             }
             InnerGrain.image.resizable(resizingMode: .tile)
         }
-        .animation(.easeInOut(duration: 0.3), value: first.flatMap { made[$0] }.map(ObjectIdentifier.init))
+        .onChange(of: target, initial: true) { _, aim in cache.aim(aim) }
         .task(id: key) { await make(wanted) }
+    }
+
+    /// The album's background picture, if made.
+    private func picture(_ id: String) -> CGImage? { given[id] ?? made[id] }
+
+    /// The album has no cover to make a picture from: no cover ID, or each of its covers failed.
+    private func noCover(_ id: String) -> Bool {
+        let ids = CoverSize.ids(small: state.albumCovers[id], large: state.albumLargeCovers[id], pixels: pixels)
+        return ids.isEmpty || ids.allSatisfy { artwork.failed($0) }
     }
 
     /// The album's cover in memory, as the strip draws it.
@@ -63,9 +91,10 @@ struct InnerBackground: View {
             guard let image = cover(id) else { continue }
             let source = InnerBackdropSource(image: image)
             let picture = await Task.detached(priority: .userInitiated) { InnerBackdropSource.picture(of: source.image) }.value
+            // #1247: a picture made is kept, also when the place moved on meanwhile (the task
+            // was cancelled); before, it was dropped and made again while the dark showed.
+            if let picture { cache.add(picture.image, tint: picture.tint, for: id, keeping: ids + cache.ease.ids.sorted()) }
             guard !Task.isCancelled else { return }
-            guard let picture else { continue }
-            cache.add(picture.image, tint: picture.tint, for: id, keeping: ids)
         }
     }
 }
@@ -79,8 +108,16 @@ struct InnerBackground: View {
     /// CLA-402 (Codex on #1223): each open album's song list scroll, in points from its top, so
     /// Keep Screen On's dark copy (drawn with no scroll view) shows the rows where they are.
     @ObservationIgnored var songTops: [String: CGFloat] = [:]
+    /// #1247: the background's blend and its ease.
+    private(set) var ease = InnerBackdropEase()
+    /// Frames the background's clock drew (tests: the clock stops at rest).
+    @ObservationIgnored private(set) var frames = 0
 
     init() {}
+
+    func aim(_ target: [String: Double]) { ease.aim(target, at: Date.timeIntervalSinceReferenceDate) }
+
+    func countFrame() { frames += 1 }
 
     /// Keeps `picture` for `id`; the oldest picture not in `drawn` goes first.
     func add(_ picture: CGImage, tint: InnerBackdrop.RGB? = nil, for id: String, keeping drawn: [String]) {
