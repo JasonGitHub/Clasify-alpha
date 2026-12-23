@@ -209,6 +209,20 @@ struct InnerMessageCover: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: InnerCover.radius, style: .circular)
+        ZStack {
+            // `0 26px 60px rgba(0,0,0,.46)`, worked out as CSS does, under the cover in its own room
+            // as the strip's covers draw theirs (CLA-402: as a `.background` it showed nothing
+            // beside the cover: 46 over a 45 background, mock 38).
+            if let shadow = InnerCoverShadow.css(width: side, height: side, down: 26, blur: 60, alpha: 0.46) {
+                let room = side + 2 * InnerCoverShadow.pad
+                Image(decorative: shadow, scale: 1).resizable().frame(width: room, height: room)
+            }
+            face(shape)
+        }
+        .frame(width: side, height: side)
+    }
+
+    private func face(_ shape: RoundedRectangle) -> some View {
         InnerEmptyCover(side: side, look: InnerEmptyCover.Look(note: false, light: nil))
             .overlay {
                 Group {
@@ -233,14 +247,6 @@ struct InnerMessageCover: View {
             .overlay { shape.strokeBorder(Color.white.opacity(0.1), lineWidth: 0.75) }
             .frame(width: side, height: side)
             .clipShape(shape)
-            .background {
-                // `0 26px 60px rgba(0,0,0,.46)`, worked out as CSS does (CLA-402: the Core
-                // Graphics blur drew it lighter than the mock).
-                if let shadow = InnerCoverShadow.css(width: side, height: side, down: 26, blur: 60, alpha: 0.46) {
-                    let room = side + 2 * InnerCoverShadow.pad
-                    Image(decorative: shadow, scale: 1).resizable().frame(width: room, height: room)
-                }
-            }
     }
 }
 

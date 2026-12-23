@@ -1,4 +1,6 @@
+import AppKit
 import CoreGraphics
+import SwiftUI
 import Foundation
 import Testing
 
@@ -26,5 +28,32 @@ import Testing
         // Far outside: none.
         #expect(try alpha(image, 2, 2) == 0)
         #expect(abs(InnerCoverShadow.cssCover(0, from: -1e9, to: 0, blur: 60) - 0.5) < 1e-12)
+    }
+
+    /// The no-albums cover alone on the mock's background gray (#2d343c): its shadow shows beside it
+    /// and under it, saved as `duo-inner-state-cover-alone.png`.
+    @Test func theMessageCoverDrawsItsShadowAroundIt() throws {
+        let side: CGFloat = 340
+        let view = InnerMessageCover(mark: .notes, side: side)
+            .frame(width: 700, height: 700)
+            .background(Color(red: 45 / 255, green: 52 / 255, blue: 60 / 255))
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1
+        let image = try #require(renderer.cgImage)
+        let b = NSBitmapImageRep(cgImage: image)
+        if let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"], let png = b.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("duo-inner-state-cover-alone.png"))
+        }
+        func gray(_ x: Int, _ y: Int) -> Int {
+            var p = [Int](repeating: 0, count: max(b.samplesPerPixel, 4))
+            b.getPixel(&p, atX: x, y: y)
+            return (p[0] + p[1] + p[2]) / 3
+        }
+        // The cover spans 180 to 520. The background reads 52; 6 beside and 6 under, the mock's
+        // share of black (.19 and .34) takes it to about 42 and 34.
+        let away = gray(20, 350), beside = gray(526, 350), under = gray(350, 526)
+        print("CLA-402 cover alone: background \(away), beside \(beside), under \(under)")
+        #expect(beside <= away - 5, "beside \(beside), background \(away)")
+        #expect(under <= away - 10, "under \(under), background \(away)")
     }
 }

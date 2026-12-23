@@ -63,6 +63,11 @@ import Testing
         shots.raw(b, x, y, scale: scale)  // CLA-402: the saved bytes (white 48 % is 122, not 140)
     }
 
+    /// A test cover's own color as saved bytes, to compare with `rgb` (CLA-402).
+    func flatRaw(_ id: String) throws -> (r: Int, g: Int, b: Int) {
+        shots.raw(NSBitmapImageRep(cgImage: try #require(PocketSnapshotTests.flatCover(id))), 32, 32, scale: 1)
+    }
+
     func gray(_ c: (r: Int, g: Int, b: Int)) -> Int { min(c.r, c.g, c.b) }
 
     /// The brightest gray in a design-point box.
@@ -84,7 +89,7 @@ import Testing
         let shot = try render(Self.screen(t: 50, playing: true), "playing")
         _ = try render(Self.screen(t: 50, playing: true), scale: 1, "playing")
         let cover = rgb(shot, Self.m.barLeft + 10 + 22, Self.mid)
-        #expect(shots.near(cover, try shots.flat("c4")), "the bar's cover \(cover)")
+        #expect(shots.near(cover, try flatRaw("c4")), "the bar's cover \(cover)")
         // The ring: half the song is played, so its right side is lit (white) and its left is the
         // 20 % track.
         #expect(gray(rgb(shot, Self.play + 20, Self.mid)) > 200, "ring at half: right side not lit")
@@ -110,7 +115,7 @@ import Testing
         #expect(s.current == nil && s.innerBar == Self.song.withList("applemusic:album:4"))
         let shot = try render(s, "nothing-played")
         _ = try render(s, scale: 1, "nothing-played")
-        #expect(shots.near(rgb(shot, Self.m.barLeft + 10 + 22, Self.mid), try shots.flat("c4")), "the bar's cover")
+        #expect(shots.near(rgb(shot, Self.m.barLeft + 10 + 22, Self.mid), try flatRaw("c4")), "the bar's cover")
         #expect(gray(rgb(shot, Self.play + 20, Self.mid)) < 150, "a place on the ring with nothing played")
         #expect(gray(rgb(shot, Self.play, Self.mid)) > 200, "no play mark")
         #expect(brightest(shot, x: Self.words, y: Self.m.barTop + 15, w: 80, h: 16) > 200, "no song name")
@@ -126,7 +131,7 @@ import Testing
         #expect(brightest(shot, x: Self.words, y: Self.mid - 6, w: 100, h: 12) > 200, "no message")
         #expect(brightest(shot, x: Self.words, y: Self.m.barTop + 46, w: 100, h: 6) < 110, "the artist still shows")
         // The cover and the keys stay.
-        #expect(shots.near(rgb(shot, Self.m.barLeft + 10 + 22, Self.mid), try shots.flat("c4")), "the cover went")
+        #expect(shots.near(rgb(shot, Self.m.barLeft + 10 + 22, Self.mid), try flatRaw("c4")), "the cover went")
         #expect(gray(rgb(shot, Self.play + 20, Self.mid)) > 200, "the ring went")
     }
 
@@ -135,7 +140,7 @@ import Testing
         let m = InnerMeasures.side, size = InnerAlbumScreenSnapshotTests.side
         let shot = try render(s, size: size, "side")
         _ = try render(s, size: size, scale: 1, "side")
-        let mid = m.barTop + m.barHeight / 2, c4 = try shots.flat("c4")
+        let mid = m.barTop + m.barHeight / 2, c4 = try flatRaw("c4")
         #expect(shots.near(rgb(shot, m.barLeft + 10 + 19, mid), c4), "the side bar's cover")
         // 38 wide: 3 points right of it is the 12 point gap, not cover.
         #expect(!shots.near(rgb(shot, m.barLeft + 10 + 38 + 3, mid), c4, 30), "the side bar's cover is wider than 38")
