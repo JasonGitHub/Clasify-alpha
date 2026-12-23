@@ -57,11 +57,16 @@ public struct InnerMeasures: Equatable, Sendable {
         titleSize: 23, titleLine: 28, artistSize: 15, artistLine: 20, titleGap: 17, subtitleGap: 3,
         first: 176, step: 38, depth: 125, deeper: 15, dim: 0.06, darkCap: 0.5, seen: 8, fade: Fade(clear: 0.065, full: 0.14),
         pageSide: 300, songPage: 300, pagesLeft: 178, pagesTop: 26, spine: 478,  // two squares (BUILD OK 15:54 JST 12-23)
-        row: 44, rowText: 15, barWidth: 470, barHeight: 56, barLeft: 243, barTop: 354, barRadius: 18, barCover: 38,
+        row: 44, rowText: 15, barWidth: 600, barHeight: 56, barLeft: 178, barTop: 354, barRadius: 18, barCover: 38,
         pointsPerCover: 120, pointsPerFold: 400)
 
     /// A window this high or higher is the Duo's inner display; lower ones are phones on their side.
     public static let duoMinHeight = 600.0
+
+    /// The bottom bar shows the song and the artist on one line with a progress line under them
+    /// (sideways spec "Bottom bar with a progress line", Jason's BUILD OK 15:54 JST 12-23): on a
+    /// phone on its side. The Duo's bar keeps its two lines and the ring around Play.
+    public var barHasLine: Bool { height < Self.duoMinHeight }
 }
 
 /// The album screen in one window: its measures, the scale from design points to the window's

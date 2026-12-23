@@ -37,9 +37,17 @@ struct InnerMeasuresTests {
         #expect(s.pageSide == 300 && s.songPage == 300 && s.pagesLeft == 178 && s.pagesTop == 26 && s.spine == 478)
         #expect(s.pagesLeft + s.pageSide == s.spine && s.spine + s.songPage == 778 && s.spine == s.center)
         #expect(s.row == 44 && s.rowText == 15)
-        #expect(s.barWidth == 470 && s.barHeight == 56 && s.barLeft == 243 && s.barTop == 354 && s.barRadius == 18)
-        #expect(s.barCover == 38)  // sideways spec: "Bottom bar | 470 x 56, x 243, y 354, radius 18, cover 38"
+        // Sideways spec, "Bottom bar with a progress line": "600 x 56, x 178, y 354, radius 18: as
+        // wide as the open album"; "Cover | 38".
+        #expect(s.barWidth == 600 && s.barHeight == 56 && s.barLeft == 178 && s.barTop == 354 && s.barRadius == 18)
+        #expect(s.barCover == 38)
         #expect(s.pointsPerCover == 120 && s.pointsPerFold == 400)  // mock `PXC: 120`, `FOLD = 400`
+    }
+
+    @Test func onlyAPhoneOnItsSideHasTheBarWithAProgressLine() {
+        #expect(InnerMeasures.side.barHasLine && !InnerMeasures.duo.barHasLine)
+        #expect(InnerLayout(width: 874, height: 402).measures.barHasLine)  // iPhone 17, scaled
+        #expect(!InnerLayout(width: 951, height: 669).measures.barHasLine)
     }
 
     @Test func theDefaultPoseIsTheDuos() {

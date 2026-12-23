@@ -17,27 +17,40 @@ struct InnerBar: View {
 
     /// The mock's `.ic`: 44 x 44 touch areas; the arrows 24, the play and pause marks 19.
     static let button: CGFloat = 44, arrow: CGFloat = 24, mark: CGFloat = 19
+    /// The bar with a progress line (on a phone on its side): the play and pause marks 25, no ring.
+    static let lineMark: CGFloat = 25
 
     var body: some View {
         if let ref = state.innerBar {
             let m = measures, toast = state.innerToast
             HStack(spacing: 4) {
-                Button { input(.barSongTap) } label: { song(ref, toast: toast) }
-                    .buttonStyle(InnerPressStyle())
-                    .accessibilityLabel("Show the playing album")
+                Button { input(.barSongTap) } label: {
+                    if m.barHasLine { InnerLineSong(state: state, ref: ref, cover: cover(ref), toast: toast) } else { song(ref, toast: toast) }
+                }
+                .buttonStyle(InnerPressStyle())
+                .accessibilityLabel("Show the playing album")
                 key(Self.keys(state)[0], "Previous song") { InnerBarArrow().frame(width: Self.arrow, height: Self.arrow) }
                 key(Self.keys(state)[1], state.isPlaying ? "Pause" : "Play") {
                     ZStack {
-                        InnerBarRing(fraction: Self.ring(state, ref))
-                        InnerBarPlayMark(playing: state.isPlaying).frame(width: Self.mark, height: Self.mark)
+                        if !m.barHasLine { InnerBarRing(fraction: Self.ring(state, ref)) }
+                        InnerBarPlayMark(playing: state.isPlaying)
+                            .frame(width: m.barHasLine ? Self.lineMark : Self.mark, height: m.barHasLine ? Self.lineMark : Self.mark)
                     }
                 }
                 key(Self.keys(state)[2], "Next song") {
                     InnerBarArrow().scaleEffect(x: -1, y: 1).frame(width: Self.arrow, height: Self.arrow)
                 }
             }
-            .padding(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 12))
+            .padding(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: m.barHasLine ? 10 : 12))
             .frame(width: CGFloat(m.barWidth), height: CGFloat(m.barHeight))
+            .overlay(alignment: .topLeading) {
+                if m.barHasLine {
+                    InnerProgressRow(state: state, ref: ref)
+                        .opacity(toast == nil ? 1 : 0)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: toast)
+                        .allowsHitTesting(false)
+                }
+            }
             .foregroundStyle(Color.white)
             .background {
                 let shape = RoundedRectangle(cornerRadius: CGFloat(m.barRadius), style: .circular)
@@ -49,21 +62,27 @@ struct InnerBar: View {
         }
     }
 
+    /// The bar's cover, `barCover` square with radius 7, or the empty cover.
+    private func cover(_ ref: TrackRef) -> some View {
+        let track = state.track(ref), side = CGFloat(measures.barCover)
+        let ids = CoverSize.ids(small: track?.coverID, large: track?.largeCoverID, pixels: side * displayScale)
+        return Group {
+            if let image = CoverSize.image(ids, in: artwork) {
+                Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFill()
+            } else {
+                InnerEmptyCover(side: side)
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .circular))
+    }
+
     /// The cover and the two lines, or the message in their place (Designer 2's answer 4).
     private func song(_ ref: TrackRef, toast: String?) -> some View {
-        let track = state.track(ref), side = CGFloat(measures.barCover)
+        let track = state.track(ref)
         let words = ref == state.current ? Labels.now(in: state) : nil
-        let ids = CoverSize.ids(small: track?.coverID, large: track?.largeCoverID, pixels: side * displayScale)
         return HStack(spacing: 12) {
-            Group {
-                if let image = CoverSize.image(ids, in: artwork) {
-                    Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFill()
-                } else {
-                    InnerEmptyCover(side: side)
-                }
-            }
-            .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: 7, style: .circular))
+            cover(ref)
             ZStack(alignment: .leading) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(words?.title ?? track?.title ?? state.words.service)
