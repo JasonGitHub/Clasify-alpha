@@ -142,20 +142,21 @@ import Testing
 
     /// A (#1247, 7.9 s and 9.8 s of the recording): crossing from one album to the next with both
     /// pictures ready, the colour went back to the old album's for one frame. A slow drag over
-    /// the crossing moves the blend 0.02 a frame: each frame's change stays small.
+    /// the crossing from album 1 to album 2 (their colours differ most of the first albums)
+    /// moves the blend 0.02 a frame: each frame's change stays small.
     @Test func aSlowCrossingWithBothPicturesReadyNeverJumpsBack() async throws {
-        let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [0, 1, 2])
+        let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [0, 1, 2, 3])
         defer { rig.close() }
-        rig.model.place = 0
-        try await Self.wait(0.6)
-        let one = try #require(rig.shown("a-rest-0"))
         rig.model.place = 1
         try await Self.wait(0.6)
-        let two = try #require(rig.shown("a-rest-1"))
-        print("Inner background glide a: album 0 \(one), album 1 \(two)")
+        let one = try #require(rig.shown("a-rest-1"))
+        rig.model.place = 2
+        try await Self.wait(0.6)
+        let two = try #require(rig.shown("a-rest-2"))
+        print("Inner background glide a: album 1 \(one), album 2 \(two)")
         // The two albums' colours differ enough that a jump back would show.
-        try #require(Self.far(one, two) >= 20, "albums 0 and 1 too alike: \(one) \(two)")
-        let frames = try await Self.move(rig, from: 0.7, to: 1.3, step: 0.02, "a-drag")
+        try #require(Self.far(one, two) >= 20, "albums 1 and 2 too alike: \(one) \(two)")
+        let frames = try await Self.move(rig, from: 1.7, to: 2.3, step: 0.02, "a-drag")
         let steps = zip(frames.dropFirst(), frames).map { Self.far($0.color, $1.color) }
         let most = steps.max() ?? 0
         #expect(most <= max(8, Self.far(one, two) / 4), "the colour jumped \(most) in one frame (steps \(steps))")
