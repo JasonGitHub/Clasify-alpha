@@ -185,6 +185,7 @@ struct InnerSongRows: View {
             ForEach(Array(songs.enumerated()), id: \.offset) { i, song in
                 Button { input(.songTap(row: i)) } label: { row(i, song, on: i == playing) }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(InnerAccess.row(i, song))  // CLA-402
                     .id(i)
             }
         }

@@ -208,7 +208,10 @@ struct InnerAlbumFrame: View {
             .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
             .innerFade(layout, fadeMode)
             .innerOpenFade(sleeve ? openFade : nil, fold)
+            .innerStripAccess(state, input: input)  // CLA-402: VoiceOver
+            .accessibilityHidden(sleeve)
             InnerTitle(albums: albums, place: place, open: fold, measures: m)
+                .accessibilityHidden(true)  // CLA-402: the strip's element reads the middle album
             if sleeve, albums.indices.contains(middle) {
                 let album = albums[middle], page = CGFloat(m.pageSide) * k * displayScale
                 InnerSleeve(state: state, album: album, fold: fold, measures: m,
@@ -218,6 +221,7 @@ struct InnerAlbumFrame: View {
                                 ?? CoverSize.soft(album.id, small: state.albumCovers, large: state.albumLargeCovers,
                                                   pixels: page, drawn: nil, in: artwork),
                             tint: tints[album.id] ?? cache.tints[album.id], scrolls: scrolls, input: input)
+                    .innerSleeveAccess(album.name, input: input)  // CLA-402
             }
         }
         .frame(width: CGFloat(m.width), height: CGFloat(m.height), alignment: .topLeading)
