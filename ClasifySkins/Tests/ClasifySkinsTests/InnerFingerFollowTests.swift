@@ -68,6 +68,8 @@ import Testing
     /// sends `InnerStripFinger.move` of translation / scale; the strip draws `InnerStripPose`.
     static func album() throws -> [Step] {
         var s = library()
+        s.setupDone = true; s.signedIn = true  // `sidewaysAllowed`
+        s.stack = [Frame(screen: .main)]
         send(&s, .screenShape(.wide), at: 99)
         #expect(s.innerLook == .albums)
         let layout = InnerLayout(width: 956, height: 440), m = layout.measures, k = layout.scale
