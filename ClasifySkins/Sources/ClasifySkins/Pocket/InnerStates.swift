@@ -234,10 +234,9 @@ struct InnerMessageCover: View {
             .frame(width: side, height: side)
             .clipShape(shape)
             .background {
-                // `0 26px 60px rgba(0,0,0,.46)`, made as the covers' shadow picture (a live
-                // `.shadow` drew it too light: 30 vs the mock's 22 just below the cover).
-                if let shadow = InnerCoverShadow.image(width: side, height: side, radius: InnerCover.radius,
-                                                       down: 26, blur: 60, alpha: 0.46) {
+                // `0 26px 60px rgba(0,0,0,.46)`, worked out as CSS does (CLA-402: the Core
+                // Graphics blur drew it lighter than the mock).
+                if let shadow = InnerCoverShadow.css(width: side, height: side, down: 26, blur: 60, alpha: 0.46) {
                     let room = side + 2 * InnerCoverShadow.pad
                     Image(decorative: shadow, scale: 1).resizable().frame(width: room, height: room)
                 }

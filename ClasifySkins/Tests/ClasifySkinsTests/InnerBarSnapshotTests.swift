@@ -9,7 +9,7 @@ import Testing
 /// Pictures for the MATCH go to `SNAPSHOT_DIR/duo-inner-bar/`, each at 1x and 3x: the whole
 /// screen and the bar alone, playing, paused after a restart, nothing played yet, a message, a
 /// phone on its side; the Shuffle and Repeat keys in each state; and the open album with them in
-/// the header's place.
+/// its header.
 @Suite @MainActor struct InnerBarSnapshotTests {
     let shots = InnerAlbumScreenSnapshotTests()
     static func at(_ t: Double) -> Dependencies { Dependencies(now: { t }, random: { _ in 0 }) }
@@ -60,8 +60,7 @@ import Testing
 
     /// The color at design point (x, y) of a `scale` x picture.
     func rgb(_ b: NSBitmapImageRep, _ x: Double, _ y: Double, scale: Int = 3) -> (r: Int, g: Int, b: Int) {
-        let c = b.colorAt(x: Int(x * Double(scale)), y: Int(y * Double(scale)))?.usingColorSpace(.sRGB) ?? .clear
-        return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
+        shots.raw(b, x, y, scale: scale)  // CLA-402: the saved bytes (white 48 % is 122, not 140)
     }
 
     func gray(_ c: (r: Int, g: Int, b: Int)) -> Int { min(c.r, c.g, c.b) }
@@ -186,16 +185,15 @@ import Testing
     }
 
     @Test func theOpenAlbumWithShuffleAndRepeatOnInTheHeadersPlace() throws {
-        // Test-only placing: the header line that holds the keys comes with the song page's
-        // header (mock `#leaf header`: 92 high, padding top 6 and right 22; keys centered at 49).
+        // The song page's header holds the keys (mock `#leaf header`: 92 high, padding top 6 and
+        // right 22; keys centered at 49).
         var s = InnerSleeveSnapshotTests.opened()
         s.shuffle = true; s.repeatMode = .all
         s.current = TrackRef(playlist: Playlist.libraryID, track: "t4"); s.t = 40; s.isPlaying = true
         let m = InnerMeasures.duo
         let right = m.spine + m.songPage - 22 + 10, top = m.pagesTop + 6 + (92 - 6) / 2 - 22
-        let keys = InnerMixButtons(state: s).offset(x: CGFloat(right - 87), y: CGFloat(top))
-        let shot = try render(s, fold: 1, "open-shuffle-repeat-on", extra: AnyView(keys))
-        _ = try render(s, scale: 1, fold: 1, "open-shuffle-repeat-on", extra: AnyView(keys))
+        let shot = try render(s, fold: 1, "open-shuffle-repeat-on")
+        _ = try render(s, scale: 1, fold: 1, "open-shuffle-repeat-on")
         #expect(brightest(shot, x: right - 87, y: top, w: 87, h: 44) > 235, "no keys in the header")
         #expect(gray(rgb(shot, Self.play + 20, Self.mid)) > 200, "no bar under the open album")
     }

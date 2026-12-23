@@ -188,12 +188,15 @@ import Testing
         // The glass button (white 13 %) is lighter than the background beside it.
         let button = shots.rgb(shot, m.center - 80, 580 + 6), beside = shots.rgb(shot, m.center - 200, 580 + 6)
         #expect(gray(button) > gray(beside) + 15, "button \(button) over \(beside)")
-        // The middle cover's deep shadow (`0 26px 60px rgba(0,0,0,.46)`): the mock reads 22 just
-        // below the cover and 36 beside it (0-255); a live `.shadow` drew 30 and 41.
-        let below = gray(shots.rgb(shot, m.center, m.top + m.side + 6))
-        let besideCover = gray(shots.rgb(shot, m.center + m.side / 2 + 6, m.top + m.side / 2))
-        #expect(below >= 18 && below <= 26, "below the cover \(below), mock 22")
-        #expect(besideCover >= 31 && besideCover <= 40, "beside the cover \(besideCover), mock 36")
+        // The middle cover's deep shadow (`0 26px 60px rgba(0,0,0,.46)`). CLA-402: the mock (saved
+        // bytes) reads 24 just below the cover and 38 beside it; the Core Graphics blur drew 31 and
+        // 47, with the background 43 and 46 there: nothing beside it. Its share of black is CSS's
+        // (`InnerCoverShadowTests`); here it must show, read as the saved bytes.
+        let below = gray(shots.raw(shot, m.center, m.top + m.side + 6)), under = gray(shots.raw(shot, 30, m.top + m.side + 6))
+        let besideCover = gray(shots.raw(shot, m.center + m.side / 2 + 6, m.top + m.side / 2))
+        let away = gray(shots.raw(shot, 30, m.top + m.side / 2))
+        #expect(below <= under - 10, "below the cover \(below), the background \(under) (mock 24 by 40)")
+        #expect(besideCover <= away - 5, "beside the cover \(besideCover), the background \(away) (mock 38 by 46)")
         _ = try render(Self.noAlbums(), size: Self.side, "side-no-albums")
     }
 
@@ -239,8 +242,12 @@ import Testing
         // Online, wide, with albums: the albums' look as drawn before part 9 (the frame drew no state).
         let before = try render(InnerAlbumScreenSnapshotTests.albums(), "albums-before")
         let now = try render(Self.wide(InnerAlbumScreenSnapshotTests.albums()), "albums-wide")
+        // CLA-402: wide, the bar shows the middle album's first song (nothing played yet, spec 7);
+        // the frame before the bar drew none. The bar's own tests are InnerBarSnapshotTests.
+        let m = InnerMeasures.duo
         for x in stride(from: 20.0, to: 951, by: 70) {
-            for y in stride(from: 20.0, to: 669, by: 60) {
+            for y in stride(from: 20.0, to: 669, by: 60)
+            where !(x >= m.barLeft && x <= m.barLeft + m.barWidth && y >= m.barTop && y <= m.barTop + m.barHeight) {
                 let a = shots.rgb(before, x, y), b = shots.rgb(now, x, y)
                 #expect(a.r == b.r && a.g == b.g && a.b == b.b, "(\(x), \(y)): \(a) vs \(b)")
             }
