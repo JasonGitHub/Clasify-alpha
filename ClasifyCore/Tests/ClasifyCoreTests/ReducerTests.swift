@@ -203,6 +203,21 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(s.top.off == 1)
     }
 
+    /// #1312 (Jason, card 18:06 JST 12-24): on the iPhone a turn on a sleeping capybara wakes it
+    /// with a wave and also moves at once: the first step selects Report a Problem.
+    @Test func anAboutTurnOnTheIPhoneMovesAndWakesTheCapybara() {
+        var s = openAbout()
+        s.platform = .phone
+        let old = s
+        send(&s, .wheel(1), now: 1030)  // asleep since 1030
+        #expect(s.top.off == AppState.aboutStatusStep && s.aboutWaveAt == 1030 && wheelMoved(from: old, to: s))
+        #expect(s.aboutPose(at: 1030.5).pose == .wave)
+        send(&s, .wheel(1), now: 1032)
+        #expect(s.top.off == s.aboutLastStep)
+        send(&s, .wheel(-1), now: 1033)
+        #expect(s.top.off == AppState.aboutStatusStep)
+    }
+
     /// A press waves near the top, wakes a sleeping capybara anywhere, and does nothing while
     /// it waves. From step 3 a press opens Licenses (card BS, card BF.2).
     @Test func anAboutPressWavesOrWakes() {
