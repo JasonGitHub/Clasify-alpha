@@ -17,19 +17,21 @@ struct PhoneDevice: View {
     var moveDriver: MoveDriver? = nil
 
     var body: some View {
-        PocketSkin(phoneState: store.state) { send($0) }
-            .environment(\.artwork, artwork)
-            .environment(\.wheelFeel, feel)
-            .modifier(InnerTurnFrame(turn: InnerTurnState.shared.turn, size: InnerTurnState.shared.size))  // #1267 way B
-            .background(Color.black.ignoresSafeArea())
-            .background {
-                // iPhone Duo outer display: the whole window's size, safe area included, gives its
-                // shape at the start and after each change (a fold moves the app to the other display).
-                GeometryReader { geo in
-                    Color.clear.onChange(of: geo.size, initial: true) { _, size in Self.shape(size, store: store, send: send) }
-                }
-                .ignoresSafeArea()
+        ZStack {
+            // iPhone Duo outer display: the whole window's size, safe area included, gives its
+            // shape at the start and after each change (a fold moves the app to the other display).
+            // #1267 way B: it sits beside the skin, never inside the turned frame, so it always
+            // fires and cannot feed back; its black is the base under everything.
+            GeometryReader { geo in
+                Color.black.onChange(of: geo.size, initial: true) { _, size in Self.shape(size, store: store, send: send) }
             }
+            .ignoresSafeArea()
+            PocketSkin(phoneState: store.state) { send($0) }
+                .environment(\.artwork, artwork)
+                .environment(\.wheelFeel, feel)
+                .modifier(InnerTurnFrame(turn: InnerTurnState.shared.turn, size: InnerTurnState.shared.size))  // #1267 way B
+                .background(Color.black.ignoresSafeArea())
+        }
             .overlay { PhoneFoldCoverView() }  // #1293: black while a closed Duo's window is still wide
             .environment(\.moveDriver, moveDriver)  // move-120 plan 3: nil = today's moves
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
@@ -43,7 +45,10 @@ struct PhoneDevice: View {
 
     /// iPhone Duo outer display (Jason's BUILD OK 01:00 JST 12-23): sends the window's shape
     /// (`PhoneScreen.sent`) when it differs from the store's, with one play log line.
-    @MainActor static func shape(_ size: CGSize, store: Store, send: (Action) -> Void) {
+    @MainActor static func shape(_ size: CGSize, store: Store, send: (Action) -> Void, again: Bool = false) {
+        // #1267 way B: the same size twice is one change (Simulator 18:27 JST 12-24: ~50 lines in
+        // 36 ms); a new turning rule sends the same size `again`.
+        guard again || size != lastSize else { return }
         let seen = PhoneScreen.shape(width: Double(size.width), height: Double(size.height))
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let side = PhoneOrientation.displayShortSide(scene)
@@ -64,7 +69,7 @@ struct PhoneDevice: View {
         // #1267 (CTO): each new window size, with its display, so a Simulator run shows the
         // moment at an unfold before iOS turns the window (log only, sizes only).
         PlayLog.shared.add("window: \(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt, display \(Int(side.rounded())) pt, "
-                           + "mask \(PhoneOrientation.mask(scene).rawValue), shape \(seen)")
+                           + "mask \(PhoneOrientation.mask(scene).rawValue), shape \(seen)" + (shape == seen ? "" : ", sent \(shape)"))
         // #1184 (CTO): a window wider than high on the Duo's outer display, which never turns, for
         // Jason's hand test (log only, sizes only).
         if size.width > size.height && side >= PhoneScreen.phoneMaxSide && side < PhoneScreen.innerMinSide {
@@ -83,7 +88,7 @@ struct PhoneDevice: View {
     /// is sent again, as it may now be drawn turned, or no longer.
     @MainActor static func reshape(store: Store, send: (Action) -> Void) {
         guard lastSize != .zero else { return }
-        shape(lastSize, store: store, send: send)
+        shape(lastSize, store: store, send: send, again: true)
     }
 
     /// First run "Fade in" (CTO: frame cost measured): one play log line per part of the first
