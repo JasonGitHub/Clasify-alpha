@@ -231,9 +231,11 @@ import Testing
             ("4-main-menu", worked, nil),
             ("5-retry-failed", Self.failedAgain(), nil),
         ]
+        // The clock well after Hello's opening (Hello at 100): a time before it draws the phone
+        // still dark (`FirstRunOpening`). 200.6: the sweep at 40 % of its pass.
         for (name, state, age) in pictures {
             let shot = try shots.renderLoading(state, phone, "retry-cant-reach/retry-cant-reach-\(name).png",
-                                               time: 0.6, age: age, scale: 3)
+                                               time: 200.6, age: age, scale: 3)
             #expect(shot.pixelsWide == Int(phone.size.width) * 3, "\(name)")
         }
     }
