@@ -43,9 +43,11 @@ extension AppState {
         let followDone = wheelFollowDue(at: now)
         // CLA-365: a network change held 3 s, or a list loaded 10 s.
         let offlineDone = offlineDue(at: now)
+        // #1259: the open album's songs read ran 10 s: its known songs show.
+        let songsLong = innerSongsLongDue(at: now)
         // The iPhone first run's exit.
         let firstRunDone = firstRunDue(at: now)
-        return firstRunDone || offlineDone || followDone || resumeDone || idleDone || darkDone || holdDone || toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
+        return firstRunDone || offlineDone || songsLong || followDone || resumeDone || idleDone || darkDone || holdDone || toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
             || betaDone || activateDone || readDone || searchDone || firstStepDone || lockDone
     }
 }

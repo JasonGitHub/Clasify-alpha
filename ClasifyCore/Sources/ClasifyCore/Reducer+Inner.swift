@@ -168,6 +168,11 @@ extension ReducerRun {
         return true
     }
 
+    /// #1259: on `.tick`, a songs read that ran `loadLimit` with the network shows the known songs.
+    mutating func innerSongsLong() {
+        if s.innerSongsLongDue(at: now) { s.inner.songs?.long = true }
+    }
+
     /// The answer of an entry's songs read: a failure shows Can't Reach on its page; with the
     /// bar's Play waiting, its first song plays when that entry is still in the middle.
     /// A read that the offline limit cut still fills its page with a late good answer, as the

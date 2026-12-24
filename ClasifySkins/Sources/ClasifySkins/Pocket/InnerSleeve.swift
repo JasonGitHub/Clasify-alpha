@@ -113,6 +113,8 @@ struct InnerSongPage: View {
     let turn: CGFloat
     var scrolls = true
     var input: @MainActor (Action) -> Void = { _ in }
+    /// #1259: when the songs wait began, kept after the read ends for the shapes' arrival.
+    @State private var waitSince = 0.0
 
     var body: some View {
         let c = tint ?? InnerBackdrop.RGB(0x36 / 255, 0x40 / 255, 0x4a / 255)
@@ -151,10 +153,10 @@ struct InnerSongPage: View {
                     .offset(y: h.keysMid - h.height / 2)
             }
             Group {
-                switch look {
-                case .songs: InnerSongRows(state: state, album: album, measures: measures, scrolls: scrolls, input: input)
-                case .loading: InnerSongsWait(since: state.inner.songs?.since ?? 0, measures: measures)
-                case .cantReach: InnerSongsLost(measures: measures, input: input)
+                if look == .cantReach {
+                    InnerSongsLost(measures: measures, input: input)
+                } else {
+                    songs(loading: look == .loading)
                 }
             }
             // The rows area is the page under the header and no taller: twelve rows must not
@@ -178,6 +180,35 @@ struct InnerSongPage: View {
         }
         .overlay { Color.black.opacity(0.55 * sin(Double(min(90, turn)) * Double.pi / 180)).allowsHitTesting(false) }
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 14, topTrailingRadius: 14))
+        .onChange(of: state.inner.songs?.since, initial: true) { _, since in if let since { waitSince = since } }
+    }
+
+    /// #1259 (Jason's BUILD OK 15:57 JST 12-24): the songs wait while the album's whole list is
+    /// read; when the read ends, the rows arrive over the shapes top to bottom (`LoadArrival`:
+    /// 0.2 s a row, 40 ms apart) and each shape row fades out with its row. Rows read before (or
+    /// shown offline) come at once, with no clock. Reduce Motion: no arrival.
+    private func songs(loading: Bool) -> some View {
+        let length = max(LoadArrival.rowStep * Double(InnerSongsWait.names.count - 1) + LoadArrival.rowTime, LoadArrival.sweepFade)
+        return LoadClock(loading: loading, length: length) { phase, _ in
+            ZStack(alignment: .top) {
+                switch phase {
+                case .loading:
+                    InnerSongsWait(since: state.inner.songs?.since ?? waitSince, measures: measures)
+                case .arriving(let age):
+                    // The shapes as they were when the read ended: a read that ended within 0.2 s
+                    // showed none, so none fade out.
+                    InnerSongsWait(since: waitSince, measures: measures,
+                                   shownUntil: Date.timeIntervalSinceReferenceDate - age,
+                                   gone: { LoadArrival.row($0, since: age) })
+                case .over:
+                    EmptyView()
+                }
+                if !phase.loading {
+                    InnerSongRows(state: state, album: album, measures: measures, scrolls: scrolls, input: input,
+                                  arrived: { LoadArrival.row($0, since: phase.age) })
+                }
+            }
+        }
     }
 }
 
@@ -236,6 +267,8 @@ struct InnerSongRows: View {
     let measures: InnerMeasures
     var scrolls = true
     var input: @MainActor (Action) -> Void = { _ in }
+    /// #1259: each row's arrival by its place from the top of the rows area (1 = shown).
+    var arrived: (Int) -> Double = { _ in 1 }
     /// Keep Screen On's dark copy (CLA-402): drawn with no scroll view, at the live list's place.
     @Environment(\.pocketSnapshot) private var snapshot
     @Environment(\.innerBackdropCache) private var shared
@@ -245,10 +278,14 @@ struct InnerSongRows: View {
         // The playing song by its own ID, whatever list it plays from (Codex on #1211: a song
         // started from Liked Songs opens its album, `innerPlayingAlbum`, and is marked there too).
         let playing = state.current.flatMap { ref in songs.firstIndex { $0.id == ref.track } }
+        // #1259: the first row in view, for the arrival's order (the list opens with the playing
+        // song about 132 points down, as the still copy below places it).
+        let first = Int(min(max(0, CGFloat(playing ?? 0) * 44 - 132), max(0, CGFloat(songs.count) * 44 + 20 - (CGFloat(measures.pageSide) - h.height))) / 44)
         let rows = VStack(spacing: 0) {
             ForEach(Array(songs.enumerated()), id: \.offset) { i, song in
                 Button { input(.songTap(row: i)) } label: { row(i, song, on: i == playing) }
                     .buttonStyle(.plain)
+                    .opacity(arrived(max(0, i - first)))
                     .id(i)
             }
         }
@@ -343,6 +380,10 @@ struct InnerPlayingBars: View {
 struct InnerSongsWait: View {
     let since: Double
     var measures = InnerMeasures.duo
+    /// #1259: the read ended at this time: the shapes stay as they were then, and fade out.
+    var shownUntil: Double?
+    /// #1259: each shape row's fade out as its real row arrives (0 = the shape shows).
+    var gone: (Int) -> Double = { _ in 0 }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let names: [CGFloat] = [172, 128, 206, 150, 190, 118, 164, 140]
 
@@ -379,6 +420,7 @@ struct InnerSongsWait: View {
                 }
                 .padding(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 12))
                 .frame(height: 44)
+                .opacity(1 - gone(i))
             }
         }
         .padding(EdgeInsets(top: 2, leading: h.listLeading, bottom: 0, trailing: h.listTrailing))
@@ -387,7 +429,7 @@ struct InnerSongsWait: View {
         .mask(LinearGradient(stops: [.init(color: .black, location: 1 - 36 / (measures == .duo ? 356 : CGFloat(measures.pageSide) - h.height)),
                                      .init(color: .clear, location: 1)],
                              startPoint: .top, endPoint: .bottom))
-        .opacity(Self.opacity(at: t, since: since))
+        .opacity(Self.opacity(at: min(t, shownUntil ?? t), since: since))
         .accessibilityElement()
         .accessibilityLabel("Loading")
     }
