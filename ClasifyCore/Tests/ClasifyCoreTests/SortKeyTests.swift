@@ -55,13 +55,22 @@ import Testing
         #expect(count.value <= Self.songs.count)
     }
 
+    /// The songs for the compares with the old orders, whose compare folds each name 2 to 4 times
+    /// (about 4 s of one thread at 10,000 songs on Linux CI, #1320 follow-up). The first 2,460 songs
+    /// hold every title the list makes: a title comes from i * 7 % 20, i % 3 and i % 41, which repeat
+    /// every 2,460 songs. They also hold every album name (i % 20 and i % 17 repeat every 340), each
+    /// 7 times or more with other disc and track numbers, and songs with no album, disc or number.
+    static let compared = Array(songs.prefix(2_460))
+
     @Test func theTitleOrderIsTheSameAsBefore() {
-        #expect(Track.titleOrder(Self.songs).map(\.id) == Self.oldTitleOrder(Self.songs).map(\.id))
-        #expect(MergedSongs.titleOrder(Self.songs) == Self.oldTitleOrder(MergedSongs.placed(Self.songs)).compactMap { Int($0.id) })
+        let songs = Self.compared
+        #expect(Track.titleOrder(songs).map(\.id) == Self.oldTitleOrder(songs).map(\.id))
+        #expect(MergedSongs.titleOrder(songs) == Self.oldTitleOrder(MergedSongs.placed(songs)).compactMap { Int($0.id) })
     }
 
     @Test func theArtistOrderIsTheSameAsBefore() {
-        #expect(Track.artistOrder(Self.songs).map(\.id) == Self.oldArtistOrder(Self.songs).map(\.id))
+        let songs = Self.compared
+        #expect(Track.artistOrder(songs).map(\.id) == Self.oldArtistOrder(songs).map(\.id))
     }
 
     @Test func artistsAreInNameOrderAsBefore() {

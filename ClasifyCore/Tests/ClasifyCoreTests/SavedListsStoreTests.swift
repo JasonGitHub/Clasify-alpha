@@ -380,9 +380,14 @@ import Testing
         s.library = lists
         s.loadedTracks = Set(lists.map(\.id))
         for p in lists { s.readAt[p.id] = 100 }
-        let started = ContinuousClock.now
-        let snap = s.savedListsSnapshot(keys: nil)
-        let ms = PlayLog.ms(since: started)
+        // The best of 3: one moment off the CPU on a busy runner cannot fail it (#1320 follow-up);
+        // a real slowdown still does.
+        var snap = s.savedListsSnapshot(keys: nil), ms = Int.max
+        for _ in 0..<3 {
+            let started = ContinuousClock.now
+            snap = s.savedListsSnapshot(keys: nil)
+            ms = min(ms, PlayLog.ms(since: started))
+        }
         let builtAt = ContinuousClock.now
         let built = snap.build(old: nil)
         let buildMs = PlayLog.ms(since: builtAt)
