@@ -239,8 +239,12 @@ struct MainArtPanel: View {
     @State private var shown: [ClasifyCore.Track]
     @State private var generation = 0
 
-    init(tracks: [ClasifyCore.Track]) {
+    /// #1264: the fade of the first covers into an empty panel, when it is not `MainArt.fade`.
+    let firstFade: Double?
+
+    init(tracks: [ClasifyCore.Track], firstFade: Double? = nil) {
         self.tracks = tracks
+        self.firstFade = firstFade
         _shown = State(initialValue: tracks)
     }
 
@@ -252,10 +256,13 @@ struct MainArtPanel: View {
 
     var body: some View {
         let standsIn = CoverSize.smallStandsIn(measures.coverPixels(measures.artSide, displayScale: displayScale))
-        let ready = Self.switches(
-            to: tracks.map { MainArt.firstCoverID(for: $0, smallStandsIn: standsIn) },
-            from: shown.map { MainArt.firstCoverID(for: $0, smallStandsIn: standsIn) },
-            loaded: { id in id.flatMap { artwork.lookup($0) } != nil })
+        let newIDs = tracks.map { MainArt.firstCoverID(for: $0, smallStandsIn: standsIn) }
+        let loaded: (String?) -> Bool = { id in id.flatMap { artwork.lookup($0) } != nil }
+        // #1264: into the empty panel after the retry, the first covers wait until one is
+        // loaded, so the fade shows a cover, not the empty square again.
+        let ready = firstFade != nil && shown.isEmpty
+            ? !tracks.isEmpty && newIDs.contains(where: loaded)
+            : Self.switches(to: newIDs, from: shown.map { MainArt.firstCoverID(for: $0, smallStandsIn: standsIn) }, loaded: loaded)
         ZStack {
             MainArt(tracks: shown)
                 .id(generation)
@@ -264,7 +271,7 @@ struct MainArtPanel: View {
         }
         .onChange(of: ready ? tracks.map(\.coverID) : nil) { _, ids in
             guard ids != nil else { return }
-            withAnimation(.linear(duration: MainArt.fade)) {
+            withAnimation(.linear(duration: shown.isEmpty ? firstFade ?? MainArt.fade : MainArt.fade)) {
                 shown = tracks
                 generation += 1
             }

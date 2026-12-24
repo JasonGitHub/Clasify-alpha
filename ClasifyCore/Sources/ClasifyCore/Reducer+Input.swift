@@ -39,12 +39,20 @@ extension ReducerRun {
             }
             if top.screen == .about {
                 // Change 210: a turn wakes a sleeping capybara with a wave, and does not scroll.
+                // #1312 (Jason, card 18:08 JST 12-24, "The list moves"): on the iPhone, where Cappy
+                // sits at the end of About, the turn moves the list at once, as on any screen; a
+                // sleeping Cappy wakes with a wave when the list reaches the end, where it shows.
                 let pose = s.aboutPose(at: now)
-                if pose.pose == .sleep { s.aboutWaveAt = now; return }
+                let asleep = pose.pose == .sleep, phone = s.platform == .phone
+                if asleep && !phone { s.aboutWaveAt = now; return }
                 // Card BF, change 207: one step a turn, however fast. A step that moves shows
                 // the scroll bar for 1.5 s.
                 let off = clamp(top.off + d.signum(), 0, s.aboutLastStep)
                 if off != top.off { top.off = off; s.scrollUntil = now + scrollBarTime }
+                if asleep {  // the iPhone: Cappy sleeps on until the end shows
+                    if off == s.aboutLastStep { s.aboutWaveAt = now }
+                    return
+                }
                 if pose.pose != .wave { s.aboutIdleAt = now; s.aboutIdleHold = pose }  // any turn restarts the idle clock
                 return
             }
@@ -274,6 +282,7 @@ extension ReducerRun {
                 return
             }
             if firstRunCoversError() { return }  // the iPhone's first run still writes over the error screen
+            if firstRunRetry() { return }  // #1264: the iPhone's retry after the first run
             if top.error {  // retry
                 s.tok += 1
                 if s.shuffleToken == top.token { s.shuffleToken = s.tok }  // a pending shuffle follows the retry

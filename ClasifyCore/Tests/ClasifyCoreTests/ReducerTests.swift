@@ -203,6 +203,22 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(s.top.off == 1)
     }
 
+    /// #1312 (Jason, card 18:08 JST 12-24, "The list moves"): on the iPhone a turn moves About's
+    /// list at once, also while Cappy sleeps; Cappy, at the end, wakes when the list gets there.
+    @Test func anAboutTurnOnTheIPhoneMovesTheListAndWakesCappyAtTheEnd() {
+        var s = openAbout()
+        s.platform = .phone
+        let old = s
+        send(&s, .wheel(1), now: 1030)  // asleep since 1030: Report a Problem is selected at once
+        #expect(s.top.off == AppState.aboutStatusStep && wheelMoved(from: old, to: s))
+        #expect(s.aboutPose(at: 1030.5).pose == .sleep)  // Cappy is off screen and sleeps on
+        send(&s, .wheel(1), now: 1032)  // the end: Cappy shows and wakes
+        #expect(s.top.off == s.aboutLastStep && s.aboutWaveAt == 1032)
+        #expect(s.aboutPose(at: 1032.5).pose == .wave)
+        send(&s, .wheel(-1), now: 1033)
+        #expect(s.top.off == AppState.aboutStatusStep)
+    }
+
     /// A press waves near the top, wakes a sleeping capybara anywhere, and does nothing while
     /// it waves. From step 3 a press opens Licenses (card BS, card BF.2).
     @Test func anAboutPressWavesOrWakes() {

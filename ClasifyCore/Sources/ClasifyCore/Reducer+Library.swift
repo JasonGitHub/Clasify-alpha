@@ -372,6 +372,7 @@ extension ReducerRun {
                 if !innerSongs { return }
             }
             if late { return firstRunLateRead(ok: tracks != nil) }
+            if s.firstRunBox.value.retryRead == token && top.token == token { return firstRunRetryAnswered(ok: tracks != nil) }
             if inner { return innerReadAnswered(ok: tracks != nil) }
             if innerSongs { return innerSongsAnswered(ok: tracks != nil) }
             if underNow {
