@@ -441,7 +441,8 @@ struct PocketScreen: View {
                     } else if let logo {
                         ServiceLogo(service: logo).frame(width: Pocket.screenWidth - Pocket.paneWidth)
                     } else {
-                        MainArtPanel(tracks: state.mainArt)
+                        // #1264: after the retry, the first covers fade in as a list's covers arrive.
+                        MainArtPanel(tracks: state.mainArt, firstFade: state.firstRun.retried ? LoadArrival.coverTime : nil)
                     }
                 }
                 .padding(.leading, Pocket.paneWidth).transition(stay)
@@ -859,11 +860,13 @@ struct PocketList: View {
                               waitsForNames: state.refreshing.contains(AppState.readKey(.playlists)),
                               songWords: (state.words.oneSong, state.words.manySongs))
             }
-            if Self.shapeScreen(top.screen) && state.features.loadingShapes {
-                // CLA-337: the row shapes while the list loads, then the rows arrive.
-                LoadingRows(loading: Self.drawsShapes(top, in: state), rows: state.shownRows) { arrived in
+            if (Self.shapeScreen(top.screen) || Self.retryMenu(top, in: state)) && state.features.loadingShapes {
+                // CLA-337: the row shapes while the list loads, then the rows arrive. #1264: the
+                // main menu too while the retry's read runs, one shape per menu row.
+                let shapes = top.screen == .main ? min(rows.count, state.shownRows) : state.shownRows
+                LoadingRows(loading: Self.drawsShapes(top, in: state), rows: shapes) { arrived in
                     VStack(spacing: 0) {
-                        ForEach(0..<state.shownRows, id: \.self) { i in
+                        ForEach(0..<shapes, id: \.self) { i in
                             Self.shape(i, two: Self.twoLine(top.screen), height: height, arrived: arrived(i),
                                        keepsSelection: top.sel == first)
                         }
@@ -919,7 +922,13 @@ struct PocketList: View {
 
     /// The list draws its row shapes in place of "Loading…": on the iPhone, while it loads.
     static func drawsShapes(_ frame: Frame, in state: AppState) -> Bool {
-        state.features.loadingShapes && frame.loading && !frame.error && shapeScreen(frame.screen)
+        state.features.loadingShapes && frame.loading && !frame.error && (shapeScreen(frame.screen) || retryMenu(frame, in: state))
+    }
+
+    /// #1264: the iPhone's main menu after a retry on "Can’t reach" (`AppState.firstRun.retried`):
+    /// it waits for the read in the list-loading look, and its rows arrive when the read ends.
+    static func retryMenu(_ frame: Frame, in state: AppState) -> Bool {
+        frame.screen == .main && state.firstRun.retried
     }
 
     /// Row `i`'s shape (0 = the top row, which has the selection bar), at the rows' text inset.

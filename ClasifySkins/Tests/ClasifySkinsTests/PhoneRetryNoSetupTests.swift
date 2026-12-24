@@ -8,16 +8,15 @@ import Testing
 
 /// #1264 (P3, Jason in the Simulator, 02:12 JST 12-24): on the iPhone's "Can’t reach Apple Music"
 /// screen after the first run, a Center press showed "the old mac screen", the setup screen with
-/// the small device and its sync cable, for about a second. What Center does there (code read):
-/// `Reducer+Input` `.select` on an error frame is the retry: the frame turns to loading and the
-/// first read starts again (`fetch(.yourMusic)`). The first run's flow has already ended, so the
-/// phone draws `.yourMusic` while it loads as the Mac's setup does: `PreviewScreen.of` gives the
-/// device with the cable (`SyncCable.Plug.light`) and the screen splits, until the read fails
-/// again and the error screen comes back.
+/// the small device and its sync cable. The retry turned the frame to `.yourMusic` loading, which
+/// the phone drew as the Mac's setup (`PreviewScreen.of` gave the device with the cable, the screen
+/// split), and a read that worked went on to the Mac's "You’re all set".
 ///
-/// These tests press Center there, as the reducer does, and check that the phone never draws the
-/// setup device: in the state (`PreviewScreen.of`) and in every frame read back from a real
-/// window while the retry runs and fails again.
+/// The fix (Jason's OK 15:25 JST 12-24, spec design-review/iphone-cx/retry-cant-reach): Center
+/// shows the main menu's places in the built list-loading look (row shapes, sweep, empty cover,
+/// "myPod"); a read that works lets the rows arrive; a failed read goes back to "Can’t reach".
+/// These tests check the states, every frame read back from a real window, the Mac (unchanged),
+/// and save the MATCH pictures (Pro Max, 3x) when `SNAPSHOT_DIR` is set.
 @MainActor @Suite(.serialized) struct PhoneRetryNoSetupTests {
     static func env(_ now: Double) -> Dependencies { Dependencies(now: { now }, random: { _ in 0 }) }
 
@@ -43,12 +42,27 @@ import Testing
         return s
     }
 
-    /// The retry's read fails again at 121.
+    /// The retry's read fails at 121.
     static func failedAgain() -> AppState {
         var s = retried()
         _ = reduce(&s, .tracksLoaded(token: s.top.token, playlist: s.albumsList, tracks: nil), env(121))
         return s
     }
+
+    /// A small library: 30 songs in 6 albums (made-up names).
+    static let songs: [Track] = (0..<30).map { i in
+        Track(id: "t\(i)", title: "Song \(i)", artist: "Artist \(i % 6)", duration: 200, coverID: "c\(i % 6)",
+              album: Album(id: "applemusic:album:\(i % 6)", name: "Album \(i % 6)", artist: "Artist \(i % 6)"))
+    }
+
+    /// The retry's read works at 121.
+    static func readWorked() -> AppState {
+        var s = retried()
+        _ = reduce(&s, .tracksLoaded(token: s.top.token, playlist: s.albumsList, tracks: songs), env(121))
+        return s
+    }
+
+    // MARK: The states
 
     @Test func theStartIsTheCantReachScreen() {
         let s = Self.cantReach()
@@ -57,15 +71,61 @@ import Testing
         #expect(PreviewScreen.of(s.top.screen, in: s) == nil)
     }
 
-    @Test func centerRetriesAndThePhoneShowsNoSetupDevice() {
+    /// Point 1: the main menu's places in the list-loading look, at once; never the setup screen.
+    @Test func centerShowsTheMenusPlacesInTheLoadingLook() {
         let s = Self.retried()
-        // What Center does: the read starts again.
-        #expect(s.top.screen == .yourMusic && s.top.loading && !s.top.error, "Center did not retry: \(s.top)")
-        // The phone has no setup device and no cable on this screen (the Mac's setup look).
+        #expect(s.top.screen == .main && s.top.loading && !s.top.error, "Center did not show the loading menu: \(s.top)")
+        #expect(!s.setupDone && s.firstRun.retried)
+        #expect(PocketList.retryMenu(s.top, in: s) && PocketList.drawsShapes(s.top, in: s))
+        // One shape per menu row (7), at the menu's row places; the title is the menu's.
+        #expect(s.rows(for: s.top).count == 7, "menu rows: \(s.rows(for: s.top))")
+        #expect(Labels.title(s.top.screen, in: s) == "myPod")
         let preview = PreviewScreen.of(s.top.screen, in: s)
         #expect(preview == nil, "the phone draws the setup device while it retries: \(String(describing: preview))")
-        let again = Self.failedAgain()
-        #expect(again.top.error && PreviewScreen.of(again.top.screen, in: again) == nil)
+    }
+
+    /// Point 4: a failed read (or offline) goes back to "Can’t reach"; Center retries again.
+    @Test func aFailedRetryGoesBackToCantReachAndCenterRetriesAgain() {
+        var s = Self.failedAgain()
+        #expect(s.top.screen == .yourMusic && s.top.error && !s.top.loading, "\(s.top)")
+        #expect(Labels.message(for: s.top, in: s)?.title == "Can’t reach Apple Music")
+        #expect(PreviewScreen.of(s.top.screen, in: s) == nil && !s.setupDone)
+        _ = reduce(&s, .select, Self.env(130))
+        #expect(s.top.screen == .main && s.top.loading, "the second Center: \(s.top)")
+
+        var offline = Self.retried()
+        offline.offline = true
+        _ = reduce(&offline, .tracksLoaded(token: offline.top.token, playlist: offline.albumsList, tracks: Self.songs), Self.env(121))
+        #expect(offline.top.screen == .yourMusic && offline.top.error && !offline.setupDone, "offline: \(offline.top)")
+    }
+
+    /// Points 2 and 3: the read works: setup is done on the main menu, its rows arrive; no
+    /// "You’re all set", and the playlists are not waited for (none answered here).
+    @Test func aRetryThatWorksEndsOnTheMainMenu() {
+        var s = Self.readWorked()
+        #expect(s.top.screen == .main && !s.top.loading && !s.top.error && s.setupDone, "\(s.top)")
+        #expect(!PocketList.drawsShapes(s.top, in: s) && PocketList.retryMenu(s.top, in: s))  // the rows arrive
+        #expect(s.beatUntil == 0, "a beat (\"You’re all set\") runs")
+        for t in stride(from: 121.5, through: 126, by: 0.5) {
+            _ = reduce(&s, .tick, Self.env(t))
+            #expect(s.top.screen == .main && PreviewScreen.of(s.top.screen, in: s) == nil, "\(t): \(s.top.screen)")
+        }
+    }
+
+    /// The Mac is unchanged: its retry on the first read's error is the built one, with the
+    /// setup screen's device and cable while it loads, and its main menu never draws shapes.
+    @Test func theMacKeepsItsBuiltRetry() {
+        var mac = AppState(platform: .mac)
+        mac.service = .appleMusic
+        _ = reduce(&mac, .libraryWords(.appleMusic), Self.env(100))
+        var frame = Frame(screen: .yourMusic, token: 1)
+        frame.error = true
+        mac.stack = [frame]
+        _ = reduce(&mac, .select, Self.env(120))
+        #expect(mac.top.screen == .yourMusic && mac.top.loading && !mac.firstRun.retried, "\(mac.top)")
+        #expect(PreviewScreen.of(mac.top.screen, in: mac)?.cable == SyncCable.Plug.light)
+        #expect(!PocketList.retryMenu(Frame(screen: .main, loading: true), in: mac))
+        #expect(!PocketList.drawsShapes(Frame(screen: .main, loading: true), in: mac))
     }
 
     // MARK: Every frame, in a real window
@@ -87,26 +147,25 @@ import Testing
 
     static var size: CGSize { CGSize(width: Pocket.screenWidth, height: PocketMeasures.phone.screenHeight) }
 
-    /// The mean grey difference of two window reads in the setup device's place: the right half
-    /// (where `SetupPreview` draws, x 150 to 300), from 30 % to 90 % of the height.
-    static func deviceAreaChange(_ a: CoverEdgeTests.Grey, _ b: CoverEdgeTests.Grey) -> Double {
-        guard a.width == b.width, a.height == b.height else { return 255 }
-        let k = Double(a.width) / size.width
-        let x0 = Int((Pocket.paneWidth + 20) * k), x1 = Int((Pocket.screenWidth - 10) * k)
-        let y0 = Int(Double(a.height) * 0.3), y1 = Int(Double(a.height) * 0.9)
-        var sum = 0.0, n = 0
+    /// The share of dark pixels (grey under 70) in the setup device's place: the right half
+    /// (x 170 to 290), 30 % to 90 % of the height. The setup device fills about 40 % of it
+    /// (red run: 0.396); the "Can’t reach" screen 0.8 %, the main menu's empty cover none.
+    static func deviceDark(_ g: CoverEdgeTests.Grey) -> Double {
+        let k = Double(g.width) / size.width
+        let x0 = Int(170 * k), x1 = Int(290 * k)
+        let y0 = Int(Double(g.height) * 0.3), y1 = Int(Double(g.height) * 0.9)
+        var dark = 0, n = 0
         for y in stride(from: y0, to: y1, by: 2) {
-            for x in stride(from: x0, to: x1, by: 2) { sum += abs(a[x, y] - b[x, y]); n += 1 }
+            for x in stride(from: x0, to: x1, by: 2) { dark += g[x, y] < 70 ? 1 : 0; n += 1 }
         }
-        return n > 0 ? sum / Double(n) : 255
+        return n > 0 ? Double(dark) / Double(n) : 1
     }
 
-    /// Draws `start` in a real window, reads it, then reads `count` window frames, one each
-    /// 1/30 s (counted reads, not a time: a slow runner still reads every step). Before read `i`
-    /// the state becomes `step(i)` when it gives one. Returns each read's change in the device's
-    /// place from the start, for the reads where `measured(i)` holds, and the most changed one.
-    func frames(start: AppState, count: Int, step: (Int) -> AppState?, measured: (Int) -> Bool = { _ in true },
-                name: String) async throws -> (reads: [Double], worst: Double) {
+    /// Draws `start` in a real window, then reads `count` window frames, one each 1/30 s
+    /// (counted reads, not a time: a slow runner still reads every step). Before read `i` the
+    /// state becomes `step(i)` when it gives one. Returns each read's dark share in the device's
+    /// place and the darkest read.
+    func frames(start: AppState, count: Int, step: (Int) -> AppState?, name: String) async throws -> (reads: [Double], worst: Double) {
         let model = Model(start)
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: Self.size),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -118,79 +177,65 @@ import Testing
         try await BrightnessFadeTests.wait(0.5)
         let base = try #require(CoverEdgeTests.windowImage(window), "no window picture")
         save(base, "\(name)-0-start")
-        let ground = CoverEdgeTests.Grey(base)
-        var reads: [Double] = []
-        var worst: (change: Double, image: CGImage?) = (0, nil)
+        var reads: [Double] = [Self.deviceDark(CoverEdgeTests.Grey(base))]
+        var worst: (dark: Double, image: CGImage?) = (reads[0], base)
         var last: CGImage?
         for i in 0..<count {
             if let next = step(i) { model.state = next }
             try await BrightnessFadeTests.wait(1.0 / 30)
             guard let image = CoverEdgeTests.windowImage(window) else { continue }
             last = image
-            guard measured(i) else { continue }
-            let change = Self.deviceAreaChange(ground, CoverEdgeTests.Grey(image))
-            reads.append(change)
-            if change > worst.change { worst = (change, image) }
+            let dark = Self.deviceDark(CoverEdgeTests.Grey(image))
+            reads.append(dark)
+            if dark > worst.dark { worst = (dark, image) }
         }
-        if let image = worst.image { save(image, "\(name)-1-most-changed") }
+        if let image = worst.image { save(image, "\(name)-1-darkest") }
         if let last { save(last, "\(name)-2-last") }
-        print("Phone \(name) frames: \(reads.count) measured, device area change max \(worst.change)")
-        return (reads, worst.change)
+        print("Phone \(name) frames: \(reads.count) read, device place dark share max \(worst.dark)")
+        return (reads, worst.dark)
     }
 
-    /// Center, then the read fails again: 30 reads while it loads, 10 after.
+    /// Center, then the read fails: 30 reads while it loads, 10 after.
     @Test func noFrameOfTheRetryDrawsTheSetupDevice() async throws {
         let failed = Self.failedAgain()
         let run = try await frames(start: Self.cantReach(), count: 40, step: { i in
             i == 0 ? Self.retried() : i == 30 ? failed : nil
         }, name: "retry")
-        #expect(run.reads.count >= 36, "too few window reads: \(run.reads.count) of 40")
-        // The device and its cable change the right half a lot (a split screen); text that stays
-        // centered, or a phone loading look, does not.
-        #expect(run.worst < 12, "a frame drew the setup device on the right (change \(run.worst))")
+        #expect(run.reads.count >= 37, "too few window reads: \(run.reads.count) of 41")
+        #expect(run.worst < 0.1, "a frame drew the setup device (dark share \(run.worst))")
     }
 
-    // MARK: Center, and this time the read works
-
-    /// A small library: 30 songs in 6 albums (made-up names).
-    static let songs: [Track] = (0..<30).map { i in
-        Track(id: "t\(i)", title: "Song \(i)", artist: "Artist \(i % 6)", duration: 200, coverID: "c\(i % 6)",
-              album: Album(id: "applemusic:album:\(i % 6)", name: "Album \(i % 6)", artist: "Artist \(i % 6)"))
-    }
-
-    /// The retry's read works at 121.
-    static func readWorked() -> AppState {
-        var s = retried()
-        _ = reduce(&s, .tracksLoaded(token: s.top.token, playlist: s.albumsList, tracks: songs), env(121))
-        return s
-    }
-
-    /// What the phone shows after a retry that works, and whether it waits for Center: the state
-    /// at once, and after each tick to 126 (no Center press).
-    @Test func aRetryThatWorksShowsNoSetupDevice() {
-        var s = Self.readWorked()
-        print("Phone retry read worked: top \(s.top.screen) loading \(s.top.loading) error \(s.top.error) "
-              + "setupDone \(s.setupDone) beatUntil \(s.beatUntil) preview \(String(describing: PreviewScreen.of(s.top.screen, in: s)))")
-        var screens: [(Double, Screen, Bool)] = [(121, s.top.screen, PreviewScreen.of(s.top.screen, in: s) != nil)]
-        for t in stride(from: 121.5, through: 126, by: 0.5) {
-            _ = reduce(&s, .tick, Self.env(t))
-            screens.append((t, s.top.screen, PreviewScreen.of(s.top.screen, in: s) != nil))
-        }
-        print("Phone retry read worked, screens by tick: \(screens.map { "\($0.0) \($0.1)\($0.2 ? " +device" : "")" })")
-        let device = screens.filter { $0.2 }
-        #expect(device.isEmpty, "the phone draws the setup device after a retry that works: \(device.map { "\($0.0) \($0.1)" })")
-        #expect(s.top.screen == .main, "without Center the phone is still on \(s.top.screen) at 126")
-    }
-
-    /// The same in a real window: 30 reads while it loads, 30 after the read worked (the ticks
-    /// do not run, so the screen stays as the read left it). Every one of the 60 is measured.
+    /// Center, then the read works: 30 reads while it loads, 30 while the rows arrive and after.
     @Test func noFrameOfARetryThatWorksDrawsTheSetupDevice() async throws {
         let worked = Self.readWorked()
         let run = try await frames(start: Self.cantReach(), count: 60, step: { i in
             i == 0 ? Self.retried() : i == 30 ? worked : nil
         }, name: "retry-worked")
-        #expect(run.reads.count >= 54, "too few window reads: \(run.reads.count) of 60")
-        #expect(run.worst < 12, "a frame drew the setup device on the right (change \(run.worst))")
+        #expect(run.reads.count >= 55, "too few window reads: \(run.reads.count) of 61")
+        #expect(run.worst < 0.1, "a frame drew the setup device (dark share \(run.worst))")
+    }
+
+    // MARK: The MATCH pictures (Pro Max, 3x)
+
+    /// `retry-cant-reach/retry-cant-reach-<n>-<state>.png` in `SNAPSHOT_DIR`: Can’t reach, the
+    /// retry loading, the rows mid-arrival, the main menu, and a retry that failed.
+    @Test func matchPictures() throws {
+        let shots = PocketSnapshotTests()
+        let phone = PocketSnapshotTests.phones[2]
+        #expect(phone.name == "pro-max")
+        let worked = Self.readWorked()
+        let pictures: [(String, AppState, Double?)] = [
+            ("1-cant-reach", Self.cantReach(), nil),
+            ("2-retry-loading", Self.retried(), nil),
+            ("3-mid-arrival", worked, 0.12),
+            ("4-main-menu", worked, nil),
+            ("5-retry-failed", Self.failedAgain(), nil),
+        ]
+        for (name, state, age) in pictures {
+            let shot = try shots.renderLoading(state, phone, "retry-cant-reach/retry-cant-reach-\(name).png",
+                                               time: 0.6, age: age, scale: 3)
+            #expect(shot.pixelsWide == Int(phone.size.width) * 3, "\(name)")
+        }
     }
 
     // MARK: The inner album screen's Try Again
