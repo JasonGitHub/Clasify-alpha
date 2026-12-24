@@ -4,12 +4,16 @@ import Testing
 /// #1232 (log only): the square line names kinds and yes/no answers, never an ID.
 @Suite struct NowCoverSquareTests {
     @Test func theKindOfEachCoverID() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theKindOfEachCoverID") }
+
         #expect(NowCoverSquare.kind(LibraryCover.coverID(persistentID: 0x12, side: 300)) == .library)
         #expect(NowCoverSquare.kind("https://is1-ssl.mzstatic.com/image/thumb/a/1200x1200bb.jpg") == .address)
         #expect(NowCoverSquare.kind("ab67616d0000b273" + String(repeating: "0", count: 24)) == .other)
     }
 
     @Test func theLineHasNoIDs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLineHasNoIDs") }
+
         let id = "https://is1-ssl.mzstatic.com/image/thumb/secret/1200x1200bb.jpg"
         let asks = [
             NowCoverSquare.Ask(kind: NowCoverSquare.kind(id), inMemory: false, pending: false, wanted: true, heldOnly: false, failed: false),

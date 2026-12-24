@@ -21,6 +21,8 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
 
 @Suite struct PlayListTests {
     @Test func aPlaylistThatWasReadStartsAtOnceFromItsFirstSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlaylistThatWasReadStartsAtOnceFromItsFirstSong") }
+
         var s = onPlaylists()
         send(&s, .select, .tracksLoaded(token: 2, playlist: "focus", tracks: focus.tracks), .menu)  // Focus read, back on Playlists
         #expect(s.top.screen == .playlists && s.rows(for: s.top)[s.top.sel] == .playlist("focus"))
@@ -35,6 +37,8 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
     }
 
     @Test func anOldCopyReadsAgainBehindNowPlaying() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOldCopyReadsAgainBehindNowPlaying") }
+
         var s = onPlaylists()
         send(&s, .select, .tracksLoaded(token: 2, playlist: "focus", tracks: focus.tracks), .menu)
         let later = Dependencies(now: { 100 + staleAfter }, random: { _ in 0 })
@@ -43,6 +47,8 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
     }
 
     @Test func aPlaylistNotReadYetLoadsWithItsListLookThenStarts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlaylistNotReadYetLoadsWithItsListLookThenStarts") }
+
         var s = onPlaylists()
         #expect(send(&s, .play) == [.fetchTracks(token: 2, playlist: "focus")])
         #expect(s.top.screen == .tracks(playlist: "focus") && s.top.loading && s.startToken == 2 && s.current == nil)
@@ -65,6 +71,8 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
     }
 
     @Test func aLateAnswerNeverStartsAnotherList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateAnswerNeverStartsAnotherList") }
+
         // MENU while Focus loads: its late answer starts nothing.
         var s = onPlaylists()
         send(&s, .play, .menu, .tracksLoaded(token: 2, playlist: "focus", tracks: focus.tracks))
@@ -82,6 +90,8 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
     }
 
     @Test func shuffleSongsAndAListStartDoNotMixTheNewerWins() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) shuffleSongsAndAListStartDoNotMixTheNewerWins") }
+
         // Shuffle Songs waits for Liked Songs, MENU, then Play on Focus: Focus starts, Liked Songs does not.
         var s = onPlaylists()
         send(&s, .menu, .wheel(4), .select)  // Shuffle Songs: Liked Songs loads with token 2
@@ -104,6 +114,8 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
     }
 
     @Test func withShuffleOnItStartsAsAPickInThatListDoes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withShuffleOnItStartsAsAPickInThatListDoes") }
+
         var s = onPlaylists()
         send(&s, .select, .tracksLoaded(token: 2, playlist: "focus", tracks: focus.tracks), .toggleShuffle, .menu)
         var picked = s
@@ -118,6 +130,8 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
     }
 
     @Test func anAlbumRowStartsTheWholeAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumRowStartsTheWholeAlbum") }
+
         var s = withLikedAlbums()
         send(&s, .wheel(3), .select)  // Albums: 1989 first
         let album = "spotify:album:1"
@@ -136,6 +150,8 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
     }
 
     @Test func coverFlowStartsTheMiddleAlbumAndMenuComesBackToIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowStartsTheMiddleAlbumAndMenuComesBackToIt") }
+
         var s = withCoverFlow(tenAlbums)
         send(&s, .select)
         let middle = s.top.sel
@@ -166,6 +182,8 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
     }
 
     @Test func offlineItIsAPlainSlide() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineItIsAPlainSlide") }
+
         var s = withCoverFlow(tenAlbums)
         send(&s, .select)
         let album = s.albums[s.top.sel].id
@@ -179,6 +197,8 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
     }
 
     @Test func aWaitOnTheCoversEndsOnInputAFailedReadOrAnEmptyAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aWaitOnTheCoversEndsOnInputAFailedReadOrAnEmptyAlbum") }
+
         // Another input cancels the start: its late answer starts nothing.
         var s = withCoverFlow(tenAlbums)
         send(&s, .select)
@@ -213,6 +233,8 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
     }
 
     @Test func aWaitOnTheCoversEndsWithTheSession() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aWaitOnTheCoversEndsWithTheSession") }
+
         // The session ends while the album reads: its late answer changes nothing.
         var s = withCoverFlow(tenAlbums)
         send(&s, .select)
@@ -226,6 +248,8 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
     }
 
     @Test func onAnOpenSongListPlayStaysAsBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onAnOpenSongListPlayStaysAsBefore") }
+
         // Cover Flow's song panel is open: Play is today's Play, not a start of the album.
         var s = withCoverFlow(tenAlbums)
         send(&s, .select)
@@ -250,6 +274,8 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
     }
 
     @Test func offlineItShowsTheToastAndOpensNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineItShowsTheToastAndOpensNothing") }
+
         var s = onPlaylists()
         send(&s, .offline(true))
         #expect(send(&s, .play) == [] && s.toast == "You’re offline right now")
@@ -257,6 +283,8 @@ private let firstLoad: [Effect] = [.setShuffle(false), .setRepeat(.off), .load(t
     }
 
     @Test func anEmptyListPlaysNothingAndShowsTheList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEmptyListPlaysNothingAndShowsTheList") }
+
         let empty = Playlist(id: "empty", name: "Empty", tracks: [], trackCount: 0)
         var s = mainMenu()
         send(&s, .wheel(1), .select, .playlistsLoaded(token: 1, playlists: [empty]))

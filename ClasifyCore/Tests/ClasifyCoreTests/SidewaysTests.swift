@@ -11,6 +11,8 @@ import Testing
     ]
 
     @Test func everyIPhoneOnItsSideIsWideAndUprightStaysTall() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) everyIPhoneOnItsSideIsWideAndUprightStaysTall") }
+
         for (width, height) in Self.phones {
             #expect(PhoneScreen.shape(width: width, height: height) == .tall, "\(width) x \(height)")
             #expect(PhoneScreen.shape(width: height, height: width) == .wide, "\(height) x \(width)")
@@ -78,6 +80,8 @@ import Testing
     }
 
     @Test func theMaskAndTheScreenShareOneRule() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMaskAndTheScreenShareOneRule") }
+
         var allowed: Set<String> = []
         for (name, make) in Self.states {
             let r = Self.rule(make)
@@ -98,6 +102,8 @@ import Testing
     /// The guard for the crash above: the rule check of every state stays under the stack limit
     /// of `ReducerStackTests` (400 KB on macOS; Linux prints only).
     @Test func theRuleCheckUsesLessStackThanATestThreadHas() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRuleCheckUsesLessStackThanATestThreadHas") }
+
         let used = ReducerStackTests.highWater {
             for (_, make) in Self.states { _ = Self.rule(make) }
         }
@@ -129,12 +135,16 @@ import Testing
     }
 
     @Test func manyStatesInOneFrameWentDeeperThanATestThread() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) manyStatesInOneFrameWentDeeperThanATestThread") }
+
         let used = ReducerStackTests.highWater(size: 8 << 20) { _ = Self.oneFrameStates() }
         print("#1192 one-frame states stack high-water: \(used / 1024) KB (a macOS test thread has 512 KB)")
         #expect(used > 0)
     }
 
     @Test func onlyTheDuosOuterDisplayNeverTurns() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyTheDuosOuterDisplayNeverTurns") }
+
         // Display short sides in points: phones, an iPad's iPhone window, the Duo's outer and inner.
         for side in [320.0, 375, 402, 414, 440] { #expect(SidewaysMask.allows(true, displayShortSide: side), "\(side)") }
         #expect(!SidewaysMask.allows(true, displayShortSide: 466))  // the Duo's outer display
@@ -147,6 +157,8 @@ import Testing
     }
 
     @Test func theOuterDisplaysMomentaryWideWindowDoesNotTurnTheApp() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theOuterDisplaysMomentaryWideWindowDoesNotTurnTheApp") }
+
         // Builder 4's log: on the Duo's outer display, iOS gives the app a 951 x 669 window for
         // about 3 s on the way to the background. The window's shape is wide, but the display is
         // the outer one, so the mask stays upright (the app does not send that shape: #1177).
@@ -155,6 +167,8 @@ import Testing
     }
 
     @Test func turningTheIPhoneIsAFold() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) turningTheIPhoneIsAFold") }
+
         var s = InnerAlbumsTests.apple()
         s.coverFlowAlbum = s.coverFlowAlbums[4].id
         let before = s.stack

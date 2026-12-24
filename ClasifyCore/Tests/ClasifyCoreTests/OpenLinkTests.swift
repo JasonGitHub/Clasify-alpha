@@ -10,6 +10,8 @@ import Testing
     func link(_ text: String) -> String? { URL(string: text).flatMap(OpenLink.key(from:)) }
 
     @Test func onlyTheOneLinkFormGivesAKey() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyTheOneLinkFormGivesAKey") }
+
         #expect(key.count == OpenLink.keyLength)
         #expect(link("mypod://open?k=\(key)") == key)
         #expect(link("MYPOD://open?k=\(key)") == key)
@@ -35,6 +37,8 @@ import Testing
     }
 
     @Test func theKeyGoesToTheServer() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theKeyGoesToTheServer") }
+
         var s = mainMenu()
         let fx = opened(&s)
         #expect(fx == [.claimKey(key: key, request: s.activateRequest)] && s.payKeyAsked == s.activateRequest)
@@ -50,6 +54,8 @@ import Testing
 
     /// Joined: "It's yours." over the screen that shows, then that screen again.
     @Test func itsYoursOverTheScreenThenBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) itsYoursOverTheScreenThenBack") }
+
         var s = mainMenu()
         let below = s.stack
         opened(&s)
@@ -61,6 +67,8 @@ import Testing
 
     /// On the pay screen after the free songs, the stopped song plays after "It's yours.".
     @Test func onThePayScreenTheStoppedSongPlays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onThePayScreenTheStoppedSongPlays") }
+
         var s = playing(0)
         s.beta = launch
         s.activated = false
@@ -76,6 +84,8 @@ import Testing
 
     /// A key that does not join (bad, refunded, full) or no connection: nothing new shows.
     @Test func aKeyThatDoesNotJoinShowsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aKeyThatDoesNotJoinShowsNothing") }
+
         for answer in [Activation.locked, .offline] {
             var s = mainMenu()
             let below = s.stack
@@ -87,6 +97,8 @@ import Testing
 
     /// During setup the Mac joins with nothing new on the screen.
     @Test func duringSetupItJoinsQuietly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) duringSetupItJoinsQuietly") }
+
         var s = mainMenu()
         s.setupDone = false
         let below = s.stack
@@ -98,6 +110,8 @@ import Testing
     /// A signed-out Mac: the link asks to join it again. The sign-out the server did not hear
     /// yet goes first (Codex on #609); after its answer the key goes and the mark goes.
     @Test func theLinkEndsASignOutMark() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLinkEndsASignOutMark") }
+
         for ok in [true, false] {
             var s = mainMenu()
             s.signOutPending = true
@@ -115,6 +129,8 @@ import Testing
     /// A sign-out call already on its way is not sent twice, so no second answer lands after
     /// the join.
     @Test func oneSignOutCallAtATime() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) oneSignOutCallAtATime") }
+
         var s = mainMenu()
         s.signOutPending = true
         s.signOutInFlight = true

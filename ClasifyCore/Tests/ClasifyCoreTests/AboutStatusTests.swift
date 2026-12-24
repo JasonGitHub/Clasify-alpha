@@ -15,6 +15,8 @@ import Testing
     }
 
     @Test func theActiveAnswerCarriesTheInfo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theActiveAnswerCarriesTheInfo") }
+
         // A real answer: `since` is Date.now() on the server, in milliseconds.
         let json: [String: Any] = ["state": "active", "account": "a1", "email": "s***@example.com", "since": 1_795_000_000_000, "macs": 1, "limit": 2]
         var withAccount = info
@@ -30,6 +32,8 @@ import Testing
 
     /// "d MMM yyyy" in English in the Mac's time zone, a middle dot, and only the parts known.
     @Test func theSubtitleShowsWhatItHas() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSubtitleShowsWhatItHas") }
+
         let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo")), utc = try #require(TimeZone(identifier: "UTC"))
         let at = 1_795_014_000.0  // 2026-11-18 15:00 UTC, 2026-11-19 00:00 JST
         #expect(ActiveInfo(since: at, macs: 1, limit: 2).subtitle(in: tokyo) == "Activated on 19 Nov 2026 · 1 of 2 Macs")
@@ -42,6 +46,8 @@ import Testing
     }
 
     @Test func theStatusFollowsTheFlagAndTheAnswer() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStatusFollowsTheFlagAndTheAnswer") }
+
         #expect(about(nil, activated: false).aboutStatus == .notActivated)
         #expect(about(.active(info)).aboutStatus == .activated(info) && about(.active(info)).aboutStatus.opens)
         // No connection at launch (the answer is dropped) or an old server: "Activated", no chevron.
@@ -54,6 +60,8 @@ import Testing
     /// Step 1 (card CC) opens Activation when the row opens: one two-line row. The wheel and a
     /// press do nothing there, and MENU goes back to About at step 1.
     @Test func step1OpensActivation() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) step1OpensActivation") }
+
         var s = about(.active(info))
         send(&s, .wheel(1), now: 1005)
         #expect(s.top.off == AppState.aboutStatusStep)
@@ -68,6 +76,8 @@ import Testing
 
     /// A row that does not open: a press at step 1 waves, as at step 0.
     @Test func step1WithNoInfoWaves() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) step1WithNoInfoWaves") }
+
         for answer: Activation? in [nil, .offline, .active(nil)] {
             var s = about(answer, activated: answer != nil)
             send(&s, .wheel(1), now: 1005)
@@ -78,6 +88,8 @@ import Testing
 
     /// The email is never saved: the settings hold no part of it.
     @Test func theEmailIsNeverSaved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theEmailIsNeverSaved") }
+
         let store = FakeSettings()
         let s = about(.active(info))
         s.settings.save(to: store)

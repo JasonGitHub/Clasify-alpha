@@ -29,6 +29,8 @@ struct SeededRandom: RandomNumberGenerator {
     }
 
     @Test func startsAtThePickedSongAndPlaysInOrderToTheEnd() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) startsAtThePickedSongAndPlaysInOrderToTheEnd") }
+
         var q = queue(4, start: 1)
         #expect(q.current == 1)
         #expect(walk(&q) { $0.next() } == [2, 3])
@@ -37,17 +39,23 @@ struct SeededRandom: RandomNumberGenerator {
     }
 
     @Test func noStartIsTheFirstSongInOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noStartIsTheFirstSongInOrder") }
+
         #expect(queue(3, start: nil).current == 0)
         #expect(queue(3, start: 7).current == 0)  // a start out of range is no start
     }
 
     @Test func noStartInShuffleIsARandomSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noStartInShuffleIsARandomSong") }
+
         let firsts = Set((1...40).map { queue(5, start: nil, shuffle: true, seed: $0).current })
         #expect(firsts.count > 1)
         #expect(firsts.allSatisfy { first in first.map { (0..<5).contains($0) } ?? false })
     }
 
     @Test func anEmptyContextGivesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEmptyContextGivesNothing") }
+
         var q = queue(0, start: 0, shuffle: true, repeat: .all)
         #expect(q.current == nil)
         #expect(q.next() == nil)
@@ -58,6 +66,8 @@ struct SeededRandom: RandomNumberGenerator {
     }
 
     @Test func prevGoesBackAndStaysOnTheFirstSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) prevGoesBackAndStaysOnTheFirstSong") }
+
         var q = queue(3, start: 2)
         #expect(q.prev() == 1)
         #expect(q.prev() == 0)
@@ -65,6 +75,8 @@ struct SeededRandom: RandomNumberGenerator {
     }
 
     @Test func repeatAllWrapsBothWays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) repeatAllWrapsBothWays") }
+
         var q = queue(3, start: 2, repeat: .all)
         #expect(q.next() == 0)
         #expect(q.prev() == 2)
@@ -72,6 +84,8 @@ struct SeededRandom: RandomNumberGenerator {
     }
 
     @Test func repeatOneRepeatsAtTheEndOfASongButNextMovesOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) repeatOneRepeatsAtTheEndOfASongButNextMovesOn") }
+
         var q = queue(3, start: 2, repeat: .one)
         #expect(q.trackEnded() == 2)
         #expect(q.trackEnded() == 2)
@@ -81,6 +95,8 @@ struct SeededRandom: RandomNumberGenerator {
     }
 
     @Test func aSongEndingPlaysTheNextAndEndsAfterTheLast() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongEndingPlaysTheNextAndEndsAfterTheLast") }
+
         var q = queue(3, start: 0)
         #expect(walk(&q) { $0.trackEnded() } == [1, 2])
         q.repeatMode = .all
@@ -88,6 +104,8 @@ struct SeededRandom: RandomNumberGenerator {
     }
 
     @Test func shuffleFromAStartPlaysItFirstThenEverySongOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) shuffleFromAStartPlaysItFirstThenEverySongOnce") }
+
         var q = queue(6, start: 4, shuffle: true)
         #expect(q.current == 4)
         let rest = walk(&q) { $0.next() }
@@ -96,6 +114,8 @@ struct SeededRandom: RandomNumberGenerator {
     }
 
     @Test func shuffleOnKeepsTheCurrentSongAndPutsItFirst() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) shuffleOnKeepsTheCurrentSongAndPutsItFirst") }
+
         var q = queue(6, start: 3)
         var random = SeededRandom(state: 9)
         q.setShuffle(true, using: &random)
@@ -107,6 +127,8 @@ struct SeededRandom: RandomNumberGenerator {
     }
 
     @Test func shuffleOffKeepsTheCurrentSongAndGoesBackToTheContextsOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) shuffleOffKeepsTheCurrentSongAndGoesBackToTheContextsOrder") }
+
         var q = queue(6, start: 2, shuffle: true, seed: 5)
         _ = q.next()
         let now = q.current
@@ -118,6 +140,8 @@ struct SeededRandom: RandomNumberGenerator {
     }
 
     @Test func shuffleSetTwiceChangesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) shuffleSetTwiceChangesNothing") }
+
         var q = queue(5, start: 1, shuffle: true, seed: 3)
         let before = q
         q.setShuffle(true)
@@ -125,12 +149,16 @@ struct SeededRandom: RandomNumberGenerator {
     }
 
     @Test func repeatAllInShuffleWrapsToTheSameOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) repeatAllInShuffleWrapsToTheSameOrder") }
+
         var q = queue(4, start: 0, shuffle: true, repeat: .all, seed: 2)
         let order = q.order
         #expect(walk(&q, limit: 8) { $0.next() } == Array(order[1...]) + order + [order[0]])
     }
 
     @Test func itemsCarryTheIDAndTheFile() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) itemsCarryTheIDAndTheFile") }
+
         let item = LocalItem(id: "local:track:00A1B2C3D4E5F607", url: URL(fileURLWithPath: "/Music/a.m4a"))
         #expect(item == LocalItem(id: "local:track:00A1B2C3D4E5F607", url: URL(fileURLWithPath: "/Music/a.m4a")))
         #expect(item != LocalItem(id: "local:track:1", url: item.url))

@@ -5,6 +5,8 @@ import Testing
 /// spring is checked on macOS in ClasifySkins (`CoverFlowSpringMatchTests`).
 @Suite struct CoverFlowSpringTests {
     @Test func aSpringFromRestReachesItsTargetWithNoOvershoot() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSpringFromRestReachesItsTargetWithNoOvershoot") }
+
         let s = CoverFlowSpring(at: 0, target: 5, now: 10)
         #expect(s.pos(at: 10) == 0)
         #expect(s.pos(at: 9) == 0)  // never before its start
@@ -20,6 +22,8 @@ import Testing
 
     /// A new target keeps the place and the speed of that moment (the built glide's retarget).
     @Test func aRetargetKeepsThePlaceAndTheSpeed() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRetargetKeepsThePlaceAndTheSpeed") }
+
         var s = CoverFlowSpring(at: 0, target: 3, now: 0)
         let pos = s.pos(at: 0.1), speed = s.speed(at: 0.1)
         #expect(speed > 5)
@@ -33,6 +37,8 @@ import Testing
 
     /// The speed is the place's slope.
     @Test func theSpeedIsThePlacesSlope() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSpeedIsThePlacesSlope") }
+
         let s = CoverFlowSpring(at: 2, speed: -4, target: 7, now: 1)
         for t in stride(from: 1.0, through: 2.0, by: 0.05) {
             let slope = (s.pos(at: t + 1e-6) - s.pos(at: t - 1e-6)) / 2e-6
@@ -42,6 +48,8 @@ import Testing
 
     /// A hand-over moves the place and the target by the same amount, with the same speed.
     @Test func aShiftKeepsTheSpeed() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aShiftKeepsTheSpeed") }
+
         var s = CoverFlowSpring(at: 10, target: 14, now: 0)
         let pos = s.pos(at: 0.05), speed = s.speed(at: 0.05)
         s.shift(by: -8, now: 0.05)

@@ -5,6 +5,8 @@ import Testing
 /// Read steps (log only, plan builder2/reads-off-main PR 0): one line per read with each
 /// main-thread step named and timed. Fixed words, counts and ms only.
 @Test func theReadStepsLineNamesEachStepAndTheLongest() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theReadStepsLineNamesEachStepAndTheLongest") }
+
     var steps = ReadSteps("all songs", songs: 0)
     steps.add("merge", ms: 9.04)
     steps.add("order", ms: 20)
@@ -15,6 +17,8 @@ import Testing
 }
 
 @Test func theStoreTimesOnlyTheReadResults() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreTimesOnlyTheReadResults") }
+
     #expect(ListBuilds.isReadResult(.tracksRefreshed(playlist: "p", tracks: [])))
     #expect(ListBuilds.isReadResult(.artTracksRead(token: 1, playlist: "p", tracks: nil)))
     #expect(ListBuilds.isReadResult(.playlistsLoaded(token: 1, playlists: nil)))
@@ -66,6 +70,8 @@ enum MadeLibrary {
     }
 
     @Test func theBaselineAt775And10000Songs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theBaselineAt775And10000Songs") }
+
         print("read bench: " + bench(songs: 775, albums: 60))
         print("read bench: " + bench(songs: 10_000, albums: 900))
     }
@@ -74,6 +80,8 @@ enum MadeLibrary {
 /// Codex on set #1083: a list built inside another list's build (Cover Flow reads the albums on a
 /// cold cache) is a child span of it, so its time is not named twice.
 @MainActor @Test func aListBuiltInsideAnotherIsItsChildSpan() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aListBuiltInsideAnotherIsItsChildSpan") }
+
     let work = MainWork()
     // A fixed clock (CI's sleeps are not exact): outer opens at 0, inner 1 to 4 ms, outer closes at 5 ms.
     let times = [0.0, 0.001, 0.004, 0.005]

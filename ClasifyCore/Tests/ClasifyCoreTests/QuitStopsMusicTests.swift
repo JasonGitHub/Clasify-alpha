@@ -16,17 +16,23 @@ import Testing
     }
 
     @Test func aQuitOnSpotifyTellsTheSpotifyPlayer() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aQuitOnSpotifyTellsTheSpotifyPlayer") }
+
         #expect(quit(on: .spotify).contains(.quitPlayer))
         #expect(spotify.calls == ["quit"] && appleMusic.calls.isEmpty && local.calls.isEmpty)
     }
 
     /// The Spotify app that myPod opened quits also when nothing plays: the engine decides.
     @Test func aQuitOnSpotifyWithNothingPlayingStillTellsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aQuitOnSpotifyWithNothingPlayingStillTellsIt") }
+
         #expect(quit(on: .spotify, playing: false).contains(.quitPlayer))
         #expect(spotify.calls == ["quit"])
     }
 
     @Test func aQuitOnAppleMusicOrOnThisMacDoesNothingToThePlayers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aQuitOnAppleMusicOrOnThisMacDoesNothingToThePlayers") }
+
         for service in [MusicService.appleMusic, .local] {
             #expect(!quit(on: service).contains(.quitPlayer), "\(service)")
         }

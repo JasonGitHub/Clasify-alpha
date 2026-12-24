@@ -2,6 +2,8 @@ import Testing
 @testable import ClasifyCore
 
 @MainActor @Test func servicePlayerSendsCallsToTheActiveServiceOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) servicePlayerSendsCallsToTheActiveServiceOnly") }
+
     let spotify = FakePlayer(), appleMusic = FakePlayer()
     let player = ServicePlayer(spotify: spotify, appleMusic: appleMusic, service: .spotify)
     player.load(trackID: "a", context: "list", autoplay: true, generation: 1)
@@ -12,6 +14,8 @@ import Testing
 }
 
 @MainActor @Test func servicePlayerStopsTheOldServiceOnASwitch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) servicePlayerStopsTheOldServiceOnASwitch") }
+
     let spotify = FakePlayer(), appleMusic = FakePlayer()
     let player = ServicePlayer(spotify: spotify, appleMusic: appleMusic, service: .spotify)
     player.service = .spotify  // no change: nothing stops
@@ -25,6 +29,8 @@ import Testing
 }
 
 @MainActor @Test func servicePlayerGivesShuffleAndRepeatToBothServices() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) servicePlayerGivesShuffleAndRepeatToBothServices") }
+
     let spotify = FakePlayer(), appleMusic = FakePlayer()
     let player = ServicePlayer(spotify: spotify, appleMusic: appleMusic, service: .appleMusic)
     player.setShuffle(true)
@@ -35,6 +41,8 @@ import Testing
 
 /// CLA-168: the active service's player knows it is active, at start and after each switch.
 @MainActor @Test func servicePlayerTellsEachPlayerWhetherItIsActive() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) servicePlayerTellsEachPlayerWhetherItIsActive") }
+
     let spotify = FakePlayer(), appleMusic = FakePlayer()
     let player = ServicePlayer(spotify: spotify, appleMusic: appleMusic, service: .appleMusic)
     #expect(appleMusic.active == true && spotify.active == nil)

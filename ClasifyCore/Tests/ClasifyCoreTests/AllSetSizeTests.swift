@@ -34,6 +34,8 @@ import Testing
     var count: LibraryCount { LibraryCount(playlists: [focusInfo, focusInfo, focusInfo], songs: tracks("c", 5, 10)) }
 
     @Test func allSetSaysTheCountOfEachService() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) allSetSaysTheCountOfEachService") }
+
         for service in MusicService.allCases {
             var s = gettingMusic(service)
             #expect(s.service == service && s.top.screen == .yourMusic, "\(service)")
@@ -47,6 +49,8 @@ import Testing
     }
 
     @Test func allSetWaitsForTheCountThenGoesOutOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) allSetWaitsForTheCountThenGoesOutOnce") }
+
         var s = gettingMusic(.spotify)
         #expect(endSetup(&s).isEmpty && s.setupDone && s.heldAllSet != nil)
         #expect(events(&s, .tick, now: 140).isEmpty)
@@ -58,6 +62,8 @@ import Testing
     }
 
     @Test func aQuitBeforeTheCountSendsAllSetWithWhatMemoryHas() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aQuitBeforeTheCountSendsAllSetWithWhatMemoryHas") }
+
         var s = gettingMusic(.spotify)
         _ = endSetup(&s)
         let sent = events(&s, .willQuit(openSeconds: 60))
@@ -67,6 +73,8 @@ import Testing
     }
 
     @Test func aServiceChangeBeforeTheCountSendsAllSetWithoutTheOtherServicesCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aServiceChangeBeforeTheCountSendsAllSetWithoutTheOtherServicesCount") }
+
         var s = gettingMusic(.spotify)
         _ = endSetup(&s)
         _ = events(&s, .tick, now: 140)  // the main menu

@@ -9,6 +9,8 @@ import Testing
 @Suite struct HapticsTurnLogTests {
     /// 10 steps 10 ms apart: the 15 ms gap lets every second tap through.
     @Test func aTurnLineCountsStepsClicksTapsAndTheGap() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTurnLineCountsStepsClicksTapsAndTheGap") }
+
         var log = HapticsTurnLog()
         log.down(at: 100)
         for i in 0..<10 {
@@ -21,6 +23,8 @@ import Testing
     }
 
     @Test func noTapsAtOffAndTheGeneratorFollowsTheLevel() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noTapsAtOffAndTheGeneratorFollowsTheLevel") }
+
         var log = HapticsTurnLog()
         log.down(at: 0)
         log.step(at: 0.1, clicked: false)
@@ -34,6 +38,8 @@ import Testing
 
     /// A press: no steps, no line.
     @Test func aTouchWithNoStepsGivesNoLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTouchWithNoStepsGivesNoLine") }
+
         var log = HapticsTurnLog()
         log.down(at: 0)
         #expect(log.lift(at: 0.2, level: .light, uptime: 1) == nil)
@@ -41,6 +47,8 @@ import Testing
 
     /// The ~32 a second limit: 40 taps in one second shows as 40, and that second counts.
     @Test func mostTapsInOneSecondAndTheSecondsOver30() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) mostTapsInOneSecondAndTheSecondsOver30") }
+
         var log = HapticsTurnLog()
         log.down(at: 0)
         for i in 0..<40 { log.step(at: Double(i) * 0.025, clicked: true); log.tap(at: Double(i) * 0.025, played: true) }  // 40 in 1 s
@@ -53,6 +61,8 @@ import Testing
     /// The ~15 s suspect: nonstop taps go on across touches while no gap of 0.5 s comes; a
     /// longer pause starts the count again.
     @Test func nonstopTapsCountAcrossTouchesUntilAPause() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) nonstopTapsCountAcrossTouchesUntilAPause") }
+
         var log = HapticsTurnLog()
         var t = 0.0
         for _ in 0..<3 {  // 3 touches of 4 s, 0.2 s between them
@@ -73,6 +83,8 @@ import Testing
 
     /// A Cover Flow coast ticks after the lift: those taps are counted in the next line.
     @Test func tapsAfterTheLiftGoInTheNextLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) tapsAfterTheLiftGoInTheNextLine") }
+
         var log = HapticsTurnLog()
         log.down(at: 0)
         log.step(at: 0.1, clicked: true); log.tap(at: 0.1, played: true)
@@ -86,6 +98,8 @@ import Testing
 
     /// The app's phase line: taps since start and since the app was last active.
     @Test func thePhaseLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhaseLine") }
+
         var log = HapticsTurnLog()
         _ = log.phase("active", at: 0, level: .medium, firmerMade: true, uptime: 1)
         log.down(at: 1)
@@ -98,6 +112,8 @@ import Testing
 
     /// No names, IDs or song data: the lines are counts only, never private.
     @Test func theLinesAreNotPrivate() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLinesAreNotPrivate") }
+
         #expect(!PlayLog.carriesNames("haptics turn: level Light, steps 1"))
         #expect(!PlayLog.carriesNames("haptics app: active, level Light"))
     }

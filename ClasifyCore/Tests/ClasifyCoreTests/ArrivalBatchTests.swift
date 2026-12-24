@@ -10,6 +10,8 @@ import Testing
 @Suite struct ArrivalBatchTests {
     /// No link: each arrival redraws at once, as before.
     @Test func withNoFramesEachArrivalRedrawsAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withNoFramesEachArrivalRedrawsAtOnce") }
+
         var b = ArrivalBatch()
         let first = b.landed(at: 0, framed: false), second = b.landed(at: 0.001, framed: false)
         #expect(first && second)
@@ -19,6 +21,8 @@ import Testing
 
     /// Three arrivals in one frame: one redraw, at the frame.
     @Test func arrivalsInOneFrameRedrawOnceAtTheFrame() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) arrivalsInOneFrameRedrawOnceAtTheFrame") }
+
         var b = ArrivalBatch()
         var redraws = 0
         for t in [0.001, 0.003, 0.006] where b.landed(at: t, framed: true) { redraws += 1 }
@@ -37,6 +41,8 @@ import Testing
     /// The hard rule over a run: no arrival is left without its redraw. After every frame
     /// nothing waits, and every arrival is counted in the redraw that follows it.
     @Test func noArrivalIsLeftWithoutItsRedraw() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noArrivalIsLeftWithoutItsRedraw") }
+
         var b = ArrivalBatch()
         var waitingSince: Double?
         var longest = 0.0
@@ -57,6 +63,8 @@ import Testing
 
     /// The link stops, or a frame does not come: the arrivals wait at most `maxWait`.
     @Test func aLateFrameNeverHoldsAnArrivalPastTheMaxWait() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateFrameNeverHoldsAnArrivalPastTheMaxWait") }
+
         var b = ArrivalBatch()
         let landed = b.landed(at: 1.000, framed: true)
         #expect(!landed)
@@ -71,6 +79,8 @@ import Testing
     /// The link stopped with an arrival waiting, and the next arrival comes with no link: it
     /// redraws at once, and the waiting one with it.
     @Test func anArrivalWithNoFramesAlsoRedrawsTheWaitingOnes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anArrivalWithNoFramesAlsoRedrawsTheWaitingOnes") }
+
         var b = ArrivalBatch()
         let framed = b.landed(at: 0, framed: true), unframed = b.landed(at: 0.002, framed: false)
         #expect(!framed && unframed)

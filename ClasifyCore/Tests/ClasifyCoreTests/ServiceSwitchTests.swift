@@ -13,6 +13,8 @@ import Testing
     /// Change 256: each Select flips the shown value, like Shuffle. Nothing switches until
     /// the user leaves Settings, and back on the old value nothing happens.
     @Test func serviceRowFlipsAndNothingHappensOnTheOldValue() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) serviceRowFlipsAndNothingHappensOnTheOldValue") }
+
         var s = playing()
         openSettings(&s)
         #expect(s.top.screen == .settings && s.rows(for: s.top).first == .service && s.top.sel == 0)
@@ -30,6 +32,8 @@ import Testing
     /// library. The new service is set before its login, and nothing plays by itself. With
     /// its stored login, its main menu opens at the top.
     @Test func leavingSettingsSwitchesTheService() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) leavingSettingsSwitchesTheService") }
+
         var s = playing()
         openSettings(&s)
         send(&s, .select)
@@ -52,6 +56,8 @@ import Testing
     /// CLA-168: on Apple Music the volume bar is the Mac's own volume, as the engine reports it.
     /// Spotify's volume is kept, and comes back on the switch back. On Spotify a report does nothing.
     @Test func theSpotifyVolumeSurvivesAnAppleMusicSession() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSpotifyVolumeSurvivesAnAppleMusicSession") }
+
         var s = playing()
         send(&s, .volumeReported(20))
         #expect(s.volume == 60)  // Spotify: not the Mac's volume
@@ -72,6 +78,8 @@ import Testing
 
     /// Change 256: a service with no stored login shows its login screen after the switch.
     @Test func aServiceWithNoLoginShowsItsLogin() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aServiceWithNoLoginShowsItsLogin") }
+
         var s = mainMenu()
         openSettings(&s)
         send(&s, .select, .menu)
@@ -82,6 +90,8 @@ import Testing
 
     /// A press that was not applied does not stay for the next time Settings opens.
     @Test func anOldPressDoesNotStay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOldPressDoesNotStay") }
+
         var s = mainMenu()
         openSettings(&s)
         send(&s, .select)
@@ -96,6 +106,8 @@ import Testing
     /// Change 257: the first run picks the service after the color. Apple Music asks macOS at
     /// once, over this screen (258); after Allow, "You’re in" as after a Spotify login.
     @Test func pickYourMusicAsksMacOSForAppleMusic() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) pickYourMusicAsksMacOSForAppleMusic") }
+
         var s = afterSetup()
         s.setupDone = false
         send(&s, .launch, .restored(token: 1, ok: false), .select, .select)  // Hello, the color
@@ -117,6 +129,8 @@ import Testing
     /// selected. Not found, or not checked yet: Apple Music on top and selected. The order is
     /// set when the screen opens, so it stays after a pick and after MENU back to it.
     @Test func pickYourMusicPutsAppleMusicFirstWithNoSpotifyApp() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) pickYourMusicPutsAppleMusicFirstWithNoSpotifyApp") }
+
         var found = afterSetup()
         found.setupDone = false
         send(&found, .spotifyAppFound(true), .launch, .restored(token: 1, ok: false), .select, .select)
@@ -152,6 +166,8 @@ import Testing
     /// Change 258: after "Don't Allow", Access is off. MENU does nothing; "Open Settings"
     /// opens System Settings, and "Use Spotify" switches to Spotify (262).
     @Test func accessOffOpensSettingsOrUsesSpotify() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) accessOffOpensSettingsOrUsesSpotify") }
+
         var s = afterSetup()
         s.setupDone = false
         send(&s, .launch, .restored(token: 1, ok: false), .select, .select, .select)  // Apple Music is on top
@@ -169,6 +185,8 @@ import Testing
     /// Back from System Settings, Access is off checks again: still no access, it stays; with
     /// access, it goes on to the main menu.
     @Test func accessOffChecksAgainWhenClasifyComesBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) accessOffChecksAgainWhenClasifyComesBack") }
+
         var s = mainMenu()
         openSettings(&s)
         send(&s, .select, .menu)
@@ -186,6 +204,8 @@ import Testing
 
     /// A switch to Apple Music with no access ends on Access is off too, never on a dead end.
     @Test func aSwitchWithNoAccessShowsAccessOff() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSwitchWithNoAccessShowsAccessOff") }
+
         var s = mainMenu()
         openSettings(&s)
         send(&s, .select, .menu)
@@ -197,6 +217,8 @@ import Testing
     /// Change 259: no subscription shows the Premium screen with Apple Music's words, and
     /// "Use Spotify" in place of "Log out".
     @Test func noSubscriptionOffersUseSpotify() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noSubscriptionOffersUseSpotify") }
+
         var s = mainMenu()
         openSettings(&s)
         send(&s, .select, .menu)
@@ -209,6 +231,8 @@ import Testing
     /// Change 263: Log out on Apple Music stops the music, clears the library and goes back
     /// to Pick Your Music, on Apple Music. Spotify there uses its stored login, if any.
     @Test func logOutOnAppleMusicGoesToPickYourMusic() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) logOutOnAppleMusicGoesToPickYourMusic") }
+
         var s = mainMenu()
         openSettings(&s)
         send(&s, .select, .menu)
@@ -227,6 +251,8 @@ import Testing
     /// CLA-103: Apple Music does not need the Spotify app. With no app, the Spotify App screen
     /// stays away on Apple Music, and Pick Your Music after a log out has Apple Music on top.
     @Test func withNoSpotifyAppAppleMusicGoesOnAndLogOutPutsAppleMusicFirst() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withNoSpotifyAppAppleMusicGoesOnAndLogOutPutsAppleMusicFirst") }
+
         var s = afterSetup()
         s.setupDone = false
         send(&s, .spotifyAppFound(false), .launch, .restored(token: 1, ok: false), .select, .select)
@@ -250,6 +276,8 @@ import Testing
 
     /// `.libraryWords`: the texts follow the active service's library. A reset keeps them.
     @Test func libraryWordsSetTheTexts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) libraryWordsSetTheTexts") }
+
         var s = mainMenu()
         #expect(s.words == .spotify && s.likedSongsName == "Liked Songs")
         #expect(send(&s, .libraryWords(.appleMusic)) == [])

@@ -5,11 +5,15 @@ import Testing
 /// Cover Flow strip while it glides), and lets it go at the move's end.
 @Suite struct FrameRateRequestTests {
     @Test func thePhoneHasTheSwitchAndTheMacDoesNot() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneHasTheSwitchAndTheMacDoesNot") }
+
         #expect(Features(.phone).fastFrames && !Features(.mac).fastFrames && !Features(.macStore).fastFrames)
         #expect((FrameRateRequest.minimum, FrameRateRequest.maximum, FrameRateRequest.preferred) == (80, 120, 120))
     }
 
     @Test func aMoveAsksFromItsStartToItsEnd() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aMoveAsksFromItsStartToItsEnd") }
+
         var r = FrameRateRequest(enabled: true)
         #expect(!r.wanted(at: 10, gliding: false))  // at rest: nothing asked
         r.moveBegan(seq: 1, length: 0.3, at: 10)
@@ -26,6 +30,8 @@ import Testing
     }
 
     @Test func aCancelledMoveHandsTheRequestToTheNewOne() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCancelledMoveHandsTheRequestToTheNewOne") }
+
         var r = FrameRateRequest(enabled: true)
         r.moveBegan(seq: 1, length: 0.3, at: 10)
         // A new move: `MoveProbe` ends the old one first, then begins the new one.
@@ -43,6 +49,8 @@ import Testing
     }
 
     @Test func theMedianPeriodShowsWhatTheScreenGave() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMedianPeriodShowsWhatTheScreenGave") }
+
         var r = FrameRateRequest(enabled: true)
         r.moveBegan(seq: 3, length: 0.3, at: 0)
         for (i, p) in [1.0 / 60, 1.0 / 60, 1.0 / 60, 1.0 / 120, 1.0 / 60].enumerated() {
@@ -56,6 +64,8 @@ import Testing
     }
 
     @Test func theCapLetsGoOfAMoveThatNeverEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCapLetsGoOfAMoveThatNeverEnds") }
+
         var r = FrameRateRequest(enabled: true)
         r.moveBegan(seq: 1, length: 0.4, at: 10)
         let v9 = r.tick(at: 10.69, period: 1.0 / 120, gliding: false)
@@ -76,6 +86,8 @@ import Testing
     }
 
     @Test func theGlideAsksWhileItGlidesWithNoCap() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theGlideAsksWhileItGlidesWithNoCap") }
+
         var r = FrameRateRequest(enabled: true)
         #expect(r.wanted(at: 5, gliding: true))
         let v15 = r.tick(at: 9, period: 1.0 / 120, gliding: true)
@@ -86,6 +98,8 @@ import Testing
     }
 
     @Test func aMoveAndAGlideTogetherEndWhenBothEnd() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aMoveAndAGlideTogetherEndWhenBothEnd") }
+
         var r = FrameRateRequest(enabled: true)
         r.moveBegan(seq: 1, length: 0.3, at: 0)
         let v17 = r.tick(at: 0.1, period: 1.0 / 120, gliding: true)
@@ -101,6 +115,8 @@ import Testing
     }
 
     @Test func awayFromTheFrontOrDarkNothingIsAskedUntilBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) awayFromTheFrontOrDarkNothingIsAskedUntilBack") }
+
         var r = FrameRateRequest(enabled: true)
         r.moveBegan(seq: 1, length: 0.3, at: 0)
         r.setHeld(true)
@@ -123,6 +139,8 @@ import Testing
     }
 
     @Test func withTheSwitchOffNothingIsAsked() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withTheSwitchOffNothingIsAsked") }
+
         var r = FrameRateRequest(enabled: false)
         r.moveBegan(seq: 1, length: 0.3, at: 0)
         #expect(!r.wanted(at: 0.1, gliding: false) && !r.wanted(at: 0.1, gliding: true))
@@ -134,6 +152,8 @@ import Testing
     }
 
     @Test func theMoveLineTellsWhatWasAskedAndSeen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMoveLineTellsWhatWasAskedAndSeen") }
+
         let times = (0..<27).map { 10 + Double($0) / 120 }
         #expect(MoveFrames.line("push", times: times, screenMax: 120, lowPower: false,
                                 request: .init(asked: .yes, period: 1.0 / 120))
@@ -148,6 +168,8 @@ import Testing
 
     /// The glide line ends with what the glide asked; with no answer it is as before.
     @MainActor @Test func theGlideLineTellsWhatWasAsked() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theGlideLineTellsWhatWasAsked") }
+
         let probe = CoverFlowGlideProbe()
         probe.frame(at: 1, covers: 9)
         probe.frame(at: 1 + 1.0 / 60, covers: 9)
@@ -164,6 +186,8 @@ import Testing
 
     /// The shared request starts the app's link at a move's start, only with the switch on.
     @MainActor @Test func aMoveStartsTheLinkOnlyWithTheSwitchOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aMoveStartsTheLinkOnlyWithTheSwitchOn") }
+
         var clock = 10.0
         var starts = 0
         let on = FrameRateRequests(enabled: true, now: { clock })
@@ -189,6 +213,8 @@ import Testing
 /// plan 3b (CTO 12-19) its frames and fps count those drawn steps.
 @Suite struct MoveDrawnStepsTests {
     @Test func noMoveAsksWhenNoneRuns() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noMoveAsksWhenNoneRuns") }
+
         var r = FrameRateRequest(enabled: true)
         #expect(!r.moveAsks(at: 0))
         r.moveBegan(seq: 1, length: 0.3, at: 0)
@@ -203,6 +229,8 @@ import Testing
     }
 
     @Test func theDrawnStepsCountForTheRunningMove() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDrawnStepsCountForTheRunningMove") }
+
         var r = FrameRateRequest(enabled: true)
         r.drawnStep(at: 0)  // no move: nothing
         r.moveBegan(seq: 1, length: 0.3, at: 0)
@@ -223,6 +251,8 @@ import Testing
     /// Build 138 (switch on): "17 frames, 60 fps" from SwiftUI's frames while 33 steps were
     /// drawn. The line now counts the drawn steps.
     @Test func theMoveLineCountsTheDrawnSteps() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMoveLineCountsTheDrawnSteps") }
+
         let swiftUI = (0..<17).map { 10 + Double($0) / 60 }
         let drawn = (0..<33).map { 10 + Double($0) / 120 }
         let report = FrameRateRequest.MoveReport(asked: .yes, period: 1.0 / 120, ticks: 35, drawn: 33,
@@ -240,6 +270,8 @@ import Testing
     }
 
     @Test func theMoveLineSaysTheDeviceState() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMoveLineSaysTheDeviceState") }
+
         let times = (0..<17).map { 10 + Double($0) / 60 }
         let device = MoveFrames.Device(thermal: "fair", reduceMotion: false)
         let line = MoveFrames.line("push", times: times, screenMax: 120, lowPower: false, device: device,
@@ -250,6 +282,8 @@ import Testing
     }
 
     @Test func aPhaseHeldOnlyInPartSaysSo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPhaseHeldOnlyInPartSaysSo") }
+
         var r = FrameRateRequest(enabled: true)
         r.fast(until: 20, at: 0)
         r.setHeld(true, at: 1)

@@ -7,6 +7,8 @@ import Testing
     let song = BetaEvent.firstSong(seconds: 60, service: .spotify)
 
     @Test func theQueueKeepsTheNewest200AndRemovesOnlyWhatWasSent() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theQueueKeepsTheNewest200AndRemovesOnlyWhatWasSent") }
+
         var q = BetaQueue()
         for i in 0..<205 { q.add(QueuedEvent(song, at: Double(i), id: "e\(i)")) }
         #expect(q.events.count == 200 && q.events.first?.id == "e5" && q.events.last?.id == "e204")
@@ -17,6 +19,8 @@ import Testing
     }
 
     @Test func theSavedStringReadsBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSavedStringReadsBack") }
+
         var q = BetaQueue()
         q.add(QueuedEvent(.dayActive(DayUse(day: 20261119, weekday: 5), service: .appleMusic, color: .silver), at: 1.5, id: "a"))
         q.add(QueuedEvent(.useError(.listNotLoaded, offline: true, service: .spotify), at: 2, id: "b"))
@@ -34,6 +38,8 @@ import Testing
 
     /// CLA-194: each event carries the build that made it, stamped when it is made.
     @Test func eachEventCarriesTheBuildThatMadeIt() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachEventCarriesTheBuildThatMadeIt") }
+
         var q = BetaQueue()
         q.add(song, at: 1, build: 480)
         q.add(song, at: 2)  // an event from before CLA-194, or a build with no number: no field
@@ -55,6 +61,8 @@ import Testing
 
     /// CLA-203: each event carries the macOS and Spotify app versions, when known.
     @Test func eachEventCarriesTheMacOSAndSpotifyVersions() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachEventCarriesTheMacOSAndSpotifyVersions") }
+
         var q = BetaQueue()
         q.add(song, at: 1, build: 480, os: "15.8.1", spotifyApp: "1.2.53.437")
         q.add(song, at: 2, os: "26.1.0")  // no Spotify app installed: no field
@@ -75,6 +83,8 @@ import Testing
     }
 
     @Test func theBodyHasTheKeyThePersonAndEachEvent() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theBodyHasTheKeyThePersonAndEachEvent") }
+
         let e = QueuedEvent(song, at: 816_789_600, id: "u1")  // 2026-11-19 14:00 UTC (from 2001)
         let body = BetaQueue.body([e], key: "phc_test", person: "acct-1")
         let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
@@ -89,6 +99,8 @@ import Testing
     /// Jason "ok 1" (21:00 JST 11-20): before activation the events go out as the random install
     /// ID; with the account ID they go out as the account, and the first such batch links the two.
     @Test func theInstallIDSendsBeforeActivationAndLinksOnce() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theInstallIDSendsBeforeActivationAndLinksOnce") }
+
         #expect(BetaQueue.person(account: nil, install: nil) == nil)
         #expect(BetaQueue.person(account: nil, install: "i1") == "i1")
         #expect(BetaQueue.person(account: "acct-1", install: "i1") == "acct-1")
@@ -114,6 +126,8 @@ import Testing
 
     /// CTO 23:46 JST: no device ID, hardware UUID, token or email in any event.
     @Test func noEventHoldsADeviceIDATokenOrAnEmail() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noEventHoldsADeviceIDATokenOrAnEmail") }
+
         let all: [BetaEvent] = [
             .setupStep(.hello, seconds: 1, service: .spotify), .setupError(.loginFailed, service: .spotify), song,
             .controlLost(.timeout, service: .spotify), .controlBack(seconds: 3, service: .spotify),

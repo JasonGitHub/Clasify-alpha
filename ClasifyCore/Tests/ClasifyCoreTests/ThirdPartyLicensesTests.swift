@@ -12,6 +12,8 @@ import Testing
     }
 
     @Test func onlyTheMacsHaveTheRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyTheMacsHaveTheRow") }
+
         #expect(Features(.mac).licenses && Features(.macStore).licenses && !Features(.phone).licenses)
         #expect(ReducerTests().openAbout().aboutLastStep == AppState.aboutSteps)
         #expect(phoneAbout().aboutLastStep == AppState.aboutSteps - 1)
@@ -20,6 +22,8 @@ import Testing
     /// The phone's About stops at step 2 (the legal text), and a press there does not open the
     /// list: the capybara waves, as on the rows above.
     @Test func thePhoneAboutEndsAfterTheStatusRowAndOpensNoList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneAboutEndsAfterTheStatusRowAndOpensNoList") }
+
         var s = phoneAbout()
         for _ in 0..<6 { send(&s, .wheel(1), now: 1005) }
         #expect(s.top.off == 2)
@@ -30,6 +34,8 @@ import Testing
 
     /// The Mac keeps 3 steps and opens the list from step 2, as before.
     @Test func theMacStillOpensTheList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacStillOpensTheList") }
+
         var s = ReducerTests().openAbout()
         send(&s, .wheel(1), .wheel(1), now: 1006)
         send(&s, .select, now: 1007)

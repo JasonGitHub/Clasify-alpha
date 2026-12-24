@@ -8,6 +8,8 @@ struct CoverCacheCountTests {
     final class Image {}
 
     @Test func storesAreCountedWithTheirBytes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) storesAreCountedWithTheirBytes") }
+
         let count = CoverCacheCount()
         let a = Image(), b = Image()
         count.stored("a", object: ObjectIdentifier(a), cost: 1_000_000)
@@ -16,6 +18,8 @@ struct CoverCacheCountTests {
     }
 
     @Test func aDropWeDidNotAskForIsCounted() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDropWeDidNotAskForIsCounted") }
+
         let count = CoverCacheCount()
         let a = Image(), b = Image()
         count.stored("a", object: ObjectIdentifier(a), cost: 1_000_000)
@@ -27,6 +31,8 @@ struct CoverCacheCountTests {
     }
 
     @Test func aRemovalWeAskedForIsNotADrop() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRemovalWeAskedForIsNotADrop") }
+
         let count = CoverCacheCount()
         let a = Image(), b = Image()
         count.stored("a", object: ObjectIdentifier(a), cost: 1_000_000)
@@ -40,6 +46,8 @@ struct CoverCacheCountTests {
     }
 
     @Test func aStoreOverAKeptKeyReplacesItWithOrWithoutTheDelegateCall() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStoreOverAKeptKeyReplacesItWithOrWithoutTheDelegateCall") }
+
         let count = CoverCacheCount()
         let old = Image(), new = Image()
         count.stored("a", object: ObjectIdentifier(old), cost: 1_000_000)
@@ -52,6 +60,8 @@ struct CoverCacheCountTests {
     }
 
     @Test func anUnknownOrRepeatedEvictionChangesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anUnknownOrRepeatedEvictionChangesNothing") }
+
         let count = CoverCacheCount()
         let a = Image(), other = Image()
         count.stored("a", object: ObjectIdentifier(a), cost: 1_000_000)
@@ -63,6 +73,8 @@ struct CoverCacheCountTests {
 
     /// The NSCache delegate runs on any thread.
     @Test func evictionsFromManyThreadsAreAllCounted() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) evictionsFromManyThreadsAreAllCounted") }
+
         let count = CoverCacheCount()
         let images = (0..<200).map { _ in Image() }
         for (i, image) in images.enumerated() { count.stored("\(i)", object: ObjectIdentifier(image), cost: 100_000) }

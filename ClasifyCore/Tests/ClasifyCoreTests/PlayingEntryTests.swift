@@ -14,6 +14,8 @@ struct PlayingEntryTests {
     }
 
     @Test func anEntryWithAnotherSongIDIsKeptForOurTrack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEntryWithAnotherSongIDIsKeptForOurTrack") }
+
         // The entry's song has a catalog ID, not 2888: the match still names our track.
         let entryKeys = SongKeys(ids: ["1440001"], isrc: "USAB1", title: "Up On Cripple Creek", artist: "The Band")
         let id = QueueMatch(list).id(for: entryKeys)
@@ -27,6 +29,8 @@ struct PlayingEntryTests {
     }
 
     @Test func aNewEntryReplacesOrClearsTheSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewEntryReplacesOrClearsTheSong") }
+
         var playing = PlayingEntry<String>()
         playing.see(entry: "e1", item: "song A", track: track)
         // The next entry is not ours (no match): nothing is kept, so a hold can't add song A.

@@ -24,6 +24,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func theRowComesAfterNowPlayingAndOpensOnTheMiddleAlbumTheFirstTime() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRowComesAfterNowPlayingAndOpensOnTheMiddleAlbumTheFirstTime") }
+
         var s = withCoverFlow(tenAlbums)
         #expect(s.rows(for: s.top) == [.coverFlow, .playlists, .artists, .albums, .likedSongs, .shuffleSongs, .settings])
         #expect(send(&s, .select, now: 150) == [])  // Liked Songs was read 50 s ago: no read
@@ -37,6 +39,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func theMainMenuOpensAndClosesLikeDoorsOnlyToCoverFlow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMainMenuOpensAndClosesLikeDoorsOnlyToCoverFlow") }
+
         var s = withCoverFlow(tenAlbums)
         send(&s, .select, now: 150)
         #expect(s.navMove == .doors && s.navForward)  // the menu opens like two doors
@@ -51,6 +55,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func itOpensWhereYouLeftItAndOnThePlayingAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) itOpensWhereYouLeftItAndOnThePlayingAlbum") }
+
         var s = withCoverFlow(tenAlbums)
         send(&s, .select, now: 150)
         send(&s, .wheel(1), now: 151)
@@ -65,6 +71,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func aRereadThatRemovesTheShownAlbumOpensOnTheAlbumShownAfterIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRereadThatRemovesTheShownAlbumOpensOnTheAlbumShownAfterIt") }
+
         var s = withCoverFlow(tenAlbums)
         send(&s, .select, now: 150)
         #expect(shown(s) == "Clouds")
@@ -77,6 +85,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func itReadsLikedSongsFirst() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) itReadsLikedSongsFirst") }
+
         var s = mainMenu()
         #expect(send(&s, .select) == [.fetchTracks(token: 1, playlist: Playlist.likedSongsID)])
         #expect(s.top.screen == .coverFlow && s.top.loading)
@@ -87,6 +97,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func theWheelAndTheButtonsMoveOneAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWheelAndTheButtonsMoveOneAlbum") }
+
         var s = withCoverFlow(tenAlbums)
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "t3")  // Gold, the last album
         send(&s, .wheel(1), .select, now: 150)
@@ -110,6 +122,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func aFastSpinShowsTheLetterAndJumpsByLetter() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFastSpinShowsTheLetterAndJumpsByLetter") }
+
         var s = withCoverFlow(tenAlbums)
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "t3")  // Gold, the last album
         send(&s, .wheel(1), .select, now: 150)
@@ -143,6 +157,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
 
     /// Change 95: five quick steps, or six steps over more than 0.4 s, do not show the letter.
     @Test func fiveQuickStepsOrSixSlowerOnesShowNoLetter() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) fiveQuickStepsOrSixSlowerOnesShowNoLetter") }
+
         var s = withCoverFlow(tenAlbums)
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "t3")  // Gold, the last album
         send(&s, .wheel(1), .select, now: 150)
@@ -157,6 +173,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func onTheLastLetterAJumpStays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onTheLastLetterAJumpStays") }
+
         let albums = withCoverFlow(tenAlbums).albums
         let gold = albums.firstIndex { $0.name == "Gold" }!
         #expect(AppState.letterJump(from: gold, by: 1, in: albums) == gold)
@@ -169,6 +187,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func menuHidesTheLetter() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) menuHidesTheLetter") }
+
         var s = withCoverFlow(tenAlbums)
         send(&s, .select, now: 150)
         for t in [200.0, 200.05, 200.1, 200.15, 200.2, 200.25] { send(&s, .wheel(1), now: t) }
@@ -185,6 +205,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func signingOutForgetsTheShownAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) signingOutForgetsTheShownAlbum") }
+
         var s = withCoverFlow(tenAlbums)
         send(&s, .select, now: 150)
         #expect(s.coverFlowAlbum != nil)
@@ -210,6 +232,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     /// CLA-46: the panel shows all songs of the album. The first open reads them while the
     /// cover turns over; a failed read shows the error, and center tries again.
     @Test func theFirstOpenOfThePanelReadsTheWholeAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstOpenOfThePanelReadsTheWholeAlbum") }
+
         var s = withCoverFlow(tenAlbums)
         send(&s, .select, now: 150)  // Cover Flow, on Clouds
         #expect(send(&s, .select, now: 151) == [.fetchTracks(token: 1, playlist: "spotify:album:5")])
@@ -230,6 +254,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func centerTurnsTheCoverIntoTheSongPanel() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) centerTurnsTheCoverIntoTheSongPanel") }
+
         var s = withPanel()
         send(&s, .select, now: 151)
         #expect(s.top.screen == .albumPanel(album: "spotify:album:5"))  // Clouds
@@ -245,6 +271,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
 
     /// #1186: the panel keeps all its rows while a song plays (the Now Playing Bar is gone).
     @Test func theSongPanelKeepsAllItsRowsWhileASongPlays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSongPanelKeepsAllItsRowsWhileASongPlays") }
+
         var s = withPanel()
         send(&s, .select, now: 151)
         #expect(s.shownRows == panelRows)  // nothing loaded yet
@@ -253,6 +281,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func aSongInThePanelPlaysInTheAlbumAndFliesToNowPlaying() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongInThePanelPlaysInTheAlbumAndFliesToNowPlaying") }
+
         var s = withPanel()
         send(&s, .select, .wheel(1), now: 151)
         let load: [Effect] = [.setShuffle(false), .setRepeat(.off),
@@ -267,6 +297,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func theCoverFlowFrameKeepsTheMiddleAlbumWhileThePanelShows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCoverFlowFrameKeepsTheMiddleAlbumWhileThePanelShows") }
+
         var s = withPanel()
         #expect(s.coverFlowFrame?.sel == 5)
         send(&s, .select, .wheel(2), now: 151)
@@ -277,6 +309,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func offlineASongPushesNowPlayingInstead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineASongPushesNowPlayingInstead") }
+
         var s = withPanel()
         send(&s, .select, .select, now: 151)
         #expect(s.navMove == .fly && s.nowOverPanel)
@@ -287,6 +321,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func aFailedLoadThatBringsBackAnotherAlbumStopsTheFlight() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedLoadThatBringsBackAnotherAlbumStopsTheFlight") }
+
         var s = withPanel()
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "t0")  // another song plays
         send(&s, .select, .select, now: 151)  // a song of Clouds
@@ -299,6 +335,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func eachScreenChangeHasItsMove() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachScreenChangeHasItsMove") }
+
         let panel = Screen.albumPanel(album: "spotify:album:5")
         #expect(AppState.move(between: .main, and: .coverFlow, whole: true) == .doors)
         #expect(AppState.move(between: .coverFlow, and: .main, whole: true) == .doors)
@@ -313,6 +351,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func eachAlbumTakesTheCoverOfItsFirstSongWithOne() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachAlbumTakesTheCoverOfItsFirstSongWithOne") }
+
         var s = withCoverFlow(["Aja", "Blue"])
         let aja = Album(id: "spotify:album:0", name: "Aja")
         s.library[0].tracks[0].coverID = nil
@@ -327,6 +367,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     /// CLA-202: the large cover comes from the same song as the default one, and an album whose
     /// cover song has no large cover gets none, even when a later song has one.
     @Test func eachAlbumTakesTheLargeCoverOfItsCoverSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachAlbumTakesTheLargeCoverOfItsCoverSong") }
+
         var s = withCoverFlow(["Aja", "Blue"])
         let aja = Album(id: "spotify:album:0", name: "Aja")
         s.library[0].tracks[0].coverID = nil
@@ -341,6 +383,8 @@ let tenAlbums = ["Blue", "1989", "Aja", "Gold", "Abbey Road", "Clouds", "Born", 
     }
 
     @Test func withNoAlbumsNothingMoves() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withNoAlbumsNothingMoves") }
+
         var s = withCoverFlow([])
         send(&s, .select, now: 150)
         #expect(s.top.screen == .coverFlow && s.rows(for: s.top).isEmpty)

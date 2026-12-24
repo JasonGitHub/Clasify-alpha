@@ -20,6 +20,8 @@ import Testing
     func checks(_ fx: [Effect]) -> Int { fx.filter { if case .checkActivation = $0 { true } else { false } }.count }
 
     @Test func theLastRowIsSignInOrSignOutInALaunchBuildAndLogOutInABeta() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLastRowIsSignInOrSignOutInALaunchBuildAndLogOutInABeta") }
+
         #expect(settings(joined: false).rows(for: Frame(screen: .settings)).last == .signIn)
         #expect(settings(joined: true).rows(for: Frame(screen: .settings)).last == .signOut)
         var beta = settings(joined: true)
@@ -31,6 +33,8 @@ import Testing
 
     /// Sign in: the pay screen opens in its wait at once and the join page opens. The song plays on.
     @Test func signInOpensTheJoinPageAndTheSongPlaysOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) signInOpensTheJoinPageAndTheSongPlaysOn") }
+
         var s = settings(joined: false)
         let fx = send(&s, .select)
         #expect(s.top.screen == .pay && s.payStep == .waiting && s.paySignIn && s.payResume == nil)
@@ -40,6 +44,8 @@ import Testing
     /// Jason 22:02 JST 12-07: the Sign in door opens the join page at its Sign in step; the
     /// pay screen's Join myPod door does not. A retry after a failure keeps its door.
     @Test func eachDoorOpensItsStep() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachDoorOpensItsStep") }
+
         var s = settings(joined: false)
         #expect(send(&s, .select).contains(.openJoinPage(flow: s.payFlow, signIn: true)))
         send(&s, .joinFailed(flow: s.payFlow))
@@ -66,12 +72,16 @@ import Testing
     }
 
     @Test func theSignInStepIsOneQueryItem() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSignInStepIsOneQueryItem") }
+
         #expect(OpenLink.signInPage("https://getmypod.app/join/?d=abc") == "https://getmypod.app/join/?d=abc&signin=1")
         #expect(OpenLink.signInPage("https://getmypod.app/join/") == "https://getmypod.app/join/?signin=1")
     }
 
     /// Cancel (center or MENU) goes back to Settings, not to "Join myPod".
     @Test func cancelGoesBackToSettings() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) cancelGoesBackToSettings") }
+
         for key in [Action.select, .menu] {
             var s = settings(joined: false)
             send(&s, .select)
@@ -84,6 +94,8 @@ import Testing
 
     /// "It's yours.", then Now Playing for the song that plays; with no song, Settings.
     @Test func afterItsYoursNowPlayingShows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterItsYoursNowPlayingShows") }
+
         var s = settings(joined: false)
         send(&s, .select)
         send(&s, .activation(.active(), request: s.activateRequest), now: 101)
@@ -101,6 +113,8 @@ import Testing
 
     /// Sign out asks first, with Cancel first. Cancel keeps everything.
     @Test func signOutAsksFirst() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) signOutAsksFirst") }
+
         var s = settings(joined: true)
         send(&s, .select)
         #expect(s.top.screen == .confirm && s.rows(for: s.top) == [.cancel, .confirmSignOut] && s.top.sel == 0)
@@ -110,6 +124,8 @@ import Testing
 
     /// Sign out: the mark, a full free count, the server call and the music service log out.
     @Test func signOutLeavesMyPodAndTheMusicService() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) signOutLeavesMyPodAndTheMusicService") }
+
         var s = settings(joined: true)
         let fx = send(&s, .select, .wheel(1), .select)
         #expect(!s.activated && s.signOutPending && s.payGated && s.freeSongs.count == freeSongLimit)
@@ -121,6 +137,8 @@ import Testing
     /// CTO 12-08: a Mac that used its free songs before it joined gets one "out." mark, so it
     /// is asked to join again too, also after a restart. A join ends it; a Mac never joined has none.
     @Test func aFullCountSignOutStillAsksToJoinAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFullCountSignOutStillAsksToJoinAgain") }
+
         var s = settings(joined: true)
         s.freeSongs = ["f5", "f6", "f7"]
         send(&s, .select, .wheel(1), .select)
@@ -141,6 +159,8 @@ import Testing
     /// While the mark is set, an `active` status does not join this Mac, and the pay screen does
     /// not ask. The call goes again at the next start and before the join page; `ok` clears it.
     @Test func theMarkHoldsUntilTheServerKnows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMarkHoldsUntilTheServerKnows") }
+
         var s = settings(joined: true)
         send(&s, .select, .wheel(1), .select)
         send(&s, .signedOutOfMyPod(ok: false))
@@ -162,6 +182,8 @@ import Testing
     /// Codex on #608: with the mark set, the join page opens only after the sign-out's answer;
     /// a failed one shows the error line. A late answer after Cancel opens nothing.
     @Test func joinWaitsForTheSignOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) joinWaitsForTheSignOut") }
+
         var s = settings(joined: false)
         s.signOutPending = true
         send(&s, .select)
@@ -180,6 +202,8 @@ import Testing
 
     /// Codex on #608: a status answer asked before Sign out cannot join the Mac again.
     @Test func signOutDropsAnOlderAnswer() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) signOutDropsAnOlderAnswer") }
+
         var s = settings(joined: true)
         s.activateRequest = 7
         send(&s, .select, .wheel(1), .select)
@@ -190,6 +214,8 @@ import Testing
 
     /// Codex on #608: a Mac that used all its free songs before it paid, then got a refund.
     @Test func aRefundAfterAllFreeSongsAsksToJoinAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRefundAfterAllFreeSongsAsksToJoinAgain") }
+
         var s = playing(0)
         s.beta = BetaBuild(signed: 1000, number: 600, launch: true)
         s.activated = true
@@ -202,6 +228,8 @@ import Testing
 
     /// A refund lock: the pay screen says "Join myPod again"; a plain wall does not.
     @Test func aRefundLockAsksToJoinAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRefundLockAsksToJoinAgain") }
+
         var s = AppState()
         #expect(!s.payRejoin)
         s.freeSongs = ["a", "locked.1", "locked.2"]
@@ -211,6 +239,8 @@ import Testing
     /// Codex on #608: the extra "locked." mark past a full free count survives a restart;
     /// any other entry past the limit does not.
     @Test func theRefundMarkSurvivesARestart() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRefundMarkSurvivesARestart") }
+
         let store = FakeSettings()
         var saved = Settings()
         saved.freeSongs = ["a", "b", "c", "locked.3"]
@@ -224,6 +254,8 @@ import Testing
     /// Codex on #608: one `/v1/signout` call at a time. Cancel and Join again while the call
     /// runs sends no second call, so no later answer can undo the join.
     @Test func oneSignOutCallAtATime() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) oneSignOutCallAtATime") }
+
         var s = settings(joined: false)
         s.signOutPending = true
         #expect(send(&s, .select).contains(.signOutOfMyPod) && s.signOutInFlight)
@@ -237,6 +269,8 @@ import Testing
     /// Codex on #608: after a restart with the mark, the launch check (asked before `.launch`)
     /// and any check asked while the call runs cannot join the Mac after the answer.
     @Test func theRetryDropsOlderStatusAnswers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRetryDropsOlderStatusAnswers") }
+
         var s = settings(joined: false)
         s.signOutPending = true
         let launchCheck = s.activateRequest
@@ -249,6 +283,8 @@ import Testing
     }
 
     @Test func theMarkIsSaved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMarkIsSaved") }
+
         let store = FakeSettings()
         var saved = Settings()
         saved.signOutPending = true

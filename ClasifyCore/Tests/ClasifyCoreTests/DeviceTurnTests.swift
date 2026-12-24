@@ -5,6 +5,8 @@ import Testing
 /// the buttons and the keys do nothing.
 @Suite struct DeviceTurnTests {
     @Test func aTurnedDeviceTakesNoInputUntilItIsBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTurnedDeviceTakesNoInputUntilItIsBack") }
+
         var s = mainMenu()
         send(&s, .deviceTurned(true))
         #expect(s.deviceTurned)

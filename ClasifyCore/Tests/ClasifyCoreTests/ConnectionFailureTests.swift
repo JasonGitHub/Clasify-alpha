@@ -5,6 +5,8 @@ import Testing
 /// CLA-180: the `reason` of `setup_error` with `kind = no_connection`.
 @Suite struct ConnectionFailureTests {
     @Test func eachURLErrorCodeMapsToItsReason() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachURLErrorCodeMapsToItsReason") }
+
         let codes: [(URLError.Code, ConnectionFailure)] = [
             (.cannotFindHost, .dns), (.dnsLookupFailed, .dns),
             (.secureConnectionFailed, .tls), (.serverCertificateHasBadDate, .tls), (.serverCertificateUntrusted, .tls),
@@ -22,6 +24,8 @@ import Testing
     }
 
     @Test func eachReasonHasAFixedNameWithNoAddressOrText() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachReasonHasAFixedNameWithNoAddressOrText") }
+
         let names: [(ConnectionFailure, String)] = [
             (.noDeviceID, "no_device_id"), (.dns, "dns"), (.tls, "tls"), (.timeout, "timeout"), (.offline, "offline"),
             (.server(503), "server_503"), (.server(200), "server_200"), (.other(-1004), "other_-1004"), (.other(0), "other_0"),
@@ -30,6 +34,8 @@ import Testing
     }
 
     @Test func theReasonIsAPropertyOnlyWhenThereIsOne() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theReasonIsAPropertyOnlyWhenThereIsOne") }
+
         let with = BetaEvent.setupError(.noConnection, service: .appleMusic, reason: .dns)
         #expect(with.properties == ["kind": .text("no_connection"), "service": .text("apple_music"), "reason": .text("dns")])
         let without = BetaEvent.setupError(.noConnection, service: .appleMusic)
@@ -56,6 +62,8 @@ import Testing
     }
 
     @Test func noConnectionSendsItsReasonAndOtherErrorsSendNone() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noConnectionSendsItsReasonAndOtherErrorsSendNone") }
+
         var s = pressedActivate()
         #expect(events(&s, .select, .activation(.offline, request: 3, failure: .noDeviceID), now: 300)
             == [.setupError(.noConnection, service: .spotify, reason: .noDeviceID)])
@@ -68,6 +76,8 @@ import Testing
     }
 
     @Test func anAnswerAfterNoConnectionClearsTheReason() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAnswerAfterNoConnectionClearsTheReason") }
+
         var s = pressedActivate()
         _ = events(&s, .select, .activation(.offline, request: 3, failure: .timeout), now: 300)
         #expect(s.activateFailure == .timeout)

@@ -28,11 +28,15 @@ func withLikedAlbums() -> AppState {
 
 @Suite struct AlbumsTests {
     @Test func theMainMenuHasAnAlbumsRowAfterPlaylists() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMainMenuHasAnAlbumsRowAfterPlaylists") }
+
         let s = mainMenu()
         #expect(s.rows(for: s.top) == [.coverFlow, .playlists, .artists, .albums, .likedSongs, .shuffleSongs, .settings])
     }
 
     @Test func albumsAreLikedSongsGroupedNumbersFirstThenAToZ() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) albumsAreLikedSongsGroupedNumbersFirstThenAToZ") }
+
         let s = withLikedAlbums()
         #expect(s.albums.map(\.name) == ["1989", "Magic", "MTV Unplugged In New York", "Nevermind"])
         // An album with no album artist takes the artist of its first liked song.
@@ -43,6 +47,8 @@ func withLikedAlbums() -> AppState {
     }
 
     @Test func albumsOpensAtOnceWhenLikedSongsIsRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) albumsOpensAtOnceWhenLikedSongsIsRead") }
+
         var s = withLikedAlbums()
         #expect(send(&s, .wheel(3), .select, now: 150) == [])  // read 50 s ago: no read again
         #expect(s.top.screen == .albums && !s.top.loading && s.isHalf(.albums) && s.shownRows == trackRows)
@@ -53,6 +59,8 @@ func withLikedAlbums() -> AppState {
     }
 
     @Test func albumsLoadsLikedSongsFirst() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) albumsLoadsLikedSongsFirst") }
+
         var s = mainMenu()
         #expect(send(&s, .wheel(3), .select) == [.fetchTracks(token: 1, playlist: Playlist.likedSongsID)])
         #expect(s.top.screen == .albums && s.top.loading)
@@ -73,6 +81,8 @@ func withLikedAlbums() -> AppState {
     }()
 
     @Test func anAlbumOpensWithAllItsSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumOpensWithAllItsSongs") }
+
         var s = withLikedAlbums()
         send(&s, .wheel(3), .select, .wheel(3), now: 120)  // Albums, on Nevermind
         // CLA-46: the first open reads the whole album.
@@ -95,6 +105,8 @@ func withLikedAlbums() -> AppState {
     }
 
     @Test func anAlbumThatFailsToReadShowsTheErrorAndRetries() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumThatFailsToReadShowsTheErrorAndRetries") }
+
         var s = withLikedAlbums()
         send(&s, .wheel(3), .select, .wheel(3), .select)
         send(&s, .tracksLoaded(token: 1, playlist: "spotify:album:n", tracks: nil))
@@ -106,6 +118,8 @@ func withLikedAlbums() -> AppState {
     }
 
     @Test func aSongOfAnAlbumPlaysInTheAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongOfAnAlbumPlaysInTheAlbum") }
+
         var s = withLikedAlbums()
         send(&s, .wheel(3), .select, .wheel(2), .select)  // MTV Unplugged
         send(&s, .tracksLoaded(token: 1, playlist: "spotify:album:u", tracks: Self.unplugged))
@@ -128,6 +142,8 @@ func withLikedAlbums() -> AppState {
     /// CLA-49: the last liked song of a read album leaves Liked Songs while the album plays.
     /// The album keeps its name for the title bar, the panel and Now Playing.
     @Test func aReadAlbumKeepsItsNameWhenItsLikedSongsLeave() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReadAlbumKeepsItsNameWhenItsLikedSongsLeave") }
+
         var s = withLikedAlbums()
         send(&s, .wheel(3), .select, .wheel(2), .select)  // MTV Unplugged
         send(&s, .tracksLoaded(token: 1, playlist: "spotify:album:u", tracks: Self.unplugged))
@@ -143,6 +159,8 @@ func withLikedAlbums() -> AppState {
     }
 
     @Test func anAlbumThatWasNotReadFollowsLikedSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumThatWasNotReadFollowsLikedSongs") }
+
         // Spotify plays an album that Clasify did not read: it shows the album's liked songs.
         var s = withLikedAlbums()
         s.current = TrackRef(playlist: "spotify:album:u", track: "u3")
@@ -162,6 +180,8 @@ func withLikedAlbums() -> AppState {
     }
 
     @Test func aLikedSongsRereadKeepsTheSelectedAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLikedSongsRereadKeepsTheSelectedAlbum") }
+
         var s = withLikedAlbums()
         send(&s, .wheel(3), .select, .wheel(3))  // Nevermind, the last album
         let more = [Track(id: "a", title: "a", artist: "b", duration: 1, album: Album(id: "spotify:album:a", name: "Abbey Road"))]
@@ -171,6 +191,8 @@ func withLikedAlbums() -> AppState {
     }
 
     @Test func theAlbumsCoverIsTheSelectedAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theAlbumsCoverIsTheSelectedAlbum") }
+
         var s = withLikedAlbums()
         s.library[0].tracks = likedAlbums.map { var t = $0; t.coverID = "c-\($0.album?.id ?? "")"; return t }
         send(&s, .wheel(3), .select, .wheel(3), now: 200)

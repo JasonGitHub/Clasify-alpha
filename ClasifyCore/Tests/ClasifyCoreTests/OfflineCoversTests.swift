@@ -76,6 +76,8 @@ struct OfflineCoversTests {
 
     /// CTO point 2: the fetch asks exactly the cover that the main menu asks on the phone.
     @Test func theFetchAsksTheSameCoverAsTheMainMenu() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFetchAsksTheSameCoverAsTheMainMenu") }
+
         let s = phone()
         let large = Self.cover("B", 640), small = Self.cover("B", 300)
         #expect(OfflineCovers.mainArtID(Self.song("b1", album: "B"), smallStandsIn: false) == large)
@@ -88,6 +90,8 @@ struct OfflineCoversTests {
     }
 
     @Test func onlyTheDownloadedAppleMusicCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyTheDownloadedAppleMusicCovers") }
+
         let s = phone()
         // A and C are not downloaded: never fetched.
         #expect(!s.downloadedArt.ids.contains(Self.cover("A", 640)) && !s.downloadedArt.ids.contains(Self.cover("C", 640)))
@@ -154,6 +158,8 @@ struct OfflineCoversTests {
     /// (or during a run) brings covers that the last run did not have. The read key changes, so
     /// the phone runs again; with no new read it does not.
     @Test func aReadAfterTheRunBringsItsCoversToDiskToo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReadAfterTheRunBringsItsCoversToDiskToo") }
+
         var s = phone()
         s.loadedTracks = [Playlist.libraryID]  // Road is not read yet
         let first = s.downloadedArt
@@ -183,6 +189,8 @@ struct OfflineCoversTests {
     }
 
     @Test func theLogLines() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLogLines") }
+
         #expect(OfflineCovers.line(albums: 2, playlists: 1, kept: .init(onDisk: 0, fetched: 2, failed: 0, bytes: 210_000))
                 == "offline covers: downloaded albums 2, playlists 1, large on disk 0, fetched 2, failed 0, 0.2 MB")
         #expect(OfflineCovers.emptyLine(covers: 1, large: 1, memory: 0, disk: 0, loading: 0, network: false)

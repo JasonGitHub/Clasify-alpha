@@ -16,6 +16,8 @@ import Testing
     ]
 
     @Test func onlyAShortDisplayIsShort() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyAShortDisplayIsShort") }
+
         for (width, height) in Self.tall {
             #expect(PhoneScreen.shape(width: width, height: height) == .tall, "\(width) x \(height)")
         }
@@ -35,6 +37,8 @@ import Testing
     }
 
     @Test func aShortDisplayShowsFiveTwoLineRowsOnThePhone() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aShortDisplayShowsFiveTwoLineRowsOnThePhone") }
+
         var s = phoneFocus()
         let effects = send(&s, .screenShape(.short))
         #expect(s.phoneScreen == .short && s.features.twoLineRows == 5 && s.shownRows == 5)
@@ -48,6 +52,8 @@ import Testing
     }
 
     @Test func aFoldWithTheListScrolledPastRowFiveKeepsTheSelectionInView() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFoldWithTheListScrolledPastRowFiveKeepsTheSelectionInView") }
+
         var s = phoneFocus()
         send(&s, .wheel(5), now: 101)
         #expect(s.top.sel == 5 && s.top.off == 0)  // the 6th row shows
@@ -62,6 +68,8 @@ import Testing
     }
 
     @Test func aFoldClampsTheListsUnderTheTopScreenToo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFoldClampsTheListsUnderTheTopScreenToo") }
+
         var s = phoneFocus()
         send(&s, .wheel(5), now: 101)
         send(&s, .select, now: 102)  // plays: Now Playing over the list
@@ -73,6 +81,8 @@ import Testing
     }
 
     @Test func aFoldOnCoverFlowChangesNothingThere() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFoldOnCoverFlowChangesNothingThere") }
+
         var s = mainMenu()
         s.platform = .phone
         s.stack = [Frame(screen: .main), Frame(screen: .coverFlow)]
@@ -85,6 +95,8 @@ import Testing
     }
 
     @Test func aFoldDuringAPushDoesNotSlideAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFoldDuringAPushDoesNotSlideAgain") }
+
         var s = mainMenu()
         s.platform = .phone
         send(&s, .wheel(1), .select, now: 101)  // Playlists slides in
@@ -94,6 +106,8 @@ import Testing
     }
 
     @Test func theSameShapeAgainChangesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSameShapeAgainChangesNothing") }
+
         var s = phoneFocus()
         send(&s, .screenShape(.short))
         let before = s
@@ -106,6 +120,8 @@ import Testing
     }
 
     @Test func theMacIgnoresIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacIgnoresIt") }
+
         var s = mainMenu()
         send(&s, openFocus(1))
         let before = s
@@ -114,12 +130,16 @@ import Testing
     }
 
     @Test func aResetKeepsTheShape() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aResetKeepsTheShape") }
+
         var s = phoneFocus()
         send(&s, .screenShape(.short), .reset)
         #expect(s.phoneScreen == .short && s.features.twoLineRows == 5)
     }
 
     @MainActor @Test func theShapeIsNeverSaved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theShapeIsNeverSaved") }
+
         let saved = FakeSettings()
         let store = Store(player: FakePlayer(), library: FakeLibrary(), settings: saved, platform: .phone)
         let (values, writes) = (saved.values, saved.writes)

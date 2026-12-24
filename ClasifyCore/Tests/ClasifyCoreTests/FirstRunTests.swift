@@ -57,11 +57,15 @@ import Testing
     ]
 
     @Test func onlyThePhoneHasTheLook() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneHasTheLook") }
+
         #expect(Features(.phone).firstRunFade && !Features(.mac).firstRunFade && !Features(.macStore).firstRunFade)
         #expect(newPhone().firstRunFade && !AppState(platform: .mac).firstRunFade)
     }
 
     @Test func withTheFlagOffThePhoneKeepsTheBuiltSetup() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withTheFlagOffThePhoneKeepsTheBuiltSetup") }
+
         off {
             var s = newPhone()
             let fx = allowed(&s)
@@ -79,6 +83,8 @@ import Testing
     /// PR C: Hello does not slide away at Allow. The flow draws Hello letting go of its light,
     /// so the move to the first read's screen is the fade (no slide, no animation).
     @Test func allowLeavesHelloWithTheFadeNotASlide() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) allowLeavesHelloWithTheFadeNotASlide") }
+
         on {
             var s = newPhone()
             _ = allowed(&s)
@@ -87,6 +93,8 @@ import Testing
     }
 
     @Test func allowStartsTheFlowAndTheSmallCoversRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) allowStartsTheFlowAndTheSmallCoversRead") }
+
         on {
             var s = newPhone()
             let fx = allowed(&s)
@@ -103,6 +111,8 @@ import Testing
     /// the new account has no access. The access screen stays; the exit does not put the main
     /// menu over it with no login, and the flow is over.
     @Test func anAccountChangeBeforeTheExitKeepsTheAccessScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAccountChangeBeforeTheExitKeepsTheAccessScreen") }
+
         on {
             var s = newPhone()
             _ = allowed(&s)
@@ -120,6 +130,8 @@ import Testing
 
     /// Ready at 3 s: "You’re all set" at the earliest, 4.95 s; the fade at 6.45 s, over at 8.6 s.
     @Test func anAppReadyAt3sSaysAllSetAt4_95sAndFadesAt6_45s() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAppReadyAt3sSaysAllSetAt4_95sAndFadesAt6_45s") }
+
         on {
             var s = newPhone()
             _ = allowed(&s)
@@ -141,6 +153,8 @@ import Testing
 
     /// Ready at 10 s: "You’re all set" then, the fade 1.5 s later.
     @Test func anAppReadyAt10sSaysAllSetThenAndFades1_5sLater() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAppReadyAt10sSaysAllSetThenAndFades1_5sLater") }
+
         on {
             var s = newPhone()
             _ = allowed(&s)
@@ -162,6 +176,8 @@ import Testing
     /// Never ready: "You’re all set" at the 12 s cap, the main menu at 13.5 s while the first read
     /// goes on. Its late answer fills the library and ends setup quietly (CTO 12-19).
     @Test func anAppNeverReadyLeavesAtTheCapAndItsLateReadFillsTheLibrary() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAppNeverReadyLeavesAtTheCapAndItsLateReadFillsTheLibrary") }
+
         on {
             var s = newPhone()
             _ = allowed(&s)
@@ -189,6 +205,8 @@ import Testing
 
     /// Each part can be the last one: ready is the last of them.
     @Test func readyIsTheLastPart() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) readyIsTheLastPart") }
+
         on {  // the library last
             var s = newPhone()
             _ = allowed(&s)
@@ -220,6 +238,8 @@ import Testing
 
     /// A part that failed, or was not started, counts as ended.
     @Test func aFailedOrSkippedPartCountsAsEnded() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedOrSkippedPartCountsAsEnded") }
+
         on {  // the playlist list and the All read failed
             var s = newPhone()
             _ = allowed(&s)
@@ -261,6 +281,8 @@ import Testing
     /// The first main menu's covers load before it shows (`Effect.firstRunMenuCovers`), and the
     /// main menu keeps that set when it opens from the flow.
     @Test func theMainMenuOpensWithTheCoversItLoaded() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMainMenuOpensWithTheCoversItLoaded") }
+
         on {
             var s = newPhone()
             _ = allowed(&s)
@@ -302,6 +324,8 @@ import Testing
 
     /// The play log line at the fade's start: each part's time, ready, all set and the cap.
     @Test func theReadyLineGivesEachPartsTime() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theReadyLineGivesEachPartsTime") }
+
         var flow = FirstRunFlow(startAt: 100)
         flow.libraryAt = 101.2; flow.playlistsAt = 101.5; flow.allAt = 102; flow.menuCoversAt = 102.5
         var exited = flow
@@ -316,6 +340,8 @@ import Testing
     }
 
     @Test func aFailedReadFadesToTheBuiltErrorScreenAtTheEndOfTheWriting() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedReadFadesToTheBuiltErrorScreenAtTheEndOfTheWriting") }
+
         on {
             var s = newPhone()
             _ = allowed(&s)
@@ -338,6 +364,8 @@ import Testing
     }
 
     @Test func aFailureAfterTheWritingFadesOutAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailureAfterTheWritingFadesOutAtOnce") }
+
         on {
             var s = newPhone()
             _ = allowed(&s)
@@ -347,6 +375,8 @@ import Testing
     }
 
     @Test func centerWaitsForAllSetThenLeavesAtOnceAndMenuDoesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) centerWaitsForAllSetThenLeavesAtOnceAndMenuDoesNothing") }
+
         on {
             var s = newPhone()
             _ = allowed(&s)
@@ -362,6 +392,8 @@ import Testing
     }
 
     @Test func aLateTickAfterTheBackgroundGoesToTheMenuOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateTickAfterTheBackgroundGoesToTheMenuOnce") }
+
         on {
             var s = newPhone()
             _ = allowed(&s)
@@ -376,6 +408,8 @@ import Testing
     }
 
     @Test func anEmptyLibraryIsTheNormalPathWithNoCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEmptyLibraryIsTheNormalPathWithNoCovers") }
+
         on {
             var s = newPhone()
             _ = allowed(&s)
@@ -386,6 +420,8 @@ import Testing
     }
 
     @Test func theSmallReadsCoversLeadAndTheSongsCoversFollowOnceEach() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSmallReadsCoversLeadAndTheSongsCoversFollowOnceEach") }
+
         on {
             var s = newPhone()
             _ = allowed(&s)
@@ -421,6 +457,8 @@ import Testing
     /// song per album, its catalog cover) before the pen. The tiles keep today's albums, keys and
     /// places (build 130: the small read gave none and the first read filled them).
     @Test func theSmallSongReadKeepsTheFirstReadsAlbumsKeysAndPlaces() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSmallSongReadKeepsTheFirstReadsAlbumsKeysAndPlaces") }
+
         let library = (0..<29).flatMap { i in
             (0..<5).map { j in
                 Track(id: "s\(i)-\(j)", title: "t\(j)", artist: "artist \(i % 7)", duration: 1, coverID: "cover-\(i)",
@@ -447,6 +485,8 @@ import Testing
     /// First run v2 ("absolutely no duplicate"): the same album name and artist is one album, from
     /// the small read and from the songs alike, also when the cover IDs differ.
     @Test func anAlbumIsKeptOnceByItsNameAndArtist() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumIsKeptOnceByItsNameAndArtist") }
+
         on {
             var s = newPhone()
             _ = allowed(&s)
@@ -481,6 +521,8 @@ import Testing
     }
 
     @Test func thePlayHintComesAfterTheExitAsAfterTheBuiltPush() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePlayHintComesAfterTheExitAsAfterTheBuiltPush") }
+
         var built = newPhone()
         off {
             _ = allowed(&built)
@@ -502,6 +544,8 @@ import Testing
     }
 
     @Test func theFadeMoveHasItsLogName() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFadeMoveHasItsLogName") }
+
         #expect(MoveFrames.name(.fade, forward: true) == "fade")
     }
 
@@ -510,6 +554,8 @@ import Testing
     /// A launch that opens Hello plays the opening: Hello's clock starts after it
     /// (`helloOpens`). The flow keeps the opening's time.
     @Test func aLaunchOnHelloPlaysTheOpening() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLaunchOnHelloPlaysTheOpening") }
+
         on {
             var s = newPhone()
             send(&s, .launch, .restored(token: 1, ok: false), now: 100)
@@ -522,6 +568,8 @@ import Testing
 
     /// The first launch ever: Hello waits for the device, then the opening starts with it.
     @Test func theFirstLaunchEverOpensWhenTheDeviceArrives() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstLaunchEverOpensWhenTheDeviceArrives") }
+
         on {
             var s = newPhone()
             s.arrived = false
@@ -534,6 +582,8 @@ import Testing
     /// Off: no opening, Hello as built. A Hello that starts later than the opening (a sign-out
     /// back to Hello) does not draw the device again.
     @Test func noOpeningWithTheFlagOffOrOnALaterHello() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noOpeningWithTheFlagOffOrOnALaterHello") }
+
         off {
             var s = newPhone()
             send(&s, .launch, .restored(token: 1, ok: false), now: 100)
@@ -550,6 +600,8 @@ import Testing
     /// The frame log line (CTO: frame cost measured): frame steps p50 and p95, the frames a
     /// 60 Hz clock dropped, and the draw time p50 and p95.
     @Test func theFrameLineGivesStepsDropsAndDrawTimes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFrameLineGivesStepsDropsAndDrawTimes") }
+
         let times = [0, 1, 2, 4, 5].map { Double($0) / 60 }
         let line = FirstRunFrames.line("hello", times: times, draws: [0.001, 0.002, 0.003, 0.004, 0.005],
                                        interval: 1.0 / 60, screenMax: 120, lowPower: false)
@@ -574,6 +626,8 @@ import Testing
     ]
 
     @Test func theAllReadStartsAtAllow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theAllReadStartsAtAllow") }
+
         on {
             var s = newPhone()
             let fx = allowed(&s)
@@ -588,6 +642,8 @@ import Testing
     }
 
     @Test func theAllReadCoversFollowTheFirstRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theAllReadCoversFollowTheFirstRead") }
+
         on {
             var s = newPhone()
             let token = allRead(allowed(&s)) ?? -1
@@ -610,6 +666,8 @@ import Testing
     /// An All read that ends first still leads with no first-read album twice; one that fails, or
     /// that ends after the exit, changes nothing in the flow.
     @Test func aFailedOrLateAllReadChangesNothingElse() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedOrLateAllReadChangesNothingElse") }
+
         on {
             var s = newPhone()
             let token = allRead(allowed(&s)) ?? -1
@@ -652,6 +710,8 @@ import Testing
 /// (`doneAt`, exit + 2.15 s). Jason's 139 log: once the loader let them go at `exited`, the NSCache
 /// dropped them and they loaded again from disk ~1700 times a second ("0 of them wanted").
 @Test func theFlowHoldsItsCoversUntilItsFadeEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFlowHoldsItsCoversUntilItsFadeEnds") }
+
     var flow = FirstRunFlow(startAt: 100)
     #expect(flow.holdsCovers(at: 101))  // the flow runs
     flow.libraryAt = 101; flow.playlistsAt = 101; flow.allAt = 101; flow.menuCoversAt = 101

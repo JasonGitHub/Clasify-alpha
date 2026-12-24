@@ -26,6 +26,8 @@ import Testing
     }
 
     @Test func theOpenLineSaysWhenAndFromWhatPool() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theOpenLineSaysWhenAndFromWhatPool") }
+
         #expect(MainArtLog.openLine(seconds: 3.42, parts: .init(library: 380, outside: 20, playlists: 12), remembered: 2.91)
             == "main art: first set 3.4 s after launch, pool 412 (library 380, outside 20, playlists 12), remembered set shown 2.9 s")
         #expect(MainArtLog.openLine(seconds: 0.5, parts: .init(library: 9, outside: 0, playlists: 0), remembered: nil)
@@ -33,12 +35,16 @@ import Testing
     }
 
     @Test func theSetLineGivesPoolPositionsFromOne() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSetLineGivesPoolPositionsFromOne") }
+
         #expect(MainArtLog.setLine(number: 2, positions: [17, 203, nil, 1], pool: 412)
             == "main art: set 2, pool positions 17 203 - 1 of 412")
     }
 
     /// Launch with remembered covers, then the first set from the pool: both lines, once.
     @Test func theFirstSetWritesBothLines() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstSetWritesBothLines") }
+
         var log = MainArtLog()
         var s = appleMenu()
         #expect(log.lines(from: s, to: s, now: 100).isEmpty)  // the launch: the clock starts
@@ -74,6 +80,8 @@ import Testing
 
     /// Covers that are not from the pool (Now Playing's cover, a playlist row's) write nothing.
     @Test func aSetNotFromThePoolWritesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSetNotFromThePoolWritesNothing") }
+
         var log = MainArtLog()
         let s = appleMenu()
         _ = log.lines(from: s, to: s, now: 0)

@@ -10,6 +10,8 @@ import Testing
     }
 
     @Test func theMacIsTheDefaultAndHasEverything() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacIsTheDefaultAndHasEverything") }
+
         #expect(AppState().platform == .mac && AppState().features == Features(.mac))
         let f = Features(.mac)
         #expect(f.services == [.spotify, .appleMusic, .local] && f.serviceChoice)
@@ -22,6 +24,8 @@ import Testing
     }
 
     @Test func theMacKeepsTodaysRows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacKeepsTodaysRows") }
+
         var s = mainMenu()
         s.searchOn = true
         #expect(s.rows(for: Frame(screen: .settings))
@@ -32,6 +36,8 @@ import Testing
     }
 
     @Test func thePhoneHasNoServiceMenuBarOrSearchRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneHasNoServiceMenuBarOrSearchRow") }
+
         var s = on(.phone, mainMenu())
         s.searchOn = true
         // CLA-275: no Log out. CLA-373: the groups (Screen, Brightness, Screen On, Clicker and Audio Quality moved into them). CLA-365: Offline Mode after Repeat.
@@ -45,6 +51,8 @@ import Testing
     /// CLA-224: the phone's "Lock Screen" row, after Clicker, turns the lock screen card on and off.
     /// It is saved, Off by default since CLA-357. The Mac and the store app have no such row.
     @Test func thePhoneHasALockScreenRowThatTurnsTheCardOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneHasALockScreenRowThatTurnsTheCardOn") }
+
         var s = on(.phone, mainMenu())
         #expect(s.features.lockScreen && !s.lockScreen)  // CLA-357: was On
         #expect(!Features(.mac).lockScreen && !Features(.macStore).lockScreen)
@@ -65,6 +73,8 @@ import Testing
     /// screen card Off. A saved value stays: people who have the app have "true" saved (every
     /// settings change, and the daily use about once a minute, writes all settings), so they keep it.
     @MainActor @Test func theLockScreenCardIsOffByDefaultAndASavedValueStays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLockScreenCardIsOffByDefaultAndASavedValueStays") }
+
         #expect(!AppState().lockScreen && !Settings().lockScreen)
         let fresh = FakeSettings()
         #expect(!Settings(from: fresh).lockScreen)
@@ -89,6 +99,8 @@ import Testing
     }
 
     @Test func thePhoneSettingsHaveNoColorRowAndTheWheelSkipsNone() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneSettingsHaveNoColorRowAndTheWheelSkipsNone") }
+
         var s = on(.phone, mainMenu())
         s.top.sel = s.rows(for: s.top).firstIndex(of: .settings) ?? -1
         send(&s, .select)
@@ -122,12 +134,16 @@ import Testing
     }
 
     @Test func thePhoneTourHasNoTurnOrMenuBarStep() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneTourHasNoTurnOrMenuBarStep") }
+
         var s = on(.phone, mainMenu())
         s.hintsTrial = true
         #expect(s.tourSteps == [.tourPlay, .tourNext, .tourMenu])
     }
 
     @Test func theMacMenuBarClick3DAndVolumeWorkAsToday() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacMenuBarClick3DAndVolumeWorkAsToday") }
+
         var s = mainMenu()
         #expect(send(&s, .menuBarClick(shown: true)) == [.hideWindow])
         send(&s, .deviceTurned(true))
@@ -137,6 +153,8 @@ import Testing
     }
 
     @Test func thePhoneIgnoresMenuBarClicksAnd3D() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneIgnoresMenuBarClicksAnd3D") }
+
         var s = on(.phone, mainMenu())
         let before = s
         #expect(send(&s, .menuBarClick(shown: true), .menuBarClick(shown: false)).isEmpty)
@@ -147,6 +165,8 @@ import Testing
     /// Jason 14:40 JST 12-12: the phone's wheel sets the volume as the Mac's does, and the
     /// side buttons' changes come back as `.volumeReported`.
     @Test func thePhoneWheelOnNowPlayingSetsTheVolumeAsOnTheMac() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneWheelOnNowPlayingSetsTheVolumeAsOnTheMac") }
+
         var mac = playing()
         send(&mac, .menu, .wheel(-1), .select)  // Now Playing
         #expect(mac.top.screen == .now && send(&mac, .wheel(-2)) == [.setVolume(50)])
@@ -167,6 +187,8 @@ import Testing
     }
 
     @Test func aSideButtonChangeOnNowPlayingShowsTheVolumeBar() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSideButtonChangeOnNowPlayingShowsTheVolumeBar") }
+
         var s = phoneNowPlaying()
         #expect(s.top.screen == .now && s.nowMode == .volume && s.overlayUntil == 0)
         #expect(send(&s, .volumeReported(s.volume - 10), now: 200).isEmpty)
@@ -176,6 +198,8 @@ import Testing
     }
 
     @Test func theSameVolumeOpensNoBar() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSameVolumeOpensNoBar") }
+
         var s = phoneNowPlaying()
         send(&s, .volumeReported(s.volume))
         #expect(s.overlayUntil == 0)
@@ -186,6 +210,8 @@ import Testing
     }
 
     @Test func aSideButtonChangeElsewhereOrOverASliderOpensNoBar() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSideButtonChangeElsewhereOrOverASliderOpensNoBar") }
+
         var s = phoneNowPlaying()
         send(&s, .menu)
         #expect(s.top.screen != .now)
@@ -199,6 +225,8 @@ import Testing
     }
 
     @Test func theMacShowsNoBarForAReportedVolume() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacShowsNoBarForAReportedVolume") }
+
         for platform in [Platform.mac, .macStore] {
             var s = on(platform, playing())
             s.service = .appleMusic
@@ -208,6 +236,8 @@ import Testing
     }
 
     @Test func aSpotifyReportStaysUntouched() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSpotifyReportStaysUntouched") }
+
         var s = on(.phone, playing())  // a Spotify state
         let before = s
         send(&s, .volumeReported(before.volume - 10))
@@ -215,6 +245,8 @@ import Testing
     }
 
     @Test func aResetAndTheSettingsKeepThePlatform() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aResetAndTheSettingsKeepThePlatform") }
+
         var s = on(.phone, mainMenu())
         s.settings = AppState().settings
         #expect(s.platform == .phone)
@@ -223,12 +255,16 @@ import Testing
     }
 
     @MainActor @Test func theStoreTakesThePlatform() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreTakesThePlatform") }
+
         #expect(Store(player: FakePlayer(), library: FakeLibrary()).state.platform == .mac)
         #expect(Store(player: FakePlayer(), library: FakeLibrary(), platform: .phone).state.platform == .phone)
     }
 
     /// Flow glide 120, 60 Hz fault (build 140): the strip moves on the clock only above 60 Hz.
     @Test func theStripMovesOnTheClockOnlyAbove60Hz() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStripMovesOnTheClockOnlyAbove60Hz") }
+
         #expect(Features.stripOnClock(screenMax: 120, lowPower: false))
         #expect(!Features.stripOnClock(screenMax: 120, lowPower: true))  // Low Power Mode holds 60
         #expect(!Features.stripOnClock(screenMax: 60, lowPower: false))  // no ProMotion

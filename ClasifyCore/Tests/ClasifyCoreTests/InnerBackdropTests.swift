@@ -24,6 +24,8 @@ struct InnerBackdropTests {
     }
 
     @Test func theTintIsTheStrongestColorMadeDark() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTintIsTheStrongestColorMadeDark") }
+
         close(InnerBackdrop.tint(rgba: cover([200, 60, 40]), width: 8, height: 8), .init(0.3, 0.13725, 0.114), "red")
         // Half blue, half grey: the blue wins; grey has no weight.
         close(InnerBackdrop.tint(rgba: cover([20, 40, 220], [120, 120, 120]), width: 8, height: 8), .init(0.114, 0.1326, 0.3), "blue")
@@ -33,6 +35,8 @@ struct InnerBackdropTests {
     }
 
     @Test func thePictureIsDarkTintedAndLighterAtTheTop() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePictureIsDarkTintedAndLighterAtTheTop") }
+
         let p = InnerBackdrop.make(rgba: cover([200, 60, 40]), width: 8, height: 8)
         #expect(p.width == 119 && p.height == 84 && p.rgba.count == 119 * 84 * 4)
         func px(_ x: Int, _ y: Int) -> [Double] { (0..<3).map { Double(p.rgba[(y * 119 + x) * 4 + $0]) } }
@@ -49,17 +53,23 @@ struct InnerBackdropTests {
     }
 
     @Test func theSameCoverGivesTheSamePicture() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSameCoverGivesTheSamePicture") }
+
         let a = InnerBackdrop.make(rgba: cover([20, 40, 220], [120, 120, 120]), width: 8, height: 8)
         #expect(a == InnerBackdrop.make(rgba: cover([20, 40, 220], [120, 120, 120]), width: 8, height: 8))
         #expect(a != InnerBackdrop.make(rgba: cover([20, 40, 220], [120, 120, 120]), width: 8, height: 8, seed: 2))
     }
 
     @Test func badBytesGiveAGreyTintNotACrash() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) badBytesGiveAGreyTintNotACrash") }
+
         close(InnerBackdrop.tint(rgba: [1, 2, 3], width: 8, height: 8), .init(0.3, 0.3, 0.3), "short")
         #expect(InnerBackdrop.make(rgba: [], width: 0, height: 0).rgba.count == 119 * 84 * 4)
     }
 
     @Test func theBlurKeepsAFlatColorAndSpreadsAnEdge() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theBlurKeepsAFlatColorAndSpreadsAnEdge") }
+
         let flat = InnerBackdrop.boxBlur([Double](repeating: 7, count: 30), 6, 5, 2)
         #expect(flat.allSatisfy { abs($0 - 7) < 1e-9 })
         var step = [Double](repeating: 0, count: 10); for i in 5..<10 { step[i] = 10 }
@@ -68,6 +78,8 @@ struct InnerBackdropTests {
     }
 
     @Test func hsvMatchesPython() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) hsvMatchesPython") }
+
         let (h, s, v) = InnerBackdrop.hsv(.init(0.2, 0.4, 0.8))
         #expect(abs(h - 0.6111111) < 1e-6 && abs(s - 0.75) < 1e-9 && abs(v - 0.8) < 1e-9)
         let c = InnerBackdrop.rgb(h: 0.6111111111, s: 0.75, v: 0.8)

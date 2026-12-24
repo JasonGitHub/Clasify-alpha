@@ -29,6 +29,8 @@ import Testing
     }
 
     @Test func onlyThePhoneHasTheRowAfterScreenAndBeforeScreenOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneHasTheRowAfterScreenAndBeforeScreenOn") }
+
         #expect(Features(.phone).brightness && !Features(.mac).brightness && !Features(.macStore).brightness)
         let rows = phone().rows(for: Frame(screen: .settingsGroup(.screen)))  // CLA-373: in the Screen group
         let at = rows.firstIndex(of: .brightness)
@@ -37,6 +39,8 @@ import Testing
     }
 
     @Test func theRowOpensTheBrightnessScreenAndMenuGoesBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRowOpensTheBrightnessScreenAndMenuGoesBack") }
+
         var s = onRow()
         let sel = s.top.sel
         send(&s, .select)
@@ -46,6 +50,8 @@ import Testing
     }
 
     @Test func theWheelMovesTheLevelInTwentySteps() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWheelMovesTheLevelInTwentySteps") }
+
         var s = open()
         #expect(s.brightness == 100 && s.screenDim == 1)  // full by default: today's look
         func moves(_ d: Int) -> Bool {
@@ -63,6 +69,8 @@ import Testing
     }
 
     @Test func theDimFactorGoesFromFortyPercentToFull() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDimFactorGoesFromFortyPercentToFull") }
+
         var s = phone()
         for (level, dim) in [(100, 1.0), (50, 0.7), (0, 0.4), (95, 0.97)] {
             s.brightness = level
@@ -71,6 +79,8 @@ import Testing
     }
 
     @Test func belowFullIsSavedAndFullWritesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) belowFullIsSavedAndFullWritesNothing") }
+
         let store = FakeSettings()
         var saved = Settings()
         #expect(saved.brightness == 100)
@@ -94,6 +104,8 @@ import Testing
 
     /// The Mac never dims, even with a saved value from elsewhere.
     @Test func theMacStaysFull() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacStaysFull") }
+
         var s = mainMenu()
         var saved = Settings()
         saved.brightness = 30
@@ -107,6 +119,8 @@ import Testing
     /// CTO point 5: Keep Screen On's dark look and its wake do not touch the level. The dark
     /// look is drawn from the dimmed screen; the first touch lights it at the same level.
     @Test func screenOnsDarkAndWakeKeepTheLevel() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) screenOnsDarkAndWakeKeepTheLevel") }
+
         var s = open()
         send(&s, .wheel(-10))
         s.keepScreenOn = true
@@ -122,6 +136,8 @@ import Testing
     /// CTO on #968: Center does nothing on the Brightness screen (not a list, no row); Play,
     /// Next and Prev do what they do on Settings with a song playing: the same effects.
     @Test func centerDoesNothingAndPlayNextPrevWorkAsOnSettings() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) centerDoesNothingAndPlayNextPrevWorkAsOnSettings") }
+
         func playingOn(_ brightness: Bool) -> AppState {
             var s = playing(2)
             s.platform = .phone
@@ -146,6 +162,8 @@ import Testing
     /// CTO on #968: the Store writes `settings.brightness` at every wheel step (it saves the
     /// settings whenever they change), and removes it at full. Leaving writes nothing more.
     @MainActor @Test func everyStepIsWrittenAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) everyStepIsWrittenAtOnce") }
+
         var start = phone()
         start.stack += [Frame(screen: .settings), Frame(screen: .brightness)]
         let saved = FakeSettings()

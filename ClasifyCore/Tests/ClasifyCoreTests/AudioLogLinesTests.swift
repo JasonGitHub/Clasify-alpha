@@ -7,6 +7,8 @@ import Testing
     let session = AudioLogLines.session(category: "AVAudioSessionCategoryAmbient", otherAudio: false)
 
     @Test func interruptionLines() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) interruptionLines") }
+
         #expect(AudioLogLines.interruptionBegan(reason: "appWasSuspended", wasSuspended: true)
             == "audio interruption began: reason appWasSuspended, was suspended yes")
         #expect(AudioLogLines.interruptionBegan(reason: nil, wasSuspended: nil)
@@ -15,6 +17,8 @@ import Testing
     }
 
     @Test func routeLineHasPortTypesOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) routeLineHasPortTypesOnly") }
+
         #expect(AudioLogLines.routeChanged(reason: "oldDeviceUnavailable", outputs: ["BluetoothA2DPOutput"])
             == "audio route changed: reason oldDeviceUnavailable, outputs BluetoothA2DPOutput")
         #expect(AudioLogLines.routeChanged(reason: "categoryChange", outputs: [])
@@ -22,6 +26,8 @@ import Testing
     }
 
     @Test func sessionAndInterruptedLines() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) sessionAndInterruptedLines") }
+
         #expect(session == "category AVAudioSessionCategoryAmbient, other audio no")
         #expect(AudioLogLines.setActive(why: "app active", error: nil, session: session)
             == "our audio session on (app active): ok, category AVAudioSessionCategoryAmbient, other audio no")
@@ -36,6 +42,8 @@ import Testing
     }
 
     @Test func prepareLines() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) prepareLines") }
+
         let network = AudioLogLines.network(satisfied: true, interface: "wifi", constrained: false, expensive: false,
                                             ipv4: true, ipv6: false, dns: true)
         #expect(network == "network satisfied wifi, constrained no, expensive no, ipv4 yes, ipv6 no, dns yes")
@@ -68,6 +76,8 @@ import Testing
     /// The kind comes from the texts developers report; any other text is "other", and the
     /// underlying error's text wins over the top error's.
     @Test func startFailKinds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) startFailKinds") }
+
         #expect(StartFailKind.of(["Remote call timed out", "Prepare to play failed"]) == .timedOut)
         #expect(StartFailKind.of(["Preparing queue timed out"]) == .timedOut)
         #expect(StartFailKind.of([nil, "Failed to prepare to play"]) == .failedToPrepare)
@@ -82,6 +92,8 @@ import Testing
 
     /// The check after a failed start runs once per failed load.
     @Test func theCheckRunsOncePerFailure() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCheckRunsOncePerFailure") }
+
         var once = OncePerLoad()
         let first = once.first(5)
         let again = once.first(5)
@@ -91,6 +103,8 @@ import Testing
 
     /// CLA-344: the Play lines.
     @Test func playLines() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playLines") }
+
         #expect(AudioLogLines.resume(prepared: false, status: "paused", interruptionEndedMs: 400, shouldResume: false,
                                      readsInFlight: 1, network: "network satisfied wifi")
             == "player play: prepared no, status paused, interruption ended 400 ms ago, should resume no, catalog reads in flight 1, network satisfied wifi")
@@ -104,6 +118,8 @@ import Testing
     /// CLA-344: the watch only reads: it waits while the time stands still, reports the first
     /// move or no move after 5 s, and a pause, a new load or a stop end it.
     @Test func playMoveWatch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playMoveWatch") }
+
         let watch = PlayMoveWatch(load: 3, time: 71, at: 100)
         #expect(watch.check(time: 71, at: 101) == nil)
         #expect(watch.check(time: 71.1, at: 102) == nil)  // under the step: the same place
@@ -116,6 +132,8 @@ import Testing
     }
 
     @Test func libraryChangedLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) libraryChangedLine") }
+
         #expect(AudioLogLines.libraryChanged(sinceLastMs: nil, modifiedAgoMs: 120) == "media library changed, first, library modified 120 ms ago")
         #expect(AudioLogLines.libraryChanged(sinceLastMs: 4000, modifiedAgoMs: nil)
             == "media library changed, 4000 ms after the last, library modified -")

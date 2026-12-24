@@ -12,6 +12,8 @@ import Testing
     }
 
     @Test func eachReportedProblemIsOneEventAtMostTenPerLaunch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachReportedProblemIsOneEventAtMostTenPerLaunch") }
+
         var s = playing()
         let hang = AppProblem(kind: .hang, hangMs: 2500)
         #expect(events(&s, .appProblems([hang])) == [.appProblem(hang, service: .spotify)])
@@ -21,6 +23,8 @@ import Testing
     }
 
     @Test func theStackComesFromTheAttributedThreadWithBinaryNamesOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStackComesFromTheAttributedThreadWithBinaryNamesOnly") }
+
         // Apple's documented form: the tree under a top-level "callStackTree" key.
         let json = Data("""
             {"callStackTree": {"callStackPerThread": true, "callStacks": [
@@ -37,6 +41,8 @@ import Testing
     }
 
     @Test func aCrashSendsItsNumbersReasonAndAShortStack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCrashSendsItsNumbersReasonAndAShortStack") }
+
         let frames = (0..<40).map { "myPod+\($0)" }
         let crash = AppProblem(
             kind: .crash, exceptionType: 1, exceptionCode: 2, signal: 11, terminationReason: String(repeating: "x", count: 300),

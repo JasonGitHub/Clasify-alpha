@@ -13,6 +13,8 @@ extension HoldCenterTests {
     }
 
     @Test func theStartOfTheAddShowsAddedAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStartOfTheAddShowsAddedAtOnce") }
+
         let h = holding(); var s = h.state; let id = h.id
         #expect(s.toast.isEmpty)
         #expect(send(&s, .libraryAddStarted(track: id)) == [])
@@ -20,6 +22,8 @@ extension HoldCenterTests {
     }
 
     @Test func anEndThatAgreesShowsNoSecondToast() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEndThatAgreesShowsNoSecondToast") }
+
         for result in [LibraryAdd.added, .alreadyIn] {  // .alreadyIn here: Apple's "already added" at the add
             let h = holding(); var s = h.state; let id = h.id
             send(&s, .libraryAddStarted(track: id))
@@ -30,6 +34,8 @@ extension HoldCenterTests {
     }
 
     @Test func aFailureAfterTheStartSaysItCannotAdd() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailureAfterTheStartSaysItCannotAdd") }
+
         for result in [LibraryAdd.failed, .offline] {
             let h = holding(); var s = h.state; let id = h.id
             send(&s, .libraryAddStarted(track: id))
@@ -40,6 +46,8 @@ extension HoldCenterTests {
 
     /// No start: the checks ended it (already in, offline, no catalog song): its own toast, as before.
     @Test func anEndWithNoStartShowsItsOwnToast() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEndWithNoStartShowsItsOwnToast") }
+
         for (result, toast) in [(LibraryAdd.alreadyIn, "Already in Library"), (.offline, "You’re offline right now"), (.failed, "Can’t add this song")] {
             let h = holding(); var s = h.state; let id = h.id
             send(&s, .libraryAddEnded(result, track: id))
@@ -49,6 +57,8 @@ extension HoldCenterTests {
 
     /// (d) The song changed: a start shows nothing; a late failure after "Added" is dropped.
     @Test func afterTheSongChangedTheStartAndALateFailureShowNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterTheSongChangedTheStartAndALateFailureShowNothing") }
+
         let h = holding(); var s = h.state; let id = h.id
         s.current?.track = id + "-next"
         send(&s, .libraryAddStarted(track: id))
@@ -63,6 +73,8 @@ extension HoldCenterTests {
 
     /// (c) A second hold of the same song while its add runs starts no second add.
     @Test func aSecondHoldDuringTheAddStartsNoSecondAdd() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSecondHoldDuringTheAddStartsNoSecondAdd") }
+
         let h = holding(); var s = h.state; let id = h.id
         #expect(send(&s, .holdCenter) == [] && s.toast.isEmpty)  // the first toast comes
         send(&s, .libraryAddStarted(track: id))
@@ -76,6 +88,8 @@ extension HoldCenterTests {
     /// forgets leaves no entry, so a later hold of that song adds again. Service switch:
     /// `.libraryWords`; reset: a new state; every session end: `signOut()`.
     @Test func noAddStaysRunningAfterTheSessionOrServiceChanges() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noAddStaysRunningAfterTheSessionOrServiceChanges") }
+
         let ends: [Action] = [.libraryWords(.appleMusic), .reset, .expire, .accountChanged]
         for end in ends {
             var s = holding().state
@@ -86,6 +100,8 @@ extension HoldCenterTests {
     }
 
     @Test func theStartIsNotThePersonsInput() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStartIsNotThePersonsInput") }
+
         #expect(!Action.libraryAddStarted(track: "a").isUserInput)
     }
 

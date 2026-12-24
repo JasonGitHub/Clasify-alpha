@@ -26,6 +26,8 @@ import Testing
     /// The model is true: today's decisions give build 116's visit line, in order of size
     /// (116: 1978 loads, read again 896, most waiting 43, taken off the line 153, 70 drawn empty).
     @Test func theModelGivesBuild116sNumbers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theModelGivesBuild116sNumbers") }
+
         let m = CoverFlowSpinModel()
         m.todaysRule = true  // before the fix of 12-17
         Self.jasonsSpin(m)
@@ -45,6 +47,8 @@ import Testing
 
     /// The same spin on a slower phone: today the covers wait much longer.
     @Test func onASlowerPhoneTodaysSpinWaitsLonger() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onASlowerPhoneTodaysSpinWaitsLonger") }
+
         let fast = CoverFlowSpinModel(), slow = CoverFlowSpinModel()
         fast.todaysRule = true
         slow.todaysRule = true
@@ -72,6 +76,8 @@ import Testing
     }
 
     @Test func jasonsSpinShowsItsCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) jasonsSpinShowsItsCovers") }
+
         let today = Self.spin(today: true), m = Self.spin(today: false)
         print("Spin model, fixed: \(m.flow.visit.line()); \(m.flow.visit.restLine()); empty while moving \(m.movingEmpty) of \(m.movingShown) (today \(today.movingEmpty)); stops \(m.stops)")
         #expect(Self.share(today) > 0.05)  // today: about 11 %
@@ -82,6 +88,8 @@ import Testing
     }
 
     @Test func onASlowerPhoneTooTheCoversShow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onASlowerPhoneTooTheCoversShow") }
+
         let today = Self.spin(today: true, slow: true), m = Self.spin(today: false, slow: true)
         print("Spin model, fixed, slower phone: \(m.flow.visit.line()); empty while moving \(m.movingEmpty) of \(m.movingShown) (today \(today.movingEmpty)); longest shown empty \(m.longestShownEmpty)")
         #expect(Self.share(today) > 0.5)  // today: about 88 %
@@ -92,6 +100,8 @@ import Testing
 
     /// At the stop: the middle's large cover first, then its small neighbors, then the other large ones.
     @Test func whereTheStripStopsTheMiddlesLargeCoverComesFirst() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) whereTheStripStopsTheMiddlesLargeCoverComesFirst") }
+
         let m = CoverFlowSpinModel(albums: 600, at: "M")
         m.run(until: 1)
         for _ in 0..<6 { m.wheel(-1); m.run(until: m.t + 1.0 / 15) }  // the 6th shows the letter
@@ -113,6 +123,8 @@ import Testing
 
     /// (a) A cover the strip glides past that is in memory still draws.
     @Test func aPassedCoverInMemoryStillDraws() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPassedCoverInMemoryStillDraws") }
+
         let m = CoverFlowSpinModel(albums: 600, at: "M")
         m.run(until: 1)  // M and its ring in memory
         let before = m.s.top.sel, openEmpty = m.emptyFrames
@@ -129,6 +141,8 @@ import Testing
     /// (b) 12 single steps a second with no letter: the glide lags the middle, and no cover shows
     /// empty more than today.
     @Test func twelveStepsASecondWithNoLetterShowNoNewEmptyCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) twelveStepsASecondWithNoLetterShowNoNewEmptyCovers") }
+
         func run(today: Bool) -> CoverFlowSpinModel {
             let m = CoverFlowSpinModel(albums: 600, at: "D")
             m.todaysRule = today
@@ -149,6 +163,8 @@ import Testing
     /// (c) A finger flick (CLA-306): the store's middle follows each crossing, so the strip shows
     /// it at once (no glide). Steps of the ⏭ kind (no letter), fast then slower.
     @Test func aFlickShowsNoNewEmptyCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFlickShowsNoNewEmptyCovers") }
+
         func run(today: Bool) -> CoverFlowSpinModel {
             let m = CoverFlowSpinModel(albums: 600, at: "D")
             m.todaysRule = today
@@ -169,6 +185,8 @@ import Testing
 
     /// (d) Cover Flow opened on a playing album: its covers and the playing song's load at once.
     @Test func openedOnThePlayingAlbumItsCoversLoad() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) openedOnThePlayingAlbumItsCoversLoad") }
+
         let m = CoverFlowSpinModel(albums: 600, playing: 300)
         m.run(until: 0.3)
         #expect(m.arrivedAt["L300"] != nil && m.arrivedAt["c300"] != nil)
@@ -177,6 +195,8 @@ import Testing
 
     /// (e) The hand-over to Now Playing (the cover flight) has the middle's large cover.
     @Test func atAStopTheMiddlesLargeCoverIsInMemoryForTheFlight() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) atAStopTheMiddlesLargeCoverIsInMemoryForTheFlight") }
+
         let m = Self.spin(today: false)
         let middle = Int(m.s.coverFlowAlbums[m.s.top.sel].id.dropFirst("spotify:album:".count))!
         #expect(m.image("L\(middle)"))

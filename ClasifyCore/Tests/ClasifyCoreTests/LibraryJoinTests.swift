@@ -61,18 +61,24 @@ import Testing
     func ids(_ s: AppState, _ name: String) -> [String] { s.albums.filter { $0.name == name }.map(\.id) }
 
     @Test func f1ShowsOnceAsTheOutsideAlbumWithAllItsSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) f1ShowsOnceAsTheOutsideAlbumWithAllItsSongs") }
+
         let s = state()
         #expect(ids(s, "F1 The Album") == [Self.f1])
         #expect(s.tracks(in: Self.f1).map(\.title) == ["Lose My Mind", "Drive", "Underdog", "Bad As I Used To Be"])
     }
 
-    @Test func anAlbumWithTheSameTitleAndArtistDoesNotShrink() {  // CLA-322
+    @Test func anAlbumWithTheSameTitleAndArtistDoesNotShrink() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumWithTheSameTitleAndArtistDoesNotShrink") }
+  // CLA-322
         let s = state()
         #expect(ids(s, "Up Your Alley") == [Self.alleyOutside])
         #expect(s.tracks(in: Self.alleyOutside).map(\.id) == ["applemusic:song:i.j1", "applemusic:song:j2", "applemusic:song:j3"])
     }
 
     @Test func twoAlbumsWithOneTitleAndTwoPicturesStayTwo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) twoAlbumsWithOneTitleAndTwoPicturesStayTwo") }
+
         let live = Track(id: "applemusic:song:i.l1", title: "Intro", artist: "Band A", duration: 100, coverID: Self.cover("a/live.jpg"),
                          album: Album(id: "applemusic:album:4004", name: "Live", artist: "Band A"), number: 1)
         let other = Track(id: "applemusic:song:o1", title: "Intro", artist: "Band B", duration: 100, coverID: Self.cover("b/live.jpg"),
@@ -82,6 +88,8 @@ import Testing
     }
 
     @Test func aLibraryAlbumWithNoPlaylistSongStaysAsToday() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLibraryAlbumWithNoPlaylistSongStaysAsToday") }
+
         let s = state()
         #expect(ids(s, "Blue") == ["applemusic:album:3003"])
         #expect(s.tracks(in: "applemusic:album:3003").map(\.id) == ["applemusic:song:i.b1"])
@@ -91,6 +99,8 @@ import Testing
     /// the song shows once, as the playlist's copy (the one on screen before, and the ID that a
     /// resume spot saved); the entry keeps its ID and its Cover Flow place.
     @Test func afterAHoldCenterAddTheSongShowsOnceAndCoverFlowStays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterAHoldCenterAddTheSongShowsOnceAndCoverFlowStays") }
+
         var s = state(library: [Self.alleyOwned, Self.blue])
         s.stack.append(Frame(screen: .coverFlow))
         s.top.sel = s.coverFlowAlbums.firstIndex { $0.id == Self.f1 } ?? -1
@@ -110,6 +120,8 @@ import Testing
     /// Artists", once, with all its songs). A hold-Center add that joins it changes that line but
     /// not its ID or its place in Albums and Cover Flow (the order sorts by the title only).
     @Test func theJoinedEntryShowsTheLibraryAlbumsNameAndArtistAndDoesNotMoveAtAnAdd() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theJoinedEntryShowsTheLibraryAlbumsNameAndArtistAndDoesNotMoveAtAnAdd") }
+
         // The playlist's title in other case, so the name changes at the add too.
         let lower = Self.f1Playlist.map { song -> Track in
             var song = song
@@ -134,6 +146,8 @@ import Testing
     /// Codex on #917: when the catalog album read fails, the outside album's known songs keep
     /// the owned song that joins them by artist line (it had no usable picture), each song once.
     @Test func theKnownSongsKeepTheOwnedSongThatJoinsByArtistLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theKnownSongsKeepTheOwnedSongThatJoinsByArtistLine") }
+
         let line = "applemusic:album:F1 The Album" + Self.sep
         let owned = Track(id: "applemusic:song:i.lib2", title: "Just Keep Watching", artist: "Tate McRae", duration: 100,
                           album: Album(id: line + "Tate McRae", name: "F1 The Album", artist: "Tate McRae"), number: 5)
@@ -153,6 +167,8 @@ import Testing
     /// Codex on #917: when the playlist copy of an owned song has no cover and the owned song has
     /// one, the kept copy takes the owned song's cover, so the joined entry keeps its cover.
     @Test func theKeptPlaylistCopyTakesTheOwnedSongsCoverWhenItHasNone() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theKeptPlaylistCopyTakesTheOwnedSongsCoverWhenItHasNone") }
+
         var owned = Self.alleyOwned
         owned.coverID = "applemusic-library:alley-small"
         owned.largeCoverID = "applemusic-library:alley-large"
@@ -166,6 +182,8 @@ import Testing
 
     /// A saved library album ID (resume spot, Cover Flow's last album) finds the joined entry.
     @Test func aSavedLibraryAlbumIDFindsTheJoinedEntry() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSavedLibraryAlbumIDFindsTheJoinedEntry") }
+
         let s = state()
         let albums = s.coverFlowAlbums
         #expect(s.coverFlowIndex(of: Self.f1Library.id, in: albums) == albums.firstIndex { $0.id == Self.f1 })
@@ -175,6 +193,8 @@ import Testing
 
     /// CTO (2): with the Library setting "Library only" no playlist album shows: as today.
     @Test func withLibraryOnlyTheLibraryAlbumStaysAsToday() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withLibraryOnlyTheLibraryAlbumStaysAsToday") }
+
         var s = state()
         s.songsScope = .libraryOnly
         #expect(ids(s, "F1 The Album") == [Self.f1Library.id])
@@ -185,6 +205,8 @@ import Testing
     /// CTO (4): the playlist songs left the playlists: a saved outside ID finds the library album
     /// with the same title and picture (owned songs only, today's rule).
     @Test func aSavedOutsideIDFindsTheLibraryAlbumWhenThePlaylistSongsLeft() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSavedOutsideIDFindsTheLibraryAlbumWhenThePlaylistSongsLeft") }
+
         let s = state(playlist: Self.alleyPlaylist)
         let albums = s.coverFlowAlbums
         #expect(ids(s, "F1 The Album") == [Self.f1Library.id])
@@ -194,6 +216,8 @@ import Testing
     /// CTO on #917 (2): the title part must match whole (as `joins` compares it), not as the tail
     /// of a longer title; case and accents aside.
     @Test func aSavedOutsideIDMatchesTheWholeTitleOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSavedOutsideIDMatchesTheWholeTitleOnly") }
+
         let blue = Track(id: "applemusic:song:i.k1", title: "So What", artist: "Miles Davis", duration: 100, coverID: Self.cover("kb/kb.jpg"),
                          album: Album(id: "applemusic:album:5005", name: "blue", artist: "Miles Davis"), number: 1)
         #expect(LibraryJoin.libraryAlbum(forOutside: Self.picture("Kind of Blue", "kb/kb.jpg"), in: [blue]) == nil)
@@ -204,6 +228,8 @@ import Testing
     /// CTO on #917 (1): Now Playing's cover tap on an owned song of a joined album opens the
     /// joined entry (all songs), at its Cover Flow place, with the outside entry's artist line.
     @Test func theNowPlayingCoverTapOnAnOwnedSongOpensTheJoinedEntry() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNowPlayingCoverTapOnAnOwnedSongOpensTheJoinedEntry") }
+
         var s = state()
         s.words.coverOpensAlbum = true
         s.current = TrackRef(playlist: Playlist.libraryID, track: Self.f1Owned.id)
@@ -222,6 +248,8 @@ import Testing
     /// Codex on #917: a playing playlist song that keeps its album's old artist-line ID (CLA-333:
     /// the album moved to its picture ID) still opens the entry that Cover Flow shows.
     @Test func theNowPlayingCoverTapOnAnOldArtistLineIDOpensTheMovedEntry() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNowPlayingCoverTapOnAnOldArtistLineIDOpensTheMovedEntry") }
+
         var s = state()
         s.words.coverOpensAlbum = true
         let old = "applemusic:album:F1 The Album" + Self.sep + "Ed Sheeran"
@@ -238,6 +266,8 @@ import Testing
 
     /// CTO (3): the proof line on his phone, counts only.
     @Test func theCountLineSaysHowLibraryAlbumsJoin() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCountLineSaysHowLibraryAlbumsJoin") }
+
         #expect(LibraryJoin.countLine(Self.library + Self.playlist)
             == "library albums: 1 joined by picture, 1 by artist line, 1 not joined")
     }

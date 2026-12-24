@@ -3,6 +3,8 @@ import Testing
 @testable import ClasifyCore
 
 @Test func coverURLAllowsOnlySpotifysCDNAndApplesImageServer() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverURLAllowsOnlySpotifysCDNAndApplesImageServer") }
+
     let spotify = String(repeating: "ab", count: 20)
     #expect(CoverURL.url(for: spotify)?.absoluteString == "https://i.scdn.co/image/\(spotify)")
     let apple = "https://is1-ssl.mzstatic.com/image/thumb/Music/x/300x300bb.jpg"
@@ -20,6 +22,8 @@ import Testing
 
 /// CLA-220: an Apple Music editorial playlist in the library gets its cover from the catalog playlist.
 @Test func aLibraryPlaylistNamesItsCatalogPlaylist() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLibraryPlaylistNamesItsCatalogPlaylist") }
+
     #expect(CatalogPlaylist.id(playParameters: ["id": "p.abc", "kind": "playlist", "isLibrary": true, "globalId": "pl.u-123"]) == "pl.u-123")
     #expect(CatalogPlaylist.id(playParameters: ["id": "p.abc", "catalogId": "pl.9f8e"]) == "pl.9f8e")
     #expect(CatalogPlaylist.id(playParameters: ["id": "p.abc", "kind": "playlist", "isLibrary": true]) == nil)  // made by the user
@@ -30,6 +34,8 @@ import Testing
 /// CLA-235: the catalog playlists' cover templates come from the Apple Music API's answer, and
 /// fill to an address that `CoverURL` allows.
 @Test func catalogPlaylistCoversComeFromTheAPIAnswer() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) catalogPlaylistCoversComeFromTheAPIAnswer") }
+
     let answer = """
     {"data": [
       {"id": "pl.a1", "type": "playlists", "attributes": {"name": "Pure Focus",

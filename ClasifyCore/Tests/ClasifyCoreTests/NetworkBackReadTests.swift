@@ -9,6 +9,8 @@ import Testing
                             album: Album(id: "applemusic:album:a", name: "A", artist: "x"), number: 1)
 
     @Test func aFirstReadThatRanWhenTheNetworkCameBackReadsAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFirstReadThatRanWhenTheNetworkCameBackReadsAgain") }
+
         var s = mainMenu()
         send(&s, .libraryWords(.appleMusic))
         send(&s, .wheel(3), .select)  // Albums: its first read runs
@@ -20,6 +22,8 @@ import Testing
     }
 
     @Test func aFirstReadWithNoNetworkReturnStaysFresh() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFirstReadWithNoNetworkReturnStaysFresh") }
+
         var s = mainMenu()
         send(&s, .libraryWords(.appleMusic))
         send(&s, .wheel(3), .select)
@@ -30,6 +34,8 @@ import Testing
     /// ran when the network came back. Cover Flow reads its own list again, so the All list must
     /// read again too, or its albums keep no covers while Cover Flow shows.
     @Test func theAllReadForCoverFlowReadsAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theAllReadForCoverFlowReadsAgain") }
+
         let all = Playlist.allSongsID
         var s = AppState(platform: .phone)
         s.setupDone = true; s.signedIn = true
@@ -50,6 +56,8 @@ import Testing
     /// Cover Flow shows. The network comes back: the All list reads again too, not only the
     /// list on screen, or its playlist-only albums keep no covers.
     @Test func aReadAllListReadsAgainWhenCoverFlowShows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReadAllListReadsAgainWhenCoverFlowShows") }
+
         let all = Playlist.allSongsID
         var s = AppState(platform: .phone)
         s.setupDone = true; s.signedIn = true
@@ -70,6 +78,8 @@ import Testing
     /// Codex on #982 (round 3): an All background reread that a second `.libraryStale` marked
     /// stale ends: All reads once more, as the quiet All read does.
     @Test func aStaleAllRereadReadsAgainWhenItEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStaleAllRereadReadsAgainWhenItEnds") }
+
         let all = Playlist.allSongsID
         var s = AppState(platform: .phone)
         s.setupDone = true; s.signedIn = true

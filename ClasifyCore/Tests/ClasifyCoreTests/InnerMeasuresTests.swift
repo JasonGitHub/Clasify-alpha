@@ -9,6 +9,8 @@ struct InnerMeasuresTests {
     }
 
     @Test func theDuoNumbersAreTodays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDuoNumbersAreTodays") }
+
         let d = InnerMeasures.duo
         #expect(d.width == 951 && d.height == 669 && d.side == 340 && d.top == 92 && d.center == 475.5)
         #expect(d.titleGap == 30 && d.titleLine == 33 && d.subtitleGap == 7)
@@ -31,6 +33,8 @@ struct InnerMeasuresTests {
     }
 
     @Test func theSideNumbersAreTheSpecs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSideNumbersAreTheSpecs") }
+
         let s = InnerMeasures.side
         #expect(s.width == 956 && s.height == 440 && s.side == 236 && s.top == 28 && s.center == 478)
         #expect(s.titleSize == 23 && s.titleLine == 28 && s.artistSize == 15 && s.artistLine == 20)
@@ -53,6 +57,8 @@ struct InnerMeasuresTests {
     }
 
     @Test func bothBarsKeepTheirWordsAndKeysInside() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) bothBarsKeepTheirWordsAndKeysInside") }
+
         // #1255: one bar form on both. The song line and the row end 14 before the keys (3 x 44,
         // 4 before each, 10 from the right), the row on the side 2 later (spec 374).
         for m in [InnerMeasures.duo, .side] {
@@ -64,6 +70,8 @@ struct InnerMeasuresTests {
     }
 
     @Test func theDefaultPoseIsTheDuos() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDefaultPoseIsTheDuos") }
+
         // Every pose with no measures given equals the `.duo` one: Builder 1's tests and pictures stay.
         for place in stride(from: -0.3, through: 8.3, by: 0.1) {
             for open in [0, 0.3, 1.0] {
@@ -75,6 +83,8 @@ struct InnerMeasuresTests {
     }
 
     @Test func theSideStripFollowsTheSpec() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSideStripFollowsTheSpec") }
+
         let s = InnerMeasures.side
         let first = try #require(InnerStripPose.cover(6, place: 5, in: s))
         close(first.x, 176); close(first.back, 125); close(first.angle, -65); close(first.dark, 0.2)
@@ -87,6 +97,8 @@ struct InnerMeasuresTests {
     }
 
     @Test func theWindowPicksTheMeasures() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWindowPicksTheMeasures") }
+
         let duo = InnerLayout(width: 951, height: 669)
         #expect(duo.measures == .duo && duo.scale == 1 && duo.shownWidth == 951)
         let max = InnerLayout(width: 956, height: 440)
@@ -101,6 +113,8 @@ struct InnerMeasuresTests {
     }
 
     @Test func theFadeIsFromTheWindowsOwnWidth() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFadeIsFromTheWindowsOwnWidth") }
+
         let max = InnerLayout(width: 956, height: 440)
         close(max.fade(atX: 478 - 478), 0)  // at the left edge
         close(max.fade(atX: 0.065 * 956), 0)
@@ -115,6 +129,8 @@ struct InnerMeasuresTests {
     }
 
     @Test func theSEDrawsFewerSideCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSEDrawsFewerSideCovers") }
+
         let count = 40, place = 20.0
         let max = InnerLayout(width: 956, height: 440).covers(count: count, place: place)
         let seventeen = InnerLayout(width: 874, height: 402).covers(count: count, place: place)
@@ -130,6 +146,8 @@ struct InnerMeasuresTests {
     }
 
     @Test func theFingerMovesTheSameShareAtEverySize() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFingerMovesTheSameShareAtEverySize") }
+
         // A finger over one first-cover distance in window points moves the strip by the same share
         // on each phone; the scale is taken out first.
         let max = InnerLayout(width: 956, height: 440), se = InnerLayout(width: 667, height: 375)
@@ -141,6 +159,8 @@ struct InnerMeasuresTests {
     }
 
     @Test func touchAreasStay44() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) touchAreasStay44") }
+
         let se = InnerLayout(width: 667, height: 375)
         close(se.measures.row * se.scale, 37.5)  // drawn 37 high (spec)
         #expect(se.touch(se.measures.row) == 44)
@@ -149,6 +169,8 @@ struct InnerMeasuresTests {
     }
 
     @Test func nothingTouchableSitsInTheSideInsets() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) nothingTouchableSitsInTheSideInsets") }
+
         // 17 Pro Max on its side: 62 pt for the camera on one side, 21 pt for the home bar below
         // (sim/insets.md). The layout is symmetric, so camera left and right are the same.
         let s = InnerMeasures.side, inset = 62.0, home = 21.0

@@ -29,6 +29,8 @@ import Testing
     }
 
     @Test func thePhoneReadsTheMainListsOneAtATimeAfterLaunch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneReadsTheMainListsOneAtATimeAfterLaunch") }
+
         var s = launched()
         s.coverFlowShows = .albumsOnly  // Cover Flow without the playlists: today's order (CLA-247)
         #expect(s.features.readAhead && !Features(.mac).readAhead && !Features(.macStore).readAhead)
@@ -56,6 +58,8 @@ import Testing
     /// CLA-247: with the playlists in Cover Flow (Apple Music, "All"), the playlist list reads
     /// together with Albums (build 36), before the big Songs read; then Songs, then the artists.
     @Test func withPlaylistsInCoverFlowThePlaylistListReadsWithAlbums() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withPlaylistsInCoverFlowThePlaylistListReadsWithAlbums") }
+
         var s = launched()
         #expect(s.words.coverFlowPlaylists && s.coverFlowShows == .all)
         let start = send(&s, .tick)
@@ -95,6 +99,8 @@ import Testing
     }
 
     @Test func coverFlowWaitsForThePlaylistListThenOpensWithThem() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowWaitsForThePlaylistListThenOpensWithThem") }
+
         var s = albumsRead()
         #expect(openCoverFlow(&s).contains(.refreshPlaylists))
         #expect(s.top.screen == .coverFlow && s.top.loading && s.coverFlowHoldAt == 1000)  // the row's loading look
@@ -107,6 +113,8 @@ import Testing
     }
 
     @Test func coverFlowWaitsNoLongerThanItsLimit() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowWaitsNoLongerThanItsLimit") }
+
         var s = albumsRead()
         openCoverFlow(&s)
         send(&s, .tick, now: 1001.5)
@@ -117,6 +125,8 @@ import Testing
     }
 
     @Test func aFailedPlaylistListOpensCoverFlowAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedPlaylistListOpensCoverFlowAtOnce") }
+
         var s = albumsRead()
         openCoverFlow(&s)
         send(&s, .playlistsRefreshed(nil), now: 1000.3)
@@ -126,6 +136,8 @@ import Testing
     /// Codex on #753: the connection drops during the wait; the albums are read, so Cover Flow
     /// opens with them, not with the offline look.
     @Test func aConnectionLostDuringTheWaitStillOpensTheReadAlbums() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aConnectionLostDuringTheWaitStillOpensTheReadAlbums") }
+
         var s = albumsRead()
         openCoverFlow(&s)
         s.offline = true
@@ -139,6 +151,8 @@ import Testing
     }
 
     @Test func coverFlowWaitsForTheAlbumsAndTheListWhenNeitherIsRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowWaitsForTheAlbumsAndTheListWhenNeitherIsRead") }
+
         var s = launched()
         allListRead(&s)  // CLA-335: the All list's wait has its own tests
         openCoverFlow(&s)
@@ -151,6 +165,8 @@ import Testing
     }
 
     @Test func coverFlowNeverWaitsOnSpotifyWithAlbumsOnlyOrForAReread() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowNeverWaitsOnSpotifyWithAlbumsOnlyOrForAReread") }
+
         var spotify = launched()
         spotify.service = .spotify; spotify.words = .spotify
         spotify.library.append(Playlist(id: Playlist.likedSongsID, name: "Liked Songs", tracks: Self.albumSongs))
@@ -168,6 +184,8 @@ import Testing
     }
 
     @Test func menuWhileCoverFlowWaitsGoesBackAndTheWaitEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) menuWhileCoverFlowWaitsGoesBackAndTheWaitEnds") }
+
         var s = albumsRead()
         openCoverFlow(&s)
         send(&s, .menu, now: 1000.2)
@@ -177,6 +195,8 @@ import Testing
     }
 
     @Test func theLibraryOnlySettingReadsTheLibrarySongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLibraryOnlySettingReadsTheLibrarySongs") }
+
         var s = launched()
         s.coverFlowShows = .albumsOnly  // today's order: Songs right after Albums (CLA-247)
         s.songsScope = .libraryOnly
@@ -186,6 +206,8 @@ import Testing
     }
 
     @Test func theMacReadsNothingAhead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacReadsNothingAhead") }
+
         var s = launched(.mac)
         #expect(quietRead(send(&s, .tick)) == nil && s.artReads.isEmpty && s.refreshing.isEmpty)
         var store = launched(.macStore)
@@ -193,6 +215,8 @@ import Testing
     }
 
     @Test func aFailedReadIsSilentAndSkipped() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedReadIsSilentAndSkipped") }
+
         var s = launched()
         s.coverFlowShows = .albumsOnly  // today's order: Songs right after Albums (CLA-247)
         send(&s, .tick)  // Albums and Songs (All, CLA-335)
@@ -210,6 +234,8 @@ import Testing
     }
 
     @Test func itWaitsForSetupTheSignInTheNetworkAndOtherReads() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) itWaitsForSetupTheSignInTheNetworkAndOtherReads") }
+
         var s = launched()
         s.setupDone = false
         #expect(quietRead(send(&s, .tick)) == nil)
@@ -227,6 +253,8 @@ import Testing
     }
 
     @Test func aSignOutStartsItAgainForTheNextAccount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSignOutStartsItAgainForTheNextAccount") }
+
         var s = launched()
         send(&s, .tick)
         send(&s, .artTracksRead(token: s.artTok - 1, playlist: Playlist.libraryID, tracks: nil))  // skipped (the All read: artTok)

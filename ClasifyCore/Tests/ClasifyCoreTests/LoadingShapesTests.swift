@@ -5,6 +5,8 @@ import Testing
 /// drawing changes: the reducer has no switch for it.
 @Suite struct LoadingShapesTests {
     @Test func onlyThePhoneDrawsShapes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneDrawsShapes") }
+
         #expect(Features(.phone).loadingShapes)
         #expect(!Features(.mac).loadingShapes && !Features(.macStore).loadingShapes)
     }
@@ -12,6 +14,8 @@ import Testing
     /// The wheel, Center and MENU on a list that loads act on the phone as on the Mac: the
     /// same screens, selection and loading state after each press.
     @Test func inputWhileAListLoadsActsAsBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) inputWhileAListLoadsActsAsBefore") }
+
         var mac = mainMenu()
         send(&mac, .wheel(1), .select)  // Playlists, not read yet
         #expect(mac.top.screen == .playlists && mac.top.loading)
@@ -38,6 +42,8 @@ import Testing
     /// tap opens on the playing song is the one place the selection moves when the read comes
     /// in, CLA-257: `ReducerTests` checks that.)
     @Test func aListThatLoadsOpensOnRowZero() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aListThatLoadsOpensOnRowZero") }
+
         var s = mainMenu()
         s.platform = .phone
         let count = s.rows(for: s.top).count

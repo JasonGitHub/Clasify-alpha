@@ -13,11 +13,15 @@ import Testing
     }
 
     @Test func onlyThePhoneHasTheJump() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneHasTheJump") }
+
         #expect(Features(.phone).idleToNowPlaying)
         #expect(!Features(.mac).idleToNowPlaying && !Features(.macStore).idleToNowPlaying)
     }
 
     @Test func tenSecondsWithNoInputOpenNowPlayingAndMenuGoesBackToTheSameRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) tenSecondsWithNoInputOpenNowPlayingAndMenuGoesBackToTheSameRow") }
+
         var s = phoneOnList()
         let list = s.top
         #expect(list.screen == .tracks(playlist: "focus") && list.sel == 2)
@@ -35,6 +39,8 @@ import Testing
     }
 
     @Test func pausedMeansNoJump() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) pausedMeansNoJump") }
+
         var s = phoneOnList()
         s.isPlaying = false
         #expect(!s.idleNowDue(at: 200))
@@ -43,6 +49,8 @@ import Testing
     }
 
     @Test func inputRestartsTheTime() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) inputRestartsTheTime") }
+
         var s = phoneOnList()
         send(&s, .wheel(1), now: 105)
         #expect(!s.idleNowDue(at: 114) && s.idleNowDue(at: 115))
@@ -51,6 +59,8 @@ import Testing
     }
 
     @Test func engineReportsAndSideButtonsAreNotInput() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) engineReportsAndSideButtonsAreNotInput") }
+
         var s = phoneOnList()
         send(&s, .volumeReported(40), .position(5, generation: s.playGen), .trackChanged("f3", playing: true, generation: s.playGen), now: 105)
         #expect(s.lastInputAt == 100 && s.idleNowDue(at: 110))
@@ -60,6 +70,8 @@ import Testing
     }
 
     @Test func neverFromNowPlayingSetupSignInOrMessages() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) neverFromNowPlayingSetupSignInOrMessages") }
+
         var s = playing(2)
         s.platform = .phone
         #expect(!s.idleNowDue(at: 1000))  // Now Playing itself
@@ -87,6 +99,8 @@ import Testing
     }
 
     @Test func fromEveryScreenUnderTheMainMenu() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) fromEveryScreenUnderTheMainMenu") }
+
         var s = playing(2)
         s.platform = .phone
         for screen: Screen in [.main, .playlists, .albums, .tracks(playlist: "focus"), .settings, .about, .licenses, .license(0), .artists, .coverFlow, .albumPanel(album: "x")] {
@@ -97,6 +111,8 @@ import Testing
     }
 
     @Test func theMacNeverJumps() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacNeverJumps") }
+
         var s = playing(2)
         send(&s, .menu, now: 100)
         #expect(!s.idleNowDue(at: 1000))
@@ -107,6 +123,8 @@ import Testing
     /// The playing album in view in the song panel: the built cover fly (card AH), and MENU flies
     /// back. Another album in view: a plain push.
     @Test func fromThePanelTheBuiltFlyOnlyForThePlayingAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) fromThePanelTheBuiltFlyOnlyForThePlayingAlbum") }
+
         var s = CoverTapTests().nowPlayingC3()
         s.platform = .phone
         s.stack = [Frame(screen: .main), Frame(screen: .coverFlow), Frame(screen: .albumPanel(album: CoverTapTests.clouds))]
@@ -127,6 +145,8 @@ import Testing
     }
 
     @MainActor @Test func thePlayLogSaysWhereFrom() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePlayLogSaysWhereFrom") }
+
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: phoneOnList(), env: Dependencies(now: { 200 }, random: { _ in 0 }),
                           platform: .phone)
         let log = PlayLog()

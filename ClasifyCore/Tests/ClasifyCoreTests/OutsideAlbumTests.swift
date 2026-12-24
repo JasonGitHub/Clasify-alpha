@@ -16,17 +16,23 @@ import Testing
     ]
 
     @Test func threeArtistLinesOfOneReleaseAreOneAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) threeArtistLinesOfOneReleaseAreOneAlbum") }
+
         let keys = Set(Self.lines.map { OutsideAlbum.key(title: "Colors of Bach", artist: $0, cover: Self.cover300) })
         #expect(keys.count == 1)
     }
 
     @Test func theSameTitleWithAnotherPictureIsAnotherAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSameTitleWithAnotherPictureIsAnotherAlbum") }
+
         let one = OutsideAlbum.key(title: "Greatest Hits", artist: "ABBA", cover: Self.cover300)
         let two = OutsideAlbum.key(title: "Greatest Hits", artist: "ABBA", cover: Self.otherCover)
         #expect(one != two)
     }
 
     @Test func aSongWithNoPictureKeepsTodaysKey() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongWithNoPictureKeepsTodaysKey") }
+
         #expect(OutsideAlbum.key(title: "Aja", artist: "Steely Dan", cover: nil) == "Aja\u{1F}Steely Dan")
         // Not Apple's image server, or no size at the end: no picture, today's key.
         #expect(OutsideAlbum.key(title: "Aja", artist: "Steely Dan", cover: "https://example.com/a/300x300bb.jpg") == "Aja\u{1F}Steely Dan")
@@ -34,12 +40,16 @@ import Testing
     }
 
     @Test func thePictureLeavesOutTheHostAndTheSize() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePictureLeavesOutTheHostAndTheSize") }
+
         #expect(OutsideAlbum.picture(Self.cover300) == "image/thumb/Music126/v4/0a/1b/2c/0a1b2c3d/196871000000.jpg")
         #expect(OutsideAlbum.picture(Self.cover300) == OutsideAlbum.picture(Self.cover640))
     }
 
     /// The play log line that shows on Jason's library whether one release keeps one picture.
     @Test func theCountLineCountsAlbumsByPictureAndByArtistLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCountLineCountsAlbumsByPictureAndByArtistLine") }
+
         let song = { (i: Int, title: String, artist: String, cover: String?) in
             Track(id: "applemusic:song:n\(i)", title: "n\(i)", artist: artist, duration: 100,
                   album: Album(id: "applemusic:album:" + OutsideAlbum.key(title: title, artist: artist, cover: cover), name: title, artist: artist))
@@ -59,6 +69,8 @@ import Testing
     }
 
     @Test func theArtistLineIsThePartAllSongsShare() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theArtistLineIsThePartAllSongsShare") }
+
         #expect(OutsideAlbum.artist(Self.lines) == "Eldbjørg Hemsing")
         #expect(OutsideAlbum.artist(["A & B", "A, C & D", "A, B, E"]) == "A")
         #expect(OutsideAlbum.artist(["A & B", "A & B, C"]) == "A & B")
@@ -74,6 +86,8 @@ import Testing
     /// The albums list: one row for the release, with the shared artist line; a library album of
     /// the same name and artist still takes its songs (`Album.joinKey`).
     @Test func albumsShowTheReleaseOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) albumsShowTheReleaseOnce") }
+
         let key = { (artist: String) in Album(id: "applemusic:album:" + OutsideAlbum.key(title: "Colors of Bach", artist: artist, cover: Self.cover300),
                                               name: "Colors of Bach", artist: artist) }
         let songs = Self.lines.enumerated().map { i, line in

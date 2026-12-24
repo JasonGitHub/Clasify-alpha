@@ -12,6 +12,8 @@ import Testing
     }
 
     @Test func theStoreAppHasAppleMusicAndOnThisMacAndTheMacParts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreAppHasAppleMusicAndOnThisMacAndTheMacParts") }
+
         let f = Features(.macStore)
         #expect(f.services == [.appleMusic, .local] && f.serviceChoice)
         #expect(f.menuBar && f.views3D && !f.buttonVolumeBar && f.search)
@@ -21,6 +23,8 @@ import Testing
     }
 
     @Test func theServiceRowSkipsSpotify() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theServiceRowSkipsSpotify") }
+
         let store = Features(.macStore), mac = Features(.mac), phone = Features(.phone)
         #expect(store.service(after: .appleMusic) == .local && store.service(after: .local) == .appleMusic)
         #expect(store.service(after: .spotify) == .appleMusic)
@@ -37,6 +41,8 @@ import Testing
     }
 
     @Test func pickYourMusicHasNoSpotifyRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) pickYourMusicHasNoSpotifyRow") }
+
         var s = AppState(platform: .macStore)
         send(&s, .launch, .restored(token: 1, ok: false), .select, .select)  // Hello, Color
         #expect(s.top.screen == .pickMusic)
@@ -45,6 +51,8 @@ import Testing
     }
 
     @Test func noUseSpotifyRowAndNoActivate() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noUseSpotifyRowAndNoActivate") }
+
         var s = AppState(platform: .macStore)
         s.service = .appleMusic
         #expect(s.rows(for: Frame(screen: .accessOff)) == [.openPrivacy, .pickYourMusic])
@@ -54,6 +62,8 @@ import Testing
     }
 
     @Test func theSettingsHaveNoSignInRowAndAboutReportsByMail() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSettingsHaveNoSignInRowAndAboutReportsByMail") }
+
         var s = onStore(mainMenu())
         s.service = .appleMusic
         #expect(s.rows(for: Frame(screen: .settings))
@@ -63,6 +73,8 @@ import Testing
 
     /// Codex on #634: denied Apple Music access is no dead end; "Pick Your Music" goes back to the pick.
     @Test func deniedAccessCanPickOnThisMac() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) deniedAccessCanPickOnThisMac") }
+
         var s = AppState(platform: .macStore)
         send(&s, .launch, .restored(token: 1, ok: false), .select, .select)  // Pick Your Music
         send(&s, .select)  // Apple Music: its login starts
@@ -73,6 +85,8 @@ import Testing
     }
 
     @MainActor @Test func aSavedSpotifyServiceReadsAsAppleMusic() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSavedSpotifyServiceReadsAsAppleMusic") }
+
         let saved = FakeSettings()
         saved.values = ["settings.service": MusicService.spotify.rawValue]
         let store = Store(player: FakePlayer(), library: FakeLibrary(), settings: saved, platform: .macStore)

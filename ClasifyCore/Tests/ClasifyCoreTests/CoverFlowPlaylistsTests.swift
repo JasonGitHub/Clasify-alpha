@@ -36,6 +36,8 @@ import Testing
     /// CLA-202: the large covers that Cover Flow keeps in memory near the middle count the
     /// playlists in it too.
     @Test func coverFlowKeepsThePlaylistsLargeCoversNearTheMiddle() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowKeepsThePlaylistsLargeCoversNearTheMiddle") }
+
         var s = appleMusic()
         s.stack.append(Frame(screen: .coverFlow))
         s.top.sel = names(s).firstIndex(of: "Chill")!
@@ -45,6 +47,8 @@ import Testing
     /// CLA-235: with a playlist in the middle, the cover loader keeps its own small cover (the
     /// selection counts in `coverFlowAlbums`, not in `albums`, which has no playlists).
     @Test func coverFlowKeepsThePlaylistsSmallCoversNearTheMiddle() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowKeepsThePlaylistsSmallCoversNearTheMiddle") }
+
         var s = appleMusic()
         s.stack.append(Frame(screen: .coverFlow))
         s.top.sel = names(s).firstIndex(of: "Chill")!
@@ -55,6 +59,8 @@ import Testing
     }
 
     @Test func allMixesThePlaylistsAToZWithTheAlbums() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) allMixesThePlaylistsAToZWithTheAlbums") }
+
         let s = appleMusic()
         #expect(s.coverFlowShows == .all && names(s) == ["Abba Mix", "Aja", "Blue", "Chill"])
         #expect(s.coverFlowAlbums.map(\.artist) == [nil, "a", "a", nil])  // no artist: the label says "Playlist"
@@ -67,12 +73,16 @@ import Testing
     }
 
     @Test func albumsOnlyShowsTheAlbums() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) albumsOnlyShowsTheAlbums") }
+
         var s = appleMusic()
         s.coverFlowShows = .albumsOnly
         #expect(names(s) == ["Aja", "Blue"] && s.albumCovers[Self.chill] == nil && s.coverFlowItem(Self.chill) == nil)
     }
 
     @Test func theSettingsRowSwitchesAndIsSaved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSettingsRowSwitchesAndIsSaved") }
+
         var s = appleMusic()
         send(&s, .wheel(99), .select)  // Settings, the last row
         #expect(s.top.screen == .settings)
@@ -92,6 +102,8 @@ import Testing
     }
 
     @Test func spotifyAndOnThisMacShowAlbumsOnlyWithNoRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) spotifyAndOnThisMacShowAlbumsOnlyWithNoRow") }
+
         for words in [LibraryWords.spotify, .local] {
             var s = appleMusic()
             s.words = words
@@ -106,6 +118,8 @@ import Testing
     }
 
     @Test func aPlaylistCoverOpensItsPanelAndPlaysAsAnAlbumDoes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlaylistCoverOpensItsPanelAndPlaysAsAnAlbumDoes") }
+
         var s = appleMusic()
         #expect(send(&s, .select, now: 150) == [])  // Cover Flow; both lists read 50 s ago: no read
         #expect(s.top.screen == .coverFlow && names(s)[s.top.sel] == "Blue")  // the middle of four
@@ -127,6 +141,8 @@ import Testing
     }
 
     @Test func coverFlowReadsAnOldPlaylistListAndStaysOnItsCover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowReadsAnOldPlaylistListAndStaysOnItsCover") }
+
         var s = appleMusic()
         s.readAt[AppState.readKey(.playlists)] = 0
         #expect(send(&s, .select, now: 150) == [.refreshPlaylists])
@@ -153,6 +169,8 @@ import Testing
     }
 
     @Test func aPlaylistWithNoPictureTakesItsFirstSongsCover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlaylistWithNoPictureTakesItsFirstSongsCover") }
+
         var s = appleMusic()
         abbaSongs(&s, [song("s0", cover: nil), song("s1", cover: "s1-small", large: "s1-large"), song("s2", cover: "s2-small")])
         #expect(s.albumCovers[Self.abba] == "s1-small" && s.albumLargeCovers[Self.abba] == "s1-large")
@@ -163,11 +181,15 @@ import Testing
     }
 
     @Test func aPlaylistWithItsOwnPictureKeepsItWhenItsSongsHaveCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlaylistWithItsOwnPictureKeepsItWhenItsSongsHaveCovers") }
+
         let s = appleMusic(playlistTracks: true)  // Chill's song has "song-cover"
         #expect(s.albumCovers[Self.chill] == "pc" && s.albumLargeCovers[Self.chill] == "pl")
     }
 
     @Test func aPlaylistWithNoSongsOrNoSongCoverStaysOnTheNotes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlaylistWithNoSongsOrNoSongCoverStaysOnTheNotes") }
+
         var s = appleMusic()
         abbaSongs(&s, [])
         #expect(s.albumCovers[Self.abba] == nil && s.albumLargeCovers[Self.abba] == nil)
@@ -180,6 +202,8 @@ import Testing
     /// the songs come with no cover, and "Purchased Music" lost the cover of its first song.
     /// A reread that finds no song cover keeps the known one; an empty playlist has none.
     @Test func aRereadWithNoSongCoverKeepsTheKnownCover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRereadWithNoSongCoverKeepsTheKnownCover") }
+
         let known: (small: String, large: String?) = ("s1-small", "s1-large")
         let kept = Playlist.songCover([song("s1", cover: nil), song("s2", cover: nil)], known: known)
         #expect(kept?.small == "s1-small" && kept?.large == "s1-large")
@@ -193,6 +217,8 @@ import Testing
     /// (`coverUnknown`) and did not look at the cover IDs remembered from the last launches.
     /// The first song with a cover, found or remembered, gives the playlist's cover.
     @Test func anOfflineStartTakesTheFirstSongsRememberedCover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOfflineStartTakesTheFirstSongsRememberedCover") }
+
         func unknown(_ id: String) -> Track {
             var t = song(id, cover: nil)
             t.coverUnknown = true
@@ -212,6 +238,8 @@ import Testing
     }
 
     @Test func theSongCoverFollowsAReread() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSongCoverFollowsAReread") }
+
         var s = appleMusic()
         abbaSongs(&s, [song("s1", cover: "s1-small")])
         #expect(s.albumCovers[Self.abba] == "s1-small")
@@ -225,6 +253,8 @@ import Testing
     /// Codex on #761: the library's song cover (`coverFromSong`) gives way to the songs read
     /// later, so a reread of the songs moves it; an own picture never does.
     @Test func theLibrarysSongCoverFollowsTheSongsReadLater() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLibrarysSongCoverFollowsTheSongsReadLater") }
+
         var s = appleMusic()
         let i = s.library.firstIndex { $0.id == Self.abba }!
         s.library[i].coverID = "old-small"; s.library[i].largeCoverID = "old-large"; s.library[i].coverFromSong = true
@@ -240,6 +270,8 @@ import Testing
     }
 
     @Test func aPlaylistKeepsItsCoverWhenItsSongsAreRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlaylistKeepsItsCoverWhenItsSongsAreRead") }
+
         var s = appleMusic()
         send(&s, .select, .wheel(1), now: 150)
         send(&s, .select, now: 151)  // the panel reads Chill's songs
@@ -255,6 +287,8 @@ import Testing
     /// middle cover stays the same album, but its place in the list moves, so the strip, which
     /// glides on every change of the selected place, slid by itself over the new covers.
     @Test func playlistsThatComeAfterCoverFlowOpensMoveTheSelectedPlace() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playlistsThatComeAfterCoverFlowOpensMoveTheSelectedPlace") }
+
         var s = appleMusic()
         s.library.removeAll { !Playlist.isHidden($0.id) }  // the playlist list is not read yet
         s.playlistsLoaded = false

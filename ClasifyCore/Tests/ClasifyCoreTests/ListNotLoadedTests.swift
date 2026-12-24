@@ -19,6 +19,8 @@ import Testing
     }
 
     @Test func aFailedReadSaysTheListAndTheErrorNumber() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedReadSaysTheListAndTheErrorNumber") }
+
         var s = openPlaylists()
         let sent = events(&s, .readFailed(token: 1, status: 7), .playlistsLoaded(token: 1, playlists: nil))
         #expect(sent == [.useError(.listNotLoaded, offline: false, service: .spotify, list: "playlists", status: 7)])
@@ -27,6 +29,8 @@ import Testing
     }
 
     @Test func anUnknownNumberOrAStaleReadLeavesTheNumberOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anUnknownNumberOrAStaleReadLeavesTheNumberOut") }
+
         var s = openPlaylists()
         #expect(events(&s, .readFailed(token: 1, status: nil), .playlistsLoaded(token: 1, playlists: nil))
             == [.useError(.listNotLoaded, offline: false, service: .spotify, list: "playlists")])
@@ -39,6 +43,8 @@ import Testing
     /// Codex on #481: a retry whose read worked, shown as failed only because the Mac went
     /// offline, does not say the number of the attempt before.
     @Test func aRetryThatReadsDoesNotKeepTheOldNumber() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRetryThatReadsDoesNotKeepTheOldNumber") }
+
         var s = openPlaylists()
         _ = events(&s, .readFailed(token: 1, status: 7), .playlistsLoaded(token: 1, playlists: nil))
         _ = events(&s, .select)  // retry
@@ -50,11 +56,15 @@ import Testing
     }
 
     @Test func otherUseErrorsHaveNeitherField() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) otherUseErrorsHaveNeitherField") }
+
         let p = BetaEvent.useError(.songNotPlayed, offline: false, service: .spotify).properties
         #expect(p["list"] == nil && p["status"] == nil)
     }
 
     @Test func theKindOfListIsNeverItsNameOrID() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theKindOfListIsNeverItsNameOrID") }
+
         let kinds: [(Screen, String?)] = [
             (.playlists, "playlists"), (.artists, "artists"), (.albums, "liked"), (.coverFlow, "liked"), (.yourMusic, "liked"),
             (.tracks(playlist: Playlist.likedSongsID), "liked"), (.tracks(playlist: Playlist.songsID), "songs"),
@@ -68,6 +78,8 @@ import Testing
 
     /// Codex on #481: on Apple Music, Albums and Cover Flow read the library's songs, not liked songs.
     @Test func appleMusicAlbumsReadTheLibrarysSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) appleMusicAlbumsReadTheLibrarysSongs") }
+
         var s = AppState()
         s.words = .appleMusic
         for screen: Screen in [.albums, .coverFlow] { #expect(s.listKind(screen) == "songs", "\(screen)") }

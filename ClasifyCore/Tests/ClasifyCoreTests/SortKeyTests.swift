@@ -43,6 +43,8 @@ import Testing
     }()
 
     @Test func theTitleOrderFoldsEachTitleOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTitleOrderFoldsEachTitleOnce") }
+
         let count = FoldCount()
         let ordered = Album.SortKey.$folds.withValue(count) { Track.titleOrder(Self.songs) }
         #expect(ordered.count == Self.songs.count)
@@ -50,21 +52,29 @@ import Testing
     }
 
     @Test func theArtistOrderFoldsEachAlbumNameOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theArtistOrderFoldsEachAlbumNameOnce") }
+
         let count = FoldCount()
         _ = Album.SortKey.$folds.withValue(count) { Track.artistOrder(Self.songs) }
         #expect(count.value <= Self.songs.count)
     }
 
     @Test func theTitleOrderIsTheSameAsBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTitleOrderIsTheSameAsBefore") }
+
         #expect(Track.titleOrder(Self.songs).map(\.id) == Self.oldTitleOrder(Self.songs).map(\.id))
         #expect(MergedSongs.titleOrder(Self.songs) == Self.oldTitleOrder(MergedSongs.placed(Self.songs)).compactMap { Int($0.id) })
     }
 
     @Test func theArtistOrderIsTheSameAsBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theArtistOrderIsTheSameAsBefore") }
+
         #expect(Track.artistOrder(Self.songs).map(\.id) == Self.oldArtistOrder(Self.songs).map(\.id))
     }
 
     @Test func artistsAreInNameOrderAsBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) artistsAreInNameOrderAsBefore") }
+
         let names = Self.songs.prefix(500).map { Playlist(id: $0.id, name: $0.title, tracks: []) }
         let old = names.enumerated().sorted { a, b in
             if Playlist.nameOrder(a.element.name, b.element.name) { return true }

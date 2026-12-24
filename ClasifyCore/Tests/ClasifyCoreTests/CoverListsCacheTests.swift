@@ -18,6 +18,8 @@ import Testing
     }
 
     @Test func aBoxBuildsEachCoverListOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBoxBuildsEachCoverListOnce") }
+
         let box = AlbumListCache()
         var made = 0
         for _ in 0..<3 { _ = box.covers(large: false) { made += 1; return ["a": "c1"] } }
@@ -28,6 +30,8 @@ import Testing
     }
 
     @Test func theKeptListsAreTheWalk() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theKeptListsAreTheWalk") }
+
         let s = withCovers()
         #expect(!s.albumCovers.isEmpty)
         #expect(s.albumCovers == s.albumCoverIDs(large: false))
@@ -37,6 +41,8 @@ import Testing
     /// A new cover in the library (a reread, a remembered cover ID) is seen at once: a change
     /// of `library` puts in a new box. A copy of the state keeps its own lists.
     @Test func aCoverChangeInTheLibraryIsSeen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoverChangeInTheLibraryIsSeen") }
+
         var s = withCovers()
         let album = s.library[0].tracks[0].album!.id
         #expect(s.albumCovers[album] == "c0" && s.albumLargeCovers[album] == "L0")
@@ -53,6 +59,8 @@ import Testing
 
     /// The Cover Flow setting changes what it shows: the lists follow it.
     @Test func aSettingChangeIsSeen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSettingChangeIsSeen") }
+
         var s = withCovers()
         let all = s.albumCovers
         s.coverFlowShows = s.coverFlowShows == .all ? .albumsOnly : .all

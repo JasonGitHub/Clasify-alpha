@@ -12,6 +12,8 @@ import Testing
     }
 
     @Test func closedItCountsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) closedItCountsNothing") }
+
         var f = CoverFlowLoads()
         #expect(!f.inVisit)
         let lines = f.look(sel: nil, drawn: { [] }, around: { [] }, visible: { [:] }, loading: 0, now: 1)
@@ -23,6 +25,8 @@ import Testing
     }
 
     @Test func atMostSixLineLoadsRunAndTheWayFollowsTheMiddle() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) atMostSixLineLoadsRunAndTheWayFollowsTheMiddle") }
+
         var f = open()
         f.setLine((0..<10).map { "c\($0)" }, idle: { _ in true })
         #expect(f.inLine("c9") && !f.inLine("x"))
@@ -43,6 +47,8 @@ import Testing
     /// at most 16 line loads in all, so at most 16 fetches. The close lines get a fourth line with
     /// the most at once (counts only). With `fetchLimit` 6 the line is as before #1114.
     @Test func fetchesLeaveTheSixDiskReadsUpToSixteenLoads() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) fetchesLeaveTheSixDiskReadsUpToSixteenLoads") }
+
         var f = open()
         f.fetchLimit = CoverFlowLoads(phone: true).fetchLimit
         f.setLine((0..<30).map { "c\($0)" }, idle: { _ in true })
@@ -73,12 +79,16 @@ import Testing
     /// #1114: Jason's yes was for the iPhone only. The phone's line runs up to 16 loads, the
     /// Mac's (and the default) stays at 6.
     @Test func theLimitOfSixteenIsThePhonesOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLimitOfSixteenIsThePhonesOnly") }
+
         #expect(CoverFlowLoads(phone: true).fetchLimit == 16)
         #expect(CoverFlowLoads(phone: false).fetchLimit == 6 && CoverFlowLoads().fetchLimit == 6)
         #expect(CoverFlowLoads.inFlight == 6 && CoverFlowLoads.fetchesInFlight == 16)
     }
 
     @Test func aDrawnCoverWaitsInTheLineOrLoadsNow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDrawnCoverWaitsInTheLineOrLoadsNow") }
+
         var f = open()
         f.setLine(["d0", "d1"], idle: { _ in true })
         let d0 = f.missed("d0", loading: false, wanted: true, now: 1), d2 = f.missed("d2", loading: false, wanted: true, now: 1)
@@ -94,6 +104,8 @@ import Testing
     }
 
     @Test func aCoverThatWasInMemoryAndLeftCountsAsDropped() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoverThatWasInMemoryAndLeftCountsAsDropped") }
+
         var f = open()
         f.shown("d0")
         _ = f.missed("d0", loading: false, wanted: true, now: 1)
@@ -101,6 +113,8 @@ import Testing
     }
 
     @Test func aCoverDrawnEmptyCountsUntilItArrives() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoverDrawnEmptyCountsUntilItArrives") }
+
         var f = open()
         _ = f.missed("d0", loading: false, wanted: true, now: 1)
         f.arrived("d0", now: 1.25)
@@ -108,6 +122,8 @@ import Testing
     }
 
     @Test func aWaitingCoverThatLeavesTheLineIsTakenOff() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aWaitingCoverThatLeavesTheLineIsTakenOff") }
+
         var f = open()
         f.setLine(["d0", "d1"], idle: { _ in true })
         _ = f.missed("d0", loading: false, wanted: true, now: 1)
@@ -118,6 +134,8 @@ import Testing
     }
 
     @Test func aMemoryWarningTakesTheRingOutOfTheLineUntilClose() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aMemoryWarningTakesTheRingOutOfTheLineUntilClose") }
+
         var f = open()
         f.setLine(["d0", "r1", "r2"], idle: { _ in true })
         f.memoryWarning(ring: ["r1", "r2"], idle: { _ in true })
@@ -130,6 +148,8 @@ import Testing
     /// CLA-367: an album drawn with no cover ID (the notes) asks no load, so `missed` never sees
     /// it. The close line counts it on its own, once per stay in the drawn set.
     @Test func theCloseLineCountsTheAlbumsDrawnWithNoCoverID() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCloseLineCountsTheAlbumsDrawnWithNoCoverID") }
+
         var f = CoverFlowLoads()
         _ = f.look(sel: 0, drawn: { ["d0"] }, around: { ["d0"] }, visible: { ["d0": "d0"] }, noCover: { ["a", "b"] }, loading: 0, now: 0)
         _ = f.look(sel: 0, drawn: { ["d0"] }, around: { ["d0"] }, visible: { ["d0": "d0"] }, noCover: { ["a", "b"] }, loading: 0, now: 0.25)
@@ -140,6 +160,8 @@ import Testing
     }
 
     @Test func theVisitCountsMovesAndLoadsAndCloseWritesTheLines() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theVisitCountsMovesAndLoadsAndCloseWritesTheLines") }
+
         var f = CoverFlowLoads()
         _ = f.look(sel: 10, drawn: { ["d0"] }, around: { ["d0", "L"] }, visible: { ["d0": "d0"] }, loading: 3, now: 0)  // 3 loads run as it opens
         _ = f.look(sel: 11, drawn: { ["d1"] }, around: { ["d1", "L"] }, visible: { ["d1": "d1"] }, loading: 0, now: 0.1)
@@ -157,6 +179,8 @@ import Testing
     // The stop log (12-17): what a person sees.
 
     @Test func aCoverBlankAtAStopCountsFromTheEndOfTheGlide() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoverBlankAtAStopCountsFromTheEndOfTheGlide") }
+
         var f = open()  // opened at 1 s: at rest from 1.35 s
         _ = f.missed("d0", loading: false, wanted: true, now: 1.1)
         f.arrived("d0", now: 1.6)
@@ -168,6 +192,8 @@ import Testing
     }
 
     @Test func aCoverStillBlankWhenTheMiddleMovesOnCountsToTheMove() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoverStillBlankWhenTheMiddleMovesOnCountsToTheMove") }
+
         var f = open()
         _ = f.missed("d0", loading: false, wanted: true, now: 1)
         _ = f.look(sel: 51, drawn: { ["d1", "d2", "d3"] }, around: { ["d1", "d2", "d3", "L"] }, visible: { ["d1": "d1", "d2": "d2", "d3": "d3"] }, loading: 0, now: 2)  // d0 leaves
@@ -177,6 +203,8 @@ import Testing
     }
 
     @Test func passedCoversAndJumpsAreCounted() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) passedCoversAndJumpsAreCounted") }
+
         var f = open()
         _ = f.missed("x", loading: false, wanted: true, now: 1.1)
         _ = f.missed("x", loading: false, wanted: true, now: 1.2)  // once until the middle moves
@@ -190,6 +218,8 @@ import Testing
     }
 
     @Test func aBlankCoverSevenPlacesOutIsClearAndDoesNotCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBlankCoverSevenPlacesOutIsClearAndDoesNotCount") }
+
         var f = CoverFlowLoads()
         _ = f.look(sel: 50, drawn: { ["d0", "edge"] }, around: { ["d0", "edge"] }, visible: { ["d0": "d0"] }, loading: 0, now: 1)
         _ = f.missed("edge", loading: false, wanted: true, now: 1.1)  // drawn, but clear at rest (Codex on #967)
@@ -199,6 +229,8 @@ import Testing
     }
 
     @Test func aCoverTheStripOnlyGlidesPastStartsNoLoad() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoverTheStripOnlyGlidesPastStartsNoLoad") }
+
         var f = open()
         f.setLine(["d0"], idle: { _ in true })
         let passed = f.missed("x", loading: false, wanted: false, now: 1)
@@ -211,6 +243,8 @@ import Testing
     }
 
     @Test func aLargeCoverThatShowsEndsItsAlbumsBlank() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLargeCoverThatShowsEndsItsAlbumsBlank") }
+
         var f = CoverFlowLoads()
         let visible = ["s": "s", "L": "s"]  // the middle album: small "s", large "L"
         _ = f.look(sel: 50, drawn: { ["s"] }, around: { ["s", "L"] }, visible: { visible }, loading: 0, now: 1)
@@ -227,6 +261,8 @@ import Testing
     /// A cover drawn with its soft copy (part 1) shows a picture: it is not "drawn empty", and
     /// its time does not count as empty; the close line counts it apart.
     @Test func aCoverWithItsSoftCopyIsNotDrawnEmpty() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoverWithItsSoftCopyIsNotDrawnEmpty") }
+
         var f = open()
         _ = f.missed("d0", loading: false, wanted: true, soft: true, now: 1)
         _ = f.missed("d1", loading: false, wanted: true, now: 1)
@@ -239,6 +275,8 @@ import Testing
 
     /// A cover passed in a glide with its soft copy shows a picture: counted apart.
     @Test func aPassedCoverWithItsSoftCopyIsCountedApart() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPassedCoverWithItsSoftCopyIsCountedApart") }
+
         var f = open()
         _ = f.look(sel: 51, drawn: { ["d0"] }, around: { ["d0"] }, visible: { ["d0": "d0"] }, loading: 0, now: 1.1)
         _ = f.missed("x", loading: false, wanted: false, soft: true, now: 1.1)
@@ -250,6 +288,8 @@ import Testing
     /// Build 122: "longest empty 45046 ms" counted the time a cover was off screen. A cover that
     /// leaves the drawn covers ends its empty time there; back later, a new empty time starts.
     @Test func emptyTimeCountsOnlyWhileTheCoverIsOnScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) emptyTimeCountsOnlyWhileTheCoverIsOnScreen") }
+
         var f = CoverFlowLoads()
         _ = f.look(sel: 50, drawn: { ["d0"] }, around: { ["d0"] }, visible: { ["d0": "d0"] }, loading: 0, now: 1)
         _ = f.missed("d0", loading: false, wanted: true, now: 1)
@@ -264,6 +304,8 @@ import Testing
     /// Codex on #997: a soft copy that comes after the first empty draw ends the empty time
     /// there, and the blank at the stop too: a picture shows from then on.
     @Test func aSoftCopyThatComesLaterEndsTheEmptyTime() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSoftCopyThatComesLaterEndsTheEmptyTime") }
+
         var f = CoverFlowLoads()
         _ = f.look(sel: 50, drawn: { ["d0"] }, around: { ["d0"] }, visible: { ["d0": "d0"] }, loading: 0, now: 0)
         _ = f.missed("d0", loading: false, wanted: true, now: 0)

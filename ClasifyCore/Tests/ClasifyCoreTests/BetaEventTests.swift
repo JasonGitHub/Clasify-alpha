@@ -21,6 +21,8 @@ import Testing
     }
 
     @Test func setupSendsEachStepOnceWithTheSecondsSinceTheFirstLaunch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) setupSendsEachStepOnceWithTheSecondsSinceTheFirstLaunch") }
+
         var s = activatedMac()
         #expect(events(&s, .spotifyAppFound(true), .launch, now: 100) == [.setupStep(.hello, seconds: 0, service: .spotify)])
         #expect(s.firstLaunchAt == 100 && s.settings.firstLaunchAt == 100)
@@ -40,6 +42,8 @@ import Testing
     }
 
     @Test func aStepAgainAfterMenuGoesOutAgainAndAMacSetUpBeforeHasNoTime() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStepAgainAfterMenuGoesOutAgainAndAMacSetUpBeforeHasNoTime") }
+
         var s = onColor()
         #expect(events(&s, .menu, now: 112) == [.setupStep(.hello, seconds: 12, service: .spotify)])
         #expect(events(&s, .select, now: 113) == [.setupStep(.color, seconds: 13, service: .spotify)])
@@ -50,6 +54,8 @@ import Testing
 
     /// Jason 14:23 JST 11-22: the step that the press on Color sends says the color picked.
     @Test func thePressOnColorSendsTheColorPicked() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePressOnColorSendsTheColorPicked") }
+
         var s = onColor()
         #expect(events(&s, .wheel(1), now: 111).isEmpty)  // a turn tries Silver on; nothing goes out
         let sent = events(&s, .select, now: 112)
@@ -65,6 +71,8 @@ import Testing
     }
 
     @Test func pickYourMusicSaysThePickTheTopRowAndTheSpotifyApp() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) pickYourMusicSaysThePickTheTopRowAndTheSpotifyApp") }
+
         var s = onColor(spotifyApp: false)
         _ = events(&s, .select, now: 115)  // Apple Music is the top row with no Spotify app (CLA-103)
         #expect(events(&s, .wheel(1), .select, now: 120).first == .musicPick(.spotify, top: .appleMusic, spotifyApp: false))
@@ -76,6 +84,8 @@ import Testing
     }
 
     @Test func setupErrorsSayTheirKind() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) setupErrorsSayTheirKind") }
+
         var failed = onColor()
         _ = events(&failed, .select, .select, .select, now: 120)
         #expect(events(&failed, .authDone(token: 2, ok: false), now: 130) == [.setupError(.loginFailed, service: .spotify)])
@@ -94,6 +104,8 @@ import Testing
     }
 
     @Test func activateSendsItsStepAndItsFourErrors() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) activateSendsItsStepAndItsFourErrors") }
+
         let answers: [(Activation, SetupError)] = [(.mailBusy, .mailBusy), (.full, .betaFull), (.off, .accountOff), (.offline, .noConnection)]
         for (answer, error) in answers {
             var s = AppState()
@@ -107,6 +119,8 @@ import Testing
     }
 
     @Test func theFirstSongGoesOutOnceWhenTheMusicPlays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstSongGoesOutOnceWhenTheMusicPlays") }
+
         var s = afterSetup()
         s.firstLaunchAt = 40
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "l0"); s.isPlaying = true
@@ -129,6 +143,8 @@ import Testing
     }
 
     @Test func theSettingsSaveTheTimeAndTheFirstSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSettingsSaveTheTimeAndTheFirstSong") }
+
         let store = FakeSettings()
         var saved = Settings()
         saved.firstLaunchAt = 12.5; saved.firstSongSent = true
@@ -140,6 +156,8 @@ import Testing
     // A2a
 
     @Test func aSetUpMacThatMustActivateSendsTheStepWithNoSeconds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSetUpMacThatMustActivateSendsTheStepWithNoSeconds") }
+
         var s = afterSetup()
         s.activated = false  // CLA-156: the gate is always on
         #expect(events(&s, .launch, now: 100) == [.setupStep(.activate, seconds: nil, service: .spotify)])
@@ -147,6 +165,8 @@ import Testing
     }
 
     @Test func controlLostOnceThenControlBackWithTheSeconds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) controlLostOnceThenControlBackWithTheSeconds") }
+
         var s = mainMenu()
         #expect(events(&s, .controlBack, now: 100).isEmpty)  // nothing was lost
         #expect(events(&s, .controlLost(.otherDevice), now: 100) == [.controlLost(.otherDevice, service: .spotify)])
@@ -158,6 +178,8 @@ import Testing
     }
 
     @Test func aBetaNoticeSaysWhenItShowsAndWhenItsButtonIsPressed() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBetaNoticeSaysWhenItShowsAndWhenItsButtonIsPressed") }
+
         let beta = BetaBuild(signed: 1000, number: 7)
         var s = mainMenu()
         #expect(events(&s, .betaBuild(beta), now: beta.warnsAt + 1).contains(.betaRenewal(.warning, pressed: false, daysLeft: 3)))
@@ -169,6 +191,8 @@ import Testing
     }
 
     @Test func aNewBuildSendsAppUpdatedOnceAtItsFirstStart() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewBuildSendsAppUpdatedOnceAtItsFirstStart") }
+
         var s = mainMenu()
         #expect(events(&s, .betaBuild(BetaBuild(signed: 0, number: 350)), now: 10).isEmpty && s.lastBuild == 350)  // the first build: no update
         var next = mainMenu()

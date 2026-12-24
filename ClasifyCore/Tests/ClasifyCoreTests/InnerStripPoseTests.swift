@@ -11,6 +11,8 @@ struct InnerStripPoseTests {
 
     /// The side covers fade by one number as the album opens (the skin fades them as one picture).
     @Test func theSideCoversFadeOutByTwoThirdsOpen() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSideCoversFadeOutByTwoThirdsOpen") }
+
         close(InnerStripPose.sideOpacity(open: 0), 1)
         close(InnerStripPose.sideOpacity(open: 0.5), 0.25)
         close(InnerStripPose.sideOpacity(open: 0.7), 0)
@@ -21,17 +23,23 @@ struct InnerStripPoseTests {
     }
 
     @Test func theMiddleCoverIsFlatAndInFront() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMiddleCoverIsFlatAndInFront") }
+
         let c = try #require(InnerStripPose.cover(5, place: 5))
         #expect(c == InnerStripPose.Cover(x: 0, back: 0, angle: 0, order: 200, opacity: 1, dark: 0, shade: 0, shadeSide: 1, edge: 1))
         close(c.scale, 1)
     }
 
     @Test func theSpacingIsJasonsOf0118() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSpacingIsJasonsOf0118") }
+
         #expect(InnerStripPose.top == 92 && InnerStripPose.side == 340 && InnerStripPose.center == 475.5)
         #expect(InnerStripPose.titleGap == 30 && InnerStripPose.titleLine == 33 && InnerStripPose.subtitleGap == 7)
     }
 
     @Test func theSideCoversFollowTheSpec() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSideCoversFollowTheSpec") }
+
         // The first one 250 from the center, 180 back, turned 65 degrees, 20 % dark, no shade.
         let first = try #require(InnerStripPose.cover(6, place: 5))
         close(first.x, 250); close(first.back, 180); close(first.angle, -65); close(first.dark, 0.2)
@@ -48,6 +56,8 @@ struct InnerStripPoseTests {
     }
 
     @Test func theLeftSideIsTheMirror() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLeftSideIsTheMirror") }
+
         for (right, left) in [(6, 4), (7, 3), (9, 1)] {
             let r = try #require(InnerStripPose.cover(right, place: 5)), l = try #require(InnerStripPose.cover(left, place: 5))
             close(l.x, -r.x); close(l.angle, -r.angle); close(l.back, r.back); close(l.dark, r.dark)
@@ -56,6 +66,8 @@ struct InnerStripPoseTests {
     }
 
     @Test func halfWayACoverIsHalfTurnedWithNoJerk() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) halfWayACoverIsHalfTurnedWithNoJerk") }
+
         let half = try #require(InnerStripPose.cover(6, place: 5.5))
         close(half.x, 138.25); close(half.back, 90); close(half.angle, -65 * sin(.pi / 4)); close(half.dark, 0.1)
         // Where a cover joins the stack (one away), both rules give the same place.
@@ -64,6 +76,8 @@ struct InnerStripPoseTests {
     }
 
     @Test func anOpenAlbumPushesTheSideCoversOutAndHidesThem() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOpenAlbumPushesTheSideCoversOutAndHidesThem") }
+
         let c = try #require(InnerStripPose.cover(6, place: 5, open: 0.5))
         close(c.x, 400); close(c.opacity, 0.25)
         let middle = try #require(InnerStripPose.cover(5, place: 5, open: 0.5))
@@ -72,6 +86,8 @@ struct InnerStripPoseTests {
     }
 
     @Test func theCoversToDrawComeBackToFront() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCoversToDrawComeBackToFront") }
+
         let atStart = InnerStripPose.covers(count: 18, place: 0)
         #expect(atStart.map(\.index) == [6, 5, 4, 3, 2, 1, 0])
         let middle = InnerStripPose.covers(count: 18, place: 8)
@@ -81,6 +97,8 @@ struct InnerStripPoseTests {
     }
 
     @Test func theBackgroundFadesToTheNextAlbum() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theBackgroundFadesToTheNextAlbum") }
+
         for (place, album, next, share) in [(2.25, 2, 3, 0.25), (-0.3, 0, 1, 0), (17.2, 17, 17, 0)] {
             let b = try #require(InnerStripPose.background(place: place, count: 18))
             #expect(b.album == album && b.next == next, "\(place)")
@@ -90,6 +108,8 @@ struct InnerStripPoseTests {
     }
 
     @Test func theTitleFadesBetweenCoversAndAsTheAlbumOpens() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTitleFadesBetweenCoversAndAsTheAlbumOpens") }
+
         let t = try #require(InnerStripPose.title(place: 4.8, count: 18))
         #expect(t.album == 5); close(t.opacity, 0.6); close(t.x, 18)
         let opening = try #require(InnerStripPose.title(place: 4.8, count: 18, open: 0.2))

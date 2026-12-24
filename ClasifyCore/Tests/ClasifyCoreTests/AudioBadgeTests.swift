@@ -12,6 +12,8 @@ import Testing
     }
 
     @Test func theReportForTheCurrentSongShowsItsMark() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theReportForTheCurrentSongShowsItsMark") }
+
         var s = phonePlaying()
         #expect(s.audioBadge == nil)  // nothing reported yet
         send(&s, .audioBadge(.dolbyAtmos, track: "a"))
@@ -25,6 +27,8 @@ import Testing
     }
 
     @Test func aLateReportForAnEarlierSongIsDropped() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateReportForAnEarlierSongIsDropped") }
+
         var s = phonePlaying("b")
         send(&s, .audioBadge(.lossless, track: "b"))
         send(&s, .audioBadge(.dolbyAtmos, track: "a"))  // late, from the song before
@@ -32,6 +36,8 @@ import Testing
     }
 
     @Test func aPauseKeepsTheMarkAndAnotherSongHasNoneUntilItsReport() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPauseKeepsTheMarkAndAnotherSongHasNoneUntilItsReport") }
+
         var s = phonePlaying()
         send(&s, .audioBadge(.hiResLossless, track: "a"))
         send(&s, .trackChanged("a", playing: false, generation: s.playGen))  // paused
@@ -45,6 +51,8 @@ import Testing
     /// CLA-318: the player sends each report once. When it comes before the store has its song
     /// as current, the mark must show when the song becomes current, not wait for a new report.
     @Test func aReportThatComesBeforeItsSongShowsWhenTheSongIsCurrent() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReportThatComesBeforeItsSongShowsWhenTheSongIsCurrent") }
+
         var s = phonePlaying("a")
         send(&s, .audioBadge(.lossless, track: "b"))  // the report first
         #expect(s.audioBadge == nil)  // "a" is still current
@@ -56,6 +64,8 @@ import Testing
 
     /// Codex on #865: a late report for the song before is not kept for a later pick of that song.
     @Test func aLateReportIsNotShownForAPickOfItsSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateReportIsNotShownForAPickOfItsSong") }
+
         var s = playing(0)  // Focus track 0
         s.platform = .phone
         send(&s, .trackChanged("f1", playing: true, generation: s.playGen))
@@ -67,6 +77,8 @@ import Testing
 
     /// Codex on #784: A, then B, then A again shows no mark until A's new report.
     @Test func aReturnToAnEarlierSongWaitsForItsNewReport() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReturnToAnEarlierSongWaitsForItsNewReport") }
+
         var s = phonePlaying()
         send(&s, .audioBadge(.lossless, track: "a"))
         send(&s, .trackChanged("b", playing: true, generation: s.playGen))
@@ -80,6 +92,8 @@ import Testing
     }
 
     @Test func theMacKeepsNoReportAndHasNoRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacKeepsNoReportAndHasNoRow") }
+
         var s = mainMenu()
         s.current = TrackRef(playlist: "p", track: "a")
         send(&s, .audioBadge(.lossless, track: "a"))
@@ -90,6 +104,8 @@ import Testing
 
     /// After Lock Screen; Show by default; Select flips it; Hide hides the mark and is saved.
     @Test func theAudioQualityRowHidesTheMarkAndIsSaved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theAudioQualityRowHidesTheMarkAndIsSaved") }
+
         var s = phonePlaying()
         send(&s, .audioBadge(.lossless, track: "a"))
         s.stack.append(Frame(screen: .settings))

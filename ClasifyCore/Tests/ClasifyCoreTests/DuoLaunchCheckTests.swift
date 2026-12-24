@@ -9,6 +9,8 @@ import Testing
 /// check signs in. A phone stays upright; the folded Duo keeps today's screen.
 @Suite struct DuoLaunchCheckTests {
     @Test func theLaunchCheckShowsTheLoadingLookWideOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLaunchCheckShowsTheLoadingLookWideOnly") }
+
         let r = Self.launchCheck()
         #expect(r.checking, "the check runs: main menu, not signed in, restoring")
         #expect(r.look == .loading, "launch check: innerLook \(r.look)")
@@ -18,6 +20,8 @@ import Testing
     }
 
     @Test func theAccountCheckShowsTheLoadingLookWideOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theAccountCheckShowsTheLoadingLookWideOnly") }
+
         let r = Self.accountCheck()
         #expect(r.checking, "the check runs: main menu, not signed in, restoring")
         #expect(r.look == .loading, "account check: innerLook \(r.look)")
@@ -29,6 +33,8 @@ import Testing
     /// The loading look of the check draws no bar (also with last run's paused song) and takes
     /// no song action: nothing plays, nothing reads, the look stays.
     @Test func theCheckDrawsNoBarAndTakesNoSongAction() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCheckDrawsNoBarAndTakesNoSongAction") }
+
         #expect(Self.checkBar() == nil)
         let actions: [Action] = [.barPlay, .barSongTap, .songTap(row: 0), .flowTap(index: 0), .flowDrag(travel: 2),
                                  .flowLift(velocity: 5), .albumClose, .select, .play, .openMusicApp, .openSettings]
@@ -37,11 +43,15 @@ import Testing
 
     /// The check signs in: the albums list reads now (the built loading path), wide only.
     @Test func theCheckSignsInAndTheAlbumsRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCheckSignsInAndTheAlbumsRead") }
+
         let r = Self.signedInAfterCheck()
         #expect(r.look == .loading && r.duo == .wideOnly && r.reads)
     }
 
     @Test func folded_theCheckKeepsTodaysScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) folded_theCheckKeepsTodaysScreen") }
+
         #expect(Self.foldedCheck() == .today)
     }
 

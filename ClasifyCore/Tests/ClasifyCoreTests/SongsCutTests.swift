@@ -16,6 +16,8 @@ extension DayActiveTests {
     }
 
     @Test func aSongThatTheEngineMovesOnFromUnder5SecondsCounts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongThatTheEngineMovesOnFromUnder5SecondsCounts") }
+
         var s = started()
         _ = events(&s, .trackChanged("l1", playing: true, generation: s.playGen), now: at(10) + 2)
         #expect(s.today?.songsCut == 1)
@@ -25,6 +27,8 @@ extension DayActiveTests {
     }
 
     @Test func anEndOrAFailureUnder5SecondsCountsOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEndOrAFailureUnder5SecondsCountsOnce") }
+
         var s = started()
         _ = events(&s, .trackEnded(generation: s.playGen), now: at(10) + 3)
         #expect(s.today?.songsCut == 1)
@@ -36,6 +40,8 @@ extension DayActiveTests {
     }
 
     @Test func aSongThatPlayed5SecondsOrMoreDoesNotCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongThatPlayed5SecondsOrMoreDoesNotCount") }
+
         var s = started(upTo: 4.5)
         _ = events(&s, .trackChanged("l1", playing: true, generation: s.playGen), now: at(10) + 5)  // 4.5 + 0.5
         #expect(s.today?.songsCut == 0)
@@ -46,6 +52,8 @@ extension DayActiveTests {
     }
 
     @Test func aPersonsNextPrevPausePickOrSwitchDoesNotCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPersonsNextPrevPausePickOrSwitchDoesNotCount") }
+
         for stop: Action in [.next, .prev, .play] {
             var s = started()
             _ = events(&s, stop, now: at(10) + 2)
@@ -60,6 +68,8 @@ extension DayActiveTests {
     }
 
     @Test func aQuitOrALateReportOfAnOlderLoadDoesNotCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aQuitOrALateReportOfAnOlderLoadDoesNotCount") }
+
         var s = started()
         _ = events(&s, .willQuit(openSeconds: nil), now: at(10) + 2)
         #expect(s.today?.songsCut == 0)
@@ -69,6 +79,8 @@ extension DayActiveTests {
     }
 
     @Test func aSongShorterThan5SecondsDoesNotCountOneWithNoKnownLengthDoes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongShorterThan5SecondsDoesNotCountOneWithNoKnownLengthDoes") }
+
         var s = started()
         s.extraTracks.append(Track(id: "l0", title: "Intro", artist: "a", duration: 3))
         _ = events(&s, .trackChanged("l1", playing: true, generation: s.playGen), now: at(10) + 3)
@@ -81,6 +93,8 @@ extension DayActiveTests {
     /// Codex on #474: a song that starts just before midnight and ends just after it counts in
     /// the day it played, and that day goes out with the cut.
     @Test func aCutJustAfterMidnightCountsInTheDayItPlayed() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCutJustAfterMidnightCountsInTheDayItPlayed") }
+
         var s = playing()
         _ = events(&s, .position(0.5, generation: s.playGen), now: at(23, 59.95))  // 23:59:57
         // The music stopped, so the end itself rolls the day before out, with its cut.
@@ -90,12 +104,16 @@ extension DayActiveTests {
     }
 
     @Test func aDayWithOnlyACutStillHasUse() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDayWithOnlyACutStillHasUse") }
+
         var d = DayUse(day: 20261119, weekday: 5)
         d.songsCut = 1
         #expect(d.hadUse)
     }
 
     @Test func theCutCountGoesOutAndSaves() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCutCountGoesOutAndSaves") }
+
         var d = DayUse(day: 20261119, weekday: 5)
         d.songs = 2; d.songsCut = 1
         #expect(DayUse(saved: d.saved) == d && d.saved.hasSuffix("|0,0,1,0|0,0.0|0,0,0,0,0,0"))

@@ -22,6 +22,8 @@ import Testing
     }
 
     @Test func aBetaChecksOnceAndAnAdHocBuildNever() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBetaChecksOnceAndAnAdHocBuildNever") }
+
         var s = launched()
         #expect(send(&s, .betaBuild(beta)) == [.checkLatestBeta])
         #expect(send(&s, .betaBuild(beta)).isEmpty)  // once a launch
@@ -34,6 +36,8 @@ import Testing
     /// Change 312: a newer build shows the notice over the main menu. "Get New Beta" opens the
     /// page and closes it; the notice does not show again for that build.
     @Test func aNewerBuildShowsTheNoticeOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewerBuildShowsTheNoticeOnce") }
+
         var s = launched()
         send(&s, .betaBuild(beta))
         #expect(send(&s, .latestBeta(290)).contains(.showWindow))  // card AN.1, 348: a hidden myPod shows
@@ -50,6 +54,8 @@ import Testing
 
     /// After the notice showed on this launch, a newer answer is only saved.
     @Test func aNewerAnswerAfterTheNoticeIsOnlySaved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewerAnswerAfterTheNoticeIsOnlySaved") }
+
         var s = launched()
         send(&s, .betaBuild(beta), .latestBeta(290))
         #expect(s.top.screen == .betaNew)
@@ -62,6 +68,8 @@ import Testing
 
     /// Change 312: "Later" and MENU close it. Music is never stopped or started.
     @Test func laterAndMenuCloseTheNoticeAndTheMusicGoesOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) laterAndMenuCloseTheNoticeAndTheMusicGoesOn") }
+
         for close in [[Action.wheel(1), .select], [.menu]] {
             var s = launched(playing())
             #expect(send(&s, .betaBuild(beta), .latestBeta(290)) == [.checkLatestBeta, .showWindow])  // AN.1, 348: the notice shows myPod
@@ -75,6 +83,8 @@ import Testing
     /// Change 312: an answer after the first key or wheel turn shows nothing on this launch.
     /// It is saved, and the next launch shows it at once, with no answer from the check.
     @Test func aLateAnswerIsSavedAndShowsAtTheNextLaunch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateAnswerIsSavedAndShowsAtTheNextLaunch") }
+
         for key in [Action.wheel(1), .menu, .play] {
             var s = launched()
             send(&s, .betaBuild(beta), key, .latestBeta(290), .tick)
@@ -87,6 +97,8 @@ import Testing
 
     /// A saved build that is not newer than this one (the user updated) shows nothing.
     @Test func aSavedBuildNotNewerShowsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSavedBuildNotNewerShowsNothing") }
+
         var s = launched()
         s.newBeta = 290
         send(&s, .betaBuild(BetaBuild(signed: 1000, number: 290)), .tick)
@@ -95,6 +107,8 @@ import Testing
 
     /// Change 314: the same or an older build shows nothing.
     @Test func theSameOrAnOlderBuildShowsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSameOrAnOlderBuildShowsNothing") }
+
         for build in [286, 280] {
             var s = launched()
             send(&s, .betaBuild(beta), .latestBeta(build), .tick)
@@ -105,6 +119,8 @@ import Testing
     /// The notice waits for the main screens: an answer during the stored login's restore
     /// shows when the login is back.
     @Test func theNoticeWaitsForTheLogin() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNoticeWaitsForTheLogin") }
+
         var s = afterSetup()
         send(&s, .betaBuild(beta), .launch, .latestBeta(290))
         #expect(s.top.screen == .main && !s.signedIn && s.betaNoticed == nil)
@@ -117,6 +133,8 @@ import Testing
     /// "Never interrupt": an answer that came before the first key waits for the login; a key
     /// in the meantime stops it on this launch. It stays saved, and the next launch shows it.
     @Test func aKeyWhileTheNoticeWaitsStopsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aKeyWhileTheNoticeWaitsStopsIt") }
+
         var s = afterSetup()
         send(&s, .betaBuild(beta), .launch, .latestBeta(290), .wheel(1), .restored(token: 1, ok: true), .tick)
         #expect(s.stack.first?.screen == .main && s.top.screen != .betaNew && s.betaNoticed == nil && s.newBeta == 290)
@@ -128,6 +146,8 @@ import Testing
 
     /// The number on the notice does not change while it shows; a newer answer is only saved.
     @Test func theNumberOnTheNoticeStays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNumberOnTheNoticeStays") }
+
         var s = launched()
         send(&s, .betaBuild(beta), .latestBeta(290), .latestBeta(291))
         #expect(s.top.screen == .betaNew && s.newBetaNow == 290 && s.newBeta == 291)
@@ -135,6 +155,8 @@ import Testing
 
     /// Change 313: on a launch where the day-27 warning shows, the notice does not.
     @Test func noNoticeOnALaunchWithTheWarning() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noNoticeOnALaunchWithTheWarning") }
+
         let day27 = beta.warnsAt + 1
         var s = launched()
         send(&s, .betaBuild(beta), now: day27)
@@ -150,6 +172,8 @@ import Testing
 
     /// Change 313: the ended beta shows only its end, also with a saved build.
     @Test func noNoticeOverTheEnd() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noNoticeOverTheEnd") }
+
         var s = launched()
         s.newBeta = 290
         #expect(send(&s, .betaBuild(beta), now: beta.endsAt + 1) == [.showWindow])  // no check: the end has Get New Beta; it shows myPod (AN.1, 348)
@@ -158,6 +182,8 @@ import Testing
     }
 
     @Test func theNoticedBuildIsSavedWithTheSettings() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNoticedBuildIsSavedWithTheSettings") }
+
         let store = FakeSettings()
         var saved = Settings()
         #expect(Settings(from: store).betaNoticed == nil)

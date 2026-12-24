@@ -20,6 +20,8 @@ import Testing
     }
 
     @Test func theLineSaysWhereTheTimeWent() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLineSaysWhereTheTimeWent") }
+
         var w = HalfCoverWatch()
         w.rest(.artist("x"), at: 10)
         w.readStarted("x", waiting: 2, at: 10.1)
@@ -36,6 +38,8 @@ import Testing
     }
 
     @Test func aRowWithKnownSongsHasNoReadAndACoverFromMemory() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRowWithKnownSongsHasNoReadAndACoverFromMemory") }
+
         var w = HalfCoverWatch()
         w.rest(.playlist("p"), at: 5)
         w.picked(["c1"], row: .playlist("p"))
@@ -44,6 +48,8 @@ import Testing
     }
 
     @Test func aReadForARowTheSelectionLeftSaysSo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReadForARowTheSelectionLeftSaysSo") }
+
         var w = HalfCoverWatch()
         w.rest(.artist("x"), at: 1)
         w.readStarted("x", waiting: 0, at: 1)
@@ -57,6 +63,8 @@ import Testing
     }
 
     @Test func theSourceWords() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSourceWords") }
+
         #expect(HalfCoverWatch.source(library: true, how: "from disk") == "library")
         #expect(HalfCoverWatch.source(library: false, how: "from disk") == "disk")
         #expect(HalfCoverWatch.source(library: false, how: "from network, 2000 bytes") == "network")
@@ -65,6 +73,8 @@ import Testing
     /// The Store feeds the clock from the state: a rest, the read's start and end, the picks.
     /// The first artist's read answers after the selection moved on: the late line.
     @MainActor @Test func theStoreFeedsTheClockFromTheState() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreFeedsTheClockFromTheState") }
+
         let clock = HalfCoverClock()
         var s = onArtists()
         func step(_ action: Action, now: Double) -> String? {
@@ -99,6 +109,8 @@ import Testing
     /// Codex on #1156: the iPhone panel waits for the large cover, so a default cover in memory
     /// (the lock card's or a list's lookup) writes no line; the large one does. The Mac waits for the default one.
     @MainActor @Test func theLineWaitsForTheCoverThePanelShows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLineWaitsForTheCoverThePanelShows") }
+
         for platform in [Platform.phone, .mac] {
             let clock = HalfCoverClock()
             var s = onArtists()
@@ -126,6 +138,8 @@ import Testing
     /// Codex on #1156: leaving the half screen ends the watch, and a read that answers after it
     /// is late, though `artRow` keeps the row there.
     @MainActor @Test func leavingTheHalfScreenEndsTheWatch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) leavingTheHalfScreenEndsTheWatch") }
+
         let clock = HalfCoverClock()
         var s = onArtists()
         func step(_ action: Action, now: Double) -> String? {

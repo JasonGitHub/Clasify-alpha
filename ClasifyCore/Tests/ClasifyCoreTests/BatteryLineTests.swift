@@ -4,12 +4,16 @@ import Testing
 /// CLA-226: the iPhone's battery play log line.
 @Suite struct BatteryLineTests {
     @Test func aLineHasEveryValue() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLineHasEveryValue") }
+
         #expect(BatteryLine.line(level: 0.65, charging: false, onPower: false, app: "active", brightness: 0.4213,
                                  lowPower: false, playing: true, why: "5 min")
             == "battery 65 %, not charging, app active, brightness 0.42, low power no, playing yes, why 5 min")
     }
 
     @Test func chargingFullAndNoReading() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) chargingFullAndNoReading") }
+
         #expect(BatteryLine.line(level: 0.8, charging: true, onPower: true, app: "background", brightness: 0.4,
                                  lowPower: true, playing: false, why: "charge")
             == "battery 80 %, charging, app background, brightness 0.40, low power yes, playing no, why charge")
@@ -25,6 +29,8 @@ import Testing
     }
 
     @Test func aTimedLineIsDueAfterFiveMinutes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTimedLineIsDueAfterFiveMinutes") }
+
         #expect(!BatteryLine.due(now: 1000, last: nil))
         #expect(!BatteryLine.due(now: 1299, last: 1000))
         #expect(BatteryLine.due(now: 1300, last: 1000))

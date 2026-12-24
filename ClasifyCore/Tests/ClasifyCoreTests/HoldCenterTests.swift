@@ -14,6 +14,8 @@ import Testing
     }
 
     @Test func onlyTheIPhoneWithAWriterHoldsTheCenter() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyTheIPhoneWithAWriterHoldsTheCenter") }
+
         #expect(Features(.phone).libraryAdd && !Features(.mac).libraryAdd && !Features(.macStore).libraryAdd)
         let s = phoneAdding()
         #expect(s.top.screen == .now && s.centerHoldAdds)
@@ -33,6 +35,8 @@ import Testing
     }
 
     @Test func theHoldAsksTheWriterToAddThePlayingSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theHoldAsksTheWriterToAddThePlayingSong") }
+
         var s = phoneAdding()
         let id = s.current?.track ?? ""
         let before = (s.stack, s.nowMode, s.isPlaying)
@@ -41,6 +45,8 @@ import Testing
     }
 
     @Test func offlineTheHoldSaysSoAndAddsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineTheHoldSaysSoAndAddsNothing") }
+
         var s = phoneAdding()
         s.offline = true
         #expect(send(&s, .holdCenter) == [])
@@ -50,6 +56,8 @@ import Testing
     /// A hold that comes where it cannot add (a race: the song or the screen changed) does
     /// nothing: no Select, no toast, no effect.
     @Test func aHoldCenterThatCannotAddDoesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aHoldCenterThatCannotAddDoesNothing") }
+
         var noWriter = phoneAdding()
         noWriter.hasLibraryWriter = false
         var noSong = phoneAdding()
@@ -63,6 +71,8 @@ import Testing
     }
 
     @Test func eachEndShowsItsToast() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachEndShowsItsToast") }
+
         let words: [(LibraryAdd, String)] = [
             (.added, "Added to Library"), (.alreadyIn, "Already in Library"),
             (.offline, "You’re offline right now"), (.failed, "Can’t add this song"),
@@ -76,6 +86,8 @@ import Testing
     }
 
     @Test func aLateEndForAnEarlierSongShowsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateEndForAnEarlierSongShowsNothing") }
+
         var s = phoneAdding()
         let id = s.current?.track ?? ""
         send(&s, .libraryAddEnded(.added, track: id + "-before"))
@@ -83,12 +95,16 @@ import Testing
     }
 
     @Test func aResetKeepsTheWriter() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aResetKeepsTheWriter") }
+
         var s = phoneAdding()
         send(&s, .reset)
         #expect(s.hasLibraryWriter && s.platform == .phone)
     }
 
     @Test func theHoldIsThePersonsInputAndTheEndIsNot() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theHoldIsThePersonsInputAndTheEndIsNot") }
+
         #expect(Action.holdCenter.isUserInput)
         #expect(!Action.libraryAddEnded(.added, track: "a").isUserInput)
     }

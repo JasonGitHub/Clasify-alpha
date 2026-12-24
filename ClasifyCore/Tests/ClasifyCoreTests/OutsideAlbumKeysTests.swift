@@ -14,6 +14,8 @@ import Testing
     // MARK: The key
 
     @Test func oneReleaseWithThreeArtistLinesIsOneAlbumByItsCatalogPicture() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) oneReleaseWithThreeArtistLinesIsOneAlbumByItsCatalogPicture") }
+
         var keys = OutsideAlbumKeys()
         let made = Self.lines.enumerated().map { i, line in
             keys.key(song: "s\(i)", title: "Colors of Bach", artist: line, own: nil, catalog: Self.bach, catalogExact: true)
@@ -27,6 +29,8 @@ import Testing
     /// key). The second takes its catalog cover's picture, so both are one album. The entry shows
     /// the first song's artist line: the two lines share no name (`OutsideAlbum.artist`).
     @Test func aSongWithItsOwnPictureAndOneWithOnlyACatalogCoverAreOneAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongWithItsOwnPictureAndOneWithOnlyACatalogCoverAreOneAlbum") }
+
         var keys = OutsideAlbumKeys()
         let title = "48° North. Caldara, from Venice to Vienna"
         let own = "https://is4-ssl.mzstatic.com/image/thumb/Music/dd/ee/north.jpg/640x640bb.jpg"
@@ -38,6 +42,8 @@ import Testing
     }
 
     @Test func twoAlbumsWithOneTitleAndOneArtistStayTwo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) twoAlbumsWithOneTitleAndOneArtistStayTwo") }
+
         var keys = OutsideAlbumKeys()
         let one = keys.key(song: "a", title: "Live", artist: "Band", own: nil, catalog: Self.cover("1/live.jpg"), catalogExact: true)
         let two = keys.key(song: "b", title: "Live", artist: "Band", own: nil, catalog: Self.cover("2/live.jpg"), catalogExact: true)
@@ -45,18 +51,24 @@ import Testing
     }
 
     @Test func aCoverOfAnotherReleaseOfTheRecordingDoesNotCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoverOfAnotherReleaseOfTheRecordingDoesNotCount") }
+
         var keys = OutsideAlbumKeys()
         let key = keys.key(song: "a", title: "Aja", artist: "Steely Dan", own: nil, catalog: Self.bach, catalogExact: false)
         #expect(key == "Aja" + Self.sep + "Steely Dan")
     }
 
     @Test func theSongsOwnPictureComesFirst() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSongsOwnPictureComesFirst") }
+
         var keys = OutsideAlbumKeys()
         let key = keys.key(song: "a", title: "T", artist: "A", own: Self.cover("own/x.jpg"), catalog: Self.bach, catalogExact: true)
         #expect(key == "T" + Self.sep + OutsideAlbum.pictureMark + "image/thumb/Music/own/x.jpg")
     }
 
     @Test func aKeyNeverFlipsBackWhenALaterReadHasNoCatalogCover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aKeyNeverFlipsBackWhenALaterReadHasNoCatalogCover") }
+
         var keys = OutsideAlbumKeys()
         let first = keys.key(song: "s1", title: "Colors of Bach", artist: Self.lines[1], own: nil, catalog: Self.bach, catalogExact: true)
         let failed = keys.key(song: "s1", title: "Colors of Bach", artist: Self.lines[1], own: nil, catalog: nil, catalogExact: false)
@@ -67,6 +79,8 @@ import Testing
     }
 
     @Test func logOutForgetsTheKeys() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) logOutForgetsTheKeys") }
+
         var keys = OutsideAlbumKeys()
         _ = keys.key(song: "s1", title: "T", artist: "A", own: nil, catalog: Self.bach, catalogExact: true)
         keys.forgetAll()
@@ -84,6 +98,8 @@ import Testing
 
     /// Two reads make songs at the same time, each on its own copy: both copies' keys join.
     @Test func twoBuildsFromOneCopyKeepBothKeys() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) twoBuildsFromOneCopyKeepBothKeys") }
+
         var keys = OutsideAlbumKeys()
         let base = keys
         var one = base, two = base
@@ -97,6 +113,8 @@ import Testing
 
     /// A key that another build fixed meanwhile stays: an older copy does not write it back.
     @Test func anOlderCopyDoesNotUndoANewerKey() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOlderCopyDoesNotUndoANewerKey") }
+
         var keys = OutsideAlbumKeys()
         _ = Self.pictureKey(&keys, "a", "1/a.jpg")
         let base = keys
@@ -110,6 +128,8 @@ import Testing
 
     /// Codex on #1095: two builds fix the same song with different pictures; the first to join wins.
     @Test func aSecondBuildDoesNotOverwriteASongTheFirstJoined() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSecondBuildDoesNotOverwriteASongTheFirstJoined") }
+
         var keys = OutsideAlbumKeys()
         let base = keys
         var first = base, second = base
@@ -124,6 +144,8 @@ import Testing
     /// build fixed its picture key after this copy was taken, a serial make would give that key:
     /// `take` gives it back, so the caller can put it on the song.
     @Test func aSongWithNoPictureGetsTheKeyAnotherBuildFixedMeanwhile() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongWithNoPictureGetsTheKeyAnotherBuildFixedMeanwhile") }
+
         var keys = OutsideAlbumKeys()
         let base = keys
         var slow = base, fast = base
@@ -136,6 +158,8 @@ import Testing
     }
 
     @Test func aSongWithNoPictureAndNoNewerKeyNeedsNoFix() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongWithNoPictureAndNoNewerKeyNeedsNoFix") }
+
         var keys = OutsideAlbumKeys()
         _ = Self.pictureKey(&keys, "a", "1/a.jpg")
         let base = keys
@@ -148,6 +172,8 @@ import Testing
 
     /// A log out while a build runs: its keys are from the last account and do not join.
     @Test func aBuildFromBeforeALogOutJoinsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBuildFromBeforeALogOutJoinsNothing") }
+
         var keys = OutsideAlbumKeys()
         let base = keys
         var build = base
@@ -170,6 +196,8 @@ import Testing
                             name: "Colors of Light", artist: lines[0]))]
 
     @Test func anOldArtistLineIDMovesToTheJoinedAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOldArtistLineIDMovesToTheJoinedAlbum") }
+
         #expect(OutsideAlbum.moved(Self.old(Self.lines[1]), in: Self.tracks) == Self.joined)
         #expect(OutsideAlbum.moved(Self.old("Someone Else"), in: Self.tracks) == nil)
         #expect(OutsideAlbum.moved(Self.joined, in: Self.tracks) == nil)  // a picture ID never moves
@@ -178,6 +206,8 @@ import Testing
 
     /// The resume spot and an open album panel ask for the songs of the ID they saved.
     @Test func aSavedOldIDFindsEverySongOfTheJoinedAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSavedOldIDFindsEverySongOfTheJoinedAlbum") }
+
         #expect(OutsideAlbum.songs(of: Self.old(Self.lines[2]), in: Self.tracks) == [0, 1, 2])
         #expect(OutsideAlbum.songs(of: Self.joined, in: Self.tracks) == [0, 1, 2])
         #expect(OutsideAlbum.songs(of: Self.old("Someone Else"), in: Self.tracks).isEmpty)
@@ -186,6 +216,8 @@ import Testing
     /// CTO on #916: a resume spot saved with the picture key in an earlier run is read at app
     /// start, before this run knows any catalog cover: the songs still key by their artist lines.
     @Test func aPictureIDNoSongCarriesYetFindsTheSongsWithItsTitleAndNoPicture() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPictureIDNoSongCarriesYetFindsTheSongsWithItsTitleAndNoPicture") }
+
         let start = Self.lines.enumerated().map { i, line in
             Track(id: "applemusic:song:\(i)", title: "\(i)", artist: line, duration: 100,
                   album: Album(id: Self.old(line), name: "Colors of Bach", artist: line))
@@ -202,6 +234,8 @@ import Testing
     /// Codex on #916: two releases with one title; the cover read worked for the other one only.
     /// The saved album's songs, still with no picture, stand in for it.
     @Test func afterAPartialCoverReadTheSongsWithNoPictureStandIn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterAPartialCoverReadTheSongsWithNoPictureStandIn") }
+
         let after = Self.lines.enumerated().map { i, line in
             Track(id: "applemusic:song:\(i)", title: "\(i)", artist: line, duration: 100,
                   album: Album(id: Self.old(line), name: "Colors of Bach", artist: line))
@@ -213,6 +247,8 @@ import Testing
     }
 
     @Test func anIDThatStillHasSongsKeepsThem() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anIDThatStillHasSongsKeepsThem") }
+
         let line = Self.old(Self.lines[0])
         let mixed = Self.tracks + [Track(id: "applemusic:song:y", title: "y", artist: Self.lines[0], duration: 100,
                                          album: Album(id: line, name: "Colors of Bach", artist: Self.lines[0]))]
@@ -224,6 +260,8 @@ import Testing
     /// When the middle album's ID moves (a failed catalog read, then a good reread), Cover Flow
     /// stays on that album, not on the same place in the list.
     @Test func coverFlowStaysOnTheAlbumWhoseIDMoved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowStaysOnTheAlbumWhoseIDMoved") }
+
         let blue = Track(id: "applemusic:song:b", title: "b", artist: "Joni Mitchell", duration: 100,
                          album: Album(id: Self.prefix + "l.blue", name: "Blue", artist: "Joni Mitchell"))
         let zed = Track(id: "applemusic:song:z", title: "z", artist: "Zed", duration: 100,

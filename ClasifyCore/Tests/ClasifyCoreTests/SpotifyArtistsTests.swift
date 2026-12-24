@@ -21,12 +21,16 @@ import Testing
     ]
 
     @Test func theMainMenuHasArtistsAfterPlaylists() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMainMenuHasArtistsAfterPlaylists") }
+
         let s = mainMenu()
         #expect(s.rows(for: s.top) == [.coverFlow, .playlists, .artists, .albums, .likedSongs, .shuffleSongs, .settings])
         #expect(!s.words.libraryRows && s.shuffleList == Playlist.likedSongsID)  // no Songs row, Shuffle Songs as before
     }
 
     @Test func eachArtistShowsOnceAndASongShowsUnderEachOfItsArtists() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachArtistShowsOnceAndASongShowsUnderEachOfItsArtists") }
+
         let list = SpotifyArtists.list(Self.liked)
         #expect(list == [Playlist(id: Self.mara, name: "Mara, Kei", tracks: []), Playlist(id: Self.low, name: "Low Orbit", tracks: [])])
         #expect(SpotifyArtists.songs(of: Self.mara, in: Self.liked).map(\.title) == ["First", "Second", "Together"])  // album, then number
@@ -47,6 +51,8 @@ import Testing
     }
 
     @Test func aSongWithTwoArtistsPlaysInTheOpenedArtistsContext() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongWithTwoArtistsPlaysInTheOpenedArtistsContext") }
+
         var s = lowOrbit()
         #expect(s.rows(for: s.top) == [.track("spotify:track:1"), .track("spotify:track:4")])
         let fx = send(&s, .select)
@@ -57,6 +63,8 @@ import Testing
     }
 
     @Test func whenSpotifyPlaysAnotherSongTheAppShowsThatSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) whenSpotifyPlaysAnotherSongTheAppShowsThatSong") }
+
         var s = lowOrbit()
         send(&s, .select, .position(0, generation: 1))
         // Spotify starts the artist's Popular songs at another song, one that is not liked.
@@ -71,6 +79,8 @@ import Testing
     }
 
     @Test func whenSpotifyPlaysNothingTheLoadFailsWithItsMessage() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) whenSpotifyPlaysNothingTheLoadFailsWithItsMessage") }
+
         var s = lowOrbit()
         send(&s, .select)
         #expect(send(&s, .loadFailed("That didn’t play. Try again", generation: 1)) == [])
@@ -79,6 +89,8 @@ import Testing
     }
 
     @Test func searchReadsTheSpotifyArtistsToo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) searchReadsTheSpotifyArtistsToo") }
+
         var s = mainMenu()
         s.searchOn = true
         s.library = [Playlist(id: Playlist.likedSongsID, name: "Liked Songs", tracks: Self.liked)]
@@ -93,6 +105,8 @@ import Testing
 
 /// CLA-195: the bridge's two artist texts, joined with U+001F, become the song's artists.
 @Test func theBridgeArtistTextsBecomeArtistRefs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theBridgeArtistTextsBecomeArtistRefs") }
+
     let refs = ArtistRef.list(uris: "spotify:artist:a\u{1F}\u{1F}spotify:artist:c", names: "Mara, Kei\u{1F}No ID\u{1F}Low")
     #expect(refs == [ArtistRef(id: "spotify:artist:a", name: "Mara, Kei"), ArtistRef(id: "spotify:artist:c", name: "Low")])
     #expect(ArtistRef.list(uris: nil, names: nil).isEmpty && ArtistRef.list(uris: "", names: "").isEmpty)
@@ -107,22 +121,30 @@ import Testing
                    Track(id: "spotify:track:4", title: "Orbit", artist: "Low Orbit", duration: 200)]
 
     @Test func switchOnShowsThePopularSongsInSpotifysOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) switchOnShowsThePopularSongsInSpotifysOrder") }
+
         #expect(SpotifyArtists.shown(id, popular: popular, liked: liked) == popular)
         #expect(SpotifyArtists.shown(id, popular: popular, liked: nil) == popular)  // Liked Songs failed
     }
 
     @Test func switchOffShowsTheLikedSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) switchOffShowsTheLikedSongs") }
+
         // Off: the library reads no Popular songs, so `popular` is nil.
         #expect(SpotifyArtists.shown(id, popular: nil, liked: liked)?.map(\.title) == ["Together", "Orbit"])
     }
 
     @Test func aFailedOrEmptyReadShowsTheLikedSongsWithNoError() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedOrEmptyReadShowsTheLikedSongsWithNoError") }
+
         #expect(SpotifyArtists.shown(id, popular: nil, liked: liked) == SpotifyArtists.songs(of: id, in: liked))  // failed or offline
         #expect(SpotifyArtists.shown(id, popular: [], liked: liked) == SpotifyArtists.songs(of: id, in: liked))  // empty
         #expect(SpotifyArtists.shown(id, popular: nil, liked: nil) == nil)  // nothing known: the error screen
     }
 
     @Test func searchFindsNoPopularSongOutsideTheLibrary() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) searchFindsNoPopularSongOutsideTheLibrary") }
+
         var s = mainMenu()
         s.library = [Playlist(id: Playlist.likedSongsID, name: "Liked Songs", tracks: liked),
                      Playlist(id: id, name: "", tracks: popular)]

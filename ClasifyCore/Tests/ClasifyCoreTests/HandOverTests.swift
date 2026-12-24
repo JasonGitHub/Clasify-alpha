@@ -15,6 +15,8 @@ import Testing
     }
 
     @Test func aGatedSpotifyLoginCarriesTheActivatePage() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aGatedSpotifyLoginCarriesTheActivatePage") }
+
         var s = atLogIn()
         #expect(send(&s, .select) == [.logInActivating(token: 2)])
         var done = atLogIn(activated: true)
@@ -23,6 +25,8 @@ import Testing
 
     /// "Open browser again" asks again, and a new login forgets the hand-over of the old one.
     @Test func openBrowserAgainAsksAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) openBrowserAgainAsksAgain") }
+
         var s = atLogIn()
         send(&s, .select, .loginCarriesActivate(token: 2))
         #expect(s.activateHandOver)
@@ -33,6 +37,8 @@ import Testing
 
     /// 175 "You’re in", then 320 with its checks; no second browser trip.
     @Test func theHandOverOpensActivateOn320() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theHandOverOpensActivateOn320") }
+
         var s = atLogIn()
         send(&s, .select, .loginCarriesActivate(token: 2), .authDone(token: 2, ok: true))
         #expect(s.top.screen == .loggedIn)
@@ -48,6 +54,8 @@ import Testing
     /// CLA-153: after the hand-over the browser stays in front. No raise at "You’re in", no
     /// `.showWindow` when 320 opens or on 321. The confirmation (323) brings myPod back, once.
     @Test func theBrowserStaysInFrontUntilTheConfirmation() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theBrowserStaysInFrontUntilTheConfirmation") }
+
         var s = atLogIn()
         send(&s, .select, .loginCarriesActivate(token: 2), .authDone(token: 2, ok: true))
         #expect(s.top.screen == .loggedIn && s.browserLeads)
@@ -63,6 +71,8 @@ import Testing
     /// CLA-153: with no hand-over, Activate opens on 319 and shows myPod, as before (348).
     /// "Open browser" pulls nothing in front; 322 is myPod's again.
     @Test func withNoHandOverActivateStillShowsMyPod() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withNoHandOverActivateStillShowsMyPod") }
+
         var s = atLogIn()
         send(&s, .select, .authDone(token: 2, ok: true))
         #expect(!s.browserLeads)
@@ -76,6 +86,8 @@ import Testing
 
     /// No page in time (offline, slow): today's 319.
     @Test func withNoPageActivateOpensOn319() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withNoPageActivateOpensOn319") }
+
         var s = atLogIn()
         send(&s, .select, .authDone(token: 2, ok: true))
         send(&s, .tick, now: 101.5)
@@ -84,12 +96,16 @@ import Testing
 
     /// The token exchange fails after the hop: today's login error, never 320.
     @Test func aFailedLoginAfterTheHopShowsTheLoginError() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedLoginAfterTheHopShowsTheLoginError") }
+
         var s = atLogIn()
         send(&s, .select, .loginCarriesActivate(token: 2), .authDone(token: 2, ok: false))
         #expect(s.top.screen == .loginFailed && !s.activateHandOver && s.activateStopAt == 0)
     }
 
     @Test func aStaleHandOverIsDropped() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStaleHandOverIsDropped") }
+
         var s = atLogIn()
         send(&s, .select, .loginCarriesActivate(token: 1))
         #expect(!s.activateHandOver)
@@ -100,6 +116,8 @@ import Testing
 
     /// Apple Music has no login page: its prompt is a plain `.logIn`.
     @Test func appleMusicKeepsThePlainLogin() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) appleMusicKeepsThePlainLogin") }
+
         var s = AppState()
         send(&s, .spotifyAppFound(true), .launch, .restored(token: 1, ok: false), .select, .select)  // the color
         #expect(s.top.screen == .pickMusic)

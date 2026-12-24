@@ -24,6 +24,8 @@ import Testing
     }
 
     @Test func theSavedSongShowsPausedAtItsPlaceOnceItsListIsRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSavedSongShowsPausedAtItsPlaceOnceItsListIsRead") }
+
         var s = waiting()
         let fx = send(&s, .tick)
         #expect(fx.contains(.readResumeSong(list: "focus", track: "f2")))
@@ -38,6 +40,8 @@ import Testing
 
     /// A place at or past the song's end (the list changed its length) starts the song at 0:00.
     @Test func aPlacePastTheSongsEndStartsAtZero() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlacePastTheSongsEndStartsAtZero") }
+
         var s = mainMenu()
         s.resumeWaiting = ResumeSpot(service: .spotify, list: "focus", track: "f2", t: 45)
         send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
@@ -46,6 +50,8 @@ import Testing
 
     /// CTO point d: a restored song never loads or plays without a Play input.
     @Test func aRestoredSongNeverLoadsWithoutPlay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRestoredSongNeverLoadsWithoutPlay") }
+
         var s = waiting()
         send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
         var fx = send(&s, .tick, .wheel(1), .wheel(-1), .activated, .offline(false), .appInactive, .appActive, .next)
@@ -58,6 +64,8 @@ import Testing
     }
 
     @Test func playLoadsTheRestoredSongWithItsListAtItsPlace() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playLoadsTheRestoredSongWithItsListAtItsPlace") }
+
         var s = waiting()
         send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
         let gen = s.playGen
@@ -71,6 +79,8 @@ import Testing
 
     /// A song with no list of ours (a Spotify station) loads alone.
     @Test func aSongWithNoListLoadsAlone() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongWithNoListLoadsAlone") }
+
         var s = mainMenu()
         s.service = .appleMusic  // Spotify plays no song with no list: such a spot is not kept
         s.resumeWaiting = ResumeSpot(service: .appleMusic, list: "", track: "spotify:track:x", t: 0)
@@ -82,6 +92,8 @@ import Testing
     }
 
     @Test func aSongGoneFromItsListDropsTheSpot() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongGoneFromItsListDropsTheSpot") }
+
         var s = waiting()
         send(&s, .tick)
         send(&s, .resumeRead(list: "focus", track: "f2", tracks: Array(focus.tracks.prefix(2))))
@@ -90,6 +102,8 @@ import Testing
     }
 
     @Test func aFailedReadTriesAgainWhenTheNetworkComesBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedReadTriesAgainWhenTheNetworkComesBack") }
+
         var s = waiting()
         send(&s, .tick)
         send(&s, .resumeRead(list: "focus", track: "f2", tracks: nil))
@@ -101,6 +115,8 @@ import Testing
     }
 
     @Test func itWaitsWhileOfflineAndBeforeTheSignIn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) itWaitsWhileOfflineAndBeforeTheSignIn") }
+
         var s = waiting()
         s.offline = true
         #expect(!send(&s, .tick).contains(.readResumeSong(list: "focus", track: "f2")))
@@ -111,6 +127,8 @@ import Testing
 
     /// A song on screen first (Spotify's own, or a pick) wins; so does another service.
     @Test func aSongOnScreenFirstOrAnotherServiceDropsTheSpot() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongOnScreenFirstOrAnotherServiceDropsTheSpot") }
+
         var s = playing()
         s.resumeWaiting = spot
         #expect(!send(&s, .tick).contains(.readResumeSong(list: "focus", track: "f2")) && s.resumeWaiting == nil)
@@ -129,6 +147,8 @@ import Testing
 
     /// The Store takes the saved spot at launch when its service is the active one.
     @MainActor @Test func theStoreTakesTheSavedSpotOfTheActiveServiceOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreTakesTheSavedSpotOfTheActiveServiceOnly") }
+
         let saved = FakeSettings()
         ResumeSpot.save(spot, to: saved)
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: AppState(), env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: saved)
@@ -140,6 +160,8 @@ import Testing
 
     /// CLA-331: an engine with no load at a place loads, then seeks (the default).
     @MainActor @Test func theDefaultLoadAtAPlaceLoadsThenSeeks() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDefaultLoadAtAPlaceLoadsThenSeeks") }
+
         let player = FakePlayer()
         player.load(trackID: "a", context: "L", autoplay: true, at: 12, generation: 3)
         player.load(trackID: "b", context: nil, autoplay: true, at: nil, generation: 4)
@@ -148,6 +170,8 @@ import Testing
 
     /// The Store sends `.loadAt` to the engine's load at a place.
     @MainActor @Test func theStoreSendsTheLoadAtItsPlace() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreSendsTheLoadAtItsPlace") }
+
         var s = waiting()
         send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
         let player = FakePlayer()
@@ -158,6 +182,8 @@ import Testing
 
     /// The Play button (main menu or Now Playing) and the lock card's ⏯ take the same path.
     @Test func thePlayButtonAndTheLockCardKeyLoadTheRestoredSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePlayButtonAndTheLockCardKeyLoadTheRestoredSong") }
+
         for press in [Action.play, .transport(.playPause)] {
             var s = waiting()
             send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
@@ -169,6 +195,8 @@ import Testing
     /// After the load, the song is like any other: the engine's reports drive it, and the
     /// free-song count and the analytics come from its positions, as for a normal Play.
     @Test func afterItsLoadTheRestoredSongIsLikeAnyOther() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterItsLoadTheRestoredSongIsLikeAnyOther") }
+
         var s = waiting()
         send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks), .transport(.playPause))
         let gen = s.playGen
@@ -180,6 +208,8 @@ import Testing
     /// CTO on #895: a load that fails keeps the song on screen, paused at its place, and Play
     /// tries it again (any service), as after a failed Apple Music pick.
     @Test func aFailedLoadKeepsTheSongAndPlayTriesAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedLoadKeepsTheSongAndPlayTriesAgain") }
+
         var s = waiting()
         send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks), .transport(.playPause))
         send(&s, .loadFailed("That song can’t play here", generation: s.playGen))
@@ -193,6 +223,8 @@ import Testing
     /// CTO on #895: a spot whose song is gone is removed from the settings store, so it is not
     /// read again at each start.
     @MainActor @Test func theStoreRemovesASpotWhoseSongIsGone() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreRemovesASpotWhoseSongIsGone") }
+
         let saved = FakeSettings()
         saved.values = ["setup.done": "true", "activate.done": "true"]  // the Store loads these over the state
         ResumeSpot.save(spot, to: saved)
@@ -208,6 +240,8 @@ import Testing
 
     /// A saved spot of another service is removed at launch.
     @MainActor @Test func theStoreRemovesASpotOfAnotherService() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreRemovesASpotOfAnotherService") }
+
         let saved = FakeSettings()
         ResumeSpot.save(ResumeSpot(service: .appleMusic, list: "p", track: "i.1", t: 3), to: saved)
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: AppState(), env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: saved)
@@ -217,6 +251,8 @@ import Testing
     /// Codex on #895: a read that answers after a sign-out (here a session that expired) shows
     /// nothing; the spot waits and is read again after the next sign-in.
     @Test func aReadFromBeforeASignOutShowsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReadFromBeforeASignOutShowsNothing") }
+
         var s = waiting()
         send(&s, .tick, .expire)
         send(&s, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
@@ -227,6 +263,8 @@ import Testing
     /// Codex on #895: a song that Spotify already plays at launch takes the place of a restored
     /// song that was not loaded yet; the Now Playing row is already there, so the pick stays.
     @Test func aSongSpotifyPlaysAtLaunchReplacesTheUnloadedRestoredSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongSpotifyPlaysAtLaunchReplacesTheUnloadedRestoredSong") }
+
         var s = waiting()
         send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
         let sel = s.stack[0].sel
@@ -239,6 +277,8 @@ import Testing
     /// Codex on #895: a row the person picked on the main menu before the read ends stays picked
     /// when the Now Playing row comes on top. An untouched menu stays on the top row (Q3).
     @Test func theRestoredRowKeepsThePickedMenuRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRestoredRowKeepsThePickedMenuRow") }
+
         var s = waiting()
         send(&s, .tick, .wheel(1))
         let sel = s.stack[0].sel
@@ -253,6 +293,8 @@ import Testing
     /// Codex on #895: another song picked before Play that fails to load gives back the restored
     /// song as it was: paused, not loaded, so Play loads it at its place.
     @Test func aFailedOtherSongGivesBackTheUnloadedRestoredSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedOtherSongGivesBackTheUnloadedRestoredSong") }
+
         var s = waiting()
         send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks))
         // Row 0 is Now Playing now, so Playlists is two rows down.
@@ -271,6 +313,8 @@ import Testing
     /// a Spotify song with no list of ours (a station that Spotify played) is not kept: a saved
     /// one is removed at launch and shows nothing, and showing one removes the last spot.
     @MainActor @Test func aSpotifySongWithNoListIsNotKept() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSpotifySongWithNoListIsNotKept") }
+
         let station = ResumeSpot(service: .spotify, list: "", track: "spotify:track:x", t: 7)
         let saved = FakeSettings()
         ResumeSpot.save(station, to: saved)
@@ -292,6 +336,8 @@ import Testing
     /// before it), and `.loadFailed` then `.trackChanged` of the same song on a second try (the
     /// snapshot of the first try). Both keep the song paused, and Play tries again.
     @Test func aFailedSpotifyLoadOfTheRestoredSongKeepsItAsSpotifySendsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedSpotifyLoadOfTheRestoredSongKeepsItAsSpotifySendsIt") }
+
         var s = waiting()
         send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: focus.tracks), .transport(.playPause))
         send(&s, .loadFailed("That song can’t play here", generation: s.playGen))
@@ -308,6 +354,8 @@ import Testing
     /// Codex on #901: a Spotify song with no list taken over at launch, before the last run's
     /// song shows, removes the last spot too: it would come back at the next start instead.
     @MainActor @Test func aSpotifySongWithNoListAtLaunchRemovesTheLastSpot() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSpotifySongWithNoListAtLaunchRemovesTheLastSpot") }
+
         let saved = FakeSettings()
         saved.values = ["setup.done": "true", "activate.done": "true"]  // the Store loads these over the state
         ResumeSpot.save(spot, to: saved)
@@ -338,6 +386,8 @@ import Testing
     /// Play while the spot waits: nothing else starts; the song plays at its place once found,
     /// on Now Playing.
     @Test func aPlayWhileTheRestoreWaitsPlaysTheSavedSongAtItsPlace() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlayWhileTheRestoreWaitsPlaysTheSavedSongAtItsPlace") }
+
         var s = waiting()
         send(&s, .tick)
         let depth = s.stack.count
@@ -353,6 +403,8 @@ import Testing
 
     /// No answer 2 s after that Play: Shuffle Songs plays, as before, and the spot goes.
     @Test func aPlayWhileTheRestoreWaitsShufflesAfter2s() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlayWhileTheRestoreWaitsShufflesAfter2s") }
+
         var s = waiting()
         send(&s, .tick, .play)
         let depth = s.stack.count
@@ -366,6 +418,8 @@ import Testing
 
     /// A song gone from its list, or a read that failed, after that Play: Shuffle Songs.
     @Test func aPlayThenAGoneSongOrAFailedReadShufflesSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlayThenAGoneSongOrAFailedReadShufflesSongs") }
+
         var s = waiting()
         send(&s, .tick, .play)
         let depth = s.stack.count
@@ -378,6 +432,8 @@ import Testing
 
     /// A list pick while that Play waits wins: the restore shows nothing.
     @Test func aListPickWhileThePlayWaitsWins() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aListPickWhileThePlayWaitsWins") }
+
         var s = waiting()
         send(&s, .tick, .play)
         send(&s, openFocus(1))
@@ -389,6 +445,8 @@ import Testing
 
     /// No music starts by itself: the app leaving the front or a sign-out forgets that Play.
     @Test func thePlayIsForgottenWhenTheAppLeavesTheFrontOrSignsOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePlayIsForgottenWhenTheAppLeavesTheFrontOrSignsOut") }
+
         var s = waiting()
         send(&s, .tick, .play, .appInactive)
         #expect(!s.resumeBox.value.playOnRestore)
@@ -402,6 +460,8 @@ import Testing
     /// CTO on #904: the app's tick loop sends a `.tick` when an early Play has waited its 2 s,
     /// also when no other timer is due.
     @Test func theTickLoopWakesForTheEarlyPlaysLimit() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTickLoopWakesForTheEarlyPlaysLimit") }
+
         var s = waiting()
         send(&s, .tick, .play)
         #expect(!s.resumePlayDue(at: 101.9) && s.resumePlayDue(at: 102.0) && s.tickDue(at: 102.0))
@@ -412,6 +472,8 @@ import Testing
 
     /// CTO on #904: Play after a failed read (no read runs now) starts Shuffle Songs at once.
     @Test func aPlayAfterAFailedReadShufflesAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlayAfterAFailedReadShufflesAtOnce") }
+
         var s = waiting()
         send(&s, .tick, .resumeRead(list: "focus", track: "f2", tracks: nil))
         let depth = s.stack.count
@@ -423,6 +485,8 @@ import Testing
     /// Play loads it with the list, and the engine plays it alone (`QueueMatch.start` has no row:
     /// AppleMusicPlayer queues the one song). The screen follows the engine as for any song.
     @Test func aSongThatLeftItsListShowsAndPlaysAlone() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongThatLeftItsListShowsAndPlaysAlone") }
+
         var s = waiting()
         let alone = Track(id: "f9", title: "f9", artist: "y", duration: 100)
         s.resumeWaiting = ResumeSpot(service: .spotify, list: "focus", track: "f9", t: 20)
@@ -440,6 +504,8 @@ import Testing
     /// Codex on #905: a list start that waits for its read, made after an early Play, wins: the
     /// restore answer then plays nothing and the list starts once read.
     @Test func aListStartThatWaitsForItsReadWinsOverAnEarlyPlay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aListStartThatWaitsForItsReadWinsOverAnEarlyPlay") }
+
         var s = waiting()
         send(&s, .tick, .play)
         #expect(s.resumeBox.value.playOnRestore)
@@ -455,6 +521,8 @@ import Testing
     /// Codex on #907: MENU back from a list that waits for its songs leaves its start behind.
     /// A later early Play on the main menu still waits for the restore, and the answer plays it.
     @Test func anEarlyPlayAfterLeavingAWaitingListStillPlays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEarlyPlayAfterLeavingAWaitingListStillPlays") }
+
         var s = waiting()
         send(&s, .wheel(1), .select, .playlistsLoaded(token: 1, playlists: [focusInfo]))
         send(&s, .play)  // Play on the Focus row: not read yet, so it waits for its songs

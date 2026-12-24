@@ -15,6 +15,8 @@ import Testing
     }
 
     @Test func offItOnlyRunsTheWork() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offItOnlyRunsTheWork") }
+
         let work = MainWork()
         var ran = 0
         let value = work.measure("beat") { ran += 1; return 7 }
@@ -24,6 +26,8 @@ import Testing
     }
 
     @Test func aStepNamesTheLongestWorkInItAndTheRest() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStepNamesTheLongestWorkInItAndTheRest") }
+
         let clock = Clock(), work = recorder(clock)
         clock.now = 10.000
         work.measure("send tick") { clock.now += 0.004 }
@@ -38,6 +42,8 @@ import Testing
 
     /// CTO point 2: a send inside the beat counts once; the innermost longest is named.
     @Test func nestedSpansCountOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) nestedSpansCountOnce") }
+
         let clock = Clock(), work = recorder(clock)
         clock.now = 5
         work.measure("beat") {
@@ -70,6 +76,8 @@ import Testing
 
     /// CTO point 4: only the case name, never a value.
     @Test func aSendIsNamedByItsCaseOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSendIsNamedByItsCaseOnly") }
+
         let tracks = [Track(id: "i.secret", title: "A Secret Title", artist: "Someone", duration: 1)]
         let action = Action.tracksLoaded(token: 3, playlist: "applemusic:playlist:p.secret", tracks: tracks)
         #expect(MainWork.send(action) == "send tracksLoaded")
@@ -82,6 +90,8 @@ import Testing
     }
 
     @Test func aNewRunStartsEmptyAndOffKeepsTheSpans() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewRunStartsEmptyAndOffKeepsTheSpans") }
+
         let clock = Clock(), work = recorder(clock)
         work.measure("beat") { clock.now += 0.001 }
         work.set(on: false)
@@ -93,6 +103,8 @@ import Testing
     }
 
     @Test func pastTheCapNothingIsKept() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) pastTheCapNothingIsKept") }
+
         let clock = Clock(), work = recorder(clock)
         for _ in 0..<(MainWork.cap + 10) { work.measure("beat") { clock.now += 0.0001 } }
         #expect(work.spans.count == MainWork.cap)
@@ -100,6 +112,8 @@ import Testing
 
     /// CTO point 3: the cost of a span, on and off (printed for the PR body).
     @Test func theCostOfASpan() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCostOfASpan") }
+
         let n = 20_000
         let on = MainWork()
         on.set(on: true)
@@ -121,6 +135,8 @@ import Testing
     // MARK: - The frame line
 
     @Test func theLineHasTheTwoLongestStepsWithTheirWork() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLineHasTheTwoLongestStepsWithTheirWork") }
+
         let times = [0, 1, 2, 4, 5, 8].map { 10 + Double($0) / 60 }
         let line = FirstRunFrames.line("music", times: times, draws: [], interval: 1.0 / 60, screenMax: 120, lowPower: false,
                                        link: .init(asked: .yes, period: 1.0 / 120, ticks: 6),
@@ -138,6 +154,8 @@ import Testing
 
     /// On while a move, hold or glide runs; off `linger` after the last ended; the phone hears each change.
     @Test func aMoveTurnsItOnAndItStaysOnForTheLinger() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aMoveTurnsItOnAndItStaysOnForTheLinger") }
+
         let clock = Clock(), work = MainWork()
         work.clock = { clock.now }
         @MainActor final class Heard { var values: [Bool] = [] }
@@ -163,6 +181,8 @@ import Testing
 
     /// The first run and a move each keep it on: one ending does not turn it off.
     @Test func theFirstRunAndAMoveKeepItOnTogether() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstRunAndAMoveKeepItOnTogether") }
+
         let work = MainWork()
         work.clock = { 5 }
         work.set(on: true)
@@ -177,6 +197,8 @@ import Testing
     /// The run loop's spans: a pass ("main tasks") holds a send and the draw; the note names the
     /// three with the most own time, and "other" is the time outside any pass (the main thread slept).
     @Test func aStepNamesTheDrawAndTheMainTasks() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStepNamesTheDrawAndTheMainTasks") }
+
         let clock = Clock(), work = recorder(clock)
         clock.now = 1.000
         let pass = work.begin("main tasks")
@@ -194,6 +216,8 @@ import Testing
     /// Codex on #1083: a gap is noted at its frame, inside the open run loop pass. The pass
     /// counts up to now, so the finished work in it is named, not "other".
     @Test func anOpenPassCountsUpToNow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOpenPassCountsUpToNow") }
+
         let clock = Clock(), work = recorder(clock)
         _ = work.begin("main tasks")
         clock.now = 0.050
@@ -205,6 +229,8 @@ import Testing
 
     /// `end` closes the span and any span still open inside it; a span not open is left alone.
     @Test func anEndClosesWhatIsOpenInside() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEndClosesWhatIsOpenInside") }
+
         let clock = Clock(), work = recorder(clock)
         let pass = work.begin("main tasks")
         _ = work.begin("draw")
@@ -220,6 +246,8 @@ import Testing
     /// At the cap the spans older than the window go, at a span begun with none open (a run
     /// loop pass); the kept spans keep their parents.
     @Test func atTheCapTheOldSpansGoAndParentsStay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) atTheCapTheOldSpansGoAndParentsStay") }
+
         let clock = Clock(), work = recorder(clock)
         for _ in 0..<(MainWork.cap - 2) { work.measure("beat") { clock.now += 0.0001 } }
         clock.now = 10
@@ -233,6 +261,8 @@ import Testing
 
     /// Builder 2's list builds: a span timed by its caller nests in the open span.
     @Test func aRecordedSpanNestsInTheOpenOne() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRecordedSpanNestsInTheOpenOne") }
+
         let clock = Clock(), work = recorder(clock)
         let pass = work.begin("main tasks")
         let start = clock.now
@@ -247,6 +277,8 @@ import Testing
 
     /// The move line ends with its two longest steps and the work in each.
     @Test func theMoveLineNamesTheWorkInItsSlowSteps() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMoveLineNamesTheWorkInItsSlowSteps") }
+
         let times = [0, 0.0083, 0.1043, 0.1126, 0.13]
         var asked: [[Double]] = []
         let line = MoveFrames.line("doors open", times: times, screenMax: 120, lowPower: false) { a, b in
@@ -261,6 +293,8 @@ import Testing
 
     /// The Cover Flow gaps line names the work in its two longest late gaps, asked when each ends.
     @Test func theGapsLineNamesTheWorkInTheLateGaps() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theGapsLineNamesTheWorkInTheLateGaps") }
+
         let probe = CoverFlowGlideProbe()
         var asked: [[Double]] = []
         probe.note = { a, b in
@@ -285,6 +319,8 @@ import Testing
     /// gap also says how many display ticks came of those the gap should have had, the largest step
     /// between two ticks, and the covers that landed in it with their decoded MB (new textures).
     @Test func aLateGapSaysWhichTicksCameAndWhatLandedInIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateGapSaysWhichTicksCameAndWhatLandedInIt") }
+
         let probe = CoverFlowGlideProbe()
         probe.note = { _, _ in "(main idle 179 ms, other 0.0 ms)" }
         let period = 1.0 / 120

@@ -6,6 +6,8 @@ import Testing
 /// no saved setting, About stays.
 @Suite struct AboutPressesTests {
     @Test func sevenPressesOnAboutNoLongerTurnOnALab() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) sevenPressesOnAboutNoLongerTurnOnALab") }
+
         var s = mainMenu()
         s.platform = .phone
         s.stack.append(Frame(screen: .settings))

@@ -32,6 +32,8 @@ import Testing
     func paused(_ fx: [Effect]) -> Bool { fx.contains(.pause) }
 
     @Test func aPressDuringAPicksStartDoesNotPause() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPressDuringAPicksStartDoesNotPause") }
+
         var s = phonePick()
         #expect(s.isPlaying && s.loadPending)
         for press in [Action.play, .play, .transport(.playPause)] {
@@ -41,6 +43,8 @@ import Testing
     }
 
     @Test func aPressDuringTheRestoredSongsStartDoesNotPause() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPressDuringTheRestoredSongsStartDoesNotPause") }
+
         var s = phoneRestored()
         let start = send(&s, .transport(.playPause), now: 100)
         #expect(start.contains(.loadAt(trackID: "f2", context: "focus", at: 20, generation: s.playGen)))
@@ -52,6 +56,8 @@ import Testing
     /// CTO point 3: Play before the last run's song is found (`.resumeRead`), Play again, then
     /// the song is found and starts: a press during that start does not pause.
     @Test func anEarlyPlayThenAPressDuringTheStartDoesNotPause() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEarlyPlayThenAPressDuringTheStartDoesNotPause") }
+
         var s = mainMenu()
         s.platform = .phone
         s.resumeWaiting = ResumeSpot(service: .spotify, list: "focus", track: "f2", t: 20)
@@ -67,6 +73,8 @@ import Testing
     /// CTO point 1: the engine reports the start before the sound comes. A press then still
     /// does not pause; once the song's time moved, a press pauses.
     @Test func startingLastsUntilTheTimeMoves() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) startingLastsUntilTheTimeMoves") }
+
         var s = phonePick()
         let gen = s.playGen
         send(&s, .trackChanged("f0", playing: true, generation: gen), now: 102)
@@ -79,6 +87,8 @@ import Testing
     }
 
     @Test func theRestoredSongIsStartingUntilItsTimeMovesPastItsPlace() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRestoredSongIsStartingUntilItsTimeMovesPastItsPlace") }
+
         var s = phoneRestored()
         send(&s, .transport(.playPause), now: 100)
         let gen = s.playGen
@@ -90,6 +100,8 @@ import Testing
 
     /// A start that never reports stops holding Play after `startHold`: a press pauses again.
     @Test func aStartOlderThanEightSecondsPausesAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStartOlderThanEightSecondsPausesAgain") }
+
         var s = phonePick(now: 100)
         #expect(!paused(send(&s, .play, now: 107.9)))
         #expect(paused(send(&s, .play, now: 108.1)) && !s.isPlaying)
@@ -97,6 +109,8 @@ import Testing
 
     /// The Mac keeps today's behavior: a press during the start pauses.
     @Test func theMacStillPausesDuringAStart() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacStillPausesDuringAStart") }
+
         var s = mainMenu()
         send(&s, openFocus(1))
         send(&s, .select, now: 100)
@@ -106,6 +120,8 @@ import Testing
 
     /// A failed load of the restored song: Play loads it again, as before.
     @Test func afterAFailedLoadPlayLoadsAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterAFailedLoadPlayLoadsAgain") }
+
         var s = phoneRestored()
         send(&s, .transport(.playPause), now: 100)
         send(&s, .loadFailed("That song can’t play here", generation: s.playGen), now: 101)
@@ -116,6 +132,8 @@ import Testing
 
     /// A failed pick shows the song from before it, playing: a press pauses that song at once.
     @Test func afterAFailedPickTheOldSongPausesAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterAFailedPickTheOldSongPausesAtOnce") }
+
         var s = phonePick(0, now: 90)
         let gen = s.playGen
         send(&s, .trackChanged("f0", playing: true, generation: gen), .position(5, generation: gen), now: 92)
@@ -128,6 +146,8 @@ import Testing
 
     /// After the start, Pause and Play work as before.
     @Test func aPressAfterAPauseStillResumes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPressAfterAPauseStillResumes") }
+
         var s = phonePick()
         let gen = s.playGen
         send(&s, .trackChanged("f0", playing: true, generation: gen), .position(1, generation: gen), now: 102)
@@ -140,6 +160,8 @@ import Testing
 /// two "playing" reports. Play presses stay ignored until the time moves, then pause.
 @Suite struct PlayDuringStartPausedReportTests {
     @Test func twoPlayingReportsKeepTheMarkAndTheHold() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) twoPlayingReportsKeepTheMarkAndTheHold") }
+
         var s = mainMenu()
         s.platform = .phone
         send(&s, openFocus(1))

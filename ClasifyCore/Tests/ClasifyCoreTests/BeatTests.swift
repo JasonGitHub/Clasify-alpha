@@ -16,6 +16,8 @@ import Testing
     }
 
     @Test func aCalmMacBeatOnlyPrefetchesCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCalmMacBeatOnlyPrefetchesCovers") }
+
         var beat = Beat()
         let s = calm(.mac)
         #expect(!s.tickDue(at: 100))
@@ -24,6 +26,8 @@ import Testing
 
     /// Today's order on the Mac, all steps at once.
     @Test func theMacOrderIsWarmPrefetchLookTickDayRaise() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacOrderIsWarmPrefetchLookTickDayRaise") }
+
         var beat = Beat()
         var s = calm(.mac)
         s.signedIn = true; s.service = .spotify
@@ -37,6 +41,8 @@ import Testing
 
     /// The pre-warm goes out once on each edge, and never for Apple Music or the store app.
     @Test func thePrewarmFollowsTheSpotifySignInEdges() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePrewarmFollowsTheSpotifySignInEdges") }
+
         var beat = Beat()
         var s = calm(.mac)
         s.signedIn = true; s.service = .spotify
@@ -52,6 +58,8 @@ import Testing
 
     /// While the Spotify App screen shows, the Mac looks for the app every 3 s, not on every beat.
     @Test func theSpotifyAppLookIsEveryThreeSeconds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSpotifyAppLookIsEveryThreeSeconds") }
+
         var beat = Beat()
         var s = calm(.mac)
         s.stack = [Frame(screen: .spotifyApp)]
@@ -68,6 +76,8 @@ import Testing
     /// The window comes to the front once per beat edge; never on "You’re all set" or while the
     /// browser leads.
     @Test func theWindowRaisesOncePerEdge() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWindowRaisesOncePerEdge") }
+
         var beat = Beat()
         var s = calm(.mac)
         s.beatUntil = 500
@@ -86,6 +96,8 @@ import Testing
     }
 
     @Test func theMacSendsTheDayPartOnlyWhenDue() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacSendsTheDayPartOnlyWhenDue") }
+
         var beat = Beat()
         var s = calm(.mac)
         #expect(!sends(beat.mac(s, now: 100)).contains(.daySend))
@@ -95,6 +107,8 @@ import Testing
 
     /// The phone: today's order, no day part (no analytics), no Mac steps.
     @Test func thePhoneOrderIsPrefetchCoversLockTouchTickBadge() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneOrderIsPrefetchCoversLockTouchTickBadge") }
+
         let beat = Beat()
         var s = calm(.phone)
         s.daySendAt = 0  // due, but the phone never sends it
@@ -108,6 +122,8 @@ import Testing
     /// CLA-226: a held finger counts as a touch only with Keep Screen On, and not while dark (the
     /// touch that lights the screen does that).
     @Test func aHeldFingerIsATouchOnlyWhileLitWithKeepScreenOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aHeldFingerIsATouchOnlyWhileLitWithKeepScreenOn") }
+
         let beat = Beat()
         var s = calm(.phone)
         #expect(!sends(beat.phone(s, now: 1, fingerDown: true)).contains(.touchDown))  // Keep Screen On off
@@ -120,6 +136,8 @@ import Testing
 
     /// After the sends: brightness, idle timer, then the battery line, from the new state.
     @Test func afterTheSendsThePhoneFollowsDarkAndKeepAwake() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterTheSendsThePhoneFollowsDarkAndKeepAwake") }
+
         let beat = Beat()
         var s = calm(.phone)
         s.backlightDark = true
@@ -131,6 +149,8 @@ import Testing
     /// CLA-318: the quality mark line reads the copy from the top of the beat, so it is in the
     /// first list, after the sends; it is never in the after list.
     @Test func theBadgeLineUsesTheStateBeforeTheSends() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theBadgeLineUsesTheStateBeforeTheSends") }
+
         let beat = Beat()
         var s = calm(.phone)
         #expect(beat.phone(s, now: 100, fingerDown: false).last == .badgeLog)
@@ -140,6 +160,8 @@ import Testing
     }
 
     @Test func theBeatIsAQuarterSecond() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theBeatIsAQuarterSecond") }
+
         #expect(Beat.every == .milliseconds(250) && Beat.spotifyLookEvery == 3)
     }
 }

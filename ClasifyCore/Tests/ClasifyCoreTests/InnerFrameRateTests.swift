@@ -23,12 +23,16 @@ import Testing
     }
 
     @Test func atRestNothingIsAsked() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) atRestNothingIsAsked") }
+
         let s = Self.resting()
         #expect(s.innerLook == .albums)
         #expect(InnerFrameRate.until(s, at: 103, reduceMotion: false) == nil)
     }
 
     @Test func aGlideAsksUntilItRests() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aGlideAsksUntilItRests") }
+
         var s = Self.resting()
         _ = reduce(&s, .flowTap(index: 6), Self.at(103))
         let glide = try #require(s.inner.glide)
@@ -41,6 +45,8 @@ import Testing
     }
 
     @Test func theOpenAndTheCloseAskUntilTheyRest() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theOpenAndTheCloseAskUntilTheyRest") }
+
         var s = Self.resting()
         _ = reduce(&s, .flowTap(index: 4), Self.at(103))  // opens
         let open = try #require(s.inner.move)
@@ -52,6 +58,8 @@ import Testing
     }
 
     @Test func aFingerAsksForAMomentAfterEachMove() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFingerAsksForAMomentAfterEachMove") }
+
         var s = Self.resting()
         _ = reduce(&s, .flowDrag(travel: -0.2), Self.at(103))
         #expect(InnerFrameRate.until(s, at: 103, reduceMotion: false) == 103 + InnerFrameRate.fingerLinger)
@@ -68,6 +76,8 @@ import Testing
     }
 
     @Test func noAlbumScreenAsksNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noAlbumScreenAsksNothing") }
+
         var s = Self.resting()
         _ = reduce(&s, .flowTap(index: 6), Self.at(103))
         _ = reduce(&s, .screenShape(.tall), Self.at(103))
@@ -75,6 +85,8 @@ import Testing
     }
 
     @Test func theRequestAsksUntilItsTimeAndNeverWhileHeld() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRequestAsksUntilItsTimeAndNeverWhileHeld") }
+
         var r = FrameRateRequest(enabled: true)
         r.inner(until: 10.5, at: 10)
         #expect(r.innerOn(at: 10) && r.wanted(at: 10.4, gliding: false))

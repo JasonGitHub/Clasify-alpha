@@ -29,6 +29,8 @@ import Testing
     func large(_ range: ClosedRange<Int>) -> Set<String> { Set(range.map { "L\($0)" }) }
 
     @Test func theMainMenuHoldsItsSetAndTheNextBothSizes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMainMenuHoldsItsSetAndTheNextBothSizes") }
+
         var s = mainMenu()
         s.mainArt = [Track(id: "m", title: "m", artist: "a", duration: 1, coverID: "m1", largeCoverID: "M1")]
         s.nextArt = [Track(id: "n", title: "n", artist: "a", duration: 1, coverID: "n1", largeCoverID: "N1")]
@@ -39,6 +41,8 @@ import Testing
     }
 
     @Test func coverFlowHoldsTheMiddleAndSevenOnEachSideAndTheLargeNearTheMiddle() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowHoldsTheMiddleAndSevenOnEachSideAndTheLargeNearTheMiddle") }
+
         let s = phoneFlow()
         // Small: 13...27. Large: 18...22 and the playing song's. The next song's small cover is s21.
         #expect(s.coversInUse(large: true, now: 200) == small(13...27).union(large(18...22)))
@@ -49,6 +53,8 @@ import Testing
     /// where it shows, not around `sel`: between two places, 7 beyond each of the two nearest,
     /// and the large covers around the nearest place.
     @Test func aDragHoldsTheCoversAroundWhereTheStripShows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDragHoldsTheCoversAroundWhereTheStripShows") }
+
         var s = phoneFlow()
         s.flowGesture = .drag(start: 19.5, travel: 0)
         #expect(s.coverFlowShownPos(at: 200) == 19.5)
@@ -65,6 +71,8 @@ import Testing
     }
 
     @Test func theSongPanelKeepsCoverFlowsCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSongPanelKeepsCoverFlowsCovers") }
+
         var s = phoneFlow()
         s.stack.append(Frame(screen: .albumPanel(album: "spotify:album:20")))
         #expect(s.coversInUse(large: true, now: 200) == small(13...27).union(large(18...22)))
@@ -73,6 +81,8 @@ import Testing
     /// Now Playing that was not reached by the cover's flight (the song is from Liked Songs, not
     /// the middle album): Cover Flow's strip is not drawn, so only the playing and next songs.
     @Test func plainNowPlayingOverCoverFlowHoldsOnlyThePlayingSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) plainNowPlayingOverCoverFlowHoldsOnlyThePlayingSong") }
+
         var s = phoneFlow()
         s.stack.append(Frame(screen: .now))
         #expect(!s.nowOverCovers && s.coverFlowHeldFrame == nil)
@@ -84,6 +94,8 @@ import Testing
     /// strip built under it for the flight back, so its covers stay in use, from the covers
     /// (`nowOverCovers`) and from the song panel (`nowOverPanel`).
     @Test func nowPlayingReachedByTheFlightHoldsCoverFlowsCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) nowPlayingReachedByTheFlightHoldsCoverFlowsCovers") }
+
         var s = phoneFlow()
         s.current = TrackRef(playlist: "spotify:album:20", track: "t20")
         var covers = s
@@ -113,6 +125,8 @@ import Testing
     }
 
     @Test func theLastSongHasNoNextCover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLastSongHasNoNextCover") }
+
         var s = library()
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "t39")
         s.stack.append(Frame(screen: .now))
@@ -120,6 +134,8 @@ import Testing
     }
 
     @Test func thePayScreenHoldsTheWaitingSongsCover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePayScreenHoldsTheWaitingSongsCover") }
+
         var s = mainMenu()
         s.payTrack = Track(id: "p", title: "p", artist: "a", duration: 1, coverID: "p1", largeCoverID: "P1")
         s.stack.append(Frame(screen: .pay))
@@ -138,6 +154,8 @@ import Testing
     }
 
     @Test func theHoldSwitchesOnlyWhenTheNewSetIsLoadedAndKeepsTheOldOneForTheFade() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theHoldSwitchesOnlyWhenTheNewSetIsLoadedAndKeepsTheOldOneForTheFade") }
+
         var hold = MainArtHold()
         var loaded: Set<String> = []
         // The first set: nothing shown yet, so it switches at once.
@@ -154,6 +172,8 @@ import Testing
     }
 
     @Test func onThePhoneTheLargeCoverDecidesTheSwitch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onThePhoneTheLargeCoverDecidesTheSwitch") }
+
         var hold = MainArtHold()
         var loaded: Set<String> = []
         #expect(hold.held(in: menu("m1", "M1"), large: true, now: 0) { loaded.contains($0) } == ["M1"])
@@ -164,6 +184,8 @@ import Testing
     }
 
     @Test func leavingTheMenuKeepsItsCoversWhileTheNextScreenSlidesIn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) leavingTheMenuKeepsItsCoversWhileTheNextScreenSlidesIn") }
+
         var hold = MainArtHold()
         var s = menu("m1", "M1")
         _ = hold.held(in: s, large: false, now: 0) { _ in false }
@@ -180,6 +202,8 @@ import Testing
 /// Plan 3 PR 3: covers that leave the covers in use stay held while the screen slides out.
 @Suite struct CoverLeaveHoldTests {
     @Test func aCoverThatLeavesStaysHeldForTheSlide() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoverThatLeavesStaysHeldForTheSlide") }
+
         var hold = CoverLeaveHold()
         #expect(hold.held(inUse: ["a", "b"], now: 0) == ["a", "b"])
         #expect(hold.held(inUse: ["b", "c"], now: 1) == ["a", "b", "c"])
@@ -193,6 +217,8 @@ import Testing
     }
 
     @Test func leavingCoverFlowKeepsItsStripForTheDoors() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) leavingCoverFlowKeepsItsStripForTheDoors") }
+
         var s = withCoverFlow((0..<40).map { "Album " + ($0 < 10 ? "0" : "") + "\($0)" })
         s.library[0].tracks = s.library[0].tracks.enumerated().map { i, t in
             Track(id: t.id, title: t.title, artist: t.artist, duration: t.duration, coverID: "s\(i)", album: t.album)

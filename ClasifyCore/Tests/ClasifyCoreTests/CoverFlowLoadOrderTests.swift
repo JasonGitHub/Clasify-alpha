@@ -22,6 +22,8 @@ import Testing
     /// none of them outside the line's limit. The drawn ones the order around `sel` lacks come
     /// right after its large covers, nearest to the shown place first, before the ring.
     @Test func coversDrawnAwayFromSelJoinTheLineBeforeTheRing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coversDrawnAwayFromSelJoinTheLineBeforeTheRing") }
+
         var s = hundred()
         s.top.sel = 50
         s.flowGesture = .drag(start: 47.4, travel: 0)  // shows 47.4: sel is 2.6 places ahead
@@ -43,6 +45,8 @@ import Testing
     }
 
     @Test func theMiddlesLargeCoverComesFirstThenTheDrawnSmallOnesThenTheOtherLargeOnesThenTheRing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMiddlesLargeCoverComesFirstThenTheDrawnSmallOnesThenTheOtherLargeOnesThenTheRing") }
+
         var s = hundred()
         #expect(s.top.screen == .coverFlow)
         s.top.sel = 50
@@ -58,6 +62,8 @@ import Testing
     }
 
     @Test func theLargeCoversFollowTheWayOfTheSpin() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLargeCoversFollowTheWayOfTheSpin") }
+
         var s = hundred()
         s.top.sel = 50
         let order = s.coverFlowLoadOrder(near: 30, ahead: -1)
@@ -66,6 +72,8 @@ import Testing
     }
 
     @Test func withNoRingOnlyTheDrawnCoversLoad() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withNoRingOnlyTheDrawnCoversLoad") }
+
         var s = hundred()
         s.top.sel = 50
         let order = s.coverFlowLoadOrder(near: 0, ahead: 1)  // after a memory warning
@@ -74,6 +82,8 @@ import Testing
     }
 
     @Test func theEndsGiveOnlyTheAlbumsThatExist() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theEndsGiveOnlyTheAlbumsThatExist") }
+
         var s = hundred()
         s.top.sel = 0
         let order = s.coverFlowLoadOrder(near: 30, ahead: -1)
@@ -82,12 +92,16 @@ import Testing
     }
 
     @Test func nothingWhenCoverFlowIsClosed() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) nothingWhenCoverFlowIsClosed") }
+
         var s = hundred()
         send(&s, .menu, now: 151)
         #expect(s.coverFlowLoadOrder(near: 30, ahead: 1).isEmpty)
     }
 
     @Test func theVisibleCoversLeaveOutTheClearOnesSevenPlacesOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theVisibleCoversLeaveOutTheClearOnesSevenPlacesOut") }
+
         var s = hundred()
         s.top.sel = 50
         let visible = s.coverFlowVisibleCovers
@@ -102,6 +116,8 @@ import Testing
     /// CLA-308 (letter strip taken out, Jason 01:29 JST 12-18): the phone loads the same covers,
     /// in the same order, as the Mac; no cover per letter is added at the end.
     @Test func thePhoneLoadsNoLetterCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneLoadsNoLetterCovers") }
+
         var s = withCoverFlow((0..<100).map { "\(["A", "B", "C", "D"][$0 / 25])\($0 < 10 ? "0" : "")\($0)" })
         s.library[0].tracks = s.library[0].tracks.enumerated().map { i, t in
             var t = t

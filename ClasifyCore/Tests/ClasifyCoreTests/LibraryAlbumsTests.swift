@@ -23,6 +23,8 @@ import Testing
     }
 
     @Test func eachServiceNamesItsAlbumsList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachServiceNamesItsAlbumsList") }
+
         #expect(LibraryWords.spotify.albumsList == Playlist.likedSongsID)
         #expect(LibraryWords.appleMusic.albumsList == Playlist.libraryID)
         var s = mainMenu()
@@ -35,6 +37,8 @@ import Testing
     }
 
     @Test func albumsOnAppleMusicReadTheWholeLibrary() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) albumsOnAppleMusicReadTheWholeLibrary") }
+
         var s = appleMenu()
         // CLA-250: with the Library setting All, the All list reads quietly too, for its albums.
         #expect(send(&s, .wheel(3), .select) == [.fetchTracks(token: 1, playlist: Playlist.libraryID),
@@ -53,6 +57,8 @@ import Testing
     }
 
     @Test func aSongOfALibraryAlbumPlaysInTheAlbumNotTheLibrary() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongOfALibraryAlbumPlaysInTheAlbumNotTheLibrary") }
+
         var s = appleMenu()
         send(&s, .wheel(3), .select, .tracksLoaded(token: 1, playlist: Playlist.libraryID, tracks: Self.songs))
         #expect(send(&s, .select) == [.fetchTracks(token: 2, playlist: Self.album.id)])
@@ -63,6 +69,8 @@ import Testing
     }
 
     @Test func theLibraryIsNeverAPlaylistRowOrCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLibraryIsNeverAPlaylistRowOrCount") }
+
         var s = appleMenu()
         send(&s, .wheel(3), .select, .tracksLoaded(token: 1, playlist: Playlist.libraryID, tracks: Self.songs), .menu)
         #expect(Playlist.isHidden(Playlist.libraryID) && Playlist.isHidden(Playlist.likedSongsID))
@@ -77,6 +85,8 @@ import Testing
     }
 
     @Test func afterSetupOnAppleMusicTheMainMenuHasCoversAndShuffleSongsReadsAllSongsFirst() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterSetupOnAppleMusicTheMainMenuHasCoversAndShuffleSongsReadsAllSongsFirst") }
+
         var s = appleMenu()
         s.songsScope = .libraryOnly  // CLA-223: the Songs setting All reads `Playlist.allSongsID` instead
         // Setup read only the library: Favorite Songs is not read yet.
@@ -96,6 +106,8 @@ import Testing
     }
 
     @Test func aRelaunchOnAppleMusicKeepsTheLibraryThatTheMainMenuReadsForCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRelaunchOnAppleMusicKeepsTheLibraryThatTheMainMenuReadsForCovers") }
+
         var s = appleMenu()
         s.artReads = [:]
         send(&s, .wheel(3), now: 101)  // Albums
@@ -109,6 +121,8 @@ import Testing
     }
 
     @Test func aLibraryRereadUpdatesTheReadAlbumsSoTheScreenMatchesTheQueue() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLibraryRereadUpdatesTheReadAlbumsSoTheScreenMatchesTheQueue") }
+
         var s = appleMenu()
         send(&s, .wheel(3), .select, .tracksLoaded(token: 1, playlist: Playlist.libraryID, tracks: Self.songs))
         send(&s, .select, .tracksLoaded(token: 2, playlist: Self.album.id, tracks: [Self.songs[1], Self.songs[0], Self.songs[2]]))
@@ -123,6 +137,8 @@ import Testing
     }
 
     @Test func aCompilationStaysOneAlbumWithItsAlbumArtist() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCompilationStaysOneAlbumWithItsAlbumArtist") }
+
         var s = appleMenu()
         let mix = Album(id: "applemusic:album:123", name: "Mix", artist: "Various Artists")
         let songs = [
@@ -136,6 +152,8 @@ import Testing
     }
 
     @Test func aStaleAlbumsScreenRereadsTheLibrary() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStaleAlbumsScreenRereadsTheLibrary") }
+
         var s = appleMenu()
         send(&s, .wheel(3), .select, .tracksLoaded(token: 1, playlist: Playlist.libraryID, tracks: Self.songs), .menu)
         #expect(send(&s, .select, now: 1000) == [.refreshTracks(playlist: Playlist.libraryID)])

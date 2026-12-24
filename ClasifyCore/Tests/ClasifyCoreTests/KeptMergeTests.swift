@@ -118,6 +118,8 @@ import Testing
     struct Song: Equatable { let id: String }
 
     @Test func theLibraryComesFirstThenEachPlaylistsNewSongsOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLibraryComesFirstThenEachPlaylistsNewSongsOnce") }
+
         let library = [Song(id: "a"), Song(id: "b")]
         let playlists: [[Song]?] = [[Song(id: "b"), Song(id: "c")], nil, [Song(id: "c"), Song(id: "d"), Song(id: "a")]]
         let merged = MergedSongs.merge(library: library, playlists: playlists, id: \.id)
@@ -125,12 +127,16 @@ import Testing
     }
 
     @Test func emptyInputsGiveAnEmptyList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) emptyInputsGiveAnEmptyList") }
+
         #expect(MergedSongs.merge(library: [Song](), playlists: [], id: \.id).isEmpty)
         #expect(MergedSongs.merge(library: [Song](), playlists: [nil, []], id: \.id).isEmpty)
     }
 
     /// As the old code: a library list with the same ID twice keeps both.
     @Test func theLibraryListIsKeptAsItIs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLibraryListIsKeptAsItIs") }
+
         let library = [Song(id: "a"), Song(id: "a")]
         let merged = MergedSongs.merge(library: library, playlists: [[Song(id: "a")]], id: \.id)
         #expect(merged.map(\.id) == ["a", "a"])
@@ -153,6 +159,8 @@ import Testing
 
     /// The old inline title order: each key's ID set to its place, `Track.titleOrder`, back to places.
     @Test func theTitleOrderIsTheOldOne() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTitleOrderIsTheOldOne") }
+
         let keys = Self.keys
         let old = Track.titleOrder(keys.enumerated().map { var k = $1; k.id = String($0); return k }).compactMap { Int($0.id) }
         #expect(MergedSongs.titleOrder(keys) == old)
@@ -160,6 +168,8 @@ import Testing
 
     /// The old inline `outsideArtist`: filter by artist or album artist, `Track.artistOrder`.
     @Test func theOutsideArtistPickIsTheOldOne() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theOutsideArtistPickIsTheOldOne") }
+
         let keys = Self.keys
         let ided = keys.enumerated().map { var k = $1; k.id = String($0); return k }
         let old = Track.artistOrder(ided.filter {
@@ -171,6 +181,8 @@ import Testing
     }
 
     @Test func anArtistWithNoSongsPicksNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anArtistWithNoSongsPicksNothing") }
+
         #expect(OutsideArtistPick.pick(name: "Nobody", keys: Self.keys).isEmpty)
         #expect(OutsideArtistPick.pick(name: "Abel", keys: []).isEmpty)
     }

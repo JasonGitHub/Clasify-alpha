@@ -5,6 +5,8 @@ import Testing
 /// Prints the time of one call; the CI log shows the numbers (debug build, Linux runner).
 @Suite struct AlbumsSpeedTests {
     @Test func albumListTimings() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) albumListTimings") }
+
         func album(_ id: String, _ name: String, _ artist: String) -> Album {
             Album(id: "applemusic:album:" + id, name: name, artist: artist)
         }

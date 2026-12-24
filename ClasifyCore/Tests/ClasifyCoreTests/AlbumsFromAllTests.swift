@@ -46,6 +46,8 @@ import Testing
     func shown(_ s: AppState) -> [String] { s.albums.map { "\($0.name) / \($0.artist ?? "")" } }
 
     @Test func withAllAlbumsAlsoShowThePlaylistSongsAlbums() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withAllAlbumsAlsoShowThePlaylistSongsAlbums") }
+
         let s = state()
         #expect(s.albumsHaveAll)
         #expect(shown(s) == ["Aja / Steely Dan", "Blue / Joni Mitchell", "Greatest Hits / ABBA", "Greatest Hits / Queen", "Now 80s / Various Artists"])
@@ -59,6 +61,8 @@ import Testing
     }
 
     @Test func libraryOnlyAndSpotifyKeepTheLibraryAlbumsOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) libraryOnlyAndSpotifyKeepTheLibraryAlbumsOnly") }
+
         var s = state()
         s.songsScope = .libraryOnly
         #expect(!s.albumsHaveAll)
@@ -69,6 +73,8 @@ import Testing
     }
 
     @Test func albumsShowTheLibraryFirstAndReadTheAllListQuietly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) albumsShowTheLibraryFirstAndReadTheAllListQuietly") }
+
         var s = state(allRead: false)
         #expect(shown(s).count == 3)
         s.top.sel = s.rows(for: s.top).firstIndex(of: .albums) ?? -1
@@ -88,6 +94,8 @@ import Testing
     /// Codex on #756: Albums opened while the stored login comes back reads the All list
     /// when the login is back.
     @Test func albumsOpenedDuringTheLoginCheckReadTheAllListAfterIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) albumsOpenedDuringTheLoginCheckReadTheAllListAfterIt") }
+
         var s = state(allRead: false)
         s.signedIn = false; s.restoring = true; s.authAttempt = 1
         s.top.sel = s.rows(for: s.top).firstIndex(of: .albums) ?? -1
@@ -97,6 +105,8 @@ import Testing
     }
 
     @Test func coverFlowKeepsItsMiddleAlbumWhenTheAllListComes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowKeepsItsMiddleAlbumWhenTheAllListComes") }
+
         var s = state(allRead: false)
         s.coverFlowShows = .albumsOnly
         s.top.sel = s.rows(for: s.top).firstIndex(of: .coverFlow) ?? -1
@@ -108,6 +118,8 @@ import Testing
     }
 
     @Test func aRereadOfTheAllListKeepsTheSelectedAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRereadOfTheAllListKeepsTheSelectedAlbum") }
+
         var s = state()
         s.stack.append(Frame(screen: .albums))
         s.top.sel = s.rows(for: s.top).firstIndex(of: .album(Self.queen.id)) ?? -1
@@ -120,6 +132,8 @@ import Testing
     /// Codex on #756: an opened album that only playlists have keeps its songs when the library
     /// is read again, and changes with the All list.
     @Test func anOpenedOutsideAlbumKeepsItsSongsWhenTheLibraryIsReadAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOpenedOutsideAlbumKeepsItsSongsWhenTheLibraryIsReadAgain") }
+
         var s = state()
         let aja = Self.own("Aja", "Steely Dan").id
         s.library.append(Playlist(id: aja, name: "", tracks: s.tracks(in: aja)))
@@ -147,6 +161,8 @@ import Testing
     /// have) leaves the playlists and comes back. Its next open reads again, so the screen rows are
     /// the read's songs, the same list in the same order that the player queues.
     @Test func anOutsideAlbumThatComesBackShowsTheSameSongsAsTheQueue() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOutsideAlbumThatComesBackShowsTheSameSongsAsTheQueue") }
+
         var s = state()
         let ajaAlbum = Self.own("Aja", "Steely Dan"), aja = ajaAlbum.id
         let catalog = (1...3).map { (n: Int) in Self.song("aja\(n)", "Steely Dan", ajaAlbum, n) }  // aja3: catalog only
@@ -167,6 +183,8 @@ import Testing
     /// CTO on #756: the album lists are kept (`AlbumListCache`) and follow every input: a reread
     /// of the All list, the Library setting, the Cover Flow setting, log out, and a state copy.
     @Test func theKeptAlbumListsFollowTheirInputs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theKeptAlbumListsFollowTheirInputs") }
+
         var s = state()
         let aja = Self.own("Aja", "Steely Dan").id
         #expect(s.albums.count == 5 && s.coverFlowAlbums.count == 5 && s.album(aja) != nil)
@@ -193,6 +211,8 @@ import Testing
 
     /// Codex on #756: a playlist change makes the All list old; Albums reads it again on open.
     @Test func albumsReadAnOldAllListAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) albumsReadAnOldAllListAgain") }
+
         var s = state()
         s.readAt[Playlist.allSongsID] = -.infinity
         s.top.sel = s.rows(for: s.top).firstIndex(of: .albums) ?? -1

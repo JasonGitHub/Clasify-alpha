@@ -47,6 +47,8 @@ import Testing
     }
 
     @Test func aDragTicksOncePerAlbumThatComesToTheMiddle() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDragTicksOncePerAlbumThatComesToTheMiddle") }
+
         let p = Phone()
         p.fingers([0.0, -0.3].map { Action.flowDrag(travel: $0) })
         #expect(p.ticks.isEmpty)  // still album 4
@@ -57,6 +59,8 @@ import Testing
     }
 
     @Test func aDragPastTheEndIsSilent() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDragPastTheEndIsSilent") }
+
         let p = Phone(middle: 0)
         p.fingers([0.0, 0.5, 1.5, 3].map { Action.flowDrag(travel: $0) })  // the give before the first album
         #expect(p.ticks.isEmpty && p.store.state.innerIndex == 0)
@@ -65,6 +69,8 @@ import Testing
     }
 
     @Test func aDragTicksAtMostEvery25ms() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDragTicksAtMostEvery25ms") }
+
         let p = Phone()
         p.fingers([0.0, -3].map { Action.flowDrag(travel: $0) }, gap: 0.005)  // three albums in one move
         p.fingers([-4.0].map { Action.flowDrag(travel: $0) }, gap: 0.005)  // one more, 5 ms later
@@ -136,6 +142,8 @@ import Testing
     /// Codex on #1238: during a glide, the album in the middle now (not the glide's end) opens
     /// on a tap, and that tap is the press: the phone's press tap, no store step.
     @Test func aTapOnTheAlbumInTheMiddleDuringAGlideIsThePress() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTapOnTheAlbumInTheMiddleDuringAGlideIsThePress") }
+
         let p = Phone()
         p.fingers([.flowTap(index: 8)], gap: 0.05)
         let s = p.store.state, now = p.clock.now, middle = s.innerMiddle(at: now)
@@ -155,6 +163,8 @@ import Testing
     }
 
     @Test func thePressesTapBeforeTheStore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePressesTapBeforeTheStore") }
+
         let p = Phone()
         let s = p.store.state
         #expect(HapticFeel.inputEvent(.flowTap(index: 4), in: s, at: 100) == .press)  // the middle: opens

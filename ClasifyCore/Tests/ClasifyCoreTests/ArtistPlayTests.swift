@@ -28,6 +28,8 @@ import Testing
     }
 
     @Test func spotifyStartsThePopularSongsAsAPressOnTheFirstOne() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) spotifyStartsThePopularSongsAsAPressOnTheFirstOne") }
+
         var s = onSpotifyArtists()
         let press = firstSongPress(s, Self.low, Self.popular)
         #expect(send(&s, .play) == [.fetchTracks(token: 2, playlist: Self.low)])
@@ -43,6 +45,8 @@ import Testing
     }
 
     @Test func spotifyWithPopularOffStartsTheLikedSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) spotifyWithPopularOffStartsTheLikedSongs") }
+
         // With `artists.popular` off, the Library gives the artist's liked songs: the first of them starts.
         var s = onSpotifyArtists()
         let songs = SpotifyArtists.songs(of: Self.low, in: Self.liked)
@@ -53,6 +57,8 @@ import Testing
     }
 
     @Test func anArtistThatWasReadStartsAtOnceOverArtists() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anArtistThatWasReadStartsAtOnceOverArtists") }
+
         var s = onSpotifyArtists()
         send(&s, .select, .tracksLoaded(token: 2, playlist: Self.low, tracks: Self.popular), .menu)
         #expect(send(&s, .play).filter(\.isNotTrack).contains(.load(trackID: "spotify:track:hit", context: Self.low, autoplay: true, generation: 1)))
@@ -62,6 +68,8 @@ import Testing
     }
 
     @Test func selectStillOpensTheArtistsSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) selectStillOpensTheArtistsSongs") }
+
         var s = onSpotifyArtists()
         #expect(send(&s, .select) == [.fetchTracks(token: 2, playlist: Self.low)] && s.startToken == nil)
         send(&s, .tracksLoaded(token: 2, playlist: Self.low, tracks: Self.popular))
@@ -69,6 +77,8 @@ import Testing
     }
 
     @Test func aWaitingStartStaysAndALateAnswerStartsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aWaitingStartStaysAndALateAnswerStartsNothing") }
+
         var s = onSpotifyArtists()
         send(&s, .play)
         #expect(send(&s, .play) == [] && s.startToken == 2)  // a second Play while it reads changes nothing
@@ -77,6 +87,8 @@ import Testing
     }
 
     @Test func offlineItShowsTheToastAndOpensNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineItShowsTheToastAndOpensNothing") }
+
         var s = onSpotifyArtists()
         send(&s, .offline(true))
         #expect(send(&s, .play) == [] && s.toast == "You’re offline right now")
@@ -84,6 +96,8 @@ import Testing
     }
 
     @Test func anEmptyArtistPlaysNothingAndShowsItsList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEmptyArtistPlaysNothingAndShowsItsList") }
+
         var s = onSpotifyArtists()
         send(&s, .play, .tracksLoaded(token: 2, playlist: Self.low, tracks: []))
         #expect(s.top.screen == .tracks(playlist: Self.low) && s.current == nil && s.startToken == nil)
@@ -92,6 +106,8 @@ import Testing
     }
 
     @Test func appleMusicStartsTheArtistsSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) appleMusicStartsTheArtistsSongs") }
+
         var s = LibraryRowsTests().withRows()
         send(&s, .wheel(2), .select, .artistsLoaded(token: 1, artists: LibraryRowsTests.artists))
         let id = LibraryRowsTests.ids.c  // 2Pac, the first in name order
@@ -103,6 +119,8 @@ import Testing
     }
 
     @Test func onThisMacStartsTheArtistsSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onThisMacStartsTheArtistsSongs") }
+
         var s = LocalRereadTests().onThisMac()
         let band = Playlist(id: LocalID.artist("Band"), name: "Band", tracks: [])
         let row = s.rows(for: s.top).firstIndex(of: .artists) ?? -1
@@ -118,6 +136,8 @@ import Testing
     }
 
     @Test func searchAndPlaylistRowsDoNotChange() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) searchAndPlaylistRowsDoNotChange") }
+
         // Search: an artist result still starts that artist; a song result still plays that song.
         var s = mainMenu()
         s.artists = SpotifyArtists.list(Self.liked); s.artistsLoaded = true

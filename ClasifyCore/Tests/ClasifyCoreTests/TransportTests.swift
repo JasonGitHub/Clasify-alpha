@@ -13,6 +13,8 @@ import Testing
     }
 
     @Test func onCoverFlowTheButtonsMoveTheAlbumsButTheLockKeysSkipTheSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onCoverFlowTheButtonsMoveTheAlbumsButTheLockKeysSkipTheSong") }
+
         var s = onCoverFlowWhileASongPlays()
         #expect(s.top.screen == .coverFlow)
         let sel = s.top.sel
@@ -29,6 +31,8 @@ import Testing
     }
 
     @Test func theLockPlayPausePausesTheSongAndStartsNoSelectedList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLockPlayPausePausesTheSongAndStartsNoSelectedList") }
+
         var s = onCoverFlowWhileASongPlays()
         // The device's Play here would start the middle album; the lock card's pauses.
         #expect(send(&s, .transport(.playPause), now: 151) == [.pause])
@@ -38,6 +42,8 @@ import Testing
     }
 
     @Test func aLockPauseDropsAnAlbumStartThatWaitsForItsRead() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLockPauseDropsAnAlbumStartThatWaitsForItsRead") }
+
         var s = onCoverFlowWhileASongPlays()
         // Play on an album not read yet: it reads behind the covers, then would start.
         send(&s, .play, now: 151)
@@ -54,6 +60,8 @@ import Testing
     }
 
     @Test func theLockPrevRestartsASongPast3Seconds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLockPrevRestartsASongPast3Seconds") }
+
         var s = onCoverFlowWhileASongPlays()
         s.t = 40
         let gen = s.playGen
@@ -62,6 +70,8 @@ import Testing
     }
 
     @Test func withNoSongTheLockKeysDoNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withNoSongTheLockKeysDoNothing") }
+
         var s = withCoverFlow(tenAlbums)
         #expect(send(&s, .transport(.playPause), .transport(.next), .transport(.prev), now: 150) == [])
         #expect(s.current == nil && !s.isPlaying)

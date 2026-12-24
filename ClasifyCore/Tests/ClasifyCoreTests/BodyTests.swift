@@ -19,6 +19,8 @@ import Testing
     }
 
     @Test func offTheRowsAndColorsAreTheClassicsAndANanoChoiceIsIgnored() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offTheRowsAndColorsAreTheClassicsAndANanoChoiceIsIgnored") }
+
         var s = settings(flag: false)
         #expect(s.rows(for: s.top) == [.service, .shuffle, .repeatMode, .deviceColor, .clicker, .menuBar, .about, .logOut])
         s.body = .nano; s.nanoColor = .pink  // a nano chosen before the flag went off
@@ -30,6 +32,8 @@ import Testing
     }
 
     @Test func onTheBodyRowIsAboveColorAndTheDeviceKeepsItsOneColor() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onTheBodyRowIsAboveColorAndTheDeviceKeepsItsOneColor") }
+
         var s = settings(flag: true)
         #expect(s.rows(for: s.top) == [.service, .shuffle, .repeatMode, .body, .deviceColor, .clicker, .menuBar, .about, .logOut])
         select(&s, .body)
@@ -49,6 +53,8 @@ import Testing
     }
 
     @Test func theColorStepListsTheShownBodysColors() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theColorStepListsTheShownBodysColors") }
+
         var s = activatedMac()
         s.bodyOn = true; s.body = .nano; s.nanoColor = .green
         send(&s, .spotifyAppFound(true), .launch, .restored(token: 1, ok: false), .select, .select)  // Hello, then Nano on Pick Your myPod
@@ -65,6 +71,8 @@ import Testing
     /// The classic never holds or shows a nano color: a saved one, a set one, or the flag
     /// turned off after a nano pick.
     @Test func theClassicNeverHasANanoColor() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theClassicNeverHasANanoColor") }
+
         let store = FakeSettings()
         store.values = ["settings.deviceColor": "Pink"]
         #expect(Settings(from: store).deviceColor == .black)
@@ -85,6 +93,8 @@ import Testing
     /// Jason 01:25 JST 12-04: Body is on when `body.on` is not set. "false" (or any value but
     /// "true" or "1") turns it off. myPod never writes the key.
     @Test func theFlagIsOnWhenNotSetAndAFalseTurnsItOff() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFlagIsOnWhenNotSetAndAFalseTurnsItOff") }
+
         let store = FakeSettings()
         #expect(Settings(from: store).bodyOn)
         for (value, on) in [("true", true), ("1", true), ("false", false), ("0", false), ("no", false)] {
@@ -98,6 +108,8 @@ import Testing
 
     /// Jason 01:29 JST 12-04: the Nano starts Black, so the setup color step starts on Black.
     @Test func theNanoStartsBlack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNanoStartsBlack") }
+
         #expect(AppState().nanoColor == .black && Settings().nanoColor == .black)
         var s = AppState()
         s.bodyOn = true; s.body = .nano
@@ -109,6 +121,8 @@ import Testing
     }
 
     @Test func theBodyIsSavedOnlyWithTheFlag() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theBodyIsSavedOnlyWithTheFlag") }
+
         let off = FakeSettings()
         var saved = Settings()
         saved.body = .nano; saved.nanoColor = .red

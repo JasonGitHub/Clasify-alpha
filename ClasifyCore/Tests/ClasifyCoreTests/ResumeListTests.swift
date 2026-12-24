@@ -29,6 +29,8 @@ import Testing
     }
 
     @Test func theListReadsInTheBackgroundAndTheCountFillsIn() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theListReadsInTheBackgroundAndTheCountFillsIn") }
+
         var s = restored()
         #expect(s.current == TrackRef(playlist: "focus", track: "f2") && s.resumePick != nil)
         #expect(s.tracks(in: "focus").isEmpty)  // no count yet
@@ -44,6 +46,8 @@ import Testing
 
     /// Last in line: not while another read of the library runs, a list opens, or a song loads.
     @Test func theReadWaitsForOtherReadsAndForALoad() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theReadWaitsForOtherReadsAndForALoad") }
+
         var s = restored()
         quiet(&s)
         s.artReads["liked"] = 99
@@ -59,6 +63,8 @@ import Testing
     /// A failed read keeps nothing and is tried again when the network or the app comes back;
     /// an empty answer keeps nothing and is not tried again.
     @Test func aFailedReadIsTriedAgainAnEmptyAnswerIsNot() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedReadIsTriedAgainAnEmptyAnswerIsNot") }
+
         var s = restored()
         quiet(&s)
         let first = try #require(listRead(send(&s, .tick), "focus"))
@@ -74,6 +80,8 @@ import Testing
 
     /// A playlist that is not in the read playlist list is not read (no row with no name).
     @Test func aListThatIsNoKnownRowIsNotRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aListThatIsNoKnownRowIsNotRead") }
+
         var s = restored()
         s.library.removeAll { $0.id == "focus" }
         s.playlistsLoaded = true
@@ -86,6 +94,8 @@ import Testing
     /// the restored playlist is no known row. The playlist list reads quietly first, once, then
     /// the list.
     @Test func onTheMacThePlaylistListReadsFirst() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onTheMacThePlaylistListReadsFirst") }
+
         var s = restored()
         s.library.removeAll { $0.id == "focus" }
         #expect(!s.playlistsLoaded && !s.features.readAhead)
@@ -101,6 +111,8 @@ import Testing
     /// An album's list is kept as an opened album panel keeps it: hidden, and once after the
     /// playlist list comes again.
     @Test func anAlbumListIsKeptHiddenAndOnce() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumListIsKeptHiddenAndOnce") }
+
         let album = "spotify:album:a1"
         let songs = (0..<3).map { Track(id: "a\($0)", title: "a\($0)", artist: "x", duration: 30, album: Album(id: album, name: "A")) }
         var s = restored(list: album, tracks: [songs[1]], track: "a1")
@@ -116,6 +128,8 @@ import Testing
 
     /// The shown song keeps its words and cover when the list lands: the kept copy wins.
     @Test func theShownSongKeepsItsCopy() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theShownSongKeepsItsCopy") }
+
         var shown = focus.tracks[2]
         shown.title = "kept words"; shown.coverID = "kept-cover"
         var s = restored(tracks: [shown])
@@ -129,6 +143,8 @@ import Testing
 
     /// The list lands after Play started the restored song: no rollback, the count shows.
     @Test func theListLandsWhileTheSongLoads() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theListLandsWhileTheSongLoads") }
+
         var s = restored()
         quiet(&s)
         let token = try #require(listRead(send(&s, .tick), "focus"))
@@ -143,6 +159,8 @@ import Testing
     /// On the phone it waits for the albums list, the All list and the playlist list (so the row
     /// is known), then goes before the read-ahead's later keys (here the artists).
     @Test func onThePhoneItGoesAfterTheMainListsBeforeTheRest() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onThePhoneItGoesAfterTheMainListsBeforeTheRest") }
+
         let p = ReadAheadTests.playlist, songs = ReadAheadTests.songs
         var s = AppState(platform: .phone)
         s.setupDone = true; s.signedIn = true

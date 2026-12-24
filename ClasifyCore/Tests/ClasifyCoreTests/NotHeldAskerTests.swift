@@ -7,6 +7,8 @@ import Testing
 /// says where a load of a cover that is not held comes from, the top screen, and the large sizes.
 @MainActor struct NotHeldAskerTests {
     @Test func itSaysWhereACoverComesFrom() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) itSaysWhereACoverComesFrom") }
+
         var asker = NotHeldAsker()
         asker.saw(mainArt: ["a1", "a2"], nextArt: ["n1"], held: ["h1"], playing: ["p1"], at: 100)
         #expect(asker.ask("a2", at: 100) == .init(.mainArtNow))
@@ -25,6 +27,8 @@ import Testing
     }
 
     @Test func itKeepsOnlyTheNewestSets() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) itKeepsOnlyTheNewestSets") }
+
         var asker = NotHeldAsker()
         for i in 0..<(NotHeldAsker.ringSize + 2) {
             asker.saw(mainArt: ["s\(i)"], nextArt: [], held: [], playing: [], at: Double(i))
@@ -36,12 +40,16 @@ import Testing
 
     /// No list name or ID in the line.
     @Test func theScreenNameHasNoListName() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theScreenNameHasNoListName") }
+
         #expect(NotHeldAsker.screenName(.main, half: true) == "main (half)")
         #expect(NotHeldAsker.screenName(.tracks(playlist: "Secret list"), half: false) == "tracks")
         #expect(NotHeldAsker.screenName(.albumPanel(album: "Secret album"), half: false) == "albumPanel")
     }
 
     @Test func theReloadsLineNamesTheAskersTheScreenAndTheSizes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theReloadsLineNamesTheAskersTheScreenAndTheSizes") }
+
         var r = CoverReloads()
         r.screen = "artists (half)"
         _ = r.started("a", now: 10, arrivedAt: nil, wanted: false, notHeld: .init(.mainArtOlder, age: 0.4))
@@ -65,6 +73,8 @@ import Testing
     /// Plan 2 part 2 (152 log: "other" 8-26 a second): which loader path, and Cover Flow albums
     /// and playlist covers apart from the rest.
     @Test func otherIsSplitByPathAndByKind() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) otherIsSplitByPathAndByKind") }
+
         var asker = NotHeldAsker()
         asker.saw(mainArt: ["m"], nextArt: [], held: [], playing: [], at: 0)
         #expect(asker.ask("p", at: 0, coverFlowAlbum: { false }, playlistCover: { true }).kind == .playlistCover)
@@ -85,6 +95,8 @@ import Testing
 
     /// Only the size of an address leaves it.
     @Test func theAddressSizeIsItsSizePartOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theAddressSizeIsItsSizePartOnly") }
+
         #expect(NotHeldAsker.addressSize("https://is1-ssl.mzstatic.com/image/thumb/Music/v4/ab/cd/x.jpg/640x640bb.jpg") == "640x640")
         #expect(NotHeldAsker.addressSize("https://is1-ssl.mzstatic.com/image/thumb/Features/v4/x/1200x1200SC.DN01.jpg") == "1200x1200")
         #expect(NotHeldAsker.addressSize("https://is1-ssl.mzstatic.com/image/thumb/Music/v4/ab/cd/source.jpg") == "none")
@@ -93,6 +105,8 @@ import Testing
 
     /// With every load held, the line is as before.
     @Test func noFieldWhenEveryLoadIsHeld() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noFieldWhenEveryLoadIsHeld") }
+
         var r = CoverReloads()
         r.screen = "main (half)"
         _ = r.started("a", now: 10, arrivedAt: nil, wanted: true)
@@ -133,6 +147,8 @@ import Testing
     /// 151 log: 7 large covers fill the 20 MB cache (about 2.8 MB each). 8 covers that are not
     /// held load again every frame; held, each loads once; 7 fit and load once.
     @Test func eightLargeCoversNotHeldLoadAgainAndAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eightLargeCoversNotHeldLoadAgainAndAgain") }
+
         let cost = 2_800_000
         #expect(Self.loadsInOneSecond(count: 8, cost: cost, held: false) >= 30)
         #expect(Self.loadsInOneSecond(count: 8, cost: cost, held: true) == 8)

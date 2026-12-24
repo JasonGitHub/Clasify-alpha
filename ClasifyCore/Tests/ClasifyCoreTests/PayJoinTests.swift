@@ -30,6 +30,8 @@ import Testing
     func checks(_ fx: [Effect]) -> Int { fx.filter { if case .checkActivation = $0 { true } else { false } }.count }
 
     @Test func theWheelAndThePlayKeysDoNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWheelAndThePlayKeysDoNothing") }
+
         var s = payScreen()
         let fx = send(&s, .wheel(3), .play, .next, .prev, .toggleShuffle, .cycleRepeat)
         #expect(fx.isEmpty && s.top.screen == .pay && s.payStep == .join && s.current == nil)
@@ -38,6 +40,8 @@ import Testing
     /// Jason 23:50 JST 12-07: the lock stays. MENU keeps the pay screen (it asks the server
     /// once more); nothing plays and nothing under it starts.
     @Test func menuKeepsTheLockedPayScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) menuKeepsTheLockedPayScreen") }
+
         var s = payScreen()
         let fx = send(&s, .menu, now: 110)
         #expect(s.top.screen == .pay && s.payStep == .join && s.payResume == TrackRef(playlist: "focus", track: "f0"))
@@ -50,6 +54,8 @@ import Testing
     /// The checks: every 3 s in minute 1, 10 s to minute 3, then 60 s up to 1 hour. Then the
     /// wait ends: "Join myPod" shows again, and no more timer checks.
     @Test func theWaitChecksTheServer() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWaitChecksTheServer") }
+
         #expect(payCheckDelay(elapsed: 0) == 3 && payCheckDelay(elapsed: 59) == 3)
         #expect(payCheckDelay(elapsed: 60) == 10 && payCheckDelay(elapsed: 179) == 10)
         #expect(payCheckDelay(elapsed: 180) == 60 && payCheckDelay(elapsed: 3599) == 60 && payCheckDelay(elapsed: 3600) == nil)
@@ -78,6 +84,8 @@ import Testing
     /// comes to the front, while this launch build is not joined. An `active` answer on the
     /// pay screen gives "It's yours."; elsewhere it only ends the song count.
     @Test func theServerIsAskedOnOpenCancelCloseAndFront() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theServerIsAskedOnOpenCancelCloseAndFront") }
+
         var s = waiting()
         #expect(checks(send(&s, .menu, now: 110)) == 1 && s.payStep == .join)  // Cancel
         send(&s, .activation(.active(), request: s.activateRequest), now: 110.5)  // paid just before
@@ -100,6 +108,8 @@ import Testing
 
     /// Codex on #604: Cancel while a check is on its way sends no second check; that answer counts.
     @Test func cancelKeepsTheCheckOnItsWay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) cancelKeepsTheCheckOnItsWay") }
+
         var s = waiting()
         #expect(checks(send(&s, .tick, now: 103)) == 1)
         let request = s.activateRequest
@@ -111,12 +121,16 @@ import Testing
 
     /// Back from the browser while waiting: the check goes at once.
     @Test func theFrontAsksAtOnceWhileWaiting() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFrontAsksAtOnceWhileWaiting") }
+
         var s = waiting()
         #expect(checks(send(&s, .checkActivation, now: 101)) == 1)
     }
 
     /// Cancel by center or MENU: back to "Join myPod", no more checks, and a late page or answer does nothing.
     @Test func cancelStopsTheWait() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) cancelStopsTheWait") }
+
         for key in [Action.select, .menu] {
             var s = waiting()
             send(&s, key)
@@ -129,6 +143,8 @@ import Testing
 
     /// The page did not open: the error line, and a new press tries again.
     @Test func aFailedPageShowsTheErrorLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedPageShowsTheErrorLine") }
+
         var s = waiting()
         send(&s, .joinFailed(flow: 1))
         #expect(s.payStep == .failed && !s.payDue(at: 200))
@@ -137,6 +153,8 @@ import Testing
 
     /// "It's yours." for 2.4 s, then the stopped song plays.
     @Test func anUnlockPlaysTheStoppedSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anUnlockPlaysTheStoppedSong") }
+
         var s = waiting()
         send(&s, .tick, now: 103)
         let fx = send(&s, .activation(.active(), request: s.activateRequest), now: 104)
@@ -154,6 +172,8 @@ import Testing
 
     /// Codex on #599: "It's yours." over a list still loading: that list goes, Now Playing shows.
     @Test func anUnlockOverALoadingListDropsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anUnlockOverALoadingListDropsIt") }
+
         var s = playing(0)
         s.beta = launch
         s.activated = false
@@ -172,6 +192,8 @@ import Testing
 
     /// Codex on #599: after the free songs, a launch adopts only a counted song from Spotify.
     @Test func aLaunchAdoptsOnlyACountedSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLaunchAdoptsOnlyACountedSong") }
+
         for (id, adopts) in [("x9", false), ("f6", true)] {
             var s = payScreen()
             s.stack.removeLast()  // a launch: the pay screen comes at the next tick
@@ -184,6 +206,8 @@ import Testing
     /// No Mac limit (Jason 17:02 JST 12-07): an old "macs" answer is unknown, so a failure, and
     /// the wait goes on. MENU on the pay screen cancels; the locked pay screen stays.
     @Test func noThreeMacsScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noThreeMacsScreen") }
+
         #expect(Activation(status: 200, json: ["state": "macs", "email": "s***@example.com"]) == .offline)
         var s = waiting()
         send(&s, .activation(.offline, request: s.activateRequest))

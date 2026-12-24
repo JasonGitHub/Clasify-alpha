@@ -16,6 +16,8 @@ import Testing
     /// Changes 266 and 267: a small first read goes faster. 20 songs or fewer: the names take
     /// 1 s and "You’re all set" 1.5 s; 100 or more, or no count yet: 2.5 s each, as before.
     @Test func theSetupPaceFollowsTheSongCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSetupPaceFollowsTheSongCount") }
+
         let close = { (a: Double, b: Double) in abs(a - b) < 1e-9 }
         // Six names: 2.5 s at most (CLA-80).
         for (songs, time) in [(0, 1.0), (1, 1.0), (20, 1.0), (60, 1.75), (100, 2.5), (5000, 2.5)] {
@@ -48,6 +50,8 @@ import Testing
     /// old pace until it comes, then on to the end of the new time, or in 0.2 s when that has
     /// passed. Nothing jumps back.
     @Test func aLateCountFinishesTheNames() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateCountFinishesTheNames") }
+
         let close = { (a: Double, b: Double) in abs(a - b) < 1e-9 }
         #expect(AppState.namesEnd(names: 6, songs: 15, late: nil) == 1)
         #expect(AppState.namesEnd(names: 6, songs: 15, late: 0.5) == 1)
@@ -84,6 +88,8 @@ import Testing
     /// Changes 266 and 267 in the reducer: a small library waits 1 s for six names and shows
     /// "You’re all set" for 1.5 s. The count is the read's first total, and stays.
     @Test func aSmallFirstReadGoesFaster() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSmallFirstReadGoesFaster") }
+
         var s = onColor()
         send(&s, .select, .select, .select, .authDone(token: 2, ok: true), .select)
         send(&s, .readProgress(Playlist.likedSongsID, done: 0, total: liked.tracks.count, albums: 0), now: 199)
@@ -99,6 +105,8 @@ import Testing
     }
 
     @Test func aFirstLaunchShowsHelloThenTheColorPick() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFirstLaunchShowsHelloThenTheColorPick") }
+
         var s = activatedMac()
         #expect(send(&s, .launch) == [.restoreSession(token: 1, ask: false)])
         #expect(s.stack == [Frame(screen: .hello)] && s.restoring && s.navSeq == 0)  // the first screen does not slide in
@@ -122,6 +130,8 @@ import Testing
     }
 
     @Test func theColorPickSavesTheColorAndMenuOnTheLoginGoesBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theColorPickSavesTheColorAndMenuOnTheLoginGoesBack") }
+
         var s = onColor()
         let whole = s.wholeSeq
         send(&s, .wheel(1), .select)
@@ -138,6 +148,8 @@ import Testing
 
     /// Card AW: a turn tries the color on the device at once. A press saves it.
     @Test func theColorPickTriesAColorOnAtTheFirstTurn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theColorPickTriesAColorOnAtTheFirstTurn") }
+
         var s = onColor()
         #expect(s.colorAt == 100 && s.colorTurnAt == 0 && s.shownColor == .black)  // Black, the default
         send(&s, .wheel(1), now: 105)
@@ -154,6 +166,8 @@ import Testing
     }
 
     @Test func aLoginInSetupReadsTheLibraryThenOpensTheMainMenu() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLoginInSetupReadsTheLibraryThenOpensTheMainMenu") }
+
         var s = onColor()
         #expect(send(&s, .select, .select, .select) == [.logIn(token: 2)])  // the color, Spotify (card BM), Log In
         #expect(send(&s, .authDone(token: 2, ok: true)) == [.prefetch])
@@ -175,6 +189,8 @@ import Testing
     /// Change 141: the first read counts up as the library reports how far it is. Other reads,
     /// and reports after the read, change nothing.
     @Test func theFirstReadCountsUp() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstReadCountsUp") }
+
         var s = onColor()
         send(&s, .select, .select, .select, .authDone(token: 2, ok: true), .select, .playlistsRefreshed([]))  // no names to wait for
         #expect(s.top.screen == .yourMusic && s.readDone == 0 && s.readTotal == 0)
@@ -191,6 +207,8 @@ import Testing
     /// Change 191: when Liked Songs is read before every playlist name showed, "Getting your
     /// music" stays until the last name has shown. Then "You’re all set" as before.
     @Test func theFirstReadWaitsForEveryName() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstReadWaitsForEveryName") }
+
         var s = onColor()
         send(&s, .select, .select, .select, .authDone(token: 2, ok: true), .select)
         let names = (1...8).map { Playlist(id: "p\($0)", name: "P\($0)", tracks: [], trackCount: 1) }
@@ -223,6 +241,8 @@ import Testing
     /// CLA-74: the read at login can end Liked Songs before the playlist list comes. "Getting
     /// your music" then waits for the list, and for its names as in change 191.
     @Test func aReadBeforeTheListWaitsForTheNames() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReadBeforeTheListWaitsForTheNames") }
+
         var s = onColor()
         send(&s, .select, .select, .select, .authDone(token: 2, ok: true), .select)
         #expect(s.namesAt == 0 && s.refreshing.contains(AppState.readKey(.playlists)))
@@ -243,6 +263,8 @@ import Testing
 
     /// CLA-74: when the list fails, or has no playlists, setup goes on at once.
     @Test func aReadBeforeAListThatFailsOrIsEmptyGoesOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReadBeforeAListThatFailsOrIsEmptyGoesOn") }
+
         let lists: [[Playlist]?] = [nil, []]
         for list in lists {
             var s = onColor()
@@ -255,6 +277,8 @@ import Testing
     }
 
     @Test func aPressOnAllSetGoesOnAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPressOnAllSetGoesOnAtOnce") }
+
         var s = onColor()
         send(&s, .select, .select, .select, .authDone(token: 2, ok: true), .select)
         #expect(s.top.screen == .yourMusic && send(&s, .select).isEmpty && s.top.screen == .yourMusic)  // no press while it reads
@@ -263,6 +287,8 @@ import Testing
     }
 
     @Test func aFailedFirstReadShowsTheErrorAndRetries() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedFirstReadShowsTheErrorAndRetries") }
+
         var s = onColor()
         send(&s, .select, .select, .select, .authDone(token: 2, ok: true), .select)
         send(&s, .playlistsRefreshed([]))  // no names to wait for
@@ -277,6 +303,8 @@ import Testing
     }
 
     @Test func aStoredLoginSkipsTheLoginStep() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStoredLoginSkipsTheLoginStep") }
+
         var s = activatedMac()
         send(&s, .launch, .restored(token: 1, ok: true))
         #expect(s.stack == [Frame(screen: .hello)] && s.signedIn)  // Hello stays until the press
@@ -291,6 +319,8 @@ import Testing
     }
 
     @Test func theSpotifyAppScreenShowsOnlyWhenTheAppIsMissing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSpotifyAppScreenShowsOnlyWhenTheAppIsMissing") }
+
         var s = onColor()
         // The color, Spotify (the second row with no Spotify app, CLA-103), Log In.
         send(&s, .spotifyAppFound(false), .select, .wheel(1), .select, .select, .authDone(token: 2, ok: true), .select)
@@ -312,6 +342,8 @@ import Testing
     /// Change 131: when a play finds the Spotify app gone, the Spotify App screen opens over
     /// the screen that shows. When the app is back, it closes to that screen, with no toast.
     @Test func theSpotifyAppScreenOpensWhenTheAppGoesAway() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSpotifyAppScreenOpensWhenTheAppGoesAway") }
+
         var s = playing()
         let before = s.stack
         send(&s, .spotifyAppFound(false), .playbackFailed("We need the Spotify app to play music", generation: s.playGen))
@@ -330,6 +362,8 @@ import Testing
     /// A login after a logout, when the player then finds the Spotify app gone: the screen takes
     /// the place of "You’re in", and the app found goes on to the main menu.
     @Test func theSpotifyAppScreenReplacesYoureIn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSpotifyAppScreenReplacesYoureIn") }
+
         var s = afterSetup()
         send(&s, .select, .authDone(token: 1, ok: true), .spotifyAppFound(false), now: 10)
         #expect(s.stack == [Frame(screen: .spotifyApp)] && s.beatUntil == 0)
@@ -341,6 +375,8 @@ import Testing
     /// A first play that fails under the Spotify App screen leaves no empty Now Playing, and a
     /// read that ended under it starts again when it closes.
     @Test func closingTheSpotifyAppScreenCleansUpUnderIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) closingTheSpotifyAppScreenCleansUpUnderIt") }
+
         var s = mainMenu()
         send(&s, openFocus(1))
         send(&s, .select)  // the first track: Now Playing opens, and the load starts
@@ -360,6 +396,8 @@ import Testing
     }
 
     @Test func aLaterLaunchSkipsSetupAndChecksTheSpotifyApp() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLaterLaunchSkipsSetupAndChecksTheSpotifyApp") }
+
         var s = afterSetup()
         send(&s, .spotifyAppFound(true), .launch)
         #expect(s.stack == [Frame(screen: .main)] && s.helloAt == 0)  // CLA-120: the main menu at once
@@ -420,6 +458,8 @@ import Testing
 
 /// Change 188: the library's progress reports reach the store.
 @MainActor @Test func storePassesTheReadProgressOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) storePassesTheReadProgressOn") }
+
     var s = activatedMac()
     send(&s, .launch, .restored(token: 1, ok: true), .select, .select)  // "Getting your music"
     let lib = FakeLibrary()

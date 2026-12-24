@@ -8,6 +8,8 @@ import Testing
     let day = DayActiveTests()
 
     @Test func eachWayCountsOnItsOwn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachWayCountsOnItsOwn") }
+
         var s = mainMenu()
         _ = day.events(&s, .inputUsed(.wheelTrackpad), .inputUsed(.wheelTrackpad), .inputUsed(.wheelMouse), .inputUsed(.wheelDrag),
                        .inputUsed(.wheelKeys), .inputUsed(.wheelKeys), .inputUsed(.wheelKeys), .inputUsed(.turn3DTrackpad),
@@ -17,6 +19,8 @@ import Testing
 
     /// The count changes nothing on the screen: the `.wheel` next to it does that.
     @Test func theCountMovesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCountMovesNothing") }
+
         var s = mainMenu()
         let before = s.top
         _ = day.events(&s, .inputUsed(.wheelMouse), now: day.at(10))
@@ -24,6 +28,8 @@ import Testing
     }
 
     @Test func aDayWithOnlyTheseCountsSendsNothingByItself() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDayWithOnlyTheseCountsSendsNothingByItself") }
+
         var s = mainMenu()
         _ = day.events(&s, .inputUsed(.wheelDrag), now: day.at(10))
         #expect(s.today?.hadUse == false)
@@ -31,6 +37,8 @@ import Testing
     }
 
     @Test func theCountsGoOutWithTheDay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCountsGoOutWithTheDay") }
+
         var s = mainMenu()
         _ = day.events(&s, .inputUsed(.wheelKeys), .inputUsed(.turn3DDrag), .menuBarClick(shown: true), now: day.at(10))
         let sent = day.events(&s, .tick, now: day.at(9, day: 20))
@@ -42,6 +50,8 @@ import Testing
     }
 
     @Test func eachCountStopsAtTheCap() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachCountStopsAtTheCap") }
+
         var s = mainMenu()
         _ = day.events(&s, .inputUsed(.wheelMouse), now: day.at(10))
         s.today?.inputs[1] = inputCap
@@ -51,6 +61,8 @@ import Testing
 
     /// A wheel step writes nothing: the counts save with the next other change or a quit.
     @Test func theCountsSaveWithTheNextChangeAndAtAQuit() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCountsSaveWithTheNextChangeAndAtAQuit") }
+
         var s = mainMenu()
         _ = day.events(&s, .menuBarClick(shown: true), now: day.at(10))
         _ = day.events(&s, .inputUsed(.wheelTrackpad), now: day.at(10))
@@ -64,6 +76,8 @@ import Testing
     }
 
     @Test func theCountsSaveAndAnOldSavedDayReadsAsZero() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCountsSaveAndAnOldSavedDayReadsAsZero") }
+
         var d = DayUse(day: 20261119, weekday: 5)
         d.songs = 1
         d.inputs = [1, 2, 3, 4, 5, 6]
@@ -74,6 +88,8 @@ import Testing
     }
 
     @Test func theNamesAreTheSixOfTheDoc() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNamesAreTheSixOfTheDoc") }
+
         #expect(InputWay.allCases.map(\.property)
             == ["wheel_trackpad", "wheel_mouse", "wheel_drag", "wheel_keys", "turn3d_trackpad", "turn3d_drag"])
     }

@@ -17,6 +17,8 @@ import Testing
     }
 
     @Test func theMiddleAlbumAndTwoOnEachSideAreKept() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMiddleAlbumAndTwoOnEachSideAreKept") }
+
         var s = withLargeCovers()
         #expect(s.coverFlowLargeCovers.isEmpty)  // the main menu: no Cover Flow
         send(&s, .select, now: 150)
@@ -27,6 +29,8 @@ import Testing
     }
 
     @Test func theEndsKeepOnlyTheAlbumsThatExist() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theEndsKeepOnlyTheAlbumsThatExist") }
+
         var s = withLargeCovers()
         send(&s, .select, now: 150)
         s.top.sel = 0
@@ -38,6 +42,8 @@ import Testing
     }
 
     @Test func anAlbumWithNoLargeCoverAddsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumWithNoLargeCoverAddsNothing") }
+
         var s = withLargeCovers()
         send(&s, .select, now: 150)
         #expect(!s.coverFlowLargeCovers.contains { !$0.hasPrefix("L") })

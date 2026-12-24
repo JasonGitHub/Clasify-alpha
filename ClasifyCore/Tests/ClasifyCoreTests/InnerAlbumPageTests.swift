@@ -15,6 +15,8 @@ import Testing
     func screens(_ s: AppState) -> [Screen] { s.stack.map(\.screen) }
 
     @Test func aTapOnTheCoverOrBesideItClosesTheAlbumAndATapOnTheMiddleOpensItAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTapOnTheCoverOrBesideItClosesTheAlbumAndATapOnTheMiddleOpensItAgain") }
+
         var s = openAlbum()
         #expect(abs(s.innerFold(at: 100) - 0) < 1e-9 && abs(s.innerFold(at: 102) - 1) < 1e-3)
         send(&s, .albumClose, now: 102)
@@ -29,6 +31,8 @@ import Testing
     /// #1260: a drag on the strip just after a close ends the close's spring, so the screen
     /// draws the strip's own middle cover, not the sleeve, under the finger.
     @Test func aDragOnTheStripJustAfterACloseEndsTheClose() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDragOnTheStripJustAfterACloseEndsTheClose") }
+
         var s = openAlbum()
         send(&s, .albumClose, now: 102)
         #expect(!s.inner.open && s.inner.move?.target == 0 && s.innerFold(at: 102.5) > 0.0005)
@@ -38,6 +42,8 @@ import Testing
     }
 
     @Test func aTapOnASideCoverJustAfterACloseEndsTheCloseAndAMiddleTapReopens() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTapOnASideCoverJustAfterACloseEndsTheCloseAndAMiddleTapReopens") }
+
         var s = openAlbum()
         send(&s, .albumClose, now: 102)
         send(&s, .flowTap(index: 1), now: 102.3)  // a side cover: the strip glides, the close ends
@@ -49,6 +55,8 @@ import Testing
     }
 
     @Test func thePageFollowsTheFingerAndALiftClosesOrGoesBackOpen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePageFollowsTheFingerAndALiftClosesOrGoesBackOpen") }
+
         var s = openAlbum()
         send(&s, .pageDrag(progress: 0.7), now: 103)
         #expect(s.inner.page == 0.7 && s.innerFold(at: 103) == 0.7 && s.inner.move == nil)
@@ -66,6 +74,8 @@ import Testing
     }
 
     @Test func aSongTapPlaysWithNoNowPlayingAndThePageStaysOpen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongTapPlaysWithNoNowPlayingAndThePageStaysOpen") }
+
         var s = openAlbum()
         let id = s.coverFlowAlbums[0].id
         send(&s, .songTap(row: 0), now: 103)
@@ -77,6 +87,8 @@ import Testing
     }
 
     @Test func aPickOnTheInnerEndsAFrontCoverFlowStartThatWaitsForItsRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPickOnTheInnerEndsAFrontCoverFlowStartThatWaitsForItsRead") }
+
         // Codex on #1179: Play on an unread album of the front's Cover Flow, then an unfold and a
         // pick here: the late read must not start that album and push Now Playing.
         var s = openAlbum()
@@ -96,12 +108,16 @@ import Testing
     }
 
     @Test func aClosedAlbumTakesNoSongTap() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aClosedAlbumTakesNoSongTap") }
+
         var s = InnerAlbumsTests.wide()
         send(&s, .songTap(row: 0), now: 100)
         #expect(s.current == nil && !s.inner.picked)
     }
 
     @Test func nothingPlayedTheBarShowsTheMiddleAlbumsFirstSongAndPlayStartsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) nothingPlayedTheBarShowsTheMiddleAlbumsFirstSongAndPlayStartsIt") }
+
         var s = InnerAlbumsTests.wide()
         let id = s.coverFlowAlbums[0].id
         let first = s.tracks(in: id)[0].id
@@ -118,6 +134,8 @@ import Testing
     }
 
     @Test func afterARestartTheBarShowsTheLastSongPausedAndNotWhileLoadingOrEmpty() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterARestartTheBarShowsTheLastSongPausedAndNotWhileLoadingOrEmpty") }
+
         var s = InnerAlbumsTests.wide()
         let last = TrackRef(playlist: Playlist.libraryID, track: "t3")
         s.current = last; s.isPlaying = false
@@ -131,6 +149,8 @@ import Testing
     }
 
     @Test func aTapOnTheBarsSongGoesToItsAlbumAndOpensItInTheMiddle() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTapOnTheBarsSongGoesToItsAlbumAndOpensItInTheMiddle") }
+
         var s = InnerAlbumsTests.wide()
         s.current = TrackRef(playlist: Playlist.libraryID, track: "t2")
         let album = "applemusic:album:2"
@@ -145,6 +165,8 @@ import Testing
     }
 
     @Test func aFoldAfterAPickShowsNowPlayingOverTheOuterScreenAndMenuGoesBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFoldAfterAPickShowsNowPlayingOverTheOuterScreenAndMenuGoesBack") }
+
         var s = InnerAlbumsTests.apple()
         s.stack.append(Frame(screen: .settings))  // the outer display's screen
         send(&s, .screenShape(.wide), now: 99)
@@ -161,6 +183,8 @@ import Testing
     }
 
     @Test func aFoldAfterAPickOverAListThatStillLoadsDropsThatList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFoldAfterAPickOverAListThatStillLoadsDropsThatList") }
+
         var s = InnerAlbumsTests.apple()
         s.stack.append(Frame(screen: .playlists))
         s.stack.append(Frame(screen: .tracks(playlist: "applemusic:playlist:x"), loading: true, token: 90))
@@ -174,6 +198,8 @@ import Testing
     }
 
     @Test func aFoldWithNoPickKeepsTheOuterScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFoldWithNoPickKeepsTheOuterScreen") }
+
         var s = InnerAlbumsTests.apple()
         s.stack.append(Frame(screen: .settings))
         send(&s, .screenShape(.wide), now: 99)
@@ -183,6 +209,8 @@ import Testing
     }
 
     @Test func aFoldDuringAPageSwipeStopsAtTheNearerEnd() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFoldDuringAPageSwipeStopsAtTheNearerEnd") }
+
         var s = openAlbum()
         send(&s, .pageDrag(progress: 0.3), now: 103)
         send(&s, .screenShape(.short), now: 103)
@@ -194,6 +222,8 @@ import Testing
     }
 
     @Test func theWheelsKeysDoNothingWhileTheInnerShowsAndTheLockCardsKeysAct() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWheelsKeysDoNothingWhileTheInnerShowsAndTheLockCardsKeysAct") }
+
         var s = InnerAlbumsTests.apple()
         s.stack.append(Frame(screen: .settings))
         send(&s, .screenShape(.wide))
@@ -216,6 +246,8 @@ import Testing
     }
 
     @Test func aResetOrALogOutClearsTheInnerScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aResetOrALogOutClearsTheInnerScreen") }
+
         var s = InnerAlbumsTests.wide()
         send(&s, .flowTap(index: 3), now: 100)
         send(&s, .flowTap(index: 3), now: 110)
@@ -232,6 +264,8 @@ import Testing
     }
 
     @Test func theInnerStripFollowsTheCoverFlowSettingAsTheFrontDoes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theInnerStripFollowsTheCoverFlowSettingAsTheFrontDoes") }
+
         // Apple Music's Cover Flow setting is All (playlists with the albums) or Albums Only.
         var s = InnerAlbumsTests.wide()
         s.library.append(Playlist(id: "applemusic:playlist:p", name: "Road Trip", tracks: [s.library[0].tracks[0]]))

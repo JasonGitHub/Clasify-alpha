@@ -7,6 +7,8 @@ import Testing
     let day = DayActiveTests()
 
     @Test func eachClickCountsShownOrHidden() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachClickCountsShownOrHidden") }
+
         var s = mainMenu()
         _ = day.events(&s, .menuBarClick(shown: false), .menuBarClick(shown: true), .menuBarClick(shown: false), now: day.at(10))
         #expect(s.today?.menuBarClicks == 3 && s.today?.day == 20261119)
@@ -16,6 +18,8 @@ import Testing
     }
 
     @Test func aDayWithOnlyClicksIsUsedAndGoesOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDayWithOnlyClicksIsUsedAndGoesOut") }
+
         var s = mainMenu()
         _ = day.events(&s, .menuBarClick(shown: true), .menuBarClick(shown: false), now: day.at(10))
         #expect(s.today?.hadUse == true && s.today?.songs == 0 && s.today?.seconds == 0)
@@ -27,6 +31,8 @@ import Testing
 
     /// Like the other counts, the number always goes out, also 0.
     @Test func theNumberGoesOutAlsoAsZero() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNumberGoesOutAlsoAsZero") }
+
         var d = DayUse(day: 20261119, weekday: 5)
         d.songs = 1
         #expect(BetaEvent.dayActive(d, service: .spotify, color: .silver).properties["menu_bar_clicks"] == .number(0))
@@ -34,6 +40,8 @@ import Testing
 
     /// A quit sends the day so far and starts again from zero (CLA-182): two runs add up.
     @Test func aQuitSendsTheClicksAndStartsAgainFromZero() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aQuitSendsTheClicksAndStartsAgainFromZero") }
+
         var s = mainMenu()
         _ = day.events(&s, .menuBarClick(shown: true), now: day.at(10))
         let sent = day.events(&s, .willQuit(openSeconds: nil), now: day.at(10) + 5)
@@ -48,6 +56,8 @@ import Testing
     }
 
     @Test func theClicksSaveAndAnOldSavedDayReadsAsZero() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theClicksSaveAndAnOldSavedDayReadsAsZero") }
+
         var d = DayUse(day: 20261119, weekday: 5)
         d.songsShuffle = 2; d.songsRepeat = 1; d.songsCut = 1; d.menuBarClicks = 7
         #expect(d.saved.hasSuffix("|2,1,1,7|0,0.0|0,0,0,0,0,0") && DayUse(saved: d.saved) == d)

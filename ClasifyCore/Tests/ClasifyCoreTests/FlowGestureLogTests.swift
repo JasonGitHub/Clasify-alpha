@@ -35,12 +35,16 @@ import Testing
     }
 
     @Test func theLineGivesCountsAndNumbersOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLineGivesCountsAndNumbersOnly") }
+
         #expect(FlowGestureLog.line(travel: 0.4249, end: "snap", steps: 0, ticks: 0, taps: 0, cut: 0, seconds: 0.613)
             == "flow gesture: travel 0.42, end snap, steps 0, ticks 0, taps 0, cut by 25 ms 0, 0.61 s")
     }
 
     /// A slow swipe under half a cover: the strip springs back, no step, no tick.
     @Test func aSwipeUnderHalfACoverHasNoStep() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSwipeUnderHalfACoverHasNoStep") }
+
         var log = FlowGestureLog(), s = phoneCovers()
         #expect(run(&log, &s, .flowDrag(travel: 0), at: 10).isEmpty)
         #expect(run(&log, &s, .flowDrag(travel: -0.3), at: 10.2).isEmpty)
@@ -53,6 +57,8 @@ import Testing
 
     /// A slow swipe over two covers: two steps, one cut by the 25 ms cap, one haptic dropped.
     @Test func aSlowSwipeCountsStepsTicksTapsAndCuts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSlowSwipeCountsStepsTicksTapsAndCuts") }
+
         var log = FlowGestureLog(), s = phoneCovers()
         _ = run(&log, &s, .flowDrag(travel: 0), at: 10)
         _ = run(&log, &s, .flowDrag(travel: -0.6), at: 10.3, taps: 0)  // a tick the phone did not tap
@@ -65,6 +71,8 @@ import Testing
 
     /// A tap on a side cover: the drag's down and lift, then the tap's step. One line, "tap".
     @Test func aTapOnASideCoverIsOneLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTapOnASideCoverIsOneLine") }
+
         var log = FlowGestureLog(), s = phoneCovers()
         _ = run(&log, &s, .flowDrag(travel: 0), at: 10)
         #expect(run(&log, &s, .flowLift(velocity: 0), at: 10.08).isEmpty)
@@ -75,6 +83,8 @@ import Testing
 
     /// A flick: a coast, one step per cover, the line at its last step.
     @Test func aFlickEndsAtTheCoastsLastStep() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFlickEndsAtTheCoastsLastStep") }
+
         var log = FlowGestureLog(), s = phoneCovers()
         _ = run(&log, &s, .flowDrag(travel: 0), at: 10)
         _ = run(&log, &s, .flowDrag(travel: 0.2), at: 10.05)
@@ -93,6 +103,8 @@ import Testing
 
     /// A finger that catches a coast ends that gesture ("caught") and starts the next one.
     @Test func aFingerThatCatchesACoastEndsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFingerThatCatchesACoastEndsIt") }
+
         var log = FlowGestureLog(), s = phoneCovers()
         _ = run(&log, &s, .flowDrag(travel: 0), at: 10)
         _ = run(&log, &s, .flowLift(velocity: 12), at: 10.1)
@@ -102,6 +114,8 @@ import Testing
 
     /// The store writes the line to the play log, with the phone's taps from `flowTapped`.
     @MainActor @Test func theStoreWritesTheLineWithThePhonesTaps() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreWritesTheLineWithThePhonesTaps") }
+
         let library = FakeLibrary()
         library.words = .appleMusic
         let store = Store(player: FakePlayer(), library: library, state: phoneCovers(),

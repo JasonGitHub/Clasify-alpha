@@ -5,6 +5,8 @@ import Testing
 /// CLA-306: the finger swipe's math on the iPhone's Cover Flow strip (the mock's numbers).
 struct CoverFlowSwipeTests {
     @Test func theStripFollowsTheFingerAndStopsAtTheEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStripFollowsTheFingerAndStopsAtTheEnds") }
+
         #expect(CoverFlowSwipe.pos(start: 5, travel: 1.5, count: 20) == 3.5)  // a finger to the right
         #expect(CoverFlowSwipe.pos(start: 5, travel: -2.25, count: 20) == 7.25)
         #expect(CoverFlowSwipe.pos(start: 1, travel: 4, count: 20) == 0)  // the first cover stops it
@@ -13,6 +15,8 @@ struct CoverFlowSwipeTests {
     }
 
     @Test func aSlowLiftSnapsToTheNearestCoverAWhileAhead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSlowLiftSnapsToTheNearestCoverAWhileAhead") }
+
         #expect(CoverFlowSwipe.release(pos: 3.4, velocity: 0, count: 20) == .snap(3))
         #expect(CoverFlowSwipe.release(pos: 3.4, velocity: 1.5, count: 20) == .snap(4))  // 3.4 + 0.18
         #expect(CoverFlowSwipe.release(pos: 3.6, velocity: -2.1, count: 20) == .snap(3))  // 3.6 - 0.252
@@ -20,6 +24,8 @@ struct CoverFlowSwipeTests {
     }
 
     @Test func aFlickCoastsAndSlowsBy004PerSecond() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFlickCoastsAndSlowsBy004PerSecond") }
+
         guard case .coast(let coast) = CoverFlowSwipe.release(pos: 2, velocity: 10, count: 100) else {
             Issue.record("a flick coasts"); return
         }
@@ -43,6 +49,8 @@ struct CoverFlowSwipeTests {
     }
 
     @Test func aFlickStopsAtTheEnd() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFlickStopsAtTheEnd") }
+
         guard case .coast(let coast) = CoverFlowSwipe.release(pos: 5, velocity: -30, count: 50) else {
             Issue.record("a flick coasts"); return
         }
@@ -54,6 +62,8 @@ struct CoverFlowSwipeTests {
     }
 
     @Test func eachCoverThatPassesTheMiddleHasOneCrossingInOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachCoverThatPassesTheMiddleHasOneCrossingInOrder") }
+
         guard case .coast(let coast) = CoverFlowSwipe.release(pos: 2.3, velocity: 12, count: 100) else {
             Issue.record("a flick coasts"); return
         }
@@ -68,6 +78,8 @@ struct CoverFlowSwipeTests {
     }
 
     @Test func aCoastBackwardCountsDown() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoastBackwardCountsDown") }
+
         guard case .coast(let coast) = CoverFlowSwipe.release(pos: 40, velocity: -8, count: 100) else {
             Issue.record("a flick coasts"); return
         }
@@ -76,6 +88,8 @@ struct CoverFlowSwipeTests {
 
     /// CTO on #878: a flick from between two covers, past the far side of its start cover.
     @Test func aFlickFromBetweenTwoCoversCrossesInOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFlickFromBetweenTwoCoversCrossesInOrder") }
+
         for v in [-7.0, 7.0, -15.0, 15.0] {
             guard case .coast(let coast) = CoverFlowSwipe.release(pos: 3.4, velocity: v, count: 40) else {
                 Issue.record("a flick coasts"); return

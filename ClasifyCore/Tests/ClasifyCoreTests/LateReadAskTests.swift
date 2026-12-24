@@ -5,6 +5,8 @@ import Testing
 /// reread; a read with no cover asks none; never a loop.
 @Suite struct LateReadAskTests {
     @Test func aLateCoverAsksForOneReread() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateCoverAsksForOneReread") }
+
         var ask = LateReadAsk()
         ask.waitEnded(stillReading: ["a"])
         let r1 = ask.readEnded("a", found: true)
@@ -13,6 +15,8 @@ import Testing
     }
 
     @Test func aReadThatEndedInTimeAsksNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReadThatEndedInTimeAsksNothing") }
+
         var ask = LateReadAsk()
         ask.waitEnded(stillReading: [])
         let r2 = ask.readEnded("a", found: true)
@@ -20,6 +24,8 @@ import Testing
     }
 
     @Test func aLateReadWithNoCoverAsksNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateReadWithNoCoverAsksNothing") }
+
         var ask = LateReadAsk()
         ask.waitEnded(stillReading: ["a"])
         let r3 = ask.readEnded("a", found: false)
@@ -28,6 +34,8 @@ import Testing
     }
 
     @Test func severalLateReadsAskOnceWhenTheLastEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) severalLateReadsAskOnceWhenTheLastEnds") }
+
         var ask = LateReadAsk()
         ask.waitEnded(stillReading: ["a", "b"])
         let r4 = ask.readEnded("a", found: true)
@@ -37,6 +45,8 @@ import Testing
     }
 
     @Test func theRereadsSlowReadsAskNoMoreUntilALogOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRereadsSlowReadsAskNoMoreUntilALogOut") }
+
         var ask = LateReadAsk()
         ask.waitEnded(stillReading: ["a"])
         let r6 = ask.readEnded("a", found: true)

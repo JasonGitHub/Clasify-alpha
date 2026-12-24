@@ -21,6 +21,8 @@ import Testing
     func names(_ s: AppState) -> [String] { s.artistRows.map(\.name) }
 
     @Test func withAllArtistsAlsoListThePlaylistSongsArtists() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withAllArtistsAlsoListThePlaylistSongsArtists") }
+
         let s = state()
         // Joni Mitchell and Duran Duran have playlist songs too, but show once: they are in the library.
         #expect(names(s) == ["ABBA", "Duran Duran", "Joni Mitchell", "Queen", "Steely Dan"])
@@ -31,6 +33,8 @@ import Testing
     }
 
     @Test func libraryOnlySpotifyAndUnreadArtistsKeepTheLibraryArtists() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) libraryOnlySpotifyAndUnreadArtistsKeepTheLibraryArtists") }
+
         var s = state()
         s.songsScope = .libraryOnly
         #expect(names(s) == ["Duran Duran", "Joni Mitchell", "Queen"])
@@ -44,6 +48,8 @@ import Testing
     }
 
     @Test func artistsReadTheAllListQuietlyAndKeepTheSelection() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) artistsReadTheAllListQuietlyAndKeepTheSelection") }
+
         var s = state(allRead: false)
         s.readAt[AppState.artistsKey] = 100
         s.top.sel = s.rows(for: s.top).firstIndex(of: .artists) ?? -1
@@ -58,6 +64,8 @@ import Testing
     }
 
     @Test func anOpenedOutsideArtistFollowsTheAllList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOpenedOutsideArtistFollowsTheAllList") }
+
         var s = state()
         s.library.append(Playlist(id: Self.steelyDan, name: "", tracks: s.tracks(in: Self.steelyDan)))
         s.loadedTracks.insert(Self.steelyDan); s.readAt[Self.steelyDan] = 100
@@ -79,6 +87,8 @@ import Testing
     /// Codex on #763: a playing song of an opened outside artist that leaves the All list keeps
     /// its details for Now Playing.
     @Test func aPlayingSongThatLeavesAnOutsideArtistKeepsItsDetails() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlayingSongThatLeavesAnOutsideArtistKeepsItsDetails") }
+
         var s = state()
         s.library.append(Playlist(id: Self.steelyDan, name: "", tracks: s.tracks(in: Self.steelyDan)))
         s.loadedTracks.insert(Self.steelyDan); s.readAt[Self.steelyDan] = 100
@@ -90,6 +100,8 @@ import Testing
     }
 
     @Test func theKeptArtistRowsFollowTheArtistsRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theKeptArtistRowsFollowTheArtistsRead") }
+
         var s = state()
         #expect(names(s).count == 5)
         s.artists.append(Playlist(id: "applemusic:artist:9", name: "Steely Dan", tracks: []))  // now in the library
@@ -102,6 +114,8 @@ import Testing
     /// Codex on #763: one row for two spellings (case, accents), and its songs have both. The kept
     /// by-artist list follows the All list.
     @Test func anOutsideArtistHasTheSongsOfEverySpelling() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOutsideArtistHasTheSongsOfEverySpelling") }
+
         var s = state()
         let album = A.own("Lemonade", "Beyoncé")
         let songs = [A.song("bey1", "Beyoncé", album, 1), A.song("bey2", "beyonce", album, 2)]
@@ -112,6 +126,8 @@ import Testing
     }
 
     @Test func outsideArtistIDsRoundTrip() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) outsideArtistIDsRoundTrip") }
+
         #expect(Playlist.outsideArtistName(Self.abba) == "ABBA")
         #expect(Playlist.isArtistID(Self.abba) && Playlist.isHidden(Self.abba))
         #expect(Playlist.outsideArtistName("applemusic:artist:123") == nil)

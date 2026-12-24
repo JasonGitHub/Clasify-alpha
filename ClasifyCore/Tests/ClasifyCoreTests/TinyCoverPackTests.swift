@@ -12,6 +12,8 @@ import Testing
     func entries(_ data: Data) -> [TinyCoverPack.Entry]? { data.withUnsafeBytes { TinyCoverPack.index($0) } }
 
     @Test func copiesComeBackWithTheirKeysSizesAndPixels() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) copiesComeBackWithTheirKeysSizesAndPixels") }
+
         let copies = [Self.copy("https://a/300x300bb.jpg", fill: 1), Self.copy("b", 96, 128, fill: 2), Self.copy("ü", 1, 1, fill: 3)]
         let data = TinyCoverPack.encode(copies)
         let read = try #require(entries(data))
@@ -27,6 +29,8 @@ import Testing
 
     /// Any fault: the file is as absent (the copies are built again).
     @Test func aDamagedFileIsAsAbsent() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDamagedFileIsAsAbsent") }
+
         let data = TinyCoverPack.encode([Self.copy("a"), Self.copy("b")])
         #expect(entries(data.dropLast()) == nil)  // cut short
         #expect(entries(data + Data([0])) == nil)  // a byte too many
@@ -45,6 +49,8 @@ import Testing
 
     /// A copy whose numbers do not fit is left out; at most 2,000 copies, the first ones.
     @Test func onlyCopiesThatFitAndAtMost2000() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyCopiesThatFitAndAtMost2000") }
+
         let bad = TinyCoverPack.Copy(key: "big", width: 200, height: 200, bytesPerRow: 800, pixels: Data(count: 160_000))
         let short = TinyCoverPack.Copy(key: "short", width: 2, height: 2, bytesPerRow: 8, pixels: Data(count: 3))
         let empty = TinyCoverPack.Copy(key: "", width: 1, height: 1, bytesPerRow: 4, pixels: Data(count: 4))
@@ -57,6 +63,8 @@ import Testing
     /// CTO on #1070: the streamed write gives the same bytes as `encode`, one copy at a time; a
     /// copy whose pixels do not come stops it.
     @Test func theStreamedFileIsTheSameAsTheWholeOne() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStreamedFileIsTheSameAsTheWholeOne") }
+
         let copies = [Self.copy("a", fill: 1), Self.copy("b", 96, 128, fill: 2), Self.copy("big", 1, 1, fill: 3)]
             + [TinyCoverPack.Copy(key: "", width: 1, height: 1, bytesPerRow: 4, pixels: Data(count: 4))]
         let heads = TinyCoverPack.kept(copies.map {
@@ -84,6 +92,8 @@ import Testing
     /// The rules of the writes: changed copies only, never during a build, once a minute while
     /// nothing moves on screen, at once when the app leaves the front.
     @Test func theFileIsWrittenWhenTheCopiesChangedAndTheScreenIsStill() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFileIsWrittenWhenTheCopiesChangedAndTheScreenIsStill") }
+
         var w = TinyCoverWrites()
         func step(_ version: Int, _ now: Double, building: Bool = false, still: Bool = true, leaving: Bool = false) -> Bool {
             w.step(version: version, now: now, building: building, still: still, leaving: leaving)

@@ -31,6 +31,8 @@ import Testing
     }
 
     @Test func anAlbumThatRestsInTheMiddleReadsItsSongsOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumThatRestsInTheMiddleReadsItsSongsOnce") }
+
         var s = strip()
         let id = s.coverFlowAlbums[2].id
         send(&s, .flowTap(index: 2), now: 200)  // a glide to album 2
@@ -41,6 +43,8 @@ import Testing
     }
 
     @Test func aFlingPastAlbumsReadsOnlyTheOneWhereItStops() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFlingPastAlbumsReadsOnlyTheOneWhereItStops") }
+
         var s = strip()
         var read: [String] = []
         for (i, travel) in stride(from: 0.0, through: -5, by: -0.5).enumerated() {
@@ -55,6 +59,8 @@ import Testing
     }
 
     @Test func aRestWhileAReadRunsWaitsThenReadsTheNewMiddle() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRestWhileAReadRunsWaitsThenReadsTheNewMiddle") }
+
         var s = strip()
         let two = s.coverFlowAlbums[2].id, three = s.coverFlowAlbums[3].id
         send(&s, .flowTap(index: 2), now: 200)
@@ -68,6 +74,8 @@ import Testing
     }
 
     @Test func anOpenDuringTheEarlyReadStartsNoSecondRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOpenDuringTheEarlyReadStartsNoSecondRead") }
+
         var s = strip()
         let id = s.coverFlowAlbums[2].id
         send(&s, .flowTap(index: 2), now: 200)
@@ -81,6 +89,8 @@ import Testing
     }
 
     @Test func anAlbumReadEarlyOpensWithItsWholeListAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumReadEarlyOpensWithItsWholeListAtOnce") }
+
         var s = strip()
         let id = s.coverFlowAlbums[2].id
         send(&s, .flowTap(index: 2), now: 200)
@@ -91,6 +101,8 @@ import Testing
     }
 
     @Test func aFailedEarlyReadIsNotTriedAgainButTheOpenReads() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedEarlyReadIsNotTriedAgainButTheOpenReads") }
+
         var s = strip()
         let id = s.coverFlowAlbums[2].id
         send(&s, .flowTap(index: 2), now: 200)
@@ -102,6 +114,8 @@ import Testing
     }
 
     @Test func offlineNoAlbumReadsEarly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineNoAlbumReadsEarly") }
+
         var s = strip()
         s.offlineBox.value.path = false  // no network, already known
         s.offlineBox.value.noNetwork = true
@@ -110,6 +124,8 @@ import Testing
     }
 
     @Test func anAlbumUnderTheFingerOrOpenReadsNothingEarly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumUnderTheFingerOrOpenReadsNothingEarly") }
+
         var s = strip()
         send(&s, .flowDrag(travel: 0), now: 200)  // a finger rests on the strip
         #expect(beats(&s, from: 200, to: 202).isEmpty)
@@ -119,6 +135,8 @@ import Testing
     // Codex on 7358760.
 
     @Test func anEarlyAnswerLeavesAnotherScreensReadAlone() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEarlyAnswerLeavesAnotherScreensReadAlone") }
+
         var s = strip()
         let id = s.coverFlowAlbums[2].id
         send(&s, .flowTap(index: 2), now: 200)
@@ -133,6 +151,8 @@ import Testing
     }
 
     @Test func tryAgainAfterTheLimitCutAnAdoptedEarlyReadReadsAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) tryAgainAfterTheLimitCutAnAdoptedEarlyReadReadsAgain") }
+
         var s = InnerSongReadTests().mixInTheMiddle()
         let mix = InnerSongReadTests.mix
         #expect(reads(send(&s, .tick, now: 103)) == [mix])  // the early read
@@ -152,6 +172,8 @@ import Testing
     // Codex on 7952133.
 
     @Test func aFailedOpenReadDoesNotStopTheEarlyReadOfAnotherAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedOpenReadDoesNotStopTheEarlyReadOfAnotherAlbum") }
+
         var s = strip()
         let two = s.coverFlowAlbums[2].id, three = s.coverFlowAlbums[3].id
         send(&s, .flowTap(index: 2), now: 200)
@@ -166,6 +188,8 @@ import Testing
     }
 
     @Test func songsAnotherScreenReadShowWhileTheOpensReadStillRuns() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) songsAnotherScreenReadShowWhileTheOpensReadStillRuns") }
+
         var s = strip()
         let id = s.coverFlowAlbums[2].id
         send(&s, .flowTap(index: 2), now: 200)

@@ -10,6 +10,8 @@ final class FakeSettings: SettingsStore {
 }
 
 @Test func settingsLoadTheDefaultsWhenNothingIsSaved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) settingsLoadTheDefaultsWhenNothingIsSaved") }
+
     #expect(Settings().menuBar)  // card AN.1, 346: the menu bar icon is On by default
     var fresh = Settings()
     fresh.arrived = false  // a new Mac has not seen the arrival (change 288)
@@ -21,6 +23,8 @@ final class FakeSettings: SettingsStore {
 /// Jason 15:33 JST 11-22: Black is the default color. A Mac that set up before, with no saved
 /// color, set up on Silver and stays Silver.
 @Test func blackIsTheDefaultColorAndAnOldSetUpMacStaysSilver() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) blackIsTheDefaultColorAndAnOldSetUpMacStaysSilver") }
+
     #expect(AppState().deviceColor == .black && Settings().deviceColor == .black)
     #expect(Settings(from: FakeSettings()).deviceColor == .black)  // a fresh Mac
     let old = FakeSettings()
@@ -33,6 +37,8 @@ final class FakeSettings: SettingsStore {
 }
 
 @Test func settingsLoadTheSavedValuesAndSkipUnknownOnes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) settingsLoadTheSavedValuesAndSkipUnknownOnes") }
+
     let store = FakeSettings()
     var saved = Settings()
     saved.shuffle = true; saved.repeatMode = .one; saved.deviceColor = .black; saved.clicker = false; saved.lockScreen = false
@@ -73,6 +79,8 @@ final class FakeSettings: SettingsStore {
 }
 
 @MainActor @Test func storeLoadsSettingsAtLaunchAndSavesThemWhenTheyChange() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) storeLoadsSettingsAtLaunchAndSavesThemWhenTheyChange") }
+
     let saved = FakeSettings()
     // CLA-219: a saved Album Art value is ignored: covers show, and the value stays as it was.
     saved.values = ["settings.albumArt": "Off", "settings.clicker": "false", "settings.repeat": "One", "arrive.done": "true"]
@@ -93,6 +101,8 @@ final class FakeSettings: SettingsStore {
 
 /// Change 288: the arrival shows once ever. Its own key, so a new setup does not show it again.
 @MainActor @Test func storeSavesTheArrivalAndKeepsItThroughAReset() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) storeSavesTheArrivalAndKeepsItThroughAReset") }
+
     let saved = FakeSettings()
     saved.values = ["setup.done": "true"]  // an install from before change 288
     let store = Store(player: FakePlayer(), library: FakeLibrary(), state: mainMenu(), env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: saved)

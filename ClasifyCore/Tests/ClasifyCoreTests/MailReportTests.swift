@@ -13,6 +13,8 @@ import Testing
     }
 
     @Test func onlyThePhoneHasTheMailRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneHasTheMailRow") }
+
         #expect(Features(.phone).mailReport && !Features(.mac).mailReport)
         #expect(phoneAbout().aboutStatusOpens)
         var mac = ReducerTests().openAbout()
@@ -21,6 +23,8 @@ import Testing
     }
 
     @Test func aPressOpensAMailAndAboutStays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPressOpensAMailAndAboutStays") }
+
         var s = phoneAbout()
         #expect(s.top.off == AppState.aboutStatusStep)
         let stack = s.stack
@@ -30,6 +34,8 @@ import Testing
 
     /// The Mac keeps its Status row: no mail, as before.
     @Test func theMacStatusRowSendsNoMail() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacStatusRowSendsNoMail") }
+
         var s = ReducerTests().openAbout()
         s.activated = false
         send(&s, .wheel(1), now: 1005)

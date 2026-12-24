@@ -6,6 +6,8 @@ import Testing
 /// and only when the check found the same account.
 @Suite struct LibrarySyncRereadTests {
     @Test func onlyASettledLibraryChangeOfTheSameAccountRereads() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyASettledLibraryChangeOfTheSameAccountRereads") }
+
         let gate = LibrarySyncReread()
         #expect(gate.step(.same, libraryChanged: true, at: 100) == .now)
         #expect(gate.step(.same, libraryChanged: false, at: 100) == .none)  // the app came back, or a subscription update
@@ -15,6 +17,8 @@ import Testing
     }
 
     @Test func aChangeWaitsThroughAnEmptyOrFailedCheck() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aChangeWaitsThroughAnEmptyOrFailedCheck") }
+
         #expect(LibrarySyncReread.keepsChange(.emptyNow))
         #expect(LibrarySyncReread.keepsChange(.unread))
         for used in [AccountCheck.same, .first, .changed, .emptyTwice] {
@@ -23,6 +27,8 @@ import Testing
     }
 
     @Test func atMostOnceIn30SecondsAndALaterChangeWaitsForTheGap() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) atMostOnceIn30SecondsAndALaterChangeWaitsForTheGap") }
+
         var gate = LibrarySyncReread()
         #expect(LibrarySyncReread.gap == 30)
         gate.ran(at: 100)
@@ -36,6 +42,8 @@ import Testing
     }
 
     @Test func aPlaylistReadWithNoNameIsNotKept() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlaylistReadWithNoNameIsNotKept") }
+
         #expect(PlaylistReadCheck.keep(name: "Road Trip"))
         #expect(!PlaylistReadCheck.keep(name: ""))
         #expect(PlaylistReadCheck.keep(names: ["A", "B"]))
@@ -44,6 +52,8 @@ import Testing
     }
 
     @Test func theRereadDoesNotCutThePlayingSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRereadDoesNotCutThePlayingSong") }
+
         var s = playing(3)
         send(&s, .menu)  // back to the song list; the song plays on
         s.isPlaying = true
@@ -58,6 +68,8 @@ import Testing
     /// Codex on #794: a read that ran when the library changed can bring the old lists. It is
     /// shown, but the list reads again once; a read that started after the change counts as fresh.
     @Test func aReadThatRanDuringTheChangeReadsAgainOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReadThatRanDuringTheChangeReadsAgainOnce") }
+
         var s = mainMenu()
         send(&s, openFocus(1))
         #expect(send(&s, .libraryStale, now: 101) == [.refreshTracks(playlist: "focus"), .refreshPlaylists])
@@ -74,6 +86,8 @@ import Testing
     }
 
     @Test func aFailedReadDuringTheChangeAlsoReadsAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedReadDuringTheChangeAlsoReadsAgain") }
+
         var s = mainMenu()
         send(&s, openFocus(1))
         send(&s, .libraryStale, now: 101)

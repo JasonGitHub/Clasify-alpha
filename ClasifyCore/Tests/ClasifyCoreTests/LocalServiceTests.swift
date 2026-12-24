@@ -11,6 +11,8 @@ import Testing
     }
 
     @Test func theServiceRowLoopsThroughThree() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theServiceRowLoopsThroughThree") }
+
         #expect(MusicService.spotify.next == .appleMusic)
         #expect(MusicService.appleMusic.next == .local)
         #expect(MusicService.local.next == .spotify)
@@ -27,6 +29,8 @@ import Testing
     }
 
     @Test func pickYourMusicHasOnThisMacThird() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) pickYourMusicHasOnThisMacThird") }
+
         var s = afterSetup()
         s.setupDone = false
         send(&s, .spotifyAppFound(true), .launch, .restored(token: 1, ok: false), .select, .select)
@@ -40,6 +44,8 @@ import Testing
     }
 
     @Test func onThisMacHasNoLogOutAndNoFavoriteSongsRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onThisMacHasNoLogOutAndNoFavoriteSongsRow") }
+
         var s = mainMenu()
         s.words = .local
         #expect(s.rows(for: Frame(screen: .playlists)).first == .playlist(Playlist.likedSongsID))  // still Spotify
@@ -54,6 +60,8 @@ import Testing
     /// A saved On This Mac stays, with no switch: an old `local.on` value is not read, and
     /// fresh defaults are Spotify as before.
     @Test func aSavedOnThisMacStaysWithNoSwitch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSavedOnThisMacStaysWithNoSwitch") }
+
         let store = FakeSettings()
         #expect(Settings(from: store).service == .spotify)
         store.values = ["settings.service": "On This Mac"]
@@ -70,6 +78,8 @@ import Testing
     }
 
     @Test func onThisMacTakesTheMacVolumeAndItsEventNameIsLocal() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onThisMacTakesTheMacVolumeAndItsEventNameIsLocal") }
+
         var s = mainMenu()
         s.service = .local
         send(&s, .volumeReported(20))
@@ -112,6 +122,8 @@ import Testing
     }
 
     @Test func anEmptyLibraryShowsNoSongsAndCheckAgainReadsItAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEmptyLibraryShowsNoSongsAndCheckAgainReadsItAgain") }
+
         do {
             var s = signedIn()
             send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: []))
@@ -129,6 +141,8 @@ import Testing
     }
 
     @Test func pickYourMusicLeavesOnThisMac() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) pickYourMusicLeavesOnThisMac") }
+
         var s = signedIn()
         send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: []))
         send(&s, .wheel(1))
@@ -137,6 +151,8 @@ import Testing
     }
 
     @Test func aLibraryWithSongsKeepsTheMainMenu() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLibraryWithSongsKeepsTheMainMenu") }
+
         var s = signedIn()
         let song = Track(id: "local:track:1", title: "Song", artist: "Band", duration: 180)
         send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: [song]))

@@ -8,6 +8,8 @@ import Testing
     var day30: Double { beta.endsAt + 1 }
 
     @Test func aBetaWarnsOnDay27AndEndsOnDay30() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBetaWarnsOnDay27AndEndsOnDay30") }
+
         #expect(beta.warnsAt == 1000 + 27 * 86_400)
         #expect(beta.endsAt == 1000 + 30 * 86_400)
     }
@@ -15,6 +17,8 @@ import Testing
     /// Change 233: one warning over the main screens, shown once. "Get New Beta" opens the
     /// page and closes it.
     @Test func theWarningShowsOnceAndGetNewBetaClosesIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWarningShowsOnceAndGetNewBetaClosesIt") }
+
         var s = mainMenu()
         send(&s, .betaBuild(beta))
         #expect(s.top.screen == .main && s.betaDue == beta.warnsAt)
@@ -32,6 +36,8 @@ import Testing
 
     /// Change 233: "Later" and MENU close the warning.
     @Test func laterAndMenuCloseTheWarning() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) laterAndMenuCloseTheWarning") }
+
         for close in [[Action.wheel(1), .select], [.menu]] {
             var s = mainMenu()
             send(&s, .betaBuild(beta), now: day27)
@@ -44,6 +50,8 @@ import Testing
 
     /// The warning waits for the main screens: not during setup or at the login.
     @Test func theWarningWaitsForTheMainScreens() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWarningWaitsForTheMainScreens") }
+
         var s = afterSetup()
         send(&s, .betaBuild(beta), .tick, now: day27)
         #expect(s.top.screen == .login && s.betaWarned == nil && s.betaDue == beta.endsAt)
@@ -55,6 +63,8 @@ import Testing
 
     /// No first-time hint draws over the warning: the MENU hint waits for a list.
     @Test func noHintShowsOverTheWarning() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noHintShowsOverTheWarning") }
+
         var s = mainMenu()
         s.hintsDone.remove(.menu)
         send(&s, .betaBuild(beta), now: day27)
@@ -65,6 +75,8 @@ import Testing
 
     /// The warning waits while a list loads: the load ends only on its own frame.
     @Test func theWarningWaitsForALoad() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWarningWaitsForALoad") }
+
         var s = mainMenu()
         send(&s, .wheel(1), .select, now: day27)  // Playlists opens and loads
         #expect(s.top.loading)
@@ -78,6 +90,8 @@ import Testing
 
     /// A new beta warns again: the warning is kept by the build's signing time.
     @Test func aNewBetaWarnsAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewBetaWarnsAgain") }
+
         var s = mainMenu()
         s.betaWarned = beta.signed
         send(&s, .betaBuild(beta), now: day27)
@@ -90,6 +104,8 @@ import Testing
     /// Change 234: on day 30 the ended screen replaces everything and the song stops. Only the
     /// wheel and its rows work: no MENU, no playback.
     @Test func anEndedBetaStopsPlaybackAndTakesOnlyItsRows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEndedBetaStopsPlaybackAndTakesOnlyItsRows") }
+
         var s = playing()
         s.beta = beta
         #expect(send(&s, .tick, now: day30) == [.stop, .showWindow])  // card AN.1, 348: a hidden myPod shows
@@ -110,6 +126,8 @@ import Testing
 
     /// Change 234: a beta that has ended at launch shows the ended screen, with no login.
     @Test func aBetaEndedAtLaunchShowsOnlyTheEnd() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBetaEndedAtLaunchShowsOnlyTheEnd") }
+
         var s = afterSetup()
         #expect(send(&s, .betaBuild(beta), .launch, now: day30) == [.showWindow])  // AN.1, 348: the end shows myPod
         #expect(s.stack == [Frame(screen: .betaEnded)] && s.betaWarned == nil)
@@ -117,6 +135,8 @@ import Testing
 
     /// An ad-hoc build is no beta: nothing is due, and it never ends.
     @Test func anAdHocBuildNeverEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAdHocBuildNeverEnds") }
+
         var s = mainMenu()
         send(&s, .betaBuild(nil), .tick, now: day30 + 365 * BetaBuild.day)
         #expect(s.beta == nil && s.betaDue == 0 && s.top.screen == .main)
@@ -124,12 +144,16 @@ import Testing
 
     /// A reset keeps the build: it is the app, not the account.
     @Test func aResetKeepsTheBeta() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aResetKeepsTheBeta") }
+
         var s = mainMenu()
         send(&s, .betaBuild(beta), .reset)
         #expect(s.beta == beta)
     }
 
     @Test func theWarningIsSavedWithTheSettings() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWarningIsSavedWithTheSettings") }
+
         let store = FakeSettings()
         var saved = Settings()
         #expect(Settings(from: store).betaWarned == nil)
@@ -146,6 +170,8 @@ import Testing
     let launch = BetaBuild(signed: 1000, number: 600, launch: true)
 
     @Test func aLaunchBuildNeverWarnsNorEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLaunchBuildNeverWarnsNorEnds") }
+
         var s = mainMenu()
         #expect(send(&s, .betaBuild(launch)) == [.checkLatestBeta])  // its own feed (the app picks it)
         #expect(s.beta == launch && s.timedBeta == nil && s.betaDue == 0)
@@ -156,6 +182,8 @@ import Testing
     }
 
     @Test func aLaunchBuildShowsTheUpdateNoticeOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLaunchBuildShowsTheUpdateNoticeOnce") }
+
         var s = mainMenu()
         s.touched = false
         send(&s, .betaBuild(launch), .latestBeta(701))
@@ -167,6 +195,8 @@ import Testing
 
     /// It never ends, so it checks also long after its 30 days; an older or the same build shows nothing.
     @Test func aLaunchBuildChecksAfter30DaysAndShowsOnlyANewerBuild() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLaunchBuildChecksAfter30DaysAndShowsOnlyANewerBuild") }
+
         var s = mainMenu()
         s.touched = false
         #expect(send(&s, .betaBuild(launch), now: launch.endsAt + 100 * BetaBuild.day) == [.checkLatestBeta])
@@ -176,6 +206,8 @@ import Testing
 
     /// Codex on #605: a beta's saved numbers never show or hide a launch build's notice, and back.
     @Test func eachKindOfBuildKeepsItsOwnNumbers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachKindOfBuildKeepsItsOwnNumbers") }
+
         var s = mainMenu()
         s.touched = false
         (s.newBeta, s.betaNoticed) = (701, 701)  // saved by a beta, from the beta feed
@@ -192,6 +224,8 @@ import Testing
 
     /// A beta is as before.
     @Test func aBetaStillWarnsAndEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBetaStillWarnsAndEnds") }
+
         var s = mainMenu()
         let beta = BetaBuild(signed: 1000, number: 600)
         #expect(send(&s, .betaBuild(beta)) == [.checkLatestBeta])

@@ -19,6 +19,8 @@ import Testing
     }
 
     @Test func pressesSkipsAndTheLongestPauseCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) pressesSkipsAndTheLongestPauseCount") }
+
         var s = playing()
         _ = events(&s, .play, now: 100)  // pause
         _ = events(&s, .play, now: 130)  // play: a 30 s pause
@@ -33,6 +35,8 @@ import Testing
     /// CTO: a start or a stop on another device counts; a new song while music plays is no start;
     /// a loss of control is a stop, not a pause.
     @Test func startsAndStopsFromAnyWayCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) startsAndStopsFromAnyWayCount") }
+
         var s = playing()
         _ = events(&s, .trackChanged("l1", playing: true, generation: s.playGen), now: 10)  // a new song: no start
         _ = events(&s, .trackChanged("l1", playing: false, generation: s.playGen), now: 20)  // paused on the phone
@@ -45,6 +49,8 @@ import Testing
     /// Codex on #531: the player sends `.playbackFailed` just after `.controlLost`; that stop is
     /// part of the loss, not a pause.
     @Test func theFailureAfterALossIsNoPause() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFailureAfterALossIsNoPause") }
+
         var s = playing()
         _ = events(&s, .controlLost(.stoppedInSpotify), now: 10)
         _ = events(&s, .playbackFailed("Lost", generation: s.playGen), now: 10)
@@ -54,6 +60,8 @@ import Testing
     /// Codex on #531: Apple Music sends the failure before the loss; it is still one loss while
     /// playing, and no pause.
     @Test func appleMusicsFailureBeforeTheLossIsNoPause() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) appleMusicsFailureBeforeTheLossIsNoPause") }
+
         var s = playing()
         s.service = .appleMusic
         _ = events(&s, .playbackFailed("Apple Music can’t play now", generation: s.playGen), now: 10)
@@ -64,6 +72,8 @@ import Testing
     /// Codex on #531: while a loss is open and the music still plays (a dropped session), a
     /// myPod pause is a pause.
     @Test func aPausePressDuringAnOpenLossCounts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPausePressDuringAnOpenLossCounts") }
+
         var s = playing()
         _ = events(&s, .controlLost(.sessionDrop), now: 10)
         #expect(s.isPlaying)
@@ -73,6 +83,8 @@ import Testing
 
     /// Codex on #531: a reset (a log out) keeps the launch's counts.
     @Test func aResetKeepsTheCounts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aResetKeepsTheCounts") }
+
         var s = playing()
         _ = events(&s, .next, now: 5)
         _ = events(&s, .play, now: 10)  // pause
@@ -82,6 +94,8 @@ import Testing
     }
 
     @Test func aLossCountsAsPlayingOrPausedOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLossCountsAsPlayingOrPausedOnce") }
+
         var s = playing()
         _ = events(&s, .controlLost(.stoppedInSpotify), now: 10)
         _ = events(&s, .controlLost(.stoppedInSpotify), now: 11)  // the same loss: not again
@@ -92,6 +106,8 @@ import Testing
     }
 
     @Test func theQuitEndsAnOpenPauseAndSendsTheCounts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theQuitEndsAnOpenPauseAndSendsTheCounts") }
+
         var s = playing()
         _ = events(&s, .play, now: 100)  // pause
         _ = events(&s, .outsideMusic(playing: true, song: true), now: 200)
@@ -104,6 +120,8 @@ import Testing
     }
 
     @Test func aSkipWithNoSongDoesNotCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSkipWithNoSongDoesNotCount") }
+
         var s = mainMenu()
         _ = events(&s, .next, now: 1)
         #expect(s.launchUse.skips == 0)

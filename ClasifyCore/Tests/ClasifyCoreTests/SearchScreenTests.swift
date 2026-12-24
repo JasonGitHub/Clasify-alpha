@@ -28,6 +28,8 @@ import Testing
     var loads: (Effect) -> Bool { { if case .load = $0 { true } else { false } } }
 
     @Test func theSwitchAddsSearchAfterShuffleSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSwitchAddsSearchAfterShuffleSongs") }
+
         var s = mainMenu()
         #expect(!s.rows(for: s.top).contains(.search))
         s.searchOn = true
@@ -49,6 +51,8 @@ import Testing
     }
 
     @Test func searchOpensEmptyWithNoRowSelected() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) searchOpensEmptyWithNoRowSelected") }
+
         var s = ready()
         s.searchQuery = "old"
         s.top.sel = s.rows(for: s.top).firstIndex(of: .search)!
@@ -60,6 +64,8 @@ import Testing
     }
 
     @Test func theFirstTurnOrReturnSelectsTheFirstRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstTurnOrReturnSelectsTheFirstRow") }
+
         var s = onSearch()
         #expect(s.rows(for: s.top).first == .playlist("focus") && s.rows(for: s.top)[1] == .foundSong("f0", list: "focus"))
         #expect(!s.searchPicked && s.top.sel == 0)
@@ -75,6 +81,8 @@ import Testing
     }
 
     @Test func centerOnASongPlaysItInItsList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) centerOnASongPlaysItInItsList") }
+
         var s = onSearch()
         send(&s, .wheel(1), .wheel(1))
         #expect(send(&s, .select).contains(.load(trackID: "f0", context: "focus", autoplay: true, generation: 1)))
@@ -90,6 +98,8 @@ import Testing
     }
 
     @Test func playStartsTheSelectedResult() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playStartsTheSelectedResult") }
+
         // None selected: nothing.
         var s = onSearch()
         #expect(send(&s, .play).isEmpty && s.current == nil && s.top.screen == .search)
@@ -112,12 +122,16 @@ import Testing
     }
 
     @Test func menuLeavesSearchAndClearsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) menuLeavesSearchAndClearsIt") }
+
         var s = onSearch()
         send(&s, .wheel(1), .menu)
         #expect(s.top.screen == .main && s.searchQuery == "" && s.searchResults.isEmpty && !s.searchPicked)
     }
 
     @Test func theResultsFollowTheLibraryData() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theResultsFollowTheLibraryData") }
+
         var s = onSearch("gold")
         #expect(s.searchResults.isEmpty)
         let gold = Track(id: "g1", title: "Gold", artist: "x", duration: 30)
@@ -127,6 +141,8 @@ import Testing
     }
 
     @Test func aLibraryChangeUnderNowPlayingShowsOnTheWayBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLibraryChangeUnderNowPlayingShowsOnTheWayBack") }
+
         var s = onSearch()
         send(&s, .wheel(1), .wheel(8), .select)  // f7, the last row
         #expect(s.top.screen == .now && s.current == TrackRef(playlist: "focus", track: "f7"))
@@ -139,6 +155,8 @@ import Testing
     }
 
     @Test func aShorterListNeverLeavesTheSelectionPastTheEnd() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aShorterListNeverLeavesTheSelectionPastTheEnd") }
+
         var s = onSearch()
         send(&s, .wheel(1), .wheel(8))
         #expect(s.top.sel == 8 && s.rows(for: s.top).count == 9)
@@ -156,6 +174,8 @@ import Testing
     }
 
     @Test func eachKindOfResultHasItsRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachKindOfResultHasItsRow") }
+
         func row(_ kind: Search.Kind, list: String? = nil) -> Row {
             Row(Search.Result(kind: kind, id: "x", name: "X", detail: "", list: list))
         }
@@ -167,6 +187,8 @@ import Testing
     // PR B: typing.
 
     @Test func typingFindsAndDeleteRemoves() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) typingFindsAndDeleteRemoves") }
+
         var s = ready()
         s.top.sel = s.rows(for: s.top).firstIndex(of: .search)!
         send(&s, .select)
@@ -184,6 +206,8 @@ import Testing
     }
 
     @Test func typingClearsTheSelection() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) typingClearsTheSelection") }
+
         var s = onSearch()
         send(&s, .wheel(1), .wheel(3))
         #expect(s.searchPicked && s.top.sel == 3)
@@ -194,6 +218,8 @@ import Testing
     }
 
     @Test func onlyLettersNumbersAndSpacesTypeUpToForty() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyLettersNumbersAndSpacesTypeUpToForty") }
+
         var s = onSearch("")
         for c in ["é", "ñ", "ü", "7", " ", "日"] as [Character] { send(&s, .searchType(c)) }
         #expect(s.searchQuery == "éñü7 日")
@@ -204,6 +230,8 @@ import Testing
     }
 
     @Test func typingOffSearchDoesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) typingOffSearchDoesNothing") }
+
         var s = ready()
         send(&s, .searchType("a"), .searchDelete)
         #expect(s.searchQuery == "" && s.top.screen == .main)
@@ -216,6 +244,8 @@ import Testing
     // S4: the skin's numbers.
 
     @Test func fourResultRowsShow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) fourResultRowsShow") }
+
         var s = onSearch()
         #expect(s.shownRows == searchRows && searchRows == 4)
         send(&s, .wheel(1), .wheel(5))
@@ -225,6 +255,8 @@ import Testing
     }
 
     @Test func theStripFollowsTheLastLetterOnIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStripFollowsTheLastLetterOnIt") }
+
         #expect(Search.stripIndex("") == 0)
         #expect(Search.stripLetters[Search.stripIndex("ne")] == "E")
         #expect(Search.stripLetters[Search.stripIndex("caf\u{e9}")] == "E")  // é shows E

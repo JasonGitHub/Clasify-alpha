@@ -4,6 +4,8 @@ import Testing
 /// CLA-365 way A (log only): the downloaded-only probe's lines and when they come.
 @Suite struct DownloadedLinesTests {
     @Test func theCountsLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCountsLine") }
+
         #expect(DownloadedLines.counts(songs: 12, albums: 2, playlists: 0, ms: 340, result: .ok, why: .launch, network: true)
             == "downloaded: songs 12, albums 2, playlists 0, read 340 ms, ok, why launch, network satisfied")
         #expect(DownloadedLines.counts(songs: 5, albums: 1, playlists: 1, ms: 80, result: .ok, why: .noNetwork, network: false)
@@ -12,6 +14,8 @@ import Testing
 
     /// A read that failed or ran out of time has no counts.
     @Test func noCountsShowADash() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noCountsShowADash") }
+
         #expect(DownloadedLines.counts(songs: nil, albums: nil, playlists: nil, ms: 10_000, result: .timedOut, why: .launch, network: nil)
             == "downloaded: songs -, albums -, playlists -, read 10000 ms, timed out, why launch, network unknown")
         #expect(DownloadedLines.counts(songs: nil, albums: nil, playlists: nil, ms: 20, result: .failed, why: .noNetwork, network: false)
@@ -19,12 +23,16 @@ import Testing
     }
 
     @Test func theSongLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSongLine") }
+
         #expect(DownloadedLines.song(downloaded: true, cover: .disk) == "downloaded: song with no network, downloaded yes, cover disk")
         #expect(DownloadedLines.song(downloaded: false, cover: .memory) == "downloaded: song with no network, downloaded no, cover memory")
         #expect(DownloadedLines.song(downloaded: nil, cover: .noCover) == "downloaded: song with no network, downloaded unknown, cover none")
     }
 
     @Test func theLaunchReadRunsOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLaunchReadRunsOnce") }
+
         var gate = DownloadedLines.Gate()
         let got = (0..<3).map { _ in gate.launch() }  // `#expect` cannot call a mutating method
         #expect(got == [true, false, false])
@@ -32,6 +40,8 @@ import Testing
 
     /// Only a change from satisfied to unsatisfied: not the first path, not unsatisfied again.
     @Test func theReadRunsWhenTheNetworkGoes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theReadRunsWhenTheNetworkGoes") }
+
         var gate = DownloadedLines.Gate()
         // The first path (unsatisfied) is no change: the launch read covers it.
         let got = [false, false, true, false, false, true, false].map { gate.path(satisfied: $0) }
@@ -41,6 +51,8 @@ import Testing
     /// CLA-397 (P3, Jason "ok" 01:27 JST 12-22): with the Settings row Offline Mode On (a saved
     /// On at launch too), the launch read does not wait the 15 s with a network.
     @Test func theRowOnStartsTheLaunchReadAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRowOnStartsTheLaunchReadAtOnce") }
+
         typealias Gate = DownloadedLines.Gate
         #expect(!Gate.launchDue(heldFor: 2, satisfied: true))  // as built: waits with a network
         #expect(Gate.launchDue(heldFor: 2, satisfied: true, offline: true))
@@ -51,6 +63,8 @@ import Testing
     /// CLA-397: the row going On reads the set once when none is known; not for the first value
     /// (a saved On: the launch read), not when a set is known, not while it stays On.
     @Test func theRowGoingOnReadsWhenNoSetIsKnown() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRowGoingOnReadsWhenNoSetIsKnown") }
+
         var gate = DownloadedLines.Gate()
         let steps: [(Bool, Bool)] = [
             (true, false),  // the first value: no change
@@ -66,6 +80,8 @@ import Testing
     }
 
     @Test func aSongLineForEachNewSongWithNoNetwork() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongLineForEachNewSongWithNoNetwork") }
+
         var gate = DownloadedLines.Gate()
         let steps: [(String?, Bool?)] = [
             (nil, false),
@@ -83,12 +99,16 @@ import Testing
     }
 
     @Test func theProbeIsOnThePhoneOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theProbeIsOnThePhoneOnly") }
+
         #expect(Features(.phone).downloadedProbe && !Features(.mac).downloadedProbe && !Features(.macStore).downloadedProbe)
     }
 
     // CLA-365 PR B: the real Offline Mode read.
 
     @Test func theNewReasonsForARead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNewReasonsForARead") }
+
         #expect(DownloadedLines.counts(songs: 3, albums: 1, playlists: 1, ms: 9, result: .ok, why: .libraryChange, network: true)
             .hasSuffix("why library change, network satisfied"))
         #expect(DownloadedLines.counts(songs: 3, albums: 1, playlists: 1, ms: 9, result: .ok, why: .active, network: nil)
@@ -96,6 +116,8 @@ import Testing
     }
 
     @Test func anAccountChangeIsAReason() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAccountChangeIsAReason") }
+
         #expect(DownloadedLines.counts(songs: 3, albums: 1, playlists: 1, ms: 9, result: .ok, why: .account, network: true)
             .hasSuffix("why account change, network satisfied"))
     }
@@ -104,6 +126,8 @@ import Testing
     /// that ends after it is dropped. So a new account session reads again by itself, once its
     /// library is read; before the launch read ran, the launch read does it.
     @Test func aNewAccountSessionReadsTheDownloadedSetAgainOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewAccountSessionReadsTheDownloadedSetAgainOnce") }
+
         var follow = DownloadedLines.SessionRead()
         func step(_ session: Int, launchRan: Bool = true, ready: Bool) -> Bool {
             follow.step(session: session, launchRan: launchRan, ready: ready)
@@ -135,6 +159,8 @@ import Testing
     /// The proof line for Jason's phone: the song count to hold against the Music app's
     /// Downloaded count, and how many of them a playlist row can match by catalog ID.
     @Test func theIDsLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theIDsLine") }
+
         #expect(DownloadedLines.ids(songs: 12, catalogIDs: 10, artists: 3, artistNames: 4)
             == "downloaded: ids, songs 12, with a catalog ID 10, artists 3, artist names 4")
         #expect(DownloadedLines.ids(songs: 0, catalogIDs: 0, artists: nil, artistNames: 0)
@@ -143,6 +169,8 @@ import Testing
 
     /// CTO Q1: offline before the set is known shows full lists; the line says how long.
     @Test func theUnknownSetLineSaysHowLongOfflineHadNoSet() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theUnknownSetLineSaysHowLongOfflineHadNoSet") }
+
         var clock = DownloadedLines.UnknownClock()
         #expect(clock.tick(offline: false, known: false, now: 1) == nil)
         #expect(clock.tick(offline: true, known: false, now: 2) == nil)  // starts
@@ -158,6 +186,8 @@ import Testing
     /// Offline, the player's queue keeps the downloaded songs (by library or catalog ID) and the
     /// picked song, in list order.
     @Test func theOfflineQueueKeepsDownloadedSongsAndThePickedOne() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theOfflineQueueKeepsDownloadedSongsAndThePickedOne") }
+
         let set = DownloadedSet(songs: ["applemusic:song:l1", "applemusic:song:c3"])
         let rows: [(id: String, catalog: String?)] = [
             ("applemusic:song:l0", nil), ("applemusic:song:l1", "c1"), ("applemusic:song:l2", "c2"),
@@ -171,6 +201,8 @@ import Testing
     /// Codex on #1004: an account change starts a new session, so a downloaded read from the
     /// old account is dropped by the phone (`offlineSession`).
     @Test func anAccountChangeStartsANewDownloadedSession() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAccountChangeStartsANewDownloadedSession") }
+
         var s = playing(2)
         s.platform = .phone
         s.service = .appleMusic
@@ -187,11 +219,15 @@ import Testing
 /// waits until the Cover Flow count held for 15 s; with no network it must not wait.
 @Suite struct DownloadedLaunchWaitTests {
     @Test func withNoNetworkTheLaunchReadDoesNotWait() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withNoNetworkTheLaunchReadDoesNotWait") }
+
         #expect(DownloadedLines.Gate.launchDue(heldFor: 0, satisfied: false))
         #expect(DownloadedLines.Gate.launchDue(heldFor: 0.2, satisfied: false))
     }
 
     @Test func withANetworkOrAnUnknownPathItWaits15Seconds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withANetworkOrAnUnknownPathItWaits15Seconds") }
+
         for satisfied in [true, nil] as [Bool?] {
             #expect(!DownloadedLines.Gate.launchDue(heldFor: 14.9, satisfied: satisfied))
             #expect(DownloadedLines.Gate.launchDue(heldFor: 15, satisfied: satisfied))

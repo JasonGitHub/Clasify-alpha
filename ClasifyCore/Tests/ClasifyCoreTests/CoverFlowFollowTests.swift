@@ -27,12 +27,16 @@ import Testing
     }
 
     @Test func onlyThePhoneFollows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneFollows") }
+
         #expect(Features(.phone).coverFlowFollow)
         #expect(!Features(.mac).coverFlowFollow && !Features(.macStore).coverFlowFollow)
         #expect(Action.wheelFollow(turned: 0).isUserInput && Action.wheelFollowEnd.isUserInput)
     }
 
     @Test func aTurnMovesTheStripByAPartOfACover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTurnMovesTheStripByAPartOfACover") }
+
         var s = phoneFlow()
         #expect(s.wheelFollows)
         turn(&s, 9.6, at: 200)  // 9.6 of 24 degrees
@@ -44,6 +48,8 @@ import Testing
     }
 
     @Test func theMiddleCoverChangesPastTheHalf() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMiddleCoverChangesPastTheHalf") }
+
         var s = phoneFlow()
         turn(&s, 11.9, at: 200)
         #expect(s.top.sel == 20)
@@ -59,6 +65,8 @@ import Testing
 
     /// CTO on the plan: a thumb that wobbles on a half clicks once (the wheel's click and tap).
     @MainActor @Test func aWobbleOnTheHalfClicksOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aWobbleOnTheHalfClicksOnce") }
+
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: phoneFlow(),
                           env: Dependencies(now: { 200 }, random: { _ in 0 }), platform: .phone)
         var steps = 0, moves = 0
@@ -69,6 +77,8 @@ import Testing
     }
 
     @Test func theStripRestsBetweenCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStripRestsBetweenCovers") }
+
         var s = phoneFlow()
         turn(&s, 9.6, at: 200)
         send(&s, .tick, now: 200.6)
@@ -80,6 +90,8 @@ import Testing
     }
 
     @Test func theEndsHoldWithNoPull() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theEndsHoldWithNoPull") }
+
         var s = phoneFlow()
         // 20 covers on, one 24-degree part every 0.1 s (no full circle in 1 s), then 5 more.
         for i in 1...25 { turn(&s, 24 * Double(i), at: 200 + 0.1 * Double(i)) }
@@ -93,6 +105,8 @@ import Testing
     }
 
     @Test func theFollowSpringIs015AndTheGlideStays03() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFollowSpringIs015AndTheGlideStays03") }
+
         let glide = CoverFlowSpring(at: 0, target: 1, now: 0)
         let w = CoverFlowSpring.omega, dt = 0.1
         #expect(glide.response == 0.3)
@@ -103,6 +117,8 @@ import Testing
     }
 
     @Test func theLiftGlidesToTheMiddleCoverWithItsSpeed() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLiftGlidesToTheMiddleCoverWithItsSpeed") }
+
         var s = phoneFlow()
         turn(&s, 9.6, at: 200)
         turn(&s, 33.6, at: 200.05)  // 21.4: moving fast
@@ -119,6 +135,8 @@ import Testing
     }
 
     @Test func aTurnDuringTheGlideKeepsItsSpeed() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTurnDuringTheGlideKeepsItsSpeed") }
+
         var s = phoneFlow()
         turn(&s, 33.6, at: 200)
         send(&s, .wheelFollowEnd, now: 200.05)
@@ -130,6 +148,8 @@ import Testing
     }
 
     @Test func aFullCircleShowsTheLetter() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFullCircleShowsTheLetter") }
+
         var s = phoneFlow()
         for i in 1...14 { turn(&s, 24 * Double(i), at: 200 + Double(i) / 15) }
         #expect(s.letterUntil == 0 && s.top.sel == 34)  // 336 degrees
@@ -150,6 +170,8 @@ import Testing
     }
 
     @Test func lessThanACircleInASecondOrATurnBackShowsNoLetter() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) lessThanACircleInASecondOrATurnBackShowsNoLetter") }
+
         var s = phoneFlow()
         for i in 1...35 { turn(&s, 10 * Double(i), at: 200 + Double(i) / 36) }  // 350 degrees
         #expect(s.letterUntil == 0)
@@ -162,6 +184,8 @@ import Testing
     }
 
     @Test func afterTheLetterTheFollowStartsFromTheLanding() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterTheLetterTheFollowStartsFromTheLanding") }
+
         var s = phoneFlow()
         for i in 1...15 { turn(&s, 24 * Double(i), at: 200 + Double(i) / 15) }
         #expect(s.letterUntil > 0)
@@ -174,6 +198,8 @@ import Testing
     }
 
     @Test func theLiftDuringTheLetterLeavesTheBuiltLetter() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLiftDuringTheLetterLeavesTheBuiltLetter") }
+
         var s = phoneFlow()
         for i in 1...15 { turn(&s, 24 * Double(i), at: 200 + Double(i) / 15) }
         let drawn = s.wheelShownPos(at: 201.01) ?? 0
@@ -186,6 +212,8 @@ import Testing
 
     /// CTO Q1: Select, Play and MENU act on the cover nearest to the turn's place, and end the follow.
     @Test func centerPlayAndMenuActOnTheNearestCover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) centerPlayAndMenuActOnTheNearestCover") }
+
         var s = phoneFlow()
         turn(&s, 9.6, at: 200)  // 20.4
         send(&s, .select, now: 200.1)
@@ -201,6 +229,8 @@ import Testing
     }
 
     @Test func aFingerStartsWhereTheFollowDrawsTheStrip() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFingerStartsWhereTheFollowDrawsTheStrip") }
+
         var s = phoneFlow()
         turn(&s, 9.6, at: 200)
         let shown = s.wheelShownPos(at: 200.05) ?? 0
@@ -210,6 +240,8 @@ import Testing
     }
 
     @Test func theMacAndOtherScreensAreUnchanged() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacAndOtherScreensAreUnchanged") }
+
         var mac = withCoverFlow((0..<40).map { "Album " + ($0 < 10 ? "0" : "") + "\($0)" })
         mac.current = TrackRef(playlist: Playlist.likedSongsID, track: "t20")
         send(&mac, .wheel(1), .select, now: 150)
@@ -231,6 +263,8 @@ import Testing
     /// CTO on the plan: the cover loads see the follow's moves as the wheel's steps, and a hold
     /// between two covers as a rest on the middle cover.
     @Test func theCoverLoadsSeeTheFollowAsWheelSteps() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCoverLoadsSeeTheFollowAsWheelSteps") }
+
         func hundred() -> AppState {
             var s = withCoverFlow((0..<100).map { "A" + ($0 < 10 ? "00" : "0") + "\($0)" })
             s.library[0].tracks = s.library[0].tracks.enumerated().map { i, t in
@@ -285,6 +319,8 @@ import Testing
     }
 
     @MainActor @Test func theStoreWritesOneLogLinePerFollow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreWritesOneLogLinePerFollow") }
+
         let clock = Clock()
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: phoneFlow(),
                           env: Dependencies(now: { clock.now }, random: { _ in 0 }), platform: .phone)

@@ -34,11 +34,15 @@ extension DayActiveTests {
     }
 
     @Test func tenMinutesOfSpotifyCountAboutTenMinutes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) tenMinutesOfSpotifyCountAboutTenMinutes") }
+
         let r = listen(step: 1)
         #expect(abs(r.minutes - 10) / 10 < 0.01 && r.songs == 3)
     }
 
     @Test func tenMinutesOfAppleMusicOrOwnFilesCountAboutTenMinutes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) tenMinutesOfAppleMusicOrOwnFilesCountAboutTenMinutes") }
+
         let r = listen(step: 0.5)
         #expect(abs(r.minutes - 10) / 10 < 0.01 && r.songs == 3)
     }
@@ -46,6 +50,8 @@ extension DayActiveTests {
     /// Hidden window with slow reports: the time of a song change in a long gap counts at most
     /// `dayGapLimit` (5 s); the rest of each gap counts by the place. Under 5 % here.
     @Test func tenMinutesWithSlowReportsCountAboutTenMinutes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) tenMinutesWithSlowReportsCountAboutTenMinutes") }
+
         let r = listen(step: 10)
         #expect(abs(r.minutes - 10) / 10 < 0.05 && r.songs == 3)
     }
@@ -53,6 +59,8 @@ extension DayActiveTests {
     /// CLA-209: Spotify's place comes from the wall clock, so the first report after a 5-minute
     /// Mac sleep has a place moved by 300 s. The sleep does not count.
     @Test func aMacSleepDoesNotCountAsMusic() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aMacSleepDoesNotCountAsMusic") }
+
         var s = playing()
         var sent: [BetaEvent] = []
         let start = at(10)
@@ -69,6 +77,8 @@ extension DayActiveTests {
     /// CLA-209: with no Spotify state after a song's end, the ticker reports the end once and
     /// stops, so no time counts past the song. 200 s of music, then 1000 s with no state.
     @Test func theTickerStopsAtTheSongsEnd() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTickerStopsAtTheSongsEnd") }
+
         var s = playing()
         var sent: [BetaEvent] = []
         let start = at(10)
@@ -82,6 +92,8 @@ extension DayActiveTests {
     }
 
     @Test func theTickerPlaceStopsAtTheLengthAndGoesOnWithNoLength() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTickerPlaceStopsAtTheLengthAndGoesOnWithNoLength") }
+
         #expect(TickerPlace.next(position: 10, elapsed: 5, duration: 200) == (15, false))
         #expect(TickerPlace.next(position: 190, elapsed: 10, duration: 200) == (200, true))
         #expect(TickerPlace.next(position: 190, elapsed: 30, duration: 200) == (200, true))

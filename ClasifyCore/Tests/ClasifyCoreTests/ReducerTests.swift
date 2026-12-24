@@ -69,6 +69,8 @@ func playing(_ i: Int = 0) -> AppState {
 
 @Suite struct ReducerTests {
     @Test func wheelMovesSelectionScrollsAndSetsVolume() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) wheelMovesSelectionScrollsAndSetsVolume") }
+
         var s = mainMenu()
         send(&s, .wheel(-3))
         #expect(s.top.sel == 0)
@@ -87,6 +89,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func listKeepsTheSelectionInTheRowsThatShow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) listKeepsTheSelectionInTheRowsThatShow") }
+
         var s = mainMenu()
         send(&s, openFocus(1))
         send(&s, .wheel(7))
@@ -100,6 +104,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func selectPushesScreensAndTogglesSettings() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) selectPushesScreensAndTogglesSettings") }
+
         var s = mainMenu()
         send(&s, .wheel(6), .select)
         #expect(s.top.screen == .settings)
@@ -111,6 +117,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func deviceColorGoesBlackSilverBlack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) deviceColorGoesBlackSilverBlack") }
+
         var s = mainMenu()
         send(&s, .wheel(6), .select)
         #expect(s.rows(for: s.top) == [.service, .shuffle, .repeatMode, .deviceColor, .clicker, .menuBar, .about, .logOut])  // CLA-174, CLA-219
@@ -128,6 +136,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// a turn. It opens at the top, and the scroll bar shows from 0.3 s to 1.8 s, then for 1.5 s
     /// after each step.
     @Test func aboutScrollsThreeStepsOneATurn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aboutScrollsThreeStepsOneATurn") }
+
         var s = mainMenu()
         send(&s, .wheel(6), .select, .wheel(6))  // Settings, on the About row
         #expect(s.rows(for: s.top)[s.top.sel] == .about)
@@ -162,6 +172,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// in and out. Then the idle clock: think 4 s, stand 6.5 s, boba 10 s, stand 13 s and sleep
     /// 20 s after the wave, each a crossfade.
     @Test func aboutWavesOnOpenThenRunsTheIdleClock() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aboutWavesOnOpenThenRunsTheIdleClock") }
+
         let s = openAbout()
         let w = s.aboutWaveAt, end = w + 1
         #expect(abs(w - 1000.35) < 1e-9 && s.aboutIdleAt == 0)
@@ -180,6 +192,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// A turn restarts the idle clock but keeps the pose until the clock changes it. A turn while
     /// it waves does not restart the clock.
     @Test func anAboutTurnRestartsTheIdleClock() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAboutTurnRestartsTheIdleClock") }
+
         var s = openAbout()
         send(&s, .wheel(1), now: 1000.5)  // waving
         #expect(s.top.off == 1 && s.aboutIdleAt == 0)
@@ -194,6 +208,8 @@ func playing(_ i: Int = 0) -> AppState {
 
     /// Asleep, a turn wakes the capybara with a wave at once and does not scroll or click.
     @Test func anAboutTurnWakesASleepingCapybara() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAboutTurnWakesASleepingCapybara") }
+
         var s = openAbout()
         let old = s
         send(&s, .wheel(1), now: 1030)
@@ -206,6 +222,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// A press waves near the top, wakes a sleeping capybara anywhere, and does nothing while
     /// it waves. From step 3 a press opens Licenses (card BS, card BF.2).
     @Test func anAboutPressWavesOrWakes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAboutPressWavesOrWakes") }
+
         var s = openAbout()
         send(&s, .select, now: 1000.2)  // before the open wave: it waves now
         #expect(s.aboutWaveAt == 1000.2)
@@ -227,6 +245,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// Change 213: from step 2 (card CC) a press opens the Licenses list, one row a license. Back
     /// on About, the idle clock starts again from the pose it left, and About keeps its step.
     @Test func anAboutPressFromStep2OpensLicenses() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAboutPressFromStep2OpensLicenses") }
+
         var s = openAbout()
         send(&s, .wheel(1), .wheel(1), now: 1006)  // thinking since 1005.35
         send(&s, .select, now: 1007)
@@ -243,6 +263,8 @@ func playing(_ i: Int = 0) -> AppState {
 
     /// A press at step 3 while it waves opens Licenses. Back on About it stands, not waves.
     @Test func licensesOpenedDuringTheWaveComeBackToStand() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) licensesOpenedDuringTheWaveComeBackToStand") }
+
         var s = openAbout()
         send(&s, .wheel(1), .wheel(1), .wheel(1), .select, now: 1000.6)  // waving
         #expect(s.top.screen == .licenses && s.aboutIdleHold.pose == .stand)
@@ -253,6 +275,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// Change 213: a license row opens its text. The wheel moves it a line a step, quick steps
     /// more, up to the step where its last line is on the screen's last line.
     @Test func aLicenseTextScrollsToItsLastLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLicenseTextScrollsToItsLastLine") }
+
         var s = openAbout()
         send(&s, .wheel(1), .wheel(1), .wheel(1), .select, now: 1010)
         send(&s, .wheel(1), .select, now: 1011)
@@ -275,6 +299,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func batteryChangedSetsTheBatteryAndAResetKeepsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) batteryChangedSetsTheBatteryAndAResetKeepsIt") }
+
         var s = mainMenu()
         #expect(s.battery == nil)  // not read yet, or a Mac with no battery
         let half = Battery(level: 0.5, charging: true, onPower: true)
@@ -289,6 +315,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func selectTrackLoadsAndPlays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) selectTrackLoadsAndPlays") }
+
         var s = mainMenu()
         send(&s, openFocus(1))
         send(&s, .wheel(3))
@@ -300,6 +328,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// CLA-61, CLA-161: Play with nothing to resume does what Shuffle Songs does, and opens Now
     /// Playing with no toast. It always shuffles, also with Shuffle off.
     @Test func playWithNothingToResumeShufflesSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playWithNothingToResumeShufflesSongs") }
+
         let shuffled: [Effect] = [.setShuffle(true), .setRepeat(.off), .load(trackID: "l0", context: "liked", autoplay: true, generation: 1)]
         // Shuffle off, Liked Songs not read yet: it loads, then shuffles, and Shuffle turns on.
         var s = mainMenu()
@@ -368,6 +398,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// Jason 12-09: Shuffle Songs or Play on a list not read yet ends like a list that was read:
     /// Now Playing takes the loading frame's place, so MENU goes back to the main menu.
     @Test func aShuffleThatWaitedForItsReadGoesBackToTheMainMenu() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aShuffleThatWaitedForItsReadGoesBackToTheMainMenu") }
+
         // Play with nothing to resume, list not read yet.
         var s = mainMenu()
         send(&s, .play, .tracksLoaded(token: 1, playlist: Playlist.likedSongsID, tracks: liked.tracks))
@@ -396,6 +428,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func shuffleSongsLoadsLikedSongsFirst() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) shuffleSongsLoadsLikedSongsFirst") }
+
         var s = mainMenu()  // fresh sign-in: nothing read yet
         #expect(send(&s, .wheel(5), .select) == [.fetchTracks(token: 1, playlist: Playlist.likedSongsID)])
         #expect(s.top.screen == .tracks(playlist: Playlist.likedSongsID) && s.top.loading)
@@ -415,6 +449,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func selectOnErrorRetriesWithNewToken() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) selectOnErrorRetriesWithNewToken") }
+
         var s = mainMenu()
         #expect(send(&s, .wheel(1), .select) == [.fetchPlaylists(token: 1)])
         send(&s, .playlistsLoaded(token: 1, playlists: nil))
@@ -427,6 +463,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func menuPopsButNotFromRoot() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) menuPopsButNotFromRoot") }
+
         var s = afterSetup()
         send(&s, .menu)
         #expect(s.stack.count == 1)
@@ -439,6 +477,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func playTogglesAndBlocksResumeOffline() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playTogglesAndBlocksResumeOffline") }
+
         var s = playing()
         #expect(send(&s, .play) == [.pause] && !s.isPlaying)
         send(&s, .offline(true))
@@ -446,6 +486,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func nextAndPrevSkipInTheEngine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) nextAndPrevSkipInTheEngine") }
+
         var s = playing(6)
         #expect(send(&s, .next) == [.next(generation: 2)] && s.current?.track == "f6")  // moves on `.trackChanged`
         send(&s, .position(130, generation: 1))  // from before the skip
@@ -460,6 +502,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func shuffleAndRepeatSettingsGoToEngine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) shuffleAndRepeatSettingsGoToEngine") }
+
         var s = mainMenu()
         send(&s, .wheel(6), .select, .wheel(1))  // Settings, on the Shuffle row
         #expect(send(&s, .select) == [.setShuffle(true)])
@@ -469,6 +513,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func centerStepsThroughTheNowPlayingSliders() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) centerStepsThroughTheNowPlayingSliders") }
+
         var s = playing()
         send(&s, .select)
         #expect(s.nowMode == .scrub && s.overlayUntil == 106)
@@ -488,6 +534,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func slidersGoBackToTheProgressBarAfterSixSeconds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) slidersGoBackToTheProgressBarAfterSixSeconds") }
+
         var s = playing()
         send(&s, .select, .select)  // the shuffle slider, until 106
         send(&s, .tick, now: 105)
@@ -502,6 +550,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func shuffleAndRepeatKeysWorkOnEveryScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) shuffleAndRepeatKeysWorkOnEveryScreen") }
+
         var s = mainMenu()
         #expect(send(&s, .toggleShuffle) == [.setShuffle(true)] && s.shuffle)
         #expect(send(&s, .cycleRepeat) == [.setRepeat(.all)])
@@ -512,6 +562,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func fastWheelStepsMoveMoreRows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) fastWheelStepsMoveMoreRows") }
+
         var speed = WheelSpeed()
         let quick = (0..<16).map { speed.rows(at: Double($0) * 0.1) }
         #expect(quick == [1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4])
@@ -529,6 +581,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// #1186: the Now Playing Bar is gone. A song plays, and every list keeps all its rows, also
     /// with an old saved "true" for the setting.
     @Test func listsKeepAllTheirRowsWhileASongPlays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) listsKeepAllTheirRowsWhileASongPlays") }
+
         let old = FakeSettings(), plain = FakeSettings()
         old.values = ["settings.nowPlayingBar": "true", "setup.done": "true"]
         plain.values = ["setup.done": "true"]
@@ -548,6 +602,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// Card AN.1 (CLA-43, 346): the Menu Bar row comes after Clicker (CLA-174), is On by default,
     /// and a press flips it. It changes nothing else.
     @Test func menuBarRowTurnsTheIconOnAndOff() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) menuBarRowTurnsTheIconOnAndOff") }
+
         var s = mainMenu()
         #expect(s.menuBar)
         send(&s, .wheel(6), .select, .wheel(5))  // Settings, on the Menu Bar row
@@ -561,6 +617,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// Card AN.1 (344, 348): a click on the icon hides a shown myPod and shows a hidden one.
     /// During the first setup it only shows: setup always shows in the window.
     @Test func menuBarClickShowsOrHidesTheWindow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) menuBarClickShowsOrHidesTheWindow") }
+
         var s = mainMenu()
         #expect(send(&s, .menuBarClick(shown: true)) == [.hideWindow])
         #expect(send(&s, .menuBarClick(shown: false)) == [.showWindow])
@@ -573,6 +631,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// ⌘W (Jason OK 15:49 JST 11-22): it hides myPod as an icon click on a shown myPod does, and
     /// the screens and the music stay. During the first setup it does nothing.
     @Test func closeWindowHidesTheWindowAfterSetup() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) closeWindowHidesTheWindowAfterSetup") }
+
         var s = mainMenu()
         #expect(send(&s, .closeWindow) == [.hideWindow])
         #expect(s.stack == mainMenu().stack && s.isPlaying == mainMenu().isPlaying)
@@ -583,12 +643,16 @@ func playing(_ i: Int = 0) -> AppState {
     /// Card AN.1 (348): opening Settings or a list does not show a hidden myPod. The notices
     /// Activate and the pay screen do: see `BetaTests`, `NewBetaTests`, `ActivationTests` and `FreeSongsTests`.
     @Test func otherScreensDoNotShowTheWindow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) otherScreensDoNotShowTheWindow") }
+
         var s = mainMenu()
         #expect(!send(&s, .wheel(6), .select, .menu, .wheel(-5), .select).contains(.showWindow))
         #expect(showsWindow == [.betaSoon, .betaEnded, .betaNew, .activate, .pay])  // paid flow: the pay screen
     }
 
     @Test func prevRestartsAfterThreeSecondsElseGoesBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) prevRestartsAfterThreeSecondsElseGoesBack") }
+
         var s = playing(2)
         send(&s, .position(5, generation: 1))
         #expect(send(&s, .prev) == [.seek(0, generation: 2)] && s.current?.track == "f2")
@@ -597,6 +661,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func theScrollBarShowsAfterAStepOrAScreenChange() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theScrollBarShowsAfterAStepOrAScreenChange") }
+
         var s = mainMenu()
         send(&s, .tick, now: 102)
         #expect(s.scrollUntil == 0)
@@ -628,6 +694,8 @@ func playing(_ i: Int = 0) -> AppState {
     })
 
     @Test func theMainMenuCoversAreRandomAlbumsEachOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMainMenuCoversAreRandomAlbumsEachOnce") }
+
         var s = mainMenu()
         #expect(s.mainArt.isEmpty)
         s.library = library  // no covers in these lists
@@ -646,6 +714,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func theMainMenuCoversFollowTheSelectedRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMainMenuCoversFollowTheSelectedRow") }
+
         var s = playing(3)
         s.library = [Self.likedCovers, Self.focusCovers]
         s.loadedTracks = ["focus"]
@@ -676,6 +746,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func thePlaylistsCoversFollowTheSelectedPlaylist() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePlaylistsCoversFollowTheSelectedPlaylist") }
+
         var s = mainMenu()
         let mix = Playlist(id: "mix", name: "Mix", tracks: [], trackCount: 12)
         send(&s, .wheel(1), .select, .playlistsLoaded(token: 1, playlists: [focusInfo, mix]), now: 200)
@@ -723,6 +795,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// At first open, nothing has read Liked Songs into the state yet, so the main menu reads it
     /// for its covers. The Playlists list keeps one row per playlist.
     @Test func theMainMenuReadsLikedSongsForItsCoversAtFirstOpen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMainMenuReadsLikedSongsForItsCoversAtFirstOpen") }
+
         var s = afterSetup()
         #expect(send(&s, .launch, .restored(token: 1, ok: true)).last == .readArtTracks(token: 1, playlist: Playlist.likedSongsID))
         #expect(s.artRow == .coverFlow && s.mainArt.isEmpty)
@@ -745,6 +819,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// A cover read from before a logout or reset must not end the new session's read,
     /// and must not put the old account's tracks in the new session.
     @Test func aCoverReadFromBeforeALogoutIsIgnored() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoverReadFromBeforeALogoutIsIgnored") }
+
         var s = afterSetup()
         #expect(send(&s, .launch, .restored(token: 1, ok: true)).last == .readArtTracks(token: 1, playlist: Playlist.likedSongsID))
         send(&s, .expire, .select, .authDone(token: s.authAttempt + 1, ok: true), .select)  // log in again while read 1 runs
@@ -760,6 +836,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func screenChangesSlideInFromTheRightOrTheLeft() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) screenChangesSlideInFromTheRightOrTheLeft") }
+
         var s = afterSetup()
         send(&s, .select)  // the login wait opens
         #expect(s.navSeq == 1 && s.navForward)
@@ -778,6 +856,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func onlyMovesBetweenAHalfScreenAndAFullOnePushTheWholeScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyMovesBetweenAHalfScreenAndAFullOnePushTheWholeScreen") }
+
         var s = mainMenu()
         func move(_ actions: Action...) -> Int {  // how many whole-screen pushes the moves made
             let seq = s.wholeSeq
@@ -810,6 +890,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// CLA-375 part 2 (build 150, three fast Backs): the whole screen keeps the move it came in
     /// with while later half-to-half moves run, and a reset keeps it, as `navSeq`.
     @Test func theWholeScreenKeepsTheMoveItCameWith() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWholeScreenKeepsTheMoveItCameWith") }
+
         var s = mainMenu()
         s.top.sel = s.rows(for: s.top).firstIndex(of: .playlists) ?? -1
         send(&s, .select, .playlistsLoaded(token: 1, playlists: [focusInfo]))  // main to Playlists: half to half
@@ -825,6 +907,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func tickExpiresToastAndOverlay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) tickExpiresToastAndOverlay") }
+
         var s = playing()
         s.toast = "hi"; s.toastUntil = 101; s.overlayUntil = 101
         send(&s, .tick)
@@ -834,6 +918,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func positionAndTrackEndedComeFromEngine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) positionAndTrackEndedComeFromEngine") }
+
         var s = playing()
         send(&s, .position(12.5, generation: 1))
         #expect(s.t == 12.5)
@@ -846,6 +932,8 @@ func playing(_ i: Int = 0) -> AppState {
 
     /// A fast scrub: the engine still reports the position of an earlier seek, with the new generation.
     @Test func positionFromAnEarlierSeekIsIgnoredForAShortTime() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) positionFromAnEarlierSeekIsIgnoredForAShortTime") }
+
         var s = playing()
         send(&s, .select, .wheel(1), .wheel(1), .wheel(1))  // scrub to 5, 10, then 15
         #expect(s.t == 15 && s.playGen == 4)
@@ -865,6 +953,8 @@ func playing(_ i: Int = 0) -> AppState {
 
     /// A position from a later load or skip is not held back by an earlier seek.
     @Test func seekFilterAppliesOnlyToItsOwnGeneration() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) seekFilterAppliesOnlyToItsOwnGeneration") }
+
         var s = playing()
         send(&s, .select, .wheel(2))  // seek to 10, generation 2
         send(&s, .next)  // generation 3
@@ -888,6 +978,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func trackChangedMovesCurrentWithoutLoading() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) trackChangedMovesCurrentWithoutLoading") }
+
         var s = playing()
         send(&s, .position(12.5, generation: 1))
         #expect(send(&s, .trackChanged("f1", playing: true, generation: 1)) == [])
@@ -906,6 +998,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func trackChangedReadsAnUnknownTrackOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) trackChangedReadsAnUnknownTrackOnce") }
+
         var s = playing()
         let radio = "spotify:track:radio"
         #expect(send(&s, .trackChanged("f1", playing: true, generation: 1)) == [])  // in the list
@@ -920,6 +1014,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// CLA-170: an adopted Spotify play (no list of ours). After Next, Now Playing keeps the
     /// earlier song's words while the new song is read, not the service name.
     @Test func theEarlierSongsWordsWaitForTheRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theEarlierSongsWordsWaitForTheRead") }
+
         var s = mainMenu()
         let a = Track(id: "spotify:track:a", title: "Song A", artist: "Band A", duration: 200)
         let b = Track(id: "spotify:track:b", title: "Song B", artist: "Band B", duration: 200)
@@ -947,6 +1043,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func trackReadKeepsTheTrackForTheSession() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) trackReadKeepsTheTrackForTheSession") }
+
         var s = playing()
         let radio = Track(id: "spotify:track:radio", title: "Radio", artist: "Band", duration: 200, coverID: "ab")
         send(&s, .trackRead(radio.id, radio))  // not asked for: ignored
@@ -969,6 +1067,8 @@ func playing(_ i: Int = 0) -> AppState {
     /// CLA-223: the merged Songs queue can play a song that the list on screen lacks. Its
     /// details are read, once, as a Spotify track's.
     @Test func trackChangedReadsAnUnknownAppleMusicSongOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) trackChangedReadsAnUnknownAppleMusicSongOnce") }
+
         var s = playing()
         let song = "applemusic:song:i.ABC"
         #expect(send(&s, .trackChanged(song, playing: true, generation: 1)) == [.readTrack(song)])
@@ -978,6 +1078,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func adoptedShowsWhatSpotifyPlaysWithoutOpeningNowPlaying() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) adoptedShowsWhatSpotifyPlaysWithoutOpeningNowPlaying") }
+
         var s = mainMenu()
         send(&s, .wheel(4))  // Liked Songs
         #expect(send(&s, .adopted(track: "f2", playlist: "focus", playing: false, position: 12, generation: 0)) == [])
@@ -1002,6 +1104,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func loadFailedShowsWhatPlayedBeforeTheLoad() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) loadFailedShowsWhatPlayedBeforeTheLoad") }
+
         var s = playing(2)
         send(&s, .position(40, generation: 1))
         send(&s, .menu, .wheel(3), .select)  // Focus track 5
@@ -1028,7 +1132,9 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(s.current?.track == "f2" && s.t == 40)  // what still plays, not the first pick
     }
 
-    @Test func playAfterAFailedAppleMusicPickLoadsThatPickAgain() {  // library sync fix B
+    @Test func playAfterAFailedAppleMusicPickLoadsThatPickAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playAfterAFailedAppleMusicPickLoadsThatPickAgain") }
+  // library sync fix B
         var s = playing(2)
         s.service = .appleMusic
         send(&s, .position(40, generation: 1), .play)  // paused on Focus track 2
@@ -1072,6 +1178,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func openingAStaleListReadsItAgainInTheBackground() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) openingAStaleListReadsItAgainInTheBackground") }
+
         var s = mainMenu()
         send(&s, openFocus(1))  // read at 100
         #expect(send(&s, .menu, .select, now: 219) == [])  // not stale yet: no read
@@ -1085,6 +1193,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func activatedReadsTheShownListsAgainAfter30s() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) activatedReadsTheShownListsAgainAfter30s") }
+
         var s = mainMenu()
         #expect(send(&s, .activated) == [])  // nothing read yet
         send(&s, openFocus(1))  // read at 100
@@ -1099,6 +1209,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func libraryStaleReadsTheShownListsAgainAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) libraryStaleReadsTheShownListsAgainAtOnce") }
+
         var s = mainMenu()
         send(&s, openFocus(1))
         #expect(send(&s, .libraryStale, now: 101) == [.refreshTracks(playlist: "focus"), .refreshPlaylists])
@@ -1108,7 +1220,9 @@ func playing(_ i: Int = 0) -> AppState {
         #expect(send(&s, .libraryStale, now: 103) == [.refreshPlaylists])  // the loading list is not read twice
     }
 
-    @Test func afterAWakeAppleMusicListsCountAsOld() {  // library sync fix E: the app sends .libraryStale
+    @Test func afterAWakeAppleMusicListsCountAsOld() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterAWakeAppleMusicListsCountAsOld") }
+  // library sync fix E: the app sends .libraryStale
         var s = mainMenu()
         s.service = .appleMusic
         send(&s, openFocus(1))
@@ -1118,6 +1232,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func tracksRefreshedKeepsTheSelectedSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) tracksRefreshedKeepsTheSelectedSong") }
+
         var s = mainMenu()
         send(&s, openFocus(1))
         send(&s, .wheel(6))  // f6
@@ -1137,6 +1253,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func tracksRefreshedKeepsThePlayingSongWhenItLeaves() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) tracksRefreshedKeepsThePlayingSongWhenItLeaves") }
+
         var s = playing(3)
         s.refreshing = ["focus"]
         send(&s, .tracksRefreshed(playlist: "focus", tracks: Array(focus.tracks.prefix(2))))
@@ -1144,6 +1262,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func playlistsRefreshedKeepsThePlayingSongWhenItsPlaylistLeaves() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playlistsRefreshedKeepsThePlayingSongWhenItsPlaylistLeaves") }
+
         var s = playing(3)
         s.refreshing = [""]
         send(&s, .playlistsRefreshed([Playlist(id: "mix", name: "Mix", tracks: [], trackCount: 3)]))
@@ -1151,6 +1271,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func playlistsRefreshedKeepsTheSelectedPlaylist() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playlistsRefreshedKeepsTheSelectedPlaylist") }
+
         var s = mainMenu()
         send(&s, openFocus(1) + [.menu])  // on Playlists, Focus selected
         let mix = Playlist(id: "mix", name: "Mix", tracks: [], trackCount: 3)
@@ -1166,6 +1288,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func playbackFailedPausesAndShowsToast() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playbackFailedPausesAndShowsToast") }
+
         var s = playing()
         send(&s, .playbackFailed("Old", generation: 0))  // stale load
         #expect(s.isPlaying && s.toast.isEmpty)  // unchanged
@@ -1174,6 +1298,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func playlistsLoadedIgnoresStaleTokens() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playlistsLoadedIgnoresStaleTokens") }
+
         var s = mainMenu()
         send(&s, .wheel(1), .select, .playlistsLoaded(token: 99, playlists: [focusInfo]))
         #expect(s.top.loading && !s.playlistsLoaded)
@@ -1183,6 +1309,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func tracksLoadedIgnoresStaleTokensAndFillsThePlaylist() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) tracksLoadedIgnoresStaleTokensAndFillsThePlaylist") }
+
         var s = mainMenu()
         send(&s, .wheel(1), .select, .playlistsLoaded(token: 1, playlists: [focusInfo]), .select)
         #expect(s.top.loading && s.rows(for: s.top) == [])
@@ -1196,6 +1324,8 @@ func playing(_ i: Int = 0) -> AppState {
 
     /// CLA-103: the liked list takes its name from the `Library`, such as "Favorite Songs".
     @MainActor @Test func likedListTakesItsNameFromTheLibrary() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) likedListTakesItsNameFromTheLibrary") }
+
         let library = FakeLibrary()
         library.words = .appleMusic
         var s = Store(player: FakePlayer(), library: library, state: mainMenu()).state
@@ -1207,6 +1337,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func listsReadOnceOpenAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) listsReadOnceOpenAtOnce") }
+
         var s = mainMenu()
         send(&s, openFocus(1))
         #expect(send(&s, .menu, .menu, .select) == [] && !s.top.loading && s.top.screen == .playlists)
@@ -1214,6 +1346,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func playlistsReloadKeepsTracksAlreadyRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playlistsReloadKeepsTracksAlreadyRead") }
+
         var s = mainMenu()
         send(&s, openFocus(1))
         let other = Playlist(id: "other", name: "Other", tracks: [], trackCount: 3)
@@ -1226,6 +1360,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func tracksReloadThatReordersKeepsCurrentTrack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) tracksReloadThatReordersKeepsCurrentTrack") }
+
         var s = playing(2)
         s.loadedTracks = []  // as if Focus must be read again
         send(&s, .menu, .menu, .select, .tracksLoaded(token: 3, playlist: "focus", tracks: focus.tracks.reversed()))
@@ -1233,6 +1369,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func loginAndRestorePrefetchTheLibrary() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) loginAndRestorePrefetchTheLibrary") }
+
         var s = afterSetup()
         #expect(send(&s, .select, .authDone(token: 1, ok: true), .select) == [.logIn(token: 1), .prefetch, .readArtTracks(token: 1, playlist: Playlist.likedSongsID)])
         s = afterSetup()
@@ -1242,6 +1380,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func authDoneSignsInOrFailsOffline() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) authDoneSignsInOrFailsOffline") }
+
         var s = afterSetup()
         #expect(send(&s, .select) == [.logIn(token: 1)])
         send(&s, .offline(true), .authDone(token: 1, ok: false))  // offline, the login fails
@@ -1261,6 +1401,8 @@ func playing(_ i: Int = 0) -> AppState {
 
     /// Card AX, change 171: a failed login says so, with Try again and Cancel. No toast.
     @Test func aFailedLoginOffersTryAgainAndCancel() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedLoginOffersTryAgainAndCancel") }
+
         var s = afterSetup()
         send(&s, .select, .authDone(token: 1, ok: false))
         #expect(s.stack == [Frame(screen: .login), Frame(screen: .loginFailed)] && !s.signedIn && s.toast.isEmpty)
@@ -1273,6 +1415,8 @@ func playing(_ i: Int = 0) -> AppState {
 
     /// Card AX, change 170: while the browser is open, the login can open it again or stop.
     @Test func theLoginWaitOpensTheBrowserAgainOrCancels() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLoginWaitOpensTheBrowserAgainOrCancels") }
+
         var s = afterSetup()
         send(&s, .select)
         #expect(s.rows(for: s.top) == [.openBrowser, .cancel] && s.top.sel == 0)
@@ -1287,6 +1431,8 @@ func playing(_ i: Int = 0) -> AppState {
 
     /// Card AX, change 175: "You’re in" goes on after 1.5 s, or at once with a press. MENU does nothing.
     @Test func youreInGoesOnAfterABeatOrAPress() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) youreInGoesOnAfterABeatOrAPress") }
+
         var s = afterSetup()
         send(&s, .select, .authDone(token: 1, ok: true), now: 10)
         #expect(s.stack == [Frame(screen: .loggedIn)] && s.rows(for: s.top).isEmpty && s.beatUntil == 11.5)
@@ -1299,6 +1445,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func menuCancelsLogin() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) menuCancelsLogin") }
+
         var s = afterSetup()
         send(&s, .select)
         #expect(send(&s, .menu) == [.cancelLogIn])
@@ -1308,6 +1456,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func launchRestoresTheStoredLogin() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) launchRestoresTheStoredLogin") }
+
         var s = afterSetup()
         #expect(send(&s, .launch) == [.restoreSession(token: 1, ask: false)])
         #expect(s.restoring && s.stack == [Frame(screen: .main)] && !s.signedIn)  // CLA-120: the main menu at once
@@ -1317,6 +1467,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func failedRestoreOffersLogIn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) failedRestoreOffersLogIn") }
+
         var s = afterSetup()
         send(&s, .launch, .restored(token: 1, ok: false))
         #expect(s.stack == [Frame(screen: .login)] && !s.signedIn && !s.restoring)
@@ -1324,6 +1476,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func noReadWhileRestoring() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noReadWhileRestoring") }
+
         var s = afterSetup()
         // CLA-120: the main menu shows, and a list opens in its loading state with no read yet.
         #expect(send(&s, .launch, .wheel(1), .select, .menu) == [.restoreSession(token: 1, ask: false)])
@@ -1333,6 +1487,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func offlinePausesPlayback() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlinePausesPlayback") }
+
         var s = playing()
         #expect(send(&s, .offline(true)) == [.pause])
         #expect(s.offline && !s.isPlaying && s.toast == "Paused while you’re offline")
@@ -1341,6 +1497,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func expireSignsOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) expireSignsOut") }
+
         var s = afterSetup()
         #expect(send(&s, .expire) == [] && s.toast == "")
         s = playing()
@@ -1361,6 +1519,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func resetRestoresInitialState() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) resetRestoresInitialState") }
+
         var s = playing()
         #expect(send(&s, .reset) == [.stop])
         var fresh = afterSetup()
@@ -1373,6 +1533,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func logOutGoesThroughConfirm() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) logOutGoesThroughConfirm") }
+
         var s = playing()
         send(&s, .menu, .menu, .menu, .wheel(6), .select, .wheel(9), .select)
         #expect(s.top.screen == .confirm)
@@ -1405,6 +1567,8 @@ func playing(_ i: Int = 0) -> AppState {
 }
 
 @MainActor @Test func storeRunsEffectsAgainstPlayer() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) storeRunsEffectsAgainstPlayer") }
+
     let player = FakePlayer()
     var s = playing()
     s.isPlaying = true
@@ -1418,6 +1582,8 @@ func playing(_ i: Int = 0) -> AppState {
 
 /// The wheel clicks only when a step moves something. Past an end it is silent.
 @MainActor @Test func wheelClicksOnlyWhenSomethingMoves() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) wheelClicksOnlyWhenSomethingMoves") }
+
     var s = mainMenu()  // seven rows
     let store = Store(player: FakePlayer(), library: FakeLibrary(), state: s, env: Dependencies(now: { 0 }, random: { _ in 0 }))
     var clicks = 0
@@ -1442,6 +1608,8 @@ func playing(_ i: Int = 0) -> AppState {
 
 /// The shuffle slider has two stops and the repeat slider three. Past the end stops, no click.
 @Test func sliderEndsAreSilent() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) sliderEndsAreSilent") }
+
     var s = playing()
     send(&s, .select, .select)  // the shuffle slider, at Off
     func moves(_ d: Int) -> Bool {
@@ -1597,6 +1765,8 @@ func playing(_ i: Int = 0) -> AppState {
 }
 
 @Test func trackKeepsACoverIDAndDropsAnEmptyOne() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) trackKeepsACoverIDAndDropsAnEmptyOne") }
+
     #expect(Track(id: "t", title: "T", artist: "A", duration: 1, coverID: "ab67").coverID == "ab67")
     #expect(Track(id: "t", title: "T", artist: "A", duration: 1, coverID: "").coverID == nil)
     #expect(Track(id: "t", title: "T", artist: "A", duration: 1).coverID == nil)
@@ -1610,6 +1780,8 @@ func playing(_ i: Int = 0) -> AppState {
     let phone = D(id: "p1", name: "iPhone", type: "SMARTPHONE")
 
     @Test func picksThisMacByNameOrTheOnlyComputer() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) picksThisMacByNameOrTheOnlyComputer") }
+
         func pick(_ devices: [D], _ name: String?) -> SpotifyAppDevice.Pick {
             SpotifyAppDevice.pick(devices, computerName: name)
         }
@@ -1623,6 +1795,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func coldStartWaitsForThisMacInsteadOfAnotherComputer() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coldStartWaitsForThisMacInsteadOfAnotherComputer") }
+
         // Clasify just launched Spotify here. The work PC was in the list before the launch.
         let pc = D(id: "w1", name: "WORK-PC", type: "COMPUTER")
         let before: Set = ["w1", "p1"]
@@ -1637,6 +1811,8 @@ func playing(_ i: Int = 0) -> AppState {
     }
 
     @Test func sameNameMacFromBeforeTheLaunchIsTakenOnlyAfterTheWait() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) sameNameMacFromBeforeTheLaunchIsTakenOnlyAfterTheWait") }
+
         // A remote Mac with this Mac's name, or this Mac's own entry from before Spotify quit.
         let twin = D(id: "t1", name: "Jason’s Macbook Air 15", type: "COMPUTER")
         let before: Set = ["t1"]
@@ -1651,6 +1827,8 @@ func playing(_ i: Int = 0) -> AppState {
 }
 
 @Test func backoffDoublesUpToTheLimitAndResets() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) backoffDoublesUpToTheLimitAndResets") }
+
     var backoff = Backoff()
     #expect((0..<7).map { _ in backoff.failed() } == [2, 4, 8, 16, 32, 60, 60])
     backoff.reset()
@@ -1691,6 +1869,8 @@ private struct Other: Error {}
 }
 
 @Test func aNetworkChangeLogsInAgainOnceAfterItSettles() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNetworkChangeLogsInAgainOnceAfterItSettles") }
+
     var watch = PathWatch()
     // The first path at launch needs no login.
     watch.update("en0 192.168.1.1", at: 0)
@@ -1731,6 +1911,8 @@ private struct Other: Error {}
 }
 
 @Test func noPathAtLaunchThenAPathNeedsNoLogin() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noPathAtLaunchThenAPathNeedsNoLogin") }
+
     // The keeper's poll logs in when the session is not alive. This is only for a session that looks alive.
     var watch = PathWatch()
     watch.update(nil, at: 0)

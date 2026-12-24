@@ -14,6 +14,8 @@ import Testing
     static func read(_ url: URL) throws -> String { try String(contentsOf: url, encoding: .utf8) }
 
     @Test func theHandSchemeIsSharedAndPassesFakeMusic() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theHandSchemeIsSharedAndPassesFakeMusic") }
+
         let scheme = try Self.read(Self.schemes.appendingPathComponent("myPod iPhone (fake music).xcscheme"))
         #expect(scheme.contains(#"BlueprintName = "myPod iPhone""#))
         #expect(scheme.contains(#"<LaunchAction buildConfiguration = "Debug""#))
@@ -22,6 +24,8 @@ import Testing
     }
 
     @Test func theNormalSchemeHasNoFakeMusicAndArchivesRelease() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNormalSchemeHasNoFakeMusicAndArchivesRelease") }
+
         let scheme = try Self.read(Self.schemes.appendingPathComponent("myPod iPhone.xcscheme"))
         #expect(!scheme.contains("FakeMusic"))
         #expect(!scheme.contains("CommandLineArgument"))
@@ -31,6 +35,8 @@ import Testing
     /// DEBUG comes only from the project's Debug configuration: Release (TestFlight) and Store
     /// build without it, and no target sets its own conditions.
     @Test func onlyTheDebugConfigurationSetsDebug() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyTheDebugConfigurationSetsDebug") }
+
         let project = try Self.read(Self.root.appendingPathComponent("Clasify.xcodeproj/project.pbxproj"))
         let lines = project.split(separator: "\n").filter { $0.contains("SWIFT_ACTIVE_COMPILATION_CONDITIONS") }
         #expect(lines.count == 2)
@@ -40,6 +46,8 @@ import Testing
 
     /// The fake music files and every place that uses them sit behind the one condition.
     @Test func theFakeMusicCodeIsBehindTheCondition() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFakeMusicCodeIsBehindTheCondition") }
+
         let phone = Self.root.appendingPathComponent("ClasifyPhone")
         for file in ["SimWalk.swift", "SimHand.swift"] {
             let text = try Self.read(phone.appendingPathComponent(file))
@@ -56,6 +64,8 @@ import Testing
     /// and 1200), one album has no cover, and the short test song is there. covers.py takes only
     /// albums and tracks that Apple marks "notExplicit" (public repo, shown screens; CTO 12-24).
     @Test func theHandAlbumsHoldOnlyAppleCoverAddresses() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theHandAlbumsHoldOnlyAppleCoverAddresses") }
+
         let text = try Self.read(Self.root.appendingPathComponent("ClasifyPhone/SimHand.swift"))
         let addresses = text.split(separator: "\"").filter { $0.hasPrefix("https://") }
         #expect(addresses.count >= 20)
@@ -73,6 +83,8 @@ import Testing
     /// condition and only for hand mode: a Release, TestFlight or store build and the walk
     /// (`-SimWalk`) keep the real read.
     @Test func theHandDownloadedSetIsSetOnlyInHandMode() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theHandDownloadedSetIsSetOnlyInHandMode") }
+
         var setters: [(file: String, line: Int)] = []
         let skip = ["/.build/", "/Tests/", "/vendor/", "/.git/", "/node_modules/"]
         let files = FileManager.default.enumerator(at: Self.root, includingPropertiesForKeys: nil)
@@ -96,6 +108,8 @@ import Testing
     /// #1292: the stand-in set is memory only. The downloaded read and the hand library write
     /// nothing to disk (no file, no defaults), so hand mode adds nothing stored.
     @Test func theHandDownloadedSetWritesNothing() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theHandDownloadedSetWritesNothing") }
+
         for path in ["ClasifyAppleMusic/Sources/ClasifyAppleMusic/DownloadedRead.swift", "ClasifyPhone/SimHand.swift"] {
             let text = try Self.read(Self.root.appendingPathComponent(path))
             for word in ["FileManager", ".write(", "UserDefaults", "createFile", "cachesDirectory", "Data(contentsOf"] {

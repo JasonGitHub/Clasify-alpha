@@ -36,6 +36,8 @@ import Testing
     func covers(_ art: [Track]) -> [String] { art.compactMap(\.coverID) }
 
     @Test func theNextSetTakesOverAtTheEndOfTheLoop() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNextSetTakesOverAtTheEndOfTheLoop") }
+
         var s = appleMenu(albums: 12)
         let first = covers(s.mainArt)
         #expect(first.count == 8 && s.artSetAt == 1000)
@@ -55,12 +57,16 @@ import Testing
     }
 
     @Test func withSixteenCoversTheNextSetHasNoneOfTheLast() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withSixteenCoversTheNextSetHasNoneOfTheLast") }
+
         let s = appleMenu(albums: 16)
         #expect(Set(covers(s.nextArt)).isDisjoint(with: covers(s.mainArt)))
     }
 
     /// A pool of 8 or fewer covers loops as before: nothing is due.
     @Test func eightCoversOrFewerKeepTheirSet() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eightCoversOrFewerKeepTheirSet") }
+
         var s = appleMenu(albums: 8)
         let first = covers(s.mainArt)
         #expect(s.artLoopUntil == 0 && s.nextArt.isEmpty)
@@ -69,11 +75,15 @@ import Testing
     }
 
     @Test func spotifyKeepsItsSet() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) spotifyKeepsItsSet") }
+
         let s = appleMenu(albums: 12, service: .spotify)
         #expect(s.artLoopUntil == 0 && s.nextArt.isEmpty)
     }
 
     @Test func theTickIsDueAtTheEndOfTheLoopOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTickIsDueAtTheEndOfTheLoopOnly") }
+
         let s = appleMenu(albums: 12)
         var quiet = s
         quiet.artLoopUntil = 0  // the other timers alone
@@ -84,6 +94,8 @@ import Testing
 
     /// Reduce Motion or a hidden app: the set stays, and the next check is a loop later.
     @Test func coversThatDoNotMoveKeepTheirSet() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coversThatDoNotMoveKeepTheirSet") }
+
         var s = appleMenu(albums: 12)
         let first = covers(s.mainArt), due = s.artLoopUntil
         tick(&s, at: due + 0.1, moves: false)
@@ -96,6 +108,8 @@ import Testing
     /// another time origin, so the held cover jumped once a loop. The set stays while dark (the
     /// pan goes on underneath), and the next set comes a loop after the screen lights.
     @Test func theSetStaysWhileTheScreenIsDark() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSetStaysWhileTheScreenIsDark") }
+
         var s = appleMenu(albums: 12)
         s.platform = .phone
         s.keepScreenOn = true
@@ -114,6 +128,8 @@ import Testing
     /// A row with its own covers has no loop; back on a default row, the loop counts from when
     /// the set started, as the panel's own clock does.
     @Test func aRowWithItsOwnCoversStopsTheLoop() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRowWithItsOwnCoversStopsTheLoop") }
+
         var s = appleMenu(albums: 12)
         s.artRow = .nowPlaying
         tick(&s, at: 1010)
@@ -126,6 +142,8 @@ import Testing
     /// Another screen on top: no loop. Back on the main menu, the panel starts over, and so
     /// does the loop.
     @Test func leavingTheMenuStopsTheLoopAndAReturnStartsItAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) leavingTheMenuStopsTheLoopAndAReturnStartsItAgain") }
+
         var s = appleMenu(albums: 12)
         send(&s, .wheel(-20), now: 1001)
         send(&s, .select, now: 1002)
@@ -138,6 +156,8 @@ import Testing
     /// The covers are picked again when the library or the song changes: the set that took
     /// over stays.
     @Test func aNewSetStaysWhenTheCoversArePickedAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewSetStaysWhenTheCoversArePickedAgain") }
+
         var s = appleMenu(albums: 12)
         tick(&s, at: s.artLoopUntil + 0.1)
         let shown = s.mainArt
@@ -146,6 +166,8 @@ import Testing
     }
 
     @Test func theFirstOfASetIsNeverTheCoverBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstOfASetIsNeverTheCoverBefore") }
+
         let pool = (0..<9).map { Track(id: "t\($0)", title: "", artist: "", duration: 1, coverID: "c\($0)") }
         for seed in 0..<50 {
             let skip = Set((0..<8).map { "c\($0)" })

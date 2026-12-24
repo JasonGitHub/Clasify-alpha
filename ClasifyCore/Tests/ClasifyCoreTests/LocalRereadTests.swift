@@ -27,6 +27,8 @@ import Testing
     }
 
     @Test func theMainMenuRereadsTheLibraryAfterAMinute() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMainMenuRereadsTheLibraryAfterAMinute") }
+
         var s = onThisMac()
         #expect(rereads(backToMain(&s, at: 159)).isEmpty)  // 59 s: not yet
         #expect(rereads(backToMain(&s, at: 160)) == [.refreshTracks(playlist: library)])
@@ -39,6 +41,8 @@ import Testing
     }
 
     @Test func everyListReadSoFarAndThePlaylistsReadAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) everyListReadSoFarAndThePlaylistsReadAgain") }
+
         var s = onThisMac()
         s.library.append(Playlist(id: "local:playlist:9", name: "Mix", tracks: [Self.song]))
         s.loadedTracks.insert("local:playlist:9"); s.readAt["local:playlist:9"] = 100
@@ -48,6 +52,8 @@ import Testing
     }
 
     @Test func thePlayingSongDoesNotStop() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePlayingSongDoesNotStop") }
+
         var s = onThisMac()
         s.current = TrackRef(playlist: library, track: Self.song.id); s.isPlaying = true
         let fx = backToMain(&s, at: 200)
@@ -57,6 +63,8 @@ import Testing
     }
 
     @Test func anEmptyRereadShowsNoSongsAndSongsLeaveIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEmptyRereadShowsNoSongsAndSongsLeaveIt") }
+
         var s = onThisMac()
         _ = backToMain(&s, at: 200)
         send(&s, .tracksRefreshed(playlist: library, tracks: []), now: 201)
@@ -67,6 +75,8 @@ import Testing
     }
 
     @Test func theArtistsReadAgainQuietlyAndAFailureKeepsThem() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theArtistsReadAgainQuietlyAndAFailureKeepsThem") }
+
         var s = onThisMac()
         let band = Playlist(id: "local:artist:Band", name: "Band", tracks: [])
         let newBand = Playlist(id: "local:artist:Arc", name: "Arc", tracks: [])
@@ -88,6 +98,8 @@ import Testing
     }
 
     @Test func spotifyAndAppleMusicDoNotChange() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) spotifyAndAppleMusicDoNotChange") }
+
         for service in [MusicService.spotify, .appleMusic] {
             var s = mainMenu()
             s.service = service; s.words = service == .spotify ? .spotify : .appleMusic

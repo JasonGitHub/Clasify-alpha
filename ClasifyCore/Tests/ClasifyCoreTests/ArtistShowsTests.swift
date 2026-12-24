@@ -24,12 +24,16 @@ import Testing
     func settingsRows(_ s: AppState) -> [Row] { s.rows(for: Frame(screen: .settings)) }
 
     @Test func mySongsIsTheDefaultAndOpensTheArtistsOwnSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) mySongsIsTheDefaultAndOpensTheArtistsOwnSongs") }
+
         #expect(AppState().artistShows == .mySongs && Settings().artistShows == .mySongs)
         var s = onArtists(.mySongs)
         #expect(send(&s, .select) == [.fetchTracks(token: s.tok, playlist: Self.queen)])
     }
 
     @Test func popularOpensThePopularListUnderTheArtistsName() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) popularOpensThePopularListUnderTheArtistsName") }
+
         var s = onArtists()
         #expect(send(&s, .select) == [.fetchTracks(token: s.tok, playlist: Self.popular)])
         send(&s, .tracksLoaded(token: s.tok, playlist: Self.popular, tracks: Self.hits))
@@ -40,6 +44,8 @@ import Testing
     /// The queue is the shown list: a press on a song loads it in the popular list's context,
     /// which the player reads as the same kept songs (`AppleMusicReads.popularArtist`).
     @Test func playFromThePopularScreenQueuesTheShownSongsInOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playFromThePopularScreenQueuesTheShownSongsInOrder") }
+
         var s = onArtists()
         send(&s, .select)
         send(&s, .tracksLoaded(token: s.tok, playlist: Self.popular, tracks: Self.hits))
@@ -58,6 +64,8 @@ import Testing
     /// would read the catalog and end in "Can't reach". The artist opens and plays its own
     /// downloaded songs; the setting stays Popular, so back online it counts again.
     @Test func offlineAnArtistOpensAndPlaysItsOwnSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineAnArtistOpensAndPlaysItsOwnSongs") }
+
         var s = onArtists()
         s.platform = .phone
         s.offlineSetting = true
@@ -75,6 +83,8 @@ import Testing
 
     /// Codex on #770: Search finds library songs only, never the catalog's popular songs.
     @Test func searchLeavesThePopularSongsOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) searchLeavesThePopularSongsOut") }
+
         var s = onArtists()
         send(&s, .select)
         send(&s, .tracksLoaded(token: s.tok, playlist: Self.popular, tracks: Self.hits))
@@ -82,6 +92,8 @@ import Testing
     }
 
     @Test func anOldPopularListIsReadAgainAtTheNextOpen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOldPopularListIsReadAgainAtTheNextOpen") }
+
         var s = onArtists()
         send(&s, .select)
         send(&s, .tracksLoaded(token: s.tok, playlist: Self.popular, tracks: Self.hits), .menu)
@@ -89,6 +101,8 @@ import Testing
     }
 
     @Test func theRowIsAfterCoverFlowOnAppleMusicOnlyAndCycles() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRowIsAfterCoverFlowOnAppleMusicOnlyAndCycles") }
+
         var s = onArtists(.mySongs)
         let rows = settingsRows(s)
         #expect(rows.firstIndex(of: .artistShows) == rows.firstIndex(of: .coverFlowShows).map { $0 + 1 })
@@ -106,6 +120,8 @@ import Testing
     }
 
     @Test func withNoCatalogTheRowHidesAndArtistsOpenAsMySongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withNoCatalogTheRowHidesAndArtistsOpenAsMySongs") }
+
         var s = onArtists(.popular, catalogPlays: false)
         #expect(!settingsRows(s).contains(.artistShows) && s.artistShows == .popular)  // the saved value stays
         #expect(send(&s, .select) == [.fetchTracks(token: s.tok, playlist: Self.queen)])
@@ -115,6 +131,8 @@ import Testing
 
     /// Codex on #770: only the login or restore that runs now sets it; a late one is dropped.
     @Test func onlyTheRunningAttemptSetsCatalogPlays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyTheRunningAttemptSetsCatalogPlays") }
+
         var s = onArtists()
         send(&s, .catalogPlays(false, token: s.authAttempt))  // no restore runs
         #expect(s.catalogPlays)
@@ -126,6 +144,8 @@ import Testing
     }
 
     @Test func theSettingIsSavedAndRestored() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSettingIsSavedAndRestored") }
+
         let store = FakeSettings()
         #expect(Settings(from: store).artistShows == .mySongs)  // absent: My songs
         var s = onArtists()

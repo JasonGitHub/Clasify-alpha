@@ -31,6 +31,8 @@ import Testing
     }
 
     @Test func aSongCountsAfter30SecondsOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongCountsAfter30SecondsOnce") }
+
         var s = free()
         send(&s, .position(29, generation: s.playGen))
         #expect(s.freeSongs.isEmpty)  // 29 s does not count
@@ -43,6 +45,8 @@ import Testing
     }
 
     @Test func aSeekCountsAsPlay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSeekCountsAsPlay") }
+
         var s = free()
         send(&s, .position(31, generation: s.playGen))
         #expect(s.freeSongs == ["f0"])
@@ -50,6 +54,8 @@ import Testing
 
     /// No wall while the third song plays: it plays to its end.
     @Test func theThirdSongPlaysOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theThirdSongPlaysOn") }
+
         var s = free(["f5", "f6"])
         let fx = send(&s, .position(30, generation: s.playGen), .position(31, generation: s.playGen), .play, .play)
         #expect(s.freeSongs == ["f5", "f6", "f0"] && s.payGated)
@@ -57,12 +63,16 @@ import Testing
     }
 
     @Test func theWallComesWhenTheLastSongEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWallComesWhenTheLastSongEnds") }
+
         var s = lastSong()
         let fx = send(&s, .trackEnded(generation: s.playGen))
         expectWall(s, fx)
     }
 
     @Test func theWallComesWhenAnotherSongComes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWallComesWhenAnotherSongComes") }
+
         var s = lastSong()
         #expect(send(&s, .trackChanged("f0", playing: true, generation: s.playGen)).isEmpty)  // the same song
         #expect(s.top.screen == .now)
@@ -71,6 +81,8 @@ import Testing
     }
 
     @Test func theWallComesOnNextAndPrev() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWallComesOnNextAndPrev") }
+
         for (action, t) in [(Action.next, 0.0), (.prev, 1), (.prev, 20)] {  // Prev at 20 s: a restart, as a loop
             var s = lastSong()
             s.t = t
@@ -80,6 +92,8 @@ import Testing
     }
 
     @Test func theWallComesOnANewPick() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWallComesOnANewPick") }
+
         var s = lastSong()
         send(&s, .menu)  // back to Focus
         let fx = send(&s, .wheel(2), .select)
@@ -89,6 +103,8 @@ import Testing
 
     /// Repeat One: the last song goes back to its start.
     @Test func theWallComesWhenTheLastSongLoops() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWallComesWhenTheLastSongLoops") }
+
         var s = lastSong()
         s.repeatMode = .one
         #expect(send(&s, .position(29, generation: s.playGen)).isEmpty)
@@ -98,6 +114,8 @@ import Testing
 
     /// Repeat One: a seek to the last second, then the wrap to the start, is a loop.
     @Test func aWrapAfterASeekToTheEndIsALoop() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aWrapAfterASeekToTheEndIsALoop") }
+
         var s = lastSong()
         s.repeatMode = .one
         s.t = 10
@@ -110,6 +128,8 @@ import Testing
 
     /// A song with no known length: a jump back to the start is a loop too.
     @Test func aSongWithNoLengthLoops() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongWithNoLengthLoops") }
+
         var s = lastSong()
         s.repeatMode = .one
         s.current?.track = "spotify:track:unknown"
@@ -122,6 +142,8 @@ import Testing
 
     /// A seek back to the start is no loop.
     @Test func aSeekBackIsNoLoop() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSeekBackIsNoLoop") }
+
         var s = lastSong()
         s.t = 28  // near the end, then a seek to the start
         s.seekAt = 100; s.seekTarget = 1; s.seekGen = s.playGen; s.seekTrack = "f0"
@@ -130,6 +152,8 @@ import Testing
     }
 
     @Test func aBetaBuildNeverCounts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBetaBuildNeverCounts") }
+
         var s = free()
         s.beta = BetaBuild(signed: 1000, number: 600)
         send(&s, .position(40, generation: s.playGen))
@@ -140,6 +164,8 @@ import Testing
     }
 
     @Test func anActivatedMacNeverCounts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anActivatedMacNeverCounts") }
+
         var s = free()
         s.activated = true
         send(&s, .position(40, generation: s.playGen))
@@ -152,6 +178,8 @@ import Testing
     /// Spec D: a launch opens as before, also with the free songs used up. The pay screen
     /// comes only when a song is to start. A launch build has no Activate step.
     @Test func aLaunchOpensTheMainMenu() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLaunchOpensTheMainMenu") }
+
         for counted in [["a", "b"], ["a", "b", "c"]] {
             var s = afterSetup()
             s.activated = false
@@ -164,6 +192,8 @@ import Testing
 
     /// No connection at launch: a remembered Mac stays unlocked; one never activated counts.
     @Test func offlineAtLaunchKeepsTheRememberedState() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineAtLaunchKeepsTheRememberedState") }
+
         var s = free(["a", "b", "c"])
         s.activated = true
         send(&s, .activation(.offline, request: nil), .next)
@@ -176,6 +206,8 @@ import Testing
     /// A paid Mac that the launch check finds locked (a refund) has no free songs left: what
     /// plays stops at the pay screen, and so does every later start.
     @Test func aLockedPaidMacGetsThePayScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLockedPaidMacGetsThePayScreen") }
+
         var s = free(["a"])
         s.activated = true
         let fx = send(&s, .activation(.locked, request: nil))
@@ -185,6 +217,8 @@ import Testing
     }
 
     @Test func theCountIsSaved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCountIsSaved") }
+
         let store = FakeSettings()
         var saved = Settings()
         saved.freeSongs = ["spotify:track:1", "local:a,b", "3"]

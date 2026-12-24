@@ -17,6 +17,8 @@ import Testing
 
     /// Time counts between window reports while the window shows, not while it is hidden.
     @Test func onlyTheVisibleTimeCounts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyTheVisibleTimeCounts") }
+
         var s = free()
         send(&s, .window(spot), now: 100)
         send(&s, .window(spot), now: 160)
@@ -32,6 +34,8 @@ import Testing
 
     /// A long gap between two reports (a sleep) counts at most `windowGapLimit`.
     @Test func aLongGapCountsLittle() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLongGapCountsLittle") }
+
         var s = free()
         send(&s, .window(spot), now: 100)
         send(&s, .window(spot), now: 100 + 3600)
@@ -40,6 +44,8 @@ import Testing
 
     /// No count in setup, in a beta build, or on a joined Mac.
     @Test func setupBetaAndJoinedMacsDoNotCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) setupBetaAndJoinedMacsDoNotCount") }
+
         var setup = free()
         setup.setupDone = false
         send(&setup, .window(spot), .window(spot))
@@ -62,6 +68,8 @@ import Testing
     /// The limit passes during a song: the tick locks at once and pauses; the pay screen stays.
     /// "It's yours." plays that song again.
     @Test func theLimitLocksDuringASong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLimitLocksDuringASong") }
+
         var s = free(playing(0))
         s.freeSeconds = freeTimeLimit - 10
         send(&s, .window(spot), now: 100)
@@ -82,6 +90,8 @@ import Testing
     /// A locked Mac that shows another screen (a launch) gets the pay screen at the next tick,
     /// with no song to play after the unlock. Not during setup or a login.
     @Test func aLockedMacGetsThePayScreenAtTheNextTick() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLockedMacGetsThePayScreenAtTheNextTick") }
+
         var s = free()
         s.freeSeconds = freeTimeLimit
         #expect(s.payLockDue && s.tickDue(at: 100))
@@ -101,6 +111,8 @@ import Testing
     /// CTO on #621: "A new version is out" stays on top of a locked Mac, with no loop, so "Get
     /// New Version" still works; the pay screen shows when the notice closes.
     @Test func theNewVersionNoticeStaysOverTheLock() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNewVersionNoticeStaysOverTheLock") }
+
         var s = free()
         s.touched = false
         s.freeSeconds = freeTimeLimit
@@ -127,6 +139,8 @@ import Testing
     /// Codex on #621: the Mac joins while the notice covers the pay screen; when the notice
     /// closes, "It's yours." shows and goes as built.
     @Test func aJoinUnderTheNoticeShowsItsYours() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aJoinUnderTheNoticeShowsItsYours") }
+
         var s = free()
         s.stack.append(Frame(screen: .betaNew))
         s.freeSeconds = freeTimeLimit
@@ -144,6 +158,8 @@ import Testing
     /// Codex on #621: the time ends while Settings > Sign in waits over a song: the song stops
     /// and plays again after "It's yours.".
     @Test func theLimitStopsASongDuringASignIn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLimitStopsASongDuringASignIn") }
+
         var s = free(playing(0))
         s.stack = [Frame(screen: .main), Frame(screen: .settings)]
         s.top.sel = s.rows(for: s.top).count - 1
@@ -162,6 +178,8 @@ import Testing
     /// Sign in from Settings before the lock works as built; if the lock comes during its wait,
     /// Cancel goes back to "Join myPod" and the pay screen stays.
     @Test func aSignInWaitThatMeetsTheLockStays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSignInWaitThatMeetsTheLockStays") }
+
         var s = free()
         s.stack = [Frame(screen: .main), Frame(screen: .settings)]
         s.top.sel = s.rows(for: s.top).count - 1
@@ -174,6 +192,8 @@ import Testing
 
     /// `free.seconds` is saved; a bad value reads as 0, a large one as the limit.
     @Test func theTimeIsSaved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTimeIsSaved") }
+
         let store = FakeSettings()
         var saved = Settings()
         saved.freeSeconds = 125.5

@@ -14,6 +14,8 @@ import Testing
     }
 
     @Test func aMoveBetweenAHalfScreenAndAnotherShifts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aMoveBetweenAHalfScreenAndAnotherShifts") }
+
         let main = mainMenu(), settings = Self.onSettings()
         #expect(main.isHalf(main.top.screen) && !settings.isHalf(settings.top.screen))
         #expect(Store.coversShift(from: settings, to: main))  // the pop to the main menu
@@ -22,6 +24,8 @@ import Testing
     }
 
     @Test func aNewCoverSetShifts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewCoverSetShifts") }
+
         let before = mainMenu()
         var after = before
         after.mainArt = [Track(id: "x", title: "x", artist: "a", duration: 1, coverID: "c", largeCoverID: "L")]
@@ -34,6 +38,8 @@ import Testing
     /// Plan 3 PR 3: a new playing song shifts too, so Now Playing's new covers are held (and may
     /// load) in the turn it asks for them, not at the next beat.
     @Test func aNewPlayingSongShifts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewPlayingSongShifts") }
+
         var before = mainMenu()
         before.current = TrackRef(playlist: Playlist.likedSongsID, track: "a")
         var after = before
@@ -44,6 +50,8 @@ import Testing
 
     /// The pop itself: one call, in the turn of the press, before any beat.
     @Test func aPopToTheMainMenuCallsTheHookOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPopToTheMainMenuCallsTheHookOnce") }
+
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: Self.onSettings(),
                           env: Dependencies(now: { 200 }, random: { _ in 0 }), platform: .phone)
         var shifts = 0

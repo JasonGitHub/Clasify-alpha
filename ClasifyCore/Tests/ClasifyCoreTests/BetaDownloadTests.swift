@@ -5,12 +5,16 @@ import Testing
 /// CLA-171: "Get New Beta" opens the feed's DMG url only when it is on dl.getmypod.app.
 @Suite struct BetaDownloadTests {
     @Test func aValidURLIsKept() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aValidURLIsKept") }
+
         let url = BetaDownload.url("https://dl.getmypod.app/beta/myPod-beta-400.dmg")
         #expect(url?.absoluteString == "https://dl.getmypod.app/beta/myPod-beta-400.dmg")
         #expect(BetaDownload.url("HTTPS://DL.getmypod.app/beta/myPod-beta-400.dmg") != nil)
     }
 
     @Test func aMissingURLGivesNil() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aMissingURLGivesNil") }
+
         #expect(BetaDownload.url(nil) == nil)
         #expect(BetaDownload.url("") == nil)
         #expect(BetaDownload.url("not a url") == nil)
@@ -19,6 +23,8 @@ import Testing
     }
 
     @Test func anotherHostGivesNil() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anotherHostGivesNil") }
+
         for value in [
             "https://example.com/beta/myPod-beta-400.dmg",
             "https://getmypod.app/beta/myPod-beta-400.dmg",

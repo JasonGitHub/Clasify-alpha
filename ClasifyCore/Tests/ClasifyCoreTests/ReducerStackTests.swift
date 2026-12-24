@@ -50,6 +50,8 @@ import Testing
     }
 
     @Test func coverFlowRunsTheFingerPaths() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowRunsTheFingerPaths") }
+
         #expect(Self.coverFlow())
     }
 
@@ -97,6 +99,8 @@ import Testing
     /// (swift:6.0). Swift 6.2.4 on x86_64 Linux measured 608 KB: a newer compiler can need more.
     /// After the `ReducerRun` struct (#936): 329 KB on macOS CI, 261 KB on Linux CI.
     @Test func reduceUsesLessStackThanATestThreadHas() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) reduceUsesLessStackThanATestThreadHas") }
+
         let used = Self.highWater { Self.script() }
         print("CLA-350 reduce stack high-water: \(used / 1024) KB (\(used) bytes)")
         #expect(used > 0)
@@ -150,6 +154,8 @@ import Testing
     static let stateLimit = 4 * 1024  // measured 2,680 bytes on main e94c615 (CLA-350), macOS and Linux
 
     @Test func appStateStaysSmall() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) appStateStaysSmall") }
+
         let size = MemoryLayout<AppState>.size, stride = MemoryLayout<AppState>.stride
         print("CLA-350 AppState size: \(size) bytes, stride \(stride) bytes")
         #expect(stride < Self.stateLimit, "AppState is \(stride) bytes: move new parts to a `Heap` box, see CLA-350")
@@ -158,6 +164,8 @@ import Testing
     /// The time of 10,000 ticks on Now Playing, printed to compare before and after the split.
     /// No limit: a time depends on the machine.
     @Test func tenThousandTicks() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) tenThousandTicks") }
+
         var s = playing()
         let e = Dependencies(now: { 100 }, random: { _ in 0 })
         let clock = ContinuousClock()

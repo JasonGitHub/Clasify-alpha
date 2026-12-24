@@ -34,6 +34,8 @@ import Testing
 
     /// The set that shows stays while the pool grows: the playlists join at the next set.
     @Test func aShownSetStaysWhileThePoolGrows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aShownSetStaysWhileThePoolGrows") }
+
         var s = appleMenu()
         let shown = covers(s.mainArt)
         #expect(shown.count == mainArtCount)
@@ -49,6 +51,8 @@ import Testing
 
     /// A new seed (the menu opens again, or the next loop) picks from the whole pool.
     @Test func aNewSeedPicksFromTheGrownPool() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewSeedPicksFromTheGrownPool") }
+
         var s = appleMenu()
         s.library += playlists()
         s.artSeed = 777
@@ -59,6 +63,8 @@ import Testing
 
     /// The menu opens: the reducer forgets the picked seed, so the set is picked again.
     @Test func openingTheMenuForgetsThePick() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) openingTheMenuForgetsThePick") }
+
         var s = appleMenu()
         s.stack.append(Frame(screen: .settings))
         s.library += playlists()
@@ -69,6 +75,8 @@ import Testing
 
     /// A playlist row's covers are not a picked set: back on a default row, the set is picked again.
     @Test func anotherRowsCoversAreNotKept() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anotherRowsCoversAreNotKept") }
+
         var s = appleMenu()
         s.library += [Playlist(id: "applemusic:playlist:x", name: "X", tracks: (0..<8).map { i in
             Track(id: "x\(i)", title: "x", artist: "a", duration: 100, coverID: "c\(i)")
@@ -85,6 +93,8 @@ import Testing
 
     /// A set with fewer than 8 covers still changes when more load.
     @Test func aSmallSetStillGrows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSmallSetStillGrows") }
+
         var s = appleMenu()
         s.library[0].tracks = Array(s.library[0].tracks.prefix(3))
         s.refreshArt()
@@ -96,6 +106,8 @@ import Testing
 
     /// The set that the next loop takes stays too.
     @Test func theNextLoopsSetIsKept() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNextLoopsSetIsKept") }
+
         var s = appleMenu()
         s.library += playlists()
         s.nextArtSeed = 99
@@ -111,6 +123,8 @@ import Testing
     /// Codex on #869: the next set, picked before the pool grew, is picked again from the whole
     /// pool, so the covers that loaded late can come in the next loop.
     @Test func theNextSetIsPickedAgainWhenThePoolGrows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNextSetIsPickedAgainWhenThePoolGrows") }
+
         var s = appleMenu()
         s.armArtLoop(now: 1000, restarted: true, seed: { 4242 })
         #expect(s.nextArtPool == 12 && s.nextArt.count == mainArtCount)
@@ -127,6 +141,8 @@ import Testing
     /// Codex on #869: a reread that replaces a cover but keeps the pool's size also picks the
     /// next set again, so a removed cover does not come back.
     @Test func theNextSetIsPickedAgainWhenACoverIsReplaced() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNextSetIsPickedAgainWhenACoverIsReplaced") }
+
         var s = appleMenu()
         s.library += playlists()
         s.refreshArt()

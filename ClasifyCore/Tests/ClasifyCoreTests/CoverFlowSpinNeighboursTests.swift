@@ -7,6 +7,8 @@ import Testing
 /// (its drawn small covers and the large ones near it); none from far letters.
 @Suite struct CoverFlowSpinNeighboursTests {
     @Test func aPhoneSpinLoadsOnlyTheMiddlesNeighbours() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPhoneSpinLoadsOnlyTheMiddlesNeighbours") }
+
         // 300 albums over 10 letters (30 each), each with its own small cover.
         let letters = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
         var s = withCoverFlow((0..<300).map { letters[$0 / 30] + String(format: "%03d", $0) })

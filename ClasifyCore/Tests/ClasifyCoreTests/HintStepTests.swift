@@ -24,6 +24,8 @@ import Testing
     }
 
     @Test func startThenPlayNextAndMenuDoneOnceEach() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) startThenPlayNextAndMenuDoneOnceEach") }
+
         var s = started()
         #expect(hints(send(&s, .play, now: 112)) == [.hintStep(.play, how: .done, service: .spotify)])
         #expect(hints(send(&s, .play, now: 113)).isEmpty)  // never twice
@@ -36,6 +38,8 @@ import Testing
     }
 
     @Test func aStepHiddenTheMostTimesIsUnused() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStepHiddenTheMostTimesIsUnused") }
+
         var s = started()
         s.hint = .tourPlay; s.hintTip = true; s.tourHides[.tourPlay] = AppState.tourHideMax - 1
         #expect(hints(send(&s, .wheel(1), now: 112)) == [.hintStep(.play, how: .unused, service: .spotify)])
@@ -44,6 +48,8 @@ import Testing
     }
 
     @Test func turnAndMenuBarOnlyAsTourSteps() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) turnAndMenuBarOnlyAsTourSteps") }
+
         var s = started()
         s.hintsDone.formUnion([.tourPlay, .tourNext, .tourMenu])
         #expect(hints(send(&s, .deviceTurned(true), now: 112)).isEmpty)  // no trial: not a tour step
@@ -62,6 +68,8 @@ import Testing
 
     /// A later start for the trial's steps sends `start` only if none went out before.
     @Test func startGoesOutOnceEver() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) startGoesOutOnceEver") }
+
         for sent in [false, true] {
             var s = mainMenu()
             s.analyticsOn = true; s.hintsTrial = true; s.hintStartSent = sent
@@ -76,6 +84,8 @@ import Testing
     }
 
     @Test func theStartFlagIsSaved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStartFlagIsSaved") }
+
         let store = FakeSettings()
         var settings = Settings()
         settings.hintStartSent = true

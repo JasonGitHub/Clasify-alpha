@@ -31,6 +31,8 @@ import Testing
     // MARK: - The model
 
     @Test func theListsComeBackAsTheyWere() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theListsComeBackAsTheyWere") }
+
         let saved = SavedLists.build(Self.lists, read: Self.read)
         let back = saved.restored()
         #expect(back.lists == Self.lists)
@@ -42,6 +44,8 @@ import Testing
     }
 
     @Test func eachSongCoverAndAlbumIsKeptOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachSongCoverAndAlbumIsKeptOnce") }
+
         let saved = SavedLists.build(Self.lists, read: Self.read)
         #expect(saved.songCount == 4)  // a1, a2, b1, c1
         #expect(saved.covers.count == 4)  // a and b, small and large (a list keeps its own cover inline)
@@ -52,6 +56,8 @@ import Testing
     }
 
     @Test func theStateOfOneReadIsNotKept() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStateOfOneReadIsNotKept") }
+
         var gone = Self.a1; gone.missing = true
         let unknown = Track(id: "u", title: "u", artist: "x", duration: 1, coverUnknown: true)
         let p = Playlist(id: "applemusic:playlist:p.3", name: "P", tracks: [gone, unknown])
@@ -64,6 +70,8 @@ import Testing
     /// CTO point 1: a list whose newest answer came with catalog parts skipped (no network) is
     /// never written from that answer: the file keeps its older entry.
     @Test func aReadWithNoNetworkKeepsTheOldEntry() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReadWithNoNetworkKeepsTheOldEntry") }
+
         let old = SavedLists.build(Self.lists, read: Self.read)
         var offline = Self.mix; offline.tracks = [Self.b1]  // the catalog song was skipped
         let lists = [Self.albums, Self.all, offline, Self.unread]
@@ -81,6 +89,8 @@ import Testing
     /// A list that no read answered in this launch (it came from the file) keeps its old songs:
     /// the file is never written from file data.
     @Test func aListNotReadInThisLaunchKeepsItsOldSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aListNotReadInThisLaunchKeepsItsOldSongs") }
+
         let old = SavedLists.build(Self.lists, read: Self.read)
         var renamed = Self.mix; renamed.name = "Mix 2"; renamed.tracks = []  // the playlist list read again only
         let next = SavedLists.build([Self.albums, renamed], read: [Self.albums.id], old: old)
@@ -92,6 +102,8 @@ import Testing
     }
 
     @Test func pastTheCapTheListsReadMostRecentlyStayWhole() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) pastTheCapTheListsReadMostRecentlyStayWhole") }
+
         let newest = [Self.albums.id: 10.0, Self.all.id: 30.0, Self.mix.id: 20.0]
         let saved = SavedLists.build(Self.lists, read: Self.read, newest: newest, cap: 4)
         #expect(saved.tracks(of: Self.all.id) == Self.all.tracks)  // newest, 4 songs
@@ -106,6 +118,8 @@ import Testing
     }
 
     @Test func noListsIsEmpty() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noListsIsEmpty") }
+
         #expect(SavedLists.build([], read: []).isEmpty)
         #expect(SavedLists().restored() == SavedLists.Restored(lists: [], read: []))
     }
@@ -115,6 +129,8 @@ import Testing
     static let saved = SavedLists.build(lists, read: read)
 
     @Test func nothingIsWrittenBeforeTheLaunchReadEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) nothingIsWrittenBeforeTheLaunchReadEnds") }
+
         var writes = SavedListWrites()
         #expect(writes.step(signedIn: true, readAt: ["x": 1], now: 1000) { Self.saved } == .none)
         #expect(writes.step(signedIn: true, readAt: ["x": 1], now: 1000, leaving: true) { Self.saved } == .none)
@@ -123,6 +139,8 @@ import Testing
     }
 
     @Test func onlyAfterAReadAndOnlyWhenTheListsChanged() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyAfterAReadAndOnlyWhenTheListsChanged") }
+
         var writes = SavedListWrites()
         writes.launchRead(Self.saved)  // the file has these lists
         var built = 0
@@ -137,6 +155,8 @@ import Testing
     /// Codex on #1069: right after the launch read, with no read answered, an empty store does
     /// not replace the file. A read that answered before the launch read still writes.
     @Test func noReadAnsweredKeepsTheFile() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noReadAnsweredKeepsTheFile") }
+
         var writes = SavedListWrites()
         writes.launchRead(Self.saved)
         #expect(writes.step(signedIn: true, readAt: [:], now: 1000) { SavedLists() } == .none)
@@ -146,6 +166,8 @@ import Testing
     }
 
     @Test func aChangeWaitsAMinuteOrTheAppLeavingTheFront() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aChangeWaitsAMinuteOrTheAppLeavingTheFront") }
+
         var writes = SavedListWrites()
         writes.launchRead(nil)
         #expect(writes.step(signedIn: true, readAt: ["x": 1], now: 1000) { Self.saved } == .write(Self.saved))
@@ -158,6 +180,8 @@ import Testing
     }
 
     @Test func emptyListsReplaceAFileButNeverNoFile() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) emptyListsReplaceAFileButNeverNoFile") }
+
         var writes = SavedListWrites()
         writes.launchRead(nil)
         #expect(writes.step(signedIn: true, readAt: ["x": 1], now: 1000) { SavedLists() } == .none)
@@ -167,6 +191,8 @@ import Testing
     }
 
     @Test func aSignOutRemovesTheFileButTheLaunchLoginCheckDoesNot() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSignOutRemovesTheFileButTheLaunchLoginCheckDoesNot") }
+
         var writes = SavedListWrites()
         writes.launchRead(nil)
         #expect(writes.step(signedIn: false, readAt: [:], now: 1000) { Self.saved } == .none)
@@ -180,6 +206,8 @@ import Testing
     /// CTO on #1069: a launch whose login check ends signed out removes the file once, so no
     /// other account's lists stay on the phone. While the check runs, the file stays.
     @Test func aLaunchThatEndsSignedOutRemovesTheFileOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLaunchThatEndsSignedOutRemovesTheFileOnce") }
+
         var writes = SavedListWrites()
         writes.launchRead(Self.saved)
         #expect(writes.step(signedIn: false, readAt: [:], now: 1000) { Self.saved } == .none)  // the check runs
@@ -191,6 +219,8 @@ import Testing
 
     /// CTO on #1069: `fits` counts the new songs by their fields, with no copy of the builder.
     @Test func fitsCountsOnlyNewSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) fitsCountsOnlyNewSongs") }
+
         var b = SavedLists.Builder()
         for t in [Self.a1, Self.a2] { _ = b.add(t) }
         var gone = Self.a1; gone.missing = true  // the same song as the file keeps it
@@ -203,6 +233,8 @@ import Testing
     }
 
     @Test func aNewAccountRemovesTheFileAndTheNextReadWritesTheNewLists() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewAccountRemovesTheFileAndTheNextReadWritesTheNewLists") }
+
         var writes = SavedListWrites()
         writes.launchRead(Self.saved)
         #expect(writes.newAccount() == .remove(.newAccount))

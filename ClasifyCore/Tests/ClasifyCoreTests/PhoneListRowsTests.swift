@@ -11,6 +11,8 @@ import Testing
     }
 
     @Test func thePhoneShowsSixTwoLineRowsAndTheMacFive() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneShowsSixTwoLineRowsAndTheMacFive") }
+
         #expect(Features(.mac).twoLineRows == 5 && Features(.macStore).twoLineRows == 5 && Features(.phone).twoLineRows == 6)
         for (platform, rows) in [(Platform.mac, 5), (.macStore, 5), (.phone, 6)] {
             var s = on(platform, mainMenu())
@@ -26,6 +28,8 @@ import Testing
     }
 
     @Test func thePhoneSongListScrollsInSixRows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneSongListScrollsInSixRows") }
+
         var s = on(.phone, mainMenu())
         send(&s, openFocus(1))  // 8 songs
         send(&s, .wheel(5), now: 101)
@@ -45,6 +49,8 @@ import Testing
     }
 
     @Test func theMacSongListStillScrollsInFiveRows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacSongListStillScrollsInFiveRows") }
+
         var s = mainMenu()
         send(&s, openFocus(1))
         send(&s, .wheel(4))

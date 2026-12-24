@@ -69,6 +69,8 @@ struct TimeLimitTests {
     }
 
     @Test func theLimitsAreFarAboveTheLogsLongestTimes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLimitsAreFarAboveTheLogsLongestTimes") }
+
         #expect(TimeLimit.catalogRequest >= .milliseconds(1763) * 5)
         #expect(TimeLimit.albumSongs >= .seconds(10) && TimeLimit.albumList >= .seconds(30))
         #expect(TimeLimit.subscriptionCheck >= .seconds(5))

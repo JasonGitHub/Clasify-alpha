@@ -33,6 +33,8 @@ import Testing
     }
 
     @Test func theFirstOpenOfAListAndTheFirstPressOfPlayGoOutOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstOpenOfAListAndTheFirstPressOfPlayGoOutOnce") }
+
         var s = ready()
         #expect(events(&s, .wheel(1), .select, .playlistsLoaded(token: 1, playlists: [focusInfo])).isEmpty)  // Playlists: not songs
         #expect(events(&s, .select, now: 100) == [.firstStep(.listOpened, how: nil, seconds: 10, service: .spotify)])
@@ -48,6 +50,8 @@ import Testing
 
     /// Codex on #471: Shuffle Songs before its list is read is a press too, and waits.
     @Test func shuffleSongsBeforeItsReadIsAPress() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) shuffleSongsBeforeItsReadIsAPress") }
+
         var s = ready()
         s.top.sel = s.rows(for: s.top).firstIndex(of: .shuffleSongs) ?? -1
         let sent = events(&s, .select)
@@ -57,6 +61,8 @@ import Testing
 
     /// The setup's launch counts from `all_set`; nothing goes out in setup.
     @Test func secondsCountFromAllSetInTheSetupsLaunch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) secondsCountFromAllSetInTheSetupsLaunch") }
+
         var s = ready()
         s.firstStepsBox.value.allSetAt = 95
         #expect(events(&s, openFocus(1), now: 100) == [.firstStep(.listOpened, how: nil, seconds: 5, service: .spotify)])
@@ -67,6 +73,8 @@ import Testing
     }
 
     @Test func musicInTimeEndsTheWait() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) musicInTimeEndsTheWait") }
+
         var s = pressed()
         #expect(s.firstStepDue(at: 120) && !s.firstStepDue(at: 119.9))
         #expect(events(&s, .position(1, generation: s.playGen), now: 105).isEmpty)
@@ -76,6 +84,8 @@ import Testing
     }
 
     @Test func aFailedLoadSendsFailed() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedLoadSendsFailed") }
+
         var s = pressed()
         #expect(events(&s, .loadFailed("That didn’t play", generation: s.playGen), now: 103)
             == [.firstStep(.playNoMusic, how: .failed, seconds: 13, service: .spotify)])
@@ -85,6 +95,8 @@ import Testing
     }
 
     @Test func noMusicIn20SecondsSendsSilent() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noMusicIn20SecondsSendsSilent") }
+
         var s = pressed()
         #expect(events(&s, .tick, now: 119).isEmpty)
         #expect(events(&s, .tick, now: 120) == [.firstStep(.playNoMusic, how: .silent, seconds: 30, service: .spotify)])
@@ -96,6 +108,8 @@ import Testing
     }
 
     @Test func aPauseOrAServiceSwitchCancelsTheWait() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPauseOrAServiceSwitchCancelsTheWait") }
+
         var s = pressed()
         _ = events(&s, .play, now: 105)  // Pause
         #expect(!s.firstStepDue(at: 200) && events(&s, .tick, now: 200).isEmpty)
@@ -107,12 +121,16 @@ import Testing
     }
 
     @Test func withTheSenderOffNothingGoesOutOrWaits() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withTheSenderOffNothingGoesOutOrWaits") }
+
         var s = mainMenu()
         #expect(events(&s, openFocus(1) + [.select]).isEmpty)
         #expect(s.firstStepsSent.isEmpty && !s.firstStepDue(at: 200))
     }
 
     @Test func theSentStepsAreSaved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSentStepsAreSaved") }
+
         let store = FakeSettings()
         var s = AppState()
         s.firstStepsSent = [.playPressed, .listOpened]

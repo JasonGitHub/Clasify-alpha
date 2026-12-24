@@ -23,6 +23,8 @@ extension AlbumsFromAllTests {
     }
 
     @Test func theCoversNextToTheMiddleDoNotChangeByThemselves() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCoversNextToTheMiddleDoNotChangeByThemselves") }
+
         let start = coverFlowBeforeTheAllList()
         var s = start.state
         #expect(s.top.screen == .coverFlow)
@@ -38,6 +40,8 @@ extension AlbumsFromAllTests {
     /// The Mac is not changed (A is phone only; the Mac needs Jason's word): its open shows the
     /// library's albums at once, with no wait, and the All list joins when it comes.
     @Test func theMacOpenDoesNotWaitForTheAllList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacOpenDoesNotWaitForTheAllList") }
+
         let start = coverFlowBeforeTheAllList(.mac)
         let s = start.state
         #expect(s.top.screen == .coverFlow && !s.top.loading && s.coverFlowHoldAt == nil && !s.coverFlowHoldForAll)
@@ -46,6 +50,8 @@ extension AlbumsFromAllTests {
 
     /// The play log says when a read changed the list under the open Cover Flow (counts only).
     @MainActor @Test func thePlayLogSaysWhenTheListChangesWhileCoverFlowShows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePlayLogSaysWhenTheListChangesWhileCoverFlowShows") }
+
         // CLA-335: the open waits for the All list at most 3 s; here it comes after that.
         var s = coverFlowBeforeTheAllList().state
         send(&s, .tick, now: 150 + AppState.coverFlowAllHoldLimit)

@@ -7,6 +7,8 @@ import Testing
     static let reused = CoverNetSample(dns: nil, connect: nil, tls: nil, firstByte: 100, reused: true, ipv6: false, protocolName: "h2")
 
     @Test func theFirstSampleWritesALineThenOnceAMinute() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstSampleWritesALineThenOnceAMinute") }
+
         var log = CoverNetLog()
         #expect(log.add(Self.fresh, now: 0)
             == "cover net: 1 loads, 0 on a reused connection, median dns 40 ms, connect 30 ms, tls 60 ms, first byte 200 ms, ipv6 1 of 1, protocols h2 1")
@@ -17,6 +19,8 @@ import Testing
     }
 
     @Test func onlyReusedLoadsHaveNoSetupTimes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyReusedLoadsHaveNoSetupTimes") }
+
         var log = CoverNetLog()
         let blank = CoverNetSample(dns: nil, connect: nil, tls: nil, firstByte: nil, reused: true, ipv6: nil, protocolName: nil)
         #expect(log.add(blank, now: 0)

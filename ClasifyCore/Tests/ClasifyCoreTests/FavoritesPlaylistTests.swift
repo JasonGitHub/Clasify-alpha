@@ -19,6 +19,8 @@ import Testing
     ]
 
     @Test func theListHoldsTheTwelveNamesOnceEach() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theListHoldsTheTwelveNamesOnceEach") }
+
         #expect(FavoritesPlaylist.names == Self.apple)
         #expect(Set(FavoritesPlaylist.names).count == 12)
     }
@@ -28,6 +30,8 @@ import Testing
     }
 
     @Test func theEnglishNameIsUnchanged() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theEnglishNameIsUnchanged") }
+
         #expect(FavoritesPlaylist.englishName == "Favorite Songs")
         #expect(FavoritesPlaylist.matches(name: "Favorite Songs"))
         #expect(FavoritesPlaylist.names.first == "Favorite Songs")
@@ -50,6 +54,8 @@ import Testing
     /// Swift compares Unicode text by its look: an accent written as two code points is the
     /// same name (a name from another source may come in that form).
     @Test func anAccentInTwoCodePointsStillMatches() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAccentInTwoCodePointsStillMatches") }
+
         #expect(FavoritesPlaylist.matches(name: "Mu\u{301}sicas Favoritas"))
     }
 
@@ -61,12 +67,16 @@ import Testing
     }
 
     @Test func noMatchFindsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noMatchFindsNothing") }
+
         #expect(FavoritesPlaylist.find([List(id: "a", name: "Road Trip"), List(id: "b", name: "favorite songs")], name: \.name) == nil)
         #expect(FavoritesPlaylist.find([List](), name: \.name) == nil)
     }
 
     /// Two lists that both match: the first in MusicKit's order wins, whatever the language.
     @Test func whenTwoMatchTheFirstWins() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) whenTwoMatchTheFirstWins") }
+
         let english = List(id: "e", name: "Favorite Songs")
         let japanese = List(id: "j", name: "お気に入りの曲")
         #expect(FavoritesPlaylist.find([english, japanese], name: \.name) == english)
@@ -83,12 +93,16 @@ import Testing
     }
 
     @Test func aNearNameStaysAsANormalPlaylist() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNearNameStaysAsANormalPlaylist") }
+
         let lists = [List(id: "a", name: "My Favorite Songs"), List(id: "b", name: "favourite songs"), List(id: "c", name: "Lieblingstitel 2025")]
         #expect(FavoritesPlaylist.withoutFavorites(lists, name: \.name) == lists)
     }
 
     /// Two lists that both match are both left out, as the English name did before.
     @Test func whenTwoMatchBothAreLeftOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) whenTwoMatchBothAreLeftOut") }
+
         let lists = [List(id: "e", name: "Favorite Songs"), List(id: "a", name: "Gym"), List(id: "j", name: "お気に入りの曲")]
         #expect(FavoritesPlaylist.withoutFavorites(lists, name: \.name).map(\.id) == ["a"])
     }
@@ -96,12 +110,16 @@ import Testing
     /// Known trade-off: a person's own list named exactly like another language's favorites
     /// list (for example "Lieblingstitel" on an English phone) is left out of Playlists and All.
     @Test func aPersonsListWithAnotherLanguagesExactNameIsLeftOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPersonsListWithAnotherLanguagesExactNameIsLeftOut") }
+
         let lists = [List(id: "e", name: "Favorite Songs"), List(id: "mine", name: "Lieblingstitel")]
         #expect(FavoritesPlaylist.withoutFavorites(lists, name: \.name).isEmpty)
         #expect(FavoritesPlaylist.find(lists, name: \.name)?.id == "e")
     }
 
     @Test func noListsGiveNoLists() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noListsGiveNoLists") }
+
         #expect(FavoritesPlaylist.withoutFavorites([List](), name: \.name).isEmpty)
     }
 }

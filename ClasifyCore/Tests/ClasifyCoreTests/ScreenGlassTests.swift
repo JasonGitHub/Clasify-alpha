@@ -13,6 +13,8 @@ import Testing
     }
 
     @Test func onlyThePhoneHasTheScreenRowBeforeClicker() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneHasTheScreenRowBeforeClicker") }
+
         #expect(Features(.phone).screenGlassChoice && !Features(.mac).screenGlassChoice && !Features(.macStore).screenGlassChoice)
         let rows = phone().rows(for: Frame(screen: .settingsGroup(.screen)))  // CLA-373: the Screen group's first row
         #expect(rows.first == .screenGlass)
@@ -23,6 +25,8 @@ import Testing
     }
 
     @Test func aPressOnTheRowTurnsBlueToWhiteAndBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPressOnTheRowTurnsBlueToWhiteAndBack") }
+
         var s = phone()
         #expect(s.screenGlass == .blue && ScreenGlass.blue.next == .white && ScreenGlass.white.next == .blue)
         s.stack.append(Frame(screen: .settings))
@@ -35,6 +39,8 @@ import Testing
     }
 
     @Test func blueAndWhiteAreBothSaved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) blueAndWhiteAreBothSaved") }
+
         let store = FakeSettings()
         var saved = Settings()
         saved.screenGlass = .white
@@ -52,6 +58,8 @@ import Testing
     }
 
     @Test func thePhoneIsWhiteUntilAChoiceIsSaved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneIsWhiteUntilAChoiceIsSaved") }
+
         let store = FakeSettings()
         var s = phone()
         s.settings = Settings(from: store)
@@ -66,6 +74,8 @@ import Testing
     }
 
     @Test func theMacStaysBlueAndSavesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacStaysBlueAndSavesNothing") }
+
         let store = FakeSettings()
         var mac = mainMenu()
         mac.settings = Settings(from: store)

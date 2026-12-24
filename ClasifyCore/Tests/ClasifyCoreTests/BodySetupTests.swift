@@ -21,6 +21,8 @@ import Testing
     }
 
     @Test func offHelloOpensTheColorStepAsBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offHelloOpensTheColorStepAsBefore") }
+
         var s = onHello(flag: false)
         s.body = .nano  // a nano chosen before the flag went off
         #expect(events(&s, .select, now: 110) == [.setupStep(.color, seconds: 10, service: .spotify)])
@@ -31,6 +33,8 @@ import Testing
     }
 
     @Test func onThePickShowsTheTurnedBodyAndThenItsColors() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onThePickShowsTheTurnedBodyAndThenItsColors") }
+
         var s = onHello(flag: true)
         s.deviceColor = .silver; s.nanoColor = .pink  // a Pink left from the old rule counts for nothing
         #expect(events(&s, .select, now: 110).isEmpty)  // Pick Your myPod is no step of its own
@@ -51,6 +55,8 @@ import Testing
     }
 
     @Test func menuGoesBackOneStepAndTheColorStepKeepsTheBody() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) menuGoesBackOneStepAndTheColorStepKeepsTheBody") }
+
         var s = onHello(flag: true)
         _ = events(&s, .select, .wheel(1), .select, now: 110)
         #expect(s.top.screen == .color && s.body == .nano)
@@ -62,6 +68,8 @@ import Testing
 
     /// Codex on #553: a body picked again after MENU back is sent again with the new body.
     @Test func aBodyPickedAgainAfterMenuIsSentAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBodyPickedAgainAfterMenuIsSentAgain") }
+
         var s = onHello(flag: true)
         #expect(events(&s, .select, .select, now: 110) == [.setupStep(.color, seconds: 10, service: .spotify, body: .classic)])
         _ = events(&s, .menu, now: 111)
@@ -71,6 +79,8 @@ import Testing
     }
 
     @Test func dayActiveSaysTheBodyOnlyWithTheFlag() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) dayActiveSaysTheBodyOnlyWithTheFlag") }
+
         let day = DayUse(day: 20261203, weekday: 5)
         #expect(BetaEvent.dayActive(day, service: .spotify, color: .silver).properties["body"] == nil)
         let p = BetaEvent.dayActive(day, service: .spotify, color: .red, body: .nano).properties
@@ -84,6 +94,8 @@ import Testing
     }
 
     @Test func aBodyOrNanoColorChangeCountsInTheSettingsFlagOnlyWithTheFlag() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBodyOrNanoColorChangeCountsInTheSettingsFlagOnlyWithTheFlag") }
+
         var on = Settings()
         let before = on.choices
         on.body = .nano

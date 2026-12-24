@@ -4,6 +4,8 @@ import Testing
 /// Set 139 fault 1 (log only): one line as the first run's exit ends, with its cover loads and the
 /// covers loaded more than once (the fault: should be 0). Counts only.
 @Test func theExitLineCountsItsLoadsAndTheRepeats() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theExitLineCountsItsLoadsAndTheRepeats") }
+
     var e = FirstRunExitLoads()
     e.started("x")  // before the exit: not counted
     #expect(e.exit(false) == nil)

@@ -30,6 +30,8 @@ import Testing
     func screens(_ s: AppState) -> [Screen] { s.stack.map(\.screen) }
 
     @Test func theTapPutsCoverFlowAndThePanelUnderNowPlayingWithNoMove() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTapPutsCoverFlowAndThePanelUnderNowPlayingWithNoMove") }
+
         var s = nowPlayingC3()
         #expect(s.coverTapAlbum?.id == Self.clouds && s.coverTapAlbum?.index == 5)  // the cover takes the tap
         let nav = (s.navSeq, s.wholeSeq, s.navMove)
@@ -43,6 +45,8 @@ import Testing
     }
 
     @Test func theFlyIsMenuSoTheCoverFliesBackAndMenuGoesOnAsFromCoverFlow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFlyIsMenuSoTheCoverFliesBackAndMenuGoesOnAsFromCoverFlow") }
+
         var s = nowPlayingC3()
         send(&s, .nowCoverTap, now: 151)
         send(&s, .nowCoverFly(token: 1), now: 151)
@@ -54,6 +58,8 @@ import Testing
     }
 
     @Test func aFlyAfterAnyChangeDoesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFlyAfterAnyChangeDoesNothing") }
+
         // MENU pressed before the fly: the fly does not take a second step back.
         var s = nowPlayingC3()
         send(&s, .nowCoverTap, .menu, now: 151)
@@ -82,6 +88,8 @@ import Testing
     }
 
     @Test func anOldTokenFromALaterCoverFlowViewDoesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOldTokenFromALaterCoverFlowViewDoesNothing") }
+
         // The view never sent the fly: MENU came first, then a song of the panel was picked.
         // A tap whose stack changed goes in the same step, so a later flight shows its cover.
         var s = nowPlayingC3()
@@ -98,6 +106,8 @@ import Testing
     }
 
     @Test func anAlbumThatCoverFlowDoesNotShowChangesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumThatCoverFlowDoesNotShowChangesNothing") }
+
         // The service has no cover tap (Spotify, On This Mac).
         var s = nowPlayingC3()
         s.words.coverOpensAlbum = false
@@ -120,6 +130,8 @@ import Testing
     }
 
     @Test func aPanelNotReadYetLoadsAsFromCoverFlowAndSelectsTheSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPanelNotReadYetLoadsAsFromCoverFlowAndSelectsTheSong") }
+
         // The read comes after the fly, with the panel on top.
         var s = nowPlayingC3(panelRead: false)
         let fx = send(&s, .nowCoverTap, now: 151)
@@ -141,6 +153,8 @@ import Testing
     }
 
     @Test func offlineTheTapOpensThePanelAtOnceWithASlideBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineTheTapOpensThePanelAtOnceWithASlideBack") }
+
         // No cover flies offline, so no Cover Flow view comes to send the fly.
         var s = nowPlayingC3()
         s.offline = true
@@ -151,6 +165,8 @@ import Testing
     }
 
     @Test func aSongFromAPlaylistFindsItsLibraryAlbumByNameAndArtist() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongFromAPlaylistFindsItsLibraryAlbumByNameAndArtist") }
+
         // Apple Music gives a playlist's song an album ID made from the album's name and artist,
         // not the library album's ID (CLA-250's join rule).
         var s = nowPlayingC3()
@@ -171,6 +187,8 @@ import Testing
     }
 
     @Test func nowOverPanelAlsoHoldsForASongOfThePanelsAlbumFromAnotherList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) nowOverPanelAlsoHoldsForASongOfThePanelsAlbumFromAnotherList") }
+
         // New: the panel's album, played from Liked Songs.
         var s = nowPlayingC3()
         s.stack = [Frame(screen: .main), Frame(screen: .coverFlow), Frame(screen: .albumPanel(album: Self.clouds)), Frame(screen: .now)]

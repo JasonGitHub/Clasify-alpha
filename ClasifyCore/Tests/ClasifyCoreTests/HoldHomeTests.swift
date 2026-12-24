@@ -6,6 +6,8 @@ import Testing
     func screens(_ s: AppState) -> [Screen] { s.stack.map(\.screen) }
 
     @Test func aHeldMenuOnNowPlayingGoesToTheMainMenuAndTheSongPlaysOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aHeldMenuOnNowPlayingGoesToTheMainMenuAndTheSongPlaysOn") }
+
         var s = playing(2)
         #expect(screens(s).count > 2 && s.top.screen == .now && s.holdsHome)
         let song = s.current
@@ -19,6 +21,8 @@ import Testing
     }
 
     @Test func aHeldMenuIsTheSameAsShortMenusUntilTheMainMenu() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aHeldMenuIsTheSameAsShortMenusUntilTheMainMenu") }
+
         var held = playing(1), short = playing(1)
         send(&held, .holdHome)
         for _ in 0..<8 where short.top.screen != .main { send(&short, .menu) }
@@ -28,6 +32,8 @@ import Testing
 
     /// The Settings service switch acts as on a short MENU back from Settings.
     @Test func aHeldMenuFromSettingsWithAnotherServiceSwitchesIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aHeldMenuFromSettingsWithAnotherServiceSwitchesIt") }
+
         var s = playing()
         for _ in 0..<8 where s.top.screen != .main { send(&s, .menu) }
         s.top.sel = s.rows(for: s.top).firstIndex(of: .settings) ?? -1
@@ -41,6 +47,8 @@ import Testing
     /// Where it cannot go to the main menu, a held MENU is one MENU, as a slow press was before
     /// (its lift sent MENU). On the main menu that is nothing, as before.
     @Test func whereItCannotGoToTheMainMenuItIsOneMenu() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) whereItCannotGoToTheMainMenuItIsOneMenu") }
+
         func sameAsMenu(_ start: AppState, _ note: String) {
             var held = start, short = start
             let heldFx = send(&held, .holdHome), shortFx = send(&short, .menu)
@@ -69,6 +77,8 @@ import Testing
     }
 
     @Test func aHeldMenuClosesANoticeAndAConfirmToo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aHeldMenuClosesANoticeAndAConfirmToo") }
+
         var s = mainMenu()
         s.stack += [Frame(screen: .settings), Frame(screen: .confirm)]
         send(&s, .holdHome)

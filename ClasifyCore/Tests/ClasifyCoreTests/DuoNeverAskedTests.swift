@@ -7,6 +7,8 @@ import Testing
 /// the first run's welcome look there ("Close your iPhone to set up."), held wide only.
 @Suite struct DuoNeverAskedTests {
     @Test func neverAskedShowsTheWelcomeWideOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) neverAskedShowsTheWelcomeWideOnly") }
+
         let r = Self.neverAsked()
         #expect(r.onLogin, "the failed restore leaves Hello (#1289), not restoring, not signed in")
         #expect(r.look == .welcome, "never asked: innerLook \(r.look)")
@@ -17,18 +19,24 @@ import Testing
     /// The person presses the center on Hello (outer display): Apple's question shows over it,
     /// and the welcome stays. The folded Duo shows today's screen.
     @Test func theQuestionAndTheFoldKeepTheirLooks() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theQuestionAndTheFoldKeepTheirLooks") }
+
         #expect(Self.asking() == .welcome)
         #expect(Self.folded() == .today)
     }
 
     /// The same check after `.accountChanged` to an account this iPhone never asked about.
     @Test func neverAskedAfterAnAccountChangeShowsTheWelcome() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) neverAskedAfterAnAccountChangeShowsTheWelcome") }
+
         let r = Self.neverAskedAfterAccountChange()
         #expect(r.onLogin && r.look == .welcome && r.duo == .wideOnly && r.phone == .upright)
     }
 
     /// Refused access still shows Access Is Off; a phone that signs in is unchanged (albums).
     @Test func deniedAndSignedInAreUnchanged() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) deniedAndSignedInAreUnchanged") }
+
         let denied = Self.denied()
         #expect(denied.look == .accessOff && denied.duo == .wideOnly && denied.phone == .upright)
         let signedIn = Self.signedIn()

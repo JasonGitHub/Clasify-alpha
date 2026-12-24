@@ -5,12 +5,16 @@ import Testing
 /// Only". The saved raw values stay as they were, so a choice saved before loads the same.
 @Suite struct SettingsWordsTests {
     @Test func theShownWordsAreCapitalizedAndTheOthersStay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theShownWordsAreCapitalizedAndTheOthersStay") }
+
         #expect(ArtistShows.mySongs.shown == "My Songs" && ArtistShows.popular.shown == "Popular")
         #expect(CoverFlowShows.albumsOnly.shown == "Albums Only" && CoverFlowShows.all.shown == "All")
         #expect(SongsScope.libraryOnly.shown == "Library Only" && SongsScope.all.shown == "All")
     }
 
     @Test func aChoiceSavedBeforeLoadsAndSavesTheSame() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aChoiceSavedBeforeLoadsAndSavesTheSame") }
+
         let store = FakeSettings()
         store.values = ["settings.artists": "My songs", "settings.coverFlow": "Albums only", "settings.songs": "Library only"]
         let loaded = Settings(from: store)

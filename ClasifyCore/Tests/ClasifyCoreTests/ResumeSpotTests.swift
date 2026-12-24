@@ -3,6 +3,8 @@ import Testing
 
 /// CLA-331: the last song, its list and its place are saved as IDs and whole seconds.
 @Test func aResumeSpotSavesIDsAndWholeSecondsAndLoadsBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aResumeSpotSavesIDsAndWholeSecondsAndLoadsBack") }
+
     let store = FakeSettings()
     let spot = ResumeSpot(service: .appleMusic, list: "p.1", track: "i.9", t: 83.7)
     ResumeSpot.save(spot, to: store)
@@ -13,6 +15,8 @@ import Testing
 }
 
 @Test func aResumeSpotWithAMissingOrUnknownPartLoadsAsNone() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aResumeSpotWithAMissingOrUnknownPartLoadsAsNone") }
+
     let store = FakeSettings()
     store.values = ["resume.service": "Apple Music", "resume.list": "p.1", "resume.track": "i.9", "resume.t": "12"]
     #expect(ResumeSpot(from: store) != nil)
@@ -30,6 +34,8 @@ import Testing
 
 /// Codex on #892: a song with no list of ours (`.adopted` with no list keeps "") comes back too.
 @Test func aResumeSpotWithNoListLoadsBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aResumeSpotWithNoListLoadsBack") }
+
     let store = FakeSettings()
     let spot = ResumeSpot(service: .spotify, list: "", track: "spotify:track:x", t: 7)
     ResumeSpot.save(spot, to: store)
@@ -39,6 +45,8 @@ import Testing
 /// The write rule: another song at once, the place of a playing song at most once per 15 s,
 /// a paused place at once, and a quit or the app leaving the front at once.
 @Test func theResumeSpotIsWrittenOnASongChangeAPauseAndEvery15SecondsOfPlay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theResumeSpotIsWrittenOnASongChangeAPauseAndEvery15SecondsOfPlay") }
+
     func at(_ t: Double, _ track: String = "a") -> ResumeSpot { ResumeSpot(service: .spotify, list: "L", track: track, t: t) }
     // Another song: written.
     #expect(ResumeSpot.write(before: at(40), after: at(0, "b"), written: at(30), playing: true) == .spot(at(0, "b")))
@@ -63,6 +71,8 @@ import Testing
 /// The Store writes the spot in the same `send`, so a kill right after a quit or the app
 /// leaving the front finds it saved (CTO on the CLA-331 plan).
 @MainActor @Test func theStoreSavesTheSongOnScreenAndItsPlaceAsItChanges() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreSavesTheSongOnScreenAndItsPlaceAsItChanges") }
+
     let saved = FakeSettings()
     let state = playing()  // Focus track 0, playing
     let store = Store(player: FakePlayer(), library: FakeLibrary(), state: state, env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: saved)
@@ -84,6 +94,8 @@ import Testing
 
 /// A spot from the last run stays while this run has no song yet.
 @MainActor @Test func aSpotFromTheLastRunStaysWhileNoSongIsOnScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSpotFromTheLastRunStaysWhileNoSongIsOnScreen") }
+
     let saved = FakeSettings()
     ResumeSpot.save(ResumeSpot(service: .spotify, list: "L", track: "a", t: 61), to: saved)
     let store = Store(player: FakePlayer(), library: FakeLibrary(), state: mainMenu(), env: Dependencies(now: { 0 }, random: { _ in 0 }), settings: saved)

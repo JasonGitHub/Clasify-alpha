@@ -3,6 +3,8 @@ import Testing
 
 struct TrackTests {
     @Test func aTrackKeepsItsAlbumAndItsPlaceOnIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTrackKeepsItsAlbumAndItsPlaceOnIt") }
+
         let album = Album.from(id: "spotify:album:a", name: "Record", artist: "X, Y")
         let track = Track(id: "spotify:track:1", title: "One", artist: "X", duration: 1, album: album, disc: 2, number: 7)
         #expect(track.album == Album(id: "spotify:album:a", name: "Record", artist: "X, Y"))
@@ -10,6 +12,8 @@ struct TrackTests {
     }
 
     @Test func missingAlbumFieldsAreNil() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) missingAlbumFieldsAreNil") }
+
         // The bridge sends "" and 0 for a field that Spotify does not give.
         #expect(Album.from(id: "", name: "Record", artist: "X") == nil)
         #expect(Album.from(id: nil, name: nil, artist: nil) == nil)

@@ -12,6 +12,8 @@ import Testing
     func sum(_ w: [String: Double]) -> Double { w.values.reduce(0, +) }
 
     @Test func theTargetIsTheBlendByPlace() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTargetIsTheBlendByPlace") }
+
         let t = Ease.target(album: "a", next: "b", share: 0.25, ready: Self.all, noCover: Self.none, last: [:])
         #expect(t == ["a": 0.75, "b": 0.25])
         // On an album: only that album.
@@ -19,6 +21,8 @@ import Testing
     }
 
     @Test func aPictureNotReadyKeepsTheLastReadyBlend() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPictureNotReadyKeepsTheLastReadyBlend") }
+
         let last = ["a": 0.6, "b": 0.4]
         let t = Ease.target(album: "b", next: "c", share: 0.3, ready: { $0 != "c" }, noCover: Self.none, last: last)
         #expect(t == last)
@@ -27,6 +31,8 @@ import Testing
     }
 
     @Test func theDarkOnlyForNoCoverOrBeforeAnyPicture() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDarkOnlyForNoCoverOrBeforeAnyPicture") }
+
         // First opening, nothing ready: the dark.
         #expect(Ease.target(album: "a", next: "b", share: 0, ready: Self.none, noCover: Self.none, last: [:]) == [Ease.dark: 1])
         // An album with no cover blends with the dark.
@@ -35,6 +41,8 @@ import Testing
     }
 
     @Test func theFirstAimShowsAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstAimShowsAtOnce") }
+
         var e = Ease()
         #expect(e.isEmpty)
         e.aim(["a": 1], at: 10)
@@ -45,6 +53,8 @@ import Testing
     }
 
     @Test func itEasesInAboutAQuarterSecondAndNeverInOneFrame() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) itEasesInAboutAQuarterSecondAndNeverInOneFrame") }
+
         var e = Ease()
         e.aim(["a": 1], at: 0)
         e.aim(["b": 1], at: 1)
@@ -61,6 +71,8 @@ import Testing
     }
 
     @Test func aNewAimStartsFromWhatShowsWithNoJump() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewAimStartsFromWhatShowsWithNoJump") }
+
         var e = Ease()
         e.aim(["a": 1], at: 0)
         e.aim(["b": 1], at: 1)
@@ -75,6 +87,8 @@ import Testing
     }
 
     @Test func aFastGlideKeepsAtMostEightPicturesAndSumsToOne() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFastGlideKeepsAtMostEightPicturesAndSumsToOne") }
+
         var e = Ease()
         e.aim(["a0": 1], at: 0)
         for i in 1...40 {
@@ -88,6 +102,8 @@ import Testing
     }
 
     @Test func layersOverTheDarkShowTheWeightedBlend() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) layersOverTheDarkShowTheWeightedBlend") }
+
         // Layers drawn in order over the dark: a over dark, then b over that.
         let w = [Ease.dark: 0.2, "a": 0.3, "b": 0.5]
         let layers = Ease.opacities(w, order: ["a", "b"])

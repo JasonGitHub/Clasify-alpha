@@ -23,6 +23,8 @@ import Testing
     }
 
     @Test func theStoreAppCountsFreeSongsAndWalls() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreAppCountsFreeSongsAndWalls") }
+
         var s = store()
         #expect(s.freeCounts && !s.payGated && s.features.storePurchase)
         #expect(!Features(.mac).storePurchase && !Features(.phone).storePurchase)
@@ -36,6 +38,8 @@ import Testing
     /// Jason 12-09: a shuffle that waited for its read hits the pay wall over the main menu, and
     /// after "It's yours." MENU on Now Playing goes back to the main menu.
     @Test func aShuffleThatWaitedForItsReadWallsOverTheMainMenu() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aShuffleThatWaitedForItsReadWallsOverTheMainMenu") }
+
         var s = store()
         s.freeSongs = ["f5", "f6", "f7"]
         send(&s, .play, .tracksLoaded(token: 1, playlist: s.shuffleList, tracks: liked.tracks))
@@ -49,6 +53,8 @@ import Testing
     }
 
     @Test func joinBuysWithStoreKitAndOwnedSaysItsYours() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) joinBuysWithStoreKitAndOwnedSaysItsYours") }
+
         var s = atPay()
         let fx = send(&s, .select)
         #expect(fx.contains(.buyApp(flow: s.payFlow)) && !fx.contains { $0.isServer } && s.payStep == .waiting)
@@ -61,6 +67,8 @@ import Testing
     }
 
     @Test func aCanceledSheetGoesBackToJoinAndAFailureShowsFailed() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCanceledSheetGoesBackToJoinAndAFailureShowsFailed") }
+
         var s = atPay()
         send(&s, .select)
         send(&s, .purchaseEnded(flow: s.payFlow, .canceled))
@@ -79,6 +87,8 @@ import Testing
     }
 
     @Test func anOwnedAnswerAfterACancelStillUnlocks() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOwnedAnswerAfterACancelStillUnlocks") }
+
         var s = atPay()
         send(&s, .select)
         let flow = s.payFlow
@@ -89,6 +99,8 @@ import Testing
     }
 
     @Test func theWheelMovesToTheRestoreLineAndItRestores() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWheelMovesToTheRestoreLineAndItRestores") }
+
         var s = atPay()
         send(&s, .wheel(1))
         #expect(s.top.sel == AppState.payRestoreRow)
@@ -111,6 +123,8 @@ import Testing
     }
 
     @Test func theWebsiteBuildsWheelStillDoesNothingOnThePayScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWebsiteBuildsWheelStillDoesNothingOnThePayScreen") }
+
         var s = atPay()
         s.platform = .mac
         s.beta = BetaBuild(signed: 1000, number: 600, launch: true)
@@ -121,6 +135,8 @@ import Testing
     }
 
     @Test func ownedAtTheStartUnlocksAndARefundLocksAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) ownedAtTheStartUnlocksAndARefundLocksAgain") }
+
         var s = store()
         send(&s, .storeOwned(false))  // never bought: nothing changes
         #expect(!s.activated && s.freeSongs.isEmpty && s.top.screen == .main)

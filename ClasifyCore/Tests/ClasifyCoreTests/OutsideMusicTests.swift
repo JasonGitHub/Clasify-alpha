@@ -8,6 +8,8 @@ import Testing
     let day = DayActiveTests()
 
     @Test func outsideMusicCountsSongsAndTimeButNotTheDaysMusic() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) outsideMusicCountsSongsAndTimeButNotTheDaysMusic") }
+
         var s = mainMenu()
         _ = day.events(&s, .outsideMusic(playing: true, song: true), now: day.at(10))
         _ = day.events(&s, .outsideMusic(playing: true, song: true), now: day.at(10, 3))
@@ -23,6 +25,8 @@ import Testing
     /// Codex on #526: the saved copy of the day follows each outside report, so a crash loses
     /// at most the open interval.
     @Test func theSavedDayFollowsTheOutsideMusic() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSavedDayFollowsTheOutsideMusic") }
+
         var s = mainMenu()
         _ = day.events(&s, .outsideMusic(playing: true, song: true), now: day.at(10))
         _ = day.events(&s, .outsideMusic(playing: true, song: true), now: day.at(10, 3))
@@ -32,6 +36,8 @@ import Testing
 
     /// A gap longer than `outsideGapLimit` (a sleep) counts only up to it.
     @Test func aLongGapCountsOnlyUpToTheLimit() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLongGapCountsOnlyUpToTheLimit") }
+
         var s = mainMenu()
         _ = day.events(&s, .outsideMusic(playing: true, song: true), now: day.at(10))
         _ = day.events(&s, .outsideMusic(playing: false, song: false), now: day.at(12))
@@ -39,6 +45,8 @@ import Testing
     }
 
     @Test func aQuitEndsTheOutsideMusicAndSendsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aQuitEndsTheOutsideMusicAndSendsIt") }
+
         var s = mainMenu()
         _ = day.events(&s, .outsideMusic(playing: true, song: true), now: day.at(10))
         let sent = day.events(&s, .willQuit(openSeconds: nil), now: day.at(10, 2))
@@ -49,6 +57,8 @@ import Testing
     }
 
     @Test func aDayWithOnlyOutsideMusicGoesOutAndTheFieldsAreAlsoZero() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDayWithOnlyOutsideMusicGoesOutAndTheFieldsAreAlsoZero") }
+
         var s = mainMenu()
         _ = day.events(&s, .outsideMusic(playing: true, song: true), now: day.at(10))
         #expect(s.today?.hadUse == true)
@@ -59,6 +69,8 @@ import Testing
     }
 
     @Test func theOutsideMusicSavesAndAnOldSavedDayReadsAsZero() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theOutsideMusicSavesAndAnOldSavedDayReadsAsZero") }
+
         var d = DayUse(day: 20261119, weekday: 5)
         d.menuBarClicks = 7; d.outsideSongs = 3; d.outsideSeconds = 412.5
         #expect(d.saved.hasSuffix("|0,0,0,7|3,412.5|0,0,0,0,0,0") && DayUse(saved: d.saved) == d)
@@ -69,6 +81,8 @@ import Testing
 
     /// No screen, no effect: only the day's count changes.
     @Test func theReducerChangesNothingElse() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theReducerChangesNothingElse") }
+
         var s = mainMenu()
         let before = s
         let fx = reduceDeep(&s, .outsideMusic(playing: true, song: true), Dependencies(now: { 200 }, random: { _ in 0 }))

@@ -13,6 +13,8 @@ import Testing
     }
 
     @Test func onlyThePhoneHasTheRowLastInTheWheelGroup() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneHasTheRowLastInTheWheelGroup") }
+
         #expect(Features(.phone).haptics && !Features(.mac).haptics && !Features(.macStore).haptics)
         #expect(phone().rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker, .haptics])
         #expect(!phone().rows(for: Frame(screen: .settings)).contains(.haptics))
@@ -20,6 +22,8 @@ import Testing
     }
 
     @Test func centerGoesMediumStrongOffAndBackToLight() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) centerGoesMediumStrongOffAndBackToLight") }
+
         var s = phone()
         #expect(s.haptics == .light)
         s.stack.append(Frame(screen: .settingsGroup(.wheel)))
@@ -37,6 +41,8 @@ import Testing
     }
 
     @Test func clickerChangesOnlyTheSound() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) clickerChangesOnlyTheSound") }
+
         var s = phone()
         s.stack.append(Frame(screen: .settingsGroup(.wheel)))
         s.top.sel = s.rows(for: s.top).firstIndex(of: .clicker) ?? -1
@@ -46,6 +52,8 @@ import Testing
     }
 
     @Test func aLevelIsSavedAndLightRemovesTheKey() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLevelIsSavedAndLightRemovesTheKey") }
+
         let store = FakeSettings()
         var saved = Settings()
         saved.haptics = .strong
@@ -62,6 +70,8 @@ import Testing
 
     /// No migration: a saved Clicker Off still starts at Light, and keeps its value.
     @Test func noKeyIsLightEvenWithClickerOff() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noKeyIsLightEvenWithClickerOff") }
+
         let store = FakeSettings()
         #expect(Settings(from: store).haptics == .light)
         store.values["settings.clicker"] = "false"
@@ -72,6 +82,8 @@ import Testing
     }
 
     @Test func theMacStaysLightAndSavesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacStaysLightAndSavesNothing") }
+
         let store = FakeSettings()
         store.values["settings.haptics"] = "Off"
         var mac = mainMenu()
@@ -85,6 +97,8 @@ import Testing
     /// Light is today's taps, call for call (PhoneHaptics before this change): the selection
     /// tick, the medium press with no intensity, the lift at 0.5, the light icon tap with no intensity.
     @Test func lightIsTodaysFeel() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) lightIsTodaysFeel") }
+
         #expect(HapticFeel.feel(.tick, at: .light) == .selection)
         #expect(HapticFeel.feel(.press, at: .light) == .impact(.medium, nil))
         #expect(HapticFeel.feel(.lift, at: .light) == .impact(.medium, 0.5))
@@ -92,6 +106,8 @@ import Testing
     }
 
     @Test func mediumAndStrongAreTheSpecsTable() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) mediumAndStrongAreTheSpecsTable") }
+
         #expect(HapticFeel.feel(.tick, at: .medium) == .impact(.rigid, 0.6))
         #expect(HapticFeel.feel(.press, at: .medium) == .impact(.heavy, 1.0))
         #expect(HapticFeel.feel(.lift, at: .medium) == .impact(.heavy, 0.5))
@@ -103,6 +119,8 @@ import Testing
     }
 
     @Test func offHasNoTaps() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offHasNoTaps") }
+
         for event in HapticFeel.Event.allCases { #expect(HapticFeel.feel(event, at: .off) == nil) }
     }
 
@@ -110,6 +128,8 @@ import Testing
     /// (`PhoneModel.send`), upright: presses and Now Playing's cover tap, the light icon tap for
     /// shuffle and repeat. The album screen's presses: `InnerFlowSoundTests`.
     @Test func theTapBeforeTheStoreIsAPressOrAnIconTap() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTapBeforeTheStoreIsAPressOrAnIconTap") }
+
         let s = phone()
         #expect(!s.innerShows)
         for press: Action in [.select, .menu, .play, .next, .prev, .nowCoverTap] {

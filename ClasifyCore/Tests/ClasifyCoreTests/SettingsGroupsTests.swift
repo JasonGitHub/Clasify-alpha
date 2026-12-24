@@ -18,6 +18,8 @@ import Testing
     }
 
     @Test func onlyThePhoneHasGroups() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneHasGroups") }
+
         #expect(Features(.phone).settingsGroups && !Features(.mac).settingsGroups && !Features(.macStore).settingsGroups)
         let s = phoneSettings()
         #expect(s.rows(for: s.top)
@@ -30,6 +32,8 @@ import Testing
     }
 
     @Test func eachGroupHoldsItsRowsInTheSpecOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachGroupHoldsItsRowsInTheSpecOrder") }
+
         let s = phoneSettings()
         #expect(s.rows(for: Frame(screen: .settingsGroup(.music))) == [.songsScope, .artistShows, .coverFlowShows, .audioQuality])
         #expect(s.rows(for: Frame(screen: .settingsGroup(.screen))) == [.screenGlass, .brightness, .keepScreenOn])
@@ -53,6 +57,8 @@ import Testing
 
     /// A row inside a group changes its setting and stays on the group's list.
     @Test func aRowInAGroupChangesItsSettingInPlace() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRowInAGroupChangesItsSettingInPlace") }
+
         var s = phoneSettings()
         s.stack.append(Frame(screen: .settingsGroup(.wheel)))
         s.top.sel = s.rows(for: s.top).firstIndex(of: .clicker) ?? -1  // after Color
@@ -63,6 +69,8 @@ import Testing
 
     /// Brightness opens from the Screen group and MENU comes back to it, on the Brightness row.
     @Test func brightnessComesBackToTheScreenGroup() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) brightnessComesBackToTheScreenGroup") }
+
         var s = phoneSettings()
         s.top.sel = s.rows(for: s.top).firstIndex(of: .settingsGroup(.screen)) ?? -1
         send(&s, .select)  // opens Screen, as a press on its row does
@@ -79,6 +87,8 @@ import Testing
     /// left, and the group still shows. (No phone today has a group with no row; the top list
     /// hides one if a later switch empties it.)
     @Test func theMusicGroupFollowsTheWords() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMusicGroupFollowsTheWords") }
+
         var s = phoneSettings()
         send(&s, .libraryWords(.spotify))
         #expect(s.rows(for: Frame(screen: .settingsGroup(.music))) == [.audioQuality])
@@ -90,6 +100,8 @@ import Testing
 
     /// The groups change only where the rows show: every setting keeps its key and value.
     @Test func savedSettingsKeepTheirKeys() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) savedSettingsKeepTheirKeys") }
+
         let store = FakeSettings()
         var old = Settings()
         old.clicker = false

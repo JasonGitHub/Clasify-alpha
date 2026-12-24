@@ -47,6 +47,8 @@ import Testing
     }
 
     @Test func aLoadOpensThePickedSongAndQueuesTheNext() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLoadOpensThePickedSongAndQueuesTheNext") }
+
         var d = Driver()
         #expect(d.load(1) == [.read(context: "c", track: "s1", id: d.readID)])
         #expect(!d.p.reportsPosition)
@@ -61,12 +63,16 @@ import Testing
     }
 
     @Test func case1PlayAfterTheEndStartsTheSongOnScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) case1PlayAfterTheEndStartsTheSongOnScreen") }
+
         var d = Driver.playing(2, at: 1)
         #expect(d.on(.songEnded(queued: false)) == [.stopAudio, .report(.trackEnded(generation: 1))])
         #expect(d.on(.play) == [.check(Self.song(1).url, id: d.checkID)])
     }
 
     @Test func case2AnEndDuringAFailedLoadShowsAfterIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) case2AnEndDuringAFailedLoadShowsAfterIt") }
+
         var d = Driver.playing(2, at: 1)
         d.load(0, generation: 2)
         #expect(d.on(.songEnded(queued: false)) == [.stopAudio])  // nothing reported during the load
@@ -76,6 +82,8 @@ import Testing
     }
 
     @Test func case2AnAdvanceDuringAFailedLoadShowsTheNewSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) case2AnAdvanceDuringAFailedLoadShowsTheNewSong") }
+
         var d = Driver.playing(3, at: 0)
         d.load(2, generation: 2)
         #expect(d.on(.songEnded(queued: true)) == [.adoptNext, .prepare(Self.song(2).url, id: d.prepareID)])
@@ -86,6 +94,8 @@ import Testing
 
     /// Codex on #441: a read that works does not settle the end; only a song that starts does.
     @Test func anEndDuringAReadThatANewerLoadDropsStillShows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEndDuringAReadThatANewerLoadDropsStillShows") }
+
         var d = Driver.playing(2, at: 1)
         d.load(0, generation: 2)
         d.on(.songEnded(queued: false))
@@ -97,6 +107,8 @@ import Testing
     }
 
     @Test func case3NextDuringALoadRunsAfterIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) case3NextDuringALoadRunsAfterIt") }
+
         var d = Driver()
         d.load(0)
         #expect(d.on(.skip(forward: true, generation: 2)) == [])
@@ -104,6 +116,8 @@ import Testing
     }
 
     @Test func case3And10NextOnTheLastSongDuringALoadEndsAndShowsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) case3And10NextOnTheLastSongDuringALoadEndsAndShowsIt") }
+
         var d = Driver()
         d.load(1)
         d.on(.skip(forward: true, generation: 2))
@@ -114,6 +128,8 @@ import Testing
     }
 
     @Test func case4AFailedLoadKeepsThePlayStateFromBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) case4AFailedLoadKeepsThePlayStateFromBefore") }
+
         var d = Driver.playing(2, at: 0)
         d.load(1, autoplay: false, generation: 2)
         #expect(d.on(.read(id: d.readID, items: nil)) == [
@@ -122,6 +138,8 @@ import Testing
     }
 
     @Test func case5SkipsAfterTheEndGoOnAndPrevClearsTheEnd() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) case5SkipsAfterTheEndGoOnAndPrevClearsTheEnd") }
+
         var d = Driver()
         d.load(1)
         for forward in [true, true, false] { d.on(.skip(forward: forward, generation: 2)) }
@@ -129,6 +147,8 @@ import Testing
     }
 
     @Test func case6AnOlderOpenChangesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) case6AnOlderOpenChangesNothing") }
+
         var d = Driver.playing(3, at: 0)
         d.on(.skip(forward: true, generation: 2))
         let older = d.checkID
@@ -138,6 +158,8 @@ import Testing
     }
 
     @Test func case7AFailedLoadReportsTheOldSongPaused() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) case7AFailedLoadReportsTheOldSongPaused") }
+
         var d = Driver.playing(2, at: 0)
         d.on(.pause)
         d.load(1, autoplay: true, generation: 2)
@@ -147,6 +169,8 @@ import Testing
     }
 
     @Test func case8PauseDuringAFailedLoadAppliesToTheOldSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) case8PauseDuringAFailedLoadAppliesToTheOldSong") }
+
         var d = Driver.playing(2, at: 0)
         d.load(1, generation: 2)
         d.on(.pause)
@@ -154,6 +178,8 @@ import Testing
     }
 
     @Test func case9ADroppedSkipLeavesTheQueueAtTheSongThatPlays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) case9ADroppedSkipLeavesTheQueueAtTheSongThatPlays") }
+
         var d = Driver.playing(3, at: 0)
         d.on(.skip(forward: true, generation: 2))  // s1 is checked
         d.load(2, generation: 3)  // drops that open
@@ -162,6 +188,8 @@ import Testing
     }
 
     @Test func case11AFailedLoadAfterAReadKeepsTheOldSongsWithTheOldQueue() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) case11AFailedLoadAfterAReadKeepsTheOldSongsWithTheOldQueue") }
+
         var d = Driver.playing(5, at: 4)
         d.load(9, generation: 2)
         d.on(.read(id: d.readID, items: [Self.song(9)]))  // read; its open runs
@@ -173,6 +201,8 @@ import Testing
     }
 
     @Test func case12NextThatEndsAnOpenShowsTheSongItReached() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) case12NextThatEndsAnOpenShowsTheSongItReached") }
+
         var d = Driver.playing(2, at: 0)
         #expect(d.on(.skip(forward: true, generation: 2)) == [.check(Self.song(1).url, id: d.checkID)])
         #expect(d.on(.skip(forward: true, generation: 3)) == [
@@ -182,6 +212,8 @@ import Testing
     }
 
     @Test func case13ShuffleRequeuesTheNextSongOfTheOrderThatPlays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) case13ShuffleRequeuesTheNextSongOfTheOrderThatPlays") }
+
         var d = Driver.playing(6, at: 0)
         let commands = d.on(.shuffle(true))
         #expect(commands.first == .dropNext)
@@ -194,6 +226,8 @@ import Testing
     }
 
     @Test func aSongThatDoesNotOpenIsSkippedOnceAndReported() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongThatDoesNotOpenIsSkippedOnceAndReported") }
+
         var d = Driver()
         d.load(0)
         d.on(.read(id: d.readID, items: Self.songs(3)))
@@ -204,6 +238,8 @@ import Testing
     }
 
     @Test func whenNoSongOpensItStopsAndShowsThePickedSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) whenNoSongOpensItStopsAndShowsThePickedSong") }
+
         var d = Driver()
         d.load(0)
         d.on(.read(id: d.readID, items: Self.songs(2)))
@@ -213,11 +249,15 @@ import Testing
     }
 
     @Test func aBrokenSongIsReportedAndTheNextPlays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBrokenSongIsReportedAndTheNextPlays") }
+
         var d = Driver.playing(2, at: 0)
         #expect(d.on(.songBroke) == [.stopAudio, .report(.playbackFailed(Self.cant, generation: 1)), .check(Self.song(1).url, id: d.checkID)])
     }
 
     @Test func aSeekDuringALoadRunsWhenTheSongStarts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSeekDuringALoadRunsWhenTheSongStarts") }
+
         var d = Driver()
         d.load(0)
         #expect(d.on(.seek(30, generation: 2)) == [])
@@ -226,6 +266,8 @@ import Testing
     }
 
     @Test func stopClearsEverything() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) stopClearsEverything") }
+
         var d = Driver.playing(2, at: 0)
         #expect(d.on(.stop) == [.stopAudio])
         #expect(d.p.now == nil && !d.p.audioOn)
@@ -233,6 +275,8 @@ import Testing
     }
 
     @Test func repeatOneQueuesTheSameSongAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) repeatOneQueuesTheSameSongAgain") }
+
         var d = Driver.playing(2, at: 0)
         #expect(d.on(.repeatMode(.one)) == [.dropNext, .prepare(Self.song(0).url, id: d.prepareID)])
     }

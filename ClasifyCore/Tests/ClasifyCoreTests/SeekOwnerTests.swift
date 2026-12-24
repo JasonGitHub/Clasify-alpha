@@ -83,22 +83,30 @@ import Testing
     let watch = JumpWatch(target: 160, track: "s1", length: 222, retried: false)
 
     @Test func theJumpWaitsUntilTheSongReachesTheTarget() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theJumpWaitsUntilTheSongReachesTheTarget") }
+
         #expect(watch.check(lost: false, now: "s1", time: 12, ms: 500) == .wait)
         #expect(watch.check(lost: false, now: "s1", time: 160.4, ms: 900) == .done)
     }
 
     @Test func anotherSongOrTenSecondsEndTheWatch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anotherSongOrTenSecondsEndTheWatch") }
+
         #expect(watch.check(lost: false, now: "s2", time: 3, ms: 500) == .done)
         #expect(watch.check(lost: false, now: "s1", time: 12, ms: 10_001) == .done)
     }
 
     @Test func aLostSongIsBuiltAgainOnceThenFails() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLostSongIsBuiltAgainOnceThenFails") }
+
         #expect(watch.check(lost: true, now: nil, time: 0, ms: 300) == .recover)
         let again = JumpWatch(target: 160, track: "s1", length: 222, retried: true)
         #expect(again.check(lost: true, now: nil, time: 0, ms: 300) == .fail)
     }
 
     @Test func aJumpToTheSongsLastSecondsMayEndItInTheNormalWay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aJumpToTheSongsLastSecondsMayEndItInTheNormalWay") }
+
         let nearEnd = JumpWatch(target: 219, track: "s1", length: 222, retried: false)
         #expect(nearEnd.check(lost: true, now: nil, time: 0, ms: 3_000) == .done)
         let noLength = JumpWatch(target: 219, track: "s1", length: nil, retried: false)

@@ -15,6 +15,8 @@ import Testing
     }
 
     @Test func idsGoBothWaysAndNeverMixWithOtherServices() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) idsGoBothWaysAndNeverMixWithOtherServices") }
+
         #expect(LocalID.track(0xABC) == "local:track:abc")
         #expect(LocalID.playlist(0xFEDC_BA98_7654_3210) == "local:playlist:fedcba9876543210")
         #expect(LocalID.persistentID("local:track:abc", prefix: LocalID.trackPrefix) == 0xABC)
@@ -28,6 +30,8 @@ import Testing
     }
 
     @Test func aSongBecomesATrackWithItsAlbumAndLibraryCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongBecomesATrackWithItsAlbumAndLibraryCovers") }
+
         let track = LocalCatalog.track(from: Self.item(0x1F, "Song", album: "Record", albumID: 0x64, albumArtist: "Various", disc: 2, number: 3))
         #expect(track.id == "local:track:1f")
         #expect(track.title == "Song" && track.artist == "Band" && track.duration == 180)
@@ -41,6 +45,8 @@ import Testing
     }
 
     @Test func songsThatCannotPlayAreHiddenEverywhere() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) songsThatCannotPlayAreHiddenEverywhere") }
+
         let catalog = LocalCatalog(
             songs: [Self.item(1, "Plays"), Self.item(2, "Protected", playable: false)],
             lists: [LocalList(persistentID: 9, name: "Mix", items: [2, 1])])
@@ -51,6 +57,8 @@ import Testing
     }
 
     @Test func playlistsThatAreEmptyAfterThatAreLeftOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playlistsThatAreEmptyAfterThatAreLeftOut") }
+
         let catalog = LocalCatalog(
             songs: [Self.item(1, "A"), Self.item(2, "Video", playable: false)],
             lists: [
@@ -65,6 +73,8 @@ import Testing
     }
 
     @Test func theLibraryIsAlbumsByNameWithSongsInDiscAndTrackOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLibraryIsAlbumsByNameWithSongsInDiscAndTrackOrder") }
+
         let catalog = LocalCatalog(songs: [
             Self.item(1, "Z2", album: "Zebra", albumID: 20, number: 2),
             Self.item(2, "No album", album: ""),
@@ -81,6 +91,8 @@ import Testing
     }
 
     @Test func songsAreInTitleOrderAndLikedSongsIsEmpty() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) songsAreInTitleOrderAndLikedSongsIsEmpty") }
+
         let catalog = LocalCatalog(songs: [Self.item(1, "The Bell"), Self.item(2, "apple"), Self.item(3, "Cello")], lists: [])
         #expect(catalog.tracks(of: Playlist.songsID)?.map(\.title) == ["apple", "The Bell", "Cello"])
         #expect(catalog.tracks(of: Playlist.likedSongsID) == [])
@@ -88,6 +100,8 @@ import Testing
     }
 
     @Test func artistsAreEverySongAndAlbumArtistInNameOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) artistsAreEverySongAndAlbumArtistInNameOrder") }
+
         let catalog = LocalCatalog(songs: [
             Self.item(1, "One", artist: "The Zoo", album: "Hits", albumID: 1, albumArtist: "Various", number: 2),
             Self.item(2, "Two", artist: "Abba", album: "Hits", albumID: 1, albumArtist: "Various", number: 1),
@@ -101,6 +115,8 @@ import Testing
     }
 
     @Test func anEmptyLibraryIsEmptyListsNotAFailure() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEmptyLibraryIsEmptyListsNotAFailure") }
+
         let catalog = LocalCatalog(songs: [], lists: [])
         #expect(catalog.library.isEmpty && catalog.playlists.isEmpty && catalog.artists.isEmpty)
         #expect(catalog.tracks(of: Playlist.libraryID) == [])
@@ -108,6 +124,8 @@ import Testing
     }
 
     @Test func theSourceGivesTheFilesOfAContextFromItsSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSourceGivesTheFilesOfAContextFromItsSongs") }
+
         let catalog = LocalCatalog(
             songs: [Self.item(1, "A", number: 1), Self.item(2, "B", number: 2), Self.item(3, "Hidden", playable: false)],
             lists: [LocalList(persistentID: 9, name: "Mix", items: [2, 3, 1])])
@@ -124,6 +142,8 @@ import Testing
     }
 
     @Test func localWordsUseTheLibraryRowsAndTheLibraryForAlbums() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) localWordsUseTheLibraryRowsAndTheLibraryForAlbums") }
+
         #expect(LibraryWords.local.albumsList == Playlist.libraryID)
         #expect(LibraryWords.local.libraryRows && LibraryWords.local.service == "On This Mac")
         #expect(LibraryWords.local.oneSong == "song" && LibraryWords.local.manySongs == "songs")

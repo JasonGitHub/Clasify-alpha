@@ -14,11 +14,15 @@ import Testing
     }
 
     @Test func onlyTheMacHasTheScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyTheMacHasTheScreen") }
+
         #expect(Features(.mac).youreInScreen && Features(.macStore).youreInScreen)
         #expect(!Features(.phone).youreInScreen)
     }
 
     @Test func aFirstPhoneLoginGoesStraightToGettingYourMusic() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFirstPhoneLoginGoesStraightToGettingYourMusic") }
+
         var s = phone(setupDone: false)
         send(&s, .launch, .restored(token: 1, ok: false), .select, now: 100)  // Hello: the login starts
         let fx = send(&s, .authDone(token: s.top.token, ok: true), now: 101)
@@ -29,6 +33,8 @@ import Testing
     /// #1289: a set-up phone whose restore fails (never asked for access) plays the first run
     /// again: Hello, then straight to "Getting your music", with no "You're in" beat.
     @Test func aLaterPhoneLoginGoesStraightToGettingYourMusic() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLaterPhoneLoginGoesStraightToGettingYourMusic") }
+
         var s = phone(setupDone: true)
         send(&s, .launch, .restored(token: 1, ok: false), now: 100)
         #expect(s.top.screen == .hello && !s.setupDone)
@@ -38,6 +44,8 @@ import Testing
     }
 
     @Test func theMacKeepsTheBeat() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacKeepsTheBeat") }
+
         var s = afterSetup()
         send(&s, .select, .authDone(token: 1, ok: true), now: 10)
         #expect(s.stack == [Frame(screen: .loggedIn)] && s.beatUntil == 11.5)

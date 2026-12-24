@@ -28,6 +28,8 @@ import Testing
     func id(_ s: AppState, _ i: Int) -> String { s.coverFlowAlbums[i].id }
 
     @Test func onlyTheInnerDisplayHeldWideIsWide() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyTheInnerDisplayHeldWideIsWide") }
+
         // #1184: every iPhone on its side is wide too.
         let wide: [(Double, Double)] = [(951, 669), (800, 669), (900, 600), (956, 440), (932, 430), (667, 375), (568, 320)]
         for (width, height) in wide {
@@ -54,6 +56,8 @@ import Testing
     }
 
     @Test func theInnerShowsTodaysScreenUnlessAppleMusicIsSetUpOnTheWidePhone() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theInnerShowsTodaysScreenUnlessAppleMusicIsSetUpOnTheWidePhone") }
+
         #expect(Self.look() == .albums)
         #expect(Self.apple().innerLook == .today)  // not wide
         #expect(Self.look { $0.platform = .mac } == .today)
@@ -68,6 +72,8 @@ import Testing
     }
 
     @Test func theInnerShowsLoadingCantReachAndNoAlbums() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theInnerShowsLoadingCantReachAndNoAlbums") }
+
         var s = Self.wide()
         s.loadedTracks = []
         #expect(s.innerLook == .loading)
@@ -81,6 +87,8 @@ import Testing
     }
 
     @Test func theStripsNumbersAreTheMocksAndCoverFlowsStayAsTheyWere() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStripsNumbersAreTheMocksAndCoverFlowsStayAsTheyWere") }
+
         #expect(InnerStripPhysics.give == 0.35 && InnerStripPhysics.lead == 0.3)
         #expect(abs(2 * Double.pi / InnerStripPhysics.glideResponse - 12) < 1e-9)
         #expect(abs(2 * Double.pi / InnerStripPhysics.openResponse - 10.5) < 1e-9)
@@ -101,6 +109,8 @@ import Testing
     }
 
     @Test func aDragMovesTheStripAndALiftGlidesToOneAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDragMovesTheStripAndALiftGlidesToOneAlbum") }
+
         var s = Self.wide()
         let front = s.stack
         #expect(s.innerIndex == 0)
@@ -119,6 +129,8 @@ import Testing
     }
 
     @Test func aLibraryChangeMovesTheStripWithItsMiddleAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLibraryChangeMovesTheStripWithItsMiddleAlbum") }
+
         var s = Self.wide()
         send(&s, .flowTap(index: 5), now: 100)
         let middle = s.inner.middle
@@ -131,6 +143,8 @@ import Testing
     }
 
     @Test func theStripGivesPastTheEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStripGivesPastTheEnds") }
+
         var s = Self.wide()
         send(&s, .flowDrag(travel: 2), now: 100)  // past the first album
         #expect(s.innerPlace(at: 100) == -0.7 && s.inner.middle == id(s, 0))
@@ -139,6 +153,8 @@ import Testing
     }
 
     @Test func aTapBringsASideAlbumToTheMiddleAndOpensTheMiddleOne() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTapBringsASideAlbumToTheMiddleAndOpensTheMiddleOne") }
+
         var s = Self.wide()
         send(&s, .flowTap(index: 4), now: 100)
         #expect(s.inner.glide?.target == 4 && s.inner.middle == id(s, 4) && !s.inner.open)
@@ -152,6 +168,8 @@ import Testing
     }
 
     @Test func otherLooksTakeNoFinger() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) otherLooksTakeNoFinger") }
+
         var s = Self.wide()
         s.loadedTracks = []
         send(&s, .flowDrag(travel: -2), .flowTap(index: 0))
@@ -163,6 +181,8 @@ import Testing
     }
 
     @Test func offTheInnerDisplayTheFingerMovesTheFrontsCoverFlowAsBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offTheInnerDisplayTheFingerMovesTheFrontsCoverFlowAsBefore") }
+
         // Spotify on the wide phone: today's screen, so the front's Cover Flow takes the finger.
         var s = withCoverFlow(tenAlbums)
         s.platform = .phone
@@ -175,6 +195,8 @@ import Testing
     }
 
     @Test func anUnfoldPutsThePlayingAlbumElseTheFrontsCoverFlowAlbumInTheMiddle() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anUnfoldPutsThePlayingAlbumElseTheFrontsCoverFlowAlbumInTheMiddle") }
+
         var s = Self.apple()
         s.coverFlowAlbum = id(s, 6)
         send(&s, .screenShape(.wide))
@@ -189,6 +211,8 @@ import Testing
     }
 
     @Test func aFoldStopsTheStripOnTheNearestAlbumWithNothingLeftMoving() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFoldStopsTheStripOnTheNearestAlbumWithNothingLeftMoving") }
+
         var s = Self.wide()
         send(&s, .flowDrag(travel: -3.4), now: 100)
         send(&s, .screenShape(.short), now: 100)  // F5: folded mid-swipe
@@ -206,6 +230,8 @@ import Testing
     }
 
     @Test func anAlbumOpenAtTheFoldIsInTheMiddleClosedAfterTheUnfold() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumOpenAtTheFoldIsInTheMiddleClosedAfterTheUnfold") }
+
         var s = Self.wide()
         send(&s, .flowTap(index: 5), now: 100)
         send(&s, .flowTap(index: 5), now: 110)
@@ -218,6 +244,8 @@ import Testing
     }
 
     @Test func theInnerDisplayNeverOpensNowPlayingByItself() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theInnerDisplayNeverOpensNowPlayingByItself") }
+
         var s = Self.wide()
         s.current = TrackRef(playlist: Playlist.libraryID, track: "t0")
         s.isPlaying = true

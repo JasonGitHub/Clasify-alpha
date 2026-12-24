@@ -6,6 +6,8 @@ import Testing
 @Suite struct CoverFlowGlideTests {
     /// A glide at 60 Hz with every frame made: no gaps, no tick without a new frame.
     @Test func anEvenGlideAt60Hz() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEvenGlideAt60Hz") }
+
         var g = CoverFlowGlide()
         for i in 0..<31 {
             let t = 10 + Double(i) / 60
@@ -19,6 +21,8 @@ import Testing
 
     /// Jason's recording: every other picture repeated (30 new pictures a second on a 60 Hz screen).
     @Test func everyOtherScreenFrameWithNoNewPicture() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) everyOtherScreenFrameWithNoNewPicture") }
+
         var g = CoverFlowGlide()
         for i in 0..<20 {
             let t = Double(i) / 60
@@ -34,6 +38,8 @@ import Testing
     /// Codex on #975: the ticks after a glide's last frame (the strip has stopped, the link runs
     /// on for `pause`) are not counted, also not when the next glide starts.
     @Test func ticksAfterTheLastFrameDoNotCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) ticksAfterTheLastFrameDoNotCount") }
+
         var g = CoverFlowGlide()
         for glide in [0.0, 5.0] {
             for i in 0..<31 {
@@ -49,6 +55,8 @@ import Testing
 
     /// A busy main thread: a late tick and a long gap.
     @Test func aBusyMainThreadMakesALateTick() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBusyMainThreadMakesALateTick") }
+
         var g = CoverFlowGlide()
         for t in [0.0, 1.0 / 60, 2.0 / 60, 2.0 / 60 + 0.05, 3.0 / 60 + 0.05] {
             g.frame(at: t, covers: 15)
@@ -61,6 +69,8 @@ import Testing
 
     /// Codex on #975: a stall over 0.1 s inside a glide stays in it (no rest came between).
     @Test func aLongStallInsideAGlideCounts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLongStallInsideAGlideCounts") }
+
         var g = CoverFlowGlide()
         for t in [0.0, 1.0 / 60, 2.0 / 60, 11.0 / 60, 12.0 / 60] {
             g.frame(at: t, covers: 15)
@@ -74,6 +84,8 @@ import Testing
 
     /// Two glides with a rest and a pause between stay two glides: the pause is no gap, no late tick.
     @Test func twoGlidesWithARestBetweenStayTwo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) twoGlidesWithARestBetweenStayTwo") }
+
         var g = CoverFlowGlide()
         for start in [0.0, 0.5] {
             for i in 0..<7 {
@@ -90,6 +102,8 @@ import Testing
 
     /// Lookups and loads count for the frame they come after; two glides add their moving time.
     @Test func lookupsAndLoadsCountPerFrame() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) lookupsAndLoadsCountPerFrame") }
+
         var g = CoverFlowGlide()
         g.frame(at: 0, covers: 13)
         g.lookedUp(0.002)
@@ -110,11 +124,15 @@ import Testing
     }
 
     @Test func noFrameNoLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noFrameNoLine") }
+
         #expect(CoverFlowGlide().line() == nil)
     }
 
     /// The probe: the display link starts with a glide and stops after it; close gives the line once.
     @MainActor @Test func theProbeStartsAndStopsTheTicks() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theProbeStartsAndStopsTheTicks") }
+
         let p = CoverFlowGlideProbe()
         var starts = 0
         p.onGlideStart = { starts += 1 }
@@ -137,6 +155,8 @@ import Testing
 
     /// The tiny cover measure's line (CLA-308 plan-2).
     @Test func theTinyCoverMeasureLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTinyCoverMeasureLine") }
+
         let line = TinyCoverMeasure.line(
             items: 600,
             reads: .init(files: 580, seconds: 0.9),
@@ -152,6 +172,8 @@ import Testing
 
     /// The small copies wait for the library.
     @Test func theTinyCoverMeasureWaitsForTheLibrary() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTinyCoverMeasureWaitsForTheLibrary") }
+
         var s = withCoverFlow(["A album", "B album"])
         #expect(!TinyCoverMeasure.ready(AppState()))
         s.signedIn = true
@@ -161,6 +183,8 @@ import Testing
 
     /// The disk store's file place for a read outside the store (no write).
     @Test func theDiskFilePlace() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDiskFilePlace") }
+
         let store = DiskCoverStore(folder: URL(fileURLWithPath: "/tmp/covers"))
         let url = store.fileURL(for: "https://is1-ssl.mzstatic.com/image/thumb/a/300x300bb.jpg")
         #expect(url.deletingLastPathComponent().path == "/tmp/covers")
@@ -170,6 +194,8 @@ import Testing
     /// CTO 12-18 (build 122 log): a gap over 25 ms counts apart when a cover load landed in it,
     /// so the log shows whether landings cost frames.
     @Test func slowGapsWithAndWithoutALanding() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) slowGapsWithAndWithoutALanding") }
+
         var g = CoverFlowGlide()
         g.frame(at: 0, covers: 15)
         g.frame(at: 0.016, covers: 15)  // short gap
@@ -184,6 +210,8 @@ import Testing
     /// Build 139 log: a 429 ms gap while the display ticks came on time is a strip that did not
     /// move; a gap with a late tick is a busy main thread; a gap with no tick in it says so.
     @Test func slowGapsSplitByWhatTheTicksSaw() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) slowGapsSplitByWhatTheTicksSaw") }
+
         var g = CoverFlowGlide()
         let period = 1.0 / 120
         func ticks(_ from: Double, _ to: Double) {
@@ -220,6 +248,8 @@ import Testing
     /// Flow glide 120: frames placed by the app's clock add what moved the strip and the drawn
     /// steps at the end of the line; with none, the line is as before.
     @Test func clockedFramesAddTheirSourceAndDrawnSteps() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) clockedFramesAddTheirSourceAndDrawnSteps") }
+
         var g = CoverFlowGlide()
         for i in 0..<10 {
             let t = Double(i) / 120
@@ -241,6 +271,8 @@ import Testing
     /// 60 Hz fault (build 140): frames that drew the same place as the frame before moved nothing.
     /// Here a new place comes only with a tick (every other frame), as on 140 at 60 Hz.
     @Test func framesAtTheSamePlaceDoNotCountAsMoves() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) framesAtTheSamePlaceDoNotCountAsMoves") }
+
         var g = CoverFlowGlide()
         for i in 0..<10 {
             let t = Double(i) / 60

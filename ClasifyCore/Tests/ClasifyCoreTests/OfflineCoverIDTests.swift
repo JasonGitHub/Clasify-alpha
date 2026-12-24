@@ -26,6 +26,8 @@ import Testing
     }
 
     @Test func anOfflineRereadKeepsTheAlbumCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOfflineRereadKeepsTheAlbumCovers") }
+
         var s = albumsRead()
         #expect(s.albumCovers == [Self.album.id: "c-a", Self.other.id: "c-b"])
         s.refreshing = [Playlist.libraryID]
@@ -35,6 +37,8 @@ import Testing
     }
 
     @Test func aRereadWithANewCoverIDTakesIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRereadWithANewCoverIDTakesIt") }
+
         var s = albumsRead()
         s.refreshing = [Playlist.libraryID]
         let changed = Self.songs.map { var t = $0; if t.id == "b1" { t.coverID = "c-b2" }; return t }
@@ -44,6 +48,8 @@ import Testing
     /// CTO on #981: a playlist read again offline, with only its cover IDs lost, is no change of
     /// the library, so the Songs list (All) does not become stale. A real change still makes it so.
     @Test func anOfflineRereadOfAPlaylistDoesNotMakeSongsStale() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOfflineRereadOfAPlaylistDoesNotMakeSongsStale") }
+
         let list = "applemusic:playlist:p"
         var s = albumsRead()
         s.library.append(Playlist(id: list, name: "P", tracks: Self.songs))

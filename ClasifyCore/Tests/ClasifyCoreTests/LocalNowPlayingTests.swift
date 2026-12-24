@@ -47,6 +47,8 @@ import Testing
     }
 
     @Test func itIsStoppedUntilLocalIsActiveAndASongIsOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) itIsStoppedUntilLocalIsActiveAndASongIsOn") }
+
         var d = Driver.playing(active: false)
         #expect(d.now.state == .stopped && d.now.info == nil)  // Local is not the active service: the keys stay with other apps
         d.now.active = true
@@ -60,21 +62,29 @@ import Testing
     }
 
     @Test func aStartThatDoesNotPlayIsPaused() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStartThatDoesNotPlayIsPaused") }
+
         let d = Driver.playing(autoplay: false)
         #expect(d.now.state == .paused && d.now.info?.rate == 0)
     }
 
     @Test func theInfoComesFromTheLibrary() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theInfoComesFromTheLibrary") }
+
         let d = Driver.playing()
         #expect(d.now.info == LocalNowPlaying.Info(title: "Zero", artist: "Band", album: "Record", duration: 200, elapsed: 0, rate: 1))
     }
 
     @Test func emptyLibraryFieldsAreLeftOutAndTheTitleIsTheFileName() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) emptyLibraryFieldsAreLeftOutAndTheTitleIsTheFileName") }
+
         let d = Driver.playing([Self.song(0), Self.song(1)])
         #expect(d.now.info == LocalNowPlaying.Info(title: "Song 0", artist: nil, album: nil, duration: nil, elapsed: 0, rate: 1))
     }
 
     @Test func theTimeFollowsPausePlayAndSeek() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTimeFollowsPausePlayAndSeek") }
+
         var d = Driver.playing()
         d.time = 42
         d.on(.pause)
@@ -87,6 +97,8 @@ import Testing
     }
 
     @Test func aLoadWithASeekStartsThere() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLoadWithASeekStartsThere") }
+
         var d = Driver()
         d.now.active = true
         d.on(.load(track: "s1", context: "c", autoplay: true, generation: 1))
@@ -97,6 +109,8 @@ import Testing
     }
 
     @Test func theNextSongShowsWhenTheQueuedFileGoesOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNextSongShowsWhenTheQueuedFileGoesOn") }
+
         var d = Driver.playing()
         d.time = 199
         d.on(.songEnded(queued: true))
@@ -105,6 +119,8 @@ import Testing
 
     /// Codex on #447: Repeat One plays the same song again from 0, so the Mac gets a new time.
     @Test func aRepeatOfTheSameSongIsANewTime() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRepeatOfTheSameSongIsANewTime") }
+
         var d = Driver()
         d.now.active = true
         d.on(.repeatMode(.one))
@@ -124,6 +140,8 @@ import Testing
     /// CTO on #445: after the end of the list the song rests, paused, so the Play key still comes
     /// to myPod (not to the Music app). Codex on #445: Play plays and Pause does nothing.
     @Test func afterTheEndTheSongRestsAsPaused() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterTheEndTheSongRestsAsPaused") }
+
         var d = Driver.playing(at: 1)
         d.on(.songEnded(queued: false))
         #expect(d.now.state == .paused)
@@ -136,6 +154,8 @@ import Testing
     }
 
     @Test func nextOnTheLastSongRestsAsPaused() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) nextOnTheLastSongRestsAsPaused") }
+
         var d = Driver.playing(at: 1)
         d.on(.skip(forward: true, generation: 2))
         #expect(d.now.state == .paused && d.now.song?.id == "s1")
@@ -143,6 +163,8 @@ import Testing
 
     /// Codex on #447: a new load whose file does not open leaves its song paused, not the old one.
     @Test func aLoadThatCannotOpenRestsOnItsOwnSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLoadThatCannotOpenRestsOnItsOwnSong") }
+
         var d = Driver.playing()
         d.on(.load(track: "s1", context: nil, autoplay: true, generation: 2))
         d.on(.read(id: d.readID, items: [Self.songs[1]]))
@@ -151,6 +173,8 @@ import Testing
     }
 
     @Test func otherCommandsChangeNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) otherCommandsChangeNothing") }
+
         var d = Driver.playing()
         let before = d.now
         d.on(.shuffle(false))
@@ -161,6 +185,8 @@ import Testing
 
     /// CLA-179 keep awake: only while a song plays and Local is active.
     @Test func itKeepsTheMacAwakeOnlyWhileASongPlays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) itKeepsTheMacAwakeOnlyWhileASongPlays") }
+
         var d = Driver.playing()
         #expect(d.now.keepsAwake)
         d.on(.pause)
@@ -185,6 +211,8 @@ import Testing
 
     /// The panel's cover is the shown song's library cover, the one the skins show.
     @Test func theInfoCarriesTheSongsCover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theInfoCarriesTheSongsCover") }
+
         let cover = LibraryCover.coverID(persistentID: 0xA1, side: 300)
         var withCover = Self.songs
         withCover[0].coverID = cover
@@ -198,6 +226,8 @@ import Testing
     /// The cover read is async: an image shows only while its song is still the shown one, and
     /// a song with no cover never keeps the last song's image.
     @Test func aCoverShowsOnlyForTheShownSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoverShowsOnlyForTheShownSong") }
+
         var cover = LocalCover()
         // `show` and `arrived` change the value, so each result goes into a constant first.
         let first = cover.show("a")  // a new song: drop the old image, read "a"
@@ -217,6 +247,8 @@ import Testing
     }
 
     @Test func eachKeyIsTheSkinsInputAction() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachKeyIsTheSkinsInputAction") }
+
         #expect(LocalNowPlaying.action(for: .play, playing: false) == .play)
         #expect(LocalNowPlaying.action(for: .play, playing: true) == nil)  // already playing: Play does not pause
         #expect(LocalNowPlaying.action(for: .pause, playing: true) == .play)

@@ -31,6 +31,8 @@ import Testing
     }
 
     @Test func theAlbumScreensCoverStaysUnderTheFinger() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theAlbumScreensCoverStaysUnderTheFinger") }
+
         let steps = Self.steps()
         let rows = steps.enumerated().filter { $0.offset % 3 == 0 }.map { i, f in
             String(format: "  frame %2d (%3.0f ms): finger %7.1f, cover %7.1f, gap %+6.1f", i, Double(i) / Self.rate * 1000,

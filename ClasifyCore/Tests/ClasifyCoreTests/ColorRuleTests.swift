@@ -21,6 +21,8 @@ import Testing
     }
 
     @Test func aBlackOrSilverDeviceKeepsItsColorOnEveryBody() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBlackOrSilverDeviceKeepsItsColorOnEveryBody") }
+
         for color in [DeviceColor.black, .silver] {
             var s = settings(.classic, color)
             select(&s, .body)
@@ -31,6 +33,8 @@ import Testing
     }
 
     @Test func aNanoOnlyColorTurnsTheClassicBlackAndIsNotRemembered() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNanoOnlyColorTurnsTheClassicBlackAndIsNotRemembered") }
+
         for color in [DeviceColor.pink, .blue, .green, .red] {
             var s = settings(.nano, color)
             #expect(s.color == color)
@@ -42,6 +46,8 @@ import Testing
     }
 
     @Test func theColorRowSetsTheOneColor() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theColorRowSetsTheOneColor") }
+
         var s = settings(.classic, .black)
         select(&s, .deviceColor)
         #expect(s.color == .silver && s.deviceColor == .silver && s.nanoColor == .silver)
@@ -53,6 +59,8 @@ import Testing
     /// The setup steps: Pick Your myPod tries the other body on in the one color, and a pick
     /// keeps the color by the rule.
     @Test func setupKeepsTheColorAndDropsANanoOnlyColor() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) setupKeepsTheColorAndDropsANanoOnlyColor") }
+
         var s = activatedMac()
         s.bodyOn = true
         send(&s, .spotifyAppFound(true), .launch, .restored(token: 1, ok: false), .select)  // Hello, then Pick Your myPod
@@ -78,6 +86,8 @@ import Testing
     }
 
     @Test func aPickOfTheSameBodyChangesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPickOfTheSameBodyChangesNothing") }
+
         var s = settings(.nano, .green)
         s.setBody(.nano)
         #expect(s.nanoColor == .green && s.deviceColor == .black && s.color == .green)
@@ -86,6 +96,8 @@ import Testing
     /// `settings.nanoColor` stays: it holds the color while the body is the Nano. Values saved
     /// under the old rule (each body kept its own) load as the saved body's one color.
     @Test func oldSavedColorsLoadAsTheSavedBodysColor() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) oldSavedColorsLoadAsTheSavedBodysColor") }
+
         let store = FakeSettings()
         store.values = ["settings.body": "Nano", "settings.nanoColor": "Pink", "settings.deviceColor": "Silver"]
         let nano = Settings(from: store)
@@ -101,6 +113,8 @@ import Testing
     }
 
     @Test func theFlagOffKeepsTheOldBehavior() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFlagOffKeepsTheOldBehavior") }
+
         var s = mainMenu()
         s.body = .nano; s.nanoColor = .pink; s.deviceColor = .silver
         s.color = .black

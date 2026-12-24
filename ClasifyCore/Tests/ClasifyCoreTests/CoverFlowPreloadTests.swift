@@ -17,6 +17,8 @@ import Testing
     }
 
     @Test func theCoversAheadComeFirstAndThoseBehindCountTwiceAsFar() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCoversAheadComeFirstAndThoseBehindCountTwiceAsFar") }
+
         var s = hundred()
         #expect(s.top.screen == .coverFlow)
         s.top.sel = 50
@@ -29,12 +31,16 @@ import Testing
     }
 
     @Test func withNoSpinBothSidesTakeTurnsLaterFirst() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withNoSpinBothSidesTakeTurnsLaterFirst") }
+
         var s = hundred()
         s.top.sel = 50
         #expect(s.coverFlowPreload(near: 2, ahead: 0) == ["c50", "c51", "c49", "c52", "c48"])
     }
 
     @Test func theEndsGiveOnlyTheAlbumsThatExist() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theEndsGiveOnlyTheAlbumsThatExist") }
+
         var s = hundred()
         s.top.sel = 0
         #expect(s.coverFlowPreload(near: 2, ahead: -1) == ["c0", "c1", "c2"])
@@ -43,6 +49,8 @@ import Testing
     }
 
     @Test func nothingWhenCoverFlowIsClosedOrTheRingIsOff() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) nothingWhenCoverFlowIsClosedOrTheRingIsOff") }
+
         var s = hundred()
         #expect(s.coverFlowPreload(near: 0, ahead: 1).isEmpty)  // the Mac: no ring
         send(&s, .menu, now: 151)
@@ -53,6 +61,8 @@ import Testing
     /// A fast spin, 3 albums a step: each cover that comes into the drawn 7 ahead was already
     /// in the step before's list, within the first 21 (the drawn 15 and the 6 loads in flight).
     @Test func aFastSpinAsksForEachCoverBeforeItIsDrawn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFastSpinAsksForEachCoverBeforeItIsDrawn") }
+
         var s = hundred()
         s.top.sel = 10
         var drawn = s.coverFlowCovers(large: false)

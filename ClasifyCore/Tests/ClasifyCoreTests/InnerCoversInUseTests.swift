@@ -21,6 +21,8 @@ import Testing
     func large(_ range: ClosedRange<Int>) -> Set<String> { Set(range.map { "L\($0)" }) }
 
     @Test func atRestTheMiddleAlbumAndTwoOnEachSideAreLargeAndTheStripSmall() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) atRestTheMiddleAlbumAndTwoOnEachSideAreLargeAndTheStripSmall") }
+
         let s = Self.wide()
         #expect(s.innerLook == .albums && s.top.screen == .main && s.current == nil)
         // The album screen's own covers (the main menu under it holds its art set as before).
@@ -31,6 +33,8 @@ import Testing
     }
 
     @Test func aNewMiddleAlbumIsInUseAndItsLargeCoverWhenTheStripStops() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewMiddleAlbumIsInUseAndItsLargeCoverWhenTheStripStops") }
+
         var s = Self.wide()
         send(&s, .flowTap(index: 10), now: 101)
         // After the glide: album 10 in the middle, open or not.
@@ -41,12 +45,16 @@ import Testing
     }
 
     @Test func uprightNoneOfTheAlbumScreensCoversIsInUse() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) uprightNoneOfTheAlbumScreensCoversIsInUse") }
+
         var s = Self.wide()
         send(&s, .screenShape(.tall), now: 101)
         #expect(s.innerLook == .today && s.innerCoversInUse(large: true, now: 101).isEmpty)
     }
 
     @Test func aNewMiddleAlbumOrTheScreenShowingShiftsTheCoversAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewMiddleAlbumOrTheScreenShowingShiftsTheCoversAtOnce") }
+
         let before = Self.wide()
         var after = before
         send(&after, .flowTap(index: 3), now: 101)

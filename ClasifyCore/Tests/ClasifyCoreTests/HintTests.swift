@@ -13,6 +13,8 @@ import Testing
     /// Changes 139, 151 and 195: the MENU label glows on the first list, the tip shows after
     /// 7.2 s, and after 10 more seconds the hint ends for good.
     @Test func theMenuHintGlowsThenShowsItsTipThenEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMenuHintGlowsThenShowsItsTipThenEnds") }
+
         var s = fresh()
         #expect(s.hint == nil && s.hintDue == 0)  // not on the main menu
         send(&s, .wheel(1), .select, now: 199)
@@ -31,6 +33,8 @@ import Testing
 
     /// Change 139: going deeper, the hint starts again on the next list. MENU ends it for good.
     @Test func theMenuHintMovesDeeperAndAMenuPressEndsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMenuHintMovesDeeperAndAMenuPressEndsIt") }
+
         var s = fresh()
         send(&s, .wheel(1), .select, .playlistsLoaded(token: 1, playlists: [focusInfo]), now: 200)
         send(&s, .tick, now: 207.2)
@@ -45,6 +49,8 @@ import Testing
 
     /// Change 139: a MENU press before the hint shows ends it too.
     @Test func anEarlyMenuPressEndsTheMenuHint() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEarlyMenuPressEndsTheMenuHint") }
+
         var s = fresh()
         send(&s, .wheel(1), .select, .menu)  // back while Playlists loads
         #expect(s.top.screen == .main && s.hint == nil && s.hintsDone == [.menu])
@@ -52,6 +58,8 @@ import Testing
 
     /// No hint during setup, and none before the login.
     @Test func noHintOnSetupScreens() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noHintOnSetupScreens") }
+
         var s = AppState()
         send(&s, .spotifyAppFound(true), .launch, .restored(token: 1, ok: false), .select)  // the color pick, a list
         #expect(s.top.screen == .color && s.hint == nil)
@@ -63,6 +71,8 @@ import Testing
 
     /// A status toast waits while a hint shows, and shows when the hint ends.
     @Test func aToastWaitsForTheHint() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aToastWaitsForTheHint") }
+
         var s = fresh()
         send(&s, openFocus(1))
         #expect(s.hint == .menu)
@@ -74,6 +84,8 @@ import Testing
 
     /// A sign-out drops the hint and the toast that waited for it: no toast on the login screen.
     @Test func aSignOutDropsTheHeldToast() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSignOutDropsTheHeldToast") }
+
         var s = fresh()
         send(&s, openFocus(1))
         send(&s, .offline(true), .select)
@@ -84,6 +96,8 @@ import Testing
 
     /// A hint does not start while a toast shows. It starts when the toast goes.
     @Test func aHintWaitsForAToast() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aHintWaitsForAToast") }
+
         var s = fresh()
         s.toast = "You’re offline right now"; s.toastUntil = 101.8
         send(&s, openFocus(1))
@@ -95,6 +109,8 @@ import Testing
     /// Changes 176 and 177: after a song played 10 s on Now Playing, the play/pause label glows.
     /// A press ends it for good. The next hint waits for a later visit to Now Playing.
     @Test func thePlayThenTheNextHintShowOnNowPlaying() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePlayThenTheNextHintShowOnNowPlaying") }
+
         var s = mainMenu()
         s.hintsDone = [.menu]
         send(&s, openFocus(1))
@@ -120,6 +136,8 @@ import Testing
     /// The play hint shows only while a song plays and the time bar shows. A scrub or the volume
     /// bar stops it, and it starts again after. A failure stops it, and its message shows at once.
     @Test func thePlayHintStopsForAScrubAndWhenPlaybackStops() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePlayHintStopsForAScrubAndWhenPlaybackStops") }
+
         var s = mainMenu()
         s.hintsDone = [.menu]
         send(&s, openFocus(1))
@@ -143,6 +161,8 @@ import Testing
 
     /// Off Now Playing, the play hint waits. A press before it shows ends it, and the next hint too.
     @Test func thePlayHintWaitsOffNowPlayingAndEarlyPressesEndThem() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePlayHintWaitsOffNowPlayingAndEarlyPressesEndThem") }
+
         var s = mainMenu()
         s.hintsDone = [.menu]
         send(&s, openFocus(1))
@@ -158,6 +178,8 @@ import Testing
 
     /// A reset keeps the ended hints, as it keeps the settings, and drops the one that shows.
     @Test func aResetKeepsTheEndedHints() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aResetKeepsTheEndedHints") }
+
         var s = fresh()
         send(&s, openFocus(1))
         #expect(s.hint == .menu)

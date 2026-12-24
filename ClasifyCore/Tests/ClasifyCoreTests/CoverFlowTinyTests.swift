@@ -17,6 +17,8 @@ import Testing
     }
 
     @Test func theCopyIsKeptUnderTheSmallCoverElseTheLargeOne() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCopyIsKeptUnderTheSmallCoverElseTheLargeOne") }
+
         #expect(CoverFlowTiny.key(small: "a", large: "A") == "a")
         #expect(CoverFlowTiny.key(small: nil, large: "B") == "B")
         #expect(CoverFlowTiny.key(small: nil, large: nil) == nil)
@@ -26,6 +28,8 @@ import Testing
     /// One copy per key; an album with no cover gets none (today's notes square); the files to
     /// read are the small one, then the large one.
     @Test func everyItemWithACoverGetsOneCopy() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) everyItemWithACoverGetsOneCopy") }
+
         let items = CoverFlowTiny.items(in: state(sel: 0))
         #expect(items == [
             .init(key: "a", sources: ["a", "A"]),
@@ -36,18 +40,24 @@ import Testing
 
     /// The copies nearest the selected item come first, then outward, the earlier one at a tie.
     @Test func theNearestCopiesComeFirst() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNearestCopiesComeFirst") }
+
         #expect(CoverFlowTiny.items(in: state(sel: 3)).map(\.key) == ["d", "b", "a"])
         #expect(CoverFlowTiny.items(in: state(sel: 1)).map(\.key) == ["b", "a", "d"])
     }
 
     /// Tiny on disk: a first run fetches each item's first file, the nearest first.
     @Test func theFetchAsksEachItemsFirstFileNearestFirst() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFetchAsksEachItemsFirstFileNearestFirst") }
+
         #expect(CoverFlowTiny.fetchIDs(in: state(sel: 0)) == ["a", "b", "d"])
         #expect(CoverFlowTiny.fetchIDs(in: state(sel: 3)) == ["d", "b", "a"])
     }
 
     /// The phone draws the small copies; the Mac does not.
     @Test func onlyThePhoneHasTheSmallCopies() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneHasTheSmallCopies") }
+
         #expect(Features(.phone).coverFlowTiny)
         #expect(!Features(.mac).coverFlowTiny)
         #expect(!Features(.macStore).coverFlowTiny)
@@ -57,6 +67,8 @@ import Testing
 /// CTO review of #983: when the small copies are built, and no warning loop.
 @Suite struct CoverFlowTinyBuildsTests {
     @Test func aBuildWaitsUntilTheCountHoldsAndRunsOncePerCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBuildWaitsUntilTheCountHoldsAndRunsOncePerCount") }
+
         var b = CoverFlowTiny.Builds()
         func tick(_ count: Int, _ now: Double, _ building: Bool = false) -> Bool { b.tick(count: count, now: now, building: building) }
         func warn() -> String? { b.memoryWarning() }
@@ -71,6 +83,8 @@ import Testing
     }
 
     @Test func afterAWarningNoTimerRebuildsOnlyTheNextVisitOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterAWarningNoTimerRebuildsOnlyTheNextVisitOnce") }
+
         var b = CoverFlowTiny.Builds()
         func tick(_ count: Int, _ now: Double, _ building: Bool = false) -> Bool { b.tick(count: count, now: now, building: building) }
         func warn() -> String? { b.memoryWarning() }
@@ -88,6 +102,8 @@ import Testing
     }
 
     @Test func aSecondWarningTurnsTheCopiesOffUntilTheNextLaunch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSecondWarningTurnsTheCopiesOffUntilTheNextLaunch") }
+
         var b = CoverFlowTiny.Builds()
         func tick(_ count: Int, _ now: Double, _ building: Bool = false) -> Bool { b.tick(count: count, now: now, building: building) }
         func warn() -> String? { b.memoryWarning() }
@@ -105,6 +121,8 @@ import Testing
     /// after the All list came in. The first build of a launch starts at once when the lists
     /// are whole; a later change of the list still waits the hold.
     @Test func theFirstBuildStartsAtOnceWhenTheListsAreWhole() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstBuildStartsAtOnceWhenTheListsAreWhole") }
+
         var b = CoverFlowTiny.Builds()
         func tick(_ count: Int, _ now: Double, building: Bool = false, complete: Bool = true) -> Bool {
             b.tick(count: count, now: now, building: building, complete: complete)
@@ -123,6 +141,8 @@ import Testing
 
     /// Whole: the playlist list is in, and the All list too when the albums take it in.
     @Test func theListsAreWholeWithThePlaylistListAndTheAllList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theListsAreWholeWithThePlaylistListAndTheAllList") }
+
         var s = mainMenu()
         s.words = .appleMusic
         s.songsScope = .all
@@ -145,6 +165,8 @@ import Testing
     /// Copies that come in redraw at once; during a glide at most every 100 ms, the rest at the
     /// app's tick (before: only at the glide's end).
     @Test func newCopiesRedrawDuringAGlideAtMostEvery100ms() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) newCopiesRedrawDuringAGlideAtMostEvery100ms") }
+
         var r = CoverFlowTiny.Redraws()
         func added(_ now: Double, _ gliding: Bool) -> Bool { r.added(now: now, gliding: gliding) }
         func flush(_ now: Double, _ gliding: Bool) -> Bool { r.flush(now: now, gliding: gliding) }
@@ -162,6 +184,8 @@ import Testing
     /// Tiny on disk: cover files that came to disk (a first run's fetch) start a build of their
     /// copies at the next tick, once.
     @Test func filesThatCameStartABuildOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) filesThatCameStartABuildOnce") }
+
         var b = CoverFlowTiny.Builds()
         func tick(_ now: Double) -> Bool { b.tick(count: 600, now: now, building: false) }
         #expect(!tick(0))
@@ -173,6 +197,8 @@ import Testing
     }
 
     @Test func theFetchLineHasCountsSizeAndTime() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFetchLineHasCountsSizeAndTime") }
+
         let kept = OfflineCovers.Kept(onDisk: 113, fetched: 486, failed: 2, bytes: 9_800_000)
         #expect(CoverFlowTiny.fetchLine(asked: 601, kept: kept, seconds: 41.23)
             == "cover flow small files: asked 601, on disk 113, fetched 486, failed 2, 9.8 MB, 41.2 s")
@@ -182,6 +208,8 @@ import Testing
     }
 
     @Test func theSignatureChangesWhenOnlyACoverChanges() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSignatureChangesWhenOnlyACoverChanges") }
+
         let a = CoverFlowTiny.signature(count: 3, small: ["x": "1", "y": "2"], large: [:])
         #expect(a == CoverFlowTiny.signature(count: 3, small: ["y": "2", "x": "1"], large: [:]))
         #expect(a != CoverFlowTiny.signature(count: 3, small: ["x": "1", "y": "2", "z": "3"], large: [:]))  // a cover came
@@ -194,6 +222,8 @@ import Testing
     /// Only -> All can change the covers with the same library and the same count), and not on
     /// a step through the list or on a copy of the state.
     @Test func theListsGenerationFollowsEveryInputOfTheCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theListsGenerationFollowsEveryInputOfTheCovers") }
+
         var s = CoverFlowTinyTests().state(sel: 0)
         _ = s.coverFlowAlbums
         let start = s.albumListsGeneration
@@ -221,6 +251,8 @@ import Testing
     /// the songs for the cover IDs: ~24 ms in a Linux release build, ~30 ms in debug. So the phone
     /// reads it only when the album lists' inputs changed (`albumListsGeneration`), not on a timer.
     @Test func theSignatureOnALargeLibraryIsTimed() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSignatureOnALargeLibraryIsTimed") }
+
         var s = mainMenu()
         let tracks = (0..<9200).map { i in
             Track(id: "t\(i)", title: "t", artist: "a", duration: 100, coverID: "c\(i / 8)",

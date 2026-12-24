@@ -9,6 +9,8 @@ extension DayActiveTests {
     }
 
     @Test func theSendIsDueAtTheStartThenEvery15Minutes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSendIsDueAtTheStartThenEvery15Minutes") }
+
         var s = playing()
         #expect(s.daySendDue(at: at(10)))  // the first one at the start
         _ = events(&s, .daySend, now: at(10))
@@ -19,6 +21,8 @@ extension DayActiveTests {
     /// Each part has only the new numbers, so the parts add up to the day. A song that plays on
     /// over a send counts once.
     @Test func partsAddUpAndASongThatPlaysOnCountsOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) partsAddUpAndASongThatPlaysOnCountsOnce") }
+
         var s = playing()
         for t in 0...2 { _ = events(&s, .position(Double(t) + 1, generation: s.playGen), now: at(10) + Double(t)) }
         let first = parts(events(&s, .daySend, now: at(10) + 2.5))
@@ -32,6 +36,8 @@ extension DayActiveTests {
 
     /// An empty part sends nothing; a quit or a send just after a send sends nothing more.
     @Test func anEmptyPartSendsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEmptyPartSendsNothing") }
+
         var s = mainMenu()
         #expect(parts(events(&s, .daySend, now: at(10))).isEmpty)
         s = playing()
@@ -46,6 +52,8 @@ extension DayActiveTests {
 
     /// Just after midnight the day before waits for the next report, so it goes out whole.
     @Test func theDayBeforeIsNotSplitAtMidnight() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDayBeforeIsNotSplitAtMidnight") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), now: at(23, 59) + 58)
         _ = events(&s, .position(2, generation: s.playGen), now: at(23, 59) + 59)
@@ -58,6 +66,8 @@ extension DayActiveTests {
     /// Open 3D views, the window and outside music count up to the send in its part, and the rest
     /// in the next. Menu bar clicks go to the part they came in. `app_closed`'s counts are not split.
     @Test func openTimesSplitAtTheSend() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) openTimesSplitAtTheSend") }
+
         var s = mainMenu()
         let spot = WindowSpot(area: 4, mainScreen: true, screens: 1, width: 1512, height: 982)
         _ = events(&s, .view3D(.turn, open: true), .window(spot), .outsideMusic(playing: true, song: true), .menuBarClick(shown: true), now: at(10))
@@ -75,6 +85,8 @@ extension DayActiveTests {
     /// actions sends. 30 minutes of music with a song change, window reports, a 3D view and a
     /// menu bar click; sends at the start and every 15 minutes.
     @Test func partsAddUpToAQuitOnlyRun() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) partsAddUpToAQuitOnlyRun") }
+
         let spot = WindowSpot(area: 2, mainScreen: true, screens: 1, width: 1512, height: 982)
         func run(sending: Bool) -> [DayUse] {
             var s = playing()
@@ -107,6 +119,8 @@ extension DayActiveTests {
     /// window left open) still goes out at the quit, so the window seconds add up. A launch with
     /// only window time and no use sends nothing, as before.
     @Test func aWindowOnlyRestOfAnActiveDayStillGoesOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aWindowOnlyRestOfAnActiveDayStillGoesOut") }
+
         let spot = WindowSpot(area: 4, mainScreen: true, screens: 1, width: 1512, height: 982)
         var s = playing()
         _ = events(&s, .window(spot), .position(1, generation: s.playGen), now: at(10))

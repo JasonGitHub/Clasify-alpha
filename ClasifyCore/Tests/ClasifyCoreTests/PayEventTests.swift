@@ -16,6 +16,8 @@ import Testing
     /// The last free song ends: `pay_shown`. Join myPod: `join_pressed`. Cancel and a second
     /// press: one more `join_pressed`, no second `pay_shown`.
     @Test func theWallAndJoinMyPod() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWallAndJoinMyPod") }
+
         var s = playing(0)
         s.beta = launch
         s.activated = false
@@ -30,6 +32,8 @@ import Testing
 
     /// Sign in in Settings opens the pay screen and the join page at once: both events.
     @Test func signInInSettings() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) signInInSettings") }
+
         var s = playing(0)
         s.beta = launch
         s.activated = false
@@ -40,6 +44,8 @@ import Testing
 
     /// A Join that waits for a sign-out's answer counts at the press, once.
     @Test func aJoinThatWaitsForTheSignOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aJoinThatWaitsForTheSignOut") }
+
         var s = playing(0)
         s.beta = launch
         s.activated = false
@@ -52,6 +58,8 @@ import Testing
 
     /// The link's "It's yours." is no pay screen for this count; a beta build sends neither.
     @Test func notForTheLinkNorABeta() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) notForTheLinkNorABeta") }
+
         var s = mainMenu()
         s.beta = launch
         s.activated = false

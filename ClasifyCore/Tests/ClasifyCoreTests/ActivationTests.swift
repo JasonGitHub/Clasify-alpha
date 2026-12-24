@@ -23,6 +23,8 @@ import Testing
 
     /// Card AN.1 (CLA-43, 348): Activate shows a hidden myPod when it opens.
     @Test func activateShowsTheWindow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) activateShowsTheWindow") }
+
         var s = loggedIn()
         #expect(send(&s, .tick, now: 101.5).contains(.showWindow))
         #expect(s.top.screen == .activate)
@@ -39,6 +41,8 @@ import Testing
     /// CLA-156: the gate is on in every build. A new Mac is not activated, and setup shows
     /// Activate. A saved `activate.on` "false" from an old build turns nothing off.
     @Test func theGateIsAlwaysOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theGateIsAlwaysOn") }
+
         #expect(!AppState().activated && AppState().activateGated && AppState().activation == .locked)
         var s = loggedIn()
         send(&s, .tick, now: 101.5)
@@ -52,6 +56,8 @@ import Testing
 
     /// 319, 320, 321, 323, then Your Music after 1.5 s.
     @Test func activateComesBeforeYourMusic() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) activateComesBeforeYourMusic") }
+
         var s = join()
         #expect(s.stack == [Frame(screen: .activate)] && s.activateStep == .join && s.rows(for: s.top) == [.openActivate])
         #expect(send(&s, .select, now: 200) == [.openActivatePage(request: 1)])
@@ -70,6 +76,8 @@ import Testing
     }
 
     @Test func aPressOnConfirmedGoesOnAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPressOnConfirmedGoesOnAtOnce") }
+
         var s = mailOut()
         send(&s, .checkActivation, .activation(.active(), request: 3), .select, now: 220)
         #expect(s.top.screen == .yourMusic && s.activatedAt == 0)
@@ -77,6 +85,8 @@ import Testing
 
     /// CLA-146: 3 s in minute 1, 10 s in minute 2, 15 s in minute 3, then no more.
     @Test func theScheduleSlowsDownAndStopsAt3Minutes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theScheduleSlowsDownAndStopsAt3Minutes") }
+
         let delays = [0.0, 59, 60, 119, 120, 179, 180, 900].map { activateCheckDelay(elapsed: $0) }
         #expect(delays == [3, 3, 10, 10, 15, 15, nil, nil])
         #expect(activateChecksFor == 180)
@@ -85,6 +95,8 @@ import Testing
     /// CLA-146: the timer asks at most 30 times (as the old 30 s for 15 minutes did), when
     /// every answer comes at once. Then 322 shows.
     @Test func theTimerAsksAtMost30Times() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTimerAsksAtMost30Times") }
+
         var s = join()
         send(&s, .select, now: 200)
         var times: [Double] = []
@@ -105,6 +117,8 @@ import Testing
 
     /// CLA-146: on 322 an app return asks but starts no timer; "Check again" starts the 3 minutes again.
     @Test func anAppReturnAsksAlsoAfterTheStop() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAppReturnAsksAlsoAfterTheStop") }
+
         var s = mailOut()
         send(&s, .tick, now: 1100)
         #expect(s.activateStep == .stopped && s.rows(for: s.top) == [.checkMail, .sendAgain, .useAnotherEmail])
@@ -121,6 +135,8 @@ import Testing
     /// CLA-146: one check at a time. A due check waits for the answer, or 12 s; a press
     /// takes the answer on its way as its own; "Send again" always goes.
     @Test func oneCheckAtATime() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) oneCheckAtATime") }
+
         var s = mailOut()  // the next check is due at 213
         #expect(send(&s, .tick, now: 213) == [.checkActivation(request: 3)])
         #expect(!s.activateDue(at: 216) && send(&s, .tick, now: 216).isEmpty && send(&s, .checkActivation, now: 217).isEmpty)
@@ -139,6 +155,8 @@ import Testing
     /// "Send again" asks the server and starts the 15 minutes again; "Use another email"
     /// opens the page (320) until a newer mail is out.
     @Test func sendAgainAndUseAnotherEmail() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) sendAgainAndUseAnotherEmail") }
+
         var s = mailOut()
         #expect(send(&s, .select, now: 500) == [.sendActivationAgain(request: 3)])
         #expect(s.activateStopAt == 500 + activateChecksFor && s.activatePressed == 3)
@@ -152,6 +170,8 @@ import Testing
 
     /// An answer on its way when MENU cancels is dropped; "Send again" on 322 shows 321 on its first row.
     @Test func cancelDropsTheAnswerAndSendAgainStartsOnTheFirstRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) cancelDropsTheAnswerAndSendAgainStartsOnTheFirstRow") }
+
         var s = mailOut()
         send(&s, .tick, now: 240)  // request 3 is out
         send(&s, .menu, .activation(sam, request: 3), now: 241)
@@ -165,6 +185,8 @@ import Testing
     /// "Use another email" drops the answer to a "Send again" still on its way. The app's
     /// ticker sends `.tick` when a check, the end of the checks or the beat is due.
     @Test func useAnotherEmailDropsTheResendAndTheTickerKnowsTheDeadlines() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) useAnotherEmailDropsTheResendAndTheTickerKnowsTheDeadlines") }
+
         var s = mailOut()
         #expect(!s.activateDue(at: 212.9) && s.activateDue(at: 213))
         send(&s, .select, .wheel(1), .select, now: 300)  // "Send again", then "Use another email"
@@ -176,6 +198,8 @@ import Testing
 
     /// MENU on 320 and 321 is "Cancel" (to 319). On 319 and 322 to 327 it does nothing.
     @Test func menuCancelsOnlyWhileTheChecksRun() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) menuCancelsOnlyWhileTheChecksRun") }
+
         var open = join()
         send(&open, .select, now: 200)
         send(&open, .menu, now: 201)
@@ -201,6 +225,8 @@ import Testing
 
     /// 324 and 327 have "Try again", 325 and 326 "Check again"; their checks stop.
     @Test func theOtherAnswersKeepTheScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theOtherAnswersKeepTheScreen") }
+
         let rows: [(Activation, [Row])] = [(.mailBusy, [.tryActivateAgain]), (.full, [.checkMail]), (.off, [.checkMail]), (.offline, [.tryActivateAgain])]
         for (answer, row) in rows {
             var s = mailOut()
@@ -218,6 +244,8 @@ import Testing
     /// An answer to an older request is dropped, and a timer check with no connection is
     /// not shown. The stored activation (no request number) always lands.
     @Test func anOlderAnswerAndAFailedTimerCheckAreDropped() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOlderAnswerAndAFailedTimerCheckAreDropped") }
+
         var s = mailOut()
         send(&s, .select, now: 300)  // request 3 is out
         send(&s, .activation(.active(), request: 2), now: 301)
@@ -231,6 +259,8 @@ import Testing
 
     /// Already active (the stored activation, sent before the launch): no Activate step.
     @Test func anActiveMacSkipsTheStep() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anActiveMacSkipsTheStep") }
+
         var s = AppState()
         send(&s, .activation(.active(), request: nil))
         send(&s, .spotifyAppFound(true), .launch, .restored(token: 1, ok: false), .select)
@@ -241,6 +271,8 @@ import Testing
 
     /// The email is never saved, and no switch is (CLA-156).
     @Test func theEmailAndNoSwitchAreSaved() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theEmailAndNoSwitchAreSaved") }
+
         let store = FakeSettings()
         let s = mailOut()
         s.settings.save(to: store)
@@ -275,6 +307,8 @@ import Testing
 
     /// The server's answers map 1:1; anything else, a 4xx or a 5xx is 327 (offline).
     @Test func theServerAnswersMapToActivation() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theServerAnswersMapToActivation") }
+
         #expect(Activation(status: 200, json: ["state": "locked"]) == .locked)
         #expect(Activation(status: 200, json: ["state": "waiting", "email": "sam@example.com", "mail": 2]) == .waiting(email: "sam@example.com", mail: 2))
         #expect(Activation(status: 200, json: ["state": "active", "account": "a1"]) == .active(ActiveInfo(account: "a1")))

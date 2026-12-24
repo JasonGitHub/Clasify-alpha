@@ -19,6 +19,8 @@ import Testing
     }
 
     @Test func theCatalogKeepsAMissingSongAndPlaySkipsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCatalogKeepsAMissingSongAndPlaySkipsIt") }
+
         var gone = LocalCatalogTests.item(2, "Gone", number: 2); gone.missing = true
         let catalog = LocalCatalog(
             songs: [LocalCatalogTests.item(1, "A", number: 1), gone, LocalCatalogTests.item(3, "C", number: 3)],
@@ -31,6 +33,8 @@ import Testing
     }
 
     @Test func aGrayRowShowsTheToastAndPlaysNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aGrayRowShowsTheToastAndPlaysNothing") }
+
         var s = onFocus()
         #expect(!send(&s, .select).contains { if case .load = $0 { true } else { false } })
         #expect(s.toast == "Can’t find this song’s file" && s.current == nil && s.top.screen == .tracks(playlist: "focus"))
@@ -39,6 +43,8 @@ import Testing
     }
 
     @Test func aListStartsOnItsFirstSongThatCanPlay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aListStartsOnItsFirstSongThatCanPlay") }
+
         var s = onFocus()
         send(&s, .menu)  // back on Playlists, on Focus
         #expect(send(&s, .play).contains(.load(trackID: "f2", context: "focus", autoplay: true, generation: 1)))
@@ -50,6 +56,8 @@ import Testing
     }
 
     @Test func aListReadForPlayWithOnlyMissingSongsStaysOpen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aListReadForPlayWithOnlyMissingSongsStaysOpen") }
+
         var s = mainMenu()
         send(&s, .wheel(1), .select, .playlistsLoaded(token: 1, playlists: [focusInfo]))
         #expect(send(&s, .play) == [.fetchTracks(token: 2, playlist: "focus")])
@@ -59,6 +67,8 @@ import Testing
     }
 
     @Test func shuffleNeverStartsOnAMissingSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) shuffleNeverStartsOnAMissingSong") }
+
         var s = onFocus()
         send(&s, .menu)
         s.shuffle = true  // the test's random pick is 0: the first song that can play
@@ -66,6 +76,8 @@ import Testing
     }
 
     @Test func everyFileMissingShowsOnADrive() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) everyFileMissingShowsOnADrive") }
+
         var s = LocalNoSongsTests().signedIn()
         let gone = Track(id: "local:track:1", title: "Song", artist: "Band", duration: 180, missing: true)
         send(&s, .artTracksRead(token: s.artTok, playlist: Playlist.libraryID, tracks: [gone]))

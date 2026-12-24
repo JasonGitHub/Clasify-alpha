@@ -32,6 +32,8 @@ import Testing
     }
 
     @Test func positionReportsCountSongsAndSecondsInTheirTimeBand() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) positionReportsCountSongsAndSecondsInTheirTimeBand") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), now: at(10))
         _ = events(&s, .position(2, generation: s.playGen), now: at(10) + 1)
@@ -54,6 +56,8 @@ import Testing
 
     /// Codex on #348: a gap over a band start or midnight splits.
     @Test func aGapOverABandStartOrMidnightSplits() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aGapOverABandStartOrMidnightSplits") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), now: at(17, 59) + 50)
         _ = events(&s, .position(21, generation: s.playGen), now: at(18) + 10)
@@ -68,6 +72,8 @@ import Testing
 
     /// Codex on #348: an action after midnight, before the next report, does not split the day in two.
     @Test func anActionJustAfterMidnightWaitsForTheNextReport() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anActionJustAfterMidnightWaitsForTheNextReport") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), now: at(23, 59) + 59)
         #expect(events(&s, .wheel(1), now: at(0, day: 20) + 0.1).isEmpty && s.today?.day == 20261119)
@@ -80,6 +86,8 @@ import Testing
 
     /// Codex on #348: a feature used after midnight, while the day before waits, goes to the new day.
     @Test func aFeatureUsedJustAfterMidnightGoesToTheNewDay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFeatureUsedJustAfterMidnightGoesToTheNewDay") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), now: at(23, 59) + 59)
         #expect(events(&s, .used(.takeApart), now: at(0, day: 20)).isEmpty)
@@ -103,6 +111,8 @@ import Testing
 
     /// The safety net: a part of a day that already went out goes to today's night band.
     @Test func aPartOfAClosedDayGoesToTodaysNightBand() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPartOfAClosedDayGoesToTodaysNightBand") }
+
         var s = playing()
         s.today = DayUse(day: 20261120, weekday: 6)
         (s.dayPlayAt, s.dayTrack, s.dayPosition) = (at(23, 59) + 55, "l0", 1)
@@ -112,6 +122,8 @@ import Testing
 
     /// Jason 23:07 JST: the saved copy follows about once a minute, at a pause and at a quit.
     @Test func theDaySavesAboutOnceAMinuteAtAPauseAndAtAQuit() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDaySavesAboutOnceAMinuteAtAPauseAndAtAQuit") }
+
         var s = playing()
         var saves = 0
         for i in 0..<30 {
@@ -138,6 +150,8 @@ import Testing
 
     /// App Nap can slow the reports while myPod is hidden: the position says what played.
     @Test func slowReportsCountWhatPlayedAndASeekCountsNoMore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) slowReportsCountWhatPlayedAndASeekCountsNoMore") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), now: at(10))
         _ = events(&s, .position(21, generation: s.playGen), now: at(10) + 20)
@@ -153,6 +167,8 @@ import Testing
 
     /// The day keeps the service of its music, also after a switch on a later day.
     @Test func theDaySendsItsOwnService() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDaySendsItsOwnService") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), .play, now: at(10))  // a switch stops the music
         s.service = .appleMusic
@@ -162,6 +178,8 @@ import Testing
     }
 
     @Test func theFirstActionOfALaterDaySendsTheDayBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstActionOfALaterDaySendsTheDayBefore") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), .position(2, generation: s.playGen), now: at(23, 59))
         _ = events(&s, .used(.takeApart), .play, now: at(23, 59.5))  // the music stops before midnight
@@ -177,6 +195,8 @@ import Testing
 
     /// Jason 14:23 JST 11-22: `day_active` says the Color setting when the day is reported.
     @Test func theDaySaysTheColorWhenItIsReported() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDaySaysTheColorWhenItIsReported") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), .position(2, generation: s.playGen), now: at(23, 59))
         _ = events(&s, .play, now: at(23, 59.5))
@@ -187,6 +207,8 @@ import Testing
     }
 
     @Test func coverFlowSettingsAndSkinFeaturesSetTheirFlagOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowSettingsAndSkinFeaturesSetTheirFlagOnce") }
+
         var s = mainMenu()
         #expect(events(&s, .wheel(1), now: at(12)).isEmpty && s.today == nil)  // nothing to count: no day yet
         s.stack.append(Frame(screen: .coverFlow))
@@ -211,6 +233,8 @@ import Testing
     /// CLA-373 (Codex on #1003): on the phone, a change inside a Settings group counts as using
     /// Settings, as on the flat list.
     @Test func aChangeInASettingsGroupCountsAsSettings() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aChangeInASettingsGroupCountsAsSettings") }
+
         var s = mainMenu()
         s.platform = .phone
         s.stack.append(Frame(screen: .settings))
@@ -224,6 +248,8 @@ import Testing
     /// Jason 13:38 JST 11-23: of the day's songs, those that started with Shuffle on, and with
     /// Repeat not Off. They count where the songs count.
     @Test func songsCountShuffleAndRepeat() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) songsCountShuffleAndRepeat") }
+
         var s = playing()
         s.shuffle = true
         _ = events(&s, .position(1, generation: s.playGen), now: at(10))
@@ -245,6 +271,8 @@ import Testing
     /// Jason 13:38 JST 11-23: `day_active` says Clicker and Menu Bar as they are when the day is
     /// reported. CLA-219: Album Art is always `all`.
     @Test func theDaySaysClickerAndMenuBarWhenItIsReported() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDaySaysClickerAndMenuBarWhenItIsReported") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), now: at(23, 59))
         _ = events(&s, .play, now: at(23, 59.5))
@@ -260,6 +288,8 @@ import Testing
     }
 
     @Test func theDaySavesAndLoads() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDaySavesAndLoads") }
+
         var d = DayUse(day: 20261119, weekday: 5)
         d.songs = 3; d.bands = [0, 1.5, 1200.25, 0]; d.features = [.settings, .coverFlow]
         d.service = .appleMusic; d.views = [12.5, 0, 3]
@@ -289,6 +319,8 @@ import Testing
 
     /// Jason 23:58 JST: the time of each 3D view, its flag, the 30 min cap and the quit.
     @Test func the3DViewsCountTheirSecondsAndFlags() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) the3DViewsCountTheirSecondsAndFlags") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), now: at(10))
         _ = events(&s, .view3D(.turn, open: true), now: at(10) + 1)
@@ -311,6 +343,8 @@ import Testing
 
     /// CLA-162: window reports count visible seconds by area and screen, at most 90 s a gap.
     @Test func windowReportsCountWhereTheWindowIs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) windowReportsCountWhereTheWindowIs") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), now: at(10))
         let center = WindowSpot(area: 4, mainScreen: true, screens: 2, width: 1512, height: 982, display: 1)
@@ -341,6 +375,8 @@ import Testing
 
     /// A 3D view open over midnight: each part goes to its own day.
     @Test func a3DViewOverMidnightSplitsAtMidnight() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) a3DViewOverMidnightSplitsAtMidnight") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), .play, now: at(23, 59))  // music, then a pause
         _ = events(&s, .view3D(.apart, open: true), now: at(23, 59) + 50)
@@ -353,6 +389,8 @@ import Testing
     /// Codex on #352: an action after midnight, while a view is open, sends the day before once,
     /// with its part of the view; with music the same at the next report.
     @Test func aViewOpenOverMidnightSendsTheDayBeforeOnceWhole() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aViewOpenOverMidnightSendsTheDayBeforeOnceWhole") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), .play, now: at(23, 59))
         _ = events(&s, .view3D(.apart, open: true), now: at(23, 59) + 50)
@@ -373,6 +411,8 @@ import Testing
 
     /// Codex on #352: two views open over two midnights: each day gets the part of both.
     @Test func twoViewsOpenOverTwoMidnightsGiveEachDayItsPart() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) twoViewsOpenOverTwoMidnightsGiveEachDayItsPart") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), .play, now: at(23, 59))
         _ = events(&s, .view3D(.turn, open: true), .view3D(.apart, open: true), now: at(23, 59) + 50)
@@ -385,6 +425,8 @@ import Testing
     // CLA-182: the day's numbers go out at a normal quit.
 
     @Test func aQuitWithUseSendsTodayOnceAndStartsAgainFromZero() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aQuitWithUseSendsTodayOnceAndStartsAgainFromZero") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), now: at(10))
         _ = events(&s, .position(11, generation: s.playGen), now: at(10) + 10)
@@ -397,12 +439,16 @@ import Testing
     }
 
     @Test func aQuitWithNoUseSendsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aQuitWithNoUseSendsNothing") }
+
         var s = mainMenu()
         #expect(events(&s, .willQuit(openSeconds: nil), now: at(10)).isEmpty)
         #expect(s.today == nil)
     }
 
     @Test func aSecondRunOnTheSameDaySendsOnlyTheRest() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSecondRunOnTheSameDaySendsOnlyTheRest") }
+
         var s = playing()
         _ = events(&s, .position(1, generation: s.playGen), now: at(10))
         _ = events(&s, .position(11, generation: s.playGen), now: at(10) + 10)

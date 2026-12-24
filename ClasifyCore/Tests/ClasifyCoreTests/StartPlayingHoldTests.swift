@@ -13,6 +13,8 @@ import Testing
 
     /// Build 114, 23:28:09.85 to 23:28:11.35: paused for 1.5 s after `play()` ok.
     @Test func aPausedStatusInsideTheHoldReportsPlaying() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPausedStatusInsideTheHoldReportsPlaying") }
+
         #expect(check(.paused, at: 100.5) == .reportPlaying)
         #expect(check(.paused, at: 101.5) == .reportPlaying)
         #expect(check(.paused, at: 102.9) == .reportPlaying)
@@ -20,15 +22,21 @@ import Testing
 
     /// The engine drops the hold on `.over`, so a later "paused" reports at once.
     @Test func thePlayingStatusEndsTheHold() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePlayingStatusEndsTheHold") }
+
         #expect(check(.playing, at: 100.5) == .over)
     }
 
     @Test func theCapReportsPausedAndMarksTheLog() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCapReportsPausedAndMarksTheLog") }
+
         #expect(check(.paused, at: 103) == .timedOut(ms: 3000))
         #expect(check(.paused, at: 104.25) == .timedOut(ms: 4250))
     }
 
     @Test func ourOwnPauseANewLoadAndAStopEndItAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) ourOwnPauseANewLoadAndAStopEndItAtOnce") }
+
         #expect(check(.paused, wantsPlay: false, at: 100.5) == .over)
         #expect(check(.paused, load: 2, at: 100.5) == .over)
         #expect(check(.paused, stopped: true, at: 100.5) == .over)
@@ -36,6 +44,8 @@ import Testing
 
     /// A phone call during a start (interrupted) or a stopped queue shows at once, as today.
     @Test func anotherStatusEndsItAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anotherStatusEndsItAtOnce") }
+
         #expect(check(.other, at: 100.5) == .over)
     }
 }

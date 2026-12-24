@@ -34,6 +34,8 @@ import Testing
     }
 
     @Test func aLossCarriesTheTimelineThePlaceThePlayAndTheScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLossCarriesTheTimelineThePlaceThePlayAndTheScreen") }
+
         let store = store(playingState())
         store.send(.menu)
         clock.set(1_010)
@@ -53,6 +55,8 @@ import Testing
     /// CTO: a pause made on another device (the engine reports it, no myPod press) is in the
     /// timeline, and `state_s` says how long the pause held, past the 2 minutes.
     @Test func aPauseFromAnotherDeviceIsRecordedAndStateSecondsHasNoLimit() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPauseFromAnotherDeviceIsRecordedAndStateSecondsHasNoLimit") }
+
         let store = store(playingState())
         store.send(.menu)  // the first fact of the launch
         clock.set(1_010)
@@ -70,6 +74,8 @@ import Testing
 
     /// The action that is the problem does not reset its own `state_s`.
     @Test func stateSecondsIsTheStateBeforeTheProblem() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) stateSecondsIsTheStateBeforeTheProblem") }
+
         let store = store(playingState())
         store.send(.menu)
         clock.set(1_200)
@@ -81,12 +87,16 @@ import Testing
     }
 
     @Test func otherEventsGoOutAsBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) otherEventsGoOutAsBefore") }
+
         let store = store()
         store.send(.willQuit(openSeconds: 60))
         #expect(events.contains { $0.name == "app_closed" } && !events.contains { if case .problem = $0 { true } else { false } })
     }
 
     @Test func problemAfterComesTwoMinutesLaterWithBackAndPlaying() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) problemAfterComesTwoMinutesLaterWithBackAndPlaying") }
+
         let store = store(playingState())
         store.send(.controlLost(.stoppedInSpotify))
         clock.set(1_006.5)
@@ -109,6 +119,8 @@ import Testing
     /// Codex on #529: a late follow-up (the Mac slept) still has the 2 minutes after the problem,
     /// and the entries after those 2 minutes are not in it.
     @Test func aLateProblemAfterKeepsItsTwoMinutes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateProblemAfterKeepsItsTwoMinutes") }
+
         let store = store(playingState())
         store.send(.controlLost(.stoppedInSpotify))
         clock.set(1_006.5)
@@ -124,6 +136,8 @@ import Testing
 
     /// Codex on #529: a `.controlBack` with no loss open (a normal load) is not a recovery.
     @Test func backIsOnlyARealReturnOfControl() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) backIsOnlyARealReturnOfControl") }
+
         let store = store(playingState())
         store.track(.songCut(pos: 2, len: 200, service: .spotify), before: store.state, at: 1_000)
         store.send(.controlBack)
@@ -134,6 +148,8 @@ import Testing
 
     /// Codex on #529: `problem_after` names the problem's service, also after a switch.
     @Test func problemAfterKeepsTheProblemsService() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) problemAfterKeepsTheProblemsService") }
+
         let store = store(playingState())
         var problemState = store.state
         problemState.service = .appleMusic  // the service when the problem came; the store is on Spotify now
@@ -144,6 +160,8 @@ import Testing
     }
 
     @Test func aQuitSendsProblemAfterAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aQuitSendsProblemAfterAtOnce") }
+
         let store = store(playingState())
         store.send(.controlLost(.stoppedInSpotify))
         clock.set(1_030)
@@ -155,6 +173,8 @@ import Testing
 
     /// Codex on #529: a problem made while myPod quits gets its `problem_after` at once.
     @Test func aProblemAtTheQuitGetsProblemAfterAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aProblemAtTheQuitGetsProblemAfterAtOnce") }
+
         var s = playingState()
         s.quitting = true  // as after `.willQuit`, where a first Play's silent deadline can end
         let store = store(s)
@@ -167,6 +187,8 @@ import Testing
     /// Over it, the problem still goes out, with no timeline. An hour after the first ones,
     /// there is room again.
     @Test func atMostTenTimelinesAnHour() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) atMostTenTimelinesAnHour") }
+
         let store = store()
         for i in 0..<12 {
             clock.set(1_000 + Double(i) * 200)
@@ -187,6 +209,8 @@ import Testing
     }
 
     @Test func eachEventKindThatIsAProblem() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) eachEventKindThatIsAProblem") }
+
         #expect(BetaEvent.controlLost(.otherDevice, service: .spotify).isProblem)
         #expect(BetaEvent.useError(.songNotPlayed, offline: false, service: .spotify).isProblem)
         #expect(BetaEvent.useError(.listNotLoaded, offline: false, service: .spotify).isProblem)
@@ -200,6 +224,8 @@ import Testing
 /// CLA-203: `song_cut`, the song that `songs_cut` counts, as its own event.
 extension DayActiveTests {
     @Test func aCutSongIsItsOwnEventWithItsPlaceAndLength() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCutSongIsItsOwnEventWithItsPlaceAndLength") }
+
         var s = started()
         let sent = events(&s, .trackChanged("l1", playing: true, generation: s.playGen), now: at(10) + 2)
         guard let cut = sent.first(where: { $0.name == "song_cut" }) else { Issue.record("no song_cut"); return }
@@ -212,6 +238,8 @@ extension DayActiveTests {
 
 /// At most 3 `song_cut` a launch.
 @MainActor @Test func atMostThreeCutSongsALaunch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) atMostThreeCutSongsALaunch") }
+
     let store = Store(player: FakePlayer(), library: FakeLibrary(), state: mainMenu(), env: Dependencies(now: { 1 }, random: { _ in 0 }))
     let sent = ProblemEventTests.Sent()
     store.onBetaEvent = { event in sent.events.append(event) }

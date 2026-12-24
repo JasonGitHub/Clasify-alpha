@@ -13,6 +13,8 @@ import Testing
     }
 
     @Test func aFreeAccountSeesThePremiumScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFreeAccountSeesThePremiumScreen") }
+
         let s = onPremium()
         #expect(s.stack == [Frame(screen: .premium)] && !s.signedIn && !s.restoring)
         #expect(s.rows(for: s.top) == [.checkPremium, .getPremium, .premiumLogOut] && s.top.sel == 0)
@@ -24,6 +26,8 @@ import Testing
     }
 
     @Test func checkAgainWithNoPremiumChangesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) checkAgainWithNoPremiumChangesNothing") }
+
         var s = onPremium()
         let token = s.authAttempt + 1
         #expect(send(&s, .select, now: 200) == [.restoreSession(token: token)])
@@ -36,6 +40,8 @@ import Testing
     }
 
     @Test func checkAgainFindsPremiumAndGoesOn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) checkAgainFindsPremiumAndGoesOn") }
+
         var s = onPremium()
         send(&s, .select, now: 200)
         #expect(send(&s, .restored(token: s.authAttempt, ok: true), now: 300) == [.prefetch])
@@ -54,18 +60,24 @@ import Testing
     }
 
     @Test func checkAgainThatFailsChangesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) checkAgainThatFailsChangesNothing") }
+
         var s = onPremium()
         send(&s, .select, .restored(token: s.authAttempt + 1, ok: false))
         #expect(s.stack == [Frame(screen: .premium)] && !s.restoring && !s.signedIn && s.toast.isEmpty)
     }
 
     @Test func getPremiumOpensTheBrowser() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) getPremiumOpensTheBrowser") }
+
         var s = onPremium()
         #expect(send(&s, .wheel(1), .select) == [.getPremium])
         #expect(s.top.screen == .premium && s.top.sel == 1)
     }
 
     @Test func logOutAndMenuGoBackToTheLogin() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) logOutAndMenuGoBackToTheLogin") }
+
         for keys: [Action] in [[.wheel(2), .select], [.menu]] {
             var s = onPremium()
             send(&s, .select)  // a "Check again" that still runs
@@ -79,6 +91,8 @@ import Testing
     }
 
     @Test func aLateResultOfAnOlderLoginIsDropped() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateResultOfAnOlderLoginIsDropped") }
+
         // "Open browser again" starts a new login. The older one ends late as not Premium.
         var s = afterSetup()
         send(&s, .select)  // Log in with Spotify
@@ -100,6 +114,8 @@ import Testing
     }
 
     @Test func aStoredFreeLoginShowsThePremiumScreenAtLaunch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStoredFreeLoginShowsThePremiumScreenAtLaunch") }
+
         var s = afterSetup()
         send(&s, .launch)
         send(&s, .notPremium(token: s.authAttempt))
@@ -112,6 +128,8 @@ import Testing
     }
 
     @Test func aSessionThatFindsOutLaterShowsThePremiumScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSessionThatFindsOutLaterShowsThePremiumScreen") }
+
         var s = playing()
         #expect(send(&s, .notPremium(token: nil)) == [.stop])
         #expect(s.stack == [Frame(screen: .premium)] && !s.signedIn && s.current == nil && s.library.isEmpty)

@@ -26,6 +26,8 @@ import Testing
     }
 
     @Test func listsAreReadOneAtATimeInOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) listsAreReadOneAtATimeInOrder") }
+
         var s = mainMenu()
         s.searchOn = true
         // The main menu's cover read of Liked Songs runs: Search waits for it.
@@ -45,6 +47,8 @@ import Testing
     }
 
     @Test func aFailedReadIsSkippedUntilSearchOpensAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedReadIsSkippedUntilSearchOpensAgain") }
+
         var s = spotify()
         #expect(openSearch(&s) == [.readArtTracks(token: 2, playlist: "focus")])
         #expect(send(&s, .artTracksRead(token: 2, playlist: "focus", tracks: nil)) == [.readArtTracks(token: 3, playlist: "drive")])
@@ -56,6 +60,8 @@ import Testing
     }
 
     @Test func leavingSearchStartsNoNewReadAndTheReadInFlightLands() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) leavingSearchStartsNoNewReadAndTheReadInFlightLands") }
+
         var s = spotify()
         openSearch(&s)
         send(&s, .menu)
@@ -64,6 +70,8 @@ import Testing
     }
 
     @Test func aListThatAnOpenReadsGetsNoSecondRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aListThatAnOpenReadsGetsNoSecondRead") }
+
         var s = spotify()
         s.stack.append(Frame(screen: .search))
         s.stack.append(Frame(screen: .tracks(playlist: "focus"), loading: true, token: 9))  // opened from Search
@@ -74,6 +82,8 @@ import Testing
 
     /// A sign-out drops the old account's answer; Search on the next login reads its library.
     @Test func aSignOutDropsTheOldAnswer() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSignOutDropsTheOldAnswer") }
+
         var s = spotify()
         openSearch(&s)  // Focus, token 2
         send(&s, .expire)
@@ -85,6 +95,8 @@ import Testing
     /// A service switch drops the old service's answer, and Search on the new service reads
     /// the new library, with its artists.
     @Test func aServiceSwitchDropsTheOldAnswer() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aServiceSwitchDropsTheOldAnswer") }
+
         var s = spotify()
         openSearch(&s)  // Focus, token 2
         send(&s, .menu)
@@ -103,6 +115,8 @@ import Testing
     /// Apple Music and On This Mac have an artist list: Search reads it once, after the albums
     /// list and the playlist list. Spotify's comes from Liked Songs (CLA-195, `SpotifyArtistsTests`).
     @Test func appleMusicAndOnThisMacReadTheArtists() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) appleMusicAndOnThisMacReadTheArtists") }
+
         for service in [MusicService.appleMusic, .local] {
             var s = mainMenu()
             s.searchOn = true; s.service = service; s.words = service == .local ? .local : .appleMusic
@@ -120,6 +134,8 @@ import Testing
 
     /// Offline, nothing is read; back online, the reads go on.
     @Test func offlineReadsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineReadsNothing") }
+
         var s = spotify()
         s.offline = true
         #expect(openSearch(&s).isEmpty)
@@ -130,6 +146,8 @@ import Testing
     /// CTO on #457: while reads arrive, the index is made again at most once a second. A key
     /// in between asks the last index; the app sends `.tick` when the wait is over.
     @Test func theIndexIsMadeAgainAtMostOnceASecond() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theIndexIsMadeAgainAtMostOnceASecond") }
+
         var s = spotify()
         openSearch(&s)  // at 100: the index is made; Focus is read
         send(&s, .searchType("f"), .searchType("0"), now: 100.2)
@@ -151,6 +169,8 @@ import Testing
     /// Late results move nothing under the person: the selected row stays on its song when
     /// rows come in above it.
     @Test func theSelectionStaysOnItsResultWhenRowsComeInAbove() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSelectionStaysOnItsResultWhenRowsComeInAbove") }
+
         var s = spotify()
         s.library[s.library.firstIndex { $0.id == "focus" }!] = focus; s.loadedTracks.insert("focus")
         openSearch(&s)  // Drive is read

@@ -12,6 +12,8 @@ import Testing
     }
 
     @Test func aQuitSendsTheMinutesOpenTheScreenAndTheService() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aQuitSendsTheMinutesOpenTheScreenAndTheService") }
+
         var s = mainMenu()
         let sent = events(&s, .willQuit(openSeconds: 90))
         #expect(sent == [.appClosed(minutes: 1.5, screen: "main_menu", service: .spotify)])
@@ -24,6 +26,8 @@ import Testing
     }
 
     @Test func withNoOpenTimeTheMinutesAreLeftOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withNoOpenTimeTheMinutesAreLeftOut") }
+
         var s = mainMenu()
         let sent = events(&s, .willQuit(openSeconds: nil))
         #expect(sent == [.appClosed(minutes: nil, screen: "main_menu", service: .spotify)])
@@ -31,6 +35,8 @@ import Testing
     }
 
     @Test func itNamesOnlyTheKindOfScreenNeverTheList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) itNamesOnlyTheKindOfScreenNeverTheList") }
+
         var s = mainMenu()
         s.stack.append(Frame(screen: .tracks(playlist: "My secret list")))
         #expect(events(&s, .willQuit(openSeconds: 60)) == [.appClosed(minutes: 1, screen: "songs", service: .spotify)])
@@ -40,6 +46,8 @@ import Testing
     }
 
     @Test func itComesAfterTheDayOfTheSameQuit() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) itComesAfterTheDayOfTheSameQuit") }
+
         var s = mainMenu()
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "l0"); s.isPlaying = true
         _ = events(&s, .position(1, generation: s.playGen), now: 1_000)
@@ -48,6 +56,8 @@ import Testing
     }
 
     @Test func everyScreenHasAShortFixedName() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) everyScreenHasAShortFixedName") }
+
         let screens: [Screen] = [
             .login, .auth, .main, .playlists, .albums, .tracks(playlist: "x"), .settings, .confirm, .about, .now, .coverFlow,
             .albumPanel(album: "x"), .hello, .color, .spotifyApp, .yourMusic, .loginFailed, .loggedIn, .premium, .pickMusic,

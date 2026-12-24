@@ -12,6 +12,8 @@ import Testing
     }
 
     @Test func aLossAfterTheQuitIsNotSent() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLossAfterTheQuitIsNotSent") }
+
         var s = mainMenu()
         #expect(!s.quitting)
         _ = events(&s, .willQuit(openSeconds: 60))
@@ -22,6 +24,8 @@ import Testing
     }
 
     @Test func aLossBeforeTheQuitIsSent() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLossBeforeTheQuitIsSent") }
+
         var s = mainMenu()
         #expect(events(&s, .controlLost(.spotifyQuit), now: 990) == [.controlLost(.spotifyQuit, service: .spotify)])
         let quit = events(&s, .willQuit(openSeconds: 60))

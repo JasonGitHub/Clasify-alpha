@@ -12,11 +12,15 @@ import Testing
     }
 
     @Test func onlyThePhoneHasTheSwitch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneHasTheSwitch") }
+
         #expect(Features(.phone).noSubscriptionLogin)
         #expect(!Features(.mac).noSubscriptionLogin && !Features(.macStore).noSubscriptionLogin)
     }
 
     @Test func onlyANoSubscriptionAnswerOnThePhonesAppleMusicPasses() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyANoSubscriptionAnswerOnThePhonesAppleMusicPasses") }
+
         let phone = phone()
         #expect(Store.passes(.notPremium, phone))
         #expect(!Store.passes(.denied, phone) && !Store.passes(.failed, phone) && !Store.passes(.ok, phone))
@@ -44,6 +48,8 @@ import Testing
     /// The Store's login and restore answers go through `passing`: on the phone a "no
     /// subscription" answer becomes a login that worked, on the Mac it stays.
     @MainActor @Test func theStoreLetsThePhoneInAndKeepsTheMacOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreLetsThePhoneInAndKeepsTheMacOut") }
+
         let env = Dependencies(now: { 0 }, random: { _ in 0 })
         let phoneStore = Store(player: FakePlayer(), library: FakeLibrary(), state: phone(), env: env,
                                platform: .phone)  // the init sets the platform; .mac is its default

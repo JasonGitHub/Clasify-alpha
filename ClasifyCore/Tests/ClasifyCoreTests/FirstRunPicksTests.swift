@@ -20,6 +20,8 @@ import Testing
     }
 
     @Test func theSlotsAreTheMocks() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSlotsAreTheMocks") }
+
         let slots = FirstRunPicks.slots
         #expect(slots.count == 90 && slots.enumerated().allSatisfy { $0.element.lane == $0.offset % 2 })
         // Seed 31: the mock's first slot.
@@ -109,6 +111,8 @@ import Testing
     }
 
     @Test func noAlbumComesNextToItselfByPlaceWhilePicturesLoad() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noAlbumComesNextToItselfByPlaceWhilePicturesLoad") }
+
         func list(_ n: Int) -> [String] { (0..<n).map { "album-\($0)" } }
         #expect(Self.byPlaceDiffer(15, covers: { _ in list(15) }) { _, _ in ["album-0", "album-1"] })
         #expect(Self.byPlaceDiffer(103, covers: { _ in list(103) }) { t, c in Set(c.enumerated().filter { t >= 3 || $0.offset % 3 == 0 }.map(\.element)) })
@@ -120,6 +124,8 @@ import Testing
     /// A read that changes the album count (10, then 200 at 3 s) never makes a card jump: each
     /// slot keeps the speed rule it started with.
     @Test func aCardKeepsItsSpeedWhenTheAlbumCountChanges() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCardKeepsItsSpeedWhenTheAlbumCountChanges") }
+
         var picks = FirstRunPicks(), last: [Int: Double] = [:]
         let small = (0..<10).map { "album-\($0)" }, large = (0..<103).map { "album-\($0)" }
         for f in 0...(10 * 60) {
@@ -136,6 +142,8 @@ import Testing
     /// Codex on #1057: while some pictures are not in memory, the covers drawn still never repeat
     /// next to each other on a wave (2 albums, one in: a wave shows it with gaps, not a run).
     @Test func noRepeatNextToItselfWhilePicturesLoad() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noRepeatNextToItselfWhilePicturesLoad") }
+
         let two = Self.run(2) { _ in [0] }
         #expect(Self.noNeighbourRepeats(two.picks) && two.picks.drawn == 2 && two.picks.empty > 0)
         let few = Self.run(15) { t in t < 4 ? Set(stride(from: 0, to: 15, by: 4)) : Set(0..<15) }
@@ -145,6 +153,8 @@ import Testing
     }
 
     @Test func twoAlbumsTakeTurnsOnEachWave() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) twoAlbumsTakeTurnsOnEachWave") }
+
         #expect((0..<8).map { FirstRunPicks.album(for: $0, count: 2)! } == [0, 1, 1, 0, 0, 1, 1, 0])
         #expect((0..<6).map { FirstRunPicks.album(for: $0, count: 15)! } == [0, 1, 2, 3, 4, 5])
         #expect(FirstRunPicks.album(for: 16, count: 15) == 1 && FirstRunPicks.album(for: 3, count: 0) == nil)
@@ -153,6 +163,8 @@ import Testing
     /// A picture that comes late never pops into a slot on the screen: the slot that found none
     /// stays empty; the next slots take the albums that are in by then, in list order.
     @Test func aLatePictureDoesNotPopIn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLatePictureDoesNotPopIn") }
+
         let (picks, frames, _) = Self.run(185) { t in t < 3 ? Set(stride(from: 0, to: 103, by: 3)) : Set(0..<103) }
         let early = frames[Int(2.9 * 60)].map(\.cover)
         #expect(!early.isEmpty && early.allSatisfy { Int($0.dropFirst(6))! % 3 == 0 })
@@ -170,6 +182,8 @@ import Testing
     }
 
     @Test func aSlotKeepsItsAnswer() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSlotKeepsItsAnswer") }
+
         var picks = FirstRunPicks()
         #expect(picks.pick(1, covers: ["a", "b", "c"], ready: ["b"], onScreen: []) == "b")
         #expect(picks.pick(1, covers: ["a", "b", "c"], ready: [], onScreen: []) == "b")
@@ -184,12 +198,16 @@ import Testing
     }
 
     @Test func theFlowLineHasCountsOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFlowLineHasCountsOnly") }
+
         #expect(FirstRunPicks.flowLine(albums: 185, shown: 24, empty: 0, again: 0)
             == "first run flow: 185 albums, 24 covers shown, 0 empty, 0 again")
         #expect(FirstRunPicks.flowLine(albums: 1, shown: 2, empty: 9, again: 1) == "first run flow: 1 album, 2 covers shown, 9 empty, 1 again")
     }
 
     @Test func theSameAlbumNameAndArtistIsOneAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSameAlbumNameAndArtistIsOneAlbum") }
+
         let a = FirstRunAlbum(cover: "lib-1", name: "Blue Train", artist: "John Coltrane")
         let b = FirstRunAlbum(cover: "song-9", name: " blue train", artist: "JOHN COLTRANE ")
         let c = FirstRunAlbum(cover: "lib-2", name: "Blue Train", artist: "Someone Else")
@@ -201,10 +219,14 @@ import Testing
     }
 
     @Test func theReadAsksForMoreAlbumsThanSlots() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theReadAsksForMoreAlbumsThanSlots") }
+
         #expect(FirstRunFlow.coverLimit == 103 && FirstRunPicks.slots.count < FirstRunFlow.coverLimit)
     }
 
     @Test func theLogLineHasCountsAndTimesOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLogLineHasCountsAndTimesOnly") }
+
         #expect(FirstRunPicks.logLine(albums: 185, knownMs: 640, atPen: 40, atPenOf: 103, atEnd: 103)
             == "first run covers: 185 albums read, known at 640 ms, loaded at the pen start 40 of 103, 103 at the end")
         #expect(FirstRunPicks.logLine(albums: 0, knownMs: nil, atPen: 0, atPenOf: 0, atEnd: 0)
@@ -216,6 +238,8 @@ import Testing
     /// song the album artist of the album of that title in its album read, so it keys the same
     /// and takes one song of the compilation. A title with no album read keeps the song artist.
     @Test func aCompilationIsOneAlbumWithTheFirstReadsKey() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCompilationIsOneAlbumWithTheFirstReadsKey") }
+
         let albums: [(name: String, artist: String)] = [("Now 100", "Various Artists"), ("Blue", "Joni Mitchell"),
                                                         ("Greatest Hits", "Queen"), ("Greatest Hits", "ABBA")]
         let songs: [(album: String?, artist: String)] = [
@@ -235,6 +259,8 @@ import Testing
     /// that reached its limit may have more albums past it: then the limit counts, as on main
     /// where the first read sees them all.
     @Test func theAlbumCountForThePlacesLeavesOutAlbumsWithNoArt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theAlbumCountForThePlacesLeavesOutAlbumsWithNoArt") }
+
         let sixty = (0..<60).map { $0 % 3 != 0 }  // 20 of 60 with no artwork
         #expect(FirstRunAlbum.placeCount(hasArt: sixty, limit: 103) == 40)
         #expect(FirstRunAlbum.placeCount(hasArt: Array(repeating: true, count: 29), limit: 103) == 29)
@@ -246,6 +272,8 @@ import Testing
     /// the key the first read gives the same song's album (album name + song artist). Songs with
     /// no album name are left to the first read.
     @Test func theSmallSongReadTakesOneSongPerAlbumWithTheFirstReadsKey() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSmallSongReadTakesOneSongPerAlbumWithTheFirstReadsKey") }
+
         let songs: [(album: String?, artist: String)] = [
             ("Blue Train", "John Coltrane"), (" blue train", "JOHN COLTRANE "), (nil, "x"), ("", "x"),
             ("Kind of Blue", "Miles Davis"), ("Blue Train", "Lee Morgan"), ("Giant Steps", "John Coltrane"),

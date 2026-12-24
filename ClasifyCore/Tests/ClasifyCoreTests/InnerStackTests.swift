@@ -13,6 +13,8 @@ import Testing
     }
 
     @Test func theFoldAndTheInnerActionsUseLessStackThanATestThreadHas() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFoldAndTheInnerActionsUseLessStackThanATestThreadHas") }
+
         let wide = InnerAlbumsTests.wide()
         var open = wide
         send(&open, .flowTap(index: 0))

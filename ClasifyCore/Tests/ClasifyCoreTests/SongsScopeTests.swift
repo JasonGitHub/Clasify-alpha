@@ -20,6 +20,8 @@ import Testing
     static let merged = (0..<5).map { Track(id: "applemusic:song:\($0)", title: "S\($0)", artist: "x", duration: 30) }
 
     @Test func allIsTheDefault() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) allIsTheDefault") }
+
         #expect(AppState().songsScope == .all && Settings().songsScope == .all)
         var s = mainMenu()
         send(&s, .libraryWords(.appleMusic))
@@ -27,12 +29,16 @@ import Testing
     }
 
     @Test func libraryOnlyPlaysAsBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) libraryOnlyPlaysAsBefore") }
+
         var s = appleMusic(.libraryOnly)
         #expect(s.shuffleTarget == Playlist.songsID)
         #expect(shuffleRow(&s) == [.fetchTracks(token: 1, playlist: Playlist.songsID)])
     }
 
     @Test func allReadsTheMergedListOnceAndShufflesIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) allReadsTheMergedListOnceAndShufflesIt") }
+
         var s = appleMusic()
         #expect(s.shuffleTarget == Playlist.allSongsID)
         #expect(shuffleRow(&s) == [.fetchTracks(token: 1, playlist: Playlist.allSongsID)])
@@ -47,11 +53,15 @@ import Testing
     }
 
     @Test func playWithNothingToResumeShufflesAllToo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playWithNothingToResumeShufflesAllToo") }
+
         var s = appleMusic()
         #expect(send(&s, .play) == [.fetchTracks(token: 1, playlist: Playlist.allSongsID)])
     }
 
     @Test func theMergedListIsNeverARowOrACount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMergedListIsNeverARowOrACount") }
+
         var s = appleMusic()
         shuffleRow(&s)
         send(&s, .tracksLoaded(token: 1, playlist: Playlist.allSongsID, tracks: Self.merged))
@@ -62,6 +72,8 @@ import Testing
     }
 
     @Test func missingSongsNeverStart() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) missingSongsNeverStart") }
+
         var s = appleMusic()
         shuffleRow(&s)
         var tracks = Self.merged.map { var t = $0; t.missing = true; return t }
@@ -71,6 +83,8 @@ import Testing
     }
 
     @Test func offlineShowsTheToastAndReadsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineShowsTheToastAndReadsNothing") }
+
         var s = appleMusic()
         send(&s, .offline(true))
         #expect(shuffleRow(&s) == [])
@@ -78,6 +92,8 @@ import Testing
     }
 
     @Test func aStaleReadStartsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStaleReadStartsNothing") }
+
         var s = appleMusic()
         shuffleRow(&s)
         send(&s, .menu)  // left the loading list
@@ -86,6 +102,8 @@ import Testing
     }
 
     @Test func aFailedReadStaysOnItsScreenAndPlaysNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedReadStaysOnItsScreenAndPlaysNothing") }
+
         var s = appleMusic()
         shuffleRow(&s)
         send(&s, .tracksLoaded(token: 1, playlist: Playlist.allSongsID, tracks: nil))
@@ -95,6 +113,8 @@ import Testing
     static let refreshMerged = Effect.refreshTracks(playlist: Playlist.allSongsID)
 
     @Test func newsOfAnotherListMakesTheMergedListReadAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) newsOfAnotherListMakesTheMergedListReadAgain") }
+
         var s = appleMusic()
         shuffleRow(&s)
         send(&s, .tracksLoaded(token: 1, playlist: Playlist.allSongsID, tracks: Self.merged), .menu, .menu)
@@ -125,6 +145,8 @@ import Testing
     /// Repeat work (build 138: 5 playlist rereads in 16 s, all the same): a reread that brings
     /// the same playlist list is no change, so the merged list stays read.
     @Test func aPlaylistRereadWithTheSameListKeepsTheMergedListRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlaylistRereadWithTheSameListKeepsTheMergedListRead") }
+
         var s = mergedRead()
         let readAt = s.readAt[Playlist.allSongsID]
         s.refreshing.insert(AppState.readKey(.playlists))
@@ -134,6 +156,8 @@ import Testing
     }
 
     @Test func aRenamedPlaylistStillMakesTheMergedListStale() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRenamedPlaylistStillMakesTheMergedListStale") }
+
         var s = mergedRead()
         s.refreshing.insert(AppState.readKey(.playlists))
         send(&s, .playlistsRefreshed(playlistList(s, renaming: "applemusic:playlist:p")))
@@ -141,6 +165,8 @@ import Testing
     }
 
     @Test func aPlaylistThatLeftStillMakesTheMergedListStale() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlaylistThatLeftStillMakesTheMergedListStale") }
+
         var s = mergedRead()
         s.refreshing.insert(AppState.readKey(.playlists))
         send(&s, .playlistsRefreshed(playlistList(s).filter { $0.id != "applemusic:playlist:p" }))
@@ -148,6 +174,8 @@ import Testing
     }
 
     @Test func aFirstReadOfAnotherListKeepsTheMergedListRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFirstReadOfAnotherListKeepsTheMergedListRead") }
+
         var s = mergedRead()
         s.artReads["applemusic:playlist:p"] = 7
         send(&s, .artTracksRead(token: 7, playlist: "applemusic:playlist:p", tracks: [Self.merged[0]]))  // main menu covers
@@ -156,6 +184,8 @@ import Testing
     }
 
     @Test func aRefreshWithTheSameSongsKeepsTheMergedListRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRefreshWithTheSameSongsKeepsTheMergedListRead") }
+
         var s = mergedRead()
         send(&s, .tracksRefreshed(playlist: "applemusic:playlist:p", tracks: [Self.merged[0]]))
         #expect(s.readAt[Playlist.allSongsID] != nil)
@@ -164,6 +194,8 @@ import Testing
     }
 
     @Test func aRefreshThatChangesAPlaylistMakesTheMergedListStale() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRefreshThatChangesAPlaylistMakesTheMergedListStale") }
+
         var s = mergedRead()
         send(&s, .menu)  // Now Playing, then the main menu
         send(&s, .tracksRefreshed(playlist: "applemusic:playlist:p", tracks: [Self.merged[0], Self.merged[1]]))
@@ -172,6 +204,8 @@ import Testing
     }
 
     @Test func theSongsScreenKeepsItsRowsWhenTheMergedListGetsOld() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSongsScreenKeepsItsRowsWhenTheMergedListGetsOld") }
+
         var s = appleMusic()
         s.library.append(Playlist(id: "applemusic:playlist:p", name: "P", tracks: [Self.merged[0]]))
         songsRow(&s)
@@ -183,6 +217,8 @@ import Testing
     }
 
     @Test func aLibraryStaleWhileTheMergedListShowsReadsItAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLibraryStaleWhileTheMergedListShowsReadsItAgain") }
+
         var s = appleMusic()
         songsRow(&s)
         send(&s, .tracksLoaded(token: 1, playlist: Playlist.allSongsID, tracks: Self.merged))
@@ -193,6 +229,8 @@ import Testing
     }
 
     @Test func theRowIsAfterRepeatOnAppleMusicOnlyAndCycles() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRowIsAfterRepeatOnAppleMusicOnlyAndCycles") }
+
         var s = appleMusic(.libraryOnly)
         let rows = s.rows(for: Frame(screen: .settings))
         #expect(rows.firstIndex(of: .songsScope) == rows.firstIndex(of: .repeatMode).map { $0 + 1 })
@@ -210,12 +248,16 @@ import Testing
     }
 
     @Test func allOnSpotifyPlaysLikedSongsAsBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) allOnSpotifyPlaysLikedSongsAsBefore") }
+
         var s = mainMenu()
         s.songsScope = .all  // set on Apple Music, then a switch to Spotify
         #expect(s.shuffleTarget == Playlist.likedSongsID)
     }
 
     @Test func theSettingIsSavedAndRestored() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSettingIsSavedAndRestored") }
+
         let store = FakeSettings()
         var s = appleMusic()
         s.settings.save(to: store)
@@ -238,12 +280,16 @@ import Testing
     }
 
     @Test func theSongsRowOpensTheLibrarySongsWithLibraryOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSongsRowOpensTheLibrarySongsWithLibraryOnly") }
+
         var s = appleMusic(.libraryOnly)
         #expect(songsRow(&s) == [.fetchTracks(token: 1, playlist: Playlist.songsID)])
         #expect(s.top.screen == .tracks(playlist: Playlist.songsID))
     }
 
     @Test func theSongsRowOpensTheMergedListWithAll() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSongsRowOpensTheMergedListWithAll") }
+
         var s = appleMusic()
         #expect(songsRow(&s) == [.fetchTracks(token: 1, playlist: Playlist.allSongsID)])
         #expect(s.top.screen == .tracks(playlist: Playlist.allSongsID) && s.listName(Playlist.allSongsID) == "Songs")
@@ -255,6 +301,8 @@ import Testing
     }
 
     @Test func theMergedListIsInTheSongsListsTitleOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMergedListIsInTheSongsListsTitleOrder") }
+
         // The `Library` adds the playlists' songs after the library's, then sorts by title, as Songs.
         let library = [Track(id: "a", title: "Banana", artist: "", duration: 1), Track(id: "b", title: "apple", artist: "", duration: 1)]
         let playlistOnly = [Track(id: "c", title: "Cherry", artist: "", duration: 1), Track(id: "d", title: "Avocado", artist: "", duration: 1)]
@@ -262,6 +310,8 @@ import Testing
     }
 
     @Test func searchStaysOnTheLibrarySongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) searchStaysOnTheLibrarySongs") }
+
         var s = appleMusic()
         shuffleRow(&s)
         send(&s, .tracksLoaded(token: 1, playlist: Playlist.allSongsID, tracks: Self.merged))
@@ -269,6 +319,8 @@ import Testing
     }
 
     @Test func changingTheSettingWhilePlayingKeepsTheSongPlaying() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) changingTheSettingWhilePlayingKeepsTheSongPlaying") }
+
         var s = appleMusic()
         shuffleRow(&s)
         send(&s, .tracksLoaded(token: 1, playlist: Playlist.allSongsID, tracks: Self.merged))

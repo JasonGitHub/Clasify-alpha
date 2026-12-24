@@ -34,6 +34,8 @@ import Testing
     func covers(_ s: AppState) -> Set<String> { Set(s.artPool.compactMap(\.coverID)) }
 
     @Test func theDefaultCoversAreCoverFlowsAlbumsAndPlaylists() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDefaultCoversAreCoverFlowsAlbumsAndPlaylists") }
+
         var s = appleMusic()
         #expect(s.coverFlowShows == .all && s.songsScope == .all)
         #expect(covers(s) == ["c0", "c1", "o1", "pc"])
@@ -47,6 +49,8 @@ import Testing
     /// The CTO's ask: an album that is in the library and also comes as a playlist's cover is in
     /// the pool once.
     @Test func aCoverThatTwoShareIsInOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoverThatTwoShareIsInOnce") }
+
         let s = appleMusic()
         #expect(s.artPool.filter { $0.coverID == "c0" }.count == 1)
         #expect(s.artPool.count == 4)
@@ -54,12 +58,16 @@ import Testing
     }
 
     @Test func albumsOnlyLeavesThePlaylistsOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) albumsOnlyLeavesThePlaylistsOut") }
+
         var s = appleMusic()
         s.coverFlowShows = .albumsOnly
         #expect(covers(s) == ["c0", "c1", "o1"])
     }
 
     @Test func libraryOnlyLeavesTheOutsideAlbumsOut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) libraryOnlyLeavesTheOutsideAlbumsOut") }
+
         var s = appleMusic()
         s.songsScope = .libraryOnly
         #expect(covers(s) == ["c0", "c1", "pc"])
@@ -67,6 +75,8 @@ import Testing
 
     /// A playlist with no own picture takes its first song's cover, as in Cover Flow (CLA-254).
     @Test func aPlaylistWithNoPictureTakesItsFirstSongsCover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlaylistWithNoPictureTakesItsFirstSongsCover") }
+
         var s = appleMusic()
         let song = Track(id: "p", title: "p", artist: "b", duration: 100, coverID: "song-cover", largeCoverID: "song-large")
         s.library[3] = Playlist(id: Self.abba, name: "Abba Mix", tracks: [song], trackCount: 1)
@@ -78,6 +88,8 @@ import Testing
     /// Spotify has no outside albums and no playlist covers in Cover Flow: the covers of its
     /// Liked Songs, as before.
     @Test func spotifyKeepsItsLikedSongsCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) spotifyKeepsItsLikedSongsCovers") }
+
         var s = mainMenu()
         s.artRow = nil
         let liked = (0..<4).map { i in
@@ -93,6 +105,8 @@ import Testing
 
     /// An album whose songs have different covers shows its first song's, as in Cover Flow.
     @Test func anAlbumGivesTheCoverThatCoverFlowShows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumGivesTheCoverThatCoverFlowShows") }
+
         var s = appleMusic()
         let album = Album(id: "applemusic:album:0", name: "Blue")
         s.library[0].tracks.append(Track(id: "t9", title: "t9", artist: "a", duration: 100, coverID: "c9", album: album))
@@ -101,6 +115,8 @@ import Testing
 
     /// The pool is kept until an input changes, so `refreshArt` does not build it each time.
     @Test func thePoolIsKeptUntilTheLibraryChanges() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePoolIsKeptUntilTheLibraryChanges") }
+
         var s = appleMusic()
         #expect(covers(s).contains("pc"))
         s.library[2].coverID = "pc2"

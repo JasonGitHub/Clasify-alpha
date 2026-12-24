@@ -7,6 +7,8 @@ import Testing
     /// to the last, one letter at a time, lands on the first album of every letter in order, and
     /// on nothing else.
     @Test func aLetterWalkLandsOnEachFirstInOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLetterWalkLandsOnEachFirstInOrder") }
+
         let names = ["1989", "2046", "Abba", "abbey", "Air", "Ä la carte", "Beck", "björk", "Cake", "Cher", "Ça va",
                      "Doves", "The Doors", "Eno", "Zero", "Zoo", "ÉPI", "Écho", "_x", "Ölé", "Ömer"]
         let albums = withCoverFlow(names).coverFlowAlbums

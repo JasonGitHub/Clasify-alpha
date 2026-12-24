@@ -15,6 +15,8 @@ import Testing
     }
 
     @Test func twentySecondsWithNoTouchMakeTheScreenDarkAfterNowPlayingAtTen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) twentySecondsWithNoTouchMakeTheScreenDarkAfterNowPlayingAtTen") }
+
         var s = phoneOn()
         #expect(s.lastTouchAt == 100 && !s.darkDue(at: 119.9) && s.darkDue(at: 120))
         send(&s, .tick, now: 110)  // 10 s: Now Playing opens, as built
@@ -27,6 +29,8 @@ import Testing
     }
 
     @Test func offTheMacAndAStopOfTwoMinutesNeverGoDark() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offTheMacAndAStopOfTwoMinutesNeverGoDark") }
+
         var off = phoneOn()
         off.keepScreenOn = false
         send(&off, .tick, now: 500)
@@ -49,6 +53,8 @@ import Testing
     /// 2 minutes, auto-lock is on again but the dark screen stays dark, so the phone locks from
     /// dark. A touch lights it as always.
     @Test func afterTwoMinutesStoppedTheDarkScreenStaysDarkAndThePhoneMayLock() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) afterTwoMinutesStoppedTheDarkScreenStaysDarkAndThePhoneMayLock") }
+
         var s = phoneOn()
         send(&s, .tick, now: 120)
         #expect(s.backlightDark)
@@ -66,6 +72,8 @@ import Testing
     /// CLA-317: the music plays again while dark past the 2 minutes (the lock card, headphones):
     /// the screen stays dark and the phone stays awake again.
     @Test func playingAgainWhileDarkStaysDarkAndAwake() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playingAgainWhileDarkStaysDarkAndAwake") }
+
         var s = phoneOn()
         send(&s, .tick, now: 120)
         s.isPlaying = false
@@ -79,6 +87,8 @@ import Testing
 
     /// CLA-317: the setting Off, or leaving the app, still lights the dark screen past the 2 minutes.
     @Test func theSettingOffStillLightsTheDarkScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSettingOffStillLightsTheDarkScreen") }
+
         var s = phoneOn()
         send(&s, .tick, now: 120)
         s.isPlaying = false
@@ -94,6 +104,8 @@ import Testing
     }
 
     @Test func theWakeOnlyLightsAndStartsBothClocksAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWakeOnlyLightsAndStartsBothClocksAgain") }
+
         var s = phoneOn()
         send(&s, .tick, now: 120)
         let dark = s
@@ -105,6 +117,8 @@ import Testing
     }
 
     @Test func anInputOnTheDarkScreenIsTakenAsTheWake() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anInputOnTheDarkScreenIsTakenAsTheWake") }
+
         for input in [Action.select, .menu, .wheel(1), .play, .next, .prev, .holdHome, .holdCenter, .nowCoverTap] {
             var s = phoneOn()
             send(&s, .tick, now: 110)
@@ -118,6 +132,8 @@ import Testing
     }
 
     @Test func aTouchAnywhereOnTheLitScreenStartsTheTwentySecondsAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTouchAnywhereOnTheLitScreenStartsTheTwentySecondsAgain") }
+
         var s = phoneOn()
         let before = s
         #expect(send(&s, .touchDown, now: 115).isEmpty)
@@ -134,6 +150,8 @@ import Testing
     }
 
     @Test func leavingTheAppLightsAtOnceAndComingBackStartsTheTwentySeconds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) leavingTheAppLightsAtOnceAndComingBackStartsTheTwentySeconds") }
+
         var s = phoneOn()
         send(&s, .tick, now: 120)
         #expect(s.backlightDark)
@@ -149,6 +167,8 @@ import Testing
     }
 
     @Test func aLaunchStartsTheDarkClock() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLaunchStartsTheDarkClock") }
+
         var s = mainMenu()
         s.platform = .phone
         s.keepScreenOn = true  // the saved setting is read before the launch

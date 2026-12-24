@@ -21,6 +21,8 @@ import Testing
     }
 
     @Test func neverAskedShowsTheBuiltHello() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) neverAskedShowsTheBuiltHello") }
+
         on {
             var s = Self.setUpPhone()
             send(&s, .launch, now: 100)
@@ -35,6 +37,8 @@ import Testing
     }
 
     @Test func theCenterAsksAndAllowRunsMusic() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCenterAsksAndAllowRunsMusic") }
+
         on {
             var s = Self.setUpPhone()
             send(&s, .launch, now: 100)
@@ -48,6 +52,8 @@ import Testing
     }
 
     @Test func dontAllowShowsAccessIsOff() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) dontAllowShowsAccessIsOff") }
+
         on {
             var s = Self.setUpPhone()
             send(&s, .launch, now: 100)
@@ -60,6 +66,8 @@ import Testing
 
     /// The same after iOS says the Apple Account changed to one this iPhone never asked about.
     @Test func anAccountChangeToANeverAskedAccountShowsHello() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAccountChangeToANeverAskedAccountShowsHello") }
+
         on {
             var s = Self.setUpPhone()
             s.signedIn = true; s.stack = [Frame(screen: .main)]
@@ -71,6 +79,8 @@ import Testing
 
     /// The open Duo keeps "Welcome to myPod" / "Close your iPhone to set up.", held wide.
     @Test func theOpenDuoKeepsTheWelcome() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theOpenDuoKeepsTheWelcome") }
+
         on {
             var s = Self.setUpPhone()
             send(&s, .screenShape(.wide), now: 99)
@@ -84,6 +94,8 @@ import Testing
 
     /// The Mac keeps the login screen, with Apple Music and with Spotify.
     @Test func theMacKeepsTheLoginScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacKeepsTheLoginScreen") }
+
         for service in [MusicService.appleMusic, .spotify] {
             var s = AppState(platform: .mac)
             s.service = service; s.setupDone = true; s.spotifyApp = true; s.activated = true

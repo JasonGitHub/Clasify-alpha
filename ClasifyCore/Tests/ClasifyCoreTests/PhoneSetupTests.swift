@@ -39,6 +39,8 @@ import Testing
     }
 
     @Test func aPhoneSetupHasNoPickAndNoMacOrSpotifyEffect() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPhoneSetupHasNoPickAndNoMacOrSpotifyEffect") }
+
         var s = newPhone()
         let (steps, fx) = fullSetupAndPlay(&s)
         #expect(s.setupDone && s.service == .appleMusic && s.current != nil)
@@ -57,6 +59,8 @@ import Testing
     }
 
     @Test func theMacSetupStillPicksTheService() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacSetupStillPicksTheService") }
+
         var s = activatedMac()
         send(&s, .spotifyAppFound(true), .launch, .restored(token: 1, ok: false), .select, .select)
         #expect(s.top.screen == .pickMusic)
@@ -67,6 +71,8 @@ import Testing
     }
 
     @Test func aDeniedPromptOnHelloShowsAccessOffWithoutUseSpotify() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDeniedPromptOnHelloShowsAccessOffWithoutUseSpotify") }
+
         var s = newPhone()
         send(&s, .launch, .restored(token: 1, ok: false), .select)
         #expect(s.top.screen == .hello && s.top.token == 2)
@@ -85,6 +91,8 @@ import Testing
     }
 
     @Test func thePhoneHasNoColorPickAndTheMacKeepsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneHasNoColorPickAndTheMacKeepsIt") }
+
         var s = newPhone()
         send(&s, .launch, .restored(token: 1, ok: false))
         #expect(s.top.screen == .hello)
@@ -102,6 +110,8 @@ import Testing
     }
 
     @Test func noPlanOnHelloShowsThePlanScreenWithoutUseSpotify() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noPlanOnHelloShowsThePlanScreenWithoutUseSpotify") }
+
         var s = newPhone()
         send(&s, .launch, .restored(token: 1, ok: false), .select)
         send(&s, .notPremium(token: 2))
@@ -112,6 +122,8 @@ import Testing
     }
 
     @Test func aFailedPromptAsksAgainWithTheNextPress() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedPromptAsksAgainWithTheNextPress") }
+
         var s = newPhone()
         send(&s, .launch, .restored(token: 1, ok: false), .select)
         send(&s, .authDone(token: 2, ok: false))
@@ -122,6 +134,8 @@ import Testing
     /// CLA-275: the phone's Settings have no Log out row. No Songs' Pick Your Music still logs
     /// out, back to Hello, whose press signs in again.
     @Test func aLogOutGoesBackToHelloAndALoginStartsAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLogOutGoesBackToHelloAndALoginStartsAgain") }
+
         var s = newPhone()
         _ = fullSetupAndPlay(&s)
         for _ in 0..<4 where s.top.screen != .main { send(&s, .menu) }
@@ -136,6 +150,8 @@ import Testing
     }
 
     @Test func thePhoneHasNoActivateAndNoBetaNotices() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneHasNoActivateAndNoBetaNotices") }
+
         var s = AppState(platform: .phone)
         s.setupDone = true
         send(&s, .launch)
@@ -149,6 +165,8 @@ import Testing
     }
 
     @MainActor @Test func theStoreReadsASavedSpotifyServiceAsAppleMusicOnThePhone() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreReadsASavedSpotifyServiceAsAppleMusicOnThePhone") }
+
         let saved = FakeSettings()
         var settings = Settings()
         settings.service = .spotify
@@ -160,6 +178,8 @@ import Testing
     /// CLA-202: `body.on` is on by default, but a fresh phone has no Pick Your myPod and no Body
     /// row: Hello signs in at once, and a login result on Hello finishes setup.
     @MainActor @Test func aFreshPhoneWithSavedSettingsSkipsTheBodyPick() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFreshPhoneWithSavedSettingsSkipsTheBodyPick") }
+
         let saved = FakeSettings()
         var s = Store(player: FakePlayer(), library: FakeLibrary(), settings: saved, platform: .phone).state
         #expect(!s.bodyOn && !s.settingsRows.contains(.body))
@@ -175,6 +195,8 @@ import Testing
     /// CLA-202 (Phone CI picture, 12-12): Apple's access prompt came over Hello at launch. The
     /// launch's restore must not ask; only the Hello press (the login) may.
     @Test func aFreshPhoneLaunchAsksNothingAndTheHelloPressDoes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFreshPhoneLaunchAsksNothingAndTheHelloPressDoes") }
+
         var s = newPhone()
         let launch = send(&s, .launch)
         #expect(launch == [.restoreSession(token: 1, ask: false)] && s.top.screen == .hello)
@@ -184,6 +206,8 @@ import Testing
     }
 
     @Test func aSetUpPhoneWithAccessRestoresAtLaunchAsBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSetUpPhoneWithAccessRestoresAtLaunchAsBefore") }
+
         var s = newPhone()
         s.setupDone = true
         #expect(send(&s, .launch) == [.restoreSession(token: 1, ask: false)] && s.stack == [Frame(screen: .main)])
@@ -192,6 +216,8 @@ import Testing
     }
 
     @Test func aMacSwitchToAppleMusicStillAsks() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aMacSwitchToAppleMusicStillAsks") }
+
         var s = mainMenu()  // the Mac, on Spotify
         s.top.sel = s.rows(for: s.top).firstIndex(of: .settings) ?? -1
         send(&s, .select)

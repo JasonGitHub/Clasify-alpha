@@ -51,6 +51,8 @@ import Testing
     }
 
     @Test func theRememberedIDsFillAReadThatCameFirst() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRememberedIDsFillAReadThatCameFirst") }
+
         var s = albums(Self.offline)
         #expect(s.albumCovers.isEmpty)
         send(&s, .coverIDsRemembered(albums(Self.songs).coverIDsToRemember()))
@@ -59,6 +61,8 @@ import Testing
     }
 
     @Test func aCoverIDThatAReadFoundWins() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoverIDThatAReadFoundWins") }
+
         let old = albums(Self.songs).coverIDsToRemember()
         var newer = Self.songs
         newer[2].coverID = Self.small("b2")
@@ -69,6 +73,8 @@ import Testing
     }
 
     @Test func aReadThatAnswersNoCoverClearsTheRememberedOne() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReadThatAnswersNoCoverClearsTheRememberedOne") }
+
         let old = albums(Self.songs).coverIDsToRemember()
         var answered = Self.offline
         answered[2].coverUnknown = false  // the catalog answered: b1 has no cover
@@ -79,6 +85,8 @@ import Testing
     }
 
     @Test func aSignOutForgetsTheRememberedIDs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSignOutForgetsTheRememberedIDs") }
+
         var s = albums(Self.offline, remembered: albums(Self.songs).coverIDsToRemember())
         #expect(!s.rememberedCoverIDs.table.isEmpty)
         send(&s, .expire)
@@ -88,6 +96,8 @@ import Testing
     // MARK: - The table
 
     @Test func theTableNamesEachCoverOnceAndOnlyCoversOnDisk() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTableNamesEachCoverOnceAndOnlyCoversOnDisk") }
+
         var songs = Self.songs
         songs.append(Track(id: "s1", title: "s", artist: "x", duration: 1, coverID: String(repeating: "ab", count: 20)))
         let table = albums(songs).coverIDsToRemember()
@@ -99,6 +109,8 @@ import Testing
 
     /// CTO: past the cap the songs of the lists read most recently stay.
     @Test func pastTheCapTheListsReadMostRecentlyStay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) pastTheCapTheListsReadMostRecentlyStay") }
+
         var s = mainMenu()
         let older = Playlist(id: "applemusic:playlist:old", name: "Old", tracks: (0..<3).map { Self.song("o\($0)", "o\($0)") })
         let newer = Playlist(id: "applemusic:playlist:new", name: "New", tracks: (0..<3).map { Self.song("n\($0)", "n\($0)") })
@@ -115,6 +127,8 @@ import Testing
     }
 
     @Test func aSongWhoseCoverIsUnknownKeepsItsRememberedEntry() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongWhoseCoverIsUnknownKeepsItsRememberedEntry") }
+
         var s = mainMenu()
         s.rememberedCoverIDs = RememberedCoverIDs(albums(Self.songs).coverIDsToRemember())
         s.library = [Playlist(id: "applemusic:playlist:p", name: "P", tracks: [Self.offline[2]])]
@@ -123,6 +137,8 @@ import Testing
     }
 
     @Test func theCoverUnknownMarkIsNoChangeOfASong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCoverUnknownMarkIsNoChangeOfASong") }
+
         var t = Self.songs[0]
         t.coverID = nil
         var u = t
@@ -134,6 +150,8 @@ import Testing
     // MARK: - When it is written
 
     @Test func twoReadsWithTheSameAnswerWriteOnceAndMakeNothingStale() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) twoReadsWithTheSameAnswerWriteOnceAndMakeNothingStale") }
+
         var s = albums(Self.songs)
         s.library.append(Playlist(id: Playlist.allSongsID, name: "", tracks: Self.songs))
         s.loadedTracks.insert(Playlist.allSongsID); s.readAt[Playlist.allSongsID] = 100
@@ -154,6 +172,8 @@ import Testing
     }
 
     @Test func aChangedTableWaitsAMinuteOrTheAppLeavingTheFront() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aChangedTableWaitsAMinuteOrTheAppLeavingTheFront") }
+
         var s = albums(Self.songs)
         var writes = CoverIDWrites()
         writes.launchRead(nil)  // no file at launch
@@ -168,6 +188,8 @@ import Testing
     }
 
     @Test func noReadNoWrite() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noReadNoWrite") }
+
         var s = albums(Self.songs)
         var writes = CoverIDWrites()
         writes.launchRead(s.coverIDsToRemember())  // the file has this table
@@ -177,6 +199,8 @@ import Testing
     }
 
     @Test func aSignOutRemovesTheFileButTheLaunchLoginCheckDoesNot() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSignOutRemovesTheFileButTheLaunchLoginCheckDoesNot") }
+
         var s = albums(Self.songs)
         var writes = CoverIDWrites()
         writes.launchRead(nil)  // no file at launch
@@ -261,6 +285,8 @@ import Testing
     static let answeredNone = songs.map { var t = $0; t.coverID = nil; t.largeCoverID = nil; return t }
 
     @Test func anEmptyTableReplacesAFileWhenEveryRememberedSongLostItsCover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEmptyTableReplacesAFileWhenEveryRememberedSongLostItsCover") }
+
         let old = albums(Self.songs).coverIDsToRemember()
         let s = albums(Self.answeredNone, remembered: old)
         #expect(s.coverIDsToRemember().isEmpty)
@@ -271,6 +297,8 @@ import Testing
     }
 
     @Test func anEmptyTableNeverReplacesNoFile() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEmptyTableNeverReplacesNoFile") }
+
         let s = albums(Self.answeredNone)
         var writes = CoverIDWrites()
         writes.launchRead(nil)
@@ -280,6 +308,8 @@ import Testing
     /// A read that answers before the file comes in: no write until the launch read ended, then
     /// the table is built again with the remembered songs, so the file keeps them.
     @Test func nothingIsWrittenBeforeTheLaunchReadEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) nothingIsWrittenBeforeTheLaunchReadEnds") }
+
         let old = albums(Self.songs).coverIDsToRemember()
         var s = albums([Self.song("c1", "c")])  // a read came first
         var writes = CoverIDWrites()

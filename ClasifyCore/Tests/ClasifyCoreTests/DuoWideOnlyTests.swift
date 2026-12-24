@@ -6,6 +6,8 @@ import Testing
 /// turns only the wide ways; phones, iPads and the Duo's outer display turn as before.
 @Suite struct DuoWideOnlyTests {
     @Test func theInnerDisplayTurnsOnlyWide() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theInnerDisplayTurnsOnlyWide") }
+
         #expect(PhoneScreen.turning(sidewaysAllowed: true, displayShortSide: 669) == .wideOnly)
         #expect(PhoneScreen.turning(sidewaysAllowed: true, displayShortSide: PhoneScreen.innerMinSide) == .wideOnly)
         #expect(PhoneScreen.turning(sidewaysAllowed: true, displayShortSide: 743) == .wideOnly)
@@ -15,6 +17,8 @@ import Testing
     }
 
     @Test func phonesIPadsAndTheOuterDisplayTurnAsBefore() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) phonesIPadsAndTheOuterDisplayTurnAsBefore") }
+
         for side in [320.0, 375, 402, 414, 440] {
             #expect(PhoneScreen.turning(sidewaysAllowed: true, displayShortSide: side) == .any, "\(side)")
         }
@@ -36,6 +40,8 @@ import Testing
     /// iOS names the ways by the display's native size: on a natively wide display the wide way is
     /// "portrait". Which one the Duo's inner display is, only the Simulator shows.
     @Test func wideOnlyAsksForTheDisplaysWideWays() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) wideOnlyAsksForTheDisplaysWideWays") }
+
         #expect(PhoneTurns.wideOnly.mask(nativeWide: false) == .landscape)
         #expect(PhoneTurns.wideOnly.mask(nativeWide: true) == .portrait)
         for wide in [false, true] {
@@ -48,6 +54,8 @@ import Testing
     /// The answer does not depend on the window's shape, so turning the window never changes it
     /// (no loop): tall before the turn, wide after, the inner display asks wide only both times.
     @Test func theAnswerHoldsAcrossTheTurn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theAnswerHoldsAcrossTheTurn") }
+
         #expect(Self.turning(wide: false) == .wideOnly)
         #expect(Self.turning(wide: true) == .wideOnly)
     }
@@ -55,12 +63,16 @@ import Testing
     /// F7 changes: the open Duo turned upright keeps the album screen. iOS keeps the window wide
     /// (wide only), so the store keeps `.wide` and the albums show.
     @Test func turnedUprightTheInnerDisplayKeepsTheAlbums() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) turnedUprightTheInnerDisplayKeepsTheAlbums") }
+
         #expect(Self.albumsAfterUprightHold())
     }
 
     /// F9 and the screens of #1265: with the pay screen on the stack the album screen may not
     /// show, so the inner display stays upright, as today.
     @Test func thePayScreenKeepsTheInnerDisplayUpright() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePayScreenKeepsTheInnerDisplayUpright") }
+
         #expect(Self.payTurning() == .upright)
     }
 

@@ -12,6 +12,8 @@ import Testing
     }
 
     @Test func onlyThePhoneHasTheRowAfterScreenAndBeforeClicker() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneHasTheRowAfterScreenAndBeforeClicker") }
+
         #expect(Features(.phone).keepScreenOn && !Features(.mac).keepScreenOn && !Features(.macStore).keepScreenOn)
         let rows = phone().rows(for: Frame(screen: .settingsGroup(.screen)))  // CLA-373: the Screen group's last row
         let at = rows.firstIndex(of: .keepScreenOn)
@@ -20,6 +22,8 @@ import Testing
     }
 
     @Test func aPressOnTheRowTurnsItOnAndOff() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPressOnTheRowTurnsItOnAndOff") }
+
         var s = phone()
         #expect(!s.keepScreenOn)  // Off by default
         s.stack.append(Frame(screen: .settings))
@@ -32,6 +36,8 @@ import Testing
     }
 
     @Test func onIsSavedAndOffWritesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onIsSavedAndOffWritesNothing") }
+
         let store = FakeSettings()
         var saved = Settings()
         saved.keepScreenOn = true
@@ -52,6 +58,8 @@ import Testing
     }
 
     @Test func thePhoneStaysAwakeUntilTheMusicIsStoppedForTwoMinutes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePhoneStaysAwakeUntilTheMusicIsStoppedForTwoMinutes") }
+
         var s = phone()
         s.keepScreenOn = true
         s.isPlaying = true

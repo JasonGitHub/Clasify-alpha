@@ -11,6 +11,8 @@ import Testing
     func on(_ body: () -> Void) { AppState.$firstRunFadeOn.withValue(true, operation: body) }
 
     @Test func helloAsksFromItsLandingForItsOpeningAndWriting() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) helloAsksFromItsLandingForItsOpeningAndWriting") }
+
         on {
             var s = base.newPhone()
             send(&s, .launch, .restored(token: 1, ok: false), now: 100)
@@ -27,6 +29,8 @@ import Testing
     }
 
     @Test func noRequestBeforeTheDeviceLandsNorWithTheFlagOffNorOnTheMac() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noRequestBeforeTheDeviceLandsNorWithTheFlagOffNorOnTheMac") }
+
         on {
             var s = base.newPhone()
             s.arrived = false
@@ -46,6 +50,8 @@ import Testing
     }
 
     @Test func theFlowAsksFromAllowToTheEndOfItsFade() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFlowAsksFromAllowToTheEndOfItsFade") }
+
         on {
             var s = base.newPhone()
             _ = base.allowed(&s)
@@ -63,6 +69,8 @@ import Testing
     }
 
     @Test func aFailedFirstReadEndsWithItsFadeToTheErrorScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedFirstReadEndsWithItsFadeToTheErrorScreen") }
+
         on {
             var s = base.newPhone()
             _ = base.allowed(&s)
@@ -76,6 +84,8 @@ import Testing
     }
 
     @Test func anAccountChangeEndsItAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAccountChangeEndsItAtOnce") }
+
         on {
             var s = base.newPhone()
             _ = base.allowed(&s)
@@ -90,6 +100,8 @@ import Testing
     }
 
     @Test func aLibraryThatNeverAnswersStopsAtTheCap() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLibraryThatNeverAnswersStopsAtTheCap") }
+
         on {
             var s = base.newPhone()
             _ = base.allowed(&s)
@@ -104,6 +116,8 @@ import Testing
     // MARK: the request
 
     @Test func theRequestAsksUntilItsTimeAndStopsTheLinkThere() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRequestAsksUntilItsTimeAndStopsTheLinkThere") }
+
         var r = FrameRateRequest(enabled: true)
         r.fast(until: 10, at: 1)
         #expect(r.wanted(at: 1, gliding: false))
@@ -116,6 +130,8 @@ import Testing
     }
 
     @Test func nilOrAnEarlierTimeEndsItThere() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) nilOrAnEarlierTimeEndsItThere") }
+
         var r = FrameRateRequest(enabled: true)
         r.fast(until: 10, at: 1)
         r.fast(until: nil, at: 2)
@@ -129,6 +145,8 @@ import Testing
     }
 
     @Test func awayFromTheFrontItAsksNothingAndAsksAgainOnReturn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) awayFromTheFrontItAsksNothingAndAsksAgainOnReturn") }
+
         var r = FrameRateRequest(enabled: true)
         r.fast(until: 20, at: 1)
         r.setHeld(true, at: 2)
@@ -142,6 +160,8 @@ import Testing
     }
 
     @Test func aMoveInsideTheFirstRunDoesNotEndIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aMoveInsideTheFirstRunDoesNotEndIt") }
+
         var r = FrameRateRequest(enabled: true)
         r.fast(until: 20, at: 1)
         r.moveBegan(seq: 1, length: 0.3, at: 2)
@@ -150,6 +170,8 @@ import Testing
     }
 
     @Test func theSwitchOffAsksNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSwitchOffAsksNothing") }
+
         var r = FrameRateRequest(enabled: false)
         r.fast(until: 20, at: 1)
         #expect(!r.wanted(at: 2, gliding: false))
@@ -157,6 +179,8 @@ import Testing
     }
 
     @Test func aPhaseReportGivesWhatWasAskedThePeriodAndTheTicks() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPhaseReportGivesWhatWasAskedThePeriodAndTheTicks") }
+
         var r = FrameRateRequest(enabled: true)
         #expect(r.phase(from: 0, to: 1) == .init(asked: .notAsked, period: nil, ticks: 0))
         r.fast(until: 5, at: 1)
@@ -170,6 +194,8 @@ import Testing
     }
 
     @MainActor @Test func theSharedRequestSaysWhenTheLinkMustStart() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSharedRequestSaysWhenTheLinkMustStart") }
+
         var clock = 1.0
         let shared = FrameRateRequests(enabled: true, now: { clock })
         #expect(shared.fast(until: 10))
@@ -185,6 +211,8 @@ import Testing
     // MARK: the lines
 
     @Test func theFirstRunLineHasTheLinkAndTheTwoDropCounts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstRunLineHasTheLinkAndTheTwoDropCounts") }
+
         let times = [0, 1, 2, 4, 5].map { 10 + Double($0) / 120 }
         let line = FirstRunFrames.line("exit", times: times, draws: [0.001, 0.001, 0.001, 0.001, 0.001],
                                        interval: 1.0 / 60, screenMax: 120, lowPower: false,
@@ -202,6 +230,8 @@ import Testing
     }
 
     @Test func theMoveLineHasTheLinkTicks() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMoveLineHasTheLinkTicks") }
+
         let times = (0..<27).map { 10 + Double($0) / 120 }
         let line = MoveFrames.line("push", times: times, screenMax: 120, lowPower: false,
                                    request: .init(asked: .yes, period: 1.0 / 120, ticks: 52))

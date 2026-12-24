@@ -16,6 +16,8 @@ import Testing
     }
 
     @Test func anUnfoldWithTheAlbumsNeverReadReadsThemOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anUnfoldWithTheAlbumsNeverReadReadsThemOnce") }
+
         var (s, fx) = unfoldedUnread()
         let token = s.inner.load?.token
         #expect(token != nil && s.innerLook == .loading)
@@ -31,12 +33,16 @@ import Testing
     }
 
     @Test func anUnfoldWithTheAlbumsReadStartsNoRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anUnfoldWithTheAlbumsReadStartsNoRead") }
+
         var s = InnerAlbumsTests.apple()
         let fx = send(&s, .screenShape(.wide), now: 100)
         #expect(s.inner.load == nil && !fx.contains { if case .fetchTracks = $0 { true } else { false } })
     }
 
     @Test func aFailedReadShowsCantReachAndTryAgainReadsAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedReadShowsCantReachAndTryAgainReadsAgain") }
+
         var (s, _) = unfoldedUnread()
         let first = s.inner.load?.token ?? -1
         send(&s, .tracksLoaded(token: first, playlist: Playlist.libraryID, tracks: nil), now: 102)
@@ -54,6 +60,8 @@ import Testing
     }
 
     @Test func withNoNetworkTheReadShowsCantReachAfterTheFrontsLoadLimit() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withNoNetworkTheReadShowsCantReachAfterTheFrontsLoadLimit") }
+
         var (s, _) = unfoldedUnread()
         s.offlineBox.value.path = false  // the phone has no network, and the app already knows it
         s.offlineBox.value.noNetwork = true
@@ -69,6 +77,8 @@ import Testing
     }
 
     @Test func theInnerReadCountsOnlyTheTimeWithNoNetwork() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theInnerReadCountsOnlyTheTimeWithNoNetwork") }
+
         // Codex on #1181: as the front's clock, the time spent reading online does not count.
         var (s, _) = unfoldedUnread()
         send(&s, .networkPath(satisfied: true), now: 100)
@@ -82,6 +92,8 @@ import Testing
     }
 
     @Test func offlineWithNothingDownloadedShowsNoDownloadsAndItsButtonOpensTheMusicApp() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineWithNothingDownloadedShowsNoDownloadsAndItsButtonOpensTheMusicApp") }
+
         var s = InnerAlbumsTests.apple()
         s.offlineSetting = true
         s.offlineBox.value.downloaded = DownloadedSet(songs: [])  // nothing downloaded
@@ -95,6 +107,8 @@ import Testing
     }
 
     @Test func noAlbumsOpensTheMusicAppAndNoOtherLookDoes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noAlbumsOpensTheMusicAppAndNoOtherLookDoes") }
+
         var empty = InnerAlbumsTests.wide([])
         #expect(empty.innerLook == .noAlbums)
         #expect(send(&empty, .openMusicApp) == [.openMusicApp])
@@ -124,6 +138,8 @@ import Testing
     }
 
     @Test func theMusicAppOpensAndWithNoMusicAppItsAppStorePage() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMusicAppOpensAndWithNoMusicAppItsAppStorePage") }
+
         let installed = openMusic(answer: true)
         #expect(installed.opened == ["music://"])
         #expect(installed.log.contains("open music app: opened"))

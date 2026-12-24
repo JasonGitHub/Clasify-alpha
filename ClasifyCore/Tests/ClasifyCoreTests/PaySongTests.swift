@@ -16,6 +16,8 @@ import Testing
 
     /// Song 4 pressed: that song, "UP NEXT". A list that loads again does not change it.
     @Test func thePressedSongIsUpNext() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePressedSongIsUpNext") }
+
         var s = free()
         s.freeSongs = ["f5", "f6", "f7"]
         send(&s, openFocus(1))
@@ -26,6 +28,8 @@ import Testing
 
     /// The 30 free minutes end during a song: that song, which plays from 0:00 after the unlock.
     @Test func theTimeLockKeepsTheSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTimeLockKeepsTheSong") }
+
         var s = free(playing(0))
         s.t = 161
         s.freeSeconds = freeTimeLimit - 10
@@ -36,6 +40,8 @@ import Testing
 
     /// The 30 free minutes end during a Settings sign-in over a song: the same.
     @Test func theTimeLockDuringASignInKeepsTheSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTimeLockDuringASignInKeepsTheSong") }
+
         var s = free(playing(0))
         s.t = 42
         s.stack = [Frame(screen: .main), Frame(screen: .settings)]
@@ -50,6 +56,8 @@ import Testing
 
     /// No song (a launch while locked, 10 minutes with nothing played): the box.
     @Test func noSongShowsTheBox() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noSongShowsTheBox") }
+
         var s = free()
         s.freeSeconds = freeTimeLimit
         send(&s, .tick)
@@ -58,6 +66,8 @@ import Testing
 
     /// "It's yours." plays the song from 0:00, as built, and the copy goes.
     @Test func theUnlockClearsTheSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theUnlockClearsTheSong") }
+
         var s = free(playing(0))
         s.t = 161
         s.freeSeconds = freeTimeLimit - 10

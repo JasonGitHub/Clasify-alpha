@@ -19,12 +19,16 @@ import Testing
     }
 
     @Test func theTurnPerPlatform() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTurnPerPlatform") }
+
         #expect(Features(.phone).fastSpin == FastSpin(steps: 15, time: 1.0, oneWay: true))
         #expect(Features(.mac).fastSpin == FastSpin(steps: 6, time: 0.4, oneWay: false))
         #expect(Features(.macStore).fastSpin == Features(.mac).fastSpin)
     }
 
     @Test func fourteenStepsInASecondShowNoLetterTheFifteenthDoes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) fourteenStepsInASecondShowNoLetterTheFifteenthDoes") }
+
         var s = phoneFlow()
         spin(&s, 14, from: 200, gap: 1.0 / 14)  // 14 steps in 0.93 s: short of a circle
         #expect(s.letterUntil == 0 && s.coverFlowLetter == nil)
@@ -33,6 +37,8 @@ import Testing
     }
 
     @Test func aFullCircleOverMoreThanASecondShowsNoLetter() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFullCircleOverMoreThanASecondShowsNoLetter") }
+
         var s = phoneFlow()
         spin(&s, 15, from: 200, gap: 1.2 / 14)  // 15 steps over 1.2 s
         #expect(s.letterUntil == 0 && s.coverFlowLetter == nil)
@@ -40,6 +46,8 @@ import Testing
 
     /// Today's quick turn on the phone (6 within 0.25 s) no longer starts it.
     @Test func sixQuickStepsShowNoLetterOnThePhone() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) sixQuickStepsShowNoLetterOnThePhone") }
+
         var s = phoneFlow()
         spin(&s, 6, from: 200, gap: 0.05)
         #expect(s.letterUntil == 0)
@@ -47,6 +55,8 @@ import Testing
 
     /// "In one go": a step the other way starts the count again on the phone.
     @Test func aTurnBackStartsTheCountAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTurnBackStartsTheCountAgain") }
+
         var s = phoneFlow()
         spin(&s, 8, from: 200, gap: 0.03)  // 8 forward
         spin(&s, 14, by: -1, from: 200.24, gap: 0.03)  // then 14 back: 22 steps in 0.63 s, 14 one way
@@ -57,6 +67,8 @@ import Testing
 
     /// The Mac as today: 6 steps within 0.4 s, in either direction.
     @Test func theMacKeepsSixQuickSteps() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacKeepsSixQuickSteps") }
+
         var s = withCoverFlow((0..<40).map { "Album \($0)" })
         s.current = TrackRef(playlist: Playlist.likedSongsID, track: "t20")
         send(&s, .wheel(1), .select, now: 150)
@@ -74,6 +86,8 @@ import Testing
 
     /// Once the letter shows on the phone, each step keeps it, as today.
     @Test func onceShownEachStepKeepsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onceShownEachStepKeepsIt") }
+
         var s = phoneFlow()
         spin(&s, 15, from: 200, gap: 0.05)
         #expect(s.letterUntil > 0)

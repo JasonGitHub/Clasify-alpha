@@ -16,6 +16,8 @@ struct RememberedCoversTests {
     }
 
     @Test func rememberedCoversShowBeforeTheLibraryRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) rememberedCoversShowBeforeTheLibraryRead") }
+
         var s = mainMenu()
         #expect(s.mainArt.isEmpty)
         send(&s, .coversRemembered(Self.remembered([1, 2, 3])))
@@ -28,6 +30,8 @@ struct RememberedCoversTests {
     }
 
     @Test func onlyAppleCoversAndAtMost8AreKept() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyAppleCoversAndAtMost8AreKept") }
+
         var s = mainMenu()
         let spotify = RememberedCover(coverID: String(repeating: "ab", count: 20))
         let badLarge = RememberedCover(coverID: Self.cover(9), largeCoverID: "https://example.com/a.jpg")
@@ -36,6 +40,8 @@ struct RememberedCoversTests {
     }
 
     @Test func theRealCoversTakeOverWhenTheyAreKnown() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRealCoversTakeOverWhenTheyAreKnown") }
+
         var s = mainMenu()
         send(&s, .coversRemembered(Self.remembered([1, 2, 3])))
         s.library = [Self.liked([4, 5])]
@@ -45,6 +51,8 @@ struct RememberedCoversTests {
     }
 
     @Test func theSameCoversKeepTheRememberedOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSameCoversKeepTheRememberedOrder") }
+
         var s = mainMenu()
         let order = [3, 1, 2]
         send(&s, .coversRemembered(Self.remembered(order)))
@@ -59,6 +67,8 @@ struct RememberedCoversTests {
     }
 
     @Test func coversToRememberAreTheShownAppleCoversWhileSignedIn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coversToRememberAreTheShownAppleCoversWhileSignedIn") }
+
         var s = mainMenu()
         s.mainArt = [
             Track(id: "a", title: "A", artist: "x", duration: 1, coverID: Self.cover(1), largeCoverID: Self.large(1)),
@@ -71,6 +81,8 @@ struct RememberedCoversTests {
     }
 
     @Test func aSignOutForgetsTheRememberedCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSignOutForgetsTheRememberedCovers") }
+
         var s = mainMenu()
         send(&s, .coversRemembered(Self.remembered([1, 2])))
         send(&s, .expire)

@@ -19,6 +19,8 @@ import Testing
     }
 
     @Test func appleMusicHasTheLibraryRowsAndSpotifyKeepsItsRows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) appleMusicHasTheLibraryRowsAndSpotifyKeepsItsRows") }
+
         var s = mainMenu()
         let old: [Row] = [.coverFlow, .playlists, .artists, .albums, .likedSongs, .shuffleSongs, .settings]  // CLA-195: Artists
         #expect(s.rows(for: s.top) == old && !LibraryWords.spotify.libraryRows)
@@ -31,6 +33,8 @@ import Testing
     }
 
     @Test func artistsLoadOnceInNameOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) artistsLoadOnceInNameOrder") }
+
         var s = withRows()
         // CLA-250 step E: with Library: All, the All list reads quietly too, for the outside artists.
         #expect(send(&s, .wheel(2), .select) == [.fetchArtists(token: 1), .readArtTracks(token: 2, playlist: Playlist.allSongsID)])
@@ -44,7 +48,9 @@ import Testing
         #expect(send(&s, .select, now: 219) == [])  // not old yet: no read
     }
 
-    @Test func anOldArtistsCopyReadsAgainWhenOpened() {  // library sync fix D
+    @Test func anOldArtistsCopyReadsAgainWhenOpened() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOldArtistsCopyReadsAgainWhenOpened") }
+  // library sync fix D
         for service in [MusicService.appleMusic, .spotify] {
             var s = withRows()
             s.service = service
@@ -72,6 +78,8 @@ import Testing
     /// artist's songs are read once, `artDelay` after the selection rests, and the covers that show
     /// stay until they come. The read is kept, so the artist then opens with no read.
     @Test func theArtistsCoversFollowTheSelectedArtist() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theArtistsCoversFollowTheSelectedArtist") }
+
         var s = withRows()
         send(&s, .wheel(2), .select, .artistsLoaded(token: 1, artists: Self.artists), now: 200)
         #expect(s.halfRow == .artist(Self.ids.c))
@@ -97,6 +105,8 @@ import Testing
     }
 
     @Test func aFailedArtistsReadShowsTheErrorAndRetries() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedArtistsReadShowsTheErrorAndRetries") }
+
         var s = withRows()
         send(&s, .wheel(2), .select, .artistsLoaded(token: 1, artists: nil))
         #expect(s.top.error && !s.artistsLoaded)
@@ -104,6 +114,8 @@ import Testing
     }
 
     @Test func anArtistOpensItsSongsAndPlaysThem() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anArtistOpensItsSongsAndPlaysThem") }
+
         var s = withRows()
         send(&s, .wheel(2), .select, .artistsLoaded(token: 1, artists: Self.artists))
         #expect(send(&s, .select) == [.fetchTracks(token: 2, playlist: Self.ids.c)])
@@ -116,6 +128,8 @@ import Testing
     }
 
     @Test func songsOpensAllLibrarySongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) songsOpensAllLibrarySongs") }
+
         var s = withRows()
         s.songsScope = .libraryOnly  // CLA-223: All (the default) is in SongsScopeTests
         #expect(send(&s, .wheel(4), .select) == [.fetchTracks(token: 1, playlist: Playlist.songsID)])
@@ -125,6 +139,8 @@ import Testing
     }
 
     @Test func shuffleSongsShufflesAllLibrarySongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) shuffleSongsShufflesAllLibrarySongs") }
+
         #expect(mainMenu().shuffleList == Playlist.likedSongsID)
         var s = withRows()
         s.songsScope = .libraryOnly  // CLA-223: All (the default) is in SongsScopeTests
@@ -139,6 +155,8 @@ import Testing
 
     /// CLA-161: on Apple Music, Play with nothing to resume shuffles all library songs, as Shuffle Songs does.
     @Test func playWithNothingToResumeShufflesAllLibrarySongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playWithNothingToResumeShufflesAllLibrarySongs") }
+
         var s = withRows()
         s.songsScope = .libraryOnly  // CLA-223: All (the default) is in SongsScopeTests
         #expect(!s.shuffle && send(&s, .play) == [.fetchTracks(token: 1, playlist: Playlist.songsID)])
@@ -147,6 +165,8 @@ import Testing
     }
 
     @Test func aPlaylistRereadKeepsTheReadSongsAndArtistLists() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlaylistRereadKeepsTheReadSongsAndArtistLists") }
+
         var s = withRows()
         send(&s, .wheel(4), .select, .tracksLoaded(token: 1, playlist: Playlist.songsID, tracks: focus.tracks), .menu)
         send(&s, .wheel(-2), .select, .artistsLoaded(token: 2, artists: Self.artists))
@@ -159,6 +179,8 @@ import Testing
     }
 
     @Test func aSignOutForgetsTheArtists() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSignOutForgetsTheArtists") }
+
         var s = withRows()
         send(&s, .wheel(2), .select, .artistsLoaded(token: 1, artists: Self.artists))
         s.signedIn = true
@@ -167,11 +189,15 @@ import Testing
     }
 
     @Test func namesSortNumbersFirstThenAToZWithoutThe() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) namesSortNumbersFirstThenAToZWithoutThe") }
+
         let names = ["The Lowlights", "Mara Kei", "Low Orbit", "2Pac", "the", "Arden Field"]
         #expect(names.sorted(by: Playlist.nameOrder) == ["2Pac", "Arden Field", "Low Orbit", "The Lowlights", "Mara Kei", "the"])
     }
 
     @Test func songsSortByTitleAndAnArtistByAlbumThenDiscAndTrack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) songsSortByTitleAndAnArtistByAlbumThenDiscAndTrack") }
+
         let a = Album(id: "applemusic:album:a", name: "The Beta"), b = Album(id: "applemusic:album:b", name: "Alpha")
         func t(_ id: String, _ title: String, _ album: Album, disc: Int? = nil, _ n: Int?) -> Track {
             Track(id: id, title: title, artist: "x", duration: 1, album: album, disc: disc, number: n)

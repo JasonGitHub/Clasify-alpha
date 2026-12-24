@@ -13,6 +13,8 @@ import Testing
     }
 
     @Test func onlyThePhoneHasTheRowFirstInTheWheelGroup() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneHasTheRowFirstInTheWheelGroup") }
+
         #expect(Features(.phone).wheelColor && !Features(.mac).wheelColor && !Features(.macStore).wheelColor)
         #expect(phone().rows(for: Frame(screen: .settingsGroup(.wheel))) == [.wheelColor, .clicker, .haptics])  // CLA-373
         #expect(!phone().rows(for: Frame(screen: .settings)).contains(.wheelColor))  // not in the top list
@@ -23,6 +25,8 @@ import Testing
     }
 
     @Test func centerGoesThroughTheSevenColorsInOrderAndBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) centerGoesThroughTheSevenColorsInOrderAndBack") }
+
         var s = phone()
         #expect(s.wheelColor == .black)
         s.stack.append(Frame(screen: .settings))
@@ -40,6 +44,8 @@ import Testing
     }
 
     @Test func aColorIsSavedAndBlackRemovesTheKey() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aColorIsSavedAndBlackRemovesTheKey") }
+
         let store = FakeSettings()
         var saved = Settings()
         saved.wheelColor = .deepBlue
@@ -55,6 +61,8 @@ import Testing
     }
 
     @Test func noKeyOrAnUnknownValueIsBlack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noKeyOrAnUnknownValueIsBlack") }
+
         let store = FakeSettings()
         #expect(Settings(from: store).wheelColor == .black)
         store.values["settings.wheelColor"] = "Gold"
@@ -65,6 +73,8 @@ import Testing
     }
 
     @Test func theMacStaysBlackAndSavesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacStaysBlackAndSavesNothing") }
+
         let store = FakeSettings()
         store.values["settings.wheelColor"] = "Red"
         var mac = mainMenu()

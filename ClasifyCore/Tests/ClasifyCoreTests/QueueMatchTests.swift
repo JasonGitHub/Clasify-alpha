@@ -7,6 +7,8 @@ import Testing
     let b = SongKeys(ids: ["i.B", "200"], isrc: "USB2", title: "Song", artist: "Band")  // same name
 
     @Test func anIDWinsOverTheTitleAndArtist() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anIDWinsOverTheTitleAndArtist") }
+
         let match = QueueMatch([(id: "applemusic:song:i.A", keys: a), (id: "applemusic:song:i.B", keys: b)])
         // The entry carries B's catalog ID only: B, not A, which has the same title and artist.
         #expect(match.id(for: SongKeys(ids: ["200"], title: "Song", artist: "Band")) == "applemusic:song:i.B")
@@ -18,6 +20,8 @@ import Testing
     }
 
     @Test func aSongThatWasNotQueuedGivesNoID() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongThatWasNotQueuedGivesNoID") }
+
         let match = QueueMatch([(id: "applemusic:song:i.A", keys: a)])
         #expect(match.id(for: SongKeys(ids: ["999"], isrc: "XX", title: "New", artist: "Band")) == nil)
         #expect(match.id(title: "Song", artist: "Other") == nil)
@@ -36,12 +40,16 @@ import Testing
     ]
 
     @Test func theRowWithThePickedIDWinsEvenWhenTheReadSongHasAnotherID() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRowWithThePickedIDWinsEvenWhenTheReadSongHasAnotherID") }
+
         // Build 206: "Favorite Songs" row 3 picked, and the song read by its ID came back with ID 9.
         let start = QueueMatch.start(of: "s:3", keys: Self.keys(["9"], "Two"), in: Self.list)
         #expect(start?.index == 2 && start?.byID == true)
     }
 
     @Test func elseTheStrongestKeyFindsTheRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) elseTheStrongestKeyFindsTheRow") }
+
         #expect(QueueMatch.start(of: "s:x", keys: Self.keys(["c2"], "Other"), in: Self.list).map { [$0.index] } == [1])
         #expect(QueueMatch.start(of: "s:x", keys: Self.keys(["9"], isrc: "A", "Two"), in: Self.list)?.index == 0)  // ISRC before name
         let byName = QueueMatch.start(of: "s:x", keys: Self.keys(["9"], "Two"), in: Self.list)
@@ -49,6 +57,8 @@ import Testing
     }
 
     @Test func aPlaylistSongFoundOnlyInTheListStartsAtItsRow() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlaylistSongFoundOnlyInTheListStartsAtItsRow") }
+
         // CLA-202 (iPhone): no read by ID finds the song, but the list has its row by store ID.
         let list: [(id: String, keys: SongKeys)] = Self.list + [(id: "applemusic:song:i.P", keys: Self.keys(["i.P"], "Not in the library"))]
         #expect(QueueMatch.row(of: "applemusic:song:i.P", in: list) == 3)
@@ -58,6 +68,8 @@ import Testing
     }
 
     @Test func aSongNotInTheListHasNoStart() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongNotInTheListHasNoStart") }
+
         #expect(QueueMatch.start(of: "s:x", keys: Self.keys(["9"], "Nine"), in: Self.list) == nil)
         #expect(QueueMatch.start(of: "s:1", keys: Self.keys(["1"], "One"), in: []) == nil)
     }

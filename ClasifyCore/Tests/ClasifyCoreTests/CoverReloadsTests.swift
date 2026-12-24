@@ -5,6 +5,8 @@ import Testing
 /// disk loads 11 -> 1430 in 7 s). The line counts, per second, the loads, the covers loaded more
 /// than once, and the loads of a cover that arrived less than 1 s before. No names, no IDs.
 @Test func coverReloadsCountTheRepeatsOfOneSecond() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverReloadsCountTheRepeatsOfOneSecond") }
+
     var r = CoverReloads()
     #expect(r.started("a", now: 10, arrivedAt: nil, wanted: false) == nil)
     #expect(r.started("a", now: 10.2, arrivedAt: 10.1, wanted: false) == nil)
@@ -23,6 +25,8 @@ import Testing
 /// Plan 3 PR 3: the asks of covers not in use, which the gate left in memory only, are counted
 /// by where they come from, with the top screen; such a second writes a line with no load.
 @Test func coverReloadsCountTheAsksWithNoLoad() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverReloadsCountTheAsksWithNoLoad") }
+
     var r = CoverReloads()
     r.screen = "now"
     #expect(r.askedNoLoad(.coverFlowAlbum, now: 10) == nil)

@@ -24,6 +24,8 @@ import Testing
     /// time, so they showed in rounds of 6 (15 drawn small covers and the middle's large one: 3
     /// rounds). With way A the line's fetches still keep a limit: `fetchesInFlight`.
     @Test func onASlowNetworkTheShownCoversWaitInRoundsOfSix() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onASlowNetworkTheShownCoversWaitInRoundsOfSix") }
+
         let fetch = 0.4
         let m = Self.open(network: fetch)
         let blank = m.stops.first ?? .infinity
@@ -34,6 +36,8 @@ import Testing
 
     /// The same Cover Flow with every cover on disk (a later launch): the line is no wait there.
     @Test func withTheCoversOnDiskTheyShowAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withTheCoversOnDiskTheyShowAtOnce") }
+
         let m = CoverFlowSpinModel(albums: 600, at: "M")
         m.run(until: 4)
         let blank = m.stops.first ?? .infinity
@@ -43,6 +47,8 @@ import Testing
 
     /// Way A at the first open: the shown covers in about one fetch, against today's rounds.
     @Test func wayAShowsTheFirstCoversInAboutOneFetch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) wayAShowsTheFirstCoversInAboutOneFetch") }
+
         let fetch = 0.4
         let today = Self.open(network: fetch, fetchLimit: CoverFlowLoads.inFlight), a = Self.open(network: fetch)
         let t = today.stops.first ?? .infinity, w = a.stops.first ?? .infinity
@@ -55,6 +61,8 @@ import Testing
     /// Way A in Jason's fast spin (84 steps in about 12 s, then 2 s at rest) on a fresh install:
     /// the blank covers and the fetches (the data), against today. Numbers for the PR.
     @Test func wayAInAFastSpin() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) wayAInAFastSpin") }
+
         let fetch = 0.4
         let today = CoverFlowSpinModel(network: fetch, fetchLimit: CoverFlowLoads.inFlight), a = CoverFlowSpinModel(network: fetch)
         CoverFlowSpinTests.jasonsSpin(today)

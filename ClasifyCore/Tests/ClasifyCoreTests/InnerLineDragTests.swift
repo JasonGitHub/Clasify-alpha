@@ -20,6 +20,8 @@ import Testing
     }
 
     @Test func aDragMovesTheLineFromTheSongsPlaceByTheFingersShare() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDragMovesTheLineFromTheSongsPlaceByTheFingersShare") }
+
         var s = Self.playing(at: 30)
         let fx = send(&s, .lineDrag(fraction: 0.25), now: 100)
         #expect(s.innerLineShown == 55)  // 30 s + a quarter of 100 s: no jump to the finger
@@ -32,6 +34,8 @@ import Testing
     }
 
     @Test func theLiftMovesTheMusicOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLiftMovesTheMusicOnce") }
+
         var s = Self.playing(at: 30)
         send(&s, .lineDrag(fraction: 0.2), .lineDrag(fraction: 0.4), now: 100)
         let fx = send(&s, .lineLift, now: 100.2)
@@ -40,6 +44,8 @@ import Testing
     }
 
     @Test func theLineStopsAtTheStartAndOneSecondBeforeTheEnd() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLineStopsAtTheStartAndOneSecondBeforeTheEnd") }
+
         var s = Self.playing(at: 30)
         send(&s, .lineDrag(fraction: -2), now: 100)
         #expect(s.innerLineShown == 0)
@@ -51,6 +57,8 @@ import Testing
     /// CTO on #1257: a drag that starts at a limit (0:00, or one second before the end) keeps the
     /// line inside, past both ends, and the lift moves the music to that limit.
     @Test func aDragThatStartsAtALimitKeepsTheLineInside() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDragThatStartsAtALimitKeepsTheLineInside") }
+
         for start in [0.0, 99] {
             var s = Self.playing(at: start)
             for fraction in [-3.0, -0.01, 0, 0.01, 3] {
@@ -64,6 +72,8 @@ import Testing
     }
 
     @Test func pausedStaysPaused() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) pausedStaysPaused") }
+
         var s = Self.playing(at: 30, isPlaying: false)
         send(&s, .lineDrag(fraction: 0.1), now: 100)
         let fx = send(&s, .lineLift, now: 100.1)
@@ -72,6 +82,8 @@ import Testing
     }
 
     @Test func aNewSongEndsTheDragWithNoMove() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aNewSongEndsTheDragWithNoMove") }
+
         var s = Self.playing(at: 30)
         send(&s, .lineDrag(fraction: 0.3), now: 100)
         s.current = TrackRef(playlist: Playlist.libraryID, track: "t4")
@@ -84,6 +96,8 @@ import Testing
     }
 
     @Test func aCancelledTouchEndsTheDragWithNoMove() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCancelledTouchEndsTheDragWithNoMove") }
+
         var s = Self.playing(at: 30)
         send(&s, .lineDrag(fraction: 0.3), now: 100)
         let fx = send(&s, .lineCancel, now: 100.1)
@@ -92,6 +106,8 @@ import Testing
     }
 
     @Test func noDragWithNothingPlayedOrWhileAMessageShows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noDragWithNothingPlayedOrWhileAMessageShows") }
+
         var none = InnerAlbumsTests.wide()
         #expect(none.current == nil)
         send(&none, .lineDrag(fraction: 0.3), now: 100)
@@ -106,6 +122,8 @@ import Testing
     }
 
     @Test func whileTheSongLoadsTheLineGoesBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) whileTheSongLoadsTheLineGoesBack") }
+
         var s = Self.playing(at: 30)
         send(&s, .lineDrag(fraction: 0.3), now: 100)
         s.loadPending = true  // a new load started meanwhile: the player cannot move in it yet
@@ -114,6 +132,8 @@ import Testing
     }
 
     @Test func theDragMovesNoCoverAndFoldsNoAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theDragMovesNoCoverAndFoldsNoAlbum") }
+
         var s = Self.playing(at: 30)
         let before = (s.inner.middle, s.inner.open, s.inner.drag, s.inner.glide, s.inner.page)
         send(&s, .lineDrag(fraction: 0.3), .lineLift, now: 100)
@@ -122,6 +142,8 @@ import Testing
     }
 
     @Test func aTapWithNoDragStillOpensThePlayingAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTapWithNoDragStillOpensThePlayingAlbum") }
+
         var s = Self.playing(at: 30)
         send(&s, .barSongTap, now: 100)
         #expect(s.inner.open || s.inner.glide != nil)  // as built: the bar's song goes to its album
@@ -129,17 +151,23 @@ import Testing
     }
 
     @Test func theFingersMovesAreInputAndTheSystemsCancelIsNot() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFingersMovesAreInputAndTheSystemsCancelIsNot") }
+
         #expect(Action.lineDrag(fraction: 0).isUserInput && Action.lineLift.isUserInput)
         #expect(!Action.lineCancel.isUserInput)
     }
 
     @Test func theTouchAreaIsTheSpecs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTouchAreaIsTheSpecs") }
+
         let side = InnerMeasures.side.lineTouch, duo = InnerMeasures.duo.lineTouch
         #expect(side.left == 228 && side.top == 374 && side.width == 394 && side.height == 44)
         #expect(duo.left == 231.5 && duo.top == 596 && duo.width == 386 && duo.height == 44)
     }
 
     @Test func theLineTakesAFingerOnlyWhenADragCanMoveTheSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLineTakesAFingerOnlyWhenADragCanMoveTheSong") }
+
         #expect(Self.playing().innerLineCanDrag)
         #expect(!InnerAlbumsTests.wide().innerLineCanDrag)  // nothing played yet
         var message = Self.playing()
@@ -150,6 +178,8 @@ import Testing
     /// Codex on #1257: a message that comes during the drag removes the line's touch area, so no
     /// lift or cancel comes; the drag ends there, and no old place stays.
     @Test func aMessageDuringTheDragEndsItWithNoMove() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aMessageDuringTheDragEndsItWithNoMove") }
+
         var s = Self.playing(at: 30)
         send(&s, .lineDrag(fraction: 0.3), now: 100)
         let fx = send(&s, .offline(true), now: 100.1)

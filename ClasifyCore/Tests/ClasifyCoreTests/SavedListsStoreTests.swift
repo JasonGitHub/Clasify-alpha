@@ -41,6 +41,8 @@ import Testing
     /// screens, and the row swap after the fresh read looks bad). The code stays, tested with
     /// the switch on (`launched()`).
     @Test func theSavedListsAreOffEverywhere() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSavedListsAreOffEverywhere") }
+
         #expect(!Features(.phone).savedLists)
         #expect(!Features(.mac).savedLists && !Features(.macStore).savedLists)
         var s = launched(.mac)
@@ -51,6 +53,8 @@ import Testing
     /// Off: a launch with a file present shows the loading screens as before build 142, not the
     /// file's lists, and the reads of today run.
     @Test func withTheSwitchOffALaunchWithAFileShowsLoading() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withTheSwitchOffALaunchWithAFileShowsLoading") }
+
         var s = AppState(platform: .phone)
         s.setupDone = true; s.signedIn = true
         s.service = .appleMusic; s.words = .appleMusic
@@ -64,12 +68,16 @@ import Testing
     }
 
     @Test func theFileIsNotUserInput() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFileIsNotUserInput") }
+
         #expect(!Action.listsRemembered(Self.file).isUserInput)
     }
 
     // MARK: - Launch
 
     @Test func theFileFillsOnlyTheListsNoReadAnswered() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFileFillsOnlyTheListsNoReadAnswered") }
+
         var s = launched()
         let own = [M.a2]
         answer(&s, Playlist.libraryID, own)  // Albums answered before the file came in
@@ -86,6 +94,8 @@ import Testing
     }
 
     @Test func theFileListsStillReadAtLaunch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFileListsStillReadAtLaunch") }
+
         var s = launched()
         let fx = send(&s, .listsRemembered(Self.file))
         #expect(reads(fx) == [Playlist.libraryID, Playlist.allSongsID])  // as with no file
@@ -96,6 +106,8 @@ import Testing
     }
 
     @Test func theListsWaitForTheLoginCheck() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theListsWaitForTheLoginCheck") }
+
         var s = restoring()
         send(&s, .listsRemembered(Self.file))
         #expect(s.library.isEmpty && s.savedListsBox.value.pending != nil)
@@ -104,6 +116,8 @@ import Testing
     }
 
     @Test func noLoginShowsNoList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noLoginShowsNoList") }
+
         var s = restoring()
         send(&s, .listsRemembered(Self.file))
         send(&s, .restored(token: 1, ok: false))
@@ -111,6 +125,8 @@ import Testing
     }
 
     @Test func coverFlowDoesNotWaitWhenItsListsCameFromTheFile() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowDoesNotWaitWhenItsListsCameFromTheFile") }
+
         var s = launched()
         send(&s, .listsRemembered(Self.file))
         #expect(s.artReads[Playlist.allSongsID] != nil)  // its read runs
@@ -123,6 +139,8 @@ import Testing
     // MARK: - The first read replaces the file's list in place
 
     @Test func aSongListKeepsItsSelectedSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongListKeepsItsSelectedSong") }
+
         var s = launched()
         send(&s, .listsRemembered(Self.file))
         s.stack.append(Frame(screen: .tracks(playlist: M.mix.id)))
@@ -135,6 +153,8 @@ import Testing
     }
 
     @Test func aRefreshOfAFileListKeepsItsSelectedSongToo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRefreshOfAFileListKeepsItsSelectedSongToo") }
+
         var s = launched()
         send(&s, .listsRemembered(Self.file))
         s.stack.append(Frame(screen: .tracks(playlist: M.mix.id)))
@@ -148,6 +168,8 @@ import Testing
     /// Codex on #1080: the file comes in while a playlist's own read (on screen) runs. Its answer
     /// is the list's first read: the file's copy ends, and the next write keeps the new songs.
     @Test func aForegroundReadThatEndsAfterTheFileReplacesTheFilesList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aForegroundReadThatEndsAfterTheFileReplacesTheFilesList") }
+
         var s = launched()
         s.library = [Playlist(id: M.mix.id, name: "Mix", tracks: [], trackCount: 2), M.unread]
         s.playlistsLoaded = true
@@ -168,6 +190,8 @@ import Testing
     }
 
     @Test func coverFlowKeepsItsMiddleAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowKeepsItsMiddleAlbum") }
+
         var s = launched()
         s.coverFlowShows = .albumsOnly
         send(&s, .listsRemembered(Self.file))
@@ -183,6 +207,8 @@ import Testing
     }
 
     @Test func thePlaylistListReplacesTheFilesAndPlaylistsThatLeftGo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePlaylistListReplacesTheFilesAndPlaylistsThatLeftGo") }
+
         var s = launched()
         send(&s, .listsRemembered(Self.file))
         s.refreshing.insert(Self.playlistsKey)
@@ -195,6 +221,8 @@ import Testing
     // MARK: - Another account
 
     @Test func anotherAccountsListsGoAtTheFirstLibraryRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anotherAccountsListsGoAtTheFirstLibraryRead") }
+
         var s = launched()
         send(&s, .listsRemembered(Self.file))
         let theirs = [Track(id: "o1", title: "o", artist: "o", duration: 1, album: M.albumA, number: 1)]
@@ -212,6 +240,8 @@ import Testing
     /// Codex on #1077: a refresh that finds another account removes file lists from `library`
     /// before its own list is written (no stale index).
     @Test func aRefreshThatFindsAnotherAccountWritesItsOwnList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aRefreshThatFindsAnotherAccountWritesItsOwnList") }
+
         var s = launched()
         send(&s, .listsRemembered(Self.file))
         let theirs = [Track(id: "o1", title: "o", artist: "o", duration: 1)]
@@ -223,6 +253,8 @@ import Testing
     }
 
     @Test func aSignOutForgetsTheFileListsAndKeepsTheDropCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSignOutForgetsTheFileListsAndKeepsTheDropCount") }
+
         var s = launched()
         send(&s, .listsRemembered(Self.file))
         answer(&s, Playlist.libraryID, [Track(id: "o1", title: "o", artist: "o", duration: 1)])
@@ -235,6 +267,8 @@ import Testing
     /// Codex on #1078: the phone removes the file when the account session changes, also when
     /// the change and the new sign-in come between two beats (`offlineSession` grows).
     @Test func anAccountChangeStartsANewSession() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAccountChangeStartsANewSession") }
+
         var s = SavedListsStoreTests().launched()
         send(&s, .listsRemembered(Self.file))
         let before = s.offlineSession
@@ -246,6 +280,8 @@ import Testing
     // MARK: - The play log: counts only
 
     @MainActor @Test func thePlayLogSaysHowManyListsShowedWithNoNames() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePlayLogSaysHowManyListsShowedWithNoNames") }
+
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: launched(),
                           env: Dependencies(now: { 0 }, random: { _ in 0 }), platform: .phone)
         let log = PlayLog()
@@ -307,6 +343,8 @@ import Testing
     /// CTO on PR 3, point 2: a launch with the file starts the same reads as a launch with no
     /// file: Albums, All, the playlist list and the artists, and a playlist's songs when it opens.
     @Test func aLaunchWithTheFileStartsTheSameReads() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLaunchWithTheFileStartsTheSameReads") }
+
         func run(file: Bool) -> (launch: [String], open: [String], s: AppState) {
             var s = launched()
             var fx = file ? send(&s, .listsRemembered(Self.file)) : []
@@ -330,6 +368,8 @@ import Testing
     // MARK: - Whole and part answers
 
     @Test func anAnswerWithNoNetworkIsPartAndTheNextWholeOneClearsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAnswerWithNoNetworkIsPartAndTheNextWholeOneClearsIt") }
+
         var s = launched()
         var offline = M.mix.tracks
         offline[0].coverID = nil; offline[0].largeCoverID = nil; offline[0].coverUnknown = true
@@ -348,6 +388,8 @@ import Testing
     // MARK: - The snapshot
 
     @Test func theSnapshotKeepsTheLibraryListsAndTheirReads() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSnapshotKeepsTheLibraryListsAndTheirReads") }
+
         var s = launched()
         send(&s, .listsRemembered(Self.file))
         let album = Playlist(id: M.albumA.id, name: "", tracks: [M.a1])  // kept hidden for a panel
@@ -363,6 +405,8 @@ import Testing
     }
 
     @Test func theAccountKeysStayWhenTheWatchHasNone() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theAccountKeysStayWhenTheWatchHasNone") }
+
         let old = SavedLists.build(M.lists, read: M.read, keys: ["s:1", "s:2"])
         #expect(old.accountKeys == ["s:1", "s:2"])
         #expect(SavedLists.build(M.lists, read: M.read, old: old).accountKeys == ["s:1", "s:2"])
@@ -394,6 +438,8 @@ import Testing
     // MARK: - Two-step writes
 
     @Test func aBuildFromBeforeASignOutIsDropped() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBuildFromBeforeASignOutIsDropped") }
+
         var writes = SavedListWrites()
         writes.launchRead(nil)
         let step = writes.step(signedIn: true, readAt: ["x": 1], now: 1000)
@@ -407,6 +453,8 @@ import Testing
     }
 
     @Test func aBuildDueWhileOneRunsComesAtTheNextLook() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aBuildDueWhileOneRunsComesAtTheNextLook") }
+
         var writes = SavedListWrites()
         writes.launchRead(nil)
         guard case .build = writes.step(signedIn: true, readAt: ["x": 1], now: 1000) else { Issue.record("no build"); return }
@@ -418,6 +466,8 @@ import Testing
     // MARK: - The play log
 
     @MainActor @Test func theFirstListLineSaysWhenAndFromWhere() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstListLineSaysWhenAndFromWhere") }
+
         let clock = CoverFlowFollowTests.Clock()
         clock.set(0)
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: launched(),

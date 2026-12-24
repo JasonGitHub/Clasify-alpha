@@ -81,6 +81,8 @@ struct OffMainBuildsTests {
     }
 
     @Test func theAllListIsTheMergeInTitleOrder() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theAllListIsTheMergeInTitleOrder") }
+
         let titles = ["The Zoo", "apple", "Été", "10 Songs", "2 Songs", "Banana", "apple", "Zebra"]
         let library = (0..<4).map { Self.track($0, titles[$0], album: "applemusic:album:\($0 % 2)") }
         let one = (2..<7).map { Self.track($0, titles[$0]) }  // s2, s3 again: kept once

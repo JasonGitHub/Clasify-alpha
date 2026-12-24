@@ -5,12 +5,16 @@ import Testing
 /// (`#expect` cannot call a mutating method: each answer goes in a constant first.)
 @Suite struct NetworkGateTests {
     @Test func beforeAnyPathTheCatalogIsAsked() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) beforeAnyPathTheCatalogIsAsked") }
+
         var g = NetworkGate()
         let asks = g.mayAsk()
         #expect(asks && !g.skipped)
     }
 
     @Test func withNoNetworkAnAskIsSkippedAndNoted() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withNoNetworkAnAskIsSkippedAndNoted") }
+
         var g = NetworkGate()
         let back = g.path(satisfied: false)
         let asks = g.mayAsk()
@@ -18,6 +22,8 @@ import Testing
     }
 
     @Test func theNetworkBackAfterASkipReadsAgainOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNetworkBackAfterASkipReadsAgainOnce") }
+
         var g = NetworkGate()
         _ = g.path(satisfied: false)
         _ = g.mayAsk()
@@ -29,6 +35,8 @@ import Testing
     }
 
     @Test func theNetworkBackWithNoSkipReadsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNetworkBackWithNoSkipReadsNothing") }
+
         var g = NetworkGate()
         _ = g.path(satisfied: true)
         _ = g.path(satisfied: false)

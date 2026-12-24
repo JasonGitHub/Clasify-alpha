@@ -3,6 +3,8 @@ import Testing
 
 /// CLA-246: a reread that hits the time limit keeps the covers of the last read.
 @Test func aLateCoverReadKeepsTheLastCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateCoverReadKeepsTheLastCovers") }
+
     var memory = PlaylistCoverMemory<String>()
     // The first read came in time.
     let first = ["a": "A1", "b": "B1"]
@@ -18,6 +20,8 @@ import Testing
 /// An answer in time wins; a playlist it has no cover for keeps the known one; playlists that
 /// left the list are not shown.
 @Test func anAnswerInTimeWinsAndGapsKeepTheKnownCover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAnswerInTimeWinsAndGapsKeepTheKnownCover") }
+
     var memory = PlaylistCoverMemory<String>()
     memory.keep(["a": "A1", "b": "B1", "gone": "G"])
     let answer = ["a": "A2"]
@@ -28,6 +32,8 @@ import Testing
 
 /// Log out forgets the covers.
 @Test func logOutForgetsTheKnownPlaylistCovers() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) logOutForgetsTheKnownPlaylistCovers") }
+
     var memory = PlaylistCoverMemory<String>()
     memory.keep(["a": "A1"])
     memory.forget()
@@ -37,6 +43,8 @@ import Testing
 
 /// An answer from a read that started before a log out does not come back after it.
 @Test func anAnswerFromBeforeLogOutIsDropped() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAnswerFromBeforeLogOutIsDropped") }
+
     var memory = PlaylistCoverMemory<String>()
     let started = memory.generation
     memory.forget()

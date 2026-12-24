@@ -4,6 +4,8 @@ import Testing
 /// #1248 (log only): the album strip's drag line, numbers only.
 @Suite struct InnerDragLogTests {
     @Test func theLineCountsTheMovesAndTheirGaps() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLineCountsTheMovesAndTheirGaps") }
+
         var log = InnerDragLog(at: 10)
         for t in [10.008, 10.016, 10.024, 10.074, 10.082] { log.moved(at: t) }
         #expect(log.line(at: 10.1, liftSpeed: -640.4, fastAsked: true)

@@ -19,6 +19,8 @@ import Testing
     }
 
     @Test func onlyThePhoneHasTheSwipe() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneHasTheSwipe") }
+
         #expect(Features(.phone).coverFlowSwipe)
         #expect(!Features(.mac).coverFlowSwipe && !Features(.macStore).coverFlowSwipe)
         var s = withCoverFlow(tenAlbums)
@@ -28,6 +30,8 @@ import Testing
     }
 
     @Test func theFingersActionsAreInputAndTheCoastStepIsNot() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFingersActionsAreInputAndTheCoastStepIsNot") }
+
         #expect(Action.flowDrag(travel: 0).isUserInput && Action.flowLift(velocity: 0).isUserInput)
         #expect(Action.flowTap(index: 0).isUserInput && !Action.flowStep(token: 1, last: false).isUserInput)
         var s = phoneCovers()
@@ -36,6 +40,8 @@ import Testing
     }
 
     @Test func aDragMovesTheStripAndTheMiddleCoverFollows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDragMovesTheStripAndTheMiddleCoverFollows") }
+
         var s = phoneCovers()
         s.letterUntil = 999  // a big letter shows: a swipe hides it
         send(&s, .flowDrag(travel: 0), .flowDrag(travel: 2.3), now: 160)
@@ -46,12 +52,16 @@ import Testing
     }
 
     @Test func aSlowLiftSnapsToTheNearestCover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSlowLiftSnapsToTheNearestCover") }
+
         var s = phoneCovers()
         let fx = send(&s, .flowDrag(travel: 0), .flowDrag(travel: 2.3), .flowLift(velocity: -1), now: 160)
         #expect(s.flowGesture == nil && s.top.sel == 3 && fx.isEmpty)  // 2.7 - 0.12 = 2.58
     }
 
     @Test func aFlickCoastsOneStepPerCover() throws {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFlickCoastsOneStepPerCover") }
+
         var s = phoneCovers()
         let fx = send(&s, .flowDrag(travel: 0), .flowDrag(travel: -0.5), .flowLift(velocity: 12), now: 160)
         guard case .coast(let coast, let at, let token)? = s.flowGesture else { Issue.record("a coast"); return }
@@ -71,6 +81,8 @@ import Testing
 
     /// CTO on #878: the last step ends the coast on its cover, also when a crossing step was missing.
     @Test func theLastStepEndsTheCoastOnItsCoverEvenWithAStepMissing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLastStepEndsTheCoastOnItsCoverEvenWithAStepMissing") }
+
         var s = phoneCovers()
         send(&s, .flowDrag(travel: 0), .flowLift(velocity: 12), now: 160)
         guard case .coast(let coast, _, let token)? = s.flowGesture else { Issue.record("a coast"); return }
@@ -82,6 +94,8 @@ import Testing
 
     /// The crossings are always as many as the covers between the start and the end.
     @Test func aCoastHasOneCrossingPerCoverForManyStartsAndSpeeds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aCoastHasOneCrossingPerCoverForManyStartsAndSpeeds") }
+
         for count in [2, 3, 10, 200] {
             for start in stride(from: 0.0, through: Double(count - 1), by: 0.17) {
                 for v in stride(from: -60.0, through: 60.0, by: 0.7) {
@@ -95,6 +109,8 @@ import Testing
     }
 
     @Test func aFingerCatchesACoastAndItsTapOnlyStopsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFingerCatchesACoastAndItsTapOnlyStopsIt") }
+
         var s = phoneCovers()
         send(&s, .flowDrag(travel: 0), .flowLift(velocity: -15), now: 160)
         guard case .coast(let coast, _, _)? = s.flowGesture else { Issue.record("a coast"); return }
@@ -110,6 +126,8 @@ import Testing
     }
 
     @Test func aTapOnASideCoverBringsItToTheMiddleAndOnTheMiddleOpensItsPanel() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTapOnASideCoverBringsItToTheMiddleAndOnTheMiddleOpensItsPanel") }
+
         var s = phoneCovers()
         send(&s, .flowTap(index: 7), now: 160)
         #expect(s.top.sel == 7 && s.top.screen == .coverFlow)
@@ -120,6 +138,8 @@ import Testing
     }
 
     @Test func anotherInputEndsACoastWhereItIs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anotherInputEndsACoastWhereItIs") }
+
         var s = phoneCovers()
         send(&s, .flowDrag(travel: 0), .flowLift(velocity: 15), now: 160)
         #expect(s.flowGesture != nil)
@@ -187,6 +207,8 @@ import Testing
 /// touch, as the phone shell (`PhoneModel.send`) asks it for each input.
 @Suite struct CoverFlowFingerDarkTests {
     @Test func aWakingTouchOnTheStripOnlyLightsTheScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aWakingTouchOnTheStripOnlyLightsTheScreen") }
+
         var s = withCoverFlow(tenAlbums)
         s.platform = .phone
         send(&s, .select, now: 150)

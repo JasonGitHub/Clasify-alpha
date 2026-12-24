@@ -12,6 +12,8 @@ extension ReadAheadTests {
     // MARK: D: the All list reads at launch
 
     @Test func theAllListReadsAtLaunchTogetherWithAlbumsOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theAllListReadsAtLaunchTogetherWithAlbumsOnce") }
+
         for shows in [CoverFlowShows.all, .albumsOnly] {
             var s = launched()
             s.coverFlowShows = shows
@@ -32,6 +34,8 @@ extension ReadAheadTests {
     }
 
     @Test func theAllListDoesNotReadAtLaunchWhenSignedOutNotSetUpOrLibraryOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theAllListDoesNotReadAtLaunchWhenSignedOutNotSetUpOrLibraryOnly") }
+
         var s = launched(); s.signedIn = false
         #expect(allReads(send(&s, .tick)) == 0)
         s = launched(); s.setupDone = false
@@ -44,6 +48,8 @@ extension ReadAheadTests {
 
     /// A failed All read at launch is not tried again by the read-ahead (as any failed list).
     @Test func aFailedAllReadAtLaunchIsNotTriedAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedAllReadAtLaunchIsNotTriedAgain") }
+
         var s = launched()
         s.coverFlowShows = .albumsOnly
         send(&s, .tick)
@@ -64,6 +70,8 @@ extension ReadAheadTests {
     }
 
     @Test func coverFlowWaitsForTheAllListThenShowsItsCoversOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowWaitsForTheAllListThenShowsItsCoversOnce") }
+
         var s = allRunning()
         openCoverFlow(&s)
         #expect(s.top.screen == .coverFlow && s.top.loading && s.coverFlowHoldAt == 1000)
@@ -76,6 +84,8 @@ extension ReadAheadTests {
     }
 
     @Test func aFailedAllReadOpensCoverFlowAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedAllReadOpensCoverFlowAtOnce") }
+
         var s = allRunning()
         openCoverFlow(&s)
         send(&s, .artTracksRead(token: s.artReads[Playlist.allSongsID] ?? -1, playlist: Playlist.allSongsID, tracks: nil), now: 1000.4)
@@ -85,6 +95,8 @@ extension ReadAheadTests {
     /// No answer: Cover Flow shows its albums at 3 s. The All list that comes later still joins
     /// (the named case: the side covers can change then), with the middle album kept.
     @Test func coverFlowWaitsForTheAllListNoLongerThanThreeSeconds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowWaitsForTheAllListNoLongerThanThreeSeconds") }
+
         var s = allRunning()
         openCoverFlow(&s)
         send(&s, .tick, now: 1003)
@@ -97,6 +109,8 @@ extension ReadAheadTests {
 
     /// Both waits: the playlist list comes first; the open still waits for the All list.
     @Test func coverFlowWaitsForThePlaylistListAndTheAllList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowWaitsForThePlaylistListAndTheAllList") }
+
         var s = albumsRead(allRead: false)
         s.artTok += 1; s.artReads[Playlist.allSongsID] = s.artTok
         openCoverFlow(&s)
@@ -110,6 +124,8 @@ extension ReadAheadTests {
 
     /// The All list read before: a reread does not hold the open (as the playlist list's reread).
     @Test func coverFlowDoesNotWaitForARereadOfTheAllList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowDoesNotWaitForARereadOfTheAllList") }
+
         var s = albumsRead()
         s.playlistsLoaded = true; s.readAt[AppState.readKey(.playlists)] = 9_999  // the All list: read at 100
         openCoverFlow(&s, now: 10_000)
@@ -119,6 +135,8 @@ extension ReadAheadTests {
     /// CTO on #898: one wait per All read. A slow read (7-10 s) holds the first open 3 s only;
     /// an open again while the same read still runs shows at once, and the list joins later.
     @Test func coverFlowWaitsForTheAllListOncePerRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowWaitsForTheAllListOncePerRead") }
+
         var s = allRunning()
         openCoverFlow(&s)
         send(&s, .tick, now: 1003)
@@ -130,6 +148,8 @@ extension ReadAheadTests {
     }
 
     @Test func menuWhileCoverFlowWaitsForTheAllListEndsTheWait() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) menuWhileCoverFlowWaitsForTheAllListEndsTheWait") }
+
         var s = allRunning()
         openCoverFlow(&s)
         send(&s, .menu, now: 1000.2)

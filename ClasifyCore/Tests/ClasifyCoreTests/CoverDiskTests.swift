@@ -24,6 +24,8 @@ struct CoverDiskTests {
     }
 
     @Test func onlyAppleMusicCoversGoToDisk() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyAppleMusicCoversGoToDisk") }
+
         #expect(CoverDisk.keeps(Self.apple))
         #expect(!CoverDisk.keeps(Self.spotify))  // Spotify stays in memory only
         #expect(!CoverDisk.keeps("http://is1-ssl.mzstatic.com/a.jpg"))
@@ -85,6 +87,8 @@ struct CoverDiskTests {
     }
 
     @Test func theFileNameIsStableAndKeyedByTheWholeURL() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFileNameIsStableAndKeyedByTheWholeURL") }
+
         let name = DiskCoverStore.fileName(Self.apple)
         #expect(name == DiskCoverStore.fileName(Self.apple))
         #expect(name.count == 32)
@@ -120,6 +124,8 @@ struct CoverDiskTests {
 
     // CLA-307: the play log line of the cover store.
     @Test func theLogLineHasTheSizeAndTheCounts() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLogLineHasTheSizeAndTheCounts") }
+
         #expect(CoverDisk.line(bytes: 82_449_000, limit: DiskCoverStore.defaultLimit, files: 1234, removed: 3, refused: 1,
                                fromDisk: 340, fromNetwork: 25)
             == "covers on disk: 82.4 MB of 300 MB, 1234 files, 3 removed, 1 refused; since start 340 from disk, 25 from network")

@@ -24,6 +24,8 @@ import Testing
     func tap(_ s: AppState) -> Action { .flowTap(index: s.coverFlowAlbums.firstIndex { $0.id == Self.mix } ?? -1) }
 
     @Test func openingAnUnreadPlaylistReadsItsSongsOnceAndThePageWaitsForThem() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) openingAnUnreadPlaylistReadsItsSongsOnceAndThePageWaitsForThem") }
+
         var s = mixInTheMiddle()
         let fx = send(&s, tap(s), now: 103)
         let token = s.inner.songs?.token ?? -1
@@ -37,6 +39,8 @@ import Testing
     }
 
     @Test func aFailedReadShowsCantReachAndOpeningAgainReadsAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedReadShowsCantReachAndOpeningAgainReadsAgain") }
+
         var s = mixInTheMiddle()
         send(&s, tap(s), now: 103)
         let first = s.inner.songs?.token ?? -1
@@ -52,6 +56,8 @@ import Testing
     }
 
     @Test func theBarsPlayOnAnUnreadEntryReadsThenPlaysItsFirstSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theBarsPlayOnAnUnreadEntryReadsThenPlaysItsFirstSong") }
+
         var s = mixInTheMiddle()
         #expect(s.innerBar == nil)
         let fx = send(&s, .barPlay, now: 103)
@@ -63,6 +69,8 @@ import Testing
     }
 
     @Test func theBarsPlayWaitsNoMoreWhenAnotherEntryIsInTheMiddle() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theBarsPlayWaitsNoMoreWhenAnotherEntryIsInTheMiddle") }
+
         var s = mixInTheMiddle()
         send(&s, .barPlay, now: 103)
         let token = s.inner.songs?.token ?? -1
@@ -72,6 +80,8 @@ import Testing
     }
 
     @Test func anUnreadAlbumReadsAsTheFrontsPanelAndWaitsForItsWholeList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anUnreadAlbumReadsAsTheFrontsPanelAndWaitsForItsWholeList") }
+
         var s = InnerAlbumsTests.wide()
         let id = s.coverFlowAlbums[0].id
         let fx = send(&s, .flowTap(index: 0), now: 100)
@@ -101,6 +111,8 @@ import Testing
 
     /// The spec's point 1. Before: 1 row for about 0.6 s, then 4 (red on 593ccdc, run 51528307352).
     @Test func anOpenAlbumShowsNoPartOfItsSongsWhileTheyAreRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOpenAlbumShowsNoPartOfItsSongsWhileTheyAreRead") }
+
         let o = openedUnread(), id = o.id, token = o.token, whole = o.whole
         var s = o.s
         let shownWhileRead = s.innerPage == .songs ? s.tracks(in: id).count : 0
@@ -112,6 +124,8 @@ import Testing
 
     /// Point 3: songs read before show at once, with no wait, and no read starts.
     @Test func anAlbumReadBeforeShowsItsSongsAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAlbumReadBeforeShowsItsSongsAtOnce") }
+
         let o = openedUnread(), id = o.id, token = o.token, whole = o.whole
         var s = o.s
         send(&s, .tracksLoaded(token: token, playlist: id, tracks: whole), now: 101)
@@ -123,6 +137,8 @@ import Testing
 
     /// Point 4: offline, the known songs show at once, as before.
     @Test func offlineAnOpenAlbumShowsItsKnownSongsAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineAnOpenAlbumShowsItsKnownSongsAtOnce") }
+
         var s = InnerAlbumsTests.wide()
         s.offlineBox.value.path = false  // no network, already known
         s.offlineBox.value.noNetwork = true
@@ -134,6 +150,8 @@ import Testing
     /// Point 5: a failed read shows the known songs; Can't Reach only when no song is known
     /// (`aFailedReadShowsCantReachAndOpeningAgainReadsAgain`).
     @Test func aFailedReadShowsTheKnownSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedReadShowsTheKnownSongs") }
+
         let o = openedUnread(), id = o.id, token = o.token
         var s = o.s
         send(&s, .tracksLoaded(token: token, playlist: id, tracks: nil), now: 101)
@@ -143,6 +161,8 @@ import Testing
     /// Point 5: online, a read that takes 10 s shows the known songs; its late answer still
     /// fills the page.
     @Test func aReadOfTenSecondsShowsTheKnownSongsThenItsAnswer() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReadOfTenSecondsShowsTheKnownSongsThenItsAnswer") }
+
         let o = openedUnread(), id = o.id, token = o.token, whole = o.whole
         var s = o.s
         #expect(!s.tickDue(at: 100 + AppState.loadLimit - 0.1))
@@ -157,6 +177,8 @@ import Testing
     }
 
     @Test func withNoNetworkTheSongsReadShowsCantReachAfterTheLoadLimit() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) withNoNetworkTheSongsReadShowsCantReachAfterTheLoadLimit") }
+
         var s = mixInTheMiddle()
         s.offlineBox.value.path = false  // the phone has no network, and the app already knows it
         s.offlineBox.value.noNetwork = true
@@ -168,6 +190,8 @@ import Testing
     }
 
     @Test func anUnfoldCentersThePlaylistSongsLibraryAlbum() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anUnfoldCentersThePlaylistSongsLibraryAlbum") }
+
         // Codex on set #1188: a playlist song's album ID is made from its name and artist, not
         // the library album's ID; F1 centers the library album it joins, as the front's cover tap.
         var s = InnerAlbumsTests.apple()
@@ -186,6 +210,8 @@ import Testing
     // Core 1d (Designer 2's answers, 12-23, and CTO note 3).
 
     @Test func aReadTheOfflineLimitCutStillFillsThePageWithItsLateAnswerAndPlaysNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReadTheOfflineLimitCutStillFillsThePageWithItsLateAnswerAndPlaysNothing") }
+
         var s = mixInTheMiddle()
         s.offlineBox.value.path = false  // no network, already known
         s.offlineBox.value.noNetwork = true
@@ -200,6 +226,8 @@ import Testing
     }
 
     @Test func selectOnTheOpenPagesCantReachReadsItsSongsAgainAndElseDoesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) selectOnTheOpenPagesCantReachReadsItsSongsAgainAndElseDoesNothing") }
+
         var s = mixInTheMiddle()
         send(&s, tap(s), now: 103)
         let first = s.inner.songs?.token ?? -1
@@ -216,6 +244,8 @@ import Testing
     }
 
     @Test func anUnfoldCentersThePlaylistASongPlaysFromWhenTheStripShowsIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anUnfoldCentersThePlaylistASongPlaysFromWhenTheStripShowsIt") }
+
         // Designer 2 (12-23): the playlist, when the song plays from one on the strip.
         var s = InnerAlbumsTests.apple()
         let song = Track(id: "p0", title: "p0", artist: "a", duration: 100, album: Album(id: "applemusic:album:3", name: "x"))
@@ -228,6 +258,8 @@ import Testing
     }
 
     @Test func aToastShowsInTheBarAndNotWithNoBar() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aToastShowsInTheBarAndNotWithNoBar") }
+
         var s = mixInTheMiddle()
         send(&s, tap(s), now: 103)
         let token = s.inner.songs?.token ?? -1
@@ -243,6 +275,8 @@ import Testing
     }
 
     @Test func noHintOrTourTipShowsOnTheInnerScreenAndAWaitingToastShows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noHintOrTourTipShowsOnTheInnerScreenAndAWaitingToastShows") }
+
         var s = InnerAlbumsTests.wide()
         s.tourOn = true
         s.hint = .tourPlay; s.hintAt = 100
@@ -253,6 +287,8 @@ import Testing
     }
 
     @Test func aTapOnTheCenteredCoverDuringAGlideReadsThatEntry() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTapOnTheCenteredCoverDuringAGlideReadsThatEntry") }
+
         // Codex on #1181: the tap opens the cover under the finger, not the glide's target.
         var s = InnerAlbumsTests.wide()
         s.library.append(Playlist(id: Self.mix, name: "Road Mix", tracks: []))
@@ -269,6 +305,8 @@ import Testing
     }
 
     @Test func aWideWindowOnTheWayToTheBackgroundLeavesNoTrace() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aWideWindowOnTheWayToTheBackgroundLeavesNoTrace") }
+
         // Builder 4's log: iOS gives the Duo's outer display a 951 x 669 window for about 3 s on
         // the way to the background. Wide, then short, with nothing touched: the stack, the song,
         // F3's pick and F4's keep are as before. Only F1's middle is set, and the next unfold sets it again.
@@ -297,6 +335,8 @@ import Testing
     /// elsewhere (the outer Cover Flow, after a fold). Back wide, the page shows the songs, not
     /// Can't Reach, and Try Again has nothing to do.
     @Test func aFailedReadGivesWayWhenTheSongsWereReadElsewhere() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedReadGivesWayWhenTheSongsWereReadElsewhere") }
+
         var s = mixInTheMiddle()
         send(&s, tap(s), now: 103)
         let token = s.inner.songs?.token ?? -1

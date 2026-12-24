@@ -263,6 +263,8 @@ struct StorePreparedProgressTests {
     /// the store is not a write, and the compare after it stops at the shared storage. Printed
     /// next to a compare with an equal state built apart (no shared storage), the cost without it.
     @Test func theCompareAfterANoOpProgressIsCheapAt20000Songs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCompareAfterANoOpProgressIsCheapAt20000Songs") }
+
         var s = SavedListsStoreTests().launched()
         let lists = SavedListsTests().library(songs: 20_000, albums: 2_000, playlists: 10)
         s.library = lists

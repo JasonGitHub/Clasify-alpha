@@ -33,6 +33,8 @@ import Testing
     }
 
     @Test func onlyThePhoneHasOfflineMode() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyThePhoneHasOfflineMode") }
+
         #expect(Features(.phone).offlineMode && !Features(.mac).offlineMode && !Features(.macStore).offlineMode)
         var mac = mainMenu()
         send(&mac, .networkPath(satisfied: false), now: 10)
@@ -42,6 +44,8 @@ import Testing
     }
 
     @Test func theRowIsRightAfterRepeatAndFlipsWithNoToast() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theRowIsRightAfterRepeatAndFlipsWithNoToast") }
+
         var s = phone()
         s.words = .appleMusic
         let rows = s.rows(for: Frame(screen: .settings))
@@ -57,6 +61,8 @@ import Testing
     }
 
     @Test func onIsSavedOffWritesNothingAndTheMacNeverTakesIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onIsSavedOffWritesNothingAndTheMacNeverTakesIt") }
+
         let store = FakeSettings()
         var saved = Settings()
         saved.offlineMode = true
@@ -75,6 +81,8 @@ import Testing
     }
 
     @Test func theNetworkCountsAfterThreeSecondsBothWaysWithAToast() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theNetworkCountsAfterThreeSecondsBothWaysWithAToast") }
+
         var s = phone()
         online(&s)
         send(&s, .networkPath(satisfied: false), now: 20)
@@ -93,6 +101,8 @@ import Testing
     }
 
     @Test func aLossShorterThanThreeSecondsChangesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLossShorterThanThreeSecondsChangesNothing") }
+
         var s = phone()
         online(&s)
         send(&s, .networkPath(satisfied: false), now: 20)
@@ -102,6 +112,8 @@ import Testing
     }
 
     @Test func noToastWhileTheSettingIsOnNorAtAnOpenWithNoNetwork() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noToastWhileTheSettingIsOnNorAtAnOpenWithNoNetwork") }
+
         var s = phone()
         s.offlineSetting = true
         online(&s)
@@ -116,6 +128,8 @@ import Testing
     }
 
     @Test func offlineTheListsShowDownloadedSongsOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineTheListsShowDownloadedSongsOnly") }
+
         var s = phone()
         s.offlineSetting = true
         #expect(s.tracks(in: "focus").count == 8)  // no set yet: no filter (CTO Q1)
@@ -130,6 +144,8 @@ import Testing
     }
 
     @Test func aPlaylistRowCarriesTheCatalogIDOfADownloadedSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlaylistRowCarriesTheCatalogIDOfADownloadedSong") }
+
         var s = phone()
         s.library[1].tracks[5].id = "cat5"  // the playlist's row of a catalog song
         s.offlineSetting = true
@@ -138,6 +154,8 @@ import Testing
     }
 
     @Test func playlistsAndArtistsShowWithADownloadedSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playlistsAndArtistsShowWithADownloadedSong") }
+
         var s = phone()
         let chill = Playlist(id: "chill", name: "Chill", tracks: [], trackCount: 3)  // not read
         let jazz = Playlist(id: "jazz", name: "Jazz", tracks: [], trackCount: 3)
@@ -155,6 +173,8 @@ import Testing
     }
 
     @Test func anOutsideArtistShowsItsDownloadedSongsButKeepsAllItsSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOutsideArtistShowsItsDownloadedSongsButKeepsAllItsSongs") }
+
         // Codex on #1000: a library refresh stores `outsideArtistSongs` into the library, so it
         // must never be filtered; only the rows are.
         var s = OutsideArtistsTests().state()
@@ -168,6 +188,8 @@ import Testing
     }
 
     @Test func theMainMenuCoversComeFromDownloadedAlbumsOnly() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMainMenuCoversComeFromDownloadedAlbumsOnly") }
+
         // Codex on #1000: the art pool follows the filter (Jason "yes" 01:58 JST: main menu covers too).
         var s = withCoverFlow(tenAlbums)
         s.platform = .phone
@@ -182,6 +204,8 @@ import Testing
     }
 
     @Test func coverFlowRemembersTheAlbumItMovedTo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) coverFlowRemembersTheAlbumItMovedTo") }
+
         // Codex on #1000: `keepCoverFlow` must not bring back the album the filter took away.
         var s = withCoverFlow(tenAlbums)
         s.platform = .phone
@@ -196,6 +220,8 @@ import Testing
     }
 
     @Test func anAccountChangeForgetsTheDownloadedSetButKeepsTheSetting() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anAccountChangeForgetsTheDownloadedSetButKeepsTheSetting") }
+
         // Codex on #1000: the set was the old account's.
         var s = playing(2)
         s.platform = .phone
@@ -208,6 +234,8 @@ import Testing
     }
 
     @Test func albumsAndCoverFlowShowAlbumsWithADownloadedSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) albumsAndCoverFlowShowAlbumsWithADownloadedSong") }
+
         var s = withCoverFlow(tenAlbums)
         s.platform = .phone
         s.offlineSetting = true
@@ -218,6 +246,8 @@ import Testing
     }
 
     @Test func anOpenListChangesAtOnceAndKeepsTheSelectedSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOpenListChangesAtOnceAndKeepsTheSelectedSong") }
+
         var s = phone()
         online(&s)
         send(&s, .downloadedRead(some))
@@ -232,6 +262,8 @@ import Testing
     }
 
     @Test func aSelectedSongThatIsNotDownloadedGoesToTheTop() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSelectedSongThatIsNotDownloadedGoesToTheTop") }
+
         var s = phone()
         send(&s, .downloadedRead(some))
         send(&s, openFocus(1))
@@ -242,6 +274,8 @@ import Testing
     }
 
     @Test func holdCenterOfflineGivesTheToastAndAddsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) holdCenterOfflineGivesTheToastAndAddsNothing") }
+
         var s = playing(2)
         s.platform = .phone
         s.service = .appleMusic
@@ -253,6 +287,8 @@ import Testing
     }
 
     @Test func aListLoadsTenSecondsAtMostWithNoNetworkThenCantReachShows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aListLoadsTenSecondsAtMostWithNoNetworkThenCantReachShows") }
+
         var s = phone()
         s.loadedTracks = []
         s.library = []
@@ -276,6 +312,8 @@ import Testing
     }
 
     @Test func aLongReadWithANetworkIsNeverCut() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLongReadWithANetworkIsNeverCut") }
+
         // CTO Q8 on #1000: a big library's first read can pass 10 s on a good network.
         var s = phone()
         s.loadedTracks = []
@@ -293,6 +331,8 @@ import Testing
     }
 
     @Test func aLateAnswerAfterCantReachStillFillsTheList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLateAnswerAfterCantReachStillFillsTheList") }
+
         // CTO Q8 on #1000: the read that the limit cut still fills the list when it comes.
         var s = phone()
         s.loadedTracks = []

@@ -51,6 +51,8 @@ import Testing
     }
 
     @Test func aSongThatWasPausedBeforeStaysPaused() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSongThatWasPausedBeforeStaysPaused") }
+
         var s = playing(2)
         s.service = .appleMusic
         send(&s, .position(40, generation: 1), .play, .menu, .wheel(3), .select)
@@ -59,6 +61,8 @@ import Testing
     }
 
     @Test func spotifyNeverSaysStopped() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) spotifyNeverSaysStopped") }
+
         #expect(Action.loadFailed("x", generation: 1) == .loadFailed("x", generation: 1, stopped: false))
         var s = playing(2)  // Spotify: what played before shows again, playing, as built
         send(&s, .position(40, generation: 1), .menu, .wheel(3), .select)
@@ -151,6 +155,8 @@ import Testing
     }
 
     @Test func onlyAQueueOfTheFailedLoadMeansTheOldSongStopped() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyAQueueOfTheFailedLoadMeansTheOldSongStopped") }
+
         #expect(LoadFailure.oldSongStopped(queueSetBy: 7, failed: 7))  // the prepare or play failed
         #expect(!LoadFailure.oldSongStopped(queueSetBy: 6, failed: 7))  // the read failed: load 6's queue plays on
         #expect(!LoadFailure.oldSongStopped(queueSetBy: nil, failed: 1))  // the first load: nothing played

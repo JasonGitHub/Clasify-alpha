@@ -12,6 +12,8 @@ import Testing
     }
 
     @Test func aLoginAfterSetupThatFailsSendsUseError() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aLoginAfterSetupThatFailsSendsUseError") }
+
         var s = afterSetup()
         _ = events(&s, .select)
         #expect(events(&s, .authDone(token: s.authAttempt, ok: false)) == [.useError(.loginFailed, offline: false, service: .spotify)])
@@ -21,6 +23,8 @@ import Testing
     }
 
     @Test func aListThatDoesNotLoadAndASongThatDoesNotPlaySendUseError() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aListThatDoesNotLoadAndASongThatDoesNotPlaySendUseError") }
+
         var s = mainMenu()
         _ = events(&s, .wheel(1), .select)
         #expect(events(&s, .playlistsLoaded(token: 1, playlists: nil)) == [.useError(.listNotLoaded, offline: false, service: .spotify, list: "playlists")])
@@ -37,6 +41,8 @@ import Testing
     static let noCount = LibraryCount(playlists: nil, songs: nil)
 
     @Test func theFirstLibraryReadOfALaunchSendsAppSpeedOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theFirstLibraryReadOfALaunchSendsAppSpeedOnce") }
+
         var s = afterSetup()
         s.libraryCount = Self.noCount
         _ = events(&s, .appStarted(ms: 850), now: 99)
@@ -70,6 +76,8 @@ import Testing
 
     /// CLA-186: `app_speed` has the library's size as read so far, from memory only.
     @Test func appSpeedHasTheCountsThatAreRead() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) appSpeedHasTheCountsThatAreRead") }
+
         var s = afterSetup()
         s.libraryCount = Self.noCount
         _ = events(&s, .launch, now: 100)
@@ -100,6 +108,8 @@ import Testing
     }
 
     @Test func aServiceChangeAfterSetupSendsServiceSwitch() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aServiceChangeAfterSetupSendsServiceSwitch") }
+
         var s = playing()
         for _ in 0..<8 where s.top.screen != .main { _ = events(&s, .menu) }
         s.top.sel = s.rows(for: s.top).firstIndex(of: .settings) ?? -1
@@ -109,6 +119,8 @@ import Testing
     }
 
     @Test func aServiceSwitchEndsTheOldServicesLossWithNoControlBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aServiceSwitchEndsTheOldServicesLossWithNoControlBack") }
+
         var s = playing()
         _ = events(&s, .controlLost(.spotifyQuit))
         for _ in 0..<8 where s.top.screen != .main { _ = events(&s, .menu) }
@@ -121,6 +133,8 @@ import Testing
     /// CLA-194: the counts come from the start's prefetch, for every service. A first read
     /// that ends before it waits for it, or for the quit or a service change.
     @Test func appSpeedWaitsForThePrefetchCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) appSpeedWaitsForThePrefetchCount") }
+
         var s = mainMenu()
         _ = events(&s, .libraryWords(.appleMusic))
         s.launchedAt = 100
@@ -146,6 +160,8 @@ import Testing
     }
 
     @Test func aServiceChangeSendsTheWaitingAppSpeedWithoutTheOtherServicesCount() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aServiceChangeSendsTheWaitingAppSpeedWithoutTheOtherServicesCount") }
+
         var s = playing()
         s.launchedAt = 100
         s.artReads[Playlist.likedSongsID] = 4

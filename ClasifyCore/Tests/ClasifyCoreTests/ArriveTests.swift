@@ -12,6 +12,8 @@ import Testing
     }
 
     @Test func arrivedEndsTheTurnAndStartsHello() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) arrivedEndsTheTurnAndStartsHello") }
+
         var s = firstLaunch()
         #expect(s.top.screen == .hello && s.helloAt == 10)
         let fx = send(&s, .arrived, now: 12.35)
@@ -19,6 +21,8 @@ import Testing
     }
 
     @Test func arrivedTwiceDoesNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) arrivedTwiceDoesNothing") }
+
         var s = firstLaunch()
         send(&s, .arrived, now: 12.35)
         let before = s
@@ -27,6 +31,8 @@ import Testing
     }
 
     @Test func arrivedOffHelloKeepsTheScreen() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) arrivedOffHelloKeepsTheScreen") }
+
         var s = mainMenu()
         s.arrived = false
         let at = s.helloAt
@@ -36,6 +42,8 @@ import Testing
 
     /// Input during the turn is ignored: the device is not in the hand yet.
     @Test func inputDuringTheTurnIsDropped() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) inputDuringTheTurnIsDropped") }
+
         var s = mainMenu()
         s.arrived = false
         let before = s
@@ -50,6 +58,8 @@ import Testing
 
     /// Dropped input does not count for the tour or the hints either (Codex on #245).
     @Test func inputDuringTheTurnSkipsNoTourStep() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) inputDuringTheTurnSkipsNoTourStep") }
+
         var s = mainMenu()
         s.tourOn = true
         s.hintsDone = []
@@ -61,12 +71,16 @@ import Testing
 
     /// Other actions, such as a login result, still arrive during the turn.
     @Test func otherActionsGoOnDuringTheTurn() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) otherActionsGoOnDuringTheTurn") }
+
         var s = firstLaunch()
         send(&s, .restored(token: 1, ok: true))
         #expect(s.signedIn && !s.arrived)
     }
 
     @Test func aResetKeepsTheArrival() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aResetKeepsTheArrival") }
+
         var s = mainMenu()
         #expect(s.arrived)
         send(&s, .reset)

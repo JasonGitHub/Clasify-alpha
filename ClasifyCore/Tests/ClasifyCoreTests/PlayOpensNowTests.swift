@@ -17,6 +17,8 @@ import Testing
     }
 
     @Test func shuffleSongsOpensTheEmptyNowPlayingAndTheSongFillsInWithNoSlide() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) shuffleSongsOpensTheEmptyNowPlayingAndTheSongFillsInWithNoSlide") }
+
         var s = menu()
         let seq = s.navSeq
         #expect(send(&s, .select) == [.fetchTracks(token: 1, playlist: Self.list)])
@@ -32,6 +34,8 @@ import Testing
     }
 
     @Test func playWithNothingToResumeOpensItToo() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playWithNothingToResumeOpensItToo") }
+
         var s = menu()
         send(&s, .wheel(-5))  // another row: Play does Shuffle Songs from any row
         #expect(send(&s, .play) == [.fetchTracks(token: 1, playlist: Self.list)])
@@ -39,6 +43,8 @@ import Testing
     }
 
     @Test func theMacKeepsTheLoadingSongList() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacKeepsTheLoadingSongList") }
+
         #expect(Features(.phone).playOpensNow)
         #expect(!Features(.mac).playOpensNow && !Features(.macStore).playOpensNow)
         var s = mainMenu()
@@ -47,6 +53,8 @@ import Testing
     }
 
     @Test func aListAlreadyReadStartsAtOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aListAlreadyReadStartsAtOnce") }
+
         var s = menu()
         s.library.insert(liked, at: 0); s.loadedTracks.insert(Self.list); s.readAt[Self.list] = 100
         send(&s, .select)
@@ -54,6 +62,8 @@ import Testing
     }
 
     @Test func aFailedReadGoesBackWithTheBuiltToast() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFailedReadGoesBackWithTheBuiltToast") }
+
         var s = menu()
         send(&s, .select)
         let opened = s.navSeq
@@ -63,24 +73,32 @@ import Testing
     }
 
     @Test func aReadThatLandsWhileOfflineGoesBackWithTheOfflineToast() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aReadThatLandsWhileOfflineGoesBackWithTheOfflineToast") }
+
         var s = menu()
         send(&s, .select, .offline(true), .tracksLoaded(token: 1, playlist: Self.list, tracks: liked.tracks))
         #expect(s.stack.map(\.screen) == [.main] && s.toast == "You’re offline right now" && s.current == nil)
     }
 
     @Test func offlineAtThePressOpensNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) offlineAtThePressOpensNothing") }
+
         var s = menu()
         send(&s, .offline(true), .select)
         #expect(s.stack.map(\.screen) == [.main] && s.toast == "You’re offline right now")
     }
 
     @Test func anEmptyListGoesBackWithNoSongs() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEmptyListGoesBackWithNoSongs") }
+
         var s = menu()
         send(&s, .select, .tracksLoaded(token: 1, playlist: Self.list, tracks: []))
         #expect(s.stack.map(\.screen) == [.main] && s.toast == "No songs" && s.current == nil)
     }
 
     @Test func aListOfOnlyMissingSongsGoesBackWithTheMissingFileToast() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aListOfOnlyMissingSongsGoesBackWithTheMissingFileToast") }
+
         var s = menu()
         let missing = [Track(id: "m0", title: "m0", artist: "x", duration: 10, missing: true)]
         send(&s, .select, .tracksLoaded(token: 1, playlist: Self.list, tracks: missing))
@@ -89,6 +107,8 @@ import Testing
 
     /// CTO: the no-slide rule holds only for the frame that arrives (its token).
     @Test func menuDropsTheStartAndANewStartArrivesWithNoSlide() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) menuDropsTheStartAndANewStartArrivesWithNoSlide") }
+
         var s = menu()
         send(&s, .select, .menu)
         #expect(s.stack.map(\.screen) == [.main])
@@ -101,6 +121,8 @@ import Testing
     }
 
     @Test func otherInputsDoNothingWhileTheSongComes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) otherInputsDoNothingWhileTheSongComes") }
+
         var s = menu()
         send(&s, .select)
         s.current = TrackRef(playlist: "focus", track: "f0"); s.isPlaying = true  // an older song still plays
@@ -112,6 +134,8 @@ import Testing
     }
 
     @Test func aStartThatWaitsForTheStoredLoginReadsWhenItIsBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStartThatWaitsForTheStoredLoginReadsWhenItIsBack") }
+
         var s = menu()
         s.signedIn = false; s.restoring = true
         #expect(send(&s, .select).isEmpty)  // waits for the login (CLA-120)
@@ -123,6 +147,8 @@ import Testing
     }
 
     @Test func aStartUnderAScreenThatLeavesReadsAgain() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aStartUnderAScreenThatLeavesReadsAgain") }
+
         var s = menu()
         send(&s, .select)
         s.stack.append(Frame(screen: .spotifyApp)); s.spotifyApp = true  // the Mac's Spotify App screen over it
@@ -135,6 +161,8 @@ import Testing
 
     /// CTO: Keep Screen On darkens the empty Now Playing as a list: 20 s with no touch (nothing plays).
     @Test func theScreenGoesDarkAsOnAListAfter20Seconds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theScreenGoesDarkAsOnAListAfter20Seconds") }
+
         var s = menu()
         s.keepScreenOn = true; s.appFront = true
         send(&s, .select)
@@ -145,6 +173,8 @@ import Testing
     }
 
     @Test func appClosedNamesItNowPlaying() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) appClosedNamesItNowPlaying") }
+
         #expect(Self.loading.eventName == "now_playing")
     }
 }

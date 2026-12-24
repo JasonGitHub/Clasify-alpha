@@ -12,6 +12,8 @@ import Testing
     static let largeCost = 1_750_000, smallCost = 360_000
 
     @Test func theSizeRule() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theSizeRule") }
+
         #expect(!CoverMemory.isLarge(width: 300, height: 300))
         #expect(!CoverMemory.isLarge(width: 400, height: 400))
         #expect(CoverMemory.isLarge(width: 401, height: 300))
@@ -21,6 +23,8 @@ import Testing
     /// The 150 log's spin: 156 albums, each with its large and its small cover. Every small
     /// cover stays; the large cache stays at its own limit.
     @Test func aSpinOverManyAlbumsKeepsEverySmallCover() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aSpinOverManyAlbumsKeepsEverySmallCover") }
+
         let caches = CoverCaches<Image>(phone: true)
         var smalls: [Image] = []
         for i in 0..<156 {
@@ -38,6 +42,8 @@ import Testing
     }
 
     @Test func theLineShowsBothCachesAndCountsDropsPerLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLineShowsBothCachesAndCountsDropsPerLine") }
+
         let caches = CoverCaches<Image>(phone: true)
         let held = (0..<3).map { _ in Image() }
         caches.store(held[0], key: "S", width: 300, height: 300, cost: Self.smallCost)
@@ -47,6 +53,8 @@ import Testing
 
     /// A key stored again at the other size moves; that is not a drop.
     @Test func aKeyThatChangesSizeMovesWithNoDrop() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aKeyThatChangesSizeMovesWithNoDrop") }
+
         let caches = CoverCaches<Image>(phone: true)
         let small = Image(), large = Image()
         caches.store(small, key: "A", width: 300, height: 300, cost: Self.smallCost)
@@ -57,6 +65,8 @@ import Testing
 
     /// The Mac: one cache of 50 covers, as before, whatever the size.
     @Test func theMacKeepsOneCacheOf50() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMacKeepsOneCacheOf50") }
+
         let caches = CoverCaches<Image>(phone: false)
         let images = (0..<3).map { _ in Image() }
         for (i, image) in images.enumerated() { caches.store(image, key: "\(i)", width: 640, height: 640, cost: Self.largeCost) }

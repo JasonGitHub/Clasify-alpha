@@ -8,6 +8,8 @@ import Testing
     let day = Date(timeIntervalSince1970: 3600 * 5 + 60 * 7 + 9.042)  // 05:07:09.042 UTC
 
     @Test func anOffLogKeepsNothing() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anOffLogKeepsNothing") }
+
         let log = PlayLog(capacity: 3)
         var built = false
         log.add({ built = true; return "x" }(), at: day)
@@ -15,6 +17,8 @@ import Testing
     }
 
     @Test func linesHaveTheTimeAndTheOldestGoWhenFull() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) linesHaveTheTimeAndTheOldestGoWhenFull") }
+
         let log = PlayLog(capacity: 3)
         log.start()
         for n in 1...5 { log.add("line \(n)", at: day) }
@@ -26,6 +30,8 @@ import Testing
 
     /// #836: the Mac copies each line to the system log, and the lines with a name say so.
     @Test func theEchoGetsEachLineAndWhetherItCarriesNames() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theEchoGetsEachLineAndWhetherItCarriesNames") }
+
         let log = PlayLog(capacity: 3)
         let got = EchoLines()
         log.start { line, names in got.lines.withLock { $0.append((line, names)) } }
@@ -38,6 +44,8 @@ import Testing
     }
 
     @Test func onlyTheLinesWithNamesCarryNames() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) onlyTheLinesWithNamesCarryNames") }
+
         for line in [
             "poll entry abc Hey Jude as 12, status playing",
             "player load 4 read by ID, queue the one song Hey Jude",
@@ -74,6 +82,8 @@ import Testing
     }
 
     @Test func thePlaySettingsAreOneLine() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) thePlaySettingsAreOneLine") }
+
         var settings = Settings()
         settings.shuffle = true
         settings.songsScope = .libraryOnly
@@ -82,6 +92,8 @@ import Testing
 
     /// The Store writes each effect to the player, the engine's reports and a settings change.
     @MainActor @Test func theStoreLogsWhatItSendsToThePlayer() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStoreLogsWhatItSendsToThePlayer") }
+
         let store = Store(player: FakePlayer(), library: FakeLibrary(), state: playing(), env: Dependencies(now: { 0 }, random: { _ in 0 }))
         let log = PlayLog()
         log.start()

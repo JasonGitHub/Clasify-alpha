@@ -34,6 +34,8 @@ import Testing
     }
 
     @Test func theQueueGoesPlayThenNextThenMenu() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theQueueGoesPlayThenNextThenMenu") }
+
         var s = allSet()
         #expect(s.top.screen == .yourMusic && s.setupDone && !s.tourOn && s.tour == nil && s.hint == nil)
         send(&s, .select, now: 111)  // on to the main menu: the queue starts, once ever
@@ -64,6 +66,8 @@ import Testing
     /// The wheel hides the Play hint. It shows again after 3 s with no input. A turn before
     /// its words show does not count as a hide.
     @Test func theWheelHidesPlayAndItComesBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theWheelHidesPlayAndItComesBack") }
+
         var s = started()
         send(&s, .tick, now: 111.6)
         send(&s, .tick, now: 114)
@@ -81,6 +85,8 @@ import Testing
 
     /// A Play press moves the queue to Next, also before the Play hint shows.
     @Test func aPlayPressMovesToNext() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aPlayPressMovesToNext") }
+
         var s = started()
         send(&s, .play, now: 111.2)
         #expect(s.hintsDone.contains(.tourPlay) && s.tour == .tourNext && s.top.screen == .now && s.hint == nil)
@@ -91,6 +97,8 @@ import Testing
     /// Music that started another way, here a song picked in a list, ends the Play step too.
     /// A MENU press that went back before, early, skips the MENU hint.
     @Test func anEarlyMenuThenAPickedSongGoesToNextAndSkipsMenu() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) anEarlyMenuThenAPickedSongGoesToNextAndSkipsMenu") }
+
         var s = started()
         send(&s, .wheel(1), .select, now: 112)  // Playlists
         send(&s, .menu, now: 113)  // back one screen, early
@@ -105,6 +113,8 @@ import Testing
 
     /// A hint hidden 3 times while its words showed is done, and the queue moves on.
     @Test func playHiddenThreeTimesIsDone() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playHiddenThreeTimesIsDone") }
+
         var s = started()
         var t = 111.0
         for n in 1...3 {
@@ -124,6 +134,8 @@ import Testing
     /// Next and Previous both end the Next step. A MENU press that does not go back does not
     /// end the MENU step.
     @Test func previousEndsNextAndMenuMustGoBack() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) previousEndsNextAndMenuMustGoBack") }
+
         var s = started()
         send(&s, .play, now: 112)
         send(&s, .prev, now: 113)
@@ -137,6 +149,8 @@ import Testing
 
     /// A scrub bar keeps the Next hint away until it goes back to the time bar, 6 s later.
     @Test func aScrubKeepsTheNextHintAway() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aScrubKeepsTheNextHintAway") }
+
         var s = started()
         send(&s, .play, now: 112)
         send(&s, .select, now: 113)  // the scrub bar, until 119
@@ -149,6 +163,8 @@ import Testing
 
     /// Only after the first setup: not when the tour ran before, and not on a later launch.
     @Test func theQueueStartsOnce() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theQueueStartsOnce") }
+
         var s = allSet()
         s.hintsDone = [.tourPlay]  // the BA.1 tour ran
         send(&s, .select, now: 111)
@@ -159,6 +175,8 @@ import Testing
     /// The Play step starts Liked Songs, also over a paused song that Spotify had at the start.
     /// Music that already plays ends the Play step at once.
     @Test func playStartsLikedSongsOverAnAdoptedSong() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) playStartsLikedSongsOverAnAdoptedSong") }
+
         var s = allSet()
         send(&s, .adopted(track: "x9", playlist: nil, playing: false, position: 30, generation: s.playGen), now: 110.5)
         send(&s, .select, now: 111)
@@ -175,6 +193,8 @@ import Testing
     /// A toast goes first: the tip gives way, and it comes back after the toast. A sign-out
     /// hides the hint, and the queue stays for the next login.
     @Test func aToastGoesFirstAndASignOutKeepsTheQueue() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aToastGoesFirstAndASignOutKeepsTheQueue") }
+
         var s = started()
         send(&s, .play, now: 112)
         send(&s, .tick, now: 115)
@@ -207,6 +227,8 @@ import Testing
     /// menu bar hint comes last: the icon glows 0.6 s after the turn lands, and its device label
     /// shows at 3 s (card CE look A), until the icon's first click.
     @Test func theTurnHintThenTheMenuBarHintComeAfterMenu() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTurnHintThenTheMenuBarHintComeAfterMenu") }
+
         var s = atMenuWithTrial()
         #expect(s.hintsTrial && s.hint == .tourMenu)
         #expect(s.tourSteps == [.tourPlay, .tourNext, .tourMenu, .tourTurn, .tourMenuBar])
@@ -239,6 +261,8 @@ import Testing
     /// CE.1: other input hides the menu bar hint, and it comes back after 3 s of rest. After
     /// 3 hides while its label shows, it is done.
     @Test func theMenuBarHintHidesThreeTimes() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMenuBarHintHidesThreeTimes") }
+
         var s = atMenuWithTrial()
         send(&s, .menu, now: 209)
         send(&s, .deviceTurned(true), now: 210)
@@ -261,6 +285,8 @@ import Testing
     /// 389: with the Menu Bar setting off there is no icon, so the tour ends with the turn
     /// hint. With the trial off, it is as before.
     @Test func noMenuBarHintWithTheIconOffOrTheTrialOff() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) noMenuBarHintWithTheIconOffOrTheTrialOff") }
+
         var s = atMenuWithTrial(menuBar: false)
         #expect(s.tourSteps == [.tourPlay, .tourNext, .tourMenu, .tourTurn])
         send(&s, .menu, now: 209)
@@ -276,6 +302,8 @@ import Testing
     /// CE.1: a tour that ended before the trial goes on with the turn step when the trial is
     /// on, then the menu bar step. A click on the icon before its hint shows ends it too.
     @Test func aDoneTourGoesOnWithTheTrial() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDoneTourGoesOnWithTheTrial") }
+
         var s = mainMenu()
         s.hintsDone = [.tourPlay, .tourNext, .tourMenu, .menu, .playPause, .next]
         send(&s, .hintsTrial(true), now: 150)
@@ -293,6 +321,8 @@ import Testing
     /// label. Like Play, the icon glows first and the words come 2.4 s later. Other input hides
     /// both, and they come back. The first icon click ends it.
     @Test func theMenuBarHintHasADeviceLabelLikePlay() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMenuBarHintHasADeviceLabelLikePlay") }
+
         var s = mainMenu()
         s.hintsDone = [.tourPlay, .tourNext, .tourMenu, .tourTurn, .menu, .playPause, .next]
         send(&s, .hintsTrial(true), now: 150)
@@ -314,6 +344,8 @@ import Testing
     /// The menu bar label waits for a Shuffle or Repeat slider to hide (Codex on #377): the glow
     /// comes 2.4 s before the slider's end, and the label when it ends.
     @Test func theMenuBarLabelWaitsForTheSlider() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theMenuBarLabelWaitsForTheSlider") }
+
         var s = mainMenu()
         s.hintsDone = [.tourPlay, .tourNext, .tourMenu, .tourTurn, .menu, .playPause, .next]
         s.overlayUntil = 160
@@ -325,6 +357,8 @@ import Testing
 
     /// CE.1: after 3 hides the turn hint is done. It does not show on About.
     @Test func theTurnHintHidesThreeTimesAndWaitsOffAbout() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theTurnHintHidesThreeTimesAndWaitsOffAbout") }
+
         var s = atMenuWithTrial(menuBar: false)
         send(&s, .menu, now: 209)
         var t = 209.0

@@ -3,6 +3,8 @@ import Testing
 
 /// Build 140 (log only): the exit fade's frames and the ones where a card drew empty. Counts only.
 @Test func theExitFramesLineCountsTheFramesWithAnEmptyCard() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theExitFramesLineCountsTheFramesWithAnEmptyCard") }
+
     var e = FirstRunExitFrames()
     e.frame(at: 1.000, emptyCards: 0)
     e.frame(at: 1.016, emptyCards: 3)

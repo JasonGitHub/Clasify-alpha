@@ -9,6 +9,8 @@ import Testing
     let m = InnerMeasures.side
 
     @Test func theCoverUnderTheFingerMovesWithIt() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theCoverUnderTheFingerMovesWithIt") }
+
         for (start, under) in [(4.0, 4), (4.0, 5), (4.0, 3), (3.6, 4)] {
             for dx in stride(from: -400.0, through: 400, by: 25) {
                 let t = InnerStripPhysics.travel(forFinger: dx, start: start, under: under, in: m)
@@ -30,6 +32,8 @@ import Testing
     }
 
     @Test func theLiftsGlideStartsAtTheFingersSpeedWithNoJump() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theLiftsGlideStartsAtTheFingersSpeedWithNoJump") }
+
         let s = InnerAlbumsTests.wide()
         let index = s.innerIndex, start = Double(index)
         for dx in [-40.0, -100, -150, -250] {
@@ -50,6 +54,8 @@ import Testing
     }
 
     @Test func theStripStillGivesPastTheEnds() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) theStripStillGivesPastTheEnds") }
+
         var s = InnerAlbumsTests.wide()
         #expect(s.innerIndex == 0)
         // A finger on the first album moves right 300 points: past the start, the strip gives.
@@ -64,6 +70,8 @@ import Testing
     /// Codex on #1250: a finger that catches the strip while it springs back from past an end
     /// holds it where it shows; the end's give is not applied a second time.
     @Test func aFingerThatCatchesTheBounceHoldsTheStripWhereItShows() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aFingerThatCatchesTheBounceHoldsTheStripWhereItShows") }
+
         for (start, finger) in [(0.0, 300.0), (9.0, -300.0)] {
             var s = InnerAlbumsTests.wide()
             if start > 0 { send(&s, .flowTap(index: Int(start)), now: 0) }
@@ -84,6 +92,8 @@ import Testing
     /// store's glide still runs. The finger's travel carries the gap (`InnerStripFinger.hidden`),
     /// so the strip stays where it shows and moves from there.
     @Test func underReduceMotionTheFingerHoldsTheMiddleAlbumShown() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) underReduceMotionTheFingerHoldsTheMiddleAlbumShown") }
+
         var s = InnerAlbumsTests.wide()
         send(&s, .flowTap(index: 4), now: 100)  // a glide to album 4 starts
         let storePlace = InnerStripPhysics.unGiven(s.innerPlace(at: 100.1), count: s.coverFlowAlbums.count)
@@ -100,6 +110,8 @@ import Testing
     }
 
     @Test func aTouchThatDoesNotMoveLeavesTheStripWhereItWas() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aTouchThatDoesNotMoveLeavesTheStripWhereItWas") }
+
         var s = InnerAlbumsTests.wide()
         send(&s, .flowTap(index: 4), now: 0)  // album 4 in the middle, at rest by 100 s
         #expect(abs(s.innerPlace(at: 100) - 4) < 1e-6)
@@ -118,6 +130,8 @@ import Testing
     }
 
     @Test func aDragStillTicksOncePerAlbumThatReachesTheMiddle() {
+        let cpu0 = threadCPU(); defer { print("TEST-CPU \(String(format: "%.3f", threadCPU() - cpu0)) aDragStillTicksOncePerAlbumThatReachesTheMiddle") }
+
         let p = InnerFlowSoundTests.Phone()  // album 4 in the middle
         let travels = stride(from: 0.0, through: -380, by: -20).map {
             InnerStripPhysics.travel(forFinger: $0, start: 4, under: 4, in: m)
