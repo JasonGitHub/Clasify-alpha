@@ -7,13 +7,19 @@ import Testing
 /// the albums in list order, never the same album next to itself on a wave (Jason 14:05 JST 12-19).
 @Suite struct FirstRunPicksTests {
     /// A run frame by frame (60 a second) from Allow to 16 s: the covers on the screen each frame.
-    static func run(_ albums: Int, ready: (Double) -> Set<Int> = { _ in Set(0..<1000) })
+    /// `ready` nil: every cover is ready from the start (one set for the run: a new set of 1000
+    /// each frame was most of these tests' time on Linux CI, follow-up of #1320).
+    static func run(_ albums: Int, ready: ((Double) -> Set<Int>)? = nil)
         -> (picks: FirstRunPicks, frames: [[(slot: Int, cover: String)]], covers: [String]) {
         let covers = (0..<min(albums, FirstRunFlow.coverLimit)).map { "album-\($0)" }
+        let all = Set(covers)
         var picks = FirstRunPicks(), frames: [[(slot: Int, cover: String)]] = []
         for f in 0...(16 * 60) {
-            let t = Double(f) / 60, loaded = ready(t)
-            let now = Set(covers.enumerated().filter { loaded.contains($0.offset) }.map(\.element))
+            let t = Double(f) / 60
+            let now = ready.map { loaded in
+                let ids = loaded(t)
+                return Set(covers.enumerated().filter { ids.contains($0.offset) }.map(\.element))
+            } ?? all
             frames.append(picks.frame(at: t, covers: covers, ready: now))
         }
         return (picks, frames, covers)
@@ -45,18 +51,24 @@ import Testing
     @Test(arguments: [0, 1, 2, 3, 15, 60, 185, 400])
     func noAlbumIsNextToItselfOnAWave(albums: Int) {
         let (picks, frames, covers) = Self.run(albums)
+        // Every frame is checked; the first fault of each kind is named. One `#expect` per frame
+        // and per cover made this test about 2 s of one thread on Linux CI (#1320 follow-up).
         var held: [Int: String] = [:]
-        for frame in frames {
+        var neighbours: Int?, twoAtOnce: Int?, changed: Int?
+        for (f, frame) in frames.enumerated() {
             for lane in 0..<2 {
                 let wave = frame.filter { $0.slot % 2 == lane }.sorted { $0.slot < $1.slot }
-                #expect(zip(wave, wave.dropFirst()).allSatisfy { $0.cover != $1.cover }, "neighbours with \(albums) albums")
+                if neighbours == nil, !zip(wave, wave.dropFirst()).allSatisfy({ $0.cover != $1.cover }) { neighbours = f }
             }
-            if albums == 1 { #expect(frame.count <= 1) }
+            if albums == 1, twoAtOnce == nil, frame.count > 1 { twoAtOnce = f }
             for (slot, cover) in frame {
-                #expect(held[slot, default: cover] == cover)
+                if changed == nil, held[slot, default: cover] != cover { changed = slot }
                 held[slot] = cover
             }
         }
+        #expect(neighbours == nil, "neighbours with \(albums) albums in frame \(neighbours ?? 0)")
+        #expect(twoAtOnce == nil, "two covers at once in frame \(twoAtOnce ?? 0)")
+        #expect(changed == nil, "slot \(changed ?? 0) changed its cover")
         // In list order: slot i shows album i mod the count (2 albums: each wave in turn).
         if albums >= 3 { #expect((0..<3).allSatisfy { picks.picks[$0] == covers[$0] }) }
         if albums >= 2 { #expect(picks.empty == 0 && picks.drawn == 59) }  // every slot shows a cover
@@ -81,14 +93,23 @@ import Testing
     @Test(arguments: Array(2...14))
     func underFifteenAlbumsNoNeighboursByPlaceAreEqual(albums: Int) {
         let (picks, frames, _) = Self.run(albums)
-        for (f, frame) in frames.enumerated() {
+        // Every frame and wave is checked; the first one with equal neighbours is named. One
+        // `#expect` per frame made this test about 7 s of one thread on Linux CI (#1320 follow-up).
+        var firstEqual: Double?
+        for (f, frame) in frames.enumerated() where firstEqual == nil {
             let t = Double(f) / 60
             for lane in 0..<2 {
-                let wave = frame.filter { $0.slot % 2 == lane }.sorted { picks.x($0.slot, at: t, albums: albums) > picks.x($1.slot, at: t, albums: albums) }
-                #expect(zip(wave, wave.dropFirst()).allSatisfy { $0.cover != $1.cover }, "\(albums) albums at \(t) s")
+                let wave = frame.filter { $0.slot % 2 == lane }.map { (cover: $0.cover, x: picks.x($0.slot, at: t, albums: albums)) }
+                    .sorted { $0.x > $1.x }
+                if !zip(wave, wave.dropFirst()).allSatisfy({ $0.cover != $1.cover }) { firstEqual = t }
             }
         }
+        #expect(firstEqual == nil, "\(albums) albums at \(firstEqual ?? 0) s")
         #expect(frames.joined().allSatisfy { !picks.passing($0.slot, albums: albums) })
+    }
+
+    /// From 15 albums every card passes (its own speed). Was checked again in each case above.
+    @Test func fromFifteenAlbumsTheCardsPass() {
         let many = Self.run(15)
         #expect(many.frames.joined().allSatisfy { many.picks.passing($0.slot, albums: 15) })
     }
