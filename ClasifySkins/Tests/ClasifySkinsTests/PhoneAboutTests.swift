@@ -65,10 +65,10 @@ extension PocketSnapshotTests {
 
     /// The phone at `scale`, as the person sees it; the PNG goes to `SNAPSHOT_DIR`.
     func renderAbout(_ state: AppState, _ phone: Phone, _ name: String, scale: Int, fade: Double? = nil,
-                     barReady: Bool? = nil) throws -> NSBitmapImageRep {
+                     barReady: Bool? = nil, time: Double = 1) throws -> NSBitmapImageRep {
         let skin = PocketSkin(state: state, interactive: false, phone: true)
             .environment(\.phoneSafeArea, phone.safe)
-            .environment(\.animationTime, 1)
+            .environment(\.animationTime, time)
             .environment(\.aboutCountsFade, fade)
             .environment(\.aboutBarReady, barReady)
             .frame(width: phone.size.width, height: phone.size.height)
@@ -169,6 +169,44 @@ extension PocketSnapshotTests {
             for scale in [1, 2] {
                 let s = onDuoOuter(aboutState(off: off))
                 _ = try renderAbout(s, Self.duoOuter, "\(name)-white", scale: scale)
+            }
+        }
+    }
+
+    /// Part 3: the founder's gold line, with `founderEdition` forced on (tests only; off in the
+    /// app). Pro Max: open mid-glint (1.4 s) and after it (3 s), Report a Problem, the end. Duo
+    /// front: open, report, end. Founders have no Wheel row.
+    @Test func theFounderGoldLineOnTheIPhoneAbout() throws {
+        #expect(!AppState(platform: .phone).founderEdition)  // off for everyone in the app
+        #expect(PhoneAboutGold.glint(at: 0.5, openedAt: 0) == 0 && PhoneAboutGold.glint(at: 3, openedAt: 0) == 1)
+        #expect(abs(PhoneAboutGold.glint(at: 1.4, openedAt: 0) - 0.5) < 0.01)
+        let promax = try #require(Self.phones.last)
+        let look = PhoneLook(size: promax.size, safe: promax.safe, screenHeight: PocketMeasures.phone.screenHeight)
+        let unit = look.screen.width / 300
+        /// Gold pixels (red over blue by 60 or more) in the gold row, 41 to 63.9 under the title bar.
+        func goldPixels(_ b: NSBitmapImageRep) -> Int {
+            let xs = stride(from: look.screen.minX + 60 * unit, to: look.screen.minX + 240 * unit, by: 1)
+            let ys = stride(from: look.screen.minY + (19 + 41) * unit, to: look.screen.minY + (19 + 63.9) * unit, by: 1)
+            return xs.flatMap { x in ys.map { y in (x, y) } }.filter { x, y in
+                let c = b.colorAt(x: Int(x), y: Int(y))?.usingColorSpace(.sRGB) ?? .clear
+                return c.redComponent - c.blueComponent > 60.0 / 255
+            }.count
+        }
+        let standard = try renderAbout(aboutState(), promax, "standard-probe-white", scale: 1)
+        #expect(goldPixels(standard) == 0)
+        try AppState.$founderEditionOn.withValue(true) {
+            let s = aboutState()
+            #expect(s.founderEdition && !PhoneAbout.rows(s).contains { $0.0 == "Wheel" })
+            for scale in [1, 2] {
+                let glint = try renderAbout(s, promax, "founder-open-glint-white", scale: scale, time: 1.4)
+                let after = try renderAbout(s, promax, "founder-open-white", scale: scale, time: 3)
+                if scale == 1 { #expect(goldPixels(glint) > 0 && goldPixels(after) > 0) }
+                _ = try renderAbout(aboutState(off: AppState.aboutStatusStep), promax, "founder-report-white", scale: scale, time: 3)
+                _ = try renderAbout(aboutState(off: 2), promax, "founder-end-white", scale: scale, time: 3)
+                _ = try renderAbout(aboutState(glass: .blue), promax, "founder-open-blue", scale: scale, time: 3)
+                for (off, name) in [(0, "open"), (AppState.aboutStatusStep, "report"), (2, "end")] {
+                    _ = try renderAbout(onDuoOuter(aboutState(off: off)), Self.duoOuter, "founder-\(name)-white", scale: scale, time: 3)
+                }
             }
         }
     }

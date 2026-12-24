@@ -34,7 +34,9 @@ struct PhoneAbout: View {
     }
 
     /// The rows, top to bottom: label, value (nil: a count not known yet).
-    var rows: [(String, String?)] {
+    var rows: [(String, String?)] { Self.rows(state) }
+
+    nonisolated static func rows(_ state: AppState) -> [(String, String?)] {
         let counts = state.aboutCounts
         func number(_ n: Int?) -> String? { n.map { Self.number($0) } }
         var rows: [(String, String?)] = [("Songs", number(counts.songs)), ("Albums", number(counts.albums)),
@@ -56,6 +58,9 @@ struct PhoneAbout: View {
                 .shadow(color: .white.opacity(0.9), radius: 0, y: 1)
                 .shadow(color: .black.opacity(0.18), radius: 0, y: -0.5)
                 .offset(y: layout.name)
+            if state.founderEdition {
+                PhoneAboutGold(openedAt: state.aboutAt).offset(y: layout.gold)  // part 3: founders only
+            }
             ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                 valueRow(row.0, row.1, count: i < 3).offset(y: layout.rows + CGFloat(i) * Layout.row)
             }
