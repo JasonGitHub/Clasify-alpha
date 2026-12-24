@@ -210,6 +210,39 @@ import Testing
         #expect(most <= max(8, Self.far(one, two) / 4), "the colour jumped \(most) in one frame (steps \(steps))")
     }
 
+    /// #1270 diagnosis (do not merge): test A's move from album 1 to album 2, 30 times. Each time,
+    /// 0.6 s after the move: the window read, the layer read, the frames the background's clock
+    /// drew since the move, and the ease. Prints only.
+    @Test func diagnosisTheMoveFromAlbumOneToTwoThirtyTimes() async throws {
+        let rig = Rig(Self.state(), art: InnerAlbumScreenSnapshotTests.art, ready: [0, 1, 2, 3])
+        defer { rig.close() }
+        var stale = 0
+        for n in 0..<30 {
+            rig.model.place = 1
+            try await Self.wait(0.6)
+            let one = rig.shown(), layerOne = rig.layerShown()
+            let before = rig.cache.frames, moved = CACurrentMediaTime()
+            rig.model.place = 2
+            try await Self.wait(0.6)
+            let two = rig.shown(), layerTwo = rig.layerShown()
+            let ease = rig.cache.ease, now = Date.timeIntervalSinceReferenceDate
+            let old = one.flatMap { o in two.map { Self.far(o, $0) < 20 } } ?? true
+            if old { stale += 1 }
+            print("Inner background diagnosis \(n): window \(one.map { "\($0)" } ?? "none") -> \(two.map { "\($0)" } ?? "none")\(old ? " OLD" : ""); "
+                + "layer \(layerOne.map { "\($0.top)" } ?? "none") -> \(layerTwo.map { "\($0.top)" } ?? "none"); "
+                + "\(rig.cache.frames - before) frames since the move, read \(String(format: "%.2f", CACurrentMediaTime() - moved)) s; "
+                + "settled \(ease.settled(at: now)), weights \(ease.weights(at: now))")
+            if old {
+                for wait in [1.0 / 60, 0.1, 0.3, 1.0] {
+                    try await Self.wait(wait)
+                    print("Inner background diagnosis \(n) again: window \(rig.shown().map { "\($0)" } ?? "none"), layer \(rig.layerShown().map { "\($0.top)" } ?? "none"), "
+                        + "\(rig.cache.frames - before) frames, \(String(format: "%.2f", CACurrentMediaTime() - moved)) s after the move")
+                }
+            }
+        }
+        print("Inner background diagnosis: \(stale) of 30 window reads old")
+    }
+
     /// B (#1247, 3.4 s, 3.7 s, 4.5 s, 5.9 s, 13.2 s of the recording): the neutral dark showed
     /// between albums. Album 3's cover is still loading; the others' pictures are ready. A drag
     /// over album 3 must keep the last ready colour, never the dark.
