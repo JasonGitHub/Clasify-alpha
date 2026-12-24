@@ -686,11 +686,23 @@ extension ReducerRun {
     /// when it answers, with the selection kept (`keepAlbums`).
     mutating func readAllForAlbums() {
         let all = Playlist.allSongsID
-        guard s.albumsHaveAll, s.signedIn, !s.offline, s.artReads[all] == nil else { return }
+        guard s.albumsHaveAll, s.signedIn, !s.offline else { return }
+        readFavoritesForAlbums()  // #1340: first, so `artTok` stays the All read's, as before
+        guard s.artReads[all] == nil else { return }
         // Read before: read again when it is old, as a list on screen does (Codex on #756).
         if s.loadedTracks.contains(all) { return refreshIfStale(.tracks(playlist: all)) }
         s.artTok += 1; s.artReads[all] = s.artTok
         fx.append(.readArtTracks(token: s.artTok, playlist: all))
+    }
+    /// #1340: Albums and Cover Flow also show the albums of the songs that only Favorite Songs
+    /// has (`albumsAllTracks`), so Favorite Songs is read with the All list, quietly, and read
+    /// again when it is old, as the All list.
+    private mutating func readFavoritesForAlbums() {
+        let liked = Playlist.likedSongsID
+        guard s.artReads[liked] == nil else { return }
+        if s.loadedTracks.contains(liked) { return refreshIfStale(.tracks(playlist: liked)) }
+        s.artTok += 1; s.artReads[liked] = s.artTok
+        fx.append(.readArtTracks(token: s.artTok, playlist: liked))
     }
     /// CLA-250: the All list came in or changed, so Albums and Cover Flow may have more albums:
     /// each keeps its selected album by ID (`old`: the Albums rows before), with no jump.
