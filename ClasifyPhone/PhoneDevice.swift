@@ -17,19 +17,14 @@ struct PhoneDevice: View {
     var moveDriver: MoveDriver? = nil
 
     var body: some View {
-        ZStack {
-            // iPhone Duo outer display: the whole window's size, safe area included, gives its
-            // shape at the start and after each change (a fold moves the app to the other display).
-            // #1267 way B: it sits beside the skin, never inside the turned frame, so it always
-            // fires and cannot feed back; its black is the base under everything.
-            GeometryReader { geo in
-                Color.black.onChange(of: geo.size, initial: true) { _, size in Self.shape(size, store: store, send: send) }
-            }
-            .ignoresSafeArea()
+        // iPhone Duo outer display: the whole window's size, safe area included, gives its shape at
+        // the start and after each change (a fold moves the app to the other display).
+        // #1267 way B: the skin is drawn turned on the Duo's inner display held upright.
+        InnerTurnWindow(turn: InnerTurnState.shared.turn, size: InnerTurnState.shared.size,
+                        read: { size in Self.shape(size, store: store, send: send) }) {
             PocketSkin(phoneState: store.state) { send($0) }
                 .environment(\.artwork, artwork)
                 .environment(\.wheelFeel, feel)
-                .modifier(InnerTurnFrame(turn: InnerTurnState.shared.turn, size: InnerTurnState.shared.size))  // #1267 way B
                 .background(Color.black.ignoresSafeArea())
         }
             .overlay { PhoneFoldCoverView() }  // #1293: black while a closed Duo's window is still wide

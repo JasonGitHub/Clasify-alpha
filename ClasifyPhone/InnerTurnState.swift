@@ -47,23 +47,3 @@ import UIKit
         }
     }
 }
-
-/// #1267 way B: lays the album screen out at the wide size and turns it into the tall window,
-/// centered on the whole window. Its own size is the size offered (a flexible frame), so the
-/// window's size reader beside it never sees the turned frame (Simulator 18:27 JST 12-24: a reader
-/// inside it grew 951 -> 985 and then never fired again). Not turned, it changes nothing (the same
-/// views, so no state is lost). SwiftUI hit-tests through `rotationEffect`, so a finger's local
-/// place is the turned screen's own (`InnerTurn.contentPoint` is the same mapping, tested in Core).
-struct InnerTurnFrame: ViewModifier {
-    let turn: InnerTurn
-    let size: CGSize
-
-    func body(content: Content) -> some View {
-        let turned = turn != .none
-        content
-            .frame(width: turned ? size.height : nil, height: turned ? size.width : nil)
-            .rotationEffect(.degrees(turn.degrees))
-            .frame(maxWidth: turned ? .infinity : nil, maxHeight: turned ? .infinity : nil)
-            .ignoresSafeArea(turned ? .all : [])
-    }
-}
