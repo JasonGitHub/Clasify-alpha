@@ -8,14 +8,14 @@ import Testing
 @Suite struct DuoNeverAskedTests {
     @Test func neverAskedShowsTheWelcomeWideOnly() {
         let r = Self.neverAsked()
-        #expect(r.onLogin, "the failed restore leaves the login screen, not restoring, not signed in")
+        #expect(r.onLogin, "the failed restore leaves Hello (#1289), not restoring, not signed in")
         #expect(r.look == .welcome, "never asked: innerLook \(r.look)")
         #expect(r.duo == .wideOnly, "never asked: Duo turning \(r.duo)")
         #expect(r.phone == .upright, "never asked: phone turning \(r.phone)")
     }
 
-    /// The person presses Log In on the outer display: Apple's question shows over the login
-    /// (`.auth` on top), and the welcome stays. The folded Duo shows today's screen.
+    /// The person presses the center on Hello (outer display): Apple's question shows over it,
+    /// and the welcome stays. The folded Duo shows today's screen.
     @Test func theQuestionAndTheFoldKeepTheirLooks() {
         #expect(Self.asking() == .welcome)
         #expect(Self.folded() == .today)
@@ -47,14 +47,15 @@ import Testing
         s.library = []; s.loadedTracks = []
         send(&s, .launch)
         send(&s, .restored(token: s.authAttempt, ok: false))
-        return (s.stack == [Frame(screen: .login)] && !s.signedIn && !s.restoring && s.setupDone,
+        // #1289: the phone shows the first run's Hello again (setup not done until Music ends).
+        return (s.stack == [Frame(screen: .hello)] && !s.signedIn && !s.restoring && !s.setupDone,
                 s.innerLook,
                 PhoneScreen.turning(sidewaysAllowed: s.sidewaysAllowed, holdsWide: s.innerHoldsWide, displayShortSide: 669),
                 PhoneScreen.turning(sidewaysAllowed: s.sidewaysAllowed, holdsWide: s.innerHoldsWide, displayShortSide: 440))
     }
 
     @inline(never) static func values(_ s: AppState) -> Result {
-        (s.stack.first == Frame(screen: .login) && !s.signedIn && !s.restoring && s.setupDone,
+        (s.stack.first?.screen == .hello && !s.signedIn && !s.restoring && !s.setupDone,
          s.innerLook,
          PhoneScreen.turning(sidewaysAllowed: s.sidewaysAllowed, holdsWide: s.innerHoldsWide, displayShortSide: 669),
          PhoneScreen.turning(sidewaysAllowed: s.sidewaysAllowed, holdsWide: s.innerHoldsWide, displayShortSide: 440))
@@ -71,7 +72,9 @@ import Testing
     @inline(never) static func asking() -> InnerLook {
         var s = launched()
         send(&s, .restored(token: s.authAttempt, ok: false))
-        s.stack.append(Frame(screen: .auth, token: s.authAttempt))
+        send(&s, .screenShape(.short))
+        send(&s, .select)  // Hello: the login asks (#1289)
+        send(&s, .screenShape(.wide))
         return s.innerLook
     }
 
