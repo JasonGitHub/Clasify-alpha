@@ -117,7 +117,7 @@ import UIKit
         let side = PhoneOrientation.displayShortSide(scene)
         let inFront = scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive
         PlayLog.shared.add("scene geometry: \(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt, display \(Int(side.rounded())) pt"
-                           + ", \(PhoneOrientation.lockWord(scene))" + (inFront ? "" : ", not in front"))  // #1267 way A: lock state
+                           + ", \(PhoneOrientation.lockWord(scene)), \(InnerTurnState.wayWord(scene))" + (inFront ? "" : ", not in front"))  // #1267: lock state and iOS's way
         let covered = shared.update(size: size, displayShortSide: side, inFront: inFront)
         PhoneOrientation.update(instant: covered)
     }

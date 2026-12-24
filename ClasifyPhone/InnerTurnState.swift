@@ -14,28 +14,46 @@ import UIKit
     private(set) var turn: InnerTurn = .none
     /// The window's whole size (safe area included), for the turned frame.
     private(set) var size: CGSize = .zero
-    /// The last wide way iOS gave the window (`.left` for `landscapeLeft`, `.right` for
-    /// `landscapeRight`), `.none` before the first.
-    @ObservationIgnored private var lastWide: InnerTurn = .none
+    /// The turn kept from size to size (Core, tested): the last wide way, and no repeat for the same size.
+    @ObservationIgnored private var tracker = InnerTurnTracker()
 
-    /// A new window size, or a new turning rule, on `scene`'s display.
+    /// A window size, or a new turning rule, on `scene`'s display. Its size comes from the
+    /// reader on the whole window (`PhoneDevice`), never from inside the turned frame.
     func update(size: CGSize, scene: UIWindowScene?, turns: PhoneTurns, displayShortSide side: Double) {
-        if size.width > size.height, let way = scene?.effectiveGeometry.interfaceOrientation {
-            if way == .landscapeLeft { lastWide = .left } else if way == .landscapeRight { lastWide = .right }
+        let line = tracker.update(width: Double(size.width), height: Double(size.height), displayShortSide: side,
+                                  turns: turns, wideWay: Self.wideWay(scene))
+        if tracker.turn != .none, self.size != size { self.size = size }
+        if tracker.turn != turn { turn = tracker.turn }
+        if let line { PlayLog.shared.add(line) }
+    }
+
+    /// The way iOS shows a wide window: `.left` for `landscapeLeft`, `.right` for `landscapeRight`.
+    static func wideWay(_ scene: UIWindowScene?) -> InnerTurn {
+        switch scene?.effectiveGeometry.interfaceOrientation {
+        case .landscapeLeft: return .left
+        case .landscapeRight: return .right
+        default: return .none
         }
-        let new = InnerTurn.of(width: Double(size.width), height: Double(size.height), displayShortSide: side,
-                               turns: turns, lastWide: lastWide)
-        if new != .none || turn != .none { self.size = size }
-        guard new != turn else { return }
-        turn = new
-        PlayLog.shared.add(new.line(width: Double(size.width), height: Double(size.height)))
+    }
+
+    /// The scene's way in the log's words.
+    static func wayWord(_ scene: UIWindowScene?) -> String {
+        switch scene?.effectiveGeometry.interfaceOrientation {
+        case .portrait: return "portrait"
+        case .portraitUpsideDown: return "upside down"
+        case .landscapeLeft: return "landscapeLeft"
+        case .landscapeRight: return "landscapeRight"
+        default: return "way unknown"
+        }
     }
 }
 
 /// #1267 way B: lays the album screen out at the wide size and turns it into the tall window,
-/// centered on the whole window. Not turned, it changes nothing (the same views, so no state is lost).
-/// SwiftUI hit-tests through `rotationEffect`, so a finger's local place is the turned screen's
-/// own (`InnerTurn.contentPoint` is the same mapping, tested in Core).
+/// centered on the whole window. Its own size is the size offered (a flexible frame), so the
+/// window's size reader beside it never sees the turned frame (Simulator 18:27 JST 12-24: a reader
+/// inside it grew 951 -> 985 and then never fired again). Not turned, it changes nothing (the same
+/// views, so no state is lost). SwiftUI hit-tests through `rotationEffect`, so a finger's local
+/// place is the turned screen's own (`InnerTurn.contentPoint` is the same mapping, tested in Core).
 struct InnerTurnFrame: ViewModifier {
     let turn: InnerTurn
     let size: CGSize
@@ -45,7 +63,7 @@ struct InnerTurnFrame: ViewModifier {
         content
             .frame(width: turned ? size.height : nil, height: turned ? size.width : nil)
             .rotationEffect(.degrees(turn.degrees))
-            .frame(width: turned ? size.width : nil, height: turned ? size.height : nil)
+            .frame(maxWidth: turned ? .infinity : nil, maxHeight: turned ? .infinity : nil)
             .ignoresSafeArea(turned ? .all : [])
     }
 }
