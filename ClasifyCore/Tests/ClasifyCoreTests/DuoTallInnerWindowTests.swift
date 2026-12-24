@@ -185,8 +185,8 @@ import Testing
         #expect(t.turn == .none)
         see(669, 951)
         #expect(t.turn == .left)
-        #expect(lines == ["inner turned: left, window 669 x 951", "inner turned: none, window 951 x 669",
-                          "inner turned: left, window 669 x 951"])
+        #expect(lines == ["inner turned: left, window 669 x 951, tall portrait", "inner turned: none, window 951 x 669",
+                          "inner turned: left, window 669 x 951, tall portrait"])
     }
 
     @Test func theSameSizeAgainChangesNothing() {
@@ -201,7 +201,7 @@ import Testing
     @Test func aFirstUnfoldHeldTallSaysNoWideWayWasSeen() {
         var t = InnerTurnTracker()
         #expect(t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none)
-                == "inner turned: right, window 669 x 951, no wide way seen yet")
+                == "inner turned: right, window 669 x 951, tall portrait, no wide way seen yet")
     }
 
     @Test func theLastWideWayDecidesTheDirection() {
@@ -256,7 +256,7 @@ import Testing
         for i in 0..<200 {
             see(scene: (669, 951), layout: i.isMultiple(of: 2) ? (669, 951) : (951, 951))
         }
-        #expect(lines == ["inner turned: left, window 669 x 951"])
+        #expect(lines == ["inner turned: left, window 669 x 951, tall portrait"])
         #expect(t.turn == .left)
     }
 

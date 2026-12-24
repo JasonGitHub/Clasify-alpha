@@ -24,7 +24,8 @@ public enum InnerTurn: String, Equatable, Sendable {
                           turns: PhoneTurns, lastWide: InnerTurn, upsideDown: Bool = false) -> InnerTurn {
         guard turns == .wideOnly, height > width, width > 0,
               side >= PhoneScreen.innerMinSide, side < PhoneScreen.iPadMinSide else { return .none }
-        return lastWide == .left ? .left : .right  // RED STUB: the tall way is not read yet
+        let portraitTurn: InnerTurn = lastWide == .left ? .left : .right
+        return upsideDown ? (portraitTurn == .left ? .right : .left) : portraitTurn
     }
 
     /// The turn in degrees, clockwise as SwiftUI's `rotationEffect` turns.
@@ -126,7 +127,9 @@ public struct InnerTurnTracker: Equatable, Sendable {
         turn = new
         // #1267 (CTO): a first unfold held tall has no wide way yet and takes `.right`; the line
         // says so, so a Simulator run shows whether that is 180 degrees off.
-        return new.line(width: width, height: height) + (new != .none && lastWide == .none ? ", no wide way seen yet" : "")
+        guard new != .none else { return new.line(width: width, height: height) }
+        return new.line(width: width, height: height) + (upsideDown ? ", tall upside down" : ", tall portrait")
+            + (lastWide == .none ? ", no wide way seen yet" : "")
     }
 }
 
