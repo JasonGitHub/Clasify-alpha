@@ -143,12 +143,17 @@ extension InnerAlbumScreen {
 }
 
 /// Frames at 120 a second from the start until `until`; with no end, only the first frame.
+///
+/// #1270: SwiftUI never draws a schedule's last entry (run 51596251459: in 5 of 5 tests the last
+/// frame drawn was the second-last entry). So the entries go one past the first entry at or
+/// after `until`, and the last frame drawn is at or after it: the glide's rest, and the
+/// background's settled colour.
 struct InnerGlideSchedule: TimelineSchedule {
     let until: Date?
 
     func entries(from start: Date, mode: TimelineScheduleMode) -> [Date] {
         guard let until, until > start else { return [start] }
-        let count = min(Int(until.timeIntervalSince(start) * 120) + 1, 600)
+        let count = min(Int(until.timeIntervalSince(start) * 120) + 2, 600)
         return (0...count).map { start.addingTimeInterval(Double($0) / 120) }
     }
 }
