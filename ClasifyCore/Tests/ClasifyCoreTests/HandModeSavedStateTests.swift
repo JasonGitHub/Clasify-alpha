@@ -11,7 +11,7 @@ import Testing
 /// `innerLook` and `innerPage`, the "Can’t reach" toast) and for an empty or wrong first screen.
 /// The store's part only: `PhoneModel` glue (the real `DownloadedRead`, the files in Caches) is
 /// not in Core.
-@MainActor @Suite struct HandModeSavedStateTests {
+@Suite struct HandModeSavedStateTests {
     final class Clock: Sendable {
         let time = Mutex(100.0)
         var now: Double { time.withLock { $0 } }
@@ -146,7 +146,7 @@ import Testing
         func note(_ fault: String) { if !faults.contains(fault) { faults.append(fault) } }
     }
 
-    @Test(arguments: cases) func handModeNeverShowsCantReachOnSavedState(_ saved: Saved) async {
+    @MainActor @Test(arguments: cases) func handModeNeverShowsCantReachOnSavedState(_ saved: Saved) async {
         let p = Phone(saved)
         await p.run(15, "launch")
         let setupDone = saved.values["setup.done"] == "true"
@@ -199,7 +199,7 @@ import Testing
     /// filters the fake lists. The Simulator's real library has none of the fake songs, so an
     /// answer hides every fake album: the inner display shows No Downloaded Albums, not Can't
     /// Reach. This test pins today's store behavior for that answer; the fix is in `PhoneModel`.
-    @Test func aRealDownloadedSetHidesTheFakeAlbumsWhenOffline() async {
+    @MainActor @Test func aRealDownloadedSetHidesTheFakeAlbumsWhenOffline() async {
         let p = Phone(Saved(name: "Offline Mode on", values: Self.merged(Self.setUp, Self.offline)))
         await p.run(15, "launch")
         #expect(p.store.state.coverFlowAlbums.count >= 3)  // no set yet: no filter
