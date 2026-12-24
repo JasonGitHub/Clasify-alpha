@@ -603,7 +603,7 @@ public final class AppleMusicLibrary: Library {
             // CLA-230: one line per playlist, at most 60, so the log keeps room for play lines.
             for item in all.prefix(60) { PlayLog.shared.add(AppleMusicReads.logLine(item)) }
             if all.count > 60 { PlayLog.shared.add("... and \(all.count - 60) more playlists") }
-            return all.filter { $0.name != AppleMusicReads.favoritesName }
+            return all.filter { !FavoritesPlaylist.matches(name: $0.name) }  // CLA-200
         }
         let catalog = await AppleMusicReads.catalogCovers(items, limit: .seconds(2))  // CLA-235: never holds the list long
         let playlists = AppleMusicReads.named("playlists") {  // stall names (log only)

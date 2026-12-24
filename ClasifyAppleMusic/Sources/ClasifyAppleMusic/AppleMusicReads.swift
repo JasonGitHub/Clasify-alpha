@@ -50,9 +50,6 @@ public enum AppleMusicReads {
         return id
     }
 
-    /// Apple Music's name for the library playlist of favorited songs.
-    static let favoritesName = "Favorite Songs"
-
     /// A library playlist by its store ID, or "Favorite Songs" for `Playlist.likedSongsID`.
     /// nil when there is no such playlist. Throws when the read fails.
     static func playlist(_ id: String) async throws -> MusicKit.Playlist? {
@@ -60,7 +57,7 @@ public enum AppleMusicReads {
             // Not checked on a Mac: Apple Music keeps favorited songs in a library playlist
             // with this name.
             let items = try await MusicLibraryRequest<MusicKit.Playlist>().response().items
-            return items.first { $0.name == favoritesName }
+            return items.first { FavoritesPlaylist.matches(name: $0.name) }  // CLA-200
         }
         guard let itemID = AppleMusicID.itemID(id, prefix: AppleMusicID.playlistPrefix) else { return nil }
         var request = MusicLibraryRequest<MusicKit.Playlist>()
@@ -123,7 +120,7 @@ public enum AppleMusicReads {
         let libraryMs = PlayLog.ms(since: started)
         let reading = ContinuousClock.now
         let reads = PlaylistReads()
-        reads.lists = lists.filter { $0.name != favoritesName }
+        reads.lists = lists.filter { !FavoritesPlaylist.matches(name: $0.name) }  // CLA-200
         await withTaskGroup(of: Void.self) { group in  // four at a time, as the album reads
             for i in reads.lists.indices {
                 if i >= 4 { _ = await group.next() }
