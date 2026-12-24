@@ -158,6 +158,7 @@ import Testing
         // The finger changed nothing; the loading look's own read (#1181) is all that started.
         var untouched = InnerAlbums()
         untouched.load = s.inner.load
+        untouched.movedAt = 100  // #1259 way B: the unfold's time, not the finger's
         #expect(s.inner.load != nil && s.inner == untouched && s.stack == [Frame(screen: .main)])
     }
 
