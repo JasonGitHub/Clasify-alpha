@@ -155,20 +155,51 @@ extension PocketSnapshotTests {
         // CI on 6b0d03a: 102,908 pixels changed, all in the reflections and the turned covers'
         // edges (the stacked copy doubled the reflection); not the copy alone (304,229 from it).
         // CI on 4532fed (one layer): 4,962 changed, all on the covers' 1 pixel edges, at most 55
-        // levels. KNOWN FAULT, not hidden: for the copy's 0.3 s (`CoverArt.softKept`) under a
-        // real cover that just came, a half-covered edge pixel gets the copy's coverage too, so
-        // the cover's edge shows up to ~55 levels stronger. Follow-up (build 123): the copy 1
-        // point past the cover, under the clip, so the edge has one coverage.
+        // levels: for the copy's 0.3 s (`CoverArt.softKept`) under a real cover that just came,
+        // a half-covered edge pixel got the copy's coverage too (CLA-371, set #1285: 4,950, worst
+        // 55). Now the copy is inset 1 pixel under a real cover, so the edge has the real cover's
+        // coverage only: no edge pixel may change.
         let vsSoft = differs(with, softOnly)
         print("CLA-308 part 1: fresh vs sharp \(changed) changed off the edges, \(edges) on the edges (worst \(worst)); fresh vs copy only \(vsSoft.changed) (worst \(vsSoft.worst)) of \(w * h)")
         // CI on a57975a: 12 pixels off the map, 3-4 levels: the middle cover's reflection side
         // edges where the reflection fades out, so the flat map's step there is under 8 levels.
         // Off the map no pixel may change more than 4 levels.
         #expect(offWorst <= 4, "sharp: \(changed) pixels changed off the covers' edges, up to \(offWorst) levels")
-        #expect(edges * 1000 <= w * h * 4, "sharp: \(edges) edge pixels changed (at most 0.4 %)")
-        #expect(worst <= 60, "sharp: an edge pixel changed \(worst) levels (at most 60)")
+        #expect(edges == 0, "sharp: \(edges) edge pixels changed (CLA-371: none may)")
+        #expect(worst <= 4, "sharp: a pixel changed \(worst) levels (at most 4)")
         #expect(try bitmap(Artwork({ _ in nil }, soft: { _ in nil })).representation(using: .png, properties: [:])
                 == bitmap(Artwork({ _ in nil })).representation(using: .png, properties: [:]), "no copy: today's square")
+    }
+
+    /// CLA-371: the copy's inset is only under a real cover. With no real cover yet, the copy
+    /// draws as before the fix, byte for byte: `TodayCopyOnly` is that view as it was built
+    /// (main f9e01c2). Drawn at a size and place off the pixel grid, so its edges are soft.
+    @Test func theCopyOnlyLookIsAsBeforeTheEdgeFix() throws {
+        let sharp = try #require(Self.detailCover(640))
+        let soft = try #require(Self.scaled(sharp, CoverFlowTiny.side))
+        func png(_ view: some View, scale: CGFloat) throws -> Data {
+            let renderer = ImageRenderer(content: view.frame(width: 120.3, height: 120.3).padding(0.35).background(Color.white))
+            renderer.scale = scale
+            let image = try #require(renderer.cgImage)
+            return try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        }
+        for scale in [1.0, 2, 3] {
+            let built = try png(CoverArt(image: nil, notesSize: 51, under: soft, softLayer: true), scale: scale)
+            let today = try png(TodayCopyOnly(under: soft), scale: scale)
+            #expect(built == today, "copy only at \(scale)x: not as before the fix")
+        }
+    }
+
+    /// The copy-only branch of `CoverArt.body` as built on main f9e01c2 (before CLA-371).
+    private struct TodayCopyOnly: View {
+        let under: CGImage
+        var body: some View {
+            ZStack {
+                Image(decorative: under, scale: 1).resizable().interpolation(.high).scaledToFill()
+            }
+            .compositingGroup()
+            .transaction(value: Optional<ObjectIdentifier>.none) { $0.animation = CoverArt.softFade }
+        }
     }
 
     /// CTO review of #983: the small copy stays under a real cover only for its fade (`softKept`),
