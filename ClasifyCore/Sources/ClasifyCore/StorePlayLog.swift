@@ -11,7 +11,7 @@ extension Store {
         switch action {
         case .trackChanged(let id, let playing, let gen): log.add("engine track \(id) playing \(playing) gen \(gen)")
         case .trackEnded(let gen): log.add("engine ended gen \(gen)")
-        case .loadFailed(let message, let gen): log.add("load failed gen \(gen): \(message)")
+        case .loadFailed(let message, let gen, let stopped): log.add("load failed gen \(gen)\(stopped ? ", old song stopped" : ""): \(message)")
         case .playbackFailed(let message, let gen): log.add("play failed gen \(gen): \(message)")
         case .readFailed(let token, let status): log.add("read failed token \(token) status \(status.map(String.init) ?? "-")")
         case .tick where state.top.screen == .now && before.top.screen != .now && state.stack.count == before.stack.count + 1:

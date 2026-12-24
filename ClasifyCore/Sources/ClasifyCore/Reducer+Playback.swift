@@ -439,7 +439,7 @@ extension ReducerRun {
             s.isPlaying = false; s.beforeLoad = nil; s.loadPending = false; s.startAskedAt = nil  // the load, if any, has ended
             if top.screen != .spotifyApp { toast(msg) }  // card BB says it there
 
-        case .loadFailed(let msg, let gen):
+        case .loadFailed(let msg, let gen, _):
             guard s.current != nil, gen == s.playGen else { return }
             // CLA-331 (CTO on #895): the last run's song stays on screen, paused at its place, and
             // Play loads it again, on any service.

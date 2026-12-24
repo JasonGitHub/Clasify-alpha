@@ -67,7 +67,7 @@ struct BeforeFirstSteps {
         (setupDone, screen, depth, service) = (s.setupDone, s.top.screen, s.stack.count, s.service)
         (startToken, shuffleToken) = (s.startToken, s.shuffleToken)
         if case .position(let t, let gen) = action, t > 0, gen == s.playGen { played = true }
-        if case .loadFailed(_, let gen) = action, gen == s.playGen, s.current != nil { failed = true }
+        if case .loadFailed(_, let gen, _) = action, gen == s.playGen, s.current != nil { failed = true }
     }
 }
 
