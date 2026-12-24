@@ -12,6 +12,9 @@ extension ReducerRun {
         // Loading, Can't reach and No albums take no swipe and no opening.
         guard s.innerLook == .albums, count > 0 else { s.inner.drag = nil; s.inner.glide = nil; return }
         func middle(_ index: Int) { s.inner.middle = albums[clamp(index, 0, count - 1)].id }
+        if case .flowDrag = action { s.inner.movedAt = now }  // #1259 way B: the rest starts again
+        if case .flowLift = action { s.inner.movedAt = now }
+        if case .flowTap = action { s.inner.movedAt = now }
         switch action {
         case .flowDrag(let travel):
             guard !s.inner.open else { return }  // an open album: its page takes the finger
@@ -115,6 +118,7 @@ extension ReducerRun {
             s.inner.glide = CoverFlowSpring(at: s.innerPlace(at: now), speed: s.inner.glide?.speed(at: now) ?? 0,
                                             target: Double(index), now: now, response: InnerStripPhysics.glideResponse)
             s.inner.middle = id
+            s.inner.movedAt = now  // #1259 way B
         default: break
         }
     }
@@ -162,10 +166,24 @@ extension ReducerRun {
             if plays { s.inner.songs?.plays = true }
             return true
         }
+        // #1259 way B: its early read runs: the page waits for that one, with no second read.
+        if let early = s.inner.early, early.list == id {
+            s.inner.songs = InnerSongRead(list: id, token: early.token, plays: plays, since: now)
+            return true
+        }
         s.tok += 1
         s.inner.songs = InnerSongRead(list: id, token: s.tok, plays: plays, since: now)
         fetch(panel)
         return true
+    }
+
+    /// #1259 way B: on `.tick`, the album that rested in the middle reads its songs, once.
+    mutating func innerEarlyRead() {
+        guard s.innerEarlyReadDue(at: now), let id = s.innerAlbum?.id else { return }
+        s.tok += 1
+        s.inner.early = InnerSongRead(list: id, token: s.tok, since: now)
+        s.inner.earlyTried.insert(id)
+        fetch(.albumPanel(album: id))
     }
 
     /// #1259: on `.tick`, a songs read that ran `loadLimit` with the network shows the known songs.
@@ -242,6 +260,7 @@ extension ReducerRun {
             let playing = s.innerPlayingAlbum
             let pick = [playing, s.coverFlowAlbum].compactMap { $0 }.first { id in albums.contains { $0.id == id } }
             s.inner.middle = pick
+            s.inner.movedAt = now  // #1259 way B: an unfold rests from here
         } else {
             // F5: a swipe or a glide stops on the nearest album; F4: an open album closes.
             if !albums.isEmpty && (s.inner.drag != nil || s.inner.glide != nil) {

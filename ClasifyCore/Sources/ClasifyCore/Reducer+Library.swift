@@ -341,7 +341,10 @@ extension ReducerRun {
             let inner = s.inner.load?.token == token && !(top.loading && top.token == token)
             // A read that the offline limit cut (`failed`) still takes its late answer (CTO Q8).
             let innerSongs = s.inner.songs?.token == token && !(top.loading && top.token == token)
-            guard onCovers || underNow || late || inner || innerSongs || (top.loading && top.token == token) else { return }  // stale load
+            // #1259 way B: the early read of an album that rested in the middle, kept also when
+            // the strip moved on, so it is never read for nothing.
+            let innerEarly = s.inner.early?.token == token && !(top.loading && top.token == token)
+            guard onCovers || underNow || late || inner || innerSongs || innerEarly || (top.loading && top.token == token) else { return }  // stale load
             defer { readAgainIfOld(id) }  // CLA-367: it ran when the network came back
             if let read = tracks {
                 // Saved lists: the file came in while this read ran (Codex on #1080).
@@ -358,6 +361,7 @@ extension ReducerRun {
                 s.readAt[id] = now
                 noteSavedListRead(id, read)  // saved lists
             }
+            if innerEarly { s.inner.early = nil }
             if late { return firstRunLateRead(ok: tracks != nil) }
             if inner { return innerReadAnswered(ok: tracks != nil) }
             if innerSongs { return innerSongsAnswered(ok: tracks != nil) }

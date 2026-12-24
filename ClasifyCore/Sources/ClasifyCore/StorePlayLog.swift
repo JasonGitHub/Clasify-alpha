@@ -30,6 +30,10 @@ extension Store {
             log.add("account changed: " + (state.restoring && !before.restoring ? "lists and queue forgotten, reading again" : "nothing done"))
         default: break
         }
+        // #1259 way B: an album that rested in the middle reads its songs early (no IDs).
+        if before.inner.early == nil, state.inner.early != nil {
+            log.add("album screen: songs read early, \(Int(((now - state.inner.movedAt) * 1000).rounded())) ms after the last strip move")
+        }
         if state.savedListsDropped > before.savedListsDropped { log.add("saved lists: dropped, another account") }
         if case .launch = action { launchedAt = now; firstListLogged = false }
         if let line = firstListLine(now: now) { log.add(line) }

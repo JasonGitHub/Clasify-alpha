@@ -115,6 +115,9 @@ public enum InnerStripPhysics {
     public static let lead = 0.3
     /// The glide: a critically damped spring, w 12 per second.
     public static let glideResponse = 2 * Double.pi / 12
+    /// #1259 way B: the rest before an album in the middle reads its songs, and the glide's time
+    /// to come to rest (w 12: under 2 % of one cover left after 0.5 s).
+    public static let restRead = 0.3, glideSettle = 0.5
     /// The album's opening and closing: w 10.5 per second.
     public static let openResponse = 2 * Double.pi / 10.5
     /// Points of finger travel for one cover, and for the whole fold of the song page.
@@ -270,6 +273,18 @@ extension AppState {
         let known = !tracks(in: id).isEmpty
         if read.failed { return known || isLoaded(.albumPanel(album: id)) ? .songs : .cantReach }
         return known && (read.long || offline || isOffline) ? .songs : .loading
+    }
+
+    /// #1259 way B (the CTO's call): the album in the middle has rested `InnerStripPhysics.restRead`
+    /// (no finger, its glide over) and its songs were never read, nor tried early: the next tick
+    /// reads them (`ReducerRun.innerEarlyRead`). One read at a time (also the open's own), online
+    /// only, never on an open album.
+    func innerEarlyReadDue(at now: Double) -> Bool {
+        guard innerShows, innerLook == .albums, signedIn, !inner.open, inner.drag == nil,
+            inner.early == nil, inner.songs == nil, !offline, !isOffline, offlineBox.value.path != false,
+            let id = innerAlbum?.id, !inner.earlyTried.contains(id), !isLoaded(.albumPanel(album: id)) else { return false }
+        let rest = inner.movedAt + (inner.glide == nil ? 0 : InnerStripPhysics.glideSettle)
+        return now - rest >= InnerStripPhysics.restRead
     }
 
     /// #1259: the open album's songs read has run `loadLimit` with the network, and some of its

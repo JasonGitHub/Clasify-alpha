@@ -45,9 +45,11 @@ extension AppState {
         let offlineDone = offlineDue(at: now)
         // #1259: the open album's songs read ran 10 s: its known songs show.
         let songsLong = innerSongsLongDue(at: now)
+        // #1259 way B: the album in the middle rested: its songs read early.
+        let earlyRead = innerEarlyReadDue(at: now)
         // The iPhone first run's exit.
         let firstRunDone = firstRunDue(at: now)
-        return firstRunDone || offlineDone || songsLong || followDone || resumeDone || idleDone || darkDone || holdDone || toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
+        return firstRunDone || offlineDone || songsLong || earlyRead || followDone || resumeDone || idleDone || darkDone || holdDone || toastDone || overlayDone || scrollDone || artDone || letterDone || beatDone || namesDone || hintDone
             || betaDone || activateDone || readDone || searchDone || firstStepDone || lockDone
     }
 }
