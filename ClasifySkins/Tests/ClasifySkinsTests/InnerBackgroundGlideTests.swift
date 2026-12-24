@@ -160,8 +160,9 @@ import Testing
             if !ease.isEmpty, moved.map({ ease.since >= $0 }) ?? true, ease.settled(at: now),
                rig.cache.lastFrameDate >= ease.settleTime { break }
             guard CACurrentMediaTime() - start < 5 else {
-                Issue.record("\(what): no settled frame drawn in 5 s (aimed after the move \(moved.map { ease.since >= $0 } ?? true), "
-                    + "settled \(ease.settled(at: now)), last frame \(String(format: "%.2f", ease.settleTime - rig.cache.lastFrameDate)) s before the settle)")
+                let why: String = "\(what): no settled frame drawn in 5 s (aimed after the move \(moved.map { ease.since >= $0 } ?? true), "
+                    + "settled \(ease.settled(at: now)), last frame \(String(format: "%.2f", ease.settleTime - rig.cache.lastFrameDate)) s before the settle)"
+                Issue.record("\(why)")
                 throw NoRest()
             }
         }
