@@ -136,15 +136,21 @@ extension PocketSnapshotTests {
         let promax = try #require(Self.phones.last)
         let look = PhoneLook(size: promax.size, safe: promax.safe, screenHeight: PocketMeasures.phone.screenHeight)
         let unit = look.screen.width / 300
-        func barPixels(_ b: NSBitmapImageRep) -> Int {
-            let xs = stride(from: look.screen.minX + 295.5 * unit, to: look.screen.minX + 298.5 * unit, by: 1)
-            let ys = stride(from: look.screen.minY + 21 * unit, to: look.screen.maxY - 2 * unit, by: 1)
-            return xs.flatMap { x in ys.map { y in (x, y) } }.filter { x, y in
-                let c = b.colorAt(x: Int(x), y: Int(y))?.usingColorSpace(.sRGB) ?? .clear
-                return abs(c.redComponent * 255 - 0x5d) < 12 && abs(c.greenComponent * 255 - 0x67) < 12
-                    && abs(c.blueComponent * 255 - 0x72) < 12
-            }.count
+        /// The bar's rows in the column 3 units from the screen's right edge, as units under the
+        /// title bar (the bar's color is #5d6772).
+        func bar(_ b: NSBitmapImageRep) -> [CGFloat] {
+            let x = Int((look.screen.minX + 297 * unit).rounded(.down)), top = look.screen.minY + 19 * unit
+            return stride(from: top, to: top + 270 * unit, by: 1).filter { y in
+                let c = b.colorAt(x: x, y: Int(y))?.usingColorSpace(.sRGB) ?? .clear
+                // Dark blue-grey, whatever the bitmap's color space: not white, not the blue
+                // selection, not black.
+                let r = c.redComponent * 255, g = c.greenComponent * 255, b = c.blueComponent * 255
+                return r > 40 && r < 150 && b > r && b - r < 45 && g >= r - 5
+            }.map { ($0 - top) / unit }
         }
+        func barPixels(_ b: NSBitmapImageRep) -> Int { bar(b).count }
+        let layout = PhoneAbout.Layout(view: PocketMeasures.phone.screenHeight - 19, founder: false)
+        let length = (layout.view - 4) * layout.view / layout.page
         let deps = Dependencies(now: { 2000 }, random: { _ in 0 })
         var s = aboutState()
         _ = reduce(&s, .wheel(1), deps)
@@ -159,6 +165,12 @@ extension PocketSnapshotTests {
         s.scrollUntil = 0
         let rest = try renderAbout(s, promax, "end-rest-white", scale: 1, barReady: true)
         #expect(barPixels(report) > 0 && barPixels(end) > 0)
+        // Its length is the view's part of the page, at the top at stop 1 (no scroll on the Pro
+        // Max) and at the bottom at the end. Before the fix it filled the whole track.
+        let top = bar(report), bottom = bar(end)
+        #expect(abs(CGFloat(top.count) / unit - length) < 3, "bar length \(CGFloat(top.count) / unit), not \(length)")
+        #expect((top.first ?? 0) < 4 && (top.last ?? 0) < length + 4)
+        #expect(abs(CGFloat(bottom.count) / unit - length) < 3 && (bottom.last ?? 0) > layout.view - 4)
         #expect(barPixels(early) == 0 && barPixels(rest) == 0)
         #expect(!PhoneAbout.barShows(ready: true, scrollUntil: 0) && !PhoneAbout.barShows(ready: false, scrollUntil: 9))
     }
