@@ -1,0 +1,69 @@
+import ClasifyCore
+import QuartzCore
+import SwiftUI
+import UIKit
+
+/// #1293 (Jason's BUILD OK 15:55 JST 12-24; spec design-review/iphone-cx/sideways/turn): a close
+/// of the Duo moves the window to the outer display still wide (the inner display's way, #1267),
+/// and iOS then turns it upright. The front screen stays black while the window is wide there
+/// (`PhoneScreen.foldCovered`), the turn goes with no animation (`PhoneOrientation.update`), and
+/// once the window is tall and no turn animation runs, the front screen fades in, upright and at
+/// its own size from its first frame: 0.33 s, ease-out. The Duo open and phones are unchanged.
+@MainActor @Observable final class PhoneFoldCover {
+    static let shared = PhoneFoldCover()
+    /// The spec's fade in, ease-out.
+    static let fade = 0.33
+    /// The longest wait for an iOS turn animation to end before the fade starts anyway.
+    static let turnWait = 0.6
+
+    /// The black cover's opacity: 1 hides the front screen.
+    private(set) var opacity: Double = 0
+    @ObservationIgnored private var hiddenAt: CFTimeInterval?
+    @ObservationIgnored private var showing: Task<Void, Never>?
+
+    /// Called with each new window size (`PhoneDevice.shape`), before the mask is asked again.
+    func update(covered: Bool, size: CGSize, displayShortSide side: Double) {
+        let w = Int(size.width.rounded()), h = Int(size.height.rounded()), d = Int(side.rounded())
+        if covered {
+            showing?.cancel()
+            showing = nil
+            guard hiddenAt == nil else { return }
+            hiddenAt = CACurrentMediaTime()
+            var cut = Transaction()
+            cut.disablesAnimations = true
+            withTransaction(cut) { opacity = 1 }
+            PlayLog.shared.add("fold cover: front screen hidden (window \(w) x \(h) pt, display \(d) pt)")
+            return
+        }
+        guard let hidden = hiddenAt, showing == nil else { return }
+        showing = Task { @MainActor in
+            let tall = CACurrentMediaTime()
+            while Self.turnRuns() && CACurrentMediaTime() - tall < Self.turnWait {
+                try? await Task.sleep(for: .milliseconds(8))
+            }
+            guard !Task.isCancelled else { return }
+            let now = CACurrentMediaTime()
+            withAnimation(.easeOut(duration: Self.fade)) { self.opacity = 0 }
+            PlayLog.shared.add("fold cover: front screen shown (window \(w) x \(h) pt, \(Int((now - hidden) * 1000)) ms after hidden, "
+                               + "\(Int((now - tall) * 1000)) ms waiting for the turn)")
+            self.hiddenAt = nil
+            self.showing = nil
+        }
+    }
+
+    /// Whether an iOS turn animation runs on a window of the app (its layer or its root view's).
+    static func turnRuns() -> Bool {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).contains { window in
+            !(window.layer.animationKeys() ?? []).isEmpty || !(window.rootViewController?.view.layer.animationKeys() ?? []).isEmpty
+        }
+    }
+}
+
+/// The black cover over the front screen (`PhoneFoldCover`). It takes no touches.
+struct PhoneFoldCoverView: View {
+    let cover = PhoneFoldCover.shared
+
+    var body: some View {
+        Color.black.opacity(cover.opacity).ignoresSafeArea().allowsHitTesting(false)
+    }
+}

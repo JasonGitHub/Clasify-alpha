@@ -22,6 +22,15 @@ extension PhoneScreen {
         return sent(shape, innerScreenShown: innerScreenShown)
     }
 
+    /// #1293 (Jason's BUILD OK 15:55 JST 12-24): a window wider than high on the Duo's outer display
+    /// (short side from `phoneMaxSide` up to `innerMinSide`): a close left it in the inner
+    /// display's wide way (or it is on the way to the background). The front screen stays black
+    /// until the window is tall, then fades in upright (`PhoneFoldCover`). Phones and the inner
+    /// display never hide it.
+    public static func foldCovered(width: Double, height: Double, displayShortSide side: Double) -> Bool {
+        width > height && side >= phoneMaxSide && side < innerMinSide
+    }
+
     /// #1184: whether the app may turn away from upright (`PhoneOrientation`): the album screen is
     /// shipped, may show here, and the display is a phone's or the Duo's inner one (`SidewaysMask`).
     public static func turns(sidewaysAllowed: Bool, displayShortSide side: Double,
