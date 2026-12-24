@@ -270,18 +270,20 @@ extension AppState {
         // Offline, after a failed read, or after 10 s, the songs known so far show; Can't Reach
         // only when none is known. Codex on the Core set: songs read since (the outer's panel,
         // after a fold) beat an old failure.
+        // Codex on 7952133: the whole list came another way (the outer's panel) while this read runs.
+        if isLoaded(.albumPanel(album: id)) { return .songs }
         let known = !tracks(in: id).isEmpty
-        if read.failed { return known || isLoaded(.albumPanel(album: id)) ? .songs : .cantReach }
+        if read.failed { return known ? .songs : .cantReach }
         return known && (read.long || offline || isOffline) ? .songs : .loading
     }
 
     /// #1259 way B (the CTO's call): the album in the middle has rested `InnerStripPhysics.restRead`
     /// (no finger, its glide over) and its songs were never read, nor tried early: the next tick
-    /// reads them (`ReducerRun.innerEarlyRead`). One read at a time (also the open's own), online
+    /// reads them (`ReducerRun.innerEarlyRead`). One read at a time (also the open's own, unless it failed), online
     /// only, never on an open album.
     func innerEarlyReadDue(at now: Double) -> Bool {
         guard innerShows, innerLook == .albums, signedIn, !inner.open, inner.drag == nil,
-            inner.early == nil, inner.songs == nil, !offline, !isOffline, offlineBox.value.path != false,
+            inner.early == nil, inner.songs?.failed ?? true, !offline, !isOffline, offlineBox.value.path != false,
             let id = innerAlbum?.id, !inner.earlyTried.contains(id), !isLoaded(.albumPanel(album: id)) else { return false }
         let rest = inner.movedAt + (inner.glide == nil ? 0 : InnerStripPhysics.glideSettle)
         return now - rest >= InnerStripPhysics.restRead
