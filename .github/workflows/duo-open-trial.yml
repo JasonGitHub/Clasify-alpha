@@ -1,0 +1,188 @@
+name: Duo open trial
+# Trial (NEVER merge; Jason's written OK 19:29 JST 12-24, one test-only file, draft PR closed after
+# the trial, at most 3 runs). Can a script open and turn the iPhone Duo simulator? Way 1: the
+# Apple UI test API (XCUIHinge, XCUIDevice.orientation) on Apple's iOS 27.3 runtime. Way 2:
+# Device Hub's pose buttons and menus through osascript / System Events. myPod runs in hand mode
+# (-FakeMusic: fake library, no account); its play log goes to a file. No secrets, no environment,
+# read-only permissions, actions pinned to full SHAs. Downloads: only Apple's simulator runtime
+# by xcodebuild (CTO 19:30 JST 12-24).
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  duo:
+    if: github.head_ref == 'claude/duo-turn-check-1798121274'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - name: "Step 1: Xcode, runtimes, Duo device type, simulator apps"
+        id: xcode
+        run: |
+          set -uo pipefail
+          mkdir -p duo-trial
+          pick=""; best="0"
+          for x in /Applications/Xcode*.app; do
+            case "$x" in *Release_Candidate*|*beta*|*Beta*) continue ;; esac
+            v=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$x/Contents/Info.plist" 2>/dev/null || echo 0)
+            if python3 -c "import sys; a=[int(p) for p in sys.argv[1].split('.')]; b=[int(p) for p in sys.argv[2].split('.')]; sys.exit(0 if a>=[27,3] and a>b else 1)" "$v" "$best"; then
+              pick="$x"; best="$v"
+            fi
+          done
+          {
+            echo "picked: ${pick:-none} $best"
+            echo "runtimes:"; xcrun simctl list runtimes
+            echo "duo device types:"; xcrun simctl list devicetypes | grep -i duo || echo "none"
+            echo "simulator apps:"; find "${pick:-/Applications/Xcode.app}/Contents" -maxdepth 4 -name '*.app' 2>/dev/null | grep -iv 'xctest\|plugin' | head -30
+          } 2>&1 | tee duo-trial/step1.txt
+          if [ -n "$pick" ]; then echo "dir=$pick/Contents/Developer" >> "$GITHUB_OUTPUT"; fi
+      - name: "Step 2: Apple's iOS 27.3 simulator runtime, only if missing"
+        if: steps.xcode.outputs.dir != ''
+        timeout-minutes: 25
+        env:
+          DEVELOPER_DIR: ${{ steps.xcode.outputs.dir }}
+        run: |
+          set -uo pipefail
+          if xcrun simctl list runtimes | grep -q 'iOS 27\.3'; then
+            echo "iOS 27.3 runtime already here" | tee duo-trial/step2.txt
+          else
+            start=$(date +%s)
+            xcodebuild -downloadPlatform iOS -buildVersion 27.3 2>&1 | tail -20 | tee duo-trial/step2.txt
+            echo "download: $(( $(date +%s) - start )) s" | tee -a duo-trial/step2.txt
+          fi
+          xcrun simctl list runtimes | tee -a duo-trial/step2.txt
+      - name: "Step 3: build myPod (fake music scheme) for the Simulator, unsigned"
+        if: steps.xcode.outputs.dir != ''
+        env:
+          DEVELOPER_DIR: ${{ steps.xcode.outputs.dir }}
+        run: |
+          set -o pipefail
+          xcodebuild build -project Clasify.xcodeproj -scheme "myPod iPhone (fake music)" -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/PhoneData" \
+            CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { tail -60 build.log; exit 1; }
+      - name: "Step 4: Duo on iOS 27.3, Device Hub showing, myPod in hand mode, then the UI test (way 1)"
+        id: duo
+        if: steps.xcode.outputs.dir != ''
+        env:
+          DEVELOPER_DIR: ${{ steps.xcode.outputs.dir }}
+        run: |
+          set -uo pipefail
+          out="$PWD/duo-trial"
+          app=$(find "$RUNNER_TEMP/PhoneData/Build/Products" -maxdepth 2 -name '*.app' -path '*iphonesimulator*' | head -1)
+          id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          udid=""
+          for rt in $(xcrun simctl list runtimes -j | python3 -c '
+          import json, sys
+          rs = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]]
+          rs.sort(key=lambda r: ("27.3" not in r["version"], not r["identifier"].endswith("iPhone19-4"), r["version"]))
+          print(" ".join(r["identifier"] for r in rs))'); do
+            if udid=$(xcrun simctl create duo-open com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$rt" 2>>"$out/create.log"); then
+              echo "runtime $rt udid $udid" | tee -a "$out/step4.txt"; break
+            fi
+          done
+          [ -n "$udid" ] || { echo "no Duo device on any runtime"; cat "$out/create.log"; exit 1; }
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b
+          # Show the device, as Jason sees it: Device Hub (Xcode 27), else Simulator.
+          hub=$(find "$DEVELOPER_DIR/.." -maxdepth 4 \( -iname 'Device Hub.app' -o -iname 'DeviceHub.app' \) | head -1)
+          echo "device hub: ${hub:-none}" | tee -a "$out/step4.txt"
+          if [ -n "$hub" ]; then open "$hub" --args -CurrentDeviceUDID "$udid"; else open -a Simulator --args -CurrentDeviceUDID "$udid"; fi
+          sleep 20
+          xcrun simctl install "$udid" "$app"
+          # Start set up, as on Jason's phone (album screen path). Run 2: a Bool write did not take,
+          # because Settings reads the key as the string "true"; a launch argument sets it.
+          xcrun simctl launch --terminate-running-process --stdout="$out/app-stdout.txt" --stderr="$out/app-stderr.txt" \
+            "$udid" "$id" -FakeMusic -setup.done true | tee -a "$out/step4.txt"
+          xcrun simctl io "$udid" enumerate > "$out/io-enumerate.txt" 2>&1 || true
+          # Pictures after each step: the test writes a marker; also a picture every 15 s.
+          marks="/tmp/duo-marks"; mkdir -p "$marks" "$out/shots"
+          shoot() {
+            xcrun simctl io "$udid" screenshot --display=primary "$out/shots/$1-outer.png" > /dev/null 2>&1 || true
+            xcrun simctl io "$udid" screenshot --display=primary-1 "$out/shots/$1-inner.png" > /dev/null 2>&1 || true
+            xcrun devicectl device info displays --device "$udid" --json-output "$out/shots/$1-displays.json" > /dev/null 2>&1 || true
+          }
+          shoot "launch"
+          (
+            n=0
+            while [ $n -lt 160 ]; do
+              for m in "$marks"/step-*; do
+                [ -e "$m" ] || continue
+                shoot "$(basename "$m")"; rm -f "$m"
+              done
+              if [ $((n % 15)) -eq 0 ]; then shoot "t$(date +%s)"; fi
+              n=$((n + 1)); sleep 1
+            done
+          ) & poller=$!
+          xcodebuild test -project trial/duo-fold/DuoFold.xcodeproj -scheme DuoFoldUITests \
+            -destination "id=$udid" -resultBundlePath "$RUNNER_TEMP/duo.xcresult" \
+            CODE_SIGNING_ALLOWED=NO TEST_RUNNER_DUO_APP_ID="$id" TEST_RUNNER_DUO_BOOT_WAIT=60 \
+            TEST_RUNNER_DUO_MARK_DIR="$marks" > "$out/test.log" 2>&1
+          echo "ui test exit $?" | tee -a "$out/step4.txt"
+          kill "$poller" 2>/dev/null || true
+          grep "duo step:" "$out/test.log" | tee "$out/steps.txt" || echo "no step lines" | tee "$out/steps.txt"
+          grep -i "error\|fail\|unsupported" "$out/test.log" | head -20 | tee -a "$out/steps.txt"
+          mkdir -p "$out/attachments"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/duo.xcresult" --output-path "$out/attachments" > "$out/attachments.log" 2>&1 || true
+          true  # the test's result is in the files; way 2 runs after it either way
+      - name: "Step 5: way 2, Device Hub buttons and menus through osascript (no permission work-around)"
+        if: always() && steps.duo.outputs.udid != ''
+        env:
+          DEVELOPER_DIR: ${{ steps.xcode.outputs.dir }}
+          UDID: ${{ steps.duo.outputs.udid }}
+        run: |
+          set -uo pipefail
+          out="$PWD/duo-trial"; mkdir -p "$out/way2"
+          shoot() {
+            xcrun simctl io "$UDID" screenshot --display=primary "$out/way2/$1-outer.png" > /dev/null 2>&1 || true
+            xcrun simctl io "$UDID" screenshot --display=primary-1 "$out/way2/$1-inner.png" > /dev/null 2>&1 || true
+            xcrun devicectl device info displays --device "$UDID" --json-output "$out/way2/$1-displays.json" > /dev/null 2>&1 || true
+            screencapture -x "$out/way2/$1-mac-screen.png" 2>/dev/null || true
+          }
+          shoot "before"
+          osascript -e 'tell application "System Events" to get name of every process whose background only is false' > "$out/way2/processes.txt" 2>&1
+          proc=$(tr ',' '\n' < "$out/way2/processes.txt" | sed 's/^ *//' | grep -i -m1 'device hub\|devicehub\|simulator' || true)
+          echo "process: ${proc:-none}" | tee "$out/way2/log.txt"
+          if [ -n "$proc" ]; then
+            osascript -e "tell application \"System Events\" to tell process \"$proc\" to get name of every menu of menu bar 1" >> "$out/way2/log.txt" 2>&1
+            for menu in Controls Device; do
+              osascript -e "tell application \"System Events\" to tell process \"$proc\" to get name of every menu item of menu \"$menu\" of menu bar item \"$menu\" of menu bar 1" >> "$out/way2/log.txt" 2>&1
+            done
+            # Every button of the front window (pose buttons sit under the bezel).
+            osascript -e "tell application \"System Events\" to tell process \"$proc\" to get {description, name, help} of every button of entire contents of window 1" >> "$out/way2/log.txt" 2>&1
+            for pose in Open Closed; do
+              osascript -e "tell application \"System Events\" to tell process \"$proc\"
+                set found to false
+                repeat with b in (every button of entire contents of window 1)
+                  if (description of b is \"$pose\") or (name of b is \"$pose\") or (help of b is \"$pose\") then
+                    click b
+                    set found to true
+                    exit repeat
+                  end if
+                end repeat
+                return \"$pose clicked: \" & found
+              end tell" >> "$out/way2/log.txt" 2>&1
+              sleep 10; shoot "pose-$pose"
+              if [ "$pose" = Open ]; then
+                for turn in "Rotate Right" "Rotate Left"; do
+                  osascript -e "tell application \"System Events\" to tell process \"$proc\" to click menu item \"$turn\" of menu \"Controls\" of menu bar item \"Controls\" of menu bar 1" >> "$out/way2/log.txt" 2>&1
+                  sleep 8; shoot "$(echo "$turn" | tr ' ' '-')"
+                done
+              fi
+            done
+          fi
+          cat "$out/way2/log.txt"
+      - name: "Step 6: the play log lines"
+        if: always()
+        run: |
+          out="$PWD/duo-trial"
+          grep -h "SimWalk-log" "$out/app-stdout.txt" 2>/dev/null | grep -i "hand launch\|scene geometry\|sideways\|screen shape\|inner\|fold\|window" > "$out/log-lines.txt" || true
+          wc -l "$out/log-lines.txt" 2>/dev/null; head -80 "$out/log-lines.txt" 2>/dev/null
+          if [ -n "${{ steps.duo.outputs.udid }}" ]; then xcrun simctl shutdown "${{ steps.duo.outputs.udid }}" || true; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        if: always()
+        with:
+          name: duo-open-trial
+          path: duo-trial
+          retention-days: 3
+          if-no-files-found: warn
