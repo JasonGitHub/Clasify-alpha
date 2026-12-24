@@ -25,6 +25,7 @@ struct PhoneApp: App {
                 .onChange(of: model.store.state.sidewaysAllowed, initial: true) { _, _ in
                     PhoneOrientation.store = model.store
                     PhoneOrientation.update()
+                    PhoneFoldCover.shared.watchScenes()  // #1293
                 }
                 // #1265: setup ends or access goes off: the inner display's own looks hold it wide.
                 .onChange(of: model.store.state.innerHoldsWide) { _, _ in PhoneOrientation.update() }

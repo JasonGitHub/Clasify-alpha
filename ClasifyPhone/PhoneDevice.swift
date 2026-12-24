@@ -29,6 +29,7 @@ struct PhoneDevice: View {
                 }
                 .ignoresSafeArea()
             }
+            .overlay { PhoneFoldCoverView() }  // #1293: black while a closed Duo's window is still wide
             .environment(\.moveDriver, moveDriver)  // move-120 plan 3: nil = today's moves
             .environment(\.moveFrames, Self.logMove)  // CLA-304: log only
             .environment(\.moveMarker) { AnyView(MoveMarker()) }  // move-120: log only
@@ -43,10 +44,15 @@ struct PhoneDevice: View {
     /// (`PhoneScreen.sent`) when it differs from the store's, with one play log line.
     @MainActor static func shape(_ size: CGSize, store: Store, send: (Action) -> Void) {
         let seen = PhoneScreen.shape(width: Double(size.width), height: Double(size.height))
-        // #1184: a fold moves the window to the other display: iOS asks again which ways it may turn.
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        PhoneOrientation.update()
         let side = PhoneOrientation.displayShortSide(scene)
+        // #1293: a close leaves the window wide on the outer display: the front screen stays black
+        // until it is tall, and the turn to upright goes with no animation.
+        // In front: active or about to be (a close may pass through inactive); not in the background.
+        let inFront = scene.map { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive } ?? false
+        let covered = PhoneFoldCover.shared.update(size: size, displayShortSide: side, inFront: inFront)
+        // #1184: a fold moves the window to the other display: iOS asks again which ways it may turn.
+        PhoneOrientation.update(instant: covered)
         // The outer display's wide window (on the way to the background) is sent as short.
         let shape = PhoneScreen.sent(seen, displayShortSide: side)
         // #1267 (CTO): each new window size, with its display, so a Simulator run shows the
