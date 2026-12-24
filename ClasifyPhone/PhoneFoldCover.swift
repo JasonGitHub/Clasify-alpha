@@ -85,7 +85,7 @@ import UIKit
     /// one log line (sizes only).
     static func geometryChanged() {
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
-        let size = scene.effectiveGeometry.coordinateSpace.bounds.size
+        let size = scene.coordinateSpace.bounds.size  // the geometry's own coordinateSpace is iOS 26 only
         let side = PhoneOrientation.displayShortSide(scene)
         let inFront = scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive
         PlayLog.shared.add("scene geometry: \(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt, display \(Int(side.rounded())) pt"
