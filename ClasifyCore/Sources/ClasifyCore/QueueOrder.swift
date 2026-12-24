@@ -92,4 +92,20 @@ public enum QueueOrder {
         guard repeatAll, queued < order.count, index == 0 else { return nil }
         return order.last
     }
+
+    /// CLA-396: what the offline skip does when the current entry (`index` in a queue of
+    /// `entries`) cannot play, with `queued` of the order's `count` rows queued.
+    public enum OfflineSkip: Equatable, Sendable {
+        /// The next entry plays.
+        case next
+        /// The order has rows not queued yet: a top-up first, then the next entry.
+        case topUpFirst
+        /// None left: the caller fails or ends as built.
+        case end
+    }
+
+    /// CLA-396: the offline skip's step for the entry that cannot play.
+    public static func offlineSkip(index: Int, entries: Int, queued: Int, count: Int) -> OfflineSkip {
+        index < entries - 1 ? .next : .end
+    }
 }
