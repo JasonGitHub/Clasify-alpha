@@ -120,6 +120,9 @@ import UIKit
                            + ", \(PhoneOrientation.lockWord(scene)), \(InnerTurnState.wayWord(scene))" + (inFront ? "" : ", not in front"))  // #1267: lock state and iOS's way
         let covered = shared.update(size: size, displayShortSide: side, inFront: inFront)
         PhoneOrientation.update(instant: covered)
+        // Codex on #1329: a turn from one wide way to the other keeps the window's size, so the
+        // window's size reader does not fire; the scene's geometry gives the new way.
+        InnerTurnState.shared.update(size: size, scene: scene, turns: PhoneOrientation.turning(scene), displayShortSide: side)
     }
 
     /// Whether an iOS turn animation runs on a window of the app (its layer or its root view's).

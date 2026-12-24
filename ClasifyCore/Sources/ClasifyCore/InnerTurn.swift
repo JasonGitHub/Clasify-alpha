@@ -111,10 +111,12 @@ public struct InnerTurnTracker: Equatable, Sendable {
     /// not known). Returns the log line when the turn changes, else nil.
     public mutating func update(width: Double, height: Double, displayShortSide side: Double,
                                 turns: PhoneTurns, wideWay: InnerTurn) -> String? {
+        // Codex on #1329: a turn from one wide way straight to the other keeps the size, so the
+        // way is kept before the repeat check.
+        if width > height, wideWay != .none { lastWide = wideWay }
         let seen = Seen(width: width, height: height, side: side, turns: turns)
         guard seen != last else { return nil }
         last = seen
-        if width > height, wideWay != .none { lastWide = wideWay }
         let new = InnerTurn.of(width: width, height: height, displayShortSide: side, turns: turns, lastWide: lastWide)
         guard new != turn else { return nil }
         turn = new
