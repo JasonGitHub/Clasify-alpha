@@ -63,10 +63,13 @@ public struct CoverTapMissLog: Sendable {
 
     public init() {}
 
-    /// The line to add for `state`, or nil: Now Playing shows no song, the cover takes the tap,
-    /// or this song's line was added already.
+    /// The line to add for `state`, or nil: the albums list is not read yet, Now Playing shows
+    /// no song, the cover takes the tap, or this song's line was added already.
     public mutating func line(for state: AppState) -> String? {
-        guard let song = state.current?.track, song != lastSong, let miss = state.coverTapMiss else { return nil }
+        // CTO on #1341: none while the albums list is unread (a restart's resumed song can come
+        // first), or every step would say none and the song would get no true line later.
+        guard state.loadedTracks.contains(state.albumsList), let song = state.current?.track, song != lastSong,
+              let miss = state.coverTapMiss else { return nil }
         lastSong = song
         return miss.line
     }

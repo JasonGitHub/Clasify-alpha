@@ -74,6 +74,18 @@ import Testing
         #expect(log.line(for: s) == nil)  // its cover takes the tap now
     }
 
+    @Test func noLineWhileTheAlbumsListIsUnread() {
+        // A restart: the resumed song's own list is read before the albums list.
+        var log = CoverTapMissLog()
+        var s = playing(Track(id: "f1", title: "f1", artist: "Soloist", duration: 100,
+                              album: Album(id: "made:clouds", name: "Clouds", artist: "a")))
+        s.loadedTracks.remove(s.albumsList)
+        #expect(log.line(for: s) == nil)
+        s.loadedTracks.insert(s.albumsList)
+        #expect(log.line(for: s)?.contains("album artist join shown") == true)  // the true line, once read
+        #expect(log.line(for: s) == nil)
+    }
+
     @Test func theSameTitleAndPictureFindsTheAlbumWhateverTheArtist() {
         // As build 181's working Favorite Songs songs: a catalog song keyed by title and picture
         // joins the library album with that title and picture (the moved entry step).
