@@ -344,6 +344,17 @@ import Testing
         #expect(Self.far(got, want) <= 6, "6 s after the screen opened, the move to album 2 shows \(got), not \(want)")
     }
 
+    /// #1270: SwiftUI does not draw a schedule's last entry, so the entry before it must already
+    /// be at or after `until`.
+    @Test func theScheduleEntryBeforeTheLastIsAtTheEnd() {
+        let start = Date(timeIntervalSinceReferenceDate: 100)
+        for span in [0.001, 1.0 / 120, 0.3838, 0.5, 2.0] {
+            let until = start.addingTimeInterval(span)
+            let entries = InnerGlideSchedule(until: until).entries(from: start, mode: .normal)
+            #expect(entries.count >= 3 && entries.dropLast().last! >= until, "span \(span): \(entries.suffix(3))")
+        }
+    }
+
     /// #1270: the clock's last frame is drawn with the settled colour: after a move, a frame
     /// comes whose date is at or after the ease's settle time (`rest` fails if none comes in
     /// 5 s), and the ease is settled at that frame's date, so no frame after it is needed.
