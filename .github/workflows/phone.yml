@@ -74,9 +74,8 @@ jobs:
           touch "$RUNNER_TEMP/walk-start"
           # #1293 (Jason's OK 15:54 JST 12-24): the label "simwalk-film" on the pull request adds a
           # film of the standard turn (simctl io recordVideo, uploaded with phone-walk).
-          film_args=()
-          [ -n "$FILM" ] && film_args=(-SimWalkFilm)
-          xcrun simctl launch --console-pty --terminate-running-process "$device" "$app_id" -SimWalk "${film_args[@]}" \
+          # ${FILM:+...} adds nothing without the label (no empty array: macOS bash 3.2 with set -u, Codex).
+          xcrun simctl launch --console-pty --terminate-running-process "$device" "$app_id" -SimWalk ${FILM:+-SimWalkFilm} \
             > phone-walk/log.txt 2>&1 & app=$!
           # The walk asks for screenshots with "simwalk shot: <name>" lines and holds still until
           # the file "simwalk-shot-<name>" shows in its tmp folder (a shot takes 2-13 s here).
