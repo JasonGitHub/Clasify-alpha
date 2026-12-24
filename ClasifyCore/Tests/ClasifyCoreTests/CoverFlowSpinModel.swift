@@ -32,8 +32,10 @@ final class CoverFlowSpinModel {
     /// #1114 way A (a proposal, not built): the line's own limit for network fetches, in
     /// place of `CoverFlowLoads.inFlight`. Nil: today's line.
     var netLineLimit: Int?
-    /// The line's loads that run now, as `CoverFlowLoads` counts them (way A's count).
-    private var lineRunning: Set<String> = []
+    /// Way A's line loads that run now, by kind (Codex on #1301): network fetches up to
+    /// `netLineLimit`, disk reads (covers fetched before) up to `CoverFlowLoads.inFlight`.
+    private var lineFetching: Set<String> = []
+    private var lineReading: Set<String> = []
     /// #1114: every fetch started (the data used).
     private(set) var fetches = 0
     /// #1114 (Codex on #1301): the covers fetched so far. The phone saves each fetched cover to
@@ -182,17 +184,27 @@ final class CoverFlowSpinModel {
 
     private func startLine() {
         for id in flow.line where !lineFull {
-            guard !flow.lineLoads(id), !loading.contains(id), !cached(id) else { continue }
+            guard !flow.lineLoads(id), !loading.contains(id), !cached(id), !lineFull(for: id) else { continue }
             if load(id) {
                 flow.lineStarted(id)
-                lineRunning.insert(id)
+                if wayA { if onDisk(id) { lineReading.insert(id) } else { lineFetching.insert(id) } }
             }
         }
     }
 
+    private var wayA: Bool { network != nil && netLineLimit != nil }
+    private func onDisk(_ id: String) -> Bool { network == nil || fetched.contains(id) }
+
+    /// No load of any kind can start.
     private var lineFull: Bool {
-        guard network != nil, let netLineLimit else { return flow.lineFull }
-        return lineRunning.count >= netLineLimit
+        guard wayA, let netLineLimit else { return flow.lineFull }
+        return lineFetching.count >= netLineLimit && lineReading.count >= CoverFlowLoads.inFlight
+    }
+
+    /// The load of `id` cannot start: its kind's line is full (way A), or the whole line is.
+    private func lineFull(for id: String) -> Bool {
+        guard wayA, let netLineLimit else { return flow.lineFull }
+        return onDisk(id) ? lineReading.count >= CoverFlowLoads.inFlight : lineFetching.count >= netLineLimit
     }
 
     @discardableResult
@@ -201,7 +213,7 @@ final class CoverFlowSpinModel {
         loading.insert(id)
         flow.started(loading: loading.count)
         started[id] = t
-        if network == nil || fetched.contains(id) { diskLine.append(id) } else { netLine.append(id); fetches += 1 }
+        if onDisk(id) { diskLine.append(id) } else { netLine.append(id); fetches += 1 }
         return true
     }
 
@@ -220,7 +232,8 @@ final class CoverFlowSpinModel {
         arrivedAt[id] = t
         flow.arrived(id, now: t)
         loading.remove(id)
-        lineRunning.remove(id)
+        lineFetching.remove(id)
+        lineReading.remove(id)
         if flow.loadEnded(id) { startLine() }
     }
 
