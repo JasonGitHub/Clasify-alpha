@@ -38,7 +38,9 @@ import UIKit
         guard let hidden = hiddenAt, showing == nil else { return }
         showing = Task { @MainActor in
             let tall = CACurrentMediaTime()
-            while Self.turnRuns() && CACurrentMediaTime() - tall < Self.turnWait {
+            // Codex on #1297: a cancel (the window went wide again) ends the wait at once; `try?`
+            // drops the sleep's cancel error, so the loop itself checks.
+            while !Task.isCancelled && Self.turnRuns() && CACurrentMediaTime() - tall < Self.turnWait {
                 try? await Task.sleep(for: .milliseconds(8))
             }
             guard !Task.isCancelled else { return }
