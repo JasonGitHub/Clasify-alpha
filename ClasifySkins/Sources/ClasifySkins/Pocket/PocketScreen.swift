@@ -725,6 +725,8 @@ struct PocketScreen: View {
             // CLA-347: one view for the empty Now Playing and the song that fills it, so the
             // song arrives in place (`PocketNowPlaying.arrival`).
             PocketNowPlaying(state: state, input: input)
+        } else if top.screen == .about && state.platform == .phone {
+            PhoneAbout(state: state)  // #1312: the iPhone's own About
         } else if top.screen == .about {
             PocketAbout(state: state)
         } else if case .license(let i) = top.screen {
