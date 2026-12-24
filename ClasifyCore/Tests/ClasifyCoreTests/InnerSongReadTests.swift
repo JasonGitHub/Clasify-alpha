@@ -80,6 +80,26 @@ import Testing
         #expect(s.innerPage == .songs && !s.tracks(in: id).isEmpty)  // from the albums list
     }
 
+    /// #1259 (Jason 15:36 JST 12-24, build 179: "the album content will jump"; his recording
+    /// shows 1 song row for about 0.6 s, then all rows at once). An album opens before its songs
+    /// were read: `tracks(in:)` gives only its songs in the library (CLA-46), so the page shows
+    /// those rows, and the read's answer then adds the rest. RED on purpose: the page shows no
+    /// part of the list while it is read; it shows either no rows (a wait) or the whole album.
+    /// The look of that wait is not decided (Designer 2 and Jason).
+    @Test func anOpenAlbumShowsNoPartOfItsSongsWhileTheyAreRead() {
+        var s = InnerAlbumsTests.wide()
+        let id = s.coverFlowAlbums[0].id
+        let album = s.album(id)
+        send(&s, .flowTap(index: 0), now: 100)
+        let token = s.inner.songs?.token ?? -1
+        #expect(s.inner.open && s.inner.songs?.list == id)
+        let shownWhileRead = s.innerPage == .songs ? s.tracks(in: id).count : 0
+        let whole = (0..<4).map { Track(id: $0 == 0 ? "t0" : "\(id)-\($0)", title: "s\($0)", artist: "a", duration: 100, album: album) }
+        send(&s, .tracksLoaded(token: token, playlist: id, tracks: whole), now: 100.6)
+        #expect(s.innerPage == .songs && s.tracks(in: id).count == 4)
+        #expect(shownWhileRead == 0 || shownWhileRead == 4, "\(shownWhileRead) rows while the read ran, then 4")
+    }
+
     @Test func withNoNetworkTheSongsReadShowsCantReachAfterTheLoadLimit() {
         var s = mixInTheMiddle()
         s.offlineBox.value.path = false  // the phone has no network, and the app already knows it
