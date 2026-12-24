@@ -20,6 +20,8 @@ import UIKit
     private(set) var opacity: Double = 0
     @ObservationIgnored private var hiddenAt: CFTimeInterval?
     @ObservationIgnored private var showing: Task<Void, Never>?
+    /// Ends the cover after `PhoneScreen.foldCoverLimit` if no tall size came (CTO 12-24).
+    @ObservationIgnored private var limit: Task<Void, Never>?
     /// The display's short side at the size before (0 before the first).
     @ObservationIgnored private var lastSide = 0.0
 
@@ -43,6 +45,7 @@ import UIKit
             cut.disablesAnimations = true
             withTransaction(cut) { opacity = 1 }
             PlayLog.shared.add("fold cover: front screen hidden (window \(w) x \(h) pt, display \(d) pt, from \(Int(from.rounded())) pt)")
+            startLimit()
             return true
         }
         guard let hidden = hiddenAt, showing == nil else { return false }
@@ -60,8 +63,33 @@ import UIKit
                                + "\(Int((now - tall) * 1000)) ms waiting for the turn)")
             self.hiddenAt = nil
             self.showing = nil
+            self.limit?.cancel()
+            self.limit = nil
         }
         return false
+    }
+
+    /// CTO 12-24: the outer display's mask is upright, so iOS turns the window tall and that ends
+    /// the cover. If no tall size comes, the front screen shows after `PhoneScreen.foldCoverLimit`
+    /// anyway (a later wide size on the outer display does not start the cover again: it does not
+    /// come from the inner display).
+    private func startLimit() {
+        limit?.cancel()
+        limit = Task { @MainActor in
+            while let hidden = self.hiddenAt, !Task.isCancelled {
+                let on = CACurrentMediaTime() - hidden
+                if PhoneScreen.foldCoverExpired(hiddenFor: on) {
+                    self.showing?.cancel()
+                    self.showing = nil
+                    withAnimation(.easeOut(duration: Self.fade)) { self.opacity = 0 }
+                    PlayLog.shared.add("fold cover: front screen shown by the time limit (\(Int(on * 1000)) ms after hidden, no tall size came)")
+                    self.hiddenAt = nil
+                    self.limit = nil
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
     }
 
     @ObservationIgnored private var watches: [NSKeyValueObservation] = []

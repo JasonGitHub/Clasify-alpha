@@ -42,6 +42,17 @@ extension PhoneScreen {
             && from >= innerMinSide && from < iPadMinSide
     }
 
+    /// #1293 (CTO 12-24): the longest time the cover stays on. The outer display's mask is upright
+    /// (`SidewaysMask`), so iOS turns the window tall and that ends the cover; if no tall size
+    /// comes in this time, the front screen is shown anyway, so it can never stay black.
+    public static let foldCoverLimit = 2.0
+
+    /// Whether the cover has been on for `foldCoverLimit` or longer (`PhoneFoldCover` then shows
+    /// the front screen, with a log line).
+    public static func foldCoverExpired(hiddenFor seconds: Double) -> Bool {
+        seconds >= foldCoverLimit
+    }
+
     /// #1184: whether the app may turn away from upright (`PhoneOrientation`): the album screen is
     /// shipped, may show here, and the display is a phone's or the Duo's inner one (`SidewaysMask`).
     public static func turns(sidewaysAllowed: Bool, displayShortSide side: Double,

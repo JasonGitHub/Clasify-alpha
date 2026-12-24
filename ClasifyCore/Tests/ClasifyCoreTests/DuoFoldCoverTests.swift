@@ -52,3 +52,19 @@ import Testing
         #expect(!PhoneScreen.foldCoverStarts(width: 951, height: 669, displayShortSide: 669, fromShortSide: 466, inFront: true))  // the open
     }
 }
+
+/// #1293 (CTO 12-24): the cover never stays on past its time limit, even if no tall size comes.
+@Suite struct DuoFoldCoverLimitTests {
+    @Test func theCoverEndsAtTheLimit() {
+        #expect(PhoneScreen.foldCoverLimit == 2.0)
+        #expect(!PhoneScreen.foldCoverExpired(hiddenFor: 0))
+        #expect(!PhoneScreen.foldCoverExpired(hiddenFor: 1.99))
+        #expect(PhoneScreen.foldCoverExpired(hiddenFor: PhoneScreen.foldCoverLimit))
+        #expect(PhoneScreen.foldCoverExpired(hiddenFor: 60))
+    }
+
+    @Test func theLimitIsLongerThanTheTurnWaitAndTheFade() {
+        // A normal close (tall size, up to 0.6 s turn wait, 0.33 s fade) ends well before the limit.
+        #expect(PhoneScreen.foldCoverLimit > 0.6 + 0.33)
+    }
+}
