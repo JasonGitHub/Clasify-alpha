@@ -63,6 +63,8 @@ final class PhoneModel {
     @ObservationIgnored private var fakeLibrary = false
     /// #1340 (log only): one line per song whose Now Playing cover takes no tap.
     @ObservationIgnored private var coverTapMissLog = CoverTapMissLog()
+    /// #1353 (log only): one line each time the count of albums shown twice changes.
+    @ObservationIgnored private var albumsShownTwiceLog = AlbumsShownTwiceLog()
     /// CLA-365: the Cover Flow item count the launch read waits on (it may stay 0), and since when it holds.
     @ObservationIgnored private var downloadedCount: Int?
     @ObservationIgnored private var downloadedCountSince = ContinuousClock.now
@@ -278,6 +280,7 @@ final class PhoneModel {
                 work.measure("beat:tinyFiles") { self?.fetchTinyFiles(state) }  // tiny on disk: a first run's Cover Flow covers
                 work.measure("beat:downloadedProbe") { self?.downloadedProbe(state) }  // CLA-365 way A (log only)
                 work.measure("beat:coverTapMiss") { self?.coverTapMiss(store?.state ?? state) }  // #1340 (log only)
+                work.measure("beat:albumsShownTwice") { self?.albumsShownTwice(store?.state ?? state) }  // #1353 (log only)
                 work.measure("beat:cantReach") { self?.cantReach(store?.state ?? state) }  // #1292 (log only)
                 work.measure("beat:offlineMode") { self?.offlineMode(store?.state ?? state) }  // CLA-365 PR B
                 work.measure("beat:offlineCovers") { self?.offlineCovers(store?.state ?? state) }  // offline main menu (Jason 16:40 JST 12-18)
@@ -302,6 +305,11 @@ final class PhoneModel {
     /// #1340 (log only): why Now Playing's cover takes no tap, once per song.
     private func coverTapMiss(_ state: AppState) {
         if let line = coverTapMissLog.line(for: state) { PlayLog.shared.add(line) }
+    }
+
+    /// #1353 (log only): the albums that show twice with the same title and artist, by path.
+    private func albumsShownTwice(_ state: AppState) {
+        if let line = albumsShownTwiceLog.line(for: state) { PlayLog.shared.add(line) }
     }
 
     private func downloadedProbe(_ state: AppState) {

@@ -86,4 +86,56 @@ import Testing
         let s = state(all: [Self.v("v1", "P", number: 1), Self.v("x1", "R", number: 1, artist: "Other Band")])
         #expect(Set(entries(s)) == ["V (Deluxe) / Maroon 5", "V (Deluxe) / Other Band"])
     }
+
+    // MARK: The log line (#1353, log only, counts only)
+
+    /// The counts of `s` less those of the state with no "V (Deluxe)" song.
+    func added(_ s: AppState) -> [Int] {
+        let base = state(all: []).albumsShownTwice, now = s.albumsShownTwice
+        return [now.titles - base.titles, now.byPictures - base.byPictures,
+                now.withFavorites - base.withFavorites, now.libraryAndOutside - base.libraryAndOutside]
+    }
+
+    @Test func theLineCountsEachPath() {
+        let playlist = [Self.v("v1", "P", number: 1), Self.v("v2", "P", number: 2)]
+        #expect(added(state(all: playlist)) == [0, 0, 0, 0])
+        #expect(added(state(all: [Self.v("v1", "P", number: 1), Self.v("v3", "Q", number: 3)])) == [1, 1, 0, 0])
+        #expect(added(state(all: playlist, favorites: [Self.v("v3", "Q", number: 3)])) == [1, 0, 1, 0])
+        // A song in Favorite Songs and in the All list is no Favorite Songs-only song.
+        let both = Self.v("v3", "Q", number: 3)
+        #expect(added(state(all: playlist + [both], favorites: [both])) == [1, 1, 0, 0])
+        // Two artists: two albums, not counted.
+        #expect(added(state(all: [Self.v("v1", "P", number: 1), Self.v("x1", "R", number: 1, artist: "Other Band")])) == [0, 0, 0, 0])
+        // Library and outside: the song's own line ("feat.") passes the join by line, and the
+        // album's line shows the library album's artist.
+        var feat = Self.v("v3", "Q", number: 3)
+        feat.artist = "Maroon 5 & Kendrick Lamar"
+        let s = withLibraryAlbum([Self.v("v1", "P", number: 1), feat])
+        print("#1353 join path, album line: \(entries(s))")
+        #expect(added(s) == [1, 0, 0, 1])
+    }
+
+    @Test func theLineHasCountsOnly() {
+        let s = state(all: [Self.v("v1", "P", number: 1), Self.v("v3", "Q", number: 3)])
+        let line = AlbumsShownTwice(titles: 1, byPictures: 1, withFavorites: 0, libraryAndOutside: 0).line
+        #expect(line == "albums shown twice: 1 titles with the same artist; 1 by two pictures in the All list, "
+            + "0 with a Favorite Songs-only song, 0 library and outside")
+        #expect(!s.albumsShownTwice.line.contains("Deluxe") && !s.albumsShownTwice.line.contains("Maroon"))
+    }
+
+    @Test func theLogWritesALineWhenTheCountsChange() {
+        var log = AlbumsShownTwiceLog()
+        var unread = state(all: [Self.v("v1", "P", number: 1), Self.v("v3", "Q", number: 3)])
+        unread.loadedTracks.remove(Playlist.allSongsID)
+        #expect(unread.albumsHaveAll)
+        #expect(log.line(for: unread) == nil)  // the All list is not read yet
+        let s = state(all: [Self.v("v1", "P", number: 1), Self.v("v3", "Q", number: 3)])
+        let first = log.line(for: s)
+        #expect(first == s.albumsShownTwice.line)
+        #expect(log.line(for: s) == nil)  // the same lists: no second line
+        let one = state(all: [Self.v("v1", "P", number: 1), Self.v("v2", "P", number: 2)])
+        if one.albumListsGeneration != s.albumListsGeneration {
+            #expect(log.line(for: one) == one.albumsShownTwice.line)  // the counts changed
+        }
+    }
 }
