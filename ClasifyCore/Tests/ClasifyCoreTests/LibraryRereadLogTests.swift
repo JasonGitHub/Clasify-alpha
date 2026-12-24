@@ -129,14 +129,15 @@ import Testing
     /// A reread whose reads never came back (a sign-out) is forgotten at the next notice.
     @Test func aStuckRereadIsDroppedAtTheNextNotice() {
         var s = Self.shown(), log = LibraryRereadLog()
-        _ = step(&s, &log, .libraryStale, now: 1000)
+        let late = 1000.0
+        _ = step(&s, &log, .libraryStale, now: late - LibraryRereadLog.dropAfter - 1)  // never answered
         var t = Self.shown()
         let lines = [
-            step(&t, &log, .libraryStale, now: 1000 + LibraryRereadLog.dropAfter + 1),
-            step(&t, &log, .playlistsRefreshed(Self.lists), now: 1200),
-            step(&t, &log, .tracksRefreshed(playlist: Self.all, tracks: Self.songs), now: 1200.5),
+            step(&t, &log, .libraryStale, now: late),
+            step(&t, &log, .playlistsRefreshed(Self.lists), now: late + 0.2),
+            step(&t, &log, .tracksRefreshed(playlist: Self.all, tracks: Self.songs), now: late + 0.5),
         ]
-        #expect(lines == [nil, nil, "library reread: 2 reads, playlists 2 -> 2, songs 5 -> 5, changed no, 79500 ms"])
+        #expect(lines == [nil, nil, "library reread: 2 reads, playlists 2 -> 2, songs 5 -> 5, changed no, 500 ms"])
     }
 
     /// Counts and milliseconds only: no list name, song name or ID.
