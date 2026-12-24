@@ -48,8 +48,9 @@ struct PhoneDevice: View {
         let side = PhoneOrientation.displayShortSide(scene)
         // #1293: a close leaves the window wide on the outer display: the front screen stays black
         // until it is tall, and the turn to upright goes with no animation.
-        let covered = PhoneScreen.foldCovered(width: Double(size.width), height: Double(size.height), displayShortSide: side)
-        PhoneFoldCover.shared.update(covered: covered, size: size, displayShortSide: side)
+        // In front: active or about to be (a close may pass through inactive); not in the background.
+        let inFront = scene.map { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive } ?? false
+        let covered = PhoneFoldCover.shared.update(size: size, displayShortSide: side, inFront: inFront)
         // #1184: a fold moves the window to the other display: iOS asks again which ways it may turn.
         PhoneOrientation.update(instant: covered)
         // The outer display's wide window (on the way to the background) is sent as short.

@@ -25,3 +25,30 @@ import Testing
         #expect(!PhoneScreen.foldCovered(width: 900, height: 500, displayShortSide: PhoneScreen.innerMinSide))
     }
 }
+
+/// #1293 (CTO 12-24): the cover starts only for a close seen in front, never on the way to the
+/// background (the outer display's own wide window for about 3 s, Builder 4's log of 12-23).
+@Suite struct DuoFoldCoverStartTests {
+    @Test func aCloseInFrontStartsTheCover() {
+        // The size before was on the inner display (669 pt); now wide on the outer one (466 pt).
+        #expect(PhoneScreen.foldCoverStarts(width: 951, height: 669, displayShortSide: 466, fromShortSide: 669, inFront: true))
+        #expect(PhoneScreen.foldCoverStarts(width: 951, height: 669, displayShortSide: 466, fromShortSide: PhoneScreen.innerMinSide, inFront: true))
+    }
+
+    @Test func theWayToTheBackgroundNeverStartsIt() {
+        // The closed Duo's own wide window on the way to the background: it comes from the outer display.
+        #expect(!PhoneScreen.foldCoverStarts(width: 951, height: 669, displayShortSide: 466, fromShortSide: 466, inFront: true))
+        #expect(!PhoneScreen.foldCoverStarts(width: 951, height: 669, displayShortSide: 466, fromShortSide: 466, inFront: false))
+        // A close seen in the background (sizes while not in front) never starts it either.
+        #expect(!PhoneScreen.foldCoverStarts(width: 951, height: 669, displayShortSide: 466, fromShortSide: 669, inFront: false))
+    }
+
+    @Test func nothingElseStartsIt() {
+        // The first size (no display before), an iPad display before, a tall window, phones, the inner display.
+        #expect(!PhoneScreen.foldCoverStarts(width: 951, height: 669, displayShortSide: 466, fromShortSide: 0, inFront: true))
+        #expect(!PhoneScreen.foldCoverStarts(width: 951, height: 669, displayShortSide: 466, fromShortSide: 820, inFront: true))
+        #expect(!PhoneScreen.foldCoverStarts(width: 466, height: 700, displayShortSide: 466, fromShortSide: 669, inFront: true))
+        #expect(!PhoneScreen.foldCoverStarts(width: 956, height: 440, displayShortSide: 440, fromShortSide: 440, inFront: true))
+        #expect(!PhoneScreen.foldCoverStarts(width: 951, height: 669, displayShortSide: 669, fromShortSide: 466, inFront: true))  // the open
+    }
+}

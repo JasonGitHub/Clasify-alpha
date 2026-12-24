@@ -20,22 +20,32 @@ import UIKit
     private(set) var opacity: Double = 0
     @ObservationIgnored private var hiddenAt: CFTimeInterval?
     @ObservationIgnored private var showing: Task<Void, Never>?
+    /// The display's short side at the size before (0 before the first).
+    @ObservationIgnored private var lastSide = 0.0
 
     /// Called with each new window size (`PhoneDevice.shape`), before the mask is asked again.
-    func update(covered: Bool, size: CGSize, displayShortSide side: Double) {
+    /// `inFront`: the scene is in the foreground (active or inactive). Returns whether the cover
+    /// is on (the turn to upright then goes with no animation).
+    @discardableResult
+    func update(size: CGSize, displayShortSide side: Double, inFront: Bool) -> Bool {
+        let width = Double(size.width), height = Double(size.height), from = lastSide
+        lastSide = side
+        let covered = hiddenAt != nil
+            ? PhoneScreen.foldCovered(width: width, height: height, displayShortSide: side)
+            : PhoneScreen.foldCoverStarts(width: width, height: height, displayShortSide: side, fromShortSide: from, inFront: inFront)
         let w = Int(size.width.rounded()), h = Int(size.height.rounded()), d = Int(side.rounded())
         if covered {
             showing?.cancel()
             showing = nil
-            guard hiddenAt == nil else { return }
+            guard hiddenAt == nil else { return true }
             hiddenAt = CACurrentMediaTime()
             var cut = Transaction()
             cut.disablesAnimations = true
             withTransaction(cut) { opacity = 1 }
-            PlayLog.shared.add("fold cover: front screen hidden (window \(w) x \(h) pt, display \(d) pt)")
-            return
+            PlayLog.shared.add("fold cover: front screen hidden (window \(w) x \(h) pt, display \(d) pt, from \(Int(from.rounded())) pt)")
+            return true
         }
-        guard let hidden = hiddenAt, showing == nil else { return }
+        guard let hidden = hiddenAt, showing == nil else { return false }
         showing = Task { @MainActor in
             let tall = CACurrentMediaTime()
             // Codex on #1297: a cancel (the window went wide again) ends the wait at once; `try?`
@@ -51,6 +61,7 @@ import UIKit
             self.hiddenAt = nil
             self.showing = nil
         }
+        return false
     }
 
     /// Whether an iOS turn animation runs on a window of the app (its layer or its root view's).

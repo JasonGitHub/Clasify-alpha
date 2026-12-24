@@ -23,12 +23,23 @@ extension PhoneScreen {
     }
 
     /// #1293 (Jason's BUILD OK 15:55 JST 12-24): a window wider than high on the Duo's outer display
-    /// (short side from `phoneMaxSide` up to `innerMinSide`): a close left it in the inner
-    /// display's wide way (or it is on the way to the background). The front screen stays black
-    /// until the window is tall, then fades in upright (`PhoneFoldCover`). Phones and the inner
-    /// display never hide it.
+    /// (short side from `phoneMaxSide` up to `innerMinSide`). Once the black cover is on
+    /// (`foldCoverStarts`), it stays while this holds, and the front screen fades in upright once
+    /// the window is tall (`PhoneFoldCover`). Phones and the inner display never hold it.
     public static func foldCovered(width: Double, height: Double, displayShortSide side: Double) -> Bool {
         width > height && side >= phoneMaxSide && side < innerMinSide
+    }
+
+    /// #1293: the cover starts only for a close seen in front: the scene is in the foreground
+    /// (`inFront`: active, or inactive as a close may pass through), and the wide
+    /// window on the outer display came straight from the inner display (`fromShortSide`, the
+    /// display of the size before). CTO 12-24: the outer display also gives a wide window for
+    /// about 3 s on the way to the background; that one comes from the outer display itself, so
+    /// the front screen never goes black when the person leaves.
+    public static func foldCoverStarts(width: Double, height: Double, displayShortSide side: Double,
+                                       fromShortSide from: Double, inFront: Bool) -> Bool {
+        inFront && foldCovered(width: width, height: height, displayShortSide: side)
+            && from >= innerMinSide && from < iPadMinSide
     }
 
     /// #1184: whether the app may turn away from upright (`PhoneOrientation`): the album screen is
