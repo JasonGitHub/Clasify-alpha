@@ -52,21 +52,26 @@ import UIKit
     /// Asks iOS again after the store's answer or the window's display changed, with one log line
     /// when the mask changes (fixed words and sizes only). #1267 (CTO): the line names the mask,
     /// the display's short side and whether it is natively wide, for the Simulator run.
-    static func update() {
+    /// #1293: `instant` (a close left the window wide on the outer display) asks with no animation,
+    /// so iOS turns the window upright at once behind the black cover (`PhoneFoldCover`).
+    static func update(instant: Bool = false) {
         for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
             let turns = turning(scene), now = turns.mask(nativeWide: nativeWide(scene))
             guard last.map({ $0 != (turns, now) }) ?? true else { continue }
             last = (turns, now)
             PlayLog.shared.add("sideways: \(turns.word), mask \(now.rawValue) (display \(Int(displayShortSide(scene).rounded())) pt"
-                               + (nativeWide(scene) ? ", natively wide)" : ")"))
+                               + (nativeWide(scene) ? ", natively wide)" : ")") + (instant ? ", turn with no animation" : ""))
             // The view controllers on screen ask iOS again (a view controller's call, iOS 16).
-            for window in scene.windows {
-                var controller = window.rootViewController
-                while let shown = controller {
-                    shown.setNeedsUpdateOfSupportedInterfaceOrientations()
-                    controller = shown.presentedViewController
+            let ask = {
+                for window in scene.windows {
+                    var controller = window.rootViewController
+                    while let shown = controller {
+                        shown.setNeedsUpdateOfSupportedInterfaceOrientations()
+                        controller = shown.presentedViewController
+                    }
                 }
             }
+            if instant { UIView.performWithoutAnimation(ask) } else { ask() }
         }
     }
 }
