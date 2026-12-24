@@ -279,3 +279,39 @@ import Testing
         #expect(size.width == 320 && size.height == 1133)
     }
 }
+
+/// #1267 (Builder 5's Duo run 51601365513, run4 pictures; Jason's Simulator log): the turn comes
+/// from the last wide way AND the tall window's own way. Ground truth: run4 "turn-left-tall"
+/// (last wide landscapeLeft, tall portrait, "inner turned: left") shows the picture exactly as
+/// "back-wide-1" (iOS's own wide window), so (landscapeLeft, portrait) is `.left`. The tall window
+/// upside down is 180 degrees from portrait, so the turn there is the other one ("turn-right-tall"
+/// showed `.left` 180 degrees off).
+@Suite struct InnerTurnTallWayTests {
+    func turn(last: InnerTurn, upsideDown: Bool) -> InnerTurn {
+        InnerTurn.of(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, lastWide: last, upsideDown: upsideDown)
+    }
+
+    @Test func theTurnFollowsTheLastWideWayAndTheTallWay() {
+        #expect(turn(last: .left, upsideDown: false) == .left)  // run4 turn-left-tall: right
+        #expect(turn(last: .left, upsideDown: true) == .right)  // run4 turn-right-tall: was left, 180 off
+        #expect(turn(last: .right, upsideDown: false) == .right)
+        #expect(turn(last: .right, upsideDown: true) == .left)
+    }
+
+    @Test func aChangeOfOnlyTheTallWayAtTheSameSizeIsSeen() {
+        var t = InnerTurnTracker()
+        _ = t.update(width: 951, height: 669, displayShortSide: 669, turns: .wideOnly, wideWay: .left)
+        _ = t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none, upsideDown: false)
+        #expect(t.turn == .left)
+        let line = t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none, upsideDown: true)
+        #expect(t.turn == .right)
+        #expect(line == "inner turned: right, window 669 x 951, tall upside down")
+    }
+
+    @Test func theLogLineNamesTheTallWay() {
+        var t = InnerTurnTracker()
+        _ = t.update(width: 951, height: 669, displayShortSide: 669, turns: .wideOnly, wideWay: .left)
+        #expect(t.update(width: 669, height: 951, displayShortSide: 669, turns: .wideOnly, wideWay: .none, upsideDown: false)
+                == "inner turned: left, window 669 x 951, tall portrait")
+    }
+}
