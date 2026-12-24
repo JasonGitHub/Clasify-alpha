@@ -1714,7 +1714,14 @@ public struct AppState: Equatable, Sendable {
             coverFlowIndex(of: album.id, in: coverFlowAlbums).map { coverFlowAlbums[$0].id }
         }
         if let moved { return moved }
-        let joins = albumLists.albumJoins {
+        guard let joined = nameArtistJoins[Album.joinKey(album.name, song.artist)], coverFlowIndex[joined] != nil else { return nil }
+        return joined
+    }
+
+    /// CLA-257: the library albums (`albumsList`) by their join key (CLA-250): the album's name
+    /// with each of its songs' artists, and with its album artist.
+    var nameArtistJoins: [String: String] {
+        albumLists.albumJoins {
             var joins: [String: String] = [:]
             for track in tracks(in: albumsList) {
                 guard let album = track.album else { continue }
@@ -1723,8 +1730,26 @@ public struct AppState: Equatable, Sendable {
             }
             return joins
         }
-        guard let joined = joins[Album.joinKey(album.name, song.artist)], coverFlowIndex[joined] != nil else { return nil }
-        return joined
+    }
+
+    /// #1340 (log only): why Now Playing's cover takes no tap (`coverTapAlbum` is nil), with the
+    /// steps of `coverFlowAlbumID(of:)` that missed. Nil when it takes the tap, or when Now
+    /// Playing shows no song.
+    public var coverTapMiss: CoverTapMiss? {
+        guard top.screen == .now, let current, let song = track(current), coverTapAlbum == nil else { return nil }
+        guard words.coverOpensAlbum else { return .serviceHasNoTap }
+        guard stack.first?.screen == .main else { return .notFromMain }
+        guard let album = song.album else { return .noAlbum }
+        let shown = { (id: String?) -> CoverTapMiss.Step in id.map { coverFlowIndex[$0] != nil ? .shown : .notShown } ?? .none }
+        let joins = nameArtistJoins
+        let picture: CoverTapMiss.Step = OutsideAlbum.hasPicture(album.id)
+            ? shown(LibraryJoin.libraryAlbum(forOutside: album.id, in: allTracks(in: albumsList))) : .noKey
+        return .notShown(CoverTapMiss.Steps(
+            library: shown(libraryJoins[album.id]?.outside),
+            moved: shown(coverFlowIndex(of: album.id, in: coverFlowAlbums).map { coverFlowAlbums[$0].id }),
+            nameArtist: shown(joins[Album.joinKey(album.name, song.artist)]),
+            albumArtist: album.artist.map { shown(joins[Album.joinKey(album.name, $0)]) } ?? .noKey,
+            titlePicture: picture))
     }
 
     /// CLA-257: the song's row in an album's song panel: by its ID, else by its title and artist

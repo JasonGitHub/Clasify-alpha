@@ -57,6 +57,8 @@ final class PhoneModel {
     /// CLA-365 way A (log only): when the downloaded-only read and the no-network song line run.
     @ObservationIgnored private var downloadedGate = DownloadedLines.Gate()
     @ObservationIgnored private var downloadedSession = DownloadedLines.SessionRead()
+    /// #1340 (log only): one line per song whose Now Playing cover takes no tap.
+    @ObservationIgnored private var coverTapMissLog = CoverTapMissLog()
     /// CLA-365: the Cover Flow item count the launch read waits on (it may stay 0), and since when it holds.
     @ObservationIgnored private var downloadedCount: Int?
     @ObservationIgnored private var downloadedCountSince = ContinuousClock.now
@@ -271,6 +273,7 @@ final class PhoneModel {
                 work.measure("beat:tinyCovers") { self?.buildTinyCovers(state) }  // CLA-308 part 1
                 work.measure("beat:tinyFiles") { self?.fetchTinyFiles(state) }  // tiny on disk: a first run's Cover Flow covers
                 work.measure("beat:downloadedProbe") { self?.downloadedProbe(state) }  // CLA-365 way A (log only)
+                work.measure("beat:coverTapMiss") { self?.coverTapMiss(store?.state ?? state) }  // #1340 (log only)
                 work.measure("beat:offlineMode") { self?.offlineMode(store?.state ?? state) }  // CLA-365 PR B
                 work.measure("beat:offlineCovers") { self?.offlineCovers(store?.state ?? state) }  // offline main menu (Jason 16:40 JST 12-18)
                 MainWork.shared.set(on: fastUntil != nil)  // first-run freezes: on while the first run moves
@@ -285,6 +288,11 @@ final class PhoneModel {
     /// once: build 131, `Gate.launchDue`); never while a song
     /// starts. The song line: each new song on screen while the path is unsatisfied, with where
     /// its Now Playing cover is.
+    /// #1340 (log only): why Now Playing's cover takes no tap, once per song.
+    private func coverTapMiss(_ state: AppState) {
+        if let line = coverTapMissLog.line(for: state) { PlayLog.shared.add(line) }
+    }
+
     private func downloadedProbe(_ state: AppState) {
         guard state.features.downloadedProbe else { return }
         let satisfied = NetworkPathLog.shared.satisfied
