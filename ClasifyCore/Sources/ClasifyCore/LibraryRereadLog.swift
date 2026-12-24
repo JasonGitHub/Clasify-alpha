@@ -34,6 +34,7 @@ public struct LibraryRereadLog: Sendable {
             if let at = startedAt, now - at > Self.dropAfter { self = LibraryRereadLog() }  // a read that never came back
             if startedAt == nil { startedAt = now }
             notices += 1
+            running(state)
             follow(effects, state: state)
             return pending.isEmpty ? end(now: now) : nil  // no list was read: nothing to read again
         case .playlistsRefreshed(let lists) where pending.contains(Self.playlistsKey):
@@ -64,12 +65,24 @@ public struct LibraryRereadLog: Sendable {
             guard only.map({ $0 == key }) ?? true, !pending.contains(key) else { continue }
             pending.insert(key)
             reads += 1
-            if before[key] == nil {
-                before[key] = key == Self.playlistsKey
-                    ? Self.playlistWords(state.library.filter { !Playlist.isHidden($0.id) })
-                    : state.allTracks(in: key).map(\.id)
-            }
+            if before[key] == nil { before[key] = Self.words(key, state) }
         }
+    }
+
+    /// Codex on #1311 (round 2): the quiet reads that already run at a notice (an `.activated`
+    /// reread, a cover read). The notice starts no second read of their lists: their answers
+    /// read them again (`staleReads`), so the reread waits for those too. Not the artists list,
+    /// whose answer this log does not follow.
+    private mutating func running(_ state: AppState) {
+        for key in state.refreshing.union(state.artReads.keys) where key != AppState.artistsKey && !pending.contains(key) {
+            pending.insert(key)
+            reads += 1
+            if before[key] == nil { before[key] = Self.words(key, state) }
+        }
+    }
+
+    private static func words(_ key: String, _ state: AppState) -> [String] {
+        key == playlistsKey ? playlistWords(state.library.filter { !Playlist.isHidden($0.id) }) : state.allTracks(in: key).map(\.id)
     }
 
     /// A playlist list as words to compare: IDs and names, as `playlistListChanged`.

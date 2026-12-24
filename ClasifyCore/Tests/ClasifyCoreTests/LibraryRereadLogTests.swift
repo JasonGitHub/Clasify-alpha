@@ -119,6 +119,20 @@ import Testing
         #expect(line == "library reread: 4 reads, 2 notices, playlists 2 -> 2, songs 5 -> 6, changed yes, 4000 ms")
     }
 
+    /// Codex on #1311 (round 2): both reads already run (an `.activated` reread) when the notice
+    /// comes, so it starts none. The reread waits for their answers and the reads they start again.
+    @Test func aNoticeDuringRunningReadsWaitsForTheirReadsAgain() {
+        var s = Self.shown(), log = LibraryRereadLog()
+        s.refreshing = [AppState.readKey(.playlists), Self.all]
+        #expect(step(&s, &log, .libraryStale, now: 1000) == nil)
+        #expect(step(&s, &log, .playlistsRefreshed(Self.lists), now: 1001) == nil)
+        #expect(step(&s, &log, .tracksRefreshed(playlist: Self.all, tracks: Self.songs), now: 1002) == nil)
+        #expect(step(&s, &log, .playlistsRefreshed(Self.lists), now: 1003) == nil)
+        let more = Self.songs + [Track(id: "applemusic:song:9", title: "Song 9", artist: "x", duration: 30)]
+        let line = step(&s, &log, .tracksRefreshed(playlist: Self.all, tracks: more), now: 1004)
+        #expect(line == "library reread: 4 reads, playlists 2 -> 2, songs 5 -> 6, changed yes, 4000 ms")
+    }
+
     /// Answers that the notice did not ask for give no line.
     @Test func otherReadsGiveNoLine() {
         var s = Self.shown(), log = LibraryRereadLog()
