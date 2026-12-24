@@ -149,4 +149,29 @@ import Testing
         let again = s.inner.songs?.token ?? -1
         #expect(again != early && fx.contains(.fetchTracks(token: again, playlist: mix)))
     }
+    // Codex on 7952133.
+
+    @Test func aFailedOpenReadDoesNotStopTheEarlyReadOfAnotherAlbum() {
+        var s = strip()
+        let two = s.coverFlowAlbums[2].id, three = s.coverFlowAlbums[3].id
+        send(&s, .flowTap(index: 2), now: 200)
+        send(&s, .flowTap(index: 2), now: 201)  // opens before any tick: its own read
+        let token = s.inner.songs?.token ?? -1
+        #expect(s.inner.open && s.inner.songs?.list == two && s.inner.early == nil)
+        send(&s, .tracksLoaded(token: token, playlist: two, tracks: nil), now: 201.5)
+        #expect(s.inner.songs?.failed == true)
+        send(&s, .albumClose, now: 202)
+        send(&s, .flowTap(index: 3), now: 203)
+        #expect(beats(&s, from: 203, to: 206) == [three])
+    }
+
+    @Test func songsAnotherScreenReadShowWhileTheOpensReadStillRuns() {
+        var s = strip()
+        let id = s.coverFlowAlbums[2].id
+        send(&s, .flowTap(index: 2), now: 200)
+        send(&s, .flowTap(index: 2), now: 201)  // opens: its own read runs
+        #expect(s.innerPage == .loading)
+        s.loadedTracks.insert(id)  // the outer Cover Flow read the whole album meanwhile
+        #expect(s.innerPage == .songs)
+    }
 }
