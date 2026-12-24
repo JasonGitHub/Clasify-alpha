@@ -327,13 +327,13 @@ import Testing
             #expect(s.top.error && !s.top.loading && !fx.contains { if case .fetchTracks = $0 { true } else { false } })
             send(&s, .tick, now: 107.95)
             #expect(s.top.screen == .yourMusic && s.top.error && s.firstRun.exited && !s.firstRunDue(at: 300))
-            // A retry on the built screen is the built setup: its beat, then the push. The
-            // playlist list is read, so the names hold ends.
+            // #1264 (Jason's OK 15:25 JST 12-24): a retry on the built screen shows the main
+            // menu loading, and a read that works ends setup there, with no beat ("You’re all set").
             send(&s, .playlistsRefreshed([focusInfo]), now: 119)
             send(&s, .select, now: 120)
-            if s.top.loading { read(&s, songs, now: 121) }
-            if s.namesHold > 0 && s.namesHold.isFinite { send(&s, .tick, now: s.namesHold) }
-            if s.setupDone { #expect(s.beatUntil > 0) }
+            #expect(s.top.screen == .main && s.top.loading)
+            read(&s, songs, now: 121)
+            #expect(s.top.screen == .main && !s.top.loading && s.setupDone && s.beatUntil == 0)
         }
     }
 
