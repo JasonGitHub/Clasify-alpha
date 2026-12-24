@@ -18,7 +18,8 @@ public struct LibraryRereadLog: Sendable {
     /// list its playlists' IDs and names.
     private var before: [String: [String]] = [:]
     private var after: [String: [String]] = [:]
-    private static let playlistsKey = "playlist list"
+    /// The playlist list's key, as the reducer's (`refreshing`, `staleReads`).
+    private static let playlistsKey = AppState.readKey(.playlists)
     /// A reread still open this long (a read dropped by a sign-out) is forgotten at the next one.
     static let dropAfter = 120.0
 
