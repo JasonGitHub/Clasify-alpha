@@ -280,7 +280,7 @@ struct InnerSongRows: View {
         let playing = state.current.flatMap { ref in songs.firstIndex { $0.id == ref.track } }
         // #1259: the first row in view, for the arrival's order (the list opens with the playing
         // song about 132 points down, as the still copy below places it).
-        let first = Int(min(max(0, CGFloat(playing ?? 0) * 44 - 132), max(0, CGFloat(songs.count) * 44 + 20 - (CGFloat(measures.pageSide) - h.height))) / 44)
+        let first = Self.firstInView(playing: playing, count: songs.count, room: Double(measures.pageSide) - Double(h.height))
         let rows = VStack(spacing: 0) {
             ForEach(Array(songs.enumerated()), id: \.offset) { i, song in
                 Button { input(.songTap(row: i)) } label: { row(i, song, on: i == playing) }
@@ -319,6 +319,14 @@ struct InnerSongRows: View {
         .frame(height: room, alignment: .top)
         .clipped()
         .mask(fade)
+    }
+
+    /// #1259: the first row in view when the list opens: the playing song about 132 points down,
+    /// as the still copy places it; the list's foot never above the room's.
+    static func firstInView(playing: Int?, count: Int, room: Double) -> Int {
+        guard let playing else { return 0 }
+        let top: Double = min(max(0, Double(playing) * 44 - 132), max(0, Double(count) * 44 + 20 - room))
+        return Int(top / 44)
     }
 
     private func row(_ i: Int, _ song: Track, on: Bool) -> some View {
