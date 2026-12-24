@@ -157,7 +157,7 @@ extension PocketSnapshotTests {
         // CI on 4532fed (one layer): 4,962 changed, all on the covers' 1 pixel edges, at most 55
         // levels: for the copy's 0.3 s (`CoverArt.softKept`) under a real cover that just came,
         // a half-covered edge pixel got the copy's coverage too (CLA-371, set #1285: 4,950, worst
-        // 55). Now the copy is inset 2 pixels under a real cover, so the edge has the real cover's
+        // 55). Now the copy is inset 1 pixel under a real cover, so the edge has the real cover's
         // coverage only: no edge pixel may change.
         let vsSoft = differs(with, softOnly)
         print("CLA-308 part 1: fresh vs sharp \(changed) changed off the edges, \(edges) on the edges (worst \(worst)); fresh vs copy only \(vsSoft.changed) (worst \(vsSoft.worst)) of \(w * h)")
