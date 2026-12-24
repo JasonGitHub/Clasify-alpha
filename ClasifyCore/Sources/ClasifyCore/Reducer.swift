@@ -687,7 +687,7 @@ extension ReducerRun {
     mutating func readAllForAlbums() {
         let all = Playlist.allSongsID
         guard s.albumsHaveAll, s.signedIn, !s.offline else { return }
-        defer { readFavoritesForAlbums() }  // #1340: after the All list's read, as its albums come after
+        readFavoritesForAlbums()  // #1340: first, so `artTok` stays the All read's, as before
         guard s.artReads[all] == nil else { return }
         // Read before: read again when it is old, as a list on screen does (Codex on #756).
         if s.loadedTracks.contains(all) { return refreshIfStale(.tracks(playlist: all)) }

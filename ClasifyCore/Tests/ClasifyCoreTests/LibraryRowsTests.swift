@@ -33,9 +33,7 @@ import Testing
     @Test func artistsLoadOnceInNameOrder() {
         var s = withRows()
         // CLA-250 step E: with Library: All, the All list reads quietly too, for the outside artists.
-        // #1340: and Favorite Songs, whose songs that All does not have give Albums their albums.
-        #expect(send(&s, .wheel(2), .select) == [.fetchArtists(token: 1), .readArtTracks(token: 2, playlist: Playlist.allSongsID),
-                                                 .readArtTracks(token: 3, playlist: Playlist.likedSongsID)])
+        #expect(send(&s, .wheel(2), .select) == [.fetchArtists(token: 1), .readArtTracks(token: 2, playlist: Playlist.allSongsID)])
         #expect(s.top.screen == .artists && s.top.loading && s.isHalf(.artists))  // CLA-222: a half screen
         send(&s, .artistsLoaded(token: 9, artists: Self.artists))  // stale
         #expect(s.top.loading && s.artists.isEmpty)

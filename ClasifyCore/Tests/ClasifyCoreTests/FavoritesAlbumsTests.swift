@@ -117,10 +117,10 @@ import Testing
         s.top.sel = s.rows(for: s.top).firstIndex(of: .albums) ?? -1
         let fx = send(&s, .select)
         let reads = fx.compactMap { if case .readArtTracks(let token, let id) = $0 { (token, id) } else { nil } }
-        #expect(reads.map(\.1) == [Playlist.allSongsID, Playlist.likedSongsID])
-        send(&s, .artTracksRead(token: reads[0].0, playlist: Playlist.allSongsID, tracks: A.all))
+        #expect(reads.map(\.1) == [Playlist.likedSongsID, Playlist.allSongsID])
+        send(&s, .artTracksRead(token: reads[1].0, playlist: Playlist.allSongsID, tracks: A.all))
         s.top.sel = s.rows(for: s.top).firstIndex(of: .album(A.queen.id)) ?? -1  // Greatest Hits by Queen
-        send(&s, .artTracksRead(token: reads[1].0, playlist: Playlist.likedSongsID, tracks: Self.favorites))
+        send(&s, .artTracksRead(token: reads[0].0, playlist: Playlist.likedSongsID, tracks: Self.favorites))
         #expect(shown(s).contains("Etudes / Soloist"))
         #expect(s.rows(for: s.top)[s.top.sel] == .album(A.queen.id))  // the same album stays selected
         // Read again when old, as the All list; offline, not at all.
