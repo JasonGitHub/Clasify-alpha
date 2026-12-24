@@ -282,6 +282,7 @@ import Testing
         #expect(s.stack == before.stack && s.current == before.current && s.phoneScreen == .short)
         var clean = s.inner
         clean.middle = nil
+        clean.movedAt = 0  // #1259 way B: the unfold's time only (the strip's rest starts there)
         #expect(clean == InnerAlbums() && !s.inner.picked && !s.inner.keepMiddle)
         // Never read: the albums read starts in that window, as at any unfold. Its answer fills
         // the list as any read's, and nothing shows.

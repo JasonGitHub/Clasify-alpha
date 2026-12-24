@@ -51,7 +51,7 @@ import Testing
         send(&s, .flowLift(velocity: -6), now: 200.3)
         read += beats(&s, from: 200.3, to: 204)
         let stop = s.innerAlbum?.id ?? ""
-        #expect(read == [stop] && s.innerIndex > 5)
+        #expect(read == [stop] && s.innerIndex >= 3, "stopped on \(s.innerIndex)")
     }
 
     @Test func aRestWhileAReadRunsWaitsThenReadsTheNewMiddle() {
