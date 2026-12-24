@@ -56,7 +56,7 @@ struct PhoneAbout: View {
                 .shadow(color: .black.opacity(0.18), radius: 0, y: -0.5)
                 .offset(y: layout.name)
             ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                valueRow(row.0, row.1).offset(y: layout.rows + CGFloat(i) * Layout.row)
+                valueRow(row.0, row.1, count: i < 3).offset(y: layout.rows + CGFloat(i) * Layout.row)
             }
             PocketRow(text: .init(label: "Report a Problem", opens: true), selected: state.top.off == AppState.aboutStatusStep, scrolls: true)
                 .offset(y: layout.report)
@@ -67,15 +67,16 @@ struct PhoneAbout: View {
     /// A label and its value on one baseline: the built row type (13 bold ink), the value 12 bold
     /// blue, 14 from the right. A count not known yet shows the built loading shape at the value's
     /// place, one width for all, and the number fades in over it in 0.2 s (Jason 18:08 JST 12-24).
-    private func valueRow(_ label: String, _ value: String?) -> some View {
+    private func valueRow(_ label: String, _ value: String?, count: Bool) -> some View {
         let known = value != nil
-        let fade = countsFade ?? (known ? 1 : 0)
+        let override = count ? countsFade : nil  // the test fade: only the three counts
+        let fade = override ?? (known ? 1 : 0)
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(label).pocketFont(Pocket.rowType).lineLimit(1)
             Spacer(minLength: 0)
             ZStack(alignment: Alignment(horizontal: .trailing, vertical: .firstTextBaseline)) {
                 Text(value ?? "0").pocketFont(12, bold: true).foregroundStyle(Pocket.blue).opacity(value == nil ? 0 : fade)
-                if countsFade != nil || !known {
+                if override != nil || !known {
                     TextLineShape(size: 12, bold: true, width: Self.shapeWidth, color: ShapeRow.firstColor, alignment: .trailing)
                         .overlay { sweep.mask { TextLineShape(size: 12, bold: true, width: Self.shapeWidth, color: .black, alignment: .trailing) } }
                         .opacity(1 - fade)

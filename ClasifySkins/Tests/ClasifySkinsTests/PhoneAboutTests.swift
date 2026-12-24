@@ -119,7 +119,10 @@ extension PocketSnapshotTests {
                 let version = aboutValuePixels(unknown, look, view: view, row: 3, scale: scale)
                 if probe { #expect(blue(version) > 0 && shape(version) == 0) }
                 // Halfway through the 0.2 s crossfade: both, each at half.
-                _ = try renderAbout(aboutState(glass: glass), promax, "fade-half-\(g)", scale: scale, fade: 0.5)
+                let half = try renderAbout(aboutState(glass: glass), promax, "fade-half-\(g)", scale: scale, fade: 0.5)
+                // Only the counts fade: Version stays whole, with no shape.
+                let still = aboutValuePixels(half, look, view: view, row: 3, scale: scale)
+                if probe { #expect(blue(still) > 0 && shape(still) == 0, "\(g) \(scale)x: Version does not fade") }
             }
         }
     }
