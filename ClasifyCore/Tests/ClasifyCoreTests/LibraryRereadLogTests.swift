@@ -131,10 +131,12 @@ import Testing
         var s = Self.shown(), log = LibraryRereadLog()
         _ = step(&s, &log, .libraryStale, now: 1000)
         var t = Self.shown()
-        _ = step(&t, &log, .libraryStale, now: 1000 + LibraryRereadLog.dropAfter + 1)
-        _ = step(&t, &log, .playlistsRefreshed(Self.lists), now: 1200)
-        let line = step(&t, &log, .tracksRefreshed(playlist: Self.all, tracks: Self.songs), now: 1200.5)
-        #expect(line == "library reread: 2 reads, playlists 2 -> 2, songs 5 -> 5, changed no, 79500 ms")
+        let lines = [
+            step(&t, &log, .libraryStale, now: 1000 + LibraryRereadLog.dropAfter + 1),
+            step(&t, &log, .playlistsRefreshed(Self.lists), now: 1200),
+            step(&t, &log, .tracksRefreshed(playlist: Self.all, tracks: Self.songs), now: 1200.5),
+        ]
+        #expect(lines == [nil, nil, "library reread: 2 reads, playlists 2 -> 2, songs 5 -> 5, changed no, 79500 ms"])
     }
 
     /// Counts and milliseconds only: no list name, song name or ID.
