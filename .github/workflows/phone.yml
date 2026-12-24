@@ -114,7 +114,8 @@ jobs:
             done < <(tr -d '\r' < phone-walk/log.txt | sed -n 's/.*simwalk sample: \([a-z-]*\) \([0-9]*\)$/\1 \2/p')
             # #1293: "simwalk film: start" starts the recording, "simwalk film: stop" ends it (SIGINT
             # writes the file); the walk waits for the file "simwalk-film-<word>" in its tmp folder.
-            for word in $(tr -d '\r' < phone-walk/log.txt | sed -n 's/.*simwalk film: \(start\|stop\)$/\1/p'); do
+            # -E: macOS sed has no alternation in a basic expression (run 51531197017 saw no start).
+            for word in $(tr -d '\r' < phone-walk/log.txt | sed -nE 's/.*simwalk film: (start|stop)$/\1/p'); do
               case " $filmed " in *" $word "*) ;; *)
                 if [ "$word" = start ]; then
                   xcrun simctl io "$device" recordVideo --codec=h264 --force phone-walk/film.mov > phone-walk/film.log 2>&1 & recorder=$!
