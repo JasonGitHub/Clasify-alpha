@@ -22,15 +22,24 @@ final class DuoFoldTests: XCTestCase {
             print("duo step: none: XCUIDevice.shared.hinge is nil")
             return
         }
-        // Run 3 (CTO 21:45 JST 12-24): on head a664cd5 (the turn fix). Turning the open inner
-        // display to landscape gives a tall window; portrait gives the wide one.
+        // Check run 2 (CTO 23:27 JST 12-24): all four cases, from each wide way to each tall way.
+        // On the open inner display: device portrait = wide window (scene landscapeLeft), device
+        // upside down = wide window (scene landscapeRight), device landscapeLeft = tall window
+        // (scene portrait), device landscapeRight = tall window (scene upside down). The app's
+        // play log says the scene way at each step ("scene geometry: ...").
+        let d = XCUIDevice.shared
         let steps: [(String, () -> Void)] = [
             ("open-180", { hinge.angle = .pi }),
-            ("turn-left-tall", { XCUIDevice.shared.orientation = .landscapeLeft }),
-            ("tap-centre-turned", { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }),
-            ("back-wide-1", { XCUIDevice.shared.orientation = .portrait }),
-            ("turn-right-tall", { XCUIDevice.shared.orientation = .landscapeRight }),
-            ("back-wide-2", { XCUIDevice.shared.orientation = .portrait }),
+            ("A-tall-from-wideL", { d.orientation = .landscapeLeft }),
+            ("A-swipe-one-cover", { Self.swipe(app, down: true) }),
+            ("wideL-1", { d.orientation = .portrait }),
+            ("B-tall-from-wideL", { d.orientation = .landscapeRight }),
+            ("wideR-1", { d.orientation = .portraitUpsideDown }),
+            ("C-tall-from-wideR", { d.orientation = .landscapeLeft }),
+            ("wideR-2", { d.orientation = .portraitUpsideDown }),
+            ("D-tall-from-wideR", { d.orientation = .landscapeRight }),
+            ("wideR-3", { d.orientation = .portraitUpsideDown }),
+            ("wideL-end", { d.orientation = .portrait }),
             ("closed-end", { hinge.angle = 0 }),
         ]
         for (name, act) in steps {
@@ -39,6 +48,15 @@ final class DuoFoldTests: XCTestCase {
             sleep(8)
             report(name, app)
         }
+    }
+
+    /// One slow drag along the tall window's long side, about one cover: on a picture turned with
+    /// its top at the window's left edge, a move down the window is a move left on the album
+    /// screen (`InnerTurn.contentVector`), which brings the next cover to the middle.
+    private static func swipe(_ app: XCUIApplication, down: Bool) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.68 : 0.32))
+        start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
     }
 
     private func report(_ name: String, _ app: XCUIApplication) {
