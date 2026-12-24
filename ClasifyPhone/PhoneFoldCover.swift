@@ -64,6 +64,36 @@ import UIKit
         return false
     }
 
+    @ObservationIgnored private var watches: [NSKeyValueObservation] = []
+    @ObservationIgnored private var watched: Set<ObjectIdentifier> = []
+
+    /// A close can move the scene to the outer display before any new window size (Jason's
+    /// recording: the screen came in "too large", in the inner display's size), so each scene's
+    /// geometry is watched too (`effectiveGeometry` is key-value observable, iOS 16).
+    func watchScenes() {
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+        where !watched.contains(ObjectIdentifier(scene)) {
+            watched.insert(ObjectIdentifier(scene))
+            // UIKit sends these on the main thread; the scene is read again there.
+            watches.append(scene.observe(\.effectiveGeometry, options: [.new]) { _, _ in
+                MainActor.assumeIsolated { PhoneFoldCover.geometryChanged() }
+            })
+        }
+    }
+
+    /// A scene's geometry changed: the same check as a new window size (`PhoneDevice.shape`), with
+    /// one log line (sizes only).
+    static func geometryChanged() {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        let size = scene.effectiveGeometry.coordinateSpace.bounds.size
+        let side = PhoneOrientation.displayShortSide(scene)
+        let inFront = scene.activationState == .foregroundActive || scene.activationState == .foregroundInactive
+        PlayLog.shared.add("scene geometry: \(Int(size.width.rounded())) x \(Int(size.height.rounded())) pt, display \(Int(side.rounded())) pt"
+                           + (inFront ? "" : ", not in front"))
+        let covered = shared.update(size: size, displayShortSide: side, inFront: inFront)
+        PhoneOrientation.update(instant: covered)
+    }
+
     /// Whether an iOS turn animation runs on a window of the app (its layer or its root view's).
     static func turnRuns() -> Bool {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).contains { window in
