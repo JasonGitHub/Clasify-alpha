@@ -31,6 +31,12 @@ public struct InnerAlbums: Equatable, Sendable {
     public internal(set) var songs: InnerSongRead?
     /// #1256: a finger on the bar's progress line.
     public internal(set) var line: InnerLineDrag?
+    /// #1259 way B: the songs read of the album that rested in the middle, before it opened.
+    public internal(set) var early: InnerSongRead?
+    /// #1259 way B: the entries read early this session (once each, also after a failure).
+    public internal(set) var earlyTried: Set<String> = []
+    /// #1259 way B: the strip's last finger action or middle change: its rest counts from here.
+    public internal(set) var movedAt = 0.0
 
     public init() {}
 }
