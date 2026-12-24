@@ -31,7 +31,8 @@ public struct CantReachLog: Sendable {
         if state.inner.open, state.innerPage == .cantReach, let read = state.inner.songs {
             shown.append(("page:\(read.token)", line("Duo song page", cut: read.cut)))
         }
-        if front, state.toastUntil > now, state.toast == "Can’t reach \(state.words.service)" {
+        // Codex on #1350, round 2: on the inner screen a toast shows in the bar (`innerToast`).
+        if front || state.innerToast != nil, state.toastUntil > now, state.toast == "Can’t reach \(state.words.service)" {
             shown.append(("toast:\(state.toastUntil)", line("toast", cut: false)))
         }
         let keys = Set(shown.map(\.key))

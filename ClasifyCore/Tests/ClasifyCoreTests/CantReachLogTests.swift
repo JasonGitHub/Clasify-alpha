@@ -66,14 +66,13 @@ import Testing
         s.stack[0].error = true
         s.toast = "Can’t reach \(s.words.service)"
         s.toastUntil = 101.8
-        #expect(s.innerShows)
-        #expect(log.lines(for: s, now: 100, fake: false).isEmpty)
+        #expect(s.innerShows && s.innerToast != nil)
+        // Codex round 2: the inner screen's bar shows the toast, so it counts; the front list does not.
+        #expect(log.lines(for: s, now: 100, fake: false) == ["cant reach: toast, read failed, network path not known, library real"])
         send(&s, .screenShape(.tall), now: 100.5)
         #expect(!s.innerShows && s.top.error)
-        #expect(log.lines(for: s, now: 101, fake: false).sorted() == [
-            "cant reach: front list, read failed, network path not known, library real",
-            "cant reach: toast, read failed, network path not known, library real",
-        ])
+        // The same toast moves to the front: no second toast line.
+        #expect(log.lines(for: s, now: 101, fake: false) == ["cant reach: front list, read failed, network path not known, library real"])
         // Wide again and back: a new showing, a new line.
         send(&s, .screenShape(.wide), now: 102)
         #expect(log.lines(for: s, now: 102, fake: false).isEmpty)
