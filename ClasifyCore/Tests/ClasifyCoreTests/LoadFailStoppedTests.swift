@@ -130,6 +130,24 @@ import Testing
         send(&s, .play)
         send(&s, .loadFailed(Self.message, generation: s.playGen, stopped: false))
         #expect(s.current == Self.old && s.t == 40 && !s.isPlaying && s.failedPick == Self.picked)
+        // Codex on #1307: still nothing loaded, so skips still send nothing and Play still retries.
+        #expect(s.oldSongUnloaded && send(&s, .next) == [] && send(&s, .prev) == [])
+        #expect(s.failedPick == Self.picked)
+        let gen = s.playGen
+        #expect(send(&s, .play).contains(.load(trackID: "f5", context: "focus", autoplay: true, generation: gen + 1)))
+    }
+
+    @Test(arguments: [Platform.phone, .mac])
+    func aLoadThatPlaysEndsTheUnloadedState(on platform: Platform) {
+        var s = failedStopped(on: platform)
+        send(&s, .menu, .wheel(-2), .select)  // Focus track 3 loads and plays
+        send(&s, .trackChanged("f3", playing: true, generation: s.playGen))
+        #expect(!s.failStopped)
+        // Paused, a pick fails before its queue: the old queue is there, so skips go to it.
+        send(&s, .position(5, generation: s.playGen), .play, .menu, .wheel(2), .select)
+        send(&s, .loadFailed(Self.message, generation: s.playGen, stopped: false))
+        #expect(s.current?.track == "f3" && !s.isPlaying && s.failedPick != nil && !s.oldSongUnloaded)
+        #expect(send(&s, .next).contains { if case .next = $0 { true } else { false } })
     }
 
     @Test func onlyAQueueOfTheFailedLoadMeansTheOldSongStopped() {

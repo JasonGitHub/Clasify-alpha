@@ -350,6 +350,7 @@ extension ReducerRun {
             // Same playlist. A track that is not in our copy of it still shows as current, by ID.
             guard s.current != nil, gen == s.playGen else { return }
             s.isPlaying = playing; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil  // the load plays
+            s.failStopped = false  // CLA-323: a queue plays again
             if let ref = s.current, ref.track != id, s.payGated { return payWall(resume: TrackRef(playlist: ref.playlist, track: id)) }  // paid flow: another song came
             if s.current?.track != id {
                 // CLA-170: an unknown song keeps the last known words (fast Next: still the first one's).
@@ -452,7 +453,9 @@ extension ReducerRun {
                 return
             }
             s.failedPick = s.service == .appleMusic && s.beforeLoad != nil ? s.current : nil
-            s.failStopped = stopped
+            // CLA-323 (Codex on #1307): a retry that fails before its queue loads nothing either, so
+            // the old song stays unloaded until a load plays (`.trackChanged`) or a stop.
+            s.failStopped = stopped || s.failStopped
             // Show what really plays: the track from before the load, or nothing. If Spotify
             // does not play it as shown, the engine's next report corrects it. CLA-323: a load
             // that had replaced the old queue stopped it, so the old song shows paused.

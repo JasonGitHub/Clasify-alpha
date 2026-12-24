@@ -188,6 +188,7 @@ extension ReducerRun {
     mutating func stop() {
         if s.current != nil { fx.append(.stop) }
         s.isPlaying = false; s.current = nil; s.t = 0; s.beforeLoad = nil; s.loadPending = false; s.failedPick = nil; s.startAskedAt = nil
+        s.failStopped = false  // CLA-323
         s.resumeBox.value.pick = nil  // CLA-331
     }
     /// The first library read ended setup. Card AY, change 140: "You’re all set" for a beat,
