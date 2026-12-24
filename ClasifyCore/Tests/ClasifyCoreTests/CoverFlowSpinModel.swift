@@ -36,7 +36,7 @@ final class CoverFlowSpinModel {
     private var fetched: Set<String> = []
 
     private(set) var s: AppState
-    private(set) var flow = CoverFlowLoads()
+    private(set) var flow = CoverFlowLoads(phone: true)  // the model is the phone's loader
     /// The play log lines that the loader wrote.
     private(set) var log: [String] = []
     private(set) var t = 0.0

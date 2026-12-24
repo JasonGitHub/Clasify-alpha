@@ -11,9 +11,10 @@ public struct CoverFlowLoads: Sendable {
     /// At most this many line loads run at a time, fetches and disk reads together, so at most
     /// this many fetch. On a fresh install the 16 covers a person sees then come in one round.
     public static let fetchesInFlight = 16
-    /// The line's limit for fetches and reads together: `fetchesInFlight`. Tests set
-    /// `inFlight` for the line as it was before #1114 (one limit of 6 for every load).
-    public var fetchLimit = Self.fetchesInFlight
+    /// The line's limit for fetches and reads together: `fetchesInFlight` on the phone (Jason's
+    /// yes was for the iPhone only), `inFlight` elsewhere: one limit of 6 for every load, as
+    /// before #1114.
+    public var fetchLimit = Self.inFlight
 
     /// Every Cover Flow load waits in this line, in `AppState.coverFlowLoadOrder` order (drawn
     /// small covers, large covers, the ring), and at most `inFlight` run at a time. Build 90 had
@@ -73,7 +74,11 @@ public struct CoverFlowLoads: Sendable {
     /// The middle is at rest this long after its last move: the strip's 0.3 s glide, with a margin.
     public static let restAfter = 0.35
 
-    public init() {}
+    /// `phone`: the iPhone's loader (`ArtworkLoader` with a Cover Flow ring), with way A's
+    /// `fetchesInFlight` (#1114). The Mac keeps `inFlight`.
+    public init(phone: Bool = false) {
+        fetchLimit = phone ? Self.fetchesInFlight : Self.inFlight
+    }
 
     /// Cover Flow shows, so the visit log counts.
     public var inVisit: Bool { sel != nil }

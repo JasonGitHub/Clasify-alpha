@@ -44,6 +44,7 @@ import Testing
     /// the most at once (counts only). With `fetchLimit` 6 the line is as before #1114.
     @Test func fetchesLeaveTheSixDiskReadsUpToSixteenLoads() {
         var f = open()
+        f.fetchLimit = CoverFlowLoads(phone: true).fetchLimit
         f.setLine((0..<30).map { "c\($0)" }, idle: { _ in true })
         for i in 0..<6 { f.lineStarted("c\(i)") }
         #expect(f.lineFull)  // 6 disk reads
@@ -63,11 +64,18 @@ import Testing
         #expect(lines[3].hasPrefix("cover flow line: most ") && lines[3].hasSuffix("disk reads at once (limit 6)"))
         #expect(lines[3].contains("fetches at once (limit 16)"))
 
-        var old = open()
-        old.fetchLimit = CoverFlowLoads.inFlight
+        var old = open()  // the Mac's default
         old.setLine((0..<10).map { "c\($0)" }, idle: { _ in true })
         for i in 0..<6 { old.lineStarted("c\(i)"); _ = old.lineFetches("c\(i)") }
         #expect(old.lineFull)  // before #1114: 6 loads, fetching or not
+    }
+
+    /// #1114: Jason's yes was for the iPhone only. The phone's line runs up to 16 loads, the
+    /// Mac's (and the default) stays at 6.
+    @Test func theLimitOfSixteenIsThePhonesOnly() {
+        #expect(CoverFlowLoads(phone: true).fetchLimit == 16)
+        #expect(CoverFlowLoads(phone: false).fetchLimit == 6 && CoverFlowLoads().fetchLimit == 6)
+        #expect(CoverFlowLoads.inFlight == 6 && CoverFlowLoads.fetchesInFlight == 16)
     }
 
     @Test func aDrawnCoverWaitsInTheLineOrLoadsNow() {

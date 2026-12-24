@@ -124,6 +124,7 @@ public final class ArtworkLoader {
         self.preload = preload
         // CLA-308: the phone (the one with a Cover Flow ring) counts bytes, the Mac 50 covers.
         caches = CoverCaches(phone: preload > 0)  // cover memory way B: small and large apart on the phone
+        flow = CoverFlowLoads(phone: preload > 0)  // #1114: way A's 16 line loads on the phone only
     }
 
     /// For the skins: `.environment(\.artwork, loader.artwork)`.
