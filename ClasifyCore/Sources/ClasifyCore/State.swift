@@ -2159,11 +2159,12 @@ public struct AppState: Equatable, Sendable {
     /// does not have (Favorite Songs stays out of the All list, CLA-200). A song in Favorite Songs
     /// and in the library or another playlist has the same ID there, so it is never a second
     /// copy. Only for the albums: Songs, Shuffle Songs, Artists and the queues read the All list.
-    /// None before the All list is read, as the playlist songs.
+    /// None before the All list is read, as the playlist songs; a read All list with no songs
+    /// still takes them (Codex on #1349: an account whose only songs are in Favorite Songs).
     var albumsAllTracks: [Track] {
         let all = allTracks(in: Playlist.allSongsID)
         let favorites = allTracks(in: Playlist.likedSongsID)
-        guard !all.isEmpty, !favorites.isEmpty else { return all }
+        guard loadedTracks.contains(Playlist.allSongsID), !favorites.isEmpty else { return all }
         let ids = Set(all.map(\.id))
         return all + favorites.filter { !ids.contains($0.id) }
     }

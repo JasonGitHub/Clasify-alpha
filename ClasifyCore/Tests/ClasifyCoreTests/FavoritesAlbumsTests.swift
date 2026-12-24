@@ -139,3 +139,35 @@ import Testing
         #expect(!shown(s).contains("Etudes / Soloist") && s.outsideTracks.isEmpty)
     }
 }
+
+/// Codex on #1349: an account whose only songs are in Favorite Songs: the All list was read and
+/// is empty, so the albums come from Favorite Songs alone.
+@Suite struct FavoritesAlbumsEmptyAllTests {
+    typealias F = FavoritesAlbumsTests
+
+    /// No library songs, the All list read and empty, Favorite Songs with Jason's song.
+    func onlyFavorites(allRead: Bool = true) -> AppState {
+        var s = F().state(favorites: [F.onlyFavorite], allRead: false)
+        s.library.removeAll { $0.id == Playlist.libraryID }
+        s.library.append(Playlist(id: Playlist.libraryID, name: "", tracks: []))
+        if allRead {
+            s.library.append(Playlist(id: Playlist.allSongsID, name: "", tracks: []))
+            s.loadedTracks.insert(Playlist.allSongsID); s.readAt[Playlist.allSongsID] = 100
+        }
+        return s
+    }
+
+    @Test func anEmptyAllListStillGivesTheFavoriteSongsAlbums() {
+        var s = onlyFavorites()
+        #expect(F().shown(s) == ["Etudes / Soloist"])
+        s.words.coverOpensAlbum = true
+        s.current = TrackRef(playlist: Playlist.likedSongsID, track: F.onlyFavorite.id)
+        s.stack = [Frame(screen: .main), Frame(screen: .tracks(playlist: Playlist.likedSongsID)), Frame(screen: .now)]
+        #expect(s.coverTapAlbum?.id == F.etudes.id)
+    }
+
+    @Test func beforeTheAllListIsReadStillNoEntry() {
+        let s = onlyFavorites(allRead: false)
+        #expect(F().shown(s).isEmpty && s.outsideTracks.isEmpty)
+    }
+}
